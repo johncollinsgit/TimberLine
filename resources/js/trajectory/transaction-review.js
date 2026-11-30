@@ -141,15 +141,28 @@ export function createTransactionReview({getContext, canRefine = () => false, ap
   const candidate = row => !transferRow(row) && (!row.reviewed || row.category === 'uncategorized' || canRefine(row)) && ['expense', 'refund'].includes(row.flow)
     && (row.editable || row.attribution_editable || row.source_identity?.authorized_source) && !row.tax_purpose && row.category_editable !== false;
   const displayed = new WeakMap();
-  function slot(row) {
+  function primary(row, description = '') {
+    const key = reviewRowKey(row), proposal = proposals.get(key);
+    const attributes = `class="tr-btn" data-review-key="${esc(key)}"${description ? ' aria-describedby="'+esc(description)+'"' : ''}`;
+    if (proposal?.editable && proposal.category && !declined.has(key) && !errors.has(key)) {
+      const category = proposal.category_label ?? label(proposal.category);
+      return `<button type="button" ${attributes} data-action="category-review-confirm" title="${esc(proposal.reason)}">Confirm ${esc(category)}</button>`;
+    }
+    if (pending.has(key)) return `<button type="button" ${attributes} disabled aria-busy="true">Checking…</button>`;
+    if (errors.has(key) || !proposal || !proposal.editable) {
+      return `<button type="button" ${attributes} data-action="category-review-details">Review details</button>`;
+    }
+    return `<button type="button" ${attributes} data-action="category-review-change">Choose category</button>`;
+  }
+  function slot(row, presentation = 'full', description = '') {
     if (!candidate(row)) return '';
-    return `<div class="tr-review-slot" data-review-slot="${esc(reviewRowKey(row))}">${render(row)}</div>`;
+    return `<div class="tr-review-slot" data-review-slot="${esc(reviewRowKey(row))}" data-review-presentation="${esc(presentation)}"${description ? ' data-review-description="'+esc(description)+'"' : ''}>${presentation === 'primary' ? primary(row,description) : render(row, presentation === 'detail')}</div>`;
   }
   function patchMounted(root, transform = value => value) {
     for (const node of root.querySelectorAll('[data-review-slot]')) {
       const row = rows.get(node.dataset.reviewSlot);
       if (!row) continue;
-      const html = transform(render(row));
+      const html = transform(node.dataset.reviewPresentation === 'primary' ? primary(row,node.dataset.reviewDescription) : render(row, node.dataset.reviewPresentation === 'detail'));
       if (displayed.get(node) === html) continue;
       displayed.set(node, html);
       const template = node.ownerDocument.createElement('template');
@@ -162,7 +175,9 @@ export function createTransactionReview({getContext, canRefine = () => false, ap
       node.replaceChildren(template.content);
       if (focused) {
         const controls = [...node.querySelectorAll('button, summary')];
-        (controls.find(control => control.dataset.action === focused.dataset.action) ?? controls[0])?.focus({preventScroll:true});
+        const sameAction = controls.find(control => control.dataset.action === focused.dataset.action);
+        const fallback = node.dataset.reviewPresentation === 'primary' ? node.closest('[data-review-row]')?.querySelector('.tr-review-queue-open') : controls[0];
+        (sameAction ?? fallback)?.focus({preventScroll:true});
       }
     }
   }
@@ -187,7 +202,7 @@ export function createTransactionReview({getContext, canRefine = () => false, ap
         .finally(() => {if (generation === currentGeneration && cohort === snapshot && scopeKey() === snapshot) {batch.forEach(([key]) => pending.delete(key));onRender();}});
     }
   }
-  function render(row) {
+  function render(row, expanded = false) {
     if (cohort !== scopeKey()) return '';
     const key = reviewRowKey(row), proposal = proposals.get(key);
     if (declined.has(key)) return `<div class="tr-category-suggestion"><span>Suggestion dismissed. Your category is unchanged.</span><button type="button" data-action="category-review-change" data-review-key="${esc(key)}">Choose category</button></div>`;
@@ -197,7 +212,9 @@ export function createTransactionReview({getContext, canRefine = () => false, ap
     const guessed = proposal.category !== null && proposal.category !== undefined;
     if (!guessed && proposal.editable && row.reviewed && row.category !== 'uncategorized') return '';
     const summary = guessed ? `Suggested: ${esc(proposal.category_label ?? label(proposal.category))}` : proposal.editable ? 'Needs category' : 'Review this financial purpose';
-    const reason = `<details><summary>${summary}</summary><span>${esc(proposal.reason)}</span>${proposal.confidence && proposal.confidence !== 'none' ? `<small>${esc(label(proposal.confidence))} confidence</small>` : ''}${proposal.has_conflicts ? '<small>Mixed-use history</small>' : ''}${row.pending ? '<small>Pending purchase</small>' : ''}</details>`;
+    const evidence = expanded && proposal.evidence_ids?.length
+      ? `<small>Evidence · ${proposal.evidence_ids.map(id => '#'+esc(id)).join(', ')}</small>` : '';
+    const reason = `<details${expanded ? ' open' : ''}><summary>${summary}</summary><span>${esc(proposal.reason)}</span>${proposal.confidence && proposal.confidence !== 'none' ? `<small>${esc(label(proposal.confidence))} confidence</small>` : ''}${proposal.has_conflicts ? '<small>Mixed-use history</small>' : ''}${row.pending ? '<small>Pending purchase</small>' : ''}${evidence}</details>`;
     const action = (name, text) => `<button type="button" data-action="category-review-${name}" data-review-key="${esc(key)}">${text}</button>`;
     return `<div class="tr-category-suggestion">${reason}<div class="tr-category-suggestion-actions">${guessed && proposal.editable ? action('confirm', `Confirm ${esc(proposal.category_label ?? label(proposal.category))}`) : ''}${proposal.editable ? action('change', guessed ? 'Change' : 'Choose category') : ''}${action('decline', 'Decline')}</div></div>`;
   }
@@ -229,7 +246,10 @@ export function createTransactionReview({getContext, canRefine = () => false, ap
       return true;
     }
     if (!row || cohort !== snapshot) {notice('This purchase changed. Refresh its review.');return true;}
-    if (action === 'category-review-change') {onChangeCategory(row);return true;}
+    if (action === 'category-review-change') {
+      try {await onChangeCategory(row);} catch (error) {if (scopeKey() === snapshot) notice(error.message);}
+      return true;
+    }
     if (action === 'category-review-refresh') {errors.clear();proposals.clear();await onChanged();return true;}
     if (action === 'category-review-decline') {declined.add(key);onRender();return true;}
     if (action === 'category-review-retry') {errors.delete(key);synchronize([...rows.values()]);onRender();return true;}
