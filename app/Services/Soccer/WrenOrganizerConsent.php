@@ -6,6 +6,7 @@ use App\Models\Tenant;
 use App\Models\User;
 use App\Services\Community\CommunityAccess;
 use App\Services\Marketing\MarketingSmsEligibilityService;
+use App\Services\Marketing\Messaging\TenantMessagingAccountResolver;
 use App\Services\Marketing\MessagingContactChannelStateService;
 use App\Support\Marketing\MarketingIdentityNormalizer;
 use Illuminate\Support\Facades\DB;
@@ -15,7 +16,9 @@ class WrenOrganizerConsent
 {
     public const VERSION = 'wren-organizer-signups-2026-11-30';
 
-    public const TEXT = 'I confirm that I own this mobile number and agree to receive automated organizer texts from Wren Family Soccer / Watershed Fellowship Upstate LLC when a family signs up for soccer or Watershed classes. Message frequency varies with signups. Message and data rates may apply. Reply STOP to unsubscribe or HELP for help. Consent is optional. I can use the rosters and register without subscribing.';
+    public const CONFIRMATION = "Wren Family Soccer / Watershed Fellowship: You're signed up for organizer signup alerts. Message frequency varies. Message and data rates may apply. Reply HELP for help or STOP to unsubscribe.";
+
+    public const TEXT = 'I confirm that I own this mobile number and agree to receive a confirmation text and automated organizer alerts from Wren Family Soccer / Watershed Fellowship Upstate LLC when a family signs up for soccer or Watershed classes. Message frequency varies with signups. Message and data rates may apply. Reply STOP to unsubscribe or HELP for help. Consent is optional. I can use the rosters and register without subscribing.';
 
     public function __construct(private SoccerStore $store, private MarketingIdentityNormalizer $normalizer, private CommunityAccess $access) {}
 
@@ -56,21 +59,42 @@ class WrenOrganizerConsent
         return $row ? ['revision' => (int) $row->id, ...$this->store->decrypt($row->evidence)] : null;
     }
 
-    public function activeRevision(int $tenantId, string $phone): ?int
+    public function senderReady(int $tenant): bool
+    {
+        return app(TenantMessagingAccountResolver::class)->resolveWrenSignupSms($tenant) !== null;
+    }
+
+    public function enrollment(int $tenantId, string $phone): ?array
     {
         $latest = $this->latest($tenantId);
-        if (! $latest || $latest['action'] !== 'grant' || $latest['version'] !== self::VERSION || $latest['phone'] !== $phone) {
+        if (! $latest || $latest['action'] !== 'grant' || $latest['version'] !== self::VERSION || $latest['phone'] !== $phone
+            || $this->configuredPhone($tenantId) !== $phone) {
             return null;
         }
         $tenant = Tenant::find($tenantId);
         $user = User::find($latest['user_id']);
+        if (! $tenant || ! $user || ! $this->eligible($tenant, $user)) {
+            return null;
+        }
 
-        return $tenant && $user && $this->eligible($tenant, $user) && ! $this->blocked($tenantId, $phone) ? $latest['revision'] : null;
+        return ['revision' => $latest['revision'], 'confirmation_status' => app(WrenOrganizerConfirmation::class)->status($tenantId, $latest['revision'])];
     }
 
-    public function grant(Tenant $tenant, User $user, string $entered): void
+    public function activeRevision(int $tenantId, string $phone): ?int
     {
-        DB::transaction(function () use ($tenant, $user, $entered) {
+        $enrollment = $this->enrollment($tenantId, $phone);
+
+        return ($enrollment['confirmation_status'] ?? null) === 'accepted' && ! $this->blocked($tenantId, $phone) ? $enrollment['revision'] : null;
+    }
+
+    public function confirm(int $tenant, int $revision): void
+    {
+        app(WrenOrganizerConfirmation::class)->confirm($tenant, $revision);
+    }
+
+    public function grant(Tenant $tenant, User $user, string $entered): int
+    {
+        return DB::transaction(function () use ($tenant, $user, $entered) {
             Tenant::whereKey($tenant->id)->lockForUpdate()->firstOrFail();
             abort_unless($this->eligible($tenant, $user), 403);
             $phone = $this->configuredPhone($tenant->id);
@@ -80,9 +104,17 @@ class WrenOrganizerConsent
             if ($this->blocked($tenant->id, $phone)) {
                 throw ValidationException::withMessages(['mobile' => 'Text delivery to this number is blocked. Contact the program for help.']);
             }
-            if (! $this->activeRevision($tenant->id, $phone)) {
-                $this->append($tenant->id, $user->id, $phone, 'grant', 'community_form', $user->id);
+            if ($existing = $this->enrollment($tenant->id, $phone)) {
+                return $existing['revision'];
             }
+            $route = app(TenantMessagingAccountResolver::class)->resolveWrenSignupSms($tenant->id);
+            if (! $route) {
+                throw ValidationException::withMessages(['consent' => 'The organizer text sender is awaiting approval. Check back to opt in.']);
+            }
+            $revision = $this->append($tenant->id, $user->id, $phone, 'grant', 'community_form', $user->id);
+            app(WrenOrganizerConfirmation::class)->enqueue($tenant->id, $user->id, $revision, $phone, $route['sender']);
+
+            return $revision;
         });
     }
 
@@ -100,10 +132,11 @@ class WrenOrganizerConsent
         });
     }
 
-    private function append(int $tenant, int $user, string $phone, string $action, string $source, ?int $actor): void
+    private function append(int $tenant, int $user, string $phone, string $action, string $source, ?int $actor): int
     {
         $now = now();
-        DB::table('wren_organizer_sms_consents')->insert([
+
+        return DB::table('wren_organizer_sms_consents')->insertGetId([
             'tenant_id' => $tenant,
             'evidence' => $this->store->encrypt([
                 'tenant_id' => $tenant, 'user_id' => $user, 'phone' => $phone, 'action' => $action, 'source' => $source, 'actor_user_id' => $actor,

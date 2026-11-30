@@ -25,7 +25,8 @@ class SoccerDeliveryService
                 $this->deliverSignupSms($tenant, $delivery);
             }
         }
-        $ids = $due->where('recipient_key', '!=', $rosterKey)->where('recipient_key', 'not like', CommunitySignupOutbox::PREFIX.'%')->limit(50)->pluck('id');
+        app(WrenOrganizerConfirmation::class)->run($tenant, $deliveryId);
+        $ids = $due->whereNotIn('recipient_key', [$rosterKey, hash('sha256', WrenOrganizerConfirmation::CHANNEL)])->where('recipient_key', 'not like', CommunitySignupOutbox::PREFIX.'%')->limit(50)->pluck('id');
         foreach ($ids as $id) {
             $candidate = $this->store->row('deliveries', $tenant, $id);
             $channel = $this->store->decrypt($candidate->payload)['channel'] ?? 'sms';
