@@ -61,9 +61,12 @@ class HomeReviewService
         // A named plan plus reviewed postings can identify a generic bank description.
         $debtSchedules = $records->where('kind', 'debt')->filter(fn ($r) => $r->data['confirmed'] ?? false)->map(fn ($r) => $r->data['recurring_record_id'] ?? null)->filter()->flip();
         $paymentGroups = $eligible->groupBy(fn ($r) => $r['account_id'].'|'.ClassificationService::merchant($r['merchant']).'|'.$r['amount_cents']);
-        foreach ($records->where('kind', 'recurring') as $record) {
+        $confirmedPlans = $records->where('kind', 'recurring')->filter(fn ($r) => $r->data['confirmed'] ?? false);
+        $planKey = fn ($r) => implode('|', [$r->data['account_id'] ?? '', ClassificationService::merchant($r->data['merchant'] ?? ''), $r->data['amount_cents'] ?? '', $r->data['cadence'] ?? '']);
+        $planCounts = $confirmedPlans->countBy($planKey);
+        foreach ($confirmedPlans as $record) {
             $plan = $record->data;
-            if (empty($plan['confirmed']) || ! PaymentPatternService::identity($plan['merchant'] ?? '') || ! $native->has($plan['account_id'] ?? 0)) {
+            if ($planCounts[$planKey($record)] !== 1 || ! PaymentPatternService::identity($plan['merchant'] ?? '') || ! $native->has($plan['account_id'] ?? 0)) {
                 continue;
             }
             $group = $paymentGroups->get($plan['account_id'].'|'.ClassificationService::merchant($plan['merchant']).'|'.$plan['amount_cents'], collect());
@@ -72,12 +75,13 @@ class HomeReviewService
                 if (! $visible->has($r['id']) || $r['reviewed'] || $r['flow'] !== 'expense' || $r['amount_cents'] >= 0) {
                     continue;
                 }
-                $past = $group->where('date', '<', $r['date'])->where('reviewed', true)->where('flow', $flow)->where('category', $plan['category'])->sortByDesc('date')->take(12);
+                $past = $group->where('date', '<', $r['date'])->where('reviewed', true)->whereIn('flow', ['debt_payment', 'expense'])->sortByDesc('date')->take(12);
+                $agrees = $past->every(fn ($p) => $p['flow'] === $flow && $p['category'] === $plan['category']);
                 if (PaymentPatternService::cadence([...$past->pluck('date'), $r['date']], true) !== $plan['cadence']) {
                     continue;
                 }
                 $result[$r['id']][] = ['kind' => 'plan_payment', 'label' => $flow === 'debt_payment' ? 'loan payment' : str($plan['category'])->headline()->toString(),
-                    'confidence' => 'high', 'reason' => $record->name.' and '.count($past).' earlier reviewed payments match the account, description, amount and '.$plan['cadence'].' timing.',
+                    'confidence' => $agrees ? 'high' : 'medium', 'reason' => $record->name.' and '.count($past).' earlier reviewed payments match the account, description, amount and '.$plan['cadence'].' timing.'.($agrees ? '' : ' Earlier classifications differ from this confirmed plan. Verify the purpose before confirming.'),
                     'category' => $plan['category'], 'flow' => $flow, 'plan_id' => $record->id, 'plan_version' => $record->version, 'evidence_ids' => $past->pluck('id')->values()->all()];
             }
         }

@@ -150,6 +150,11 @@ test('a generic posted description is suggested as a loan only with a matching n
     $proposal = collect($actions[$tx->id])->firstWhere('kind', 'plan_payment');
     expect($proposal['reason'])->toContain('Fictional equipment note')->and($proposal['evidence_ids'])->toHaveCount(3)->and($tx->fresh()->flow)->toBe('expense');
     expect(collect($actions[$wrong->id] ?? [])->pluck('kind'))->not->toContain('plan_payment');
-    $this->actingAs($this->owner)->postJson(($this->urlFor)($tx), ($this->inputFor)($tx, $proposal))->assertOk();
+    $prior->update(['category' => 'giving', 'flow' => 'expense']);
+    $reconsidered = collect(($this->suggestions)()[$tx->id])->firstWhere('kind', 'plan_payment');
+    expect($reconsidered['confidence'])->toBe('medium')->and($reconsidered['reason'])->toContain('Earlier classifications differ');
+    $this->actingAs($this->owner)->postJson(($this->urlFor)($tx), ($this->inputFor)($tx, $proposal))->assertConflict();
+    $this->postJson(($this->urlFor)($tx), ($this->inputFor)($tx, $reconsidered))->assertOk();
+    expect($prior->fresh()->category)->toBe('giving');
     expect($tx->fresh()->flow)->toBe('debt_payment')->and($tx->fresh()->category)->toBe('transport');
 });

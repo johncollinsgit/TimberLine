@@ -27,12 +27,31 @@ class PaymentPatternService
         return $merchant;
     }
 
-    private static function spellingKey(string $name): ?string
+    public static function spellingKey(string $description): ?string
     {
+        $name = self::identity($description);
+        if ($name === null) {
+            return null;
+        }
         $stem = preg_replace('/\s+payments?$/u', '', $name);
         $stem = preg_replace('/([a-z])\1$/u', '$1', $stem);
 
         return mb_strlen($stem) >= 4 ? self::identity($stem) : null;
+    }
+
+    public static function accountLinks(Space $space): array
+    {
+        $restored = Event::where('space_id', $space->id)->where('action', 'source_coverage_restored')->max('id') ?? 0;
+        $pairs = Event::where('space_id', $space->id)->where('action', 'source_coverage_superseded')->where('id', '>', $restored)->get();
+        $links = [];
+        foreach ($pairs as $event) {
+            $old = $event->after['historical_account_id'];
+            $live = $event->after['live_account_id'];
+            $links[$old][] = $live;
+            $links[$live][] = $old;
+        }
+
+        return $links;
     }
 
     public static function cadence(array $dates, bool $fixed): ?string
@@ -79,15 +98,7 @@ class PaymentPatternService
         }
         $accounts = Account::where('space_id', $space->id)->whereKey($tx->account_id)->get()->keyBy('id');
         if (! $accountFilter) {
-            $restored = Event::where('space_id', $space->id)->where('action', 'source_coverage_restored')->max('id') ?? 0;
-            $pairs = Event::where('space_id', $space->id)->where('action', 'source_coverage_superseded')->where('id', '>', $restored)->get();
-            $ids = [$tx->account_id];
-            foreach ($pairs as $pair) {
-                $p = [$pair->after['historical_account_id'], $pair->after['live_account_id']];
-                if (in_array($tx->account_id, $p, true)) {
-                    $ids = [...$ids, ...$p];
-                }
-            }
+            $ids = [$tx->account_id, ...(self::accountLinks($space)[$tx->account_id] ?? [])];
             $accounts = Account::where('space_id', $space->id)->whereIn('id', array_unique($ids))->where('currency', $accounts->firstOrFail()->currency)->get()->keyBy('id');
         }
         $candidates = Transaction::where('space_id', $space->id)->whereIn('account_id', $accounts->keys())->where('removed', false)->where('pending', false)
