@@ -104,7 +104,9 @@ class WrenOrganizerConfirmation
         } catch (\Throwable) {
             $result = ['status' => 'uncertain', 'error' => 'confirmation_dispatch_uncertain', 'provider_message_id' => null];
         }
-        $this->store->query('deliveries', $tenant)->where('id', $row->id)->where('status', 'sending')->where('attempts', $attempt)
-            ->update([...$result, 'retry_at' => $result['status'] === 'failed' ? now()->addMinutes(5 * $attempt) : null, 'updated_at' => now()]);
+        // A slow provider response can arrive after the recovery worker marked the attempt uncertain.
+        $claimStates = $result['status'] === 'accepted' ? ['sending', 'uncertain'] : ['sending'];
+        $this->store->query('deliveries', $tenant)->where('id', $row->id)->whereIn('status', $claimStates)
+            ->where('attempts', $attempt)->whereNull('provider_message_id')->update([...$result, 'retry_at' => $result['status'] === 'failed' ? now()->addMinutes(5 * $attempt) : null, 'updated_at' => now()]);
     }
 }

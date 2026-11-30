@@ -264,3 +264,15 @@ it('preserves a recorded organizer STOP received while the configured mobile is 
         ->and($this->consent->blocked($this->tenant->id, $this->phone))->toBeTrue();
     Http::assertNothingSent();
 });
+
+it('retains a definitive receipt returned after a recovery worker marks the same attempt uncertain', function () {
+    $revision = $this->consent->grant($this->tenant, $this->organizer, $this->phone);
+    $sender = $this->mock(WrenOrganizerSmsSender::class);
+    $sender->shouldReceive('send')->once()->andReturnUsing(function () {
+        ($this->confirmationRows)()->update(['status' => 'uncertain']);
+
+        return ['status' => 'accepted', 'error' => null, 'provider_message_id' => 'SM'.str_repeat('a', 32)];
+    });
+    $this->consent->confirm($this->tenant->id, $revision);
+    expect($this->consent->activeRevision($this->tenant->id, $this->phone))->toBe($revision);
+});
