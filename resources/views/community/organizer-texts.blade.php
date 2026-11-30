@@ -55,6 +55,11 @@
             @if ($preview)</section>@else</form>@endif
         @endif
         @if ($preview)
+            <section class="consent-card" aria-labelledby="example-screens">
+                <h2 id="example-screens">Signed-in form examples</h2>
+                <p>These screenshots show the organizer’s private form and confirmation using a fictional test account.</p>
+                <p><a href="/community-assets/organizer-opt-in-example.png">View the blank opt-in form</a><br><a href="/community-assets/organizer-confirmation-example.png">View the opt-in confirmation</a></p>
+            </section>
             <section class="consent-card" id="sms-terms" aria-labelledby="sms-terms-title">
                 <h2 id="sms-terms-title">Organizer SMS terms</h2>
                 <p>Wren Family Soccer and Watershed Fellowship Upstate LLC offer signup alerts to the designated organizer. Each new family submission can trigger one text with a link to the private roster. Message frequency varies. Message and data rates may apply.</p>

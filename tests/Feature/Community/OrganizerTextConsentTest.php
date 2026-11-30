@@ -31,7 +31,11 @@ it('provides a read-only public preview and an initially unchecked private opt-i
     $preview = route('community.organizer-texts.example');
     $this->get($preview)->assertOk()->assertSeeText(WrenOrganizerConsent::TEXT)->assertSeeText('read-only example')
         ->assertSee(config('soccer.origin').'/privacy')->assertSee(config('soccer.origin').'/terms')->assertSeeText('Organizer SMS terms')
+        ->assertSee('/community-assets/organizer-opt-in-example.png')->assertSee('/community-assets/organizer-confirmation-example.png')
         ->assertDontSee('<form', false)->assertDontSee('checked')->assertDontSee($this->phone)->assertDontSee($this->leader->email);
+    foreach (['organizer-opt-in-example.png', 'organizer-confirmation-example.png'] as $image) {
+        expect(getimagesize(public_path('community-assets/'.$image))['mime'])->toBe('image/png');
+    }
     $this->post($preview, $this->form)->assertMethodNotAllowed();
     $this->get($this->url)->assertRedirect()->assertSessionHas('url.intended', $this->url);
     $this->post($this->url, $this->form)->assertRedirect();
