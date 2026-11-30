@@ -18,6 +18,9 @@ class SoccerDeliveryService
         if ($this->signupSms->withinSendingHours()) {
             $roster = (clone $due)->where('recipient_key', $rosterKey)->whereNull('provider_message_id')->limit(50)->get();
             foreach ($roster as $delivery) {
+                if (! $this->signupSms->withinSendingHours()) {
+                    break;
+                }
                 $this->deliverSignupSms($tenant, $delivery);
             }
         }
@@ -155,8 +158,12 @@ class SoccerDeliveryService
         if (! $claim->update(['status' => 'sending', 'attempts' => $attempt, 'updated_at' => now()])) {
             return;
         }
-        $payload = $this->store->decrypt($delivery->payload);
-        $result = $this->signupSms->deliver($tenant, $payload, 'soccer:signup:'.$delivery->id.':'.$attempt);
+        try {
+            $payload = $this->store->decrypt($delivery->payload);
+            $result = $this->signupSms->deliver($tenant, $payload, 'soccer:signup:'.$delivery->id.':'.$attempt);
+        } catch (\Throwable) {
+            $result = ['status' => 'uncertain', 'provider_message_id' => null, 'error' => 'roster_dispatch_uncertain'];
+        }
         $this->store->query('deliveries', $tenant)->where('id', $delivery->id)->update([
             ...$result, 'updated_at' => now(), 'retry_at' => $result['status'] === 'failed' ? now()->addMinutes(5 * $attempt) : null,
         ]);
