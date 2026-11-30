@@ -1,5 +1,10 @@
 import {transferRow} from './transfer-match.js';
 
+export function canAssignOwnership(row) {
+  return Boolean(row && (row.editable || row.attribution_editable) && !row.pending && !row.removed && row.amount_cents !== 0
+    && !row.tax_purpose && ['expense','refund','income','owner_wages','reimbursement'].includes(row.flow));
+}
+
 export function selectable(row) {
   return Boolean(row.editable && !row.pending && !row.removed && !transferRow(row) &&
     ['income','expense','refund'].includes(row.flow) && !row.tax_purpose && !row.split_categories?.length &&
@@ -43,8 +48,9 @@ export function createLedgerActions({root,api,endpoint,dialog,field,esc,title,ge
     return `<div class="tr-ledger-bar">${count?`<label><input type="checkbox" data-ledger-all ${selected.size===count?'checked':''}>Select visible</label><span data-ledger-count aria-live="polite">${selected.size} selected</span><button type="button" data-action="ledger-category" ${selected.size?'':'hidden'}>Categorize selected</button>`:''}${last && getReports().some(r=>r.space.id===last.space)?`<div class="tr-ledger-undo" role="status">${esc(last.message)} <button type="button" data-action="ledger-undo">Undo</button></div>`:''}</div>`;
   }
   function detail(row,space) {
-    if (!row.editable) return '';
-    return `<div class="tr-ledger-detail-actions">${transferRow(row)?'':`<button type="button" data-action="ledger-history" ${attr(row,space)}>Review similar payments</button>`}<button type="button" data-action="ledger-delete" ${attr(row,space)}>Delete transaction</button></div>`;
+    const ownership=canAssignOwnership(row)?`<button type="button" data-action="split" data-id="${esc(row.id)}" data-space-id="${esc(space)}">Assign or split</button>`:'';
+    if (!row.editable) return ownership;
+    return `<div class="tr-ledger-detail-actions">${ownership}${transferRow(row)?'':`<button type="button" data-action="ledger-history" ${attr(row,space)}>Review similar payments</button>`}<button type="button" data-action="ledger-delete" ${attr(row,space)}>Delete transaction</button></div>`;
   }
   function choices(spaces) {
     const lists=getReports().filter(r=>spaces.includes(r.space.id)).map(r=>r.category_options??[]);

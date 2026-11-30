@@ -7,7 +7,7 @@ import {accountOptions, budgetPath, sourceSections} from './home-scope.js';
 import {renderBudgetComparisons} from './budget-comparisons.js';
 import {billPromotionButton} from './bill-promotion.js';
 import {createLiveCardCheck} from './live-card-check.js';
-import {createLedgerActions} from './ledger-actions.js';
+import {canAssignOwnership,createLedgerActions} from './ledger-actions.js';
 import {createHomeReview} from './home-review.js';
 import './budget-comparisons.css';
 import Chart from 'chart.js/auto';
@@ -1214,6 +1214,10 @@ function boot() {
       else if(a==='link-spaces')dialog('Link an authorized business',field('business_id','Business space','text','',spaces.filter(s=>s.kind==='business').map(s=>({value:s.id,label:s.name}))),async v=>{await api(endpoint('/links'),'POST',{business_id:Number(v.get('business_id'))});});
       else if(a==='profile')dialog('Your Bullshit Spending defaults',data.category_options.map(c=>field(c,title(c),'checkbox',data.settings.discretionary_categories.includes(c))).join(''),async v=>{await api(endpoint('/settings'),'PATCH',{discretionary_categories:data.category_options.filter(c=>v.get(c)==='on')});});
       else if(a==='split' && ['expense','refund','income','owner_wages','reimbursement'].includes(tx.flow)){$('#tr-dialog').close();await visualFinance.openAttribution(tx,rememberSplitEdit);}
+      else if(a==='split' && canAssignOwnership(tx)){
+        $('#tr-dialog').close();
+        await visualFinance.openAttribution({...tx,source_space_id:tx.source_space_id??spaceId},rememberSplitEdit);
+      }
       else if(a==='split'){$('#tr-dialog').close();dialog('Allocate this transaction',`<p class="tr-subtle">Original amount: ${evidenceMoney(tx,tx.amount_cents)}. Assign an amount to another authorized space; the remainder stays here. Household/business spaces must be linked, or you must own both businesses. The original bank account and cash movement stay unchanged.</p>${field('space_id','Other authorized space','text','',spaces.filter(s=>s.id!==active).map(s=>({value:s.id,label:s.name})))}${field('mode','Split by','text','percent',['percent','dollars'])}${field('amount','Percentage or signed dollar amount','number',50)}`,async v=>{const other=v.get('mode')==='percent'?percentShare(tx.amount_cents,v.get('amount')):minor(v.get('amount'));await api(endpoint(`/transactions/${id}/split`),'POST',{version:tx.version,splits:[{space_id:active,amount_cents:tx.amount_cents-other},{space_id:Number(v.get('space_id')),amount_cents:other}]});});}
       else if(a==='debt-suggestion')recordForm('debt',null,Object.fromEntries(Object.entries(data.debt_suggestions[Number(target.dataset.index)]).filter(([,v])=>v!==null)));
       else if(a==='sell')dialog('Record a metals sale',field('quantity','Quantity sold','number',1)+field('proceeds','Proceeds after fees ($)','number',0)+field('transaction_id','Matching bank transaction ID (optional)','number',''),async v=>{await api(endpoint(`/records/${id}/sell`),'POST',{quantity:v.get('quantity'),proceeds_cents:minor(v.get('proceeds')),version:r.version,transaction_id:v.get('transaction_id')?Number(v.get('transaction_id')):null});});

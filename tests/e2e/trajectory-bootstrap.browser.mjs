@@ -305,7 +305,7 @@ try{
   }
   if(onlyTransfer){
    await checkLedgerActions({context,origin,engine:name});
-   checks.push(name+': aligned search, multiple selection, category changes and on-sheet undo for edits and deletions');
+   checks.push(name+': aligned search, multiple selection, shared purchase assignment and on-sheet undo for edits and deletions');
    await checkCompactReview({context,origin,engine:name});
    checks.push(name+': compact review disclosure, evidence, single primary CTA, transfer actions and read-only opening');
   }

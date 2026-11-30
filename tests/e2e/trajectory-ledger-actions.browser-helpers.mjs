@@ -51,6 +51,18 @@ export async function checkLedgerActions({context,origin,engine}) {
     await row.getByRole('checkbox').check();
     await row.locator('[data-action="transaction-list-detail"]').click();
     await expect(details).toBeVisible();
+    await details.getByRole('button',{name:'Assign or split',exact:true}).click();
+    const split=page.getByRole('dialog',{name:'Split transaction'});
+    const workspace=split.getByRole('combobox',{name:'Workspace',exact:true});
+    await expect(workspace).toBeVisible();
+    const company=await workspace.locator('option').evaluateAll(options=>options.find(option=>!option.selected)?.value);
+    assert.ok(company,'The linked company can receive a purchase from the source card.');
+    await workspace.selectOption(company);
+    await expect(split.locator('select[name="category"]')).toBeEnabled();
+    await split.getByRole('button',{name:'Save allocation'}).click();
+    await expect(undo).toBeVisible();
+    await undo.click();await expect(rows).toHaveCount(2);
+    await rows.first().locator('[data-action="transaction-list-detail"]').click();
     await details.getByRole('button',{name:'Delete transaction',exact:true}).click();
     await modal.getByRole('button',{name:'Delete transaction',exact:true}).click();
     await expect(undo).toBeVisible();await expect(rows).toHaveCount(1);

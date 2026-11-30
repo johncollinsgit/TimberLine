@@ -86,7 +86,7 @@ export function initCompactTransactionList({root, getContext}) {
     }
     if (event.target.closest('[data-close-transaction-detail]')) {close();return;}
     // The original native editor takes over for deeper details or a split.
-    if (modal.contains(event.target) && event.target.closest('[data-action="classify"],[data-action="vf-review-row"],[data-action="vf-attribution"],[data-action="vf-select-row"],[data-action="category-review-change"],[data-action="home-review-promote"],[data-action="transfer-match"],[data-action="ledger-history"],[data-action="ledger-delete"]')) close(false);
+    if (modal.contains(event.target) && event.target.closest('[data-action="classify"],[data-action="vf-review-row"],[data-action="vf-attribution"],[data-action="vf-select-row"],[data-action="category-review-change"],[data-action="home-review-promote"],[data-action="transfer-match"],[data-action="ledger-history"],[data-action="ledger-delete"],[data-action="split"]')) close(false);
   };
   const cancel = () => {selected = entry = context = sourceHtml = null;opener?.isConnected && opener.focus({preventScroll: true});};
   const observer = new doc.defaultView.MutationObserver(sync);

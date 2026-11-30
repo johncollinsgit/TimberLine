@@ -76,7 +76,7 @@ export async function openSplitEditor({root, row, sourceSpace, api, endpoint, es
   function render() {
     modal.innerHTML = `<form><header><div><h2>Split transaction</h2><p>${esc(row.merchant)} · ${esc(row.date ?? '')}</p></div><strong>${precise(total)}</strong></header>
       <p class="vf-split-source"><strong>Source account</strong> ${esc(sourceAccount ?? 'Unavailable')}</p>
-      <p class="vf-caption">Assign each part to a budget account and category. The original posting stays in the source account.</p>
+      <p class="vf-caption">Choose a workspace for the whole transaction, or add a part to split it. The original posting stays in the source account.</p>
       <div class="vf-attribution-lines">${lines.map(part).join('')}</div>
       <button type="button" data-add-part ${lines.length >= 50 ? 'disabled' : ''}>Add part</button>
       <div class="vf-split-progress"><progress max="${total}" value="0" aria-label="Amount assigned outside the remaining part"></progress><span data-split-status role="status"></span></div>

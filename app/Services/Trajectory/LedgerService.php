@@ -258,7 +258,9 @@ class LedgerService
 
     public function entries(Space $space, ?string $start = null, ?string $end = null, ?array $ids = null, ?int $accountId = null, ?User $viewer = null): array
     {
-        $query = Allocation::where('trajectory_allocations.space_id', $space->id)->join('trajectory_transactions as t', 't.id', '=', 'transaction_id')->where('t.removed', false)->where('t.pending', false);
+        $query = Allocation::where('trajectory_allocations.space_id', $space->id)->join('trajectory_transactions as t', 't.id', '=', 'transaction_id')
+            ->where('t.removed', false)->where('t.pending', false)
+            ->where(fn ($q) => $q->where('t.space_id', $space->id)->orWhere('trajectory_allocations.amount_cents', '!=', 0));
         if ($accountId !== null) {
             $query->where('t.space_id', $space->id)->where('t.account_id', $accountId);
         }

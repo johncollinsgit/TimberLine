@@ -24,7 +24,9 @@ class LedgerChangeService
                 $space = $spaces[$item['space_id']];
                 $tx = Transaction::where('space_id', $space->id)->whereKey($item['id'])->lockForUpdate()->firstOrFail();
                 abort_unless($tx->version === (int) $item['version'] && ! $tx->pending && ! $tx->removed, 409, 'A selected transaction changed. Refresh and review your selection.');
-                $allocations = Allocation::where('transaction_id', $tx->id)->lockForUpdate()->get();
+                // Allocation undo retains a zero-value row in each former destination.
+                $allocations = Allocation::where('transaction_id', $tx->id)->lockForUpdate()->get()
+                    ->filter(fn ($allocation) => $allocation->space_id === $space->id || $allocation->amount_cents !== 0)->values();
                 abort_unless($allocations->count() === 1 && $allocations[0]->space_id === $space->id && $allocations[0]->amount_cents === $tx->amount_cents, 422, 'Review this split or shared transaction individually.');
                 app(MedicalSharingService::class)->assertUnbound($tx);
                 $reconciliation = Event::where('space_id', $space->id)->where('record_id', $tx->id)->whereIn('action', ['reconcile', 'undo_reconcile'])->latest('id')->first();
