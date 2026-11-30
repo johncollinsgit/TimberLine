@@ -10,6 +10,7 @@ export async function checkTransferMatch({context,origin,engine}) {
   page.on('request',req=>{if(req.method()==='POST' && /reconciliation$/.test(req.url()))writes++;});
   try {
     await page.goto(origin+'/trajectory?tab=home-transactions');
+    await content.getByRole('button',{name:'All transactions',exact:true}).click();
     await expect(content.locator('tr[data-list-key]').first()).toBeVisible();
     const row=content.locator('tr[data-list-key]').filter({hasText:label}).first();
     if(engine==='webkit')await row.locator('[data-action="transaction-list-detail"]').click();

@@ -1,5 +1,8 @@
 ## 2026-11-30 · Faster matching and navigation
 
+Transactions opens with Needs review selected at the left of the toolbar. Choose a
+category in an editable row to update it, and use Undo on the sheet to reverse it.
+
 Match opens immediately while Trajectory looks up the other side of a transfer.
 You can dismiss it while the search runs. Returning to a loaded Home chart or
 budget reuses its current report. Account-filtered dashboards read only the

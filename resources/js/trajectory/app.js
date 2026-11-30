@@ -520,7 +520,7 @@ function boot() {
       let rows=evidenceRows??data?.transactions??[];
       if(filter.ids)rows=rows.filter(r=>filter.ids.includes(r.id));
       if(filter.category)rows=rows.filter(r=>r.category===filter.category);
-      if(filter.review)rows=rows.filter(r=>!r.reviewed);
+      if(filter.review ?? (tab==='home-transactions'))rows=rows.filter(r=>(!r.reviewed || ['unmatched','changed'].includes(r.transfer_review)) && r.date>=data.range.start && r.date<=data.range.end);
       return {...base,budget_account_id:null,from:data?.range.start,through:data?.range.end,level:'transactions',category:filter.category??null,subcategory:null,transaction_ids:[...new Set(rows.map(r=>r.id))].slice(0,100),transaction_versions:Object.fromEntries(rows.slice(0,100).map(r=>[r.id,r.version])),selection_truncated:rows.length>100,focused_transaction:false};
     }
     if(!['overview','analysis','budget'].includes(tab))return {...base,from:data?.range.start,through:data?.range.end,level:tab,category:null,subcategory:null,transaction_ids:[],transaction_versions:{},selection_truncated:false,focused_transaction:false};
@@ -733,13 +733,14 @@ function boot() {
     return `<div class="tr-review-suggestions"><div class="tr-labels"><div><h3>Suggested bulk reviews</h3><p class="tr-subtle">Built from your past choices and clear merchant-title context. Nothing changes until you apply a suggestion.</p></div><span class="tr-pill">${suggestions.reduce((total,s)=>total+s.count,0)} ready</span></div>${suggestions.map((s,i)=>`<div class="tr-row tr-suggestion"><div><strong>${esc(s.merchant)} → ${esc(title(s.category))}</strong><div class="tr-subtle">${s.count} purchases · ${precise(s.amount_cents)} total · ${esc(s.evidence)}</div></div>${btn(`Review ${s.count} together`,'bulk-suggestion',`data-index="${i}"`)}</div>`).join('')}</div>`;
   }
   function transactions() {
+    const homeList=tab==='home-transactions';
+    const reviewOnly=filter.review ?? homeList;
     const definitions=reviewDefinitions();
     let rows=(evidenceRows??data.transactions).map(row=>normalizedReviewRow(row,definitions));
     if(filter.category)rows=rows.filter(t=>t.category===filter.category);
     if(filter.date)rows=rows.filter(t=>t.date===filter.date);
-    if(filter.review){rows=rows.filter(t=>!t.reviewed||['unmatched','changed'].includes(t.transfer_review));if(!filter.ids&&!filter.date)rows=rows.filter(t=>t.date>=data.range.start&&t.date<=data.range.end);}
+    if(reviewOnly){rows=rows.filter(t=>!t.reviewed||['unmatched','changed'].includes(t.transfer_review));if(!filter.ids&&!filter.date)rows=rows.filter(t=>t.date>=data.range.start&&t.date<=data.range.end);}
     if(filter.ids)rows=rows.filter(t=>filter.ids.includes(t.id));
-    const homeList=tab==='home-transactions';
     const listContext=JSON.stringify([reportContext(),tab,filter]);
     if(transactionListContext!==listContext){transactionListContext=listContext;transactionPage=0;transactionQuery='';}
     if(homeList && transactionQuery){
@@ -755,13 +756,13 @@ function boot() {
     legacyReviewRows=rows;
     const review=scope==='both'?{render:()=>'',renderUndo:()=>''}:transactionReview;
     ledgerActions.setRows(rows.map(row=>({row,space:row.space_id||active})),JSON.stringify([listContext,transactionQuery,transactionPage]));
-    const body=ledgerActions.bar()+renderLegacyTransactionLedger({ledgerActions,rows,scope,active,filter,transactionReview:review,esc,title,date,evidenceMoney,btn,empty,billPromotionButton});
+    const body=ledgerActions.bar()+renderLegacyTransactionLedger({ledgerActions,rows,scope,active,filter:{...filter,review:reviewOnly},searching:!!transactionQuery&&homeList,transactionReview:review,esc,title,date,evidenceMoney,btn,empty,billPromotionButton});
     const receiptVisible=row=>row.data.purchased_on>=data.range.start&&row.data.purchased_on<=data.range.end&&
       (accountFilter===null||data.transactions.some(transaction=>transaction.id===row.data.transaction_id));
     const receipts=scope==='both'?[]:data.records.filter(r=>r.kind==='receipt' && receiptVisible(r));
     const search=homeList?`<form class="tr-transaction-search" role="search" id="tr-transaction-search"><label>Merchant, account or category<input type="search" name="query" enterkeyhint="search" value="${esc(transactionQuery)}" placeholder="Keywords"></label><button type="submit" aria-label="Search"><svg class="tr-search-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg><span>Search</span></button></form>`:'';
     const paging=homeList&&pages>1?`<div class="tr-transaction-pagination" role="group" aria-label="Transaction pages">${btn('Previous','home-list-prev',transactionPage===0?'disabled':'')}<span>${transactionPage*transactionPageSize+1}–${Math.min(count,(transactionPage+1)*transactionPageSize)} of ${count}</span>${btn('Next','home-list-next',transactionPage+1>=pages?'disabled':'')}</div>`:'';
-    const tools=`<div class="tr-transaction-tools">${search}<div class="tr-transaction-filters" role="group" aria-label="Transaction filter">${btn('All transactions','clear',`aria-pressed="${!filter.review}"`)}${btn('Needs review','review',`aria-pressed="${!!filter.review}"`)}</div>${scope!=='both'?`<div role="group" aria-label="Statement tools">${btn('Match transfers','reconciliation')}${btn('Import statement','import')}</div>`:''}</div>`;
+    const tools=`<div class="tr-transaction-tools"><div class="tr-transaction-filters" role="group" aria-label="Transaction filter">${btn('Needs review','review',`aria-pressed="${reviewOnly}"`)}${btn('All transactions','clear',`aria-pressed="${!reviewOnly}"`)}</div>${search}${scope!=='both'?`<div role="group" aria-label="Statement tools">${btn('Match transfers','reconciliation')}${btn('Import statement','import')}</div>`:''}</div>`;
     return panel(tab==='home-transactions'?'Transactions':'Review transactions',tools+(tab==='home-transactions'?'':reviewSuggestions())+body+paging,transactionSortControl(transactionSort))+liveCards.html()+(scope!=='both'?panel('Receipt research',receipts.map(r=>`<div class="tr-row"><div><strong>${esc(r.name)}</strong><p class="tr-subtle">${esc(r.data.summary)}</p><div class="tr-source">${esc(r.data.source)} · ${esc(r.data.purchased_on)} · ${r.data.transaction_id?'Matched statement #'+r.data.transaction_id:'Not matched to a posted purchase'}</div></div><div>${money(r.data.amount_cents)} ${btn('Review receipt','edit',`data-id="${r.id}"`)}</div></div>`).join('')||empty('Receipts explain existing purchases; they never create a second expense.'),btn('Add receipt evidence','add','data-kind="receipt"')):'');
   }
   function bills() {
@@ -1221,7 +1222,7 @@ function boot() {
       }
       else if(a==='date')showTransactions({date:target.dataset.date});
       else if(a==='review'){remember();tab=tab==='home-transactions'?'home-transactions':'transactions';filter={review:true};evidenceRows=null;render();}
-      else if(a==='clear'&&tab==='home-transactions'){remember();filter={};evidenceRows=null;render();}
+      else if(a==='clear'&&tab==='home-transactions'){remember();filter={review:false};evidenceRows=null;render();}
       else if(a==='clear')showTransactions({});
       else if(a==='reconciliation') await showTransferMatches();
       else if(a==='combined'){

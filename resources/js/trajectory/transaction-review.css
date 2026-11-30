@@ -208,3 +208,14 @@
 }
 .tr-review-primary-label { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; overflow-wrap:anywhere; white-space:normal; }
 .tr-app .tr-review-queue-cta button { box-sizing:border-box; height:44px; }
+
+.tr-app select.tr-cell-category { width:auto; max-width:100%; min-width:0; border:1px solid #bccdc4; border-radius:6px; padding:4px 6px; color:#245746; background-color:#f6faf7; font:inherit; }
+@media(max-width:700px) {
+  .tr-ledger-sheet tbody tr:has(select.tr-cell-category) { grid-template-columns:22px auto minmax(0,1fr) auto; }
+  .tr-ledger-sheet.tr-needs-review tbody tr:has(select.tr-cell-category) { grid-template-columns:22px auto minmax(0,1fr) clamp(5.5rem,26vw,8rem); }
+  .tr-ledger-sheet tbody tr:has(.tr-cell-category) td.tr-review-merchant { grid-column:2/4; }
+  .tr-ledger-sheet tbody tr:has(.tr-cell-category) td:is(.tr-review-amount,.tr-review-actions) { grid-column:4; }
+  .tr-ledger-sheet tbody td.tr-review-category:has(.tr-cell-category) { display:block; grid-column:3; grid-row:2; align-self:center; }
+  .tr-ledger-sheet .tr-review-category:has(.tr-cell-category)>:not(.tr-cell-category) { display:none; }
+  .tr-app .tr-ledger-sheet select.tr-cell-category { min-height:26px; font-size:12px; padding-block:1px; }
+}

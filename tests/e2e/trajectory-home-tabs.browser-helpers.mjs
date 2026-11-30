@@ -151,7 +151,13 @@ export async function checkHomeTabs({context, origin, width, populatedHouse, sea
   await expect(sidebar.getByRole('button').nth(1)).toHaveAccessibleName('Transactions');
   await transactionLink.click();await ready();await selectedHome('Transactions','home-transactions');
   await expect(content.getByRole('group',{name:'Transaction filter'})).toBeVisible();
-  if(seasonalFixture) await expect(content.getByRole('row').filter({hasText:'Fictional North Books'})).toHaveCount(1);
+  await expect(content.getByRole('button',{name:'Needs review',exact:true})).toHaveAttribute('aria-pressed','true');
+  if(seasonalFixture) {
+    const reviewed=content.getByRole('row').filter({hasText:'Fictional North Books'});
+    await expect(reviewed).toHaveCount(0);
+    await content.getByRole('button',{name:'All transactions',exact:true}).click();
+    await expect(reviewed).toHaveCount(1);
+  }
   await expect(month).toHaveAttribute('value',ledgerMonth);
   await expect(scopes).toHaveAttribute('data-scope',ledgerScope);
   await expect(accounts).toHaveValue(selected.split(':')[1]);
