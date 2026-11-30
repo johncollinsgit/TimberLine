@@ -4,6 +4,8 @@ return [
     'enabled' => (bool) env('WATERSHED_ENABLED', false),
     'tenant_slug' => 'wren-family-soccer',
     'origin' => 'https://watershedfellowship.com',
+    'spring_2027_standard_cents' => env('WATERSHED_SPRING_2027_STANDARD_CENTS'),
+    'spring_2027_returning_cents' => env('WATERSHED_SPRING_2027_RETURNING_CENTS'),
     'bridge_secret' => env('WATERSHED_BRIDGE_SECRET'),
     'permission_text' => 'For ALL youth activities, we expect each participant to conform to these rules of conduct:
 No possession or use of alcohol, drugs, or tobacco
