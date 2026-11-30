@@ -37,7 +37,17 @@ does not automatically grant future preapproval. Leadership decisions use optimi
 versions and row locks. Signed releases reference the submission version even when
 later admission decisions increment the application's current version.
 
-Fees follow approved classes: Nursery $0, Kinder and older $75 per child. Acceptance
+Private runtime keys `WATERSHED_SPRING_2027_STANDARD_CENTS` and
+`WATERSHED_SPRING_2027_RETURNING_CENTS` set Spring 2027 tuition. Configure both
+with positive integer cents before opening registration. A verified household can
+see its own rate, which applies to every tuition-paying student, including new siblings.
+Nursery is free. A matched historical Watershed roster entry or an accepted or registered
+application from an earlier Watershed semester qualifies the household. A Wren account
+and admission preapproval alone do not qualify it. Leadership resolves unmatched roster
+entries in its existing workspace. The server checks the family's reviewed rate at
+submission and preserves its fee ceiling at acceptance. A returning-family match made
+before acceptance can lower that fee. Issued invoices keep their original amounts.
+Other semesters retain the existing fee policy. Acceptance
 creates one invoice; Nursery-only families register without collection. No team
 capacities, reserved seats, waitlists or admission expiry timers are used.
 
