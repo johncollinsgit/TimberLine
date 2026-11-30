@@ -3,6 +3,7 @@
 namespace App\Services\Watershed;
 
 use App\Services\Soccer\SoccerStore;
+use App\Services\Soccer\WrenSignupSms;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -158,6 +159,13 @@ class WatershedRegistration
                 $this->store->query('applications', $tenant)->where('id', $id)->update($values);
             } else {
                 $this->store->insert('applications', $tenant, ['id' => $id, 'term_id' => $term->id, 'family_id' => $family->id, ...$values]);
+                $sms = app(WrenSignupSms::class)->payload($tenant, 'watershed');
+                if ($sms !== null) {
+                    $this->store->insert('deliveries', $tenant, [
+                        'delivery_key' => 'signup:'.$id,
+                        'payload' => $this->store->encrypt($sms),
+                    ]);
+                }
             }
             foreach ($children as $child) {
                 $answers = [...array_intersect_key($contact, array_flip(self::CONTACT)), ...$child['medical'], 'child1Name' => $child['name'], 'child1Birthday' => $child['birthday'], 'child1Age' => (string) $this->placement->assess($child['birthday'], $term->school_year)['age'], 'child1Grade' => (string) $child['grade'], 'requestedClass' => WatershedPlacement::CLASSES[$child['class']], 'guardianSignature' => $data['guardianSignature'], 'releaseSignature' => $data['releaseSignature'], 'parentEmail' => $family->email, 'season' => $term->name, 'medical_reviewed' => true, 'guardian_permission' => true, 'medical_release_permission' => true, 'teaching_acknowledgement' => $payload['teaching_text'], 'permission_text' => config('watershed.permission_text'), 'medical_release_text' => config('watershed.medical_release_text')];

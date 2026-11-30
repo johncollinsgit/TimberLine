@@ -26,6 +26,12 @@ class SoccerEvents
                 }
             }
         }
+        if ($action === 'family_registration_submitted' && $season && $family && ! empty($data['registration_ids'])) {
+            $alert = app(WrenSignupSms::class)->payload($tenant, 'soccer', $season);
+            if ($alert) {
+                $this->queueNotification($tenant, $id, 'roster_sms', $alert);
+            }
+        }
         $emailMode = config('soccer.notification_mode') === 'email';
         if ($emailMode && $waitlist && $family && ! $familyText) {
             $familyText = 'Wren Soccer: your family registration has an update. Sign in to review each child’s placement and any next steps: '.config('soccer.origin').'/spring';

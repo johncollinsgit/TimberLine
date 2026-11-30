@@ -83,7 +83,11 @@ readiness before opening. The first release deliberately leaves registration clo
 
 `watershed:process` runs every minute and claims each pending email before dispatch.
 Accepted mail stores its provider ID. Failures remain uncertain; do not blindly
-reset or resend. No initial roster import sends messages. No SMS is added.
+reset or resend. Initial roster imports are silent. A family's first submitted
+application can queue one organizer text with a link to Class rosters. Sibling
+applications submitted together count once. Edits, acceptance and payment do
+not repeat the signup text. See the organizer signup text section of
+`docs/operations/wren-soccer.md` for the approved Wren sender and delivery setup.
 
 ## Verification and rollback
 
