@@ -441,7 +441,7 @@ function boot() {
   const refreshReview = () => mountedAnalysisLedger() ? refreshSavedCategory() : load();
   const transactionReview=createTransactionReview({canRefine:row=>reviewDefinitions().some(definition=>definition.parent_key===row.category),getContext:()=>({space_id:active,account_id:accountFilter,from:data?.range.start??visualMetadata?.range.start,through:data?.range.end??visualMetadata?.range.end,program_id:tab==='analysis'?visualFinance.capture().program:null,view:tab}),api,endpoint,esc,precise,onRender:renderReviewControls,onChanged:refreshReview,notice,
     onChangeCategory:categoryChoiceForm,onSaved:(row,category,isCurrent)=>saveTransactionCategory({row,category,targetSpace:active,categoryDefinitions:reviewDefinitions(),api,endpoint,isCurrent})});
-  const liveCards=createLiveCardCheck({api,endpoint,esc,precise,render,context:()=>({spaces:currentReports().map(r=>({id:r.space.id,name:r.space.name})),account:accountFilter,from:data?.range?.start,through:data?.range?.end>calendarToday?calendarToday:data?.range?.end,view:tab})});
+  const liveCards=createLiveCardCheck({root,api,endpoint,esc,precise,context:()=>({spaces:currentReports().map(r=>({id:r.space.id,name:r.space.name})),account:accountFilter,from:data?.range?.start,through:data?.range?.end>calendarToday?calendarToday:data?.range?.end,view:tab})});
   const ledgerActions=createLedgerActions({root,api,endpoint,dialog,field,esc,title,getReports:currentReports,getSpace:()=>active,getAccount:()=>accountFilter,getView:()=>JSON.stringify([reportContext(),tab,filter,transactionPage,transactionQuery]),refresh:load,notice});
   initCompactTransactionList({root,getContext:()=>[reportContext(),tab,visualFinance.capture()]});
   const homeReview=createHomeReview({ledgerActions,root,api,endpoint,getReports:currentReports,getContext:()=>({
@@ -617,7 +617,7 @@ function boot() {
   }
   function debtView() {
     if (scope !== 'personal') return panel('Household debt', '<p class="tr-subtle">Open a Personal workspace to review household cards, loans and payoff options.</p>');
-    if (accountFilter !== null) return panel('Household debt uses all accounts', '<p class="tr-subtle">Choose all accounts to review balances and compare payoff options.</p>', btn('Show all accounts','account-filter-clear'));
+    if (accountFilter !== null) return liveCards.html(true)+panel('Household debt uses all accounts', '<p class="tr-subtle">Choose all accounts to review balances and compare payoff options.</p>', btn('Show all accounts','account-filter-clear'));
     return isPlanContext(data) && data.household_trajectory ? liveCards.html(true)+householdPlan.renderDebt() : empty('Loading your household debt…');
   }
   function wholeSpacePlanNotice(){return panel('Your monthly plan uses all accounts',`<p class="tr-subtle">You are viewing ${esc(data.scope_filter?.label||'one account')}. A single account does not establish the household’s income need, budget or business funding capacity. Choose all accounts to review those plans.</p>`,btn('Show all accounts','account-filter-clear'));}
