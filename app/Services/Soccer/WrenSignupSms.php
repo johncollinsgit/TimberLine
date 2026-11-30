@@ -2,16 +2,13 @@
 
 namespace App\Services\Soccer;
 
-use App\Services\Marketing\MarketingSmsEligibilityService;
 use App\Services\Marketing\Messaging\TenantMessagingAccountResolver;
 use App\Services\Marketing\Messaging\TenantMessagingGateway;
-use App\Services\Marketing\MessagingContactChannelStateService;
-use App\Support\Marketing\MarketingIdentityNormalizer;
 use Illuminate\Support\Facades\Log;
 
 class WrenSignupSms
 {
-    public function __construct(private SoccerStore $store) {}
+    public function __construct(private WrenOrganizerConsent $consent) {}
 
     public function withinSendingHours(): bool
     {
@@ -26,13 +23,16 @@ class WrenSignupSms
             return null;
         }
         try {
-            $configured = $this->store->settings($tenant)['roster_signup_sms_phone'] ?? null;
-            $phone = app(MarketingIdentityNormalizer::class)->toE164($configured);
+            $phone = $this->consent->configuredPhone($tenant);
             if (! $phone) {
                 return null;
             }
+            $revision = $this->consent->activeRevision($tenant, $phone);
+            if (! $revision) {
+                return null;
+            }
             $route = app(TenantMessagingAccountResolver::class)->resolveWrenSignupSms($tenant);
-            if (! $route || $this->optedOut($tenant, $phone)) {
+            if (! $route) {
                 return null;
             }
         } catch (\Throwable $error) {
@@ -54,21 +54,14 @@ class WrenSignupSms
         $label = $program === 'soccer' ? 'Wren Family Soccer' : 'Watershed Fellowship';
         $body = $label.': New signup. View roster: '.$link.' Reply STOP to unsubscribe. HELP for help.';
 
-        return ['channel' => 'roster_sms', 'program' => $program, 'season' => $season, 'phone' => $phone, 'sender' => $route['sender'], 'body' => $body];
-    }
-
-    private function optedOut(int $tenant, string $phone): bool
-    {
-        $state = app(MessagingContactChannelStateService::class)->resolveSmsStatus($tenant, null, $phone);
-
-        return in_array($state, ['unsubscribed', 'suppressed', 'bounced'], true)
-            || app(MarketingSmsEligibilityService::class)->recordedOptOutPhones($tenant, [$phone]) !== [];
+        return ['channel' => 'roster_sms', 'program' => $program, 'season' => $season, 'phone' => $phone, 'sender' => $route['sender'], 'consent_revision' => $revision, 'body' => $body];
     }
 
     public function deliver(int $tenant, array $payload, string $deliveryKey): array
     {
         $current = $this->payload($tenant, $payload['program'] ?? '', $payload['season'] ?? null);
-        if (! $current || $current['phone'] !== ($payload['phone'] ?? null) || $current['sender'] !== ($payload['sender'] ?? null)) {
+        if (! $current || $current['phone'] !== ($payload['phone'] ?? null) || $current['sender'] !== ($payload['sender'] ?? null)
+            || $current['consent_revision'] !== ($payload['consent_revision'] ?? null)) {
             return ['status' => 'suppressed', 'provider_message_id' => null, 'error' => 'roster_recipient_or_sender_unavailable'];
         }
         try {

@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Tenant;
 use App\Services\Community\CommunityAccess;
 use App\Services\Community\CommunityWebPush;
+use App\Services\Soccer\WrenOrganizerConsent;
 use Illuminate\Http\Request;
 
 class CommunityController extends Controller
@@ -29,7 +30,9 @@ class CommunityController extends Controller
             'unsubscribeUrl' => route('community.push.unsubscribe', $scope),
         ];
 
-        return response()->view('community.home', compact('programs', 'pushConfig'))->header('Cache-Control', 'private, no-store');
+        $organizerTextUrl = app(WrenOrganizerConsent::class)->eligible($tenant, $request->user()) ? route('community.organizer-texts.show', $scope) : null;
+
+        return response()->view('community.home', compact('programs', 'pushConfig', 'organizerTextUrl'))->header('Cache-Control', 'private, no-store');
     }
 
     public function status(Request $request)

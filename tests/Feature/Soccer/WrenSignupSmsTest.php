@@ -1,11 +1,15 @@
 <?php
 
 use App\Models\Tenant;
+use App\Models\TenantAccessProfile;
 use App\Models\TenantMessagingAccount;
+use App\Models\TenantModuleState;
+use App\Models\User;
 use App\Services\Marketing\Messaging\TenantMessagingUsageService;
 use App\Services\Soccer\SoccerDeliveryService;
 use App\Services\Soccer\SoccerEvents;
 use App\Services\Soccer\SoccerStore;
+use App\Services\Soccer\WrenOrganizerConsent;
 use App\Services\Soccer\WrenSignupSms;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Client\Request;
@@ -16,6 +20,8 @@ beforeEach(function () {
     $this->travelTo(CarbonImmutable::parse('2026-11-30 12:00', 'America/New_York'));
     config([
         'soccer.enabled' => true,
+        'watershed.enabled' => true,
+        'watershed.leaders' => ['organizer@example.test'],
         'soccer.notification_mode' => 'email',
         'soccer.sms_enabled' => false,
         'soccer.admin_notification_emails' => [],
@@ -31,6 +37,11 @@ beforeEach(function () {
     $this->store = app(SoccerStore::class);
     $this->phone = '+12025550123';
     $this->store->saveSettings($this->tenant->id, ['roster_signup_sms_phone' => $this->phone]);
+    TenantAccessProfile::create(['tenant_id' => $this->tenant->id, 'plan_key' => 'starter', 'operating_mode' => 'direct', 'metadata' => ['workspace_focus' => 'soccer']]);
+    TenantModuleState::create(['tenant_id' => $this->tenant->id, 'module_key' => 'soccer', 'enabled_override' => true]);
+    $this->organizer = User::factory()->create(['email' => 'organizer@example.test', 'is_active' => true, 'approved_at' => now()]);
+    $this->organizer->tenants()->attach($this->tenant, ['role' => 'admin', 'membership_active' => true]);
+    $this->store->insert('families', $this->tenant->id, ['email' => $this->organizer->email, 'verified_at' => now(), 'profile' => $this->store->encrypt(['phone' => $this->phone])]);
     $this->season = $this->store->insert('seasons', $this->tenant->id, [
         'season_key' => 'spring-2027', 'name' => 'Spring', 'teams' => json_encode(config('soccer.teams')),
     ]);
@@ -56,6 +67,7 @@ beforeEach(function () {
 });
 
 it('sends one organizer text for a soccer family submission with the correct private season roster', function () {
+    app(WrenOrganizerConsent::class)->grant($this->tenant, $this->organizer, $this->phone);
     $providerId = 'SM'.str_repeat('1', 32);
     $endpoint = 'https://api.twilio.com/2010-04-01/Accounts/'.$this->account->provider_account_id.'/Messages.json';
     Http::fake([$endpoint => Http::response(['sid' => $providerId, 'status' => 'queued'], 201)]);
@@ -93,6 +105,7 @@ it('sends one organizer text for a soccer family submission with the correct pri
 });
 
 it('requires a verified Wren sender and recipient even when a legacy sender is configured', function () {
+    app(WrenOrganizerConsent::class)->grant($this->tenant, $this->organizer, $this->phone);
     $tenant = $this->tenant->id;
     expect($this->signup->payload($tenant, 'soccer', $this->season))->not->toBeNull();
     $other = Tenant::create(['name' => 'Other', 'slug' => 'other-program']);
@@ -121,6 +134,7 @@ it('requires a verified Wren sender and recipient even when a legacy sender is c
 });
 
 it('suppresses a queued signup after recipient changes without redirecting it to the new phone', function () {
+    app(WrenOrganizerConsent::class)->grant($this->tenant, $this->organizer, $this->phone);
     ($this->submit)();
     $this->store->saveSettings($this->tenant->id, ['roster_signup_sms_phone' => '+12025550125']);
     app(SoccerDeliveryService::class)->run($this->tenant->id);
@@ -129,6 +143,7 @@ it('suppresses a queued signup after recipient changes without redirecting it to
 });
 
 it('honors a verified organizer STOP across both programs without requiring a family record for the phone', function () {
+    app(WrenOrganizerConsent::class)->grant($this->tenant, $this->organizer, $this->phone);
     ($this->submit)();
     $url = url('/api/soccer/sms');
     $input = ['AccountSid' => $this->account->provider_account_id, 'Body' => 'STOP', 'From' => $this->phone,
@@ -147,5 +162,23 @@ it('honors a verified organizer STOP across both programs without requiring a fa
     ($this->submit)('next-signup');
     app(SoccerDeliveryService::class)->run($this->tenant->id);
     expect($this->store->query('deliveries', $this->tenant->id)->sole()->status)->toBe('suppressed');
+    Http::assertNothingSent();
+});
+
+it('enqueues only future submissions after opt-in and suppresses queued alerts across withdrawal and re-enrollment', function () {
+    $consent = app(WrenOrganizerConsent::class);
+    ($this->submit)('before-consent');
+    expect($this->signup->payload($this->tenant->id, 'watershed'))->toBeNull();
+    $consent->grant($this->tenant, $this->organizer, $this->phone);
+    ($this->submit)('before-consent');
+    expect($this->store->query('deliveries', $this->tenant->id)->count())->toBe(0);
+    ($this->submit)('after-consent');
+    $consent->revoke($this->tenant->id, $this->phone, $this->organizer);
+    $consent->grant($this->tenant, $this->organizer, $this->phone);
+    app(SoccerDeliveryService::class)->run($this->tenant->id);
+    expect($this->store->query('deliveries', $this->tenant->id)->sole()->status)->toBe('suppressed');
+
+    $this->organizer->tenants()->updateExistingPivot($this->tenant->id, ['membership_active' => false]);
+    expect($this->signup->payload($this->tenant->id, 'soccer'))->toBeNull();
     Http::assertNothingSent();
 });
