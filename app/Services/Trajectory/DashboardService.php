@@ -398,7 +398,7 @@ class DashboardService
     public function recurringSuggestions($entries, array $schedules, ?int $limit = 30): array
     {
         $suggestions = [];
-        foreach ($entries->filter(fn ($e) => $e['editable'] && ! $e['face_punched'] && ! ClassificationService::isAmbiguousMerchant($e['merchant']) && in_array($e['flow'], ['expense', 'income'], true))->keyBy('id')->groupBy(fn ($e) => $e['account_id'].':'.$e['flow'].':'.ClassificationService::merchant($e['merchant'])) as $rows) {
+        foreach ($entries->filter(fn ($e) => $e['editable'] && ! $e['face_punched'] && PaymentPatternService::identity($e['merchant']) !== null && in_array($e['flow'], ['expense', 'income'], true))->keyBy('id')->groupBy(fn ($e) => $e['account_id'].':'.$e['flow'].':'.PaymentPatternService::identity($e['merchant'])) as $rows) {
             if ($rows->count() < 3) {
                 continue;
             }
@@ -407,20 +407,7 @@ class DashboardService
             if (collect($schedules)->contains(fn ($r) => $r['account_id'] === $last['account_id'] && ClassificationService::merchant($r['merchant']) === ClassificationService::merchant($last['merchant']))) {
                 continue;
             }
-            $gaps = [];
-            for ($i = 1; $i < $rows->count(); $i++) {
-                $gaps[] = (int) CarbonImmutable::parse($rows[$i - 1]['date'])->diffInDays(CarbonImmutable::parse($rows[$i]['date']));
-            }
-            $min = min($gaps);
-            $max = max($gaps);
-            $cadence = match (true) {
-                $min >= 6 && $max <= 8 => 'weekly',
-                $min >= 13 && $max <= 15 => 'biweekly',
-                $min >= 27 && $max <= 32 => 'monthly',
-                $min >= 88 && $max <= 94 => 'quarterly',
-                $min >= 363 && $max <= 368 => 'yearly',
-                default => null,
-            };
+            $cadence = PaymentPatternService::cadence($rows->pluck('date')->all(), $rows->pluck('amount_cents')->unique()->count() === 1);
             if (! $cadence) {
                 continue;
             }

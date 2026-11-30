@@ -31,6 +31,7 @@ beforeEach(function (): void {
 });
 
 it('creates a short-lived opaque customer proof with no bearer token at rest', function (): void {
+    $this->freezeTime();
     $issued = $this->proof->issueForAuthenticatedProfile($this->profile, $this->accepted, $this->accountLink);
     expect($issued['qr_payload'])->toStartWith('everbranch-reward:v1:')
         ->and($issued['expires_at'])->toBe(now()->addSeconds(120)->toIso8601String());

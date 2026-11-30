@@ -1,13 +1,14 @@
 import {transferRow, transferButton, movementLabel} from './transfer-match.js';
 import {merchantIcon, categoryIcon} from './transaction-icons.js';
 import {minor} from './money.js';
+import {compareTransactions, transactionSortControl} from './transaction-sort.js';
 import {createTransactionReview, normalizedReviewRow, reviewRowKey, saveTransactionCategory, transactionIdentityHtml} from './transaction-review.js';
 
 import {billPromotionButton, canPromote} from './bill-promotion.js';
 
 const pageSize = 20;
 
-export function createHomeReview({root, api, endpoint, getContext, getReports, onRender, onChange, onEdit, dialog, field, esc, precise, notice}) {
+export function createHomeReview({getSort = () => 'newest',ledgerActions,root, api, endpoint, getContext, getReports, onRender, onChange, onEdit, dialog, field, esc, precise, notice}) {
   const sessions = new Map(), dismissed = new Set();
   let visibleItems = new Map(), detail = null;
   let contextKey = '', page = 0, saved = null;
@@ -94,7 +95,7 @@ export function createHomeReview({root, api, endpoint, getContext, getReports, o
     const fallback = button('details','Review details',attrs);
     const categoryCTA = !movement && !actions.length && !row.split_categories ? namespaced(categorySession(spaceId).slot(row,'primary',description)) : '';
     const primary = categoryCTA || describe((movement ? transferButton(row,spaceId,esc) : actions.length ? smartButton(item,actions[0]) : '') || fallback);
-    return `<article class="tr-review-queue-row" data-review-row="${esc(itemKey(spaceId,row))}" data-home-review-space="${esc(spaceId)}"><button type="button" class="tr-review-queue-open" id="${esc(description)}" data-action="home-review-details" ${attrs} aria-haspopup="dialog"><span class="tr-review-queue-icon">${merchantIcon(row)}</span><span class="tr-review-queue-copy"><strong>${esc(row.merchant)}</strong><small>${metadata.map(esc).join(' · ')}</small></span><strong class="tr-review-queue-amount">${esc(money(row,row.amount_cents,report))}</strong></button><div class="tr-review-queue-cta">${primary}</div></article>`;
+    return `<article class="tr-review-queue-row" data-review-row="${esc(itemKey(spaceId,row))}" data-home-review-space="${esc(spaceId)}">${ledgerActions?.checkbox(row,spaceId)??''}<button type="button" class="tr-review-queue-open" id="${esc(description)}" data-action="home-review-details" ${attrs} aria-haspopup="dialog"><span class="tr-review-queue-icon">${merchantIcon(row)}</span><span class="tr-review-queue-copy"><strong>${esc(row.merchant)}</strong><small>${metadata.map(esc).join(' · ')}</small></span><strong class="tr-review-queue-amount">${esc(money(row,row.amount_cents,report))}</strong></button><div class="tr-review-queue-cta">${primary}</div></article>`;
   }
   function smartCard(item, action) {
     const {row,report} = item, plan = action.schedule, attrs = attributes(item);
@@ -112,7 +113,7 @@ export function createHomeReview({root, api, endpoint, getContext, getReports, o
     const categoryDetail = movement ? `<p>${esc(movementLabel(row))} · ${row.transfer_review === 'matched' ? 'Matched' : row.transfer_review === 'changed' ? 'Match needs review' : 'Unmatched'}</p>`
       : `<p>${categoryIcon(row)}${esc(category.replaceAll('_',' '))}</p>`;
     const categoryReview = !movement && !row.split_categories && !actions.some(a => a.kind === 'refund') ? namespaced(categorySession(spaceId).slot(row,'detail')) : '';
-    const controls = movement ? transferButton(row,spaceId,esc) : button('edit','Edit transaction',attrs) + (!actions.some(a => a.schedule) ? billPromotionButton(row,spaceId,esc) : '');
+    const controls = movement ? transferButton(row,spaceId,esc) : button('edit','Edit transaction',attrs) + (ledgerActions?.detail(row,spaceId)??'') + (!actions.some(a => a.schedule) ? billPromotionButton(row,spaceId,esc) : '');
     return `<header><h2 id="tr-review-detail-title">Transaction details</h2>${button('close-details','Close')}</header><div class="tr-review-detail-summary"><div class="tr-review-detail-heading"><strong>${merchantIcon(row)}${esc(row.merchant)}</strong><strong>${esc(money(row,row.amount_cents,report))}</strong></div><p>${facts}</p>${categoryDetail}${flags.length ? '<p>'+flags.map(esc).join(' · ')+'</p>' : ''}${transactionIdentityHtml(row,{esc})}${row.explanation ? '<p>'+esc(row.explanation)+'</p>' : ''}</div>${actions.map(a=>smartCard(item,a)).join('')}${categoryReview}<div class="tr-review-detail-actions">${controls}</div>`;
   }
   function closeDetail(restore = true) {
@@ -157,7 +158,7 @@ export function createHomeReview({root, api, endpoint, getContext, getReports, o
     observer.observe(content,{childList:true,subtree:true});
     modal.addEventListener('cancel',event=>{event.preventDefault();closeDetail();});
     modal.addEventListener('click',event=>{
-      if (event.target.closest('[data-action="transfer-match"]')) closeDetail();
+      if (event.target.closest('[data-action="transfer-match"],[data-action="ledger-history"],[data-action="ledger-delete"]')) closeDetail();
       else if (event.target === modal) {
         const rect=modal.getBoundingClientRect();
         if (event.clientX<rect.left || event.clientX>rect.right || event.clientY<rect.top || event.clientY>rect.bottom) closeDetail();
@@ -176,9 +177,10 @@ export function createHomeReview({root, api, endpoint, getContext, getReports, o
       // Show each allocated ledger row once in its economic space; only owned full purchases have smart actions.
       if ((!raw.editable && !raw.attribution_editable && !raw.source_identity?.authorized_source) || (raw.reviewed && !actions.length && !['unmatched','changed'].includes(raw.transfer_review))) return [];
       return [{report,row,actions}];
-    })).sort((a,b) => b.row.date.localeCompare(a.row.date) || b.row.id - a.row.id || a.report.space.id - b.report.space.id);
+    })).sort((a,b) => compareTransactions(a.row,b.row,getSort()) || a.report.space.id - b.report.space.id);
     page = Math.min(page, Math.max(0, Math.ceil(items.length / pageSize) - 1));
     const visible = items.slice(page * pageSize, (page + 1) * pageSize);
+    ledgerActions?.setRows(visible.map(({row,report})=>({row,space:report.space.id})),JSON.stringify(['home-review',key(),page]));
     visibleItems = new Map(visible.map(item=>[itemKey(item.report.space.id,item.row),item]));
     for (const report of reports) {
       categorySession(report.space.id).synchronize(visible.filter(item => item.report === report && !item.row.split_categories && !item.actions.some(a => a.kind === 'refund')).map(item => item.row));
@@ -186,7 +188,7 @@ export function createHomeReview({root, api, endpoint, getContext, getReports, o
     const undo = reports.map(r => `<div data-home-review-space="${esc(r.space.id)}">${namespaced(categorySession(r.space.id).renderUndo())}</div>`).join('');
     const list = visible.map(renderQueueRow).join('');
     const paging = items.length > pageSize ? `<div class="tr-actions">${page ? button('previous','Previous') : ''}<span>Page ${page + 1} of ${Math.ceil(items.length / pageSize)}</span>${(page+1)*pageSize < items.length ? button('next','Next') : ''}</div>` : '';
-    return `<section class="tr-panel tr-home-review"><h2>Transaction review</h2>${undoBar()}${undo}${list || '<p class="tr-empty">No purchases need review in this period.</p>'}${paging}</section>`;
+    return `<section class="tr-panel tr-home-review"><header class="tr-panel-head"><h2>Transaction review</h2>${transactionSortControl(getSort())}</header>${ledgerActions?.bar()??''}${undoBar()}${undo}${list || '<p class="tr-empty">No purchases need review in this period.</p>'}${paging}</section>`;
   }
 
   async function handleClick(action, target) {
@@ -244,7 +246,7 @@ export function createHomeReview({root, api, endpoint, getContext, getReports, o
         if (!canPromote(row)) throw Error('Choose a posted expense with its full account allocation.');
         const plan = actions.find(a => a.schedule)?.schedule;
         const description = `<p class="tr-subtle">${esc(row.merchant)} · ${esc(row.date)} · ${esc(money(row, Math.abs(row.amount_cents), report))}. Saving adds a recurring plan for this account.</p>`;
-        const fields = field('amount','Bill amount','number',Math.abs(plan?.amount_cents ?? row.amount_cents)/100) +
+        const fields = field('name','Payee or bill name','text',row.merchant) + field('amount','Bill amount','number',Math.abs(plan?.amount_cents ?? row.amount_cents)/100) +
           field('cadence','Repeats','text',plan?.cadence ?? '',[{value:'',label:'Choose frequency'},'weekly','biweekly','monthly','quarterly','yearly']) +
           field('next_due_on','Next due date','date',plan?.next_due_on ?? '') + field('category','Category','text',row.category,report.category_options ?? [row.category]) +
           field('expense_type','Expense type','text',plan?.expense_type ?? '',[{value:'',label:'Choose expense type'},'fixed','essential_variable','discretionary']);
@@ -252,7 +254,7 @@ export function createHomeReview({root, api, endpoint, getContext, getReports, o
         dialog('Make regular bill',description+fields,async values => {
           const amount = minor(values.get('amount'));
           if (amount <= 0 || !values.get('cadence') || !values.get('next_due_on') || !values.get('expense_type')) throw Error('Choose a positive amount, frequency, due date and expense type.');
-          await submit({kind:'manual_bill',schedule:{amount_cents:-amount,cadence:values.get('cadence'),next_due_on:values.get('next_due_on'),category:values.get('category'),expense_type:values.get('expense_type')}});
+          await submit({kind:'manual_bill',...(values.get('name')?{name:values.get('name')}:{}),schedule:{amount_cents:-amount,cadence:values.get('cadence'),next_due_on:values.get('next_due_on'),category:values.get('category'),expense_type:values.get('expense_type')}});
           notice('Regular bill added. Undo is available in Transaction review.');
         },'Confirm regular bill');
       } else if (action === 'home-review-confirm') {
@@ -266,5 +268,5 @@ export function createHomeReview({root, api, endpoint, getContext, getReports, o
     } finally {if (target.isConnected) target.disabled = false;}
     return true;
   }
-  return {render,handleClick};
+  return {render,handleClick,resetPage:()=>{page=0;}};
 }

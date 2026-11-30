@@ -109,7 +109,7 @@ class SourceCoverageReconciliationService
                     }
                     $source = $row->source;
                     unset($source['source_superseded_by'], $source['source_superseded_at']);
-                    $row->update(['removed' => false, 'source' => $source]);
+                    $row->update(['removed' => isset($source['ledger_delete_event_id']), 'source' => $source]);
                     $restored++;
                 }
             }

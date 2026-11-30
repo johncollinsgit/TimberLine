@@ -70,8 +70,50 @@ class ClassificationSuggestionTest extends TestCase
             ->assertJsonPath('rows.0.has_conflicts', true)->assertJsonPath('rows.0.confidence', 'none');
         $this->purchase('walmart-history', 'Walmart', 'groceries', true);
         $mixed = $this->purchase('walmart-new', 'Walmart');
-        $r = $this->postJson($this->base, $this->input($mixed))->assertOk()->assertJsonPath('rows.0.confidence', 'low')->json('rows.0');
+        $r = $this->postJson($this->base, $this->input($mixed))->assertOk()->assertJsonPath('rows.0.confidence', 'none')->assertJsonPath('rows.0.category', null)->json('rows.0');
         $this->assertStringContainsString('multiple purposes', $r['reason']);
+    }
+
+    public function test_category_review_uses_regular_payments_with_changed_bank_descriptions_on_reconciled_accounts(): void
+    {
+        $old = Account::create(['space_id' => $this->space->id, 'source_key' => 'suggestions:old', 'name' => 'Previous record', 'kind' => 'cash', 'currency' => 'USD']);
+        Event::create(['space_id' => $this->space->id, 'action' => 'source_coverage_superseded',
+            'after' => ['historical_account_id' => $old->id, 'live_account_id' => $this->account->id]]);
+        foreach (['2026-07-05' => 'Lark Payments', '2026-08-05' => 'Lark', '2026-09-05' => 'Lark', '2026-10-05' => 'Lark'] as $date => $name) {
+            $prior = $this->purchase($date, $name, 'giving', true, $name === 'Lark Payments' ? $old : $this->account);
+            $prior->update(['posted_on' => $date]);
+        }
+        $tx = $this->purchase('current', 'Larkk');
+        $tx->update(['posted_on' => '2026-11-05']);
+        $before = $this->facts();
+        $result = $this->postJson($this->base, $this->input($tx))->assertOk()
+            ->assertJsonPath('rows.0.category', 'giving')->assertJsonPath('rows.0.confidence', 'medium')
+            ->assertJsonPath('rows.0.evidence_count', 4)->json('rows.0');
+        $this->assertStringContainsString('monthly', $result['reason']);
+        $this->assertStringContainsString('Lark Payments', $result['reason']);
+        $this->assertSame($before, $this->facts());
+        $this->postJson($this->base, [...$this->input($tx), 'account_id' => $this->account->id])->assertOk()
+            ->assertJsonPath('rows.0.evidence_count', 3);
+        $path = '/trajectory/spaces/'.$this->space->id.'/transactions/'.$tx->id;
+        $this->patchJson($path, ['version' => $tx->version, 'category' => $result['category'], 'flow' => 'expense', 'face_punched' => false, 'bullshit_spending' => false, 'learn' => false])->assertOk();
+        $tx->refresh();
+        $this->assertSame('giving', $tx->category);
+        $this->postJson($path.'/undo', ['version' => $tx->version])->assertOk();
+        $tx->refresh();
+        $this->assertSame('uncategorized', $tx->category);
+        $prior->update(['category' => 'transport']);
+        $this->postJson($this->base, $this->input($tx))->assertOk()
+            ->assertJsonPath('rows.0.category', null)->assertJsonPath('rows.0.has_conflicts', true);
+    }
+
+    public function test_processor_labels_and_mixed_retailers_need_transaction_specific_evidence(): void
+    {
+        $this->purchase('old-giving', 'ICPAYMENT', 'giving', true)->update(['posted_on' => '2026-08-01']);
+        $candidate = $this->purchase('new-payment', 'ICPAYMENT');
+        $this->postJson($this->base, $this->input($candidate))->assertOk()->assertJsonPath('rows.0.category', null);
+        $this->purchase('old-retailer', 'Target', 'groceries', true);
+        $retail = $this->purchase('new-retailer', 'Target');
+        $this->postJson($this->base, $this->input($retail))->assertOk()->assertJsonPath('rows.0.category', null);
     }
 
     public function test_title_hints_remain_low_confidence_and_unreviewed_history_is_not_evidence(): void

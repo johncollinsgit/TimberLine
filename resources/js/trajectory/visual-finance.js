@@ -515,9 +515,9 @@ export function createVisualFinance({root, getContext, getSpaces = () => [], api
     await change({...next, ledger: !child.children?.length, page: 1}, false);
   }
 
-  async function openAttribution(row) {
+  async function openAttribution(row,onSaved) {
     const sourceSpace = row.source_space_id ?? row.space_id ?? getContext().space_id;
-    await openSplitEditor({root, row, sourceSpace, api, endpoint, esc, precise, categoryLabel: financeLabel, notice, onChanged});
+    await openSplitEditor({root, row, sourceSpace, api, endpoint, esc, precise, categoryLabel: financeLabel, notice, onChanged, onSaved});
   }
 
   async function handleClick(target) {

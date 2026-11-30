@@ -136,26 +136,36 @@ class MonthlyBillsService
             ]);
         }
         $replacementIds = $records->whereIn('kind', ['debt', 'medical_bill'])->pluck('data.recurring_record_id')->filter()->all();
+        $loanTerms = $records->where('kind', 'debt')->sortBy('id')->keyBy(fn ($r) => $r->data['account_id'] ?? 0);
+        $schedulesById = $records->where('kind', 'recurring')->keyBy('id');
+        $noticePeriod = static function (array $d) use ($loanTerms, $schedulesById): string {
+            $terms = $loanTerms->get($d['account_id'] ?? 0);
+            $schedule = $schedulesById->get($d['recurring_record_id'] ?? 0);
+            $cadence = $terms?->data['payment_cadence'] ?? $schedule?->data['cadence'] ?? 'monthly';
+            $due = $d['due_on'] ?? '';
+
+            return in_array($cadence, ['weekly', 'biweekly'], true) ? 'date:'.$due : substr($due, 0, 7);
+        };
         $notices = $records->where('kind', 'payment_notice')->sortBy(fn ($r) => ($r->data['observed_on'] ?? '').':'.str_pad((string) $r->id, 12, '0', STR_PAD_LEFT))
-            ->groupBy(fn ($r) => ($r->data['account_id'] ?? '').':'.substr($r->data['due_on'] ?? '', 0, 7))->map->last()->values();
+            ->groupBy(fn ($r) => ($r->data['account_id'] ?? '').':'.$noticePeriod($r->data))->map->last()->values();
         foreach ($notices as $notice) {
             $d = $notice->data;
             $due = $this->date($d['due_on'] ?? null);
             if (! $due || $due->lt($start) || $due->gt($until)) {
                 continue;
             }
-            if (isset($superseded['account:'.$d['account_id'].':'.$due->format('Y-m')])) {
+            if (isset($superseded['account:'.$d['account_id'].':'.$due->format('Y-m')]) || isset($superseded['account:'.$d['account_id'].':date:'.$due->toDateString()])) {
                 continue;
             }
-            $terms = $records->where('kind', 'debt')->sortByDesc('id')->first(fn ($r) => ($r->data['account_id'] ?? null) === $d['account_id']);
+            $terms = $loanTerms->get($d['account_id']);
             $separateCashSchedule = $terms && ($terms->data['confirmed'] ?? false) === true
                 && isset($terms->data['cash_payment_cents'], $terms->data['cash_next_due_on'])
                 && in_array($terms->data['cash_cadence'] ?? null, ['weekly', 'biweekly'], true);
             if (! $separateCashSchedule) {
-                $superseded['account:'.$d['account_id'].':'.$due->format('Y-m')] = true;
+                $superseded['account:'.$d['account_id'].':'.$noticePeriod($d)] = true;
             }
             if (! empty($d['recurring_record_id'])) {
-                $superseded[$d['recurring_record_id'].':'.$due->format('Y-m')] = true;
+                $superseded[$d['recurring_record_id'].':'.$noticePeriod($d)] = true;
             }
             $confirmed = ($d['confirmed'] ?? false) === true;
             $rows[] = $this->row($notice, 'debt_payment', $due->toDateString(), $confirmed ? (int) $d['amount_cents'] : null,

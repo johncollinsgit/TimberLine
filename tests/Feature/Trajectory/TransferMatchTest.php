@@ -83,3 +83,14 @@ test('a linked business payment requires a chosen movement and denied, removed, 
     $this->postJson(($this->url)($this->space, $in).'/undo', ['event_id' => $event])->assertConflict();
     expect($in->fresh()->flow)->toBe('owner_wages');
 });
+test('a linked household can match its cash payment to a business card issuer credit', function () {
+    $card = ($this->account)($this->business, 'business-card');
+    $card->update(['kind' => 'credit']);
+    $debit = ($this->entry)($this->source, 'cash-payment', -2858);
+    $credit = ($this->entry)($card, 'issuer-payment', 2858);
+    $credit->update(['flow' => 'card_payment']);
+    $url = ($this->url)($this->space, $debit);
+    $this->getJson($url)->assertOk()->assertJsonPath('candidates.0.purposes', ['card_payment', 'transfer']);
+    $this->postJson('/trajectory/spaces/'.$this->space->id.'/reconciliation', ($this->input)($debit, $credit, 'card_payment'))->assertOk();
+    expect($debit->fresh()->flow)->toBe('card_payment')->and($credit->fresh()->flow)->toBe('card_payment');
+});

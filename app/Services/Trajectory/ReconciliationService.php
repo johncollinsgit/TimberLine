@@ -116,6 +116,11 @@ class ReconciliationService
             return $isOwnerPayment ? ['owner_wages', 'owner_distribution'] : [];
         }
 
+        if ($accounts->get($out->account_id)->kind === 'cash' && $accounts->get($in->account_id)->kind === 'credit'
+            && $in->flow === 'card_payment' && ! in_array($out->flow, ['owner_wages', 'owner_distribution'], true)) {
+            return ['card_payment', 'transfer'];
+        }
+
         return $isOwnerPayment ? ['owner_wages', 'owner_distribution', 'transfer'] : ['transfer'];
     }
 

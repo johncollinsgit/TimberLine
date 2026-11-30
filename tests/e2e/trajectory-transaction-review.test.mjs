@@ -119,3 +119,11 @@ test('the compact primary action cannot receive focus or commit while a suggesti
   assert.match(f.ui.slot(row,'detail'),/Evidence · #22, #34/);
   assert.equal(f.calls.length,1);
 });
+test('transaction sort orders use posted dates, currency magnitude and stable ties', async () => {
+  const {compareTransactions} = await import('../../resources/js/trajectory/transaction-sort.js');
+  const rows = [{id:1,date:'2026-11-01',amount_cents:-201,merchant:'ABC',category:'z'}, {id:2,date:'2026-11-03',amount_cents:10,merchant:'ABC',category:'y'}, {id:3,date:'2026-10-01',amount_cents:105,merchant:'XYZ',category:'x'}, {id:4,date:'2026-11-01',amount_cents:201,merchant:'ABC',category:'z'}];
+  const ids = mode => rows.toSorted((a,b)=>compareTransactions(a,b,mode)).map(row=>row.id);
+  assert.deepEqual(ids(),[2,4,1,3]); assert.deepEqual(ids('oldest'),[3,4,1,2]);
+  assert.deepEqual(ids('largest'),[4,1,3,2]); assert.deepEqual(ids('smallest'),[2,3,4,1]);
+  assert.deepEqual(ids('merchant'),[2,4,1,3]); assert.deepEqual(ids('category'),[3,2,4,1]);
+});

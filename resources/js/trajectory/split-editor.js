@@ -15,7 +15,7 @@ export function splitAmounts(total, lines, remainderIndex) {
   return {amounts, fixed, remaining, complete: balanced && amounts.every(amount => amount > 0)};
 }
 
-export async function openSplitEditor({root, row, sourceSpace, api, endpoint, esc, precise, categoryLabel, notice, onChanged}) {
+export async function openSplitEditor({root, row, sourceSpace, api, endpoint, esc, precise, categoryLabel, notice, onChanged, onSaved}) {
   const path = endpoint(`/transactions/${row.source_transaction_id ?? row.id}/attribution`, sourceSpace);
   const source = await api(path);
   if (!source.lines?.length) throw new Error('An allocated amount is required to split this transaction.');
@@ -76,7 +76,7 @@ export async function openSplitEditor({root, row, sourceSpace, api, endpoint, es
   function render() {
     modal.innerHTML = `<form><header><div><h2>Split transaction</h2><p>${esc(row.merchant)} · ${esc(row.date ?? '')}</p></div><strong>${precise(total)}</strong></header>
       <p class="vf-split-source"><strong>Source account</strong> ${esc(sourceAccount ?? 'Unavailable')}</p>
-      <p class="vf-caption">Assign each part to a budget account and category. The original posting stays in the source account.</p>
+      <p class="vf-caption">Choose a workspace for the whole transaction, or add a part to split it. The original posting stays in the source account.</p>
       <div class="vf-attribution-lines">${lines.map(part).join('')}</div>
       <button type="button" data-add-part ${lines.length >= 50 ? 'disabled' : ''}>Add part</button>
       <div class="vf-split-progress"><progress max="${total}" value="0" aria-label="Amount assigned outside the remaining part"></progress><span data-split-status role="status"></span></div>
@@ -158,7 +158,8 @@ export async function openSplitEditor({root, row, sourceSpace, api, endpoint, es
       if (!result.complete) throw new Error('Give every part a positive amount within the transaction total.');
       const payload = lines.map(({value, mode, ...line}, i) => ({...line, amount_cents:sign * result.amounts[i]}));
       busy = true; modal.querySelector('form').inert = true;
-      await api(path,'PUT',{version:source.version, lines:payload});
+      const saved=await api(path,'PUT',{version:source.version, lines:payload});
+      onSaved?.(saved,row.source_transaction_id??row.id,sourceSpace);
       modal.close(); notice('Allocation saved.'); await onChanged();
     } catch (error) {busy = false; if (modal.open) {modal.querySelector('form').inert = false; status(error.message); progress();} else notice(error.message);}
   });

@@ -128,6 +128,15 @@ class MonthlyBillsTest extends Tests\TestCase
         $this->assertStringContainsString('not divided', implode(' ', $report['rows'][0]['reasons']));
     }
 
+    public function test_one_biweekly_notice_preserves_the_second_monthly_installment(): void
+    {
+        $loan = Account::create(['space_id' => $this->space->id, 'source_key' => 'fixture:fortnight', 'name' => 'Equipment note', 'kind' => 'loan', 'currency' => 'USD']);
+        $this->record('debt', 'Equipment note', ['account_id' => $loan->id, 'payment_account_id' => $this->cash->id, 'balance_cents' => 240000, 'payment_cents' => 7900, 'next_due_on' => '2026-11-06', 'payment_cadence' => 'biweekly', 'confirmed' => true]);
+        $this->record('payment_notice', 'First installment', ['account_id' => $loan->id, 'payment_account_id' => $this->cash->id, 'amount_cents' => 7900, 'due_on' => '2026-11-06', 'observed_on' => '2026-11-03', 'confirmed' => true, 'source' => 'Fictional lender']);
+        $report = $this->report();
+        $this->assertSame(15800, $report['summary']['known_total_cents']);
+    }
+
     public function test_lender_notice_replaces_its_schedule_for_that_month_only(): void
     {
         $debt = Account::create(['space_id' => $this->space->id, 'source_key' => 'example:loan', 'name' => 'Example loan', 'kind' => 'loan', 'currency' => 'USD', 'balance_cents' => 500000]);

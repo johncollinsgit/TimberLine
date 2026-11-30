@@ -379,3 +379,24 @@ it('uses a consistent earlier review for a safe merchant bulk suggestion', funct
     $suggestion = collect(app(\App\Services\Trajectory\DashboardService::class)->build($this->space)['review_suggestions'])->firstWhere('merchant', 'Garden Center 17');
     expect($suggestion['kind'])->toBe('past_decision')->and($suggestion['category'])->toBe('materials')->and($suggestion['count'])->toBe(2);
 });
+it('retains a household lot and receipt when an existing purchase is fully allocated from its bank owner', function () {
+    $ledger = app(LedgerService::class);
+    $ledger->ingest($this->account, [['id' => 'shared-metal', 'date' => now()->toDateString(), 'merchant' => 'Fictional bullion', 'amount_cents' => -20000]]);
+    $tx = Transaction::where('account_id', $this->account->id)->sole();
+    $lot = ['metal' => 'silver', 'quantity' => '2', 'weight' => '1', 'unit' => 'troy_ounce', 'purity_bps' => 10000, 'cost_basis_cents' => 20000, 'acquired_on' => now()->toDateString(), 'transaction_id' => $tx->id];
+    $receipt = ['merchant' => 'Fictional bullion', 'source_reference' => 'Fixture receipt 1', 'amount_cents' => 20000, 'purchased_on' => now()->toDateString(), 'summary' => 'Original receipt', 'source' => 'Example statement', 'transaction_id' => $tx->id];
+    $records = app(\App\Services\Trajectory\RecordService::class);
+    $before = $records->save($this->user, $this->space, 'metal', 'Private lot', $lot);
+    $proof = $records->save($this->user, $this->space, 'receipt', 'Private receipt', $receipt);
+    $other = User::factory()->create(['is_active' => true, 'email_verified_at' => now()]);
+    [$otherSpace] = app(PilotService::class)->prepare($other, null, true);
+    $this->account->update(['space_id' => $otherSpace->id]);
+    $tx->refresh()->update(['space_id' => $otherSpace->id]);
+    $version = $tx->version;
+    $records->save($this->user, $this->space, 'metal', 'Updated private lot', $lot, $before, $before->version);
+    $records->save($this->user, $this->space, 'receipt', 'Updated receipt', $receipt, $proof, $proof->version);
+    expect($tx->fresh()->version)->toBe($version)->and($tx->fresh()->flow)->toBe('asset_transfer');
+    expect(fn () => $records->save($this->user, $this->space, 'receipt', 'Unbound', $receipt))->toThrow(\Illuminate\Database\Eloquent\ModelNotFoundException::class);
+    \App\Models\Trajectory\Allocation::where('transaction_id', $tx->id)->where('space_id', $this->space->id)->update(['amount_cents' => -10000]);
+    expect(fn () => $records->save($this->user, $this->space, 'receipt', 'Shared in part', $receipt, $proof->fresh(), $proof->fresh()->version))->toThrow(\Illuminate\Database\Eloquent\ModelNotFoundException::class);
+});

@@ -71,7 +71,7 @@ test('multiple economic lines in one space preserve the unique allocation and so
 test('household funded reimbursed program costs remain business expenses without fake household receipts', function (): void {
     $business = attributionBusiness($this);
     $program = $this->attribution->saveDefinition($this->owner, $business, 'program', 'Soccer', ['key' => 'soccer']);
-    $this->attribution->save($this->owner, $this->space, $this->tx, [
+    $saved = $this->attribution->save($this->owner, $this->space, $this->tx, [
         ['space_id' => $business->id, 'amount_cents' => -10001, 'category' => 'shopping', 'program_record_id' => $program->id,
             'settlement_status' => 'reimbursed', 'settlement_note' => 'Owner confirmed reimbursed previously.'],
     ], $this->tx->version);
@@ -82,6 +82,9 @@ test('household funded reimbursed program costs remain business expenses without
         ->and($businessEntries[0]['merchant'])->toBe('Shared allocation')->and($businessEntries[0]['account_id'])->toBeNull()
         ->and($businessEntries[0]['allocation_details'][0]['settlement_note'])->toBeNull()
         ->and($this->attribution->expandEntries($business, $businessEntries, $program->id)[0]['settlement_status'])->toBe('reimbursed');
+    $this->attribution->undo($this->owner, $this->space, $this->tx, $saved['version'], $saved['event_id']);
+    expect(app(LedgerService::class)->entries($business))->toBeEmpty()
+        ->and(app(LedgerService::class)->entries($this->space)[0]['amount_cents'])->toBe(-10001);
     $stranger = User::factory()->create(['role' => 'admin', 'is_active' => true, 'email_verified_at' => now()]);
     expect(fn () => $this->attribution->describe($stranger, $this->space, $this->tx))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
 });

@@ -77,7 +77,7 @@ class ClassificationSuggestionService
         $latest = $sources->max(fn ($tx) => $tx->posted_on->toDateString());
         $historySources = $this->sourceQuery($space)->where('t.reviewed', true)->where('t.pending', false)
             ->whereIn('t.space_id', array_keys(array_filter($allowed)))
-            ->whereIn('t.flow', ['expense', 'refund'])->whereNotIn('t.id', $ids)
+            ->whereIn('t.flow', ['expense', 'refund'])
             ->whereDate('t.posted_on', '>=', \Carbon\CarbonImmutable::parse($oldest)->subYears(3)->toDateString())
             ->whereDate('t.posted_on', '<=', $latest)->orderByDesc('t.posted_on')->orderByDesc('t.id')->limit(5000)->get()->keyBy('id');
         $history = collect($attribution->expandEntries($space, $this->entries($historySources, $space, $allowed), $programId, $user))
@@ -87,6 +87,9 @@ class ClassificationSuggestionService
         $rules = $records->where('kind', 'rule')->filter(fn ($r) => in_array($r->data['classification']['flow'] ?? null, ['expense', 'refund'], true)
             && isset($labels[$r->data['classification']['category'] ?? '']));
 
+        $seriesHistory = $history->filter(fn ($e) => $e['editable'] && $e['attribution_detail_id'] === null && $e['whole_bank_amount'])
+            ->groupBy(fn ($e) => $e['flow'].'|'.$e['amount_cents'].'|'.$e['currency']);
+        $accountLinks = $accountId === null ? PaymentPatternService::accountLinks($space) : [];
         $rows = [];
         foreach ($data['rows'] as $requested) {
             $tx = $sources[$requested['id']];
@@ -119,9 +122,13 @@ class ClassificationSuggestionService
                 continue;
             }
             $merchant = ClassificationService::merchant($tx->merchant);
-            $matches = $history->filter(fn ($e) => ClassificationService::merchant($e['merchant']) === $merchant && $e['date'] <= $tx->posted_on->toDateString());
+            $matches = $history->filter(fn ($e) => $e['id'] !== $tx->id && ClassificationService::merchant($e['merchant']) === $merchant && $e['date'] <= $tx->posted_on->toDateString());
             $sameAccount = $matches->where('account_id', $tx->account_id);
             $selected = $sameAccount->isNotEmpty() ? $sameAccount : $matches;
+            $series = $tx->pending ? null : $this->reviewedSeries($entry, $seriesHistory, $accountLinks);
+            if ($series) {
+                $selected = $series['rows'];
+            }
             $categories = $selected->pluck('category')->unique()->values();
             $exactRules = $rules->filter(fn ($r) => ClassificationService::merchant($r->data['merchant'] ?? '') === $merchant);
             $ruleCategories = $exactRules->map(fn ($r) => $r->data['classification']['category'])->unique();
@@ -141,16 +148,30 @@ class ClassificationSuggestionService
                 continue;
             }
             $category = $allCategories->first();
-            $mixed = ClassificationService::isAmbiguousMerchant($tx->merchant);
+            $mixed = ClassificationService::isAmbiguousMerchant($tx->merchant) && PaymentPatternService::identity($tx->merchant) === null;
+            $opaque = (bool) preg_match('/^(?:[a-z]{0,3}payment|achpmt|billpay)$/i', $merchant);
+            if ($mixed || ($opaque && $exactRules->isEmpty())) {
+                $rows[] = [...$base, 'reason' => $mixed
+                    ? 'This merchant serves multiple purposes. Check this purchase’s details or receipt to choose its category.'
+                    : ($series ? count($evidenceIds).' earlier payments match the amount and '.$series['cadence'].' timing. Check the payee or a confirmed plan before choosing a category.' : 'This payment description alone does not identify its purpose. Check the payee or a confirmed plan.')];
+
+                continue;
+            }
             if ($category) {
                 $reason = $exactRules->isNotEmpty() ? 'An exact merchant rule you saved proposes this category.'
                     : 'Previous reviewed purchases '.($sameAccount->isNotEmpty() ? 'on this payment account' : 'allocated to this space').' used this category.';
+                if ($series) {
+                    $reason = count($evidenceIds).' earlier reviewed payments of the same amount on this account fit a '.$series['cadence'].' pattern and used '.$labels[$category].'.';
+                    if ($series['variant']) {
+                        $reason .= ' Earlier bank descriptions include '.implode(' and ', $series['labels']).'. Verify the payee before confirming.';
+                    }
+                }
                 if ($programId !== null) {
                     $reason .= ' History is limited to the selected program.';
                 }
                 $rows[] = [...$base, 'category' => $category, 'category_label' => $labels[$category],
-                    'confidence' => $mixed ? 'low' : ($exactRules->isNotEmpty() || count($evidenceIds) >= 2 ? 'high' : 'medium'),
-                    'reason' => $reason.($mixed ? ' This merchant serves multiple purposes; confirm this purchase.' : ' Confirm or change before saving.')];
+                    'confidence' => ($series['variant'] ?? false) ? 'medium' : ($exactRules->isNotEmpty() || count($evidenceIds) >= 2 ? 'high' : 'medium'),
+                    'reason' => $reason.(($series['variant'] ?? false) ? '' : ' Confirm or change before saving.')];
 
                 continue;
             }
@@ -166,6 +187,28 @@ class ClassificationSuggestionService
         return ['space_id' => $space->id, 'readonly' => true, 'rows' => $rows];
     }
 
+    private function reviewedSeries(array $entry, Collection $history, array $links): ?array
+    {
+        $key = PaymentPatternService::spellingKey($entry['merchant']);
+        if (! $key || ! $entry['editable'] || $entry['attribution_detail_id'] !== null || ! $entry['whole_bank_amount'] || ! $entry['currency']) {
+            return null;
+        }
+        $accounts = [$entry['account_id'], ...($links[$entry['account_id']] ?? [])];
+        $rows = $history->get($entry['flow'].'|'.$entry['amount_cents'].'|'.$entry['currency'], collect())
+            ->whereIn('account_id', $accounts)->where('date', '<', $entry['date'])
+            ->filter(fn ($row) => PaymentPatternService::spellingKey($row['merchant']) === $key);
+        $cadence = $rows->count() >= 3 ? PaymentPatternService::cadence([...$rows->pluck('date'), $entry['date']], true) : null;
+        if (! $cadence) {
+            return null;
+        }
+        $merchant = ClassificationService::merchant($entry['merchant']);
+
+        $different = $rows->reject(fn ($r) => ClassificationService::merchant($r['merchant']) === $merchant);
+        $labels = $different->pluck('merchant')->unique()->take(2)->map(fn ($label) => '“'.str($label)->limit(45).'”')->all();
+
+        return ['rows' => $rows, 'cadence' => $cadence, 'variant' => $different->isNotEmpty(), 'labels' => $labels];
+    }
+
     private function sourceQuery(Space $space, ?int $accountId = null)
     {
         return Transaction::query()->from('trajectory_transactions as t')
@@ -174,13 +217,14 @@ class ClassificationSuggestionService
                 $join->on('account.id', '=', 't.account_id')->on('account.space_id', '=', 't.space_id');
             })->where('a.space_id', $space->id)->where('t.removed', false)->whereIn('account.kind', ['cash', 'credit'])
             ->when($accountId !== null, fn ($q) => $q->where('t.space_id', $space->id)->where('t.account_id', $accountId))
-            ->select(['t.*', 'a.id as allocation_id', 'a.amount_cents as allocated_cents']);
+            ->select(['t.*', 'a.id as allocation_id', 'a.amount_cents as allocated_cents', 'account.currency as source_currency']);
     }
 
     private function entries(Collection $sources, Space $space, array $allowed): array
     {
         return $sources->map(fn ($tx) => ['id' => $tx->id, 'allocation_id' => (int) $tx->allocation_id,
-            'amount_cents' => (int) $tx->allocated_cents, 'date' => $tx->posted_on->toDateString(),
+            'amount_cents' => (int) $tx->allocated_cents, 'whole_bank_amount' => (int) $tx->allocated_cents === (int) $tx->amount_cents,
+            'currency' => $tx->source_currency, 'date' => $tx->posted_on->toDateString(),
             'merchant' => ($allowed[$tx->space_id] ?? false) ? $tx->merchant : 'Shared cost',
             'category' => $tx->category, 'flow' => $tx->flow, 'reviewed' => (bool) $tx->reviewed,
             'version' => (int) $tx->version, 'editable' => $tx->space_id === $space->id,
