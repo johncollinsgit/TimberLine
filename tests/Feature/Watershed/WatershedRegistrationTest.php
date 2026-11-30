@@ -1,10 +1,12 @@
 <?php
 
+use App\Mail\WatershedMail;
 use App\Models\Tenant;
 use App\Models\TenantAccessProfile;
 use App\Models\TenantModuleState;
 use App\Models\User;
 use App\Services\Soccer\SoccerStore;
+use App\Services\Soccer\WrenSignupSms;
 use App\Services\Watershed\WatershedAuth;
 use App\Services\Watershed\WatershedPlacement;
 use App\Services\Watershed\WatershedRegistration;
@@ -299,4 +301,80 @@ it('keeps mismatched payment evidence in review instead of confirming enrollment
     Http::fake(['api.stripe.com/*' => Http::response(['id' => 'cs_wrong', 'payment_status' => 'paid', 'currency' => 'usd', 'amount_total' => 1, 'metadata' => ['watershed_invoice_id' => $invoice->id], 'payment_intent' => ['id' => 'pi_wrong', 'status' => 'succeeded', 'on_behalf_of' => 'acct_other', 'transfer_data' => ['destination' => 'acct_other']]])]);
     app(\App\Services\Watershed\WatershedPayment::class)->reconcile($this->tenant->id, $invoice->id);
     expect($this->s->row('invoices', $this->tenant->id, $invoice->id)->status)->toBe('review')->and($this->s->row('applications', $this->tenant->id, $id)->status)->toBe('accepted');
+});
+
+it('queues one organizer text on initial family submission while preserving the existing emails', function () {
+    $tenant = $this->tenant->id;
+    $payload = ['channel' => 'roster_sms', 'program' => 'watershed'];
+    $daytime = false;
+    $sms = $this->mock(WrenSignupSms::class);
+    $sms->shouldReceive('payload')->once()->with($tenant, 'watershed')->andReturn($payload);
+    $sms->shouldReceive('withinSendingHours')->andReturnUsing(function () use (&$daytime) {
+        return $daytime;
+    });
+
+    $second = $this->svc->child($tenant, $this->family, ['name' => 'Example Sibling', 'birthday' => '2025-01-01']);
+    $this->submission['children'][] = [...$this->submission['children'][0], 'player_id' => $second, 'grade' => -2, 'class' => 'nursery'];
+    $id = $this->svc->submit($tenant, $this->family, $this->submission);
+    expect($this->svc->submit($tenant, $this->family, $this->submission))->toBe($id);
+    $this->svc->submit($tenant, $this->family, [...$this->submission, 'request_id' => (string) Str::uuid(), 'expected_version' => 1]);
+    $this->svc->decision($tenant, $id, 2, 'accept', null, null, 1);
+
+    $signup = $this->s->query('deliveries', $tenant)->where('delivery_key', 'like', 'signup:%')->sole();
+    expect($signup->delivery_key)->toBe('signup:'.$id)->and($this->s->decrypt($signup->payload))->toBe($payload);
+    $this->artisan('watershed:process')->assertSuccessful();
+    Mail::assertSent(WatershedMail::class, fn ($mail) => $mail->hasTo($this->family->email) && $mail->heading === 'Application received');
+    foreach (config('watershed.leaders') as $email) {
+        Mail::assertSent(WatershedMail::class, fn ($mail) => $mail->hasTo($email) && $mail->heading === 'Watershed application received');
+    }
+    expect($this->s->row('deliveries', $tenant, $signup->id)->status)->toBe('pending');
+    $daytime = true;
+    $sms->shouldReceive('deliver')->once()->with($tenant, $payload, 'watershed:'.$signup->delivery_key.':1')
+        ->andReturn(['status' => 'accepted', 'provider_message_id' => 'test-message', 'error' => null]);
+    $this->artisan('watershed:process')->assertSuccessful();
+    $this->artisan('watershed:process')->assertSuccessful();
+    $sent = $this->s->row('deliveries', $tenant, $signup->id);
+    expect($sent->status)->toBe('accepted')->and($sent->provider_message_id)->toBe('test-message');
+});
+
+it('bounds rate-limited Watershed signup retries and never retries ambiguous sends', function () {
+    $tenant = $this->tenant->id;
+    $payload = $this->s->encrypt(['channel' => 'roster_sms', 'program' => 'watershed']);
+    $limited = $this->s->insert('deliveries', $tenant, ['delivery_key' => 'signup:rate-limited', 'payload' => $payload]);
+    $unknown = $this->s->insert('deliveries', $tenant, ['delivery_key' => 'signup:unknown', 'payload' => $payload]);
+    $sms = $this->mock(WrenSignupSms::class);
+    $sms->shouldReceive('withinSendingHours')->andReturn(true);
+    foreach (range(1, 5) as $attempt) {
+        $sms->shouldReceive('deliver')->once()->with($tenant, Mockery::type('array'), 'watershed:signup:rate-limited:'.$attempt)
+            ->andReturn(['status' => 'failed', 'provider_message_id' => null, 'error' => '20429']);
+    }
+    $sms->shouldReceive('deliver')->once()->with($tenant, Mockery::type('array'), 'watershed:signup:unknown:1')
+        ->andThrow(new RuntimeException('timeout'));
+
+    $this->artisan('watershed:process')->assertSuccessful();
+    $this->artisan('watershed:process')->assertSuccessful();
+    expect($this->s->row('deliveries', $tenant, $unknown)->status)->toBe('uncertain');
+    $retry = $this->s->row('deliveries', $tenant, $limited);
+    expect($retry->status)->toBe('retry')->and($this->s->decrypt($retry->payload)['attempts'])->toBe(1);
+    foreach (range(1, 5) as $tick) {
+        $this->travel(5)->minutes();
+        $this->artisan('watershed:process')->assertSuccessful();
+    }
+    $final = $this->s->row('deliveries', $tenant, $limited);
+    expect($final->status)->toBe('failed')->and($this->s->decrypt($final->payload)['attempts'])->toBe(5);
+});
+
+it('delivers newer Watershed emails when overnight signup texts fill the batch', function () {
+    $tenant = $this->tenant->id;
+    $payload = $this->s->encrypt(['channel' => 'roster_sms', 'program' => 'watershed']);
+    foreach (range(1, 50) as $signup) {
+        $this->s->insert('deliveries', $tenant, ['delivery_key' => 'signup:'.$signup, 'payload' => $payload, 'created_at' => now()->subHour()]);
+    }
+    $this->svc->notify($tenant, $this->family->email, 'Application received', 'We received your application.', 'night-test');
+    $sms = $this->mock(WrenSignupSms::class);
+    $sms->shouldReceive('withinSendingHours')->andReturn(false);
+    $sms->shouldNotReceive('deliver');
+    $this->artisan('watershed:process')->assertSuccessful();
+    Mail::assertSent(WatershedMail::class, fn ($mail) => $mail->hasTo($this->family->email));
+    expect($this->s->query('deliveries', $tenant)->where('status', 'pending')->count())->toBe(50);
 });

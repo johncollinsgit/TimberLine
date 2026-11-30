@@ -39,6 +39,12 @@ class SoccerSmsConsent
     public function revokePhone(int $tenant, string $phone, string $providerId): void
     {
         \Illuminate\Support\Facades\DB::transaction(function () use ($tenant, $phone, $providerId) {
+            $organizer = $this->store->settings($tenant)['roster_signup_sms_phone'] ?? null;
+            if ($organizer && app(\App\Support\Marketing\MarketingIdentityNormalizer::class)->toE164($organizer) === $phone) {
+                app(\App\Services\Marketing\MessagingContactChannelStateService::class)->markSmsUnsubscribed(
+                    $tenant, null, $phone, 'twilio_opt_out', 'twilio', ['message_sid' => $providerId],
+                );
+            }
             foreach ($this->store->query('families', $tenant)->lockForUpdate()->get() as $family) {
                 $profile = $this->store->decrypt($family->profile);
                 if (app(\App\Support\Marketing\MarketingIdentityNormalizer::class)->toE164($profile['phone'] ?? '') !== $phone) {

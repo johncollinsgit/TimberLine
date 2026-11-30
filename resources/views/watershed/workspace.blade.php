@@ -36,7 +36,7 @@
 <p>No applications yet.</p>
 @endforelse
 </section>
-<section><h2>Class rosters</h2><div class="grid">@foreach($classes as $key=>$name)<div><h3>{{ $name }}</h3>@foreach($applications->whereIn('status',['accepted','registered']) as $a)@foreach($a['data']['children'] as $c)@if($c['class']===$key)<p>{{ $c['name'] }}<span class="quiet"> · {{ $a['status']==='registered'?'Complete':'Awaiting payment' }}</span></p>
+<section><h2 id="class-rosters">Class rosters</h2><div class="grid">@foreach($classes as $key=>$name)<div><h3>{{ $name }}</h3>@foreach($applications->whereIn('status',['accepted','registered']) as $a)@foreach($a['data']['children'] as $c)@if($c['class']===$key)<p>{{ $c['name'] }}<span class="quiet"> · {{ $a['status']==='registered'?'Complete':'Awaiting payment' }}</span></p>
 @endif
 
 @endforeach

@@ -6,11 +6,25 @@ use Carbon\CarbonImmutable;
 
 class SoccerDeliveryService
 {
-    public function __construct(private SoccerStore $store) {}
+    public function __construct(private SoccerStore $store, private WrenSignupSms $signupSms) {}
 
     public function run(int $tenant, ?string $deliveryId = null): void
     {
-        $ids = $this->store->query('deliveries', $tenant)->when($deliveryId !== null, fn ($q) => $q->where('id', $deliveryId))->whereIn('status', ['pending', 'failed'])->where('attempts', '<', 5)->where(fn ($q) => $q->whereNull('retry_at')->orWhere('retry_at', '<=', now()))->orderBy('created_at')->limit(50)->pluck('id');
+        $due = $this->store->query('deliveries', $tenant)->when($deliveryId !== null, fn ($q) => $q->where('id', $deliveryId))
+            ->whereIn('status', ['pending', 'failed'])->where('attempts', '<', 5)
+            ->where(fn ($q) => $q->whereNull('retry_at')->orWhere('retry_at', '<=', now()))->orderBy('created_at');
+        // Disabled family SMS or overnight alerts must not block other channels.
+        $rosterKey = hash('sha256', 'roster_sms');
+        if ($this->signupSms->withinSendingHours()) {
+            $roster = (clone $due)->where('recipient_key', $rosterKey)->whereNull('provider_message_id')->limit(50)->get();
+            foreach ($roster as $delivery) {
+                if (! $this->signupSms->withinSendingHours()) {
+                    break;
+                }
+                $this->deliverSignupSms($tenant, $delivery);
+            }
+        }
+        $ids = $due->where('recipient_key', '!=', $rosterKey)->limit(50)->pluck('id');
         foreach ($ids as $id) {
             $candidate = $this->store->row('deliveries', $tenant, $id);
             $channel = $this->store->decrypt($candidate->payload)['channel'] ?? 'sms';
@@ -19,7 +33,7 @@ class SoccerDeliveryService
 
                 continue;
             }
-            if ($channel === 'sms' && (! config('soccer.sms_enabled') || ! $this->withinSendingHours() || config('soccer.notification_mode') !== 'sms')) {
+            if ($channel === 'sms' && (! config('soccer.sms_enabled') || ! $this->signupSms->withinSendingHours() || config('soccer.notification_mode') !== 'sms')) {
                 continue;
             }
             if (! in_array($channel, ['sms', 'admin_email'], true) && config('soccer.notification_mode') !== 'email') {
@@ -136,10 +150,22 @@ class SoccerDeliveryService
         }
     }
 
-    private function withinSendingHours(): bool
+    private function deliverSignupSms(int $tenant, object $delivery): void
     {
-        $hour = now('America/New_York')->hour;
-
-        return $hour >= 8 && $hour < 20;
+        $claim = $this->store->query('deliveries', $tenant)->where('id', $delivery->id)
+            ->whereIn('status', ['pending', 'failed'])->where('attempts', $delivery->attempts)->whereNull('provider_message_id');
+        $attempt = $delivery->attempts + 1;
+        if (! $claim->update(['status' => 'sending', 'attempts' => $attempt, 'updated_at' => now()])) {
+            return;
+        }
+        try {
+            $payload = $this->store->decrypt($delivery->payload);
+            $result = $this->signupSms->deliver($tenant, $payload, 'soccer:signup:'.$delivery->id.':'.$attempt);
+        } catch (\Throwable) {
+            $result = ['status' => 'uncertain', 'provider_message_id' => null, 'error' => 'roster_dispatch_uncertain'];
+        }
+        $this->store->query('deliveries', $tenant)->where('id', $delivery->id)->update([
+            ...$result, 'updated_at' => now(), 'retry_at' => $result['status'] === 'failed' ? now()->addMinutes(5 * $attempt) : null,
+        ]);
     }
 }
