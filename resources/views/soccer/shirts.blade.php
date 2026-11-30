@@ -38,19 +38,25 @@
                 <p class="rounded-xl border border-zinc-200 bg-white p-6">Shirt requests will appear when a soccer season is available.</p>
             @else
                 <section aria-label="Season shirt requests" class="overflow-hidden rounded-xl border border-zinc-200 bg-white">
-                    <dl class="grid divide-y divide-zinc-200 sm:grid-cols-3 sm:divide-x sm:divide-y-0">
-                        <div class="bg-emerald-50 px-5 py-4 text-emerald-950">
-                            <dt class="text-sm font-medium">Confirmed shirts to order</dt>
+                    <dl class="grid grid-cols-2 sm:grid-cols-3">
+                        <div class="col-span-2 border-b border-zinc-200 bg-emerald-50 px-4 py-3 text-emerald-950 sm:col-span-1 sm:border-r sm:border-b-0 sm:px-5 sm:py-4">
+                            <dt class="text-sm font-medium">Ready to order</dt>
                             <dd class="mt-1 text-3xl font-semibold tabular-nums tracking-tight">{{ $report['totals']['required'] }}</dd>
                             <dd class="mt-1 text-sm">{{ trans_choice(':count player shirt|:count player shirts', $report['totals']['players']) }} · {{ trans_choice(':count coach shirt|:count coach shirts', $report['totals']['coaches']) }}</dd>
+                            @if (count($report['review']))
+                                <dd class="mt-1 text-sm"><a class="font-medium underline underline-offset-2" href="#shirts-review">{{ count($report['review']) }} needing review</a></dd>
+                            @endif
                         </div>
                         @foreach (['volunteers' => 'Volunteer coach requests', 'pending' => 'Pending player requests'] as $key => $label)
-                            <div class="px-5 py-4">
-                                <dt class="text-sm font-medium">{{ $label }}</dt>
+                            <div @class(['px-4 py-3 sm:px-5 sm:py-4', 'border-r border-zinc-200' => $loop->first])>
+                                <dt class="text-sm font-medium">
+                                    @if (count($report[$key]))
+                                        <a class="text-emerald-900 underline underline-offset-2" href="#shirts-{{ $key }}">{{ $label }}</a>
+                                    @else
+                                        {{ $label }}
+                                    @endif
+                                </dt>
                                 <dd class="mt-1 text-3xl font-semibold tabular-nums tracking-tight">{{ count($report[$key]) }}</dd>
-                                @if (count($report[$key]))
-                                    <dd class="mt-1 text-sm"><a class="font-medium text-emerald-900 underline underline-offset-2" href="#shirts-{{ $key }}">View requests</a></dd>
-                                @endif
                             </div>
                         @endforeach
                     </dl>
