@@ -35,3 +35,13 @@ test('scrolling during a quiet read discards it instead of restoring the old pos
   const run=createForegroundRefresh({eligible:()=>true,snapshot:()=>JSON.stringify({position}),refresh:async current=>{await new Promise(done=>{release=done;});if(!current())return false;applied++;return true;}});
   const pending=run();position=240;release();assert.equal(await pending,false);assert.equal(applied,0);assert.equal(position,240);
 });
+
+test('quiet chart refresh compares actual dates, filters and every value and ignores the equivalent range spelling', async () => {
+  const {sameFinancialSnapshot} = await import('../../resources/js/trajectory/foreground-refresh.js');
+  const report = {range:{from:'2026-11-01',through:'2026-11-30'}, scope:{calendar_range:'month',space_id:2,account_id:4}, entries:[{id:1,version:1,value:null}]};
+  const refreshed = {...report, scope:{...report.scope, calendar_range:'custom'}};
+  assert.equal(sameFinancialSnapshot(report,refreshed),true);
+  assert.equal(sameFinancialSnapshot(report,{...refreshed,entries:[{id:1,version:2,value:0}]}),false);
+  assert.equal(sameFinancialSnapshot(report,{...refreshed,range:{from:'2026-11-02',through:'2026-11-30'}}),false);
+  assert.equal(sameFinancialSnapshot(report,{...refreshed,scope:{...refreshed.scope,account_id:5}}),false);
+});

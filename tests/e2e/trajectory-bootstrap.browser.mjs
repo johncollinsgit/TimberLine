@@ -1,12 +1,15 @@
 import assert from 'node:assert/strict';
 import {mkdtemp,writeFile,rm,mkdir} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
-import {join,resolve} from 'node:path';
+import {join,resolve,delimiter} from 'node:path';
 import {execFile,spawn} from 'node:child_process';
 import {promisify} from 'node:util';
 import {createServer} from 'node:net';
 import {chromium,webkit,expect} from '@playwright/test';
 import {selectReportScope,selectReportRange,closeReportControls,openReportControls,openReportOptions} from './trajectory-controls.browser-helpers.mjs';
+import {checkTransferMatch} from './trajectory-transfer-match.browser-helpers.mjs';
+import {checkTransactionStability} from './trajectory-transaction-stability.browser-helpers.mjs';
+import {checkHomeTabs} from './trajectory-home-tabs.browser-helpers.mjs';
 import {checkAnalysisHeader} from './trajectory-analysis-header.browser-helpers.mjs';
 import {checkMedicalOriginal} from './trajectory-medical-documents.browser-helpers.mjs';
 import {checkPlanTrajectory} from './trajectory-plan-trajectory.browser-helpers.mjs';
@@ -14,7 +17,11 @@ import {checkReviewedCategoryChanges} from './trajectory-reviewed-categories.bro
 const exec=promisify(execFile),base=resolve(),probe=createServer();
 const onlyPlan=process.argv.includes('--plan-trajectory');
 const onlyDocuments=process.argv.includes('--medical-documents');
-const fullSuite=!onlyDocuments && !onlyPlan && !process.argv.includes('--category-edits') && !process.argv.includes('--report-header');
+const onlyStability=process.argv.includes('--transaction-stability');
+const onlyTransfer=process.argv.includes('--transfer-match');
+const homeFixture=process.argv.includes('--home-tabs');
+const onlyHome=homeFixture || onlyStability || onlyTransfer;
+const fullSuite=!onlyHome && !onlyDocuments && !onlyPlan && !process.argv.includes('--category-edits') && !process.argv.includes('--report-header');
 const includesPlan=fullSuite || onlyPlan;
 await new Promise(done=>probe.listen(0,'127.0.0.1',done));const port=probe.address().port;await new Promise(done=>probe.close(done));
 const dir=await mkdtemp(join(tmpdir(),'codex-money-flow-bootstrap-')),origin=`http://127.0.0.1:${port}`;
@@ -23,6 +30,12 @@ const env={...process.env,APP_ENV:'testing',APP_DEBUG:'false',APP_URL:origin,APP
 let server,browser;
 const checks=[];await mkdir('/tmp/trajectory-clarity-qa',{recursive:true});
 try{
+ if(homeFixture){
+  // The same application clock applies to the disposable seed and its HTTP requests.
+  await writeFile(join(dir,'season-clock.php'),`<?php require_once ${JSON.stringify(join(base,'vendor/autoload.php'))}; Illuminate\\Support\\Carbon::setTestNow('2026-11-30 17:00:00 UTC');`);
+  await writeFile(join(dir,'season-clock.ini'),'auto_prepend_file='+JSON.stringify(join(dir,'season-clock.php'))+'\n');
+  env.PHP_INI_SCAN_DIR=[process.env.PHP_INI_SCAN_DIR||'',dir].join(delimiter);
+ }
  await exec('php',['artisan','migrate','--force','--no-interaction'],{cwd:base,env,maxBuffer:2e6});
  const fixture=JSON.parse((await exec('php',['scripts/trajectory/profit-loss-browser-fixture.php'],{cwd:base,env})).stdout);
  const seed=join(dir,'budget-plan.php');
@@ -35,6 +48,17 @@ try{
  app(App\\Services\\Trajectory\\RecordService::class)->save($owner,$space,'budget','Fictional planned debt payments',['category'=>'transport','monthly_cents'=>10000,'purpose'=>'debt_payment','effective_on'=>now($space->timezone)->startOfMonth()->toDateString(),'reviewed'=>true]);
  $service=app(App\\Services\\Trajectory\\RecordService::class);$start=now($space->timezone)->startOfMonth()->toDateString();$end=now($space->timezone)->endOfMonth()->toDateString();$parts=[];
  foreach([1000,2000] as $amount){$parts[]=$service->save($owner,$space,'budget','Fictional utility source',['category'=>'utilities','purpose'=>'spending','monthly_cents'=>$amount,'effective_on'=>$start,'reviewed'=>true])->id;}
+ if (${onlyHome ? 'true' : 'false'}) {
+   $home=$service->save($owner,$space,'asset','Fictional Oak Street house',['asset_type'=>'property','value_cents'=>45000000,'observed_on'=>$start,'valuation_source'=>'Fixture appraisal','liens_reviewed_on'=>$start]);
+   foreach([['mortgage','Mortgage',24000000,5500,170000],['heloc','Home equity line',3000000,8500,30000]] as [$type,$label,$balance,$rate,$payment]){
+     $service->save($owner,$space,'debt','Fictional '.$label,[
+       'kind'=>$type==='mortgage'?'mortgage':'loan','secured_property_id'=>$home->id,'home_lien_type'=>$type,'balance_cents'=>$balance,'observed_on'=>$start,
+       'apr_bps'=>(int)($rate/10),'payment_cents'=>$payment,'payment_cadence'=>'monthly','escrow_cents'=>0,'fees_cents'=>0,'next_due_on'=>$end,'confirmed'=>true,
+       ...($type==='heloc'?['home_credit_limit_cents'=>5000000,'home_credit_limit_on'=>$start]:[])
+     ]);
+   }
+   $service->save($owner,$space,'asset',$home->name,['asset_type'=>'property','value_cents'=>45000000,'observed_on'=>$start,'valuation_source'=>'Fixture appraisal','liens_reviewed_on'=>$start,'confirm_lien_inventory'=>true],$home,$home->version);
+ }
  $merged=$service->save($owner,$space,'budget','Fictional combined utilities',['category'=>'utilities','purpose'=>'spending','monthly_cents'=>3000,'effective_on'=>$start,'ends_on'=>$end,'reviewed'=>true,'month_only'=>true,'supersedes_record_ids'=>$parts]);
  $attribution=app(App\\Services\\Trajectory\\AttributionService::class);
  $attribution->saveDefinition($owner,$space,'program','Fictional activity',['key'=>'fictional_activity']);
@@ -42,6 +66,15 @@ try{
  $child=$attribution->saveDefinition($owner,$space,'category_definition','Family reimbursements',['key'=>'family_reimbursements','direction'=>'expense','parent_record_id'=>$parent->id]);
  $attribution->saveDefinition($owner,$space,'category_definition','Christmas',['key'=>'christmas','direction'=>'expense']);
  $cash=App\\Models\\Trajectory\\Account::where('space_id',$space->id)->where('source_key','fictional:flow-cash')->sole();
+ if (${homeFixture ? 'true' : 'false'}) {
+   $other=App\\Models\\Trajectory\\Account::findOrFail(${Number(fixture.other_cash_id)});
+   foreach ([[$cash,'Fictional North Books',-4200,0],[$other,'Fictional Grove Toys',-6500,0],[$other,'Fictional Grove Toys',1500,0],[$cash,'Fictional North Books',-1300,1]] as $i=>[$account,$merchant,$amount,$monthsBack]){
+      $key='fixture-christmas-'.$i;
+      $day=now($space->timezone)->startOfMonth()->subMonthsNoOverflow($monthsBack)->toDateString();
+      app(App\\Services\\Trajectory\\LedgerService::class)->ingest($account,[['id'=>$key,'date'=>$day,'merchant'=>$merchant,'amount_cents'=>$amount]]);
+      App\\Models\\Trajectory\\Transaction::where('source_key',$account->source_key.':'.$key)->sole()->update(['category'=>'christmas','flow'=>$amount>0?'refund':'expense','reviewed'=>true]);
+   }
+ }
  foreach ([['fictional:flow-card',1100,4500],['fictional:detail-card',2900,8000]] as [$key,$apr,$minimum]) {
    $credit=App\\Models\\Trajectory\\Account::where('space_id',$space->id)->where('source_key',$key)->sole();
    $service->save($owner,$space,'debt',$credit->name,['kind'=>'credit','account_id'=>$credit->id,'payment_account_id'=>$cash->id,
@@ -78,6 +111,14 @@ try{
    $payment=App\\Models\\Trajectory\\Transaction::where('account_id',$cash->id)->where('source_key',$cash->source_key.':'.$key)->sole();
    $attribution->save($owner,$space,$payment,[['space_id'=>$space->id,'amount_cents'=>$amount,'category'=>'shopping','subcategory_record_id'=>$child->id]],$payment->version);
    $payments[]=$payment->id;
+ }
+ if (${onlyTransfer ? 'true' : 'false'}) {
+   $reserve=App\\Models\\Trajectory\\Account::create(['space_id'=>$space->id,'source_key'=>'fixture-match-reserve','name'=>'Fictional reserve','kind'=>'cash','currency'=>'USD']);
+   foreach(['chromium'=>31781,'webkit'=>31782] as $engine=>$cents){
+    foreach([[$cash,-$cents],[$reserve,$cents]] as [$account,$amount]){
+     app(App\\Services\\Trajectory\\LedgerService::class)->ingest($account,[['id'=>'pair-'.$engine,'date'=>now($space->timezone)->toDateString(),'merchant'=>'Fictional internal transfer '.$engine,'amount_cents'=>$amount]]);
+    }
+   }
  }
  $reviewPurchases=[];
  foreach (['desktop','phone'] as $engine) {
@@ -233,13 +274,18 @@ try{
     releaseBusiness();await expect(business.locator('#tr-add')).toBeEnabled();await business.close();
    }
   }
-  if(!onlyDocuments && !process.argv.includes('--report-header')&&!onlyPlan){
+  if(!onlyHome && !onlyDocuments && !process.argv.includes('--report-header')&&!onlyPlan){
    await checkReviewedCategoryChanges({context,origin,fixture,payments:combinedBudget.payments,childId:combinedBudget.child_id,reviewId:combinedBudget.review_purchases[name==='webkit'?'phone':'desktop'],phone:name==='webkit'});
    checks.push(name+' '+(name==='webkit'?'phone':'desktop')+': reviewed recategorizations preserve the ledger; a manual review updates the Ask count immediately and after reload');
   }
-  if(!onlyDocuments && !process.argv.includes('--category-edits')&&!onlyPlan){
+  if(!onlyHome && !onlyDocuments && !process.argv.includes('--category-edits')&&!onlyPlan){
    await checkAnalysisHeader({context,origin,phone:name==='webkit'});
    checks.push(name+': Analysis controls, focus, resize and drilled-ledger layout');
+  }
+  if(fullSuite || onlyStability){await checkTransactionStability({context,origin,engine:name});checks.push(name+': stable transaction rows, controls and focus');}
+  if(homeFixture){
+   await checkHomeTabs({context,origin,populatedHouse:onlyHome,seasonalFixture:homeFixture?fixture:null,width:name==='webkit'?390:1440});
+   checks.push(name+': Home controls, accessible month selection, five scoped views, future comparisons, annual seasonal drilldowns and House forms');
   }
   if(includesPlan){
    await checkPlanTrajectory({context,origin,width:name==='webkit'?390:1440,engine:name,database:join(dir,'db.sqlite')});
@@ -249,7 +295,15 @@ try{
    await checkMedicalOriginal(context,origin,name);
    checks.push(name+': medical original uploads, survives reload and is cited in Ask');
   }
+  if(onlyTransfer){await checkTransferMatch({context,origin,engine:name});checks.push(name+': scoped transfer matching and undo');}
   await context.close();await browser.close();browser=null;
  }
- console.log(JSON.stringify({checks}));
-}finally{await browser?.close();server?.kill('SIGTERM');await rm(dir,{recursive:true,force:true});}
+}finally{await browser?.close();server?.kill('SIGTERM');await rm(dir,{recursive:true,force:true,maxRetries:3,retryDelay:150});}
+if(fullSuite){
+ // Each suite gets its own saved records and application clock, including transfer confirmation/undo.
+ for(const mode of ['--home-tabs','--transfer-match']){
+  const result=await exec(process.execPath,[process.argv[1],mode],{cwd:base,maxBuffer:2e6});
+  checks.push(...JSON.parse(result.stdout).checks);
+ }
+}
+console.log(JSON.stringify({checks}));

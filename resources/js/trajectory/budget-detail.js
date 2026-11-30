@@ -42,7 +42,7 @@ export function budgetInputCents(value) {
 }
 
 /** Open the known envelope immediately; only its exact editable native record is fetched. */
-export function createBudgetDetail({root, api, endpoint, getContext, esc, precise, onChanged = () => {}, notice = () => {}, onEntries = () => {}}) {
+export function createBudgetDetail({root, api, endpoint, getContext, esc, precise, photoFor = () => null, onChanged = () => {}, notice = () => {}, onEntries = () => {}}) {
   if (!root) return null;
   const host = document.createElement('div');
   host.innerHTML = '<dialog class="tr-budget-detail" aria-labelledby="tr-budget-detail-title"><div data-budget-detail-body></div></dialog>';
@@ -81,9 +81,11 @@ export function createBudgetDetail({root, api, endpoint, getContext, esc, precis
 
   }
   function render() {
+    const image = photoFor(row.category);
+    const photo = image ? `<img class="tr-budget-cover" src="${esc(image)}" alt="" width="500" height="160">` : '';
     if (row.mode === 'income_percentage') {
       const left = cents(row.remaining_cents) ?? cents(row.estimated_remaining_cents);
-      body.innerHTML = `<header><div><span>Income-based budget · ${esc(envelopes?.month || '')}</span><h2 id="tr-budget-detail-title">${esc(row.label)}</h2></div><button type="button" data-budget-close aria-label="Close budget details">×</button></header><section class="tr-budget-preview"><div class="tr-budget-detail-trio"><span><small>Budget · est.</small><b>${money(row.planned_cents)}</b></span><span><small>Spent</small><b>${money(row.spent_cents)}</b></span><span><small>Left · est.</small><b>${money(left)}</b></span></div></section><p>${Number.isSafeInteger(row.rate_bps) ? esc(row.rate_bps / 100) + '% of recorded household take-home.' : 'The income rule needs review.'}</p><details class="tr-budget-evidence"><summary>Income and spending details</summary><p>${money(row.bank_receipt_basis_cents)} recorded take-home so far. This updates with receipts; borrowing and transfers are excluded.</p>${(row.source_notes || []).map(note => `<p>${esc(note)}</p>`).join('')}${row.reasons?.includes('cash_income_unrecorded') ? '<p>Cash income is not fully recorded, so the budget is an estimate.</p>' : ''}</details><div class="tr-budget-detail-actions"><button type="button" data-budget-entries>Transactions</button></div>`;
+      body.innerHTML = `<header><div><span>Income-based budget · ${esc(envelopes?.month || '')}</span><h2 id="tr-budget-detail-title">${esc(row.label)}</h2></div><button type="button" data-budget-close aria-label="Close budget details">×</button></header>${photo}<section class="tr-budget-preview"><div class="tr-budget-detail-trio"><span><small>Budget · est.</small><b>${money(row.planned_cents)}</b></span><span><small>Spent</small><b>${money(row.spent_cents)}</b></span><span><small>Left · est.</small><b>${money(left)}</b></span></div></section><p>${Number.isSafeInteger(row.rate_bps) ? esc(row.rate_bps / 100) + '% of recorded household take-home.' : 'The income rule needs review.'}</p><details class="tr-budget-evidence"><summary>Income and spending details</summary><p>${money(row.bank_receipt_basis_cents)} recorded take-home so far. This updates with receipts; borrowing and transfers are excluded.</p>${(row.source_notes || []).map(note => `<p>${esc(note)}</p>`).join('')}${row.reasons?.includes('cash_income_unrecorded') ? '<p>Cash income is not fully recorded, so the budget is an estimate.</p>' : ''}</details><div class="tr-budget-detail-actions"><button type="button" data-budget-entries>Transactions</button></div>`;
       return;
     }
     const fund = row.mode === 'fund';
@@ -91,7 +93,7 @@ export function createBudgetDetail({root, api, endpoint, getContext, esc, precis
     const blocked = !record && !!sourceId() || busy || !!readError || row.status === 'multiple_funds';
     const explanation = [...new Set([...(row.reasons || []), ...(envelopes?.future ? ['future_period'] : [])])].map(reason => reasons[reason]).filter(Boolean);
     const dates = record?.kind === 'budget' ? `${record.data.effective_on} – ${record.data.ends_on || 'ongoing'}` : row.plan_period ? `${row.plan_period.from} – ${row.plan_period.through}` : envelopes?.month || '';
-    body.innerHTML = `<header><div><span>${esc(envelopes?.month || '')}</span><h2 id="tr-budget-detail-title">${esc(row.label)}</h2></div><button type="button" data-budget-close aria-label="Close budget details">×</button></header>
+    body.innerHTML = `<header><div><span>${esc(envelopes?.month || '')}</span><h2 id="tr-budget-detail-title">${esc(row.label)}</h2></div><button type="button" data-budget-close aria-label="Close budget details">×</button></header>${photo}
       <section class="tr-budget-preview" data-budget-preview aria-live="polite">${previewHtml()}</section>
       <details class="tr-budget-evidence"><summary>Details</summary><dl><div><dt>Bank-recorded category spending</dt><dd>${money(recordedBank(row))}</dd></div>${row.reported_cash_as_of ? `<div><dt>Reported cash through ${esc(row.reported_cash_as_of)}</dt><dd>${money(row.reported_cash_spent_cents)}</dd></div>` : ''}<div><dt>Pending purchases</dt><dd>${money(row.pending_cents ?? 0)}</dd></div>${dates ? `<div><dt>Plan dates</dt><dd>${esc(dates)}</dd></div>` : ''}</dl>
       ${fund ? '<p class="tr-budget-note">Category spending is shown for context. It does not prove money was withdrawn from this fund. Saved progress changes only when actual funding is recorded.</p>' : ''}

@@ -47,17 +47,19 @@ class MonthlyBillsService
         return $data;
     }
 
-    public function build(Space $space, Collection $records, Collection $entries, Collection $accounts, CarbonImmutable $today, ?User $viewer = null, ?int $accountId = null): array
+    public function build(Space $space, Collection $records, Collection $entries, Collection $accounts, CarbonImmutable $today, ?User $viewer = null, ?int $accountId = null, ?string $reportMonth = null): array
     {
         if ($viewer) {
             app(FinanceAccess::class)->authorize($viewer, $space);
         }
         $records = $records->filter(fn ($r) => (int) $r->space_id === $space->id && $r->active)->values();
         $accounts = $accounts->where('space_id', $space->id)->values();
-        $month = $today->format('Y-m');
+        $month = $reportMonth ?? $today->format('Y-m');
         $currency = $space->currency ?? 'USD'; // Native table default for newly created model instances.
-        $start = $today->startOfMonth();
-        $until = $today->addDays(45);
+        $start = CarbonImmutable::parse($month.'-01', $space->timezone)->startOfDay();
+        // The current overview includes a 45-day lookahead. A selected historical
+        // or planned month shows obligations for that calendar month.
+        $until = $month === $today->format('Y-m') ? $today->addDays(45) : $start->endOfMonth();
         $observations = $records->where('kind', 'bill_observation')->sortBy(fn ($r) => ($r->data['observed_on'] ?? '').':'.str_pad((string) $r->id, 12, '0', STR_PAD_LEFT))
             ->groupBy(fn ($r) => $r->data['reference'] ?? 'record:'.$r->id)->map->last()->values();
         $ids = $observations->pluck('data.transaction_id')->filter()->unique()->all();
@@ -67,7 +69,7 @@ class MonthlyBillsService
         // the LedgerService history a second time or query once per bill.
         $transactions = $ids || $matchingAccounts ? Transaction::where('space_id', $space->id)->whereIn('account_id', $accounts->pluck('id'))->where('removed', false)
             ->where(fn ($q) => $q->where(fn ($dates) => $dates->whereIn('account_id', $matchingAccounts)
-                ->whereBetween('posted_on', [$start->subDays(45)->startOfDay(), $today->endOfDay()]))->orWhereIn('id', $ids))
+                ->whereBetween('posted_on', [$start->subDays(45)->startOfDay(), $until->addDays(45)->min($today)->endOfDay()]))->orWhereIn('id', $ids))
             ->get(['id', 'space_id', 'account_id', 'merchant', 'amount_cents', 'posted_on', 'pending', 'removed']) : collect();
         $used = [];
         $rows = [];
@@ -163,14 +165,13 @@ class MonthlyBillsService
                     'reasons' => $confirmed ? ($due->lt($today) ? ['The due date has passed; payment is not yet matched.'] : []) : ['Payment amount and date need review.'],
                 ]);
         }
-        $subscriptionObservations = $records->where('kind', 'subscription')->sortBy(fn ($r) => ($r->data['observed_on'] ?? '').':'.str_pad((string) $r->id, 12, '0', STR_PAD_LEFT))
-            ->groupBy(fn ($r) => ($r->data['account_id'] ?? '').':'.ClassificationService::merchant($r->data['merchant'] ?? ''))->map->last()->values();
-        $cancelled = $subscriptionObservations->filter(fn ($r) => in_array($r->data['status'] ?? null, ['canceled', 'expired'], true));
+        $commitments = app(CommitmentsService::class);
+        $subscriptionObservations = $commitments->subscriptionObservations($records);
         foreach ($records->where('kind', 'recurring') as $record) {
             $d = $record->data;
             if (($d['amount_cents'] ?? 0) >= 0 || in_array($record->id, $replacementIds, true)
                 || in_array($d['category'] ?? '', ['savings', 'investments', 'metals', 'transfer', 'asset_transfer'], true)
-                || $cancelled->contains(fn ($r) => ClassificationService::merchant($r->data['merchant']) === ClassificationService::merchant($d['merchant'] ?? '') && (empty($r->data['account_id']) || $r->data['account_id'] === ($d['account_id'] ?? null)))) {
+                || $commitments->subscriptionStopped($subscriptionObservations, $d['merchant'] ?? '', $d['account_id'] ?? null)) {
                 continue;
             }
             $dates = $this->dates($d, $start, $until);

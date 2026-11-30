@@ -1,0 +1,15 @@
+.tr-budget-comparisons {
+  margin-block: 1rem;
+  padding: 1rem;
+  border: 1px solid var(--tr-border, #cfdfd8);
+  border-radius: 12px;
+  background: var(--tr-card, #fff);
+  color: var(--tr-text, #223b34);
+}
+.tr-budget-comparisons summary { cursor: pointer; font-weight: 700; }
+.tr-budget-comparison-scroll { overflow: auto; margin-top: .75rem; }
+.tr-budget-comparisons table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.tr-budget-comparisons th, .tr-budget-comparisons td { padding: .65rem; text-align: end; border-bottom: 1px solid #dce6e1; }
+.tr-budget-comparisons thead th { background: #edf5f1; }
+.tr-budget-comparisons tr th:first-child { text-align: start; }
+.tr-budget-comparisons small { display: block; font-weight: 400; color: #486055; }

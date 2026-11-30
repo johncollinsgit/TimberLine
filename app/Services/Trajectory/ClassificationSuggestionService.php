@@ -110,7 +110,7 @@ class ClassificationSuggestionService
                 continue;
             }
             $parentChildren = $entry['reviewed'] ? ($children[$entry['category']] ?? []) : [];
-            $eligible = in_array($tx->flow, ['expense', 'refund'], true) && $entry['amount_cents'] !== 0
+            $eligible = (! $entry['editable'] || $tx->reviewed || ! ClassificationService::possibleTransfer($tx->merchant)) && in_array($tx->flow, ['expense', 'refund'], true) && $entry['amount_cents'] !== 0
                 && ! in_array($tx->id, $bound, true) && ! in_array($entry['category'], ['taxes', 'tax_penalties', 'tax_fees'], true)
                 && $entry['attribution_status'] !== 'needs_review' && (! $entry['reviewed'] || $entry['category'] === 'uncategorized' || $parentChildren !== []);
             if (! $eligible) {
@@ -197,6 +197,7 @@ class ClassificationSuggestionService
     private function titleHint(string $merchant): ?string
     {
         return match (true) {
+            ! ClassificationService::isAmbiguousMerchant($merchant) && (bool) preg_match('/\bsubscription(?:s)?\b/iu', $merchant) => 'subscriptions',
             (bool) preg_match('/\b(mcdonald[’\x27]?s|taco bell|chipotle|burger king|wendy[’\x27]?s|chick[ -]fil[ -]a|domino[’\x27]?s|starbucks|caribou coffee|waffle house|cracker barrel)\b/iu', $merchant) => 'dining',
             (bool) preg_match('/\b(publix|aldi|ingles markets?|trader joe[’\x27]?s|whole foods market)\b/iu', $merchant) => 'groceries',
             default => null,

@@ -223,3 +223,30 @@ test('year cost breakdown reconciles refunds and excludes transfers and debt pri
         ->and(array_column($result['spending_analysis']['largest_transactions'], 'merchant'))->toBe(['cost-vacation', 'cost-mortgage'])
         ->and(array_sum(array_column($result['categories'], 'amount_cents')))->toBe(450000);
 });
+
+test('historical combined balances need both dated snapshots and current reciprocal matches', function (): void {
+    $business = ($this->business)('reconciled-company');
+    $companyCash = Account::create(['space_id' => $business->id, 'source_key' => 'company:cash', 'name' => 'Fictional cash', 'kind' => 'cash', 'balance_cents' => 100000, 'observed_at' => now()]);
+    $incoming = function ($account, $key, $amount) {
+        app(LedgerService::class)->ingest($account, [['id' => $key, 'date' => '2026-08-25', 'merchant' => 'Fictional owner', 'amount_cents' => $amount]]);
+        $tx = Transaction::where('account_id', $account->id)->where('source_key', $account->source_key.':'.$key)->firstOrFail();
+        $tx->update(['flow' => 'owner_distribution', 'reviewed' => true]);
+
+        return $tx;
+    };
+    $first = $incoming($this->account, 'first', 10000);
+    $second = $incoming($this->account, 'second', 10000);
+    $paid = $incoming($companyCash, 'payment', -10000);
+    $event = fn ($tx, $pair) => \App\Models\Trajectory\Event::create(['space_id' => $tx->space_id, 'actor_id' => $this->owner->id,
+        'action' => 'reconcile', 'record_id' => $tx->id, 'after' => ['paired_transaction_id' => $pair->id]]);
+    $event($first, $paid);
+    $event($second, $paid);
+    $event($paid, $second);
+    $url = "/trajectory/spaces/{$this->space->id}/combined?business_id={$business->id}&from=2026-08-01&through=2026-08-31";
+    $this->actingAs($this->owner)->getJson($url)->assertOk()->assertJsonPath('eliminated_transfers_cents', 10000)
+        ->assertJsonPath('unmatched_owner_income_cents', 10000)->assertJsonPath('net_worth_cents', null);
+    foreach ([[$this->space, 20000], [$business, -5000]] as [$space, $worth]) {
+        \App\Models\Trajectory\Snapshot::create(['space_id' => $space->id, 'observed_on' => '2026-08-31', 'data' => ['net_worth_cents' => $worth, 'complete' => true]]);
+    }
+    $this->getJson($url)->assertOk()->assertJsonPath('net_worth_cents', 15000);
+});

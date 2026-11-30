@@ -1,3 +1,6 @@
+import {budgetPhoto, seasonalCards} from './seasonal-cards.js';
+import {transferRow, transferButton, movementLabel} from './transfer-match.js';
+import {budgetIcon, merchantIcon, categoryIcon} from './transaction-icons.js';
 import {openSplitEditor} from './split-editor.js';
 import {transactionIdentityHtml, refundMatchLabel, reviewRowKey, saveTransactionCategory} from './transaction-review.js';
 /** A single exploration path: period → source/category → purpose → merchant → editable ledger. */
@@ -119,34 +122,6 @@ export function financeBudgetTotals(report) {
   };
 }
 
-const budgetIconPaths = {
-  groceries: '<path d="m3 3 2 2 2 12h11l3-9H6M9 21h.01M18 21h.01M9 3v5M14 3v5"/>',
-  food: '<path d="M5 3v7a3 3 0 0 0 6 0V3M8 3v18M20 21V3c-4 3-4 10 0 10"/>',
-  fuel: '<path d="M3 21h12M5 21V4h8v17M5 8h8M13 11h3v6a2 2 0 0 0 4 0V8l-3-3"/>',
-  home: '<path d="m3 10 9-7 9 7M5 9v12h14V9M9 21v-8h6v8"/>',
-  repairs: '<path d="m14 6 4 4M7 17l-3 3M14 3a6 6 0 0 0-7 7L2 15l7 7 5-5a6 6 0 0 0 7-7l-5 3-5-5Z"/>',
-  travel: '<path d="m3 11 7-1 6-7 3 1-3 7 5 3v2l-7-1-4 6H8l2-7-7-1Z"/>',
-  gifts: '<rect x="3" y="8" width="18" height="4" rx="1"/><path d="M5 12v9h14v-9M12 8v13M12 8C5 8 5 2 8 3c3 0 4 5 4 5Zm0 0c7 0 7-6 4-5-3 0-4 5-4 5Z"/>',
-  health: '<path d="M20 13 12 21 4 13C-2 6 7-1 12 6c5-7 14 0 8 7Z"/>',
-  giving: '<path d="m2 16 4-3h5a2 2 0 0 1 0 4H8m4 0 7-4a2 2 0 0 1 3 2l-9 6H7l-5-2M13 8c-6-4 0-8 2-4 2-4 8 0 2 4l-2 2Z"/>',
-  education: '<path d="m2 8 10-5 10 5-10 5Zm4 2v7c4 3 8 3 12 0v-7M22 8v8"/>',
-  clothes: '<path d="m8 3-6 4 3 5 3-2v11h8V10l3 2 3-5-6-4a4 4 0 0 1-8 0Z"/>',
-  utilities: '<path d="m13 2-9 12h7l-1 8 10-12h-7Z"/>',
-  payroll: '<circle cx="9" cy="7" r="4"/><path d="M2 21v-3a7 7 0 0 1 14 0v3M17 3a4 4 0 0 1 0 8M22 21v-3a7 7 0 0 0-4-6"/>',
-  debt: '<rect x="2" y="5" width="20" height="14" rx="3"/><path d="M2 10h20M6 15h4"/>',
-  shopping: '<path d="M4 7h16l1 14H3ZM8 7V6a4 4 0 0 1 8 0v1"/>',
-  default: '<rect x="3" y="4" width="18" height="17" rx="3"/><path d="M3 8h18M16 12h5v5h-5Z"/>',
-};
-function budgetIcon(row) {
-  const value = `${row.category ?? ''} ${row.label}`.toLowerCase();
-  const key = /grocer/.test(value) ? 'groceries' : /fuel|gasoline|transport/.test(value) ? 'fuel' : /repair|tools|maintenance/.test(value) ? 'repairs'
-    : /travel|holiday|vacation/.test(value) ? 'travel' : /gift/.test(value) ? 'gifts' : /health|medical|insurance/.test(value) ? 'health'
-    : /giving|donat|church/.test(value) ? 'giving' : /school|education|books/.test(value) ? 'education' : /clothes|clothing/.test(value) ? 'clothes'
-    : /utilities|electric|phone|internet/.test(value) ? 'utilities' : /payroll|wages|staff/.test(value) ? 'payroll' : /debt|loan|credit|interest/.test(value) ? 'debt'
-    : /dining|food|meal|date night|eating/.test(value) ? 'food' : /home|household|housing|rent/.test(value) ? 'home' : /shopping|supplies|materials/.test(value) ? 'shopping' : 'default';
-  return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${budgetIconPaths[key]}</svg>`;
-}
-
 /** Plan amounts and recorded allowance are distinct; a missing amount is never a zero. */
 export function financeBudgetPresentation(row, {future = false} = {}) {
   const reasons = new Set(row.reasons ?? []);
@@ -181,7 +156,7 @@ export function financeBudgetCompact(row, {future = false} = {}) {
     tag: row.mode === 'income_percentage' ? Number.isSafeInteger(row.rate_bps) ? `${row.rate_bps / 100}% of take-home · est.` : 'Review income rule' : row.partial_period ? 'Dated plan' : future ? 'Planned' : needsSplit ? 'Needs split' : row.uses_parent_budget ? 'Shares parent budget' : exact === null && estimate !== null ? 'Est.' : row.default_from ? 'Previous budget' : row.target_status === 'draft' ? 'Est.' : ''};
 }
 
-export function createVisualFinance({root, getContext, getSpaces = () => [], api, endpoint, esc, precise, chart, onBeforeChange, onChange, onChanged, onCategorySaved = onChanged, onNavigate, onReviewTransaction, onEditBudget, onAddDefinition, onClearAccount, onAsk, notice, transactionReview = null, homeBills = () => '', onOpenBudget = null}) {
+export function createVisualFinance({root, getContext, getSpaces = () => [], api, endpoint, esc, precise, chart, onBeforeChange, onChange, onChanged, onCategorySaved = onChanged, onNavigate, onReviewTransaction, onEditBudget, onAddDefinition, onClearAccount, onAsk, notice, transactionReview = null, homeBills = () => '', billPromotionButton = () => '', renderBudgetComparisons = () => '', onOpenBudget = null}) {
   let state = {version: 1, year: null, comparisonYear: null, grain: 'month', basis: 'spending', period: null, direction: null, category: null, subcategory: null, merchantGroup: null, ledger: false, program: null, expandedRefund: null, budgetAccount: null, ledgerSort: 'largest', query: '', page: 1, budgetMonth: null, focusedEntry: null};
   let report = null, envelopes = null, error = null, loading = false, request = 0, ownerContext = null, loadedProjection = null;
   let retainedLedger = null, visibleLedgerRows = [];
@@ -209,7 +184,6 @@ export function createVisualFinance({root, getContext, getSpaces = () => [], api
   }
   const categoryLabel = key => report?.category_definitions?.find(row => row.key === key)?.label ?? financeLabel(key);
   const programPicker = () => (report?.program_options ?? []).length ? `<label>Program<select data-vf-input="program"><option value="">All programs</option>${report.program_options.map(p => `<option value="${p.id}" ${Number(state.program) === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label>` : '';
-  const overviewActions = () => `<div class="vf-quick-actions">${button('Explore analysis', 'navigate', 'data-view="analysis"', 'vf-primary')}${button('Your budgets', 'navigate', 'data-view="budget"')}${button('Review transactions', 'navigate', 'data-view="transactions"')}</div>`;
 
   function reset() {
     state = {...state, year: null, comparisonYear: null, period: null, direction: null, category: null, subcategory: null, merchantGroup: null, ledger: false, program: null, expandedRefund: null, budgetAccount: null, query: '', page: 1, budgetMonth: null, focusedEntry: null};
@@ -227,8 +201,8 @@ export function createVisualFinance({root, getContext, getSpaces = () => [], api
     state.comparisonYear ??= state.year - 1;
     state.budgetMonth ??= dateRange.through.slice(0, 7);
     const params = new URLSearchParams({year: String(state.year), grain: state.grain, from: dateRange.from, through: dateRange.through, basis: state.basis, comparison_year: String(state.comparisonYear)});
-    const budgetParams = new URLSearchParams({month: state.budgetMonth});
-    if (c.account_id) params.set('account_id', String(c.account_id));
+    const budgetParams = new URLSearchParams({month: state.budgetMonth, comparisons: '1'});
+    if (c.account_id) {params.set('account_id', String(c.account_id));budgetParams.set('account_id', String(c.account_id));}
     if (state.program) { params.set('program_id', String(state.program)); budgetParams.set('program_id', String(state.program)); }
     const selectedState = JSON.stringify(state);
     const requestedProjection = projectionKey();
@@ -281,9 +255,9 @@ export function createVisualFinance({root, getContext, getSpaces = () => [], api
     return `<div class="vf-slice-list">${sorted.slice(0, 6).map(renderRow).join('')}</div>${sorted.length > 6 ? `<details class="vf-more-slices"><summary>All ${sorted.length} ${direction === 'in' ? 'sources' : 'categories'}</summary><div class="vf-slice-list">${sorted.slice(6).map(renderRow).join('')}</div></details>` : ''}`;
   }
 
-  function piesHtml() {
+  function piesHtml(view = 'analysis') {
     const inflows = report?.inflows ?? [], categories = report?.categories ?? [];
-    return `<section class="vf-period-panel"><div class="vf-section-heading"><div><span class="vf-eyebrow">${esc(rangeLabel(report?.range ?? dates()))}</span><h2>Where your money goes</h2></div>${button('View all transactions', 'ledger-all')}</div><div class="vf-pie-pair"><section class="vf-pie-panel"><div class="vf-pie-heading"><h3>Money coming in</h3><strong>${periodMoney(report?.summary?.inflow_cents)}</strong></div><p class="vf-caption">Sources of funds · borrowing and reimbursements stay distinct.</p>${inflows.some(r => r.amount_cents > 0) ? '<div class="vf-chart vf-donut"><canvas id="vf-income-chart" role="img" aria-label="Incoming funds by source; select a source to explore"></canvas></div>' : '<p class="vf-empty">No recorded incoming funds.</p>'}${slicesHtml(inflows, 'in')}</section><section class="vf-pie-panel"><div class="vf-pie-heading"><h3>${partialSpending() ? 'Recorded costs' : state.basis === 'spending' ? 'Money spent' : 'Money leaving accounts'}</h3><strong>${periodMoney(spendingValue())}</strong></div><p class="vf-caption">${partialSpending() ? 'Recorded purchases and refunds · tax payment split pending.' : state.basis === 'spending' ? 'Purchases when made · card and loan repayments excluded.' : 'Actual cash payments · repayments are included.'}</p>${categories.some(r => r.amount_cents > 0) ? '<div class="vf-chart vf-donut"><canvas id="vf-spending-chart" role="img" aria-label="Outgoing categories; select a category to explore"></canvas></div>' : '<p class="vf-empty">No recorded outgoing costs.</p>'}${slicesHtml(categories, 'out')}${categories.some(r => r.amount_cents < 0) ? '<p class="vf-caption">Net-refund categories remain in the list and totals; negative amounts are not pie slices.</p>' : ''}</section></div></section>`;
+    return `<section class="vf-period-panel"><div class="vf-section-heading"><div><span class="vf-eyebrow">${esc(rangeLabel(report?.range ?? dates()))}</span><h2>Where your money goes</h2></div>${view === 'overview' ? button('Explore analysis', 'navigate', 'data-view="analysis"', 'vf-chart-link') : view === 'analysis' ? button('View all transactions', 'ledger-all') : ''}</div><div class="vf-pie-pair"><section class="vf-pie-panel"><div class="vf-pie-heading"><h3>Money coming in</h3><strong>${periodMoney(report?.summary?.inflow_cents)}</strong></div><p class="vf-caption">Sources of funds · borrowing and reimbursements stay distinct.</p>${inflows.some(r => r.amount_cents > 0) ? '<div class="vf-chart vf-donut"><canvas id="vf-income-chart" role="img" aria-label="Incoming funds by source; select a source to explore"></canvas></div>' : '<p class="vf-empty">No recorded incoming funds.</p>'}${slicesHtml(inflows, 'in')}</section><section class="vf-pie-panel"><div class="vf-pie-heading"><h3>${partialSpending() ? 'Recorded costs' : state.basis === 'spending' ? 'Money spent' : 'Money leaving accounts'}</h3><strong>${periodMoney(spendingValue())}</strong></div><p class="vf-caption">${partialSpending() ? 'Recorded purchases and refunds · tax payment split pending.' : state.basis === 'spending' ? 'Purchases when made · card and loan repayments excluded.' : 'Actual cash payments · repayments are included.'}</p>${categories.some(r => r.amount_cents > 0) ? '<div class="vf-chart vf-donut"><canvas id="vf-spending-chart" role="img" aria-label="Outgoing categories; select a category to explore"></canvas></div>' : '<p class="vf-empty">No recorded outgoing costs.</p>'}${slicesHtml(categories, 'out')}${categories.some(r => r.amount_cents < 0) ? '<p class="vf-caption">Net-refund categories remain in the list and totals; negative amounts are not pie slices.</p>' : ''}</section></div></section>`;
   }
 
   function trendHtml() {
@@ -310,6 +284,7 @@ export function createVisualFinance({root, getContext, getSpaces = () => [], api
     const page = groups.slice((state.page - 1) * pageSize, state.page * pageSize);
     const focused = filtered.find(row => keyOf(row) === state.focusedEntry);
     const categoryControl = row => {
+      if (transferRow(row)) return esc(movementLabel(row));
       if ((!row.editable && !row.attribution_editable) || row.category_editable === false || row.tax_purpose) {
         return `<span>${esc(row.category_label ?? categoryLabel(row.category))}</span>${row.editable ? button('Review', 'review-row', `data-entry="${esc(keyOf(row))}"`) : '<small>Allocated · read only</small>'}`;
       }
@@ -325,10 +300,10 @@ export function createVisualFinance({root, getContext, getSpaces = () => [], api
       const matchLabel = refundMatchLabel(row, esc);
       return `<tr data-list-key="${esc(reviewRowKey(row))}" data-entry-key="${key}" class="${keyOf(row) === state.focusedEntry ? 'vf-selected-row' : ''} ${paired ? 'vf-pair-detail' : ''}">
         <td data-label="Date" class="tr-review-date">${esc(row.date)}</td>
-        <td data-label="Merchant" class="tr-review-merchant"><button type="button" class="tr-list-merchant-mobile" data-action="transaction-list-detail">${esc(row.merchant)}</button><button type="button" class="vf-merchant-select tr-list-merchant-desktop" data-action="vf-select-row" data-entry="${key}">${esc(row.merchant)}</button>${transactionIdentityHtml(row, {esc})}${context ? `<small>${esc(context)}</small>` : ''}</td>
-        <td data-label="Category" class="tr-review-category">${categoryControl(row)}${transactionReview?.render(row) ?? ''}</td>
+        <td data-label="Merchant" class="tr-review-merchant"><button type="button" class="tr-list-merchant-mobile" data-action="transaction-list-detail">${merchantIcon(row)}${esc(row.merchant)}</button><button type="button" class="vf-merchant-select tr-list-merchant-desktop" data-action="vf-select-row" data-entry="${key}">${merchantIcon(row)}${esc(row.merchant)}</button>${transactionIdentityHtml(row, {esc})}${context ? `<small>${esc(context)}</small>` : ''}</td>
+        <td data-label="Category" class="tr-review-category">${transferRow(row) ? '' : categoryIcon(row)}${categoryControl(row)}${transactionReview?.slot(row) ?? ''}</td>
         <td data-label="Amount" class="vf-money tr-review-amount">${precise(signedAmount(row))}${matchLabel}</td>
-        <td data-label="Actions" class="tr-review-actions">${button(row.editable ? 'Details' : 'View', 'review-row', `data-entry="${key}"`)}${row.attribution_editable || row.editable ? button('Split', 'attribution', `data-entry="${key}" aria-label="Split transaction for ${esc(row.merchant)}"`) : ''}</td></tr>`;
+        <td data-label="Actions" class="tr-review-actions">${transferRow(row) ? transferButton(row,row.source_space_id ?? getContext().space_id,esc) : `${button(row.editable ? 'Details' : 'View', 'review-row', `data-entry="${key}"`)}${billPromotionButton(row,row.source_space_id ?? getContext().space_id,esc)}${row.attribution_editable || row.editable ? button('Split', 'attribution', `data-entry="${key}" aria-label="Split transaction for ${esc(row.merchant)}"`) : ''}`}</td></tr>`;
     };
     const pairHtml = group => {
       const {purchase, refund, key} = group;
@@ -337,8 +312,8 @@ export function createVisualFinance({root, getContext, getSpaces = () => [], api
       const category = sameCategory ? categoryLabel(purchase.category) : [purchase, refund].map(row => categoryLabel(row.category)).join(' / ');
       return `<tr class="vf-refund-pair" data-refund-pair="${esc(key)}">
         <td class="tr-review-date">${esc(purchase.date)}</td>
-        <td class="tr-review-merchant"><strong>${esc(purchase.merchant)}</strong><small>Purchase &amp; return · ${precise(Math.abs(purchase.amount_cents))}</small></td>
-        <td class="tr-review-category">${esc(category)}</td>
+        <td class="tr-review-merchant"><strong>${merchantIcon(purchase)}${esc(purchase.merchant)}</strong><small>Purchase &amp; return · ${precise(Math.abs(purchase.amount_cents))}</small></td>
+        <td class="tr-review-category">${categoryIcon(sameCategory ? purchase : {split_categories:[purchase.category,refund.category]})}${esc(category)}</td>
         <td class="vf-money tr-review-amount">${precise(signedAmount(purchase) + signedAmount(refund))}<span class="tr-refund-label">Net after return</span></td>
         <td class="tr-review-actions">${button(expanded ? 'Hide pair' : 'View pair', 'refund-pair', `data-pair="${esc(key)}" aria-expanded="${expanded}"`)}</td>
       </tr>${expanded ? entryHtml(purchase, true) + entryHtml(refund, true) : ''}`;
@@ -450,8 +425,10 @@ export function createVisualFinance({root, getContext, getSpaces = () => [], api
         left = cap === null || saved === null ? '— to save' : `${money(Math.max(0, cap-saved))} to save`;
         used = saved === null || cap === null ? null : cap === 0 ? 100 : Math.min(100, Math.max(0, saved/cap*100));
       }
+      const photo = budgetPhoto(row.category);
+      const thumbnail = photo ? `<img class="vf-budget-photo" src="${photo}" alt="" loading="lazy" width="64" height="48">` : `<span class="vf-budget-icon">${budgetIcon(row)}</span>`;
       const over = !funds && compact.left !== null && compact.left < 0;
-      return `<article class="vf-envelope-shell"><button type="button" class="vf-envelope vf-budget-list-row ${over ? 'vf-over-budget' : ''}" data-action="vf-envelope" data-index="${index}" style="--budget-color:${color}"><span class="vf-budget-row-heading"><span class="vf-budget-icon">${budgetIcon(row)}</span><span class="vf-envelope-label">${esc(row.label)}</span><span class="vf-budget-chevron" aria-hidden="true">›</span></span><span class="vf-budget-track ${used === null ? 'vf-budget-track-unknown' : ''}" ${used === null ? '' : `role="progressbar" aria-label="${esc(row.label)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(used)}" aria-valuetext="${esc(spent)} of ${esc(allowance)}; ${esc(left)}"`}><i style="width:${used ?? 0}%;background:${over ? '#b4533d' : color}" aria-hidden="true"></i><span class="vf-budget-row-amounts"><span>${esc(spent)}<span class="vf-budget-row-limit"> / ${esc(allowance)}</span></span><b>${esc(left)}</b></span></span></button></article>`;
+      return `<article class="vf-envelope-shell"><button type="button" class="vf-envelope vf-budget-list-row ${over ? 'vf-over-budget' : ''}" data-action="vf-envelope" data-index="${index}" style="--budget-color:${color}"><span class="vf-budget-row-heading">${thumbnail}<span class="vf-envelope-label">${esc(row.label)}</span><span class="vf-budget-chevron" aria-hidden="true">›</span></span><span class="vf-budget-track ${used === null ? 'vf-budget-track-unknown' : ''}" ${used === null ? '' : `role="progressbar" aria-label="${esc(row.label)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(used)}" aria-valuetext="${esc(spent)} of ${esc(allowance)}; ${esc(left)}"`}><i style="width:${used ?? 0}%;background:${over ? '#b4533d' : color}" aria-hidden="true"></i><span class="vf-budget-row-amounts"><span>${esc(spent)}<span class="vf-budget-row-limit"> / ${esc(allowance)}</span></span><b>${esc(left)}</b></span></span></button></article>`;
     }).join('')}</div>`;
   }
 
@@ -468,16 +445,11 @@ export function createVisualFinance({root, getContext, getSpaces = () => [], api
     return `<section class="vf-budget-totals" aria-label="Monthly budget totals">${metric('Total budget', totals.total, totals.partialTotal)}${metric('Budget left', totals.left, totals.partialLeft)}</section>`;
   }
 
-  function seasonalCards() {
-    const cards = envelopes?.seasonal_spending;
-    if (getContext().scope !== 'personal' || getContext().account_id || envelopes?.month !== state.budgetMonth || !cards?.length) return '';
-    const format = new Intl.DateTimeFormat('en-US', {month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC'});
-    const day = iso => new Date(iso + 'T12:00:00Z');
-    return `<section class="vf-stat-row" aria-label="Seasonal spending">${cards.map(card => {
-      const period = card.through ? format.formatRange(day(card.from), day(card.through)) : `Starts ${format.format(day(card.from))}`;
-      const note = card.through && !card.range_covered ? `${period} · Partial account history` : period;
-      return stats(`${categoryLabel(card.category)} spending`, card.net_spent_cents, note, '', card.through ? 'No history' : 'Upcoming');
-    }).join('')}</section>`;
+  function seasonalSpending() {
+    const context = getContext();
+    if (context.scope !== 'personal' || !envelopes || envelopes.month !== state.budgetMonth ||
+        (envelopes.account_id ?? null) !== (context.account_id ?? null)) return '';
+    return seasonalCards(envelopes, {esc, precise, spaceId:context.space_id});
   }
 
   function savingsGoals() {
@@ -491,12 +463,15 @@ export function createVisualFinance({root, getContext, getSpaces = () => [], api
     if (error) return `<section class="vf-error" role="alert"><h2>This financial view could not load</h2><p>${esc(error)}</p>${button('Try again', 'retry')}</section>`;
     if (!report) return '<section class="vf-empty" role="status">Loading your financial picture…</section>';
     const covered = coverageHtml();
-    if (view === 'budget') return `<div class="vf-finance" aria-busy="${loading}">${budgetSummary()}${payoffReservation()}${seasonalCards()}<div class="vf-section-heading vf-budget-tools">${programPicker()}<label>Budget month<input type="month" data-vf-input="budget-month" value="${esc(state.budgetMonth)}"></label>${button('Manage targets', 'legacy-budget')}${button('Add category / program', 'definitions')}</div>${envelopeCards()}${savingsGoals()}</div>`;
+    if (view === 'home-bills') return homeBills();
+    if (view === 'home-pies') return `<div class="vf-finance">${piesHtml(view)}${covered}</div>`;
+    const comparisons = renderBudgetComparisons(envelopes,{esc,precise,expanded:view === 'budget'});
+    if (view === 'budget') return `<div class="vf-finance" aria-busy="${loading}">${budgetSummary()}${payoffReservation()}${seasonalSpending()}<div class="vf-section-heading vf-budget-tools">${programPicker()}<label>Budget month<input type="month" data-vf-input="budget-month" value="${esc(state.budgetMonth)}"></label>${button('Manage targets', 'legacy-budget')}${button('Add category / program', 'definitions')}</div>${comparisons}${envelopeCards()}${savingsGoals()}</div>`;
     const emptyToday = emptyRecordedPeriod();
     const latest = report.coverage?.latest_recorded_on;
     const latestNote = emptyToday ? latest && /^\d{4}-\d{2}-\d{2}$/.test(latest) ? `Bank activity through ${new Intl.DateTimeFormat('en-US',{month:'short',day:'numeric',timeZone:'UTC'}).format(new Date(latest+'T12:00:00Z'))}` : 'No bank activity yet' : null;
-    const metrics = `<div class="vf-stat-row">${stats('Money coming in', report.summary?.inflow_cents, latestNote??'Sources of funds','',emptyToday?'None recorded':null)}${stats(partialSpending() ? 'Recorded costs' : state.basis === 'spending' ? 'Purchases & costs' : 'Bank cash out', spendingValue(), partialSpending() ? 'Tax payment split pending' : latestNote??rangeLabel(report.range),'',emptyToday?'None recorded':null)}${!getContext().account_id && Number.isSafeInteger(envelopes?.summary?.remaining_cents) ? stats('Budget left this month', envelopes.summary.remaining_cents, monthLabel(state.budgetMonth), 'vf-budget-stat') : ''}</div>`;
-    if (view === 'overview') {const budgets = `<section class="vf-budget-preview"><div class="vf-section-heading"><div><span class="vf-eyebrow">${esc(monthLabel(state.budgetMonth))}</span><h2>What’s left in your budgets</h2></div>${programPicker()}${button('All budgets', 'navigate', 'data-view="budget"')}</div>${envelopeCards(6)}</section>`;return `<div class="vf-finance" aria-busy="${loading}">${metrics}${payoffReservation()}${seasonalCards()}${overviewActions()}${piesHtml()}${budgets}${trendHtml()}${homeBills()}${covered}</div>`;}
+    const metrics = `<div class="vf-stat-row${view === 'overview' ? ' vf-home-metrics' : ''}">${stats('Money coming in', report.summary?.inflow_cents, latestNote??'Sources of funds','',emptyToday?'None recorded':null)}${stats(partialSpending() ? 'Recorded costs' : state.basis === 'spending' ? 'Purchases & costs' : 'Bank cash out', spendingValue(), partialSpending() ? 'Tax payment split pending' : latestNote??rangeLabel(report.range),'',emptyToday?'None recorded':null)}${!getContext().account_id && Number.isSafeInteger(envelopes?.summary?.remaining_cents) ? stats('Budget left this month', envelopes.summary.remaining_cents, monthLabel(state.budgetMonth), 'vf-budget-stat') : ''}</div>`;
+    if (view === 'overview') {const budgets = `<section class="vf-budget-preview"><div class="vf-section-heading"><div><span class="vf-eyebrow">${esc(monthLabel(state.budgetMonth))}</span><h2>What’s left in your budgets</h2></div>${programPicker()}${button('All budgets', 'navigate', 'data-view="budget"')}</div>${envelopeCards(6)}</section>`;return `<div class="vf-finance" aria-busy="${loading}">${metrics}${seasonalSpending()}${payoffReservation()}${piesHtml(view)}${budgets}${comparisons}${trendHtml()}${homeBills()}${covered}</div>`;}
     return `<div class="vf-finance" aria-busy="${loading}">${controls()}${breadcrumbs()}${state.category ? categoryHtml() : state.ledger ? ledgerHtml(periodLedgerEntries(report), 'Period transactions') : `${metrics}${trendHtml()}${piesHtml()}`}${covered}</div>`;
   }
 
@@ -505,7 +480,7 @@ export function createVisualFinance({root, getContext, getSpaces = () => [], api
     const donut = (id, rows, direction, action) => {
       const positive = rows.filter(r => r.amount_cents > 0);
       if (!root.querySelector(`#${id}`) || !positive.length) return;
-      chart(id, 'doughnut', positive.map(r => r.label ?? categoryLabel(r.key)), [{data: positive.map(r => r.amount_cents), backgroundColor: positive.map(r => financeColor(r.key)), borderWidth: 3, borderColor: '#fff', hoverOffset: 8}], i => action ? action(positive[i]) : void selectCategory(positive[i].key, direction), {cutout: '68%',explanation:{period:`${report.range.from} – ${report.range.through}`,basis:direction==='in'?'Cash received':state.basis==='spending'?'Purchases when made':'Bank cash movements',source:report.scope?.space_name??getSpaces().find(space=>space.id===getContext().space_id)?.name??'Recorded activity',description:direction==='in'?'Cash received by source. Borrowing, asset sales, company support and reimbursements remain distinct; receipts are not all earned income.':state.basis==='spending'?`${partialSpending()?'Recorded costs only; the complete spending total is pending tax-payment splits. ':''}Recorded purchases and refunds include purchases on cards. Repayments and transfers are excluded. Shares compare the positive categories displayed; refunds can reduce the net total.`:'Actual cash leaving owned bank accounts. Loan principal, card repayments and investments are separate cash uses rather than household consumption.'}});
+      chart(id, 'doughnut', positive.map(r => r.label ?? categoryLabel(r.key)), [{data: positive.map(r => r.amount_cents), backgroundColor: positive.map(r => financeColor(r.key)), borderWidth: 3, borderColor: '#fff', hoverOffset: 0}], i => action ? action(positive[i]) : void selectCategory(positive[i].key, direction), {cutout: '68%',explanation:{period:`${report.range.from} – ${report.range.through}`,basis:direction==='in'?'Cash received':state.basis==='spending'?'Purchases when made':'Bank cash movements',source:report.scope?.space_name??getSpaces().find(space=>space.id===getContext().space_id)?.name??'Recorded activity',description:direction==='in'?'Cash received by source. Borrowing, asset sales, company support and reimbursements remain distinct; receipts are not all earned income.':state.basis==='spending'?`${partialSpending()?'Recorded costs only; the complete spending total is pending tax-payment splits. ':''}Recorded purchases and refunds include purchases on cards. Repayments and transfers are excluded. Shares compare the positive categories displayed; refunds can reduce the net total.`:'Actual cash leaving owned bank accounts. Loan principal, card repayments and investments are separate cash uses rather than household consumption.'}});
     };
     donut('vf-income-chart', report.inflows ?? [], 'in');
     donut('vf-spending-chart', report.categories ?? [], 'out');

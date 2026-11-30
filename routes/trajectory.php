@@ -24,6 +24,8 @@ Route::middleware(['auth', 'verified', 'throttle:120,1'])->prefix('trajectory')-
         Route::post('/banks/{connection}/accounts', [Planning::class, 'mapBankAccounts'])->middleware('throttle:10,1');
         Route::post('/bud', [Planning::class, 'bud'])->middleware('throttle:15,1');
         Route::post('/debt-scenarios', [Planning::class, 'debtScenarios'])->middleware('throttle:20,1');
+        Route::get('/transactions/{transaction}/match', [Trajectory::class, 'transferMatch'])->whereNumber('transaction');
+        Route::post('/transactions/{transaction}/match/undo', [Trajectory::class, 'undoTransferMatch'])->whereNumber('transaction');
         Route::get('/reconciliation', [Trajectory::class, 'reconciliation'])->name('trajectory.reconciliation');
         Route::post('/reconciliation', [Trajectory::class, 'reconcile'])->name('trajectory.reconcile');
         Route::get('/combined', [Trajectory::class, 'combined'])->name('trajectory.combined');
@@ -38,6 +40,7 @@ Route::middleware(['auth', 'verified', 'throttle:120,1'])->prefix('trajectory')-
             });
         }
         Route::get('/plan-context', [Trajectory::class, 'planContext'])->name('trajectory.plan-context');
+        Route::get('/house', \App\Http\Controllers\Trajectory\HouseController::class)->name('trajectory.house');
         Route::get('/dashboard', [Trajectory::class, 'dashboard'])->name('trajectory.dashboard');
         Route::get('/profit-loss/accounts/transactions', [AccountLedgerController::class, 'show'])->middleware('throttle:15,1,pnl-account-ledger')->name('trajectory.profit-loss.account-transactions');
         Route::get('/profit-loss/export/{format}', [ProfitLossExportController::class, 'show'])->whereIn('format', ['csv', 'pdf', 'print'])->name('trajectory.profit-loss.export');

@@ -75,6 +75,7 @@ class DashboardService
             ->where('amount_cents', '<', 0)->sortBy('amount_cents')->values();
         $accounts = $scopeAccount ? $allAccounts->where('id', $accountId)->values() : $allAccounts;
         $records = Record::where('space_id', $space->id)->where('active', true)->whereNotIn('kind', ['sms'])->get();
+        $reviewRecords = $records;
         if ($scopeAccount) {
             $transactionIds = $entries->pluck('id')->all();
             $records = $records->filter(fn ($record) => ($record->data['account_id'] ?? null) === $accountId || ($record->data['payment_account_id'] ?? null) === $accountId
@@ -323,12 +324,18 @@ class DashboardService
             return [...$goal, 'remaining_cents' => $remaining, 'required_monthly_cents' => Money::ratio($remaining, 1, $monthsLeft), 'on_track' => $remaining === 0 || ($goal['target_on'] >= $today->toDateString() && $remaining <= $goal['monthly_cents'] * $monthsLeft)];
         }, $plans('goal'));
 
-        $decisionSupport = $scopeAccount ? null : app(DecisionSupportService::class)->build($space, $entries, $records, $planning, $bills, $this->recurringSuggestions($entries, $schedules), $today, $viewer);
+        $recurringSuggestions = $this->recurringSuggestions($entries, $plans('recurring'));
+        $homeReview = app(HomeReviewService::class)->suggestions($space, $entries, $selected, $reviewRecords, $end->toDateString(), $allAccounts);
+        foreach ($homeReview as &$actions) {
+            $actions = array_map(fn ($action) => [...$action, 'fingerprint' => HomeReviewService::fingerprint($action)], $actions);
+        }
+        unset($actions);
+        $decisionSupport = $scopeAccount ? null : app(DecisionSupportService::class)->build($space, $entries, $records, $planning, $bills, $recurringSuggestions, $today, $viewer);
         $business = ! $scopeAccount && $space->kind === 'business' ? $this->business($space, $start, $end, $records, $selected, $accountingBasis) : null;
         $questionSummary = $scopeAccount ? null : app(QuestionSummaryService::class)->build($space, $entries, $records, $accounts, $planning, $start, $end, $today, $viewer, $decisionSupport ?? [], $business['ledger'] ?? []);
 
         return [
-            'monthly_bills' => app(MonthlyBillsService::class)->build($space, $records, $entries, $allAccounts, $today, $viewer, $accountId),
+            'monthly_bills' => app(MonthlyBillsService::class)->build($space, $records, $entries, $allAccounts, $today, $viewer, $accountId, $end->format('Y-m')),
             'space' => $space->only(['id', 'name', 'kind', 'currency', 'timezone']), 'range' => ['key' => $range, 'start' => $start->toDateString(), 'end' => $end->toDateString()],
             'account_options' => $allAccounts->map(fn ($account) => $account->only(['id', 'name', 'kind']))->values()->all(),
             'scope_filter' => ['account_id' => $accountId, 'label' => $scopeAccount?->name ?? 'All accounts'],
@@ -356,7 +363,7 @@ class DashboardService
             'unexpected_expenses' => ['from' => $unexpectedFrom->toDateString(), 'through' => $unexpectedThrough->toDateString(), 'total_cents' => -(int) $unexpected->sum('amount_cents'), 'count' => $unexpected->count(), 'ids' => $unexpected->pluck('id')->all(), 'items' => $unexpected->take(5)->values()->all()],
             'transactions' => $selected->reverse()->values()->all(),
             'review_transactions' => $entries->where('reviewed', false)->reverse()->take(250)->values()->all(),
-            'review_suggestions' => app(ReviewSuggestionService::class)->forEntries($entries),
+            'review_suggestions' => app(ReviewSuggestionService::class)->forEntries($selected),
             'anomalies' => app(AnomalyService::class)->detect($space, $entries),
             'planning' => $planning,
             ...($space->kind === 'household' && ! $scopeAccount ? ['debt_payoff' => app(DebtPayoffPlanService::class)->current($space)] : []),
@@ -373,7 +380,7 @@ class DashboardService
             'categories' => $categories, 'daily_series' => $dailySeries,
             'spending_analysis' => ['largest_transactions' => $spending->where('amount_cents', '<', 0)->sortBy('amount_cents')->take(10)->values()->all(), 'transaction_count' => $spending->where('amount_cents', '<', 0)->pluck('id')->unique()->count(), 'refund_cents' => (int) $spending->where('amount_cents', '>', 0)->sum('amount_cents')],
             'debt_suggestions' => array_values(array_filter(app(PlaidService::class)->debtSuggestions($space), fn ($row) => $accountId === null || (int) $row['account_id'] === $accountId)), 'forecast' => $baseline, 'comparison' => $comparison, 'bills' => $bills, 'goals' => $goals, 'debts' => $debtRows, 'assets' => $assets, 'metals' => $metals, 'quotes' => $quotes,
-            'recommendations' => $recommendations, 'recurring_suggestions' => $this->recurringSuggestions($entries, $schedules),
+            'recommendations' => $recommendations, 'recurring_suggestions' => $recurringSuggestions, 'home_review' => $homeReview,
             'records' => $records->whereNotIn('kind', ['payroll'])->values()->all(),
             'cash_history' => $scopeAccount ? [] : Snapshot::where('space_id', $space->id)->orderBy('observed_on')->get()->filter(fn ($s) => isset($s->data['imported_cash_cents']))->map(fn ($s) => ['date' => $s->observed_on->toDateString(), 'cash_cents' => $s->data['imported_cash_cents'], 'accounts' => $s->data['imported_cash_accounts'], 'source' => $s->data['cash_source']])->values()->all(),
             'net_worth_history' => $scopeAccount ? [] : Snapshot::where('space_id', $space->id)->orderBy('observed_on')->get()->filter(fn ($s) => isset($s->data['net_worth_cents']))->map(fn ($s) => ['date' => $s->observed_on->toDateString(), ...$s->data])->values()->all(),
@@ -388,10 +395,10 @@ class DashboardService
         ];
     }
 
-    public function recurringSuggestions($entries, array $schedules): array
+    public function recurringSuggestions($entries, array $schedules, ?int $limit = 30): array
     {
         $suggestions = [];
-        foreach ($entries->filter(fn ($e) => $e['editable'] && ! $e['face_punched'] && in_array($e['flow'], ['expense', 'income'], true))->groupBy(fn ($e) => $e['account_id'].':'.ClassificationService::merchant($e['merchant'])) as $rows) {
+        foreach ($entries->filter(fn ($e) => $e['editable'] && ! $e['face_punched'] && ! ClassificationService::isAmbiguousMerchant($e['merchant']) && in_array($e['flow'], ['expense', 'income'], true))->keyBy('id')->groupBy(fn ($e) => $e['account_id'].':'.$e['flow'].':'.ClassificationService::merchant($e['merchant'])) as $rows) {
             if ($rows->count() < 3) {
                 continue;
             }
@@ -404,21 +411,29 @@ class DashboardService
             for ($i = 1; $i < $rows->count(); $i++) {
                 $gaps[] = (int) CarbonImmutable::parse($rows[$i - 1]['date'])->diffInDays(CarbonImmutable::parse($rows[$i]['date']));
             }
-            sort($gaps);
-            $median = $gaps[intdiv(count($gaps), 2)];
+            $min = min($gaps);
+            $max = max($gaps);
             $cadence = match (true) {
-                $median >= 6 && $median <= 8 => 'weekly', $median >= 13 && $median <= 15 => 'biweekly', $median >= 27 && $median <= 32 => 'monthly', default => null
+                $min >= 6 && $max <= 8 => 'weekly',
+                $min >= 13 && $max <= 15 => 'biweekly',
+                $min >= 27 && $max <= 32 => 'monthly',
+                $min >= 88 && $max <= 94 => 'quarterly',
+                $min >= 363 && $max <= 368 => 'yearly',
+                default => null,
             };
-            if (! $cadence || max($gaps) - min($gaps) > 5) {
+            if (! $cadence) {
                 continue;
             }
+            $anchor = CarbonImmutable::parse($last['date']);
             $next = match ($cadence) {
-                'weekly' => CarbonImmutable::parse($last['date'])->addWeek(), 'biweekly' => CarbonImmutable::parse($last['date'])->addWeeks(2), default => CarbonImmutable::parse($last['date'])->addMonthNoOverflow()
+                'weekly' => $anchor->addWeek(), 'biweekly' => $anchor->addWeeks(2),
+                'quarterly' => $anchor->addMonthsNoOverflow(3), 'yearly' => $anchor->addYearNoOverflow(),
+                default => $anchor->addMonthNoOverflow(),
             };
             $suggestions[] = ['name' => $last['merchant'], 'data' => ['merchant' => $last['merchant'], 'account_id' => $last['account_id'], 'amount_cents' => Money::ratio((int) $rows->sum('amount_cents'), 1, $rows->count()), 'next_due_on' => $next->toDateString(), 'cadence' => $cadence, 'category' => $last['category'], 'expense_type' => $rows->pluck('amount_cents')->unique()->count() === 1 ? 'fixed' : 'essential_variable', 'confirmed' => false], 'evidence_ids' => $rows->pluck('id')->all()];
         }
 
-        return array_slice($suggestions, 0, 30);
+        return $limit === null ? $suggestions : array_slice($suggestions, 0, $limit);
     }
 
     private function business(Space $space, CarbonImmutable $start, CarbonImmutable $end, $records, $entries, string $accountingBasis = 'accrual', bool $planningOnly = false): array

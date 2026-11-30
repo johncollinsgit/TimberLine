@@ -7,6 +7,7 @@ use App\Models\Trajectory\Space;
 use App\Services\Trajectory\AnalysisService;
 use App\Services\Trajectory\BudgetEnvelopeService;
 use App\Services\Trajectory\FinanceAccess;
+use App\Services\Trajectory\SeasonalSpendingService;
 use App\Services\Trajectory\VisualContextService;
 use Illuminate\Http\Request;
 
@@ -14,9 +15,9 @@ class AnalysisController extends Controller
 {
     public function context(Request $request, Space $space, VisualContextService $context)
     {
-        $data = $request->validate(['account_id' => 'sometimes|nullable|integer|min:1']);
+        $data = $request->validate(['account_id' => 'sometimes|nullable|integer|min:1', 'month' => 'sometimes|date_format:Y-m|after_or_equal:1900-01|before:2200-01']);
 
-        return response()->json($context->build($request->user(), $space, isset($data['account_id']) ? (int) $data['account_id'] : null))->header('Cache-Control', 'private, no-store');
+        return response()->json($context->build($request->user(), $space, isset($data['account_id']) ? (int) $data['account_id'] : null, $data['month'] ?? null))->header('Cache-Control', 'private, no-store');
     }
 
     public function show(Request $request, Space $space, AnalysisService $analysis)
@@ -34,11 +35,22 @@ class AnalysisController extends Controller
         return response()->json($analysis->build($request->user(), $space, $data))->header('Cache-Control', 'private, no-store');
     }
 
+    public function seasonal(Request $request, Space $space, SeasonalSpendingService $seasonal)
+    {
+        app(FinanceAccess::class)->authorize($request->user(), $space);
+        $data = $request->validate(['month' => 'required|date_format:Y-m|after_or_equal:1900-01|before:2200-01', 'category' => 'required|in:edisto,christmas',
+            'account_id' => 'sometimes|nullable|integer|min:1', 'program_id' => 'sometimes|nullable|integer|min:1']);
+
+        return response()->json($seasonal->detail($space, $data['month'], $data['category'],
+            isset($data['account_id']) ? (int) $data['account_id'] : null, isset($data['program_id']) ? (int) $data['program_id'] : null))
+            ->header('Cache-Control', 'private, no-store');
+    }
+
     public function budget(Request $request, Space $space, BudgetEnvelopeService $budgets)
     {
         app(FinanceAccess::class)->authorize($request->user(), $space);
-        $data = $request->validate(['month' => 'sometimes|date_format:Y-m', 'program_id' => 'sometimes|nullable|integer|min:1']);
+        $data = $request->validate(['month' => 'sometimes|date_format:Y-m|after_or_equal:1900-01|before:2200-01', 'comparisons' => 'sometimes|boolean', 'account_id' => 'sometimes|nullable|integer|min:1', 'program_id' => 'sometimes|nullable|integer|min:1']);
 
-        return response()->json($budgets->build($space, $data['month'] ?? now($space->timezone)->format('Y-m'), isset($data['program_id']) ? (int) $data['program_id'] : null))->header('Cache-Control', 'private, no-store');
+        return response()->json($budgets->build($space, $data['month'] ?? now($space->timezone)->format('Y-m'), isset($data['program_id']) ? (int) $data['program_id'] : null, $request->boolean('comparisons'), isset($data['account_id']) ? (int) $data['account_id'] : null))->header('Cache-Control', 'private, no-store');
     }
 }

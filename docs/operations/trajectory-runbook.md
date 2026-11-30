@@ -689,3 +689,51 @@ npm run test:trajectory:mobile and the normal build/quality/MySQL release gates.
 Mobile checks use fictional records and cover focus trapping, Escape/return focus,
 responsive overflow and reduced motion. This candidate stays on trajectory until
 review and protected release; it is not a production acceptance claim.
+
+## Home periods, review and source coverage
+
+Home opens on the current month in the financial space's timezone. Its five tabs
+share the selected period and account. In Both, selecting a named account opens
+its owning space. Category charts and bill schedules identify their source space.
+Combined financial totals use the reconciled linked household and business.
+
+Budget comparisons show the selected month's category plans beside spending for
+the preceding calendar month and the same month one year earlier. Account
+comparisons show the selected account's posted activity and label the space-wide
+plan. Refunds reduce spending. Pending charges and transfers stay outside actuals.
+Missing coverage stays unavailable. Partial recorded amounts and month-to-date
+comparisons carry a label. Future months read the dated plan and bill projections.
+
+The Transaction Review tab presents evidence for explicit confirmation. Regular
+bills use native recurring records. Review the cadence and due date when promoting
+a transaction, especially for a variable bill. Face Punched keeps its existing
+one-time expense meaning. Spending Opportunity uses the owner's discretionary
+spending profile. Use the existing edit and undo controls to correct a decision.
+
+For a live ingestion audit, compare mapped accounts, connection status,
+`synced_at`, posting dates, actual row creation times and retained queue failures.
+Group new inserts separately from provider sync attempts. A webhook-driven Plaid
+pass may advance its cursor with no new rows. The SimpleFIN eligibility interval
+and scheduled slots are described above. Never use a scheduled snapshot time or
+a successful readiness check as evidence that bank transactions arrived.
+
+The personal House page uses dated property valuations and explicitly linked
+secured debts. Set the property, lien type, observation date and source in the
+native asset and debt editors. Review the list of liens after linking or moving
+a loan. Equity and loan-to-value need a dated valuation and the reviewed
+inventory. A HELOC limit describes its borrowing ceiling. The outstanding
+balance contributes to secured debt. Account filters show only that account's
+loan evidence. House uses the latest available dated records as labeled.
+
+Seasonal reports use a subject-specific photo cover, and supported budget rows
+use compact thumbnails that carry through to their detail views. The images
+illustrate categories. The House door is an illustrative photo.
+Merchant marks ship with the app, and category icons provide the fallback for
+unrecognized descriptions. The browser sends no merchant text to an icon service.
+
+Transfer rows offer **Match** in the transaction list and review queue. Only
+posted entries on different accounts with opposite, equal amounts in one
+currency and dates within five days can pair. A match can cross the report
+month. Selecting a linked business payment into a household requires choosing
+its purpose. Confirmation records both bank entries together. **Matched** opens
+the evidence and offers undo while both original versions can be verified.
