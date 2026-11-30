@@ -14,8 +14,8 @@ class SoccerWorkspaceService
         $admin = $a->admin($t, $u);
         $coach = $a->coach($t, $u);
         $items = [];
-        $labels = $admin ? ['home' => 'Home', 'parents' => 'Parents', 'players' => 'Players', 'coaches' => 'Coaches', 'teams' => 'Teams', 'messages' => 'Messages', 'website' => 'Website', 'settings' => 'Settings'] : ($coach ? ['home' => 'Home', 'players' => 'Players', 'coaches' => 'My jersey', 'teams' => 'Teams', 'messages' => 'Messages'] : []);
-        $icons = ['home' => 'home', 'parents' => 'users', 'players' => 'user-group', 'coaches' => 'user-circle', 'teams' => 'flag', 'messages' => 'chat-bubble-left-right', 'website' => 'globe-alt', 'settings' => 'cog-6-tooth'];
+        $labels = $admin ? ['home' => 'Home', 'parents' => 'Parents', 'players' => 'Players', 'coaches' => 'Coaches', 'teams' => 'Teams', 'shirts' => 'T-shirt reconciliation', 'messages' => 'Messages', 'website' => 'Website', 'settings' => 'Settings'] : ($coach ? ['home' => 'Home', 'players' => 'Players', 'coaches' => 'My jersey', 'teams' => 'Teams', 'messages' => 'Messages'] : []);
+        $icons = ['home' => 'home', 'parents' => 'users', 'players' => 'user-group', 'coaches' => 'user-circle', 'teams' => 'flag', 'shirts' => 'clipboard-document-list', 'messages' => 'chat-bubble-left-right', 'website' => 'globe-alt', 'settings' => 'cog-6-tooth'];
         foreach ($labels as $key => $label) {
             $item = ['key' => 'soccer-'.$key, 'label' => $label, 'icon' => $icons[$key], 'href' => route('soccer.workspace', ['section' => $key, 'tenant' => $t->slug]), 'current' => $r->routeIs('soccer.workspace') && $r->route('section', 'home') === $key];
             if ($key === 'teams') {

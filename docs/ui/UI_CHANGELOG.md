@@ -28,6 +28,12 @@ the other side of a transfer. A payment between the business and household
 asks the owner to confirm its purpose. House brings dated valuations, mortgages,
 home equity lines of credit and equity percentages into one personal view.
 
+## 2026-11-30 · Wren soccer T-shirt reconciliation
+
+Wren organizers can open T-shirt reconciliation from the Soccer sidebar,
+select a season, and export shirt quantities by team and size. The page
+and CSV identify coach volunteer requests and players awaiting confirmation.
+
 ## 2026-11-27 · Original medical documents
 
 Household members can save and download the original PDFs or photos under a
