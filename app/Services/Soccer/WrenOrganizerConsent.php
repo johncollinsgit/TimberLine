@@ -118,17 +118,22 @@ class WrenOrganizerConsent
         });
     }
 
-    public function revoke(int $tenant, string $phone, ?User $user = null): void
+    public function revoke(int $tenant, string $phone, ?User $user = null): bool
     {
-        DB::transaction(function () use ($tenant, $phone, $user) {
+        return DB::transaction(function () use ($tenant, $phone, $user) {
             $workspace = Tenant::whereKey($tenant)->lockForUpdate()->firstOrFail();
             if ($user) {
                 abort_unless($this->eligible($workspace, $user), 403);
             }
             $latest = $this->latest($tenant);
-            if ($latest && $latest['action'] === 'grant' && $latest['phone'] === $phone) {
+            if (! $latest || $latest['phone'] !== $phone) {
+                return false;
+            }
+            if ($latest['action'] === 'grant') {
                 $this->append($tenant, $latest['user_id'], $phone, 'revoke', $user ? 'community_form' : 'twilio_stop', $user?->id);
             }
+
+            return true;
         });
     }
 

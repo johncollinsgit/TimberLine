@@ -40,8 +40,8 @@ class SoccerSmsConsent
     {
         \Illuminate\Support\Facades\DB::transaction(function () use ($tenant, $phone, $providerId) {
             $organizer = $this->store->settings($tenant)['roster_signup_sms_phone'] ?? null;
-            if ($organizer && app(\App\Support\Marketing\MarketingIdentityNormalizer::class)->toE164($organizer) === $phone) {
-                app(WrenOrganizerConsent::class)->revoke($tenant, $phone);
+            $recordedOrganizer = app(WrenOrganizerConsent::class)->revoke($tenant, $phone);
+            if ($recordedOrganizer || ($organizer && app(\App\Support\Marketing\MarketingIdentityNormalizer::class)->toE164($organizer) === $phone)) {
                 app(\App\Services\Marketing\MessagingContactChannelStateService::class)->markSmsUnsubscribed(
                     $tenant, null, $phone, 'twilio_opt_out', 'twilio', ['message_sid' => $providerId],
                 );

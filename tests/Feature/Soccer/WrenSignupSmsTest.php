@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Services\Marketing\Messaging\TenantMessagingUsageService;
 use App\Services\Soccer\SoccerDeliveryService;
 use App\Services\Soccer\SoccerEvents;
+use App\Services\Soccer\SoccerSmsConsent;
 use App\Services\Soccer\SoccerStore;
 use App\Services\Soccer\WrenOrganizerConfirmation;
 use App\Services\Soccer\WrenOrganizerConsent;
@@ -251,5 +252,15 @@ it('records no opt-in or confirmation while carrier registration is pending', fu
     expect(fn () => $this->consent->grant($this->tenant, $this->organizer, $this->phone))->toThrow(\Illuminate\Validation\ValidationException::class);
     expect(($this->confirmationRows)()->count())->toBe(0)
         ->and(\Illuminate\Support\Facades\DB::table('wren_organizer_sms_consents')->count())->toBe(0);
+    Http::assertNothingSent();
+});
+
+it('preserves a recorded organizer STOP received while the configured mobile is changed', function () {
+    ($this->enroll)();
+    $this->store->saveSettings($this->tenant->id, ['roster_signup_sms_phone' => '+12025550129']);
+    app(SoccerSmsConsent::class)->revokePhone($this->tenant->id, $this->phone, 'SM'.str_repeat('e', 32));
+    $this->store->saveSettings($this->tenant->id, ['roster_signup_sms_phone' => $this->phone]);
+    expect($this->consent->enrollment($this->tenant->id, $this->phone))->toBeNull()
+        ->and($this->consent->blocked($this->tenant->id, $this->phone))->toBeTrue();
     Http::assertNothingSent();
 });
