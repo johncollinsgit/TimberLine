@@ -539,6 +539,7 @@
 .tr-app .tr-transaction-search { display: flex; align-items: end; gap: 6px; }
 .tr-transaction-search label { display: grid; gap: 4px; color: #496559; font-size: 12px; font-weight: 600; }
 .tr-transaction-search input { min-width: 0; width: 100%; min-height: 36px; border: 1px solid #b8ccbf; border-radius: 6px; padding: 6px 10px; background: white; color: #223b34; }
+.tr-search-icon { display: none; }
 .tr-app .tr-transaction-search button { color: white; background: #205f50; border-color: #194d40; }
 .tr-transaction-tools { align-items: flex-end; }
 .tr-transaction-pagination { display: flex; align-items: center; justify-content: center; gap: 12px; margin-top: 12px; }
@@ -607,6 +608,11 @@
   .tr-app .tr-transaction-tools button, .tr-app .tr-transaction-search input { height: 44px; }
 }
 
+@media (max-width: 400px) {
+  .tr-app .tr-transaction-search button { display: grid; place-items: center; width: 44px; min-width: 44px; padding: 0; }
+  .tr-transaction-search button span { display: none; }
+  .tr-search-icon { display: block; width: 19px; height: 19px; }
+}
 .tr-panel-head:has(> .tr-transaction-sort) { flex-wrap: nowrap; gap: 8px; align-items: center; }
 .tr-transaction-sort { min-width: 0; position: relative; display: inline-flex; align-items: center; gap: 6px; color: #405b50; font-size: .875rem; }
 .tr-transaction-sort::after { content: ''; position: absolute; right: 13px; top: calc(50% - 4px); width: 7px; height: 7px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); pointer-events: none; }
