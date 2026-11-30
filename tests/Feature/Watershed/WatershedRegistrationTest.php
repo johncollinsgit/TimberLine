@@ -15,7 +15,7 @@ use Illuminate\Support\Str;
 
 beforeEach(function () {
     $this->withoutVite();
-    config(['watershed.enabled' => true, 'soccer.enabled' => true, 'watershed.bridge_secret' => str_repeat('k', 40), 'logging.default' => 'null']);
+    config(['watershed.enabled' => true, 'watershed.spring_2027_standard_cents' => 9100, 'watershed.spring_2027_returning_cents' => 6300, 'soccer.enabled' => true, 'watershed.bridge_secret' => str_repeat('k', 40), 'logging.default' => 'null']);
     $this->tenant = Tenant::create(['name' => 'Fictional Wren', 'slug' => 'wren-family-soccer']);
     TenantAccessProfile::create(['tenant_id' => $this->tenant->id, 'plan_key' => 'starter', 'operating_mode' => 'direct', 'metadata' => ['workspace_focus' => 'soccer']]);
     TenantModuleState::create(['tenant_id' => $this->tenant->id, 'module_key' => 'soccer', 'enabled_override' => true]);
@@ -26,7 +26,7 @@ beforeEach(function () {
     $this->fid = $this->shared->insert('families', $this->tenant->id, ['email' => 'fictional@example.com', 'profile' => $this->shared->encrypt(['parentName' => 'Example Parent', 'phone' => '+18645550123', 'emergencyContact' => 'Example Contact', 'emergencyPhone' => '+18645550124'])]);
     $this->family = $this->shared->row('families', $this->tenant->id, $this->fid);
     $this->pid = $this->shared->insert('players', $this->tenant->id, ['family_id' => $this->fid, 'name' => 'Example Child', 'birthday' => '2022-09-01', 'profile' => $this->shared->encrypt([])]);
-    $this->submission = ['term_id' => $this->term, 'request_id' => (string) Str::uuid(), 'expected_version' => 0, 'teaching' => true, 'medicalReviewed' => true, 'guardianAccepted' => true, 'releaseAccepted' => true, 'guardianSignature' => 'Example Parent', 'releaseSignature' => 'Example Parent', 'children' => [['player_id' => $this->pid, 'grade' => -1, 'class' => 'kinder', 'reason' => '', 'medical' => ['allergies' => 'no', 'epipen' => 'no']]]];
+    $this->submission = ['term_id' => $this->term, 'request_id' => (string) Str::uuid(), 'expected_version' => 0, 'expected_paid_student_cents' => 9100, 'teaching' => true, 'medicalReviewed' => true, 'guardianAccepted' => true, 'releaseAccepted' => true, 'guardianSignature' => 'Example Parent', 'releaseSignature' => 'Example Parent', 'children' => [['player_id' => $this->pid, 'grade' => -1, 'class' => 'kinder', 'reason' => '', 'medical' => ['allergies' => 'no', 'epipen' => 'no']]]];
     Mail::fake();
     Http::preventStrayRequests();
 });
@@ -45,11 +45,82 @@ it('holds new families without an invoice and preserves immutable semester relea
     expect($this->s->decrypt($release->answers)['guardianSignature'])->toBe('Example Parent')->and($this->shared->query('releases', $this->tenant->id)->count())->toBe(0);
     expect($this->svc->submit($this->tenant->id, $this->family, $this->submission))->toBe($id)->and($this->s->query('releases', $this->tenant->id)->count())->toBe(1);
 });
-it('automatically accepts complete preapproved families and prices Kinder at 75 dollars', function () {
+it('automatically accepts complete preapproved families and uses the regular fee without returning enrollment', function () {
     $this->svc->preapprove($this->tenant->id, $this->fid, true, 1);
     $id = $this->svc->submit($this->tenant->id, $this->family, $this->submission);
-    expect($this->s->row('applications', $this->tenant->id, $id)->status)->toBe('accepted')->and($this->s->query('invoices', $this->tenant->id)->sole()->amount_cents)->toBe(7500)->and($this->svc->profile($this->tenant->id, $this->family)['applications']->first()['releases'])->toHaveCount(1);
+    expect($this->s->row('applications', $this->tenant->id, $id)->status)->toBe('accepted')->and($this->s->query('invoices', $this->tenant->id)->sole()->amount_cents)->toBe(9100)->and($this->svc->profile($this->tenant->id, $this->family)['applications']->first()['releases'])->toHaveCount(1);
 });
+it('privately quotes the matched Watershed household for every paying sibling while Nursery stays free', function () {
+    $tenant = $this->tenant->id;
+    $this->s->insert('imports', $tenant, ['family_id' => $this->fid, 'fingerprint' => hash('sha256', 'returning fixture'), 'payload' => $this->s->encrypt([])]);
+    $quote = $this->svc->profile($tenant, $this->family)['tuition'];
+    expect($quote)->toBe(['paid_student_cents' => 6300, 'grandfathered' => true]);
+    $otherId = $this->shared->insert('families', $tenant, ['email' => 'other@example.test', 'profile' => $this->shared->encrypt([])]);
+    expect($this->svc->profile($tenant, $this->shared->row('families', $tenant, $otherId))['tuition'])
+        ->toBe(['paid_student_cents' => 9100, 'grandfathered' => false]);
+    $request = \Illuminate\Http\Request::create('/api/watershed/portal/info');
+    $request->attributes->set('watershed_tenant', $this->tenant);
+    $controller = app(\App\Http\Controllers\Watershed\WatershedPortalController::class);
+    expect($controller->handle($request, 'info')->getData(true))->not->toHaveKey('tuition');
+    expect(fn () => $controller->handle($request, 'profile'))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+
+    foreach ([['Sibling', '2020-09-01', 1, 'lower'], ['Baby', '2025-01-01', -2, 'nursery']] as [$name, $birthday, $grade, $group]) {
+        $player = $this->svc->child($tenant, $this->family, ['name' => $name, 'birthday' => $birthday]);
+        $this->submission['children'][] = [...$this->submission['children'][0], 'player_id' => $player, 'grade' => $grade, 'class' => $group];
+    }
+    $this->submission['expected_paid_student_cents'] = $quote['paid_student_cents'];
+    $id = $this->svc->submit($tenant, $this->family, $this->submission);
+    $this->svc->decision($tenant, $id, 1, 'accept', null, null, 1);
+    $app = $this->svc->profile($tenant, $this->family)['applications']->first();
+    expect($app['payload']['tuition'])->toBe($quote)->and($app['invoice']['amount_cents'])->toBe(2 * $quote['paid_student_cents']);
+});
+
+it('recognizes a prior accepted Watershed semester and excludes pending and future applications', function () {
+    $tenant = $this->tenant->id;
+    $future = $this->s->insert('terms', $tenant, ['term_key' => 'fall-2027', 'name' => 'Fall 2027', 'school_year' => 2027, 'registration_open' => true]);
+    $past = $this->s->insert('terms', $tenant, ['term_key' => 'fall-2026', 'name' => 'Fall 2026', 'school_year' => 2026, 'registration_open' => true]);
+    $futureId = $this->svc->submit($tenant, $this->family, [...$this->submission, 'term_id' => $future, 'request_id' => (string) Str::uuid(),
+        'children' => [[...$this->submission['children'][0], 'grade' => 0]]]);
+    $this->svc->decision($tenant, $futureId, 1, 'accept', null, null, 1);
+    $pastId = $this->svc->submit($tenant, $this->family, [...$this->submission, 'term_id' => $past, 'request_id' => (string) Str::uuid()]);
+    $id = $this->svc->submit($tenant, $this->family, $this->submission);
+    expect($this->s->decrypt($this->s->row('applications', $tenant, $id)->payload)['tuition']['grandfathered'])->toBeFalse();
+    $this->svc->decision($tenant, $pastId, 1, 'accept', null, null, 1);
+    $this->svc->decision($tenant, $id, 1, 'accept', null, null, 1);
+    $app = $this->s->row('applications', $tenant, $id);
+    expect($app->amount_cents)->toBe(6300)->and($this->s->decrypt($app->payload)['tuition']['grandfathered'])->toBeTrue();
+    expect($this->s->row('applications', $tenant, $pastId)->amount_cents)->toBe($this->s->row('applications', $tenant, $futureId)->amount_cents)
+        ->and($this->svc->profile($tenant, $this->family)['tuition']['grandfathered'])->toBeFalse();
+});
+
+it('rejects an out-of-date or missing private rate without creating a signature or invoice', function () {
+    $tenant = $this->tenant->id;
+    foreach ([6300, null] as $expected) {
+        $d = [...$this->submission, 'expected_paid_student_cents' => $expected, 'grandfathered' => true];
+        expect(fn () => $this->svc->submit($tenant, $this->family, $d))->toThrow('Reload your registration');
+    }
+    config(['watershed.spring_2027_standard_cents' => null]);
+    expect($this->svc->profile($tenant, $this->family)['tuition'])->toBeNull();
+    expect(fn () => $this->svc->submit($tenant, $this->family, $this->submission))->toThrow('Tuition is temporarily unavailable');
+    foreach (['applications', 'releases', 'invoices', 'deliveries'] as $table) {
+        expect($this->s->query($table, $tenant)->count())->toBe(0);
+    }
+});
+
+it('honors the fee ceiling on an earlier pending submission and preserves the issued invoice', function () {
+    $tenant = $this->tenant->id;
+    $id = $this->svc->submit($tenant, $this->family, $this->submission);
+    $payload = $this->s->decrypt($this->s->row('applications', $tenant, $id)->payload);
+    unset($payload['tuition']);
+    $this->s->query('applications', $tenant)->where('id', $id)->update(['payload' => $this->s->encrypt($payload)]);
+    $this->svc->decision($tenant, $id, 1, 'accept', null, null, 1);
+    $invoice = $this->s->query('invoices', $tenant)->where('application_id', $id)->sole();
+    expect($invoice->amount_cents)->toBe(7500);
+    $this->s->insert('imports', $tenant, ['family_id' => $this->fid, 'fingerprint' => hash('sha256', 'late fixture'), 'payload' => $this->s->encrypt([])]);
+    $profile = $this->svc->profile($tenant, $this->family);
+    expect($profile['tuition']['grandfathered'])->toBeTrue()->and($profile['applications']->first()['invoice']['amount_cents'])->toBe($invoice->amount_cents);
+});
+
 it('holds a younger child requested into Kinder until leadership resolves the placement and charges by class', function () {
     $this->shared->query('players', $this->tenant->id)->where('id', $this->pid)->update(['birthday' => '2024-01-01']);
     $this->svc->preapprove($this->tenant->id, $this->fid, true, 1);
@@ -58,7 +129,7 @@ it('holds a younger child requested into Kinder until leadership resolves the pl
     expect($this->s->row('applications', $this->tenant->id, $id)->status)->toBe('pending');
     $this->svc->decision($this->tenant->id, $id, 1, 'approve-placement', $this->pid, 'Reviewed with parent.', 1);
     $this->svc->decision($this->tenant->id, $id, 2, 'accept', null, null, 1);
-    expect($this->s->row('applications', $this->tenant->id, $id)->amount_cents)->toBe(7500)->and($this->s->query('adjustments', $this->tenant->id)->count())->toBe(1);
+    expect($this->s->row('applications', $this->tenant->id, $id)->amount_cents)->toBe(9100)->and($this->s->query('adjustments', $this->tenant->id)->count())->toBe(1);
 });
 it('requires a reason and prevents edited grade fields from bypassing the maximum', function () {
     $this->submission['children'][0]['grade'] = 1;
@@ -208,7 +279,7 @@ it('recovers uncertain checkout with the same frozen provider request and confir
             return Http::response(['id' => 'cs_fixture', 'url' => 'https://checkout.stripe.com/fixture']);
         }
 
-        return Http::response(['id' => 'cs_fixture', 'payment_status' => 'paid', 'currency' => 'usd', 'amount_total' => 7500, 'metadata' => ['watershed_invoice_id' => $invoice->id], 'payment_intent' => ['id' => 'pi_fixture', 'status' => 'succeeded', 'on_behalf_of' => 'acct_fixture', 'transfer_data' => ['destination' => 'acct_fixture']]]);
+        return Http::response(['id' => 'cs_fixture', 'payment_status' => 'paid', 'currency' => 'usd', 'amount_total' => $invoice->amount_cents, 'metadata' => ['watershed_invoice_id' => $invoice->id], 'payment_intent' => ['id' => 'pi_fixture', 'status' => 'succeeded', 'on_behalf_of' => 'acct_fixture', 'transfer_data' => ['destination' => 'acct_fixture']]]);
     });
     $payments = app(\App\Services\Watershed\WatershedPayment::class);
     expect(fn () => $payments->checkout($this->tenant->id, $this->fid, $invoice->id))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);

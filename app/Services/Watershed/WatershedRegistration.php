@@ -8,6 +8,8 @@ use Illuminate\Support\Str;
 
 class WatershedRegistration
 {
+    private const PREVIOUS_STUDENT_FEE_CENTS = 7500;
+
     public const MEDICAL = ['child1Gender', 'allergies', 'allergenList', 'epipen', 'conditions', 'restrictions', 'comments', 'medical_note', 'insuranceCompany', 'policyNumber', 'physician', 'physicianPhone', 'dentist', 'dentistPhone', 'recentIllnesses', 'eyewear', 'tetanusDate'];
 
     public const CONTACT = ['parentName', 'phone', 'spouseName', 'spousePhone', 'address', 'city', 'state', 'zip', 'motherName', 'motherPhone', 'fatherName', 'fatherPhone', 'pickupPerson', 'pickupPhone', 'emergencyContact', 'emergencyPhone'];
@@ -17,6 +19,28 @@ class WatershedRegistration
     public function term(int $tenant): object
     {
         return $this->store->query('terms', $tenant)->orderByDesc('school_year')->orderByDesc('term_key')->firstOrFail();
+    }
+
+    private function tuition(int $tenant, string $familyId, object $term): ?array
+    {
+        if ($term->term_key !== 'spring-2027') {
+            return ['paid_student_cents' => self::PREVIOUS_STUDENT_FEE_CENTS, 'grandfathered' => false];
+        }
+
+        $standardFee = filter_var(config('watershed.spring_2027_standard_cents'), FILTER_VALIDATE_INT);
+        $returningFee = filter_var(config('watershed.spring_2027_returning_cents'), FILTER_VALIDATE_INT);
+        if ($returningFee === false || $standardFee === false || $returningFee <= 0 || $standardFee < $returningFee) {
+            return null;
+        }
+
+        $earlierTerms = $this->store->query('terms', $tenant)
+            ->where(fn ($q) => $q->where('school_year', '<', $term->school_year)->orWhere('term_key', 'fall-2026'))
+            ->select('id');
+        $returning = $this->store->query('imports', $tenant)->where('family_id', $familyId)->exists()
+            || $this->store->query('applications', $tenant)->where('family_id', $familyId)
+                ->whereIn('status', ['accepted', 'registered'])->whereIn('term_id', $earlierTerms)->exists();
+
+        return ['paid_student_cents' => $returning ? $returningFee : $standardFee, 'grandfathered' => $returning];
     }
 
     public function profile(int $tenant, object $family): array
@@ -40,6 +64,7 @@ class WatershedRegistration
 
         return ['family' => ['id' => $family->id, 'email' => $family->email, 'profile' => array_intersect_key($this->shared->decrypt($family->profile), array_flip(self::CONTACT)), 'preapproved' => (bool) $state?->preapproved],
             'term' => ['id' => $term->id, 'name' => $term->name, 'school_year' => $term->school_year, 'cutoff' => $term->school_year.'-09-01', 'maximum' => $this->placement->maximum($term->school_year), 'open' => (bool) $term->registration_open],
+            'tuition' => $this->tuition($tenant, $family->id, $term),
             'children' => $players, 'applications' => $apps->map(function ($a) use ($tenant) {
                 $invoice = $this->store->query('invoices', $tenant)->where('application_id', $a->id)->first();
 
@@ -119,10 +144,15 @@ class WatershedRegistration
                 $needsReview = $needsReview || ($changed && ! $approved);
                 $children[] = ['player_id' => $p->id, 'name' => $p->name, 'birthday' => $p->birthday, 'suggested_grade' => $a['grade'], 'suggested_class' => $a['class'], 'grade' => $grade, 'class' => $class, 'reason' => $child['reason'] ?? '', 'exception' => $changed, 'placement_status' => $changed && ! $approved ? 'pending' : 'approved', 'medical' => array_intersect_key($child['medical'], array_flip(self::MEDICAL))];
             }
+            $tuition = $this->tuition($tenant, $family->id, $term);
+            if ($term->term_key === 'spring-2027' && collect($children)->contains(fn ($child) => $child['class'] !== 'nursery')) {
+                abort_if($tuition === null, 503, 'Tuition is temporarily unavailable. Please try again before submitting.');
+                abort_unless((int) ($data['expected_paid_student_cents'] ?? -1) === $tuition['paid_student_cents'], 409, 'Reload your registration and review your current tuition before submitting.');
+            }
             $preapproved = (bool) $this->store->query('family_states', $tenant)->where('family_id', $family->id)->value('preapproved');
             $id = $app?->id ?? (string) Str::uuid();
             $version = ($app?->version ?? 0) + 1;
-            $payload = ['children' => $children, 'contact' => $contact, 'term_name' => $term->name, 'school_year' => $term->school_year, 'teaching_acknowledged' => true, 'teaching_text' => 'Our family must be prepared to provide at least one parent to teach at least once each school year. Participation is subject to Watershed leadership approval.', 'guardianSignature' => $data['guardianSignature'], 'releaseSignature' => $data['releaseSignature'], 'submission_hash' => $fingerprint, 'release_version' => $version];
+            $payload = ['children' => $children, 'tuition' => $tuition, 'contact' => $contact, 'term_name' => $term->name, 'school_year' => $term->school_year, 'teaching_acknowledged' => true, 'teaching_text' => 'Our family must be prepared to provide at least one parent to teach at least once each school year. Participation is subject to Watershed leadership approval.', 'guardianSignature' => $data['guardianSignature'], 'releaseSignature' => $data['releaseSignature'], 'submission_hash' => $fingerprint, 'release_version' => $version];
             $values = ['status' => 'pending', 'version' => $version, 'request_id' => $data['request_id'], 'payload' => $this->store->encrypt($payload), 'updated_at' => now()];
             if ($app) {
                 $this->store->query('applications', $tenant)->where('id', $id)->update($values);
@@ -152,8 +182,18 @@ class WatershedRegistration
         abort_unless($app->status === 'pending', 409, 'This application has already changed.');
         $payload = $this->store->decrypt($app->payload);
         abort_if(collect($payload['children'])->contains(fn ($c) => $c['placement_status'] !== 'approved'), 422, 'Resolve every placement request before accepting the family.');
-        $amount = collect($payload['children'])->sum(fn ($c) => $c['class'] === 'nursery' ? 0 : 7500);
-        $this->store->query('applications', $tenant)->where('id', $id)->update(['status' => $amount ? 'accepted' : 'registered', 'amount_cents' => $amount, 'version' => $app->version + 1, 'updated_at' => now()]);
+        $term = $this->store->row('terms', $tenant, $app->term_id);
+        $current = $this->tuition($tenant, $app->family_id, $term);
+        // Signed applications from before private tuition were reviewed at the previous fee.
+        $signedRate = $payload['tuition']['paid_student_cents'] ?? self::PREVIOUS_STUDENT_FEE_CENTS;
+        $payingStudents = collect($payload['children'])->where('class', '!=', 'nursery')->count();
+        abort_if($payingStudents && isset($payload['tuition']) && $current === null, 503, 'Tuition is temporarily unavailable. Please try again before accepting.');
+        if ($current !== null && $current['paid_student_cents'] <= $signedRate) {
+            $payload['tuition'] = $current;
+        }
+        $rate = $payload['tuition']['paid_student_cents'] ?? self::PREVIOUS_STUDENT_FEE_CENTS;
+        $amount = $payingStudents * $rate;
+        $this->store->query('applications', $tenant)->where('id', $id)->update(['status' => $amount ? 'accepted' : 'registered', 'amount_cents' => $amount, 'payload' => $this->store->encrypt($payload), 'version' => $app->version + 1, 'updated_at' => now()]);
         if ($amount) {
             $this->store->insert('invoices', $tenant, ['application_id' => $id, 'amount_cents' => $amount]);
         }
