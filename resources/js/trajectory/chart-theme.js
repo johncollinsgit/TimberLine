@@ -11,10 +11,14 @@ export function chartPresentation(canvas, money, type, extra = {}) {
   const tooltip=document.createElement('div');
   tooltip.className='tr-chart-tooltip';tooltip.hidden=true;
   wrapper.append(tooltip);
+  let previousLegend;
   function makeLegend(chart) {
+    const items=type==='doughnut'?chart.data.labels.map((label,i)=>({label,color:chart.data.datasets[0].backgroundColor[i],i,visible:chart.getDataVisibility(i)})):chart.data.datasets.map((d,i)=>({label:d.label,color:d.borderColor||d.backgroundColor,i,visible:chart.isDatasetVisible(i),dashed:d.borderDash?.length}));
+    const signature = JSON.stringify([items, extra.valueLegend ? chart.data.datasets[0].data : null]);
+    if (signature === previousLegend) return;
+    previousLegend = signature;
     const focused=[...legend.children].indexOf(document.activeElement);
     legend.replaceChildren();
-    const items=type==='doughnut'?chart.data.labels.map((label,i)=>({label,color:chart.data.datasets[0].backgroundColor[i],i,visible:chart.getDataVisibility(i)})):chart.data.datasets.map((d,i)=>({label:d.label,color:d.borderColor||d.backgroundColor,i,visible:chart.isDatasetVisible(i),dashed:d.borderDash?.length}));
     items.forEach(item=>{
       const button=document.createElement('button');button.type='button';button.setAttribute('aria-pressed',String(item.visible));
       const swatch=document.createElement('span');swatch.className='tr-chart-swatch';swatch.style.borderColor=item.color;if(item.dashed)swatch.style.borderTopStyle='dashed';

@@ -136,3 +136,25 @@ test('an explicit subscription description can suggest a category and recurring 
     $preview = $this->actingAs($this->owner)->postJson('/trajectory/spaces/'.$this->space->id.'/classification-suggestions', ['rows' => [['id' => $tx->id, 'version' => $tx->version]]])->assertOk()->json('rows.0');
     expect($preview['category'])->toBe('subscriptions')->and($preview['confidence'])->toBe('low');
 });
+
+test('a generic posted description is suggested as a loan only with a matching named plan and prior reviewed repayments', function () {
+    $plan = Record::create(['space_id' => $this->space->id, 'kind' => 'recurring', 'name' => 'Fictional equipment note', 'data' => ['merchant' => 'Example debit', 'category' => 'transport', 'amount_cents' => -2700, 'account_id' => $this->account->id, 'cadence' => 'biweekly', 'next_due_on' => '2027-04-09', 'confirmed' => true]]);
+    Record::create(['space_id' => $this->space->id, 'kind' => 'debt', 'name' => 'Equipment loan', 'data' => ['confirmed' => true, 'recurring_record_id' => $plan->id]]);
+    foreach (['2027-02-12', '2027-02-26', '2027-03-12'] as $date) {
+        $prior = ($this->postRow)($date, -2700, 'transport', 'Example debit');
+        $prior->update(['flow' => 'debt_payment', 'reviewed' => true]);
+    }
+    $tx = ($this->postRow)('2027-03-26', -2700, 'uncategorized', 'Example debit');
+    $wrong = ($this->postRow)('2027-03-28', -2701, 'uncategorized', 'Example debit');
+    $actions = ($this->suggestions)();
+    $proposal = collect($actions[$tx->id])->firstWhere('kind', 'plan_payment');
+    expect($proposal['reason'])->toContain('Fictional equipment note')->and($proposal['evidence_ids'])->toHaveCount(3)->and($tx->fresh()->flow)->toBe('expense');
+    expect(collect($actions[$wrong->id] ?? [])->pluck('kind'))->not->toContain('plan_payment');
+    $prior->update(['category' => 'giving', 'flow' => 'expense']);
+    $reconsidered = collect(($this->suggestions)()[$tx->id])->firstWhere('kind', 'plan_payment');
+    expect($reconsidered['confidence'])->toBe('medium')->and($reconsidered['reason'])->toContain('Earlier classifications differ');
+    $this->actingAs($this->owner)->postJson(($this->urlFor)($tx), ($this->inputFor)($tx, $proposal))->assertConflict();
+    $this->postJson(($this->urlFor)($tx), ($this->inputFor)($tx, $reconsidered))->assertOk();
+    expect($prior->fresh()->category)->toBe('giving');
+    expect($tx->fresh()->flow)->toBe('debt_payment')->and($tx->fresh()->category)->toBe('transport');
+});

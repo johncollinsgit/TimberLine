@@ -14,7 +14,28 @@ use Illuminate\Validation\Rule;
 
 class RecordService
 {
-    public function validate(Space $space, string $kind, array $input): array
+    /** Keep an existing privately held receipt or lot usable after its card changes owners. */
+    private function purchaseForRecord(Space $space, string $kind, int $transactionId, ?Record $record): \Illuminate\Database\Eloquent\Builder
+    {
+        $query = Transaction::whereKey($transactionId);
+        $retained = $record?->space_id === $space->id && $record->kind === $kind
+            && in_array($kind, ['receipt', 'metal'], true) && ($record->data['transaction_id'] ?? null) === $transactionId;
+
+        return $query->where(function ($owners) use ($space, $retained, $kind) {
+            $owners->where('space_id', $space->id);
+            if ($retained) {
+                $owners->orWhere(function ($shared) use ($space, $kind) {
+                    $shared->where('pending', false)->where('removed', false)->where('amount_cents', '<', 0)
+                        ->when($kind === 'metal', fn ($lot) => $lot->where('flow', 'asset_transfer'))
+                        ->whereExists(fn ($allocation) => $allocation->selectRaw('1')->from('trajectory_allocations as a')
+                            ->whereColumn('a.transaction_id', 'trajectory_transactions.id')->where('a.space_id', $space->id)
+                            ->whereColumn('a.amount_cents', 'trajectory_transactions.amount_cents'));
+                });
+            }
+        });
+    }
+
+    public function validate(Space $space, string $kind, array $input, ?Record $record = null): array
     {
         $definition = config('trajectory_records.'.$kind);
         abort_unless(is_array($definition), 422);
@@ -190,7 +211,7 @@ class RecordService
         if ($kind === 'receipt') {
             abort_unless($data['amount_cents'] > 0 && $data['purchased_on'] <= now($space->timezone)->toDateString(), 422, 'Use an actual receipt date and positive total.');
             if (! empty($data['transaction_id'])) {
-                $tx = Transaction::where('space_id', $space->id)->findOrFail($data['transaction_id']);
+                $tx = $this->purchaseForRecord($space, $kind, $data['transaction_id'], $record)->firstOrFail();
                 abort_unless(! $tx->pending && ! $tx->removed && $tx->amount_cents === -$data['amount_cents'], 422, 'Match a posted purchase with the same total.');
             }
         }
@@ -256,7 +277,7 @@ class RecordService
             abort_unless($account->kind === ($data['kind'] === 'credit' ? 'credit' : 'loan'), 422, 'Debt type must match the linked account.');
         }
         if (! empty($data['transaction_id'])) {
-            abort_unless(Transaction::where('space_id', $space->id)->whereKey($data['transaction_id'])->exists(), 422);
+            abort_unless($this->purchaseForRecord($space, $kind, $data['transaction_id'], $record)->exists(), 422);
         }
 
         return $data;
@@ -265,7 +286,7 @@ class RecordService
     public function save(User $user, Space $space, string $kind, string $name, array $input, ?Record $record = null, ?int $version = null): Record
     {
         app(FinanceAccess::class)->authorize($user, $space);
-        $data = $this->validate($space, $kind, $input);
+        $data = $this->validate($space, $kind, $input, $record);
         $admission = in_array($kind, ['tax_remittance', 'transaction_source_identity'], true) ? ['expected_bank_source_fingerprint' => $input['expected_bank_source_fingerprint']] : [];
         if ($kind === 'company_support_source') {
             app(FinanceAccess::class)->authorize($user, Space::where('kind', 'business')->findOrFail($data['business_space_id']));
@@ -288,7 +309,7 @@ class RecordService
                 }
             }
             // Revalidate references while holding the space lock, including concurrent archive changes.
-            $lockedData = $this->validate($space, $kind, [...$data, ...$admission]);
+            $lockedData = $this->validate($space, $kind, [...$data, ...$admission], $record);
             if (in_array($kind, ['tax_remittance', 'transaction_source_identity'], true)) {
                 $data = $lockedData;
             }
@@ -413,7 +434,7 @@ class RecordService
                 abort_if($record && Event::where('space_id', $space->id)->where('record_id', $record->id)->where('action', 'metal_sale')->exists(), 422, 'A sold lot retains its original acquisition history. Add a new lot for another purchase.');
                 abort_if($record && ! empty($record->data['transaction_id']) && ($data['transaction_id'] ?? null) !== $record->data['transaction_id'], 422, 'Keep the matched purchase reference.');
                 if (! empty($data['transaction_id'])) {
-                    $tx = Transaction::where('space_id', $space->id)->whereKey($data['transaction_id'])->lockForUpdate()->firstOrFail();
+                    $tx = $this->purchaseForRecord($space, $kind, $data['transaction_id'], $record)->lockForUpdate()->firstOrFail();
                     abort_unless(! $tx->pending && ! $tx->removed && $tx->amount_cents === -$data['cost_basis_cents'], 422, 'Purchase amount must match this lot’s total cost including fees. Use separate statement rows for multiple lots.');
                     foreach (Record::where('space_id', $space->id)->where('kind', 'metal')->get() as $other) {
                         abort_if($other->id !== $record?->id && ($other->data['transaction_id'] ?? null) === $tx->id, 422, 'This purchase already belongs to a lot.');
@@ -429,8 +450,7 @@ class RecordService
             $before = $record?->data;
             $record ??= new Record(['space_id' => $space->id, 'kind' => $kind]);
             $record->fill(['name' => $name, 'data' => $data, 'version' => $record->exists ? $record->version + 1 : 1])->save();
-            if ($kind === 'metal' && ! empty($data['transaction_id'])) {
-                $tx = Transaction::where('space_id', $space->id)->whereKey($data['transaction_id'])->lockForUpdate()->firstOrFail();
+            if ($kind === 'metal' && ! empty($data['transaction_id']) && $tx->space_id === $space->id) {
                 app(LedgerService::class)->classify($user, $space, $tx, ['version' => $tx->version, 'flow' => 'asset_transfer', 'category' => $tx->category, 'face_punched' => false, 'bullshit_spending' => false]);
             }
             app(MedicalSharingService::class)->syncMatch($user, $space, $record, $before);

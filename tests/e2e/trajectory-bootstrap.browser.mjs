@@ -7,6 +7,7 @@ import {promisify} from 'node:util';
 import {createServer} from 'node:net';
 import {chromium,webkit,expect} from '@playwright/test';
 import {selectReportScope,selectReportRange,closeReportControls,openReportControls,openReportOptions} from './trajectory-controls.browser-helpers.mjs';
+import {checkLedgerActions} from './trajectory-ledger-actions.browser-helpers.mjs';
 import {checkCompactReview} from './trajectory-compact-review.browser-helpers.mjs';
 import {checkTransferMatch} from './trajectory-transfer-match.browser-helpers.mjs';
 import {checkTransactionStability} from './trajectory-transaction-stability.browser-helpers.mjs';
@@ -131,7 +132,7 @@ try{
  foreach (['desktop','phone'] as $engine) {
    $key='fixture-manual-category-'.$engine;
    app(App\\Services\\Trajectory\\LedgerService::class)->ingest($cash,[['id'=>$key,'date'=>now($space->timezone)->toDateString(),
-     'merchant'=>'Fictional category review '.$engine,'amount_cents'=>-378]]);
+     'merchant'=>'Fictional category review '.$engine,'amount_cents'=>$engine==='desktop'?-378:-479]]);
    $purchase=App\\Models\\Trajectory\\Transaction::where('account_id',$cash->id)->where('source_key',$cash->source_key.':'.$key)->sole();
    $purchase->update(['flow'=>'expense','category'=>'uncategorized','reviewed'=>false]);
    $reviewPurchases[$engine]=$purchase->id;
@@ -303,6 +304,8 @@ try{
    checks.push(name+': medical original uploads, survives reload and is cited in Ask');
   }
   if(onlyTransfer){
+   await checkLedgerActions({context,origin,engine:name});
+   checks.push(name+': aligned search, multiple selection, shared purchase assignment and on-sheet undo for edits and deletions');
    await checkCompactReview({context,origin,engine:name});
    checks.push(name+': compact review disclosure, evidence, single primary CTA, transfer actions and read-only opening');
   }

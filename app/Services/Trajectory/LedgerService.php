@@ -31,6 +31,10 @@ class LedgerService
                     $classification = $row['import_classification'];
                     $classification['bullshit_spending'] = false;
                 }
+                if (($row['bank_card_payment'] ?? false) && $classification && ! str_starts_with($classification['explanation'] ?? '', 'Your exact merchant rule:')) {
+                    $classification = [...$classification, 'category' => 'uncategorized', 'flow' => 'card_payment', 'reviewed' => false,
+                        'explanation' => 'Your bank identified this as a credit card payment. Match its other side in review.'];
+                }
                 if ($tx && array_key_exists('bullshit_spending', $classification) && ! str_starts_with($classification['explanation'] ?? '', 'Your exact merchant rule:')) {
                     $classification['bullshit_spending'] = $tx->bullshit_spending;
                 }
@@ -48,6 +52,10 @@ class LedgerService
                     'source_superseded_by' => $tx->source['source_superseded_by'],
                     'source_superseded_at' => $tx->source['source_superseded_at'] ?? null,
                 ] : [];
+                unset($row['ledger_delete_event_id']);
+                if ($deletion = $tx?->source['ledger_delete_event_id'] ?? null) {
+                    $coverageSource['ledger_delete_event_id'] = $deletion;
+                }
                 $tx ??= new Transaction;
                 $tx->fill([
                     'space_id' => $space->id, 'account_id' => $account->id, 'source_key' => $key,
@@ -151,6 +159,59 @@ class LedgerService
         });
     }
 
+    public function undoClassification(User $user, Space $space, Transaction $transaction, int $version): void
+    {
+        DB::transaction(function () use ($user, $space, $transaction, $version): void {
+            $space = Space::whereKey($space->id)->lockForUpdate()->firstOrFail();
+            app(FinanceAccess::class)->authorize($user->fresh(), $space);
+            $tx = Transaction::where('space_id', $space->id)->whereKey($transaction->id)->lockForUpdate()->firstOrFail();
+            app(\App\Services\Trajectory\MedicalSharingService::class)->assertUnbound($tx);
+            abort_unless($tx->version === $version, 409);
+            $event = Event::where('space_id', $space->id)->where('record_id', $tx->id)->whereIn('action', ['classify', 'bulk_classify', 'undo_classify'])->latest('id')->lockForUpdate()->first();
+            abort_unless($event && in_array($event->action, ['classify', 'bulk_classify'], true) && ($event->after['version'] ?? null) === $tx->version, 409, 'Only the latest classification can be undone.');
+            if ($event->action === 'bulk_classify') {
+                $this->admitBulkUndo($space, $tx, $event);
+            }
+            if (! empty($event->after['created_rule_id'])) {
+                Record::where('space_id', $space->id)->where('kind', 'rule')->whereKey($event->after['created_rule_id'])->update(['active' => false]);
+            }
+            app(\App\Services\Trajectory\SalesTaxService::class)->admitClassification($space, $tx, $event->before, false);
+            $before = $tx->only(array_keys($event->before));
+            $tx->update([...$event->before, 'version' => $tx->version + 1]);
+            Event::create(['space_id' => $space->id, 'actor_id' => $user->id, 'action' => 'undo_classify', 'record_id' => $tx->id, 'before' => $before, 'after' => $tx->only(array_keys($before))]);
+        });
+    }
+
+    /** Undo one exact bulk review, never its siblings or a changed source/allocation. */
+    private function admitBulkUndo(Space $space, Transaction $tx, Event $event): void
+    {
+        $fields = ['category', 'flow', 'face_punched', 'bullshit_spending', 'reviewed', 'explanation', 'version'];
+        foreach ([$event->before, $event->after] as $snapshot) {
+            abort_unless(is_array($snapshot) && count($snapshot) === count($fields) && array_diff($fields, array_keys($snapshot)) === [], 409, 'Bulk review evidence is incomplete.');
+        }
+        foreach ($fields as $field) {
+            abort_unless($event->after[$field] === $tx->$field, 409, 'This bulk-reviewed transaction changed. Refresh before undoing.');
+        }
+        $before = $event->before;
+        abort_unless(is_int($before['version']) && $tx->version === $before['version'] + 1 && $before['reviewed'] === false && $tx->reviewed
+            && in_array($before['category'], app(\App\Services\Trajectory\WorkspaceService::class)->categories($space), true)
+            && in_array($before['flow'], ['expense', 'income', 'refund', 'transfer', 'card_payment', 'asset_transfer', 'asset_sale', 'loan_draw', 'unclassified_deposit', 'owner_wages', 'owner_distribution', 'reimbursement', 'debt_payment', 'duplicate'], true)
+            && is_string($before['explanation']), 409, 'Bulk review cannot restore this prior classification.');
+        abort_unless($before['face_punched'] === $tx->face_punched && $before['bullshit_spending'] === $tx->bullshit_spending, 409, 'Bulk review changed spending flags; review this transaction individually.');
+        $account = Account::where('space_id', $space->id)->whereKey($tx->account_id)->lockForUpdate()->first();
+        $source = $tx->source;
+        abort_unless($account && ! $tx->pending && ! $tx->removed && is_array($source) && isset($source['id'])
+            && (is_string($source['id']) || is_int($source['id'])) && (string) $source['id'] !== ''
+            && $tx->source_key === $account->source_key.':'.$source['id']
+            && ($source['date'] ?? null) === $tx->posted_on->toDateString()
+            && ($source['amount_cents'] ?? null) === $tx->amount_cents && ($source['merchant'] ?? null) === $tx->merchant
+            && ! ($source['pending'] ?? false), 409, 'The owned posted source changed; review it before undoing.');
+        $allocations = Allocation::where('transaction_id', $tx->id)->orderBy('id')->lockForUpdate()->get();
+        abort_unless($allocations->count() === 1 && $allocations->first()->space_id === $space->id && $allocations->first()->amount_cents === $tx->amount_cents, 409, 'Bulk undo requires the unchanged full owned allocation.');
+        abort_if(Record::where('space_id', $space->id)->where('kind', 'tax_remittance')->where('active', true)->lockForUpdate()->get()
+            ->contains(fn ($record) => ($record->data['transaction_id'] ?? null) === $tx->id), 422, 'Edit or unlink this tax evidence before undoing the bulk review.');
+    }
+
     public function split(User $user, Space $space, Transaction $tx, array $splits, int $version): void
     {
         DB::transaction(function () use ($user, $space, $tx, $splits, $version): void {
@@ -201,7 +262,9 @@ class LedgerService
 
     public function entries(Space $space, ?string $start = null, ?string $end = null, ?array $ids = null, ?int $accountId = null, ?User $viewer = null): array
     {
-        $query = Allocation::where('trajectory_allocations.space_id', $space->id)->join('trajectory_transactions as t', 't.id', '=', 'transaction_id')->where('t.removed', false)->where('t.pending', false);
+        $query = Allocation::where('trajectory_allocations.space_id', $space->id)->join('trajectory_transactions as t', 't.id', '=', 'transaction_id')
+            ->where('t.removed', false)->where('t.pending', false)
+            ->where(fn ($q) => $q->where('t.space_id', $space->id)->orWhere('trajectory_allocations.amount_cents', '!=', 0));
         if ($accountId !== null) {
             $query->where('t.space_id', $space->id)->where('t.account_id', $accountId);
         }
@@ -221,6 +284,7 @@ class LedgerService
             // Shared allocations disclose neither the source account nor the unsplit amount.
             return ['id' => (int) $row->id, 'allocation_id' => (int) $row->allocation_id, 'date' => substr($row->posted_on, 0, 10), 'amount_cents' => (int) $row->allocated_cents,
                 'merchant' => $own ? decrypt($row->merchant, false) : 'Shared allocation',
+                ...($own && (int) $row->allocated_cents !== (int) $row->amount_cents ? ['statement_amount_cents' => (int) $row->amount_cents] : []),
                 'category' => $row->category, 'flow' => $row->flow, 'reviewed' => (bool) $row->reviewed,
                 'face_punched' => (bool) $row->face_punched, 'bullshit_spending' => (bool) $row->bullshit_spending,
                 'editable' => $own, 'version' => (int) $row->version, 'account_id' => $own ? (int) $row->account_id : null,

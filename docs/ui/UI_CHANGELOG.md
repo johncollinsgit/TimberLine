@@ -1,3 +1,23 @@
+## 2026-11-30 · Transaction review and card checks
+
+Transactions and Needs review share a selection toolbar. Select visible purchases,
+confirm a category, and use Undo on the sheet. Open a row to edit, delete, or
+inspect the dates, amounts, and categories of similar payments. Category suggestions
+show earlier reviewed payments when the account, amount, dates and bank description
+support a recurring purpose, including small changes in the payee's spelling.
+Mixed-purpose stores require reviewing the individual purchase. A confirmed loan
+with conflicting historical labels appears for confirmation with its evidence. Transfers open
+their matching workflow. Assign or split opens the workspace allocation editor.
+A single charge can go to a linked business or be divided with the household.
+The sheet offers Undo after the allocation. The sidebar places help and policy
+links in one menu. Transactions and its review queue open newest first. The Sort by
+menu also orders the whole filtered list by amount, merchant, category or oldest date.
+
+Credit card checks show provider-returned balances and posted payments by account.
+Cash debits and issuer credits have separate totals. Each check shows its dates
+and how many accounts supplied evidence. An hourly fallback refreshes mapped Plaid
+feeds whose last sync was at least six hours ago.
+
 ## 2026-11-30 · Everbranch Community
 
 ## Wren organizer signup texts
