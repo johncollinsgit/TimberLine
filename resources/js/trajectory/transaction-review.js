@@ -148,7 +148,7 @@ export function createTransactionReview({getContext, canRefine = () => false, ap
     const attributes = `class="tr-btn" data-review-key="${esc(key)}"${description ? ' aria-describedby="'+esc(description)+'"' : ''}`;
     if (proposal?.editable && proposal.category && !declined.has(key) && !errors.has(key)) {
       const category = proposal.category_label ?? label(proposal.category);
-      return `<button type="button" ${attributes} data-action="category-review-confirm" title="${esc(proposal.reason)}">Confirm ${esc(category)}</button>`;
+      return `<button type="button" ${attributes} data-action="category-review-confirm" title="${esc('Confirm '+category+' · '+proposal.reason)}"><span class="tr-review-primary-label">Confirm ${esc(category)}</span></button>`;
     }
     if (pending.has(key)) return `<button type="button" ${attributes} disabled aria-busy="true">Checking…</button>`;
     if (errors.has(key) || !proposal || !proposal.editable) {

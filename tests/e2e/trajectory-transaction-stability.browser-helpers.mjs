@@ -9,10 +9,23 @@ export async function checkTransactionStability({context, origin, engine}) {
     let release;
     const hold = new Promise(resolve => {release = resolve;});
     let waiting = 0, completed = 0;
+    const longCategory = 'Equipment and supplies shared across workspaces';
     await page.route('**/classification-suggestions', async route => {
       const response = await route.fetch();
       waiting++; await hold;
-      try {await route.fulfill({response}); completed++;} catch {}
+      try {
+        if (view === 'home-transactions') {
+          const body = await response.json();
+          for (const row of body.rows.filter(row => row.editable)) {
+            row.category ??= 'shopping';
+            row.category_label = longCategory;
+          }
+          await route.fulfill({response, json:body});
+        } else {
+          await route.fulfill({response});
+        }
+        completed++;
+      } catch {}
     });
     try {
       await page.goto(origin+'/trajectory?tab='+view);
@@ -31,6 +44,9 @@ export async function checkTransactionStability({context, origin, engine}) {
       await rows.first().hover();
       release();
       await expect.poll(() => completed).toBe(waiting);
+      if (view === 'home-transactions') {
+        await expect(page.getByRole('button',{name:'Confirm '+longCategory, exact:true}).first()).toBeVisible();
+      }
       await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
       const result = await page.evaluate(() => {
         const before=window.transactionStability;

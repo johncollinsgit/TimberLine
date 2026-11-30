@@ -195,12 +195,16 @@
 .tr-live-card-figures small { color:#4b625c; }
 @media(min-width:701px) {
   .tr-ledger-sheet .tr-review-category .tr-review-slot { display:none; }
-  .tr-app .tr-ledger-sheet .tr-ledger-primary button { min-height:36px; min-width:7rem; border-radius:7px; padding:5px 12px; border:1px solid #b4c9be; color:#254e40; background:#e5f0e9; }
+  .tr-ledger-sheet .tr-ledger-primary .tr-review-slot { display:flex; align-items:center; justify-content:flex-end; block-size:40px; }
+  .tr-app .tr-ledger-sheet .tr-ledger-primary button { box-sizing:border-box; height:40px; min-height:40px; min-width:7rem; max-width:100%; line-height:1.15; border-radius:7px; padding:2px 8px; border:1px solid #b4c9be; color:#254e40; background:#e5f0e9; }
   .tr-app .tr-ledger-sheet .tr-ledger-primary [data-action="category-review-confirm"] { color:white; background:#245d4f; border-color:#245d4f; }
   .tr-app .tr-ledger-sheet .tr-ledger-primary [data-action="transfer-match"] { color:#254c67; background:#e1eef6; border-color:#afd0dc; }
 }
 @media(max-width:700px) {
+  .tr-ledger-sheet.tr-needs-review tbody tr:has([data-ledger-selection]) { grid-template-columns:22px minmax(0,1fr) clamp(5.5rem,26vw,8rem); }
   .tr-needs-review tbody tr td.tr-review-actions { display:block; grid-column:3; grid-row:2; z-index:1; text-align:end; }
   .tr-needs-review tbody tr td.tr-review-amount { grid-row:1; }
-  .tr-app .tr-needs-review .tr-review-actions button { min-height:44px; padding:3px 8px; font-size:12px; }
+  .tr-app .tr-needs-review .tr-review-actions button { box-sizing:border-box; width:100%; height:44px; min-height:44px; padding:3px 5px; font-size:12px; line-height:1.15; }
 }
+.tr-review-primary-label { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; overflow-wrap:anywhere; white-space:normal; }
+.tr-app .tr-review-queue-cta button { box-sizing:border-box; height:44px; }
