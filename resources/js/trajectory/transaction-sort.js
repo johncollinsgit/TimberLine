@@ -1,6 +1,6 @@
 const orders = new Map([
   ['newest', 'Newest first'], ['oldest', 'Oldest first'],
-  ['largest', 'Largest amount first'], ['smallest', 'Smallest amount first'],
+  ['largest', 'Largest amount'], ['smallest', 'Smallest amount'],
   ['merchant', 'Merchant A–Z'], ['category', 'Category A–Z'],
 ]);
 const alphabet = new Intl.Collator(undefined, {numeric:true, sensitivity:'base'});

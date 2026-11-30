@@ -607,10 +607,13 @@
   .tr-app .tr-transaction-tools button, .tr-app .tr-transaction-search input { height: 44px; }
 }
 
-.tr-transaction-sort { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; color: #405b50; font-size: .875rem; }
-.tr-transaction-sort select { max-width: 100%; min-height: 42px; padding: 5px 9px; border: 1px solid #b8ccbf; border-radius: 6px; background: #fff; color: #24473c; font: inherit; }
+.tr-panel-head:has(> .tr-transaction-sort) { flex-wrap: nowrap; gap: 8px; align-items: center; }
+.tr-transaction-sort { min-width: 0; position: relative; display: inline-flex; align-items: center; gap: 6px; color: #405b50; font-size: .875rem; }
+.tr-transaction-sort::after { content: ''; position: absolute; right: 13px; top: calc(50% - 4px); width: 7px; height: 7px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); pointer-events: none; }
+.tr-app .tr-transaction-sort select { appearance: none; -webkit-appearance: none; height: 42px; min-height: 42px; max-width: 100%; padding: 5px 32px 5px 11px; border: 1px solid #b8ccbf; border-radius: 6px; background: #fff; color: #24473c; font: inherit; }
 @media (max-width: 700px) {
+  .tr-panel-head > .tr-transaction-sort { max-width: 56%; }
   .tr-transaction-sort span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  .tr-transaction-sort select { min-height: 44px; }
+  .tr-app .tr-transaction-sort select { height: 44px; min-height: 44px; }
 }
 .tr-statement-amount { display: block; font-variant-numeric: tabular-nums; }

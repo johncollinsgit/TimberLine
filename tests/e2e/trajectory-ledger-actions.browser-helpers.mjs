@@ -20,6 +20,8 @@ export async function checkLedgerActions({context,origin,engine}) {
     await sort.selectOption('newest');
     for (const width of phone ? [320,390] : [1440]) {
       await page.setViewportSize({width,height:880});
+      const sortBox=await sort.boundingBox();
+      assert.ok(sortBox.height>=(phone?44:42),JSON.stringify({width,sortBox}));
       const geometry=await page.locator('.tr-transaction-tools').evaluate(tools=>{
         const input=tools.querySelector('input');
         const buttons=[...tools.querySelectorAll('button')].map(button=>button.getBoundingClientRect().bottom);
