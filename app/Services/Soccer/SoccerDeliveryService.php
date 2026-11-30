@@ -2,6 +2,7 @@
 
 namespace App\Services\Soccer;
 
+use App\Services\Community\CommunitySignupOutbox;
 use Carbon\CarbonImmutable;
 
 class SoccerDeliveryService
@@ -24,7 +25,7 @@ class SoccerDeliveryService
                 $this->deliverSignupSms($tenant, $delivery);
             }
         }
-        $ids = $due->where('recipient_key', '!=', $rosterKey)->limit(50)->pluck('id');
+        $ids = $due->where('recipient_key', '!=', $rosterKey)->where('recipient_key', 'not like', CommunitySignupOutbox::PREFIX.'%')->limit(50)->pluck('id');
         foreach ($ids as $id) {
             $candidate = $this->store->row('deliveries', $tenant, $id);
             $channel = $this->store->decrypt($candidate->payload)['channel'] ?? 'sms';
@@ -90,6 +91,7 @@ class SoccerDeliveryService
             $this->store->query('deliveries', $tenant)->where('id', $id)->update(['status' => $status, 'provider_message_id' => $providerId, 'attempts' => $d->attempts + 1, 'retry_at' => now()->addMinutes(5 * ($d->attempts + 1)), 'error' => $error, 'updated_at' => now()]);
             $svc->appendMessage($c, ['channel' => 'sms', 'direction' => 'outbound', 'provider' => 'twilio', 'provider_message_id' => $providerId, 'dedupe_hash' => hash('sha256', 'soccer-delivery:'.$id.':'.($d->attempts + 1)), 'body' => $p['body'], 'to_identity' => $p['phone'], 'sent_at' => $success ? now() : null, 'delivery_status' => $status, 'metadata' => ['soccer_delivery_id' => $id, 'soccer_event_id' => $d->event_id]]);
         }
+        app(CommunitySignupOutbox::class)->run($this->store, $tenant, 'soccer', $deliveryId);
     }
 
     private function deliverNotification(int $tenant, object $delivery, object $event, array $payload, string $channel): void

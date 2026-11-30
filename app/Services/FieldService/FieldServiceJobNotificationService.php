@@ -168,7 +168,7 @@ class FieldServiceJobNotificationService
             if ($preference && ! $preference->push_enabled) {
                 continue;
             }
-            if (! EverbranchMobilePushDevice::query()->where('user_id', $user->id)->where('notifications_enabled', true)->exists()) {
+            if (! EverbranchMobilePushDevice::query()->nativeApps()->where('user_id', $user->id)->where('notifications_enabled', true)->exists()) {
                 continue;
             }
             $push = FieldServiceJobNotification::query()->firstOrCreate([

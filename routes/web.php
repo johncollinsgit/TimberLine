@@ -2796,3 +2796,4 @@ Route::get('/stockists/assets/{file}', [\App\Http\Controllers\StockistLocatorCon
 require __DIR__.'/square-customer.php';
 
 require __DIR__.'/watershed.php';
+require __DIR__.'/community.php';

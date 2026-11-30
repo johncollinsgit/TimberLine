@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Models\Tenant;
+use App\Services\Community\CommunitySignupOutbox;
 use App\Services\Soccer\WrenSignupSms;
 use App\Services\Watershed\WatershedStore;
 use Illuminate\Console\Command;
@@ -12,7 +13,7 @@ class WatershedProcess extends Command
 {
     protected $signature = 'watershed:process';
 
-    protected $description = 'Deliver Watershed registration emails and organizer signup texts';
+    protected $description = 'Deliver Watershed registration email, SMS and web push notifications';
 
     public function handle(): int
     {
@@ -22,7 +23,7 @@ class WatershedProcess extends Command
         $tenant = Tenant::where('slug', config('watershed.tenant_slug'))->firstOrFail();
         $s = app(WatershedStore::class);
         $sms = app(WrenSignupSms::class);
-        $due = $s->query('deliveries', $tenant->id)
+        $due = $s->query('deliveries', $tenant->id)->where('delivery_key', 'not like', CommunitySignupOutbox::PREFIX.'%')
             ->where(fn ($q) => $q->where('status', 'pending')
                 ->orWhere(fn ($retry) => $retry->where('status', 'retry')->where('updated_at', '<=', now()->subMinutes(5))))
             ->when(! $sms->withinSendingHours(), fn ($q) => $q->where('delivery_key', 'not like', 'signup:%'))
@@ -56,6 +57,8 @@ class WatershedProcess extends Command
                 $s->query('deliveries', $tenant->id)->where('id', $item->id)->update(['status' => 'uncertain', 'updated_at' => now()]);
             }
         }
+
+        app(CommunitySignupOutbox::class)->run($s, $tenant->id, 'watershed');
 
         return self::SUCCESS;
     }
