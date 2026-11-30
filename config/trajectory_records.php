@@ -317,6 +317,10 @@ return [
         ],
     ],
     'debt' => [
+        'secured_property_id' => ['label' => 'House securing this loan', 'type' => 'asset_record', 'required' => false],
+        'home_lien_type' => ['label' => 'Type of home-secured debt', 'type' => 'select', 'required' => false, 'choices' => ['mortgage', 'heloc', 'other_lien']],
+        'home_credit_limit_cents' => ['label' => 'HELOC credit limit', 'type' => 'money', 'required' => false],
+        'home_credit_limit_on' => ['label' => 'HELOC limit observation date', 'type' => 'date', 'required' => false],
         'maturity_on' => ['label' => 'Contract maturity date (optional)', 'type' => 'date', 'required' => false],
         'payment_cadence' => ['label' => 'Loan payment cadence', 'type' => 'select', 'required' => false, 'choices' => ['monthly', 'biweekly', 'weekly']],
         'interest_method' => ['label' => 'Interest calculation', 'type' => 'select', 'required' => false, 'choices' => ['monthly', 'actual_365']],
@@ -396,6 +400,9 @@ return [
         'installments' => ['label' => 'Number of monthly payments', 'type' => 'integer', 'required' => true],
     ],
     'asset' => [
+        'valuation_source' => ['label' => 'Valuation source', 'type' => 'text', 'required' => false],
+        'confirm_lien_inventory' => ['label' => 'Confirm the current secured debt list for the review date below', 'type' => 'boolean', 'required' => false],
+        'liens_reviewed_on' => ['label' => 'Date you verified the full list of debts secured by this property (including none)', 'type' => 'date', 'required' => false],
         'plan_sale_proceeds_cents' => [
             'label' => 'Expected cash after selling costs and debt (optional)',
             'type' => 'money',

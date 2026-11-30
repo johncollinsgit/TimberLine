@@ -1,8 +1,13 @@
-export const isVisualFinanceView = view => ['overview','analysis','budget'].includes(view);
+export const isVisualFinanceView = view => ['overview','home-pies','home-bills','analysis','budget'].includes(view);
 export const isVisualContext = value => value?.projection === 'visual_context';
 export const isPlanContext = value => value?.projection === 'plan_context';
-export const isMetadataContext = value => isVisualContext(value) || isPlanContext(value);
-export function visualContextPath(accountId=null){return '/visual-context'+(accountId===null?'':`?account_id=${accountId}`);}
+export const isMetadataContext = value => isVisualContext(value) || isPlanContext(value) || value?.projection === 'house_context';
+export function visualContextPath(accountId=null, month=null){
+  const params = new URLSearchParams();
+  if (accountId !== null) params.set('account_id', String(accountId));
+  if (month) params.set('month', month);
+  return '/visual-context' + (params.size ? '?' + params : '');
+}
 /** Metadata is explicitly distinct from the full legacy Dashboard projection. */
 export function validateVisualContext(value,space,accountId=null){
   if(!isVisualContext(value)||value.space?.id!==space?.id||value.space?.kind!==space?.kind

@@ -7,12 +7,26 @@ use Illuminate\Support\Collection;
 
 class CommitmentsService
 {
+    public function subscriptionObservations(Collection $records): Collection
+    {
+        return $records->where('kind', 'subscription')->sortBy(fn ($r) => ($r->data['observed_on'] ?? '').':'.str_pad((string) $r->id, 12, '0', STR_PAD_LEFT))
+            ->groupBy(fn ($r) => ($r->data['account_id'] ?? '').':'.ClassificationService::merchant($r->data['merchant'] ?? ''))->map->last()->values();
+    }
+
+    public function subscriptionStopped(Collection $observations, string $merchant, ?int $accountId): bool
+    {
+        return $observations->contains(fn ($r) => in_array($r->data['status'] ?? null, ['canceled', 'expired'], true)
+            && ClassificationService::merchant($r->data['merchant']) === ClassificationService::merchant($merchant)
+            && (empty($r->data['account_id']) || $r->data['account_id'] === $accountId));
+    }
+
     public function summary(Collection $records, Collection $entries, Collection $accounts, CarbonImmutable $today): array
     {
         $subscriptions = [];
+        $observations = $this->subscriptionObservations($records);
         foreach ($records->where('kind', 'recurring') as $r) {
             $d = $r->data;
-            if ($d['category'] !== 'subscriptions' || $d['amount_cents'] >= 0) {
+            if ($d['category'] !== 'subscriptions' || $d['amount_cents'] >= 0 || $this->subscriptionStopped($observations, $d['merchant'], $d['account_id'])) {
                 continue;
             }
             $monthly = match ($d['cadence']) {
@@ -23,13 +37,22 @@ class CommitmentsService
         }
         foreach ($entries->filter(fn ($e) => $e['category'] === 'subscriptions' && $e['amount_cents'] < 0 && $e['editable'] && ! $e['face_punched'] && $e['flow'] === 'expense')->groupBy(fn ($e) => $e['account_id'].':'.ClassificationService::merchant($e['merchant'])) as $rows) {
             $last = $rows->sortBy('date')->last();
-            if (collect($subscriptions)->contains(fn ($s) => $s['account_id'] === $last['account_id'] && ClassificationService::merchant($s['merchant']) === ClassificationService::merchant($last['merchant']))) {
+            if ($this->subscriptionStopped($observations, $last['merchant'], $last['account_id']) || collect($subscriptions)->contains(fn ($s) => $s['account_id'] === $last['account_id'] && ClassificationService::merchant($s['merchant']) === ClassificationService::merchant($last['merchant']))) {
                 continue;
             }
             $subscriptions[] = ['id' => null, 'name' => $last['merchant'], 'merchant' => $last['merchant'], 'account_id' => $last['account_id'], 'amount_cents' => -$last['amount_cents'], 'monthly_cents' => null, 'cadence' => 'unknown', 'next_due_on' => null, 'last_paid_on' => $last['date'], 'confirmed' => false, 'evidence_ids' => $rows->pluck('id')->all(), 'source' => 'Imported subscription category; active status and renewal need review'];
         }
-        foreach ($records->where('kind', 'subscription') as $record) {
+        foreach ($observations as $record) {
             $d = $record->data;
+            $matches = array_keys(array_filter($subscriptions, fn ($r) => ClassificationService::merchant($r['merchant']) === ClassificationService::merchant($d['merchant'])
+                && (empty($d['account_id']) || $d['account_id'] === $r['account_id'])));
+            if (count($matches) === 1 && ! in_array($d['status'], ['canceled', 'expired'], true)) {
+                $index = $matches[0];
+                $subscriptions[$index]['status'] = $d['status'];
+                $subscriptions[$index]['source'] .= ' · '.$d['source'];
+
+                continue;
+            }
             $subscriptions[] = ['id' => $record->id, 'name' => $record->name, 'merchant' => $d['merchant'], 'account_id' => $d['account_id'] ?? null, 'amount_cents' => $d['amount_cents'] ?? null, 'monthly_cents' => null, 'cadence' => $d['cadence'], 'next_due_on' => null, 'last_paid_on' => null, 'confirmed' => false, 'status' => $d['status'], 'evidence_ids' => [], 'source' => $d['source']];
         }
         $payments = [];

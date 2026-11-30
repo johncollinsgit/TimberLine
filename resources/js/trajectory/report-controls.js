@@ -54,6 +54,11 @@ export function initReportControls(root) {
     optionsToggle.hidden = phone;
     trigger.setAttribute('aria-expanded', String(phone && sheetOpen));
     optionsToggle.setAttribute('aria-expanded', String(!phone && optionsOpen));
+    if (!phone && optionsOpen && root.classList.contains('tr-home-view')) {
+      const box=panel.getBoundingClientRect(), triggerBox=optionsToggle.getBoundingClientRect();
+      options.style.setProperty('--tr-options-top',triggerBox.bottom-box.top+6+'px');
+      options.style.setProperty('--tr-options-left',Math.max(0,Math.min(box.width-options.offsetWidth,triggerBox.left-box.left))+'px');
+    }
     if (phone) {
       panel.setAttribute('role', 'dialog');
       panel.setAttribute('aria-labelledby', 'tr-report-controls-title');
@@ -75,13 +80,32 @@ export function initReportControls(root) {
     if (interval) move(interval, grouping);
     grouping.hidden = !grouping.querySelector('.vf-segmented');
 
+    const headerPriority = find('.tr-header-priority');
+    const homeView = root.classList.contains('tr-home-view');
+    const home = homeView && !compact.matches && headerPriority;
+    const homeTabs = find('#tr-home-tabs'), choice=find('#tr-home-choice');
+    if(homeView && compact.matches && choice) move(choice,find('.tr-heading-main'));
+    else if(positions.has(choice)) restore(choice);
+    const account = find('.tr-account-picker');
+    const reportFields = [find('#tr-company-label'), find('.tr-period-field'), find('#tr-date-fields')];
+    if (home) {
+      move(account, headerPriority);
+      move(optionsToggle, headerPriority);
+      move(homeTabs,find('.tr-header'));
+      for (const field of reportFields) move(field, options);
+    } else {
+      for (const field of [homeTabs, account, optionsToggle, ...reportFields]) if (positions.has(field)) restore(field);
+    }
     const budgetControls = '.vf-section-heading>label, .vf-section-heading>[data-action="vf-legacy-budget"], .vf-section-heading>[data-action="vf-definitions"]';
     if (compact.matches) {
-      for (const action of headerActions) move(action, actions);
+      for (const action of headerActions) move(action, homeView && action.id==='tr-add' ? options.querySelector('.tr-report-utilities') : actions);
       move(scope, context);
       for (const node of content.querySelectorAll(budgetControls)) move(node, analysis);
     } else {
-      for (const node of [...headerActions, scope]) restore(node);
+      for (const node of [...headerActions, scope]) {
+        if(homeView && node.id==='tr-add') move(node,options.querySelector('.tr-report-utilities'));
+        else restore(node);
+      }
       for (const node of [...analysis.children]) if (!node.matches('.vf-controls')) restore(node);
     }
     visibility();
@@ -107,7 +131,7 @@ export function initReportControls(root) {
     if (sheetOpen) {close(); return;}
     sheetOpen = true;
     visibility();
-    range.focus({preventScroll:true});
+    (range.getClientRects().length ? range : find('#tr-account-filter')).focus({preventScroll:true});
   }
   function toggleOptions() {
     optionsOpen = !optionsOpen;
@@ -124,7 +148,8 @@ export function initReportControls(root) {
     else if (optionsOpen && !options.contains(event.target) && !optionsToggle.contains(event.target)) close(false);
   }
   function choose(event) {
-    if (sheetOpen && event.target.closest('[data-scope],#tr-refresh')) close();
+    if (event.target.closest('#tr-add,[data-action="vf-inbox"],[data-action="home-ask"]')) close(false);
+    else if (sheetOpen && event.target.closest('[data-scope],#tr-refresh')) close();
   }
   function setRange(event) {
     if (sheetOpen && event.target === range && range.value !== 'custom') close();

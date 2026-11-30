@@ -39,14 +39,19 @@ try{
    const initialReads=analysisReads.length;
    await openReportControls(page);await page.locator('#tr-account-filter').focus();await minuteRead();
    await page.waitForTimeout(60);assert.equal(analysisReads.length,initialReads,'Focused account control suppresses the app background read');
-   await closeReportControls(page);await page.locator('.tr-assistant-launch').click();await minuteRead();
+   await closeReportControls(page);
+   if(await page.locator('.tr-assistant-launch').isVisible())await page.locator('.tr-assistant-launch').click();
+   else {await openReportControls(page);await page.getByRole('button',{name:'Ask Everbranch',exact:true}).click();}
+   await minuteRead();
    await page.waitForTimeout(60);assert.equal(analysisReads.length,initialReads,'Open context-aware Ask suppresses the app background read');
    await page.locator('[data-assistant-close]').click();await page.evaluate(()=>document.activeElement.blur());
    const oldHome=await page.locator('#tr-content > .vf-finance').elementHandle(),historyBefore=await page.evaluate(()=>({state:history.state,length:history.length,scroll:scrollY}));
-   await minuteRead();await expect.poll(()=>analysisReads.length).toBe(initialReads+1);
-   await expect.poll(()=>oldHome.evaluate(node=>node.isConnected)).toBe(false);
+   const refreshed=['/analysis','/budget-envelopes','/visual-context'].map(suffix=>page.waitForResponse(response=>new URL(response.url()).pathname.endsWith(suffix)&&response.ok()).then(response=>response.finished()));
+   await minuteRead();await Promise.all(refreshed);await expect.poll(()=>analysisReads.length).toBe(initialReads+1);
+   await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
+   assert.equal(await oldHome.evaluate(node=>node.isConnected),true,'An unchanged background read preserves the current Home and charts');
    assert.deepEqual(await page.evaluate(()=>({state:history.state,length:history.length,scroll:scrollY})),historyBefore,'An actual foreground refresh preserves browser Back metadata and position');
-   if(width<700){assert.ok(await page.locator('#tr-content').evaluate(node=>node.getBoundingClientRect().top<140),'Saved figures appear immediately below the compact phone header');await page.screenshot({path:join(evidence,`${name}-${width}-compact-home.png`)});}
+   if(width<700){const banner=await page.locator('.tr-home-landscape').boundingBox(),statement=await page.locator('#tr-content').boundingBox();assert.ok(banner.y<250 && statement.y>=banner.y+banner.height-1 && statement.y<banner.y+banner.height+45,'Figures follow the compact Home header and ridgeline');await page.screenshot({path:join(evidence,`${name}-${width}-compact-home.png`)});}
    const navigateSection=async label=>{
     if(width<700&&await page.locator('#tr-mobile-menu').getAttribute('aria-expanded')!=='true')await page.locator('#tr-mobile-menu').click();
     const drawer=page.locator('#tr-mobile-drawer'),button=drawer.locator('[data-tab]').filter({hasText:label});

@@ -16,6 +16,7 @@
                 @foreach($primaryTabs as $key=>$item)
                 <button data-tab="{{ $key }}" @if($key==='debt') hidden @endif @if($key==='overview') aria-current="page" @endif><span aria-hidden="true">{{ $item[0] }}</span>{{ $item[1] }}</button>
                 @endforeach
+                @if($spaces->contains('kind','household'))<button type="button" data-tab="house" hidden><span aria-hidden="true">⌂</span>House</button>@endif
             </nav>
             <details class="tr-nav-tools"><summary>More tools</summary><nav class="tr-tabs" aria-label="Financial tools">@foreach(['transactions'=>['⇄','Review transactions'],'money-flow'=>['⇢','Money flow'],'history'=>['◷','Cash flow & history'],'bills'=>['▣','Bills & goals'],'medical'=>['♡','Medical sharing'],'assets'=>['◈','Wealth & debt'],'business'=>['▥','Business'],'anomalies'=>['!','Category anomalies'],'profit'=>['▤','Profit & loss'],'sales-tax'=>['▤','Sales tax'],'tax'=>['✓','Tax review'],'companies'=>['▦','Businesses'],'legacy-overview'=>['↗','Detailed forecast']] as $key=>$item)<button data-tab="{{ $key }}"><span aria-hidden="true">{{ $item[0] }}</span>{{ $item[1] }}</button>@endforeach</nav></details>
             <div class="tr-sidebar-bottom"><div class="tr-drawer-photo" aria-hidden="true"><img src="{{ asset('images/marketplace/studio.jpg') }}" alt="" loading="lazy"><span>Room for what matters.</span></div><a href="{{ route('legal.support') }}">Help &amp; support ↗</a><a href="{{ route('platform.contact') }}">Contact Everbranch ↗</a><div class="tr-footer-legal"><a href="{{ route('legal.privacy') }}">Privacy</a><a href="{{ route('legal.terms') }}">Terms</a></div><a href="{{ route('trajectory.welcome') }}">About Trajectory ↗</a><a href="{{ route('home') }}">← Back to Everbranch</a><div class="tr-user"><span class="tr-avatar">{{ mb_substr(auth()->user()->name,0,1) }}</span><div>{{ auth()->user()->name }}<small>Private financial workspace</small></div></div></div>
@@ -32,9 +33,31 @@
                     <div id="tr-context">Loading your financial picture…</div>
                     <span id="tr-mobile-period-label"></span>
                 </div>
+                <label id="tr-home-scope-field" hidden><select id="tr-home-scope" aria-label="Finance view"></select></label>
+            </div>
+            <div id="tr-month-nav" class="tr-month-nav" role="group" aria-label="Browse calendar months" hidden>
+                <button type="button" id="tr-month-prev" aria-label="Previous month" disabled>‹</button>
+                <button type="button" id="tr-month-picker" aria-label="Choose reporting month" aria-expanded="false" aria-haspopup="dialog" aria-controls="tr-calendar-chooser" disabled>
+                    <strong id="tr-month-name"></strong><span id="tr-month-year"></span><span class="tr-month-chevron" aria-hidden="true">⌄</span>
+                </button>
+                <button type="button" id="tr-month-next" aria-label="Next month" disabled>›</button>
+                <div id="tr-calendar-chooser" role="dialog" aria-label="Choose reporting month" hidden>
+                    <form>
+                        <label>Month<select name="month" aria-label="Month" required>
+                            @foreach(['January','February','March','April','May','June','July','August','September','October','November','December'] as $i=>$name)
+                                <option value="{{ sprintf('%02d', $i + 1) }}">{{ $name }}</option>
+                            @endforeach
+                        </select></label>
+                        <label>Year<input type="number" name="year" aria-label="Year" inputmode="numeric" min="1000" max="9999" required></label>
+                        <div><button type="button" data-close-calendar>Cancel</button><button type="submit">Show month</button></div>
+                    </form>
+                </div>
             </div>
             <div class="tr-header-actions tr-actions">
-                <div id="tr-space-tabs" class="tr-space-tabs" role="tablist" aria-label="Finance view"></div>
+                <div class="tr-header-filters">
+                    <div id="tr-space-tabs" class="tr-space-tabs" role="tablist" aria-label="Finance view"></div>
+                </div>
+                <div class="tr-header-priority">
                 <button type="button" class="tr-icon-action" data-action="vf-inbox" aria-label="Open expense notifications" title="Expense notifications">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg><span class="tr-action-text">Notifications</span>
                 </button>
@@ -44,6 +67,7 @@
                 <button type="button" id="tr-date-toggle" class="tr-date-toggle tr-icon-action" aria-label="Dates and view options" aria-controls="tr-report-controls" aria-expanded="false" aria-haspopup="dialog" title="Dates and view options">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14a2 2 0 0 1 2 2v14H3V6a2 2 0 0 1 2-2ZM7 2v5M17 2v5M3 10h18M7 14h3M14 14h3M7 17h3"/></svg>
                 </button>
+                </div>
             </div>
         </header>
         <div id="tr-feedback" role="status" aria-live="polite" hidden></div>
@@ -65,9 +89,9 @@
                     </select>
                 </label>
                 <div id="tr-grouping-controls" hidden><span class="tr-control-label">Group by</span></div>
-                <button type="button" id="tr-options-toggle" aria-controls="tr-report-options" aria-expanded="false">
+                <button type="button" id="tr-options-toggle" aria-label="Report options" title="Report options" aria-controls="tr-report-options" aria-expanded="false">
                     <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M3 7h5m5 0h8M3 17h9m5 0h4"/><circle cx="10.5" cy="7" r="2.5"/><circle cx="14.5" cy="17" r="2.5"/></svg>
-                    Report options
+                    <span class="tr-options-text">Report options</span>
                 </button>
                 <div id="tr-date-fields" hidden>
                     <label>Start date<input id="tr-start" type="date"></label>
@@ -77,13 +101,24 @@
             <div id="tr-report-options" hidden>
                 <div id="tr-analysis-controls"></div>
                 <div class="tr-report-utilities">
+                    <button type="button" class="tr-compact-ask" data-action="home-ask">Ask Everbranch</button>
                     <button id="tr-compare" type="button" aria-pressed="false">Compare last year</button>
                     <button id="tr-refresh" type="button"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7v5h-5M20 12a8 8 0 1 0-2.34 5.66"/></svg>Refresh</button>
                 </div>
             </div>
         </div>
+        @php($homeTabs = ['overview'=>'Summary','home-transactions'=>'Transactions','home-pies'=>'Pie Graphs','home-bills'=>'Upcoming Bills','home-review'=>'Transaction Review'])
+        <label id="tr-home-choice" hidden>Home view
+            <select id="tr-home-view-picker">@foreach($homeTabs as $key=>$label)<option value="{{ $key }}">{{ $label }}</option>@endforeach</select>
+        </label>
+        <nav id="tr-home-tabs" role="tablist" aria-label="Home views" hidden>
+            @foreach($homeTabs as $key=>$label)
+            <button type="button" role="tab" id="tr-tab-{{ $key }}" data-home-view="{{ $key }}" aria-controls="tr-content" aria-selected="{{ $key === 'overview' ? 'true' : 'false' }}" tabindex="{{ $key === 'overview' ? '0' : '-1' }}">{{ $label }}</button>
+            @endforeach
+        </nav>
+        <div class="tr-home-landscape" aria-hidden="true"></div>
         <div id="tr-content" aria-busy="true"><div class="tr-empty">Loading your finance spaces…</div></div>
-        <dialog id="tr-dialog" class="tr-dialog"><form id="tr-form"><header><h2 id="tr-dialog-title">Add to your plan</h2><button type="button" id="tr-close" aria-label="Close dialog">×</button></header><div id="tr-fields"></div><div id="tr-form-error" class="tr-error" role="alert" hidden></div><footer><button type="button" id="tr-cancel">Cancel</button><button type="submit" class="tr-primary" id="tr-save">Save</button></footer></form></dialog>
+        <dialog id="tr-dialog" class="tr-dialog" aria-labelledby="tr-dialog-title"><form id="tr-form"><header><h2 id="tr-dialog-title">Add to your plan</h2><button type="button" id="tr-close" aria-label="Close dialog">×</button></header><div id="tr-fields"></div><div id="tr-form-error" class="tr-error" role="alert" hidden></div><footer><button type="button" id="tr-cancel">Cancel</button><button type="submit" class="tr-primary" id="tr-save">Save</button></footer></form></dialog>
         </div>
         <nav class="vf-mobile-nav" aria-label="Primary phone navigation">@foreach($primaryTabs as $key=>$item)<button type="button" data-tab="{{ $key }}" @if($key==='debt') hidden @endif @if($key==='overview') aria-current="page" @endif><span aria-hidden="true">{{ $item[0] }}</span>{{ $item[1] }}</button>@endforeach</nav>
     </main>

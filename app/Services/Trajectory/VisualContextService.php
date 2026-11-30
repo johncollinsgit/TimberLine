@@ -11,7 +11,7 @@ use Carbon\CarbonImmutable;
 /** Editing catalogs and current bill evidence, without the legacy forecast/history dashboard. */
 class VisualContextService
 {
-    public function build(User $viewer, Space $space, ?int $accountId = null): array
+    public function build(User $viewer, Space $space, ?int $accountId = null, ?string $month = null): array
     {
         app(FinanceAccess::class)->authorize($viewer, $space);
         $accounts = Account::where('space_id', $space->id)->get();
@@ -34,7 +34,7 @@ class VisualContextService
             'definitions' => config('trajectory_records'),
             'category_options' => app(WorkspaceService::class)->categories($space),
             'workspace_settings' => array_intersect_key($space->settings ?? [], array_flip(['income_categories'])),
-            'monthly_bills' => app(MonthlyBillsService::class)->build($space, $records, collect(), $accounts, CarbonImmutable::now($space->timezone)->startOfDay(), $viewer, $accountId),
+            'monthly_bills' => app(MonthlyBillsService::class)->build($space, $records, collect(), $accounts, CarbonImmutable::now($space->timezone)->startOfDay(), $viewer, $accountId, $month),
         ];
     }
 }

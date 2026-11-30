@@ -447,3 +447,153 @@
     outline: 1px solid SelectedItem;
   }
 }
+
+/* The Home period remains in a stable position while scope and options change. */
+.tr-app :is(#tr-home-tabs, #tr-month-nav)[hidden] { display: none; }
+.tr-month-nav { display: flex; align-items: stretch; justify-self: center; gap: 3px; }
+.tr-app .tr-month-nav > button:not(#tr-month-picker) {
+  align-self: center; width: 38px; height: 38px; padding: 0;
+  background: #e0eee7; color: #205c49; border: 1px solid #b4cfc0; border-radius: 8px;
+  font: 500 25px/1 system-ui;
+}
+.tr-home-view #tr-report-options > label { display: grid; gap: 4px; color: var(--tr-report-muted); font-size: 12px; font-weight: 600; }
+#tr-home-tabs {
+  display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 16px; padding: 4px;
+  width: fit-content; max-width: 100%; box-sizing: border-box; border-radius: 11px;
+  border: 1px solid var(--tr-report-line); background: #f3f7f4;
+}
+.tr-app #tr-home-tabs button {
+  min-height: 36px; padding: 6px 13px; border: 1px solid transparent; border-radius: 7px;
+  background: transparent; color: #405f52; font-size: 13px; font-weight: 600;
+}
+.tr-app #tr-home-tabs [aria-selected="true"] { color: white; background: #205f50; border-color: #194d40; }
+.tr-app #tr-home-tabs [aria-selected="false"]:hover, .tr-app .tr-month-nav > button:not(#tr-month-picker):hover { background: #d1e5da; }
+.tr-app :is(#tr-home-tabs, #tr-month-nav, .tr-header-priority) :focus-visible { outline: 2px solid #197851; outline-offset: 2px; }
+.tr-home-sources { display: grid; gap: 18px; }
+.tr-home-sources > section { min-width: 0; }
+.tr-home-sources > section > h2 { margin: 6px 0 10px; font-size: 18px; color: var(--tr-report-ink); }
+.tr-transaction-tools { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; margin: 10px 0 15px; }
+.tr-transaction-tools > div { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.tr-transaction-tools .tr-transaction-filters { border-radius: 8px; background: #eef4ef; padding: 3px; }
+.tr-app .tr-transaction-tools button { padding: 7px 11px; min-height: 34px; border-radius: 6px; font-weight: 600; }
+.tr-app .tr-transaction-filters button { border: 1px solid transparent; background: transparent; color: #496559; }
+.tr-app .tr-transaction-filters [aria-pressed="true"] { background: #256451; color: white; }
+.tr-app .tr-transaction-tools [data-action="reconciliation"] { background: #ecf2f9; color: #315c80; border-color: #c6d7e5; }
+.tr-app .tr-transaction-tools [data-action="import"] { background: #e1eee7; color: #275941; border-color: #b9d0c2; }
+.tr-app :is(.tr-review-actions,.tr-transaction-detail-dialog) [data-action="home-review-promote"] { background: #faf0df; border-color: #dec9a5; color: #77551f; }
+.tr-app .tr-review-actions [data-action="classify"] { background: #dfede5; border-color: #b7cebf; color: #265840; }
+.tr-app .tr-review-table .tr-category-suggestion-actions [data-action="category-review-confirm"] { background: #e0eee5; color: #22563c; border-radius: 5px; text-decoration: none; }
+.tr-header-filters, .tr-header-priority { display: contents; }
+@media (min-width:901px) {
+  .trajectory-site .tr-home-view .tr-header {
+    display: grid; grid-template-columns: minmax(0,1fr) auto minmax(0,1fr);
+    grid-template-areas: "title date priority" "tabs tabs tabs";
+    align-items: center; gap: 14px 10px; margin-bottom: 8px;
+  }
+  .tr-home-view .tr-heading-main { grid-area: title; }
+  .tr-home-view .tr-month-nav { grid-area: date; }
+  .trajectory-site .tr-home-view .tr-header-actions { display: contents; }
+  .tr-home-view .tr-header-priority { display: flex; grid-area: priority; align-items: center; justify-content: flex-end; gap: 7px; }
+  .tr-home-view .tr-header-filters { display: none; }
+  .tr-home-view .tr-header-priority .tr-account-picker { display: block; order: -2; min-width: 0; font-size: 0; }
+  .tr-home-view .tr-header-priority #tr-options-toggle { order: -1; }
+  .tr-home-view .tr-header-priority [data-action="vf-inbox"] .tr-action-text { display: none; }
+  .tr-home-view .tr-header-priority [data-action="vf-inbox"] { width: 36px; min-width: 36px; padding: 0; }
+  .tr-home-view .tr-header-priority #tr-account-filter, #tr-home-scope {
+    appearance: none; box-sizing: border-box; height: 36px; padding: 5px 25px 5px 10px; max-width: 130px;
+    border: 1px solid #bdcec3; border-radius: 7px; color: #234c3d; background: #fff var(--tr-report-chevron) no-repeat right 6px center;
+    font: 600 12px/1.25 system-ui; text-overflow: ellipsis; cursor: pointer;
+  }
+  .tr-home-view .tr-header-priority #tr-account-filter { width: clamp(90px,9vw,135px); }
+  #tr-home-scope-field:not([hidden]) { display: inline-flex; }
+  #tr-home-scope { background-color: #e7f0ea; }
+  .tr-home-view .tr-heading-main { flex-wrap: wrap; }
+  .tr-home-view .tr-page-heading { flex: none; }
+  .tr-home-view #tr-context { display: none; }
+  .tr-home-view .tr-heading-main #tr-back span { display: none; }
+  .tr-home-view .tr-heading-main #tr-back { width: 30px; min-width: 30px; }
+
+  .tr-home-view .tr-header-priority #tr-options-toggle { margin: 0; color: #315b70; background: #e7f0f6; border-color: #bed3df; }
+  .tr-home-view #tr-report-controls { margin: 0; }
+  .tr-home-view .tr-report-strip { display: none; }
+  .tr-home-view #tr-report-options { top: var(--tr-options-top,1px); left: var(--tr-options-left,0); right: auto; }
+  .tr-home-view #tr-home-tabs { grid-area: tabs; width: 100%; gap: clamp(8px,1.3vw,23px); padding: 0; margin: 0; border: 0; border-bottom: 1px solid #bfd0c6; border-radius: 0; background: transparent; }
+  .tr-app #tr-home-tabs button { border: 0; border-bottom: 3px solid transparent; border-radius: 0; padding: 7px 2px; color: #526b61; }
+  .tr-app #tr-home-tabs [aria-selected="true"] { border-bottom-color: #227353; color: #17523e; background: transparent; }
+  .tr-app #tr-home-tabs [aria-selected="false"]:hover { background: transparent; color: #205f50; border-bottom-color: #b4cbbd; }
+}
+@media (min-width:901px) and (max-width:1230px) {
+  .tr-home-view .tr-header-priority #tr-options-toggle .tr-options-text { display: none; }
+  .tr-home-view .tr-header-priority #tr-options-toggle { min-width:36px; }
+  .tr-home-view .tr-heading-main { gap: 6px; }
+}
+#tr-home-scope-field[hidden] { display: none; }
+@media(max-width:900px) { #tr-home-scope-field:not([hidden]) { display: none; } }
+@media (max-width: 900px) {
+  .tr-app .tr-month-nav { justify-content: center; padding: 6px 0; }
+  .tr-app .tr-month-nav > button:not(#tr-month-picker) { width: 44px; height: 44px; }
+  .tr-home-view #tr-mobile-period-label { display: none; }
+  .tr-app #tr-home-tabs button, .tr-transaction-tools button { min-height: 44px; }
+}
+.tr-house-view #tr-report-controls :is(.tr-period-field,#tr-date-fields,#tr-compare) { display: none; }
+.tr-app .tr-transaction-search { display: flex; align-items: end; gap: 6px; }
+.tr-transaction-search label { display: grid; gap: 4px; color: #496559; font-size: 12px; font-weight: 600; }
+.tr-transaction-search input { min-width: 0; width: 100%; min-height: 36px; border: 1px solid #b8ccbf; border-radius: 6px; padding: 6px 10px; background: white; color: #223b34; }
+.tr-app .tr-transaction-search button, .tr-app .tr-home-review :is([data-action="home-review-confirm"],[data-action="home-review-category-confirm"]) { color: white; background: #205f50; border-color: #194d40; }
+.tr-transaction-tools { align-items: flex-end; }
+.tr-transaction-pagination { display: flex; align-items: center; justify-content: center; gap: 12px; margin-top: 12px; }
+.tr-app .tr-home-review .tr-category-suggestion { display: grid; grid-template-columns: minmax(0,1fr); align-items: start; gap: 5px; }
+.tr-home-review .tr-category-suggestion p { margin: 0; }
+.tr-app .tr-home-review .tr-row { align-items: flex-start; }
+.tr-app .tr-home-review .tr-row > div { min-width: 0; }
+.tr-app .tr-home-review [data-action="home-review-edit"] { color: #315c80; background: #ecf2f9; border-color: #c6d7e5; }
+@media(max-width:700px) {
+  .tr-transaction-tools > form { flex-basis: 100%; }
+  .tr-transaction-search label { flex: 1; }
+  .tr-transaction-search input { min-height: 44px; font-size: 16px; }
+}
+.tr-workspace .vf-finance { grid-template-columns: minmax(0,1fr); }
+.tr-workspace .tr-budget-comparisons { min-width: 0; }
+#tr-home-choice { display: none; }
+@media(max-width:900px) {
+  .tr-app #tr-home-tabs { display: none; }
+  .tr-app #tr-home-choice:not([hidden]) { display: block; min-width: 0; max-width: 54%; margin-inline-start: auto; font-size: 0; }
+  .tr-home-view .tr-heading-main { align-items: center; }
+  .trajectory-site .tr-home-view #tr-home-choice select { min-height: 38px; border: 1px solid #bfd3c6; background-color: #edf4ef; font-size: 15px; }
+  #tr-home-view-picker {
+    flex: 1; min-width: 0; min-height: 44px; appearance: none; box-sizing: border-box;
+    border: 0; border-radius: 6px; padding: 5px 32px 5px 10px;
+    background: #fff var(--tr-report-chevron) no-repeat right 10px center;
+    color: #1f5443; font-size: 16px; font-weight: 600; cursor: pointer;
+  }
+  #tr-home-view-picker:focus-visible { outline: 2px solid #197851; outline-offset: 1px; }
+  .tr-home-view .vf-quick-actions { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 6px; }
+  .tr-home-view .vf-quick-actions button { min-height: 44px; min-width: 0; padding: 5px; white-space: normal; text-wrap: balance; }
+}
+
+.tr-month-nav { position: relative; align-items: center; }
+.tr-app #tr-month-picker { display: inline-flex; align-items: baseline; justify-content: center; gap: 7px; min-height: 44px; padding: 4px 9px; border: 0; background: transparent; color: #214c40; }
+#tr-month-name { font: 500 clamp(25px,2.1vw,33px)/1.15 Georgia,ui-serif,serif; letter-spacing: -.045em; }
+#tr-month-year { font-size: 13px; font-weight: 600; color: #526b63; }
+.tr-month-chevron { font-size: 14px; align-self: center; }
+#tr-calendar-chooser:not([hidden]) { position: absolute; z-index: 48; top: 100%; left: 50%; transform: translateX(-50%); width: min(300px,calc(100vw - 28px)); padding: 14px; border: 1px solid #b9cfc1; border-radius: 12px; background: #fff; box-shadow: 0 9px 28px #183e2821; }
+#tr-calendar-chooser form { display: grid; grid-template-columns: 3fr 2fr; align-items: end; gap: 10px; }
+#tr-calendar-chooser label { display: grid; gap: 3px; min-width: 0; color: #486255; font-size: 12px; font-weight: 600; }
+#tr-calendar-chooser :is(select,input) { min-width: 0; width: 100%; min-height: 42px; border: 1px solid #b8cdbf; border-radius: 6px; color: #244634; background-color: white; padding: 5px 7px; font-size: 16px; }
+#tr-calendar-chooser form > div { display: flex; grid-column: 1/-1; justify-content: end; gap: 6px; }
+#tr-calendar-chooser button[type="submit"] { color: white; background: #205f50; }
+
+.tr-report-utilities .tr-icon-action > svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.tr-report-utilities .tr-icon-action .tr-action-text { display: inline; width: auto; height: auto; opacity: 1; }
+#tr-report-options .tr-report-utilities .tr-primary { background: #205f50; color: white; }
+
+.tr-report-utilities .tr-compact-ask { display: none; }
+@media(max-width:900px) {
+  .tr-home-view .tr-assistant-launch, .tr-house-view .tr-assistant-launch { display: none; }
+  :is(.tr-home-view,.tr-house-view) .tr-report-utilities .tr-compact-ask { display: inline-flex; }
+}
+
+.tr-app .tr-long-period #tr-month-picker { display: grid; grid-template-columns: auto auto; gap: 1px 6px; }
+.tr-long-period #tr-month-name { grid-area: 1/1; font-size: 23px; }
+.tr-long-period #tr-month-year { grid-area: 2/1; font-size: 11px; }
+.tr-long-period .tr-month-chevron { grid-area: 1/2/3/3; }

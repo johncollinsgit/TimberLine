@@ -1,3 +1,5 @@
+import {transferRow, transferButton, movementLabel} from './transfer-match.js';
+import {merchantIcon, categoryIcon} from './transaction-icons.js';
 const int = value => Number.isSafeInteger(value) ? value : null;
 const label = value => String(value ?? '').replaceAll('_', ' ').replace(/\b\w/g, c => c.toUpperCase());
 export const reviewRowKey = row => `${row.source_transaction_id ?? row.id}:${row.version}:${row.attribution_detail_id ?? 0}`;
@@ -82,7 +84,7 @@ export function initCompactTransactionList({root, getContext}) {
     }
     if (event.target.closest('[data-close-transaction-detail]')) {close();return;}
     // The original native editor takes over for deeper details or a split.
-    if (modal.contains(event.target) && event.target.closest('[data-action="classify"],[data-action="vf-review-row"],[data-action="vf-attribution"],[data-action="vf-select-row"],[data-action="category-review-change"]')) close(false);
+    if (modal.contains(event.target) && event.target.closest('[data-action="classify"],[data-action="vf-review-row"],[data-action="vf-attribution"],[data-action="vf-select-row"],[data-action="category-review-change"],[data-action="home-review-promote"],[data-action="transfer-match"]')) close(false);
   };
   const cancel = () => {selected = entry = context = sourceHtml = null;opener?.isConnected && opener.focus({preventScroll: true});};
   const observer = new doc.defaultView.MutationObserver(sync);
@@ -136,12 +138,39 @@ export function createTransactionReview({getContext, canRefine = () => false, ap
   let generation = 0, cohort = null, rows = new Map(), proposals = new Map(), pending = new Set(), errors = new Map(), declined = new Set(), undo = null;
   const scopeKey = () => JSON.stringify(getContext());
   function clear() {generation++;cohort = null;rows.clear();proposals.clear();pending.clear();errors.clear();declined.clear();undo = null;}
+  const candidate = row => !transferRow(row) && (!row.reviewed || row.category === 'uncategorized' || canRefine(row)) && ['expense', 'refund'].includes(row.flow)
+    && (row.editable || row.attribution_editable || row.source_identity?.authorized_source) && !row.tax_purpose && row.category_editable !== false;
+  const displayed = new WeakMap();
+  function slot(row) {
+    if (!candidate(row)) return '';
+    return `<div class="tr-review-slot" data-review-slot="${esc(reviewRowKey(row))}">${render(row)}</div>`;
+  }
+  function patchMounted(root, transform = value => value) {
+    for (const node of root.querySelectorAll('[data-review-slot]')) {
+      const row = rows.get(node.dataset.reviewSlot);
+      if (!row) continue;
+      const html = transform(render(row));
+      if (displayed.get(node) === html) continue;
+      displayed.set(node, html);
+      const template = node.ownerDocument.createElement('template');
+      template.innerHTML = html;
+      const currentDetails = node.querySelector('details[open]');
+      const nextDetails = template.content.querySelector('details');
+      if (currentDetails && nextDetails) nextDetails.open = true;
+      if (node.childNodes.length === template.content.childNodes.length && [...node.childNodes].every((child,i) => child.isEqualNode(template.content.childNodes[i]))) continue;
+      const focused = node.contains(node.ownerDocument.activeElement) ? node.ownerDocument.activeElement : null;
+      node.replaceChildren(template.content);
+      if (focused) {
+        const controls = [...node.querySelectorAll('button, summary')];
+        (controls.find(control => control.dataset.action === focused.dataset.action) ?? controls[0])?.focus({preventScroll:true});
+      }
+    }
+  }
   function synchronize(visibleRows) {
     const context = scopeKey();
     if (cohort !== context) {clear();cohort = context;}
     rows = new Map(visibleRows.map(row => [reviewRowKey(row), row]));
-    const candidates = [...rows].filter(([key, row]) => (!row.reviewed || row.category === 'uncategorized' || canRefine(row)) && ['expense', 'refund'].includes(row.flow)
-      && (row.editable || row.attribution_editable || row.source_identity?.authorized_source) && !row.tax_purpose && row.category_editable !== false
+    const candidates = [...rows].filter(([key, row]) => candidate(row)
       && !proposals.has(key) && !pending.has(key) && !errors.has(key) && !declined.has(key));
     if (!candidates.length) return;
     const currentGeneration = generation, target = getContext().space_id, snapshot = cohort;
@@ -217,10 +246,10 @@ export function createTransactionReview({getContext, canRefine = () => false, ap
     }
     return true;
   }
-  return {synchronize, render, renderUndo, handleClick, saveChoice, reset: clear};
+  return {synchronize, render, slot, patchMounted, renderUndo, handleClick, saveChoice, reset: clear};
 }
 
 
-export function renderLegacyTransactionLedger({rows,scope,active,filter,transactionReview,esc,title,date,evidenceMoney,btn,empty}) {
-  return rows.length?`${transactionReview.renderUndo()}<div class="tr-table-wrap tr-review-table-wrap"><table class="tr-table tr-review-table"><caption>${rows.length} transactions</caption><thead><tr><th>Date</th>${scope==='both'?'<th>Space</th>':''}<th>Merchant</th><th>Category</th><th>Classification</th><th>Amount</th><th>Review</th></tr></thead><tbody>${rows.map(t=>`<tr data-list-key="${esc((t.space_id||active)+':'+reviewRowKey(t))}"><td data-label="Date" class="tr-review-date">${date(t.date)}</td>${scope==='both'?`<td><span class="tr-pill">${esc(t.space_label)}</span></td>`:''}<td data-label="Merchant" class="tr-review-merchant"><button type="button" class="tr-list-merchant-mobile" data-action="transaction-list-detail">${esc(t.merchant)}</button><span class="tr-list-merchant-desktop">${esc(t.merchant)}</span>${transactionIdentityHtml(t,{esc})}<div class="tr-subtle">${esc(title(t.flow))}</div></td><td data-label="Category" class="tr-review-category">${t.split_categories?.length ? `Split · ${t.split_categories.map(category => esc(title(category))).join(' / ')}` : esc(title(t.category))}${transactionReview.render(t)}</td><td data-label="Flags">${t.face_punched?'<span class="tr-pill">Face Punched</span> ':''}${t.bullshit_spending?'<span class="tr-pill">Bullshit Spending</span>':''}</td><td data-label="Amount" class="tr-money tr-review-amount ${t.amount_cents>0?'tr-positive':''}">${evidenceMoney(t,t.amount_cents)}${refundMatchLabel(t, esc)}${t.tax_purpose?`<div class="tr-subtle">${!['tax_economic_cost','sales_tax_principal','owned_bank_cash'].includes(t.amount_basis)?'Full bank amount; components below<br>':''}${['tax_economic_cost','sales_tax_principal'].includes(t.amount_basis)?`Bank amount ${evidenceMoney(t,t.bank_amount_cents)}<br>Shown: ${t.economic_category?esc(title(t.economic_category)):t.economic_categories?.length?t.economic_categories.map(c=>esc(title(c))).join(', '):'known economic costs'}<br>`:''}${t.tax_purpose.valid&&t.tax_purpose.components?`Sales-tax principal ${evidenceMoney(t,t.tax_purpose.components.tax_principal_cents)}<br>Interest ${evidenceMoney(t,t.tax_purpose.components.interest_cents)} · Penalty ${evidenceMoney(t,t.tax_purpose.components.penalty_cents)} · Fees ${evidenceMoney(t,t.tax_purpose.components.other_fees_cents)}`:esc(t.tax_purpose.issue||'Tax purpose / economic split needs review')}</div>`:''}${t.amount_basis==='owned_bank_cash'?`<div class="tr-subtle">Full bank cash<br>Economic allocation ${evidenceMoney(t,t.allocated_amount_cents)}</div>`:''}${t.amount_basis==='owned_credit_activity'?`<div class="tr-subtle">Full card amount<br>Economic allocation ${evidenceMoney(t,t.allocated_amount_cents)}<br>${esc(t.currency||'Currency unavailable')}</div>`:''}</td><td data-label="Actions" class="tr-review-actions">${t.editable||t.attribution_editable?btn(t.reviewed?'Edit category':'Categorize','classify',`data-id="${t.id}" data-space-id="${t.space_id||active}"`):'Allocated'}</td></tr>`).join('')}</tbody></table></div>`:empty(filter.review?'Everything in this space is reviewed.':'No transactions match this view.');
+export function renderLegacyTransactionLedger({rows,scope,active,filter,transactionReview,esc,title,date,evidenceMoney,btn,empty,billPromotionButton=()=>''}) {
+  return rows.length?`${transactionReview.renderUndo()}<div class="tr-table-wrap tr-review-table-wrap"><table class="tr-table tr-review-table"><caption>${rows.length} transactions</caption><thead><tr><th>Date</th>${scope==='both'?'<th>Space</th>':''}<th>Merchant</th><th>Category</th><th>Classification</th><th>Amount</th><th>Review</th></tr></thead><tbody>${rows.map(t=>`<tr data-list-key="${esc((t.space_id||active)+':'+reviewRowKey(t))}"><td data-label="Date" class="tr-review-date">${date(t.date)}</td>${scope==='both'?`<td><span class="tr-pill">${esc(t.space_label)}</span></td>`:''}<td data-label="Merchant" class="tr-review-merchant"><button type="button" class="tr-list-merchant-mobile" data-action="transaction-list-detail">${merchantIcon(t)}${esc(t.merchant)}</button><span class="tr-list-merchant-desktop">${merchantIcon(t)}${esc(t.merchant)}</span>${transactionIdentityHtml(t,{esc})}<div class="tr-subtle">${esc(title(t.flow))}</div></td><td data-label="Category" class="tr-review-category">${transferRow(t) ? esc(movementLabel(t)) : categoryIcon(t)}${transferRow(t) ? '' : t.split_categories?.length ? `Split · ${t.split_categories.map(category => esc(title(category))).join(' / ')}` : esc(title(t.category))}${scope === 'both' ? '' : transactionReview.slot(t)}</td><td data-label="Flags">${t.face_punched?'<span class="tr-pill">Face Punched</span> ':''}${t.bullshit_spending?'<span class="tr-pill">Bullshit Spending</span>':''}</td><td data-label="Amount" class="tr-money tr-review-amount ${t.amount_cents>0?'tr-positive':''}">${evidenceMoney(t,t.amount_cents)}${refundMatchLabel(t, esc)}${t.tax_purpose?`<div class="tr-subtle">${!['tax_economic_cost','sales_tax_principal','owned_bank_cash'].includes(t.amount_basis)?'Full bank amount; components below<br>':''}${['tax_economic_cost','sales_tax_principal'].includes(t.amount_basis)?`Bank amount ${evidenceMoney(t,t.bank_amount_cents)}<br>Shown: ${t.economic_category?esc(title(t.economic_category)):t.economic_categories?.length?t.economic_categories.map(c=>esc(title(c))).join(', '):'known economic costs'}<br>`:''}${t.tax_purpose.valid&&t.tax_purpose.components?`Sales-tax principal ${evidenceMoney(t,t.tax_purpose.components.tax_principal_cents)}<br>Interest ${evidenceMoney(t,t.tax_purpose.components.interest_cents)} · Penalty ${evidenceMoney(t,t.tax_purpose.components.penalty_cents)} · Fees ${evidenceMoney(t,t.tax_purpose.components.other_fees_cents)}`:esc(t.tax_purpose.issue||'Tax purpose / economic split needs review')}</div>`:''}${t.amount_basis==='owned_bank_cash'?`<div class="tr-subtle">Full bank cash<br>Economic allocation ${evidenceMoney(t,t.allocated_amount_cents)}</div>`:''}${t.amount_basis==='owned_credit_activity'?`<div class="tr-subtle">Full card amount<br>Economic allocation ${evidenceMoney(t,t.allocated_amount_cents)}<br>${esc(t.currency||'Currency unavailable')}</div>`:''}</td><td data-label="Actions" class="tr-review-actions">${transferRow(t) ? transferButton(t,t.space_id||active,esc) : t.editable||t.attribution_editable?btn(t.reviewed?'Edit category':'Categorize','classify',`data-id="${t.id}" data-space-id="${t.space_id||active}"`):'Allocated'}${billPromotionButton(t,t.space_id||active,esc)}</td></tr>`).join('')}</tbody></table></div>`:empty(filter.review?'Everything in this space is reviewed.':'No transactions match this view.');
 }

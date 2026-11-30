@@ -1,3 +1,17 @@
+## 2026-11-30 · Trajectory Home and House
+
+Home centers the month by name and groups account, scope, report options and
+the notification bell in one desktop toolbar. A single view picker on phones
+opens Summary, Transactions, Pie Graphs, Upcoming Bills or Transaction Review.
+In November and December, the Christmas and Edisto photo cards open annual
+spending. Select a slice to see its purchases and refunds below the chart.
+Future plans show historical category spending.
+
+Transactions group filters and show merchant or category icons. Match opens
+the other side of a transfer. A payment between the business and household
+asks the owner to confirm its purpose. House brings dated valuations, mortgages,
+home equity lines of credit and equity percentages into one personal view.
+
 ## 2026-11-27 · Original medical documents
 
 Household members can save and download the original PDFs or photos under a
