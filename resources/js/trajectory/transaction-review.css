@@ -198,3 +198,8 @@
   .tr-app .tr-ledger-sheet .tr-ledger-primary [data-action="category-review-confirm"] { color:white; background:#245d4f; border-color:#245d4f; }
   .tr-app .tr-ledger-sheet .tr-ledger-primary [data-action="transfer-match"] { color:#254c67; background:#e1eef6; border-color:#afd0dc; }
 }
+@media(max-width:700px) {
+  .tr-needs-review tbody tr td.tr-review-actions { display:block; grid-column:3; grid-row:2; z-index:1; text-align:end; }
+  .tr-needs-review tbody tr td.tr-review-amount { grid-row:1; }
+  .tr-app .tr-needs-review .tr-review-actions button { min-height:30px; padding:3px 7px; font-size:12px; }
+}

@@ -51,8 +51,8 @@ export function createLedgerActions({root,api,endpoint,dialog,field,esc,title,ge
     return [{value:'',label:'Choose a category'},...(lists[0]??[]).filter(c=>c!=='uncategorized' && lists.every(list=>list.includes(c))).map(c=>({value:c,label:title(c)}))];
   }
   function payload(row,space) {return {id:row.id,space_id:space,version:row.version};}
-  async function apply(operation,transactions,category,space) {
-    const result=await api(endpoint('/ledger-changes',space),'POST',{operation,transactions,...(category?{category}:{})});
+  async function apply(operation,transactions,category,space,pattern=null) {
+    const result=await api(endpoint('/ledger-changes',space),'POST',{operation,transactions,...(pattern?{pattern}:{}),...(category?{category}:{})});
     record(space,'/ledger-changes/'+result.undo_id+'/undo',{},operation==='delete'?'Transaction deleted.':result.count+' transaction'+(result.count===1?'':'s')+' categorized.');
     selected.clear();
   }
@@ -62,13 +62,22 @@ export function createLedgerActions({root,api,endpoint,dialog,field,esc,title,ge
     if (view!==getView()) return;
     const lines=result.matches??[], nearby=result.nearby??[];
     const categories=choices([space]);
+    if(result.loan_category)categories.splice(1,0,{value:'@loan',label:'Loan payment · '+title(result.loan_category)+' ('+result.plan+')'});
     const line=(m,allow)=>`<label class="tr-pattern-payment">${allow?`<input type="checkbox" name="payment" value="${m.id}">`:''}<span>${esc(m.date)} · ${esc(m.merchant)}<small>${esc(m.account)} · ${esc(title(m.category))} · ${esc(title(m.flow))}</small></span><strong>${esc(m.amount)}</strong></label>`;
-    dialog('Review similar payments',`<div class="tr-pattern-preview"><p>${esc(result.reason)}</p>${result.plan?`<p><strong>Existing plan</strong> · ${esc(result.plan)}</p>`:''}${lines.length?`<h3>Exact matches across dates</h3>${lines.map(m=>line(m,m.eligible)).join('')}`:''}${nearby.length?`<h3>Different amounts · individual review</h3>${nearby.map(m=>line(m,false)).join('')}`:''}</div>${lines.some(m=>m.eligible)?field('category','Category for checked payments','text',result.suggested_category??'',categories,true):''}`,lines.some(m=>m.eligible)?async v=>{
+    dialog('Review similar payments',`<div class="tr-pattern-preview"><p>${esc(result.reason)}</p>${result.plan?`<p><strong>Existing plan</strong> · ${esc(result.plan)}</p>`:''}${lines.length?`<h3>Exact matches across dates</h3>${lines.map(m=>line(m,m.eligible)).join('')}`:''}${nearby.length?`<h3>Different amounts · individual review</h3>${nearby.map(m=>line(m,false)).join('')}`:''}</div>${lines.some(m=>m.eligible)?field('category','Category for checked payments','text',result.loan_category?'@loan':result.suggested_category??'',categories,true):''}`,lines.some(m=>m.eligible)?async v=>{
       if(view!==getView()) throw Error('Reopen the payments in the original view.');
       const ids=new Set(v.getAll('payment').map(Number)), category=v.get('category');
       if (!ids.size || !category) throw Error('Check the payments and choose a category to confirm.');
-      await apply('category',lines.filter(m=>m.eligible && ids.has(m.id)).map(m=>payload(m,space)),category,space);
+      await apply('category',lines.filter(m=>m.eligible && ids.has(m.id)).map(m=>payload(m,space)),category==='@loan'?result.loan_category:category,space,{id:row.id,account_id:getAccount(),proof:result.proof,loan_payment:category==='@loan'});
     }:null,'Confirm checked payments');
+  }
+  function planFor(row,space) {
+    const r=getReports().find(report=>report.space.id===space);
+    return (r?.home_review?.[row.id]??[]).find(a=>a.kind==='plan_payment');
+  }
+  function primary(row,space) {
+    const plan=planFor(row,space);
+    return plan?`<button type="button" data-action="ledger-plan" ${attr(row,space)} title="${esc(plan.reason)}">Confirm ${esc(plan.label)}</button>`:'';
   }
   async function handle(action,target) {
     if (busy) return;
@@ -92,11 +101,22 @@ export function createLedgerActions({root,api,endpoint,dialog,field,esc,title,ge
     }
     const item=items.get(target.dataset.ledgerId);
     if (!item) {notice('Refresh to review this transaction.');return;}
+    if (action==='ledger-plan') {
+      const plan=planFor(item.row,item.space), report=getReports().find(r=>r.space.id===item.space);
+      if(!plan||!report)return;
+      busy=true;target.disabled=true;
+      try{
+        const saved=await api(endpoint('/transactions/'+item.row.id+'/home-review',item.space),'POST',{version:item.row.version,kind:plan.kind,through:report.range.end,fingerprint:plan.fingerprint});
+        record(item.space,'/transactions/'+item.row.id+'/undo',{version:saved.version},'Payment confirmed.');
+        await refresh();
+      }finally{busy=false;if(target.isConnected)target.disabled=false;}
+      return;
+    }
     if (action==='ledger-history') {await history(item,view);return;}
     if (action==='ledger-delete') dialog('Delete transaction',`<p>${esc(item.row.merchant)} · ${esc(item.row.date)}. This removes the entry from your ledger and reports. You can undo this on the transaction sheet.</p>`,async()=>{
       if(getView()!==view)throw Error('Reopen this transaction in its original view.');
       await apply('delete',[payload(item.row,item.space)],null,item.space);
     },'Delete transaction');
   }
-  return {setRows,checkbox,bar,sync,detail,handle,record};
+  return {setRows,checkbox,bar,sync,detail,primary,handle,record};
 }

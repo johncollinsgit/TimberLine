@@ -104,15 +104,22 @@ class PaymentPatternService
             ->filter(fn ($r) => ($r->data['confirmed'] ?? false) && $accounts->has($r->data['account_id'] ?? 0) && $r->data['amount_cents'] === $tx->amount_cents && $r->data['cadence'] === $cadence);
         $named = $plans->filter(fn ($r) => self::identity($r->data['merchant'] ?? '') === $merchant);
         $plan = $named->count() === 1 ? $named->first() : null;
+        $loan = $plan ? Record::where('space_id', $space->id)->where('kind', 'debt')->where('active', true)->get()->first(fn ($r) => ($r->data['confirmed'] ?? false) && ($r->data['recurring_record_id'] ?? null) === $plan->id) : null;
         $categories = $exact->where('reviewed', true)->where('flow', $tx->flow)->where('category', '!=', 'uncategorized')->pluck('category');
         $category = $categories->count() >= 2 && $categories->unique()->count() === 1 ? $categories->first() : null;
         $reason = $exact->count().' posted payments match this description, account and amount. The dates suggest a '.$cadence.' pattern. Only checked entries will change.';
         if (! $plan && $plans->isNotEmpty()) {
-            $reason .= ' Another saved plan has the same amount and frequency with a different payee. Verify the recipient before choosing a category.';
+            $reason .= ' The amount and timing also fit '.implode(', ', $plans->pluck('name')->all()).'. The payee description differs. Verify the recipient before choosing a category.';
             $category = null;
         }
 
-        return ['reason' => $reason, 'plan' => $plan?->name, 'suggested_category' => $plan?->data['category'] ?? $category,
-            'matches' => $exact->take(100)->map($describe)->values()->all(), 'nearby' => $rows->where('amount_cents', '!=', $tx->amount_cents)->take(50)->map($describe)->values()->all()];
+        $matches = $exact->take(100)->map($describe)->values()->all();
+        $proof = hash('sha256', json_encode([$space->id, $tx->id, $accountFilter, $cadence, $matches, $plan?->id, $plan?->version, $loan?->id, $loan?->version], JSON_THROW_ON_ERROR));
+        if ($exact->count() > 100) {
+            $reason .= ' Showing the most recent 100.';
+        }
+
+        return ['reason' => $reason, 'plan' => $plan?->name, 'proof' => $proof, 'loan_category' => $loan ? $plan->data['category'] : null, 'suggested_category' => $plan?->data['category'] ?? $category,
+            'matches' => $matches, 'nearby' => $rows->where('amount_cents', '!=', $tx->amount_cents)->take(50)->map($describe)->values()->all()];
     }
 }

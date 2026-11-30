@@ -13,10 +13,11 @@ use Illuminate\Support\Facades\DB;
 /** Every selected row is checked and saved in one transaction. The receipt is also the undo target. */
 class LedgerChangeService
 {
-    public function apply(User $user, Space $current, array $selection, ?string $category): Event
+    public function apply(User $user, Space $current, array $selection, ?string $category, ?array $pattern = null): Event
     {
-        return DB::transaction(function () use ($user, $current, $selection, $category) {
+        return DB::transaction(function () use ($user, $current, $selection, $category, $pattern) {
             $spaces = $this->spaces($user, $current, $selection);
+            $flow = $pattern ? $this->patternFlow($current, $selection, $category, $pattern) : null;
             $changes = [];
             $catalogs = [];
             foreach (collect($selection)->sortBy('id') as $item) {
@@ -37,11 +38,29 @@ class LedgerChangeService
                 abort_unless(in_array($tx->flow, ['expense', 'refund', 'income'], true) && ($tx->reviewed || ! ClassificationService::possibleTransfer($tx->merchant)), 422, 'Review the purpose of this movement individually.');
                 $catalogs[$space->id] ??= app(WorkspaceService::class)->categories($space);
                 abort_unless(in_array($category, $catalogs[$space->id], true), 422, 'Choose an active category available in every selected space.');
-                $changes[] = $this->categorize($user, $space, $tx, $category);
+                $changes[] = $this->categorize($user, $space, $tx, $category, $flow);
             }
 
             return Event::create(['space_id' => $current->id, 'actor_id' => $user->id, 'action' => 'ledger_change', 'after' => ['changes' => $changes]]);
         }, 3);
+    }
+
+    private function patternFlow(Space $space, array $items, ?string $category, array $request): ?string
+    {
+        abort_unless($category !== null && collect($items)->every(fn ($r) => (int) $r['space_id'] === $space->id), 422);
+        $anchor = Transaction::where('space_id', $space->id)->whereKey($request['id'])->firstOrFail();
+        $preview = app(PaymentPatternService::class)->preview($space, $anchor, isset($request['account_id']) ? (int) $request['account_id'] : null);
+        abort_unless(isset($preview['proof']) && hash_equals($preview['proof'], $request['proof']), 409, 'The payment pattern changed. Review the current evidence.');
+        $eligible = collect($preview['matches'])->where('eligible', true)->keyBy('id');
+        foreach ($items as $item) {
+            abort_unless($eligible->has($item['id']), 422, 'Only an eligible exact match can be confirmed.');
+        }
+        if (empty($request['loan_payment'])) {
+            return null;
+        }
+        abort_unless($preview['loan_category'] === $category && collect($items)->every(fn ($r) => $eligible[$r['id']]['flow'] === 'expense'), 422, 'This selection does not match a confirmed loan payment.');
+
+        return 'debt_payment';
     }
 
     private function spaces(User $user, Space $current, array $items)
@@ -57,7 +76,7 @@ class LedgerChangeService
         return $spaces;
     }
 
-    private function categorize(User $user, Space $space, Transaction $tx, string $category): array
+    private function categorize(User $user, Space $space, Transaction $tx, string $category, ?string $flow): array
     {
         $attribution = app(AttributionService::class);
         $definitions = collect($attribution->categoryDefinitions($space))->where('active', true);
@@ -65,6 +84,7 @@ class LedgerChangeService
         $parent = $definition && $definition['parent_record_id'] ? $definitions->firstWhere('id', $definition['parent_record_id']) : null;
         $receipt = ['space_id' => $space->id, 'id' => $tx->id];
         if ($parent || $attribution->hasActiveDetails($tx)) {
+            abort_if($flow !== null, 422, 'Review split payment purposes individually.');
             $description = $attribution->describe($user, $space, $tx);
             abort_unless(count($description['lines']) === 1 && $description['attribution_status'] !== 'needs_review', 422, 'Open the split details to choose individual categories.');
             $line = $description['lines'][0];
@@ -75,7 +95,7 @@ class LedgerChangeService
 
             return [...$receipt, 'kind' => 'attribution', 'version' => $saved['version'], 'event_id' => $saved['event_id']];
         }
-        $saved = app(LedgerService::class)->classify($user, $space, $tx, [...$tx->only(['version', 'flow', 'face_punched', 'bullshit_spending']), 'category' => $category]);
+        $saved = app(LedgerService::class)->classify($user, $space, $tx, [...$tx->only(['version', 'flow', 'face_punched', 'bullshit_spending']), 'flow' => $flow ?? $tx->flow, 'category' => $category]);
 
         return [...$receipt, 'kind' => 'category', 'version' => $saved->version];
     }

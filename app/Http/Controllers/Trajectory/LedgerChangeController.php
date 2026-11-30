@@ -31,12 +31,13 @@ class LedgerChangeController extends Controller
     {
         app(FinanceAccess::class)->authorize($request->user(), $space);
         $input = $request->validate([
+            'pattern' => 'sometimes|prohibited_if:operation,delete|array:id,account_id,proof,loan_payment', 'pattern.id' => 'required_with:pattern|integer|min:1', 'pattern.proof' => 'required_with:pattern|string|size:64', 'pattern.account_id' => 'nullable|integer|min:1', 'pattern.loan_payment' => 'sometimes|boolean',
             'operation' => 'required|in:category,delete', 'transactions' => 'required|array|min:1|max:100',
             'transactions.*.id' => 'required|integer|distinct|min:1', 'transactions.*.space_id' => 'required|integer|min:1',
             'transactions.*.version' => 'required|integer|min:1', 'category' => 'required_if:operation,category|prohibited_if:operation,delete|string|max:160',
         ]);
         abort_if($input['operation'] === 'delete' && count($input['transactions']) !== 1, 422);
-        $receipt = $changes->apply($request->user(), $space, $input['transactions'], $input['category'] ?? null);
+        $receipt = $changes->apply($request->user(), $space, $input['transactions'], $input['category'] ?? null, $input['pattern'] ?? null);
 
         return response()->json(['undo_id' => $receipt->id, 'count' => count($input['transactions'])])->header('Cache-Control', 'private, no-store');
     }

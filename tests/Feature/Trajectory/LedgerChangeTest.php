@@ -76,3 +76,21 @@ it('requires a distinct merchant for recurring patterns and exact evidence for a
     Record::create(['space_id' => $this->space->id, 'kind' => 'recurring', 'name' => 'Different payee', 'data' => ['merchant' => 'Different payee', 'account_id' => $this->account->id, 'cadence' => 'biweekly', 'amount_cents' => -1250, 'confirmed' => true]]);
     $this->getJson($this->url.'/transactions/'.$a->id.'/pattern')->assertOk()->assertJsonPath('suggested_category', null)->assertJsonPath('plan', null);
 });
+
+it('confirms the disclosed loan purpose only for checked exact payments against current plan evidence', function () {
+    foreach (['2026-01-02', '2026-01-16', '2026-01-30'] as $date) {
+        $tx = ($this->row)($date, $date);
+    }
+    $near = ($this->row)('near', '2026-01-29', -1249);
+    $plan = Record::create(['space_id' => $this->space->id, 'kind' => 'recurring', 'name' => 'Fictional note', 'data' => ['account_id' => $this->account->id, 'merchant' => 'Example membership', 'amount_cents' => -1250, 'cadence' => 'biweekly', 'confirmed' => true, 'category' => 'transport']]);
+    Record::create(['space_id' => $this->space->id, 'kind' => 'debt', 'name' => 'Fictional loan', 'data' => ['confirmed' => true, 'recurring_record_id' => $plan->id]]);
+    $preview = $this->getJson($this->url.'/transactions/'.$tx->id.'/pattern')->assertOk()->json();
+    $body = ['operation' => 'category', 'category' => 'transport', 'transactions' => [($this->select)($tx)], 'pattern' => ['id' => $tx->id, 'proof' => $preview['proof'], 'loan_payment' => true]];
+    $url = $this->url.'/ledger-changes';
+    $this->postJson($url, [...$body, 'transactions' => [($this->select)($near)]])->assertUnprocessable();
+    $receipt = $this->postJson($url, $body)->assertOk()->json('undo_id');
+    expect($tx->fresh()->flow)->toBe('debt_payment');
+    $this->postJson($url.'/'.$receipt.'/undo')->assertOk();
+    expect($tx->fresh()->flow)->toBe('expense');
+    $this->postJson($url, [...$body, 'transactions' => [($this->select)($tx->fresh())]])->assertConflict();
+});
