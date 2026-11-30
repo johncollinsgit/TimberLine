@@ -7,7 +7,9 @@ In November and December, the Christmas and Edisto photo cards open annual
 spending. Select a slice to see its purchases and refunds below the chart.
 Future plans show historical category spending.
 
-Transactions group filters and show merchant or category icons. Match opens
+Transactions appears below Home in the sidebar and groups filters in the ledger.
+Transaction Review shows a merchant, amount and one primary action per row.
+Open a transaction for the details, supporting evidence and other actions. Match opens
 the other side of a transfer. A payment between the business and household
 asks the owner to confirm its purpose. House brings dated valuations, mortgages,
 home equity lines of credit and equity percentages into one personal view.

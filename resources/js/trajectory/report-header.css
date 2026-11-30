@@ -539,14 +539,9 @@
 .tr-app .tr-transaction-search { display: flex; align-items: end; gap: 6px; }
 .tr-transaction-search label { display: grid; gap: 4px; color: #496559; font-size: 12px; font-weight: 600; }
 .tr-transaction-search input { min-width: 0; width: 100%; min-height: 36px; border: 1px solid #b8ccbf; border-radius: 6px; padding: 6px 10px; background: white; color: #223b34; }
-.tr-app .tr-transaction-search button, .tr-app .tr-home-review :is([data-action="home-review-confirm"],[data-action="home-review-category-confirm"]) { color: white; background: #205f50; border-color: #194d40; }
+.tr-app .tr-transaction-search button { color: white; background: #205f50; border-color: #194d40; }
 .tr-transaction-tools { align-items: flex-end; }
 .tr-transaction-pagination { display: flex; align-items: center; justify-content: center; gap: 12px; margin-top: 12px; }
-.tr-app .tr-home-review .tr-category-suggestion { display: grid; grid-template-columns: minmax(0,1fr); align-items: start; gap: 5px; }
-.tr-home-review .tr-category-suggestion p { margin: 0; }
-.tr-app .tr-home-review .tr-row { align-items: flex-start; }
-.tr-app .tr-home-review .tr-row > div { min-width: 0; }
-.tr-app .tr-home-review [data-action="home-review-edit"] { color: #315c80; background: #ecf2f9; border-color: #c6d7e5; }
 @media(max-width:700px) {
   .tr-transaction-tools > form { flex-basis: 100%; }
   .tr-transaction-search label { flex: 1; }

@@ -102,3 +102,20 @@ test('the requested detail ID is authoritative and cannot select another line or
     assert.deepEqual(calls,['GET']);
   }
 });
+
+test('the compact primary action cannot receive focus or commit while a suggestion is loading', async () => {
+  let resolve;
+  const f = fixture({preview:()=>new Promise(done=>resolve=done)});
+  f.ui.synchronize([row]);
+  const pending = f.ui.slot(row,'primary','transaction-41');
+  assert.match(pending,/disabled aria-busy="true">Checking/);
+  assert.doesNotMatch(pending,/data-action=/);
+  resolve({space_id:7,readonly:true,rows:[{key:'41:3:0',version:3,category:'education',category_label:'School',editable:true,confidence:'high',
+    reason:'Two previous purchases',evidence_ids:[22,34]}]});
+  await flush();
+  const ready = f.ui.slot(row,'primary','transaction-41');
+  assert.match(ready,/aria-describedby="transaction-41"/);assert.match(ready,/Confirm School/);
+  assert.equal((ready.match(/<button/g) ?? []).length,1);
+  assert.match(f.ui.slot(row,'detail'),/Evidence · #22, #34/);
+  assert.equal(f.calls.length,1);
+});
