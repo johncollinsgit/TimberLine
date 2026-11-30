@@ -141,9 +141,26 @@ class TenantMessagingGateway
     /** @param array<string,mixed> $options */
     public function sendSms(int $tenantId, string $to, string $body, array $options = []): array
     {
+        return $this->dispatchSms($tenantId, $to, $body, $options);
+    }
+
+    public function sendWrenSignupSms(int $tenantId, string $to, string $body, string $deliveryKey, string $sender): array
+    {
+        return $this->dispatchSms($tenantId, $to, $body, [
+            'idempotency_key' => $deliveryKey, 'source_type' => 'wren_roster_signup',
+        ], $sender);
+    }
+
+    private function dispatchSms(int $tenantId, string $to, string $body, array $options, ?string $wrenSender = null): array
+    {
         app(\App\Services\Onboarding\SelfServiceTrialService::class)->assertPaidUsageAllowed($tenantId);
         try {
-            $resolution = $this->accountResolver->resolve($tenantId, 'sms');
+            $resolution = $wrenSender === null
+                ? $this->accountResolver->resolve($tenantId, 'sms')
+                : $this->accountResolver->resolveWrenSignupSms($tenantId, $wrenSender);
+            if ($resolution === null) {
+                return [...$this->smsFailure($tenantId, 'The verified roster sender changed.', false), 'error_code' => 'roster_sender_changed'];
+            }
             if ($resolution['mode'] === 'legacy') {
                 return $this->legacySms->sendSms($to, $body, $options);
             }
@@ -184,6 +201,7 @@ class TenantMessagingGateway
                 $this->sidWithPrefix($account->provider_resource_id, 'MG'),
                 $this->nullableString($account->sender_identifier),
                 $this->nullableString($providerConfig['status_callback_url'] ?? null),
+                verifiedRosterSender: $wrenSender !== null,
             );
             $senderOverride = [
                 'key' => 'tenant-'.$tenantId,

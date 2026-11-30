@@ -142,6 +142,30 @@ waitlist offers require each waiting sibling to head its team queue.
 
 ## Organizer registration summaries (2026-10-19)
 
+### Organizer signup texts for soccer and Watershed
+
+An organizer can receive a short text for each new family submission. The
+soccer message links to the season's Players page. The Watershed message
+links to Class rosters in the leadership workspace. Both destinations require
+the organizer's normal Everbranch sign-in. Siblings in the same submission
+produce one text. Edits, payments and imports have separate workflows.
+
+The destination lives in the Wren tenant's encrypted soccer settings under
+`roster_signup_sms_phone`, in international format. Keep it out of Git and
+preserve the other settings when updating it. Removing the destination stops
+future alerts. A signed STOP from the recipient suppresses queued and future
+sends to that number.
+
+Complete Wren's own business profile, brand and operational campaign with
+Twilio, then associate Wren's number with that campaign's Messaging Service.
+Once the carrier approves the sender, record its verified resources through
+the existing tenant SMS registration workflow. The organizers' alerts can
+operate while family notifications use email. The dedicated route checks
+Wren's isolated sender and current recipient before dispatch. Only new
+submissions made with a ready sender enter the SMS outbox. The existing
+minute workers deliver during Wren's Eastern sending hours and preserve
+ambiguous provider outcomes for review. Keep family details in Everbranch.
+
 ### Clear payment/reservation summaries and one correction (2026-10-29)
 
 Application-received notices do not imply payment or a confirmed place. The

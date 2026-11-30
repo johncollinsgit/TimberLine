@@ -45,6 +45,46 @@ class TenantMessagingAccountResolver
         throw new RuntimeException("Tenant {$tenantId} does not have a ready {$channel} messaging account.");
     }
 
+    /** Resolve only a completed Wren sender registration for the organizer signup alert. */
+    public function resolveWrenSignupSms(int $tenantId, ?string $expectedSender = null): ?array
+    {
+        if (config('marketing.sms.dry_run')) {
+            return null;
+        }
+        $account = TenantMessagingAccount::query()->forAllTenants()
+            ->where('tenant_id', $tenantId)->where('channel', 'sms')->where('provider', 'twilio_subaccount')
+            ->whereHas('tenant', fn ($q) => $q->where('slug', 'wren-family-soccer'))->first();
+        if (! $account?->isReady() || ! $account->verified_at || blank(data_get($account->credentials, 'auth_token'))) {
+            return null;
+        }
+        $registration = (array) $account->registration;
+        $sidPrefixes = ['secondary_customer_profile_sid' => 'BU', 'brand_sid' => 'BN', 'campaign_sid' => 'QE', 'messaging_service_sid' => 'MG'];
+        foreach ($sidPrefixes as $field => $prefix) {
+            if (! preg_match('/^'.$prefix.'[0-9a-f]{32}$/iD', (string) ($registration[$field] ?? ''))) {
+                return null;
+            }
+        }
+        if (! preg_match('/^\+[1-9]\d{7,14}$/D', (string) $account->sender_identifier)
+            || $registration['messaging_service_sid'] !== $account->provider_resource_id
+            || ($registration['phone_number'] ?? null) !== $account->sender_identifier
+            || $account->provider_account_id === config('marketing.twilio.account_sid')) {
+            return null;
+        }
+        try {
+            $this->assertIsolatedTwilioAccount($account);
+            $this->assertProviderCostIsAllowed($account->provider, 'sms');
+        } catch (RuntimeException) {
+            return null;
+        }
+        $sender = hash('sha256', implode('|', [$account->id, $account->provider_account_id, $account->provider_resource_id,
+            $account->sender_identifier, $registration['brand_sid'], $registration['campaign_sid']]));
+        if ($expectedSender !== null && ! hash_equals($sender, $expectedSender)) {
+            return null;
+        }
+
+        return ['mode' => 'tenant', 'account' => $account, 'sender' => $sender];
+    }
+
     public function resolveTwilioCallback(string $accountSid): TenantMessagingAccount
     {
         $accountSid = trim($accountSid);

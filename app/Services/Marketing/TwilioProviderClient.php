@@ -14,7 +14,8 @@ class TwilioProviderClient
         protected ?string $authToken = null,
         protected ?string $messagingServiceSid = null,
         protected ?string $fromNumber = null,
-        protected ?string $statusCallbackUrl = null
+        protected ?string $statusCallbackUrl = null,
+        private bool $verifiedRosterSender = false,
     ) {
         $this->accountSid = $this->accountSid ?: (string) config('marketing.twilio.account_sid');
         $this->authToken = $this->authToken ?: (string) config('marketing.twilio.auth_token');
@@ -120,7 +121,7 @@ class TwilioProviderClient
         }
 
         $platformManaged = (bool) ($options['platform_managed'] ?? false)
-            && (bool) config('features.tenant_messaging_platform');
+            && (config('features.tenant_messaging_platform') || $this->verifiedRosterSender);
         if ((! $enabled || ! $twilioEnabled) && ! $platformManaged) {
             return [
                 'success' => false,
@@ -290,7 +291,7 @@ class TwilioProviderClient
         return Http::asForm()
             ->acceptJson()
             ->timeout(20)
-            ->retry(2, 200, throw: false)
+            ->retry($this->verifiedRosterSender ? 1 : 2, 200, throw: false)
             ->withBasicAuth((string) $this->accountSid, (string) $this->authToken);
     }
 
