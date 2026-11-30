@@ -124,10 +124,12 @@ function boot() {
   const householdDebtAvailable = () => scope === 'personal' && !!personalSpace && accountFilter === null;
   const isPlanView = view => view === 'planning' || view === 'debt';
   function syncSectionTabs() {
+    const homeSection = isHomeView(tab) ? 'overview' : tab;
     for (const button of sectionTabs()) {
+      const section = tab === 'home-transactions' && button.closest('.tr-primary-navigation') ? tab : homeSection;
       if (button.dataset.tab === 'house') button.hidden=scope!=='personal';
       if (button.dataset.tab === 'debt') button.hidden = !householdDebtAvailable();
-      if (button.dataset.tab === (isHomeView(tab) ? 'overview' : tab)) button.setAttribute('aria-current','page');
+      if (button.dataset.tab === section) button.setAttribute('aria-current','page');
       else button.removeAttribute('aria-current');
     }
   }

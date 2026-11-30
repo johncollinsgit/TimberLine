@@ -7,6 +7,7 @@ import {promisify} from 'node:util';
 import {createServer} from 'node:net';
 import {chromium,webkit,expect} from '@playwright/test';
 import {selectReportScope,selectReportRange,closeReportControls,openReportControls,openReportOptions} from './trajectory-controls.browser-helpers.mjs';
+import {checkCompactReview} from './trajectory-compact-review.browser-helpers.mjs';
 import {checkTransferMatch} from './trajectory-transfer-match.browser-helpers.mjs';
 import {checkTransactionStability} from './trajectory-transaction-stability.browser-helpers.mjs';
 import {checkHomeTabs} from './trajectory-home-tabs.browser-helpers.mjs';
@@ -113,6 +114,12 @@ try{
    $payments[]=$payment->id;
  }
  if (${onlyTransfer ? 'true' : 'false'}) {
+   foreach ([2,1,0] as $monthsBack) {
+     $day=now($space->timezone)->subMonthsNoOverflow($monthsBack)->toDateString();
+     $key='compact-review-monthly-'.$monthsBack;
+     app(App\\Services\\Trajectory\\LedgerService::class)->ingest($cash,[['id'=>$key,'date'=>$day,'merchant'=>'Fictional North Road Utilities','amount_cents'=>-3881]]);
+     App\\Models\\Trajectory\\Transaction::where('account_id',$cash->id)->where('source_key',$cash->source_key.':'.$key)->sole()->update(['flow'=>'expense','category'=>'utilities','reviewed'=>true]);
+   }
    $reserve=App\\Models\\Trajectory\\Account::create(['space_id'=>$space->id,'source_key'=>'fixture-match-reserve','name'=>'Fictional reserve','kind'=>'cash','currency'=>'USD']);
    foreach(['chromium'=>31781,'webkit'=>31782] as $engine=>$cents){
     foreach([[$cash,-$cents],[$reserve,$cents]] as [$account,$amount]){
@@ -294,6 +301,10 @@ try{
   if(fullSuite || onlyDocuments){
    await checkMedicalOriginal(context,origin,name);
    checks.push(name+': medical original uploads, survives reload and is cited in Ask');
+  }
+  if(onlyTransfer){
+   await checkCompactReview({context,origin,engine:name});
+   checks.push(name+': compact review disclosure, evidence, single primary CTA, transfer actions and read-only opening');
   }
   if(onlyTransfer){await checkTransferMatch({context,origin,engine:name});checks.push(name+': scoped transfer matching and undo');}
   await context.close();await browser.close();browser=null;

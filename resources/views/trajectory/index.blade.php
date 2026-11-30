@@ -15,6 +15,9 @@
             <nav class="tr-tabs tr-primary-navigation" aria-label="Trajectory sections">
                 @foreach($primaryTabs as $key=>$item)
                 <button data-tab="{{ $key }}" @if($key==='debt') hidden @endif @if($key==='overview') aria-current="page" @endif><span aria-hidden="true">{{ $item[0] }}</span>{{ $item[1] }}</button>
+                @if($key==='overview')
+                <button type="button" data-tab="home-transactions"><span aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3l2 1.5L9 3l3 1.5L15 3l2 1.5L19 3v18l-2-1.5-2 1.5-3-1.5L9 21l-2-1.5L5 21zM9 9h6M9 13h6"/></svg></span>Transactions</button>
+                @endif
                 @endforeach
                 @if($spaces->contains('kind','household'))<button type="button" data-tab="house" hidden><span aria-hidden="true">⌂</span>House</button>@endif
             </nav>

@@ -10,10 +10,12 @@ function fixture() {
   html = html.replace(/@vite\([^\n]+\)/, '<link rel="stylesheet" href="/app.css"><link rel="stylesheet" href="/household-mobile.css"><link rel="stylesheet" href="/visual-finance.css"><link rel="stylesheet" href="/report-header.css">');
   html = html.replace(/data-spaces="[^"]*"/, 'data-spaces="[]"');
   // Render each named Blade container, rather than depending on loop order.
-  // Both navigation surfaces exercise the same household destinations.
+  // The drawer also includes the transaction ledger and household property.
   const destinations = [['overview','Home'], ['analysis','Analysis'], ['budget','Budget'], ['planning','Plan'], ['debt','Debt'], ['accounts','Accounts']];
-  const primary = destinations.map(([key, label]) => `<button type="button" data-tab="${key}">${label}</button>`).join('');
-  html = html.replace(/(<nav class="tr-tabs tr-primary-navigation"[^>]*>)[\s\S]*?<\/nav>/, `$1${primary}</nav>`);
+  const navButtons = list => list.map(([key, label]) => `<button type="button" data-tab="${key}">${label}</button>`).join('');
+  const primary = navButtons(destinations);
+  const sidebar = navButtons([destinations[0], ['home-transactions','Transactions'], ...destinations.slice(1), ['house','House']]);
+  html = html.replace(/(<nav class="tr-tabs tr-primary-navigation"[^>]*>)[\s\S]*?<\/nav>/, `$1${sidebar}</nav>`);
   const tools = [['transactions','Review transactions'],['money-flow','Money flow'],['history','Cash flow & history'],['bills','Bills & goals'],['medical','Medical sharing'],['assets','Wealth & debt'],['business','Business'],['anomalies','Category anomalies'],['profit','Profit & loss'],['sales-tax','Sales tax'],['tax','Tax review'],['companies','Businesses'],['legacy-overview','Detailed forecast']];
   html = html.replace(/(<details class="tr-nav-tools">)[\s\S]*?<\/details>/, `$1<summary>More tools</summary><nav class="tr-tabs" aria-label="Financial tools">${tools.map(([key,label])=>`<button data-tab="${key}">${label}</button>`).join('')}</nav></details>`);
   html = html.replace(/(<select id="tr-range"[^>]*>)[\s\S]*?<\/select>/, `$1${['day','week','month','quarter','year','all','custom'].map(key => `<option value="${key}" ${key === 'month' ? 'selected' : ''}>${key}</option>`).join('')}</select>`);
@@ -93,7 +95,7 @@ async function main() {
     await page.locator('#tr-mobile-close').focus();
     await page.keyboard.press('Shift+Tab');
     assert.equal(await page.locator('#tr-mobile-drawer').evaluate(el => el.contains(document.activeElement)), true);
-    assert.deepEqual(await page.locator('.tr-primary-navigation [data-tab]').allTextContents(), ['Home','Analysis','Budget','Plan','Debt','Accounts']);
+    assert.deepEqual(await page.locator('.tr-primary-navigation [data-tab]').allTextContents(), ['Home','Transactions','Analysis','Budget','Plan','Debt','Accounts','House']);
     assert.deepEqual(await page.locator('.vf-mobile-nav [data-tab]').allTextContents(), ['Home','Analysis','Budget','Plan','Debt','Accounts']);
     await page.locator('#tr-mobile-drawer [data-tab="debt"]').click();
     assert.equal(await page.locator('#tr-page-title').textContent(), 'debt');

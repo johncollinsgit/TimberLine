@@ -118,13 +118,42 @@ export async function checkHomeTabs({context, origin, width, populatedHouse, sea
   await expect(content).toContainText('External spending');
   await openReportControls(page);
   const accounts=page.locator('#tr-account-filter');
-  const selected=await accounts.locator('optgroup option').first().getAttribute('value');
+  const baseAccountOption=seasonalFixture ? accounts.locator(`optgroup option[value="${seasonalFixture.space_id}:${seasonalFixture.cash_id}"]`) : accounts.locator('optgroup option').first();
+  const selected=await baseAccountOption.getAttribute('value');
   await closeReportControls(page);
   await selectReportAccount(page,selected);await ready();
   await expect(accounts).toHaveValue(selected.split(':')[1]);
   await expect(content.locator('[data-home-space]')).toHaveCount(0);
   await content.locator('.tr-budget-comparisons summary').click();
   await expect(content).toContainText('Actuals show only the selected account.');
+  await page.getByRole('button',{name:'Previous month'}).click();await ready();
+  const ledgerMonth=await month.getAttribute('value');
+  const scopes=page.locator('#tr-space-tabs [aria-selected="true"]'), ledgerScope=await scopes.getAttribute('data-scope');
+  const menu=page.locator('#tr-mobile-menu'), sidebar=page.locator('.tr-primary-navigation');
+  const homeLink=sidebar.getByRole('button',{name:'Home',exact:true});
+  const transactionLink=sidebar.getByRole('button',{name:'Transactions',exact:true});
+  const footer=page.locator('.vf-mobile-nav');
+  if(phone){await menu.click();await expect(menu).toHaveAttribute('aria-expanded','true');}
+  await expect(homeLink).toHaveAttribute('aria-current','page');
+  await expect(sidebar.getByRole('button').nth(0)).toHaveAccessibleName('Home');
+  await expect(sidebar.getByRole('button').nth(1)).toHaveAccessibleName('Transactions');
+  await transactionLink.click();await ready();await selectedHome('Transactions','home-transactions');
+  await expect(content.getByRole('group',{name:'Transaction filter'})).toBeVisible();
+  if(seasonalFixture) await expect(content.getByRole('row').filter({hasText:'Fictional North Books'})).toHaveCount(1);
+  await expect(month).toHaveAttribute('value',ledgerMonth);
+  await expect(scopes).toHaveAttribute('data-scope',ledgerScope);
+  await expect(accounts).toHaveValue(selected.split(':')[1]);
+  await expect(sidebar.locator('[aria-current="page"]')).toHaveCount(1);
+  await expect(sidebar.locator('[data-tab="home-transactions"]')).toHaveAttribute('aria-current','page');
+  if(phone){
+    await expect(menu).toHaveAttribute('aria-expanded','false');
+    await expect(footer.getByRole('button',{name:'Home',exact:true})).toHaveAttribute('aria-current','page');
+    await expect(footer.getByRole('button',{name:'Transactions',exact:true})).toHaveCount(0);
+    await menu.click();await expect(transactionLink).toHaveAttribute('aria-current','page');
+  }
+  if(process.env.TRAJECTORY_HOME_PREVIEW) await page.screenshot({path:process.env.TRAJECTORY_HOME_PREVIEW+'/transactions-sidebar-'+width+'.png'});
+  if(phone){await page.keyboard.press('Escape');await expect(menu).toHaveAttribute('aria-expanded','false');}
+  await page.getByRole('button',{name:'Next month'}).click();await ready();
   for(const label of ['Transactions','Transaction Review','Pie Graphs','Upcoming Bills']){
     await selectHome(label);await ready();await expect(accounts).toHaveValue(selected.split(':')[1]);
   }
