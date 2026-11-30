@@ -18,6 +18,10 @@ Cash debits and issuer credits have separate totals. Each check shows its dates
 and how many accounts supplied evidence. An hourly fallback refreshes mapped Plaid
 feeds whose last sync was at least six hours ago.
 
+## 2026-11-30 · Everbranch Community
+
+Wren admins can install Everbranch Community from the soccer or Watershed workspace, open their authorized rosters and opt in to signup notifications on each phone.
+
 ## 2026-11-30 · Trajectory Home and House
 
 Home centers the month by name and groups account, scope, report options and

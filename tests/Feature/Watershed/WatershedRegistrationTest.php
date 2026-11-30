@@ -5,6 +5,7 @@ use App\Models\Tenant;
 use App\Models\TenantAccessProfile;
 use App\Models\TenantModuleState;
 use App\Models\User;
+use App\Services\Community\CommunityWebPush;
 use App\Services\Soccer\SoccerStore;
 use App\Services\Soccer\WrenSignupSms;
 use App\Services\Watershed\WatershedAuth;
@@ -377,4 +378,42 @@ it('delivers newer Watershed emails when overnight signup texts fill the batch',
     $this->artisan('watershed:process')->assertSuccessful();
     Mail::assertSent(WatershedMail::class, fn ($mail) => $mail->hasTo($this->family->email));
     expect($this->s->query('deliveries', $tenant)->where('status', 'pending')->count())->toBe(50);
+});
+
+it('freezes the subscribed device on the first Watershed submission and processes web push at night', function () {
+    $this->travelTo(\Carbon\CarbonImmutable::parse('2026-11-30 21:30', 'America/New_York'));
+    Mail::fake();
+    $tenant = $this->tenant->id;
+    $device = ['subscription_id' => 19, 'user_id' => 11, 'revision' => (string) Str::uuid()];
+    $transport = $this->mock(CommunityWebPush::class);
+    $transport->shouldReceive('recipients')->once()->with($tenant, 'watershed')->andReturn([$device]);
+    $id = $this->svc->submit($tenant, $this->family, $this->submission);
+    expect($this->svc->submit($tenant, $this->family, $this->submission))->toBe($id);
+    $this->svc->submit($tenant, $this->family, [...$this->submission, 'request_id' => (string) Str::uuid(), 'expected_version' => 1]);
+    $this->svc->decision($tenant, $id, 2, 'accept', null, null, 1);
+    $row = $this->s->query('deliveries', $tenant)->where('delivery_key', 'like', 'push:%')->sole();
+    $payload = $this->s->decrypt($row->payload);
+    expect($payload)->toBe(['channel' => 'web_push', ...$device, 'term' => $this->submission['term_id']])
+        ->and($row->payload)->not->toContain($device['revision']);
+    $transport->shouldReceive('deliver')->once()->with($tenant, 'watershed', $payload, 'watershed:signup-push:'.$row->id)
+        ->andThrow(new RuntimeException('uncertain request outcome'));
+    $this->artisan('watershed:process')->assertSuccessful();
+    $this->travel(6)->minutes();
+    $this->artisan('watershed:process')->assertSuccessful();
+    expect($this->s->row('deliveries', $tenant, $row->id)->status)->toBe('uncertain');
+    Mail::assertSent(WatershedMail::class, fn ($mail) => $mail->hasTo($this->family->email) && $mail->heading === 'Application received');
+});
+
+it('delivers Watershed email even with a full backlog of Community web push jobs', function () {
+    Mail::fake();
+    $tenant = $this->tenant->id;
+    $payload = $this->s->encrypt(['channel' => 'web_push', 'subscription_id' => 2, 'user_id' => 1, 'revision' => (string) Str::uuid()]);
+    foreach (range(1, 50) as $application) {
+        $this->s->insert('deliveries', $tenant, ['delivery_key' => 'push:2:'.$application, 'payload' => $payload, 'created_at' => now()->subHour()]);
+    }
+    $this->mock(CommunityWebPush::class)->shouldReceive('deliver')->andReturn(['status' => 'suppressed', 'error' => 'subscription_removed']);
+    $this->svc->notify($tenant, $this->family->email, 'Application received', 'We received your application.', 'signup-push-backlog');
+    $this->artisan('watershed:process')->assertSuccessful();
+    Mail::assertSent(WatershedMail::class, fn ($mail) => $mail->hasTo($this->family->email));
+    expect($this->s->query('deliveries', $tenant)->where('status', 'pending')->count())->toBeGreaterThan(0);
 });

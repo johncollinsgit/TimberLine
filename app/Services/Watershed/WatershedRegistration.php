@@ -2,6 +2,7 @@
 
 namespace App\Services\Watershed;
 
+use App\Services\Community\CommunitySignupOutbox;
 use App\Services\Soccer\SoccerStore;
 use App\Services\Soccer\WrenSignupSms;
 use Illuminate\Support\Facades\DB;
@@ -159,6 +160,7 @@ class WatershedRegistration
                 $this->store->query('applications', $tenant)->where('id', $id)->update($values);
             } else {
                 $this->store->insert('applications', $tenant, ['id' => $id, 'term_id' => $term->id, 'family_id' => $family->id, ...$values]);
+                app(CommunitySignupOutbox::class)->enqueue($this->store, $tenant, 'watershed', $id, ['term' => $term->id]);
                 $sms = app(WrenSignupSms::class)->payload($tenant, 'watershed');
                 if ($sms !== null) {
                     $this->store->insert('deliveries', $tenant, [

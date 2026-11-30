@@ -2,6 +2,7 @@
 
 use App\Models\Tenant;
 use App\Models\User;
+use App\Services\Community\CommunityWebPush;
 use App\Services\Soccer\SoccerDeliveryService;
 use App\Services\Soccer\SoccerEvents;
 use App\Services\Soccer\SoccerLaunchReadiness;
@@ -127,4 +128,63 @@ it('does not send to an unverified family or automatically retry ambiguous SMTP 
     $this->delivery->run($this->tenant->id);
     $this->delivery->run($this->tenant->id);
     expect($this->store->query('deliveries', $this->tenant->id)->sole()->status)->toBe('uncertain');
+});
+
+it('queues one Community soccer push per subscribed device only for a new family submission', function () {
+    $this->travelTo(\Carbon\CarbonImmutable::parse('2026-11-30 22:00', 'America/New_York'));
+    $tenant = $this->tenant->id;
+    $season = $this->store->insert('seasons', $tenant, ['season_key' => 'spring-2027', 'name' => 'Spring', 'teams' => '{}']);
+    $devices = [
+        ['subscription_id' => 41, 'user_id' => $this->admin->id, 'revision' => (string) \Illuminate\Support\Str::uuid()],
+        ['subscription_id' => 42, 'user_id' => $this->admin->id, 'revision' => (string) \Illuminate\Support\Str::uuid()],
+    ];
+    $transport = $this->mock(CommunityWebPush::class);
+    $transport->shouldReceive('recipients')->twice()->with($tenant, 'soccer')->andReturn([], $devices);
+    $earlier = fn () => $this->events->record($tenant, $season, $this->family, 'family_registration_submitted', ['registration_ids' => ['previous-player']], key: 'before-subscription');
+    $earlier();
+    $registrations = ['registration_ids' => ['child-one', 'child-two']];
+    $submit = fn () => $this->events->record($tenant, $season, $this->family, 'family_registration_submitted', $registrations, key: 'submission', familyText: 'Application received');
+    $id = $submit();
+    expect($submit())->toBe($id);
+    $earlier();
+    foreach (['payment_confirmed', 'application_amended', 'organizer_fee_waived'] as $action) {
+        $this->events->record($tenant, $season, $this->family, $action, $registrations);
+    }
+    $rows = $this->store->query('deliveries', $tenant)->where('recipient_key', 'like', 'push:%')->orderBy('recipient_key')->get();
+    expect($rows)->toHaveCount(2);
+    foreach ($rows as $i => $row) {
+        $payload = $this->store->decrypt($row->payload);
+        expect($row->event_id)->toBe($id)
+            ->and($row->payload)->not->toContain($devices[$i]['revision'])
+            ->and($payload)->toBe(['channel' => 'web_push', ...$devices[$i], 'season' => $season]);
+        $transport->shouldReceive('deliver')->once()->with($tenant, 'soccer', $payload, 'soccer:signup-push:'.$row->id)
+            ->andReturn(['status' => $i ? 'suppressed' : 'accepted', 'error' => $i ? 'subscription_changed' : null]);
+    }
+    $this->delivery->run($tenant);
+    $this->delivery->run($tenant);
+    expect($this->store->row('deliveries', $tenant, $rows[0]->id)->status)->toBe('accepted')
+        ->and($this->store->row('deliveries', $tenant, $rows[1]->id)->status)->toBe('suppressed')
+        ->and(Mail::mailer()->getSymfonyTransport()->messages())->toHaveCount(1);
+    Http::assertNothingSent();
+});
+
+it('waits five minutes before retrying a rate-limited Community push and stops at five attempts', function () {
+    $tenant = $this->tenant->id;
+    $row = $this->store->insert('deliveries', $tenant, [
+        'event_id' => (string) \Illuminate\Support\Str::uuid(), 'recipient_key' => 'push:27',
+        'payload' => $this->store->encrypt(['channel' => 'web_push', 'subscription_id' => 27,
+            'user_id' => $this->admin->id, 'revision' => (string) \Illuminate\Support\Str::uuid()]),
+    ]);
+    $transport = $this->mock(CommunityWebPush::class);
+    $transport->shouldReceive('deliver')->times(5)->with($tenant, 'soccer', Mockery::type('array'), 'soccer:signup-push:'.$row)
+        ->andReturn(['status' => 'failed', 'error' => 'rate_limited']);
+    $this->delivery->run($tenant);
+    $this->delivery->run($tenant);
+    expect($this->store->row('deliveries', $tenant, $row)->attempts)->toBe(1);
+    foreach (range(1, 5) as $tick) {
+        $this->travel(5)->minutes();
+        $this->delivery->run($tenant);
+    }
+    $done = $this->store->row('deliveries', $tenant, $row);
+    expect($done->status)->toBe('rejected')->and($done->attempts)->toBe(5);
 });
