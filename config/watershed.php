@@ -23,5 +23,17 @@ I, the participant, have read the rules of conduct, the above evaluation of my h
 I acknowledge that participation in the activity of this ministry involves risk to the participant (and to the participants’ parents or guardians, if the participant is a minor), and may result in various types of injury including, but not limited to, the following:  sickness, bodily injury, death, emotional injury, personal injury, property damage, and financial damage.
 
 In consideration for the opportunity to participate in the activities of this ministry, the participant (or parent/guardian if the participant is a minor) acknowledges and accepts the risks of injury associated with participation in and transportation to and from any activities.  The participant (or parent/guardian) accepts financial responsibility for any injury or other loss sustained during any activities or during transportation to and from any activities, as well as for any medical treatment rendered to the participant that is authorized by the sponsor or its agents, employees, volunteers, or any other representatives (collectively referred to as the “ministry sponsor”).  Further, the participant (or parent/guardian) releases and promises to indemnify, defend, and hold harmless the activity sponsor for any injury arising directly or indirectly out of any activities or transportation to and from activities, whether such injury arises out of negligence of the activity sponsor, the participant, or otherwise.',
+    'spring_courses' => [
+        'storytime' => ['title' => 'Storytime', 'time' => '9:30 to 10:00', 'tracks' => ['kinder']],
+        'american-sign-language' => ['title' => 'American Sign Language', 'time' => '9:30 to 10:00', 'tracks' => ['lower', 'upper'], 'gender' => ['female', 'girl', 'f']],
+        'aerospace' => ['title' => 'Aerospace', 'time' => '9:30 to 10:00', 'tracks' => ['lower', 'upper'], 'gender' => ['male', 'boy', 'm']],
+        'littles-wiggles' => ['title' => 'Littles Wiggles', 'time' => '10:00 to 10:30', 'tracks' => ['kinder']],
+        'weather-wonders' => ['title' => 'Weather Wonders', 'time' => '10:00 to 10:30', 'tracks' => ['lower']],
+        'the-art-of-storytelling' => ['title' => 'The Art of Storytelling', 'time' => '10:00 to 10:30', 'tracks' => ['upper']],
+        'montessori-numbers' => ['title' => 'Montessori Numbers', 'time' => '11:00 to 12:00', 'tracks' => ['kinder']],
+        'missions-around-the-world' => ['title' => 'Missions Around the World', 'time' => '11:00 to 11:30', 'tracks' => ['lower', 'upper']],
+        'birds-of-a-feather' => ['title' => 'Birds of a Feather', 'time' => '11:30 to 12:00', 'tracks' => ['lower']],
+        'nutrition' => ['title' => 'Nutrition', 'time' => '11:30 to 12:00', 'tracks' => ['upper']],
+    ],
     'leaders' => ['johncollinsemail@gmail.com', 'sarahcollins0816@gmail.com'],
 ];
