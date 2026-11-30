@@ -40,9 +40,10 @@ it('restricts coaches to assigned teams and denies website payment and parent ad
     $coach->tenants()->attach($this->tenant, ['role' => 'member', 'membership_active' => true]);
     $this->store->insert('coaches', $this->tenant->id, ['user_id' => $coach->id, 'name' => 'Preview Coach', 'role' => 'assistant', 'team_keys' => json_encode(['green-bears'])]);
     $this->actingAs($coach)->get('/soccer/teams?tenant=wren-family-soccer')->assertOk()->assertSeeText('Green Bears')->assertDontSeeText('Red Falcons')->assertDontSeeText('Season settings');
-    foreach (['parents', 'settings', 'website'] as $section) {
+    foreach (['parents', 'settings', 'website', 'shirts'] as $section) {
         $this->get('/soccer/'.$section.'?tenant=wren-family-soccer')->assertForbidden();
     }
+    $this->get('/soccer/shirts?tenant=wren-family-soccer&download=csv')->assertForbidden();
     $this->post('/soccer/actions/refund?tenant=wren-family-soccer', [])->assertForbidden();
 });
 it('denies strangers even when they know the Wren tenant slug', function () {
@@ -311,4 +312,85 @@ it('stores sender details encrypted without rendering or flashing tax identifier
     $coach->tenants()->attach($this->tenant, ['role' => 'member', 'membership_active' => true]);
     $this->store->insert('coaches', $this->tenant->id, ['user_id' => $coach->id, 'name' => 'Fixture coach', 'role' => 'assistant', 'team_keys' => json_encode(['green-bears'])]);
     $this->actingAs($coach)->post('/soccer/actions/sms-profile?tenant=wren-family-soccer', $input)->assertForbidden();
+});
+
+it('reconciles shirts by season and exports quantities without recipient details', function () {
+    $newSeason = fn (int $tenant, string $key) => $this->store->insert('seasons', $tenant, [
+        'season_key' => $key, 'name' => $key, 'teams' => json_encode(config('soccer.teams')),
+    ]);
+    $other = Tenant::create(['name' => 'Another league', 'slug' => 'another-league']);
+    $foreignSeason = $newSeason($other->id, 'spring-2027');
+    $pastSeason = $newSeason($this->tenant->id, 'fall-2026');
+    $family = $this->store->insert('families', $this->tenant->id, [
+        'email' => 'shirts@example.com',
+        'profile' => $this->store->encrypt(['coaching_by_season' => ['spring-2027' => [
+            'volunteer' => true, 'name' => 'Private Volunteer', 'jersey_size' => 'Adult M',
+            'teams' => ['red-falcons', 'green-bears'],
+        ]]]),
+    ]);
+    $otherFamily = $this->store->insert('families', $other->id, ['profile' => $this->store->encrypt([])]);
+    $register = function (string $name, array $changes = [], ?Tenant $tenant = null, ?string $familyId = null) use ($family) {
+        $tenant ??= $this->tenant;
+        $familyId ??= $family;
+        $player = $this->store->insert('players', $tenant->id, [
+            'family_id' => $familyId, 'name' => $name, 'birthday' => '2020-01-01', 'profile' => $this->store->encrypt([]),
+        ]);
+        $this->store->insert('registrations', $tenant->id, [
+            'season_id' => $this->season, 'family_id' => $familyId, 'player_id' => $player,
+            'team_key' => 'blue-dragons', 'status' => 'registered', 'needs_jersey' => true,
+            'jersey_size' => 'Youth S', 'amount_cents' => 5000, 'payment_status' => 'paid',
+            'queued_at' => now(), ...$changes,
+        ]);
+    };
+    $register('Private Paid');
+    $register('Private Waived', ['waived' => true, 'amount_cents' => 0, 'payment_status' => 'waived']);
+    $register('Private Missing', ['jersey_size' => null]);
+    foreach (['waitlisted', 'offered', 'payment_pending'] as $status) {
+        $register('Pending '.$status, ['status' => $status, 'payment_status' => 'unpaid']);
+    }
+    $register('Reuse Fixture', ['needs_jersey' => false]);
+    $register('Cancelled Fixture', ['status' => 'cancelled']);
+    $register('Historical Fixture', ['status' => 'historical']);
+    $register('Past Season Fixture', ['season_id' => $pastSeason, 'jersey_size' => 'Youth XL']);
+    $register('Other Tenant Fixture', ['season_id' => $foreignSeason], $other, $otherFamily);
+
+    $coach = User::factory()->create(['is_active' => true, 'email' => 'coach-fixture@example.com']);
+    $coach->tenants()->attach($this->tenant, ['role' => 'member', 'membership_active' => true]);
+    $this->store->insert('families', $this->tenant->id, [
+        'email' => $coach->email,
+        'profile' => $this->store->encrypt(['coaching_by_season' => ['spring-2027' => [
+            'volunteer' => true, 'name' => 'PRIVATE Assigned Coach', 'jersey_size' => 'Adult L', 'teams' => ['red-falcons'],
+        ]]]),
+    ]);
+    $this->store->insert('coaches', $this->tenant->id, [
+        'user_id' => $coach->id, 'name' => 'Private Assigned Coach', 'role' => 'head',
+        'team_keys' => json_encode(['red-falcons']), 'jersey_size' => 'L',
+    ]);
+
+    $url = '/soccer/shirts?tenant=wren-family-soccer';
+    $this->actingAs($this->admin)->get($url)->assertOk()
+        ->assertSeeText('Private Paid')->assertSeeText('Private Waived')->assertSeeText('Private Missing')
+        ->assertSeeText('Private Volunteer')->assertSeeText('Private Assigned Coach')
+        ->assertDontSeeText('Reuse Fixture')->assertDontSeeText('Cancelled Fixture')->assertDontSeeText('Historical Fixture')
+        ->assertDontSeeText('Past Season Fixture')->assertDontSeeText('Other Tenant Fixture');
+    $this->get($url.'&season='.$pastSeason)->assertOk()->assertSeeText('Past Season Fixture')
+        ->assertDontSeeText('Private Volunteer')->assertDontSeeText('Private Assigned Coach')->assertDontSeeText('Private Paid');
+
+    $this->get($url.'&season='.$foreignSeason)->assertNotFound();
+    $this->get($url.'&season='.$foreignSeason.'&download=csv')->assertNotFound();
+
+    $response = $this->get($url.'&season='.$this->season.'&download=csv')->assertOk()->assertDownload();
+    $csv = $response->getContent() ?: $response->streamedContent();
+    expect($csv)->not->toContain('Private', 'Fixture', 'shirts@example.com', $family);
+    $lines = preg_split('/\R/', trim(ltrim($csv, "\xEF\xBB\xBF")));
+    $header = str_getcsv(array_shift($lines), escape: '');
+    expect($header)->toBe(['Section', 'Team', 'Shirt type', 'Size', 'Quantity', 'Note']);
+    $rows = collect($lines)->map(fn ($line) => array_combine($header, str_getcsv($line, escape: '')));
+    $order = $rows->where('Section', 'Order list');
+    expect($order)->toHaveCount(2)
+        ->and($order->where('Team', 'Blue Dragons')->where('Size', 'Youth S')->sole()['Quantity'])->toBe('2')
+        ->and($order->where('Team', 'Red Falcons')->where('Size', 'Adult L')->sole()['Quantity'])->toBe('1')
+        ->and($rows->where('Section', 'Volunteer requests')->sole()['Quantity'])->toBe('1')
+        ->and($rows->where('Section', 'Needs review')->sum('Quantity'))->toBe(1)
+        ->and($rows->where('Section', 'Pending players')->sum('Quantity'))->toBe(3);
 });

@@ -273,6 +273,25 @@ registration, approval and actual SMS delivery proof still gate opening.
 
 ## Daily administration
 
+### T-shirt reconciliation
+
+Open T-shirt reconciliation in the Wren Soccer sidebar. The selected season's
+order list counts one new shirt per registered player who requested one,
+including fee-waived players. The team and size come from that registration.
+Active assigned coaches with one team and a known adult size also count in the
+current registration season. The coach assignment table has no season field.
+The page shows recipient names for checking counts.
+
+The volunteer section shows season-specific coach requests and preferred teams.
+A volunteer who selects several teams has one request. Pending player requests
+and confirmed requests needing a size or team appear separately from orderable
+quantities. The CSV uses the same sections and contains aggregate counts.
+Filter its Section column to Order list for supplier quantities. These counts
+represent registration demand. Reconcile any shirts purchased separately with
+the supplier's records.
+
+### Family submissions and fees
+
 One family submission can include several children. Each child has an immutable
 season release and a separate PDF. Shared guardian details/signatures are reused
 inside that submission; recurring medical details require fresh review. PDF

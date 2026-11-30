@@ -8,6 +8,7 @@ use App\Services\Soccer\SoccerAccess;
 use App\Services\Soccer\SoccerGroupMeService;
 use App\Services\Soccer\SoccerPaymentService;
 use App\Services\Soccer\SoccerRegistrationService;
+use App\Services\Soccer\SoccerShirtReconciliation;
 use App\Services\Soccer\SoccerStore;
 use App\Services\Soccer\SoccerWebsiteService;
 use Illuminate\Http\Request;
@@ -22,11 +23,29 @@ class SoccerWorkspaceController extends Controller
         $t = $this->access->tenant($r);
         $admin = $this->access->admin($t, $r->user());
         $coach = $this->access->coach($t, $r->user());
-        abort_unless(in_array($section, ['home', 'parents', 'players', 'coaches', 'teams', 'messages', 'settings', 'website'], true), 404);
+        abort_unless(in_array($section, ['home', 'parents', 'players', 'coaches', 'teams', 'messages', 'settings', 'website', 'shirts'], true), 404);
         if (! $admin) {
             abort_unless(in_array($section, ['home', 'players', 'teams', 'coaches', 'messages'], true), 403);
         }
         $seasons = $this->store->query('seasons', $t->id)->orderByDesc('season_key')->get();
+        if ($section === 'shirts') {
+            $season = $r->has('season')
+                ? $seasons->firstWhere('id', $r->query('season'))
+                : ($seasons->firstWhere('season_key', 'spring-2027') ?? $seasons->first());
+            abort_if($r->has('season') && ! $season, 404);
+            $report = $season ? app(SoccerShirtReconciliation::class)->report($t->id, $season) : null;
+
+            if ($r->query('download') === 'csv') {
+                abort_unless($season, 404);
+
+                return $this->shirtCsv($season, $report);
+            }
+
+            return response()->view('soccer.shirts', [
+                'tenant' => $t, 'admin' => $admin, 'coach' => $coach, 'section' => $section,
+                'season' => $season, 'seasons' => $seasons, 'report' => $report,
+            ])->header('Cache-Control', 'private, no-store');
+        }
         $selected = $seasons->firstWhere('id', $r->query('season')) ?? $seasons->firstWhere('season_key', 'spring-2027');
         $regs = $this->store->query('registrations', $t->id)->when($selected, fn ($q) => $q->where('season_id', $selected->id))->when(! $admin, fn ($q) => $q->whereIn('team_key', json_decode($coach->team_keys, true)))->get();
         $players = $this->store->query('players', $t->id)->when(! $admin, fn ($q) => $q->whereIn('id', $regs->pluck('player_id')))->orderBy('name')->get()->map(fn ($p) => [...(array) $p, 'profile' => $this->store->decrypt($p->profile)])->keyBy('id');
@@ -54,6 +73,32 @@ class SoccerWorkspaceController extends Controller
         }
 
         return response()->view('soccer.workspace', $data)->header('Cache-Control', 'private, no-store');
+    }
+
+    private function shirtCsv(object $season, array $report)
+    {
+        $filename = 'wren-shirt-reconciliation-'.\Illuminate\Support\Str::slug($season->season_key).'.csv';
+
+        return response()->streamDownload(function () use ($report) {
+            $file = fopen('php://output', 'wb');
+            $write = static function (array $cells) use ($file) {
+                $escaped = array_map(static fn ($value) => is_string($value) && preg_match('/^\s*[=+@-]|^[\t\r\n]/', $value)
+                    ? "'".$value : $value, $cells);
+                fputcsv($file, $escaped, ',', '"', '', "\r\n");
+            };
+            $write(['Section', 'Team', 'Shirt type', 'Size', 'Quantity', 'Note']);
+            foreach ($report['groups'] as $group) {
+                $write(['Order list', $group['team'], $group['kind'], $group['size'], $group['required'], '']);
+            }
+            foreach (['volunteers' => 'Volunteer requests', 'review' => 'Needs review', 'pending' => 'Pending players'] as $key => $label) {
+                $rows = collect($report[$key])->groupBy(fn ($row) => serialize([$row['team'], $row['kind'], $row['size'], $row['reason']]));
+                foreach ($rows as $matches) {
+                    $row = $matches->first();
+                    $write([$label, $row['team'], $row['kind'], $row['size'], $matches->count(), $row['reason']]);
+                }
+            }
+            fclose($file);
+        }, $filename, ['Content-Type' => 'text/csv; charset=UTF-8', 'Cache-Control' => 'private, no-store']);
     }
 
     public function action(Request $r, string $action)
