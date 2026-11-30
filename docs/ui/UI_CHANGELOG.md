@@ -1,3 +1,7 @@
+## 2026-11-30 · Watershed leadership rosters
+
+Leadership can browse photo cards by scheduled class, cutoff age or placement track. Each card expands to show its students. Accepted and registered families appear as single-row summaries with placement details and signed releases inside.
+
 ## 2026-11-30 · Transaction review and card checks
 
 Transactions and Needs review share a selection toolbar. Select visible purchases,

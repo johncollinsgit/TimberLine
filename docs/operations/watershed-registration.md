@@ -117,3 +117,5 @@ tenant admin membership and the Wren entitlement. Site source URLs are origin/pa
 allowlisted, redirects rejected, and responses use private no-store/no-referrer.
 Prefill checks signed releases across both Wren seasons, then applies canonical
 reviewed medical profile fields. Fresh consent/signatures are still required.
+
+Leadership can open a roster card in the Watershed workspace to see accepted and registered students. Class lists follow approved tracks and the active semester schedule. Spring 2027 elementary students whose morning assignment cannot be determined appear under “Confirm morning class.” The age view uses the birthday on the application and the school year's September 1 cutoff. Family summaries expand to show individual placements, signed releases and review actions.

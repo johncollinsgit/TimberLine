@@ -7,6 +7,7 @@ use App\Models\Tenant;
 use App\Services\Soccer\SoccerStore;
 use App\Services\Watershed\WatershedPlacement;
 use App\Services\Watershed\WatershedRegistration;
+use App\Services\Watershed\WatershedRosters;
 use App\Services\Watershed\WatershedStore;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -31,7 +32,10 @@ class WatershedWorkspaceController extends Controller
         $families = $shared->query('families', $t->id)->get()->mapWithKeys(fn ($f) => [$f->id => ['id' => $f->id, 'email' => $f->email, 'name' => $shared->decrypt($f->profile)['parentName'] ?? $f->email, 'preapproved' => (bool) $s->query('family_states', $t->id)->where('family_id', $f->id)->value('preapproved')]]);
         $apps = $s->query('applications', $t->id)->where('term_id', $term->id)->latest('created_at')->get()->map(fn ($a) => [...(array) $a, 'data' => $s->decrypt($a->payload), 'releases' => $s->query('releases', $t->id)->where('application_id', $a->id)->get(['id', 'player_id', 'signed_at'])]);
 
-        return view('watershed.workspace', ['tenant' => $t, 'term' => $term, 'families' => $families, 'applications' => $apps, 'classes' => WatershedPlacement::CLASSES, 'maximum' => app(WatershedPlacement::class)->maximum($term->school_year), 'imports' => $s->query('imports', $t->id)->whereNull('family_id')->get()->map(fn ($x) => ['id' => $x->id, ...$s->decrypt($x->payload)]), 'deliveries' => $s->query('deliveries', $t->id)->select('status')->get()->countBy('status')]);
+        $rosterView = in_array($r->query('roster'), ['age', 'track'], true) ? $r->query('roster') : 'class';
+        $rosters = app(WatershedRosters::class)->groups($apps, $term, $rosterView);
+
+        return view('watershed.workspace', ['rosters' => $rosters, 'rosterView' => $rosterView, 'tenant' => $t, 'term' => $term, 'families' => $families, 'applications' => $apps, 'classes' => WatershedPlacement::CLASSES, 'maximum' => app(WatershedPlacement::class)->maximum($term->school_year), 'imports' => $s->query('imports', $t->id)->whereNull('family_id')->get()->map(fn ($x) => ['id' => $x->id, ...$s->decrypt($x->payload)]), 'deliveries' => $s->query('deliveries', $t->id)->select('status')->get()->countBy('status')]);
     }
 
     public function action(Request $r, string $action)

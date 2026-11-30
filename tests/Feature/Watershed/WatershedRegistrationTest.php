@@ -417,3 +417,34 @@ it('delivers Watershed email even with a full backlog of Community web push jobs
     Mail::assertSent(WatershedMail::class, fn ($mail) => $mail->hasTo($this->family->email));
     expect($this->s->query('deliveries', $tenant)->where('status', 'pending')->count())->toBeGreaterThan(0);
 });
+
+it('opens private class and cutoff-age rosters with approved placements and compact family details', function () {
+    $this->svc->preapprove($this->tenant->id, $this->fid, true, 1);
+    $this->svc->submit($this->tenant->id, $this->family, $this->submission);
+    $leader = User::factory()->create(['email' => 'leader@example.test', 'approved_at' => now(), 'is_active' => true]);
+    $leader->tenants()->attach($this->tenant, ['role' => 'admin', 'membership_active' => true]);
+    config(['watershed.leaders' => [$leader->email]]);
+    $url = route('watershed.workspace', ['tenant' => $this->tenant->slug]);
+    $this->get($url)->assertRedirect();
+    $this->actingAs($leader)->get($url)->assertOk()->assertSeeText('Storytime')->assertSeeText('Example Child')->assertSee('class="family-card"', false)->assertSeeText('Signed release');
+    $this->get($url.'&roster=age')->assertOk()->assertSeeText('Age 4')->assertSeeText('September 1, 2026')->assertDontSeeText('Storytime');
+    config(['watershed.leaders' => []]);
+    $this->get($url.'&roster=age')->assertForbidden();
+});
+
+it('keeps the split morning block, shared classes and enrollment status distinct', function () {
+    $children = [
+        ['name' => 'A', 'class' => 'lower', 'birthday' => '2018-09-02', 'medical' => ['child1Gender' => 'Female']],
+        ['name' => 'B', 'class' => 'upper', 'birthday' => '2018-09-01', 'medical' => ['child1Gender' => 'boy']],
+        ['name' => 'C', 'class' => 'upper', 'birthday' => null],
+    ];
+    $apps = collect([['status' => 'registered', 'data' => ['children' => $children]], ['status' => 'pending', 'data' => ['children' => $children]]]);
+    $rosters = app(\App\Services\Watershed\WatershedRosters::class);
+    $term = (object) ['term_key' => 'spring-2027', 'school_year' => 2026];
+    $classes = $rosters->groups($apps, $term, 'class');
+    expect(array_column($classes['american-sign-language']['students'], 'name'))->toBe(['A'])
+        ->and(array_column($classes['aerospace']['students'], 'name'))->toBe(['B'])
+        ->and(array_column($classes['unassigned']['students'], 'name'))->toBe(['C'])
+        ->and($classes['missions-around-the-world']['students'])->toHaveCount(3);
+    expect(array_column($rosters->groups($apps, $term, 'age'), 'title'))->toBe(['Age 7', 'Age 8', 'Age unconfirmed']);
+});
