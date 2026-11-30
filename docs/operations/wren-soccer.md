@@ -1,3 +1,9 @@
+## Everbranch Community
+
+Open `/community` on the Everbranch app host and sign in as a Wren admin. On iPhone, use Safari’s **Add to Home Screen**, open the installed app, then tap **Enable alerts** and allow notifications. The app offers soccer and the shirt report to Wren admins, and the Watershed roster to designated Watershed leaders. Each phone enrolls independently. The service worker caches no roster data.
+
+Set a dedicated, stable P-256 Web Push signing pair in `COMMUNITY_VAPID_PUBLIC_KEY` and `COMMUNITY_VAPID_PRIVATE_KEY`, and a contact URL or mailto address in `COMMUNITY_VAPID_SUBJECT`, in the shared release environment. Rotating these keys requires devices to re-enroll. Only newly submitted signups target devices enrolled at submission. Each program worker rechecks access and device enrollment before dispatch. A provider acceptance records a handoff to the push service; receipt on a specific phone requires device-side confirmation.
+
 ## SMS account-review preparation (2026-10-26)
 
 Public Wren policies are `/privacy`, `/terms` and `/sms`; the latter presents

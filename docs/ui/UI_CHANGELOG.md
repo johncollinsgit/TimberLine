@@ -1,3 +1,7 @@
+## 2026-11-30 · Everbranch Community
+
+Wren admins can install Everbranch Community from the soccer or Watershed workspace, open their authorized rosters and opt in to signup notifications on each phone.
+
 ## 2026-11-30 · Trajectory Home and House
 
 Home centers the month by name and groups account, scope, report options and

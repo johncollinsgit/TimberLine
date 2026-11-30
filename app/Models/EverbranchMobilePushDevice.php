@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -25,6 +26,11 @@ class EverbranchMobilePushDevice extends Model
             'notifications_enabled' => 'boolean',
             'last_seen_at' => 'datetime',
         ];
+    }
+
+    public function scopeNativeApps(Builder $query): Builder
+    {
+        return $query->whereIn('platform', ['ios', 'android']);
     }
 
     public function user(): BelongsTo

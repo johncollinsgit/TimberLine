@@ -405,7 +405,7 @@ class EverbranchMobileController extends Controller
         ]);
         $user = $this->user($request);
         $hash = hash('sha256', $validated['device_token']);
-        $device = EverbranchMobilePushDevice::query()->updateOrCreate(
+        $device = EverbranchMobilePushDevice::query()->nativeApps()->updateOrCreate(
             ['device_token_hash' => $hash],
             [
                 'user_id' => (int) $user->id,
@@ -424,7 +424,7 @@ class EverbranchMobileController extends Controller
     public function unregisterPushDevice(Request $request): JsonResponse
     {
         $validated = $request->validate(['device_token' => ['required', 'string', 'max:4096']]);
-        EverbranchMobilePushDevice::query()
+        EverbranchMobilePushDevice::query()->nativeApps()
             ->where('user_id', $this->user($request)->id)
             ->where('device_token_hash', hash('sha256', $validated['device_token']))
             ->delete();

@@ -1,0 +1,15 @@
+{
+    "id": "/community/",
+    "name": "Everbranch Community",
+    "short_name": "Everbranch Community",
+    "description": "Wren Family Soccer and Watershed Fellowship rosters and signup alerts.",
+    "start_url": "/community/home?tenant=wren-family-soccer",
+    "scope": "/community/",
+    "display": "standalone",
+    "background_color": "#f4f7f3",
+    "theme_color": "#183e34",
+    "icons": [
+        { "src": "/community-assets/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+        { "src": "/community-assets/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+    ]
+}

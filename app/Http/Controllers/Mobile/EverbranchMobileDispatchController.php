@@ -32,7 +32,7 @@ class EverbranchMobileDispatchController extends Controller
             ->whereIn('user_id', $memberIds)->whereIn('status', ['running', 'paused'])
             ->with('job:id,tenant_id,title,customer_name,scheduled_for,operational_status')
             ->latest('clocked_in_at')->get()->unique('user_id')->keyBy('user_id');
-        $lastSeen = EverbranchMobilePushDevice::query()->whereIn('user_id', $memberIds)
+        $lastSeen = EverbranchMobilePushDevice::query()->nativeApps()->whereIn('user_id', $memberIds)
             ->selectRaw('user_id, max(last_seen_at) as last_seen_at')->groupBy('user_id')->pluck('last_seen_at', 'user_id');
         $jobs = FieldServiceJob::query()->forTenantId((int) $tenant->id)->notGeneratedQuickBooksInvoice()
             ->whereNull('archived_at')->where(fn ($query) => $query->whereNull('operational_status')->orWhereNotIn('operational_status', ['complete', 'canceled', 'history']))

@@ -2,6 +2,8 @@
 
 namespace App\Services\Soccer;
 
+use App\Services\Community\CommunitySignupOutbox;
+
 class SoccerEvents
 {
     public function __construct(private SoccerStore $store) {}
@@ -27,6 +29,7 @@ class SoccerEvents
             }
         }
         if ($action === 'family_registration_submitted' && $season && $family && ! empty($data['registration_ids'])) {
+            app(CommunitySignupOutbox::class)->enqueue($this->store, $tenant, 'soccer', $id, ['season' => $season]);
             $alert = app(WrenSignupSms::class)->payload($tenant, 'soccer', $season);
             if ($alert) {
                 $this->queueNotification($tenant, $id, 'roster_sms', $alert);

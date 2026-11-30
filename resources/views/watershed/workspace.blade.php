@@ -1,7 +1,7 @@
 <x-layouts::app.sidebar title="The Watershed"><flux:main><style>.ws{max-width:1160px;margin:auto;color:#173e3b;font-size:16px}.ws h1{font-size:34px;font-weight:650}.ws h2{font-size:23px;margin:20px 0}.ws h3{font-size:19px;font-weight:600}.ws section,.ws article{background:#fff;border:1px solid #d7e4df;border-radius:14px;padding:24px;margin:18px 0}.ws p{line-height:1.6}.ws button,.ws .button{display:inline-block;background:#173e3b;color:white;border-radius:8px;padding:10px 17px;margin:8px 8px 8px 0}.ws input,.ws select,.ws textarea{border:1px solid #94b2a6;border-radius:6px;padding:9px;max-width:100%}.ws .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}.ws .quiet{color:#527268;font-size:14px}.ws summary{padding:12px;cursor:pointer}.ws label{display:block;margin:10px 0}.ws .notice{padding:15px;background:#edf4f2;border-radius:10px}</style><div class="ws">
 @php($actionUrl=fn($a)=>route('watershed.action',['action'=>$a,'tenant'=>$tenant->slug]))
 <h1>The Watershed</h1><p>{{ $term->name }} · School year {{ $term->school_year }}–{{ $term->school_year+1 }} · Placement cutoff September 1 · Through grade {{ $maximum }}</p>
-<a href="{{ route('soccer.workspace',['tenant'=>$tenant->slug]) }}">Wren Soccer workspace</a> · <a href="https://watershedfellowship.com/register" target="_blank" rel="noopener">Parent registration</a>
+<a href="{{ route('soccer.workspace',['tenant'=>$tenant->slug]) }}">Wren Soccer workspace</a> · <a href="{{ route('community.home',['tenant'=>$tenant->slug]) }}">Everbranch Community</a> · <a href="https://watershedfellowship.com/register" target="_blank" rel="noopener">Parent registration</a>
 @if(session('status'))<p role="status" class="notice">{{ session('status') }}</p>
 @endif
 
