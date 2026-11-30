@@ -278,18 +278,20 @@ class LedgerService
             $query->whereDate('t.posted_on', '<=', $end);
         }
 
-        $entries = $query->select(['t.*', 'trajectory_allocations.id as allocation_id', 'trajectory_allocations.amount_cents as allocated_cents'])->orderBy('t.posted_on')->get()->map(function ($row) use ($space): array {
-            $own = (int) $row->space_id === $space->id;
+        $entries = $query->select(['t.id', 't.space_id', 't.account_id', 't.posted_on', 't.amount_cents', 't.merchant',
+            't.category', 't.flow', 't.reviewed', 't.version', 't.explanation', 't.face_punched', 't.bullshit_spending',
+            'trajectory_allocations.id as allocation_id', 'trajectory_allocations.amount_cents as allocated_cents'])->orderBy('t.posted_on')->get()->map(function ($row) use ($space): array {
+                $own = (int) $row->space_id === $space->id;
 
-            // Shared allocations disclose neither the source account nor the unsplit amount.
-            return ['id' => (int) $row->id, 'allocation_id' => (int) $row->allocation_id, 'date' => substr($row->posted_on, 0, 10), 'amount_cents' => (int) $row->allocated_cents,
-                'merchant' => $own ? decrypt($row->merchant, false) : 'Shared allocation',
-                ...($own && (int) $row->allocated_cents !== (int) $row->amount_cents ? ['statement_amount_cents' => (int) $row->amount_cents] : []),
-                'category' => $row->category, 'flow' => $row->flow, 'reviewed' => (bool) $row->reviewed,
-                'face_punched' => (bool) $row->face_punched, 'bullshit_spending' => (bool) $row->bullshit_spending,
-                'editable' => $own, 'version' => (int) $row->version, 'account_id' => $own ? (int) $row->account_id : null,
-                'explanation' => $own ? $row->explanation : 'Only your allocated amount is visible.'];
-        })->all();
+                // Shared allocations disclose neither the source account nor the unsplit amount.
+                return ['id' => (int) $row->id, 'allocation_id' => (int) $row->allocation_id, 'date' => substr($row->posted_on, 0, 10), 'amount_cents' => (int) $row->allocated_cents,
+                    'merchant' => $own ? decrypt($row->merchant, false) : 'Shared allocation',
+                    ...($own && (int) $row->allocated_cents !== (int) $row->amount_cents ? ['statement_amount_cents' => (int) $row->amount_cents] : []),
+                    'category' => $row->category, 'flow' => $row->flow, 'reviewed' => (bool) $row->reviewed,
+                    'face_punched' => (bool) $row->face_punched, 'bullshit_spending' => (bool) $row->bullshit_spending,
+                    'editable' => $own, 'version' => (int) $row->version, 'account_id' => $own ? (int) $row->account_id : null,
+                    'explanation' => $own ? $row->explanation : 'Only your allocated amount is visible.'];
+            })->all();
 
         $entries = app(AttributionService::class)->decorateEntries($space, app(SalesTaxService::class)->decorateEntries($space, $entries));
         $entries = app(PurchaseReturnService::class)->decorate($space, $entries);

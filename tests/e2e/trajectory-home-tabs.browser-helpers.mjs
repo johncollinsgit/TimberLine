@@ -69,8 +69,20 @@ export async function checkHomeTabs({context, origin, width, populatedHouse, sea
   await expect(content).toContainText('No transactions match this view.');
   await selectHome('Upcoming Bills');await ready();
   await expect(content).toContainText('Calendar-month obligations');
+  const beforePie = reads.length;
+  await content.evaluate(node => {
+    window.pieScreenMounts = 0;
+    const observer = new MutationObserver(records => {
+      window.pieScreenMounts += records.flatMap(record => [...record.addedNodes])
+        .filter(child => child.nodeType === 1 && (child.matches('.vf-finance') || child.querySelector('.vf-finance'))).length;
+    });
+    observer.observe(node,{childList:true});
+    window.stopCountingPies = () => observer.disconnect();
+  });
   await selectHome('Pie Graphs');await ready();
   await expect(content.locator('.vf-finance')).toBeVisible();
+  assert.equal(await page.evaluate(() => {window.stopCountingPies();return window.pieScreenMounts;}),1,'Warm screen mounts once');
+  assert.ok(!reads.slice(beforePie).some(url => /\/(dashboard|analysis|budgets|visual-context)$/.test(url.pathname)),'Warm screen reuses its authorized data');
   await checkSteadyPies(page);
   await selectHome('Transaction Review');await ready();
   await expect(content).toContainText(/review/i);
@@ -139,7 +151,13 @@ export async function checkHomeTabs({context, origin, width, populatedHouse, sea
   await expect(sidebar.getByRole('button').nth(1)).toHaveAccessibleName('Transactions');
   await transactionLink.click();await ready();await selectedHome('Transactions','home-transactions');
   await expect(content.getByRole('group',{name:'Transaction filter'})).toBeVisible();
-  if(seasonalFixture) await expect(content.getByRole('row').filter({hasText:'Fictional North Books'})).toHaveCount(1);
+  await expect(content.getByRole('button',{name:'Needs review',exact:true})).toHaveAttribute('aria-pressed','true');
+  if(seasonalFixture) {
+    const reviewed=content.getByRole('row').filter({hasText:'Fictional North Books'});
+    await expect(reviewed).toHaveCount(0);
+    await content.getByRole('button',{name:'All transactions',exact:true}).click();
+    await expect(reviewed).toHaveCount(1);
+  }
   await expect(month).toHaveAttribute('value',ledgerMonth);
   await expect(scopes).toHaveAttribute('data-scope',ledgerScope);
   await expect(accounts).toHaveValue(selected.split(':')[1]);

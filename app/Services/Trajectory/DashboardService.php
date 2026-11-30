@@ -36,10 +36,7 @@ class DashboardService
         $start = match ($range) {
             'day' => $today, 'week' => $today->startOfWeek(), 'quarter' => $today->startOfQuarter(), 'year' => $today->startOfYear(), default => $today->startOfMonth()
         };
-        $entries = collect(app(LedgerService::class)->entries($space, null, $today->toDateString(), viewer: $viewer));
-        if ($scopeAccount) {
-            $entries = $entries->where('account_id', $accountId)->values();
-        }
+        $entries = collect(app(LedgerService::class)->entries($space, null, $today->toDateString(), accountId: $accountId, viewer: $viewer));
         if ($range === 'all') {
             $start = $entries->isNotEmpty() ? CarbonImmutable::parse($entries->min('date'), $space->timezone) : $start;
         }

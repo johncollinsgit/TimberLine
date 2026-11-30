@@ -56,6 +56,42 @@ export function createLedgerActions({root,api,endpoint,dialog,field,esc,title,ge
     const lists=getReports().filter(r=>spaces.includes(r.space.id)).map(r=>r.category_options??[]);
     return [{value:'',label:'Choose a category'},...(lists[0]??[]).filter(c=>c!=='uncategorized' && lists.every(list=>list.includes(c))).map(c=>({value:c,label:title(c)}))];
   }
+  function categoryEditor(row,space) {
+    if (!selectable(row) || row.category_editable === false) return '';
+    // Populate on interaction so a long statement doesn't mount every option on every row.
+    return `<select class="tr-cell-category" data-cell-category="${esc(key(row,space))}" aria-label="Category for ${esc(row.merchant)} on ${esc(row.date)}"><option value="${esc(row.category)}">${esc(row.category_label || title(row.category))}</option></select>`;
+  }
+  function prepareCategory(event) {
+    const select=event.target.closest('[data-cell-category]');
+    if (!select || select.options.length>1) return;
+    const item=items.get(select.dataset.cellCategory);
+    if (!item) return;
+    for (const {value,label} of choices([item.space])) {
+      if (value && value!==item.row.category) select.add(new Option(label,value));
+    }
+  }
+  root.addEventListener('focusin',prepareCategory);
+  root.addEventListener('pointerdown',prepareCategory);
+  root.addEventListener('change',async event=>{
+    const select=event.target;
+    if (!select.matches('[data-cell-category]')) return;
+    const item=items.get(select.dataset.cellCategory);
+    if (!item) return;
+    const {row,space}=item, category=select.value;
+    if (busy || !selectable(row) || row.category_editable===false || category===row.category) {select.value=row.category;return;}
+    busy=true;
+    select.disabled=true;
+    try {
+      await apply('category',[payload(row,space)],category,space);
+      await refresh();
+    } catch(error) {
+      select.value=row.category;
+      notice(error.message);
+    } finally {
+      busy=false;
+      if(select.isConnected) select.disabled=false;
+    }
+  });
   function payload(row,space) {return {id:row.id,space_id:space,version:row.version};}
   async function apply(operation,transactions,category,space,pattern=null) {
     const result=await api(endpoint('/ledger-changes',space),'POST',{operation,transactions,...(pattern?{pattern}:{}),...(category?{category}:{})});
@@ -124,5 +160,5 @@ export function createLedgerActions({root,api,endpoint,dialog,field,esc,title,ge
       await apply('delete',[payload(item.row,item.space)],null,item.space);
     },'Delete transaction');
   }
-  return {setRows,checkbox,bar,sync,detail,primary,handle,record};
+  return {setRows,checkbox,bar,sync,detail,primary,handle,record,categoryEditor};
 }

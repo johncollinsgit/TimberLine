@@ -26,7 +26,9 @@ class ReconciliationService
             ? DB::table('trajectory_links')->where('household_id', $space->id)->pluck('business_id')
             : DB::table('trajectory_links')->where('business_id', $space->id)->pluck('household_id');
 
-        return $access->spaces($user)->whereIn('id', $linked->push($space->id))->keyBy('id');
+        return Space::whereIntegerInRaw('id', $linked)->where('id', '!=', $space->id)->get()
+            ->filter(fn (Space $candidate): bool => $access->allows($user, $candidate))
+            ->push($space)->keyBy('id');
     }
 
     private function receipts(iterable $ids): Collection
@@ -138,16 +140,19 @@ class ReconciliationService
         $query = $this->posted($spaces);
         if ($anchor) {
             abort_unless($anchor->space_id === $space->id && ! $anchor->removed && ! $anchor->pending, 404);
-            // Include both signs for the anchor itself but only render opposite posted amounts in row matching.
-            $query->whereIn('amount_cents', [$anchor->amount_cents, -$anchor->amount_cents])
+            // Row matching displays the selected entry and opposite postings on other accounts.
+            $query->where(fn ($q) => $q->where('id', $anchor->id)->orWhere(fn ($other) => $other
+                ->where('amount_cents', -$anchor->amount_cents)->where('account_id', '!=', $anchor->account_id)))
                 ->whereBetween('posted_on', [$anchor->posted_on->subDays(5)->startOfDay(), $anchor->posted_on->addDays(5)->endOfDay()]);
         } else {
             $query->where('posted_on', '>=', now()->subDays(90))->limit(1500);
         }
-        $rows = $query->latest('posted_on')->orderBy('id')->get();
+        $rows = $query->latest('posted_on')->orderBy('id')->get([
+            'id', 'space_id', 'account_id', 'reviewed', 'merchant', 'posted_on', 'amount_cents', 'version', 'flow',
+        ]);
         $accounts = Account::whereIn('space_id', $spaces->keys())->whereIn('id', $rows->pluck('account_id'))->get()->keyBy('id');
         $matched = $this->receipts($rows->modelKeys());
-        $protected = $this->protectedIds($rows);
+        $protected = $rows->count() > 1 ? $this->protectedIds($rows) : collect();
         $byAmount = $rows->groupBy(fn ($row) => abs($row->amount_cents));
         $candidates = [];
         $seen = [];

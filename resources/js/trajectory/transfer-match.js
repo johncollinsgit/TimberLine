@@ -7,7 +7,7 @@ export function transferButton(row, spaceId, esc) {
 }
 
 export function createTransferMatching({root, api, endpoint, dialog, field, esc, getContext, onPurpose}) {
-  let request = 0;
+  let request = 0, pendingLookup = null;
   const amount = row => (row.currency ? new Intl.NumberFormat(undefined,{style:'currency',currency:row.currency}).format(row.amount_cents/100) : String(row.amount_cents/100));
   const evidence = row => `<div class="tr-row"><div><strong>${esc(row.merchant)}</strong><p class="tr-subtle">${esc(row.date)} · ${esc(row.space)} · ${esc(row.account ?? 'Account unavailable')}</p></div><strong>${esc(amount(row))}</strong></div>`;
   function choose(match, current) {
@@ -28,9 +28,31 @@ export function createTransferMatching({root, api, endpoint, dialog, field, esc,
   async function open(spaceId, id = null, version = null) {
     const sequence = ++request, snapshot = getContext();
     const current = () => sequence === request && snapshot === getContext();
-    const response = await api(endpoint(id ? `/transactions/${id}/match` : '/reconciliation',spaceId));
-    if (!current()) return;
-    if (id && response.source?.version !== version) throw Error('The bank entry changed. Refresh before matching.');
+    pendingLookup?.abort();
+    const controller = new AbortController();
+    pendingLookup = controller;
+    const heading = id ? 'Match transfer' : 'Review possible matches';
+    dialog(heading,'<p role="status" data-transfer-loading>Looking for matching transactions…</p>',null);
+    const loading = root.querySelector('[data-transfer-loading]');
+    const modal = loading.closest('dialog');
+    const visible = () => current() && modal.open && loading.isConnected;
+    const onClose = () => { if (!modal.open) controller.abort(); };
+    modal.addEventListener('close',onClose);
+    let response;
+    try {
+      response = await api(endpoint(id ? `/transactions/${id}/match` : '/reconciliation',spaceId),'GET',null,controller.signal);
+      if (!visible() || controller.signal.aborted) return;
+      if (id && response.source?.version !== version) throw Error('The bank entry changed. Refresh before matching.');
+    } catch (error) {
+      if (visible() && !controller.signal.aborted) {
+        loading.setAttribute('role','alert');
+        loading.textContent = error.message || 'Matching transactions could not be loaded.';
+      }
+      return;
+    } finally {
+      modal.removeEventListener('close',onClose);
+      if (pendingLookup === controller) pendingLookup = null;
+    }
     if (response.matched) {
       const note = response.counterpart ? evidence(response.counterpart) : '<p>The matching entry is unavailable in your current financial spaces.</p>';
       dialog(response.can_undo ? 'Matched transfer' : 'Review existing match',evidence(response.source)+note+(response.can_undo ? '' : '<p>The saved match needs review because both original versions could not be verified.</p>'), response.can_undo ? async () => {
