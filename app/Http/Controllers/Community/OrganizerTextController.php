@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Tenant;
 use App\Services\Soccer\WrenOrganizerConsent;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -16,7 +17,7 @@ class OrganizerTextController extends Controller
 
     public function example()
     {
-        return view('community.organizer-texts', ['preview' => true, 'active' => false, 'blocked' => false]);
+        return view('community.organizer-texts', ['preview' => true, 'confirmation' => null, 'blocked' => false, 'ready' => true]);
     }
 
     private function tenant(Request $request): Tenant
@@ -32,9 +33,11 @@ class OrganizerTextController extends Controller
     {
         $tenant = $this->tenant($request);
         $phone = $this->consent->configuredPhone($tenant->id);
+        abort_unless($phone, 403);
+        $enrollment = $this->consent->enrollment($tenant->id, $phone);
 
         return response()->view('community.organizer-texts', [
-            'preview' => false, 'active' => $this->consent->activeRevision($tenant->id, $phone) !== null,
+            'preview' => false, 'confirmation' => $enrollment['confirmation_status'] ?? null, 'ready' => $this->consent->senderReady($tenant->id),
             'blocked' => $this->consent->blocked($tenant->id, $phone), 'scope' => ['tenant' => $tenant->slug],
         ])->header('Cache-Control', 'private, no-store');
     }
@@ -55,12 +58,14 @@ class OrganizerTextController extends Controller
             return $redirect->withErrors($validator);
         }
         try {
-            $this->consent->grant($tenant, $request->user(), $validator->validated()['mobile']);
+            $revision = $this->consent->grant($tenant, $request->user(), $validator->validated()['mobile']);
         } catch (ValidationException $error) {
             return $redirect->withErrors($error->errors());
         }
 
-        return $redirect->with('consent_notice', 'Your opt-in was saved. Texts can begin once the sender is approved and available.');
+        DB::afterCommit(fn () => $this->consent->confirm($tenant->id, $revision));
+
+        return $redirect;
     }
 
     public function unsubscribe(Request $request)

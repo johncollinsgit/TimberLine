@@ -25,6 +25,7 @@
 .consent-choice { display: flex; align-items: flex-start; gap: .75rem; cursor: pointer; }
 .consent-choice input { flex: none; width: 1.35rem; height: 1.35rem; margin: .2rem 0; accent-color: var(--green); }
 .field-hint { color: var(--muted); font-size: .9rem; }
+.sms-example { margin: 0; border-left: 3px solid var(--line); padding: .35rem 1rem; }
 .consent-card .button { justify-self: start; white-space: normal; }
 .consent-card .button:disabled { background: #e1e6e0; color: #49554c; }
 .text-settings input:focus-visible { outline: 3px solid #488458; outline-offset: 2px; }
