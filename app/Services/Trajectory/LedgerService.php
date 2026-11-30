@@ -278,7 +278,9 @@ class LedgerService
             $query->whereDate('t.posted_on', '<=', $end);
         }
 
-        $entries = $query->select(['t.*', 'trajectory_allocations.id as allocation_id', 'trajectory_allocations.amount_cents as allocated_cents'])->orderBy('t.posted_on')->get()->map(function ($row) use ($space): array {
+        $entries = $query->select(['t.id', 't.space_id', 't.account_id', 't.posted_on', 't.amount_cents', 't.merchant',
+            't.category', 't.flow', 't.reviewed', 't.version', 't.explanation', 't.face_punched', 't.bullshit_spending',
+            'trajectory_allocations.id as allocation_id', 'trajectory_allocations.amount_cents as allocated_cents'])->orderBy('t.posted_on')->get()->map(function ($row) use ($space): array {
             $own = (int) $row->space_id === $space->id;
 
             // Shared allocations disclose neither the source account nor the unsplit amount.

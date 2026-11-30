@@ -69,8 +69,20 @@ export async function checkHomeTabs({context, origin, width, populatedHouse, sea
   await expect(content).toContainText('No transactions match this view.');
   await selectHome('Upcoming Bills');await ready();
   await expect(content).toContainText('Calendar-month obligations');
+  const beforePie = reads.length;
+  await content.evaluate(node => {
+    window.pieScreenMounts = 0;
+    const observer = new MutationObserver(records => {
+      window.pieScreenMounts += records.flatMap(record => [...record.addedNodes])
+        .filter(child => child.nodeType === 1 && (child.matches('.vf-finance') || child.querySelector('.vf-finance'))).length;
+    });
+    observer.observe(node,{childList:true});
+    window.stopCountingPies = () => observer.disconnect();
+  });
   await selectHome('Pie Graphs');await ready();
   await expect(content.locator('.vf-finance')).toBeVisible();
+  assert.equal(await page.evaluate(() => {window.stopCountingPies();return window.pieScreenMounts;}),1,'Warm screen mounts once');
+  assert.ok(!reads.slice(beforePie).some(url => /\/(dashboard|analysis|budgets|visual-context)$/.test(url.pathname)),'Warm screen reuses its authorized data');
   await checkSteadyPies(page);
   await selectHome('Transaction Review');await ready();
   await expect(content).toContainText(/review/i);

@@ -272,10 +272,11 @@ function boot() {
         let result;
         if(scope==='both'&&personalSpace&&businessSpace){
           const [personal,business]=await Promise.all([api(dashboardPath(personalSpace.id),'GET',null,controller.signal),api(dashboardPath(businessSpace.id),'GET',null,controller.signal)]);
-          let combined=null;
-          try {combined=await api(endpoint(`/combined?business_id=${businessSpace.id}&from=${personal.range.start}&through=${personal.range.end}`,personalSpace.id));} catch {}
           const reports = [personal,business];
-          const budgets = await Promise.all(reports.map(report => api(endpoint(budgetPath(report.range.end.slice(0,7),null),report.space.id),'GET',null,controller.signal)));
+          const [combined,budgets] = await Promise.all([
+            api(endpoint(`/combined?business_id=${businessSpace.id}&from=${personal.range.start}&through=${personal.range.end}`,personalSpace.id),'GET',null,controller.signal).catch(() => null),
+            Promise.all(reports.map(report => api(endpoint(budgetPath(report.range.end.slice(0,7),null),report.space.id),'GET',null,controller.signal))),
+          ]);
           result=combinedDashboard({...personal,budget:budgets[0]},{...business,budget:budgets[1]},combined);
         } else if(primary){
           if(initialVisual)await initialVisual;
@@ -355,7 +356,20 @@ function boot() {
       target?.focus({preventScroll:true});restoringNavigation=false;historyNavigation.sync();
     }});
   const remember=()=>{historyNavigation.push();navigation.push({});$('#tr-back').hidden=false;};
-  const navigate=(view,{primary=false}={})=>{remember();tab=view;if(primary&&view==='analysis')visualFinance.clearExploration();filter={};evidenceRows=null;if(!data||isMetadataContext(data)||view==='house'||loadedDashboardContext!==reportContext()||scope!=='both'&&(isVisualFinanceView(view)||isPlanView(view))){render();void load({reuse:true});}else render();window.scrollTo(0,0);};
+  const navigate=(view,{primary=false}={})=>{
+    remember();
+    tab=view;
+    if(primary && view==='analysis') visualFinance.clearExploration();
+    filter={};
+    evidenceRows=null;
+    const sameReport=data && loadedDashboardContext===reportContext();
+    const visualReady=sameReport && !pendingDashboard && !dashboardError && !bootstrapError
+      && scope!=='both' && isVisualFinanceView(view) && !scenarioId && !seasonal && !oauthReturn
+      && !isFutureMonth() && data.projection!=='house_context' && visualFinance.hasCurrentSnapshot();
+    render();
+    if(!visualReady && (!sameReport || isMetadataContext(data) || view==='house' || scope!=='both' && (isVisualFinanceView(view)||isPlanView(view)))) void load({reuse:true});
+    window.scrollTo(0,0);
+  };
   const ensureFullDashboard=async()=>!isFutureMonth() && (!isMetadataContext(data)&&!!data&&loadedDashboardContext===reportContext()||await load({reuse:true,full:true}));
   const fetchEvidence=async (next,sourceId=active)=>{const batches=next.ids?.length>5000?Array.from({length:Math.ceil(next.ids.length/5000)},(_,index)=>({...next,ids:next.ids.slice(index*5000,(index+1)*5000)})):[next];return (await Promise.all(batches.map(batch=>api(endpoint('/evidence',sourceId),'POST',batch)))).flat();};
   const showTransactions = async (next) => {
@@ -416,7 +430,18 @@ function boot() {
   let legacyReviewRows=[];
   let transactionPage=0, transactionQuery='', transactionListContext='', transactionSort='newest';
   const transactionPageSize=35;
-  const reviewDefinitions=()=>{if(!data)return visualFinance.getReport()?.category_definitions??[];const source=data.records??[];return source.filter(record=>record.kind==='category_definition').map(record=>({id:record.id,record_id:record.id,key:record.data.key,label:record.name,parent_key:source.find(parent=>parent.id===record.data.parent_record_id)?.data.key}));};
+  const definitionCatalogs = new WeakMap();
+  const reviewDefinitions = () => {
+    if (!data?.records) return data ? [] : visualFinance.getReport()?.category_definitions ?? [];
+    const records = data.records;
+    if (!definitionCatalogs.has(records)) {
+      const byId = new Map(records.map(record => [record.id,record]));
+      definitionCatalogs.set(records,records.filter(record => record.kind==='category_definition').map(record => ({
+        id:record.id,record_id:record.id,key:record.data.key,label:record.name,parent_key:byId.get(record.data.parent_record_id)?.data.key,
+      })));
+    }
+    return definitionCatalogs.get(records);
+  };
   let categoryRefresh = 0;
   const mountedAnalysisLedger = () => tab === 'analysis' && !!root.querySelector('#tr-content .vf-ledger');
 
@@ -707,7 +732,8 @@ function boot() {
     return `<div class="tr-review-suggestions"><div class="tr-labels"><div><h3>Suggested bulk reviews</h3><p class="tr-subtle">Built from your past choices and clear merchant-title context. Nothing changes until you apply a suggestion.</p></div><span class="tr-pill">${suggestions.reduce((total,s)=>total+s.count,0)} ready</span></div>${suggestions.map((s,i)=>`<div class="tr-row tr-suggestion"><div><strong>${esc(s.merchant)} → ${esc(title(s.category))}</strong><div class="tr-subtle">${s.count} purchases · ${precise(s.amount_cents)} total · ${esc(s.evidence)}</div></div>${btn(`Review ${s.count} together`,'bulk-suggestion',`data-index="${i}"`)}</div>`).join('')}</div>`;
   }
   function transactions() {
-    let rows=(evidenceRows??data.transactions).map(row=>normalizedReviewRow(row,reviewDefinitions()));
+    const definitions=reviewDefinitions();
+    let rows=(evidenceRows??data.transactions).map(row=>normalizedReviewRow(row,definitions));
     if(filter.category)rows=rows.filter(t=>t.category===filter.category);
     if(filter.date)rows=rows.filter(t=>t.date===filter.date);
     if(filter.review){rows=rows.filter(t=>!t.reviewed||['unmatched','changed'].includes(t.transfer_review));if(!filter.ids&&!filter.date)rows=rows.filter(t=>t.date>=data.range.start&&t.date<=data.range.end);}

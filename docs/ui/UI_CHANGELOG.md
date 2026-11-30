@@ -1,3 +1,10 @@
+## 2026-11-30 · Faster matching and navigation
+
+Match opens immediately while Trajectory looks up the other side of a transfer.
+You can dismiss it while the search runs. Returning to a loaded Home chart or
+budget reuses its current report. Account-filtered dashboards read only the
+selected account’s ledger entries.
+
 ## 2026-11-30 · Transaction review and card checks
 
 Transactions and Needs review share a selection toolbar. Select visible purchases,
