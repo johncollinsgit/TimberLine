@@ -36,3 +36,22 @@ it('keeps failures unavailable and does not request other accounts for a scoped 
     Http::assertSentCount(1);
     $this->getJson($this->path.'?'.http_build_query([...$this->period, 'account_id' => 999999]))->assertNotFound();
 });
+it('checks only the explicitly mapped card for a company finance viewer without household access', function () {
+    $tenant = \App\Models\Tenant::create(['name' => 'Bank mapping company', 'slug' => 'bank-mapping-company']);
+    $tenant->accessProfile()->create(['enabled_features' => ['base']]);
+    $reader = User::factory()->create(['is_active' => true, 'email_verified_at' => now()]);
+    foreach ([$this->owner, $reader] as $member) {
+        $tenant->users()->attach($member->id, ['role' => 'owner', 'membership_active' => true]);
+    }
+    [, $business] = app(PilotService::class)->prepare($this->owner, $tenant, true);
+    $this->accounts['credit']->update(['space_id' => $business->id]);
+    $this->connection->update(['coverage' => [...$this->connection->coverage, 'account_spaces' => ['credit' => $business->id]]]);
+    Http::preventStrayRequests();
+    Http::fake(['*/accounts/balance/get' => Http::response(['accounts' => [['account_id' => 'credit', 'type' => 'credit', 'balances' => ['iso_currency_code' => 'USD', 'current' => 123.45]]]]), '*/transactions/get' => Http::response(['accounts' => [['account_id' => 'credit']], 'transactions' => [], 'total_transactions' => 0]), '*/item/get' => Http::response([])]);
+    $url = '/trajectory/spaces/'.$business->id.'/card-check?'.http_build_query($this->period);
+    $this->actingAs($reader)->getJson($url)->assertOk()->assertJsonCount(1, 'accounts')->assertJsonPath('accounts.0.balance_cents', 12345);
+    $this->getJson($this->path.'?'.http_build_query($this->period))->assertForbidden();
+    Http::assertNotSent(fn ($request) => in_array('cash', $request['options']['account_ids'] ?? [], true));
+    $this->connection->update(['coverage' => ['owner_user_id' => $this->owner->id]]);
+    $this->getJson($url)->assertOk()->assertJsonPath('accounts.0.balance_cents', null);
+});

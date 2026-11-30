@@ -9,6 +9,7 @@ import {billPromotionButton} from './bill-promotion.js';
 import {createLiveCardCheck} from './live-card-check.js';
 import {canAssignOwnership,createLedgerActions} from './ledger-actions.js';
 import {createHomeReview} from './home-review.js';
+import {compareTransactions, transactionSortControl} from './transaction-sort.js';
 import './budget-comparisons.css';
 import Chart from 'chart.js/auto';
 import {createTrajectoryApi} from './api.js';
@@ -383,6 +384,14 @@ function boot() {
   initPlanChartDetails(root,dialog);
   root.addEventListener('input', householdPlan.input);
   root.addEventListener('change', householdPlan.input);
+  root.addEventListener('change', event => {
+    if (!event.target.matches('[data-transaction-sort]')) return;
+    transactionSort=event.target.value;
+    transactionPage=0;
+    homeReview.resetPage();
+    render();
+    root.querySelector('[data-transaction-sort]')?.focus({preventScroll:true});
+  });
   root.addEventListener('submit', async event => {
     if (!event.target.matches('[data-pt-receipt-form]')) return;
     event.preventDefault();
@@ -405,7 +414,7 @@ function boot() {
   const welcome=welcomeUI({getData:()=>data,esc,btn,navigate,render,budgetImportAction:'budget-import'});
   const debtPlanner=debtPlannerUI({getData:()=>data,esc,precise,btn,plot,chart,line,render,requestScenario:(extraCents,spaceId)=>api(endpoint('/debt-scenarios',spaceId),'POST',{extra_cents:extraCents,...(accountFilter!==null&&spaceId===active?{account_id:accountFilter}:{})})});
   let legacyReviewRows=[];
-  let transactionPage=0, transactionQuery='', transactionListContext='';
+  let transactionPage=0, transactionQuery='', transactionListContext='', transactionSort='newest';
   const transactionPageSize=35;
   const reviewDefinitions=()=>{if(!data)return visualFinance.getReport()?.category_definitions??[];const source=data.records??[];return source.filter(record=>record.kind==='category_definition').map(record=>({id:record.id,record_id:record.id,key:record.data.key,label:record.name,parent_key:source.find(parent=>parent.id===record.data.parent_record_id)?.data.key}));};
   let categoryRefresh = 0;
@@ -444,7 +453,7 @@ function boot() {
   const liveCards=createLiveCardCheck({root,api,endpoint,esc,precise,context:()=>({spaces:currentReports().map(r=>({id:r.space.id,name:r.space.name})),account:accountFilter,from:data?.range?.start,through:data?.range?.end>calendarToday?calendarToday:data?.range?.end,view:tab})});
   const ledgerActions=createLedgerActions({root,api,endpoint,dialog,field,esc,title,getReports:currentReports,getSpace:()=>active,getAccount:()=>accountFilter,getView:()=>JSON.stringify([reportContext(),tab,filter,transactionPage,transactionQuery]),refresh:load,notice});
   initCompactTransactionList({root,getContext:()=>[reportContext(),tab,visualFinance.capture()]});
-  const homeReview=createHomeReview({ledgerActions,root,api,endpoint,getReports:currentReports,getContext:()=>({
+  const homeReview=createHomeReview({getSort:()=>transactionSort,ledgerActions,root,api,endpoint,getReports:currentReports,getContext:()=>({
     from:data?.range.start,through:data?.range.end,account_id:accountFilter,spaces:currentReports().map(report=>report.space),
   }),onRender:render,onChange:load,onEdit:(row,spaceId)=>transactionForm({...row,space_id:spaceId}),dialog,field,esc,precise,notice});
   const billsHome=createBillsHome({getReport:()=>data?.monthly_bills??null,esc,precise,onEdit:row=>{const record=data?.records.find(record=>record.id===row.record_id&&record.kind===row.record_kind);if(!record||record.version!==row.version){notice('These bill details changed. Refresh to review them.');return;}remember();recordForm(record.kind,record);},onEvidence:row=>showTransactions({ids:row.evidence_ids}),onManage:()=>navigate('bills'),isCurrent:report=>report?.space_id===active&&scope!=='both'&&report.month===data?.range.end.slice(0,7)});
@@ -710,6 +719,7 @@ function boot() {
       const term=transactionQuery.trim().toLocaleLowerCase();
       rows=rows.filter(row=>[row.date,row.merchant,row.category,row.source_identity?.account_name,row.space_label].some(value=>String(value??'').toLocaleLowerCase().includes(term)));
     }
+    rows.sort((left,right)=>compareTransactions(left,right,transactionSort));
     const count=rows.length, pages=Math.ceil(count/transactionPageSize);
     if(homeList){
       transactionPage=Math.min(Math.max(0,pages-1),transactionPage);
@@ -725,7 +735,7 @@ function boot() {
     const search=homeList?`<form class="tr-transaction-search" role="search" id="tr-transaction-search"><label>Merchant, account or category<input type="search" name="query" enterkeyhint="search" value="${esc(transactionQuery)}" placeholder="Enter keywords"></label><button type="submit">Search</button></form>`:'';
     const paging=homeList&&pages>1?`<div class="tr-transaction-pagination" role="group" aria-label="Transaction pages">${btn('Previous','home-list-prev',transactionPage===0?'disabled':'')}<span>${transactionPage*transactionPageSize+1}–${Math.min(count,(transactionPage+1)*transactionPageSize)} of ${count}</span>${btn('Next','home-list-next',transactionPage+1>=pages?'disabled':'')}</div>`:'';
     const tools=`<div class="tr-transaction-tools">${search}<div class="tr-transaction-filters" role="group" aria-label="Transaction filter">${btn('All transactions','clear',`aria-pressed="${!filter.review}"`)}${btn('Needs review','review',`aria-pressed="${!!filter.review}"`)}</div>${scope!=='both'?`<div role="group" aria-label="Statement tools">${btn('Match transfers','reconciliation')}${btn('Import statement','import')}</div>`:''}</div>`;
-    return panel(tab==='home-transactions'?'Transactions':'Review transactions',tools+(tab==='home-transactions'?'':reviewSuggestions())+body+paging)+liveCards.html()+(scope!=='both'?panel('Receipt research',receipts.map(r=>`<div class="tr-row"><div><strong>${esc(r.name)}</strong><p class="tr-subtle">${esc(r.data.summary)}</p><div class="tr-source">${esc(r.data.source)} · ${esc(r.data.purchased_on)} · ${r.data.transaction_id?'Matched statement #'+r.data.transaction_id:'Not matched to a posted purchase'}</div></div><div>${money(r.data.amount_cents)} ${btn('Review receipt','edit',`data-id="${r.id}"`)}</div></div>`).join('')||empty('Receipts explain existing purchases; they never create a second expense.'),btn('Add receipt evidence','add','data-kind="receipt"')):'');
+    return panel(tab==='home-transactions'?'Transactions':'Review transactions',tools+(tab==='home-transactions'?'':reviewSuggestions())+body+paging,transactionSortControl(transactionSort))+liveCards.html()+(scope!=='both'?panel('Receipt research',receipts.map(r=>`<div class="tr-row"><div><strong>${esc(r.name)}</strong><p class="tr-subtle">${esc(r.data.summary)}</p><div class="tr-source">${esc(r.data.source)} · ${esc(r.data.purchased_on)} · ${r.data.transaction_id?'Matched statement #'+r.data.transaction_id:'Not matched to a posted purchase'}</div></div><div>${money(r.data.amount_cents)} ${btn('Review receipt','edit',`data-id="${r.id}"`)}</div></div>`).join('')||empty('Receipts explain existing purchases; they never create a second expense.'),btn('Add receipt evidence','add','data-kind="receipt"')):'');
   }
   function bills() {
     const scheduleRecords=data.records.filter(r=>r.kind==='recurring');

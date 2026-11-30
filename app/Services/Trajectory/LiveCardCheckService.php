@@ -33,7 +33,7 @@ class LiveCardCheckService
             }
             $origin = Space::find($c->space_id);
             $owner = User::find($c->coverage['owner_user_id'] ?? $origin?->owner_user_id);
-            if (! $origin || ! $owner || ! $access->allows($user, $origin) || ! $access->allows($owner, $origin) || ! $access->allows($owner, $space)) {
+            if (! $origin || ! $owner || ! $access->allows($owner, $origin) || ! $access->allows($owner, $space)) {
                 continue;
             }
             $prefix = $c->provider.':'.$c->id.':';
@@ -44,7 +44,7 @@ class LiveCardCheckService
                 }
                 $remote = substr($account->source_key, strlen($prefix));
                 $target = $c->coverage['account_spaces'][$remote] ?? null;
-                if ($target !== null && (int) $target !== $space->id) {
+                if (($target !== null && (int) $target !== $space->id) || ($target === null && $origin->id !== $space->id)) {
                     continue;
                 }
                 $mapped[$remote] = $account;

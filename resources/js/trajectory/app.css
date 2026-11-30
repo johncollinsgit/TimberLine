@@ -195,3 +195,7 @@
 .tr-bank-mapping .tr-field{min-width:0;margin-top:12px}
 .tr-bank-mapping select{width:100%;min-width:0;box-sizing:border-box}
 .tr-dialog #tr-fields:has(.tr-bank-mapping){grid-auto-rows:max-content;align-content:start}
+
+/* The plot determines its own size, independently of the canvas backing store. */
+.trajectory-site .tr-chart { contain: size; }
+.trajectory-site .tr-chart > canvas { position: absolute; inset: 0; display: block; }

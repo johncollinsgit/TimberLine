@@ -145,3 +145,27 @@ test('unsupported unmapped currencies do not create accounts or an impossible ma
         ->and($this->account->fresh()->balance_cents)->toBe(0)
         ->and($this->connection->fresh()->status)->toBe('connected');
 });
+test('scheduled fallback updates overdue mapped accounts and skips a fresh check and an unmapped login', function (): void {
+    $unmapped = Connection::create(['space_id' => $this->space->id, 'external_id' => 'second-login', 'access_token' => 'unassigned', 'status' => 'mapping_required']);
+    ($this->fakeSync)([$this->remote]);
+    $this->artisan('trajectory:refresh-plaid')->assertSuccessful();
+    $this->artisan('trajectory:refresh-plaid')->assertSuccessful();
+    expect($this->account->fresh()->balance_cents)->toBe(0)->and($unmapped->fresh()->synced_at)->toBeNull();
+    expect(Http::recorded(fn ($q) => str_ends_with($q->url(), '/transactions/sync')))->toHaveCount(1);
+});
+
+test('issuer identified card repayments keep their direction, reviewed purpose and matching workflow', function (): void {
+    $credit = [...$this->remote, 'account_id' => 'credit', 'type' => 'credit'];
+    $row = ['account_id' => 'credit', 'transaction_id' => 'payment', 'date' => now()->toDateString(), 'name' => 'Payment', 'amount' => -24.95, 'pending' => false, 'iso_currency_code' => 'USD', 'personal_finance_category' => ['primary' => 'LOAN_PAYMENTS', 'detailed' => 'LOAN_PAYMENTS_CREDIT_CARD_PAYMENT']];
+    $this->connection->update(['coverage' => [...$this->connection->coverage, 'account_spaces' => ['credit' => $this->space->id]]]);
+    Http::preventStrayRequests();
+    Http::fake(['*/transactions/sync' => Http::response(['accounts' => [$credit], 'added' => [$row, [...$row, 'transaction_id' => 'other', 'amount' => 24.95]], 'modified' => [], 'removed' => [], 'next_cursor' => 'more', 'has_more' => false]), '*/liabilities/get' => Http::response([]), '*/investments/holdings/get' => Http::response([])]);
+    $plaid = app(PlaidService::class);
+    $plaid->sync($this->connection);
+    $posted = Transaction::where('amount_cents', 2495)->sole();
+    expect($posted->flow)->toBe('card_payment')->and($posted->reviewed)->toBeFalse()
+        ->and(Transaction::where('amount_cents', -2495)->sole()->flow)->toBe('expense');
+    $posted->update(['reviewed' => true, 'flow' => 'reimbursement']);
+    $plaid->sync($this->connection);
+    expect($posted->fresh()->flow)->toBe('reimbursement')->and(Transaction::count())->toBe(2);
+});

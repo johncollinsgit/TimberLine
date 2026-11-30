@@ -219,7 +219,9 @@ class PlaidService
                     return;
                 }
                 $unassigned = false;
-                $owner = $balanceOnly ? User::findOrFail($connection->coverage['owner_user_id'] ?? Space::findOrFail($connection->space_id)->owner_user_id) : null;
+                $origin = Space::findOrFail($connection->space_id);
+                $owner = User::findOrFail($connection->coverage['owner_user_id'] ?? $origin->owner_user_id);
+                app(FinanceAccess::class)->authorize($owner, $origin);
                 foreach ($accounts as $remoteId => $data) {
                     if ($balanceOnly) {
                         $sourceKey = 'plaid:'.$connection->id.':'.$remoteId;
@@ -261,6 +263,7 @@ class PlaidService
 
                         continue;
                     }
+                    app(FinanceAccess::class)->authorize($owner, Space::findOrFail($targetId ?? $connection->space_id));
                     $incomingKind = in_array($data['type'], ['credit', 'loan'], true) ? $data['type'] : 'cash';
                     if ($account->exists && ($account->kind !== $incomingKind || $account->currency !== 'USD')) {
                         app(CashBalanceSourceService::class)->assertUnlinked(Space::whereKey($account->space_id)->lockForUpdate()->firstOrFail(), $account);
@@ -281,7 +284,10 @@ class PlaidService
                             $category = match ($providerCategory) {
                                 'income' => 'income', 'rent_and_utilities' => 'utilities', 'transportation', 'travel' => 'transport', 'medical' => 'health', 'entertainment' => 'entertainment', 'bank_fees' => 'fees', default => null
                             };
-                            $rows[] = ['id' => $tx['transaction_id'], 'pending_id' => $tx['pending_transaction_id'] ?? null, 'date' => $tx['date'], 'merchant' => $tx['merchant_name'] ?? $tx['name'], 'amount_cents' => -Money::cents($tx['amount']), 'pending' => $tx['pending'], 'category' => $category];
+                            $cents = -Money::cents($tx['amount']);
+                            $cardPayment = ($tx['personal_finance_category']['detailed'] ?? null) === 'LOAN_PAYMENTS_CREDIT_CARD_PAYMENT'
+                                && (($account->kind === 'credit' && $cents > 0) || ($account->kind === 'cash' && $cents < 0));
+                            $rows[] = ['id' => $tx['transaction_id'], 'pending_id' => $tx['pending_transaction_id'] ?? null, 'date' => $tx['date'], 'merchant' => $tx['merchant_name'] ?? $tx['name'], 'amount_cents' => $cents, 'pending' => $tx['pending'], 'category' => $category, ...($cardPayment ? ['bank_card_payment' => true] : [])];
                         }
                         app(LedgerService::class)->ingest($account, $rows);
                         foreach ($page['removed'] as $removed) {

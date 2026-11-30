@@ -11,6 +11,13 @@ export async function checkLedgerActions({context,origin,engine}) {
     const rows=content.locator('tr[data-list-key]').filter({hasText:filter});
     const searchForRows=async()=>{await search.fill(filter);await content.getByRole('button',{name:'Search',exact:true}).click();await expect(rows).toHaveCount(2);};
     await searchForRows();
+    const sort=content.getByRole('combobox',{name:'Sort by'});
+    await expect(sort).toHaveValue('newest');
+    const amounts=()=>rows.locator('[data-label="Amount"]').allTextContents().then(cells=>cells.map(cell=>Math.abs(Number(cell.replace(/[^0-9.-]/g,'')))));
+    await sort.selectOption('largest');
+    const high=await amounts();assert.deepEqual(high,high.toSorted((a,b)=>b-a));assert.ok(high[0]>high[1]);
+    await sort.selectOption('smallest');assert.deepEqual(await amounts(),high.toReversed());
+    await sort.selectOption('newest');
     for (const width of phone ? [320,390] : [1440]) {
       await page.setViewportSize({width,height:880});
       const geometry=await page.locator('.tr-transaction-tools').evaluate(tools=>{

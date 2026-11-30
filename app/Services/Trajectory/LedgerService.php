@@ -31,6 +31,10 @@ class LedgerService
                     $classification = $row['import_classification'];
                     $classification['bullshit_spending'] = false;
                 }
+                if (($row['bank_card_payment'] ?? false) && $classification && ! str_starts_with($classification['explanation'] ?? '', 'Your exact merchant rule:')) {
+                    $classification = [...$classification, 'category' => 'uncategorized', 'flow' => 'card_payment', 'reviewed' => false,
+                        'explanation' => 'Your bank identified this as a credit card payment. Match its other side in review.'];
+                }
                 if ($tx && array_key_exists('bullshit_spending', $classification) && ! str_starts_with($classification['explanation'] ?? '', 'Your exact merchant rule:')) {
                     $classification['bullshit_spending'] = $tx->bullshit_spending;
                 }
@@ -280,6 +284,7 @@ class LedgerService
             // Shared allocations disclose neither the source account nor the unsplit amount.
             return ['id' => (int) $row->id, 'allocation_id' => (int) $row->allocation_id, 'date' => substr($row->posted_on, 0, 10), 'amount_cents' => (int) $row->allocated_cents,
                 'merchant' => $own ? decrypt($row->merchant, false) : 'Shared allocation',
+                ...($own && (int) $row->allocated_cents !== (int) $row->amount_cents ? ['statement_amount_cents' => (int) $row->amount_cents] : []),
                 'category' => $row->category, 'flow' => $row->flow, 'reviewed' => (bool) $row->reviewed,
                 'face_punched' => (bool) $row->face_punched, 'bullshit_spending' => (bool) $row->bullshit_spending,
                 'editable' => $own, 'version' => (int) $row->version, 'account_id' => $own ? (int) $row->account_id : null,

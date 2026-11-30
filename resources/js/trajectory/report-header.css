@@ -606,3 +606,11 @@
   .tr-app .tr-transaction-tools > form { flex-basis: 100%; max-width: none; }
   .tr-app .tr-transaction-tools button, .tr-app .tr-transaction-search input { height: 44px; }
 }
+
+.tr-transaction-sort { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; color: #405b50; font-size: .875rem; }
+.tr-transaction-sort select { max-width: 100%; min-height: 42px; padding: 5px 9px; border: 1px solid #b8ccbf; border-radius: 6px; background: #fff; color: #24473c; font: inherit; }
+@media (max-width: 700px) {
+  .tr-transaction-sort span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .tr-transaction-sort select { min-height: 44px; }
+}
+.tr-statement-amount { display: block; font-variant-numeric: tabular-nums; }

@@ -132,7 +132,7 @@ try{
  foreach (['desktop','phone'] as $engine) {
    $key='fixture-manual-category-'.$engine;
    app(App\\Services\\Trajectory\\LedgerService::class)->ingest($cash,[['id'=>$key,'date'=>now($space->timezone)->toDateString(),
-     'merchant'=>'Fictional category review '.$engine,'amount_cents'=>-378]]);
+     'merchant'=>'Fictional category review '.$engine,'amount_cents'=>$engine==='desktop'?-378:-479]]);
    $purchase=App\\Models\\Trajectory\\Transaction::where('account_id',$cash->id)->where('source_key',$cash->source_key.':'.$key)->sole();
    $purchase->update(['flow'=>'expense','category'=>'uncategorized','reviewed'=>false]);
    $reviewPurchases[$engine]=$purchase->id;

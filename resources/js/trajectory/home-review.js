@@ -1,13 +1,14 @@
 import {transferRow, transferButton, movementLabel} from './transfer-match.js';
 import {merchantIcon, categoryIcon} from './transaction-icons.js';
 import {minor} from './money.js';
+import {compareTransactions, transactionSortControl} from './transaction-sort.js';
 import {createTransactionReview, normalizedReviewRow, reviewRowKey, saveTransactionCategory, transactionIdentityHtml} from './transaction-review.js';
 
 import {billPromotionButton, canPromote} from './bill-promotion.js';
 
 const pageSize = 20;
 
-export function createHomeReview({ledgerActions,root, api, endpoint, getContext, getReports, onRender, onChange, onEdit, dialog, field, esc, precise, notice}) {
+export function createHomeReview({getSort = () => 'newest',ledgerActions,root, api, endpoint, getContext, getReports, onRender, onChange, onEdit, dialog, field, esc, precise, notice}) {
   const sessions = new Map(), dismissed = new Set();
   let visibleItems = new Map(), detail = null;
   let contextKey = '', page = 0, saved = null;
@@ -176,7 +177,7 @@ export function createHomeReview({ledgerActions,root, api, endpoint, getContext,
       // Show each allocated ledger row once in its economic space; only owned full purchases have smart actions.
       if ((!raw.editable && !raw.attribution_editable && !raw.source_identity?.authorized_source) || (raw.reviewed && !actions.length && !['unmatched','changed'].includes(raw.transfer_review))) return [];
       return [{report,row,actions}];
-    })).sort((a,b) => b.row.date.localeCompare(a.row.date) || b.row.id - a.row.id || a.report.space.id - b.report.space.id);
+    })).sort((a,b) => compareTransactions(a.row,b.row,getSort()) || a.report.space.id - b.report.space.id);
     page = Math.min(page, Math.max(0, Math.ceil(items.length / pageSize) - 1));
     const visible = items.slice(page * pageSize, (page + 1) * pageSize);
     ledgerActions?.setRows(visible.map(({row,report})=>({row,space:report.space.id})),JSON.stringify(['home-review',key(),page]));
@@ -187,7 +188,7 @@ export function createHomeReview({ledgerActions,root, api, endpoint, getContext,
     const undo = reports.map(r => `<div data-home-review-space="${esc(r.space.id)}">${namespaced(categorySession(r.space.id).renderUndo())}</div>`).join('');
     const list = visible.map(renderQueueRow).join('');
     const paging = items.length > pageSize ? `<div class="tr-actions">${page ? button('previous','Previous') : ''}<span>Page ${page + 1} of ${Math.ceil(items.length / pageSize)}</span>${(page+1)*pageSize < items.length ? button('next','Next') : ''}</div>` : '';
-    return `<section class="tr-panel tr-home-review"><h2>Transaction review</h2>${ledgerActions?.bar()??''}${undoBar()}${undo}${list || '<p class="tr-empty">No purchases need review in this period.</p>'}${paging}</section>`;
+    return `<section class="tr-panel tr-home-review"><header class="tr-panel-head"><h2>Transaction review</h2>${transactionSortControl(getSort())}</header>${ledgerActions?.bar()??''}${undoBar()}${undo}${list || '<p class="tr-empty">No purchases need review in this period.</p>'}${paging}</section>`;
   }
 
   async function handleClick(action, target) {
@@ -267,5 +268,5 @@ export function createHomeReview({ledgerActions,root, api, endpoint, getContext,
     } finally {if (target.isConnected) target.disabled = false;}
     return true;
   }
-  return {render,handleClick};
+  return {render,handleClick,resetPage:()=>{page=0;}};
 }
