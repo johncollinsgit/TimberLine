@@ -362,6 +362,7 @@ function boot() {
     if(primary && view==='analysis') visualFinance.clearExploration();
     filter={};
     evidenceRows=null;
+    assistantFocusedTransaction=null;
     const sameReport=data && loadedDashboardContext===reportContext();
     const visualReady=sameReport && !pendingDashboard && !dashboardError && !bootstrapError
       && scope!=='both' && isVisualFinanceView(view) && !scenarioId && !seasonal && !oauthReturn
