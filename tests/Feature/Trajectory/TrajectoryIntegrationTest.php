@@ -309,6 +309,19 @@ it('nets refunds before estimating spending reductions and savings opportunities
         ['id' => 'purchased', 'date' => now()->subDays(2)->toDateString(), 'merchant' => 'Shop', 'amount_cents' => -18000, 'category' => 'shopping'],
         ['id' => 'returned', 'date' => now()->subDay()->toDateString(), 'merchant' => 'Shop', 'amount_cents' => 9000, 'category' => 'shopping'],
     ]);
+    // A provider category proposes discretionary spending. Both the purchase
+    // and its partial refund must be explicitly included in this owner profile.
+    $dashboard = app(\App\Services\Trajectory\DashboardService::class);
+    expect($dashboard->build($this->space, 'month')['recommendations'])->toBe([]);
+    foreach (Transaction::where('account_id', $this->account->id)->orderBy('posted_on')->get() as $tx) {
+        $entries = collect(app(LedgerService::class)->entries($this->space));
+        $service = app(\App\Services\Trajectory\HomeReviewService::class);
+        $through = now($this->space->timezone)->toDateString();
+        $suggestions = $service->suggestions($this->space, $entries, $entries->where('id', $tx->id), collect(), $through);
+        $action = collect($suggestions[$tx->id])->firstWhere('kind', 'spending_opportunity');
+        $service->confirm($this->user, $this->space, $tx, ['version' => $tx->version, 'through' => $through,
+            'kind' => $action['kind'], 'fingerprint' => $service::fingerprint($action)]);
+    }
     $scenario = Record::create(['space_id' => $this->space->id, 'kind' => 'scenario', 'name' => 'Half the net shopping', 'data' => ['spending_reduction_bps' => 5000, 'reduction_category' => 'shopping']]);
     $data = app(\App\Services\Trajectory\DashboardService::class)->build($this->space, 'month', $scenario->id);
     expect($data['forecast']['daily'][0]['cash_cents'])->toBe(99900)

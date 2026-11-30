@@ -1,0 +1,1 @@
+Merchant symbols in transaction-merchants.svg are reproduced from Simple Icons 13.21.0 (https://www.npmjs.com/package/simple-icons/v/13.21.0) and the existing PayPal, Shopify, Square and Stripe SVGs in public/brand/payments. Simple Icons publishes its contributions under CC0. See /brand/payments/LICENSE.txt. The trademarks belong to their respective owners.

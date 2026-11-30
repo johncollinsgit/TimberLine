@@ -32,7 +32,7 @@ class RecordService
                 'rate' => ['integer', 'between:0,100000'],
                 'integer' => ['integer', 'min:0', 'max:1000000000'],
                 'budget_record_ids' => ['array', 'min:1', 'max:50'],
-                'debt_record', 'recurring_record', 'medical_need_record', 'medical_bill_record', 'program_record' => ['integer', Rule::exists('trajectory_records', 'id')->where('space_id', $space->id)->where('kind', substr($field['type'], 0, -7))->where('active', true)],
+                'debt_record', 'asset_record', 'recurring_record', 'medical_need_record', 'medical_bill_record', 'program_record' => ['integer', Rule::exists('trajectory_records', 'id')->where('space_id', $space->id)->where('kind', substr($field['type'], 0, -7))->where('active', true)],
                 'account' => ['integer', Rule::exists('trajectory_accounts', 'id')->where('space_id', $space->id)],
                 'business_space' => ['integer', Rule::exists('trajectory_spaces', 'id')->where('kind', 'business')],
                 'decimal' => ['regex:/^\d{1,8}(\.\d{1,8})?$/', 'numeric', 'gt:0'],
@@ -50,6 +50,16 @@ class RecordService
             if ($kind === 'budget' && $key === 'ends_on') {
                 $rules[$key][] = 'after_or_equal:effective_on';
             }
+        }
+        if ($kind === 'debt') {
+            $rules['secured_property_id'][] = 'required_with:home_lien_type';
+            $rules['home_lien_type'][] = 'required_with:secured_property_id,home_credit_limit_cents,home_credit_limit_on';
+            $rules['home_credit_limit_cents'][] = 'required_with:home_credit_limit_on';
+            $rules['home_credit_limit_on'][] = 'required_with:home_credit_limit_cents';
+            $rules['home_credit_limit_on'][] = 'before_or_equal:'.now($space->timezone)->toDateString();
+        }
+        if ($kind === 'asset') {
+            $rules['liens_reviewed_on'][] = 'before_or_equal:'.now($space->timezone)->toDateString();
         }
         if ($kind === 'metal') {
             $rules['plan_net_per_item_cents'][] = 'required_with:plan_sale_quote_on';
@@ -85,7 +95,7 @@ class RecordService
             if (! isset($data[$key])) {
                 continue;
             }
-            if (in_array($field['type'], ['money', 'signed_money', 'percent', 'rate', 'integer', 'account', 'business_space', 'debt_record', 'recurring_record', 'medical_need_record', 'medical_bill_record', 'program_record'], true)) {
+            if (in_array($field['type'], ['money', 'signed_money', 'percent', 'rate', 'integer', 'account', 'business_space', 'debt_record', 'asset_record', 'recurring_record', 'medical_need_record', 'medical_bill_record', 'program_record'], true)) {
                 $data[$key] = (int) $data[$key];
             }
             if ($field['type'] === 'boolean') {
@@ -162,6 +172,17 @@ class RecordService
             if (isset($data['baseline_cents']) || isset($data['baseline_on'])) {
                 abort_unless($data['metric'] === 'personal_debt' && isset($data['baseline_cents'], $data['baseline_on']) && $data['baseline_cents'] > 0 && $data['baseline_on'] <= $data['observed_on'] && $data['complete'], 422, 'Debt progress needs a positive dated baseline and complete coverage of the same debts.');
             }
+        }
+        if ($kind === 'asset' && ! empty($data['confirm_lien_inventory'])) {
+            abort_unless(! empty($data['liens_reviewed_on']), 422, 'Enter the date of the secured debt review.');
+        }
+        if ($kind === 'asset' && ! empty($data['liens_reviewed_on'])) {
+            abort_unless($space->kind === 'household' && $data['asset_type'] === 'property', 422, 'Review secured debts on a household property.');
+        }
+        if ($kind === 'debt' && ! empty($data['secured_property_id'])) {
+            $property = Record::where('space_id', $space->id)->where('kind', 'asset')->where('active', true)->find($data['secured_property_id']);
+            abort_unless($space->kind === 'household' && ($property?->data['asset_type'] ?? null) === 'property', 422, 'Choose a property in this household.');
+            abort_if(isset($data['home_credit_limit_cents']) && $data['home_lien_type'] !== 'heloc', 422, 'A home credit limit applies to a HELOC.');
         }
         if ($kind === 'debt' && ! empty($data['cash_cadence'])) {
             abort_unless(! empty($data['cash_payment_cents']) && ! empty($data['cash_next_due_on']), 422, 'A separate cash schedule needs its amount and next withdrawal date.');
@@ -270,6 +291,16 @@ class RecordService
             $lockedData = $this->validate($space, $kind, [...$data, ...$admission]);
             if (in_array($kind, ['tax_remittance', 'transaction_source_identity'], true)) {
                 $data = $lockedData;
+            }
+            if ($kind === 'asset') {
+                if (! empty($data['liens_reviewed_on'])) {
+                    $before = $record?->data ?? [];
+                    $confirmed = ($data['confirm_lien_inventory'] ?? false) || ($before['liens_reviewed_on'] ?? null) !== $data['liens_reviewed_on'];
+                    $data['reviewed_lien_inventory'] = $confirmed
+                        ? app(HouseService::class)->currentInventory($space, $record?->id)
+                        : ($before['reviewed_lien_inventory'] ?? null);
+                }
+                unset($data['confirm_lien_inventory']);
             }
             if ($kind === 'receipt_payment_plan') {
                 $source = collect(app(HouseholdTrajectoryService::class)->receiptGroups($space))

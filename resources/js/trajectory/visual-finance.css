@@ -164,6 +164,9 @@
 .trajectory-site .tr-workspace{position:relative;isolation:isolate;background:#f7faf9}
 .trajectory-site .tr-workspace::before{content:"";position:absolute;inset:0;pointer-events:none;z-index:-1;background:linear-gradient(135deg,#e6f2ed 0%,#f8fbfa 38%,#eaf0f7 75%,#f9f7ee 100%)}
 .trajectory-site .tr-workspace::after{content:"";position:absolute;inset:0;pointer-events:none;z-index:-1;background:linear-gradient(135deg,transparent 38%,#d4e8e92b 44%,#ffffffed 49%,#fffffffa 50%,#d0dff65e 53%,transparent 59%);background-size:250% 250%;background-repeat:no-repeat;animation:tr-page-sheen 9s linear infinite}
+/* Keep the backdrop still while reading amounts or selecting a chart slice. */
+.trajectory-site .tr-home-view .tr-workspace::after,
+.trajectory-site .tr-workspace:has(.tr-review-table, .vf-pie-pair, .vf-category-explore)::after { animation:none; opacity:0; }
 @keyframes tr-page-sheen{from{background-position:120% 120%}to{background-position:-120% -120%}}
 .trajectory-site .tr-page-title-group{display:flex;align-items:center;gap:9px;min-width:0}
 .trajectory-site #tr-back{display:inline-flex;align-items:center;justify-content:center;gap:3px;flex-shrink:0;min-height:36px;margin:0;padding:4px 3px;border:0;border-radius:6px;background:transparent;color:#4c766e;font-size:11px;box-shadow:none}
@@ -184,3 +187,63 @@
 .vf-split-progress progress{width:100%;height:.6rem;accent-color:#257c77}
 .vf-split-progress [role=status]{font-variant-numeric:tabular-nums;font-size:.85rem}
 @media(max-width:600px){.vf-attribution-dialog{max-height:90dvh}.vf-attribution-dialog button{min-height:44px}.vf-attribution-dialog footer{padding-bottom:env(safe-area-inset-bottom)}}
+
+/* Compact figures share a baseline above the photo-led seasonal reports. */
+.vf-finance .vf-home-metrics, .vf-season-grid {
+  display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,14rem),1fr));
+  gap: clamp(.65rem,1.4vw,1.2rem);
+}
+.vf-finance .vf-home-metrics > .vf-stat { min-width:0; min-height:7rem; justify-content:center; }
+.vf-season-grid { margin-block:.8rem 1.25rem; }
+.tr-app button.vf-season-card {
+  position:relative; display:flex; flex-flow:column;
+  align-items:stretch; gap:0; text-align:left; padding:0; border:1px solid #d8e2d7;
+  background:#fafbf6; color:var(--tr-ink,#19352f); border-radius:13px; overflow:hidden; min-width:0;
+}
+.vf-season-card img { display:block; width:100%; height:clamp(5.5rem,8vw,8rem); object-fit:cover; }
+.vf-season-copy { display:flex; flex-direction:column; gap:.25rem; align-self:stretch; padding:.85rem 1.75rem .85rem 1rem; }
+.vf-season-title { font-weight:650; }
+.vf-season-copy strong { font-size:clamp(1.15rem,1.7vw,1.55rem); font-variant-numeric:tabular-nums; }
+.vf-season-copy small { font-size:.78rem; font-weight:400; color:#52675f; }
+.vf-season-open { position:absolute; bottom:1rem; right:.65rem; color:#386b57; }
+.tr-app button.vf-season-card:is(:hover,:focus-visible) { background:#eff5ed; border-color:#6d9080; }
+@media(max-width:700px) {
+  .vf-finance .vf-home-metrics,.vf-season-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .vf-home-metrics > :last-child:nth-child(odd) { grid-column:1/-1; }
+  .vf-season-card img { height:clamp(4rem,20vw,7rem); }
+  .vf-season-card .vf-season-copy { padding:.7rem; }
+  .vf-season-open { display:none; }
+}
+.tr-season-detail { grid-column:1/-1; min-width:0; }
+.tr-season-intro { display:grid; gap:.45rem; }
+.tr-season-intro img { width:100%; height:clamp(4rem,14vw,7rem); object-fit:cover; border-radius:.4rem; }
+.tr-season-intro p,.tr-season-intro small { margin:0; color:#51675c; }
+.tr-season-totals { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.5rem; margin:1rem 0; }
+.tr-season-totals dt { color:#52675f; font-size:.83rem; }
+.tr-season-totals dd { margin:0; font-weight:700; overflow-wrap:anywhere; }
+.tr-season-breakdown { display:grid; grid-template-columns:minmax(0, .8fr) minmax(0, 1.2fr); gap:.8rem; align-items:center; }
+.tr-season-plot { min-width:0; height:clamp(7rem,24vw,12rem); }
+.tr-season-groups { max-height:14rem; overflow:auto; }
+.tr-season-groups button { display:grid; grid-template-columns:.65rem minmax(0,1fr) auto; align-items:center; width:100%; text-align:left; gap:.35rem; margin:.15rem 0; font-size:.83rem; }
+.tr-season-groups i { height:.65rem; border-radius:50%; }
+.tr-season-groups [aria-pressed="true"] { background:#e1efe5; border-color:#55836b; }
+.tr-season-ledger-title { display:flex; flex-wrap:wrap; gap:.5rem; align-items:center; justify-content:space-between; margin-top:1rem; }
+.tr-season-ledger-title h3 { margin:0; }
+.tr-season-detail table { border-collapse:collapse; width:100%; font-size:.85rem; }
+.tr-season-detail :is(td,th) { padding:.5rem .24rem; text-align:left; border-bottom:1px solid #d9e3db; overflow-wrap:anywhere; }
+.tr-season-detail :is(th,td):last-child { text-align:right; font-variant-numeric:tabular-nums; }
+.tr-season-detail td small { display:block; color:#316955; }
+@media(max-width:540px){.tr-season-breakdown{grid-template-columns:1fr;} .tr-season-plot{height:9rem;}}
+.tr-app .vf-button.vf-chart-link { color: #215f50; background: transparent; border: 0; box-shadow: none; text-decoration: underline; text-underline-offset: .2em; }
+
+.tr-home-landscape { display: none; }
+.tr-home-view:has(#tr-tab-overview[aria-selected="true"]) .tr-home-landscape {
+  display: block;
+  height: clamp(5rem,9.5vw,8.25rem);
+  margin-block: .7rem 1rem;
+  border-radius: .8rem;
+  background: #d9e5de url('/trajectory-brand/photos/ridgeline.webp') center 56% / cover no-repeat;
+}
+
+.vf-budget-photo { flex:0 0 auto; width:3.1rem; height:2.4rem; border-radius:.35rem; object-fit:cover; }
+.tr-budget-cover { display:block; width:100%; height:clamp(4.5rem,10vw,7rem); border-radius:.45rem; margin-bottom:.8rem; object-fit:cover; }

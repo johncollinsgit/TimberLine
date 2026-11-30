@@ -42,7 +42,7 @@ export function chartPresentation(canvas, money, type, extra = {}) {
   return {plugins:[plugin],options:{
     responsive:true,maintainAspectRatio:false,
     ...(type==='doughnut'?{cutout:extra.cutout||'65%'}:{}),
-    animation:matchMedia('(prefers-reduced-motion: reduce)').matches?false:{duration:250},
+    animation:type==='doughnut'||matchMedia('(prefers-reduced-motion: reduce)').matches?false:{duration:250},
     layout:{padding:{top:extra.boundary!==undefined?30:12,right:12}},
     interaction:type==='doughnut'?{intersect:true,mode:'nearest'}:{intersect:false,mode:'index'},
     plugins:{legend:{display:false},tooltip:{enabled:false,external:({chart,tooltip:model})=>{

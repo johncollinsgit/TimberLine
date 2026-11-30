@@ -33,11 +33,17 @@ const foreground=createForegroundRefresh({eligible:()=>canRefreshFinance({visibl
 await ui.refresh();render();window.fixture={ui,calls,changes,foreground,setMerchantGroups:async()=>{merchantGroups=true;rows=structuredClone(originalRows);ui.reset();tab='analysis';await ui.refresh();render();},setBudgets:async value=>{budgetOverride=value;tab='budget';await ui.refresh();render();},budgetReviews:()=>budgetReviews,updateSource:()=>{rows[0].amount_cents=-32000;rows[0].version++;},charts:()=>charts};
 </script></body></html>`;
 
-const files = {'/split-editor.js':'resources/js/trajectory/split-editor.js','/money.js':'resources/js/trajectory/money.js','/transaction-review.js':'resources/js/trajectory/transaction-review.js', '/module.js': 'resources/js/trajectory/visual-finance.js', '/navigation.js': 'resources/js/trajectory/navigation-history.js', '/foreground.js':'resources/js/trajectory/foreground-refresh.js', '/theme.js': 'resources/js/trajectory/chart-theme.js', '/chart.js': 'node_modules/chart.js/dist/chart.umd.js', '/app.css': 'resources/js/trajectory/app.css', '/visual.css': 'resources/js/trajectory/visual-finance.css'};
+const files = {'/split-editor.js':'resources/js/trajectory/split-editor.js','/money.js':'resources/js/trajectory/money.js','/transaction-review.js':'resources/js/trajectory/transaction-review.js', '/module.js': 'resources/js/trajectory/visual-finance.js', '/navigation.js': 'resources/js/trajectory/navigation-history.js', '/foreground.js':'resources/js/trajectory/foreground-refresh.js', '/theme.js': 'resources/js/trajectory/chart-theme.js', '/chart.js': 'node_modules/chart.js/dist/chart.umd.js', '/app.css': 'resources/js/trajectory/app.css', '/visual.css': 'resources/js/trajectory/visual-finance.css',
+    '/seasonal-cards.js':'resources/js/trajectory/seasonal-cards.js',
+    '/transfer-match.js':'resources/js/trajectory/transfer-match.js',
+    '/transaction-icons.js':'resources/js/trajectory/transaction-icons.js',
+    '/trajectory-brand/transaction-merchants.svg':'public/trajectory-brand/transaction-merchants.svg',
+    '/trajectory-brand/photos/groceries.webp':'public/trajectory-brand/photos/groceries.webp',
+};
 const server = createServer(async (req, res) => {
   if (req.url === '/fixture') {res.setHeader('content-type', 'text/html'); res.end(fixture); return;}
   const file = files[req.url]; if (!file) {res.statusCode = 404; res.end(); return;}
-  res.setHeader('content-type', file.endsWith('.css') ? 'text/css' : 'application/javascript'); res.end(await readFile(path.join(base, file)));
+  res.setHeader('content-type', file.endsWith('.webp') ? 'image/webp' : file.endsWith('.svg') ? 'image/svg+xml' : file.endsWith('.css') ? 'text/css' : 'application/javascript'); res.end(await readFile(path.join(base, file)));
 });
 await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
 const port = server.address().port, results = [];
@@ -126,7 +132,11 @@ try {
       assert.equal(await page.locator('.vf-budget-list:not(.vf-goal-list) .vf-envelope').count(),1);
       await expect(page.getByText('Repair goal',{exact:true})).not.toBeVisible();
       await page.locator('.vf-savings-goals>summary').click();await expect(page.getByText('Repair goal',{exact:true})).toBeVisible();
-      assert.equal(await page.locator('.vf-budget-icon svg').count(),2);assert.equal(await page.locator('.vf-budget-list .vf-swatch').count(),0);
+      const groceryPhoto = page.getByRole('button', {name:/Groceries/}).locator('img.vf-budget-photo');
+      await expect(groceryPhoto).toHaveAttribute('src','/trajectory-brand/photos/groceries.webp');
+      await groceryPhoto.evaluate(image => image.decode());
+      await expect(page.getByRole('button', {name:/Repair goal/}).locator('.vf-budget-icon svg')).toHaveCount(1);
+      assert.equal(await page.locator('.vf-budget-list .vf-swatch').count(),0);
       const bar=page.locator('.vf-budget-list:not(.vf-goal-list) .vf-budget-track');
       assert.match(await bar.innerText(),/\$1,000.00 spent.*\$1,400.00/s);assert.match(await bar.innerText(),/\$400.00 left/);
       assert.ok(await bar.locator('.vf-budget-row-amounts').evaluate(node=>{const b=node.parentElement.getBoundingClientRect(),n=node.getBoundingClientRect();return n.top>=b.top&&n.bottom<=b.bottom+1;}));

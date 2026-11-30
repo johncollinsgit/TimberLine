@@ -534,7 +534,20 @@ class TrajectoryController extends Controller
     {
         $access->authorize($request->user(), $space);
         $data = $request->validate(['left_id' => 'required|integer', 'right_id' => 'required|integer', 'left_version' => 'required|integer', 'right_version' => 'required|integer', 'kind' => ['required', Rule::in(['transfer', 'card_payment', 'owner_wages', 'owner_distribution', 'duplicate'])]]);
-        app(\App\Services\Trajectory\ReconciliationService::class)->confirm($request->user(), $data);
+        app(\App\Services\Trajectory\ReconciliationService::class)->confirm($request->user(), $space, $data);
+
+        return response()->json(['ok' => true]);
+    }
+
+    public function transferMatch(Request $request, Space $space, Transaction $transaction)
+    {
+        return response()->json(app(\App\Services\Trajectory\ReconciliationService::class)->candidates($request->user(), $space, $transaction))->header('Cache-Control', 'private, no-store');
+    }
+
+    public function undoTransferMatch(Request $request, Space $space, Transaction $transaction)
+    {
+        $data = $request->validate(['event_id' => 'required|integer|min:1']);
+        app(\App\Services\Trajectory\ReconciliationService::class)->undo($request->user(), $space, $transaction, (int) $data['event_id']);
 
         return response()->json(['ok' => true]);
     }

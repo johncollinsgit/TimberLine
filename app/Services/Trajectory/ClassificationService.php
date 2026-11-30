@@ -20,7 +20,6 @@ class ClassificationService
         }
         $ambiguous = self::isAmbiguousMerchant($merchant);
         $category = in_array($providerCategory, app(WorkspaceService::class)->categories($space), true) ? $providerCategory : 'uncategorized';
-        $defaults = $space->settings['discretionary_categories'] ?? config('trajectory.discretionary_defaults');
         $flow = match (true) {
             $amount > 0 && self::isTransferMerchant($merchant) => 'transfer',
             $amount > 0 && $category === 'uncategorized' => 'unclassified_deposit',
@@ -34,7 +33,7 @@ class ClassificationService
             'flow' => $flow,
             'reviewed' => ! $ambiguous && $category !== 'uncategorized',
             'face_punched' => false,
-            'bullshit_spending' => ! $ambiguous && in_array($category, $defaults, true),
+            'bullshit_spending' => false, // The owner confirms profile matches in transaction review.
             'explanation' => $ambiguous ? 'Mixed-purpose merchant or possible transfer. Review the purpose.' : ($category === 'uncategorized' ? 'Insufficient evidence. Review required.' : 'Provider category; editable in review.'),
         ];
     }
@@ -47,6 +46,12 @@ class ClassificationService
     public static function isTransferMerchant(string $merchant): bool
     {
         return (bool) preg_match('/\b(?:funds\s+transfer|webxfr|moneylink|cashout)\b/i', $merchant);
+    }
+
+    /** A bank description can supply a Match control without changing the source flow. */
+    public static function possibleTransfer(string $merchant): bool
+    {
+        return self::isTransferMerchant($merchant) || self::merchant($merchant) === 'transfer' || (bool) preg_match('/\b(?:(?:internal|bank|online)\s+transfer|transfer\s+(?:to|from)\s+(?:checking|savings|account))\b/i', $merchant);
     }
 
     public static function merchant(string $value): string

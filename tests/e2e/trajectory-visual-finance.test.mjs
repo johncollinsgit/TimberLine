@@ -58,7 +58,7 @@ test('default month requests exact scope and home puts incoming/spending charts 
   for(const scope of ['personal','business']){
     ctx.scope=scope;const home=ui.render('overview'),budgets=home.indexOf('class="vf-budget-preview"');
     assert.ok(budgets>=0);
-    for(const marker of ['class="vf-stat-row"','id="vf-income-chart"','id="vf-spending-chart"'])assert.ok(home.indexOf(marker)>=0&&home.indexOf(marker)<budgets,`${scope}: ${marker} precedes budget cards`);
+    for(const marker of ['class="vf-stat-row vf-home-metrics"','id="vf-income-chart"','id="vf-spending-chart"'])assert.ok(home.indexOf(marker)>=0&&home.indexOf(marker)<budgets,`${scope}: ${marker} precedes budget cards`);
     assert.equal((home.match(/class="vf-budget-preview"/g)||[]).length,1);
   }
   const html = ui.render('overview');

@@ -2,7 +2,7 @@
 // an explicit server/feed operation, and navigation/editing always wins.
 export function canRefreshFinance({visible, online, hasData, tab, scope, loading, editing, linking, restoring, oauth, hasMetals = false}) {
   return visible && online && hasData && !loading && !editing && !linking && !restoring && !oauth
-    && ((scope !== 'both' && ['overview', 'analysis', 'budget'].includes(tab)) || (tab === 'assets' && hasMetals));
+    && ((scope !== 'both' && ['overview', 'home-pies', 'analysis', 'budget'].includes(tab)) || (tab === 'assets' && hasMetals));
 }
 
 export function createForegroundRefresh({eligible, snapshot, refresh}) {
@@ -16,4 +16,13 @@ export function createForegroundRefresh({eligible, snapshot, refresh}) {
     try {return await refresh(isCurrent);}
     finally {active = false; running = false;}
   };
+}
+
+// The initial read can use a calendar preset and a refresh can use its exact dates.
+// Both projections carry the actual range, owner, basis, accounts and evidence.
+export function sameFinancialSnapshot(before, after) {
+  if (!before || !after) return false;
+  if (before === after) return true;
+  return JSON.stringify({...before, scope:{...before.scope, calendar_range:null}})
+    === JSON.stringify({...after, scope:{...after.scope, calendar_range:null}});
 }

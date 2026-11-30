@@ -432,8 +432,11 @@ budget account. The spending ledger’s Budget account filter follows that
 designation and otherwise uses an owned funding account. Bank activity and
 balances continue to use the posted source account.
 
-Starting in November 2026, an active household Edisto expense category enables
-its November spending card. An active Christmas expense category enables a
-November–December card whose total starts on November 1 each year. Home and
-Budget use posted economic amounts, including category splits and refunds.
+In November and December, Home and Budget show annual Christmas and Edisto
+cards for the household. Both use the selected calendar year, through today for
+the current year, and respect the selected account and program. Open a card to
+see gross purchases by subcategory or merchant. Selecting a slice or its legend
+entry filters the transaction list below, including the group's recorded refunds.
+Refunds reduce the net amount. An unavailable year or unconfigured category
+has no known total. Partial account history is labeled.
 General Gifts purchases count toward Christmas only when classified to Christmas.

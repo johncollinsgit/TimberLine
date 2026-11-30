@@ -28,9 +28,11 @@ class LedgerService
                 }
                 $classification = ($tx?->reviewed || $tx?->flow === EconomicActivityService::TAX_FLOW) ? [] : app(ClassificationService::class)->suggest($space, $row['merchant'], $row['amount_cents'], $row['category'] ?? null);
                 if (! $tx?->reviewed && $tx?->flow !== EconomicActivityService::TAX_FLOW && in_array($row['source_provider'] ?? null, ['monarch_csv', 'chase_csv', 'observed_statement'], true) && ! str_starts_with($classification['explanation'] ?? '', 'Your exact merchant rule:')) {
-                    $profileFlag = $classification['bullshit_spending'] ?? false;
                     $classification = $row['import_classification'];
-                    $classification['bullshit_spending'] = $profileFlag && $classification['flow'] === 'expense';
+                    $classification['bullshit_spending'] = false;
+                }
+                if ($tx && array_key_exists('bullshit_spending', $classification) && ! str_starts_with($classification['explanation'] ?? '', 'Your exact merchant rule:')) {
+                    $classification['bullshit_spending'] = $tx->bullshit_spending;
                 }
                 $oldAmount = $tx?->amount_cents;
                 $oldPending = $tx?->pending ?? false;
@@ -227,6 +229,7 @@ class LedgerService
 
         $entries = app(AttributionService::class)->decorateEntries($space, app(SalesTaxService::class)->decorateEntries($space, $entries));
         $entries = app(PurchaseReturnService::class)->decorate($space, $entries);
+        $entries = app(ReconciliationService::class)->decorate($space, $entries);
 
         return $viewer ? app(TransactionIdentityService::class)->decorate($viewer, $space, $entries) : $entries;
     }
