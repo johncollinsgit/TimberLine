@@ -65,6 +65,28 @@ it('previews regular history across a missed cycle and keeps a nearby amount out
     $this->actingAs(User::factory()->create(['is_active' => true, 'email_verified_at' => now()]))->getJson($path)->assertForbidden();
 });
 
+it('shows reviewed spelling variants that fit the same payment pattern as evidence only', function () {
+    $older = ($this->row)('a', '2026-01-17', -1250, 'Lark Payments');
+    ($this->row)('b', '2026-02-17', -1250, 'Lark');
+    ($this->row)('c', '2026-03-17', -1250, 'Lark');
+    $last = ($this->row)('d', '2026-04-17', -1250, 'Larkk');
+    $last->update(['reviewed' => false, 'category' => 'uncategorized']);
+    $path = $this->url.'/transactions/'.$last->id.'/pattern';
+    $preview = $this->getJson($path)->assertOk()->assertJsonCount(1, 'matches')->assertJsonCount(3, 'similar_descriptions')
+        ->assertJsonPath('suggested_category', 'shopping')->assertJsonPath('similar_descriptions.0.eligible', false)->json();
+    $this->postJson($this->url.'/ledger-changes', ['operation' => 'category', 'category' => 'giving',
+        'transactions' => [($this->select)($older)], 'pattern' => ['id' => $last->id, 'proof' => $preview['proof']]])->assertUnprocessable();
+    $older->update(['category' => 'giving']);
+    $this->getJson($path)->assertOk()->assertJsonCount(0, 'matches')->assertJsonPath('suggested_category', null);
+    expect($last->fresh()->category)->toBe('uncategorized');
+
+    foreach (['2026-01-17', '2026-02-17', '2026-03-17'] as $date) {
+        ($this->row)($date, $date, -4500, 'Target');
+    }
+    $mixed = ($this->row)('mixed', '2026-04-17', -4500, 'Targett');
+    $this->getJson($this->url.'/transactions/'.$mixed->id.'/pattern')->assertOk()->assertJsonCount(0, 'matches');
+});
+
 it('requires a distinct merchant for recurring patterns and exact evidence for a named plan', function () {
     foreach (['Target', 'PAYPAL *Walmart', 'Square', 'PAYPAL *123', 'Amazon Marketplace', 'WM Supercenter', 'SQ *Costco'] as $m) {
         expect(PaymentPatternService::identity($m))->toBeNull();

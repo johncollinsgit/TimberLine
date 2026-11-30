@@ -66,11 +66,11 @@ export function createLedgerActions({root,api,endpoint,dialog,field,esc,title,ge
     const {row,space}=item;
     const result=await api(endpoint('/transactions/'+row.id+'/pattern'+(getAccount()?'?account_id='+encodeURIComponent(getAccount()):''),space));
     if (view!==getView()) return;
-    const lines=result.matches??[], nearby=result.nearby??[];
+    const lines=result.matches??[], nearby=result.nearby??[], similar=result.similar_descriptions??[];
     const categories=choices([space]);
     if(result.loan_category)categories.splice(1,0,{value:'@loan',label:'Loan payment · '+title(result.loan_category)+' ('+result.plan+')'});
     const line=(m,allow)=>`<label class="tr-pattern-payment">${allow?`<input type="checkbox" name="payment" value="${m.id}">`:''}<span>${esc(m.date)} · ${esc(m.merchant)}<small>${esc(m.account)} · ${esc(title(m.category))} · ${esc(title(m.flow))}</small></span><strong>${esc(m.amount)}</strong></label>`;
-    dialog('Review similar payments',`<div class="tr-pattern-preview"><p>${esc(result.reason)}</p>${result.plan?`<p><strong>Existing plan</strong> · ${esc(result.plan)}</p>`:''}${lines.length?`<h3>Exact matches across dates</h3>${lines.map(m=>line(m,m.eligible)).join('')}`:''}${nearby.length?`<h3>Different amounts · individual review</h3>${nearby.map(m=>line(m,false)).join('')}`:''}</div>${lines.some(m=>m.eligible)?field('category','Category for checked payments','text',result.loan_category?'@loan':result.suggested_category??'',categories,true):''}`,lines.some(m=>m.eligible)?async v=>{
+    dialog('Review similar payments',`<div class="tr-pattern-preview"><p>${esc(result.reason)}</p>${result.plan?`<p><strong>Existing plan</strong> · ${esc(result.plan)}</p>`:''}${lines.length?`<h3>Exact matches across dates</h3>${lines.map(m=>line(m,m.eligible)).join('')}`:''}${similar.length?`<h3>Similar bank descriptions</h3>${similar.map(m=>line(m,false)).join('')}`:''}${nearby.length?`<h3>Different amounts · individual review</h3>${nearby.map(m=>line(m,false)).join('')}`:''}</div>${lines.some(m=>m.eligible)?field('category','Category for checked payments','text',result.loan_category?'@loan':result.suggested_category??'',categories,true):''}`,lines.some(m=>m.eligible)?async v=>{
       if(view!==getView()) throw Error('Reopen the payments in the original view.');
       const ids=new Set(v.getAll('payment').map(Number)), category=v.get('category');
       if (!ids.size || !category) throw Error('Check the payments and choose a category to confirm.');
