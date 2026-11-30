@@ -49,6 +49,10 @@ Route::middleware(['auth', 'verified', 'throttle:120,1'])->prefix('trajectory')-
         Route::post('/accounts', [Trajectory::class, 'account'])->name('trajectory.account');
         Route::patch('/accounts/{account}', [Trajectory::class, 'updateAccount'])->name('trajectory.updateAccount');
         Route::patch('/transactions/{transaction}', [Trajectory::class, 'classify'])->name('trajectory.classify');
+        Route::post('/card-check', [\App\Http\Controllers\Trajectory\LedgerChangeController::class, 'cards'])->middleware('throttle:8,1');
+        Route::get('/transactions/{transaction}/pattern', [\App\Http\Controllers\Trajectory\LedgerChangeController::class, 'pattern'])->whereNumber('transaction');
+        Route::post('/ledger-changes', [\App\Http\Controllers\Trajectory\LedgerChangeController::class, 'store']);
+        Route::post('/ledger-changes/{receipt}/undo', [\App\Http\Controllers\Trajectory\LedgerChangeController::class, 'undo'])->whereNumber('receipt');
         Route::post('/transactions/bulk-classify', [Trajectory::class, 'bulkClassify'])->name('trajectory.bulkClassify');
         Route::post('/transactions/{transaction}/undo', [Trajectory::class, 'undo'])->name('trajectory.undo');
         Route::post('/transactions/{transaction}/split', [Trajectory::class, 'split'])->name('trajectory.split');

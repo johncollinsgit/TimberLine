@@ -15,7 +15,7 @@ export function splitAmounts(total, lines, remainderIndex) {
   return {amounts, fixed, remaining, complete: balanced && amounts.every(amount => amount > 0)};
 }
 
-export async function openSplitEditor({root, row, sourceSpace, api, endpoint, esc, precise, categoryLabel, notice, onChanged}) {
+export async function openSplitEditor({root, row, sourceSpace, api, endpoint, esc, precise, categoryLabel, notice, onChanged, onSaved}) {
   const path = endpoint(`/transactions/${row.source_transaction_id ?? row.id}/attribution`, sourceSpace);
   const source = await api(path);
   if (!source.lines?.length) throw new Error('An allocated amount is required to split this transaction.');
@@ -158,7 +158,8 @@ export async function openSplitEditor({root, row, sourceSpace, api, endpoint, es
       if (!result.complete) throw new Error('Give every part a positive amount within the transaction total.');
       const payload = lines.map(({value, mode, ...line}, i) => ({...line, amount_cents:sign * result.amounts[i]}));
       busy = true; modal.querySelector('form').inert = true;
-      await api(path,'PUT',{version:source.version, lines:payload});
+      const saved=await api(path,'PUT',{version:source.version, lines:payload});
+      onSaved?.(saved,row.source_transaction_id??row.id,sourceSpace);
       modal.close(); notice('Allocation saved.'); await onChanged();
     } catch (error) {busy = false; if (modal.open) {modal.querySelector('form').inert = false; status(error.message); progress();} else notice(error.message);}
   });

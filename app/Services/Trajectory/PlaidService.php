@@ -285,7 +285,7 @@ class PlaidService
                         }
                         app(LedgerService::class)->ingest($account, $rows);
                         foreach ($page['removed'] as $removed) {
-                            Transaction::where('account_id', $account->id)->where('source_key', $account->source_key.':'.$removed['transaction_id'])->update(['removed' => true]);
+                            Transaction::where('account_id', $account->id)->where('source_key', $account->source_key.':'.$removed['transaction_id'])->update(['removed' => true, 'version' => DB::raw('version + 1')]);
                         }
                     }
                     $account->update(['history_start' => Transaction::where('account_id', $account->id)->where('removed', false)->min('posted_on')]);

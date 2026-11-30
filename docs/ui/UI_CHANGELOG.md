@@ -1,3 +1,14 @@
+## 2026-11-30 · Transaction review and card checks
+
+Transactions and Needs review share a selection toolbar. Select visible purchases,
+confirm a category, and use Undo on the sheet. Open a row to edit, delete, or
+inspect the dates, amounts, and categories of similar payments. Transfers open
+their matching workflow. The sidebar places help and policy links in one menu.
+
+Credit card checks show provider-returned balances and posted payments by account.
+Cash debits and issuer credits have separate totals. Each check shows its dates
+and how many accounts supplied evidence.
+
 ## 2026-11-30 · Trajectory Home and House
 
 Home centers the month by name and groups account, scope, report options and

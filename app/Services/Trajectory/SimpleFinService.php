@@ -186,6 +186,21 @@ class SimpleFinService
         return $data;
     }
 
+    /** Read the provider response without importing it or changing any account balance. */
+    public function cardObservations(Connection $connection, string $from, string $through): array
+    {
+        $data = $this->fetch($connection, ['start-date' => CarbonImmutable::parse($from, 'UTC')->startOfDay()->timestamp, 'end-date' => CarbonImmutable::parse($through, 'UTC')->endOfDay()->timestamp]);
+        abort_if(! empty($data['errors']) || ! empty($data['errlist']), 503, 'Bank coverage is incomplete.');
+        $result = [];
+        foreach ($data['accounts'] as $row) {
+            $id = $this->remoteId($row);
+            abort_if(isset($result[$id]), 503, 'The bank returned duplicate accounts.');
+            $result[$id] = $row;
+        }
+
+        return $result;
+    }
+
     private function remoteId(array $account): string
     {
         $id = $account['id'] ?? null;

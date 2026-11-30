@@ -58,6 +58,29 @@ class HomeReviewService
                 'confidence' => 'medium', 'reason' => count($ids).' posted expenses at this merchant and account follow a '.$plan['cadence'].' pattern.'.($receipt ? ' An active subscription observation matches this merchant and account.' : ''),
                 'evidence_ids' => $ids, 'schedule' => $plan];
         }
+        // A named plan plus reviewed postings can identify a generic bank description.
+        $debtSchedules = $records->where('kind', 'debt')->filter(fn ($r) => $r->data['confirmed'] ?? false)->map(fn ($r) => $r->data['recurring_record_id'] ?? null)->filter()->flip();
+        $paymentGroups = $eligible->groupBy(fn ($r) => $r['account_id'].'|'.ClassificationService::merchant($r['merchant']).'|'.$r['amount_cents']);
+        foreach ($records->where('kind', 'recurring') as $record) {
+            $plan = $record->data;
+            if (empty($plan['confirmed']) || ! PaymentPatternService::identity($plan['merchant'] ?? '') || ! $native->has($plan['account_id'] ?? 0)) {
+                continue;
+            }
+            $group = $paymentGroups->get($plan['account_id'].'|'.ClassificationService::merchant($plan['merchant']).'|'.$plan['amount_cents'], collect());
+            $flow = $debtSchedules->has($record->id) ? 'debt_payment' : 'expense';
+            foreach ($group as $r) {
+                if (! $visible->has($r['id']) || $r['reviewed'] || $r['flow'] !== 'expense' || $r['amount_cents'] >= 0) {
+                    continue;
+                }
+                $past = $group->where('date', '<', $r['date'])->where('reviewed', true)->where('flow', $flow)->where('category', $plan['category'])->sortByDesc('date')->take(12);
+                if (PaymentPatternService::cadence([...$past->pluck('date'), $r['date']], true) !== $plan['cadence']) {
+                    continue;
+                }
+                $result[$r['id']][] = ['kind' => 'plan_payment', 'label' => $flow === 'debt_payment' ? 'loan payment' : str($plan['category'])->headline()->toString(),
+                    'confidence' => 'high', 'reason' => $record->name.' and '.count($past).' earlier reviewed payments match the account, description, amount and '.$plan['cadence'].' timing.',
+                    'category' => $plan['category'], 'flow' => $flow, 'plan_id' => $record->id, 'plan_version' => $record->version, 'evidence_ids' => $past->pluck('id')->values()->all()];
+            }
+        }
         $profile = $space->settings['discretionary_categories'] ?? config('trajectory.discretionary_defaults');
         // Compare a purchase only with earlier reviewed purchases at the same merchant, on the same account.
         $groups = $eligible->groupBy(fn ($r) => $r['account_id'].':'.ClassificationService::merchant($r['merchant']));
@@ -135,7 +158,7 @@ class HomeReviewService
             if ($kind !== 'manual_bill') {
                 $through = min($input['through'], CarbonImmutable::today($space->timezone)->toDateString());
                 $entries = collect(app(LedgerService::class)->entries($space, end: $through, accountId: $tx->account_id));
-                $records = Record::where('space_id', $space->id)->where('active', true)->whereIn('kind', ['recurring', 'subscription', 'medical_payment', 'medical_membership', 'medical_share', 'tax_remittance'])->get();
+                $records = Record::where('space_id', $space->id)->where('active', true)->whereIn('kind', ['recurring', 'debt', 'subscription', 'medical_payment', 'medical_membership', 'medical_share', 'tax_remittance'])->get();
                 $suggestions = $this->suggestions($space, $entries, $entries->where('id', $tx->id), $records, $through);
                 $action = collect($suggestions[$tx->id] ?? [])->firstWhere('kind', $kind);
                 abort_unless($action && hash_equals(self::fingerprint($action), $input['fingerprint']), 409, 'The supporting evidence changed. Refresh to review the current suggestion.');
@@ -156,7 +179,7 @@ class HomeReviewService
                 $plan = $kind === 'manual_bill' ? $input['schedule'] : $action['schedule'];
                 abort_unless($plan['expense_type'], 422, 'Choose the expense type for this variable bill.');
                 abort_unless(in_array($plan['cadence'], ['weekly', 'biweekly', 'monthly', 'quarterly', 'yearly'], true) && $plan['amount_cents'] < 0, 422, 'Choose a repeating bill with a positive payment amount.');
-                $record = app(RecordService::class)->save($user, $space, 'recurring', $tx->merchant, [
+                $record = app(RecordService::class)->save($user, $space, 'recurring', $kind === 'manual_bill' ? (trim($input['name'] ?? '') ?: $tx->merchant) : $tx->merchant, [
                     ...$plan, 'account_id' => $tx->account_id, 'merchant' => $tx->merchant, 'confirmed' => true,
                 ])->refresh();
                 Event::create(['space_id' => $space->id, 'actor_id' => $user->id, 'action' => 'promote_regular_bill', 'record_id' => $record->id,
@@ -165,7 +188,7 @@ class HomeReviewService
                 return ['kind' => 'schedule', 'id' => $record->id, 'version' => $record->version];
             }
             $classified = app(LedgerService::class)->classify($user, $space, $tx, [
-                'version' => $tx->version, 'category' => $action['category'] ?? $tx->category, 'flow' => $kind === 'refund' ? 'refund' : $tx->flow,
+                'version' => $tx->version, 'category' => $action['category'] ?? $tx->category, 'flow' => $kind === 'refund' ? 'refund' : ($action['flow'] ?? $tx->flow),
                 'face_punched' => $kind === 'face_punch' || $tx->face_punched, 'bullshit_spending' => $kind === 'spending_opportunity' || $tx->bullshit_spending,
             ]);
 
