@@ -277,13 +277,23 @@ class SimpleFinService
             }
             $now = CarbonImmutable::now('UTC');
             $end = $now->addSecond()->timestamp;
-            $latestStart = $end - 90 * 86400;
+            // Some Bridge institutions cap requests at 45 days. Overlap older
+            // windows by five days for posting delays and deduplicate by provider ID.
+            $windowSeconds = 45 * 86400 - 1;
+            $latestStart = $end - $windowSeconds;
             $cursor = $connection->cursor ? json_decode($connection->cursor, true, 8, JSON_THROW_ON_ERROR) : [];
             $target = $cursor['target'] ?? $now->subDays(730)->timestamp;
             $backfillEnd = $cursor['backfill_end'] ?? $latestStart;
+            $latestEnd = $cursor['latest_end'] ?? $connection->synced_at?->timestamp;
+            // A partial older-format response may have bookmarked a full 90-day
+            // request even when that range was capped. Re-read that span safely.
+            if ((! isset($cursor['latest_end']) && ! ($cursor['complete'] ?? false)) || ($latestEnd !== null && $latestEnd < $latestStart)) {
+                $backfillEnd = $latestStart;
+            }
             $windows = [[$latestStart, $end, false]];
-            for ($until = $backfillEnd; $until > $target; $until = $start) {
-                $start = max($target, $until - 90 * 86400);
+            for ($boundary = $backfillEnd; $boundary > $target && count($windows) < 4; $boundary = $start) {
+                $until = min($end, $boundary + 5 * 86400);
+                $start = max($target, $until - $windowSeconds);
                 $windows[] = [$start, $until, true];
             }
             foreach ($windows as [$start, $until, $historical]) {
@@ -295,11 +305,14 @@ class SimpleFinService
                 // A partial response can update valid returned accounts, but cannot
                 // advance historical coverage or erase absent accounts/transactions.
                 $partial = ! empty($data['errlist']) || ! empty($data['errors']);
-                $next = ['target' => $target, 'backfill_end' => $historical && ! $partial ? $start : $backfillEnd];
+                if (! $historical && ! $partial) {
+                    $latestEnd = $end;
+                }
+                $next = ['target' => $target, 'backfill_end' => $historical && ! $partial ? $start : $backfillEnd, 'latest_end' => $latestEnd];
                 $next['complete'] = $next['backfill_end'] <= $target;
                 $this->apply($connection, $owner, $data, $next, $partial);
                 $backfillEnd = $next['backfill_end'];
-                if ($partial || $connection->refresh()->status === 'mapping_required') {
+                if ($partial || empty($connection->refresh()->coverage['account_spaces'])) {
                     break;
                 }
             }

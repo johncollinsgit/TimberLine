@@ -71,7 +71,11 @@ with stable jitter; Laravel schedules the command every fifteen minutes. Every
 provider accounts request, including failed attempts and account discovery, counts
 against a shared rolling budget of 20 per access URL per 24 hours, below SimpleFIN's
 published 24-request expectation. Sync backfills up to 730 requested days in
-90-day windows, committing each validated response and its progress atomically.
+windows of up to 45 days with five days of overlap. Each run checks recent data
+and requests up to three older windows, committing each response and its progress
+atomically. The Bridge guide documents a 90-day maximum, while the public demo
+also warns that requests longer than 45 days may be capped. A partial older-format
+cursor or a gap longer than the recent window resumes backfill across the gap.
 The observed transaction start is actual returned history, not the requested start.
 Partial errors cannot advance historical completion or delete absent rows. Pending
 transactions are omitted. Stable IDs prevent replay duplicates and preserve review.

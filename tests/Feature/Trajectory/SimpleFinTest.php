@@ -175,7 +175,7 @@ test('sync retains signed cents provider dates and reviewed ledger rows across r
     $account = Account::firstOrFail();
     $tx = Transaction::firstOrFail();
     expect($account->balance_cents)->toBe(100050)->and($account->observed_at->timestamp)->toBe($this->remote['balance-date'])
-        ->and($tx->amount_cents)->toBe(-1999)->and(json_decode($connection->fresh()->cursor, true)['complete'])->toBeTrue();
+        ->and($tx->amount_cents)->toBe(-1999)->and(json_decode($connection->fresh()->cursor, true)['complete'])->toBeFalse();
     $tx->update(['reviewed' => true, 'category' => 'materials', 'explanation' => 'Reviewed by owner']);
     $raw = $tx->fresh()->getRawOriginal();
     app(BankProviderService::class)->sync($connection);
@@ -183,7 +183,7 @@ test('sync retains signed cents provider dates and reviewed ledger rows across r
     $payload = app(CashBalanceSourceService::class)->accountPayload($this->space, Account::all());
     expect($payload[0]['available_balance_cents'])->toBe(95025);
     Http::assertSent(fn ($request) => $request->hasHeader('Authorization', 'Basic '.base64_encode('fixture-user:fixture-password')) && $request['version'] === 2);
-    Http::assertNotSent(fn ($request) => isset($request['start-date'], $request['end-date']) && 90 * 86400 < $request['end-date'] - $request['start-date']);
+    Http::assertNotSent(fn ($request) => isset($request['start-date'], $request['end-date']) && 45 * 86400 < $request['end-date'] - $request['start-date']);
 });
 
 test('debt balance convention is explicit while spending retains its original sign', function (): void {
@@ -311,4 +311,38 @@ test('provider error text is sanitized and stripped of the access credential bef
         $mappingError = $error->errors()['simplefin'][0];
     }
     expect($mappingError)->toContain('Sign in')->not->toContain('<b>')->not->toContain('fixture-password');
+});
+
+test('backfill uses capped overlapping windows across polling slots and repairs a legacy partial cursor', function (): void {
+    $connection = ($this->connection)();
+    $now = now()->timestamp;
+    $target = $now - 730 * 86400;
+    $connection->update(['cursor' => json_encode(['target' => $target, 'backfill_end' => $now - 90 * 86400, 'complete' => false])]);
+    $requests = [];
+    Http::fake(function ($request) use (&$requests) {
+        $requests[] = [(int) $request['start-date'], (int) $request['end-date']];
+
+        return Http::response(($this->response)([$this->remote]));
+    });
+    $service = app(SimpleFinService::class);
+    $service->sync($connection);
+    expect($requests)->toHaveCount(4)
+        ->and($requests[1][1])->toBe($requests[0][0] + 5 * 86400)
+        ->and($connection->fresh()->coverage['history_complete'])->toBeFalse();
+
+    for ($slot = 0; $slot < 7 && ! $connection->fresh()->coverage['history_complete']; $slot++) {
+        $this->travel(6)->hours();
+        $count = count($requests);
+        $service->sync($connection);
+        expect(count($requests) - $count)->toBeLessThanOrEqual(4);
+    }
+    expect($connection->fresh()->coverage['history_complete'])->toBeTrue()
+        ->and(json_decode($connection->fresh()->cursor, true)['backfill_end'])->toBe($target)
+        ->and(Transaction::count())->toBe(1);
+    foreach ($requests as [$start, $end]) {
+        expect($end - $start)->toBeLessThanOrEqual(45 * 86400);
+    }
+    $this->travel(100)->days();
+    $service->sync($connection);
+    expect($connection->fresh()->coverage['history_complete'])->toBeFalse();
 });
