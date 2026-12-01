@@ -83,11 +83,13 @@ function AccountRunway({ inputs, projection, baseline }) {
         <section className="cf-panel cf-content">
             <div className="cf-line">
                 <div>
-                    <h2>{name} runway</h2>
+                    <h2>{account.role === 'payroll' ? 'Payroll cash readout' : `${name} runway`}</h2>
                     <p>
                         {source
                             ? 'Cash collected, swept to other accounts, and retained month by month.'
-                            : 'Monthly spending funded by new allocations and saved cash.'}
+                            : account.role === 'payroll'
+                              ? 'A monthly view of payroll cost, receipts used and saved payroll cash.'
+                              : 'Monthly spending funded by new allocations and saved cash.'}
                     </p>
                 </div>
                 <label className="cf-select-month">
@@ -111,6 +113,13 @@ function AccountRunway({ inputs, projection, baseline }) {
                         : 'Fully funded through ' + monthText(data.at(-1).month)}
                 </span>
             </div>
+            {account.role === 'payroll' && (
+                <div className="cf-readout" aria-label="Payroll forecast summary">
+                    <div><span>Forecast payroll cost</span><strong>{cash(total(data.map((m) => m.required)))}</strong></div>
+                    <div><span>Saved cash used</span><strong>{cash(total(data.map((m) => m.fromSaved)))}</strong></div>
+                    <div><span>Saved payroll cash at end</span><strong>{cash(data.at(-1).balance)}</strong></div>
+                </div>
+            )}
             <div className="cf-legend">
                 <span>
                     <i className="cf-dot sales" />
@@ -132,7 +141,7 @@ function AccountRunway({ inputs, projection, baseline }) {
                                 : account.role === 'payroll'
                                   ? 'Payroll cost'
                                   : 'Planned spending',
-                            source ? 'New receipts used' : 'New allocations used',
+                            source ? 'New receipts used' : account.role === 'payroll' ? 'Receipts used' : 'New allocations used',
                             'Saved cash used',
                             ...(receivedTransfer ? ['Savings transfer in'] : []),
                             ...(sentTransfer ? ['Savings distributed'] : []),

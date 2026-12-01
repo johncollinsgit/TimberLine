@@ -139,6 +139,17 @@
 .cf-content > p {
     margin-top: 7px;
 }
+.cf-qbo-import-panel { display: inline-block; vertical-align: top; margin: 0 0 22px; border: 0; background: transparent; }
+.cf-qbo-import-panel > summary { list-style: none; }
+.cf-qbo-import-panel > summary::-webkit-details-marker { display: none; }
+.cf-qbo-import-tile { position: relative; display: grid; align-content: end; width: 184px; aspect-ratio: 1; overflow: hidden; padding: 0; border: 1px solid #b9d1c3; border-radius: 16px; cursor: pointer; color: #fff; background: var(--cf-deep); box-shadow: 0 7px 18px #1739321c; }
+.cf-qbo-import-tile img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: .72; }
+.cf-qbo-import-tile::after { content: ''; position: absolute; inset: 35% 0 0; background: linear-gradient(transparent, #123c34e8); }
+.cf-qbo-import-tile-copy { position: relative; z-index: 1; display: grid; gap: 3px; padding: 15px; text-align: left; }
+.cf-qbo-import-tile-copy strong { font-size: 1rem; line-height: 1.12; }
+.cf-qbo-import-tile-copy small { color: #e6f4e9; font-size: .73rem; line-height: 1.25; }
+.cf-qbo-import-panel[open] > .cf-qbo-import-tile { border-color: #6a9b83; box-shadow: 0 0 0 3px #b9d7c4; }
+.cf-qbo-import-panel > .cf-content { margin-top: 16px; }
 .cf-buttons {
     flex-wrap: wrap;
 }
@@ -576,6 +587,20 @@
 .cf-runway-note strong {
     color: var(--cf-ink);
 }
+.cf-readout {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 1px;
+    margin: 15px 0 5px;
+    border: 1px solid var(--cf-border);
+    border-radius: 9px;
+    overflow: hidden;
+    background: var(--cf-border);
+}
+.cf-readout > div { display: grid; gap: 4px; padding: 13px 15px; background: #f2f7f1; }
+.cf-readout span { color: var(--cf-muted); font-size: .78rem; }
+.cf-readout strong { color: var(--cf-deep); font-size: 1.28rem; font-variant-numeric: tabular-nums; }
+@media(max-width:700px){.cf-readout{grid-template-columns:1fr}.cf-readout>div{padding:10px 12px}}
 .cf-low-month > td,
 .cf-low-month > th,
 .cf-main .cf-low-month > td.cf-balance {
