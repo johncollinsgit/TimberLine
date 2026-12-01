@@ -50,7 +50,7 @@ try {
       const response = page.waitForResponse(response => { const url = new URL(response.url()); return url.pathname === '/team/operations/records' && url.searchParams.get('calendar_from') === value + '-01'; });
       await month().fill(value); await month().blur(); await response; await settled();
     }
-    await month().fill('2026-11'); await grid.locator(`[data-calendar-event="${fixture.event_id}"]`).first().waitFor();
+    await selectMonth('2026-11'); await grid.locator(`[data-calendar-event="${fixture.event_id}"]`).first().waitFor();
     assert.equal(await grid.locator('[data-calendar-date="2026-11-07"] button').count(), 0, 'Sparse gap is not filled');
     assert.ok(reads.some(url => url.searchParams.get('calendar_from') === '2026-11-01' && url.searchParams.get('calendar_to') === '2026-11-30'), 'Month requests server-side window');
     let releaseFirstPage, firstPageStarted;
