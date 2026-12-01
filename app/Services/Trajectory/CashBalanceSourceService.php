@@ -42,8 +42,7 @@ class CashBalanceSourceService
             && $historical->currency === $replacement->currency
             && ! $historical->connection_id
             && in_array($this->sourceType($historical), ['manual', 'historical_import'], true)
-            && $this->sourceType($replacement) === 'connected'
-            && $replacement->balance_cents !== null;
+            && $this->sourceType($replacement) === 'connected';
     }
 
     public function excluded(Space $space, Collection $accounts): array
@@ -62,11 +61,17 @@ class CashBalanceSourceService
         return $excluded;
     }
 
-    public function currentCash(Space $space, Collection $accounts): int
+    public function currentCash(Space $space, Collection $accounts, ?int $accountId = null): ?int
     {
         $excluded = $this->excluded($space, $accounts);
 
-        return (int) $accounts->where('kind', 'cash')->reject(fn (Account $a): bool => isset($excluded[$a->id]))->sum('balance_cents');
+        $cash = $accounts->where('kind', 'cash')->reject(fn (Account $account): bool => isset($excluded[$account->id])
+            || ($accountId !== null && $account->id !== $accountId));
+        if ($cash->isEmpty() || $cash->contains(fn (Account $account): bool => $account->balance_cents === null || $account->currency !== $space->currency)) {
+            return null;
+        }
+
+        return (int) $cash->sum('balance_cents');
     }
 
     public function accountPayload(Space $space, Collection $accounts): array
@@ -101,7 +106,7 @@ class CashBalanceSourceService
                 unset($after[(string) $account->id]);
             } else {
                 $replacement = Account::where('space_id', $space->id)->lockForUpdate()->findOrFail($replacementId);
-                abort_unless($this->validPair($space, $account, $replacement), 422, 'Choose a historical cash snapshot and its connected cash account in this household and currency.');
+                abort_unless($replacement->balance_cents !== null && $this->validPair($space, $account, $replacement), 422, 'Choose a historical cash snapshot and its connected cash account in this household and currency.');
                 abort_if(isset($before[(string) $replacementId]) || in_array($account->id, array_map('intval', array_values($before)), true), 422, 'Unlink existing balance sources before making a chain.');
                 $connection = Connection::findOrFail($replacement->connection_id);
                 abort_unless($connection->status === 'connected', 422, 'Sync or reconnect the replacement bank feed first.');

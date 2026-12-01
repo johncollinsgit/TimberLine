@@ -625,6 +625,14 @@ excluded consistently; repayments do not count card purchases twice.
 
 ## Explicit household cash balance sources
 
+The Accounts summary distinguishes missing balances from confirmed zero balances.
+If any included cash balance is unavailable, ending cash, available cash and
+shortfall dates stay unavailable. The forecast can still report expected inflows
+and outflows. A missing valuation also leaves the affected balance-sheet total
+and net worth unavailable for that scope. Daily snapshots retain same-day
+imported statement evidence and require both an actual and a forecast before
+recording a forecast error.
+
 Accounts can explicitly link an unconnected manual/Monarch cash snapshot to its
 connected cash feed in the same household and currency. Only the household owner
 can confirm or unlink a pair. No identity is inferred from names or masks. The

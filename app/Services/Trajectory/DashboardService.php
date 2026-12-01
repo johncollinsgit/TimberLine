@@ -140,8 +140,7 @@ class DashboardService
             $dailyByAccount[$id] ??= ['income' => 0, 'expense' => 0, 'categories' => []];
             $dailyByAccount[$id]['seasonal'] = $months;
         }
-        $excludedBalances = app(CashBalanceSourceService::class)->excluded($space, $allAccounts);
-        $cash = (int) $accounts->where('kind', 'cash')->reject(fn ($account) => isset($excludedBalances[$account->id]))->sum('balance_cents');
+        $cash = app(CashBalanceSourceService::class)->currentCash($space, $allAccounts, $accountId);
         $blockers = [...$medical['issues'], ...($space->settings['coverage_notes'] ?? [])];
         if ($entries->contains('flow', EconomicActivityService::TAX_FLOW)) {
             $blockers[] = 'Sales-tax remittances are excluded from learned recurring operating costs. Future tax cash needs an explicit plan; no zero liability is inferred.';
@@ -308,9 +307,20 @@ class DashboardService
         $quotes = $records->contains('kind', 'metal') ? app(MetalsService::class)->quotes() : ['status' => 'not_requested', 'prices' => []];
         $metals = array_map(fn ($lot) => [...$lot, ...app(MetalsService::class)->value($lot, $quotes['prices'][$lot['metal']]['price_cents'] ?? null)], $plans('metal'));
         $assets = $plans('asset');
-        $liabilities = (int) $accounts->whereIn('kind', ['credit', 'loan'])->sum('balance_cents') + (int) collect($debts)->filter(fn ($d) => empty($d['account_id']))->sum('balance_cents');
-        $assetTotal = $cash + (int) $accounts->where('kind', 'investment')->sum('balance_cents') + (int) collect($assets)->sum('value_cents') + (int) collect($metals)->sum('value_cents');
-        $netComplete = empty($space->settings['coverage_notes'] ?? []) && empty($medical['issues']) && ! $accounts->contains(fn ($a) => $a->balance_cents === null) && ! collect($metals)->contains(fn ($m) => $m['value_cents'] === null);
+        $debtAccounts = $accounts->whereIn('kind', ['credit', 'loan']);
+        $investments = $accounts->where('kind', 'investment');
+        $unlinkedDebts = collect($debts)->filter(fn ($debt) => empty($debt['account_id']));
+        $hasValuations = $accounts->contains(fn ($account) => $account->balance_cents !== null && $account->currency === $space->currency)
+            || collect([...$assets, ...$metals])->contains(fn ($asset) => isset($asset['value_cents'])) || $unlinkedDebts->isNotEmpty();
+        $unknownBalance = fn ($account) => $account->balance_cents === null || $account->currency !== $space->currency;
+        $liabilities = $hasValuations && ! $debtAccounts->contains($unknownBalance)
+            ? (int) $debtAccounts->sum('balance_cents') + (int) $unlinkedDebts->sum('balance_cents') : null;
+        $otherAssets = $hasValuations && ! $investments->contains($unknownBalance) && ! collect([...$assets, ...$metals])->contains(fn ($asset) => ! isset($asset['value_cents']))
+            ? (int) $investments->sum('balance_cents') + (int) collect($assets)->sum('value_cents') + (int) collect($metals)->sum('value_cents') : null;
+        // A credit-only selection has no cash component. A selected cash account without a balance is unknown.
+        $assetTotal = $otherAssets !== null && ($cash !== null || $accounts->where('kind', 'cash')->isEmpty()) ? ($cash ?? 0) + $otherAssets : null;
+        $netWorth = $assetTotal !== null && $liabilities !== null ? $assetTotal - $liabilities : null;
+        $netComplete = $netWorth !== null && empty($space->settings['coverage_notes'] ?? []) && empty($medical['issues']);
         $recommendations = [];
         $waste = $economic->expenses($historical)->where('bullshit_spending', true);
         foreach ($waste->groupBy('category') as $category => $rows) {
@@ -345,10 +355,10 @@ class DashboardService
             'period_comparison' => $periodComparison,
             'period_balances' => [
                 'cash_cents' => $end->lt($today) ? ($periodSnapshot?->data['imported_cash_cents'] ?? $periodSnapshot?->data['cash_cents'] ?? null) : $cash,
-                'net_worth_cents' => $end->lt($today) ? ($periodSnapshot?->data['net_worth_cents'] ?? null) : $assetTotal - $liabilities,
+                'net_worth_cents' => $end->lt($today) ? ($periodSnapshot?->data['net_worth_cents'] ?? null) : $netWorth,
             ],
             'unresolved_deposits' => ['amount_cents' => (int) $unresolvedDeposits->sum('amount_cents'), 'ids' => $unresolvedDeposits->pluck('id')->all()],
-            'summary' => ['income_cents' => (int) $income, 'spending_cents' => $economic->total($selected), 'cash_cents' => $cash, 'net_worth_cents' => $assetTotal - $liabilities, 'net_worth_complete' => $netComplete, 'assets_cents' => $assetTotal, 'liabilities_cents' => $liabilities, 'review_count' => $entries->where('reviewed', false)->count(), 'selected_interest_cents' => $interestService->total($interest, $interestStatements, $start->toDateString(), $end->toDateString()), 'ytd_interest_cents' => $interestService->total($interest, $interestStatements, $today->startOfYear()->toDateString(), $today->toDateString()), 'recorded_interest_cents' => $interestService->total($interest, $interestStatements), 'projected_interest_cents' => count($forecastDebts) > count($debts) || collect($debtRows)->contains(fn ($d) => $d['projection']['interest_cents'] === null) ? null : (int) collect($debtRows)->sum(fn ($d) => $d['projection']['interest_cents'])],
+            'summary' => ['income_cents' => (int) $income, 'spending_cents' => $economic->total($selected), 'cash_cents' => $cash, 'net_worth_cents' => $netWorth, 'net_worth_complete' => $netComplete, 'assets_cents' => $assetTotal, 'other_assets_cents' => $otherAssets, 'liabilities_cents' => $liabilities, 'review_count' => $entries->where('reviewed', false)->count(), 'selected_interest_cents' => $interestService->total($interest, $interestStatements, $start->toDateString(), $end->toDateString()), 'ytd_interest_cents' => $interestService->total($interest, $interestStatements, $today->startOfYear()->toDateString(), $today->toDateString()), 'recorded_interest_cents' => $interestService->total($interest, $interestStatements), 'projected_interest_cents' => count($forecastDebts) > count($debts) || collect($debtRows)->contains(fn ($d) => $d['projection']['interest_cents'] === null) ? null : (int) collect($debtRows)->sum(fn ($d) => $d['projection']['interest_cents'])],
             'coverage' => ['history_days' => $days, 'provisional' => $days < 90 || count($blockers) > 0, 'blockers' => $blockers, 'history_start' => $historyStart?->toDateString()],
             'accounts' => array_values(array_filter(app(CashBalanceSourceService::class)->accountPayload($space, $allAccounts), fn ($account) => $accountId === null || $account['id'] === $accountId)),
             'cash_source_version' => app(CashBalanceSourceService::class)->version($space),

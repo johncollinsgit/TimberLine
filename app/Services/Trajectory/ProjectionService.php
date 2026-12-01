@@ -89,8 +89,9 @@ class ProjectionService
     }
 
     /** Signed recurring amounts; negative is outflow. Credit spending changes debt, not cash. */
-    public function forecast(int $cash, array $dailyByAccount, array $schedules, array $debts, array $goals, array $scenario, CarbonImmutable $today, int $months = 60, array $medicalReserves = []): array
+    public function forecast(?int $cash, array $dailyByAccount, array $schedules, array $debts, array $goals, array $scenario, CarbonImmutable $today, int $months = 60, array $medicalReserves = []): array
     {
+        $openingCash = $cash;
         $from = $today->addDay()->startOfDay();
         $until = $today->addMonthsNoOverflow($months);
         $events = [];
@@ -228,7 +229,9 @@ class ProjectionService
                 $flow -= $shock;
                 $outflow += $shock;
             }
-            $cash += $flow;
+            if ($cash !== null) {
+                $cash += $flow;
+            }
             $cashDelta += $flow;
             foreach ($goals as $i => $goal) {
                 if (($goal['goal_type'] ?? '') === 'debt_paydown') {
@@ -238,8 +241,8 @@ class ProjectionService
                 $goals[$i]['remaining_cents'] -= $contribution;
                 $savedForGoals += $contribution;
             }
-            $available = $cash - $savedForGoals - array_sum($medicalReserves);
-            if ($available < 0 && $shortfall === null) {
+            $available = $cash === null ? null : $cash - $savedForGoals - array_sum($medicalReserves);
+            if ($available !== null && $available < 0 && $shortfall === null) {
                 $shortfall = $key;
             }
             $row = ['date' => $key, 'cash_cents' => $cash, 'available_cents' => $available, 'goal_reserve_cents' => $savedForGoals, 'medical_reserve_cents' => array_sum($medicalReserves), 'debt_cents' => array_sum(array_column($debts, 'current')), 'income_cents' => $incomeFlow, 'outflow_cents' => $outflow];
@@ -251,7 +254,7 @@ class ProjectionService
             }
         }
 
-        return ['daily' => $daily, 'monthly' => $monthly, 'first_shortfall_on' => $shortfall, 'cash_change_cents' => $cashDelta,
+        return ['opening_cash_cents' => $openingCash, 'daily' => $daily, 'monthly' => $monthly, 'first_shortfall_on' => $shortfall, 'cash_change_cents' => $cashDelta,
             'assumptions' => ['Interest uses the reviewed monthly or actual/365 method; lender posting and rounding can differ.', collect($dailyByAccount)->contains(fn ($b) => is_array($b) && ! empty($b['seasonal'])) ? 'Seasonal view: variable spending repeats the latest available complete matching calendar month; missing months use the recent baseline. Prior behavior may not recur.' : 'Variable spending uses the latest 90 complete days, limited by imported account history.', 'Asset prices held constant.', 'Expected medical shares are excluded; received shares may be reserved until provider payments consume them.', 'Goals reserve available cash without reducing net worth.', 'No automatic increase in income or spending.', 'Separate mortgage withdrawal schedules model cash timing; lender suspense allocation and accelerated payoff need reconciliation.', 'Debt-associated escrow and fees stop at payoff; model ongoing property taxes and insurance as separate bills.']];
     }
 

@@ -12,6 +12,8 @@ class Space extends Model
 
     protected $hidden = [];
 
+    protected $attributes = ['currency' => 'USD'];
+
     protected function casts(): array
     {
         return ['settings' => 'encrypted:array', 'enabled' => 'boolean'];

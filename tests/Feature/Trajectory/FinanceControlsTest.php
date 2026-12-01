@@ -163,7 +163,8 @@ test('combined view respects the selected reporting period and keeps unmatched o
     $business = ($this->business)('combined-company');
     app(LedgerService::class)->ingest($this->account, [['id' => 'january', 'date' => '2026-01-15', 'merchant' => 'Owner draw', 'amount_cents' => 50000]]);
     Transaction::first()->update(['flow' => 'owner_distribution', 'reviewed' => true]);
-    $this->actingAs($this->owner)->getJson("/trajectory/spaces/{$this->space->id}/combined?business_id={$business->id}&from=2026-01-01&through=2026-09-19")->assertOk()->assertJsonPath('external_income_cents', 50000)->assertJsonPath('unmatched_owner_income_cents', 50000);
+    $this->actingAs($this->owner)->getJson("/trajectory/spaces/{$this->space->id}/combined?business_id={$business->id}&from=2026-01-01&through=2026-09-19")->assertOk()->assertJsonPath('external_income_cents', 50000)->assertJsonPath('unmatched_owner_income_cents', 50000)
+        ->assertJsonPath('net_worth_cents', null)->assertJsonPath('net_worth_complete', false);
     $this->getJson("/trajectory/spaces/{$this->space->id}/combined?business_id={$business->id}&from=2026-09-01&through=2026-09-19")->assertOk()->assertJsonPath('external_income_cents', 0);
 });
 
