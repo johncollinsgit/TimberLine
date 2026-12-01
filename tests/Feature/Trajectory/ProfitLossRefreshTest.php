@@ -176,3 +176,57 @@ test('an explicit refresh can repair unknown legacy basis only from the exact ne
     $saved = QuickBooksReportingSnapshot::findOrFail($response->json('snapshot_id'));
     expect($saved->metrics['accounting_method'])->toBe('Cash')->and($saved->metrics['source_report']['Currency'])->toBe('USD');
 });
+
+test('a new tenant previews monthly forecast inputs from its own company with one report read', function (): void {
+    $cols = fn ($label, $amount) => [['value' => $label], ['value' => $amount], ['value' => '50000.00']];
+    $summary = fn ($group, $amount) => ['group' => $group, 'Summary' => ['ColData' => $cols($group, $amount)]];
+    $this->payload['Header'] = [...$this->payload['Header'], 'StartPeriod' => '2025-11-01', 'EndPeriod' => '2026-10-31', 'SummarizeColumnsBy' => 'Month'];
+    $this->payload['Columns']['Column'] = [['ColType' => 'Account'], ['ColType' => 'Money', 'MetaData' => [
+        ['Name' => 'StartDate', 'Value' => '2025-11-01'], ['Name' => 'EndDate', 'Value' => '2025-11-30'],
+    ]], ['ColTitle' => 'Total', 'ColType' => 'Money']];
+    $this->payload['Rows']['Row'] = [$summary('Income', '1200.00'), $summary('COGS', '140.00'),
+        [...$summary('Expenses', '90.00'), 'Rows' => ['Row' => [
+            ['type' => 'Data', 'ColData' => $cols('Rent', '100.00')], ['type' => 'Data', 'ColData' => $cols('Refund', '-10.00')],
+        ]]], [...$summary('OtherExpenses', '8.00'), 'Rows' => ['Row' => []]]];
+    $base = '/trajectory/spaces/'.$this->space->id;
+    $this->actingAs($this->owner)->getJson($base.'/cash-forecasts')->assertOk()->assertJsonPath('quickbooks_available', true)->assertJsonCount(0, 'scenarios');
+    $this->postJson($base.'/cash-forecast-profit-loss', ['start' => '2027-01', 'basis' => 'cash'])->assertOk()
+        ->assertJsonCount(1, 'months')->assertJsonPath('months.0.month', '2025-11')->assertJsonPath('months.0.income', 120000)
+        ->assertJsonPath('months.0.bookCogs', 14000)->assertJsonPath('months.0.expenses.1.cents', -1000)->assertJsonCount(1, 'months.0.incomplete');
+    Http::assertSent(fn ($r) => $r->method() === 'GET' && str_contains($r->url(), '/company/fictional-realm/reports/ProfitAndLoss')
+        && $r['summarize_column_by'] === 'Month' && $r['start_date'] === '2025-11-01' && $r['end_date'] === '2026-10-31');
+    $foreign = User::factory()->create(['is_active' => true, 'email_verified_at' => now()]);
+    $this->actingAs($foreign)->postJson($base.'/cash-forecast-profit-loss', ['start' => '2027-01', 'basis' => 'cash'])->assertForbidden();
+    Http::assertSentCount(1);
+    expect(QuickBooksReportingSnapshot::count())->toBe(0);
+});
+
+test('forecast previews reject wrong report identity and a company disconnected during the read', function (): void {
+    $url = '/trajectory/spaces/'.$this->space->id.'/cash-forecast-profit-loss';
+    $data = ['start' => '2026-11', 'basis' => 'cash'];
+    $this->actingAs($this->owner)->postJson($url, $data)->assertUnprocessable();
+    $this->onRead = fn () => $this->connection->update(['status' => 'disconnected']);
+    $this->postJson($url, $data)->assertForbidden();
+});
+
+test('monthly P&L keeps dated columns and direct parent postings distinct from annual totals', function (): void {
+    $columns = [['ColType' => 'Account']];
+    $jan = CarbonImmutable::parse('2025-01-01');
+    foreach (range(0, 11) as $i) {
+        $month = $jan->addMonths($i);
+        $columns[] = ['ColType' => 'Money', 'MetaData' => [['Name' => 'StartDate', 'Value' => $month->toDateString()], ['Name' => 'EndDate', 'Value' => $month->endOfMonth()->toDateString()]]];
+    }
+    $columns[] = ['ColType' => 'Money', 'MetaData' => [['Name' => 'ColKey', 'Value' => 'total']]];
+    $cells = fn ($name, $scale) => [['value' => $name, 'id' => $name], ...array_map(fn ($i) => ['value' => (string) ($scale * $i)], range(1, 12)), ['value' => '999999']];
+    $report = ['Header' => ['ReportName' => 'ProfitAndLoss', 'SummarizeColumnsBy' => 'Month', 'StartPeriod' => '2025-01-01', 'EndPeriod' => '2025-12-31', 'ReportBasis' => 'Accrual', 'Currency' => 'USD'],
+        'Columns' => ['Column' => $columns], 'Rows' => ['Row' => [['group' => 'Expenses', 'Summary' => ['ColData' => $cells('Expenses', 3)],
+            'Rows' => ['Row' => [['Header' => ['ColData' => $cells('Rent', 2)], 'Summary' => ['ColData' => $cells('Total Rent', 3)],
+                'Rows' => ['Row' => [['type' => 'Data', 'ColData' => $cells('Office', 1)]]]]]]]]]];
+    $service = app(\App\Services\Trajectory\CashForecastProfitLoss::class);
+    $preview = $service->preview($report, '2025-01-01', '2025-12-31', 'accrual', 'USD');
+    expect($preview['months'])->toHaveCount(12)->and($preview['months'][0]['expenses'][0]['cents'])->toBe(200)
+        ->and($preview['months'][11]['expenses'][1]['cents'])->toBe(1200)->and($preview['months'][11]['incomplete'])->toBeEmpty();
+    expect(fn () => $service->preview($report, '2025-01-01', '2025-12-31', 'accrual', 'EUR'))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+    $report['Columns']['Column'][2] = $columns[1];
+    expect(fn () => $service->preview($report, '2025-01-01', '2025-12-31', 'accrual', 'USD'))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+});

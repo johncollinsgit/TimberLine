@@ -797,3 +797,7 @@ currency and dates within five days can pair. A match can cross the report
 month. Selecting a linked business payment into a household requires choosing
 its purpose. Confirmation records both bank entries together. **Matched** opens
 the evidence and offers undo while both original versions can be verified.
+
+### Starting a forecast from QuickBooks
+
+In business cash forecast setup, open **Import a QuickBooks profit and loss report** on the Receipts step. Preview the cash or accrual report and select recurring expense lines. Compare the forecast month with its source month. Missing months and unreconciled expense detail have no spending proposal. Existing nonzero inputs take priority. Use bank history for deposits where available, and review cash purchases and scheduled debt payments separately. Choose **Use reviewed amounts in draft**, review and save the forecast, then apply the budget when ready. Each preview requests one report from the linked company.

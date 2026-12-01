@@ -36,6 +36,41 @@ class ProfitLossRefreshService
 
     public function refresh(User $user, Space $space, string $from, string $through, string $basis, ?int $snapshotId = null): array
     {
+        return $this->withReport($user, $space, $from, $through, $basis, $snapshotId, function ($authorize, $client, $connection, $tenant, $expectedCurrency) use ($space, $from, $through, $basis) {
+            $admit = function (array $payload) use ($authorize, $from, $through, $basis, $expectedCurrency): void {
+                $header = (array) ($payload['Header'] ?? []);
+                $currency = $header['Currency'] ?? null;
+                abort_unless(($header['ReportName'] ?? null) === 'ProfitAndLoss' && ($header['StartPeriod'] ?? null) === $from && ($header['EndPeriod'] ?? null) === $through
+                    && strtolower((string) ($header['ReportBasis'] ?? '')) === $basis && ($header['SummarizeColumnsBy'] ?? null) === 'Total'
+                    && is_string($currency) && preg_match('/^[A-Z]{3}$/D', $currency) && ($expectedCurrency === null || $expectedCurrency === $currency), 422, 'QuickBooks returned an unsupported report identity, accounting basis or currency. No report was saved.');
+                $columns = (array) data_get($payload, 'Columns.Column', []);
+                abort_unless(count($columns) === 2 && ($columns[0]['ColType'] ?? null) === 'Account' && ($columns[1]['ColType'] ?? null) === 'Money', 422, 'QuickBooks did not return one total accounting column. No report was saved.');
+                $authorize();
+            };
+            $saved = app(QuickBooksReportingSnapshotService::class)->refresh($tenant, $connection, $client,
+                'trajectory:'.$connection->id.':'.str_replace('-', '', $from).':'.str_replace('-', '', $through),
+                CarbonImmutable::parse($from, $space->timezone), CarbonImmutable::parse($through, $space->timezone), ucfirst($basis), $admit);
+
+            return ['ok' => true, 'snapshot_id' => $saved->id, 'period' => ['start' => $from, 'end' => $through], 'basis' => $basis];
+        });
+    }
+
+    public function forecast(User $user, Space $space, string $start, string $basis): array
+    {
+        $end = CarbonImmutable::parse($start.'-01', $space->timezone)->min(CarbonImmutable::now($space->timezone)->startOfMonth());
+        $from = $end->subYear()->toDateString();
+        $through = $end->subDay()->toDateString();
+
+        return $this->withReport($user, $space, $from, $through, $basis, null, function ($authorize, $client) use ($space, $from, $through, $basis) {
+            $payload = $client->report('ProfitAndLoss', ['start_date' => $from, 'end_date' => $through, 'accounting_method' => ucfirst($basis), 'summarize_column_by' => 'Month']);
+            $authorize();
+
+            return app(CashForecastProfitLoss::class)->preview($payload, $from, $through, $basis, $space->currency);
+        });
+    }
+
+    private function withReport(User $user, Space $space, string $from, string $through, string $basis, ?int $snapshotId, callable $read): array
+    {
         app(FinanceAccess::class)->authorize($user, $space);
         abort_unless($space->kind === 'business', 404);
         abort_unless(app(TenantModuleAccessResolver::class)->canAccess($space->tenant_id, 'quickbooks'), 403);
@@ -75,21 +110,8 @@ class ProfitLossRefreshService
             $authorize();
             $client = app(QuickBooksConnector::class)->client($connection->fresh(), $authorize);
             $authorize();
-            $admit = function (array $payload) use ($authorize, $from, $through, $basis, $expectedCurrency): void {
-                $header = (array) ($payload['Header'] ?? []);
-                $currency = $header['Currency'] ?? null;
-                abort_unless(($header['ReportName'] ?? null) === 'ProfitAndLoss' && ($header['StartPeriod'] ?? null) === $from && ($header['EndPeriod'] ?? null) === $through
-                    && strtolower((string) ($header['ReportBasis'] ?? '')) === $basis && ($header['SummarizeColumnsBy'] ?? null) === 'Total'
-                    && is_string($currency) && preg_match('/^[A-Z]{3}$/D', $currency) && ($expectedCurrency === null || $expectedCurrency === $currency), 422, 'QuickBooks returned an unsupported report identity, accounting basis or currency. No report was saved.');
-                $columns = (array) data_get($payload, 'Columns.Column', []);
-                abort_unless(count($columns) === 2 && ($columns[0]['ColType'] ?? null) === 'Account' && ($columns[1]['ColType'] ?? null) === 'Money', 422, 'QuickBooks did not return one total accounting column. No report was saved.');
-                $authorize();
-            };
-            $saved = app(QuickBooksReportingSnapshotService::class)->refresh($tenant, $connection, $client,
-                'trajectory:'.$connection->id.':'.str_replace('-', '', $from).':'.str_replace('-', '', $through),
-                CarbonImmutable::parse($from, $space->timezone), CarbonImmutable::parse($through, $space->timezone), ucfirst($basis), $admit);
 
-            return ['ok' => true, 'snapshot_id' => $saved->id, 'period' => ['start' => $from, 'end' => $through], 'basis' => $basis];
+            return $read($authorize, $client, $connection, $tenant, $expectedCurrency);
         } catch (RequestException|ConnectionException $exception) {
             app(FinanceAccess::class)->authorize($user->fresh(), $space->fresh());
             abort(502, 'QuickBooks could not supply this report. No report was saved. Try loading it again later.');
