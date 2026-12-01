@@ -71,7 +71,8 @@ class DanceSiteController extends Controller
             };
             $weekly[] = ['day' => rtrim($day, 's'), 'time' => $time, 'title' => $program['title'],
                 'details' => $program['ages'].' · '.$venue, 'note' => $program['priceLabel'],
-                'href' => '/family?'.http_build_query(['program' => $id])];
+                'linkLabel' => isset($program['registrationUrl']) ? 'Register with Watershed' : 'Family sign-up',
+                'href' => $program['registrationUrl'] ?? '/family?'.http_build_query(['program' => $id])];
         }
 
         return $weekly;

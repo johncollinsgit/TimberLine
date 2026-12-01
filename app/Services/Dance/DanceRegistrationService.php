@@ -94,6 +94,7 @@ class DanceRegistrationService
     {
         $program = collect(DanceCatalog::programs())->firstWhere('id', $data['programId']);
         abort_unless($program, 422, 'Choose a studio program.');
+        abort_if(isset($program['registrationUrl']), 422, 'Register for this class through Watershed.');
         $sessionId = $data['sessionId'] ?? '';
         $tuesday = $program['id'] === DanceCatalog::TUESDAY;
         $session = collect(DanceCatalog::sessions())->firstWhere('id', $sessionId);

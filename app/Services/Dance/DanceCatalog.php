@@ -6,6 +6,8 @@ class DanceCatalog
 {
     public const TUESDAY = 'tuesday-family';
 
+    public const WATERSHED = 'https://watershedfellowship.com/register#family-registration';
+
     public const CAPACITY = 5;
 
     public static function sessions(): array
@@ -22,8 +24,8 @@ class DanceCatalog
             ['id' => self::TUESDAY, 'title' => 'Tuesday family lessons', 'group' => 'Private classes', 'ages' => 'Ages 3–6 or 8+', 'schedule' => 'Tuesdays at 12:30 or 1:00 PM', 'priceLabel' => '$20 per family per week', 'description' => 'Choose a 30-minute Minis or beginner ballet technique class at the apartment. Each class has room for five families.', 'kind' => 'registration'],
             ['id' => 'friday-ultra-minis', 'title' => 'Friday Ultra Minis', 'group' => 'Private classes', 'ages' => 'Ages 2–4', 'minimumAge' => 2, 'maximumAge' => 4, 'schedule' => 'Fridays, 11:00–11:30 AM', 'priceLabel' => '$10 per family', 'description' => 'Friday morning movement for little dancers at the apartment.', 'kind' => 'registration'],
             ['id' => 'barclay', 'title' => 'Barclay Ballet', 'group' => 'At the Barclay', 'ages' => 'Beginners', 'schedule' => 'Saturdays, 9:00–9:45 AM', 'priceLabel' => '$10 per family', 'description' => 'Beginner ballet and tap with residents at the Barclay at Patrick Square.', 'kind' => 'registration'],
-            ['id' => 'coop-early', 'title' => 'Little Wiggles', 'group' => 'Watershed co-op', 'ages' => 'Ages 2–5', 'minimumAge' => 2, 'maximumAge' => 5, 'schedule' => 'Tuesdays, 9:30–10:00 AM', 'priceLabel' => '', 'description' => 'Co-op movement and dance for little ones.', 'kind' => 'registration'],
-            ['id' => 'coop-elementary', 'title' => 'Elementary & middle school ASL', 'group' => 'Watershed co-op', 'ages' => 'Grade 2 and up', 'schedule' => 'Tuesdays, 10:00–10:30 AM', 'priceLabel' => '', 'description' => 'An American Sign Language class for elementary and middle school students, beginning in second grade.', 'kind' => 'registration'],
+            ['id' => 'coop-early', 'title' => 'Little Wiggles', 'group' => 'Watershed co-op', 'ages' => 'Ages 2–5', 'minimumAge' => 2, 'maximumAge' => 5, 'schedule' => 'Tuesdays, 9:30–10:00 AM', 'priceLabel' => '', 'description' => 'Movement and dance for little ones. Included with Watershed co-op registration.', 'registrationUrl' => self::WATERSHED, 'kind' => 'registration'],
+            ['id' => 'coop-elementary', 'title' => 'Elementary & middle school ASL', 'group' => 'Watershed co-op', 'ages' => 'Grade 2 and up', 'schedule' => 'Tuesdays, 10:00–10:30 AM', 'priceLabel' => '', 'description' => 'American Sign Language for students in grade two and up. Included with Watershed co-op registration.', 'registrationUrl' => self::WATERSHED, 'kind' => 'registration'],
             ['id' => 'older-girls', 'title' => 'Older girls’ dance', 'group' => 'Private classes', 'ages' => 'Older girls', 'schedule' => 'Dates to be announced', 'priceLabel' => '', 'description' => 'Join the interest list for Tina’s older girls’ dance class.', 'kind' => 'interest'],
             ['id' => 'rad-grade-one', 'title' => 'Grade One RAD ballet', 'group' => 'Private classes', 'ages' => 'Grade One ballet', 'schedule' => 'Dates to be announced', 'priceLabel' => '', 'description' => 'Join the interest list for dancers working at Grade One ballet level.', 'kind' => 'interest'],
         ];

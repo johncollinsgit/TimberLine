@@ -43,7 +43,7 @@
                 <div class="schedule-day">{{ $lesson['day'] }}<span>{{ $lesson['time'] }}</span></div>
                 <div class="schedule-class"><h3>{{ $lesson['title'] }}</h3><p>{{ $lesson['details'] }}</p></div>
                 <div class="schedule-register">@if($lesson['note'])<p>{{ $lesson['note'] }}</p>@endif
-                    @isset($lesson['href'])<a class="inline-link" href="{{ $lesson['href'] }}" aria-label="Sign up for {{ $lesson['title'] }}">Family sign-up</a>@endisset
+                    @isset($lesson['href'])<a class="inline-link" href="{{ $lesson['href'] }}" aria-label="Sign up for {{ $lesson['title'] }}">{{ $lesson['linkLabel'] ?? 'Family sign-up' }}</a>@endisset
                 </div>
             </article>
         @endforeach

@@ -29,6 +29,7 @@ export type DanceProgram = {
     kind: "registration" | "interest";
     schedule: string;
     priceLabel: string;
+    registrationUrl?: string;
     minimumAge?: number;
     maximumAge?: number;
 };

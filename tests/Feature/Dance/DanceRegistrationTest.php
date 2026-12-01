@@ -91,7 +91,7 @@ test('classes enforce the supplied ages, family prices and independent program r
     $this->postJson(danceTestUrl('family'), danceTestPayload('barclay', null))->assertCreated()->assertJsonPath('registration.status', 'requested');
     $this->postJson(danceTestUrl('family'), danceTestPayload('chee', null))->assertUnprocessable();
     $this->postJson(danceTestUrl('family'), danceTestPayload('coop-early', null, 6))->assertUnprocessable();
-    $this->postJson(danceTestUrl('family'), danceTestPayload('coop-elementary', null, 8))->assertCreated();
+    $this->postJson(danceTestUrl('family'), danceTestPayload('coop-elementary', null, 8))->assertUnprocessable();
     $programs = collect(DanceCatalog::programs())->keyBy('id');
     expect($programs['tuesday-family']['priceLabel'])->toBe('$20 per family per week')
         ->and($programs['barclay']['priceLabel'])->toBe('$10 per family')
@@ -166,4 +166,33 @@ test('a customer merge updates a dance signup’s profile link while preserving 
         ->and((int) $row->tenant_id)->toBe(23)
         ->and((int) $row->family_id)->toBe((int) DanceFamily::query()->where('tenant_id', 23)->where('email', $parent->email)->value('id'))
         ->and($row->getRawOriginal('family_details'))->toBe($before);
+});
+
+test('a saved family cart can be edited and submits only the assigned dancers together', function () {
+    $this->actingAs($this->danceStaff);
+    $revision = $this->getJson(danceTestUrl('family'))->json('revision');
+    $cart = [
+        'revision' => $revision, 'parentName' => 'Parent', 'phone' => '8645550100',
+        'dancers' => [['key' => 0, 'name' => 'Younger', 'age' => 3], ['key' => 1, 'name' => 'Older', 'age' => 9]],
+        'items' => [
+            ['programId' => 'friday-ultra-minis', 'dancerKeys' => [0]],
+            ['programId' => 'tuesday-family', 'sessionId' => 'tuesday-1300', 'dancerKeys' => [1]],
+        ],
+    ];
+    $saved = $this->postJson(danceTestUrl('family/cart'), $cart)->assertOk()->json('revision');
+    $this->getJson(danceTestUrl('family'))->assertJsonPath('cart.items.1.dancerKeys', [1])->assertJsonCount(0, 'registrations');
+    expect(DB::table('dance_families')->value('saved_cart'))->not->toContain('Younger');
+    $this->postJson(danceTestUrl('family/cart'), $cart)->assertConflict();
+    $cart['revision'] = $saved;
+    $cart['items'][1]['dancerKeys'] = [0];
+    $invalid = $this->postJson(danceTestUrl('family/cart'), $cart)->assertOk()->json('revision');
+    $this->postJson(danceTestUrl('family/checkout'), ['revision' => $invalid])->assertUnprocessable();
+    $this->getJson(danceTestUrl('family'))->assertJsonCount(0, 'registrations');
+    $cart['revision'] = $invalid;
+    $cart['items'][1]['dancerKeys'] = [1];
+    $valid = $this->postJson(danceTestUrl('family/cart'), $cart)->assertOk()->json('revision');
+    $this->postJson(danceTestUrl('family/checkout'), ['revision' => $valid])->assertCreated()
+        ->assertJsonPath('registrations.0.dancers.0.name', 'Younger')->assertJsonPath('registrations.1.dancers.0.name', 'Older');
+    $this->getJson(danceTestUrl('family'))->assertJsonPath('cart', null)->assertJsonCount(2, 'registrations');
+    $this->postJson(danceTestUrl('family/checkout'), ['revision' => $valid])->assertConflict();
 });
