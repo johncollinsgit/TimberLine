@@ -47,6 +47,7 @@ Route::middleware(['auth', 'verified', 'throttle:120,1'])->prefix('trajectory')-
         Route::post('/profit-loss/refresh', [ProfitLossRefreshController::class, 'store'])->middleware('throttle:5,1,pnl-refresh')->name('trajectory.profit-loss.refresh');
         Route::post('/evidence', [Trajectory::class, 'evidence'])->name('trajectory.evidence');
         Route::post('/accounts', [Trajectory::class, 'account'])->name('trajectory.account');
+        Route::patch('/accounts/{account}/name', [Trajectory::class, 'renameAccount'])->whereNumber('account')->name('trajectory.renameAccount');
         Route::patch('/accounts/{account}', [Trajectory::class, 'updateAccount'])->name('trajectory.updateAccount');
         Route::patch('/transactions/{transaction}', [Trajectory::class, 'classify'])->name('trajectory.classify');
         Route::get('/card-check', [\App\Http\Controllers\Trajectory\LedgerChangeController::class, 'cards'])->middleware('throttle:8,1');

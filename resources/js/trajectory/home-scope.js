@@ -8,7 +8,7 @@ export function accountOptions(reports, selected, esc) {
     }).join('');
     return combined ? '<optgroup label="' + esc(report.space.name) + '">' + options + '</optgroup>' : options;
   });
-  return '<option value="">' + (combined ? 'All accounts · both spaces' : 'All accounts') + '</option>' + groups.join('');
+  return '<option value="">' + (combined ? 'All accounts · both spaces' : 'All accounts') + '</option>' + groups.join('') + '<option value="add-account">＋ Add Account</option>';
 }
 
 export function budgetPath(month, accountId) {

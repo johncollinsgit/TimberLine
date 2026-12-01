@@ -623,3 +623,22 @@
   .tr-app .tr-transaction-sort select { height: 44px; min-height: 44px; }
 }
 .tr-statement-amount { display: block; font-variant-numeric: tabular-nums; }
+
+#tr-add-account {
+  min-height: 40px;
+  padding: 6px 10px;
+  border: 1px solid #a9c5b6;
+  border-radius: 8px;
+  background: #edf5f1;
+  color: #205e50;
+  font: inherit;
+  font-size: .81rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+#tr-add-account:disabled { opacity: .5; }
+
+@media (max-width: 900px) {
+  .tr-mobile-enhanced:not(.tr-home-view) #tr-add-account { display: none; }
+  #tr-add-account { padding-inline: 7px; }
+}
