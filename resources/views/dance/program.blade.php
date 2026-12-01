@@ -17,7 +17,11 @@
     @foreach($choices as $program)
         @php($camp = $camps->get($program['id']))
         @php($closed = $camp && $camp['startDate'] && ! $camp['open'])
-        <article class="choice"><div><p class="eyebrow">{{ $program['ages'] }}</p><h3>{{ $program['title'] }}</h3><p>{{ $program['description'] }}</p>
+        <article @class(['choice', 'camp-choice' => $slug === 'camps'])>
+        @if($slug === 'camps')
+            <img class="listing-photo" src="/dance/images/{{ $program['photo'] }}.webp" alt="" loading="lazy" width="144" height="108">
+        @endif
+        <div><p class="eyebrow">{{ $program['ages'] }}</p><h3>{{ $slug === 'camps' ? Str::before($program['title'], ' · ') : $program['title'] }}</h3><p>{{ $program['description'] }}</p>
             @if($camp && $camp['startDate'])
                 <p class="choice-time">
                     @if($camp['startDate'] === '2026-12-07' && str_starts_with($program['id'], 'camp-christmas-'))

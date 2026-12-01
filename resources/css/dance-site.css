@@ -889,11 +889,23 @@ button {
     padding: 19px 0;
     display: grid;
     align-items: center;
-    grid-template-columns: 1fr 2fr 1.15fr;
+    grid-template-columns: clamp(6rem, 11vw, 9rem) 1fr 1.8fr 1.1fr;
     gap: 22px;
 }
 .schedule-row:last-child {
     border-bottom: 1px solid var(--line);
+}
+.listing-photo {
+    display: block;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 4 / 3;
+    object-fit: cover;
+    border-radius: 6px;
+}
+.camp-choice {
+    display: grid;
+    grid-template-columns: clamp(6rem, 11vw, 9rem) minmax(0, 1fr) auto;
 }
 .schedule-day {
     font-weight: 600;
@@ -935,11 +947,24 @@ button {
         display: block;
     }
     .schedule-row {
-        grid-template-columns: 90px 1fr;
+        grid-template-columns: clamp(4.5rem, 19vw, 7rem) minmax(0, 1fr);
         gap: 5px 13px;
     }
+    .schedule-row .listing-photo {
+        grid-row: span 3;
+        align-self: start;
+    }
+    .camp-choice {
+        grid-template-columns: clamp(4.5rem, 19vw, 7rem) minmax(0, 1fr);
+        gap: 10px 14px;
+    }
+    .camp-choice h3 {
+        font-size: 1.55rem;
+    }
+    .camp-choice .button,
     .schedule-register {
         grid-column: 2;
+        justify-self: start;
     }
     .schedule-class h3 {
         font-size: 1.45rem;

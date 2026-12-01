@@ -40,7 +40,8 @@
         <div class="schedule-list">
         @foreach($weeklyClasses as $lesson)
             <article class="schedule-row">
-                <div class="schedule-day">{{ $lesson['day'] }}<span>{{ $lesson['time'] }}</span></div>
+                <img class="listing-photo" src="/dance/images/{{ $lesson['photo'] }}.webp" alt="" loading="lazy" width="144" height="108">
+                <div class="schedule-day"><time datetime="{{ $lesson['nextStart']->toIso8601String() }}">{{ $lesson['nextStart']->format('l, M j') }}</time><span>{{ $lesson['time'] }}</span></div>
                 <div class="schedule-class"><h3>{{ $lesson['title'] }}</h3><p>{{ $lesson['details'] }}</p></div>
                 <div class="schedule-register">@if($lesson['note'])<p>{{ $lesson['note'] }}</p>@endif
                     @isset($lesson['href'])<a class="inline-link" href="{{ $lesson['href'] }}" aria-label="Sign up for {{ $lesson['title'] }}">{{ $lesson['linkLabel'] ?? 'Family sign-up' }}</a>@endisset

@@ -14,6 +14,7 @@ beforeEach(function (): void {
 it('serves the public studio on its native root while keeping staff and family records private', function (): void {
     $this->get($this->danceHost.'/')->assertOk()
         ->assertViewIs('dance.home')->assertSee('CHEE homeschool group')->assertSee('Registration and payment through CHEE.')
+        ->assertSee('Watershed co-op registration includes Little Wiggles')->assertSee('For Tina’s Monday class, sign up through CHEE.')
         ->assertSee('Little Wiggles')->assertSee('Beginner ballet technique')->assertSee('Ultra Minis')
         ->assertSee('Patrick Square')->assertSee('tuesday-1230')->assertSee('tuesday-1300')->assertDontSee('chatgpt.site');
     $this->get($this->danceHost.'/programs/camps')->assertOk()->assertSee('June 7–11')->assertSee('July 12–17')
@@ -65,4 +66,26 @@ it('renders each subsidiary page title and uses the selected program for its sha
         ->assertSee('<title>Parent sign-in | Tina Collins Dance &amp; Sign</title>', false)
         ->assertSee('<meta name="robots" content="noindex,nofollow">', false)
         ->assertDontSee('property="og:title"', false);
+});
+
+it('orders photographed weekly classes by their next Eastern start, including later today', function () {
+    $this->get($this->danceHost.'/')->assertOk()
+        ->assertViewHas('weeklyClasses', function ($rows) {
+            return $rows->pluck('title')->all() === ['Minis', 'Beginner ballet technique', 'Friday Ultra Minis', 'Barclay Ballet', 'CHEE homeschool group', 'Little Wiggles', 'Elementary & middle school ASL']
+                && $rows->first()['nextStart']->format('Y-m-d H:i') === '2026-12-01 12:30'
+                && $rows->last()['nextStart']->format('Y-m-d H:i') === '2026-12-08 10:00'
+                && $rows->every(fn ($row) => is_file(public_path('dance/images/'.$row['photo'].'.webp')));
+        });
+});
+
+it('shows dated camps first and updates the order when Tina reschedules a group', function () {
+    $url = $this->danceHost.'/programs/camps';
+    $this->get($url)->assertOk()->assertSeeInOrder(['program=camp-christmas-younger', 'program=camp-christmas-older', 'program=camp-summer-younger', 'program=camp-summer-older']);
+    $studio = app(\App\Services\Dance\DanceRegistrationService::class);
+    $studio->setCamp($this->studioTenant, ['programId' => 'camp-summer-older', 'startDate' => '2026-12-02']);
+    $studio->setCamp($this->studioTenant, ['programId' => 'camp-christmas-older', 'startDate' => '2026-11-30']);
+    $this->get($url)->assertOk()->assertViewHas('choices', function ($choices) {
+        return $choices->pluck('id')->all() === ['camp-summer-older', 'camp-christmas-younger', 'camp-summer-younger', 'camp-christmas-older']
+            && $choices->every(fn ($program) => is_file(public_path('dance/images/'.$program['photo'].'.webp')));
+    });
 });
