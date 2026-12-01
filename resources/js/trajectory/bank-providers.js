@@ -4,7 +4,9 @@ export function bankHistoryStatus(connection) {
   const cadence = connection.provider === 'simplefin' ? 'Approximately daily bank updates' : 'Banks typically update 1–4 times a day';
   const history = connection.history_complete === false ? 'History import incomplete'
     : connection.history_complete === true ? 'Available bank history imported' : 'History coverage unconfirmed';
-  return ` · ${cadence} · ${history}`;
+  const updated = connection.provider === 'plaid' && connection.provider_transactions_updated_at;
+  const providerTime = updated ? ' · Last reported Plaid transaction update '+new Date(updated).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'}) : '';
+  return ` · ${cadence} · ${history}${providerTime}`;
 }
 
 export function simplefinMappingFields(accounts, manualAccounts, spaces, {field, esc, precise}) {

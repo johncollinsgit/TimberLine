@@ -51,7 +51,8 @@ test('caught-up sync refreshes balances without rewriting reviewed transactions 
     app(PlaidService::class)->sync($this->connection);
 
     expect($this->account->fresh()->balance_cents)->toBe(0)
-        ->and($this->account->fresh()->observed_at->equalTo(now()->subHours(9)))->toBeTrue()
+        ->and($this->account->fresh()->observed_at)->toBeNull()
+        ->and($this->connection->fresh()->coverage['plaid_transactions_updated_at'])->toBe(now()->subHours(9)->utc()->toIso8601String())
         ->and($this->account->fresh()->name)->toBe('Reviewed checking')
         ->and($this->account->fresh()->history_start->toDateString())->toBe('2026-01-01')
         ->and($tx->fresh()->getRawOriginal())->toBe($transaction)
@@ -238,4 +239,73 @@ test('bank failure keeps last success and presents a recoverable error until the
     $job->handle($providers);
     expect($this->connection->fresh()->status)->toBe('connected')
         ->and($this->connection->fresh()->coverage)->not->toHaveKey('plaid_error');
+});
+
+test('a currency correction on a mapped transaction keeps the prior page and cursor until a supported replay', function (?string $currency): void {
+    $seed = app(PlaidService::class);
+    $changed = [...$this->delta, 'amount' => 13.51, 'iso_currency_code' => $currency];
+    $extra = [...$this->delta, 'transaction_id' => 'extra'];
+    $update = [...$this->page, 'next_cursor' => 'corrected', 'added' => [$extra], 'modified' => [$changed]];
+    Http::fake(['*/transactions/sync' => Http::sequence()->push($this->page)->push($update)
+        ->push([...$update, 'modified' => [[...$changed, 'iso_currency_code' => 'USD']]]), '*' => Http::response([])]);
+    $seed->sync($this->connection);
+    $before = Transaction::sole()->getRawOriginal();
+    expect(fn () => $seed->sync($this->connection))->toThrow(\Illuminate\Validation\ValidationException::class);
+    expect(Transaction::sole()->getRawOriginal())->toBe($before)->and($this->connection->fresh()->cursor)->toBe('next-cursor');
+    $seed->sync($this->connection);
+    expect(Transaction::count())->toBe(2)->and(Transaction::find($before['id'])->amount_cents)->toBe(-1351)
+        ->and($this->connection->fresh()->cursor)->toBe('corrected');
+})->with(['EUR', null]);
+
+test('unassigned accounts survive partial updates until owner mapping and a replay from the initial cursor', function (): void {
+    \Illuminate\Support\Facades\Queue::fake();
+    $other = [...$this->remote, 'account_id' => 'new-account'];
+    $private = [...$this->delta, 'account_id' => 'new-account', 'transaction_id' => 'other-transaction'];
+    $both = [...$this->page, 'accounts' => [$this->remote, $other], 'added' => [$this->delta, $private], 'transactions_update_status' => 'HISTORICAL_UPDATE_COMPLETE'];
+    $partial = [...$this->page, 'next_cursor' => 'mapped-page', 'transactions_update_status' => 'HISTORICAL_UPDATE_COMPLETE'];
+    Http::fake(['*/transactions/sync' => Http::sequence()->push($both)->push($partial)->push([...$both, 'next_cursor' => 'replayed']),
+        '*/accounts/get' => Http::response(['accounts' => [$this->remote, $other]]), '*' => Http::response([])]);
+    $plaid = app(PlaidService::class);
+    $plaid->sync($this->connection);
+    $plaid->sync($this->connection);
+    expect($this->connection->fresh()->status)->toBe('mapping_required')
+        ->and($this->connection->fresh()->coverage['history_complete'])->toBeFalse()
+        ->and($this->connection->fresh()->coverage['plaid_unmapped_accounts'])->toBe(['new-account'])
+        ->and(Transaction::count())->toBe(1);
+    $this->actingAs($this->owner)->postJson('/trajectory/spaces/'.$this->space->id.'/banks/'.$this->connection->id.'/accounts',
+        ['assignments' => [['id' => 'new-account', 'space_id' => $this->business->id]]])->assertOk();
+    expect($this->connection->fresh()->cursor)->toBeNull();
+    $plaid->sync($this->connection);
+    expect($this->connection->fresh()->status)->toBe('connected')->and($this->connection->fresh()->coverage['history_complete'])->toBeTrue()
+        ->and($this->connection->fresh()->coverage['plaid_unmapped_accounts'])->toBe([])
+        ->and(Transaction::where('space_id', $this->business->id)->sole()->amount_cents)->toBe(-899)
+        ->and(Transaction::where('space_id', $this->space->id)->count())->toBe(1);
+});
+
+test('a full census can retire previously unmapped accounts while account timestamps require a real balance and valid date', function (): void {
+    $this->connection->update(['status' => 'mapping_required', 'coverage' => [...$this->connection->coverage, 'plaid_unmapped_accounts' => ['gone']]]);
+    $known = [...$this->remote, 'balances' => [...$this->remote['balances'], 'last_updated_datetime' => now()->subDays(2)->toIso8601String()]];
+    $empty = [...$known, 'balances' => [...$known['balances'], 'current' => null]];
+    $invalid = [...$known, 'balances' => [...$known['balances'], 'last_updated_datetime' => '2026-02-30T13:05:00Z']];
+    Http::fake(['*/transactions/sync' => Http::response([...$this->page, 'added' => [], 'transactions_update_status' => 'HISTORICAL_UPDATE_COMPLETE']),
+        '*/accounts/get' => Http::sequence()->push(['accounts' => [$known]])->push(['accounts' => [$empty]])->push(['accounts' => [$invalid]]), '*' => Http::response([])]);
+    $plaid = app(PlaidService::class);
+    $plaid->sync($this->connection);
+    expect($this->connection->fresh()->status)->toBe('connected')->and($this->connection->fresh()->coverage['plaid_unmapped_accounts'])->toBe([])
+        ->and($this->account->fresh()->observed_at->equalTo(now()->subDays(2)))->toBeTrue();
+    $plaid->sync($this->connection);
+    expect($this->account->fresh()->balance_cents)->toBeNull()->and($this->account->fresh()->observed_at)->toBeNull();
+    $plaid->sync($this->connection);
+    expect($this->account->fresh()->balance_cents)->toBe(0)->and($this->account->fresh()->observed_at)->toBeNull();
+});
+
+test('a legacy mapping-required feed consults a complete census before trusting a mapped-only delta', function (): void {
+    $this->connection->update(['status' => 'mapping_required']);
+    Http::fake(['*/transactions/sync' => Http::response([...$this->page, 'transactions_update_status' => 'HISTORICAL_UPDATE_COMPLETE']),
+        '*/accounts/get' => Http::response(['accounts' => [$this->remote, [...$this->remote, 'account_id' => 'older-unmapped']]]), '*' => Http::response([])]);
+    app(PlaidService::class)->sync($this->connection);
+    expect($this->connection->fresh()->status)->toBe('mapping_required')
+        ->and($this->connection->fresh()->coverage['plaid_unmapped_accounts'])->toBe(['older-unmapped'])
+        ->and($this->connection->fresh()->coverage['history_complete'])->toBeFalse()
+        ->and(Transaction::count())->toBe(1);
 });

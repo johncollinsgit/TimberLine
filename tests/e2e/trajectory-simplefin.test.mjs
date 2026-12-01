@@ -35,6 +35,6 @@ test('a zero debt balance can be connected without guessing a future sign conven
 
 test('bank feed labels distinguish update cadence and observed history coverage', () => {
   assert.match(bankHistoryStatus({provider:'plaid',history_complete:null}), /1–4 times a day.*coverage unconfirmed/);
-  assert.match(bankHistoryStatus({provider:'plaid',history_complete:false}), /History import incomplete/);
+  assert.match(bankHistoryStatus({provider:'plaid',history_complete:false,provider_transactions_updated_at:'2026-12-01T10:15:00Z'}), /History import incomplete.*Last reported Plaid transaction update/);
   assert.match(bankHistoryStatus({provider:'simplefin',history_complete:true}), /daily.*Available bank history imported/);
 });

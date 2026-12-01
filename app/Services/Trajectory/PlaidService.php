@@ -205,17 +205,19 @@ class PlaidService
             }
             abort_if($response['has_more'], 503, 'Bank history exceeds this sync batch.');
             $balanceOnly = ! collect($changes)->contains(fn (array $page): bool => ! empty($page['added']) || ! empty($page['modified']) || ! empty($page['removed']));
-            if ($balanceOnly) {
+            $legacyMapping = $connection->status === 'mapping_required' && ! array_key_exists('plaid_unmapped_accounts', $connection->coverage ?? []);
+            if ($balanceOnly || $legacyMapping) {
                 // A caught-up transaction cursor can return no accounts, even when
                 // balances have changed. Use the already-consented account census.
                 $census = $this->call('/accounts/get', ['access_token' => $connection->access_token]);
                 abort_unless(isset($census['accounts']) && is_array($census['accounts']), 503, 'Bank account balances are unavailable.');
-                $accounts = [];
+                $censusAccounts = [];
                 foreach ($census['accounts'] as $account) {
                     $id = $account['account_id'] ?? null;
-                    abort_unless(is_string($id) && $id !== '' && ! isset($accounts[$id]), 503, 'Bank account balances are unavailable.');
-                    $accounts[$id] = $account;
+                    abort_unless(is_string($id) && $id !== '' && ! isset($censusAccounts[$id]), 503, 'Bank account balances are unavailable.');
+                    $censusAccounts[$id] = $account;
                 }
+                $accounts = $balanceOnly ? $censusAccounts : $accounts + $censusAccounts;
             }
             foreach ($changes as $page) {
                 foreach ([...$page['added'], ...$page['modified']] as $transaction) {
@@ -238,7 +240,9 @@ class PlaidService
                 if ($connection->status === 'disconnected' || $connection->cursor !== $initialCursor) {
                     return;
                 }
-                $unassigned = false;
+                // A delta names accounts with changes only. Only a full census can retire
+                // an unresolved account that is no longer offered by the institution.
+                $unassigned = $balanceOnly ? [] : array_fill_keys($connection->coverage['plaid_unmapped_accounts'] ?? [], true);
                 $origin = Space::findOrFail($connection->space_id);
                 $owner = User::findOrFail($connection->coverage['owner_user_id'] ?? $origin->owner_user_id);
                 app(FinanceAccess::class)->authorize($owner, $origin);
@@ -255,11 +259,13 @@ class PlaidService
                         abort_unless($account->connection_id === $connection->id && $account->kind === $kind && $account->currency === 'USD' && $supported, 409,
                             'Bank account type, currency or connection changed. Review its mapping before syncing.');
                     } elseif (! $supported) {
+                        unset($unassigned[$remoteId]);
+
                         continue;
                     } else {
                         $targetId = $connection->coverage['account_spaces'][$remoteId] ?? null;
                         if (! $targetId && $requireMapping) {
-                            $unassigned = true;
+                            $unassigned[$remoteId] = true;
 
                             continue;
                         }
@@ -270,10 +276,10 @@ class PlaidService
                         ]);
                     }
                     app(FinanceAccess::class)->authorize($owner, Space::findOrFail($account->space_id));
-                    $asOf = $data['balances']['last_updated_datetime'] ?? ($kind === 'investment' ? null : $providerUpdatedAt);
+                    unset($unassigned[$remoteId]);
                     $account->fill([
                         'balance_cents' => isset($data['balances']['current']) ? Money::cents($data['balances']['current']) : null,
-                        'observed_at' => $this->balanceTime($asOf),
+                        'observed_at' => isset($data['balances']['current']) ? self::sourceTime($data['balances']['last_updated_datetime'] ?? null) : null,
                     ])->save();
                     if ($balanceOnly) {
                         continue;
@@ -281,8 +287,11 @@ class PlaidService
                     foreach ($changes as $page) {
                         $rows = [];
                         foreach ([...$page['added'], ...$page['modified']] as $tx) {
-                            if ($tx['account_id'] !== $remoteId || ($tx['iso_currency_code'] ?? null) !== 'USD') {
+                            if ($tx['account_id'] !== $remoteId) {
                                 continue;
+                            }
+                            if (($tx['iso_currency_code'] ?? null) !== $account->currency) {
+                                throw ValidationException::withMessages(['provider' => 'TRANSACTION_CURRENCY_MISMATCH']);
                             }
                             $providerCategory = strtolower($tx['personal_finance_category']['primary'] ?? '');
                             $category = match ($providerCategory) {
@@ -316,12 +325,16 @@ class PlaidService
                     }
                 }
                 $coverage = $connection->coverage ?? [];
+                $coverage['plaid_unmapped_accounts'] = array_keys($unassigned);
+                if ($providerUpdatedAt !== null || ! array_key_exists('plaid_transactions_updated_at', $coverage)) {
+                    $coverage['plaid_transactions_updated_at'] = self::sourceTime($providerUpdatedAt)?->toIso8601String();
+                }
                 if ($unassigned) {
                     $coverage['require_account_mapping'] = true;
                 }
                 unset($coverage['plaid_error']);
-                $coverage['history_complete'] = match ($historyStatus) {
-                    'HISTORICAL_UPDATE_COMPLETE' => ! $unassigned,
+                $coverage['history_complete'] = $unassigned ? false : match ($historyStatus) {
+                    'HISTORICAL_UPDATE_COMPLETE' => true,
                     'INITIAL_UPDATE_COMPLETE', 'NOT_READY' => false,
                     default => null,
                 };
@@ -334,7 +347,7 @@ class PlaidService
         });
     }
 
-    private function balanceTime(mixed $value): ?CarbonImmutable
+    public static function sourceTime(mixed $value): ?CarbonImmutable
     {
         if (! is_string($value) || ! preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/D', $value)) {
             return null;
@@ -342,7 +355,7 @@ class PlaidService
         try {
             $time = CarbonImmutable::parse($value);
 
-            return $time->isFuture() ? null : $time->utc();
+            return $time->isFuture() || $time->format('Y-m-d\TH:i:s') !== substr($value, 0, 19) ? null : $time->utc();
         } catch (\Exception) {
             return null;
         }
@@ -377,6 +390,8 @@ class PlaidService
                 $owner = User::findOrFail($connection->coverage['owner_user_id'] ?? $origin->owner_user_id);
                 app(FinanceAccess::class)->authorize($owner, $origin);
                 $supported = 0;
+                $coverage = $connection->coverage ?? [];
+                $unassigned = array_fill_keys($coverage['plaid_unmapped_accounts'] ?? [], true);
                 foreach ($data['accounts'] ?? [] as $account) {
                     if (($account['balances']['iso_currency_code'] ?? null) !== 'USD' || empty($account['account_id'])) {
                         continue;
@@ -384,7 +399,7 @@ class PlaidService
                     $local = Account::firstOrNew(['source_key' => 'plaid:'.$connection->id.':'.$account['account_id']]);
                     $targetId = $local->exists ? $local->space_id : ($connection->coverage['account_spaces'][$account['account_id']] ?? null);
                     if (! $targetId && ($connection->coverage['require_account_mapping'] ?? false)) {
-                        $connection->update(['status' => 'mapping_required']);
+                        $unassigned[$account['account_id']] = true;
 
                         continue;
                     }
@@ -396,11 +411,16 @@ class PlaidService
                         'name' => $local->exists ? $local->name : ($account['name'] ?? 'Investment account'),
                         'kind' => 'investment',
                         'balance_cents' => isset($account['balances']['current']) ? Money::cents($account['balances']['current']) : null,
-                        'observed_at' => $this->balanceTime($account['balances']['last_updated_datetime'] ?? null),
+                        'observed_at' => isset($account['balances']['current']) ? self::sourceTime($account['balances']['last_updated_datetime'] ?? null) : null,
                     ])->save();
+                    unset($unassigned[$account['account_id']]);
                     $supported++;
                 }
-                $coverage = $connection->coverage ?? [];
+                $coverage['plaid_unmapped_accounts'] = array_keys($unassigned);
+                if ($unassigned) {
+                    $coverage['history_complete'] = false;
+                    $connection->status = 'mapping_required';
+                }
                 $coverage['investments'] = ['account_count' => $supported, 'observed_at' => now()->toIso8601String()];
                 $connection->update(['coverage' => $coverage]);
             });
