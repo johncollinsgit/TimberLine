@@ -18,22 +18,19 @@
             $hostTenantSlug = isset($hostTenant) && $hostTenant ? (string) ($hostTenant->slug ?? '') : (string) data_get($hostTenantContext ?? [], 'tenant.slug', '');
         @endphp
 
+        <header class="eb-signin-masthead">
+            <a href="{{ route('home') }}" wire:navigate>
+                <img src="{{ asset($authLogoPath) }}?v={{ $brandAssetVersion }}#svgView(viewBox(288,100,844,208))"
+                     alt="{{ $productName }}" width="844" height="208" fetchpriority="high">
+            </a>
+        </header>
+
         <div
             class="fb-auth-shell eb-photo-shell"
             data-landlord-mode="{{ $isLandlordMode ? '1' : '0' }}"
             data-host-tenant="{{ $hostTenantSlug }}"
         >
             <section class="fb-auth-brand-panel" aria-label="Brand and context">
-                <a href="{{ route('home') }}" class="fb-auth-brand fb-auth-brand--lockup" wire:navigate>
-                    <img
-                        src="{{ asset($authLogoPath) }}?v={{ $brandAssetVersion }}"
-                        alt="{{ $productName }}"
-                        class="fb-auth-brand-lockup"
-                        loading="eager"
-                        decoding="async"
-                    />
-                </a>
-
                 <div class="fb-auth-brand-copy">
                     <img class="eb-workspace-photo" src="{{ asset($authTenantPresentation['photo_path'] ?? 'trajectory-brand/photos/ridgeline.webp') }}" width="128" height="128" alt="">
                     <p class="fb-auth-eyebrow">{{ $tenantLabel }}</p>
