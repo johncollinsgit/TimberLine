@@ -227,6 +227,8 @@ $evergrovePublicHosts = collect((array) config('evergrove.hosts', []))
     ->values()
     ->all();
 
+require __DIR__.'/dance-site.php';
+
 Route::get('/', function (
     Request $request,
     EvergroveServicesController $evergroveController,

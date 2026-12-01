@@ -3,6 +3,10 @@
 declare(strict_types=1);
 
 return [
+    '2026_12_01_180000_create_dance_registration_tables.php' => [
+        'test' => 'tests/Integration/DanceMySqlMigrationRecoveryTest.php',
+        'scenarios' => ['Resume after the schedule table commits, restore missing tenant indexes, and preserve encrypted registrations through retries and application rollback.'],
+    ],
     '2026_11_26_120000_add_budget_account_to_trajectory_allocation_details.php' => [
         'test' => 'tests/Integration/TrajectoryAttributionMySqlRecoveryTest.php',
         'scenarios' => ['Retain historic amounts and optional planning account through retries and rollback.'],

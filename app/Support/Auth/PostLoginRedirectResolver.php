@@ -2,6 +2,7 @@
 
 namespace App\Support\Auth;
 
+use App\Http\Middleware\DanceStudioAccess;
 use App\Models\Tenant;
 use App\Models\User;
 use Illuminate\Http\Request;
@@ -22,6 +23,16 @@ class PostLoginRedirectResolver
         if ($memberships->isEmpty()
             && ! HomeRedirect::isPlatformOperator($user)
             && ! $this->shouldUseLegacyLandlordDoor($request, $user, $memberships)) {
+            // Family-only reviewers do not receive a business workspace membership.
+            if (DanceStudioAccess::studioHost($request) && $user->is_active && $user->hasVerifiedEmail()
+                && DanceStudioAccess::listedFamily($request->attributes->get('host_tenant'), $user)) {
+                $intended = $this->pullIntendedDecision($request, $membershipMap);
+                $path = $intended['accepted'] ? $intended['path'] : null;
+
+                return is_string($path) && in_array(parse_url($path, PHP_URL_PATH), ['/', '/family'], true)
+                    ? $path : '/family';
+            }
+
             return route('workspace.first-login', absolute: false);
         }
 
