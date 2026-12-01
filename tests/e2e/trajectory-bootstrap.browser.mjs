@@ -321,5 +321,7 @@ if(fullSuite){
   const result=await exec(process.execPath,[process.argv[1],mode],{cwd:base,maxBuffer:2e6});
   checks.push(...JSON.parse(result.stdout).checks);
  }
+ await exec(process.execPath,[join(base,'tests/e2e/trajectory-customer-onboarding.browser.mjs')],{cwd:base,maxBuffer:2e6});
+ checks.push('chromium and webkit: new non-admin customer registration, eligible space setup, account creation, rename and historical import replay');
 }
 console.log(JSON.stringify({checks}));
