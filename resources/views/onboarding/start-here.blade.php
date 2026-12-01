@@ -51,8 +51,7 @@
 @endphp
 
 <x-layouts::app.sidebar title="Start Here">
-    <div class="mx-auto my-5 max-w-5xl px-4"><a class="inline-flex min-h-11 items-center rounded-lg bg-emerald-900 px-5 py-3 font-semibold text-white" href="{{ route('workspace-settings.setup', ['tenant' => $tenant->slug]) }}"><x-everbranch.action-leaf />Open your tailored setup guide</a></div>
-    <flux:main>
+    <div class="min-w-0 w-full">
         <div class="fb-workflow-shell">
             @include('onboarding.partials.guide-nav', ['active' => 'setup'])
             @if($showGuidedFirstLogin)
@@ -98,6 +97,7 @@
 
                         <div class="mt-6 flex flex-wrap items-center gap-3">
                             <a href="#setup-status" class="fb-btn-soft fb-link-soft">View full setup status</a>
+                            <a href="{{ route('workspace-settings.setup', ['tenant' => $tenant->slug]) }}" class="fb-btn-soft fb-link-soft">Open setup guide</a>
                             <span class="text-xs text-zinc-500">You can always come back to the setup details after the guided flow.</span>
                         </div>
                     </article>
@@ -108,15 +108,20 @@
                 </section>
             @else
                 <header class="fb-workflow-header">
-                    <div class="fb-eyebrow">Start Here</div>
-                    <h1 class="fb-title-xl">{{ $tenantName }}</h1>
-                    <p class="fb-subtitle">
-                        @if($showElectricianTutorial && $onboardingComplete)
-                            Your first-login setup is complete. Use this page to review status, current guidance, and the next reviewed steps for your workspace.
-                        @else
-                            Use this page to track setup status, current guidance, and the next reviewed steps for your workspace.
-                        @endif
-                    </p>
+                    <div class="flex flex-col items-start gap-5 sm:flex-row sm:justify-between">
+                        <div class="min-w-0 sm:flex-1">
+                            <div class="fb-eyebrow">Start Here</div>
+                            <h1 class="fb-title-xl">{{ $tenantName }}</h1>
+                            <p class="fb-subtitle">
+                                @if($showElectricianTutorial && $onboardingComplete)
+                                    Your first-login setup is complete. Review what is ready and follow your next steps below.
+                                @else
+                                    Review what is ready and follow the next steps for your workspace.
+                                @endif
+                            </p>
+                        </div>
+                        <a class="inline-flex min-h-11 w-full items-center justify-center rounded-xl bg-emerald-900 px-5 py-3 text-center font-semibold text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-900 sm:w-auto" href="{{ route('workspace-settings.setup', ['tenant' => $tenant->slug]) }}">Open setup guide</a>
+                    </div>
 
                     <div class="fb-metric-grid">
                         <div class="fb-metric">
@@ -144,7 +149,7 @@
                     <div>
                         <div class="fb-panel-title">Setup status</div>
                         <div class="fb-panel-copy">
-                            This page explains where setup stands today. Shopify is the flagship integration path, but Square, CSV, manual setup, direct workspaces, features, and mobile interest are captured for planning and Everbranch review.
+                            See what is ready now and which details still need attention. The recommendations below follow the setup choices saved for this workspace.
                         </div>
                     </div>
                     <div class="fb-state text-xs">
@@ -595,5 +600,5 @@
             </div>
 
         </div>
-    </flux:main>
+    </div>
 </x-layouts::app.sidebar>

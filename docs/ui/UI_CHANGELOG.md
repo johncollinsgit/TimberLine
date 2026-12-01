@@ -1,3 +1,7 @@
+## 2026-12-01 · Workspace setup layout
+
+The Start Here page now uses the workspace content column without a second sidebar offset. Its setup guide action sits beside the page introduction and moves below it on smaller screens. The setup status introduction now describes the user's saved choices without listing unrelated integration paths.
+
 ## Business account funding and runway
 
 Business Budget and the setup guide now link to the cash forecast. Owners can select an account to see its monthly funding sources, closing reserve and unmet costs. The Budget tab displays the applied scenario’s account percentages and dollar targets for the selected month.
