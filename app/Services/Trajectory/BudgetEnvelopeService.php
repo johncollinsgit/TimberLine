@@ -17,7 +17,7 @@ class BudgetEnvelopeService
         $start = CarbonImmutable::parse($month.'-01', $space->timezone)->startOfMonth();
         $end = $start->endOfMonth();
         $today = CarbonImmutable::now($space->timezone)->startOfDay();
-        $accounts = Account::where('space_id', $space->id)->with('connection:id,status,synced_at,coverage')->get();
+        $accounts = Account::where('space_id', $space->id)->with('connection:id,provider,status,synced_at,coverage')->get();
         abort_if($accountId !== null && ! $accounts->contains('id', $accountId), 404);
         $programs = Record::where('space_id', $space->id)->where('kind', 'program')->where('active', true)->get()->keyBy('id');
         abort_if($programId !== null && ! $programs->has($programId), 404);
@@ -386,9 +386,15 @@ class BudgetEnvelopeService
             if ($account->connection_id) {
                 $connection = $account->connection;
 
-                return $connection && $connection->status === 'connected'
-                    && ($connection->coverage['history_complete'] ?? false) === true
-                    && $connection->synced_at && $connection->synced_at->timezone($through->timezone)->toDateString() >= $through->toDateString();
+                if (! $connection || $connection->status !== 'connected' || ! $connection->synced_at
+                    || ($connection->coverage['history_complete'] ?? false) !== true) {
+                    return false;
+                }
+                $sourceThrough = $connection->provider === 'plaid'
+                    ? PlaidService::sourceTime($connection->coverage['plaid_transactions_updated_at'] ?? null)
+                    : $account->observed_at;
+
+                return $sourceThrough && $sourceThrough->min($connection->synced_at)->timezone($through->timezone)->toDateString() >= $through->toDateString();
             }
 
             return $account->observed_at && $account->observed_at->timezone($through->timezone)->toDateString() >= $through->toDateString();

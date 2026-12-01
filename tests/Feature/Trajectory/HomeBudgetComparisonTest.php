@@ -106,6 +106,8 @@ test('an unfinished bank backfill cannot turn a missing category into zero or a 
     expect($partial['actual'])->toBe(['cents' => 3200, 'status' => 'partial'])
         ->and($partial['remaining_cents'])->toBeNull()->and($partial['previous']['cents'])->toBeNull();
     $connection->update(['coverage' => ['history_complete' => true]]);
+    expect($read()['previous']['cents'])->toBeNull();
+    $connection->update(['coverage' => ['history_complete' => true, 'plaid_transactions_updated_at' => now()->toIso8601String()]]);
     expect($read()['previous'])->toBe(['cents' => 0, 'status' => 'recorded']);
     $connection->update(['synced_at' => '2026-10-01']);
     expect($read()['previous']['cents'])->toBeNull();
