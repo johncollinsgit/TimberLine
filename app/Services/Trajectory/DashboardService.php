@@ -240,6 +240,7 @@ class DashboardService
         if ($forecastMonth) {
             $scenario = $scenarioId ? $records->where('kind', 'scenario')->firstWhere('id', $scenarioId) : null;
             abort_if($scenarioId && ! $scenario, 404);
+            $excludedBalances = app(CashBalanceSourceService::class)->excluded($space, $allAccounts);
             $cashAccounts = $accounts->where('kind', 'cash')->reject(fn ($a) => isset($excludedBalances[$a->id]));
             if ($cashAccounts->isEmpty() || (! $dailyByAccount && ! $schedules && ! $debts && ! $scenario)) {
                 return [...$response, 'notes' => ['Add a current cash source and posted activity or a confirmed payment schedule to project this month.']];
@@ -249,9 +250,25 @@ class DashboardService
             $previousMonth = $requestedMonth->subMonthNoOverflow()->format('Y-m');
             $priorYear = $requestedMonth->subYearNoOverflow()->format('Y-m');
             $freshCash = $cashAccounts->every(fn ($a) => $a->balance_cents !== null && $a->observed_at && $a->observed_at->betweenIncluded($today->subDays(2), CarbonImmutable::now($space->timezone)));
+            $incompleteDebt = $accounts->whereIn('kind', ['credit', 'loan'])->contains(function ($account) use ($debts, $schedules, $dailyByAccount): bool {
+                if ($account->balance_cents === null) {
+                    return true;
+                }
+                if (collect($debts)->contains('account_id', $account->id)) {
+                    return false;
+                }
+
+                return $account->balance_cents > 0 || ($account->kind === 'credit' && (
+                    ($dailyByAccount[$account->id]['expense'] ?? 0) < 0
+                    || collect($schedules)->contains(fn ($schedule) => $schedule['account_id'] === $account->id && $schedule['amount_cents'] < 0)
+                ));
+            });
             $hasHistory = $historical->contains(fn ($entry) => $entry['editable'] && in_array($entry['flow'], ['expense', 'income', 'refund', 'owner_wages', 'owner_distribution'], true));
             if (! $freshCash) {
                 $blockers[] = 'Ending cash needs a dated balance within the past two days for every included cash account.';
+            }
+            if ($incompleteDebt) {
+                $blockers[] = 'A credit or loan balance or repayment schedule is missing. Debt payments, net cash flow and ending cash are unavailable.';
             }
             if (! $hasHistory) {
                 $blockers[] = 'No recent posted history is available to estimate everyday cash flow. The listed schedules cover only planned amounts.';
@@ -265,7 +282,11 @@ class DashboardService
                         $period['income_cents'] = null;
                     }
                 }
-                if (! $freshCash || ! $hasHistory) {
+                if ($incompleteDebt) {
+                    $period['debt_payments_cents'] = null;
+                    $period['net_cash_flow_cents'] = null;
+                }
+                if (! $freshCash || ! $hasHistory || $incompleteDebt) {
                     $period['ending_cash_cents'] = null;
                 }
             }

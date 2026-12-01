@@ -76,3 +76,28 @@ it('preserves missing history, unknown or stale balance, currency, horizon and p
     $this->getJson($this->path.'2027-01&account_id=999999')->assertNotFound();
     $this->actingAs(User::factory()->create(['is_active' => true, 'email_verified_at' => now()]))->getJson($this->path.'2027-01')->assertForbidden();
 });
+
+it('uses the selected cash authority when a superseded statement balance is stale', function () {
+    $connection = \App\Models\Trajectory\Connection::create(['space_id' => $this->space->id, 'external_id' => 'authority-item', 'access_token' => 'fixture-token', 'status' => 'connected']);
+    $this->cash->update(['connection_id' => $connection->id, 'source_key' => 'plaid:'.$connection->id.':cash']);
+    $old = Account::create(['space_id' => $this->space->id, 'source_key' => 'manual:retired-source', 'kind' => 'cash', 'name' => 'Retired statement',
+        'balance_cents' => 9999, 'currency' => 'USD', 'observed_at' => now()->subYear()]);
+    app(\App\Services\Trajectory\CashBalanceSourceService::class)->change($this->owner, $this->space, $old, $this->cash->id, 0);
+    app(LedgerService::class)->ingest($this->cash, [['id' => 'ordinary', 'merchant' => 'Fixture supplies', 'amount_cents' => -900, 'date' => '2026-12-03']]);
+
+    $result = $this->getJson($this->path.'2027-01')->assertOk()->json('selected');
+    expect($result['ending_cash_cents'])->toBe(49690);
+    $this->getJson($this->path.'2027-01&account_id='.$old->id)->assertOk()->assertJsonPath('selected', null);
+});
+
+it('keeps known bill and income estimates when a debt obligation has no repayment terms', function () {
+    Account::create(['space_id' => $this->space->id, 'source_key' => 'manual:unmodeled-card', 'kind' => 'credit', 'name' => 'Card without payment terms',
+        'balance_cents' => 20500, 'currency' => 'USD', 'observed_at' => now()]);
+    ($this->schedule)('Fictional salary', 55000, '2027-01-01', $this->cash);
+    ($this->schedule)('Fictional internet', -7500, '2027-01-02', $this->cash);
+    app(LedgerService::class)->ingest($this->cash, [['id' => 'ordinary', 'merchant' => 'Fixture supplies', 'amount_cents' => -900, 'date' => '2026-12-03']]);
+    $this->getJson($this->path.'2027-02')->assertOk()->assertJsonPath('selected.income_cents', 55000)
+        ->assertJsonPath('selected.recurring_bills_cents', 7500)->assertJsonPath('selected.debt_payments_cents', null)
+        ->assertJsonPath('selected.net_cash_flow_cents', null)->assertJsonPath('selected.ending_cash_cents', null)
+        ->assertJsonPath('previous.ending_cash_cents', null);
+});
