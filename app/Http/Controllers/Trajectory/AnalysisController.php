@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Trajectory\Space;
 use App\Services\Trajectory\AnalysisService;
 use App\Services\Trajectory\BudgetEnvelopeService;
+use App\Services\Trajectory\CashForecastHistoryService;
 use App\Services\Trajectory\DashboardService;
 use App\Services\Trajectory\FinanceAccess;
 use App\Services\Trajectory\SeasonalSpendingService;
@@ -19,6 +20,15 @@ class AnalysisController extends Controller
         $data = $request->validate(['account_id' => 'sometimes|nullable|integer|min:1', 'month' => 'sometimes|date_format:Y-m|after_or_equal:1900-01|before:2200-01']);
 
         return response()->json($context->build($request->user(), $space, isset($data['account_id']) ? (int) $data['account_id'] : null, $data['month'] ?? null))->header('Cache-Control', 'private, no-store');
+    }
+
+    public function cashForecastHistory(Request $request, Space $space, CashForecastHistoryService $history, FinanceAccess $access)
+    {
+        $access->authorize($request->user(), $space);
+        abort_unless($space->kind === 'business', 404);
+        $data = $request->validate(['start' => 'required|date_format:Y-m|after_or_equal:1901-01|before:2200-01']);
+
+        return response()->json($history->priorYear($space, $data['start']))->header('Cache-Control', 'private, no-store');
     }
 
     public function futureCash(Request $request, Space $space, DashboardService $dashboard, FinanceAccess $access)

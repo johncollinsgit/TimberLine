@@ -305,6 +305,7 @@ class BudgetEnvelopeService
         return [...$identity, 'month' => $month, 'range' => ['from' => $start->toDateString(), 'through' => $end->toDateString()], 'program_id' => $programId,
             'as_of' => $today->toDateString(), 'actual_through' => $actualThrough, 'future' => $future,
             'debt_payoff_reservation' => $payoff,
+            'cash_funding' => $programId === null ? app(CashForecastFunding::class)->selected($space, $records, $month) : null,
             'rows' => $rows, 'summary' => ['spent_cents' => $hasActuals && ! $cashReportsOverlap ? -(int) $current->sum('amount_cents') + $reportedCashTotal : null,
                 'bank_spent_cents' => $hasActuals ? -(int) $current->sum('amount_cents') : null, 'reported_cash_spent_cents' => $reportedCashTotal, 'pending_cents' => -(int) $committed->sum('amount_cents'),
                 'target_cents' => $summaryRows->isEmpty() || $summaryRows->contains('target_cents', null) ? null : (int) $summaryRows->sum('target_cents'),
@@ -377,7 +378,7 @@ class BudgetEnvelopeService
             'status' => ! $available ? 'unavailable' : (($knownThrough && $period['closed']) ? 'recorded' : 'partial')];
     }
 
-    private function historyCovers(Collection $accounts, CarbonImmutable $from, CarbonImmutable $through): bool
+    public function historyCovers(Collection $accounts, CarbonImmutable $from, CarbonImmutable $through): bool
     {
         return $accounts->isNotEmpty() && $accounts->every(function (Account $account) use ($from, $through): bool {
             if (! $account->history_start || $account->history_start->toDateString() > $from->toDateString()) {

@@ -247,3 +247,14 @@
 
 .vf-budget-photo { flex:0 0 auto; width:3.1rem; height:2.4rem; border-radius:.35rem; object-fit:cover; }
 .tr-budget-cover { display:block; width:100%; height:clamp(4.5rem,10vw,7rem); border-radius:.45rem; margin-bottom:.8rem; object-fit:cover; }
+
+.vf-account-funding{border:1px solid #d3e2dc;border-radius:14px;padding:18px;background:#fff}
+.vf-account-funding .vf-section-heading{margin-bottom:6px}
+.vf-account-funding h2{font-size:18px;margin:0;color:#214b40}
+.vf-account-funding p{margin:0;color:#50645b;font-size:14px}
+.vf-forecast-link{display:inline-flex;align-items:center;gap:.4rem;color:#17644f;font-weight:650;text-decoration:underline;text-underline-offset:3px}
+.vf-funding-scroll{overflow-x:auto}
+.vf-account-funding table{width:100%;border-collapse:collapse;margin-top:12px;font-variant-numeric:tabular-nums}
+.vf-account-funding th,.vf-account-funding td{padding:8px 6px;border-top:1px solid #e1eae5;text-align:right}
+.vf-account-funding thead th{font-size:12px;color:#53665e}
+.vf-account-funding th:first-child{text-align:left}

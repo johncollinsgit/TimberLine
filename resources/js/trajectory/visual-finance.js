@@ -1,3 +1,4 @@
+import {cashFundingBudget} from './cash-funding-budget.js';
 import {budgetPhoto, seasonalCards} from './seasonal-cards.js';
 import {transferRow, transferButton, movementLabel} from './transfer-match.js';
 import {budgetIcon, merchantIcon, categoryIcon} from './transaction-icons.js';
@@ -466,7 +467,7 @@ export function createVisualFinance({root, getContext, getSpaces = () => [], api
     if (view === 'home-bills') return homeBills();
     if (view === 'home-pies') return `<div class="vf-finance">${piesHtml(view)}${covered}</div>`;
     const comparisons = renderBudgetComparisons(envelopes,{esc,precise,expanded:view === 'budget'});
-    if (view === 'budget') return `<div class="vf-finance" aria-busy="${loading}">${budgetSummary()}${payoffReservation()}${seasonalSpending()}<div class="vf-section-heading vf-budget-tools">${programPicker()}<label>Budget month<input type="month" data-vf-input="budget-month" value="${esc(state.budgetMonth)}"></label>${button('Manage targets', 'legacy-budget')}${button('Add category / program', 'definitions')}</div>${comparisons}${envelopeCards()}${savingsGoals()}</div>`;
+    if (view === 'budget') return `<div class="vf-finance" aria-busy="${loading}">${budgetSummary()}${payoffReservation()}${seasonalSpending()}<div class="vf-section-heading vf-budget-tools">${programPicker()}<label>Budget month<input type="month" data-vf-input="budget-month" value="${esc(state.budgetMonth)}"></label>${button('Manage targets', 'legacy-budget')}${button('Add category / program', 'definitions')}</div>${cashFundingBudget(envelopes, {...getContext(), month:state.budgetMonth, program:state.program}, {esc,precise})}${comparisons}${envelopeCards()}${savingsGoals()}</div>`;
     const emptyToday = emptyRecordedPeriod();
     const latest = report.coverage?.latest_recorded_on;
     const latestNote = emptyToday ? latest && /^\d{4}-\d{2}-\d{2}$/.test(latest) ? `Bank activity through ${new Intl.DateTimeFormat('en-US',{month:'short',day:'numeric',timeZone:'UTC'}).format(new Date(latest+'T12:00:00Z'))}` : 'No bank activity yet' : null;

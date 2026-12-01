@@ -13075,6 +13075,22 @@ CREATE TABLE `trajectory_assistant_turns` (
   KEY `traj_assistant_history` (`space_id`,`user_id`,`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `trajectory_cash_forecasts`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `trajectory_cash_forecasts` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `space_id` bigint unsigned NOT NULL,
+  `name` varchar(160) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `inputs` longtext COLLATE utf8mb4_unicode_ci NOT NULL,
+  `version` int unsigned NOT NULL DEFAULT '1',
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `traj_forecast_space_fk` (`space_id`),
+  CONSTRAINT `traj_forecast_space_fk` FOREIGN KEY (`space_id`) REFERENCES `trajectory_spaces` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `trajectory_connections`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
@@ -15218,3 +15234,4 @@ INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (352,'2026_11_22_15
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (353,'2026_11_26_120000_add_budget_account_to_trajectory_allocation_details',61);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (354,'2026_11_27_190000_create_trajectory_medical_documents',62);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (355,'2026_12_01_180000_create_dance_registration_tables',63);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (356,'2026_12_01_200000_create_trajectory_cash_forecasts',64);

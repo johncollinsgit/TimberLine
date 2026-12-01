@@ -5,6 +5,16 @@ It has private household spaces, business spaces governed by existing owner/admi
 financial access, and explicitly linked views. Public checkout is hard-disabled;
 no price, subscription, bank link, or message is created by deployment.
 
+## Business cash forecast
+
+Open **Budget → Account funding → Open cash forecast** in a business space. The business setup guide links to the same wizard. Choose a start month, enter net customer receipts, map cash accounts, review opening balances and allocate 100% of eligible cash. Prior-year import previews reviewed, posted cash transactions by month and distinguishes incomplete coverage. The owner can edit seasonal amounts, historical cost assumptions, lender terms and one-time spending. Look up missing payment dates and revolving terms before treating an allowance as a bill.
+
+Runway charts show the source of each month's funding, savings transfers, unpaid amounts and closing cash. Cash already in the opening balance offsets only the first month's deposits. Account floors and protected accounts limit spendable cash. An optional annual distribution allocates available Savings before the selected month's deposits. Minimum-only, highest-interest-first and smallest-balance-first debt templates use the selected extra-payment budget after minimums.
+
+Operating costs accept monthly material purchase estimates or a percentage of net receipts. A separate booked COGS estimate supports comparing accounting cost with cash timing. Suggested percentages keep elected shares and show the forecast's remaining gaps. The example percentages are editable planning assumptions informed by [Profit First](https://mikemichalowicz.com/profit-first/).
+
+**Save forecast** keeps the scenario in its business space. **Apply to budget** publishes the saved allocation targets to the forecast's dated Budget months. Expense lines and bank transactions are maintained separately. If another editor changes a scenario or the budget, reload and review before applying. JSON import creates a draft and JSON export contains private financial inputs. Use private files for customer-specific setups.
+
 ## Prepare the unbilled pilot
 
 Deploy the additive migration and assets through the normal GitHub test/build,

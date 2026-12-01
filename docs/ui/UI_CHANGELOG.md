@@ -1,3 +1,7 @@
+## Business account funding and runway
+
+Business Budget and the setup guide now link to the cash forecast. Owners can select an account to see its monthly funding sources, closing reserve and unmet costs. The Budget tab displays the applied scenario’s account percentages and dollar targets for the selected month.
+
 ## 2026-12-01 · Trajectory future cash flow
 
 ## Trajectory customer setup and dated budget comparisons, December 1
