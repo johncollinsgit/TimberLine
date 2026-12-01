@@ -359,10 +359,11 @@ body.mf-app-shell[data-eb-workspace], body.mf-app-shell[data-eb-landlord], body.
 @media (max-width: 900px) {
   .fb-auth-body .eb-photo-shell { display: block; max-width: 640px; padding: 16px; }
   .eb-photo-shell .fb-auth-brand-panel { min-height: 0; padding: 18px 22px; background-position: center 44%; }
-  .eb-photo-shell .fb-auth-brand-copy { display: grid; grid-template-columns: 64px 1fr; gap: 15px; align-items: center; padding: 0; margin-top: 12px; }
-  .eb-photo-shell .eb-workspace-photo { width: 64px; margin: 0; border-radius: 10px; }
+  .eb-photo-shell .fb-auth-brand-copy { display: grid; grid-template-columns: 64px 1fr; gap: 4px 15px; align-items: center; padding: 0; margin-top: 12px; }
+  .eb-photo-shell .eb-workspace-photo { grid-row: 1 / 3; width: 64px; margin: 0; border-radius: 10px; }
   .eb-photo-shell .fb-auth-brand-copy .fb-auth-eyebrow { margin: 0; color: white; font-size: 14px; line-height: 1.4; }
-  .eb-photo-shell .fb-auth-brand-copy > :is(h1, p:not(.fb-auth-eyebrow)), .eb-photo-shell .fb-auth-brand-foot { display: none; }
+  .eb-photo-shell .fb-auth-brand-copy h1 { grid-column: 2; margin: 0; font-size: 1.35rem; }
+  .eb-photo-shell .fb-auth-brand-copy > p:not(.fb-auth-eyebrow), .eb-photo-shell .fb-auth-brand-foot { display: none; }
   .eb-photo-shell .fb-auth-brand-lockup { width: 10rem !important; }
   .eb-photo-shell .fb-auth-card-wrap { padding: 18px 0; }
 }

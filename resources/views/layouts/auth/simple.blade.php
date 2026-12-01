@@ -7,7 +7,7 @@
         @php
             $authTenantPresentation = $authTenantPresentation ?? [];
             $tenantLabel = $authTenantPresentation['tenant_label'] ?? 'Your workspace';
-            $heroTitle = $authTenantPresentation['hero_title'] ?? 'A clearer day starts here.';
+            $heroTitle = $authTenantPresentation['hero_title'] ?? 'Powered by Everbranch';
             $heroSubtitle = $authTenantPresentation['hero_subtitle'] ?? 'Your team, your work, and your next step. Everything you need to keep business moving, together in Everbranch.';
             $heroTagline = $authTenantPresentation['hero_tagline'] ?? 'Everbranch by Evergrove Software';
             $productName = config('everbranch.product_name', 'Everbranch');
