@@ -728,7 +728,8 @@ account at the same merchant. A single higher expense near the due date opens a
 possible price increase for review. The customer can inspect the charge and edit
 the schedule after checking the invoice. An unmatched past due date prompts a
 statement check. Weekly and biweekly matching windows keep adjacent installments
-separate.
+separate. Retrying the same saved bill form reuses its active schedule. Distinct
+named obligations can share a merchant and due date.
 
 For a live ingestion audit, compare mapped accounts, connection status,
 `synced_at`, posting dates, actual row creation times and retained queue failures.
