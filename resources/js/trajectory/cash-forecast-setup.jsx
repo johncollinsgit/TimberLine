@@ -105,7 +105,7 @@ function HistoricalImport({ draft, edit, api, base }) {
                         : 0;
                 if (a.role === 'opex' && !rateSelected && !fixedVerified) continue;
                 if (rateSelected && !perCategory) continue;
-                if (!replace && m.spending?.[a.id]) continue;
+                if (!replace && Object.hasOwn(m.spending || {}, a.id)) continue;
                 if (cents - materials < 0) continue;
                 proposed.push({
                     index,
@@ -679,7 +679,7 @@ function AnnualSpending({ draft, edit }) {
     const remainder = totalCents % 12;
     const rows = draft.months
         .map((m, i) => ({ m, i, value: (perMonth + (Number(m.month.slice(-2)) <= remainder ? 1 : 0)) / 100 }))
-        .filter(({ m }) => replace || !m.spending[account.id]);
+        .filter(({ m }) => replace || !Object.hasOwn(m.spending || {}, account.id));
     return (
         <details className="cf-inset">
             <summary>Use last year’s annual spending total</summary>
@@ -877,7 +877,7 @@ function Spending({ draft, edit, availableDebts }) {
                             edit((n) => {
                                 for (const m of n.months.filter((m) => m.month > sourceMonth.month)) {
                                     for (const [id, v] of Object.entries(sourceMonth.spending || {}))
-                                        if (!m.spending[id] && v) m.spending[id] = v;
+                                        if (!Object.hasOwn(m.spending, id) && v) m.spending[id] = v;
                                     if (!m.cogs && sourceMonth.cogs) m.cogs = sourceMonth.cogs;
                                     if (m.bookCogs == null && sourceMonth.bookCogs != null)
                                         m.bookCogs = sourceMonth.bookCogs;
