@@ -85,6 +85,18 @@ try {
     await expect(guide).toBeVisible();
     await guide.click();
     await expect(page.locator('#tr-welcome-title')).toBeVisible();
+    await page.getByRole('button',{name:/^2\. Budget/}).click();
+    await page.getByRole('button',{name:'Add a budget target',exact:true}).click();
+    const budget=page.getByRole('dialog',{name:'Add Budget',exact:true});
+    await budget.locator('[name=name]').fill('Fictional books budget');
+    await budget.locator('[name=category]').selectOption('shopping');
+    await budget.locator('[name=monthly_cents]').fill('80.25');
+    await budget.locator('[name=purpose]').selectOption('spending');
+    await budget.locator('[name=effective_on]').fill('2026-12-01');
+    await budget.getByRole('button',{name:'Save',exact:true}).click();
+    await expect(budget).not.toBeVisible();
+    await expect(page.locator('#tr-content')).toContainText('1 targets recorded');
+    console.log(name+' non-admin monthly budget $80.25 saved.');
     await page.getByRole('button',{name:/^4\. Bills/}).click();
     await expect(page.getByRole('button',{name:'Review detected bills and subscriptions'})).toBeVisible();
     await page.goto(origin+'/trajectory?space='+personal);
@@ -133,6 +145,16 @@ try {
     assert.equal(history.status(),200);
     const entries=await history.json();
     assert.equal(entries.filter(entry=>entry.merchant==='Fictional books' && entry.amount_cents===-1234).length,1);
+    for(const [kind,accountName,balance] of [['credit','Fictional card','19.75'],['loan','Fictional auto loan','200.25']]) {
+      await page.getByRole('button',{name:'Add manual account',exact:true}).click();
+      const manual=page.getByRole('dialog',{name:'Add a manual account'});
+      await manual.getByLabel('Account name').fill(accountName);
+      await manual.getByLabel('Account type').selectOption(kind);
+      await manual.locator('[name=balance]').fill(balance);
+      await manual.getByRole('button',{name:'Save',exact:true}).click();
+      await expect(page.locator('.tr-row').filter({has:page.getByText(accountName,{exact:true})})).toContainText(balance);
+    }
+    console.log(name+' credit and loan balances recorded accurately.');
     await row.scrollIntoViewIfNeeded();
     await page.screenshot({path:join(evidence,name+'-accounts.png')});
     await page.goto(origin+'/trajectory?space='+personal);
