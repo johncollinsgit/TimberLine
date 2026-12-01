@@ -725,6 +725,16 @@ complete calendar months. Percentage changes require a positive reference.
 Missing coverage stays unavailable. Partial recorded amounts and month-to-date
 comparisons carry a label. Future months read the dated plan and bill projections.
 
+For the next 60 calendar months, Home Summary also shows modeled cash income,
+cash-funded recurring bills, debt payments, other estimated cash expenses, net
+cash flow and ending cash. Card purchases affect cash at repayment. The cash
+model uses payment schedules and observed spending; category budgets remain
+separate planning targets. Prior months inside the forecast horizon carry a
+projection label. Personal and Business show separate source tables in Both.
+A missing or stale cash balance suppresses ending cash. Missing recent activity
+leaves everyday spending and net flow unknown. Scenario and seasonal settings
+follow the existing cash forecast.
+
 The Transaction Review tab presents evidence for explicit confirmation. Regular
 bills use native recurring records. Review the cadence and due date when promoting
 a transaction, especially for a variable bill. Face Punched keeps its existing

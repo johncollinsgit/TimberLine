@@ -1,3 +1,9 @@
+## 2026-12-01 · Trajectory future cash flow
+
+Home Summary shows a full calendar month of projected cash income, bills, debt
+payments, other expenses, net flow and ending cash beside the dated category
+budget. Later months include a prior projected month for comparison.
+
 ## 2026-12-01 · Trajectory recurring bill review
 
 Upcoming Bills flags a possible increase when a posted charge exceeds a fixed

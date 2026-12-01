@@ -6,6 +6,7 @@ import {initHomeNavigation, isHomeView, monthRange} from './home-period.js';
 import {accountOptions, budgetPath, sourceSections} from './home-scope.js';
 import {renderBudgetComparisons} from './budget-comparisons.js';
 import {billPromotionButton} from './bill-promotion.js';
+import {futureCashHtml} from './future-cash.js';
 import {createLiveCardCheck} from './live-card-check.js';
 import {canAssignOwnership,createLedgerActions} from './ledger-actions.js';
 import {createHomeReview} from './home-review.js';
@@ -195,14 +196,22 @@ function boot() {
     $('#tr-dialog').close();clearReportContent();renderBootstrap();
     try {
       const reports = await Promise.all(selected.map(async space => {
-        const [raw,budget] = await Promise.all([
+        const forecastParams = new URLSearchParams({month,seasonal:seasonal?'1':'0'});
+        if (id !== null) forecastParams.set('account_id', String(id));
+        if (scenarioId) forecastParams.set('scenario_id', String(scenarioId));
+        const [raw,budget,forecast] = await Promise.all([
           api(endpoint(visualContextPath(id,month),space.id),'GET',null,controller.signal),
           api(endpoint(budgetPath(month,id),space.id),'GET',null,controller.signal),
+          api(endpoint('/future-cash?'+forecastParams,space.id),'GET',null,controller.signal),
         ]);
         const metadata = validateVisualContext(raw,space,id);
         if (budget.space_id !== space.id || (budget.account_id ?? null) !== id || budget.month !== month || !budget.comparison || !budget.future)
           throw Error('The budget does not match this workspace and month. Refresh to try again.');
-        return {...metadata, budget, range:monthRange(month)};
+        if (forecast.space_id !== space.id || forecast.account_id !== id || forecast.month !== month || forecast.as_of !== metadata.today
+          || forecast.currency !== metadata.space.currency || forecast.scenario_id !== (Number(scenarioId)||null) || forecast.seasonal !== Boolean(seasonal)) {
+          throw Error('The cash projection does not match this workspace and month. Refresh to try again.');
+        }
+        return {...metadata, budget, forecast, range:monthRange(month)};
       }));
       if (version !== loadVersion || context !== reportContext()) return false;
       data = {...reports[0],projection:'future_home',by_space:Object.fromEntries(reports.map(report => [report.space.id,report]))};
@@ -565,7 +574,8 @@ function boot() {
     $('#tr-account-filter').disabled=false;$('#tr-add').disabled=true;$('#tr-compare').disabled=true;
     const budget=()=>sourceSections(currentReports(),esc,sourceBudget);
     let content;
-    if(tab==='overview'||tab==='budget') content=budget();
+    if(tab==='overview') content=sourceSections(currentReports(),esc,report=>futureCashHtml(report.forecast,esc)+sourceBudget(report));
+    else if(tab==='budget') content=budget();
     else if(tab==='home-bills') content=sourceSections(currentReports(),esc,report=>scope==='both'?billsForSpace(report.space.id).render():billsHome.render());
     else if(isHomeView(tab)) content=panel(tab==='home-transactions'?'Transactions':tab==='home-pies'?'Pie Graphs':'Transaction Review', '<p>Recorded activity for this future month is unavailable.</p>');
     else content=panel('Future period','<p>Choose a recorded period to open this report.</p>'+btn('Return to current month','home-current-month'));

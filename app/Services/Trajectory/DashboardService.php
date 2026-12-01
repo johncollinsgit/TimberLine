@@ -15,13 +15,29 @@ use Carbon\CarbonImmutable;
 
 class DashboardService
 {
-    public function build(Space $space, string $range = 'month', ?int $scenarioId = null, ?string $from = null, ?string $through = null, bool $seasonal = false, ?User $viewer = null, ?int $accountId = null, string $accountingBasis = 'accrual', bool $planningOnly = false): array
+    public function build(Space $space, string $range = 'month', ?int $scenarioId = null, ?string $from = null, ?string $through = null, bool $seasonal = false, ?User $viewer = null, ?int $accountId = null, string $accountingBasis = 'accrual', bool $planningOnly = false, ?string $forecastMonth = null): array
     {
         $economic = app(EconomicActivityService::class);
         $today = CarbonImmutable::now($space->timezone)->startOfDay();
         $allAccounts = Account::where('space_id', $space->id)->get();
         $scopeAccount = $accountId === null ? null : $allAccounts->firstWhere('id', $accountId);
         abort_if($accountId !== null && ! $scopeAccount, 404);
+        if ($forecastMonth !== null) {
+            $requestedMonth = CarbonImmutable::parse($forecastMonth.'-01', $space->timezone)->startOfDay();
+            abort_unless($requestedMonth->gt($today->startOfMonth()), 422, 'Choose a future month for a cash projection.');
+            $forecastScope = $scopeAccount ? $allAccounts->where('id', $accountId) : $allAccounts;
+            $response = ['space_id' => $space->id, 'account_id' => $accountId, 'month' => $forecastMonth, 'currency' => $space->currency,
+                'scenario_id' => $scenarioId, 'seasonal' => $seasonal, 'as_of' => $today->toDateString(), 'selected' => null, 'previous' => null];
+            $unavailable = match (true) {
+                $requestedMonth->gt($today->startOfMonth()->addMonthsNoOverflow(60)) => 'The cash projection covers the next 60 calendar months.',
+                $forecastScope->where('kind', 'cash')->isEmpty() => 'A cash projection needs a checking or savings account.',
+                $forecastScope->whereIn('kind', ['cash', 'credit', 'loan'])->contains(fn ($a) => $a->currency !== $space->currency || ! $a->currency) => 'Choose a cash account in the workspace currency. Balances in different currencies need separate projections.',
+                default => null,
+            };
+            if ($unavailable) {
+                return [...$response, 'notes' => [$unavailable]];
+            }
+        }
         if ($scopeAccount) {
             // Whole-space targets and holdings cannot be attributed to one account.
             // This clone changes calculation inputs only; it is never persisted.
@@ -36,7 +52,7 @@ class DashboardService
         $start = match ($range) {
             'day' => $today, 'week' => $today->startOfWeek(), 'quarter' => $today->startOfQuarter(), 'year' => $today->startOfYear(), default => $today->startOfMonth()
         };
-        $entries = collect(app(LedgerService::class)->entries($space, null, $today->toDateString(), viewer: $viewer));
+        $entries = collect(app(LedgerService::class)->entries($space, $forecastMonth && ! $seasonal ? $today->subDays(90)->toDateString() : null, $today->toDateString(), viewer: $viewer));
         if ($scopeAccount) {
             $entries = $entries->where('account_id', $accountId)->values();
         }
@@ -81,9 +97,15 @@ class DashboardService
             $records = $records->filter(fn ($record) => ($record->data['account_id'] ?? null) === $accountId || ($record->data['payment_account_id'] ?? null) === $accountId
                 || ($record->kind === 'tax_remittance' && in_array($record->data['transaction_id'] ?? null, $transactionIds, true)))->values();
         }
-        $periodComparison['household_cards'] = $space->kind === 'household' && ! $planningOnly ? app(HouseholdCardsService::class)->build($records, $priorStart->toDateString(), $priorEnd->toDateString(), $today->toDateString(), $entries) : null;
+        $periodComparison['household_cards'] = $space->kind === 'household' && ! $planningOnly && ! $forecastMonth ? app(HouseholdCardsService::class)->build($records, $priorStart->toDateString(), $priorEnd->toDateString(), $today->toDateString(), $entries) : null;
         $plans = fn ($kind) => $records->where('kind', $kind)->map(fn ($r) => [...$r->data, 'id' => $r->id, 'name' => $r->name])->values()->all();
         $schedules = array_values(array_filter($plans('recurring'), fn ($r) => $r['confirmed']));
+        $historySchedules = $schedules;
+        if ($forecastMonth) {
+            $commitments = app(CommitmentsService::class);
+            $observations = $commitments->subscriptionObservations($reviewRecords);
+            $schedules = array_filter($schedules, fn ($r) => ! $commitments->subscriptionStopped($observations, $r['merchant'], $r['account_id']));
+        }
         foreach ($schedules as &$schedule) {
             if (empty($schedule['use_seasonal_estimates']) || $schedule['expense_type'] !== 'essential_variable') {
                 continue;
@@ -98,8 +120,15 @@ class DashboardService
         }
         unset($schedule);
         $debts = array_values(array_filter($plans('debt'), fn ($r) => $r['confirmed']));
+        if ($forecastMonth && $scopeAccount && collect($debts)->contains(function ($debt) use ($allAccounts, $space) {
+            $debtAccount = $allAccounts->firstWhere('id', $debt['account_id'] ?? null);
+
+            return $debtAccount && $debtAccount->currency !== $space->currency;
+        })) {
+            return [...$response, 'notes' => ['A linked debt uses another currency. A cash projection needs the payment amount in this account’s currency.']];
+        }
         foreach ($debts as &$debt) {
-            $account = $accounts->firstWhere('id', $debt['account_id'] ?? null);
+            $account = ($forecastMonth ? $allAccounts : $accounts)->firstWhere('id', $debt['account_id'] ?? null);
             if ($account && $account->balance_cents !== null) {
                 $debt['balance_cents'] = max(0, $account->balance_cents - ($debt['opening_accrued_interest_cents'] ?? 0));
             }
@@ -116,7 +145,7 @@ class DashboardService
             if (! $entry['editable'] || $entry['face_punched'] || ! in_array($entry['flow'], ['income', 'expense', 'refund', 'owner_wages', 'owner_distribution'], true)) {
                 continue;
             }
-            $isRecurring = collect($schedules)->contains(fn ($r) => $r['account_id'] === $entry['account_id'] && ClassificationService::merchant($r['merchant']) === ClassificationService::merchant($entry['merchant']));
+            $isRecurring = collect($historySchedules)->contains(fn ($r) => $r['account_id'] === $entry['account_id'] && ClassificationService::merchant($r['merchant']) === ClassificationService::merchant($entry['merchant']));
             if ($isRecurring || $entry['category'] === 'interest') {
                 continue;
             }
@@ -190,14 +219,16 @@ class DashboardService
         }
         $projection = app(ProjectionService::class);
         $overdueBills = [];
+        $replaced = array_filter(array_column($debts, 'recurring_record_id'));
         $forecastSchedules = $schedules;
         foreach ($schedules as $schedule) {
-            if (($schedule['amount_cents'] ?? 0) >= 0 || ($schedule['next_due_on'] ?? '') >= $today->toDateString()) {
+            if (in_array($schedule['id'], $replaced, true) || ($schedule['amount_cents'] ?? 0) >= 0 || ($schedule['next_due_on'] ?? '') >= $today->toDateString()) {
                 continue;
             }
             $due = CarbonImmutable::parse($schedule['next_due_on']);
             $wasPaid = $entries->contains(fn ($entry) => $entry['account_id'] === $schedule['account_id']
                 && $entry['amount_cents'] === $schedule['amount_cents']
+                && ClassificationService::merchant($entry['merchant']) === ClassificationService::merchant($schedule['merchant'])
                 && $entry['date'] >= $due->subDays(3)->toDateString()
                 && $entry['date'] <= $today->toDateString());
             if ($wasPaid) {
@@ -206,6 +237,45 @@ class DashboardService
             $overdueBills[] = ['date' => $schedule['next_due_on'], 'name' => $schedule['name'], 'amount_cents' => $schedule['amount_cents'], 'record_id' => $schedule['id'], 'estimated' => $schedule['expense_type'] === 'essential_variable', 'status' => 'overdue'];
             $forecastSchedules[] = [...$schedule, 'id' => 'overdue-'.$schedule['id'], 'next_due_on' => $today->addDay()->toDateString(), 'cadence' => 'once'];
         }
+        if ($forecastMonth) {
+            $scenario = $scenarioId ? $records->where('kind', 'scenario')->firstWhere('id', $scenarioId) : null;
+            abort_if($scenarioId && ! $scenario, 404);
+            $cashAccounts = $accounts->where('kind', 'cash')->reject(fn ($a) => isset($excludedBalances[$a->id]));
+            if ($cashAccounts->isEmpty() || (! $dailyByAccount && ! $schedules && ! $debts && ! $scenario)) {
+                return [...$response, 'notes' => ['Add a current cash source and posted activity or a confirmed payment schedule to project this month.']];
+            }
+            $amounts = $projection->forecast($cash, $dailyByAccount, $forecastSchedules, $forecastDebts, $plans('goal'), $scenario?->data ?? [], $today,
+                medicalReserves: $medical['reserves'], throughMonth: $requestedMonth)['calendar'];
+            $previousMonth = $requestedMonth->subMonthNoOverflow()->format('Y-m');
+            $priorYear = $requestedMonth->subYearNoOverflow()->format('Y-m');
+            $freshCash = $cashAccounts->every(fn ($a) => $a->balance_cents !== null && $a->observed_at && $a->observed_at->betweenIncluded($today->subDays(2), CarbonImmutable::now($space->timezone)));
+            $hasHistory = $historical->contains(fn ($entry) => $entry['editable'] && in_array($entry['flow'], ['expense', 'income', 'refund', 'owner_wages', 'owner_distribution'], true));
+            if (! $freshCash) {
+                $blockers[] = 'Ending cash needs a dated balance within the past two days for every included cash account.';
+            }
+            if (! $hasHistory) {
+                $blockers[] = 'No recent posted history is available to estimate everyday cash flow. The listed schedules cover only planned amounts.';
+            }
+            $scheduledIncome = collect($schedules)->contains(fn ($r) => $r['amount_cents'] > 0) || ($scenario?->data['additional_monthly_income_cents'] ?? 0) > 0;
+            foreach ($amounts as &$period) {
+                if (! $hasHistory) {
+                    $period['other_expenses_cents'] = null;
+                    $period['net_cash_flow_cents'] = null;
+                    if (! $scheduledIncome) {
+                        $period['income_cents'] = null;
+                    }
+                }
+                if (! $freshCash || ! $hasHistory) {
+                    $period['ending_cash_cents'] = null;
+                }
+            }
+            unset($period);
+
+            return [...$response, 'scenario_name' => $scenario?->name, 'selected' => $amounts[$forecastMonth],
+                'previous' => isset($amounts[$previousMonth]) ? ['month' => $previousMonth, ...$amounts[$previousMonth]] : null,
+                'prior_year' => isset($amounts[$priorYear]) ? ['month' => $priorYear, ...$amounts[$priorYear]] : null,
+                'notes' => array_values(array_unique($blockers))];
+        }
         $baseline = $projection->forecast($cash, $dailyByAccount, $forecastSchedules, $forecastDebts, $plans('goal'), [], $today, 60, $medical['reserves']);
         $scenario = $scenarioId ? $records->where('kind', 'scenario')->firstWhere('id', $scenarioId) : null;
         if ($scenarioId) {
@@ -213,7 +283,6 @@ class DashboardService
         }
         $comparison = $scenario ? $projection->forecast($cash, $dailyByAccount, $forecastSchedules, $forecastDebts, $plans('goal'), $scenario->data, $today, 60, $medical['reserves']) : null;
         $bills = $overdueBills;
-        $replaced = array_filter(array_column($debts, 'recurring_record_id'));
         foreach ($schedules as $schedule) {
             if (in_array($schedule['id'], $replaced, true)) {
                 continue;
