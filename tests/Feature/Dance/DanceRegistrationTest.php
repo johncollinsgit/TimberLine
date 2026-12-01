@@ -2,9 +2,11 @@
 
 use App\Http\Middleware\DanceStudioAccess;
 use App\Models\DanceRegistration;
+use App\Models\MarketingProfile;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Services\Dance\DanceCatalog;
+use App\Services\Marketing\CustomerMergeService;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 
@@ -145,4 +147,24 @@ test('staff can set or clear an explicit camp cutoff and registrations honor tha
     $this->getJson(danceTestUrl('availability'))->assertJsonPath('camps.0.open', false);
     $this->postJson(danceTestUrl('family'), $dated)->assertConflict()->assertJsonPath('message', 'Registration for this camp has closed.');
     $this->postJson($campUrl, $schedule + ['deadline' => null])->assertOk()->assertJsonPath('camp.deadline', null)->assertJsonPath('camp.open', true);
+});
+
+test('a customer merge updates a dance signup’s profile link while preserving its family ownership and contact snapshot', function () {
+    $parent = $this->danceStaff;
+    $donor = MarketingProfile::factory()->create(['tenant_id' => 23, 'normalized_email' => strtolower($parent->email), 'email' => $parent->email]);
+    $survivor = MarketingProfile::factory()->create(['tenant_id' => 23]);
+    $saved = $this->actingAs($parent)->postJson(danceTestUrl('family'), danceTestPayload())->assertCreated();
+    $row = DanceRegistration::query()->findOrFail($saved->json('registration.id'));
+    expect((int) $row->marketing_profile_id)->toBe((int) $donor->id);
+    $before = $row->getRawOriginal('family_details');
+
+    $service = app(CustomerMergeService::class);
+    $merge = $service->createOperation(23, [$survivor->id, $donor->id], $survivor->id, 'retail', 'studio-family-merge');
+    $service->apply($merge);
+    $row->refresh();
+
+    expect((int) $row->marketing_profile_id)->toBe((int) $survivor->id)
+        ->and((int) $row->tenant_id)->toBe(23)
+        ->and((int) $row->user_id)->toBe((int) $parent->id)
+        ->and($row->getRawOriginal('family_details'))->toBe($before);
 });
