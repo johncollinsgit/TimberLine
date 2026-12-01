@@ -15,8 +15,6 @@ return new class extends Migration
 
     public function down(): void
     {
-        if (Schema::hasColumn('dance_families', 'saved_cart')) {
-            Schema::table('dance_families', fn (Blueprint $table) => $table->dropColumn('saved_cart'));
-        }
+        // Preserve saved family selections if the application release is rolled back.
     }
 };
