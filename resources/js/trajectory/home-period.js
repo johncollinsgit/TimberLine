@@ -14,7 +14,7 @@ export function monthRange(month, offset = 0) {
   return {start:start.toISOString().slice(0,10), end:end.toISOString().slice(0,10)};
 }
 
-export function initHomeNavigation(root, {onView, onMonth}) {
+export function initHomeNavigation(root, {onView, onMonth, onCurrentMonth}) {
   const tabs = root.querySelector('#tr-home-tabs'), nav = root.querySelector('#tr-month-nav');
   const picker = root.querySelector('#tr-month-picker'), content = root.querySelector('#tr-content');
   const viewChoice = root.querySelector('#tr-home-choice'), viewPicker = root.querySelector('#tr-home-view-picker');
@@ -44,6 +44,10 @@ export function initHomeNavigation(root, {onView, onMonth}) {
     event.preventDefault();
     const month = form.elements.year.value + '-' + form.elements.month.value;
     if (monthRange(month)) {closeChooser();onMonth(month);}
+  });
+  chooser.querySelector('[data-current-calendar]').addEventListener('click', () => {
+    closeChooser();
+    onCurrentMonth();
   });
   chooser.querySelector('[data-close-calendar]').addEventListener('click',()=>closeChooser());
   chooser.addEventListener('keydown',event=>{if(event.key==='Escape'){event.preventDefault();closeChooser();}});

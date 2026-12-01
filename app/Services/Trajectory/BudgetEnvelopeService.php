@@ -287,9 +287,10 @@ class BudgetEnvelopeService
                 $space, $yearStart->toDateString(), $yearStart->endOfMonth()->min($today)->toDateString(), accountId: $accountId
             ), $programId);
             $comparisonAccounts = $accountId === null ? $accounts : $accounts->where('id', $accountId);
+            $selected = $this->comparisonPeriod($start, $today, $accountId === null ? $monthEntries : $monthEntries->where('account_id', $accountId), $comparisonAccounts, $accountId === null ? $targets : []);
             $previous = $this->comparisonPeriod($priorStart, $today, $accountId === null ? $priorEntries : $priorEntries->where('account_id', $accountId), $comparisonAccounts, $accountId === null ? $priorTargets : []);
             $year = $this->comparisonPeriod($yearStart, $today, collect($yearEntries), $comparisonAccounts, $accountId === null ? $this->targets($space, $records, $yearStart, $programId) : []);
-            $comparison = $this->comparisonRows($rows, $previous, $year, $catalog, $programs);
+            $comparison = $this->comparisonRows($rows, $selected, $previous, $year, $catalog, $programs, $accountId === null);
         }
 
         $identity = ['space_id' => $space->id, 'account_id' => $accountId, 'comparison' => $comparison,
@@ -326,7 +327,7 @@ class BudgetEnvelopeService
             'targets' => $targets];
     }
 
-    private function comparisonRows(array $rows, array $previous, array $year, Collection $catalog, Collection $programs): array
+    private function comparisonRows(array $rows, array $selected, array $previous, array $year, Collection $catalog, Collection $programs, bool $spaceWide): array
     {
         $plans = collect($rows)->reject(fn ($row) => ($row['mode'] ?? null) === 'fund')->keyBy('key');
         $keys = $plans->keys()->merge($previous['costs']->keys())->merge($year['costs']->keys());
@@ -339,10 +340,13 @@ class BudgetEnvelopeService
             [$program, $category] = explode('|', $key, 2);
             $plan = $plans->get($key);
             $categories = $this->categoryKeys($category, $catalog);
+            $actual = $this->comparisonActual($selected, $categories, $program, $key);
             $comparison[] = ['category' => $category, 'label' => $catalog->get($category)['label'] ?? ucfirst(str_replace('_', ' ', $category)),
                 'program_label' => $programs->get((int) $program)?->name,
                 'plan_cents' => $plan['planned_cents'] ?? null, 'plan_status' => $plan['status'] ?? 'not_budgeted',
                 'dated' => $plan['partial_period'] ?? false, 'shared' => $plan['parent_budget_label'] ?? null,
+                'actual' => $actual,
+                'remaining_cents' => $spaceWide && $selected['covered'] && $actual['cents'] !== null ? ($plan['remaining_cents'] ?? null) : null,
                 'previous' => $this->comparisonActual($previous, $categories, $program, $key),
                 'year' => $this->comparisonActual($year, $categories, $program, $key)];
         }
@@ -365,12 +369,12 @@ class BudgetEnvelopeService
         $target = $period['targets'][$key] ?? [];
         $cashCount = $target['cash_report_count'] ?? 0;
         $tax = $period['tax']->has((int) $program) && array_intersect($categories, ['interest', 'tax_penalties', 'tax_fees']);
-        $complete = $period['covered'] && $period['closed'] && ! $tax && ! ($target['cash_spending_pending'] ?? false)
+        $knownThrough = $period['covered'] && ! $tax && ! ($target['cash_spending_pending'] ?? false)
             && ! ($target['category_review_pending'] ?? false) && (empty($target['reported_cash_as_of']) || $target['reported_cash_as_of'] >= $period['through']);
-        $available = $period['through'] !== null && $cashCount <= 1 && ($complete || $cashCount === 1 || $evidence);
+        $available = $period['through'] !== null && $cashCount <= 1 && ($knownThrough || $cashCount === 1 || $evidence);
 
         return ['cents' => $available ? $spent + ($target['reported_cash_spent_cents'] ?? 0) : null,
-            'status' => ! $available ? 'unavailable' : ($complete ? 'recorded' : 'partial')];
+            'status' => ! $available ? 'unavailable' : (($knownThrough && $period['closed']) ? 'recorded' : 'partial')];
     }
 
     private function historyCovers(Collection $accounts, string $from, string $through): bool

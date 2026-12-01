@@ -701,6 +701,10 @@ Budget comparisons show the selected month's category plans beside spending for
 the preceding calendar month and the same month one year earlier. Account
 comparisons show the selected account's posted activity and label the space-wide
 plan. Refunds reduce spending. Pending charges and transfers stay outside actuals.
+The comparison includes selected-month actual spending and the space-wide envelope
+remaining after posted spending, pending reservations and carryover. Account-only
+views do not assign a share of a space budget. Dollar changes compare two
+complete calendar months. Percentage changes require a positive reference.
 Missing coverage stays unavailable. Partial recorded amounts and month-to-date
 comparisons carry a label. Future months read the dated plan and bill projections.
 

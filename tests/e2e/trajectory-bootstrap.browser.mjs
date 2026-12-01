@@ -33,6 +33,8 @@ let server,browser;
 const checks=[];await mkdir('/tmp/trajectory-clarity-qa',{recursive:true});
 try{
  if(homeFixture){
+  // A browser running after the frozen fixture date would discard a dated session cookie.
+  env.SESSION_EXPIRE_ON_CLOSE='true';
   // The same application clock applies to the disposable seed and its HTTP requests.
   await writeFile(join(dir,'season-clock.php'),`<?php require_once ${JSON.stringify(join(base,'vendor/autoload.php'))}; Illuminate\\Support\\Carbon::setTestNow('2026-11-30 17:00:00 UTC');`);
   await writeFile(join(dir,'season-clock.ini'),'auto_prepend_file='+JSON.stringify(join(dir,'season-clock.php'))+'\n');

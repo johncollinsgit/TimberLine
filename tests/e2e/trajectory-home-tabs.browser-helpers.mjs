@@ -91,9 +91,8 @@ export async function checkHomeTabs({context, origin, width, populatedHouse, sea
   await chooser.getByRole('button',{name:'Show month'}).click();await ready();
   assert.equal(await month.getAttribute('value'), (Number(initial.slice(0,4))+2)+'-01');
   await month.click();
-  await chooser.getByLabel('Month',{exact:true}).selectOption(initial.slice(5,7));
-  await chooser.getByLabel('Year',{exact:true}).fill(initial.slice(0,4));
-  await chooser.getByRole('button',{name:'Show month'}).click();await ready();
+  await chooser.getByRole('button',{name:'Current month',exact:true}).click();await ready();
+  assert.equal(await month.getAttribute('value'),initial);
   await page.getByRole('button',{name:'Previous month'}).click();await ready();
   assert.ok((await month.getAttribute('value'))<initial);
   await expect(content).toContainText('Calendar-month obligations');

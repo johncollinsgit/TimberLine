@@ -103,6 +103,7 @@ function boot() {
   const syncHome = initHomeNavigation(root, {
     onView: view => {if (view !== tab) navigate(view);},
     onMonth: chooseMonth,
+    onCurrentMonth: () => chooseMonth(calendarToday?.slice(0,7)),
   });
   function chooseMonth(month) {
     const range = monthRange(month);

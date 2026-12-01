@@ -52,7 +52,7 @@
                             @endforeach
                         </select></label>
                         <label>Year<input type="number" name="year" aria-label="Year" inputmode="numeric" min="1000" max="9999" required></label>
-                        <div><button type="button" data-close-calendar>Cancel</button><button type="submit">Show month</button></div>
+                        <div><button type="button" data-current-calendar>Current month</button><button type="button" data-close-calendar>Cancel</button><button type="submit">Show month</button></div>
                     </form>
                 </div>
             </div>

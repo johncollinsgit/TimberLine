@@ -74,3 +74,23 @@ test('bill context follows the requested calendar month while payment evidence r
         ->and($bills['summary']['known_total_cents'])->toBe(1200)->and($bills['summary']['bank_cash_paid_cents'])->toBeNull();
     $this->getJson($path.$this->other->id)->assertOk()->assertJsonCount(0, 'monthly_bills.rows');
 });
+
+test('selected month actuals and remaining allowances preserve account and evidence boundaries', function (): void {
+    ($this->post)($this->cash, 'food', '2026-11-05', -3200, 'expense');
+    ($this->post)($this->cash, 'refund', '2026-11-06', 200, 'refund');
+    ($this->post)($this->other, 'other-food', '2026-11-07', -1500, 'expense');
+    ($this->post)($this->cash, 'payment', '2026-11-08', -4100, 'card_payment');
+    $whole = ($this->food)($this->getJson($this->path.'2026-11')->assertOk()->json());
+    expect($whole['actual'])->toBe(['cents' => 4500, 'status' => 'recorded'])
+        ->and($whole['remaining_cents'])->toBe(15500);
+    $single = ($this->food)($this->getJson($this->path.'2026-11&account_id='.$this->cash->id)->assertOk()->json());
+    expect($single['actual'])->toBe(['cents' => 3000, 'status' => 'recorded'])
+        ->and($single['remaining_cents'])->toBeNull();
+    $this->cash->update(['history_start' => null]);
+    $partial = ($this->food)($this->getJson($this->path.'2026-11')->assertOk()->json());
+    expect($partial['actual'])->toBe(['cents' => 4500, 'status' => 'partial'])
+        ->and($partial['remaining_cents'])->toBeNull();
+    $future = ($this->food)($this->getJson($this->path.'2027-03')->assertOk()->json());
+    expect($future['actual'])->toBe(['cents' => null, 'status' => 'unavailable'])
+        ->and($future['remaining_cents'])->toBeNull();
+});
