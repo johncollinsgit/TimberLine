@@ -40,7 +40,7 @@
         <div class="schedule-list">
         @foreach($weeklyClasses as $lesson)
             <article class="schedule-row">
-                <img class="listing-photo" src="/dance/images/{{ $lesson['photo'] }}.webp" alt="" loading="lazy" width="144" height="108">
+                <img class="listing-photo" src="/dance/images/{{ $lesson['photo'] }}.webp" alt="" loading="lazy" width="144" height="144">
                 <div class="schedule-day"><time datetime="{{ $lesson['nextStart']->toIso8601String() }}">{{ $lesson['nextStart']->format('l, M j') }}</time><span>{{ $lesson['time'] }}</span></div>
                 <div class="schedule-class"><h3>{{ $lesson['title'] }}</h3><p>{{ $lesson['details'] }}</p></div>
                 <div class="schedule-register">@if($lesson['note'])<p>{{ $lesson['note'] }}</p>@endif

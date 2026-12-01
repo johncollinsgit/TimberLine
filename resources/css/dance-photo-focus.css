@@ -1,0 +1,10 @@
+/* Keep the dancers' faces and raised hands inside wide thumbnails. */
+img[src$="/studio-after-the-recital.webp"],
+img[src$="/studio-playground-friends.webp"],
+img[src$="/studio-dance-friends.webp"] {
+    --dance-photo-position: center 6%;
+}
+img[src$="/studio-at-the-barre.webp"],
+img[src$="/studio-floor-stretches.webp"] {
+    --dance-photo-position: center 17%;
+}

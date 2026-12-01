@@ -1,3 +1,5 @@
+@import "./dance-photo-focus.css";
+
 @font-face {
     font-family: Instrument;
     src: url("/dance/fonts/instrument-normal.ttf") format("truetype");
@@ -427,7 +429,7 @@ button {
 }
 .studio-at-the-barre img,
 .collection-head > .studio-at-the-barre {
-    object-position: center 36%;
+    object-position: var(--dance-photo-position, center);
 }
 .card-photo.studio-class-portrait img {
     object-fit: contain;
@@ -911,9 +913,9 @@ button {
     display: block;
     width: 100%;
     height: auto;
-    aspect-ratio: 4 / 3;
+    aspect-ratio: 1;
     object-fit: cover;
-    object-position: center 35%;
+    object-position: var(--dance-photo-position, center 35%);
     border-radius: 14px;
 }
 .camp-choice {

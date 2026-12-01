@@ -19,7 +19,7 @@
         @php($closed = $camp && $camp['startDate'] && ! $camp['open'])
         <article @class(['choice', 'camp-choice' => $slug === 'camps'])>
         @if($slug === 'camps')
-            <img class="listing-photo" src="/dance/images/{{ $program['photo'] }}.webp" alt="" loading="lazy" width="144" height="108">
+            <img class="listing-photo" src="/dance/images/{{ $program['photo'] }}.webp" alt="" loading="lazy" width="144" height="144">
         @endif
         <div><p class="eyebrow">{{ $program['ages'] }}</p><h3>{{ $slug === 'camps' ? Str::before($program['title'], ' · ') : $program['title'] }}</h3><p>{{ $program['description'] }}</p>
             @if($camp && $camp['startDate'])
