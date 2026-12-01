@@ -17,7 +17,7 @@ class BudgetEnvelopeService
         $start = CarbonImmutable::parse($month.'-01', $space->timezone)->startOfMonth();
         $end = $start->endOfMonth();
         $today = CarbonImmutable::now($space->timezone)->startOfDay();
-        $accounts = Account::where('space_id', $space->id)->get();
+        $accounts = Account::where('space_id', $space->id)->with('connection:id,status,synced_at,coverage')->get();
         abort_if($accountId !== null && ! $accounts->contains('id', $accountId), 404);
         $programs = Record::where('space_id', $space->id)->where('kind', 'program')->where('active', true)->get()->keyBy('id');
         abort_if($programId !== null && ! $programs->has($programId), 404);
@@ -42,7 +42,7 @@ class BudgetEnvelopeService
         $future = $start->gt($today);
         $actualThrough = $end->min($today)->toDateString();
         $monthEntries = $all->where('date', '>=', $start->toDateString());
-        $covered = ! $future && $this->historyCovers($accounts, $start->toDateString(), $actualThrough);
+        $covered = ! $future && $this->historyCovers($accounts, $start, $end->min($today));
         $hasActuals = ! $future && ($covered || $monthEntries->isNotEmpty());
         $pending = collect(app(AttributionService::class)->expandEntries($space, $this->pending($space, $start, $end), $programId));
         $pending = app(EconomicActivityService::class)->expenses($pending)->where('amount_cents', '<', 0);
@@ -52,7 +52,7 @@ class BudgetEnvelopeService
         $priorEnd = $priorStart->endOfMonth();
         $priorCosts = $costs->where('date', '>=', $priorStart->toDateString())->where('date', '<=', $priorEnd->toDateString());
         $priorTargets = $this->targets($space, $records, $priorStart, $programId);
-        $priorCovered = $priorEnd->lt($today) && $this->historyCovers($accounts, $priorStart->toDateString(), $priorEnd->toDateString());
+        $priorCovered = $priorEnd->lt($today) && $this->historyCovers($accounts, $priorStart, $priorEnd);
         $priorEntries = $all->whereBetween('date', [$priorStart->toDateString(), $priorEnd->toDateString()]);
         $current = $costs->where('date', '>=', $start->toDateString())->where('date', '<=', $end->toDateString());
         $committed = $pending->where('date', '>=', $start->toDateString())->where('date', '<=', $end->toDateString());
@@ -321,7 +321,7 @@ class BudgetEnvelopeService
 
         return ['month' => $month->format('Y-m'), 'through' => $available ? $through->toDateString() : null,
             'closed' => $month->endOfMonth()->lt($today),
-            'covered' => $available && $this->historyCovers($accounts, $month->toDateString(), $through->toDateString()),
+            'covered' => $available && $this->historyCovers($accounts, $month, $through),
             'costs' => $costs->groupBy(fn ($entry) => $this->entryKey($entry)),
             'tax' => app(EconomicActivityService::class)->unresolved($entries)->groupBy(fn ($entry) => $entry['program_record_id'] ?? 0),
             'targets' => $targets];
@@ -377,11 +377,22 @@ class BudgetEnvelopeService
             'status' => ! $available ? 'unavailable' : (($knownThrough && $period['closed']) ? 'recorded' : 'partial')];
     }
 
-    private function historyCovers(Collection $accounts, string $from, string $through): bool
+    private function historyCovers(Collection $accounts, CarbonImmutable $from, CarbonImmutable $through): bool
     {
-        return $accounts->isNotEmpty() && $accounts->every(fn ($account) => $account->history_start
-            && $account->history_start->toDateString() <= $from && $account->observed_at
-            && $account->observed_at->toDateString() >= $through);
+        return $accounts->isNotEmpty() && $accounts->every(function (Account $account) use ($from, $through): bool {
+            if (! $account->history_start || $account->history_start->toDateString() > $from->toDateString()) {
+                return false;
+            }
+            if ($account->connection_id) {
+                $connection = $account->connection;
+
+                return $connection && $connection->status === 'connected'
+                    && ($connection->coverage['history_complete'] ?? false) === true
+                    && $connection->synced_at && $connection->synced_at->timezone($through->timezone)->toDateString() >= $through->toDateString();
+            }
+
+            return $account->observed_at && $account->observed_at->timezone($through->timezone)->toDateString() >= $through->toDateString();
+        });
     }
 
     /** A mapped native goal is a reserve plan, never a monthly purchase allowance or invented cash. */

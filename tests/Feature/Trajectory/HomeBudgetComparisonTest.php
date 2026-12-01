@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\Trajectory\Account;
+use App\Models\Trajectory\Connection;
 use App\Models\Trajectory\Record;
 use App\Models\Trajectory\Transaction;
 use App\Models\User;
@@ -93,4 +94,19 @@ test('selected month actuals and remaining allowances preserve account and evide
     $future = ($this->food)($this->getJson($this->path.'2027-03')->assertOk()->json());
     expect($future['actual'])->toBe(['cents' => null, 'status' => 'unavailable'])
         ->and($future['remaining_cents'])->toBeNull();
+});
+
+test('an unfinished bank backfill cannot turn a missing category into zero or a remaining allowance', function (): void {
+    $connection = Connection::create(['space_id' => $this->space->id, 'provider' => 'plaid', 'external_id' => 'fixture-incomplete',
+        'access_token' => 'fixture', 'status' => 'connected', 'synced_at' => now(), 'coverage' => ['history_complete' => false]]);
+    $this->cash->update(['connection_id' => $connection->id]);
+    ($this->post)($this->cash, 'food', '2026-11-05', -3200, 'expense');
+    $read = fn () => ($this->food)($this->getJson($this->path.'2026-11')->assertOk()->json());
+    $partial = $read();
+    expect($partial['actual'])->toBe(['cents' => 3200, 'status' => 'partial'])
+        ->and($partial['remaining_cents'])->toBeNull()->and($partial['previous']['cents'])->toBeNull();
+    $connection->update(['coverage' => ['history_complete' => true]]);
+    expect($read()['previous'])->toBe(['cents' => 0, 'status' => 'recorded']);
+    $connection->update(['synced_at' => '2026-10-01']);
+    expect($read()['previous']['cents'])->toBeNull();
 });
