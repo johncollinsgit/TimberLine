@@ -61,7 +61,7 @@ it('renders each subsidiary page title and uses the selected program for its sha
         ->assertSee('<title>Private lessons | Tina Collins Dance &amp; Sign</title>', false)
         ->assertSee('<meta property="og:title" content="Private lessons | Tina Collins">', false)
         ->assertSee('<meta property="og:description" content="'.$description.'">', false)
-        ->assertSee('<meta property="og:image" content="'.$this->danceHost.'/dance/images/private-lesson.webp">', false);
+        ->assertSee('<meta property="og:image" content="'.$this->danceHost.'/dance/images/studio-at-the-barre.webp">', false);
     $this->get($this->danceHost.'/family/sign-in')->assertOk()
         ->assertSee('<title>Parent sign-in | Tina Collins Dance &amp; Sign</title>', false)
         ->assertSee('<meta name="robots" content="noindex,nofollow">', false)

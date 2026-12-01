@@ -531,7 +531,7 @@
 .class-photo-card { display:flex; flex-direction:column; min-width:0; position:relative; overflow:hidden; border:2px solid var(--portal-line); border-radius:10px; background:#fffdfa; }
 .class-photo-card.is-checked { border-color:#663751; }
 .class-cover { flex:none; position:relative; background:#f0e7e0; }
-.class-cover img { display:block; width:100%; aspect-ratio:1.95; object-fit:cover; }
+.class-cover img { border-radius:8px; object-position:center 35%; display:block; width:100%; aspect-ratio:1.95; object-fit:cover; }
 .class-copy { flex:1; min-width:0; padding:14px; display:flex; flex-direction:column; gap:5px; }
 .class-copy > strong { font:400 1.65rem/1.07 var(--display,Georgia,serif); }
 .class-copy > small { font-size:.84rem; line-height:1.4; color:var(--portal-muted); }

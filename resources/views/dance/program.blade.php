@@ -6,7 +6,7 @@
     <p class="breadcrumbs"><a href="/#programs">Programs</a><span aria-hidden="true">/</span>{{ $collection['title'] }}</p>
     <section class="collection-head"><div><p class="eyebrow">{{ $collection['label'] }}</p><h1>{{ $collection['title'] }}</h1><p>{{ $collection['description'] }}</p>
         @if($slug === 'camps')<p class="camp-deadline">Tina reviews each family’s camp request. Check your parent portal for her decision.</p>@endif
-    </div><img src="/dance/images/{{ $collection['image'] }}.webp" alt="{{ $collection['alt'] }}"></section>
+    </div><img class="{{ $collection['image'] }}" src="/dance/images/{{ $collection['image'] }}.webp" alt="{{ $collection['alt'] }}"></section>
     @if($slug === 'camps')
         <aside class="camp-note"><h2>Summer 2027 planning</h2><p>Tina is considering June 7–11, June 14–18, and July 12–17. Check the age group below for confirmed dates or join the interest list.</p></aside>
     @endif

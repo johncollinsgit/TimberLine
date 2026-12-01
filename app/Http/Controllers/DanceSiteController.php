@@ -12,8 +12,8 @@ class DanceSiteController extends Controller
 {
     private const COLLECTIONS = [
         'private-lessons' => [
-            'title' => 'Private lessons', 'label' => 'Small-group dance', 'image' => 'private-lesson',
-            'alt' => 'A teacher and a young ballet student practice at the barre.',
+            'title' => 'Private lessons', 'label' => 'Small-group dance', 'image' => 'studio-at-the-barre',
+            'alt' => 'Two young dancers hold the barre in front of the studio mirror.',
             'description' => 'Minis, beginner ballet technique, and dance for older students with Tina.',
             'group' => 'Private classes',
         ],
@@ -24,8 +24,8 @@ class DanceSiteController extends Controller
             'group' => 'Watershed co-op',
         ],
         'camps' => [
-            'title' => 'Dance & sign camps', 'label' => 'Summer & Christmas', 'image' => 'camp-movement',
-            'alt' => 'Young dancers link hands in a studio pose.',
+            'title' => 'Dance & sign camps', 'label' => 'Summer & Christmas', 'image' => 'studio-class-portrait',
+            'alt' => 'The class and its two instructors pose together in the studio.',
             'description' => 'Explore dance and sign language in seasonal camp groups for ages 4–9 and 9 and up.',
             'group' => 'Seasonal camps',
         ],
