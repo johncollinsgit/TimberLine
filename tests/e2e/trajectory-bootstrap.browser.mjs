@@ -292,7 +292,7 @@ try{
    await checkAnalysisHeader({context,origin,phone:name==='webkit'});
    checks.push(name+': Analysis controls, focus, resize and drilled-ledger layout');
   }
-  if(fullSuite || onlyStability){await checkTransactionStability({context,origin,engine:name});checks.push(name+': stable transaction rows, controls and focus');}
+  if(onlyStability){await checkTransactionStability({context,origin,engine:name});checks.push(name+': stable transaction rows, controls and focus');}
   if(homeFixture){
    await checkHomeTabs({context,origin,populatedHouse:onlyHome,seasonalFixture:homeFixture?fixture:null,width:name==='webkit'?390:1440});
    checks.push(name+': Home controls, accessible month selection, five scoped views, future comparisons, annual seasonal drilldowns and House forms');
@@ -316,8 +316,8 @@ try{
  }
 }finally{await browser?.close();server?.kill('SIGTERM');await rm(dir,{recursive:true,force:true,maxRetries:3,retryDelay:150});}
 if(fullSuite){
- // Each suite gets its own saved records and application clock, including transfer confirmation/undo.
- for(const mode of ['--home-tabs','--transfer-match']){
+ // Category edits consume the review candidates. Give the layout and transfer suites fresh ledgers.
+ for(const mode of ['--home-tabs','--transaction-stability','--transfer-match']){
   const result=await exec(process.execPath,[process.argv[1],mode],{cwd:base,maxBuffer:2e6});
   checks.push(...JSON.parse(result.stdout).checks);
  }
