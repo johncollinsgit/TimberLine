@@ -2492,15 +2492,34 @@ CREATE TABLE `customer_merge_operations` (
   CONSTRAINT `customer_merge_operations_tenant_id_foreign` FOREIGN KEY (`tenant_id`) REFERENCES `tenants` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
-DROP TABLE IF EXISTS `dance_family_access`;
+DROP TABLE IF EXISTS `dance_families`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
-CREATE TABLE `dance_family_access` (
+CREATE TABLE `dance_families` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `tenant_id` bigint unsigned NOT NULL,
-  `email` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `email` varchar(254) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
   PRIMARY KEY (`id`),
-  UNIQUE KEY `dance_access_email` (`tenant_id`,`email`)
+  UNIQUE KEY `dance_family_email` (`tenant_id`,`email`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `dance_family_links`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `dance_family_links` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `tenant_id` bigint unsigned NOT NULL,
+  `email` varchar(254) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `token_hash` char(64) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `expires_at` timestamp NOT NULL,
+  `consumed_at` timestamp NULL DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `dance_link_token` (`tenant_id`,`token_hash`),
+  KEY `dance_link_email` (`tenant_id`,`email`,`created_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `dance_program_schedules`;
@@ -2522,7 +2541,7 @@ DROP TABLE IF EXISTS `dance_registrations`;
 CREATE TABLE `dance_registrations` (
   `id` char(36) COLLATE utf8mb4_unicode_ci NOT NULL,
   `tenant_id` bigint unsigned NOT NULL,
-  `user_id` bigint unsigned NOT NULL,
+  `family_id` bigint unsigned NOT NULL,
   `marketing_profile_id` bigint unsigned DEFAULT NULL,
   `program_id` varchar(64) COLLATE utf8mb4_unicode_ci NOT NULL,
   `session_id` varchar(40) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT '',
@@ -2534,7 +2553,7 @@ CREATE TABLE `dance_registrations` (
   `updated_at` timestamp NULL DEFAULT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `dance_active_signup` (`tenant_id`,`active_key`),
-  KEY `dance_family_scope` (`tenant_id`,`user_id`,`created_at`),
+  KEY `dance_family_scope` (`tenant_id`,`family_id`,`created_at`),
   KEY `dance_session_scope` (`tenant_id`,`program_id`,`session_id`,`status`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;

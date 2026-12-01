@@ -93,7 +93,7 @@ export function PortalAccount({ email }: { email: string }) {
     return (
         <div className="portal-account">
             <span>{email}</span>
-            <form method="POST" action="/logout">
+            <form method="POST" action="/family/sign-out">
                 <input type="hidden" name="_token" value={csrfToken()} />
                 <button className="portal-link">Sign out</button>
             </form>

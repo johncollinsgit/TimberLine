@@ -4,7 +4,7 @@
 
 @push('head')
     @viteReactRefresh
-    @vite('resources/js/dance/portal.tsx')
+    @vite(['resources/css/dance-portal.css', 'resources/js/dance/portal.tsx'])
 @endpush
 
 @section('content')
@@ -13,7 +13,7 @@
         $session = request()->query('session');
         $portalData = [
             'portal' => $portal,
-            'email' => auth()->user()->email,
+            'email' => auth()->user()?->email ?? '',
             'programId' => is_string($selection) ? $selection : '',
             'sessionId' => is_string($session) ? $session : '',
             'programs' => \App\Services\Dance\DanceCatalog::programs(),

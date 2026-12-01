@@ -11,6 +11,7 @@ export default defineConfig(() => ({
         'resources/js/rentals/app.tsx',
         'resources/js/dance/portal.tsx',
         'resources/css/dance-site.css',
+        'resources/css/dance-portal.css',
         'resources/css/app.css',
         'resources/css/marketplace.css',
         'resources/css/subscriptions-pilot-customer.css',

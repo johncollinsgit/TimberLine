@@ -25,11 +25,11 @@ class DanceRegistrationController extends Controller
 
     public function family(Request $request): JsonResponse
     {
-        $user = $request->user();
+        $family = $request->attributes->get('dance_family');
 
         return response()->json([
-            'user' => ['email' => $user->email, 'name' => $user->name, 'isAdmin' => $request->attributes->get('dance_staff')],
-            'registrations' => $this->studio->registrations($this->tenant($request), $user),
+            'user' => ['email' => $family->email, 'name' => $request->user()?->name ?? '', 'isAdmin' => $request->attributes->get('dance_staff')],
+            'registrations' => $this->studio->registrations($this->tenant($request), $family),
         ]);
     }
 
@@ -42,14 +42,14 @@ class DanceRegistrationController extends Controller
             'dancers' => 'required|array|list|min:1|max:20', 'dancers.*' => 'required|array:name,age', 'dancers.*.name' => $name, 'dancers.*.age' => 'required|integer|min:0|max:120',
         ]);
 
-        return response()->json(['registration' => $this->studio->create($this->tenant($request), $request->user(), $data)], 201);
+        return response()->json(['registration' => $this->studio->create($this->tenant($request), $request->attributes->get('dance_family'), $data)], 201);
     }
 
     public function cancel(Request $request, string $id): JsonResponse
     {
         $request->validate(['action' => ['required', Rule::in(['cancel'])]]);
 
-        return response()->json(['registration' => $this->studio->change($this->tenant($request), $id, 'cancel', $request->user())]);
+        return response()->json(['registration' => $this->studio->change($this->tenant($request), $id, 'cancel', $request->attributes->get('dance_family'))]);
     }
 
     public function roster(Request $request): JsonResponse
@@ -58,7 +58,6 @@ class DanceRegistrationController extends Controller
 
         return response()->json([
             'registrations' => $this->studio->registrations($tenant), 'camps' => $this->studio->availability($tenant)['camps'],
-            'familyAccess' => $this->studio->familyAccess($tenant),
         ]);
     }
 
@@ -74,14 +73,5 @@ class DanceRegistrationController extends Controller
         $data = $request->validate(['programId' => 'required|string|max:64', 'startDate' => 'present|nullable|date_format:Y-m-d', 'deadline' => 'sometimes|nullable|date_format:Y-m-d']);
 
         return response()->json(['camp' => $this->studio->setCamp($this->tenant($request), $data)]);
-    }
-
-    public function access(Request $request): JsonResponse
-    {
-        $data = $request->validate(['action' => ['required', Rule::in(['grant', 'revoke'])], 'email' => 'required|email:rfc|max:254']);
-        $tenant = $this->tenant($request);
-        $this->studio->setFamilyAccess($tenant, $data['email'], $data['action']);
-
-        return response()->json(['familyAccess' => $this->studio->familyAccess($tenant)]);
     }
 }

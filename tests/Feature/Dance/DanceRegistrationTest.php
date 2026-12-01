@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Middleware\DanceStudioAccess;
+use App\Models\DanceFamily;
 use App\Models\DanceRegistration;
 use App\Models\MarketingProfile;
 use App\Models\Tenant;
@@ -27,19 +28,18 @@ beforeEach(function () {
     $this->danceStaff->tenants()->attach(23, ['role' => 'manager', 'membership_active' => true]);
 });
 
-test('a verified family can be admitted and revoked without any workspace permissions', function () {
+test('public availability and family participation do not require business membership', function () {
     $parent = User::factory()->create(['is_active' => true, 'role' => 'member']);
+    $this->getJson(danceTestUrl('availability'))->assertOk()->assertJsonCount(2, 'sessions')->assertJsonCount(4, 'camps')->assertJsonMissingPath('registrations');
     $this->getJson(danceTestUrl('family'))->assertUnauthorized();
-    $this->actingAs($parent)->getJson(danceTestUrl('family'))->assertForbidden();
-    $this->actingAs($this->danceStaff)->postJson(danceTestUrl('studio/families'), ['email' => $parent->email, 'action' => 'grant'])->assertOk();
+    $this->getJson(danceTestUrl('studio'))->assertUnauthorized();
     $this->actingAs($parent)->getJson(danceTestUrl('family'))->assertOk()->assertJsonPath('user.isAdmin', false);
     $this->getJson(danceTestUrl('studio'))->assertForbidden();
-    $this->postJson(danceTestUrl('studio/families'), ['email' => 'another@example.test', 'action' => 'grant'])->assertForbidden();
     $this->assertDatabaseMissing('tenant_user', ['user_id' => $parent->id, 'tenant_id' => 23]);
     $this->withHeader('Origin', 'https://other.theeverbranch.com')->postJson(danceTestUrl('family'), danceTestPayload())->assertForbidden();
     $this->flushHeaders();
-    $this->actingAs($this->danceStaff)->postJson(danceTestUrl('studio/families'), ['email' => $parent->email, 'action' => 'revoke'])->assertOk();
-    $this->actingAs($parent)->getJson(danceTestUrl('family'))->assertForbidden();
+    $parent->forceFill(['is_active' => false])->save();
+    $this->getJson(danceTestUrl('family'))->assertForbidden();
 });
 
 test('staff and parent checks use the resolved host and active tenant membership', function () {
@@ -61,7 +61,6 @@ test('family session placement, waitlist and roster keep independent families sc
     $families = User::factory()->count(6)->create(['role' => 'member', 'is_active' => true]);
     $ids = [];
     foreach ($families as $i => $parent) {
-        DB::table('dance_family_access')->insert(['tenant_id' => 23, 'email' => strtolower($parent->email)]);
         $saved = $this->actingAs($parent)->postJson(danceTestUrl('family'), danceTestPayload());
         $saved->assertCreated()->assertJsonPath('registration.status', $i === 5 ? 'waitlisted' : 'requested');
         $ids[] = $saved->json('registration.id');
@@ -165,6 +164,6 @@ test('a customer merge updates a dance signup’s profile link while preserving 
 
     expect((int) $row->marketing_profile_id)->toBe((int) $survivor->id)
         ->and((int) $row->tenant_id)->toBe(23)
-        ->and((int) $row->user_id)->toBe((int) $parent->id)
+        ->and((int) $row->family_id)->toBe((int) DanceFamily::query()->where('tenant_id', 23)->where('email', $parent->email)->value('id'))
         ->and($row->getRawOriginal('family_details'))->toBe($before);
 });

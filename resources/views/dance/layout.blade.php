@@ -3,8 +3,17 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="robots" content="noindex,nofollow">
-    <meta name="csrf-token" content="{{ csrf_token() }}">
+    @if(request()->routeIs('dance.home', 'dance.program'))
+        <link rel="canonical" href="{{ url()->current() }}">
+        <meta name="description" content="{{ $collection['description'] ?? 'Explore weekly dance classes and seasonal dance and sign language camps with Tina Collins. View the teaching schedule and sign up as a family.' }}">
+        <meta property="og:title" content="{{ isset($collection) ? $collection['title'].' | Tina Collins' : 'Dance & Sign with Tina Collins' }}">
+        <meta property="og:type" content="website">
+        <meta property="og:url" content="{{ url()->current() }}">
+        <meta property="og:image" content="{{ url('/dance/images/'.($collection['image'] ?? 'hero-wide').'.webp') }}">
+    @else
+        <meta name="robots" content="noindex,nofollow">
+        <meta name="csrf-token" content="{{ csrf_token() }}">
+    @endif
     <title>@hasSection('title')@yield('title') | Tina Collins Dance &amp; Sign@else Dance &amp; Sign with Tina Collins @endif</title>
     <link rel="icon" href="/dance/favicon.svg" type="image/svg+xml">
     @vite('resources/css/dance-site.css')
@@ -29,7 +38,7 @@
     <div id="main-content" tabindex="-1">@yield('content')</div>
     <footer class="site-footer"><div class="container footer-row">@include('dance.brand')
         <nav aria-label="Footer navigation"><a href="/#programs">Programs</a><a href="/family">Parent portal</a>
-        @if(request()->attributes->get('dance_staff'))<a href="/studio">Studio management</a>@endif
+        <a href="/studio">{{ request()->attributes->get('dance_staff') ? 'Studio management' : 'Staff sign-in' }}</a>
         <a href="https://www.dialectcoachtina.com/contact">Contact Tina</a></nav>
     </div></footer>
 </body>

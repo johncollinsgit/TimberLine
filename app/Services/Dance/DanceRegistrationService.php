@@ -2,10 +2,10 @@
 
 namespace App\Services\Dance;
 
+use App\Models\DanceFamily;
 use App\Models\DanceRegistration;
 use App\Models\MarketingProfile;
 use App\Models\Tenant;
-use App\Models\User;
 use App\Services\Marketing\CanonicalMarketingProfileResolver;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
@@ -28,9 +28,9 @@ class DanceRegistrationService
         return DanceRegistration::query()->where('tenant_id', $tenant->id);
     }
 
-    public function registrations(Tenant $tenant, ?User $user = null): array
+    public function registrations(Tenant $tenant, ?DanceFamily $family = null): array
     {
-        return $this->rows($tenant)->when($user, fn ($q) => $q->where('user_id', $user->id))
+        return $this->rows($tenant)->when($family, fn ($q) => $q->where('family_id', $family->id))
             ->latest()->orderByDesc('id')->get()->map(fn (DanceRegistration $r) => $r->forPortal())->all();
     }
 
@@ -90,7 +90,7 @@ class DanceRegistrationService
         }, 3);
     }
 
-    public function create(Tenant $tenant, User $user, array $data): array
+    public function create(Tenant $tenant, DanceFamily $family, array $data): array
     {
         $program = collect(DanceCatalog::programs())->firstWhere('id', $data['programId']);
         abort_unless($program, 422, 'Choose a studio program.');
@@ -110,7 +110,7 @@ class DanceRegistrationService
             $dancers[] = ['name' => trim($dancer['name']), 'age' => $age];
         }
 
-        return DB::transaction(function () use ($tenant, $user, $program, $sessionId, $dancers, $data, $tuesday) {
+        return DB::transaction(function () use ($tenant, $family, $program, $sessionId, $dancers, $data, $tuesday) {
             $id = $program['id'];
             $schedule = $this->lockProgram($tenant, $id);
             $date = null;
@@ -122,19 +122,19 @@ class DanceRegistrationService
                 abort_if($date && ! $camp['open'], 409, 'Registration for this camp has closed.');
                 $status = $date ? 'requested' : 'interested';
             }
-            $key = hash('sha256', implode('|', [$user->id, $id, $sessionId, $date]));
+            $key = hash('sha256', implode('|', [$family->id, $id, $sessionId, $date]));
             abort_if($this->rows($tenant)->where('active_key', $key)->exists(), 409, 'Your family already has an active sign-up for this class.');
             if ($tuesday && $this->occupied($tenant, $sessionId) >= DanceCatalog::CAPACITY) {
                 $status = 'waitlisted';
             }
             // Resolve a known adult customer from this business without enrolling dancers in marketing.
-            $matches = MarketingProfile::query()->forTenantId($tenant->id)->where('normalized_email', strtolower(trim($user->email)))->get();
+            $matches = MarketingProfile::query()->forTenantId($tenant->id)->where('normalized_email', strtolower(trim($family->email)))->get();
             $customer = app(CanonicalMarketingProfileResolver::class)->oneCanonical($matches, $tenant->id);
             $record = DanceRegistration::query()->create([
-                'tenant_id' => $tenant->id, 'user_id' => $user->id, 'marketing_profile_id' => $customer?->id,
+                'tenant_id' => $tenant->id, 'family_id' => $family->id, 'marketing_profile_id' => $customer?->id,
                 'program_id' => $id, 'session_id' => $sessionId, 'camp_start_date' => $date,
                 'status' => $status, 'active_key' => $key,
-                'family_details' => ['parentName' => trim($data['parentName']), 'phone' => trim($data['phone']), 'email' => $user->email, 'dancers' => $dancers],
+                'family_details' => ['parentName' => trim($data['parentName']), 'phone' => trim($data['phone']), 'email' => $family->email, 'dancers' => $dancers],
             ]);
 
             return $record->forPortal();
@@ -147,10 +147,10 @@ class DanceRegistrationService
             ->whereIn('status', ['requested', 'confirmed'])->count();
     }
 
-    public function change(Tenant $tenant, string $id, string $action, ?User $family = null): array
+    public function change(Tenant $tenant, string $id, string $action, ?DanceFamily $family = null): array
     {
         abort_unless(isset(self::TRANSITIONS[$action]) && (! $family || $action === 'cancel'), 422, 'Choose an available registration action.');
-        $scope = $this->rows($tenant)->when($family, fn ($q) => $q->where('user_id', $family->id))->whereKey($id);
+        $scope = $this->rows($tenant)->when($family, fn ($q) => $q->where('family_id', $family->id))->whereKey($id);
         $program = (clone $scope)->value('program_id');
         abort_unless($program, 404);
 
@@ -172,21 +172,5 @@ class DanceRegistrationService
 
             return $registration->forPortal();
         }, 3);
-    }
-
-    public function familyAccess(Tenant $tenant): array
-    {
-        return DB::table('dance_family_access')->where('tenant_id', $tenant->id)->orderBy('email')
-            ->get(['email'])->map(fn ($row) => ['email' => $row->email])->all();
-    }
-
-    public function setFamilyAccess(Tenant $tenant, string $email, string $action): void
-    {
-        $record = ['tenant_id' => $tenant->id, 'email' => strtolower(trim($email))];
-        if ($action === 'grant') {
-            DB::table('dance_family_access')->insertOrIgnore($record);
-        } else {
-            DB::table('dance_family_access')->where($record)->delete();
-        }
     }
 }

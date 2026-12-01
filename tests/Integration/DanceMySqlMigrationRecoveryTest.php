@@ -18,7 +18,8 @@ it('resumes interrupted dance schema creation and retains registrations on rollb
 
     // Recreate the committed state after the first table exists, before the others.
     Schema::drop('dance_registrations');
-    Schema::drop('dance_family_access');
+    Schema::drop('dance_family_links');
+    Schema::drop('dance_families');
     Schema::table('dance_program_schedules', function (Blueprint $table) {
         $table->dropUnique('dance_program_scope');
     });
@@ -35,18 +36,28 @@ it('resumes interrupted dance schema creation and retains registrations on rollb
     // Later CREATE TABLE statements may have committed before their ALTER INDEX statements.
     $registrationId = (string) Str::uuid();
     $details = encrypt('Fictional recovery fixture');
+    $familyId = DB::table('dance_families')->insertGetId(['tenant_id' => 987654, 'email' => 'family@example.test']);
+    $tokenHash = hash('sha256', (string) Str::uuid());
+    $consumedAt = '2027-06-02 10:00:00';
+    $linkId = DB::table('dance_family_links')->insertGetId([
+        'tenant_id' => 987654, 'email' => 'family@example.test', 'token_hash' => $tokenHash,
+        'expires_at' => '2027-06-02 10:15:00', 'consumed_at' => $consumedAt, 'created_at' => $consumedAt,
+    ]);
     DB::table('dance_registrations')->insert([
-        'id' => $registrationId, 'tenant_id' => 987654, 'user_id' => 876543, 'program_id' => 'recovery-fixture',
+        'id' => $registrationId, 'tenant_id' => 987654, 'family_id' => $familyId, 'program_id' => 'recovery-fixture',
         'session_id' => 'session', 'family_details' => $details, 'status' => 'confirmed', 'active_key' => $registrationId,
     ]);
-    $accessId = DB::table('dance_family_access')->insertGetId(['tenant_id' => 987654, 'email' => 'family@example.test']);
     Schema::table('dance_registrations', function (Blueprint $table) {
         $table->dropUnique('dance_active_signup');
         $table->dropIndex('dance_family_scope');
         $table->dropIndex('dance_session_scope');
     });
-    Schema::table('dance_family_access', function (Blueprint $table) {
-        $table->dropUnique('dance_access_email');
+    Schema::table('dance_families', function (Blueprint $table) {
+        $table->dropUnique('dance_family_email');
+    });
+    Schema::table('dance_family_links', function (Blueprint $table) {
+        $table->dropUnique('dance_link_token');
+        $table->dropIndex('dance_link_email');
     });
 
     $migration->up();
@@ -54,15 +65,20 @@ it('resumes interrupted dance schema creation and retains registrations on rollb
     $migration->down();
 
     expect(Schema::hasIndex('dance_registrations', ['tenant_id', 'active_key'], 'unique'))->toBeTrue()
-        ->and(Schema::hasIndex('dance_registrations', ['tenant_id', 'user_id', 'created_at']))->toBeTrue()
+        ->and(Schema::hasIndex('dance_registrations', ['tenant_id', 'family_id', 'created_at']))->toBeTrue()
         ->and(Schema::hasIndex('dance_registrations', ['tenant_id', 'program_id', 'session_id', 'status']))->toBeTrue()
-        ->and(Schema::hasIndex('dance_family_access', ['tenant_id', 'email'], 'unique'))->toBeTrue()
-        ->and(DB::table('dance_family_access')->where('id', $accessId)->value('email'))->toBe('family@example.test')
+        ->and(Schema::hasIndex('dance_families', ['tenant_id', 'email'], 'unique'))->toBeTrue()
+        ->and(Schema::hasIndex('dance_family_links', ['tenant_id', 'token_hash'], 'unique'))->toBeTrue()
+        ->and(Schema::hasIndex('dance_family_links', ['tenant_id', 'email', 'created_at']))->toBeTrue()
+        ->and(DB::table('dance_families')->where('id', $familyId)->value('email'))->toBe('family@example.test')
+        ->and(DB::table('dance_family_links')->where('id', $linkId)->where('token_hash', $tokenHash)->value('consumed_at'))->toBe($consumedAt)
+        ->and((int) DB::table('dance_registrations')->where('id', $registrationId)->value('family_id'))->toBe($familyId)
         ->and(DB::table('dance_registrations')->where('id', $registrationId)->value('family_details'))->toBe($details)
         ->and(DB::table('dance_program_schedules')->where('id', $scheduleId)->value('start_date'))->toBe('2027-07-01')
         ->and(DB::table('dance_program_schedules')->where('id', $scheduleId)->value('registration_deadline'))->toBe('2027-06-09');
 
-    DB::table('dance_family_access')->where('id', $accessId)->delete();
     DB::table('dance_registrations')->where('id', $registrationId)->delete();
+    DB::table('dance_family_links')->where('id', $linkId)->delete();
+    DB::table('dance_families')->where('id', $familyId)->delete();
     DB::table('dance_program_schedules')->where('id', $scheduleId)->delete();
 });

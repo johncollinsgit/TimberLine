@@ -19,12 +19,9 @@ import {
     type Registration,
 } from "./portal-shared";
 
-import { FamilyAccess, type FamilyAccessEntry } from "./family-access";
-
 type StudioData = {
     registrations: Registration[];
     camps: CampSchedule[];
-    familyAccess: FamilyAccessEntry[];
 };
 const actionLabels: Record<StudioAction, string> = {
     confirm: "Confirm place",
@@ -163,7 +160,7 @@ function CampSettings({
 export function StudioPortal({ email }: { email: string }) {
     const [data, setData] = useState<StudioData | null>(null);
     const [loading, setLoading] = useState(true);
-    const [tab, setTab] = useState<"roster" | "camps" | "access">("roster");
+    const [tab, setTab] = useState<"roster" | "camps">("roster");
     const [status, setStatus] = useState("");
     const [program, setProgram] = useState("");
     const [session, setSession] = useState("");
@@ -297,32 +294,13 @@ export function StudioPortal({ email }: { email: string }) {
                             >
                                 Camp schedules
                             </button>
-                            <button
-                                aria-pressed={tab === "access"}
-                                onClick={() => setTab("access")}
-                            >
-                                Family access
-                            </button>
                         </div>
                         <a className="portal-link portal-return" href="/family">
                             Open family portal
                         </a>
                     </aside>
                     <section className="portal-card">
-                        {tab === "access" ? (
-                            <FamilyAccess
-                                entries={data.familyAccess}
-                                onChange={(entries) =>
-                                    setData(
-                                        (current) =>
-                                            current && {
-                                                ...current,
-                                                familyAccess: entries,
-                                            },
-                                    )
-                                }
-                            />
-                        ) : tab === "camps" ? (
+                        {tab === "camps" ? (
                             <>
                                 <h2>Camp schedules</h2>
                                 <p>

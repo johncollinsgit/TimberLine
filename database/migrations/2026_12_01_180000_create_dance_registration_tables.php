@@ -22,7 +22,7 @@ return new class extends Migration
             Schema::create('dance_registrations', function (Blueprint $table) {
                 $table->uuid('id')->primary();
                 $table->unsignedBigInteger('tenant_id');
-                $table->unsignedBigInteger('user_id');
+                $table->unsignedBigInteger('family_id');
                 $table->unsignedBigInteger('marketing_profile_id')->nullable();
                 $table->string('program_id', 64);
                 $table->string('session_id', 40)->default('');
@@ -34,11 +34,23 @@ return new class extends Migration
             });
         }
 
-        if (! Schema::hasTable('dance_family_access')) {
-            Schema::create('dance_family_access', function (Blueprint $table) {
+        if (! Schema::hasTable('dance_families')) {
+            Schema::create('dance_families', function (Blueprint $table) {
                 $table->id();
                 $table->unsignedBigInteger('tenant_id');
-                $table->string('email');
+                $table->string('email', 254);
+                $table->timestamps();
+            });
+        }
+        if (! Schema::hasTable('dance_family_links')) {
+            Schema::create('dance_family_links', function (Blueprint $table) {
+                $table->id();
+                $table->unsignedBigInteger('tenant_id');
+                $table->string('email', 254);
+                $table->char('token_hash', 64);
+                $table->timestamp('expires_at');
+                $table->timestamp('consumed_at')->nullable();
+                $table->timestamps();
             });
         }
 
@@ -49,13 +61,19 @@ return new class extends Migration
             Schema::table('dance_registrations', fn (Blueprint $t) => $t->unique(['tenant_id', 'active_key'], 'dance_active_signup'));
         }
         if (! Schema::hasIndex('dance_registrations', 'dance_family_scope')) {
-            Schema::table('dance_registrations', fn (Blueprint $t) => $t->index(['tenant_id', 'user_id', 'created_at'], 'dance_family_scope'));
+            Schema::table('dance_registrations', fn (Blueprint $t) => $t->index(['tenant_id', 'family_id', 'created_at'], 'dance_family_scope'));
         }
         if (! Schema::hasIndex('dance_registrations', 'dance_session_scope')) {
             Schema::table('dance_registrations', fn (Blueprint $t) => $t->index(['tenant_id', 'program_id', 'session_id', 'status'], 'dance_session_scope'));
         }
-        if (! Schema::hasIndex('dance_family_access', 'dance_access_email')) {
-            Schema::table('dance_family_access', fn (Blueprint $t) => $t->unique(['tenant_id', 'email'], 'dance_access_email'));
+        if (! Schema::hasIndex('dance_families', 'dance_family_email')) {
+            Schema::table('dance_families', fn (Blueprint $t) => $t->unique(['tenant_id', 'email'], 'dance_family_email'));
+        }
+        if (! Schema::hasIndex('dance_family_links', 'dance_link_token')) {
+            Schema::table('dance_family_links', fn (Blueprint $t) => $t->unique(['tenant_id', 'token_hash'], 'dance_link_token'));
+        }
+        if (! Schema::hasIndex('dance_family_links', 'dance_link_email')) {
+            Schema::table('dance_family_links', fn (Blueprint $t) => $t->index(['tenant_id', 'email', 'created_at'], 'dance_link_email'));
         }
     }
 

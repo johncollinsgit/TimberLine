@@ -1,8 +1,8 @@
 ## Tina Collins Dance & Sign
 
-The private studio for tenant 23 runs on `danceandsigncamp.theeverbranch.com`. Its family portal uses verified Everbranch accounts. Studio managers can grant individual families access by email without adding a workspace membership. Active workspace owners, admins and managers can review registrations at `/studio`.
+The public studio for tenant 23 runs on `danceandsigncamp.theeverbranch.com`. Parents sign in using a single-use, 20-minute email link. Opening the email link shows a confirmation screen. Confirming it opens a studio-only family session. Families can also use an existing active, verified Everbranch account with the same email. Only active studio workspace owners, admins and managers can access the roster at `/studio`.
 
-Family requests are scoped to the tenant and signed-in user in `dance_registrations`. A request can link to an existing, unambiguous canonical marketing profile within that tenant using the verified account email. Household and dancer details are encrypted. The studio records class requests and roster decisions; CHEE manages Monday sign-ups and payment directly.
+Family requests in `dance_registrations` belong to a tenant-local `dance_families` identity. A request can link to an existing, unambiguous canonical customer in the same tenant using the verified family email. Family contact and dancer details are encrypted. CHEE manages Monday sign-ups and payment directly.
 
 Listed camps accept requests for Tina to review until a studio manager sets a registration cutoff. The cutoff can fall before, on, or after the start date. Submissions stay open through the cutoff day in America/New_York. Undated camps collect expressions of interest.
 
