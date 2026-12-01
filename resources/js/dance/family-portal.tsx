@@ -125,16 +125,7 @@ export function FamilyPortal({
                 }
                 setRevision(data.revision);
                 if (data.cart) {
-                    const cart = data.cart;
-                    setContact({ name: cart.parentName, phone: cart.phone });
-                    setDancers(
-                        cart.dancers.map((d) => ({ ...d, age: String(d.age) })),
-                    );
-                    nextKey.current =
-                        Math.max(0, ...cart.dancers.map((d) => d.key)) + 1;
-                    setPicks(cart.items);
-                    setStep(cart.items.length ? 2 : 1);
-                    setView("form");
+                    openCart(data.cart);
                 } else {
                     const linked = choices.find(
                         (c) =>
@@ -182,11 +173,20 @@ export function FamilyPortal({
         setError("");
         focusHeading();
     }
+    function openCart(cart: SavedCart) {
+        setContact({ name: cart.parentName, phone: cart.phone });
+        setDancers(cart.dancers.map((d) => ({ ...d, age: String(d.age) })));
+        nextKey.current = Math.max(0, ...cart.dancers.map((d) => d.key)) + 1;
+        setPicks(cart.items);
+        setStep(cart.items.length ? 2 : 1);
+        setView("form");
+    }
     function startRegistration() {
         setView("form");
         if (family?.cart) {
-            setView("form");
-            goTo(2);
+            openCart(family.cart);
+            setError("");
+            focusHeading();
             return;
         }
         setPicks([]);

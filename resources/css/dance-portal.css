@@ -544,7 +544,7 @@
 .class-photo-card:has(.class-cover input:focus-visible) { outline:3px solid var(--portal-focus); outline-offset:3px; }
 .portal-card .card-dancers { position:relative; z-index:2; margin:.4rem 0 0; border:none; border-top:1px solid var(--portal-line); padding:.5rem 0 0; }
 .card-dancers legend { font:600 .82rem/1.4 var(--sans,Arial,sans-serif); padding:0 .3rem 0 0; }
-.portal-card .card-dancers label { display:flex; align-items:center; gap:8px; margin:.35rem 0; font-size:.86rem; line-height:1.35; }
+.portal-card .card-dancers label { display:flex; flex-direction:row; align-items:center; gap:8px; margin:.35rem 0; font-size:.86rem; line-height:1.35; }
 .cart-gallery .portal-link { justify-self:start; }
 @media (max-width:560px) {
   .class-gallery { grid-template-columns:1fr; gap:12px; }

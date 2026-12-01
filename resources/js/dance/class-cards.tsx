@@ -82,7 +82,7 @@ export function ClassCard({
     return (
         <article className={"class-photo-card" + (pick ? " is-checked" : "")}>
             <div className="class-cover">
-                <img src={c.image} alt="" loading="lazy" />
+                <img src={c.image} alt="" loading={review ? "eager" : "lazy"} />
                 {!review && !c.external && (
                     <input
                         type="checkbox"
