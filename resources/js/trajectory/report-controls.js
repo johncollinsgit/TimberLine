@@ -16,7 +16,7 @@ export function initReportControls(root) {
   const content = find('#tr-content');
   const range = find('#tr-range');
   const positions = new Map();
-  const headerActions = [find('[data-action="vf-inbox"]'), find('#tr-add'), trigger];
+  const headerActions = [find('[data-action="vf-inbox"]'), find('#tr-add'), find('#tr-add-account'), trigger];
   const scope = find('#tr-space-tabs');
   let sheetOpen = false;
   let optionsOpen = false;

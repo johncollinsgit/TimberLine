@@ -71,7 +71,15 @@ with stable jitter; Laravel schedules the command every fifteen minutes. Every
 provider accounts request, including failed attempts and account discovery, counts
 against a shared rolling budget of 20 per access URL per 24 hours, below SimpleFIN's
 published 24-request expectation. Sync backfills up to 730 requested days in
-90-day windows, committing each validated response and its progress atomically.
+windows of up to 45 days with five days of overlap. Each run checks recent data
+and requests up to three older windows. Every request starts at UTC midnight.
+Only postings within the requested interval through the check time are imported.
+Each response commits with its cursor. A previously seen identifier disappearing
+alongside a new one with the same account, posting date, amount and description
+pauses the window for review. Distinct identifiers reported together remain
+distinct purchases. The Bridge guide documents a 90-day maximum, while the public demo
+also warns that requests longer than 45 days may be capped. A partial older-format
+cursor or a gap longer than the recent window resumes backfill across the gap.
 The observed transaction start is actual returned history, not the requested start.
 Partial errors cannot advance historical completion or delete absent rows. Pending
 transactions are omitted. Stable IDs prevent replay duplicates and preserve review.
@@ -115,6 +123,18 @@ and [protocol](https://www.simplefin.org/protocol.html), checked November 24, 20
   stored balances unchanged. Pending-to-posted changes retain corrections. An amended split
   amount returns to review. Disconnect removes the provider item and local token;
   it preserves transactions. Missing debt metadata remains manual setup.
+- Plaid normally checks institutions one to four times a day. The signed webhook
+  triggers ingestion, and the hourly local fallback checks mapped connections
+  whose last successful sync was six or more hours ago. A manual sync reads
+  available provider changes. The Accounts view shows the successful local check
+  time, Plaid’s last successful Item transaction update when available, and
+  whether available history has finished importing. Only an account balance
+  timestamp supplied by the institution dates that balance. A mapped transaction
+  with a different or missing currency stops the batch before its cursor advances.
+  An unassigned account remains pending across partial updates until it is mapped
+  and replayed, or a later account census shows it is no longer available.
+  [Plaid Transactions](https://plaid.com/docs/transactions/) and
+  [Plaid balance timing](https://support.plaid.com/hc/en-us/articles/15373441901207-Why-do-transactions-sync-or-transactions-get-and-accounts-balance-get-return-different-balances-for-an-Item).
 - Available debt metadata is a review suggestion. Mortgage principal/interest
   must be separated from escrow/fees; a provider mortgage interest rate is not
   labeled origination APR. Multiple card rate tiers need a reviewed modeling
@@ -616,6 +636,14 @@ excluded consistently; repayments do not count card purchases twice.
 
 ## Explicit household cash balance sources
 
+The Accounts summary distinguishes missing balances from confirmed zero balances.
+If any included cash balance is unavailable, ending cash, available cash and
+shortfall dates stay unavailable. The forecast can still report expected inflows
+and outflows. A missing valuation also leaves the affected balance-sheet total
+and net worth unavailable for that scope. Daily snapshots retain same-day
+imported statement evidence and require both an actual and a forecast before
+recording a forecast error.
+
 Accounts can explicitly link an unconnected manual/Monarch cash snapshot to its
 connected cash feed in the same household and currency. Only the household owner
 can confirm or unlink a pair. No identity is inferred from names or masks. The
@@ -701,14 +729,36 @@ Budget comparisons show the selected month's category plans beside spending for
 the preceding calendar month and the same month one year earlier. Account
 comparisons show the selected account's posted activity and label the space-wide
 plan. Refunds reduce spending. Pending charges and transfers stay outside actuals.
+The comparison includes selected-month actual spending and the space-wide envelope
+remaining after posted spending, pending reservations and carryover. Account-only
+views do not assign a share of a space budget. Dollar changes compare two
+complete calendar months. Percentage changes require a positive reference.
 Missing coverage stays unavailable. Partial recorded amounts and month-to-date
 comparisons carry a label. Future months read the dated plan and bill projections.
+
+For the next 60 calendar months, Home Summary also shows modeled cash income,
+cash-funded recurring bills, debt payments, other estimated cash expenses, net
+cash flow and ending cash. Card purchases affect cash at repayment. The cash
+model uses payment schedules and observed spending; category budgets remain
+separate planning targets. Prior months inside the forecast horizon carry a
+projection label. Personal and Business show separate source tables in Both.
+A missing or stale cash balance suppresses ending cash. Missing recent activity
+leaves everyday spending and net flow unknown. Scenario and seasonal settings
+follow the existing cash forecast.
 
 The Transaction Review tab presents evidence for explicit confirmation. Regular
 bills use native recurring records. Review the cadence and due date when promoting
 a transaction, especially for a variable bill. Face Punched keeps its existing
 one-time expense meaning. Spending Opportunity uses the owner's discretionary
 spending profile. Use the existing edit and undo controls to correct a decision.
+
+Upcoming Bills compares a confirmed fixed schedule with posted charges on the same
+account at the same merchant. A single higher expense near the due date opens a
+possible price increase for review. The customer can inspect the charge and edit
+the schedule after checking the invoice. An unmatched past due date prompts a
+statement check. Weekly and biweekly matching windows keep adjacent installments
+separate. Retrying the same saved bill form reuses its active schedule. Distinct
+named obligations can share a merchant and due date.
 
 For a live ingestion audit, compare mapped accounts, connection status,
 `synced_at`, posting dates, actual row creation times and retained queue failures.

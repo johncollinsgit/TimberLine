@@ -90,8 +90,11 @@ try {
   await page.waitForFunction(() => window.TeamPremium?.context?.ready()); await page.waitForLoadState('networkidle');
   await page.locator('#tops-panel').waitFor();
   await page.locator('#tops-tabs').getByRole('button', { name: 'Calendar', exact: true }).waitFor();
-  const fixtureMonth = page.locator('#team-operations').getByLabel('Calendar month', { exact: true });
-  await fixtureMonth.fill('2026-11'); await fixtureMonth.blur();
+  const monthField = page.locator('#team-operations').getByLabel('Calendar month', { exact: true });
+  await monthField.fill('2026-11');
+  // WebKit's text fallback commits the month when the customer leaves the field.
+  await monthField.press('Tab');
+  await page.locator('#team-operations .tops-calendar-scope').filter({ hasText: 'Nov 1, 2026 → Nov 30, 2026' }).waitFor();
   const grid = page.locator('.tops-event-calendar'), event = grid.locator(`[data-calendar-event="${fixture.event_id}"]`);
   await event.first().waitFor(); assert.equal(await event.count(), 3);
   await page.getByText(/Loaded results · 3 event records/).waitFor();

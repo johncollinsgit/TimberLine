@@ -80,6 +80,9 @@ export async function checkHomeTabs({context, origin, width, populatedHouse, sea
   await page.getByRole('button',{name:'Next month'}).click();await ready();
   assert.ok((await month.getAttribute('value'))>initial);
   await expect(content.locator('.tr-budget-comparisons summary')).toBeVisible();
+  await expect(content.getByRole('heading',{name:'Projected cash flow'})).toBeVisible();
+  await expect(content.getByRole('region',{name:'Projected cash by month'})).toContainText('Projected ending cash balance');
+  if (process.env.TRAJECTORY_HOME_PREVIEW) await page.screenshot({path:process.env.TRAJECTORY_HOME_PREVIEW+'/future-cash-'+width+'.png'});
   await selectHome('Transactions');
   await expect(content).toContainText('Recorded activity for this future month is unavailable.');
   await selectHome('Upcoming Bills');await ready();
@@ -91,9 +94,8 @@ export async function checkHomeTabs({context, origin, width, populatedHouse, sea
   await chooser.getByRole('button',{name:'Show month'}).click();await ready();
   assert.equal(await month.getAttribute('value'), (Number(initial.slice(0,4))+2)+'-01');
   await month.click();
-  await chooser.getByLabel('Month',{exact:true}).selectOption(initial.slice(5,7));
-  await chooser.getByLabel('Year',{exact:true}).fill(initial.slice(0,4));
-  await chooser.getByRole('button',{name:'Show month'}).click();await ready();
+  await chooser.getByRole('button',{name:'Current month',exact:true}).click();await ready();
+  assert.equal(await month.getAttribute('value'),initial);
   await page.getByRole('button',{name:'Previous month'}).click();await ready();
   assert.ok((await month.getAttribute('value'))<initial);
   await expect(content).toContainText('Calendar-month obligations');
@@ -105,6 +107,7 @@ export async function checkHomeTabs({context, origin, width, populatedHouse, sea
   await page.getByRole('button',{name:'Next month'}).click();await ready();
   await selectHome('Summary');await ready();
   await expect(content.locator('[data-home-space] .tr-budget-comparisons')).toHaveCount(2);
+  await expect(content.getByRole('heading',{name:'Projected cash flow'})).toHaveCount(2);
   for(const label of ['Transactions','Transaction Review','Pie Graphs']){
     await selectHome(label);await ready();await expect(content).toContainText('Recorded activity for this future month is unavailable.');
   }

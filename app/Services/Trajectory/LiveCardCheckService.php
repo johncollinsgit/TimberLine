@@ -55,7 +55,7 @@ class LiveCardCheckService
             $reviewed = Transaction::whereIn('account_id', array_map(fn ($a) => $a->id, $mapped))->where('space_id', $space->id)
                 ->where('pending', false)->where('removed', false)->where('reviewed', true)->where('flow', 'card_payment')->whereBetween('posted_on', [$from, $through])->get()->keyBy('source_key');
             if ($c->provider === 'plaid') {
-                $this->plaid($c, $mapped, $from, $through, $reviewed, $checked, $results);
+                $this->plaid($c, $mapped, $from, $through, $reviewed, $results);
             } elseif ($c->provider === 'simplefin') {
                 $this->simpleFin($c, $mapped, $from, $through, $reviewed, $results);
             }
@@ -64,7 +64,7 @@ class LiveCardCheckService
         return ['accounts' => array_values($results), 'checked_at' => $checked, 'from' => $from, 'through' => $through];
     }
 
-    private function plaid(Connection $c, array $mapped, string $from, string $through, $reviewed, string $checked, array &$out): void
+    private function plaid(Connection $c, array $mapped, string $from, string $through, $reviewed, array &$out): void
     {
         $plaid = app(PlaidService::class);
         $auth = ['access_token' => $c->access_token];
@@ -79,7 +79,7 @@ class LiveCardCheckService
                         continue;
                     }
                     $out[$mapped[$id]->id]['balance_cents'] = Money::cents($b['current']);
-                    $out[$mapped[$id]->id]['balance_as_of'] = $b['last_updated_datetime'] ?? $checked;
+                    $out[$mapped[$id]->id]['balance_as_of'] = PlaidService::sourceTime($b['last_updated_datetime'] ?? null)?->toIso8601String();
                 }
             } catch (ValidationException|HttpExceptionInterface $e) {
                 // A failed balance product must not discard independently verified transactions.

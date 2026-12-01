@@ -20,8 +20,8 @@ Route::middleware(['auth', 'verified', 'throttle:120,1'])->prefix('trajectory')-
         Route::patch('/workspace', [Planning::class, 'settings']);
         Route::post('/accounts/{account}/assign', [Planning::class, 'assign']);
         Route::post('/transactions/{transaction}/anomaly', [Planning::class, 'anomaly']);
-        Route::get('/banks/{connection}/accounts', [Planning::class, 'bankAccounts'])->middleware('throttle:10,1');
-        Route::post('/banks/{connection}/accounts', [Planning::class, 'mapBankAccounts'])->middleware('throttle:10,1');
+        Route::get('/banks/{connection}/accounts', [Planning::class, 'bankAccounts'])->middleware('throttle:10,1,trajectory-bank-mapping');
+        Route::post('/banks/{connection}/accounts', [Planning::class, 'mapBankAccounts'])->middleware('throttle:10,1,trajectory-bank-mapping');
         Route::post('/bud', [Planning::class, 'bud'])->middleware('throttle:15,1');
         Route::post('/debt-scenarios', [Planning::class, 'debtScenarios'])->middleware('throttle:20,1');
         Route::get('/transactions/{transaction}/match', [Trajectory::class, 'transferMatch'])->whereNumber('transaction');
@@ -47,6 +47,7 @@ Route::middleware(['auth', 'verified', 'throttle:120,1'])->prefix('trajectory')-
         Route::post('/profit-loss/refresh', [ProfitLossRefreshController::class, 'store'])->middleware('throttle:5,1,pnl-refresh')->name('trajectory.profit-loss.refresh');
         Route::post('/evidence', [Trajectory::class, 'evidence'])->name('trajectory.evidence');
         Route::post('/accounts', [Trajectory::class, 'account'])->name('trajectory.account');
+        Route::patch('/accounts/{account}/name', [Trajectory::class, 'renameAccount'])->whereNumber('account')->name('trajectory.renameAccount');
         Route::patch('/accounts/{account}', [Trajectory::class, 'updateAccount'])->name('trajectory.updateAccount');
         Route::patch('/transactions/{transaction}', [Trajectory::class, 'classify'])->name('trajectory.classify');
         Route::get('/card-check', [\App\Http\Controllers\Trajectory\LedgerChangeController::class, 'cards'])->middleware('throttle:8,1');
@@ -62,10 +63,10 @@ Route::middleware(['auth', 'verified', 'throttle:120,1'])->prefix('trajectory')-
         Route::post('/records/{record}/sell', [Trajectory::class, 'sellMetal'])->name('trajectory.sellMetal');
         Route::post('/imports/preview', [Trajectory::class, 'previewImport'])->name('trajectory.previewImport');
         Route::post('/imports/confirm', [Trajectory::class, 'confirmImport'])->name('trajectory.confirmImport');
-        Route::post('/banks/link', [Trajectory::class, 'linkBank'])->name('trajectory.linkBank')->middleware('throttle:10,1');
-        Route::post('/banks/exchange', [Trajectory::class, 'exchangeBank'])->name('trajectory.exchangeBank')->middleware('throttle:10,1');
-        Route::post('/banks/simplefin', [\App\Http\Controllers\Trajectory\SimpleFinController::class, 'store'])->name('trajectory.simplefin')->middleware('throttle:5,1');
-        Route::post('/banks/{connection}/sync', [Trajectory::class, 'syncBank'])->name('trajectory.syncBank')->middleware('throttle:5,1');
+        Route::post('/banks/link', [Trajectory::class, 'linkBank'])->name('trajectory.linkBank')->middleware('throttle:10,1,trajectory-bank-plaid-link');
+        Route::post('/banks/exchange', [Trajectory::class, 'exchangeBank'])->name('trajectory.exchangeBank')->middleware('throttle:10,1,trajectory-bank-plaid-link');
+        Route::post('/banks/simplefin', [\App\Http\Controllers\Trajectory\SimpleFinController::class, 'store'])->name('trajectory.simplefin')->middleware('throttle:5,1,trajectory-bank-simplefin-claim');
+        Route::post('/banks/{connection}/sync', [Trajectory::class, 'syncBank'])->name('trajectory.syncBank')->middleware('throttle:5,1,trajectory-bank-sync');
         Route::delete('/banks/{connection}', [Trajectory::class, 'disconnectBank'])->name('trajectory.disconnectBank');
         Route::post('/invites', [Trajectory::class, 'invite'])->name('trajectory.invite');
         Route::delete('/members/{user}', [Trajectory::class, 'revokeMember'])->name('trajectory.revokeMember');

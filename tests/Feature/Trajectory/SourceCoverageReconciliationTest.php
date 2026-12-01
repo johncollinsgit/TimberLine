@@ -71,3 +71,12 @@ test('the command previews applies and restores only the authorized household', 
     $this->artisan($command.' --restore')->assertSuccessful();
     expect(Transaction::where('account_id', $this->monarch->id)->where('removed', false)->count())->toBe(3);
 });
+
+test('customer nicknames preserve the original source match', function (): void {
+    $url = '/trajectory/spaces/'.$this->space->id.'/accounts/';
+    $this->actingAs($this->owner)->patchJson($url.$this->plaid->id.'/name', ['name' => 'Everyday'])->assertOk();
+    $this->patchJson($url.$this->monarch->id.'/name', ['name' => 'Earlier statements'])->assertOk();
+    $this->patchJson($url.$this->plaid->id.'/name', ['name' => 'New nickname'])->assertOk();
+    $preview = app(SourceCoverageReconciliationService::class)->preview($this->owner, $this->space);
+    expect($preview)->toHaveCount(1)->and($preview[0]['historical_account_id'])->toBe($this->monarch->id);
+});

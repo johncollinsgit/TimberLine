@@ -49,7 +49,7 @@ it('checks only the explicitly mapped card for a company finance viewer without 
     Http::preventStrayRequests();
     Http::fake(['*/accounts/balance/get' => Http::response(['accounts' => [['account_id' => 'credit', 'type' => 'credit', 'balances' => ['iso_currency_code' => 'USD', 'current' => 123.45]]]]), '*/transactions/get' => Http::response(['accounts' => [['account_id' => 'credit']], 'transactions' => [], 'total_transactions' => 0]), '*/item/get' => Http::response([])]);
     $url = '/trajectory/spaces/'.$business->id.'/card-check?'.http_build_query($this->period);
-    $this->actingAs($reader)->getJson($url)->assertOk()->assertJsonCount(1, 'accounts')->assertJsonPath('accounts.0.balance_cents', 12345);
+    $this->actingAs($reader)->getJson($url)->assertOk()->assertJsonCount(1, 'accounts')->assertJsonPath('accounts.0.balance_cents', 12345)->assertJsonPath('accounts.0.balance_as_of', null);
     $this->getJson($this->path.'?'.http_build_query($this->period))->assertForbidden();
     Http::assertNotSent(fn ($request) => in_array('cash', $request['options']['account_ids'] ?? [], true));
     $this->connection->update(['coverage' => ['owner_user_id' => $this->owner->id]]);

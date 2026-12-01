@@ -35,7 +35,7 @@ test('household cards select dated observations without adding them to ledger in
         ->and($data['household_cards']['employee_pay']['current_period_complete'])->toBeTrue()
         ->and($data['household_cards']['owner_draws'])->toBeNull()
         ->and($data['summary']['income_cents'])->toBe(0)
-        ->and($data['summary']['liabilities_cents'])->toBe(0);
+        ->and($data['summary']['liabilities_cents'])->toBeNull();
     $month = app(DashboardService::class)->build($this->space, 'month');
     expect($month['household_cards']['employee_pay'])->toBeNull();
 });

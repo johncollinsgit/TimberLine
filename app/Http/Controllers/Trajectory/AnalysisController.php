@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Trajectory\Space;
 use App\Services\Trajectory\AnalysisService;
 use App\Services\Trajectory\BudgetEnvelopeService;
+use App\Services\Trajectory\DashboardService;
 use App\Services\Trajectory\FinanceAccess;
 use App\Services\Trajectory\SeasonalSpendingService;
 use App\Services\Trajectory\VisualContextService;
@@ -18,6 +19,17 @@ class AnalysisController extends Controller
         $data = $request->validate(['account_id' => 'sometimes|nullable|integer|min:1', 'month' => 'sometimes|date_format:Y-m|after_or_equal:1900-01|before:2200-01']);
 
         return response()->json($context->build($request->user(), $space, isset($data['account_id']) ? (int) $data['account_id'] : null, $data['month'] ?? null))->header('Cache-Control', 'private, no-store');
+    }
+
+    public function futureCash(Request $request, Space $space, DashboardService $dashboard, FinanceAccess $access)
+    {
+        $access->authorize($request->user(), $space);
+        $data = $request->validate(['month' => 'required|date_format:Y-m|after_or_equal:1900-01|before:2200-01',
+            'account_id' => 'nullable|integer|min:1', 'scenario_id' => 'nullable|integer|min:1', 'seasonal' => 'sometimes|boolean']);
+
+        return response()->json($dashboard->build($space, viewer: $request->user(), accountId: isset($data['account_id']) ? (int) $data['account_id'] : null,
+            scenarioId: isset($data['scenario_id']) ? (int) $data['scenario_id'] : null, seasonal: $request->boolean('seasonal'), forecastMonth: $data['month']))
+            ->header('Cache-Control', 'private, no-store');
     }
 
     public function show(Request $request, Space $space, AnalysisService $analysis)

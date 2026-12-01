@@ -56,7 +56,6 @@ export async function checkTransactionStability({context, origin, engine}) {
           maxTop:Math.max(...after.map((el,i)=>Math.abs(el.offsetTop-before.geometry[i].top))),
           maxColumn:Math.max(...[...after[0].cells].map((el,i)=>Math.abs(el.offsetWidth-before.columns[i])))};
       });
-      console.log('Transaction layout',engine,view,result);
       assert.ok(result.sameRows && result.sameFocus && result.maxHeight <= 1 && result.maxTop <= 1 && result.maxColumn <= 1, JSON.stringify({view,...result}));
       await page.evaluate(() => document.activeElement?.blur());
       const done = view === 'analysis' ? ['/analysis','/budget-envelopes','/visual-context'].map(suffix =>

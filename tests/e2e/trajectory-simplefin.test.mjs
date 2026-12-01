@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {bankProviderName, simplefinAssignments, simplefinMappingFields} from '../../resources/js/trajectory/bank-providers.js';
+import {bankProviderName, bankHistoryStatus, simplefinAssignments, simplefinMappingFields} from '../../resources/js/trajectory/bank-providers.js';
 
 test('the SimpleFIN mapping leaves unassigned accounts out and retains explicit sign and snapshot choices', () => {
   const accounts=[{id:'cash'},{id:'card'},{id:'unassigned'}];
@@ -30,4 +30,11 @@ test('mapping escapes provider names and presents the reported balance and repla
 
 test('a zero debt balance can be connected without guessing a future sign convention',()=>{
   assert.deepEqual(simplefinAssignments([{id:'zero',reported_balance_cents:0}],new Map([['bank-0','12'],['kind-0','credit'],['balance-0','zero']])),[{id:'zero',space_id:12,kind:'credit',balance_multiplier:1}]);
+});
+
+
+test('bank feed labels distinguish update cadence and observed history coverage', () => {
+  assert.match(bankHistoryStatus({provider:'plaid',history_complete:null}), /1–4 times a day.*coverage unconfirmed/);
+  assert.match(bankHistoryStatus({provider:'plaid',history_complete:false,provider_transactions_updated_at:'2026-12-01T10:15:00Z'}), /History import incomplete.*Last reported Plaid transaction update/);
+  assert.match(bankHistoryStatus({provider:'simplefin',history_complete:true}), /daily.*Available bank history imported/);
 });

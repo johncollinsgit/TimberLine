@@ -70,7 +70,7 @@ class MonthlyBillsService
         $transactions = $ids || $matchingAccounts ? Transaction::where('space_id', $space->id)->whereIn('account_id', $accounts->pluck('id'))->where('removed', false)
             ->where(fn ($q) => $q->where(fn ($dates) => $dates->whereIn('account_id', $matchingAccounts)
                 ->whereBetween('posted_on', [$start->subDays(45)->startOfDay(), $until->addDays(45)->min($today)->endOfDay()]))->orWhereIn('id', $ids))
-            ->get(['id', 'space_id', 'account_id', 'merchant', 'amount_cents', 'posted_on', 'pending', 'removed']) : collect();
+            ->get(['id', 'space_id', 'account_id', 'merchant', 'amount_cents', 'posted_on', 'pending', 'removed', 'flow', 'face_punched']) : collect();
         $used = [];
         $rows = [];
         $superseded = [];
@@ -177,7 +177,10 @@ class MonthlyBillsService
         }
         $commitments = app(CommitmentsService::class);
         $subscriptionObservations = $commitments->subscriptionObservations($records);
-        foreach ($records->where('kind', 'recurring') as $record) {
+        $chargesByMerchant = $transactions->where('amount_cents', '<', 0)->groupBy(fn ($tx) => $tx->account_id.':'.ClassificationService::merchant($tx->merchant));
+        $schedules = $records->where('kind', 'recurring');
+        $scheduleCounts = $schedules->countBy(fn ($r) => ($r->data['account_id'] ?? '').':'.ClassificationService::merchant($r->data['merchant'] ?? ''));
+        foreach ($schedules as $record) {
             $d = $record->data;
             if (($d['amount_cents'] ?? 0) >= 0 || in_array($record->id, $replacementIds, true)
                 || in_array($d['category'] ?? '', ['savings', 'investments', 'metals', 'transfer', 'asset_transfer'], true)
@@ -195,6 +198,14 @@ class MonthlyBillsService
 
                 continue;
             }
+            $merchant = ClassificationService::merchant($d['merchant'] ?? '');
+            $merchantKey = ($d['account_id'] ?? '').':'.$merchant;
+            $ambiguous = $merchant === '' || ClassificationService::isAmbiguousMerchant($merchant);
+            $charges = $ambiguous ? collect() : $chargesByMerchant->get($merchantKey, collect());
+            // Keep neighboring installments' windows disjoint, including across report months.
+            $windowDays = match ($d['cadence'] ?? '') {
+                'weekly' => 3, 'biweekly' => 6, default => 7,
+            };
             foreach ($dates as $date) {
                 if (isset($superseded[$record->id.':'.substr($date, 0, 7)]) || isset($superseded[$record->id.':date:'.$date])) {
                     continue;
@@ -203,10 +214,10 @@ class MonthlyBillsService
                 $amount = $confirmed ? -(int) $d['amount_cents'] : null;
                 $estimated = ($d['expense_type'] ?? '') === 'essential_variable';
                 $state = $confirmed ? ($estimated ? 'estimated' : ($date < $today->toDateString() ? 'needs_review' : 'due')) : 'unknown';
-                $ambiguous = ClassificationService::isAmbiguousMerchant($d['merchant'] ?? '');
-                $match = $amount !== null && ! $ambiguous ? $transactions->first(fn ($t) => ! isset($used[$t->id]) && $t->account_id === ($d['account_id'] ?? null)
-                    && $t->amount_cents === -$amount && ClassificationService::merchant($t->merchant) === ClassificationService::merchant($d['merchant'] ?? '')
-                    && abs((int) $t->posted_on->diffInDays(CarbonImmutable::parse($date), false)) <= 7) : null;
+                $dueDate = CarbonImmutable::parse($date);
+                $nearby = $charges->filter(fn ($t) => ! isset($used[$t->id]) && abs((int) $t->posted_on->diffInDays($dueDate, false)) <= $windowDays);
+                $exact = $amount === null ? collect() : $nearby->where('amount_cents', -$amount);
+                $match = $exact->count() === 1 ? $exact->first() : null;
                 // A next-unpaid anchor may be in December after November paid.
                 // Earlier occurrences need an actual matching payment; a new
                 // contract is never invented before its recorded start.
@@ -218,11 +229,20 @@ class MonthlyBillsService
                     $used[$match->id] = true;
                     $estimated = false;
                 }
+                $priceReview = null;
+                if (! $match && $confirmed && ($d['expense_type'] ?? '') === 'fixed' && ($d['cadence'] ?? '') !== 'once'
+                    && $scheduleCounts[$merchantKey] === 1 && $nearby->count() === 1) {
+                    $charge = $nearby->first();
+                    if (! $charge->pending && ! $charge->face_punched && $charge->flow === 'expense' && -$charge->amount_cents > $amount) {
+                        $priceReview = ['transaction_id' => $charge->id, 'posted_on' => $charge->posted_on->toDateString(), 'amount_cents' => -$charge->amount_cents];
+                        $state = 'needs_review';
+                    }
+                }
                 $reasons = ! $confirmed ? ['Current charge needs review; the old schedule amount is not treated as a new bill.'] : [];
                 if ($state === 'estimated') {
                     $reasons[] = 'Variable bill estimate; the current invoice amount is not verified.';
-                } elseif ($state === 'needs_review') {
-                    $reasons[] = 'The scheduled date has passed; payment has not been matched.';
+                } elseif ($state === 'needs_review' && ! $priceReview) {
+                    $reasons[] = 'The scheduled date has passed. Check the statement for a missed or unmatched payment.';
                 }
                 if ($ambiguous) {
                     $reasons[] = 'A payment processor or mixed-purpose merchant needs a receipt-bound payment match.';
@@ -231,7 +251,7 @@ class MonthlyBillsService
                     'key' => 'recurring:'.$record->id.':'.$date, 'source' => $d['source'] ?? 'Your recurring schedule', 'account_id' => $d['account_id'] ?? null,
                     'evidence_ids' => $match ? [$match->id] : [], 'paid_on' => $match && ! $match->pending ? $match->posted_on->toDateString() : null,
                     'pending_on' => $match && $match->pending ? $match->posted_on->toDateString() : null,
-                    'estimated' => $estimated, 'reasons' => $reasons,
+                    'estimated' => $estimated, 'price_review' => $priceReview, 'reasons' => $reasons,
                 ]);
             }
         }

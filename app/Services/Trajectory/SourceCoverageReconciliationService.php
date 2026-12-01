@@ -25,10 +25,14 @@ class SourceCoverageReconciliationService
         $accounts = Account::where('space_id', $space->id)->get();
         $plaid = $accounts->filter(fn (Account $account): bool => app(CashBalanceSourceService::class)->sourceType($account) === 'connected');
         $monarch = $accounts->filter(fn (Account $account): bool => str_starts_with($account->source_key, 'monarch:'));
-        $byName = $plaid->groupBy(fn (Account $account): string => $this->accountName($account->name));
+        // A customer nickname must neither create nor remove a source-coverage match.
+        $firstRenames = Event::whereIn('id', Event::selectRaw('MIN(id)')->where('action', 'account_renamed')
+            ->whereIn('record_id', $accounts->modelKeys())->groupBy('record_id'))->get()->keyBy('record_id');
+        $sourceName = fn (Account $account): string => $this->accountName($firstRenames->get($account->id)?->before['name'] ?? $account->name);
+        $byName = $plaid->groupBy($sourceName);
 
-        return $monarch->map(function (Account $historical) use ($byName): ?array {
-            $candidates = $byName->get($this->accountName($historical->name), collect());
+        return $monarch->map(function (Account $historical) use ($byName, $sourceName): ?array {
+            $candidates = $byName->get($sourceName($historical), collect());
             if ($candidates->count() !== 1) {
                 return null;
             }

@@ -99,11 +99,28 @@ class TrajectoryController extends Controller
     public function account(Request $request, Space $space, FinanceAccess $access)
     {
         $access->authorize($request->user(), $space);
-        $data = $request->validate(['name' => 'required|string|max:160', 'kind' => ['required', Rule::in(['cash', 'credit', 'loan', 'investment'])], 'balance_cents' => 'required|integer|between:-100000000000,100000000000', 'observed_on' => 'required|date_format:Y-m-d|before_or_equal:today', 'history_start' => 'nullable|date_format:Y-m-d|before_or_equal:today']);
-        $account = Account::create(['space_id' => $space->id, 'source_key' => 'manual:'.Str::uuid(), 'name' => $data['name'], 'kind' => $data['kind'], 'balance_cents' => $data['balance_cents'], 'observed_at' => $data['observed_on'], 'history_start' => $data['history_start'] ?? null]);
+        $data = $request->validate(['name' => 'required|string|max:160', 'kind' => ['required', Rule::in(['cash', 'credit', 'loan', 'investment'])], 'balance_cents' => 'required_with:observed_on|nullable|integer|between:-100000000000,100000000000', 'observed_on' => 'required_with:balance_cents|nullable|date_format:Y-m-d|before_or_equal:today', 'history_start' => 'nullable|date_format:Y-m-d|before_or_equal:today']);
+        $account = Account::create(['space_id' => $space->id, 'source_key' => 'manual:'.Str::uuid(), 'name' => $data['name'], 'kind' => $data['kind'], 'balance_cents' => $data['balance_cents'] ?? null, 'observed_at' => $data['observed_on'] ?? null, 'history_start' => $data['history_start'] ?? null]);
         Event::create(['space_id' => $space->id, 'actor_id' => $request->user()->id, 'action' => 'account_created', 'record_id' => $account->id]);
 
         return response()->json($account, 201);
+    }
+
+    public function renameAccount(Request $request, Space $space, Account $account, FinanceAccess $access)
+    {
+        $access->authorize($request->user(), $space);
+        $data = $request->validate(['name' => 'required|string|max:160']);
+        DB::transaction(function () use ($request, $space, $account, $data): void {
+            $current = Account::where('space_id', $space->id)->lockForUpdate()->findOrFail($account->id);
+            if ($current->name === $data['name']) {
+                return;
+            }
+            $before = $current->only('name');
+            $current->update($data);
+            Event::create(['space_id' => $space->id, 'actor_id' => $request->user()->id, 'action' => 'account_renamed', 'record_id' => $current->id, 'before' => $before, 'after' => $data]);
+        });
+
+        return response()->json(['ok' => true]);
     }
 
     public function updateAccount(Request $request, Space $space, Account $account, FinanceAccess $access)
