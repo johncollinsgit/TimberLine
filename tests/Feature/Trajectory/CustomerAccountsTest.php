@@ -40,3 +40,14 @@ test('account names are tenant scoped and audited without changing money or sour
     $this->patchJson('/trajectory/spaces/'.$otherSpace->id.'/accounts/'.$id.'/name', ['name' => 'New name'])->assertNotFound();
     $this->assertDatabaseHas('trajectory_accounts', ['id' => $id, 'name' => 'Travel card']);
 });
+
+test('ordinary dashboard traffic does not exhaust the separate bank connection limit', function (): void {
+    for ($i = 0; $i < 12; $i++) {
+        $this->getJson('/trajectory/businesses')->assertOk();
+    }
+    // Invalid inputs reach validation without attempting a provider claim.
+    for ($i = 0; $i < 5; $i++) {
+        $this->postJson('/trajectory/spaces/'.$this->space->id.'/banks/simplefin', [])->assertUnprocessable();
+    }
+    $this->postJson('/trajectory/spaces/'.$this->space->id.'/banks/simplefin', [])->assertTooManyRequests();
+});
