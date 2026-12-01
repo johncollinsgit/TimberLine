@@ -12,7 +12,7 @@ export function renderBudgetComparisons(report, {esc, precise, expanded = false}
       row.plan_status === 'overlapping_targets' ? 'Overlapping plans' : row.dated ? 'Dated plan' : '';
     return amount(row.plan_cents) + (label ? '<small>' + label + '</small>' : '');
   };
-  const heading = report.future ? 'Planned budget and past spending' : 'Budget and past spending';
+  const heading = 'Past spending';
   const dates = month => esc(monthLabel(month));
   const headers = (month, through) => {
     const end = new Date(month + '-01T12:00:00Z');
@@ -39,7 +39,7 @@ export function renderBudgetComparisons(report, {esc, precise, expanded = false}
     '<td>' + actual(row.previous) + change(row.actual, row.previous) + '</td><td>' + actual(row.year) + change(row.actual, row.year) + '</td></tr>').join('');
   const knownPlan = Number.isSafeInteger(report.summary?.target_cents) ? '<p>Planned category spending <strong>' + amount(report.summary.target_cents) + '</strong></p>' : '';
   const scope = report.account_id != null ? '<p>Plans cover all accounts in this space. Actuals show only the selected account.</p>' : '';
-  return '<details class="tr-budget-comparisons"' + (report.future || expanded ? ' open' : '') + '><summary>' + heading + '</summary>' + knownPlan + scope +
+  return '<details class="tr-budget-comparisons"' + (report.future || expanded ? ' open' : '') + '><summary>' + heading + '</summary><p>Compare this month’s plan with prior months.</p>' + knownPlan + scope +
     (report.future ? '' : '<p>Change compares selected spending with each earlier full month where both totals have complete history. Budget remaining includes pending purchases and any applicable carryover.</p>') +
     (rows ? '<div class="tr-budget-comparison-scroll" tabindex="0" role="region" aria-label="Category budget comparisons"><table><caption class="sr-only">' + heading + '</caption>' + columns + '<tbody>' + rows + '</tbody></table></div>'
       : '<p>No category plans or spending history are available for these months.</p>') + '</details>';

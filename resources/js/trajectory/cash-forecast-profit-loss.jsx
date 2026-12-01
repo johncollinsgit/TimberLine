@@ -44,8 +44,14 @@ export function ProfitLossImport({ draft, edit, api, base, available }) {
         }
     }
     return (
-        <details className="cf-panel">
-            <summary>Import a QuickBooks profit and loss report</summary>
+        <details className="cf-panel cf-qbo-import-panel">
+            <summary className="cf-qbo-import-tile" aria-label="Import a QuickBooks profit and loss report">
+                <img src="/trajectory-brand/photos/ridgeline.webp" alt="" loading="lazy" />
+                <span className="cf-qbo-import-tile-copy">
+                    <strong>Import QuickBooks P&amp;L</strong>
+                    <small>Bring in receipts, COGS and expenses</small>
+                </span>
+            </summary>
             <div className="cf-content">
                 {draft.pnlImport && (
                     <p>
