@@ -4,6 +4,12 @@ Open `/community` on the Everbranch app host and sign in as a Wren admin. On iPh
 
 Set a dedicated, stable P-256 Web Push signing pair in `COMMUNITY_VAPID_PUBLIC_KEY` and `COMMUNITY_VAPID_PRIVATE_KEY`, and a contact URL or mailto address in `COMMUNITY_VAPID_SUBJECT`, in the shared release environment. Rotating these keys requires devices to re-enroll. Only newly submitted signups target devices enrolled at submission. Each program worker rechecks access and device enrollment before dispatch. A provider acceptance records a handoff to the push service; receipt on a specific phone requires device-side confirmation.
 
+### Organizer signup texts
+
+The designated organizer can open **Manage organizer text messages** in Community and enter her own mobile number. Access requires a current Wren admin and Watershed leader with the unique verified Wren family email and phone that match the configured recipient. Each grant and withdrawal preserves the exact disclosure and recipient in encrypted tenant-scoped evidence. Opt-in opens after the dedicated Wren sender is approved. A fresh opt-in atomically queues a confirmation and immediately attempts delivery, including outside signup-alert hours. The worker recovers unsent confirmations and retries only definite throttles. Ambiguous handoffs are never resent automatically. Only future family submissions after confirmation acceptance can queue texts. The worker checks the original consent revision, identity, STOP status and dedicated carrier-approved sender again before sending.
+
+The public [organizer consent example](https://app.theeverbranch.com/community/organizer-texts/example) shows the same unchecked disclosure without accepting submissions. The [private opt-in](https://app.theeverbranch.com/community/organizer-texts?tenant=wren-family-soccer) requires the organizer's own sign-in. Choosing web push or enrolling a family never grants organizer SMS consent.
+
 ## SMS account-review preparation (2026-10-26)
 
 Public Wren policies are `/privacy`, `/terms` and `/sms`; the latter presents

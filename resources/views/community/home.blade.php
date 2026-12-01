@@ -60,6 +60,9 @@
                 <p>Get a phone notification when a family signs up for one of your programs.</p>
                 <p id="push-status" class="push-status" aria-live="polite"></p>
                 <button id="push-action" class="button" type="button" hidden>Enable alerts</button>
+                @if ($organizerTextUrl)
+                    <p><a class="text-link" href="{{ $organizerTextUrl }}">Manage organizer text messages</a></p>
+                @endif
                 <noscript><p class="push-status">Turn on JavaScript to manage alerts on this device.</p></noscript>
             </section>
         </div>

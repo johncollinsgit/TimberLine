@@ -14791,6 +14791,18 @@ CREATE TABLE `workspace_assets` (
   CONSTRAINT `workspace_assets_uploader_fk` FOREIGN KEY (`uploaded_by_user_id`) REFERENCES `users` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `wren_organizer_sms_consents`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `wren_organizer_sms_consents` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `tenant_id` bigint unsigned NOT NULL,
+  `evidence` longtext COLLATE utf8mb4_unicode_ci NOT NULL,
+  `created_at` timestamp NOT NULL,
+  PRIMARY KEY (`id`),
+  KEY `wren_organizer_sms_latest` (`tenant_id`,`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
 /*!40103 SET TIME_ZONE=@OLD_TIME_ZONE */;
 
 /*!40101 SET SQL_MODE=@OLD_SQL_MODE */;
@@ -15152,3 +15164,4 @@ INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (351,'2026_11_22_14
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (352,'2026_11_22_150000_add_maker_video_source_post',60);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (353,'2026_11_26_120000_add_budget_account_to_trajectory_allocation_details',61);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (354,'2026_11_27_190000_create_trajectory_medical_documents',62);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (355,'2026_11_30_200000_create_wren_organizer_sms_consents',63);

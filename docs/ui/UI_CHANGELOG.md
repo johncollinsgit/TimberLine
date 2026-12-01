@@ -37,6 +37,11 @@ feeds whose last sync was at least six hours ago.
 
 ## 2026-11-30 · Everbranch Community
 
+## Wren organizer signup texts
+
+The designated Wren organizer can open text settings from Community to enter her number, opt in, or withdraw consent. A separate public preview displays the same disclosure for review.
+
+
 Wren admins can install Everbranch Community from the soccer or Watershed workspace, open their authorized rosters and opt in to signup notifications on each phone.
 
 ## 2026-11-30 · Trajectory Home and House
