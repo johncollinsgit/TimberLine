@@ -155,8 +155,11 @@ class DashboardService
         if ($accounts->isEmpty()) {
             $blockers[] = 'Add an account with a current balance.';
         }
-        if ($accounts->contains(fn ($a) => $a->balance_cents === null || ! $a->observed_at)) {
+        if ($accounts->contains(fn ($a) => $a->balance_cents === null || (! $a->connection_id && ! $a->observed_at))) {
             $blockers[] = 'Some accounts have no observed balance.';
+        }
+        if ($accounts->contains(fn ($a) => $a->connection_id && $a->balance_cents !== null && ! $a->observed_at)) {
+            $blockers[] = 'The bank did not supply an update time for some balances.';
         }
         if ($accounts->contains(fn ($a) => $a->observed_at?->lt($today->subDays(2)))) {
             $blockers[] = 'Some account balances are stale.';
@@ -349,7 +352,7 @@ class DashboardService
             'coverage' => ['history_days' => $days, 'provisional' => $days < 90 || count($blockers) > 0, 'blockers' => $blockers, 'history_start' => $historyStart?->toDateString()],
             'accounts' => array_values(array_filter(app(CashBalanceSourceService::class)->accountPayload($space, $allAccounts), fn ($account) => $accountId === null || $account['id'] === $accountId)),
             'cash_source_version' => app(CashBalanceSourceService::class)->version($space),
-            'connections' => Connection::where(fn ($q) => $q->where('space_id', $space->id)->orWhereIn('id', $accounts->pluck('connection_id')->filter()))->get()->map(fn ($c) => [...$c->only(['id', 'provider', 'status', 'institution_name', 'synced_at']), 'history_complete' => $c->coverage['history_complete'] ?? null, 'errors' => $c->provider === 'simplefin' && $c->space_id === $space->id ? ($c->coverage['simplefin_errors'] ?? []) : [], 'managed_here' => $c->space_id === $space->id])->all(),
+            'connections' => Connection::where(fn ($q) => $q->where('space_id', $space->id)->orWhereIn('id', $accounts->pluck('connection_id')->filter()))->get()->map(fn ($c) => [...$c->only(['id', 'provider', 'status', 'institution_name', 'synced_at']), 'history_complete' => $c->coverage['history_complete'] ?? null, 'errors' => $c->space_id === $space->id ? ($c->provider === 'simplefin' ? ($c->coverage['simplefin_errors'] ?? []) : array_values(array_filter([$c->coverage['plaid_error'] ?? null]))) : [], 'managed_here' => $c->space_id === $space->id])->all(),
             'medical' => $space->kind === 'household' ? $medical : null,
             'household_cards' => $space->kind === 'household' ? app(HouseholdCardsService::class)->build($records, $start->toDateString(), $end->toDateString(), $today->toDateString(), $entries) : null,
             'card_activity' => app(CardActivityService::class)->build($space, $accounts, $records, $start->toDateString(), $end->toDateString(), $viewer, $range === 'all'),

@@ -212,11 +212,14 @@ test('unmapped accounts partial errors and older balances never invent or erase 
     });
     app(SimpleFinService::class)->sync($connection);
     $account = Account::sole();
+    $lastSuccess = $connection->fresh()->synced_at;
+    $this->travel(10)->minutes();
     $old = [...$this->remote, 'balance' => '1.00', 'balance-date' => now()->subDays(2)->timestamp, 'transactions' => []];
     $payload = ($this->response)([$old], [['code' => 'con.auth', 'msg' => 'Bank sign-in required']]);
     app(SimpleFinService::class)->sync($connection);
     expect($account->fresh()->balance_cents)->toBe(100050)->and(Transaction::count())->toBe(1)->and($connection->fresh()->status)->toBe('needs_attention');
-    expect($connection->fresh()->coverage['simplefin_errors'])->toBe(['Bank sign-in required']);
+    expect($connection->fresh()->coverage['simplefin_errors'])->toBe(['Bank sign-in required'])
+        ->and($connection->fresh()->synced_at->equalTo($lastSuccess))->toBeTrue();
     $payload = ($this->response)([$this->remote, [...$this->remote, 'id' => 'unmapped']]);
     app(SimpleFinService::class)->sync($connection);
     expect(Account::count())->toBe(1)->and($connection->fresh()->status)->toBe('mapping_required');

@@ -1,5 +1,12 @@
 export const bankProviderName = provider => provider === 'simplefin' ? 'SimpleFIN' : 'Plaid';
 
+export function bankHistoryStatus(connection) {
+  const cadence = connection.provider === 'simplefin' ? 'Approximately daily bank updates' : 'Banks typically update 1–4 times a day';
+  const history = connection.history_complete === false ? 'History import incomplete'
+    : connection.history_complete === true ? 'Available bank history imported' : 'History coverage unconfirmed';
+  return ` · ${cadence} · ${history}`;
+}
+
 export function simplefinMappingFields(accounts, manualAccounts, spaces, {field, esc, precise}) {
   return accounts.map((account, index) => `<fieldset class="tr-field tr-bank-mapping full"><legend>${esc(account.name)}</legend>
     <p class="tr-subtle">Bank-reported balance: ${esc(precise(account.reported_balance_cents))}. Confirm what you owe or have available before importing.</p>

@@ -184,12 +184,16 @@ class PlaidService
             if (! config('trajectory.enabled') || ! $space->enabled || ! app(\App\Services\Tenancy\TenantModuleAccessResolver::class)->canAccess($space->tenant_id, 'trajectory') || $connection->status === 'disconnected') {
                 return;
             }
-            $cursor = $connection->cursor;
+            $initialCursor = $connection->cursor;
+            $cursor = $initialCursor;
             $changes = [];
             $accounts = [];
             // Do not commit pages until a complete consistent pagination pass succeeds.
             for ($page = 0; $page < 200; $page++) {
                 $response = $this->call('/transactions/sync', array_filter(['access_token' => $connection->access_token, 'cursor' => $cursor, 'count' => 500], fn ($v) => $v !== null));
+                abort_unless(is_array($response['added'] ?? null) && is_array($response['modified'] ?? null)
+                    && is_array($response['removed'] ?? null) && is_bool($response['has_more'] ?? null)
+                    && is_string($response['next_cursor'] ?? null), 503, 'Bank transaction history is incomplete.');
                 $changes[] = $response;
                 foreach ($response['accounts'] ?? [] as $account) {
                     $accounts[$account['account_id']] = $account;
@@ -213,67 +217,67 @@ class PlaidService
                     $accounts[$id] = $account;
                 }
             }
-            DB::transaction(function () use ($connection, $changes, $accounts, $cursor, $balanceOnly): void {
+            foreach ($changes as $page) {
+                foreach ([...$page['added'], ...$page['modified']] as $transaction) {
+                    abort_unless(isset($accounts[$transaction['account_id'] ?? '']), 503, 'Bank transaction account details are missing.');
+                }
+            }
+            $providerUpdatedAt = null;
+            if (collect($accounts)->contains(fn ($data) => isset($data['balances']['current']) && empty($data['balances']['last_updated_datetime'])
+                && in_array($data['type'] ?? null, ['depository', 'credit', 'loan'], true))) {
+                try {
+                    $item = $this->call('/item/get', ['access_token' => $connection->access_token]);
+                    $providerUpdatedAt = $item['status']['transactions']['last_successful_update'] ?? null;
+                } catch (ValidationException) {
+                    // A missing source timestamp does not invalidate an otherwise usable ledger update.
+                }
+            }
+            $historyStatus = $response['transactions_update_status'] ?? null;
+            DB::transaction(function () use ($connection, $changes, $accounts, $initialCursor, $cursor, $balanceOnly, $providerUpdatedAt, $historyStatus): void {
                 $connection = Connection::whereKey($connection->id)->lockForUpdate()->firstOrFail();
-                if ($connection->status === 'disconnected') {
+                if ($connection->status === 'disconnected' || $connection->cursor !== $initialCursor) {
                     return;
                 }
                 $unassigned = false;
                 $origin = Space::findOrFail($connection->space_id);
                 $owner = User::findOrFail($connection->coverage['owner_user_id'] ?? $origin->owner_user_id);
                 app(FinanceAccess::class)->authorize($owner, $origin);
+                $requireMapping = $balanceOnly || $initialCursor !== null || ($connection->coverage['require_account_mapping'] ?? false)
+                    || Account::where('connection_id', $connection->id)->exists();
                 foreach ($accounts as $remoteId => $data) {
-                    if ($balanceOnly) {
-                        $sourceKey = 'plaid:'.$connection->id.':'.$remoteId;
-                        $account = Account::where('source_key', $sourceKey)->lockForUpdate()->first();
-                        $kind = match ($data['type'] ?? null) {
-                            'depository' => 'cash', 'credit' => 'credit', 'loan' => 'loan', 'investment' => 'investment', default => null,
-                        };
-                        if (! $account) {
-                            $targetId = $connection->coverage['account_spaces'][$remoteId] ?? null;
-                            if (! $targetId) {
-                                // A census cannot implicitly admit accounts from an older login.
-                                $unassigned = $unassigned || ($kind !== null && ($data['balances']['iso_currency_code'] ?? null) === 'USD');
+                    $sourceKey = 'plaid:'.$connection->id.':'.$remoteId;
+                    $account = Account::where('source_key', $sourceKey)->lockForUpdate()->first();
+                    $kind = match ($data['type'] ?? null) {
+                        'depository' => 'cash', 'credit' => 'credit', 'loan' => 'loan', 'investment' => 'investment', default => null,
+                    };
+                    $supported = $kind !== null && ($data['balances']['iso_currency_code'] ?? null) === 'USD';
+                    if ($account) {
+                        abort_unless($account->connection_id === $connection->id && $account->kind === $kind && $account->currency === 'USD' && $supported, 409,
+                            'Bank account type, currency or connection changed. Review its mapping before syncing.');
+                    } elseif (! $supported) {
+                        continue;
+                    } else {
+                        $targetId = $connection->coverage['account_spaces'][$remoteId] ?? null;
+                        if (! $targetId && $requireMapping) {
+                            $unassigned = true;
 
-                                continue;
-                            }
-                            $account = new Account([
-                                'source_key' => $sourceKey, 'connection_id' => $connection->id, 'space_id' => $targetId,
-                                'name' => $data['name'].(empty($data['mask']) ? '' : ' (…'.$data['mask'].')'),
-                                'kind' => $kind, 'currency' => 'USD',
-                            ]);
+                            continue;
                         }
-                        abort_unless($account->source_key === $sourceKey && $account->connection_id === $connection->id, 409, 'Bank account connection changed. Review its mapping before syncing.');
-                        app(FinanceAccess::class)->authorize($owner, Space::findOrFail($account->space_id));
-                        abort_unless($kind === $account->kind && $account->currency === 'USD' && ($data['balances']['iso_currency_code'] ?? null) === 'USD', 409, 'Bank account type or currency changed. Review it before syncing.');
-                        $account->fill([
-                            'balance_cents' => isset($data['balances']['current']) ? Money::cents($data['balances']['current']) : null,
-                            'observed_at' => now(),
-                        ])->save();
-
-                        continue;
+                        $account = new Account([
+                            'source_key' => $sourceKey, 'connection_id' => $connection->id, 'space_id' => $targetId ?? $origin->id,
+                            'name' => $data['name'].(empty($data['mask']) ? '' : ' (…'.$data['mask'].')'),
+                            'kind' => $kind, 'currency' => 'USD',
+                        ]);
                     }
-                    if (($data['balances']['iso_currency_code'] ?? null) !== 'USD') {
-                        continue;
-                    }
-                    $account = Account::firstOrNew(['source_key' => 'plaid:'.$connection->id.':'.$remoteId]);
-                    $targetId = $account->exists ? $account->space_id : ($connection->coverage['account_spaces'][$remoteId] ?? null);
-                    if (! $targetId && ($connection->coverage['require_account_mapping'] ?? false)) {
-                        $unassigned = true;
-
-                        continue;
-                    }
-                    app(FinanceAccess::class)->authorize($owner, Space::findOrFail($targetId ?? $connection->space_id));
-                    $incomingKind = in_array($data['type'], ['credit', 'loan'], true) ? $data['type'] : 'cash';
-                    if ($account->exists && ($account->kind !== $incomingKind || $account->currency !== 'USD')) {
-                        app(CashBalanceSourceService::class)->assertUnlinked(Space::whereKey($account->space_id)->lockForUpdate()->firstOrFail(), $account);
-                    }
+                    app(FinanceAccess::class)->authorize($owner, Space::findOrFail($account->space_id));
+                    $asOf = $data['balances']['last_updated_datetime'] ?? ($kind === 'investment' ? null : $providerUpdatedAt);
                     $account->fill([
-                        'space_id' => $targetId ?? $connection->space_id, 'connection_id' => $connection->id, 'name' => $data['name'].(empty($data['mask']) ? '' : ' (…'.$data['mask'].')'),
-                        'kind' => in_array($data['type'], ['credit', 'loan'], true) ? $data['type'] : 'cash',
                         'balance_cents' => isset($data['balances']['current']) ? Money::cents($data['balances']['current']) : null,
-                        'observed_at' => now(),
+                        'observed_at' => $this->balanceTime($asOf),
                     ])->save();
+                    if ($balanceOnly) {
+                        continue;
+                    }
                     foreach ($changes as $page) {
                         $rows = [];
                         foreach ([...$page['added'], ...$page['modified']] as $tx) {
@@ -290,16 +294,38 @@ class PlaidService
                             $rows[] = ['id' => $tx['transaction_id'], 'pending_id' => $tx['pending_transaction_id'] ?? null, 'date' => $tx['date'], 'merchant' => $tx['merchant_name'] ?? $tx['name'], 'amount_cents' => $cents, 'pending' => $tx['pending'], 'category' => $category, ...($cardPayment ? ['bank_card_payment' => true] : [])];
                         }
                         app(LedgerService::class)->ingest($account, $rows);
-                        foreach ($page['removed'] as $removed) {
-                            Transaction::where('account_id', $account->id)->where('source_key', $account->source_key.':'.$removed['transaction_id'])->update(['removed' => true, 'version' => DB::raw('version + 1')]);
-                        }
                     }
                     $account->update(['history_start' => Transaction::where('account_id', $account->id)->where('removed', false)->min('posted_on')]);
                 }
-                if ($balanceOnly && $unassigned) {
-                    $connection->coverage = [...($connection->coverage ?? []), 'require_account_mapping' => true];
+                $removed = collect($changes)->pluck('removed')->collapse();
+                if ($removed->isNotEmpty()) {
+                    // Removals can arrive separately from both the posted row and its account census.
+                    foreach (Account::where('connection_id', $connection->id)->get() as $account) {
+                        $keys = $removed->filter(fn ($row) => ! isset($row['account_id']) || $account->source_key === 'plaid:'.$connection->id.':'.$row['account_id'])
+                            ->map(fn ($row) => $account->source_key.':'.$row['transaction_id'])->unique();
+                        if ($keys->isEmpty()) {
+                            continue;
+                        }
+                        $affected = Transaction::where('account_id', $account->id)->where('removed', false)->whereIn('source_key', $keys);
+                        if (! $affected->exists()) {
+                            continue;
+                        }
+                        app(FinanceAccess::class)->authorize($owner, Space::findOrFail($account->space_id));
+                        $affected->update(['removed' => true, 'version' => DB::raw('version + 1')]);
+                        $account->update(['history_start' => Transaction::where('account_id', $account->id)->where('removed', false)->min('posted_on')]);
+                    }
                 }
-                $connection->update(['cursor' => $cursor, 'synced_at' => now(), 'status' => $unassigned ? 'mapping_required' : 'connected']);
+                $coverage = $connection->coverage ?? [];
+                if ($unassigned) {
+                    $coverage['require_account_mapping'] = true;
+                }
+                unset($coverage['plaid_error']);
+                $coverage['history_complete'] = match ($historyStatus) {
+                    'HISTORICAL_UPDATE_COMPLETE' => ! $unassigned,
+                    'INITIAL_UPDATE_COMPLETE', 'NOT_READY' => false,
+                    default => null,
+                };
+                $connection->update(['coverage' => $coverage, 'cursor' => $cursor, 'synced_at' => now(), 'status' => $unassigned ? 'mapping_required' : 'connected']);
             });
             if ($space->kind === 'household' && $connection->refresh()->status !== 'disconnected') {
                 $this->liabilities($connection);
@@ -308,12 +334,31 @@ class PlaidService
         });
     }
 
+    private function balanceTime(mixed $value): ?CarbonImmutable
+    {
+        if (! is_string($value) || ! preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/D', $value)) {
+            return null;
+        }
+        try {
+            $time = CarbonImmutable::parse($value);
+
+            return $time->isFuture() ? null : $time->utc();
+        } catch (\Exception) {
+            return null;
+        }
+    }
+
     public function liabilities(Connection $connection): void
     {
         try {
             $data = $this->call('/liabilities/get', ['access_token' => $connection->access_token]);
             // Provider evidence is a setup suggestion, never an overwrite of reviewed debt terms.
-            $connection->update(['coverage' => [...($connection->coverage ?? []), 'liabilities' => $data['liabilities'] ?? [], 'observed_at' => now()->toIso8601String()]]);
+            DB::transaction(function () use ($connection, $data): void {
+                $connection = Connection::whereKey($connection->id)->lockForUpdate()->firstOrFail();
+                if ($connection->status !== 'disconnected') {
+                    $connection->update(['coverage' => [...($connection->coverage ?? []), 'liabilities' => $data['liabilities'] ?? [], 'observed_at' => now()->toIso8601String()]]);
+                }
+            });
         } catch (\Throwable) {
             // Transactions can be complete while debt metadata is unsupported.
         }
@@ -328,6 +373,9 @@ class PlaidService
                 if ($connection->status === 'disconnected') {
                     return;
                 }
+                $origin = Space::findOrFail($connection->space_id);
+                $owner = User::findOrFail($connection->coverage['owner_user_id'] ?? $origin->owner_user_id);
+                app(FinanceAccess::class)->authorize($owner, $origin);
                 $supported = 0;
                 foreach ($data['accounts'] ?? [] as $account) {
                     if (($account['balances']['iso_currency_code'] ?? null) !== 'USD' || empty($account['account_id'])) {
@@ -340,13 +388,15 @@ class PlaidService
 
                         continue;
                     }
+                    app(FinanceAccess::class)->authorize($owner, Space::findOrFail($targetId ?? $origin->id));
+                    abort_if($local->exists && ($local->connection_id !== $connection->id || $local->kind !== 'investment' || $local->currency !== 'USD'), 409);
                     $local->fill([
                         'space_id' => $targetId ?? $connection->space_id,
                         'connection_id' => $connection->id,
-                        'name' => $account['name'] ?? 'Investment account',
+                        'name' => $local->exists ? $local->name : ($account['name'] ?? 'Investment account'),
                         'kind' => 'investment',
                         'balance_cents' => isset($account['balances']['current']) ? Money::cents($account['balances']['current']) : null,
-                        'observed_at' => now(),
+                        'observed_at' => $this->balanceTime($account['balances']['last_updated_datetime'] ?? null),
                     ])->save();
                     $supported++;
                 }

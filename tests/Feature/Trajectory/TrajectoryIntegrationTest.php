@@ -368,6 +368,7 @@ it('rejects stale bulk review suggestions without partially classifying the grou
 });
 
 it('uses a consistent earlier review for a safe merchant bulk suggestion', function (): void {
+    $this->travelTo(now()->setDate(2026, 9, 19)->startOfDay());
     app(LedgerService::class)->ingest($this->account, [['id' => 'garden-earlier', 'date' => now()->subDays(12)->toDateString(), 'merchant' => 'Garden Center 17', 'amount_cents' => -1500]]);
     $earlier = Transaction::where('source_key', 'integration:cash:garden-earlier')->firstOrFail();
     app(LedgerService::class)->classify($this->user, $this->space, $earlier, ['version' => $earlier->version, 'category' => 'materials', 'flow' => 'expense', 'face_punched' => false, 'bullshit_spending' => false]);

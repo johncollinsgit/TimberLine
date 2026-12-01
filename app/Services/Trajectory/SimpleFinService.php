@@ -381,7 +381,7 @@ class SimpleFinService
             $coverage['history_complete'] = $cursor['complete'] && ! $partial && ! $unassigned;
             $coverage['simplefin_attention'] = $partial;
             $coverage['simplefin_errors'] = $this->errors($data, $connection);
-            $connection->update(['coverage' => $coverage, 'cursor' => json_encode($cursor, JSON_THROW_ON_ERROR), 'synced_at' => now(),
+            $connection->update(['coverage' => $coverage, 'cursor' => json_encode($cursor, JSON_THROW_ON_ERROR), 'synced_at' => $partial ? $connection->synced_at : now(),
                 'status' => $unassigned ? 'mapping_required' : ($partial ? 'needs_attention' : 'connected')]);
         });
     }

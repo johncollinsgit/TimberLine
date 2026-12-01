@@ -115,6 +115,15 @@ and [protocol](https://www.simplefin.org/protocol.html), checked November 24, 20
   stored balances unchanged. Pending-to-posted changes retain corrections. An amended split
   amount returns to review. Disconnect removes the provider item and local token;
   it preserves transactions. Missing debt metadata remains manual setup.
+- Plaid normally checks institutions one to four times a day. The signed webhook
+  triggers ingestion, and the hourly local fallback checks mapped connections
+  whose last successful sync was six or more hours ago. A manual sync reads
+  available provider changes. The Accounts view shows the successful local check
+  time and whether Plaid finished preparing available history. A bank balance
+  uses its supplied update timestamp or, for Transaction accounts, the item's
+  last successful transaction update. An unavailable timestamp stays unknown.
+  [Plaid Transactions](https://plaid.com/docs/transactions/) and
+  [Plaid balance timing](https://support.plaid.com/hc/en-us/articles/15373441901207-Why-do-transactions-sync-or-transactions-get-and-accounts-balance-get-return-different-balances-for-an-Item).
 - Available debt metadata is a review suggestion. Mortgage principal/interest
   must be separated from escrow/fees; a provider mortgage interest rate is not
   labeled origination APR. Multiple card rate tiers need a reviewed modeling

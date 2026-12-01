@@ -25,10 +25,13 @@ beforeEach(function (): void {
     $this->connection = Connection::create(['space_id' => $this->space->id, 'external_id' => 'balance-item', 'access_token' => 'fixture-token', 'cursor' => 'saved-cursor', 'status' => 'connected', 'synced_at' => now()->subDay(), 'coverage' => ['owner_user_id' => $this->owner->id]]);
     $this->account = Account::create(['space_id' => $this->space->id, 'connection_id' => $this->connection->id, 'source_key' => 'plaid:'.$this->connection->id.':checking', 'name' => 'Reviewed checking', 'kind' => 'cash', 'balance_cents' => 50000, 'observed_at' => now()->subDay(), 'history_start' => '2026-01-01']);
     $this->remote = ['account_id' => 'checking', 'name' => 'Provider checking', 'type' => 'depository', 'balances' => ['current' => 0, 'iso_currency_code' => 'USD']];
+    $this->delta = ['account_id' => 'checking', 'transaction_id' => 'groceries', 'date' => '2026-09-17', 'name' => 'Fixture grocer', 'amount' => 8.99, 'pending' => false, 'iso_currency_code' => 'USD'];
+    $this->page = ['accounts' => [$this->remote], 'added' => [$this->delta], 'modified' => [], 'removed' => [], 'next_cursor' => 'next-cursor', 'has_more' => false, 'transactions_update_status' => 'INITIAL_UPDATE_COMPLETE'];
     $this->fakeSync = function (array $accounts, bool $fail = false): void {
         Http::preventStrayRequests();
         Http::fake([
             '*/transactions/sync' => Http::response(['accounts' => [], 'added' => [], 'modified' => [], 'removed' => [], 'next_cursor' => 'next-cursor', 'has_more' => false]),
+            '*/item/get' => Http::response(['status' => ['transactions' => ['last_successful_update' => now()->subHours(9)->toIso8601String()]]]),
             '*/accounts/get' => Http::response($fail ? ['error_code' => 'INSTITUTION_DOWN'] : ['accounts' => $accounts], $fail ? 503 : 200),
             '*/liabilities/get' => Http::response(['liabilities' => []]),
             '*/investments/holdings/get' => Http::response(['accounts' => []]),
@@ -48,7 +51,7 @@ test('caught-up sync refreshes balances without rewriting reviewed transactions 
     app(PlaidService::class)->sync($this->connection);
 
     expect($this->account->fresh()->balance_cents)->toBe(0)
-        ->and($this->account->fresh()->observed_at->equalTo(now()))->toBeTrue()
+        ->and($this->account->fresh()->observed_at->equalTo(now()->subHours(9)))->toBeTrue()
         ->and($this->account->fresh()->name)->toBe('Reviewed checking')
         ->and($this->account->fresh()->history_start->toDateString())->toBe('2026-01-01')
         ->and($tx->fresh()->getRawOriginal())->toBe($transaction)
@@ -168,4 +171,71 @@ test('issuer identified card repayments keep their direction, reviewed purpose a
     $posted->update(['reviewed' => true, 'flow' => 'reimbursement']);
     $plaid->sync($this->connection);
     expect($posted->fresh()->flow)->toBe('reimbursement')->and(Transaction::count())->toBe(2);
+});
+
+test('delta sync preserves reviewed account names and keeps provider time separate from the import time', function (): void {
+    Http::preventStrayRequests();
+    Http::fake([
+        '*/transactions/sync' => Http::response($this->page),
+        '*/item/get' => Http::response(['error_code' => 'INSTITUTION_DOWN'], 503),
+        '*' => Http::response([]),
+    ]);
+    app(PlaidService::class)->sync($this->connection);
+
+    expect($this->account->fresh()->name)->toBe('Reviewed checking')
+        ->and($this->account->fresh()->balance_cents)->toBe(0)
+        ->and($this->account->fresh()->observed_at)->toBeNull()
+        ->and($this->connection->fresh()->synced_at->equalTo(now()))->toBeTrue()
+        ->and($this->connection->fresh()->coverage['history_complete'])->toBeFalse()
+        ->and(Transaction::sole()->amount_cents)->toBe(-899);
+});
+
+test('a transaction delta with changed account details rolls back the whole update', function (string $change): void {
+    $remote = $change === 'type' ? [...$this->remote, 'type' => 'investment'] : [...$this->remote, 'balances' => ['current' => 5, 'iso_currency_code' => 'EUR']];
+    Http::fake(['*/transactions/sync' => Http::response([...$this->page, 'accounts' => [$remote]]), '*' => Http::response([])]);
+    expect(fn () => app(PlaidService::class)->sync($this->connection))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+    expect($this->account->fresh()->balance_cents)->toBe(50000)
+        ->and($this->connection->fresh()->cursor)->toBe('saved-cursor')->and(Transaction::count())->toBe(0);
+})->with(['type', 'currency']);
+
+test('settlement across pages keeps reviewed identity and removal-only updates work without an account census', function (): void {
+    $ledger = app(LedgerService::class);
+    $ledger->ingest($this->account, [
+        ['id' => 'authorization', 'date' => $this->delta['date'], 'merchant' => $this->delta['name'], 'pending' => true, 'amount_cents' => -899],
+        ['id' => 'void', 'date' => '2026-08-01', 'merchant' => 'Fixture reversal', 'amount_cents' => -1199],
+    ]);
+    $pending = Transaction::where('pending', true)->sole();
+    $pending->update(['reviewed' => true, 'category' => 'groceries']);
+    $void = Transaction::where('pending', false)->sole();
+    $page = [...$this->page, 'accounts' => [], 'added' => [], 'removed' => [['account_id' => 'checking', 'transaction_id' => 'authorization']], 'next_cursor' => 'page-2', 'has_more' => true];
+    $settled = [...$this->page, 'added' => [[...$this->delta, 'pending_transaction_id' => 'authorization']], 'transactions_update_status' => 'HISTORICAL_UPDATE_COMPLETE'];
+    $removed = [...$page, 'removed' => [['account_id' => 'checking', 'transaction_id' => 'void']], 'next_cursor' => 'removed', 'has_more' => false];
+    Http::fake(['*/transactions/sync' => Http::sequence()->push($page)->push($settled)->push($removed)->push($removed), '*' => Http::response([])]);
+    $plaid = app(PlaidService::class);
+    $plaid->sync($this->connection);
+    expect($pending->fresh()->pending)->toBeFalse()->and($pending->fresh()->reviewed)->toBeTrue()->and($pending->fresh()->removed)->toBeFalse()
+        ->and($pending->fresh()->category)->toBe('groceries')->and(Transaction::count())->toBe(2)
+        ->and($this->connection->fresh()->coverage['history_complete'])->toBeTrue();
+    $plaid->sync($this->connection);
+    $version = $void->fresh()->version;
+    $plaid->sync($this->connection);
+    expect($void->fresh()->version)->toBe($version)->and($void->fresh()->removed)->toBeTrue()
+        ->and($this->account->fresh()->history_start->toDateString())->toBe($this->delta['date'])
+        ->and(Transaction::where('removed', false)->sum('amount_cents'))->toBe(-899);
+});
+
+test('bank failure keeps last success and presents a recoverable error until the next complete sync', function (): void {
+    Http::fake([
+        '*/transactions/sync' => Http::sequence()->push(['error_code' => 'ITEM_LOGIN_REQUIRED'], 400)->push($this->page),
+        '*' => Http::response([]),
+    ]);
+    $job = new \App\Jobs\Trajectory\SyncBank($this->connection->id);
+    $providers = app(\App\Services\Trajectory\BankProviderService::class);
+    expect(fn () => $job->handle($providers))->toThrow(RuntimeException::class);
+    expect($this->connection->fresh()->status)->toBe('needs_attention')
+        ->and($this->connection->fresh()->synced_at->equalTo(now()->subDay()))->toBeTrue()
+        ->and($this->connection->fresh()->coverage['plaid_error'])->toBe('Reconnect this bank to resume updates.');
+    $job->handle($providers);
+    expect($this->connection->fresh()->status)->toBe('connected')
+        ->and($this->connection->fresh()->coverage)->not->toHaveKey('plaid_error');
 });
