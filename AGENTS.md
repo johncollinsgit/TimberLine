@@ -263,3 +263,9 @@ Resume preserves saved registration data and signed releases, uses only the
 authenticated family, and serializes capacity with checkout. Never release an
 unknown provider outcome or invite another payment against a recorded receipt.
 Daily reminders stay default-off until existing verified receipts are reconciled.
+
+## Trajectory development
+
+Read `docs/TRAJECTORY_ROADMAP.md` before starting Trajectory work. Update the affected task after each change with its files, tests, outstanding issues, deployment and verification evidence.
+
+Check financial results against available source records. Exercise customer workflows with a dedicated non-admin customer and supported test connections. Use a separate worktree for each contributor. The lead integrates changes and coordinates the protected production release. Mark a task Verified only after its acceptance criteria pass in the intended environment.
