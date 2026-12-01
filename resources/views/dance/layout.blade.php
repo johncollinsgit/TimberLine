@@ -4,17 +4,26 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     @if(request()->routeIs('dance.home', 'dance.program'))
+        @php
+            $pageProgram = request()->routeIs('dance.program') ? $collection : null;
+            $pageDescription = $pageProgram['description'] ?? 'Explore weekly dance classes and seasonal dance and sign language camps with Tina Collins. View the teaching schedule and sign up as a family.';
+        @endphp
         <link rel="canonical" href="{{ url()->current() }}">
-        <meta name="description" content="{{ $collection['description'] ?? 'Explore weekly dance classes and seasonal dance and sign language camps with Tina Collins. View the teaching schedule and sign up as a family.' }}">
-        <meta property="og:title" content="{{ isset($collection) ? $collection['title'].' | Tina Collins' : 'Dance & Sign with Tina Collins' }}">
+        <meta name="description" content="{{ $pageDescription }}">
+        <meta property="og:title" content="{{ $pageProgram ? $pageProgram['title'].' | Tina Collins' : 'Dance & Sign with Tina Collins' }}">
+        <meta property="og:description" content="{{ $pageDescription }}">
         <meta property="og:type" content="website">
         <meta property="og:url" content="{{ url()->current() }}">
-        <meta property="og:image" content="{{ url('/dance/images/'.($collection['image'] ?? 'hero-wide').'.webp') }}">
+        <meta property="og:image" content="{{ url('/dance/images/'.($pageProgram['image'] ?? 'hero-wide').'.webp') }}">
     @else
         <meta name="robots" content="noindex,nofollow">
         <meta name="csrf-token" content="{{ csrf_token() }}">
     @endif
-    <title>@hasSection('title')@yield('title') | Tina Collins Dance &amp; Sign@else Dance &amp; Sign with Tina Collins @endif</title>
+    @hasSection('title')
+        <title>@yield('title') | Tina Collins Dance &amp; Sign</title>
+    @else
+        <title>Dance &amp; Sign with Tina Collins</title>
+    @endif
     <link rel="icon" href="/dance/favicon.svg" type="image/svg+xml">
     @vite('resources/css/dance-site.css')
     @stack('head')

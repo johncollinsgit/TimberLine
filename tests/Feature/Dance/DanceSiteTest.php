@@ -43,3 +43,26 @@ it('preserves ordinary first-login onboarding on the platform host', function ()
     $this->post('https://app.theeverbranch.com/login', ['email' => $other->email, 'password' => 'password'])
         ->assertRedirect(route('workspace.first-login', absolute: false));
 });
+
+it('renders the studio title and sharing metadata in the homepage HTML', function () {
+    $description = 'Explore weekly dance classes and seasonal dance and sign language camps with Tina Collins. View the teaching schedule and sign up as a family.';
+    $this->get($this->danceHost.'/')->assertOk()
+        ->assertSee('<title>Dance &amp; Sign with Tina Collins</title>', false)
+        ->assertSee('<meta name="description" content="'.$description.'">', false)
+        ->assertSee('<meta property="og:title" content="Dance &amp; Sign with Tina Collins">', false)
+        ->assertSee('<meta property="og:description" content="'.$description.'">', false)
+        ->assertSee('<meta property="og:image" content="'.$this->danceHost.'/dance/images/hero-wide.webp">', false);
+});
+
+it('renders each subsidiary page title and uses the selected program for its sharing metadata', function () {
+    $description = 'Minis, beginner ballet technique, and dance for older students with Tina.';
+    $this->get($this->danceHost.'/programs/private-lessons')->assertOk()
+        ->assertSee('<title>Private lessons | Tina Collins Dance &amp; Sign</title>', false)
+        ->assertSee('<meta property="og:title" content="Private lessons | Tina Collins">', false)
+        ->assertSee('<meta property="og:description" content="'.$description.'">', false)
+        ->assertSee('<meta property="og:image" content="'.$this->danceHost.'/dance/images/private-lesson.webp">', false);
+    $this->get($this->danceHost.'/family/sign-in')->assertOk()
+        ->assertSee('<title>Parent sign-in | Tina Collins Dance &amp; Sign</title>', false)
+        ->assertSee('<meta name="robots" content="noindex,nofollow">', false)
+        ->assertDontSee('property="og:title"', false);
+});
