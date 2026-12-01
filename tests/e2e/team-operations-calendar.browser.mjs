@@ -90,7 +90,8 @@ try {
   await page.waitForFunction(() => window.TeamPremium?.context?.ready()); await page.waitForLoadState('networkidle');
   await page.locator('#tops-panel').waitFor();
   await page.locator('#tops-tabs').getByRole('button', { name: 'Calendar', exact: true }).waitFor();
-  await page.locator('#team-operations').getByLabel('Calendar month', { exact: true }).fill('2026-11');
+  const fixtureMonth = page.locator('#team-operations').getByLabel('Calendar month', { exact: true });
+  await fixtureMonth.fill('2026-11'); await fixtureMonth.blur();
   const grid = page.locator('.tops-event-calendar'), event = grid.locator(`[data-calendar-event="${fixture.event_id}"]`);
   await event.first().waitFor(); assert.equal(await event.count(), 3);
   await page.getByText(/Loaded results · 3 event records/).waitFor();

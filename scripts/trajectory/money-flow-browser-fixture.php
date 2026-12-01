@@ -14,10 +14,8 @@ $space->refresh();
 $cash = App\Models\Trajectory\Account::create(['space_id' => $space->id, 'source_key' => 'fictional:flow-cash', 'name' => 'Fictional checking', 'kind' => 'cash', 'balance_cents' => 500000, 'observed_at' => now(), 'history_start' => now()->subMonths(6)]);
 $card = App\Models\Trajectory\Account::create(['space_id' => $space->id, 'source_key' => 'fictional:flow-card', 'name' => 'Fictional card', 'kind' => 'credit', 'balance_cents' => 100000, 'observed_at' => now()]);
 $today = now($space->timezone)->startOfDay();
-$posted = $today->copy()->subDay();
-if ($posted->year !== $today->year) {
-    $posted = $today;
-}
+// The transaction editor opens the current month, even on its first day.
+$posted = $today->isStartOfMonth() ? $today->copy() : $today->copy()->subDay();
 $post = function ($account, $key, $merchant, $amount, $flow, $category, $reviewed = true) use ($posted) {
     app(App\Services\Trajectory\LedgerService::class)->ingest($account, [['id' => $key, 'date' => $posted->toDateString(), 'merchant' => $merchant, 'amount_cents' => $amount]]);
     $tx = App\Models\Trajectory\Transaction::where('source_key', $account->source_key.':'.$key)->firstOrFail();
