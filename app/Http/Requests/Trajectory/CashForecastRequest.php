@@ -28,7 +28,11 @@ class CashForecastRequest extends FormRequest
         return [
             'name' => 'required|string|max:160',
             'version' => $this->isMethod('patch') ? 'required|integer|min:1' : 'prohibited',
-            'inputs' => 'required|array:accounts,months,debts,strategy,extraDebtPayment,distribution,template,notes,cashCogsRate,bookCogsRate',
+            'inputs' => 'required|array:accounts,months,debts,strategy,extraDebtPayment,distribution,template,notes,cashCogsRate,bookCogsRate,pnlImport',
+            'inputs.pnlImport' => 'sometimes|array:from,through,basis',
+            'inputs.pnlImport.from' => 'required_with:inputs.pnlImport|date_format:Y-m-d',
+            'inputs.pnlImport.through' => 'required_with:inputs.pnlImport|date_format:Y-m-d|after_or_equal:inputs.pnlImport.from',
+            'inputs.pnlImport.basis' => 'required_with:inputs.pnlImport|in:cash,accrual',
             'inputs.notes' => 'sometimes|nullable|string|max:5000',
             'inputs.cashCogsRate' => 'sometimes|nullable|'.$rate,
             'inputs.bookCogsRate' => 'sometimes|nullable|'.$rate,

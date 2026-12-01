@@ -12,6 +12,7 @@ use App\Models\Trajectory\Space;
 use App\Services\Trajectory\CashBalanceSourceService;
 use App\Services\Trajectory\CashForecastFunding;
 use App\Services\Trajectory\FinanceAccess;
+use App\Services\Trajectory\ProfitLossRefreshService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -32,6 +33,7 @@ class CashForecastController extends Controller
         $debt = Record::where('space_id', $space->id)->where('kind', 'debt')->where('active', true)->orderBy('id')->get();
 
         return response()->json([...$this->links($space), 'currency' => $space->currency,
+            'quickbooks_available' => ProfitLossRefreshService::available($space),
             'accounts' => app(CashBalanceSourceService::class)->accountPayload($space, $accounts),
             'debts' => $debt->map(function (Record $record) use ($liabilities) {
                 $data = $record->data;

@@ -10,6 +10,14 @@ use Illuminate\Http\Request;
 
 class ProfitLossRefreshController extends Controller
 {
+    public function forecast(Request $request, Space $space, FinanceAccess $access, ProfitLossRefreshService $reports)
+    {
+        $access->authorize($request->user(), $space);
+        $data = $request->validate(['start' => 'required|date_format:Y-m|after_or_equal:1901-01', 'basis' => 'required|in:cash,accrual']);
+
+        return response()->json($reports->forecast($request->user(), $space, $data['start'], $data['basis']))->header('Cache-Control', 'private, no-store');
+    }
+
     public function store(Request $request, Space $space, FinanceAccess $access, ProfitLossRefreshService $reports)
     {
         $access->authorize($request->user(), $space);

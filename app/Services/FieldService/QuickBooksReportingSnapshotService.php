@@ -72,9 +72,9 @@ class QuickBooksReportingSnapshotService
             );
     }
 
-    protected function accountSections(array $payload): array
+    public function accountSections(array $payload, int $column = 1): array
     {
-        $walk = function (array $nodes, string $path = '', ?string $ancestorGroup = null) use (&$walk): array {
+        $walk = function (array $nodes, string $path = '', ?string $ancestorGroup = null) use (&$walk, $column): array {
             $result = [];
             foreach ($nodes as $index => $node) {
                 if (! is_array($node)) {
@@ -84,12 +84,12 @@ class QuickBooksReportingSnapshotService
                 $summary = (array) data_get($node, 'Summary.ColData', []);
                 $label = trim((string) data_get($columns, '0.value', data_get($summary, '0.value', '')));
                 $amount = data_get($node, 'type') === 'Data' || isset($node['ColData'])
-                    ? data_get($columns, '1.value') : data_get($summary, '1.value');
+                    ? data_get($columns, $column.'.value') : data_get($summary, $column.'.value');
                 $key = $path === '' ? (string) $index : $path.'.'.$index;
                 $id = trim((string) data_get($columns, '0.id', '')) ?: null;
                 $group = $node['group'] ?? $ancestorGroup;
                 $children = $walk((array) data_get($node, 'Rows.Row', []), $key, $group);
-                $direct = data_get($node, 'Header.ColData.1.value');
+                $direct = data_get($node, 'Header.ColData.'.$column.'.value');
                 // Header is this account's own activity; Summary includes its
                 // children. Preserve explicit postings, never a balancing gap.
                 if ($children !== [] && $id !== null && $this->numeric($direct) && round((float) $direct, 2) != 0.0) {
