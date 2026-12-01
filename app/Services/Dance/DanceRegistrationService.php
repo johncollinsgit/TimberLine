@@ -15,8 +15,6 @@ use Illuminate\Validation\ValidationException;
 
 class DanceRegistrationService
 {
-    private const TIME_ZONE = 'America/New_York';
-
     private const TRANSITIONS = [
         'confirm' => [['requested', 'waitlisted'], 'confirmed'],
         'contact' => [['interested'], 'contacted'],
@@ -38,7 +36,7 @@ class DanceRegistrationService
     private function camp(string $program, ?string $stored, ?string $deadline): array
     {
         $start = $stored ?? DanceCatalog::defaultCampDate($program);
-        $today = CarbonImmutable::today(self::TIME_ZONE)->toDateString();
+        $today = CarbonImmutable::today(DanceCatalog::TIME_ZONE)->toDateString();
 
         return [
             'programId' => $program, 'startDate' => $start, 'deadline' => $deadline,

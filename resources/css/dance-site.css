@@ -1,3 +1,5 @@
+@import "./dance-photo-focus.css";
+
 @font-face {
     font-family: Instrument;
     src: url("/dance/fonts/instrument-normal.ttf") format("truetype");
@@ -411,6 +413,7 @@ button {
     color: var(--wine);
 }
 .card-photo {
+    border-radius: 16px;
     overflow: hidden;
     background: #ddcec9;
 }
@@ -418,14 +421,26 @@ button {
     object-fit: cover;
     width: 100%;
     height: auto;
-    aspect-ratio: 1.42;
+    aspect-ratio: 16 / 9;
     transition: transform 0.3s;
 }
 .program-card:hover .card-photo img {
     transform: scale(1.025);
 }
-.private-lesson img {
-    object-position: center 40%;
+.studio-at-the-barre img,
+.collection-head > .studio-at-the-barre {
+    object-position: var(--dance-photo-position, center);
+}
+.card-photo.studio-class-portrait img {
+    object-fit: contain;
+}
+.program-card:hover .studio-class-portrait img {
+    transform: none;
+}
+.collection-head > img.studio-class-portrait {
+    height: auto;
+    max-height: none;
+    align-self: center;
 }
 .card-body {
     padding: 17px 0 12px;
@@ -466,6 +481,7 @@ button {
     align-items: center;
 }
 .portrait img {
+    border-radius: 16px;
     aspect-ratio: 3/3.7;
     object-fit: cover;
     object-position: center 34%;
@@ -532,6 +548,7 @@ button {
     margin: 10px 0 18px;
 }
 .collection-head > img {
+    border-radius: 16px;
     width: 100%;
     height: 100%;
     max-height: 370px;
@@ -812,9 +829,6 @@ button {
     .program-grid {
         grid-template-columns: 1fr;
     }
-    .card-photo img {
-        aspect-ratio: 1.85;
-    }
     .card-body h3 {
         font-size: 2.3rem;
     }
@@ -889,11 +903,24 @@ button {
     padding: 19px 0;
     display: grid;
     align-items: center;
-    grid-template-columns: 1fr 2fr 1.15fr;
+    grid-template-columns: clamp(6rem, 11vw, 9rem) 1fr 1.8fr 1.1fr;
     gap: 22px;
 }
 .schedule-row:last-child {
     border-bottom: 1px solid var(--line);
+}
+.listing-photo {
+    display: block;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 1;
+    object-fit: cover;
+    object-position: var(--dance-photo-position, center 35%);
+    border-radius: 14px;
+}
+.camp-choice {
+    display: grid;
+    grid-template-columns: clamp(6rem, 11vw, 9rem) minmax(0, 1fr) auto;
 }
 .schedule-day {
     font-weight: 600;
@@ -935,11 +962,24 @@ button {
         display: block;
     }
     .schedule-row {
-        grid-template-columns: 90px 1fr;
+        grid-template-columns: clamp(4.5rem, 19vw, 7rem) minmax(0, 1fr);
         gap: 5px 13px;
     }
+    .schedule-row .listing-photo {
+        grid-row: span 3;
+        align-self: start;
+    }
+    .camp-choice {
+        grid-template-columns: clamp(4.5rem, 19vw, 7rem) minmax(0, 1fr);
+        gap: 10px 14px;
+    }
+    .camp-choice h3 {
+        font-size: 1.55rem;
+    }
+    .camp-choice .button,
     .schedule-register {
         grid-column: 2;
+        justify-self: start;
     }
     .schedule-class h3 {
         font-size: 1.45rem;
