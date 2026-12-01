@@ -6,10 +6,12 @@ use App\Models\DanceRegistration;
 use App\Models\MarketingProfile;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Notifications\Dance\DanceStudioRegistrationUpdate;
 use App\Services\Dance\DanceCatalog;
 use App\Services\Marketing\CustomerMergeService;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Notification;
 
 function danceTestUrl(string $path): string
 {
@@ -169,6 +171,7 @@ test('a customer merge updates a dance signup’s profile link while preserving 
 });
 
 test('a saved family cart can be edited and submits only the assigned dancers together', function () {
+    Notification::fake();
     $this->actingAs($this->danceStaff);
     $revision = $this->getJson(danceTestUrl('family'))->json('revision');
     $cart = [
@@ -188,6 +191,7 @@ test('a saved family cart can be edited and submits only the assigned dancers to
     $invalid = $this->postJson(danceTestUrl('family/cart'), $cart)->assertOk()->json('revision');
     $this->postJson(danceTestUrl('family/checkout'), ['revision' => $invalid])->assertUnprocessable();
     $this->getJson(danceTestUrl('family'))->assertJsonCount(0, 'registrations');
+    Notification::assertNothingSent();
     $cart['revision'] = $invalid;
     $cart['items'][1]['dancerKeys'] = [1];
     $valid = $this->postJson(danceTestUrl('family/cart'), $cart)->assertOk()->json('revision');
@@ -195,4 +199,9 @@ test('a saved family cart can be edited and submits only the assigned dancers to
         ->assertJsonPath('registrations.0.dancers.0.name', 'Younger')->assertJsonPath('registrations.1.dancers.0.name', 'Older');
     $this->getJson(danceTestUrl('family'))->assertJsonPath('cart', null)->assertJsonCount(2, 'registrations');
     $this->postJson(danceTestUrl('family/checkout'), ['revision' => $valid])->assertConflict();
+    Notification::assertSentOnDemandTimes(DanceStudioRegistrationUpdate::class, 3);
+    foreach (config('dance.studio_notification_emails') as $email) {
+        Notification::assertSentOnDemand(DanceStudioRegistrationUpdate::class,
+            fn ($notification, $channels, $notifiable) => $notification->count === 2 && $notifiable->routes['mail'] === $email);
+    }
 });

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Dance;
 use App\Http\Controllers\Controller;
 use App\Models\DanceFamily;
 use App\Models\Tenant;
+use App\Notifications\Dance\DanceStudioRegistrationUpdate;
 use App\Services\Dance\DanceRegistrationService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -45,7 +46,10 @@ class DanceRegistrationController extends Controller
             'dancers' => 'required|array|list|min:1|max:20', 'dancers.*' => 'required|array:name,age', 'dancers.*.name' => $name, 'dancers.*.age' => 'required|integer|min:0|max:120',
         ]);
 
-        return response()->json(['registration' => $this->studio->create($this->tenant($request), $request->attributes->get('dance_family'), $data)], 201);
+        $registration = $this->studio->create($this->tenant($request), $request->attributes->get('dance_family'), $data);
+        DanceStudioRegistrationUpdate::notifyStudio(1);
+
+        return response()->json(['registration' => $registration], 201);
     }
 
     private function lockedFamily(Request $request): DanceFamily
@@ -102,6 +106,8 @@ class DanceRegistrationController extends Controller
             }
             $family->saved_cart = null;
             $family->save();
+
+            DanceStudioRegistrationUpdate::notifyStudio(count($registrations));
 
             return response()->json(['registrations' => $registrations, 'revision' => $family->cartRevision()], 201);
         }, 3);
