@@ -2,6 +2,7 @@
 
 namespace App\Support\Auth;
 
+use App\Http\Middleware\DanceStudioAccess;
 use App\Models\Tenant;
 use App\Models\User;
 use Illuminate\Http\Request;
@@ -18,6 +19,14 @@ class PostLoginRedirectResolver
         $memberships = $this->memberships($user);
         $membershipMap = $this->membershipMap($memberships);
         $intent = $this->intentStore->pull($request);
+
+        if (DanceStudioAccess::studioHost($request) && $user->is_active && $user->hasVerifiedEmail()
+            && ($memberships->isEmpty() || parse_url((string) $request->session()->get('url.intended'), PHP_URL_PATH) === '/family')) {
+            $intended = $this->pullIntendedDecision($request, $membershipMap);
+            $path = $intended['accepted'] ? $intended['path'] : null;
+
+            return is_string($path) && parse_url($path, PHP_URL_PATH) === '/family' ? $path : '/family';
+        }
 
         if ($memberships->isEmpty()
             && ! HomeRedirect::isPlatformOperator($user)

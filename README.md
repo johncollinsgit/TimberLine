@@ -1,3 +1,11 @@
+## Tina Collins Dance & Sign
+
+The public studio for tenant 23 runs on `danceandsigncamp.theeverbranch.com`. Parents sign in using a single-use, 20-minute email link. Opening the email link shows a confirmation screen. Confirming it opens a studio-only family session. Families can also use an existing active, verified Everbranch account with the same email. Only active studio workspace owners, admins and managers can access the roster at `/studio`.
+
+Family requests in `dance_registrations` belong to a tenant-local `dance_families` identity. A request can link to an existing, unambiguous canonical customer in the same tenant using the verified family email. Family contact and dancer details are encrypted. CHEE manages Monday sign-ups and payment directly.
+
+Listed camps accept requests for Tina to review until a studio manager sets a registration cutoff. The cutoff can fall before, on, or after the start date. Submissions stay open through the cutoff day in America/New_York. Undated camps collect expressions of interest.
+
 ## Recharge replacement ledger and purchase gateways (October 30; source candidate)
 
 The examined [replacement plan](docs/operations/subscriptions-recharge-replacement.md)

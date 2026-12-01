@@ -1,0 +1,45 @@
+<?php
+
+use App\Http\Middleware\DanceStudioAccess;
+use App\Models\Tenant;
+use App\Models\User;
+
+beforeEach(function (): void {
+    $this->travelTo(\Illuminate\Support\Carbon::parse('2026-12-01 12:00:00', 'America/New_York'));
+    $this->withoutVite();
+    $this->danceHost = 'https://'.DanceStudioAccess::HOST;
+    $this->studioTenant = Tenant::forceCreate(['id' => 23, 'name' => 'Dance & Sign', 'slug' => 'danceandsigncamp']);
+});
+
+it('serves the public studio on its native root while keeping staff and family records private', function (): void {
+    $this->get($this->danceHost.'/')->assertOk()
+        ->assertViewIs('dance.home')->assertSee('CHEE homeschool group')->assertSee('Registration and payment through CHEE.')
+        ->assertSee('Little Wiggles')->assertSee('Beginner ballet technique')->assertSee('Ultra Minis')
+        ->assertSee('Patrick Square')->assertSee('tuesday-1230')->assertSee('tuesday-1300')->assertDontSee('chatgpt.site');
+    $this->get($this->danceHost.'/programs/camps')->assertOk()->assertSee('June 7–11')->assertSee('July 12–17')
+        ->assertSee('December 7–11, 2026')->assertSee('Accepting requests for Tina to review')->assertDontSee('November 7, 2026');
+    $this->getJson($this->danceHost.'/dance/api/family')->assertUnauthorized();
+    $this->getJson($this->danceHost.'/dance/api/studio')->assertUnauthorized();
+    $this->get($this->danceHost.'/studio')->assertRedirect('/login');
+    $manager = User::factory()->create(['is_active' => true]);
+    $this->studioTenant->users()->attach($manager->id, ['role' => 'manager', 'membership_active' => true]);
+    $this->actingAs($manager)->get($this->danceHost.'/studio')->assertOk()->assertViewIs('dance.portal');
+    $this->get('https://theeverbranch.com/')->assertDontSee('The teaching week.');
+});
+
+it('returns a verified Everbranch account to its selected family session after native password login', function (): void {
+    $family = User::factory()->create(['is_active' => true, 'role' => 'member', 'email_verified_at' => now()]);
+    $path = '/family?program=tuesday-family&session=tuesday-1230';
+    $this->get($this->danceHost.$path)->assertRedirect('/family/sign-in');
+    $this->post($this->danceHost.'/login', ['email' => $family->email, 'password' => 'password'])
+        ->assertSessionHasNoErrors()->assertRedirect($path);
+    $this->get($this->danceHost.$path)->assertOk()->assertViewIs('dance.portal');
+    $this->get($this->danceHost.'/studio')->assertForbidden();
+    expect($family->tenants()->count())->toBe(0);
+});
+
+it('preserves ordinary first-login onboarding on the platform host', function (): void {
+    $other = User::factory()->create(['is_active' => true, 'role' => 'member', 'email_verified_at' => now()]);
+    $this->post('https://app.theeverbranch.com/login', ['email' => $other->email, 'password' => 'password'])
+        ->assertRedirect(route('workspace.first-login', absolute: false));
+});
