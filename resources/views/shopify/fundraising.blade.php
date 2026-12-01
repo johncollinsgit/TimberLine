@@ -106,7 +106,7 @@
 
             <section class="rounded-xl border border-zinc-200 bg-white p-5 shadow-sm">
                 <h2 class="text-lg font-semibold text-zinc-950">Invoice packages</h2>
-                <p class="mt-1 text-sm text-zinc-600">Drafts are created only in the connected Modern Forestry QuickBooks company linked by johncollinsemail@gmail.com. Review every line before creating a draft. Approve and send separately to info@theforestrystudio.com. Check the card-surcharge setting in QuickBooks before sending; Everbranch cannot verify it.</p>
+                <p class="mt-1 text-sm text-zinc-600">The first-of-month run creates a QuickBooks draft from verified prior-month orders and emails a review link to modernforestryshipping@gmail.com and johncollinsemail@gmail.com. Review the draft before an admin clicks Send to info@bedsheetfundraising.com. Check the card-surcharge setting in QuickBooks before sending; Everbranch cannot verify it.</p>
                 <div class="mt-4 space-y-3">
                     @forelse($desk['packages'] as $invoice)
                         <article class="rounded-lg border border-zinc-200 p-4">
@@ -189,7 +189,7 @@
                         }
                         if (action === 'send') {
                             const reference = button.dataset.reference;
-                            if (!confirm(`Approve and send ${reference} to info@theforestrystudio.com from the Modern Forestry QuickBooks company? This enables card and ACH payment. First confirm the card surcharge in QuickBooks if you want the fee applied only when a card is used.`)) return;
+                            if (!confirm(`Approve and send ${reference} to info@bedsheetfundraising.com from the Modern Forestry QuickBooks company? This enables card and ACH payment. First confirm the card surcharge in QuickBooks if you want the fee applied only when a card is used.`)) return;
                             await request(packageUrl('send', id), 'POST', { confirmation: `SEND ${reference}` });
                         }
                         if (action === 'link') {

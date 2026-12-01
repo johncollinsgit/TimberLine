@@ -2599,21 +2599,21 @@ Read `SYSTEM_SNAPSHOT.md` before making changes.
 
 ## Modern Forestry fundraiser invoice preparation (2026-08-19)
 
-- The verified Modern Forestry retail Shopify Settings page has a
-  configuration-only Fundraiser Order Invoicing card. It stores payer/contact,
-  cadence, terms, source-shipping, and tax-review posture; its default internal
-  notification address is `info@theforestrystudio.com`.
+- The verified Modern Forestry retail Shopify Settings page has a Fundraiser
+  Order Invoicing card. It stores payer/contact, cadence, terms,
+  source-shipping, and tax-review posture; its default package notification
+  address is `info@theforestrystudio.com`.
 - Its token-protected Zapier order intake is a dedicated encrypted,
-  duplicate-protected manual-review queue. It must not be treated as an active
-  commerce or payment lane: QuickBooks invoice creation/delivery, collection,
-  tax decisions, and email-open tracking remain disabled until the requirements in
-  `docs/operations/modern-forestry-fundraiser-order-invoicing-runbook.md` are
-  satisfied. Never route the flow through legacy orders, Shopify Checkout, the
-  Website commerce lane, or the platform's direct-invoice system.
+  duplicate-protected review queue. Never route the flow through legacy orders,
+  Shopify Checkout, the Website commerce lane, or the platform's direct-invoice
+  system. See `docs/operations/modern-forestry-fundraiser-order-invoicing-runbook.md`.
 - The monthly command runs at 9:00 AM America/New_York on the 1st and processes
-  the prior calendar month. It only packages already approved Zapier orders.
-  QuickBooks writes and sends require separate production gates and exact
-  customer/item mappings; a scheduled command alone is not proof of delivery.
+  the prior calendar month. It verifies Shopify orders and purchased-label costs,
+  prepares a package, creates an unsent QuickBooks draft, and emails two internal
+  reviewers a draft link. Unverified orders block a partial draft. The customer
+  invoice is sent only on the admin Send action. QuickBooks writes and sends
+  require separate production gates and exact customer/item mappings; a
+  scheduled command alone is not proof of delivery.
 
 ## Modern Forestry embedded app base (2026-08-19)
 
