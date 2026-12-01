@@ -327,7 +327,7 @@ test('backfill uses capped overlapping windows across polling slots and repairs 
     $service = app(SimpleFinService::class);
     $service->sync($connection);
     expect($requests)->toHaveCount(4)
-        ->and($requests[1][1])->toBe($requests[0][0] + 5 * 86400)
+        ->and($requests[1][1])->toBe($requests[0][0] + 5 * 86400 - 1)
         ->and($connection->fresh()->coverage['history_complete'])->toBeFalse();
 
     for ($slot = 0; $slot < 7 && ! $connection->fresh()->coverage['history_complete']; $slot++) {
@@ -337,12 +337,62 @@ test('backfill uses capped overlapping windows across polling slots and repairs 
         expect(count($requests) - $count)->toBeLessThanOrEqual(4);
     }
     expect($connection->fresh()->coverage['history_complete'])->toBeTrue()
-        ->and(json_decode($connection->fresh()->cursor, true)['backfill_end'])->toBe($target)
+        ->and(json_decode($connection->fresh()->cursor, true)['backfill_end'])->toBe(\Carbon\CarbonImmutable::createFromTimestampUTC($target)->startOfDay()->timestamp)
         ->and(Transaction::count())->toBe(1);
     foreach ($requests as [$start, $end]) {
-        expect($end - $start)->toBeLessThanOrEqual(45 * 86400);
+        expect($end - $start)->toBeLessThanOrEqual(45 * 86400)->and($start % 86400)->toBe(0);
     }
     $this->travel(100)->days();
     $service->sync($connection);
     expect($connection->fresh()->coverage['history_complete'])->toBeFalse();
+});
+
+test('a recent replay after three seconds and after midnight uses stable identities and excludes out-of-window postings', function (): void {
+    $connection = ($this->connection)();
+    $posted = now()->subDay()->timestamp;
+    $latestStarts = [];
+    Http::fake(function ($request) use (&$latestStarts, $posted) {
+        $from = (int) $request['start-date'];
+        $until = (int) $request['end-date'];
+        $transactions = [];
+        if ($posted >= $from && $posted <= $until) {
+            $latestStarts[] = $from;
+            // The public demo's ID depends on the time of day of the start bound.
+            $tx = ['id' => 'source-'.($from % 86400), 'description' => 'Fixture coffee', 'posted' => $posted, 'amount' => '-3.14'];
+            $transactions = [$tx, [...$tx, 'id' => 'second-'.$tx['id']], [...$tx, 'id' => 'outside', 'posted' => $until + 86400]];
+        }
+
+        return Http::response(($this->response)([[...$this->remote, 'transactions' => $transactions]]));
+    });
+    $service = app(SimpleFinService::class);
+    $service->sync($connection);
+    $rows = Transaction::orderBy('id')->get()->map->getRawOriginal()->all();
+    expect($rows)->toHaveCount(2);
+    $this->travel(3)->seconds();
+    $service->sync($connection);
+    $this->travel(1)->day();
+    $service->sync($connection);
+    expect($latestStarts)->toHaveCount(3)->and($latestStarts[0] % 86400)->toBe(0)->and($latestStarts[1])->toBe($latestStarts[0])
+        ->and($latestStarts[2] - $latestStarts[0])->toBe(86400)
+        ->and(Transaction::orderBy('id')->get()->map->getRawOriginal()->all())->toBe($rows);
+});
+
+test('a replacement source identity pauses the whole window while two equal purchases reported together are retained', function (): void {
+    $connection = ($this->connection)();
+    $original = $this->remote['transactions'][0];
+    $rows = [$original];
+    Http::fake(function () use (&$rows) {
+        return Http::response(($this->response)([[...$this->remote, 'transactions' => $rows]]));
+    });
+    $service = app(SimpleFinService::class);
+    $service->sync($connection);
+    $cursor = $connection->fresh()->cursor;
+    $tx = Transaction::sole();
+    $tx->update(['reviewed' => true, 'category' => 'materials']);
+    $rows = [[...$original, 'id' => 'new-source-key']];
+    expect(fn () => $service->sync($connection))->toThrow(\Illuminate\Validation\ValidationException::class);
+    expect($connection->fresh()->cursor)->toBe($cursor)->and(Transaction::count())->toBe(1)->and($tx->fresh()->category)->toBe('materials');
+    $rows[] = $original;
+    $service->sync($connection);
+    expect(Transaction::count())->toBe(2)->and(Transaction::sum('amount_cents'))->toBe(-3998)->and($tx->fresh()->reviewed)->toBeTrue();
 });

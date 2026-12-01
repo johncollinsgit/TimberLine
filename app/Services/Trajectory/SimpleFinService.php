@@ -279,11 +279,10 @@ class SimpleFinService
             $end = $now->addSecond()->timestamp;
             // Some Bridge institutions cap requests at 45 days. Overlap older
             // windows by five days for posting delays and deduplicate by provider ID.
-            $windowSeconds = 45 * 86400 - 1;
-            $latestStart = $end - $windowSeconds;
+            $latestStart = $now->startOfDay()->subDays(44)->timestamp;
             $cursor = $connection->cursor ? json_decode($connection->cursor, true, 8, JSON_THROW_ON_ERROR) : [];
-            $target = $cursor['target'] ?? $now->subDays(730)->timestamp;
-            $backfillEnd = $cursor['backfill_end'] ?? $latestStart;
+            $target = CarbonImmutable::createFromTimestampUTC($cursor['target'] ?? $now->subDays(730)->timestamp)->startOfDay()->timestamp;
+            $backfillEnd = CarbonImmutable::createFromTimestampUTC($cursor['backfill_end'] ?? $latestStart)->startOfDay()->timestamp;
             $latestEnd = $cursor['latest_end'] ?? $connection->synced_at?->timestamp;
             // A partial older-format response may have bookmarked a full 90-day
             // request even when that range was capped. Re-read that span safely.
@@ -292,8 +291,8 @@ class SimpleFinService
             }
             $windows = [[$latestStart, $end, false]];
             for ($boundary = $backfillEnd; $boundary > $target && count($windows) < 4; $boundary = $start) {
-                $until = min($end, $boundary + 5 * 86400);
-                $start = max($target, $until - $windowSeconds);
+                $until = $boundary + 5 * 86400 - 1;
+                $start = max($target, $boundary - 40 * 86400);
                 $windows[] = [$start, $until, true];
             }
             foreach ($windows as [$start, $until, $historical]) {
@@ -310,7 +309,7 @@ class SimpleFinService
                 }
                 $next = ['target' => $target, 'backfill_end' => $historical && ! $partial ? $start : $backfillEnd, 'latest_end' => $latestEnd];
                 $next['complete'] = $next['backfill_end'] <= $target;
-                $this->apply($connection, $owner, $data, $next, $partial);
+                $this->apply($connection, $owner, $data, $next, $partial, $start, min($until, $now->timestamp));
                 $backfillEnd = $next['backfill_end'];
                 if ($partial || empty($connection->refresh()->coverage['account_spaces'])) {
                     break;
@@ -319,9 +318,42 @@ class SimpleFinService
         });
     }
 
-    private function apply(Connection $connection, User $owner, array $data, array $cursor, bool $partial): void
+    private function checkReplayIdentities(Account $account, array $rows): void
     {
-        DB::transaction(function () use ($connection, $owner, $data, $cursor, $partial): void {
+        if (! $rows) {
+            return;
+        }
+        $dates = array_column($rows, 'date');
+        $existing = Transaction::where('account_id', $account->id)->where('posted_on', '>=', min($dates))
+            ->where('posted_on', '<', CarbonImmutable::parse(max($dates), 'UTC')->addDay()->toDateString())
+            ->get(['source_key', 'posted_on', 'amount_cents', 'merchant', 'source'])->keyBy('source_key');
+        $incoming = [];
+        foreach ($rows as $row) {
+            $key = $account->source_key.':'.$row['id'];
+            if (isset($incoming[$key]) && $incoming[$key] !== $row) {
+                $this->fail('SimpleFIN returned conflicting transactions under the same identifier. Your saved records have been retained.');
+            }
+            $incoming[$key] = $row;
+        }
+        // Stable IDs distinguish two identical purchases. If a previously seen
+        // ID disappears as a matching new one arrives, neither merging nor adding
+        // it is justified. This also protects imports made with legacy window bounds.
+        $missing = [];
+        foreach ($existing as $key => $transaction) {
+            if (! isset($incoming[$key]) && ($transaction->source['source_provider'] ?? null) === 'simplefin') {
+                $missing[json_encode([$transaction->posted_on->toDateString(), $transaction->amount_cents, $transaction->merchant], JSON_THROW_ON_ERROR)] = true;
+            }
+        }
+        foreach ($incoming as $key => $row) {
+            if (! $existing->has($key) && isset($missing[json_encode([$row['date'], $row['amount_cents'], $row['merchant']], JSON_THROW_ON_ERROR)])) {
+                $this->fail('SimpleFIN returned a different identifier for a matching posted transaction. This refresh was paused to prevent double counting. Your saved records have been retained.');
+            }
+        }
+    }
+
+    private function apply(Connection $connection, User $owner, array $data, array $cursor, bool $partial, int $from, int $through): void
+    {
+        DB::transaction(function () use ($connection, $owner, $data, $cursor, $partial, $from, $through): void {
             $connection = Connection::whereKey($connection->id)->lockForUpdate()->firstOrFail();
             if ($connection->status === 'disconnected') {
                 return;
@@ -381,13 +413,17 @@ class SimpleFinService
                         continue;
                     }
                     if (! is_string($tx['id'] ?? null) || $tx['id'] === '' || ! is_int($tx['posted'] ?? null) || $tx['posted'] < 1
-                        || $tx['posted'] > now()->addDay()->timestamp || ! is_string($tx['description'] ?? null)) {
+                        || ! is_string($tx['description'] ?? null)) {
                         $this->fail('SimpleFIN returned an incomplete transaction. Saved records have been retained.');
+                    }
+                    if ($tx['posted'] < $from || $tx['posted'] > $through) {
+                        continue;
                     }
                     $rows[] = ['id' => hash('sha256', $tx['id']), 'date' => CarbonImmutable::createFromTimestampUTC($tx['posted'])->toDateString(),
                         'merchant' => mb_substr($tx['description'], 0, 160), 'amount_cents' => $this->amount($tx['amount'] ?? null),
                         'source_provider' => 'simplefin', 'pending' => false];
                 }
+                $this->checkReplayIdentities($account, $rows);
                 app(LedgerService::class)->ingest($account, $rows);
                 $account->update(['history_start' => Transaction::where('account_id', $account->id)->where('removed', false)->min('posted_on')]);
             }

@@ -72,8 +72,12 @@ provider accounts request, including failed attempts and account discovery, coun
 against a shared rolling budget of 20 per access URL per 24 hours, below SimpleFIN's
 published 24-request expectation. Sync backfills up to 730 requested days in
 windows of up to 45 days with five days of overlap. Each run checks recent data
-and requests up to three older windows, committing each response and its progress
-atomically. The Bridge guide documents a 90-day maximum, while the public demo
+and requests up to three older windows. Every request starts at UTC midnight.
+Only postings within the requested interval through the check time are imported.
+Each response commits with its cursor. A previously seen identifier disappearing
+alongside a new one with the same account, posting date, amount and description
+pauses the window for review. Distinct identifiers reported together remain
+distinct purchases. The Bridge guide documents a 90-day maximum, while the public demo
 also warns that requests longer than 45 days may be capped. A partial older-format
 cursor or a gap longer than the recent window resumes backfill across the gap.
 The observed transaction start is actual returned history, not the requested start.
