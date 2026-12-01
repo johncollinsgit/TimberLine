@@ -723,6 +723,13 @@ a transaction, especially for a variable bill. Face Punched keeps its existing
 one-time expense meaning. Spending Opportunity uses the owner's discretionary
 spending profile. Use the existing edit and undo controls to correct a decision.
 
+Upcoming Bills compares a confirmed fixed schedule with posted charges on the same
+account at the same merchant. A single higher expense near the due date opens a
+possible price increase for review. The customer can inspect the charge and edit
+the schedule after checking the invoice. An unmatched past due date prompts a
+statement check. Weekly and biweekly matching windows keep adjacent installments
+separate.
+
 For a live ingestion audit, compare mapped accounts, connection status,
 `synced_at`, posting dates, actual row creation times and retained queue failures.
 Group new inserts separately from provider sync attempts. A webhook-driven Plaid

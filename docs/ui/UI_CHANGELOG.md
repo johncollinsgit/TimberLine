@@ -1,3 +1,9 @@
+## 2026-12-01 · Trajectory recurring bill review
+
+Upcoming Bills flags a possible increase when a posted charge exceeds a fixed
+bill. Bill details show the scheduled amount and the dated charge. Customers can
+open the charge or review the saved schedule separately.
+
 ## 2026-11-30 · Transaction review and card checks
 
 Transactions and Needs review share a selection toolbar. Select visible purchases,
