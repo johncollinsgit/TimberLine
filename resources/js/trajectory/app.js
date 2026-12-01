@@ -466,10 +466,16 @@ function boot() {
     const refreshed = await visualFinance.refresh({afterSave: true, isCurrent: current});
     if (!current()) return true;
     if (!refreshed) return false;
+    const scrollTop = window.scrollY;
     visualFinance.patchLedger();
     transactionReview.synchronize(visualFinance.getVisibleLedgerRows());
     rememberRangeProjection();
     historyNavigation.sync();
+    // Removing a row can clamp the viewport before the save notice is laid out.
+    // Restore this mounted view after the status and focus changes settle together.
+    requestAnimationFrame(() => {
+      if (current() && window.scrollY !== scrollTop) window.scrollTo({top:scrollTop, behavior:'instant'});
+    });
     return true;
   }
 
