@@ -34,6 +34,7 @@ await ui.refresh();render();window.fixture={ui,calls,changes,foreground,setMerch
 </script></body></html>`;
 
 const files = {'/split-editor.js':'resources/js/trajectory/split-editor.js','/money.js':'resources/js/trajectory/money.js','/transaction-review.js':'resources/js/trajectory/transaction-review.js', '/module.js': 'resources/js/trajectory/visual-finance.js', '/navigation.js': 'resources/js/trajectory/navigation-history.js', '/foreground.js':'resources/js/trajectory/foreground-refresh.js', '/theme.js': 'resources/js/trajectory/chart-theme.js', '/chart.js': 'node_modules/chart.js/dist/chart.umd.js', '/app.css': 'resources/js/trajectory/app.css', '/visual.css': 'resources/js/trajectory/visual-finance.css',
+    '/cash-funding-budget.js':'resources/js/trajectory/cash-funding-budget.js',
     '/seasonal-cards.js':'resources/js/trajectory/seasonal-cards.js',
     '/transfer-match.js':'resources/js/trajectory/transfer-match.js',
     '/transaction-icons.js':'resources/js/trajectory/transaction-icons.js',

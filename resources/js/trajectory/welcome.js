@@ -1,3 +1,4 @@
+import {cashForecastLink} from './cash-funding-budget.js';
 // This guide reads the current space and opens its existing editors/importers.
 // It never writes financial records or treats an unfinished step as a zero.
 const stepKeys = ['accounts', 'budget', 'income', 'bills', 'debt', 'sources'];
@@ -34,6 +35,8 @@ export function welcomeUI({getData, esc, btn, navigate, render: redraw, budgetIm
     redraw();
   }
   function cards(data, state) {
+    const forecast = data.space?.kind === 'business' ? cashForecastLink(data.space.id) : null;
+    const setupForecast = forecast ? '<a class="vf-forecast-link" href="' + forecast + '">Set up account funding</a>' : '';
     const budgetImport = budgetImportAction ? native('Import an existing budget', budgetImportAction) : '';
     return [
       {
@@ -47,7 +50,7 @@ export function welcomeUI({getData, esc, btn, navigate, render: redraw, budgetIm
         key: 'budget', label: 'Budget', status: state.budgets ? `${state.budgets} targets recorded` : 'Bring your plan or build one',
         heading: 'Give your money a direction.',
         text: 'Bring an existing budget or add monthly targets for spending, savings and debt. Imported targets need review; a plan does not establish income received or a lender payment.',
-        controls: native('Add a budget target', 'add', 'data-kind="budget"') + budgetImport + native('Review your budget', 'welcome-go', 'data-view="budget"'),
+        controls: native('Add a budget target', 'add', 'data-kind="budget"') + budgetImport + setupForecast + native('Review your budget', 'welcome-go', 'data-view="budget"'),
         note: 'Keep the original budget dates and source. Unknown amounts can stay unknown while you gather evidence.',
       },
       {

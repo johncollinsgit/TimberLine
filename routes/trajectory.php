@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Trajectory\AccountLedgerController;
+use App\Http\Controllers\Trajectory\CashForecastController;
 use App\Http\Controllers\Trajectory\MedicalDocumentController;
 use App\Http\Controllers\Trajectory\PlanningController as Planning;
 use App\Http\Controllers\Trajectory\ProfitLossExportController;
@@ -17,6 +18,12 @@ Route::middleware(['auth', 'verified', 'throttle:120,1'])->prefix('trajectory')-
     Route::post('/businesses', [Planning::class, 'addBusiness']);
     Route::post('/invites/accept', [Trajectory::class, 'acceptInvite'])->name('trajectory.acceptInvite');
     Route::prefix('/spaces/{space}')->whereNumber('space')->group(function (): void {
+        Route::get('/cash-forecast', [CashForecastController::class, 'page'])->name('trajectory.cash-forecast');
+        Route::get('/cash-forecasts', [CashForecastController::class, 'index']);
+        Route::post('/cash-forecasts', [CashForecastController::class, 'save']);
+        Route::get('/cash-forecasts/{scenario}', [CashForecastController::class, 'show'])->whereNumber('scenario');
+        Route::patch('/cash-forecasts/{scenario}', [CashForecastController::class, 'save'])->whereNumber('scenario');
+        Route::post('/cash-forecasts/{scenario}/apply', [CashForecastController::class, 'apply'])->whereNumber('scenario');
         Route::patch('/workspace', [Planning::class, 'settings']);
         Route::post('/accounts/{account}/assign', [Planning::class, 'assign']);
         Route::post('/transactions/{transaction}/anomaly', [Planning::class, 'anomaly']);

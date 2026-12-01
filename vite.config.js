@@ -37,6 +37,7 @@ export default defineConfig(() => ({
         'resources/js/highlevel/fleet.js',
         'resources/js/field-service/fleet-map.js',
         'resources/js/trajectory/app.js',
+        'resources/js/trajectory/cash-forecast.jsx',
         'resources/js/admin/master-data-grid.tsx',
         'resources/js/marketing/customers-grid.tsx',
         'resources/js/field-service/jobs-grid.tsx',

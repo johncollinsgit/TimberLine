@@ -1,3 +1,7 @@
+## Trajectory business account funding (source candidate)
+
+The business cash forecast models operating and materials cash, debt minimums, savings distributions and account reserves. A saved scenario can publish dated allocation targets to the native monthly Budget. See the [Trajectory runbook](docs/operations/trajectory-runbook.md#business-cash-forecast) for the onboarding and budget workflow.
+
 ## Teams show texts (source candidate)
 
 Teams event managers can review a show-based SMS audience, attach an MMS photo,

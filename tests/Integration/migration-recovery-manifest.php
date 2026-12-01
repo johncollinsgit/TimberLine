@@ -3,6 +3,10 @@
 declare(strict_types=1);
 
 return [
+    '2026_12_01_200000_create_trajectory_cash_forecasts.php' => [
+        'test' => 'tests/Integration/TrajectoryCashForecastMySqlRecoveryTest.php',
+        'scenarios' => ['Restore the missing space foreign key after the table commits, retaining encrypted forecasts across retries and application rollback.'],
+    ],
     '2026_12_01_180000_create_dance_registration_tables.php' => [
         'test' => 'tests/Integration/DanceMySqlMigrationRecoveryTest.php',
         'scenarios' => ['Resume after the schedule table commits, restore missing tenant indexes, and retain family accounts, used sign-in links, and encrypted registrations through retries and application rollback.'],

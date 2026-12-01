@@ -28,6 +28,7 @@ class MonthlyBudgetService
             })->all();
             $projection['defaults'] = array_intersect_key($projection['defaults'], array_fill_keys($keys, true));
         }
+        $cashFunding = app(CashForecastFunding::class)->selected($space, $records, $month->format('Y-m'));
         $projection ??= app(BudgetDefaultsService::class)->project($space, $records, $month);
         $records = $projection['records'];
         $superseded = $records->filter(fn ($record) => $record instanceof Record && $record->kind === 'budget' && $record->active
@@ -166,6 +167,7 @@ class MonthlyBudgetService
         return [
             'month' => $month->format('Y-m'), 'from' => $start, 'through' => $end,
             'defaults' => $projection['defaults'],
+            'cash_funding' => $cashFunding,
             'income_percentage_policy_ids' => $policyIds,
             'income_percentage_policies' => $policyPlans,
             'fixed_spending_cents' => $purposes['spending']['overlapping_record_ids'] ? null : $this->total($spending),
