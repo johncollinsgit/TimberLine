@@ -17,7 +17,7 @@ export function welcomeState(data = {}) {
     sourceObservations: count('financial_observation'),
     missingDebtTerms: Array.isArray(data.planning?.debt_strategy?.missing) ? data.planning.debt_strategy.missing : [],
     blockers: Array.isArray(data.coverage?.blockers) ? data.coverage.blockers : [],
-    bankLinkReady: data.providers?.plaid === true,
+    bankLinkReady: data.providers?.plaid === true || data.providers?.simplefin === true,
   };
 }
 
@@ -61,7 +61,7 @@ export function welcomeUI({getData, esc, btn, navigate, render: redraw, budgetIm
         key: 'bills', label: 'Bills', status: state.bills ? `${state.bills} recurring schedules recorded` : 'Add the bills you know',
         heading: 'Put your upcoming bills on the calendar.',
         text: 'Add amounts, due dates and payment accounts from current bills. Review imported schedules before confirming them. A missing bill amount does not mean there is nothing due.',
-        controls: native('Add a recurring bill', 'add', 'data-kind="recurring"') + native('Review bills and goals', 'welcome-go', 'data-view="bills"'),
+        controls: native('Add a recurring bill', 'add', 'data-kind="recurring"') + native('Review detected bills and subscriptions', 'welcome-go', 'data-view="home-review"') + native('Review upcoming bills', 'welcome-go', 'data-view="home-bills"'),
         note: 'Keep medical payment plans, card payments and transfers distinct from new purchases so spending is counted once.',
       },
       {
@@ -75,7 +75,7 @@ export function welcomeUI({getData, esc, btn, navigate, render: redraw, budgetIm
         key: 'sources', label: 'Sources & review', status: 'Check dates and coverage',
         heading: 'See what supports your picture.',
         text: 'Review account ownership, balance dates, imported history and source evidence. Choose one balance source for the same cash account when a live feed replaces a manual snapshot.',
-        controls: native('Review accounts and sources', 'welcome-go', 'data-view="accounts"') + native('Review transactions', 'review') + native('Add source evidence', 'add', 'data-kind="financial_observation"'),
+        controls: native('Review accounts and sources', 'welcome-go', 'data-view="accounts"') + native('Confirm classifications', 'welcome-go', 'data-view="home-review"') + native('View financial position', 'welcome-go', 'data-view="overview"') + native('Add source evidence', 'add', 'data-kind="financial_observation"'),
         note: state.blockers.length ? `${state.blockers.length} coverage notes remain visible below. You can continue while these are unresolved.` : 'Review dates and completeness before using a figure for a decision. No coverage notes does not certify lender readiness.',
       },
     ];

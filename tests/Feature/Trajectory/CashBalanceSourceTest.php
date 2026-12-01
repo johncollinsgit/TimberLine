@@ -113,3 +113,49 @@ test('business spaces and malformed source chains never exclude balances', funct
     $space->settings = ['current_cash_sources' => [(string) $this->historical->id => $this->live->id]];
     expect($this->service->excluded($space, $accounts))->toBe([]);
 });
+
+test('an empty household has no observed worth and an unknown balance cannot produce a cash forecast', function (): void {
+    $customer = User::factory()->create(['role' => 'operator', 'is_active' => true, 'email_verified_at' => now()]);
+    [$empty] = app(PilotService::class)->prepare($customer, null, true);
+    $report = app(DashboardService::class)->build($empty);
+    expect($report['summary']['cash_cents'])->toBeNull()
+        ->and($report['summary']['net_worth_cents'])->toBeNull()
+        ->and($report['summary']['net_worth_complete'])->toBeFalse()
+        ->and($report['summary']['assets_cents'])->toBeNull()
+        ->and($report['forecast']['daily'][0]['available_cents'])->toBeNull();
+
+    $this->service->change($this->owner, $this->space, $this->historical, $this->live->id, 0);
+    $this->live->update(['balance_cents' => null]);
+    $partial = app(DashboardService::class)->build($this->space->fresh());
+    $historical = collect($partial['accounts'])->firstWhere('id', $this->historical->id);
+    expect($historical['current_balance_excluded'])->toBeTrue();
+    expect($partial['summary']['cash_cents'])->toBeNull()
+        ->and($partial['summary']['net_worth_cents'])->toBeNull()
+        ->and($partial['forecast']['daily'][0]['cash_cents'])->toBeNull()
+        ->and($partial['forecast']['monthly'][0]['available_cents'])->toBeNull()
+        ->and($partial['forecast']['first_shortfall_on'])->toBeNull()
+        ->and($partial['planning']['monthly'][0]['planned_cash_cents'])->toBeNull();
+    $this->live->update(['balance_cents' => 0]);
+    $this->historical->update(['balance_cents' => 0]);
+    $zero = app(DashboardService::class)->build($this->space->fresh());
+    expect($zero['summary']['cash_cents'])->toBe(0)->and($zero['summary']['net_worth_cents'])->toBe(0)
+        ->and($zero['forecast']['opening_cash_cents'])->toBe(0);
+});
+
+test('a daily refresh preserves same-date statement evidence and leaves an unobservable forecast error unavailable', function (): void {
+    $today = now($this->space->timezone)->startOfDay();
+    $imported = ['imported_cash_cents' => 11399, 'imported_cash_accounts' => ['Fixture account' => 11399], 'cash_source' => 'Fixture export'];
+    \App\Models\Trajectory\Snapshot::create(['space_id' => $this->space->id, 'observed_on' => $today, 'data' => $imported]);
+    \App\Models\Trajectory\Snapshot::create(['space_id' => $this->space->id, 'observed_on' => $today->copy()->subDay(), 'data' => ['next_day_cash_cents' => 12345]]);
+    $this->live->update(['balance_cents' => null]);
+
+    $this->artisan('trajectory:refresh')->assertSuccessful();
+    $row = \App\Models\Trajectory\Snapshot::where('space_id', $this->space->id)->whereDate('observed_on', $today->toDateString())->sole();
+    expect($row->data)->toMatchArray($imported)
+        ->and($row->data['cash_cents'])->toBeNull()->and($row->data['next_day_cash_cents'])->toBeNull()->and($row->data['forecast_error_cents'])->toBeNull();
+
+    $this->live->update(['balance_cents' => 0]);
+    $this->artisan('trajectory:refresh')->assertSuccessful();
+    $updated = $row->fresh()->data;
+    expect($updated)->toMatchArray($imported)->and($updated['cash_cents'])->toBe(12500)->and($updated['forecast_error_cents'])->toBe(155);
+});

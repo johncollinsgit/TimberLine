@@ -3,6 +3,7 @@
 namespace App\Models\Trajectory;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class Account extends Model
 {
@@ -11,6 +12,11 @@ class Account extends Model
     protected $guarded = ['id'];
 
     protected $hidden = [];
+
+    public function connection(): BelongsTo
+    {
+        return $this->belongsTo(Connection::class);
+    }
 
     protected function casts(): array
     {

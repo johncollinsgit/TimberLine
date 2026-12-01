@@ -15,3 +15,21 @@ test('future category comparison labels the account scope, partial period, unava
   }
   assert.equal(renderBudgetComparisons({}, {esc:String, precise:String}), '');
 });
+
+
+test('changes compare complete actuals, preserve zero and withhold undefined percentages', () => {
+  const measured = cents => ({cents, status:'recorded'});
+  const row = {label:'Food', plan_cents:10000, actual:measured(4500), remaining_cents:5500,
+    previous:measured(3000), year:measured(0)};
+  const report = {month:'2026-11', as_of:'2026-12-01', comparison:{previous_month:'2026-10',year_month:'2025-11',rows:[row]}};
+  const render = () => renderBudgetComparisons(report,{esc:String,precise:cents=>'$'+(cents/100).toFixed(2)});
+  const html=render();
+  for (const expected of ['Nov 2026 actual','Budget remaining','$55.00','Change +$15.00 (50.0%)','Change +$45.00</small>']) {
+    assert.ok(html.includes(expected), expected);
+  }
+  row.actual.status='partial';
+  assert.ok(!render().includes('Change +'));
+  report.future=true;report.month='2027-02';report.comparison.previous_month='2027-01';
+  assert.ok(render().includes('Jan 2027 <small>Future month'));
+  assert.ok(!render().includes('Jan 2027 actual'));
+});

@@ -291,8 +291,9 @@ class ReconciliationService
         } else {
             $personalSummary = app(DashboardService::class)->build($house)['summary'];
             $businessSummary = app(DashboardService::class)->build($business)['summary'];
-            $combinedWorth = $ambiguous ? null : $personalSummary['net_worth_cents'] + $businessSummary['net_worth_cents'] - $excludedEquity;
-            $complete = ! $ambiguous && $personalSummary['net_worth_complete'] && $businessSummary['net_worth_complete'];
+            $combinedWorth = ! $ambiguous && isset($personalSummary['net_worth_cents'], $businessSummary['net_worth_cents'])
+                ? $personalSummary['net_worth_cents'] + $businessSummary['net_worth_cents'] - $excludedEquity : null;
+            $complete = $combinedWorth !== null && $personalSummary['net_worth_complete'] && $businessSummary['net_worth_complete'];
         }
 
         return ['net_worth_cents' => $combinedWorth, 'excluded_business_equity_cents' => $historical ? null : $excludedEquity,

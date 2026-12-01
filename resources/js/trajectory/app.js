@@ -6,6 +6,7 @@ import {initHomeNavigation, isHomeView, monthRange} from './home-period.js';
 import {accountOptions, budgetPath, sourceSections} from './home-scope.js';
 import {renderBudgetComparisons} from './budget-comparisons.js';
 import {billPromotionButton} from './bill-promotion.js';
+import {futureCashHtml} from './future-cash.js';
 import {createLiveCardCheck} from './live-card-check.js';
 import {canAssignOwnership,createLedgerActions} from './ledger-actions.js';
 import {createHomeReview} from './home-review.js';
@@ -40,7 +41,7 @@ import './money-flow.css';
 import './card-activity.css';
 import { minor, percentShare, rateMillis, recordedDifference } from './money.js';
 import {saveBankLinkSession, restoreBankLinkSession, clearBankLinkSession, bankOAuthReturnUrl, bankLinkExitMessage} from './bank-link-session.js';
-import {bankProviderName, simplefinMappingFields, simplefinAssignments} from './bank-providers.js';
+import {bankProviderName, bankHistoryStatus, simplefinMappingFields, simplefinAssignments} from './bank-providers.js';
 import {createVisualFinance} from './visual-finance.js';
 import {createBillsHome} from './bills-home.js';
 import {createBudgetDetail} from './budget-detail.js';
@@ -103,6 +104,7 @@ function boot() {
   const syncHome = initHomeNavigation(root, {
     onView: view => {if (view !== tab) navigate(view);},
     onMonth: chooseMonth,
+    onCurrentMonth: () => chooseMonth(calendarToday?.slice(0,7)),
   });
   function chooseMonth(month) {
     const range = monthRange(month);
@@ -120,6 +122,8 @@ function boot() {
     calendarToday = data?.today ?? data?.decision_support?.as_of ?? currentReports()[0]?.monthly_bills?.as_of ?? visualMetadata?.today ?? calendarToday;
     const selected = calendarMonth ?? data?.range.end.slice(0,7) ?? visualMetadata?.range.end.slice(0,7) ?? calendarToday?.slice(0,7);
     $('#tr-home-scope-field').hidden=!isHomeView(tab) || $('#tr-home-scope').options.length<2;
+    const options=data?.account_options??visualMetadata?.account_options;
+    $('#tr-first-account').hidden=tab!=='overview'||scope==='both'||!Array.isArray(options)||options.length>0;
     root.classList.toggle('tr-house-view',tab==='house');
     syncHome(tab, selected, calendarMonth ? 'month' : reportingRange, data?.range ?? visualMetadata?.range);
   }
@@ -194,14 +198,22 @@ function boot() {
     $('#tr-dialog').close();clearReportContent();renderBootstrap();
     try {
       const reports = await Promise.all(selected.map(async space => {
-        const [raw,budget] = await Promise.all([
+        const forecastParams = new URLSearchParams({month,seasonal:seasonal?'1':'0'});
+        if (id !== null) forecastParams.set('account_id', String(id));
+        if (scenarioId) forecastParams.set('scenario_id', String(scenarioId));
+        const [raw,budget,forecast] = await Promise.all([
           api(endpoint(visualContextPath(id,month),space.id),'GET',null,controller.signal),
           api(endpoint(budgetPath(month,id),space.id),'GET',null,controller.signal),
+          api(endpoint('/future-cash?'+forecastParams,space.id),'GET',null,controller.signal),
         ]);
         const metadata = validateVisualContext(raw,space,id);
         if (budget.space_id !== space.id || (budget.account_id ?? null) !== id || budget.month !== month || !budget.comparison || !budget.future)
           throw Error('The budget does not match this workspace and month. Refresh to try again.');
-        return {...metadata, budget, range:monthRange(month)};
+        if (forecast.space_id !== space.id || forecast.account_id !== id || forecast.month !== month || forecast.as_of !== metadata.today
+          || forecast.currency !== metadata.space.currency || forecast.scenario_id !== (Number(scenarioId)||null) || forecast.seasonal !== Boolean(seasonal)) {
+          throw Error('The cash projection does not match this workspace and month. Refresh to try again.');
+        }
+        return {...metadata, budget, forecast, range:monthRange(month)};
       }));
       if (version !== loadVersion || context !== reportContext()) return false;
       data = {...reports[0],projection:'future_home',by_space:Object.fromEntries(reports.map(report => [report.space.id,report]))};
@@ -219,7 +231,21 @@ function boot() {
     const planOnly=scope!=='both'&&isPlanView(tab)&&!full;
     assistantFocusedTransaction=null;
     if(!reuse){if(periodChange)rememberRangeProjection();else rangeSnapshots.clear();}
-    if (!active) {$('#tr-context').textContent='Your private financial workspace';$('#tr-content').innerHTML='<div class="tr-empty"><h2>Your next chapter starts here.</h2>Your Trajectory pilot has not been enabled yet.<br>Once enabled, connect an account or import a statement to begin.</div>';$('#tr-add').disabled=true;return;}
+    if (!active) {
+      $('#tr-context').textContent='Your private financial workspace';
+      $('#tr-add').disabled=true;
+      const content=$('#tr-content');
+      content.innerHTML=`<div class="tr-empty"><h2>Set up your financial space</h2><div id="tr-eligible-businesses"></div>
+        <p>Open a household invitation while signed in, or request access to a personal or business space.</p>
+        <a href="${esc(root.dataset.accessUrl)}">Request Trajectory access</a></div>`;
+      try {
+        const businesses=await api('/trajectory/businesses');
+        const choices=$('#tr-eligible-businesses');
+        if (choices) choices.innerHTML=businesses.filter(company=>!company.space_id).map(company=>
+          btn('Set up '+company.name,'setup-business',`data-id="${Number(company.id)}"`)).join('');
+      } catch(error){notice(error.message);}
+      return;
+    }
     if(reuse&&primary&&!data&&(pendingDashboard?.context===reportContext()||visualMetadata&&displayedReportContext===reportContext())){
       if(visualMetadata&&isVisualFinanceView(tab)&&!visualFinance.hasCurrentSnapshot())await visualFinance.refresh();
       render();return true;
@@ -440,10 +466,16 @@ function boot() {
     const refreshed = await visualFinance.refresh({afterSave: true, isCurrent: current});
     if (!current()) return true;
     if (!refreshed) return false;
+    const scrollTop = window.scrollY;
     visualFinance.patchLedger();
     transactionReview.synchronize(visualFinance.getVisibleLedgerRows());
     rememberRangeProjection();
     historyNavigation.sync();
+    // Removing a row can clamp the viewport before the save notice is laid out.
+    // Restore this mounted view after the status and focus changes settle together.
+    requestAnimationFrame(() => {
+      if (current() && window.scrollY !== scrollTop) window.scrollTo({top:scrollTop, behavior:'instant'});
+    });
     return true;
   }
 
@@ -564,7 +596,8 @@ function boot() {
     $('#tr-account-filter').disabled=false;$('#tr-add').disabled=true;$('#tr-compare').disabled=true;
     const budget=()=>sourceSections(currentReports(),esc,sourceBudget);
     let content;
-    if(tab==='overview'||tab==='budget') content=budget();
+    if(tab==='overview') content=sourceSections(currentReports(),esc,report=>futureCashHtml(report.forecast,esc)+sourceBudget(report));
+    else if(tab==='budget') content=budget();
     else if(tab==='home-bills') content=sourceSections(currentReports(),esc,report=>scope==='both'?billsForSpace(report.space.id).render():billsHome.render());
     else if(isHomeView(tab)) content=panel(tab==='home-transactions'?'Transactions':tab==='home-pies'?'Pie Graphs':'Transaction Review', '<p>Recorded activity for this future month is unavailable.</p>');
     else content=panel('Future period','<p>Choose a recorded period to open this report.</p>'+btn('Return to current month','home-current-month'));
@@ -581,7 +614,7 @@ function boot() {
     const names={house:'House',overview:'Home',analysis:'Analysis',budget:'Your budget',accounts:'Accounts',planning:'Plan Trajectory',debt:'Debt',transactions:'Review transactions','money-flow':'Money flow',assets:'Wealth & debt',profit:'Profit & loss'};
     $('#tr-page-title').textContent=isHomeView(tab)?'Home':names[tab]??'Financial details';$('#tr-add').disabled=true;$('#tr-compare').disabled=true;
     $('#tr-context').textContent=visualMetadata?`${date(visualMetadata.range.start)} – ${date(visualMetadata.range.end)} · Recorded activity`:'Loading account details…';
-    if(visualMetadata){const select=$('#tr-account-filter');select.innerHTML='<option value="">All accounts</option>'+visualMetadata.account_options.map(account=>`<option value="${account.id}"${account.id===accountFilter?' selected':''}>${esc(account.name)}</option>`).join('');}
+    if(visualMetadata){const select=$('#tr-account-filter');select.innerHTML='<option value="">All accounts</option>'+visualMetadata.account_options.map(account=>`<option value="${account.id}"${account.id===accountFilter?' selected':''}>${esc(account.name)}</option>`).join('')+'<option value="add-account">＋ Add Account</option>';}
     const error=visual?bootstrapError:dashboardError;
     $('#tr-content').innerHTML=ready?((bootstrapError||dashboardError)?`<p class="tr-data-note" role="status">The figures could not update: ${esc(bootstrapError||dashboardError)}. Showing the previously loaded, dated projection.</p>`:'')+visualFinance.render(tab):error?`<section class="vf-error" role="alert"><h2>This ${visual?'financial view':'account detail'} could not load</h2><p>${esc(error)}</p>${btn('Try again','bootstrap-retry')}</section>`:'<div class="tr-empty" role="status">'+(visual?'Loading your financial picture…':'Loading account and planning details…')+'</div>';
     mobile?.syncControls();root.classList.toggle('tr-visual-view',visual);
@@ -800,16 +833,36 @@ function boot() {
       ${panel('Material cost evidence · all available jobs',b.materials.length?`<div class="tr-table-wrap"><table class="tr-table"><thead><tr><th>Material</th><th>Quantity</th><th>Consumed</th><th>Unit cost</th><th>Consumed cost</th></tr></thead><tbody>${b.materials.map(m=>`<tr><td>${esc(m.name)}</td><td>${esc(m.quantity)} ${esc(m.unit)}</td><td>${esc(m.used_quantity)}</td><td>${money(m.unit_cost_cents)}</td><td>${money(m.consumed_cost_cents)}</td></tr>`).join('')}</tbody></table></div>`:empty('Material quantities and costs appear from your Everbranch jobs. Missing costs remain unavailable.'))}`;
   }
   function drawBusiness(){const b=data.business;if(!b)return;chart('tr-reliance','bar',b.reliance.targets.map(t=>`${t.percent}%`),[{label:'Required monthly revenue',data:b.reliance.targets.map(t=>t.required_revenue_cents),backgroundColor:['#bfd6c8','#6a9e80','#206248'],borderRadius:6}]);chart('tr-channels','bar',b.channels.channels.map(c=>c.label),[{label:'Operational sales',data:b.channels.channels.map(c=>c.revenue_cents),backgroundColor:'#518669',borderRadius:4}]);}
+  function chooseAccountSpace() {
+    const accountUrl=space=>'/trajectory?'+new URLSearchParams({space:space.id,tab:'accounts',add:'1'});
+    if (scope==='both') {
+      dialog('Which space owns this account?', '<div class="tr-actions full">'+[personalSpace,businessSpace].filter(Boolean)
+        .map(space=>`<a class="tr-btn" href="${esc(accountUrl(space))}">${space.kind==='household'?'Personal':'Business'} · ${esc(space.name)}</a>`).join('')+'</div>',null);
+      return;
+    }
+    const owningSpace=spaces.find(space=>space.id===active);
+    if (!owningSpace) return;
+    if (tab==='accounts' && accountFilter===null && data?.providers && !isFutureMonth()) showAccountChoices();
+    else location.assign(accountUrl(owningSpace));
+  }
+
+  function showAccountChoices() {
+    const canConnect=data.providers.plaid||data.providers.simplefin;
+    dialog('Add Account',`<p class="tr-subtle full">Add to ${esc(data.space.name)} · ${data.space.kind==='household'?'Personal':'Business'}</p>
+      <div class="tr-actions full">${canConnect?btn('Connect a bank','connect'):''}${btn('Add manual account','account')}${data.accounts.length?btn('Import statement','import'):''}${btn('Import Monarch history','monarch-import')}</div>
+      <p class="tr-subtle full">${canConnect?'If your institution is unsupported, add a manual account.':'Bank linking is unavailable for this space. Add a manual account to get started.'} You can import a statement into a recorded account.</p>`,null);
+  }
+
   function accounts() {
     const s=data.summary, pending=Object.values(data.settings.pending_bank_connections||{});
-    const groups=[['cash','Cash','#5b9caa'],['credit','Credit cards & credit lines','#d0a364'],['loan','Loans','#b8898e'],['investment','Investments','#799774']];
+    const groups=[['cash','Checking, savings &amp; cash','#5b9caa'],['credit','Credit cards & credit lines','#d0a364'],['loan','Loans','#b8898e'],['investment','Investments','#799774']];
     const activeFeeds=data.connections.filter(c=>c.status!=='disconnected');
     const inactiveFeeds=data.connections.filter(c=>c.status==='disconnected');
-    const connectionRows=activeFeeds.map(c=>`<div class="tr-row"><div><strong>${esc(c.institution_name||'Connected bank feed')}</strong><div class="tr-subtle">${esc(bankProviderName(c.provider))} · ${c.status==='mapping_required'?'Choose account owners':esc(title(c.status))}${c.synced_at?' · Last checked '+date(c.synced_at):' · Waiting for its first sync'}${c.provider==='simplefin'?' · Approximately daily bank updates'+(c.history_complete===false?' · History import incomplete':''):''}${c.provider==='simplefin'&&c.status==='needs_attention'?' · Open SimpleFIN to review bank access, subscription or refresh limits.':''}${(c.errors||[]).length?'<ul>'+c.errors.map(message=>'<li>'+esc(message)+'</li>').join('')+'</ul>':''}</div></div><div class="tr-small-actions">${c.managed_here?btn('Account owners','bank-map',`data-id="${c.id}"`)+btn('Sync','sync',`data-id="${c.id}"`)+btn('Reconnect','reconnect',`data-id="${c.id}"`)+btn('Disconnect','disconnect',`data-id="${c.id}"`):'<span class="tr-pill">Managed by connection owner</span>'}</div></div>`).join('');
+    const connectionRows=activeFeeds.map(c=>`<div class="tr-row"><div><strong>${esc(c.institution_name||'Connected bank feed')}</strong><div class="tr-subtle">${esc(bankProviderName(c.provider))} · ${c.status==='mapping_required'?'Choose account owners':esc(title(c.status))}${c.synced_at?' · Last successful sync '+esc(new Date(c.synced_at).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'})):' · No successful sync yet'}${esc(bankHistoryStatus(c))}${c.provider==='simplefin'&&c.status==='needs_attention'?' · Open SimpleFIN to review bank access, subscription or refresh limits.':''}${(c.errors||[]).length?'<ul>'+c.errors.map(message=>'<li>'+esc(message)+'</li>').join('')+'</ul>':''}</div></div><div class="tr-small-actions">${c.managed_here?btn('Account owners','bank-map',`data-id="${c.id}"`)+btn('Sync','sync',`data-id="${c.id}"`)+btn('Reconnect','reconnect',`data-id="${c.id}"`)+btn('Disconnect','disconnect',`data-id="${c.id}"`):'<span class="tr-pill">Managed by connection owner</span>'}</div></div>`).join('');
     const inactiveRows=inactiveFeeds.map(c=>`<div class="tr-row"><div><strong>${esc(c.institution_name||'Former bank feed')}</strong><div class="tr-subtle">Not connected · Reconnect through ${esc(bankProviderName(c.provider))} to resume syncing.</div></div>${btn('Reconnect','reconnect',`data-id="${c.id}"`)}</div>`).join('');
-    const accountRows=groups.map(([kind,label,color])=>{const rows=data.accounts.filter(a=>a.kind===kind);return rows.length?`<h3>${label} <span class="tr-subtle">${money(rows.reduce((v,a)=>v+(a.current_balance_excluded?0:(a.balance_cents??0)),0))}</span></h3>${rows.map(a=>`<div class="tr-row"><div class="tr-account-name"><span class="tr-account-icon" style="color:${color}">${kind==='cash'?'$':kind==='credit'?'▤':'◈'}</span><div><strong>${esc(a.name)}</strong><div class="tr-source">${a.current_balance_excluded?'Historical snapshot · Excluded from current totals · ':a.connection_id?'Connected feed · ':'Manual / imported · '}${esc(a.currency||'USD')}${a.available_balance_cents!==null&&a.available_balance_cents!==undefined?' · '+(a.kind==='cash'?'Available cash ':'Available at bank ')+precise(a.available_balance_cents):''} · Observed ${date(a.observed_at)} · History ${a.history_start?a.history_start.slice(0,10):'not imported'}</div></div></div><div><strong>${precise(a.balance_cents)}</strong> ${btn('Activity','account-activity',`data-id="${a.id}"`)} ${!a.connection_id?btn('Update balance','account-balance',`data-id="${a.id}"`):''} ${data.space.kind==='household'&&a.kind==='cash'&&['manual','historical_import'].includes(a.source_type)?btn(a.current_balance_excluded?'Change balance source':'Choose current source','account-source',`data-id="${a.id}"`):''} ${a.current_balance_excluded?'<span class="tr-pill">History retained</span>':btn('Assign owner','plan-assign',`data-id="${a.id}"`)}</div></div>`).join('')}`:'';}).join('')||empty('Add your accounts to see your whole financial picture.');
+    const accountRows=groups.map(([kind,label,color])=>{const rows=data.accounts.filter(a=>a.kind===kind);return rows.length?`<h3>${label} <span class="tr-subtle">${rows.some(a=>!a.current_balance_excluded&&a.balance_cents==null)?'Balance incomplete':precise(rows.reduce((v,a)=>v+(a.current_balance_excluded?0:a.balance_cents),0))}</span></h3>${rows.map(a=>`<div class="tr-row"><div class="tr-account-name"><span class="tr-account-icon" style="color:${color}">${kind==='cash'?'$':kind==='credit'?'▤':'◈'}</span><div><strong>${esc(a.name)}</strong><div class="tr-source">${a.current_balance_excluded?'Historical snapshot · Excluded from current totals · ':a.connection_id?'Connected feed · ':'Manual / imported · '}${esc(data.space.kind==='household'?'Personal':data.space.name+' · Business')}${a.connection_id?' · '+esc(data.connections.find(c=>c.id===a.connection_id)?.institution_name||'Bank feed'):''} · ${esc(a.currency||'USD')}${a.available_balance_cents!==null&&a.available_balance_cents!==undefined?' · '+(a.kind==='cash'?'Available cash ':'Available at bank ')+precise(a.available_balance_cents):''} · ${a.observed_at?'Balance recorded '+date(a.observed_at):'Balance date unavailable'} · History ${a.history_start?a.history_start.slice(0,10):'not imported'}</div></div></div><div><strong>${precise(a.balance_cents)}</strong> ${btn('Activity','account-activity',`data-id="${a.id}"`)} ${btn('Rename','account-rename',`data-id="${a.id}"`)} ${!a.connection_id?btn('Update balance','account-balance',`data-id="${a.id}"`):''} ${data.space.kind==='household'&&a.kind==='cash'&&['manual','historical_import'].includes(a.source_type)?btn(a.current_balance_excluded?'Change balance source':'Choose current source','account-source',`data-id="${a.id}"`):''} ${a.current_balance_excluded?'<span class="tr-pill">History retained</span>':btn('Assign owner','plan-assign',`data-id="${a.id}"`)}</div></div>`).join('')}`:'';}).join('')||empty('Add your first account to start tracking your finances.')+btn('Guided setup','welcome-open');
     const settings=`<div class="tr-grid equal">${panel('Your spending rules',`<p class="tr-subtle">You decide what counts as Bullshit Spending. Face Punched stays a separate one-time classification.</p><div class="tr-actions tr-block">${btn('Edit category defaults','profile')}</div>${data.records.filter(r=>r.kind==='rule').map(r=>`<div class="tr-row"><div><strong>${esc(r.name)}</strong><div class="tr-subtle">${esc(title(r.data.classification.category))} · Exact merchant rule</div></div>${btn('Remove','archive',`data-id="${r.id}"`)}</div>`).join('')}`)}${panel('Sharing and reminders',`<p class="tr-subtle">Personal and business permissions stay separate. Partner invitations share household finances only.</p><div class="tr-actions tr-block">${btn('Invite partner','invite')}${btn('Link business','link-spaces')}${btn('Company → household','combined')}${btn('Set up texting','sms',data.providers.sms?'':'disabled')}${btn('Email reminders','review-email')}</div><p class="tr-subtle">Review emails: ${esc(title(data.review_email?.frequency||'off'))} · ${esc(data.review_email?.email||'')}. ${data.review_email?.frequency!=='off'?'At 9 AM '+esc(data.review_email?.timezone||data.space.timezone)+(data.review_email?.frequency==='weekly'?' on Mondays':'')+', when transactions need review.':''}</p>${data.review_email?.delivery_ready===false?'<p class="tr-subtle">Email delivery needs provider setup.</p>':''}${!data.providers.sms?'<p class="tr-subtle">Text delivery is not enabled for this pilot yet.</p>':''}`)}</div>`;
-    return `${panel('Connections',`<p class="tr-subtle">See what is connected now. Choose SimpleFIN or Plaid when enabled for this space. A shared login can contain multiple companies. Choose an owner for each account before its first import; new unassigned accounts stay out of your books.</p><div class="tr-actions tr-block">${btn('Connect a bank','connect',data.providers.plaid||data.providers.simplefin?'':'disabled')}${btn('Add manual account','account')}${btn('Import statement','import')}${btn('Import Monarch history','monarch-import')}</div>${!data.providers.plaid&&!data.providers.simplefin?`<div class="tr-notice">${data.providers.plaid_sync?'New bank sign-ins are not enabled for this space. Existing feeds can still sync; statement imports remain available.':'Live bank connections need provider setup. Manual accounts and statement imports remain available.'}</div>`:''}${connectionRows||'<div class="tr-data-note">No bank feed is connected in this space yet. Choose Connect a bank to select a provider, or import a statement.</div>'}${inactiveRows}${pending.map(c=>`<div class="tr-row"><div><strong>${esc(c.institution||'Requested bank')}</strong><div class="tr-subtle">${esc(title(c.status||'setup required'))}<br>${esc(c.note||'')}</div></div><span class="tr-pill">Manual evidence</span></div>`).join('')}`)}${panel('Your net worth',`<div class="tr-history-intro"><div><div class="tr-number">${money(s.net_worth_cents)}</div><p class="tr-subtle">${s.net_worth_complete?'Based on recorded assets and liabilities':'Partial picture · missing or unverified coverage'}</p></div>${btn('Manage assets & debt','assets')}</div>${data.cash_history.length?'<h3>Cash balance history</h3>'+plot('tr-cash-history','Imported cash balance history','large')+'<p class="tr-subtle">Cash accounts in the balance export only. Select a date to inspect contributing balances.</p>':data.net_worth_history.length?plot('tr-account-history','Observed net worth history','large'):empty('Balance history begins with observations. Importing transactions does not invent historical account balances.')}`)}<div class="tr-grid">${panel('Your accounts',accountRows,btn('Add account','account'))}${panel('Balance sheet',`<h3>Assets <span class="tr-positive">${money(s.assets_cents)}</span></h3><div class="tr-allocation"><i style="width:${s.assets_cents?Math.max(0,s.cash_cents/s.assets_cents*100):0}%;background:#5b9caa"></i><i style="flex:1;background:#799774"></i></div><div class="tr-row">Liquid cash<strong>${money(s.cash_cents)}</strong></div><div class="tr-row">Other recorded assets<strong>${money(s.assets_cents-s.cash_cents)}</strong></div><h3>Liabilities ${money(s.liabilities_cents)}</h3><p class="tr-subtle">Revolving credit, loans, and unpaid medical bills. Missing property, investments, or debts make this a partial picture.</p>`)} </div>${settings}`;
+    return `${panel('Connections',`<p class="tr-subtle">See what is connected now. Choose SimpleFIN or Plaid when enabled for this space. A shared login can contain multiple companies. Choose an owner for each account before its first import; new unassigned accounts stay out of your books.</p><div class="tr-actions tr-block">${btn('Connect a bank','connect',data.providers.plaid||data.providers.simplefin?'':'disabled')}${btn('Add manual account','account')}${btn('Import statement','import')}${btn('Import Monarch history','monarch-import')}</div>${!data.providers.plaid&&!data.providers.simplefin?`<div class="tr-notice">${data.providers.plaid_sync?'New bank sign-ins are not enabled for this space. Existing feeds can still sync; statement imports remain available.':'Live bank connections need provider setup. Manual accounts and statement imports remain available.'}</div>`:''}${connectionRows||'<div class="tr-data-note">No bank feed is connected in this space yet. Choose Connect a bank to select a provider, or import a statement.</div>'}${inactiveRows}${pending.map(c=>`<div class="tr-row"><div><strong>${esc(c.institution||'Requested bank')}</strong><div class="tr-subtle">${esc(title(c.status||'setup required'))}<br>${esc(c.note||'')}</div></div><span class="tr-pill">Manual evidence</span></div>`).join('')}`)}${panel('Your net worth',`<div class="tr-history-intro"><div><div class="tr-number">${money(s.net_worth_cents)}</div><p class="tr-subtle">${s.net_worth_complete?'Based on recorded assets and liabilities':'Partial picture · missing or unverified coverage'}</p></div>${btn('Manage assets & debt','assets')}</div>${data.cash_history.length?'<h3>Cash balance history</h3>'+plot('tr-cash-history','Imported cash balance history','large')+'<p class="tr-subtle">Cash accounts in the balance export only. Select a date to inspect contributing balances.</p>':data.net_worth_history.length?plot('tr-account-history','Observed net worth history','large'):empty('Balance history begins with observations. Importing transactions does not invent historical account balances.')}`)}<div class="tr-grid">${panel('Your accounts',accountRows,btn('Add account','account'))}${panel('Balance sheet',`<h3>Assets <span class="tr-positive">${money(s.assets_cents)}</span></h3><div class="tr-allocation"><i style="width:${s.assets_cents?Math.max(0,s.cash_cents/s.assets_cents*100):0}%;background:#5b9caa"></i><i style="flex:1;background:#799774"></i></div><div class="tr-row">Liquid cash<strong>${money(s.cash_cents)}</strong></div><div class="tr-row">Other recorded assets<strong>${money(s.other_assets_cents)}</strong></div><h3>Liabilities ${money(s.liabilities_cents)}</h3><p class="tr-subtle">Revolving credit, loans, and unpaid medical bills. Missing property, investments, or debts make this a partial picture.</p>`)} </div>${settings}`;
   }
   function drawAccounts(){const cash=data.cash_history;chart('tr-cash-history','line',cash.map(r=>r.date),[line('Imported cash balances',cash.map(r=>r.cash_cents),'#4398ab',true)],i=>dialog('Cash balances · '+cash[i].date,`<p class="tr-subtle">${esc(cash[i].source)}</p>${Object.entries(cash[i].accounts).map(([name,value])=>`<div class="tr-row">${esc(name)}<strong>${precise(value)}</strong></div>`).join('')}`,null));const rows=data.net_worth_history;chart('tr-account-history','line',rows.map(r=>date(r.date)),[line('Recorded net worth',rows.map(r=>r.net_worth_cents??null),'#4398ab',true)]);}
   function history() {
@@ -1003,12 +1056,16 @@ function boot() {
     },'Preview budget');
   }
   function importForm(kind='transactions') {
+    if (kind==='transactions' && !data.accounts.length) {
+      showAccountChoices();
+      return;
+    }
     const observation=kind==='financial_observation';
     const columns=kind==='transactions'?'id,date,merchant,amount,category':(observation?['name',...Object.keys(data.definitions.financial_observation)]:Object.keys(data.definitions.payroll)).join(',');
     dialog(observation?'Import source observations':kind==='payroll'?'Import payroll detail':'Import statement',`<p class="tr-subtle">CSV or XLSX, up to 5,000 rows. Review before importing. ${kind==='transactions'?'Amounts in dollars: income positive, spending negative.':observation?'Money columns are integer cents; complete is 0 or 1. Use a stable source_id for every row. Dated items use one pay/sale date; period totals never add to overlapping dated items. Leave optional fields blank.':'Money columns are integer cents. Regular wages exclude the separate overtime column. All employer costs must be supplied; do not substitute net pay for wages.'}</p><div class="tr-code tr-block">${esc(columns)}</div>${kind==='transactions'?field('account_id','Account','text','',data.accounts.map(a=>({value:a.id,label:a.name}))):''}${field('file','Statement file','file','',null,true)}`,async v=>{
       v.set('kind',kind);const preview=await api(endpoint('/imports/preview'),'POST',v);
       $('#tr-dialog').close();
-      dialog('Review import',`<p class="tr-subtle">${preview.count} rows ready. Preview of the first ${preview.preview.length}.</p><div class="tr-table-wrap"><table class="tr-table"><tbody>${preview.preview.map(r=>`<tr><td>${esc(r.date||r.period_end)}</td><td>${esc(r.merchant||r.employee||r.name)}</td><td>${observation?precise(r.amount_cents):money(r.amount_cents??r.wages_cents)}</td>${observation?`<td>Gross ${precise(r.gross_cents)}</td><td>${esc(r.source_id)}</td><td>${esc(r.source)}</td>`:''}</tr>`).join('')}</tbody></table></div>`,async()=>{await api(endpoint('/imports/confirm'),'POST',{token:preview.token});notice(`${preview.count} rows imported.`);},'Confirm import');
+      dialog('Review import',`<p class="tr-subtle">${preview.count} rows ready. Preview of the first ${preview.preview.length}.</p><div class="tr-table-wrap"><table class="tr-table"><tbody>${preview.preview.map(r=>`<tr><td>${esc(r.date||r.period_end)}</td><td>${esc(r.merchant||r.employee||r.name)}</td><td>${observation?precise(r.amount_cents):money(r.amount_cents??r.wages_cents)}</td>${observation?`<td>Gross ${precise(r.gross_cents)}</td><td>${esc(r.source_id)}</td><td>${esc(r.source)}</td>`:''}</tr>`).join('')}</tbody></table></div>`,async()=>{await api(endpoint('/imports/confirm'),'POST',{token:preview.token});notice(`Import complete. ${preview.count} ${preview.count===1?'row':'rows'} processed.`);},'Confirm import');
       return false;
     },'Preview');
   }
@@ -1073,6 +1130,24 @@ function boot() {
     try {
       if(a==='card-check'){target.disabled=true;try{await liveCards.check(true);}finally{if(target.isConnected)target.disabled=false;}return;}
       if(a.startsWith('ledger-')){await ledgerActions.handle(a,target);return;}
+      if(a==='setup-business'){
+        target.disabled=true;
+        try {
+          const result=await api('/trajectory/businesses','POST',{tenant_id:id});
+          location.assign('/trajectory?'+new URLSearchParams({space:result.space.id,tab:'accounts',add:'1'}));
+        } finally {target.disabled=false;}
+        return;
+      }
+      if(a==='add-account'){chooseAccountSpace();return;}
+      if(a==='account-rename'){
+        const account=data?.accounts?.find(row=>row.id===id);
+        if (!account) return;
+        const path=endpoint('/accounts/'+id+'/name');
+        dialog('Rename account',field('name','Account name','text',account.name),async values=>{
+          await api(path,'PATCH',{name:values.get('name')});
+        },'Save name');
+        return;
+      }
       if(a==='bootstrap-retry'){await load();return;}
       if(!data&&['vf-review-row','vf-attribution','vf-definitions','vf-legacy-budget'].includes(a)){notice('Editing details are still loading. Try again in a moment.');return;}
       if(a==='home-ask'){assistant.openChat();return;}
@@ -1218,7 +1293,15 @@ function boot() {
       else if(a==='recommendation'){const rec=data.recommendations[Number(target.dataset.index)];dialog(rec.title,`<p class="tr-subtle">${esc(rec.explanation)}<br>Observed opportunity: ${money(rec.monthly_savings_cents)}/month. Use a scenario to explore a realistic reduction.</p><div class="tr-actions tr-block">${btn('View evidence','evidence',`data-index="${target.dataset.index}"`)}${btn('Try this saving','apply-recommendation',`data-index="${target.dataset.index}"`)}</div>`,null);}
       else if(a==='apply-recommendation'){const rec=data.recommendations[Number(target.dataset.index)];$('#tr-dialog').close();recordForm('scenario',null,{name:rec.title,reduction_category:rec.category,spending_reduction_bps:5000});}
       else if(a==='evidence'){$('#tr-dialog').close();showTransactions({ids:data.recommendations[Number(target.dataset.index)].evidence_ids});}
-      else if(a==='account')dialog('Add a manual account',field('name','Account name')+field('kind','Type','text','cash',['cash','credit','loan','investment'])+field('balance','Current balance ($)','number',0)+field('observed_on','Balance date','date',new Date().toISOString().slice(0,10)),async v=>{await api(endpoint('/accounts'),'POST',{name:v.get('name'),kind:v.get('kind'),balance_cents:minor(v.get('balance')),observed_on:v.get('observed_on')});});
+      else if(a==='account'){
+        const path=endpoint('/accounts');
+        const types=[{value:'cash',label:'Checking, savings or cash'},{value:'credit',label:'Credit card or line of credit'},{value:'loan',label:'Loan'},{value:'investment',label:'Investment'}];
+        dialog('Add a manual account',field('name','Account name')+field('kind','Account type','text','cash',types)
+          +field('balance','Observed balance ($, optional)','number','')+field('observed_on','Balance date','date',calendarToday||''),async values=>{
+          const amount=values.get('balance').trim();
+          await api(path,'POST',{name:values.get('name'),kind:values.get('kind'),balance_cents:amount===''?null:minor(amount),observed_on:amount===''?null:values.get('observed_on')});
+        });
+      }
       else if(a==='balance'){const account=data.accounts.find(a=>a.id===id);dialog('Update observed balance',field('balance','Current balance ($)','number',account.balance_cents/100)+field('observed_on','Balance date','date',new Date().toISOString().slice(0,10)),async v=>{await api(endpoint(`/accounts/${id}`),'PATCH',{balance_cents:minor(v.get('balance')),observed_on:v.get('observed_on')});});}
       else if(a==='invite')dialog('Invite a household partner',field('email','Partner email','email','',null,true),async v=>{const invite=await api(endpoint('/invites'),'POST',{email:v.get('email')});dialog('Share this invitation',`<p class="tr-subtle">Only the signed-in user with that email can accept. This link expires in seven days.</p><div class="tr-code tr-block">${esc(invite.invite_url)}</div>`,null);return false;},'Create invitation');
       else if(a==='link-spaces')dialog('Link an authorized business',field('business_id','Business space','text','',spaces.filter(s=>s.kind==='business').map(s=>({value:s.id,label:s.name}))),async v=>{await api(endpoint('/links'),'POST',{business_id:Number(v.get('business_id'))});});
@@ -1270,6 +1353,11 @@ function boot() {
   $('#tr-space-tabs').addEventListener('click',event=>selectScope(event.target.closest('[data-scope]')?.dataset.scope));
   $('#tr-home-scope').addEventListener('change',event=>selectScope(event.target.value));
   $('#tr-account-filter')?.addEventListener('change',async event=>{const value=event.target.value;
+    if (value==='add-account') {
+      event.target.value=accountFilter===null?'':String(accountFilter);
+      chooseAccountSpace();
+      return;
+    }
     if (scope==='both' && value.includes(':')) {
       const [spaceId,id]=value.split(':').map(Number);
       const report=data?.by_space?.[spaceId];
@@ -1340,6 +1428,12 @@ function boot() {
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)void refreshForeground();});
   setInterval(()=>{void refreshForeground();},60000);
   load().finally(()=>mobile?.ready()).then(()=>{
+    if(!oauthReturn && incoming.get('add')==='1' && tab==='accounts' && requestedSpace?.id===active && data?.providers) {
+      const url=new URL(location.href);
+      url.searchParams.delete('add');
+      window.history.replaceState(window.history.state,'',url);
+      showAccountChoices();
+    }
     if(!oauthReturn)return;
     if(resumedBankLink&&receivedRedirectUri)void connect(resumedBankLink.connection_id,resumedBankLink,receivedRedirectUri).catch(error=>notice(error.message));
     else {clearBankLinkSession(bankStorage);window.history.replaceState(window.history.state,'','/trajectory');notice('Your bank sign-in expired or is no longer available. Choose Connect a bank to start again.');}

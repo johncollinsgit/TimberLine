@@ -89,12 +89,13 @@ class PlanningService
         $strategy = app(DebtStrategyService::class)->compare($debts, $space->settings['debt_extra_cents'] ?? 0, $space->settings['debt_target_months'] ?? 36, $missing);
         $required = $fixed + $flex + $goals + ($space->settings['debt_extra_cents'] ?? 0);
         $months = [];
-        $cash = app(CashBalanceSourceService::class)->currentCash($space, $accounts);
-        $plannedCash = $cash;
+        $plannedCash = $forecast['opening_cash_cents'];
         foreach (array_slice($forecast['monthly'], 0, 12) as $row) {
             $date = CarbonImmutable::parse($row['date']);
             $fractionDays = $date->isSameMonth($today) ? max(0, (int) $today->diffInDays($date)) : $date->daysInMonth;
-            $plannedCash += Money::ratio($expected - $required, $fractionDays, $date->daysInMonth);
+            if ($plannedCash !== null) {
+                $plannedCash += Money::ratio($expected - $required, $fractionDays, $date->daysInMonth);
+            }
             $months[] = ['date' => $row['date'], 'historical_cash_cents' => $row['cash_cents'], 'planned_cash_cents' => $plannedCash, 'expected_income_cents' => $expected, 'required_income_cents' => $required];
         }
 

@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\Trajectory\Account;
+use App\Models\Trajectory\Connection;
 use App\Models\Trajectory\Record;
 use App\Models\Trajectory\Transaction;
 use App\Models\User;
@@ -73,4 +74,41 @@ test('bill context follows the requested calendar month while payment evidence r
         ->and(collect($bills['rows'])->pluck('due_on')->all())->toBe(['2027-02-20'])
         ->and($bills['summary']['known_total_cents'])->toBe(1200)->and($bills['summary']['bank_cash_paid_cents'])->toBeNull();
     $this->getJson($path.$this->other->id)->assertOk()->assertJsonCount(0, 'monthly_bills.rows');
+});
+
+test('selected month actuals and remaining allowances preserve account and evidence boundaries', function (): void {
+    ($this->post)($this->cash, 'food', '2026-11-05', -3200, 'expense');
+    ($this->post)($this->cash, 'refund', '2026-11-06', 200, 'refund');
+    ($this->post)($this->other, 'other-food', '2026-11-07', -1500, 'expense');
+    ($this->post)($this->cash, 'payment', '2026-11-08', -4100, 'card_payment');
+    $whole = ($this->food)($this->getJson($this->path.'2026-11')->assertOk()->json());
+    expect($whole['actual'])->toBe(['cents' => 4500, 'status' => 'recorded'])
+        ->and($whole['remaining_cents'])->toBe(15500);
+    $single = ($this->food)($this->getJson($this->path.'2026-11&account_id='.$this->cash->id)->assertOk()->json());
+    expect($single['actual'])->toBe(['cents' => 3000, 'status' => 'recorded'])
+        ->and($single['remaining_cents'])->toBeNull();
+    $this->cash->update(['history_start' => null]);
+    $partial = ($this->food)($this->getJson($this->path.'2026-11')->assertOk()->json());
+    expect($partial['actual'])->toBe(['cents' => 4500, 'status' => 'partial'])
+        ->and($partial['remaining_cents'])->toBeNull();
+    $future = ($this->food)($this->getJson($this->path.'2027-03')->assertOk()->json());
+    expect($future['actual'])->toBe(['cents' => null, 'status' => 'unavailable'])
+        ->and($future['remaining_cents'])->toBeNull();
+});
+
+test('an unfinished bank backfill cannot turn a missing category into zero or a remaining allowance', function (): void {
+    $connection = Connection::create(['space_id' => $this->space->id, 'provider' => 'plaid', 'external_id' => 'fixture-incomplete',
+        'access_token' => 'fixture', 'status' => 'connected', 'synced_at' => now(), 'coverage' => ['history_complete' => false]]);
+    $this->cash->update(['connection_id' => $connection->id]);
+    ($this->post)($this->cash, 'food', '2026-11-05', -3200, 'expense');
+    $read = fn () => ($this->food)($this->getJson($this->path.'2026-11')->assertOk()->json());
+    $partial = $read();
+    expect($partial['actual'])->toBe(['cents' => 3200, 'status' => 'partial'])
+        ->and($partial['remaining_cents'])->toBeNull()->and($partial['previous']['cents'])->toBeNull();
+    $connection->update(['coverage' => ['history_complete' => true]]);
+    expect($read()['previous']['cents'])->toBeNull();
+    $connection->update(['coverage' => ['history_complete' => true, 'plaid_transactions_updated_at' => now()->toIso8601String()]]);
+    expect($read()['previous'])->toBe(['cents' => 0, 'status' => 'recorded']);
+    $connection->update(['synced_at' => '2026-10-01']);
+    expect($read()['previous']['cents'])->toBeNull();
 });

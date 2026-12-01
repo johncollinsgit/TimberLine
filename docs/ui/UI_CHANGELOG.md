@@ -1,3 +1,20 @@
+## 2026-12-01 · Trajectory future cash flow
+
+## Trajectory customer setup and dated budget comparisons, December 1
+
+Customers can add an account from Home or its account selector, choose the owning space, and manage names without changing the source identity. An eligible business owner can start their workspace from the empty dashboard. The month chooser can return directly to the current month. The budget comparison table exposes actual spending, remaining budget and changes from earlier recorded months with explicit account scope and coverage.
+
+
+Home Summary shows a full calendar month of projected cash income, bills, debt
+payments, other expenses, net flow and ending cash beside the dated category
+budget. Later months include a prior projected month for comparison.
+
+## 2026-12-01 · Trajectory recurring bill review
+
+Upcoming Bills flags a possible increase when a posted charge exceeds a fixed
+bill. Bill details show the scheduled amount and the dated charge. Customers can
+open the charge or review the saved schedule separately.
+
 ## 2026-11-30 · Transaction review and card checks
 
 Transactions and Needs review share a selection toolbar. Select visible purchases,

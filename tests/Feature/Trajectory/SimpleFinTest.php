@@ -175,7 +175,7 @@ test('sync retains signed cents provider dates and reviewed ledger rows across r
     $account = Account::firstOrFail();
     $tx = Transaction::firstOrFail();
     expect($account->balance_cents)->toBe(100050)->and($account->observed_at->timestamp)->toBe($this->remote['balance-date'])
-        ->and($tx->amount_cents)->toBe(-1999)->and(json_decode($connection->fresh()->cursor, true)['complete'])->toBeTrue();
+        ->and($tx->amount_cents)->toBe(-1999)->and(json_decode($connection->fresh()->cursor, true)['complete'])->toBeFalse();
     $tx->update(['reviewed' => true, 'category' => 'materials', 'explanation' => 'Reviewed by owner']);
     $raw = $tx->fresh()->getRawOriginal();
     app(BankProviderService::class)->sync($connection);
@@ -183,7 +183,7 @@ test('sync retains signed cents provider dates and reviewed ledger rows across r
     $payload = app(CashBalanceSourceService::class)->accountPayload($this->space, Account::all());
     expect($payload[0]['available_balance_cents'])->toBe(95025);
     Http::assertSent(fn ($request) => $request->hasHeader('Authorization', 'Basic '.base64_encode('fixture-user:fixture-password')) && $request['version'] === 2);
-    Http::assertNotSent(fn ($request) => isset($request['start-date'], $request['end-date']) && 90 * 86400 < $request['end-date'] - $request['start-date']);
+    Http::assertNotSent(fn ($request) => isset($request['start-date'], $request['end-date']) && 45 * 86400 < $request['end-date'] - $request['start-date']);
 });
 
 test('debt balance convention is explicit while spending retains its original sign', function (): void {
@@ -212,11 +212,14 @@ test('unmapped accounts partial errors and older balances never invent or erase 
     });
     app(SimpleFinService::class)->sync($connection);
     $account = Account::sole();
+    $lastSuccess = $connection->fresh()->synced_at;
+    $this->travel(10)->minutes();
     $old = [...$this->remote, 'balance' => '1.00', 'balance-date' => now()->subDays(2)->timestamp, 'transactions' => []];
     $payload = ($this->response)([$old], [['code' => 'con.auth', 'msg' => 'Bank sign-in required']]);
     app(SimpleFinService::class)->sync($connection);
     expect($account->fresh()->balance_cents)->toBe(100050)->and(Transaction::count())->toBe(1)->and($connection->fresh()->status)->toBe('needs_attention');
-    expect($connection->fresh()->coverage['simplefin_errors'])->toBe(['Bank sign-in required']);
+    expect($connection->fresh()->coverage['simplefin_errors'])->toBe(['Bank sign-in required'])
+        ->and($connection->fresh()->synced_at->equalTo($lastSuccess))->toBeTrue();
     $payload = ($this->response)([$this->remote, [...$this->remote, 'id' => 'unmapped']]);
     app(SimpleFinService::class)->sync($connection);
     expect(Account::count())->toBe(1)->and($connection->fresh()->status)->toBe('mapping_required');
@@ -308,4 +311,88 @@ test('provider error text is sanitized and stripped of the access credential bef
         $mappingError = $error->errors()['simplefin'][0];
     }
     expect($mappingError)->toContain('Sign in')->not->toContain('<b>')->not->toContain('fixture-password');
+});
+
+test('backfill uses capped overlapping windows across polling slots and repairs a legacy partial cursor', function (): void {
+    $connection = ($this->connection)();
+    $now = now()->timestamp;
+    $target = $now - 730 * 86400;
+    $connection->update(['cursor' => json_encode(['target' => $target, 'backfill_end' => $now - 90 * 86400, 'complete' => false])]);
+    $requests = [];
+    Http::fake(function ($request) use (&$requests) {
+        $requests[] = [(int) $request['start-date'], (int) $request['end-date']];
+
+        return Http::response(($this->response)([$this->remote]));
+    });
+    $service = app(SimpleFinService::class);
+    $service->sync($connection);
+    expect($requests)->toHaveCount(4)
+        ->and($requests[1][1])->toBe($requests[0][0] + 5 * 86400 - 1)
+        ->and($connection->fresh()->coverage['history_complete'])->toBeFalse();
+
+    for ($slot = 0; $slot < 7 && ! $connection->fresh()->coverage['history_complete']; $slot++) {
+        $this->travel(6)->hours();
+        $count = count($requests);
+        $service->sync($connection);
+        expect(count($requests) - $count)->toBeLessThanOrEqual(4);
+    }
+    expect($connection->fresh()->coverage['history_complete'])->toBeTrue()
+        ->and(json_decode($connection->fresh()->cursor, true)['backfill_end'])->toBe(\Carbon\CarbonImmutable::createFromTimestampUTC($target)->startOfDay()->timestamp)
+        ->and(Transaction::count())->toBe(1);
+    foreach ($requests as [$start, $end]) {
+        expect($end - $start)->toBeLessThanOrEqual(45 * 86400)->and($start % 86400)->toBe(0);
+    }
+    $this->travel(100)->days();
+    $service->sync($connection);
+    expect($connection->fresh()->coverage['history_complete'])->toBeFalse();
+});
+
+test('a recent replay after three seconds and after midnight uses stable identities and excludes out-of-window postings', function (): void {
+    $connection = ($this->connection)();
+    $posted = now()->subDay()->timestamp;
+    $latestStarts = [];
+    Http::fake(function ($request) use (&$latestStarts, $posted) {
+        $from = (int) $request['start-date'];
+        $until = (int) $request['end-date'];
+        $transactions = [];
+        if ($posted >= $from && $posted <= $until) {
+            $latestStarts[] = $from;
+            // The public demo's ID depends on the time of day of the start bound.
+            $tx = ['id' => 'source-'.($from % 86400), 'description' => 'Fixture coffee', 'posted' => $posted, 'amount' => '-3.14'];
+            $transactions = [$tx, [...$tx, 'id' => 'second-'.$tx['id']], [...$tx, 'id' => 'outside', 'posted' => $until + 86400]];
+        }
+
+        return Http::response(($this->response)([[...$this->remote, 'transactions' => $transactions]]));
+    });
+    $service = app(SimpleFinService::class);
+    $service->sync($connection);
+    $rows = Transaction::orderBy('id')->get()->map->getRawOriginal()->all();
+    expect($rows)->toHaveCount(2);
+    $this->travel(3)->seconds();
+    $service->sync($connection);
+    $this->travel(1)->day();
+    $service->sync($connection);
+    expect($latestStarts)->toHaveCount(3)->and($latestStarts[0] % 86400)->toBe(0)->and($latestStarts[1])->toBe($latestStarts[0])
+        ->and($latestStarts[2] - $latestStarts[0])->toBe(86400)
+        ->and(Transaction::orderBy('id')->get()->map->getRawOriginal()->all())->toBe($rows);
+});
+
+test('a replacement source identity pauses the whole window while two equal purchases reported together are retained', function (): void {
+    $connection = ($this->connection)();
+    $original = $this->remote['transactions'][0];
+    $rows = [$original];
+    Http::fake(function () use (&$rows) {
+        return Http::response(($this->response)([[...$this->remote, 'transactions' => $rows]]));
+    });
+    $service = app(SimpleFinService::class);
+    $service->sync($connection);
+    $cursor = $connection->fresh()->cursor;
+    $tx = Transaction::sole();
+    $tx->update(['reviewed' => true, 'category' => 'materials']);
+    $rows = [[...$original, 'id' => 'new-source-key']];
+    expect(fn () => $service->sync($connection))->toThrow(\Illuminate\Validation\ValidationException::class);
+    expect($connection->fresh()->cursor)->toBe($cursor)->and(Transaction::count())->toBe(1)->and($tx->fresh()->category)->toBe('materials');
+    $rows[] = $original;
+    $service->sync($connection);
+    expect(Transaction::count())->toBe(2)->and(Transaction::sum('amount_cents'))->toBe(-3998)->and($tx->fresh()->reviewed)->toBeTrue();
 });

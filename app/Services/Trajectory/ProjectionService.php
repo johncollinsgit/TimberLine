@@ -8,7 +8,7 @@ class ProjectionService
 {
     public function occurrences(array $schedule, CarbonImmutable $from, CarbonImmutable $until): array
     {
-        $anchor = CarbonImmutable::parse($schedule['next_due_on'])->startOfDay();
+        $anchor = CarbonImmutable::parse($schedule['next_due_on'], $from->timezone)->startOfDay();
         $dates = [];
         $cadence = $schedule['cadence'];
         for ($n = 0; $n < 10000; $n++) {
@@ -89,10 +89,11 @@ class ProjectionService
     }
 
     /** Signed recurring amounts; negative is outflow. Credit spending changes debt, not cash. */
-    public function forecast(int $cash, array $dailyByAccount, array $schedules, array $debts, array $goals, array $scenario, CarbonImmutable $today, int $months = 60, array $medicalReserves = []): array
+    public function forecast(?int $cash, array $dailyByAccount, array $schedules, array $debts, array $goals, array $scenario, CarbonImmutable $today, int $months = 60, array $medicalReserves = [], ?CarbonImmutable $throughMonth = null): array
     {
+        $openingCash = $cash;
         $from = $today->addDay()->startOfDay();
-        $until = $today->addMonthsNoOverflow($months);
+        $until = $throughMonth?->endOfMonth()->startOfDay() ?? $today->addMonthsNoOverflow($months);
         $events = [];
         $credit = [];
         foreach ($debts as $index => $debt) {
@@ -128,6 +129,7 @@ class ProjectionService
         $savedForGoals = array_sum(array_map(fn ($goal) => ($goal['goal_type'] ?? '') === 'debt_paydown' ? 0 : ($goal['saved_cents'] ?? 0), $goals));
         $daily = [];
         $monthly = [];
+        $calendar = [];
         $shortfall = null;
         $cashDelta = 0;
         $reduction = $scenario['spending_reduction_bps'] ?? 0;
@@ -140,6 +142,8 @@ class ProjectionService
             // flows and must stay independently inspectable.
             $incomeFlow = max(0, $extraDaily);
             $outflow = 0;
+            $billCash = 0;
+            $debtCash = 0;
             foreach ($dailyByAccount as $accountId => $budget) {
                 $income = is_array($budget) ? $budget['income'] : max(0, $budget);
                 $expense = is_array($budget) ? $budget['expense'] : min(0, $budget);
@@ -166,6 +170,7 @@ class ProjectionService
                         $withdrawal = min($d['cash_payment_cents'], max(0, $d['current'] + $this->monthlyInterest($d['current'], $d) + ($d['escrow_cents'] ?? 0) + ($d['fees_cents'] ?? 0) - $d['cash_held_cents']));
                         $flow -= $withdrawal;
                         $outflow += $withdrawal;
+                        $debtCash += $withdrawal;
                         $debts[$event['cash_debt']]['cash_held_cents'] += $withdrawal;
                     }
                 } elseif (isset($event['debt'])) {
@@ -202,10 +207,12 @@ class ProjectionService
                         $cashPayment = $payment + ($debt['escrow_cents'] ?? 0) + ($debt['fees_cents'] ?? 0);
                         $flow -= $cashPayment;
                         $outflow += $cashPayment;
+                        $debtCash += $cashPayment;
                     } else {
                         $cashPayment = max(0, $payment - $debt['payment_cents']);
                         $flow -= $cashPayment;
                         $outflow += $cashPayment;
+                        $debtCash += $cashPayment;
                         $debts[$index]['cash_held_cents'] = max(0, $debt['cash_held_cents'] - min($payment, $debt['payment_cents']) - ($debt['escrow_cents'] ?? 0) - ($debt['fees_cents'] ?? 0));
                     }
                 } elseif (isset($credit[$event['account_id'] ?? 0])) {
@@ -216,6 +223,11 @@ class ProjectionService
                         $incomeFlow += $event['amount_cents'];
                     } else {
                         $outflow += -$event['amount_cents'];
+                        if (isset($event['debt_account_id'])) {
+                            $debtCash -= $event['amount_cents'];
+                        } else {
+                            $billCash -= $event['amount_cents'];
+                        }
                     }
                     if (isset($credit[$event['debt_account_id'] ?? 0])) {
                         $index = $credit[$event['debt_account_id']];
@@ -228,7 +240,9 @@ class ProjectionService
                 $flow -= $shock;
                 $outflow += $shock;
             }
-            $cash += $flow;
+            if ($cash !== null) {
+                $cash += $flow;
+            }
             $cashDelta += $flow;
             foreach ($goals as $i => $goal) {
                 if (($goal['goal_type'] ?? '') === 'debt_paydown') {
@@ -238,11 +252,27 @@ class ProjectionService
                 $goals[$i]['remaining_cents'] -= $contribution;
                 $savedForGoals += $contribution;
             }
-            $available = $cash - $savedForGoals - array_sum($medicalReserves);
-            if ($available < 0 && $shortfall === null) {
+            $available = $cash === null ? null : $cash - $savedForGoals - array_sum($medicalReserves);
+            if ($available !== null && $available < 0 && $shortfall === null) {
                 $shortfall = $key;
             }
             $row = ['date' => $key, 'cash_cents' => $cash, 'available_cents' => $available, 'goal_reserve_cents' => $savedForGoals, 'medical_reserve_cents' => array_sum($medicalReserves), 'debt_cents' => array_sum(array_column($debts, 'current')), 'income_cents' => $incomeFlow, 'outflow_cents' => $outflow];
+            if ($throughMonth) {
+                // Only complete future calendar months are comparable. The partial current month
+                // advances the starting balance, but never becomes a prior-month projection.
+                $period = $date->format('Y-m');
+                if ($period > $today->format('Y-m')) {
+                    $calendar[$period] ??= ['income_cents' => 0, 'recurring_bills_cents' => 0, 'debt_payments_cents' => 0, 'other_expenses_cents' => 0, 'net_cash_flow_cents' => 0];
+                    $calendar[$period]['income_cents'] += $incomeFlow;
+                    $calendar[$period]['recurring_bills_cents'] += $billCash;
+                    $calendar[$period]['debt_payments_cents'] += $debtCash;
+                    $calendar[$period]['other_expenses_cents'] += $incomeFlow - $flow - $billCash - $debtCash;
+                    $calendar[$period]['net_cash_flow_cents'] += $flow;
+                    $calendar[$period]['ending_cash_cents'] = $row['cash_cents'];
+                }
+
+                continue;
+            }
             if ($date->lte($today->addYear())) {
                 $daily[] = $row;
             }
@@ -251,7 +281,7 @@ class ProjectionService
             }
         }
 
-        return ['daily' => $daily, 'monthly' => $monthly, 'first_shortfall_on' => $shortfall, 'cash_change_cents' => $cashDelta,
+        return [...($throughMonth ? ['calendar' => $calendar] : []), 'opening_cash_cents' => $openingCash, 'daily' => $daily, 'monthly' => $monthly, 'first_shortfall_on' => $shortfall, 'cash_change_cents' => $cashDelta,
             'assumptions' => ['Interest uses the reviewed monthly or actual/365 method; lender posting and rounding can differ.', collect($dailyByAccount)->contains(fn ($b) => is_array($b) && ! empty($b['seasonal'])) ? 'Seasonal view: variable spending repeats the latest available complete matching calendar month; missing months use the recent baseline. Prior behavior may not recur.' : 'Variable spending uses the latest 90 complete days, limited by imported account history.', 'Asset prices held constant.', 'Expected medical shares are excluded; received shares may be reserved until provider payments consume them.', 'Goals reserve available cash without reducing net worth.', 'No automatic increase in income or spending.', 'Separate mortgage withdrawal schedules model cash timing; lender suspense allocation and accelerated payoff need reconciliation.', 'Debt-associated escrow and fees stop at payoff; model ongoing property taxes and insurance as separate bills.']];
     }
 

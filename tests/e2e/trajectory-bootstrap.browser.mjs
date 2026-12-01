@@ -33,6 +33,8 @@ let server,browser;
 const checks=[];await mkdir('/tmp/trajectory-clarity-qa',{recursive:true});
 try{
  if(homeFixture){
+  // A browser running after the frozen fixture date would discard a dated session cookie.
+  env.SESSION_EXPIRE_ON_CLOSE='true';
   // The same application clock applies to the disposable seed and its HTTP requests.
   await writeFile(join(dir,'season-clock.php'),`<?php require_once ${JSON.stringify(join(base,'vendor/autoload.php'))}; Illuminate\\Support\\Carbon::setTestNow('2026-11-30 17:00:00 UTC');`);
   await writeFile(join(dir,'season-clock.ini'),'auto_prepend_file='+JSON.stringify(join(dir,'season-clock.php'))+'\n');
@@ -290,7 +292,7 @@ try{
    await checkAnalysisHeader({context,origin,phone:name==='webkit'});
    checks.push(name+': Analysis controls, focus, resize and drilled-ledger layout');
   }
-  if(fullSuite || onlyStability){await checkTransactionStability({context,origin,engine:name});checks.push(name+': stable transaction rows, controls and focus');}
+  if(onlyStability){await checkTransactionStability({context,origin,engine:name});checks.push(name+': stable transaction rows, controls and focus');}
   if(homeFixture){
    await checkHomeTabs({context,origin,populatedHouse:onlyHome,seasonalFixture:homeFixture?fixture:null,width:name==='webkit'?390:1440});
    checks.push(name+': Home controls, accessible month selection, five scoped views, future comparisons, annual seasonal drilldowns and House forms');
@@ -314,10 +316,12 @@ try{
  }
 }finally{await browser?.close();server?.kill('SIGTERM');await rm(dir,{recursive:true,force:true,maxRetries:3,retryDelay:150});}
 if(fullSuite){
- // Each suite gets its own saved records and application clock, including transfer confirmation/undo.
- for(const mode of ['--home-tabs','--transfer-match']){
+ // Category edits consume the review candidates. Give the layout and transfer suites fresh ledgers.
+ for(const mode of ['--home-tabs','--transaction-stability','--transfer-match']){
   const result=await exec(process.execPath,[process.argv[1],mode],{cwd:base,maxBuffer:2e6});
   checks.push(...JSON.parse(result.stdout).checks);
  }
+ await exec(process.execPath,[join(base,'tests/e2e/trajectory-customer-onboarding.browser.mjs')],{cwd:base,maxBuffer:2e6});
+ checks.push('chromium and webkit: new non-admin customer registration, eligible space setup, account creation, rename and historical import replay');
 }
 console.log(JSON.stringify({checks}));

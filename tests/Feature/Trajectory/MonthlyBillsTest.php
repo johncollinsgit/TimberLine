@@ -108,6 +108,53 @@ class MonthlyBillsTest extends Tests\TestCase
         $this->assertSame(10000, $this->report()['summary']['paid_cents']);
     }
 
+    public function test_weekly_cash_payment_matches_its_own_installment_when_the_previous_week_is_missing(): void
+    {
+        $this->recurring('Example weekly service', ['next_due_on' => '2026-11-03', 'cadence' => 'weekly']);
+        $tx = $this->transaction('Example weekly service', 10000, '2026-11-10');
+        $rows = collect($this->report()['rows'])->keyBy('due_on');
+        $this->assertSame('needs_review', $rows['2026-11-03']['status']);
+        $this->assertSame([], $rows['2026-11-03']['evidence_ids']);
+        $this->assertSame('paid', $rows['2026-11-10']['status']);
+        $this->assertSame([$tx->id], $rows['2026-11-10']['evidence_ids']);
+    }
+
+    public function test_fixed_bill_increase_is_a_review_prompt_separate_from_scheduled_amount_and_payment_proof(): void
+    {
+        $schedule = $this->recurring('Example fixed service', ['next_due_on' => '2026-11-17']);
+        $tx = $this->transaction('Example fixed service', 10325, '2026-11-17');
+        $report = $this->report();
+        $row = collect($report['rows'])->firstWhere('due_on', '2026-11-17');
+        $this->assertSame('needs_review', $row['status']);
+        $this->assertSame(['transaction_id' => $tx->id, 'posted_on' => '2026-11-17', 'amount_cents' => 10325], $row['price_review']);
+        $this->assertSame([], $row['evidence_ids']);
+        $this->assertNull($report['summary']['bank_cash_paid_cents']);
+        $this->assertNull($report['summary']['paid_cents']);
+        $this->assertSame(10000, $report['summary']['known_total_cents']);
+        $this->assertSame(-10000, $schedule->fresh()->data['amount_cents']);
+
+        $this->transaction('Example fixed service', 10000, '2026-11-18');
+        $settled = collect($this->report()['rows'])->firstWhere('due_on', '2026-11-17');
+        $this->assertSame('paid', $settled['status']);
+        $this->assertNull($settled['price_review']);
+    }
+
+    public function test_price_review_excludes_pending_ambiguous_variable_and_competing_postings(): void
+    {
+        foreach (['Pending service', 'Variable service', 'Target', 'Multiple charges', 'Unrelated movement', 'One-time charge'] as $merchant) {
+            $this->recurring($merchant, ['next_due_on' => '2026-11-17', 'expense_type' => $merchant === 'Variable service' ? 'essential_variable' : 'fixed']);
+            $tx = $this->transaction($merchant, 12000, '2026-11-17', $merchant === 'Pending service');
+            if ($merchant === 'Unrelated movement') {
+                $tx->update(['flow' => 'transfer']);
+            }
+            if ($merchant === 'One-time charge') {
+                $tx->update(['face_punched' => true]);
+            }
+        }
+        $this->transaction('Multiple charges', 13000, '2026-11-18');
+        $this->assertEmpty(collect($this->report()['rows'])->pluck('price_review')->filter());
+    }
+
     public function test_exact_owned_payment_supplies_account_scope_when_optional_account_fields_are_absent(): void
     {
         $tx = $this->transaction('Example paid invoice', 15000, '2026-11-17');

@@ -222,7 +222,7 @@ class DecisionSupportService
                 ->sortByDesc(fn ($r) => $r->data['reviewed_on'].'|'.str_pad((string) $r->id, 20, '0', STR_PAD_LEFT))->first();
             $missing = [];
             $cashAccounts = $accounts->where('kind', 'cash');
-            if ($cashAccounts->isEmpty() || $cashAccounts->contains(fn ($a) => $a->balance_cents === null || ! $a->observed_at || $a->observed_at->lt($today->subDays(2)) || $a->observed_at->gt($today->endOfDay()))) {
+            if ($cash === null || $cashAccounts->contains(fn ($a) => $a->balance_cents === null || ! $a->observed_at || $a->observed_at->lt($today->subDays(2)) || $a->observed_at->gt($today->endOfDay()))) {
                 $missing[] = 'Known cash balances observed within two days';
             }
             foreach ($accounts->whereIn('kind', ['credit', 'loan'])->filter(fn ($a) => $a->balance_cents === null || $a->balance_cents > 0) as $account) {

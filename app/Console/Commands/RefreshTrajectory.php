@@ -9,6 +9,7 @@ use App\Models\Trajectory\Transaction;
 use App\Services\Trajectory\DashboardService;
 use App\Services\Trajectory\SmsService;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\DB;
 
 class RefreshTrajectory extends Command
 {
@@ -28,9 +29,22 @@ class RefreshTrajectory extends Command
             $data = $dashboard->build($space);
             $today = now($space->timezone);
             if (count($data['accounts']) > 0) {
-                $prior = Snapshot::where('space_id', $space->id)->where('observed_on', $today->copy()->subDay()->toDateString())->first();
-                $expected = $prior?->data['next_day_cash_cents'] ?? null;
-                Snapshot::updateOrCreate(['space_id' => $space->id, 'observed_on' => $today->toDateString()], ['data' => ['net_worth_cents' => $data['summary']['net_worth_cents'], 'cash_cents' => $data['summary']['cash_cents'], 'complete' => $data['summary']['net_worth_complete'], 'forecast_provisional' => $data['coverage']['provisional'], 'next_day_cash_cents' => $data['forecast']['daily'][0]['cash_cents'] ?? null, 'forecast_error_cents' => $expected === null ? null : $data['summary']['cash_cents'] - $expected]]);
+                DB::transaction(function () use ($space, $today, $data): void {
+                    // Household statement imports use this same lock when adding dated cash evidence.
+                    Space::whereKey($space->id)->lockForUpdate()->firstOrFail();
+                    $prior = Snapshot::where('space_id', $space->id)->whereDate('observed_on', $today->copy()->subDay()->toDateString())->first();
+                    $expected = $prior?->data['next_day_cash_cents'] ?? null;
+                    $cash = $data['summary']['cash_cents'];
+                    $snapshot = Snapshot::where('space_id', $space->id)->whereDate('observed_on', $today->toDateString())->first()
+                        ?? new Snapshot(['space_id' => $space->id, 'observed_on' => $today->toDateString()]);
+                    $snapshot->fill(['data' => [
+                        ...($snapshot->data ?? []),
+                        'net_worth_cents' => $data['summary']['net_worth_cents'], 'cash_cents' => $cash,
+                        'complete' => $data['summary']['net_worth_complete'], 'forecast_provisional' => $data['coverage']['provisional'],
+                        'next_day_cash_cents' => $data['forecast']['daily'][0]['cash_cents'] ?? null,
+                        'forecast_error_cents' => $expected === null || $cash === null ? null : $cash - $expected,
+                    ]])->save();
+                });
             }
             if (! $this->option('notify')) {
                 continue;

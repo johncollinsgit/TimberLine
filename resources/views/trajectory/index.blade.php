@@ -3,7 +3,7 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="csrf-token" content="{{ csrf_token() }}"><meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="#25766b"><title>Trajectory · Your money, in focus</title>@if(isset($trajectorySurface) && in_array($trajectorySurface, ['personal','business'], true))<link rel="manifest" href="/trajectory/{{ $trajectorySurface }}/manifest.webmanifest"><link rel="apple-touch-icon" href="/trajectory-brand/{{ $trajectorySurface }}-192.png"><meta name="apple-mobile-web-app-capable" content="yes">@endif</head><body class="trajectory-site">
     @vite('resources/js/trajectory/app.js')
     @php($primaryTabs = ['overview'=>['⌂','Home'],'analysis'=>['◴','Analysis'],'budget'=>['▦','Budget'],'planning'=>['↗','Plan']] + ($spaces->contains('kind','household') ? ['debt'=>['↘','Debt']] : []) + ['accounts'=>['▤','Accounts']])
-    <main id="trajectory" class="tr-app" data-viewer-id="{{ request()->user()->getAuthIdentifier() }}" data-spaces="{{ json_encode($spaces->map->only(['id','name','kind'])->values()) }}" data-invite="{{ request('invite','') }}" data-surface="{{ $trajectorySurface ?? '' }}">
+    <main id="trajectory" class="tr-app" data-viewer-id="{{ request()->user()->getAuthIdentifier() }}" data-spaces="{{ json_encode($spaces->map->only(['id','name','kind'])->values()) }}" data-invite="{{ request('invite','') }}" data-access-url="{{ route('platform.contact') }}" data-surface="{{ $trajectorySurface ?? '' }}">
         <div id="tr-mobile-overlay" class="tr-mobile-overlay" aria-hidden="true" hidden></div>
         <section id="tr-mobile-splash" class="tr-mobile-splash" aria-label="Loading Trajectory" hidden>
             <div><svg class="tr-splash-art" viewBox="0 0 200 200" aria-hidden="true"><circle class="tr-splash-orbit" cx="100" cy="100" r="84"/><circle class="tr-splash-orbit" cx="100" cy="100" r="65" stroke-dasharray="2 12"/><path class="tr-splash-path" d="M46 137L84 99L111 117L154 67M121 67H154V100"/><circle class="tr-splash-glow" cx="46" cy="137" r="5"/><circle class="tr-splash-glow" cx="154" cy="67" r="5"/></svg><p class="tr-splash-wordmark">trajectory<span>.</span></p><p class="tr-splash-caption">A little clarity.<br>More room for what matters.</p><button type="button" id="tr-splash-skip" class="tr-splash-skip">Skip introduction</button></div>
@@ -52,7 +52,7 @@
                             @endforeach
                         </select></label>
                         <label>Year<input type="number" name="year" aria-label="Year" inputmode="numeric" min="1000" max="9999" required></label>
-                        <div><button type="button" data-close-calendar>Cancel</button><button type="submit">Show month</button></div>
+                        <div><button type="button" data-current-calendar>Current month</button><button type="button" data-close-calendar>Cancel</button><button type="submit">Show month</button></div>
                     </form>
                 </div>
             </div>
@@ -61,6 +61,7 @@
                     <div id="tr-space-tabs" class="tr-space-tabs" role="tablist" aria-label="Finance view"></div>
                 </div>
                 <div class="tr-header-priority">
+                <button type="button" id="tr-add-account" data-action="add-account" @disabled($spaces->isEmpty())>Add Account</button>
                 <button type="button" class="tr-icon-action" data-action="vf-inbox" aria-label="Open expense notifications" title="Expense notifications">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg><span class="tr-action-text">Notifications</span>
                 </button>
@@ -74,6 +75,11 @@
             </div>
         </header>
         <div id="tr-feedback" role="status" aria-live="polite" hidden></div>
+        <section id="tr-first-account" class="tr-notice" hidden>
+            <strong>Set up your financial space</strong>
+            <p>Start with an account, then review your transactions, bills and monthly budget.</p>
+            <button type="button" data-action="welcome-open">Open guided setup</button>
+        </section>
         <div id="tr-invite" hidden class="tr-notice">You have a household invitation. <button id="tr-accept">Accept invitation</button></div>
         <div id="tr-report-controls" class="tr-report-controls">
             <div class="tr-report-controls-heading">

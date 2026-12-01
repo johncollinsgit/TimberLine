@@ -350,6 +350,21 @@ class RecordService
                     }
                 }
             }
+            if ($kind === 'recurring' && $data['amount_cents'] < 0 && $data['cadence'] !== 'once') {
+                $schedules = Record::where('space_id', $space->id)->where('kind', 'recurring')->where('active', true)->lockForUpdate()->get();
+                foreach ($schedules as $other) {
+                    $terms = $other->data;
+                    if ($other->id === $record?->id || ClassificationService::merchant($other->name) !== ClassificationService::merchant($name)
+                        || ClassificationService::merchant($terms['merchant'] ?? '') !== ClassificationService::merchant($data['merchant'])
+                        || ($terms['account_id'] ?? null) !== $data['account_id'] || ($terms['cadence'] ?? null) !== $data['cadence']
+                        || ($terms['next_due_on'] ?? null) !== $data['next_due_on'] || ($terms['amount_cents'] ?? null) !== $data['amount_cents']) {
+                        continue;
+                    }
+                    abort_unless(! $record && $terms == $data, 409, 'This bill already has a schedule with these payment terms. Edit the existing bill.');
+
+                    return $other;
+                }
+            }
             if ($kind === 'bill_observation') {
                 foreach (Record::where('space_id', $space->id)->where('kind', $kind)->where('active', true)->lockForUpdate()->get() as $other) {
                     if ($other->id !== $record?->id && (($other->data['reference'] ?? null) === $data['reference'] || (! empty($data['transaction_id']) && ($other->data['transaction_id'] ?? null) === $data['transaction_id']))) {

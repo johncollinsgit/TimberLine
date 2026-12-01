@@ -97,6 +97,21 @@ test('a one-off payment can create a confirmed recurring schedule only with the 
     expect($tx->fresh()->amount_cents)->toBe(-5432);
 });
 
+test('retrying a native bill form reuses the saved schedule and leaves distinct bills and versioned edits available', function () {
+    $url = '/trajectory/spaces/'.$this->space->id.'/records';
+    $input = ['kind' => 'recurring', 'name' => 'Home internet', 'data' => ['account_id' => $this->account->id,
+        'merchant' => 'Example ISP', 'amount_cents' => -4000, 'cadence' => 'monthly', 'next_due_on' => '2027-04-02',
+        'category' => 'utilities', 'expense_type' => 'fixed', 'confirmed' => true]];
+    $id = $this->actingAs($this->owner)->postJson($url, $input)->assertOk()->json('id');
+    $this->postJson($url, $input)->assertOk()->assertJsonPath('id', $id)->assertJsonPath('version', 1);
+    $separate = $this->postJson($url, [...$input, 'name' => 'Studio internet'])->assertOk()->json('id');
+    expect($separate)->not->toBe($id);
+    $this->patchJson($url.'/'.$separate, [...$input, 'version' => 1])->assertConflict();
+    $this->patchJson($url.'/'.$id, [...$input, 'version' => 1, 'data' => [...$input['data'], 'amount_cents' => -4500]])
+        ->assertOk()->assertJsonPath('version', 2);
+    expect(Record::where('space_id', $this->space->id)->where('kind', 'recurring')->count())->toBe(2);
+});
+
 test('the latest subscription observation prevents duplicate listings and canceled bills cannot be promoted', function () {
     ($this->postRow)('2027-01-15');
     ($this->postRow)('2027-02-15');

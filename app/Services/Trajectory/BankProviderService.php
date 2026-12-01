@@ -20,7 +20,7 @@ class BankProviderService
             'kind' => match ($a['type'] ?? null) {
                 'depository' => 'cash', 'credit' => 'credit', 'loan' => 'loan', 'investment' => 'investment', default => null,
             },
-        ])->all();
+        ])->whereNotNull('kind')->values()->all();
     }
 
     public function sourceKey(Connection $connection, string $remoteId): string

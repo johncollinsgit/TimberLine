@@ -30,6 +30,7 @@ for(const [name,engine] of [['chromium',chromium],['webkit',webkit]]){
      {key:'sharing',name:'Example sharing contribution',kind:'health',record_id:3,record_kind:'bill_observation',version:2,amount_cents:60000,due_on:null,paid_on:'2028-11-17',obligation_month:'2028-11',service_month:'2028-11',status:'paid',source:'Fictional paid source',evidence_ids:[10],reasons:['Exact due date is not recorded.']},
      {key:'advance',name:'Power invoice paid in advance',kind:'utilities',record_id:4,record_kind:'bill_observation',version:1,amount_cents:80000,due_on:'2028-11-13',paid_on:'2028-10-27',obligation_month:'2028-11',service_month:null,status:'paid',source:'Fictional November-due invoice; source <img src=x onerror=window.injected=true>',evidence_ids:[11],reasons:[]},
      {key:'older-share',name:'Earlier-month sharing',kind:'health',record_id:5,record_kind:'bill_observation',version:1,amount_cents:40000,due_on:null,paid_on:'2028-11-17',obligation_month:'2028-10',service_month:'2028-10',carried_over:true,status:'paid',source:'Fictional October share paid in November',evidence_ids:[12],reasons:[]},
+     {key:'higher',name:'Example fixed service',kind:'subscriptions',record_id:8,record_kind:'recurring',version:1,amount_cents:1600,due_on:'2028-11-14',status:'needs_review',price_review:{amount_cents:1800,posted_on:'2028-11-14',transaction_id:20},source:'Your recurring schedule',evidence_ids:[],reasons:[]},
      {key:'annual',name:'Annual renewal to confirm',kind:'subscriptions',record_id:6,record_kind:'subscription',version:1,amount_cents:null,due_on:null,obligation_month:'2028-11',status:'unknown',source:'Fictional old annual receipt',evidence_ids:[],reasons:['Current renewal date and amount are not verified; no monthly annualization.']},
     ]};window.render();
    });
@@ -48,6 +49,14 @@ for(const [name,engine] of [['chromium',chromium],['webkit',webkit]]){
    await page.getByRole('button',{name:'View recorded payment',exact:true}).click();expect((await page.evaluate(()=>window.calls)).at(-1)).toMatchObject({action:'evidence',key:'advance',evidence_ids:[11]});
    await page.goBack();await page.locator('[data-key="annual"]').tap();await expect(popup).toContainText('Amount to confirm');await expect(popup).toContainText('no monthly annualization');
    await page.getByRole('button',{name:'Back to bills',exact:true}).click();await expect(popup).toHaveCount(0);
+   await expect(page.locator('[data-key="higher"]')).toContainText('Possible price increase');
+   await page.locator('[data-key="higher"]').tap();
+   await expect(popup).toContainText('A $18.00 charge posted on 2028-11-14');
+   await expect(popup).toContainText('Your fixed bill is $16.00');
+   await expect(popup.getByRole('button',{name:'View recorded payment'})).toHaveCount(0);
+   await popup.getByRole('button',{name:'View posted charge'}).click();
+   expect((await page.evaluate(()=>window.calls)).at(-1)).toMatchObject({action:'evidence',key:'higher',evidence_ids:[20]});
+   await page.goBack();
    const count=await page.evaluate(()=>window.calls.length);await page.locator('[data-key="pending"]').tap();await expect(popup).toBeVisible();
    await expect(popup).toContainText('Processing');await expect(page.getByRole('button',{name:'View recorded payment',exact:true})).toHaveCount(0);
    await page.evaluate(()=>{window.activeSpace=9;window.report={...window.report,space_id:9,space_kind:'business'};});
