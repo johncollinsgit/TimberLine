@@ -71,9 +71,9 @@ class DanceRegistrationController extends Controller
 
     public function schedule(Request $request): JsonResponse
     {
-        $data = $request->validate(['programId' => 'required|string|max:64', 'startDate' => 'present|nullable|date_format:Y-m-d']);
+        $data = $request->validate(['programId' => 'required|string|max:64', 'startDate' => 'present|nullable|date_format:Y-m-d', 'deadline' => 'sometimes|nullable|date_format:Y-m-d']);
 
-        return response()->json(['camp' => $this->studio->setCamp($this->tenant($request), $data['programId'], $data['startDate'])]);
+        return response()->json(['camp' => $this->studio->setCamp($this->tenant($request), $data)]);
     }
 
     public function access(Request $request): JsonResponse

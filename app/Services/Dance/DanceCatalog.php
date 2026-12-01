@@ -34,7 +34,7 @@ class DanceCatalog
                     'id' => 'camp-'.$season.($older ? '-older' : '-younger'), 'title' => $title.' dance & sign language camp · '.$ages,
                     'group' => 'Seasonal camps', 'ages' => $ages, 'minimumAge' => $older ? 9 : 4,
                     'schedule' => $season === 'summer' ? 'Summer 2027 dates tentative' : 'December 7–11, 2026', 'priceLabel' => '',
-                    'description' => 'Dance and sign language camp. Registration closes one calendar month before the first day.',
+                    'description' => 'Dance and sign language camp. Tina reviews each family’s request.',
                     'kind' => 'interest',
                 ];
                 if (! $older) {

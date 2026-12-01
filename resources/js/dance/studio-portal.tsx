@@ -8,6 +8,7 @@ import {
 import {
     api,
     campDate,
+    campRequestNotice,
     errorText,
     PortalAccount,
     PortalError,
@@ -45,6 +46,18 @@ function actionsFor(entry: Registration): StudioAction[] {
             return [];
     }
 }
+function planningDate(start: string) {
+    const [year, month, day] = start.split("-").map(Number);
+    const lastDayOfPriorMonth = new Date(
+        Date.UTC(year, month - 1, 0),
+    ).getUTCDate();
+    return new Date(
+        Date.UTC(year, month - 2, Math.min(day, lastDayOfPriorMonth)),
+    )
+        .toISOString()
+        .slice(0, 10);
+}
+
 function CampSettings({
     camp,
     onSave,
@@ -53,10 +66,14 @@ function CampSettings({
     onSave: (camp: CampSchedule) => void;
 }) {
     const [draft, setDraft] = useState(camp.startDate || "");
+    const [deadline, setDeadline] = useState(camp.deadline || "");
     const [error, setError] = useState("");
     const [busy, setBusy] = useState(false);
     const [notice, setNotice] = useState("");
-    useEffect(() => setDraft(camp.startDate || ""), [camp.startDate]);
+    useEffect(() => {
+        setDraft(camp.startDate || "");
+        setDeadline(camp.deadline || "");
+    }, [camp.startDate, camp.deadline]);
     async function save(event: FormEvent) {
         event.preventDefault();
         if (busy) return;
@@ -66,7 +83,11 @@ function CampSettings({
         try {
             const result = await api<{ camp: CampSchedule }>(
                 "/dance/api/studio/camps",
-                { programId: camp.programId, startDate: draft || null },
+                {
+                    programId: camp.programId,
+                    startDate: draft || null,
+                    deadline: deadline || null,
+                },
             );
             onSave(result.camp);
             setNotice("Camp schedule saved.");
@@ -79,16 +100,7 @@ function CampSettings({
     return (
         <article className="portal-schedule">
             <h3>{programTitle(camp.programId)}</h3>
-            <p>
-                {camp.startDate && camp.deadline
-                    ? (camp.open
-                          ? "Registration is open. "
-                          : "Registration is closed. ") +
-                      "Registration deadline " +
-                      campDate(camp.deadline) +
-                      "."
-                    : "Date pending. Families can send their interest."}
-            </p>
+            <p>{campRequestNotice(camp)}</p>
             <form onSubmit={save}>
                 <label>
                     Camp start date
@@ -97,10 +109,32 @@ function CampSettings({
                         value={draft}
                         onChange={(event) => {
                             setDraft(event.target.value);
+                            if (!event.target.value) setDeadline("");
                             setNotice("");
                         }}
                     />
                 </label>
+                <label>
+                    Sign-up deadline (optional)
+                    <input
+                        type="date"
+                        value={deadline}
+                        disabled={!draft}
+                        onChange={(event) => {
+                            setDeadline(event.target.value);
+                            setNotice("");
+                        }}
+                    />
+                </label>
+                {!camp.startDate && draft && !deadline && (
+                    <button
+                        type="button"
+                        className="portal-link"
+                        onClick={() => setDeadline(planningDate(draft))}
+                    >
+                        Use one month before camp as the deadline
+                    </button>
+                )}
                 {error && (
                     <p role="alert" className="portal-error">
                         {error}
@@ -113,9 +147,13 @@ function CampSettings({
                 )}
                 <button
                     className="portal-button portal-small"
-                    disabled={busy || draft === (camp.startDate || "")}
+                    disabled={
+                        busy ||
+                        (draft === (camp.startDate || "") &&
+                            deadline === (camp.deadline || ""))
+                    }
                 >
-                    {busy ? "Saving…" : "Save date"}
+                    {busy ? "Saving…" : "Save schedule"}
                 </button>
             </form>
         </article>
@@ -288,9 +326,9 @@ export function StudioPortal({ email }: { email: string }) {
                             <>
                                 <h2>Camp schedules</h2>
                                 <p>
-                                    Set a start date to take registration
-                                    requests. Registration closes one calendar
-                                    month before camp begins.
+                                    Set the start date to accept requests for
+                                    Tina’s review. Add a sign-up deadline when
+                                    Tina confirms it.
                                 </p>
                                 {data.camps.map((camp) => (
                                     <CampSettings

@@ -4,6 +4,8 @@ The private studio for tenant 23 runs on `danceandsigncamp.theeverbranch.com`. I
 
 Family requests are scoped to the tenant and signed-in user in `dance_registrations`. A request can link to an existing, unambiguous canonical marketing profile within that tenant using the verified account email. Household and dancer details are encrypted. The studio records class requests and roster decisions; CHEE manages Monday sign-ups and payment directly.
 
+Listed camps accept requests for Tina to review until a studio manager sets a registration cutoff. The cutoff can fall before, on, or after the start date. Submissions stay open through the cutoff day in America/New_York. Undated camps collect expressions of interest.
+
 ## Recharge replacement ledger and purchase gateways (October 30; source candidate)
 
 The examined [replacement plan](docs/operations/subscriptions-recharge-replacement.md)

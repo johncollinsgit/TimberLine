@@ -2511,6 +2511,7 @@ CREATE TABLE `dance_program_schedules` (
   `tenant_id` bigint unsigned NOT NULL,
   `program_id` varchar(64) COLLATE utf8mb4_unicode_ci NOT NULL,
   `start_date` date DEFAULT NULL,
+  `registration_deadline` date DEFAULT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `dance_program_scope` (`tenant_id`,`program_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

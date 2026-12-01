@@ -28,7 +28,9 @@ it('resumes interrupted dance schema creation and retains registrations on rollb
     $migration->up();
 
     expect(Schema::hasIndex('dance_program_schedules', ['tenant_id', 'program_id'], 'unique'))->toBeTrue()
-        ->and(DB::table('dance_program_schedules')->where('id', $scheduleId)->value('start_date'))->toBe('2027-07-01');
+        ->and(DB::table('dance_program_schedules')->where('id', $scheduleId)->value('start_date'))->toBe('2027-07-01')
+        ->and(DB::table('dance_program_schedules')->where('id', $scheduleId)->value('registration_deadline'))->toBeNull();
+    DB::table('dance_program_schedules')->where('id', $scheduleId)->update(['registration_deadline' => '2027-06-09']);
 
     // Later CREATE TABLE statements may have committed before their ALTER INDEX statements.
     $registrationId = (string) Str::uuid();
@@ -57,7 +59,8 @@ it('resumes interrupted dance schema creation and retains registrations on rollb
         ->and(Schema::hasIndex('dance_family_access', ['tenant_id', 'email'], 'unique'))->toBeTrue()
         ->and(DB::table('dance_family_access')->where('id', $accessId)->value('email'))->toBe('family@example.test')
         ->and(DB::table('dance_registrations')->where('id', $registrationId)->value('family_details'))->toBe($details)
-        ->and(DB::table('dance_program_schedules')->where('id', $scheduleId)->value('start_date'))->toBe('2027-07-01');
+        ->and(DB::table('dance_program_schedules')->where('id', $scheduleId)->value('start_date'))->toBe('2027-07-01')
+        ->and(DB::table('dance_program_schedules')->where('id', $scheduleId)->value('registration_deadline'))->toBe('2027-06-09');
 
     DB::table('dance_family_access')->where('id', $accessId)->delete();
     DB::table('dance_registrations')->where('id', $registrationId)->delete();

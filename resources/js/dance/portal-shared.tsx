@@ -1,3 +1,4 @@
+import type { CampSchedule } from "./portal-data";
 import React from "react";
 import {
     programs,
@@ -115,4 +116,26 @@ export function campDate(value: string) {
         year: "numeric",
         timeZone: "UTC",
     });
+}
+
+export function campRequestNotice(camp: CampSchedule): string {
+    if (!camp.startDate)
+        return "Dates are pending. Families can send their interest.";
+    const start = "The camp start date is " + campDate(camp.startDate) + ". ";
+    if (!camp.open) {
+        return (
+            start +
+            (camp.deadline
+                ? "The request deadline was " + campDate(camp.deadline) + "."
+                : "Requests for this camp have ended.")
+        );
+    }
+    return (
+        start +
+        (camp.deadline
+            ? "Request a place by " +
+              campDate(camp.deadline) +
+              " for Tina to review."
+            : "Tina is accepting requests for review. The sign-up deadline is unconfirmed.")
+    );
 }

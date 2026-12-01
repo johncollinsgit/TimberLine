@@ -3,6 +3,7 @@ import { programs, sessions, type CampSchedule } from "./portal-data";
 import {
     api,
     campDate,
+    campRequestNotice,
     errorText,
     PortalAccount,
     programTitle,
@@ -287,13 +288,14 @@ export function FamilyPortal({
             setBusy(false);
         }
     }
-    const requestLabel = tuesday
-        ? selectedSession?.available === 0
+    const requestLabel =
+        tuesday && selectedSession?.available === 0
             ? "Join waitlist"
-            : "Request registration"
-        : enrollment
-          ? "Request registration"
-          : "Send interest";
+            : datedCamp
+              ? "Request a place"
+              : enrollment
+                ? "Request registration"
+                : "Send interest";
     return (
         <main className="dance-portal portal-page">
             <header className="portal-page-heading">
@@ -625,24 +627,13 @@ export function FamilyPortal({
                                                 })}
                                             </fieldset>
                                         )}
-                                        {isCamp &&
-                                            selectedCamp?.startDate &&
-                                            selectedCamp.deadline && (
-                                                <p className="portal-notice">
-                                                    Camp begins{" "}
-                                                    {campDate(
-                                                        selectedCamp.startDate,
-                                                    )}
-                                                    .{" "}
-                                                    {selectedCamp.open
-                                                        ? "Register by "
-                                                        : "Registration closed on "}
-                                                    {campDate(
-                                                        selectedCamp.deadline,
-                                                    )}
-                                                    .
-                                                </p>
-                                            )}
+                                        {isCamp && selectedCamp?.startDate && (
+                                            <p className="portal-notice">
+                                                {campRequestNotice(
+                                                    selectedCamp,
+                                                )}
+                                            </p>
+                                        )}
                                         {isCamp && !selectedCamp && (
                                             <div className="portal-notice">
                                                 Camp availability is

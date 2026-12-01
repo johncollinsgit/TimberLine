@@ -34,27 +34,27 @@ class DanceRegistrationService
             ->latest()->orderByDesc('id')->get()->map(fn (DanceRegistration $r) => $r->forPortal())->all();
     }
 
-    private function camp(string $program, ?string $stored): array
+    private function camp(string $program, ?string $stored, ?string $deadline): array
     {
         $start = $stored ?? DanceCatalog::defaultCampDate($program);
-        $deadline = $start ? CarbonImmutable::parse($start, self::TIME_ZONE)->subMonthNoOverflow()->toDateString() : null;
+        $today = CarbonImmutable::today(self::TIME_ZONE)->toDateString();
 
         return [
             'programId' => $program, 'startDate' => $start, 'deadline' => $deadline,
-            'open' => $deadline !== null && CarbonImmutable::today(self::TIME_ZONE)->toDateString() <= $deadline,
+            'open' => $start !== null && ($deadline === null || $today <= $deadline),
         ];
     }
 
     public function availability(Tenant $tenant): array
     {
-        $dates = DB::table('dance_program_schedules')->where('tenant_id', $tenant->id)->pluck('start_date', 'program_id');
+        $dates = DB::table('dance_program_schedules')->where('tenant_id', $tenant->id)->get(['program_id', 'start_date', 'registration_deadline'])->keyBy('program_id');
         $occupied = $this->rows($tenant)->where('program_id', DanceCatalog::TUESDAY)
             ->whereIn('status', ['requested', 'confirmed'])->groupBy('session_id')->selectRaw('session_id, count(*) as occupied')->pluck('occupied', 'session_id');
         $sessions = array_map(fn ($session) => $session + [
             'capacity' => DanceCatalog::CAPACITY, 'available' => max(0, DanceCatalog::CAPACITY - (int) $occupied->get($session['id'], 0)),
         ], DanceCatalog::sessions());
 
-        return ['sessions' => $sessions, 'camps' => array_map(fn ($id) => $this->camp($id, $dates->get($id)), DanceCatalog::campIds())];
+        return ['sessions' => $sessions, 'camps' => array_map(fn ($id) => $this->camp($id, $dates->get($id)?->start_date, $dates->get($id)?->registration_deadline), DanceCatalog::campIds())];
     }
 
     /** Serialize mutations for this offering, including the very first family booking. */
@@ -68,21 +68,25 @@ class DanceRegistrationService
         return $query->lockForUpdate()->firstOrFail();
     }
 
-    public function setCamp(Tenant $tenant, string $program, ?string $date): array
+    public function setCamp(Tenant $tenant, array $changes): array
     {
+        $program = $changes['programId'];
+        $date = $changes['startDate'];
         abort_unless(in_array($program, DanceCatalog::campIds(), true), 422, 'Choose a seasonal camp.');
-        if ($date && $date <= CarbonImmutable::today(self::TIME_ZONE)->toDateString()) {
-            throw ValidationException::withMessages(['startDate' => 'Choose a future camp start date.']);
-        }
         if ($date === null && DanceCatalog::defaultCampDate($program) !== null) {
             throw ValidationException::withMessages(['startDate' => 'This Christmas camp has a published date. Choose a new date to reschedule it.']);
         }
 
-        return DB::transaction(function () use ($tenant, $program, $date) {
+        return DB::transaction(function () use ($tenant, $program, $date, $changes) {
             $schedule = $this->lockProgram($tenant, $program);
-            DB::table('dance_program_schedules')->where('tenant_id', $tenant->id)->where('id', $schedule->id)->update(['start_date' => $date]);
+            $deadline = array_key_exists('deadline', $changes) ? $changes['deadline'] : ($date ? $schedule->registration_deadline : null);
+            if ($deadline !== null && $date === null) {
+                throw ValidationException::withMessages(['deadline' => 'Publish a camp start date before setting a registration cutoff.']);
+            }
+            DB::table('dance_program_schedules')->where('tenant_id', $tenant->id)->where('id', $schedule->id)
+                ->update(['start_date' => $date, 'registration_deadline' => $deadline]);
 
-            return $this->camp($program, $date);
+            return $this->camp($program, $date, $deadline);
         }, 3);
     }
 
@@ -112,7 +116,7 @@ class DanceRegistrationService
             $date = null;
             $status = $program['kind'] === 'interest' ? 'interested' : 'requested';
             if (in_array($id, DanceCatalog::campIds(), true)) {
-                $camp = $this->camp($id, $schedule->start_date);
+                $camp = $this->camp($id, $schedule->start_date, $schedule->registration_deadline);
                 $date = $camp['startDate'];
                 abort_if(($data['campStartDate'] ?? null) !== $date, 409, 'The camp schedule has changed. Refresh the form to see the current date.');
                 abort_if($date && ! $camp['open'], 409, 'Registration for this camp has closed.');

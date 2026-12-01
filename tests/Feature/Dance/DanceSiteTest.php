@@ -6,6 +6,7 @@ use App\Models\User;
 use Illuminate\Support\Facades\DB;
 
 beforeEach(function (): void {
+    $this->travelTo(\Illuminate\Support\Carbon::parse('2026-12-01 12:00:00', 'America/New_York'));
     $this->withoutVite();
     $this->danceHost = 'https://'.DanceStudioAccess::HOST;
     $this->studioTenant = Tenant::forceCreate(['id' => 23, 'name' => 'Dance & Sign', 'slug' => 'danceandsigncamp']);
@@ -20,7 +21,7 @@ it('serves the private studio on its exact native root and keeps the platform ho
         ->assertSee('Little Wiggles')->assertSee('Beginner ballet technique')->assertSee('Ultra Minis')
         ->assertSee('Patrick Square')->assertSee('tuesday-1230')->assertSee('tuesday-1300')->assertDontSee('chatgpt.site');
     $this->get($this->danceHost.'/programs/camps')->assertOk()->assertSee('June 7–11')->assertSee('July 12–17')
-        ->assertSee('December 7–11, 2026')->assertSee('November 7, 2026');
+        ->assertSee('December 7–11, 2026')->assertSee('Accepting requests for Tina to review')->assertDontSee('November 7, 2026');
     $this->get($this->danceHost.'/studio')->assertOk()->assertViewIs('dance.portal');
     $this->get('https://theeverbranch.com/')->assertDontSee('The teaching week.');
 });

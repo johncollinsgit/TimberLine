@@ -5,7 +5,7 @@
 <main class="collection-page"><div class="container">
     <p class="breadcrumbs"><a href="/#programs">Programs</a><span aria-hidden="true">/</span>{{ $collection['title'] }}</p>
     <section class="collection-head"><div><p class="eyebrow">{{ $collection['label'] }}</p><h1>{{ $collection['title'] }}</h1><p>{{ $collection['description'] }}</p>
-        @if($slug === 'camps')<p class="camp-deadline">Sign-up closes one month before the first day of camp.</p>@endif
+        @if($slug === 'camps')<p class="camp-deadline">Tina reviews each family’s camp request. Check your parent portal for her decision.</p>@endif
     </div><img src="/dance/images/{{ $collection['image'] }}.webp" alt="{{ $collection['alt'] }}"></section>
     @if($slug === 'camps')
         <aside class="camp-note"><h2>Summer 2027 planning</h2><p>Tina is considering June 7–11, June 14–18, and July 12–17. Check the age group below for confirmed dates or join the interest list.</p></aside>
@@ -25,7 +25,13 @@
                     @else
                         Starts {{ \Illuminate\Support\Carbon::parse($camp['startDate'])->format('F j, Y') }}
                     @endif
-                    · {{ $closed ? 'Registration closed' : 'Register by' }} {{ \Illuminate\Support\Carbon::parse($camp['deadline'])->format('F j, Y') }}
+                    @if($camp['deadline'])
+                        · {{ $closed ? 'Requests closed' : 'Request by' }} {{ \Illuminate\Support\Carbon::parse($camp['deadline'])->format('F j, Y') }}
+                    @elseif($closed)
+                        · Requests closed
+                    @else
+                        · Accepting requests for Tina to review
+                    @endif
                 </p>
             @else
                 <p class="choice-time">{{ $camp ? 'Dates to be announced' : $program['schedule'] }}@if($program['priceLabel']) · {{ $program['priceLabel'] }}@endif</p>
@@ -35,7 +41,7 @@
             @endif
         </div>
         @unless($closed)
-            <a class="button wine" href="/family?program={{ $program['id'] }}">{{ ($camp && $camp['startDate']) || $program['kind'] === 'registration' ? 'Family sign-up' : 'Join interest list' }}</a>
+            <a class="button wine" href="/family?program={{ $program['id'] }}">{{ $camp && $camp['startDate'] ? 'Request a place' : ($program['kind'] === 'registration' ? 'Family sign-up' : 'Join interest list') }}</a>
         @endunless
         </article>
     @endforeach

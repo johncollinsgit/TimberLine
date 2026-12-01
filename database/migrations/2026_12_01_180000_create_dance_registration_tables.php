@@ -14,6 +14,7 @@ return new class extends Migration
                 $table->unsignedBigInteger('tenant_id');
                 $table->string('program_id', 64);
                 $table->date('start_date')->nullable();
+                $table->date('registration_deadline')->nullable();
             });
         }
 

@@ -97,23 +97,52 @@ test('classes enforce the supplied ages, family prices and independent program r
         ->and($programs['friday-ultra-minis']['priceLabel'])->toBe('$10 per family');
 });
 
-test('dated camps close one calendar month ahead and preserve their registration history', function () {
+test('a listed Christmas camp accepts late requests until staff set an explicit cutoff', function () {
     $this->travelTo(CarbonImmutable::parse('2026-12-01 10:00', 'America/New_York'));
     $this->actingAs($this->danceStaff);
-    $holiday = 'camp-christmas-younger';
+    $camp = 'camp-christmas-younger';
     $camps = collect($this->getJson(danceTestUrl('availability'))->assertOk()->json('camps'))->keyBy('programId');
-    expect($camps[$holiday])->toMatchArray(['startDate' => '2026-12-07', 'deadline' => '2026-11-07', 'open' => false]);
-    $this->postJson(danceTestUrl('family'), danceTestPayload($holiday, null) + ['campStartDate' => '2026-12-07'])->assertConflict();
-    $this->postJson(danceTestUrl('studio/camps'), ['programId' => $holiday, 'startDate' => null])->assertUnprocessable();
+    expect($camps[$camp])->toMatchArray(['startDate' => '2026-12-07', 'deadline' => null, 'open' => true]);
+    $payload = danceTestPayload($camp, null) + ['campStartDate' => '2026-12-07'];
+    $saved = $this->postJson(danceTestUrl('family'), $payload)->assertCreated()->assertJsonPath('registration.status', 'requested');
+    $this->postJson(danceTestUrl('family/'.$saved->json('registration.id')), ['action' => 'cancel'])->assertOk();
+    $this->postJson(danceTestUrl('studio/camps'), ['programId' => $camp, 'startDate' => null])->assertUnprocessable();
+    $this->travelTo(CarbonImmutable::parse('2026-12-08 10:00', 'America/New_York'));
+    $late = $this->postJson(danceTestUrl('family'), $payload)->assertCreated()->assertJsonPath('registration.status', 'requested');
+    $this->postJson(danceTestUrl('family/'.$late->json('registration.id')), ['action' => 'cancel'])->assertOk();
+    $schedule = ['programId' => $camp, 'startDate' => '2026-12-07'];
+    $this->postJson(danceTestUrl('studio/camps'), $schedule + ['deadline' => '2026-12-08'])
+        ->assertOk()->assertJsonPath('camp.open', true);
+    $this->travelTo(CarbonImmutable::parse('2026-12-08 23:59', 'America/New_York'));
+    $this->postJson(danceTestUrl('family'), $payload)->assertCreated()->assertJsonPath('registration.status', 'requested');
+    $this->travelTo(CarbonImmutable::parse('2026-12-09 00:00', 'America/New_York'));
+    $closed = collect($this->getJson(danceTestUrl('availability'))->assertOk()->json('camps'))->keyBy('programId');
+    expect($closed[$camp]['open'])->toBeFalse();
+    $this->postJson(danceTestUrl('family'), $payload)->assertConflict()->assertJsonPath('message', 'Registration for this camp has closed.');
+    $this->postJson(danceTestUrl('studio/camps'), $schedule + ['deadline' => null])
+        ->assertOk()->assertJsonPath('camp.open', true);
+});
+
+test('staff can set or clear an explicit camp cutoff and registrations honor that date in the studio timezone', function () {
+    $this->travelTo(CarbonImmutable::parse('2027-03-01 12:00', 'America/New_York'));
+    $this->actingAs($this->danceStaff);
     $camp = 'camp-summer-younger';
+    $campUrl = danceTestUrl('studio/camps');
     $pending = $this->postJson(danceTestUrl('family'), danceTestPayload($camp, null))->assertCreated()->assertJsonPath('registration.status', 'interested');
     $this->postJson(danceTestUrl('studio/'.$pending->json('registration.id')), ['action' => 'contact'])->assertOk();
-    $this->postJson(danceTestUrl('studio/camps'), ['programId' => $camp, 'startDate' => '2028-03-31'])->assertOk()->assertJsonPath('camp.deadline', '2028-02-29');
+    $this->postJson($campUrl, ['programId' => $camp, 'startDate' => null, 'deadline' => '2027-04-15'])->assertUnprocessable();
+    $schedule = ['programId' => $camp, 'startDate' => '2027-06-07'];
+    $this->postJson($campUrl, $schedule)->assertOk()->assertJsonPath('camp.deadline', null)->assertJsonPath('camp.open', true);
+    $this->postJson($campUrl, $schedule + ['deadline' => '2027-06-03'])->assertOk()->assertJsonPath('camp.deadline', '2027-06-03');
+    $this->postJson($campUrl, $schedule)->assertOk()->assertJsonPath('camp.deadline', '2027-06-03');
     $this->postJson(danceTestUrl('family'), danceTestPayload($camp, null))->assertConflict();
-    $dated = danceTestPayload($camp, null) + ['campStartDate' => '2028-03-31'];
-    $this->travelTo(CarbonImmutable::parse('2028-02-29 23:59', 'America/New_York'));
+    $dated = danceTestPayload($camp, null) + ['campStartDate' => '2027-06-07'];
+    $before = $this->postJson(danceTestUrl('family'), $dated)->assertCreated()->assertJsonPath('registration.status', 'requested');
+    $this->postJson(danceTestUrl('family/'.$before->json('registration.id')), ['action' => 'cancel'])->assertOk();
+    $this->travelTo(CarbonImmutable::parse('2027-06-03 23:59', 'America/New_York'));
     $this->postJson(danceTestUrl('family'), $dated)->assertCreated()->assertJsonPath('registration.status', 'requested');
-    $this->travelTo(CarbonImmutable::parse('2028-03-01 00:00', 'America/New_York'));
+    $this->travelTo(CarbonImmutable::parse('2027-06-04 00:00', 'America/New_York'));
     $this->getJson(danceTestUrl('availability'))->assertJsonPath('camps.0.open', false);
-    $this->postJson(danceTestUrl('family'), $dated)->assertConflict();
+    $this->postJson(danceTestUrl('family'), $dated)->assertConflict()->assertJsonPath('message', 'Registration for this camp has closed.');
+    $this->postJson($campUrl, $schedule + ['deadline' => null])->assertOk()->assertJsonPath('camp.deadline', null)->assertJsonPath('camp.open', true);
 });
