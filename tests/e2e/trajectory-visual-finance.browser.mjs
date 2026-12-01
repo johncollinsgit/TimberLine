@@ -117,7 +117,9 @@ try {
       const budgetCards=page.locator('.vf-budget-list');
       assert.doesNotMatch(await budgetCards.innerText(),/Unavailable|\$0\.00|left after recorded spending|Resets monthly|Tax split pending/);
       assert.match(await budgetCards.innerText(),/\$1,400\.00/);assert.match(await budgetCards.innerText(),/\$640\.00 spent/);assert.match(await budgetCards.innerText(),/\$760\.00 left · est./);
-      assert.deepEqual((await budgetCards.locator('.vf-envelope-label').allTextContents()).map(value=>value.trim()),['Groceries','Travel','Materials','Fuel','Dining','Education']);
+      assert.deepEqual((await budgetCards.locator('.vf-budget-track-title').allTextContents()).map(value=>value.trim()),['Groceries','Travel','Materials','Fuel','Dining','Education']);
+      const rowLayout=await budgetCards.locator('.vf-envelope').first().evaluate(row=>{const photo=row.querySelector('.vf-budget-photo-icon').getBoundingClientRect(),bar=row.querySelector('.vf-budget-track').getBoundingClientRect(),title=row.querySelector('.vf-budget-track-title').getBoundingClientRect();return {photoY:photo.y+photo.height/2,barY:bar.y+bar.height/2,titleInside:title.left>=bar.left&&title.right<=bar.right};});
+      assert.ok(Math.abs(rowLayout.photoY-rowLayout.barY)<1,'Photo and bar share one line');assert.ok(rowLayout.titleInside,'Title sits inside the bar');
       assert.equal(await budgetCards.locator('small,details,.vf-envelope-actions,.vf-envelope-notes').count(),0,'List rows contain no notes/setup prose');
       assert.equal(await page.getByRole('button',{name:'Confirm budget…',exact:true}).count(),0);
       const listGeometry=await budgetCards.evaluate(node=>({display:getComputedStyle(node).display,children:[...node.children].map(row=>({top:row.getBoundingClientRect().top,left:row.getBoundingClientRect().left,width:row.getBoundingClientRect().width,height:row.getBoundingClientRect().height}))}));
@@ -133,10 +135,10 @@ try {
       assert.equal(await page.locator('.vf-budget-list:not(.vf-goal-list) .vf-envelope').count(),1);
       await expect(page.getByText('Repair goal',{exact:true})).not.toBeVisible();
       await page.locator('.vf-savings-goals>summary').click();await expect(page.getByText('Repair goal',{exact:true})).toBeVisible();
-      const groceryPhoto = page.getByRole('button', {name:/Groceries/}).locator('img.vf-budget-photo');
+      const groceryPhoto = page.locator('.vf-budget-list:not(.vf-goal-list) .vf-envelope img.vf-budget-photo');
       await expect(groceryPhoto).toHaveAttribute('src','/trajectory-brand/photos/groceries.webp');
       await groceryPhoto.evaluate(image => image.decode());
-      await expect(page.getByRole('button', {name:/Repair goal/}).locator('.vf-budget-icon svg')).toHaveCount(1);
+      await expect(page.locator('.vf-goal-list .vf-budget-icon svg')).toHaveCount(1);
       assert.equal(await page.locator('.vf-budget-list .vf-swatch').count(),0);
       const bar=page.locator('.vf-budget-list:not(.vf-goal-list) .vf-budget-track');
       assert.match(await bar.innerText(),/\$1,000.00 spent.*\$1,400.00/s);assert.match(await bar.innerText(),/\$400.00 left/);
