@@ -573,9 +573,9 @@
                         <div class="settings-field-error" data-error-for="invoice_payer_email"></div>
                     </div>
                     <div class="settings-field">
-                        <label for="fundraiser-notification-email">Invoice Notification Email</label>
+                        <label for="fundraiser-notification-email">Package Notification Address</label>
                         <input id="fundraiser-notification-email" name="notification_email" type="email" maxlength="255" value="{{ $fundraiserSettings['notification_email'] ?? 'info@theforestrystudio.com' }}">
-                        <small>Receives an internal notification when a future invoice is prepared; this address is not charged.</small>
+                        <small>Saved with the accounting package. QuickBooks draft review links go to modernforestryshipping@gmail.com and johncollinsemail@gmail.com.</small>
                         <div class="settings-field-error" data-error-for="notification_email"></div>
                     </div>
                     <div class="settings-field">
@@ -584,9 +584,9 @@
                             <option value="per_order" @selected(($fundraiserSettings['invoice_cadence'] ?? 'per_order') === 'per_order')>One invoice per imported order</option>
                             <option value="weekly_summary" @selected(($fundraiserSettings['invoice_cadence'] ?? '') === 'weekly_summary')>Weekly summary invoice</option>
                             <option value="campaign_close" @selected(($fundraiserSettings['invoice_cadence'] ?? '') === 'campaign_close')>One invoice when the campaign closes</option>
-                            <option value="monthly_first_day" @selected(in_array(($fundraiserSettings['invoice_cadence'] ?? ''), ['monthly_first_day', 'monthly_last_day'], true))>Monthly review and gated invoice on the 1st</option>
+                            <option value="monthly_first_day" @selected(in_array(($fundraiserSettings['invoice_cadence'] ?? ''), ['monthly_first_day', 'monthly_last_day'], true))>Monthly QuickBooks draft on the 1st; admin sends</option>
                         </select>
-                        <small>Choose the intended grouping now; no invoice is created from this setting alone.</small>
+                        <small>Verified Shopify orders are drafted on the 1st. An admin reviews and sends the invoice separately.</small>
                         <div class="settings-field-error" data-error-for="invoice_cadence"></div>
                     </div>
                     <div class="settings-field">

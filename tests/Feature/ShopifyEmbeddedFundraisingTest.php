@@ -86,20 +86,22 @@ test('search new orders accepts a Shopify Admin bearer token without an iframe C
 });
 
 test('fundraising controls review an order, create a Modern Forestry draft, and send only after approval', function (): void {
+    \Illuminate\Support\Facades\Mail::fake();
     config()->set('services.quickbooks.api_base', 'https://quickbooks.test');
     config()->set('services.quickbooks.fundraiser_writes_enabled', true);
     config()->set('services.quickbooks.fundraiser_send_enabled', true);
     config()->set('services.quickbooks.fundraiser_customer_id', 'customer-7');
     config()->set('services.quickbooks.fundraiser_item_id', 'item-candles');
     config()->set('services.quickbooks.fundraiser_shipping_item_id', 'item-shipping');
+    config()->set('services.quickbooks.fundraiser_send_to', 'info@bedsheetfundraising.com');
     $tenant = Tenant::query()->create(['name' => 'Modern Forestry', 'slug' => 'modern-forestry']);
     configureEmbeddedRetailStore($tenant->id);
     $operator = User::factory()->create(['email' => 'johncollinsemail@gmail.com']);
     IntegrationConnection::query()->create(['tenant_id' => $tenant->id, 'provider' => 'quickbooks', 'external_account_id' => 'fingerprint', 'external_account_secret' => 'realm-1', 'status' => 'connected', 'access_token' => 'token', 'connected_by_user_id' => $operator->id]);
     app(ModernForestryFundraiserInvoiceSettingsService::class)->saveForTenant($tenant->id, [
         'fundraiser_name' => 'Bed Sheet Fundraiser',
-        'invoice_payer_name' => 'Modern Forestry',
-        'invoice_payer_email' => 'info@theforestrystudio.com',
+        'invoice_payer_name' => 'Dan Arnoldussen',
+        'invoice_payer_email' => 'info@bedsheetfundraising.com',
         'invoice_cadence' => 'monthly_first_day',
     ]);
     $order = Order::query()->create(['tenant_id' => $tenant->id, 'source' => 'shopify_retail', 'shopify_store_key' => 'retail', 'shopify_order_id' => 33070, 'shopify_name' => '#33070', 'ordered_at' => CarbonImmutable::parse('2026-09-10 12:00:00'), 'currency_code' => 'USD', 'total_price' => 33, 'tax_total' => 0, 'shipping_total' => 0, 'attribution_meta' => ['order_tags' => ['BSF']]]);
@@ -125,7 +127,7 @@ test('fundraising controls review an order, create a Modern Forestry draft, and 
         if ($request->method() === 'GET' && str_contains($url, '/invoice/invoice-9?')) {
             $invoiceReads++;
 
-            return Http::response(['Invoice' => ['Id' => 'invoice-9', 'DocNumber' => 'BSF-SEP-2026', 'SyncToken' => (string) ($invoiceReads - 1), 'TotalAmt' => 38.83, 'CustomerRef' => ['value' => 'customer-7'], 'BillEmail' => ['Address' => 'info@theforestrystudio.com'], 'AllowOnlineACHPayment' => $invoiceReads > 1, 'AllowOnlineCreditCardPayment' => $invoiceReads > 1, 'InvoiceLink' => $invoiceReads > 1 ? 'https://links.notification.intuit.com/example' : null]]);
+            return Http::response(['Invoice' => ['Id' => 'invoice-9', 'DocNumber' => 'BSF-SEP-2026', 'SyncToken' => (string) ($invoiceReads - 1), 'TotalAmt' => 38.83, 'CustomerRef' => ['value' => 'customer-7'], 'BillEmail' => ['Address' => 'info@bedsheetfundraising.com'], 'Line' => [['Description' => 'Candle proceeds - Order #33070: 2 × Peach Orchard Candle'], ['Description' => 'Purchased shipping label - Order #33070']], 'AllowOnlineACHPayment' => $invoiceReads > 1, 'AllowOnlineCreditCardPayment' => $invoiceReads > 1, 'InvoiceLink' => $invoiceReads > 1 ? 'https://links.notification.intuit.com/example' : null]]);
         }
         if ($request->method() === 'POST' && str_contains($url, '/invoice?')) {
             return Http::response(['Invoice' => ['Id' => 'invoice-9', 'DocNumber' => 'BSF-SEP-2026']]);
@@ -143,7 +145,7 @@ test('fundraising controls review an order, create a Modern Forestry draft, and 
     $this->postJson($url('settings.fundraiser-invoicing.orders.approve', ['order' => $queued->id]))->assertOk();
     $this->postJson($url('settings.fundraiser-invoicing.packages.prepare'), ['order_ids' => [$queued->id]])->assertOk();
     $package = \App\Models\ModernForestryFundraiserInvoicePackage::query()->sole();
-    expect($package->payer_email)->toBe('info@theforestrystudio.com');
+    expect($package->payer_email)->toBe('info@bedsheetfundraising.com');
     $this->get(route('shopify.app.fundraising', retailEmbeddedSignedQuery()))
         ->assertOk()->assertSeeText('Products in these orders')->assertSeeText('2 × Peach Orchard Candle');
 
@@ -151,7 +153,68 @@ test('fundraising controls review an order, create a Modern Forestry draft, and 
     $this->postJson($url('fundraising.invoices.create', ['package' => $package->id]))->assertOk()->assertJsonPath('status', 'quickbooks_created');
     $this->postJson($url('fundraising.invoices.send', ['package' => $package->id]), ['confirmation' => 'SEND BSF-SEP-2026'])->assertOk()->assertJsonPath('status', 'sent');
     $this->getJson($url('fundraising.invoices.payment-link', ['package' => $package->id]))->assertOk()->assertJsonPath('payment_link', 'https://links.notification.intuit.com/example');
-    Http::assertSent(fn (HttpRequest $request): bool => str_contains($request->url(), '/invoice/invoice-9/send?') && str_contains($request->url(), 'sendTo=info%40theforestrystudio.com'));
+    Http::assertSent(fn (HttpRequest $request): bool => str_contains($request->url(), '/invoice/invoice-9/send?') && str_contains($request->url(), 'sendTo=info%40bedsheetfundraising.com'));
+});
+
+test('monthly BSF run creates one unsent QuickBooks draft and emails both reviewers', function (): void {
+    $this->travelTo(CarbonImmutable::parse('2026-12-01 09:00:00', 'America/New_York'));
+    \Illuminate\Support\Facades\Mail::fake();
+    config()->set('services.quickbooks.api_base', 'https://quickbooks.test');
+    config()->set('services.quickbooks.fundraiser_writes_enabled', true);
+    config()->set('services.quickbooks.fundraiser_customer_id', 'customer-7');
+    config()->set('services.quickbooks.fundraiser_item_id', 'item-candles');
+    config()->set('services.quickbooks.fundraiser_shipping_item_id', 'item-shipping');
+    config()->set('services.quickbooks.fundraiser_send_to', 'info@bedsheetfundraising.com');
+    $tenant = Tenant::query()->create(['name' => 'Modern Forestry', 'slug' => 'modern-forestry']);
+    configureEmbeddedRetailStore($tenant->id);
+    $operator = User::factory()->create(['email' => 'johncollinsemail@gmail.com']);
+    IntegrationConnection::query()->create(['tenant_id' => $tenant->id, 'provider' => 'quickbooks', 'external_account_id' => 'fingerprint', 'external_account_secret' => 'realm-1', 'status' => 'connected', 'access_token' => 'token', 'connected_by_user_id' => $operator->id]);
+    app(ModernForestryFundraiserInvoiceSettingsService::class)->saveForTenant($tenant->id, [
+        'fundraiser_name' => 'Bed Sheet Fundraiser',
+        'invoice_payer_name' => 'Dan Arnoldussen',
+        'invoice_payer_email' => 'info@bedsheetfundraising.com',
+        'invoice_cadence' => 'monthly_first_day',
+    ]);
+    $order = Order::query()->create(['tenant_id' => $tenant->id, 'source' => 'shopify_retail', 'shopify_store_key' => 'retail', 'shopify_order_id' => 33428, 'shopify_name' => '#33428', 'ordered_at' => CarbonImmutable::parse('2026-11-02 13:46:11Z'), 'currency_code' => 'USD', 'total_price' => 10, 'tax_total' => 0, 'shipping_total' => 0, 'attribution_meta' => ['order_tags' => ['BSF']]]);
+    OrderLine::query()->create(['order_id' => $order->id, 'raw_title' => 'Soy Candle | Appalachian Maple Bourbon - 8oz', 'ordered_qty' => 1, 'quantity' => 1]);
+    Http::fake(function (HttpRequest $request) {
+        $url = $request->url();
+        if (str_contains($url, '/graphql.json')) {
+            return Http::response(['data' => ['shopifyqlQuery' => ['parseErrors' => [], 'tableData' => ['rows' => [['order_id' => '33428', 'order_name' => '#33428', 'shipping_label_costs' => '9.92', 'shipping_labels' => '1']]]]]]);
+        }
+        if (str_contains($url, '/orders/33428.json')) {
+            return Http::response(['order' => ['id' => 33428, 'tags' => 'BSF', 'currency' => 'USD', 'current_total_price' => '10.00', 'current_total_tax' => '0.00']]);
+        }
+        if (str_contains($url, 'CompanyInfo')) {
+            return Http::response(['QueryResponse' => ['CompanyInfo' => [['CompanyName' => 'Modern Forestry', 'Email' => ['Address' => 'info@theforestrystudio.com']]]]]);
+        }
+        if (str_contains($url, '/query?')) {
+            return Http::response(['QueryResponse' => ['Invoice' => []]]);
+        }
+        if ($request->method() === 'POST' && str_contains($url, '/invoice?')) {
+            return Http::response(['Invoice' => ['Id' => 'invoice-nov', 'DocNumber' => 'BSF-NOV-2026']]);
+        }
+
+        return Http::response(['Fault' => ['Error' => [['Message' => 'Unexpected request']]]], 500);
+    });
+
+    $this->artisan('modern-forestry:prepare-fundraiser-monthly-packages')->assertSuccessful();
+    $this->artisan('modern-forestry:prepare-fundraiser-monthly-packages')->assertSuccessful();
+
+    $package = \App\Models\ModernForestryFundraiserInvoicePackage::query()->sole();
+    expect($package->package_reference)->toBe('BSF-NOV-2026')
+        ->and($package->total_cents)->toBe(1992)
+        ->and($package->quickbooks_invoice_id)->toBe('invoice-nov')
+        ->and($package->quickbooks_sent_at)->toBeNull();
+    \Illuminate\Support\Facades\Mail::assertSent(\App\Mail\ModernForestryFundraiserDraftReviewMail::class, 1);
+    \Illuminate\Support\Facades\Mail::assertSent(\App\Mail\ModernForestryFundraiserDraftReviewMail::class, fn ($mail): bool => $mail->hasTo('modernforestryshipping@gmail.com') && $mail->hasTo('johncollinsemail@gmail.com'));
+    Http::assertSent(fn (HttpRequest $request): bool => $request->method() === 'POST'
+        && str_contains($request->url(), '/invoice?')
+        && $request['BillEmail']['Address'] === 'info@bedsheetfundraising.com'
+        && $request['AllowOnlineACHPayment'] === false
+        && str_contains($request['Line'][0]['Description'], '#33428: 1 × Soy Candle | Appalachian Maple Bourbon - 8oz')
+        && $request['Line'][1]['Amount'] === 9.92);
+    Http::assertNotSent(fn (HttpRequest $request): bool => str_contains($request->url(), '/send?'));
 });
 
 test('a Shopify order needs a verified label cost and a live Shopify match before monthly packaging', function (): void {
