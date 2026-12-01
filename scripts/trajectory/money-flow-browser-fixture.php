@@ -15,7 +15,8 @@ $cash = App\Models\Trajectory\Account::create(['space_id' => $space->id, 'source
 $card = App\Models\Trajectory\Account::create(['space_id' => $space->id, 'source_key' => 'fictional:flow-card', 'name' => 'Fictional card', 'kind' => 'credit', 'balance_cents' => 100000, 'observed_at' => now()]);
 $today = now($space->timezone)->startOfDay();
 $posted = $today->copy()->subDay();
-if ($posted->year !== $today->year) {
+// Keep the walkthrough transactions visible in the dashboard's current-month ledger.
+if (! $posted->isSameMonth($today)) {
     $posted = $today;
 }
 $post = function ($account, $key, $merchant, $amount, $flow, $category, $reviewed = true) use ($posted) {
