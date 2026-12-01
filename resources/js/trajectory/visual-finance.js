@@ -426,7 +426,7 @@ export function createVisualFinance({root, getContext, getSpaces = () => [], api
         left = cap === null || saved === null ? '— to save' : `${money(Math.max(0, cap-saved))} to save`;
         used = saved === null || cap === null ? null : cap === 0 ? 100 : Math.min(100, Math.max(0, saved/cap*100));
       }
-      const photo = budgetPhoto(row.category);
+      const photo = budgetPhoto(row.category, row.label);
       const thumbnail = photo ? `<img class="vf-budget-photo" src="${photo}" alt="" loading="lazy" width="64" height="48">` : `<span class="vf-budget-icon">${budgetIcon(row)}</span>`;
       const over = !funds && compact.left !== null && compact.left < 0;
       return `<article class="vf-envelope-shell"><button type="button" class="vf-envelope vf-budget-list-row ${over ? 'vf-over-budget' : ''}" data-action="vf-envelope" data-index="${index}" style="--budget-color:${color}"><span class="vf-budget-row-heading">${thumbnail}<span class="vf-envelope-label">${esc(row.label)}</span><span class="vf-budget-chevron" aria-hidden="true">›</span></span><span class="vf-budget-track ${used === null ? 'vf-budget-track-unknown' : ''}" ${used === null ? '' : `role="progressbar" aria-label="${esc(row.label)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(used)}" aria-valuetext="${esc(spent)} of ${esc(allowance)}; ${esc(left)}"`}><i style="width:${used ?? 0}%;background:${over ? '#b4533d' : color}" aria-hidden="true"></i><span class="vf-budget-row-amounts"><span>${esc(spent)}<span class="vf-budget-row-limit"> / ${esc(allowance)}</span></span><b>${esc(left)}</b></span></span></button></article>`;
@@ -467,7 +467,7 @@ export function createVisualFinance({root, getContext, getSpaces = () => [], api
     if (view === 'home-bills') return homeBills();
     if (view === 'home-pies') return `<div class="vf-finance">${piesHtml(view)}${covered}</div>`;
     const comparisons = renderBudgetComparisons(envelopes,{esc,precise,expanded:view === 'budget'});
-    if (view === 'budget') return `<div class="vf-finance" aria-busy="${loading}">${budgetSummary()}${payoffReservation()}${seasonalSpending()}<div class="vf-section-heading vf-budget-tools">${programPicker()}<label>Budget month<input type="month" data-vf-input="budget-month" value="${esc(state.budgetMonth)}"></label>${button('Manage targets', 'legacy-budget')}${button('Add category / program', 'definitions')}</div>${cashFundingBudget(envelopes, {...getContext(), month:state.budgetMonth, program:state.program}, {esc,precise})}${comparisons}${envelopeCards()}${savingsGoals()}</div>`;
+    if (view === 'budget') return `<div class="vf-finance" aria-busy="${loading}">${budgetSummary()}${payoffReservation()}${seasonalSpending()}<div class="vf-section-heading vf-budget-tools">${programPicker()}<label>Budget month<input type="month" data-vf-input="budget-month" value="${esc(state.budgetMonth)}"></label>${button('Manage targets', 'legacy-budget')}${button('Add category / program', 'definitions')}</div>${cashFundingBudget(envelopes, {...getContext(), month:state.budgetMonth, program:state.program}, {esc,precise})}${envelopeCards()}${savingsGoals()}${comparisons}</div>`;
     const emptyToday = emptyRecordedPeriod();
     const latest = report.coverage?.latest_recorded_on;
     const latestNote = emptyToday ? latest && /^\d{4}-\d{2}-\d{2}$/.test(latest) ? `Bank activity through ${new Intl.DateTimeFormat('en-US',{month:'short',day:'numeric',timeZone:'UTC'}).format(new Date(latest+'T12:00:00Z'))}` : 'No bank activity yet' : null;

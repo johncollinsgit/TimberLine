@@ -36,7 +36,7 @@ export function welcomeUI({getData, esc, btn, navigate, render: redraw, budgetIm
   }
   function cards(data, state) {
     const forecast = data.space?.kind === 'business' ? cashForecastLink(data.space.id) : null;
-    const setupForecast = forecast ? '<a class="vf-forecast-link" href="' + forecast + '">Set up account funding</a>' : '';
+    const setupForecast = forecast ? '<a class="vf-forecast-link" href="' + forecast + '">Set up cash forecast</a>' : '';
     const budgetImport = budgetImportAction ? native('Import an existing budget', budgetImportAction) : '';
     return [
       {
