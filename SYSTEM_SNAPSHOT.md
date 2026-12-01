@@ -2888,7 +2888,7 @@ requires real provider readiness and acceptance. See
 
 - Modern Forestry's verified retail Shopify Settings surface now includes a
   tenant-scoped **Fundraiser Order Invoicing** configuration card. It records
-  the fundraiser company, payer contact, internal notification address
+  the fundraiser company, payer contact, package notification address
   (`info@theforestrystudio.com` by default), planned invoice cadence, payment
   terms, and shipping/tax handling posture.
 - A token-protected Zapier endpoint accepts one fundraiser order at a time into
@@ -2897,13 +2897,13 @@ requires real provider readiness and acceptance. See
   only source-supplied shipping/tax amounts, and rejects conflicting replays by
   external order ID. It is never a Shopify, Website Commerce, or legacy-order
   record.
-- Operators manually approve each source amount before they can prepare an
-  immutable CSV accounting-review package. On the first day of each month, the
-  monthly cadence packages the prior calendar month's approved orders into
-  deterministic `BSF-MMM-YYYY` packages. Separate production-enabled environment
-  gates can create and send the reviewed invoice through the tenant-owned
-  QuickBooks OAuth connection. Exact customer/item mappings are mandatory,
-  taxed packages fail closed, and persisted provider IDs make retries safe. See
+- On the first day of each month, the monthly cadence verifies prior-month
+  Shopify orders and purchased-label costs, prepares deterministic
+  `BSF-MMM-YYYY` packages, creates unsent QuickBooks drafts, and emails draft
+  links to the two named internal reviewers. Unverified orders block the draft.
+  An admin sends the customer invoice separately after review. Production
+  QuickBooks gates and exact customer/item mappings remain mandatory; taxed
+  packages fail closed, and persisted provider IDs make retries safe. See
   `docs/operations/modern-forestry-fundraiser-order-invoicing-runbook.md`.
 
 ## Modern Forestry embedded app-base compatibility (2026-08-19)

@@ -114,6 +114,36 @@ class ModernForestryFundraiserInvoicePreparationService
             ->all();
     }
 
+    /**
+     * The monthly draft may include only source-verified Shopify orders. A
+     * missing label cost or changed live order remains in review.
+     *
+     * @return array{approved:int,pending:int}
+     */
+    public function approveVerifiedShopifyMonth(Tenant $tenant, CarbonImmutable $month, string $actor): array
+    {
+        $rows = ModernForestryFundraiserOrder::query()->forTenant($tenant)
+            ->where('source', 'shopify')->where('status', 'needs_review')->get()
+            ->filter(fn (ModernForestryFundraiserOrder $row): bool => data_get($row->source_payload, 'billing_month') === $month->format('Y-m'));
+        $approved = 0;
+        $pending = 0;
+        foreach ($rows as $row) {
+            if (! (bool) data_get($row->source_payload, 'shipping_verified')) {
+                $pending++;
+
+                continue;
+            }
+            try {
+                $this->approve($tenant, $row->id, $actor);
+                $approved++;
+            } catch (ValidationException) {
+                $pending++;
+            }
+        }
+
+        return ['approved' => $approved, 'pending' => $pending];
+    }
+
     /** @param list<int> $orderIds */
     public function prepare(Tenant $tenant, array $orderIds, string $actor, ?string $packageReference = null): ModernForestryFundraiserInvoicePackage
     {

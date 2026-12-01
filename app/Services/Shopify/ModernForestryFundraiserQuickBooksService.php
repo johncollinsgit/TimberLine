@@ -2,14 +2,19 @@
 
 namespace App\Services\Shopify;
 
+use App\Mail\ModernForestryFundraiserDraftReviewMail;
 use App\Models\IntegrationConnection;
+use App\Models\MarketingEmailDelivery;
 use App\Models\ModernForestryFundraiserInvoicePackage;
 use App\Models\ModernForestryFundraiserOrder;
 use App\Models\Order;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Services\Integrations\QuickBooks\QuickBooksConnector;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 class ModernForestryFundraiserQuickBooksService
@@ -43,7 +48,7 @@ class ModernForestryFundraiserQuickBooksService
 
         $client = $this->approvedCompanyClient((int) $package->tenant_id);
 
-        return DB::transaction(function () use ($package, $client, $send): ModernForestryFundraiserInvoicePackage {
+        $updated = DB::transaction(function () use ($package, $client, $send): ModernForestryFundraiserInvoicePackage {
             $locked = ModernForestryFundraiserInvoicePackage::query()->forTenant($package->tenant_id)->lockForUpdate()->findOrFail($package->id);
             $this->assertSourceOrdersCurrent($locked);
             if (! filled($locked->quickbooks_invoice_id)) {
@@ -102,6 +107,61 @@ class ModernForestryFundraiserQuickBooksService
 
             return $locked->fresh();
         });
+
+        if (! $send && filled($updated->quickbooks_invoice_id)) {
+            $this->notifyDraftReviewers($updated, $client->realmId());
+        }
+
+        return $updated;
+    }
+
+    protected function notifyDraftReviewers(ModernForestryFundraiserInvoicePackage $package, string $realmId): void
+    {
+        $recipients = (array) config('services.quickbooks.fundraiser_review_recipients', []);
+        if (count($recipients) !== 2 || count(array_unique($recipients)) !== 2
+            || collect($recipients)->contains(fn ($email): bool => ! filter_var($email, FILTER_VALIDATE_EMAIL))) {
+            throw ValidationException::withMessages(['notification' => ['Two valid internal draft-review recipients are required. The QuickBooks draft was created.']]);
+        }
+        $batchId = 'fundraiser-draft-review:'.$package->tenant_id.':'.$package->id;
+        $lock = Cache::lock($batchId, 120);
+        if (! $lock->get()) {
+            throw ValidationException::withMessages(['notification' => ['The QuickBooks draft exists, but another review-email attempt is still running. Retry shortly.']]);
+        }
+        try {
+            $prior = MarketingEmailDelivery::query()->forTenantId((int) $package->tenant_id)
+                ->where('batch_id', $batchId)->first();
+            if ($prior) {
+                if ($prior->status !== 'sent') {
+                    throw ValidationException::withMessages(['notification' => ['The QuickBooks draft exists, but the review email needs delivery reconciliation before retrying.']]);
+                }
+
+                return;
+            }
+            $delivery = MarketingEmailDelivery::query()->create([
+                'tenant_id' => $package->tenant_id,
+                'email' => implode(', ', $recipients),
+                'batch_id' => $batchId,
+                'campaign_type' => 'operator_recap',
+                'template_key' => 'fundraiser_draft_review',
+                'provider' => config('mail.default'),
+                'status' => 'sending',
+                'metadata' => ['package_id' => $package->id, 'recipients' => $recipients],
+            ]);
+            $draftUrl = 'https://qbo.intuit.com/app/login?'.http_build_query([
+                'pagereq' => 'invoice?txnId='.$package->quickbooks_invoice_id,
+                'deeplinkcompanyid' => $realmId,
+            ]);
+            try {
+                Mail::to($recipients)->send(new ModernForestryFundraiserDraftReviewMail($package, $draftUrl));
+                $delivery->update(['status' => 'sent', 'sent_at' => now()]);
+            } catch (\Throwable $error) {
+                report($error);
+                $delivery->update(['status' => 'unknown']);
+                throw ValidationException::withMessages(['notification' => ['The QuickBooks draft was created, but review email delivery is uncertain. Reconcile it before retrying.']]);
+            }
+        } finally {
+            $lock->release();
+        }
     }
 
     public function verifiedPaymentLink(ModernForestryFundraiserInvoicePackage $package): ?string
@@ -137,17 +197,32 @@ class ModernForestryFundraiserQuickBooksService
 
         $orders = ModernForestryFundraiserOrder::query()->forTenant($package->tenant_id)
             ->whereIn('id', (array) $package->order_ids)->orderBy('source_created_at')->get();
+        $shopifyIds = $orders->where('source', 'shopify')->pluck('external_order_id')->all();
+        $sourceOrders = Order::query()->forTenant($package->tenant_id)
+            ->where('shopify_store_key', 'retail')->whereIn('shopify_order_id', $shopifyIds)
+            ->with('lines')->get()->keyBy(fn (Order $order): string => (string) $order->shopify_order_id);
         $lines = [];
         foreach ($orders as $order) {
             $reference = $order->order_reference ?: $order->external_order_id;
             $proceeds = (int) $order->subtotal_cents - (int) $order->discount_cents;
+            $products = $order->source === 'shopify'
+                ? $sourceOrders->get((string) $order->external_order_id)?->lines
+                    ->map(fn ($line): string => (int) ($line->ordered_qty ?: $line->quantity).' × '.trim((string) ($line->raw_title ?: $line->sku ?: 'Shopify item')))->all() ?? []
+                : collect((array) $order->line_items)
+                    ->map(fn ($line): string => (int) ($line['quantity'] ?? 0).' × '.trim((string) ($line['description'] ?? 'Fundraiser item')))->all();
+            $description = 'Candle proceeds - Order '.$reference;
+            if ($products !== []) {
+                $description .= ': '.implode('; ', $products);
+            }
             if ($proceeds > 0) {
-                $lines[] = $this->line($proceeds, 'Candle proceeds - Order '.$reference, $itemId);
+                $lines[] = $this->line($proceeds, Str::limit($description, 3000, ''), $itemId);
             }
             if ((int) $order->shipping_cents > 0) {
-                $lines[] = $this->line((int) $order->shipping_cents, 'Shipping - Order '.$reference, $shippingItemId);
+                $lines[] = $this->line((int) $order->shipping_cents, 'Purchased shipping label - Order '.$reference, $shippingItemId);
             }
         }
+
+        $references = $orders->map(fn (ModernForestryFundraiserOrder $order): string => (string) ($order->order_reference ?: $order->external_order_id))->all();
 
         return [
             'DocNumber' => $package->package_reference,
@@ -156,7 +231,7 @@ class ModernForestryFundraiserQuickBooksService
             'CustomerRef' => ['value' => $customerId],
             'BillEmail' => ['Address' => $this->deliveryAddress()],
             'PrivateNote' => 'Created by Everbranch fundraiser reconciliation package '.$package->id.'.',
-            'CustomerMemo' => ['value' => 'Monthly Bed Sheet Fundraiser reconciliation. Candle proceeds already reflect the agreed fundraiser share.'],
+            'CustomerMemo' => ['value' => Str::limit('Bed Sheet Fundraiser reconciliation. Orders: '.implode(', ', $references).'. Candle proceeds reflect the agreed fundraiser share; purchased shipping labels are listed by order.', 1000, '')],
             'CurrencyRef' => ['value' => strtoupper((string) $package->currency)],
             'AllowOnlineACHPayment' => false,
             'AllowOnlineCreditCardPayment' => false,
@@ -173,6 +248,12 @@ class ModernForestryFundraiserQuickBooksService
             || (string) data_get($invoice, 'CustomerRef.value') !== trim((string) config('services.quickbooks.fundraiser_customer_id'))
             || strcasecmp((string) data_get($invoice, 'BillEmail.Address'), $this->deliveryAddress()) !== 0) {
             throw ValidationException::withMessages(['quickbooks' => ['The live QuickBooks invoice number, amount, customer, or email differs from the approved package. Nothing was sent.']]);
+        }
+        $descriptions = collect((array) ($invoice['Line'] ?? []))->pluck('Description')->filter()->implode(' ');
+        $orders = ModernForestryFundraiserOrder::query()->forTenant($package->tenant_id)
+            ->whereIn('id', (array) $package->order_ids)->get();
+        if ($orders->contains(fn (ModernForestryFundraiserOrder $order): bool => ! str_contains($descriptions, (string) ($order->order_reference ?: $order->external_order_id)))) {
+            throw ValidationException::withMessages(['quickbooks' => ['The live invoice no longer lists every fundraiser order number. Nothing was sent.']]);
         }
     }
 

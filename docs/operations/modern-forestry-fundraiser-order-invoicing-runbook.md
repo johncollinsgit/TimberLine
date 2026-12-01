@@ -16,28 +16,31 @@ apply another 50% reduction. Shopify checkout shipping is not the purchased
 label cost. The hourly detector reads Shopify's `shipping_labels` report and
 links purchased-label cost by exact Shopify order ID. A missing report row or
 permission leaves the order in review for a receipt-backed manual entry.
-Staff still approves every order. An automatically linked label cost is
-rechecked against Shopify before approval and QuickBooks creation or sending.
+The monthly job approves only Shopify orders with a verified label cost after
+rechecking the live order. A missing label or changed order remains in review
+and blocks that month's draft. Staff can still review and approve orders.
 The app checks the live Shopify BSF tag, amount, cancellation, refund, currency,
 and tax before approval and again before QuickBooks creation or sending.
 
-The first-of-month 9:00 AM ET job prepares approved prior-month packages but
-does not create or send a QuickBooks invoice. Staff uses separate **Create
-QuickBooks draft** and **Send** controls. Both are enabled for the verified
+The first-of-month 9:00 AM ET job prepares prior-month packages, creates an
+unsent QuickBooks draft, and emails a draft review link to
+`modernforestryshipping@gmail.com` and `johncollinsemail@gmail.com`. Staff
+uses **Create QuickBooks draft** as a fallback and **Send** after review. Both
+controls are enabled for the verified
 Modern Forestry production QuickBooks connection via GitHub deployment; the
 environment overrides remain emergency kill switches. The verified IDs are
 customer `100000001`, candle item `58`, and shipping item `59`. The controlled
-invoice delivery address is `info@theforestrystudio.com`. The connected
+invoice delivery address is `info@bedsheetfundraising.com`. The connected
 QuickBooks company must report name `Modern Forestry` and company email
 `info@theforestrystudio.com`, and its Backstage connection must have been made
 by `johncollinsemail@gmail.com`. These checks reject the Collins Upstate
 Electric connection before an invoice write. The QuickBooks customer mapping
-remains the verified fundraiser customer; changing the delivery address does
-not change the customer. The Create action sets both
+remains the verified fundraiser customer. The Create action sets both
 online-payment flags to false to avoid QuickBooks' automatic send-on-import
 condition. The separate Send action enables card and ACH payments using a
 sparse invoice update, checks the live invoice number, amount, customer, email,
-payment flags, and Intuit-hosted customer link, then invokes QuickBooks send.
+payment flags, order references in the invoice lines, and Intuit-hosted
+customer link, then invokes QuickBooks send to Dan's fundraiser address.
 The link is exposed in Everbranch only after that send succeeds. An existing
 QuickBooks document number blocks a duplicate. QuickBooks is authoritative
 for payment status. Everbranch cannot verify QuickBooks' card-surcharge setting;
@@ -54,9 +57,11 @@ Shopify Settings app records
 the fundraiser company, accounts-payable contact, internal notification email,
 invoice grouping, payment terms, and the intended source-shipping/tax posture.
 
-`info@theforestrystudio.com` is the approved invoice delivery and internal
-notification address for this workflow. Staff must review the QuickBooks
-customer and invoice lines before the separate send approval.
+The two internal reviewers receive the QuickBooks draft link once per package.
+The customer email goes out only after an admin clicks **Send**. Invoice lines
+and the customer memo list order numbers, purchased products, candle proceeds,
+and purchased-label reimbursements. QuickBooks controls the surrounding email
+template; Everbranch does not set its body.
 
 The same verified surface can generate a one-time Zapier token. It enables only
 the dedicated fundraiser order intake and accounting-review queue. It does not
@@ -110,32 +115,34 @@ store, host, secret, or QuickBooks identifier in the Zapier payload.
    queue show product titles and quantities from the imported Shopify order.
 2. Select approved orders (one order when cadence is `per_order`) and prepare
    the package.
-3. Review the package lines and purchased products, QuickBooks customer, product/service, income
-   account, tax code, and card-surcharge setting. Create the non-payable draft
-   in QuickBooks from the Fundraising tab, inspect it in QuickBooks, then
-   explicitly send. The verified customer payment link appears after sending.
+3. Review the package lines and purchased products, QuickBooks customer,
+   product/service, income account, tax code, and card-surcharge setting.
+   Open the automatically created, non-payable draft from the internal email,
+   then explicitly click **Send** in the Fundraising desk. The verified
+   customer payment link appears after sending.
 
-When the cadence is **Monthly review and gated invoice on the 1st**,
+When the cadence is **Monthly QuickBooks draft on the 1st; admin sends**,
 Everbranch runs at 9:00 AM America/New_York on the first calendar day. The
 command defaults to the previous calendar month, and operators may rerun a
-specific month with `--month=YYYY-MM`. It groups only approved fundraiser orders
-whose source date is in that prior month, keeps currencies separate, and creates
-the same immutable review package. It does not approve orders. Existing packages
-with the same month reference are reused on a rerun. Previously saved
+specific month with `--month=YYYY-MM`. It rechecks and approves Shopify orders
+with verified labels, groups prior-month orders by currency, prepares the
+immutable package, creates the QuickBooks draft, and emails both reviewers.
+Unverified Shopify orders block a partial draft. Existing packages and drafts
+are reused on a rerun. Previously saved
 `monthly_last_day` settings are interpreted as this first-day cadence.
 QuickBooks write and send gates control the later provider actions
 independently. They are enabled only for this verified production deployment;
 non-production defaults remain off.
 
 The package begins at `review_required`, `not_sent`, and `not_available`. The
-normal schedule does not write to QuickBooks. A staff click, with the write
-gate and exact customer/candle/shipping item IDs configured, creates a
+normal schedule creates a QuickBooks draft with the write gate and exact
+customer/candle/shipping item IDs configured. A staff click can also create a
 deterministic `BSF-MMM-YYYY` invoice through the tenant-owned OAuth connection.
 With the separate send gate enabled, a second explicit action enables online
 payment and invokes Intuit's invoice-send endpoint, storing the provider
 invoice ID, document number, and created/sent timestamps. The dedicated
 send-to setting must match the package payer email. Replays reuse the provider
-invoice. The CLI monthly command has no send option; it only queues review.
+invoice. The CLI monthly command has no send option.
 
 ## Required checks before the first production send
 
@@ -146,9 +153,9 @@ invoice. The CLI monthly command has no send option; it only queues review.
    reconciled.
 4. Recheck the exact QuickBooks customer, candle item, and shipping item IDs if
    the account mappings change.
-5. Create a controlled non-payable draft, inspect it in QuickBooks, and verify
-   the card surcharge is configured as intended before clicking Send. A draft
-   is never sent by the scheduled job.
+5. Inspect the automatically created non-payable draft in QuickBooks and verify
+   the card surcharge is configured as intended before clicking Send. The
+   scheduled job never sends the customer email.
 
 ## Delivery/open status
 
