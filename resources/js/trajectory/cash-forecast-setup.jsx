@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import { cash, monthText, resizedMonths, roles, shiftMonth } from './cash-forecast-fields.js';
 
+import { ProfitLossImport } from './cash-forecast-profit-loss.jsx';
+
 export function Numeric({
     label,
     value,
@@ -279,7 +281,7 @@ function HistoricalImport({ draft, edit, api, base }) {
     );
 }
 
-function Receipts({ draft, edit, name, setName, api, base }) {
+function Receipts({ draft, edit, name, setName, api, base, quickbooks }) {
     const first = draft.months[0].month;
     function lengthAndStart(start, count) {
         if (!/^\d{4}-\d{2}$/.test(start) || !Number.isInteger(count) || count < 1 || count > 120) return;
@@ -333,6 +335,7 @@ function Receipts({ draft, edit, name, setName, api, base }) {
                     placeholder="Source records, timing and coverage"
                 />
             </label>
+            <ProfitLossImport {...{ draft, edit, api, base }} available={quickbooks} />
             <HistoricalImport draft={draft} edit={edit} api={api} base={base} />
             <p>
                 Enter customer deposits after processor fees. Include deposits already in the opening balances
@@ -1012,6 +1015,7 @@ export function Setup({
     api,
     base,
     accounts,
+    quickbooks,
     debts,
     finish,
     back,
@@ -1030,7 +1034,7 @@ export function Setup({
             </nav>
             <div className="cf-content">
                 {step === 0 ? (
-                    <Receipts {...{ draft, edit, name, setName, api, base }} />
+                    <Receipts {...{ draft, edit, name, setName, api, base, quickbooks }} />
                 ) : step === 1 ? (
                     <Accounts draft={draft} edit={edit} available={accounts} />
                 ) : (

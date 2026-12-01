@@ -443,6 +443,7 @@ function App() {
                                     setName(v);
                                     setChanged(true);
                                 }}
+                                quickbooks={context.quickbooks_available}
                                 accounts={context.accounts || []}
                                 debts={context.debts || []}
                                 finish={() => {

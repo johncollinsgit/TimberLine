@@ -1,3 +1,7 @@
+## One-time QuickBooks P&L import
+
+The Receipts step of business cash forecast setup offers a monthly P&L preview for a linked company. Review expense destinations and estimates by month before adding them to the draft. The saved forecast records the report period and basis.
+
 ## Business account funding and runway
 
 Business Budget and the setup guide now link to the cash forecast. Owners can select an account to see its monthly funding sources, closing reserve and unmet costs. The Budget tab displays the applied scenario’s account percentages and dollar targets for the selected month.
