@@ -15,7 +15,7 @@ export type SavedCart = {
     dancers: { key: number; name: string; age: number }[];
     items: Pick[];
 };
-const photos: Record<string, string> = {
+const fallbackPhotos: Record<string, string> = {
     "friday-ultra-minis": "coop-class",
     barclay: "community-tap",
     "coop-early": "coop-class",
@@ -36,7 +36,10 @@ export const choices = programs.flatMap((p) =>
         external: p.registrationUrl,
         image:
             "/dance/images/" +
-            (photos[p.id] ?? (slot ? "private-lesson" : "camp-movement")) +
+            (slot?.photo ??
+                p.photo ??
+                fallbackPhotos[p.id] ??
+                (slot ? "private-lesson" : "camp-movement")) +
             ".webp",
         kind: p.kind,
     })),
