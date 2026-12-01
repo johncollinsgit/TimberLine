@@ -7,6 +7,7 @@ class AuthTenantPresentation
     /**
      * @return array{
      *   variant:string,
+     *   photo_path:string,
      *   app_name:string,
      *   tenant_label:string,
      *   portal_name:string,
@@ -30,6 +31,7 @@ class AuthTenantPresentation
             || ($publicHost !== '' && strtolower((string) $context->host) === $publicHost)) {
             return [
                 'variant' => AuthTenantContext::NONE,
+                'photo_path' => 'trajectory-brand/photos/ridgeline.webp',
                 'app_name' => $portalName,
                 'tenant_label' => $portalName,
                 'portal_name' => $portalName,
@@ -47,9 +49,23 @@ class AuthTenantPresentation
             ? $tenantName
             : (string) config('tenancy.auth.fallback_tenant_label', config('everbranch.flagship_tenant_name', 'Modern Forestry'));
 
+        $slug = (string) $context->tenant?->slug;
+        $landscapes = [
+            'trajectory-brand/photos/ridgeline.webp',
+            'campus-facilities/campus-media/trail.jpg',
+            'images/rentals/coastal-dunes.jpg',
+            'campus-facilities/campus-media/boardwalk.jpg',
+            'campus-facilities/campus-media/winter.jpg',
+        ];
+        $workspacePhoto = 'brand/workspace-photos/'.$slug.'.webp';
+        $photo = preg_match('/^[a-z0-9-]+$/D', $slug) && is_file(public_path($workspacePhoto))
+            ? $workspacePhoto
+            : $landscapes[crc32($slug) % count($landscapes)];
+
         if ($context->classification === AuthTenantContext::GENERIC) {
             return [
                 'variant' => AuthTenantContext::GENERIC,
+                'photo_path' => $photo,
                 'app_name' => $resolvedTenantName.' '.$portalName,
                 'tenant_label' => $resolvedTenantName,
                 'portal_name' => $portalName,
@@ -64,6 +80,7 @@ class AuthTenantPresentation
 
         // Preserve the richer flagship/default Modern Forestry experience.
         return [
+            'photo_path' => $photo,
             'variant' => $context->classification === AuthTenantContext::FLAGSHIP
             ? AuthTenantContext::FLAGSHIP
                 : AuthTenantContext::NONE,

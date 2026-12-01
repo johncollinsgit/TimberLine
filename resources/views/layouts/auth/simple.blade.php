@@ -19,7 +19,7 @@
         @endphp
 
         <div
-            class="fb-auth-shell"
+            class="fb-auth-shell eb-photo-shell"
             data-landlord-mode="{{ $isLandlordMode ? '1' : '0' }}"
             data-host-tenant="{{ $hostTenantSlug }}"
         >
@@ -35,6 +35,7 @@
                 </a>
 
                 <div class="fb-auth-brand-copy">
+                    <img class="eb-workspace-photo" src="{{ asset($authTenantPresentation['photo_path'] ?? 'trajectory-brand/photos/ridgeline.webp') }}" width="128" height="128" alt="">
                     <p class="fb-auth-eyebrow">{{ $tenantLabel }}</p>
                     <h1>{{ $heroTitle }}</h1>
                     <p>{{ $heroSubtitle }}</p>
@@ -46,6 +47,9 @@
             <section class="fb-auth-card-wrap" aria-label="Authentication form">
                 <div class="fb-auth-card">
                     {{ $slot }}
+                    @if (request()->routeIs('login') && ($authTenantContext['tenant']['slug'] ?? '') === 'danceandsigncamp')
+                        <p class="fb-auth-support">Registering a dancer? <a href="/family/sign-in">Open the parent portal</a></p>
+                    @endif
                     <p class="fb-auth-support">Need a hand? <a href="mailto:{{ config('everbranch.support_email') }}">Contact our team</a></p>
                 </div>
             </section>
