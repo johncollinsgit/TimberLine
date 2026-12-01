@@ -18,10 +18,6 @@ class DanceFamilySignInLink extends Notification
     {
         return (new MailMessage)
             ->subject('Your Tina Collins Dance & Sign family sign-in link')
-            ->greeting('Sign in to your family portal')
-            ->line('Use this link to register dancers and see your family’s requests. It expires in 20 minutes and can be used once.')
-            ->action('Open family sign-in', $this->url)
-            ->line('If you did not request this link, you can ignore this email.')
-            ->salutation('Tina Collins Dance & Sign');
+            ->view(['emails.dance.sign-in', 'emails.dance.sign-in-text'], ['url' => $this->url]);
     }
 }

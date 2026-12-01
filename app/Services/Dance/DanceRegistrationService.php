@@ -6,6 +6,7 @@ use App\Models\DanceFamily;
 use App\Models\DanceRegistration;
 use App\Models\MarketingProfile;
 use App\Models\Tenant;
+use App\Notifications\Dance\DanceStudioRegistrationUpdate;
 use App\Services\Marketing\CanonicalMarketingProfileResolver;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
@@ -94,6 +95,7 @@ class DanceRegistrationService
     {
         $program = collect(DanceCatalog::programs())->firstWhere('id', $data['programId']);
         abort_unless($program, 422, 'Choose a studio program.');
+        abort_if(isset($program['registrationUrl']), 422, 'Register for this class through Watershed.');
         $sessionId = $data['sessionId'] ?? '';
         $tuesday = $program['id'] === DanceCatalog::TUESDAY;
         $session = collect(DanceCatalog::sessions())->firstWhere('id', $sessionId);
@@ -154,7 +156,7 @@ class DanceRegistrationService
         $program = (clone $scope)->value('program_id');
         abort_unless($program, 404);
 
-        return DB::transaction(function () use ($tenant, $program, $scope, $action) {
+        return DB::transaction(function () use ($tenant, $program, $scope, $action, $family) {
             $this->lockProgram($tenant, $program);
             $registration = $scope->lockForUpdate()->firstOrFail();
             [$from, $to] = self::TRANSITIONS[$action];
@@ -168,6 +170,9 @@ class DanceRegistrationService
                     $registration->active_key = null;
                 }
                 $registration->save();
+                if ($family && $to === 'cancelled') {
+                    DanceStudioRegistrationUpdate::notifyStudio(1, cancelled: true);
+                }
             }
 
             return $registration->forPortal();

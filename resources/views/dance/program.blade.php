@@ -40,9 +40,11 @@
                 @endif
             @endif
         </div>
-        @unless($closed)
+        @if(isset($program['registrationUrl']))
+            <a class="button wine" href="{{ $program['registrationUrl'] }}">Register with Watershed</a>
+        @elseif(! $closed)
             <a class="button wine" href="/family?program={{ $program['id'] }}">{{ $camp && $camp['startDate'] ? 'Request a place' : ($program['kind'] === 'registration' ? 'Family sign-up' : 'Join interest list') }}</a>
-        @endunless
+        @endif
         </article>
     @endforeach
     </section>
