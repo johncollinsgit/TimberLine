@@ -14,6 +14,12 @@ return [
     'monthly_workspace_budget_cents' => max(0, (int) env('EVERBRANCH_BUD_AI_MONTHLY_BUDGET_CENTS', 0)),
     'require_explicit_delivery_confirmation' => true,
 
+    'public_generation' => [
+        'enabled' => (bool) env('EVERBRANCH_PUBLIC_BUD_AI_ENABLED', false),
+        'account_id' => trim((string) env('EVERBRANCH_PUBLIC_BUD_CLOUDFLARE_ACCOUNT_ID', '')),
+        'token' => trim((string) env('EVERBRANCH_PUBLIC_BUD_CLOUDFLARE_TOKEN', '')),
+    ],
+
     // A narrow, server-to-server exception for the Level Foundations editor.
     // It is disabled by default, accepts only an integration bearer token, and
     // does not grant a Level Foundations user access to Everbranch data.

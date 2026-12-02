@@ -9,17 +9,17 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>New Bud support conversation</title>
+    <title>Bud conversation transcript</title>
 </head>
-<body style="margin:0;background:#f4f7f6;color:#102024;font-family:Inter,Helvetica,Arial,sans-serif;">
+<body style="margin:0;background:#f1f4ed;color:#18382c;font-family:Arial,Helvetica,sans-serif;">
     <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f4f7f6;margin:0;padding:24px 0;">
         <tr>
             <td align="center">
-                <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:760px;background:#ffffff;border:1px solid #dbe4e3;border-radius:24px;overflow:hidden;">
+                <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:760px;background:#fffdf7;border:1px solid #dce4d6;border-radius:24px;overflow:hidden;">
                     <tr>
-                        <td style="padding:28px 32px 20px;background:#123c43;color:#ffffff;">
-                            <div style="font-size:12px;letter-spacing:0.14em;text-transform:uppercase;opacity:0.82;">Everbranch</div>
-                            <h1 style="margin:10px 0 0;font-size:28px;line-height:1.2;">New Bud support conversation</h1>
+                        <td style="padding:30px 32px;background:#193f30;color:#fffdf7;">
+                            <div style="color:#dfcd9e;font-size:13px;font-weight:bold;letter-spacing:2px;">EVERBRANCH</div>
+                            <h1 style="margin:14px 0 0;font:normal 34px/1.15 Georgia,'Times New Roman',serif;">Bud conversation transcript</h1>
                         </td>
                     </tr>
                     <tr>

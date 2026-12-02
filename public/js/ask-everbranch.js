@@ -3,11 +3,30 @@
     if (!dialog) return;
     const form = dialog.querySelector('form');
     const input = form.querySelector('textarea');
+    const email = form.querySelector('input[type="email"]');
     const thread = dialog.querySelector('[role="log"]');
     const status = dialog.querySelector('.eb-ask-status');
     const transcript = [];
-    const conversationId = globalThis.crypto?.randomUUID?.() || `visitor-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    const newConversationId = () => globalThis.crypto?.randomUUID?.() || `visitor-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    let conversationId = newConversationId();
     let busy = false;
+    let finishPending = false;
+    const csrf = () => document.querySelector('meta[name="csrf-token"]')?.content || '';
+    function finishConversation() {
+        if (transcript.length === 0) return;
+        const endedId = conversationId;
+        conversationId = newConversationId();
+        transcript.length = 0;
+        thread.replaceChildren();
+        status.textContent = '';
+        email.disabled = false;
+        email.parentElement.hidden = false;
+        fetch(dialog.dataset.finishEndpoint, {
+            method: 'POST', credentials: 'same-origin', keepalive: true,
+            headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': csrf() },
+            body: JSON.stringify({ conversation_id: endedId })
+        }).catch(() => { /* The server closes idle conversations. */ });
+    }
     function add(role, text) {
         const item = document.createElement('p');
         item.dataset.role = role;
@@ -18,9 +37,16 @@
     }
     document.querySelectorAll('[data-ask-everbranch-open]').forEach(button => button.addEventListener('click', () => {
         dialog.showModal();
-        input.focus();
+        (email.disabled ? input : email).focus();
     }));
     dialog.querySelector('[data-ask-everbranch-close]').addEventListener('click', () => dialog.close());
+    dialog.addEventListener('close', () => {
+        if (busy) {
+            finishPending = true;
+        } else {
+            finishConversation();
+        }
+    });
     dialog.addEventListener('click', event => {
         if (event.target === dialog) {
             const bounds = dialog.getBoundingClientRect();
@@ -45,13 +71,15 @@
         try {
             const response = await fetch(dialog.dataset.endpoint, {
                 method: 'POST', credentials: 'same-origin', signal: controller.signal,
-                headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content || '' },
-                body: JSON.stringify({ conversation_id: conversationId, source_page: 'everbranch_public_help', page_url: location.origin + location.pathname, question, transcript: transcript.slice(-12), context: { source: 'public_help', surface: 'public' } })
+                headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': csrf() },
+                body: JSON.stringify({ conversation_id: conversationId, source_page: 'everbranch_public_help', page_url: location.origin + location.pathname, visitor_email: email.value.trim(), question, transcript: transcript.slice(-12), context: { source: 'public_help', surface: 'public' } })
             });
             if (!response.ok) throw new Error('unavailable');
             const result = await response.json();
             if (typeof result.reply !== 'string' || !result.reply) throw new Error('unavailable');
             add('assistant', result.reply);
+            email.disabled = true;
+            email.parentElement.hidden = true;
             input.value = '';
             status.textContent = '';
         } catch {
@@ -61,6 +89,10 @@
             busy = false;
             form.querySelector('button').disabled = false;
             dialog.querySelectorAll('[data-ask-question]').forEach(button => button.disabled = false);
+            if (finishPending) {
+                finishPending = false;
+                finishConversation();
+            }
         }
     });
 })();

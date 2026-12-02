@@ -25,7 +25,7 @@ confirm a payment, or bypass publishing/provider gates.
 | Assisted onboarding | `/platform/request-access` → `/platform/access-request` | Existing access-request workflow remains available. Staff agreement and billing operations remain separate. |
 | Account / first workspace | Auth / verified account → `/workspace/create` → tenant workspace | Google account creation requires the configured provider and auto-provision setting; otherwise the saved basket leads to assisted intake. First-login provisioning creates the existing base workspace and records module interests, without starting billing. New-account production signup requires a real browser acceptance path. |
 | Daily work / setup | `/dashboard`, `/start`, `/workspace/guide` | Existing role and tenant middleware plus canonical catalog states apply. Direct and Shopify workspaces must retain their correct destination surfaces. |
-| Public help | Ask Everbranch dialog → `/platform/bud/conversations` | Public help exposes product guidance only, with bounded input, safe text rendering, and durable inquiry handling. It does not read authenticated customer records. |
+| Public help | Ask Everbranch dialog → `/platform/bud/conversations` | Bud answers known Everbranch questions from server guidance and the public branch catalog. An optional Cloudflare Workers AI fallback handles open-ended questions. The chat uses bounded input, safe text rendering, and durable inquiry handling. |
 | Workspace help | Account Help → Bud / support ticket → landlord ticket console | `OnboardingSupportTest` covers durable tickets, dedupe, queued notification, retry boundaries, context and tenant isolation. Provider readiness and queue worker acceptance remain required. |
 | Website CMS | `/website` → private draft / editor / preview → publish or rollback | Existing managed website services own media, draft versions and immutable published snapshots. Editor, entitlement, publishing and public-render gates remain independent. |
 | Domain connection | Website → Domains → TXT + CNAME → Check connection → Activate | Local domain and Cloudflare tests pass. Activation rechecks ownership, exact DNS target, active hostname and TLS. Owned-domain HTTPS acceptance remains pending. |
@@ -35,6 +35,36 @@ confirm a payment, or bypass publishing/provider gates.
 | Integrations / imports | Canonical branch setup destinations | Existing provider-specific permissions, readiness, imports and recovery contracts remain authoritative. This redesign does not activate or reconnect providers. |
 
 ## Checks and live rollout
+
+### Public Bud replies
+
+Public Bud answers product questions including team ownership and included
+branches without a model call. The optional model receives the latest question,
+up to six short turns, and public product facts. It has no tools or tenant record
+access. Bud uses its standard reply when the provider declines, times out or
+runs out of quota.
+
+The public chat asks for an email address before the first question and sends
+a confirmation link. A visitor receives a branded recap after confirming the
+address and finishing the chat. The support inbox receives one full transcript
+per completed conversation. Closing the chat ends it immediately. A chat left
+open or abandoned ends after five minutes without a new turn. The existing
+Laravel scheduler runs `bud:send-ended-transcripts` every minute. The command
+records delivery outcomes on the inquiry and prevents duplicate sends.
+
+To enable open-ended replies, confirm the Workers Free plan and create an
+account-scoped Workers AI API token. Store the token and account ID in the
+production environment as `EVERBRANCH_PUBLIC_BUD_CLOUDFLARE_TOKEN` and
+`EVERBRANCH_PUBLIC_BUD_CLOUDFLARE_ACCOUNT_ID`. Set
+`EVERBRANCH_PUBLIC_BUD_AI_ENABLED=true` and apply the normal Forge configuration
+release. Test an open-ended question, a follow-up, team ownership, and included
+branches. To turn off model replies, set that flag to false and refresh the
+configuration through Forge. The built-in public reply path is always available.
+
+See [Workers AI pricing](https://developers.cloudflare.com/workers-ai/platform/pricing/)
+and [Workers AI data usage](https://developers.cloudflare.com/workers-ai/platform/data-usage/).
+
+### Public website and domain checks
 
 Domain acceptance completed locally: 18 tests and 64 assertions across
 `ManagedWebsiteCustomDomainsTest` and `CloudflareWebsiteDomainsTest`, including
