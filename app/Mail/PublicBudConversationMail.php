@@ -22,15 +22,14 @@ class PublicBudConversationMail extends Mailable
         public string $reply,
         public array $context,
         public array $transcript
-    ) {
-    }
+    ) {}
 
     public function build(): self
     {
         $scenario = trim((string) ($this->context['scenario'] ?? ''));
         $subjectSuffix = $scenario !== '' ? ' - '.ucfirst($scenario) : '';
 
-        return $this->subject('New Bud support conversation'.$subjectSuffix)
+        return $this->subject('Bud conversation transcript'.$subjectSuffix)
             ->view('emails.public-bud-conversation')
             ->with([
                 'inquiry' => $this->inquiry,

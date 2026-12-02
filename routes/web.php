@@ -589,7 +589,15 @@ Route::get('/tools/automation-savings', [EvergroveServicesController::class, 'au
 Route::post('/services/inquiries', [EvergroveServiceInquiryController::class, 'store'])->name('evergrove.inquiries.store');
 Route::post('/platform/bud/conversations', [PublicBudConversationController::class, 'store'])
     ->middleware('throttle:20,1')
+    ->block(30, 15)
     ->name('platform.bud.conversations');
+Route::post('/platform/bud/conversations/finish', [PublicBudConversationController::class, 'finish'])
+    ->middleware('throttle:20,1')
+    ->block(30, 15)
+    ->name('platform.bud.conversations.finish');
+Route::match(['GET', 'POST'], '/platform/bud/transcripts/{inquiry}/confirm', [PublicBudConversationController::class, 'confirmEmail'])
+    ->middleware(['signed', 'throttle:10,1'])
+    ->name('platform.bud.transcripts.confirm');
 Route::get('/platform/promo', [PlatformProductPagesController::class, 'promo'])->name('platform.promo');
 Route::view('/story/field-notes-7c8b', 'platform.rickroll-story')->name('platform.story.rickroll');
 Route::get('/platform/examples/{discipline?}', [PlatformProductPagesController::class, 'industryDemo'])
