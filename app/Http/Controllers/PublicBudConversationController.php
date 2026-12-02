@@ -35,11 +35,12 @@ class PublicBudConversationController extends Controller
         $validated['context'] = collect($validated['context'] ?? [])->only(['source', 'surface', 'scenario', 'pane', 'type', 'customer'])->all();
         $validated['context']['offer_summary'] = (string) config('product_surfaces.public_offer.summary', '');
         $validated['context']['surface'] = 'public';
+        $transcript = $this->cleanTranscript($validated['transcript'] ?? []);
 
         $conversation = app(BudConversationService::class)->respond(
             (string) ($validated['question'] ?? ''),
             is_array($validated['context'] ?? null) ? (array) $validated['context'] : [],
-            is_array($validated['transcript'] ?? null) ? (array) $validated['transcript'] : []
+            $transcript,
         );
 
         $sourcePage = $this->nullableText($validated['source_page'] ?? 'everbranch_promo_bud', 120)
@@ -48,7 +49,6 @@ class PublicBudConversationController extends Controller
         $question = $this->text($validated['question'] ?? '', 5000);
         $reply = $this->text((string) ($conversation['reply'] ?? ''), 5000);
         $context = is_array($validated['context'] ?? null) ? $validated['context'] : [];
-        $transcript = $this->cleanTranscript($validated['transcript'] ?? []);
 
         $inquiry = ServiceInquiry::query()->create([
             'name' => 'Bud Visitor',

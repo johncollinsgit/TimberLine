@@ -2,6 +2,7 @@
 
 namespace App\Services\Bud;
 
+use App\Services\Tenancy\TenantModuleCatalogService;
 use Illuminate\Support\Str;
 
 class BudConversationService
@@ -24,6 +25,7 @@ class BudConversationService
         $pane = $this->normalize((string) ($context['pane'] ?? ''));
         $type = trim((string) ($context['type'] ?? ''));
         $customer = trim((string) ($context['customer'] ?? ''));
+        $isPublic = ($context['surface'] ?? null) === 'public';
         $topic = $this->topicFromTranscript($transcript) ?: $this->topicFromQuestion($normalized);
         $workspaceSummary = is_array($context['workspace_summary'] ?? null) ? $context['workspace_summary'] : [];
 
@@ -34,6 +36,22 @@ class BudConversationService
                 uncertain: true,
                 followUp: 'Try asking what Bud would do first, or what Everbranch is best at.',
             );
+        }
+
+        if ($this->matches($normalized, ['team ownership', 'task ownership', 'who owns the next step', 'who is responsible for the next step'])) {
+            return $this->reply(
+                'Team ownership means everyone can see who’s responsible for moving a piece of work forward. If Maya owns a customer callback, she makes sure it happens and records the outcome. Other people can help, but everyone knows who’s following through.',
+                confidence: 'high',
+            );
+        }
+
+        if ($isPublic && preg_match('/^is (?:breakfast )?cereal (?:a )?soup[?!.]*$/u', $normalized)) {
+            $firstReply = 'By bowl-and-spoon logic, cereal has a case. By cooking logic, the milk is poured in at the last second and nobody made a broth. My verdict: breakfast with a very good lawyer.';
+            $alreadyAnswered = collect($transcript)->contains(fn ($entry): bool => ($entry['role'] ?? null) === 'assistant' && ($entry['text'] ?? null) === $firstReply);
+
+            return $this->reply($alreadyAnswered
+                ? 'Consider croutons. Put them in tomato broth and you have soup. Put them in cold milk and you have a very confused breakfast. I’m sticking with cereal.'
+                : $firstReply);
         }
 
         if ($this->isUnclearOrUnknown($normalized)) {
@@ -54,6 +72,18 @@ class BudConversationService
         }
 
         if ($this->matches($normalized, ['choose branches', 'which branches', 'branch cost', 'included branches'])) {
+            if ($isPublic) {
+                $catalog = app(TenantModuleCatalogService::class)->publicCatalogPayload();
+                $branches = collect($catalog['modules'])->pluck('display_name')->join(', ', ', and ');
+                $included = $branches === '' ? '' : " Choose from {$branches}.";
+
+                return $this->reply(
+                    'Core branches are included with Everbranch Simple.'.$included.' Teams, Trajectory, and Markets & Makers have separate pricing. Text, email, and AI usage can have additional charges.',
+                    confidence: 'high',
+                    followUp: 'Explore Branches shows what each one does and which connections it needs.',
+                );
+            }
+
             return $this->reply('Core branches are included with Everbranch Simple. Choose a few that match your work, review their dependencies, and add more as you need them. Teams, Trajectory, and Markets & Makers have separate pricing and agreements. Text, email, and AI usage can have additional charges.', confidence: 'high', followUp: 'Explore Branches to compare each branch and its setup requirements.');
         }
 
@@ -96,7 +126,7 @@ class BudConversationService
         }
 
         if ($this->matches($normalized, ['what needs attention', 'what needs my attention', 'need attention', 'what should i do next', 'whats next', 'what is next'])) {
-            if (($context['surface'] ?? null) === 'public') {
+            if ($isPublic) {
                 return $this->reply('Start by choosing what you want to improve: customers, work, growth, or your website. Explore a branch, try the demo, then use Get started to choose your setup. Sign in to see next steps for an existing workspace.', confidence: 'high', followUp: 'Tell me which part of your business you want to simplify first.');
             }
             $open = (int) ($workspaceSummary['open_customer_loop_actions'] ?? 0);
@@ -191,6 +221,13 @@ class BudConversationService
             );
         }
 
+        if ($isPublic) {
+            $generated = app(PublicBudReplyGenerator::class)->generate($questionText, $transcript);
+            if ($generated !== null) {
+                return $this->reply($generated['reply'], confidence: $generated['uncertain'] ? 'low' : 'medium', uncertain: $generated['uncertain']);
+            }
+        }
+
         if ($scenario !== '' || $pane !== '' || $type !== '' || $customer !== '') {
             $scenarioLabel = $scenario !== '' ? Str::headline($scenario) : 'Business';
             $paneLabel = $pane !== '' ? Str::headline($pane) : 'workflow';
@@ -201,6 +238,14 @@ class BudConversationService
                 "In a {$scenarioLabel}{$typePhrase} workflow{$customerPhrase}, Everbranch would help by turning scattered {$paneLabel} details into one visible record with ownership, related files, customer context, and a clear next step.",
                 confidence: 'medium',
                 followUp: 'If that’s not the part you meant, point me to the screen and I’ll adjust.',
+            );
+        }
+
+        if ($isPublic) {
+            return $this->reply(
+                'I don’t have a good answer to that yet. If you’re trying to do something in Everbranch, tell me what you want to get done and I can help you find a place to start.',
+                confidence: 'low',
+                uncertain: true,
             );
         }
 

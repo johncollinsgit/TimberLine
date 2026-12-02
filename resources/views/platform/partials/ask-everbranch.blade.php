@@ -17,7 +17,7 @@
         <button type="submit"><x-everbranch.action-leaf />Ask Everbranch</button>
     </form>
     <p class="eb-ask-status" role="status"></p>
-    <p class="eb-ask-foot">Guided product help. Please keep passwords and payment details private. <a href="{{ route('platform.contact', ['intent' => 'support']) }}">Contact a person</a></p>
+    <p class="eb-ask-foot">@if(config('bud.public_generation.enabled')) Some replies are generated with AI. @endif Please keep passwords, payment details, and private records out of chat. <a href="{{ route('platform.contact', ['intent' => 'support']) }}">Contact a person</a></p>
 </dialog>
 <script src="{{ asset('js/ask-everbranch.js') }}" defer></script>
 @endonce
