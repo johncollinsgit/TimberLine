@@ -4,6 +4,8 @@ namespace App\Http\Controllers\Watershed;
 
 use App\Http\Controllers\Controller;
 use App\Models\Tenant;
+use App\Services\Community\CommunityAccess;
+use App\Services\Soccer\SoccerAccess;
 use App\Services\Soccer\SoccerStore;
 use App\Services\Watershed\WatershedPlacement;
 use App\Services\Watershed\WatershedRegistration;
@@ -16,10 +18,17 @@ class WatershedWorkspaceController extends Controller
     private function tenant(Request $r): Tenant
     {
         abort_unless(config('watershed.enabled'), 404);
-        $t = app(\App\Services\Soccer\SoccerAccess::class)->tenant($r, true);
-        abort_unless(in_array(strtolower($r->user()->email), config('watershed.leaders'), true), 403);
+        $tenant = $r->attributes->get('current_tenant');
+        abort_unless($tenant instanceof Tenant && app(SoccerAccess::class)->enabled($tenant), 404);
+        abort_unless(app(CommunityAccess::class)->allows($tenant, $r->user(), 'watershed'), 403);
 
-        return $t;
+        return $tenant;
+    }
+
+    public function fellowship(Request $request)
+    {
+        return response()->view('watershed.fellowship', ['tenant' => $this->tenant($request)])
+            ->header('Cache-Control', 'private, no-store');
     }
 
     public function index(Request $r)

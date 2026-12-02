@@ -2,6 +2,12 @@ THE WATERSHED
 {{ $heading }}
 
 {{ $messageText }}
+
+@if ($placementNotice)
+Class placement
+{{ $placementNotice }}
+
+@endif
 @if($code)
 Your code: {{ $code }}
 @else

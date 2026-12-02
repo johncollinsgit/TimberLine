@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Mail\WatershedMail;
 use App\Models\Tenant;
 use App\Services\Community\CommunitySignupOutbox;
 use App\Services\Soccer\WrenSignupSms;
@@ -51,7 +52,15 @@ class WatershedProcess extends Command
                 continue;
             }
             try {
-                $sent = Mail::to($p['email'])->send(new \App\Mail\WatershedMail($p['title'], $p['body'], null, ($p['leader'] ?? false) ? 'https://app.theeverbranch.com/watershed?tenant='.$tenant->slug : config('watershed.origin').'/register'));
+                $link = ($p['leader'] ?? false)
+                    ? 'https://app.theeverbranch.com/watershed?tenant='.$tenant->slug
+                    : config('watershed.origin').'/register';
+                $sent = Mail::to($p['email'])->send(new WatershedMail(
+                    $p['title'],
+                    $p['body'],
+                    link: $link,
+                    includePlacementNotice: $p['placement_notice'] ?? false,
+                ));
                 $s->query('deliveries', $tenant->id)->where('id', $item->id)->update(['status' => 'accepted', 'provider_message_id' => $sent?->getMessageId(), 'updated_at' => now()]);
             } catch (\Throwable $e) {
                 $s->query('deliveries', $tenant->id)->where('id', $item->id)->update(['status' => 'uncertain', 'updated_at' => now()]);

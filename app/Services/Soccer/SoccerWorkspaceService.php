@@ -4,6 +4,7 @@ namespace App\Services\Soccer;
 
 use App\Models\Tenant;
 use App\Models\User;
+use App\Services\Community\CommunityAccess;
 use Illuminate\Http\Request;
 
 class SoccerWorkspaceService
@@ -24,7 +25,31 @@ class SoccerWorkspaceService
             } $items[] = $item;
         }
 
-        return ['tenant' => $t, 'tenant_id' => $t->id, 'experience_profile' => $profile, 'items' => $items, 'admin_sub_items' => [], 'marketing_sub_groups' => [], 'birthday_sub_groups' => [], 'wiki_sections' => [], 'quick_actions' => [], 'ops_attention' => ['unresolved_exceptions' => 0, 'latest_run' => null], 'current_console' => ['label' => $t->name, 'href' => route('soccer.workspace', ['tenant' => $t->slug])], 'console_switches' => [], 'shell_context' => 'tenant'];
+        $shell = ['tenant' => $t, 'tenant_id' => $t->id, 'experience_profile' => $profile, 'items' => $items, 'admin_sub_items' => [], 'marketing_sub_groups' => [], 'birthday_sub_groups' => [], 'wiki_sections' => [], 'quick_actions' => [], 'ops_attention' => ['unresolved_exceptions' => 0, 'latest_run' => null], 'current_console' => ['label' => $t->name, 'href' => route('soccer.workspace', ['tenant' => $t->slug])], 'console_switches' => [], 'shell_context' => 'tenant'];
+
+        if (app(CommunityAccess::class)->allows($t, $u, 'watershed')) {
+            $scope = ['tenant' => $t->slug];
+            $home = route('watershed.fellowship', $scope);
+            $coOp = route('watershed.workspace', $scope);
+            $shell['current_console'] = ['label' => 'Watershed Fellowship', 'href' => $home];
+            $shell['workspace_home'] = $home;
+            $shell['workspace_name'] = 'Watershed Fellowship';
+            $shell['items'] = [
+                ['key' => 'fellowship-home', 'label' => 'Watershed Fellowship', 'icon' => 'home', 'href' => $home, 'current' => $r->routeIs('watershed.fellowship')],
+                ['key' => 'fellowship-soccer', 'label' => 'Wren Family Soccer', 'icon' => 'flag', 'href' => route('soccer.workspace', $scope), 'current' => $r->routeIs('soccer.*')],
+                ['key' => 'fellowship-co-op', 'label' => 'Watershed Co-op', 'icon' => 'academic-cap', 'href' => $coOp, 'current' => $r->routeIs('watershed.workspace')],
+            ];
+
+            if ($r->routeIs('watershed.workspace')) {
+                foreach (['registration' => 'Registration', 'applications' => 'Applications', 'class-rosters' => 'Class rosters', 'family-preapproval' => 'Family preapproval', 'email-delivery' => 'Email delivery'] as $anchor => $label) {
+                    $shell['items'][] = ['key' => 'co-op-'.$anchor, 'label' => $label, 'icon' => 'chevron-right', 'href' => $coOp.'#'.$anchor, 'standalone_app' => true];
+                }
+            } elseif (! $r->routeIs('watershed.fellowship')) {
+                array_push($shell['items'], ...$items);
+            }
+        }
+
+        return $shell;
     }
 
     public function search(string $q, array $context): array
