@@ -7,7 +7,9 @@
         default => 'Grade '.$grade,
     };
     $decisionPending = $reviewable && $child['placement_status'] === 'pending';
-    $age = $placement->assess($child['birthday'] ?? null, $term->school_year)['age'] ?? null;
+    $birthday = $child['birthday'] ?? null;
+    $assessment = $placement->assess($birthday, $term->school_year);
+    $age = $assessment['age'] ?? null;
     $classRanges = [
         'nursery' => 'under age 3',
         'kinder' => 'age 3 through kindergarten',
@@ -17,7 +19,9 @@
 @endphp
 <div class="notice" style="margin:12px 0;{{ $decisionPending ? 'background:#fff7e5;border:1px solid #e2bf76' : '' }}">
     <p><strong>{{ $child['name'] }}</strong> · {{ $classes[$child['class']] }} · {{ $gradeLabel($child['grade']) }}</p>
-    @if ($age !== null)
+    @if ($age !== null && $birthday > $assessment['cutoff'])
+        <p class="quiet">Born after the September 1, {{ $term->school_year }} cutoff</p>
+    @elseif ($age !== null)
         <p class="quiet">Age {{ $age }} at the September 1, {{ $term->school_year }} cutoff</p>
     @endif
 

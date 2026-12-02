@@ -157,6 +157,9 @@ it('flags the child’s requested and recommended placement and sends the brande
         ->assertSeeText('Placement exception approved')
         ->assertDontSeeText('Deny placement');
 
+    $this->post(route('watershed.action', ['action' => 'accept', ...$scope]), [
+        'application_id' => $id, 'version' => 2,
+    ])->assertRedirect();
     $this->artisan('watershed:process')->assertSuccessful();
     Mail::assertSent(WatershedMail::class, function (WatershedMail $mail) {
         if ($mail->heading !== 'Your Watershed placement request was approved' || ! $mail->hasTo($this->family->email)) {
@@ -168,6 +171,15 @@ it('flags the child’s requested and recommended placement and sends the brande
         $mail->assertSeeInHtml($notice);
         $mail->assertSeeInText($notice);
         $mail->assertDontSeeInHtml('Example Child');
+
+        return true;
+    });
+    Mail::assertSent(WatershedMail::class, function (WatershedMail $mail) {
+        if ($mail->heading !== 'Your Watershed family is accepted' || ! $mail->hasTo($this->family->email)) {
+            return false;
+        }
+
+        $mail->assertSeeInText('After the first two weeks of classes');
 
         return true;
     });
