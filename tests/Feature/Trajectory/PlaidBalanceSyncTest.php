@@ -61,6 +61,7 @@ test('caught-up sync refreshes balances without rewriting reviewed transactions 
         ->and($this->connection->fresh()->synced_at->equalTo(now()))->toBeTrue();
     Http::assertSent(fn ($request) => str_ends_with($request->url(), '/accounts/get') && $request['access_token'] === 'fixture-token' && ! isset($request['products']));
     Http::assertNotSent(fn ($request) => str_ends_with($request->url(), '/accounts/balance/get'));
+    Http::assertNotSent(fn ($request) => str_ends_with($request->url(), '/liabilities/get') || str_ends_with($request->url(), '/investments/holdings/get'));
 });
 
 test('balance census preserves assigned ownership and stages newly discovered accounts', function (): void {

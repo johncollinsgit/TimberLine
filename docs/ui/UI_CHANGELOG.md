@@ -3955,3 +3955,12 @@ Pay register. Unknown coverage and sent-only evidence remain labeled.
 ## 2026-11-21 — Watershed co-op registration
 
 Added a private leadership workspace for family preapproval, application and placement decisions, class rosters, signed releases and email delivery status. Parent registration on the existing Watershed Site reuses Wren households and adds semester medical review, requested placements, co-op acknowledgement and payment after acceptance. Nursery is free; Kinder and older classes cost $75 per child.
+
+## 2026-12-01 — Trajectory account controls
+
+Accounts now presents connected banks as compact status cards. Connect a bank stays
+visible in the upper-right control area; manual accounts, statement upload and
+Monarch import live under More account options. Show accounts opens the full
+account list, and former connections stay collapsed until requested. Connection
+management remains on each bank card. Desktop and phone browser flows cover the
+controls and provider actions.

@@ -11,9 +11,9 @@ $owner = App\Models\User::factory()->create(['name' => 'Fictional Flow Owner', '
 // Reload the database timezone default, just as the subsequent HTTP request does.
 // A newly created model otherwise uses UTC and authors future evidence after UTC midnight.
 $space->refresh();
-$cash = App\Models\Trajectory\Account::create(['space_id' => $space->id, 'source_key' => 'fictional:flow-cash', 'name' => 'Fictional checking', 'kind' => 'cash', 'balance_cents' => 500000, 'observed_at' => now(), 'history_start' => now()->subMonths(6)]);
-$card = App\Models\Trajectory\Account::create(['space_id' => $space->id, 'source_key' => 'fictional:flow-card', 'name' => 'Fictional card', 'kind' => 'credit', 'balance_cents' => 100000, 'observed_at' => now()]);
 $today = now($space->timezone)->startOfDay();
+$cash = App\Models\Trajectory\Account::create(['space_id' => $space->id, 'source_key' => 'fictional:flow-cash', 'name' => 'Fictional checking', 'kind' => 'cash', 'balance_cents' => 500000, 'observed_at' => now(), 'history_start' => now()->subMonths(6)]);
+$card = App\Models\Trajectory\Account::create(['space_id' => $space->id, 'source_key' => 'fictional:flow-card', 'name' => 'Fictional card', 'kind' => 'credit', 'balance_cents' => 100000, 'observed_at' => $today->toDateString()]);
 $posted = $today->copy()->subDay();
 // Keep the walkthrough transactions visible in the dashboard's current-month ledger.
 if (! $posted->isSameMonth($today)) {

@@ -90,7 +90,7 @@ it('does not charge credit purchases to cash until the scheduled payment', funct
     expect($data['daily'][0]['cash_cents'])->toBe(100000)->and($data['daily'][0]['debt_cents'])->toBe(1000)->and($data['daily'][1]['cash_cents'])->toBe(98000);
 });
 
-it('requests two years of transactions and consents to compatible debt and investment data', function (): void {
+it('requests two years of transactions without activating optional paid products', function (): void {
     config(['trajectory.plaid.client_id' => 'fixture', 'trajectory.plaid.secret' => 'fixture', 'trajectory.plaid.environment' => 'sandbox', 'app.url' => 'https://trajectory.test', 'trajectory.plaid.redirect_uri' => 'https://trajectory.test/trajectory']);
     Http::fake(['*/link/token/create' => Http::response(['link_token' => 'link-fixture', 'expiration' => now()->addHour()->toIso8601String()])]);
 
@@ -100,7 +100,7 @@ it('requests two years of transactions and consents to compatible debt and inves
     Http::assertSent(function (\Illuminate\Http\Client\Request $request): bool {
         return str_ends_with($request->url(), '/link/token/create')
             && $request['products'] === ['transactions']
-            && $request['additional_consented_products'] === ['investments', 'liabilities']
+            && ! isset($request['additional_consented_products'])
             && $request['transactions']['days_requested'] === 730;
     });
 });
