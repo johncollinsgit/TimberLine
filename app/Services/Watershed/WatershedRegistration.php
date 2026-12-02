@@ -209,24 +209,26 @@ class WatershedRegistration
         }
         $this->store->event($tenant, 'family_accepted', ['application_id' => $id, 'amount_cents' => $amount], $actor, 'accepted:'.$id);
         $family = $this->shared->row('families', $tenant, $app->family_id);
-        $this->notify($tenant, $family->email, $amount ? 'Your Watershed family is accepted' : 'Your Watershed registration is complete', $amount ? 'Your family has been accepted. Review the approved classes and pay $'.number_format($amount / 100, 2).' in your account to complete registration.' : 'Your Nursery registration is complete. No payment is due.', 'accepted:'.$id);
+        $this->notify($tenant, $family->email, $amount ? 'Your Watershed family is accepted' : 'Your Watershed registration is complete', $amount ? 'Your family has been accepted. Review the approved classes and pay $'.number_format($amount / 100, 2).' in your account to complete registration.' : 'Your Nursery registration is complete. No payment is due.', 'accepted:'.$id, placementNotice: true);
     }
 
     public function decision(int $tenant, string $id, int $version, string $action, ?string $player, ?string $reason, int $actor): void
     {
         DB::transaction(function () use ($tenant, $id, $version, $action, $player, $reason, $actor) {
             $a = $this->store->query('applications', $tenant)->where('id', $id)->lockForUpdate()->firstOrFail();
-            abort_unless($a->version === $version && $a->status === 'pending', 409, 'This application changed. Reload before deciding.');
+            $placementDecision = in_array($action, ['approve-placement', 'decline-placement'], true);
+            $canDecide = $a->status === 'pending' || ($placementDecision && $a->status === 'needs_parent_review');
+            abort_unless($a->version === $version && $canDecide, 409, 'This application changed. Reload before deciding.');
             if ($action === 'accept') {
                 $this->accept($tenant, $id, $actor);
 
                 return;
             }
             $payload = $this->store->decrypt($a->payload);
-            $status = 'pending';
+            $status = $a->status;
             if ($action === 'decline') {
                 $status = 'declined';
-            } elseif (in_array($action, ['approve-placement', 'decline-placement'], true)) {
+            } elseif ($placementDecision) {
                 $found = false;
                 foreach ($payload['children'] as &$child) {
                     if ($child['player_id'] !== $player) {
@@ -251,12 +253,18 @@ class WatershedRegistration
             } else {
                 abort(422);
             }
-            $payload['leadership_note'] = $reason;
+            if ($action !== 'approve-placement' || $status === 'pending') {
+                $payload['leadership_note'] = $reason;
+            }
             $this->store->query('applications', $tenant)->where('id', $id)->update(['status' => $status, 'payload' => $this->store->encrypt($payload), 'version' => $a->version + 1, 'updated_at' => now()]);
             $this->store->event($tenant, $action, ['application_id' => $id, 'player_id' => $player, 'reason' => $reason], $actor);
             $family = $this->shared->row('families', $tenant, $a->family_id);
-            $text = $status === 'declined' ? 'Leadership has reviewed your application and is unable to accept it this semester. Please contact us with any questions.' : ($status === 'needs_parent_review' ? 'Leadership has reviewed your placement request. Please sign in to review the suggested placement and fee before continuing.' : 'Leadership has approved your placement request. Sign in to see the decision. Final family acceptance is a separate step.');
-            $this->notify($tenant, $family->email, 'Watershed application update', $text, 'decision:'.$id.':'.($a->version + 1));
+            [$title, $text] = match ($action) {
+                'decline' => ['Watershed application update', 'Leadership has reviewed your application and is unable to accept it this semester. Please contact us with any questions.'],
+                'decline-placement' => ['Please review your Watershed placement', 'Leadership was unable to approve the requested placement. Please sign in to review the suggested class and any updated tuition before submitting your application again.'],
+                'approve-placement' => ['Your Watershed placement request was approved', 'Leadership has approved the requested placement. Sign in to see the decision. Final family acceptance is a separate step.'],
+            };
+            $this->notify($tenant, $family->email, $title, $text, 'decision:'.$id.':'.($a->version + 1), placementNotice: $action === 'approve-placement');
         }, 3);
     }
 
@@ -272,7 +280,7 @@ class WatershedRegistration
         $this->store->event($tenant, 'preapproval_changed', ['family_id' => $family, 'preapproved' => $approved], $actor);
     }
 
-    public function notify(int $tenant, ?string $email, string $title, string $body, string $key, bool $leader = false): void
+    public function notify(int $tenant, ?string $email, string $title, string $body, string $key, bool $leader = false, bool $placementNotice = false): void
     {
         if (! $email) {
             return;
@@ -280,7 +288,7 @@ class WatershedRegistration
         if ($this->store->query('deliveries', $tenant)->where('delivery_key', $key)->exists()) {
             return;
         }
-        $this->store->insert('deliveries', $tenant, ['delivery_key' => $key, 'payload' => $this->store->encrypt(['email' => $email, 'title' => $title, 'body' => $body, 'leader' => $leader])]);
+        $this->store->insert('deliveries', $tenant, ['delivery_key' => $key, 'payload' => $this->store->encrypt(['email' => $email, 'title' => $title, 'body' => $body, 'leader' => $leader, 'placement_notice' => $placementNotice])]);
     }
 
     public function leaders(int $tenant, string $title, string $body, string $key): void

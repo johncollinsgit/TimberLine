@@ -38,7 +38,13 @@ New families and placement exceptions remain pending. Every exception needs a
 written reason; approval lasts only through that school year. A denied placement
 returns the application for parent review and fresh signatures. Accepting a family
 does not automatically grant future preapproval. Leadership decisions use optimistic
-versions and row locks. Signed releases reference the submission version even when
+versions and row locks. Applications puts outstanding placement requests first,
+with the cutoff age, requested and recommended classes, and the parent's reason.
+Leaders can approve or deny each child individually. A denial keeps the family in
+parent review while leadership resolves any other outstanding siblings. Approval
+and family acceptance emails explain that leadership will contact parents after the
+first two weeks of class if teachers recommend a different placement.
+Signed releases reference the submission version even when
 later admission decisions increment the application's current version.
 
 Private runtime keys `WATERSHED_SPRING_2027_STANDARD_CENTS` and

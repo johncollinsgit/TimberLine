@@ -1,3 +1,7 @@
+## Watershed placement review
+
+Applications highlights children outside the recommended placement and shows the cutoff age, requested class and recommended class. Placement decisions are available per child. Parent approval and acceptance emails include the two-week placement notice and the original Watershed logo.
+
 ## Watershed Fellowship workspace
 
 Watershed leaders land on a workspace with square photo cards for Wren Family Soccer and Watershed Co-op. Each program has its own sidebar navigation and a back link to Watershed Fellowship.

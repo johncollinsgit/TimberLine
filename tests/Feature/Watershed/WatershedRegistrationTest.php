@@ -134,6 +134,45 @@ it('holds a younger child requested into Kinder until leadership resolves the pl
     $this->svc->decision($this->tenant->id, $id, 2, 'accept', null, null, 1);
     expect($this->s->row('applications', $this->tenant->id, $id)->amount_cents)->toBe(9100)->and($this->s->query('adjustments', $this->tenant->id)->count())->toBe(1);
 });
+it('flags the child’s requested and recommended placement and sends the branded approval email', function () {
+    $leader = User::factory()->create(['email' => config('watershed.leaders')[0], 'is_active' => true, 'role' => 'admin']);
+    $leader->tenants()->attach($this->tenant, ['role' => 'admin', 'membership_active' => true]);
+    $this->shared->query('players', $this->tenant->id)->where('id', $this->pid)->update(['birthday' => '2024-01-01']);
+    $this->submission['children'][0]['reason'] = 'Ready to participate with older siblings.';
+    $id = $this->svc->submit($this->tenant->id, $this->family, $this->submission);
+    $scope = ['tenant' => $this->tenant->slug];
+
+    $this->actingAs($leader)->get(route('watershed.workspace', $scope))->assertOk()
+        ->assertSeeText('1 placement request to review')
+        ->assertSeeText('Age 2 at the September 1, 2026 cutoff')
+        ->assertSeeText('Outside recommended placement')
+        ->assertSeeText('Kinder (age 3 through kindergarten)')
+        ->assertSeeText('Nursery (under age 3)')
+        ->assertSeeText('Approve placement')->assertSeeText('Deny placement');
+
+    $this->post(route('watershed.action', ['action' => 'approve-placement', ...$scope]), [
+        'application_id' => $id, 'player_id' => $this->pid, 'version' => 1,
+    ])->assertRedirect();
+    $this->get(route('watershed.workspace', $scope))->assertOk()
+        ->assertSeeText('Placement exception approved')
+        ->assertDontSeeText('Deny placement');
+
+    $this->artisan('watershed:process')->assertSuccessful();
+    Mail::assertSent(WatershedMail::class, function (WatershedMail $mail) {
+        if ($mail->heading !== 'Your Watershed placement request was approved' || ! $mail->hasTo($this->family->email)) {
+            return false;
+        }
+
+        $notice = 'After the first two weeks of classes, we’ll contact you if your child’s teachers determine that a different class would be a better fit.';
+        $mail->assertSeeInHtml('https://watershedfellowship.com/watershed-mark.png');
+        $mail->assertSeeInHtml($notice);
+        $mail->assertSeeInText($notice);
+        $mail->assertDontSeeInHtml('Example Child');
+
+        return true;
+    });
+});
+
 it('requires a reason and prevents edited grade fields from bypassing the maximum', function () {
     $this->submission['children'][0]['grade'] = 1;
     $this->submission['children'][0]['class'] = 'lower';
@@ -158,6 +197,25 @@ it('requires parent review after a placement is declined and rejects stale decis
     $this->svc->decision($this->tenant->id, $id, 1, 'decline-placement', $this->pid, 'Please review the suggested class.', 1);
     expect($this->s->row('applications', $this->tenant->id, $id)->status)->toBe('needs_parent_review')->and($this->s->query('invoices', $this->tenant->id)->count())->toBe(0);
     expect(fn () => $this->svc->decision($this->tenant->id, $id, 1, 'accept', null, null, 1))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+});
+it('keeps a denied placement with the parent while leadership approves a sibling', function () {
+    $sibling = $this->shared->insert('players', $this->tenant->id, [
+        'family_id' => $this->fid, 'name' => 'Example Sibling', 'birthday' => '2022-01-01', 'profile' => $this->shared->encrypt([]),
+    ]);
+    $this->submission['children'][0]['grade'] = 1;
+    $this->submission['children'][0]['class'] = 'lower';
+    $this->submission['children'][0]['reason'] = 'A placement request.';
+    $this->submission['children'][] = [...$this->submission['children'][0], 'player_id' => $sibling];
+    $id = $this->svc->submit($this->tenant->id, $this->family, $this->submission);
+    $this->svc->decision($this->tenant->id, $id, 1, 'decline-placement', $this->pid, 'Please review the recommended class.', 1);
+    $this->svc->decision($this->tenant->id, $id, 2, 'approve-placement', $sibling, 'Approved after review.', 1);
+
+    $application = $this->s->row('applications', $this->tenant->id, $id);
+    $payload = $this->s->decrypt($application->payload);
+    expect($application->status)->toBe('needs_parent_review')
+        ->and(array_column($payload['children'], 'placement_status'))->toBe(['declined', 'approved'])
+        ->and($payload['leadership_note'])->toBe('Please review the recommended class.')
+        ->and($this->s->query('invoices', $this->tenant->id)->count())->toBe(0);
 });
 it('reuses approvals within the year but signs fresh releases each semester', function () {
     $this->submission['children'][0]['grade'] = 1;
