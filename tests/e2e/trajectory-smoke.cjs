@@ -19,7 +19,7 @@ assert.equal(new URL(url).hostname, '127.0.0.1', 'This mutating browser test is 
   await page.screenshot({ path: 'output/trajectory/overview.png' });
   await page.getByRole('heading', { name: 'Your subscriptions', exact: true }).waitFor();
   await page.getByRole('heading', { name: 'Upcoming loan payments', exact: true }).waitFor();
-  for (const [tab, heading] of [['accounts','Your accounts'],['history','The story behind your spending'],['budget','Give every category a direction']]) {
+  for (const [tab, heading] of [['accounts','Connections'],['history','The story behind your spending'],['budget','Give every category a direction']]) {
     await page.locator(`[data-tab="${tab}"]`).click();
     await page.getByRole('heading', { name: heading, exact: true }).waitFor();
     await page.screenshot({ path: `output/trajectory/${tab}.png` });

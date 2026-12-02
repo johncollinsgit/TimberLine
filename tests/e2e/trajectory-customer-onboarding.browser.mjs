@@ -109,12 +109,14 @@ try {
     dialog = page.getByRole('dialog',{name:'Add a manual account'});
     await dialog.getByLabel('Account name').fill('Fictional savings');
     await dialog.getByRole('button',{name:'Save',exact:true}).click();
+    await page.locator('.tr-account-list-menu summary').click();
     let row = page.locator('.tr-row').filter({has:page.getByText('Fictional savings',{exact:true})});
     await expect(row).toContainText('Unavailable');
     await row.getByRole('button',{name:'Rename'}).click();
     dialog = page.getByRole('dialog',{name:'Rename account'});
     await dialog.getByLabel('Account name').fill('Fictional reserve');
     await dialog.getByRole('button',{name:'Save name'}).click();
+    await page.locator('.tr-account-list-menu summary').click();
     row = page.locator('.tr-row').filter({has:page.getByText('Fictional reserve',{exact:true})});
     await expect(row).toContainText('Personal');
     await row.getByRole('button',{name:'Update balance'}).click();
@@ -124,6 +126,7 @@ try {
     await expect(row).toContainText('$0.00');
     const csv = 'id,date,merchant,amount,category\nfixture-history,2025-01-15,Fictional books,-12.34,shopping\n';
     for (const attempt of [1,2]) {
+      await page.locator('.tr-account-menu').filter({hasText:'More account options'}).locator('summary').click();
       await page.getByRole('button',{name:'Import statement',exact:true}).click();
       const importer=page.getByRole('dialog',{name:'Import statement',exact:true});
       const file=importer.getByLabel('Statement file');
@@ -146,6 +149,7 @@ try {
     const entries=await history.json();
     assert.equal(entries.filter(entry=>entry.merchant==='Fictional books' && entry.amount_cents===-1234).length,1);
     for(const [kind,accountName,balance] of [['credit','Fictional card','19.75'],['loan','Fictional auto loan','200.25']]) {
+      await page.locator('.tr-account-menu').filter({hasText:'More account options'}).locator('summary').click();
       await page.getByRole('button',{name:'Add manual account',exact:true}).click();
       const manual=page.getByRole('dialog',{name:'Add a manual account'});
       await manual.getByLabel('Account name').fill(accountName);
@@ -155,6 +159,7 @@ try {
       await expect(page.locator('.tr-row').filter({has:page.getByText(accountName,{exact:true})})).toContainText(balance);
     }
     console.log(name+' credit and loan balances recorded accurately.');
+    await page.locator('.tr-account-list-menu summary').click();
     await row.scrollIntoViewIfNeeded();
     await page.screenshot({path:join(evidence,name+'-accounts.png')});
     await page.goto(origin+'/trajectory?space='+personal);

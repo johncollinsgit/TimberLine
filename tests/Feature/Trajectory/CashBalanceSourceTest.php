@@ -143,7 +143,7 @@ test('an empty household has no observed worth and an unknown balance cannot pro
 });
 
 test('a daily refresh preserves same-date statement evidence and leaves an unobservable forecast error unavailable', function (): void {
-    $today = now($this->space->timezone)->startOfDay();
+    $today = now($this->space->fresh()->timezone)->startOfDay();
     $imported = ['imported_cash_cents' => 11399, 'imported_cash_accounts' => ['Fixture account' => 11399], 'cash_source' => 'Fixture export'];
     \App\Models\Trajectory\Snapshot::create(['space_id' => $this->space->id, 'observed_on' => $today, 'data' => $imported]);
     \App\Models\Trajectory\Snapshot::create(['space_id' => $this->space->id, 'observed_on' => $today->copy()->subDay(), 'data' => ['next_day_cash_cents' => 12345]]);
