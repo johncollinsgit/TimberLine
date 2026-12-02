@@ -11,6 +11,8 @@ Route::domain(DanceStudioAccess::HOST)->prefix('dance/api')->name('dance.api.')-
     Route::middleware([DanceStudioAccess::class, 'throttle:90,1'])->group(function () {
         Route::get('family', [DanceRegistrationController::class, 'family'])->name('family');
         Route::post('family', [DanceRegistrationController::class, 'register'])->name('family.register');
+        Route::post('family/cart', [DanceRegistrationController::class, 'saveCart'])->name('family.cart');
+        Route::post('family/checkout', [DanceRegistrationController::class, 'checkout'])->name('family.checkout');
         Route::post('family/{id}', [DanceRegistrationController::class, 'cancel'])->whereUuid('id')->name('family.cancel');
     });
     Route::middleware([DanceStudioAccess::class.':staff', 'throttle:90,1'])->prefix('studio')->name('studio.')->group(function () {

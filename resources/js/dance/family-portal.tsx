@@ -1,9 +1,17 @@
 import React, { useEffect, useRef, useState, type FormEvent } from "react";
-import { programs, sessions, type CampSchedule } from "./portal-data";
+import {
+    ClassCard,
+    choices,
+    eligible,
+    matches,
+    type Pick,
+    type SavedCart,
+    type Choice,
+} from "./class-cards";
+import { programs, type CampSchedule } from "./portal-data";
 import {
     api,
     campDate,
-    campRequestNotice,
     errorText,
     PortalAccount,
     programTitle,
@@ -13,6 +21,8 @@ import {
 } from "./portal-shared";
 
 type Household = {
+    cart: SavedCart | null;
+    revision: string;
     user: { name: string; email: string; isAdmin: boolean };
     registrations: Registration[];
 };
@@ -23,7 +33,7 @@ type Availability = {
     capacity: number;
 };
 type FormDancer = { key: number; name: string; age: string };
-const steps = ["Family details", "Class selection", "Review"];
+const steps = ["Family details", "Class selection", "Your cart"];
 const closed = ["cancelled", "declined"];
 const blankDancer = (): FormDancer => ({ key: 0, name: "", age: "" });
 
@@ -43,10 +53,8 @@ export function FamilyPortal({
     const [camps, setCamps] = useState<CampSchedule[]>([]);
     const [view, setView] = useState<"account" | "form">("account");
     const [step, setStep] = useState(0);
-    const [program, setProgram] = useState<string>(initialProgram);
-    const [session, setSession] = useState(
-        sessions.find((item) => item.id === sessionId)?.id || "",
-    );
+    const [picks, setPicks] = useState<Pick[]>([]);
+    const [revision, setRevision] = useState("");
     const [contact, setContact] = useState({ name: "", phone: "" });
     const [dancers, setDancers] = useState<FormDancer[]>([blankDancer()]);
     const nextKey = useRef(1);
@@ -55,17 +63,27 @@ export function FamilyPortal({
     const [busy, setBusy] = useState(false);
     const [cancelId, setCancelId] = useState("");
     const sectionTitle = useRef<HTMLHeadingElement>(null);
-    const selectedProgram = programs.find((entry) => entry.id === program);
-    const tuesday = program === "tuesday-family";
-    const selectedPeriod = sessions.find((item) => item.id === session);
-    const selectedSession = availability.find((item) => item.id === session);
-    const selectedCamp = camps.find((item) => item.programId === program);
-    const isCamp = program.startsWith("camp-");
-    const campClosed = Boolean(selectedCamp?.startDate && !selectedCamp.open);
-    const datedCamp = Boolean(selectedCamp?.startDate && selectedCamp.open);
-    const enrollment = isCamp
-        ? datedCamp
-        : selectedProgram?.kind === "registration";
+    const selected = choices.filter((c) => picks.some((p) => matches(c, p)));
+    function toggleChoice(c: Choice) {
+        setError("");
+        setNotice("");
+        const picked = picks.find((p) => matches(c, p));
+        setPicks(
+            picked
+                ? picks.filter((p) => p !== picked)
+                : [
+                      ...picks,
+                      {
+                          programId: c.id,
+                          sessionId: c.sessionId,
+                          campStartDate: null,
+                          dancerKeys: dancers
+                              .filter((d) => eligible(c, d))
+                              .map((d) => d.key),
+                      },
+                  ],
+        );
+    }
     const refreshAvailability = () =>
         api<{ sessions: Availability[]; camps: CampSchedule[] }>(
             "/dance/api/availability",
@@ -105,11 +123,33 @@ export function FamilyPortal({
                     setDancers(previousDancers);
                     nextKey.current = previousDancers.length;
                 }
-                setView(
-                    initialProgram || !data.registrations.length
-                        ? "form"
-                        : "account",
-                );
+                setRevision(data.revision);
+                if (data.cart) {
+                    openCart(data.cart);
+                } else {
+                    const linked = choices.find(
+                        (c) =>
+                            c.id === initialProgram &&
+                            c.sessionId === (sessionId || "") &&
+                            !c.external,
+                    );
+                    if (linked)
+                        setPicks([
+                            {
+                                programId: linked.id,
+                                sessionId: linked.sessionId,
+                                campStartDate: null,
+                                dancerKeys: (
+                                    previousDancers ?? [blankDancer()]
+                                ).map((d) => d.key),
+                            },
+                        ]);
+                    setView(
+                        initialProgram || !data.registrations.length
+                            ? "form"
+                            : "account",
+                    );
+                }
             })
             .catch((err) => {
                 if (active) setError(errorText(err));
@@ -120,7 +160,7 @@ export function FamilyPortal({
         return () => {
             active = false;
         };
-    }, [initialProgram, retry]);
+    }, [initialProgram, sessionId, retry]);
     useEffect(() => {
         void refreshAvailability();
     }, []);
@@ -133,10 +173,23 @@ export function FamilyPortal({
         setError("");
         focusHeading();
     }
+    function openCart(cart: SavedCart) {
+        setContact({ name: cart.parentName, phone: cart.phone });
+        setDancers(cart.dancers.map((d) => ({ ...d, age: String(d.age) })));
+        nextKey.current = Math.max(0, ...cart.dancers.map((d) => d.key)) + 1;
+        setPicks(cart.items);
+        setStep(cart.items.length ? 2 : 1);
+        setView("form");
+    }
     function startRegistration() {
         setView("form");
-        setProgram("");
-        setSession("");
+        if (family?.cart) {
+            openCart(family.cart);
+            setError("");
+            focusHeading();
+            return;
+        }
+        setPicks([]);
         setCancelId("");
         setNotice("");
         goTo(0);
@@ -155,7 +208,7 @@ export function FamilyPortal({
             ),
         );
     }
-    function nextStep(event: FormEvent) {
+    async function nextStep(event: FormEvent) {
         event.preventDefault();
         if (step === 0) {
             const count = contact.phone.replace(/\D/g, "").length;
@@ -173,92 +226,166 @@ export function FamilyPortal({
                 return;
             }
         }
+        if (step === 0) {
+            setPicks(
+                picks.map((p) => {
+                    const choice = choices.find((c) => matches(c, p));
+                    return {
+                        ...p,
+                        dancerKeys: choice
+                            ? p.dancerKeys.filter((k) =>
+                                  dancers.some(
+                                      (d) => d.key === k && eligible(choice, d),
+                                  ),
+                              )
+                            : [],
+                    };
+                }),
+            );
+        }
         if (step === 1) {
-            if (isCamp && (!selectedCamp || campClosed)) {
-                setError(
-                    !selectedCamp
-                        ? "Refresh camp details to check registration availability."
-                        : "Registration has closed for this camp.",
-                );
-                return;
-            }
-            const limit = tuesday ? selectedPeriod : selectedProgram;
-            if (limit) {
-                const { minimumAge = 0, maximumAge = 120 } = limit;
-                if (
-                    dancers.some(
-                        ({ age }) =>
-                            Number(age) < minimumAge ||
-                            Number(age) > maximumAge,
-                    )
-                ) {
-                    setError(
-                        "This selection is for " +
-                            limit.ages.toLowerCase() +
-                            ". Choose another class or submit separate requests for siblings in different age groups.",
-                    );
-                    return;
-                }
-            }
+            if (selectionError()) return;
+            if (!(await saveCart(false))) return;
         }
         goTo(step + 1);
     }
-    async function submitRequest(event: FormEvent) {
-        event.preventDefault();
-        if (!family || busy) return;
+    function selectionError() {
+        let message = "";
+        if (!selected.length) message = "Check at least one class to continue.";
+        for (const c of selected) {
+            const pick = picks.find((p) => matches(c, p))!;
+            const allowed = dancers
+                .filter((d) => eligible(c, d))
+                .map((d) => d.key);
+            if (
+                !pick.dancerKeys.length ||
+                pick.dancerKeys.some((k) => !allowed.includes(k))
+            ) {
+                message =
+                    "Choose eligible dancers for " +
+                    c.title +
+                    " (" +
+                    c.ages +
+                    ").";
+                break;
+            }
+            const camp = camps.find((s) => s.programId === c.id);
+            if (
+                c.id.startsWith("camp-") &&
+                (!camp || (camp.startDate && !camp.open))
+            ) {
+                message = "Check current availability for " + c.title + ".";
+                break;
+            }
+        }
+        setError(message);
+        return Boolean(message);
+    }
+    async function saveCart(announce: boolean, items = picks) {
+        if (!family || busy) return false;
         setBusy(true);
         setError("");
         try {
-            const { registration } = await api<{ registration: Registration }>(
-                "/dance/api/family",
-                {
-                    programId: program,
-                    ...(isCamp
-                        ? { campStartDate: selectedCamp?.startDate ?? null }
-                        : {}),
-                    ...(tuesday ? { sessionId: session } : {}),
-                    parentName: contact.name.trim(),
-                    phone: contact.phone.trim(),
-                    dancers: dancers.map((dancer) => ({
-                        name: dancer.name.trim(),
-                        age: Number(dancer.age),
-                    })),
-                },
+            const cart: SavedCart = {
+                parentName: contact.name.trim(),
+                phone: contact.phone.trim(),
+                dancers: dancers.map((d) => ({
+                    ...d,
+                    name: d.name.trim(),
+                    age: Number(d.age),
+                })),
+                items: items.map((p) => ({
+                    ...p,
+                    campStartDate:
+                        camps.find((c) => c.programId === p.programId)
+                            ?.startDate ?? null,
+                })),
+            };
+            const result = await api<{ revision: string }>(
+                "/dance/api/family/cart",
+                { ...cart, revision },
             );
-            setFamily({
-                ...family,
-                registrations: [
-                    registration,
-                    ...family.registrations.filter(
-                        (entry) => entry.id !== registration.id,
-                    ),
-                ],
-            });
-            setNotice(
-                registration.status === "interested"
-                    ? "Tina has received your interest in " +
-                          programTitle(program) +
-                          "."
-                    : registration.status === "waitlisted"
-                      ? "Your family has joined the waitlist for " +
-                        sessionLabel(registration.sessionId) +
-                        "."
-                      : "Your registration request is in. You can follow its status here.",
-            );
-            showAccount();
-            if (window.location.search)
-                window.history.replaceState(null, "", "/family");
-            void refreshAvailability();
+            setRevision(result.revision);
+            setPicks(cart.items);
+            setFamily({ ...family, cart, revision: result.revision });
+            if (announce)
+                setNotice(
+                    "Cart saved. You can return to edit it before submitting.",
+                );
+            return true;
         } catch (err) {
             setError(errorText(err));
-            if (isCamp) {
-                setStep(1);
-                void refreshAvailability();
-                focusHeading();
-            }
+            return false;
         } finally {
             setBusy(false);
         }
+    }
+    async function submitRequest(event: FormEvent) {
+        event.preventDefault();
+        if (!family || busy || selectionError()) return;
+        setBusy(true);
+        setError("");
+        try {
+            const result = await api<{
+                registrations: Registration[];
+                revision: string;
+            }>("/dance/api/family/checkout", { revision });
+            setFamily({
+                ...family,
+                cart: null,
+                revision: result.revision,
+                registrations: [
+                    ...result.registrations,
+                    ...family.registrations,
+                ],
+            });
+            setRevision(result.revision);
+            setPicks([]);
+            setNotice(
+                "Your class requests were submitted. Each status is listed below.",
+            );
+            showAccount();
+            window.history.replaceState(null, "", "/family");
+            void refreshAvailability();
+        } catch (err) {
+            setError(errorText(err));
+            setStep(1);
+            void refreshAvailability();
+            focusHeading();
+        } finally {
+            setBusy(false);
+        }
+    }
+    function renderCard(c: Choice, review = false) {
+        const pick = picks.find((p) => matches(c, p));
+        return (
+            <ClassCard
+                key={c.id + c.sessionId}
+                choice={c}
+                pick={pick}
+                dancers={dancers}
+                camp={camps.find((s) => s.programId === c.id)}
+                availability={availability.find((s) => s.id === c.sessionId)}
+                review={review}
+                toggle={() => {
+                    if (review) {
+                        const remaining = picks.filter((p) => !matches(c, p));
+                        void saveCart(false, remaining).then((saved) => {
+                            if (saved && !remaining.length) goTo(1);
+                        });
+                    } else {
+                        toggleChoice(c);
+                    }
+                }}
+                assign={(dancerKeys) =>
+                    setPicks(
+                        picks.map((p) =>
+                            p === pick ? { ...p, dancerKeys } : p,
+                        ),
+                    )
+                }
+            />
+        );
     }
     async function cancel(id: string) {
         if (!family || busy) return;
@@ -288,14 +415,6 @@ export function FamilyPortal({
             setBusy(false);
         }
     }
-    const requestLabel =
-        tuesday && selectedSession?.available === 0
-            ? "Join waitlist"
-            : datedCamp
-              ? "Request a place"
-              : enrollment
-                ? "Request registration"
-                : "Send interest";
     return (
         <main className="dance-portal portal-page">
             <header className="portal-page-heading">
@@ -355,7 +474,9 @@ export function FamilyPortal({
                                     className="portal-button"
                                     onClick={startRegistration}
                                 >
-                                    New registration
+                                    {family.cart
+                                        ? "Open saved cart"
+                                        : "New registration"}
                                 </button>
                             </>
                         )}
@@ -374,7 +495,7 @@ export function FamilyPortal({
                                 {error}
                             </p>
                         )}
-                        {notice && view === "account" && (
+                        {notice && (
                             <p role="status" className="portal-notice">
                                 {notice}
                             </p>
@@ -507,176 +628,39 @@ export function FamilyPortal({
                                 )}
                                 {step === 1 && (
                                     <form onSubmit={nextStep}>
-                                        <label>
-                                            Class or camp
-                                            <select
-                                                required
-                                                value={program}
-                                                onChange={(e) => {
-                                                    setProgram(e.target.value);
-                                                    setSession("");
-                                                    setError("");
-                                                }}
-                                            >
-                                                <option value="">
-                                                    Select a program
-                                                </option>
-                                                {programs.map((entry) => (
-                                                    <option
-                                                        key={entry.id}
-                                                        value={entry.id}
-                                                    >
-                                                        {entry.title}
-                                                    </option>
-                                                ))}
-                                            </select>
-                                        </label>
-                                        {selectedProgram && (
-                                            <div className="portal-program-facts">
-                                                <p>
-                                                    {
-                                                        selectedProgram.description
-                                                    }
-                                                </p>
-                                                <dl className="portal-review">
-                                                    <div>
-                                                        <dt>Age or level</dt>
-                                                        <dd>
-                                                            {
-                                                                selectedProgram.ages
-                                                            }
-                                                        </dd>
-                                                    </div>
-                                                    {selectedProgram.schedule &&
-                                                        !selectedCamp?.startDate && (
-                                                            <div>
-                                                                <dt>
-                                                                    Schedule
-                                                                </dt>
-                                                                <dd>
-                                                                    {
-                                                                        selectedProgram.schedule
-                                                                    }
-                                                                </dd>
-                                                            </div>
-                                                        )}
-                                                    {selectedProgram.priceLabel && (
-                                                        <div>
-                                                            <dt>Tuition</dt>
-                                                            <dd>
-                                                                {
-                                                                    selectedProgram.priceLabel
-                                                                }
-                                                            </dd>
-                                                        </div>
-                                                    )}
-                                                </dl>
-                                            </div>
-                                        )}
-                                        {tuesday && (
-                                            <fieldset>
-                                                <legend>Tuesday session</legend>
-                                                {sessions.map((item) => {
-                                                    const places =
-                                                        availability.find(
-                                                            (entry) =>
-                                                                entry.id ===
-                                                                item.id,
-                                                        );
-                                                    return (
-                                                        <label
-                                                            className="portal-radio"
-                                                            key={item.id}
-                                                        >
-                                                            <input
-                                                                required
-                                                                type="radio"
-                                                                name="session"
-                                                                value={item.id}
-                                                                checked={
-                                                                    session ===
-                                                                    item.id
-                                                                }
-                                                                onChange={() =>
-                                                                    setSession(
-                                                                        item.id,
-                                                                    )
-                                                                }
-                                                            />
-                                                            <span>
-                                                                <b>
-                                                                    {item.label}
-                                                                </b>
-                                                                <small>
-                                                                    {item.ages}
-                                                                </small>
-                                                                {places && (
-                                                                    <small>
-                                                                        {places.available
-                                                                            ? places.available +
-                                                                              (places.available ===
-                                                                              1
-                                                                                  ? " family place available"
-                                                                                  : " family places available")
-                                                                            : "Session full · waitlist available"}
-                                                                    </small>
-                                                                )}
-                                                            </span>
-                                                        </label>
-                                                    );
-                                                })}
-                                            </fieldset>
-                                        )}
-                                        {isCamp && selectedCamp?.startDate && (
-                                            <p className="portal-notice">
-                                                {campRequestNotice(
-                                                    selectedCamp,
-                                                )}
-                                            </p>
-                                        )}
-                                        {isCamp && !selectedCamp && (
-                                            <div className="portal-notice">
-                                                Camp availability is
-                                                unavailable.{" "}
-                                                <button
-                                                    type="button"
-                                                    className="portal-link"
-                                                    onClick={() => {
-                                                        void refreshAvailability();
-                                                    }}
-                                                >
-                                                    Refresh camp details
-                                                </button>
-                                            </div>
-                                        )}
-                                        {selectedProgram &&
-                                            !enrollment &&
-                                            (!isCamp ||
-                                                (selectedCamp &&
-                                                    !selectedCamp.startDate)) && (
-                                                <p className="portal-notice">
-                                                    Send Tina your interest in
-                                                    this program. Your family
-                                                    can review the status here
-                                                    as class dates are arranged.
-                                                </p>
-                                            )}
+                                        <p>
+                                            Check one or more classes, then
+                                            choose the dancers attending each
+                                            one.
+                                        </p>
+                                        <div className="class-gallery">
+                                            {choices.map((c) => renderCard(c))}
+                                        </div>
                                         <div className="portal-actions">
                                             <button
                                                 type="button"
-                                                className="portal-button portal-secondary"
+                                                className="portal-link"
                                                 onClick={() => goTo(0)}
                                             >
-                                                Back
+                                                Edit family details
+                                            </button>
+                                            <button
+                                                type="button"
+                                                className="portal-link"
+                                                disabled={busy}
+                                                onClick={() =>
+                                                    void saveCart(true)
+                                                }
+                                            >
+                                                Save for later
                                             </button>
                                             <button
                                                 className="portal-button"
                                                 disabled={
-                                                    campClosed ||
-                                                    (isCamp && !selectedCamp)
+                                                    busy || !selected.length
                                                 }
                                             >
-                                                Review request
+                                                Review cart ({selected.length})
                                             </button>
                                         </div>
                                     </form>
@@ -705,71 +689,43 @@ export function FamilyPortal({
                                                     ))}
                                                 </dd>
                                             </div>
-                                            <div>
-                                                <dt>Program</dt>
-                                                <dd>
-                                                    {programTitle(program)}
-                                                    {tuesday ? (
-                                                        <>
-                                                            <br />
-                                                            {sessionLabel(
-                                                                session,
-                                                            )}
-                                                        </>
-                                                    ) : selectedProgram?.schedule &&
-                                                      !isCamp ? (
-                                                        <>
-                                                            <br />
-                                                            {
-                                                                selectedProgram.schedule
-                                                            }
-                                                        </>
-                                                    ) : null}
-                                                    {selectedCamp?.startDate && (
-                                                        <>
-                                                            <br />
-                                                            Starts{" "}
-                                                            {campDate(
-                                                                selectedCamp.startDate,
-                                                            )}
-                                                        </>
-                                                    )}
-                                                </dd>
-                                            </div>
-                                            {selectedProgram?.priceLabel && (
-                                                <div>
-                                                    <dt>Tuition</dt>
-                                                    <dd>
-                                                        {
-                                                            selectedProgram.priceLabel
-                                                        }
-                                                    </dd>
-                                                </div>
-                                            )}
                                         </dl>
+                                        <h3>Selected classes</h3>
+                                        <div className="class-gallery cart-gallery">
+                                            {selected.map((c) =>
+                                                renderCard(c, true),
+                                            )}
+                                        </div>
                                         <p className="portal-hint">
-                                            {tuesday
-                                                ? "Tina reviews requests before confirming a place. Families can join the waitlist when a session fills."
-                                                : enrollment
-                                                  ? "Tina reviews your request before confirming your dancers’ places."
-                                                  : "This sends your family’s interest to Tina for follow-up."}
+                                            Your cart is saved. Tina reviews
+                                            requests after you submit them.
                                         </p>
                                         <div className="portal-actions">
                                             <button
                                                 type="button"
-                                                className="portal-button portal-secondary"
                                                 disabled={busy}
+                                                className="portal-link"
                                                 onClick={() => goTo(1)}
                                             >
-                                                Back
+                                                Edit cart
+                                            </button>
+                                            <button
+                                                type="button"
+                                                disabled={busy}
+                                                className="portal-link"
+                                                onClick={() => goTo(0)}
+                                            >
+                                                Edit family
                                             </button>
                                             <button
                                                 className="portal-button"
-                                                disabled={busy}
+                                                disabled={
+                                                    busy || !selected.length
+                                                }
                                             >
                                                 {busy
                                                     ? "Submitting…"
-                                                    : requestLabel}
+                                                    : "Submit class requests"}
                                             </button>
                                         </div>
                                     </form>

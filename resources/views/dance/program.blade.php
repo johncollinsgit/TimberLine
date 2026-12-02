@@ -6,7 +6,7 @@
     <p class="breadcrumbs"><a href="/#programs">Programs</a><span aria-hidden="true">/</span>{{ $collection['title'] }}</p>
     <section class="collection-head"><div><p class="eyebrow">{{ $collection['label'] }}</p><h1>{{ $collection['title'] }}</h1><p>{{ $collection['description'] }}</p>
         @if($slug === 'camps')<p class="camp-deadline">Tina reviews each family’s camp request. Check your parent portal for her decision.</p>@endif
-    </div><img src="/dance/images/{{ $collection['image'] }}.webp" alt="{{ $collection['alt'] }}"></section>
+    </div><img class="{{ $collection['image'] }}" src="/dance/images/{{ $collection['image'] }}.webp" alt="{{ $collection['alt'] }}"></section>
     @if($slug === 'camps')
         <aside class="camp-note"><h2>Summer 2027 planning</h2><p>Tina is considering June 7–11, June 14–18, and July 12–17. Check the age group below for confirmed dates or join the interest list.</p></aside>
     @endif
@@ -17,7 +17,11 @@
     @foreach($choices as $program)
         @php($camp = $camps->get($program['id']))
         @php($closed = $camp && $camp['startDate'] && ! $camp['open'])
-        <article class="choice"><div><p class="eyebrow">{{ $program['ages'] }}</p><h3>{{ $program['title'] }}</h3><p>{{ $program['description'] }}</p>
+        <article @class(['choice', 'camp-choice' => $slug === 'camps'])>
+        @if($slug === 'camps')
+            <img class="listing-photo" src="/dance/images/{{ $program['photo'] }}.webp" alt="" loading="lazy" width="144" height="144">
+        @endif
+        <div><p class="eyebrow">{{ $program['ages'] }}</p><h3>{{ $slug === 'camps' ? Str::before($program['title'], ' · ') : $program['title'] }}</h3><p>{{ $program['description'] }}</p>
             @if($camp && $camp['startDate'])
                 <p class="choice-time">
                     @if($camp['startDate'] === '2026-12-07' && str_starts_with($program['id'], 'camp-christmas-'))
@@ -40,9 +44,11 @@
                 @endif
             @endif
         </div>
-        @unless($closed)
+        @if(isset($program['registrationUrl']))
+            <a class="button wine" href="{{ $program['registrationUrl'] }}">Register with Watershed</a>
+        @elseif(! $closed)
             <a class="button wine" href="/family?program={{ $program['id'] }}">{{ $camp && $camp['startDate'] ? 'Request a place' : ($program['kind'] === 'registration' ? 'Family sign-up' : 'Join interest list') }}</a>
-        @endunless
+        @endif
         </article>
     @endforeach
     </section>

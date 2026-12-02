@@ -2501,6 +2501,7 @@ CREATE TABLE `dance_families` (
   `email` varchar(254) COLLATE utf8mb4_unicode_ci NOT NULL,
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
+  `saved_cart` longtext COLLATE utf8mb4_unicode_ci,
   PRIMARY KEY (`id`),
   UNIQUE KEY `dance_family_email` (`tenant_id`,`email`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -15235,3 +15236,4 @@ INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (353,'2026_11_26_12
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (354,'2026_11_27_190000_create_trajectory_medical_documents',62);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (355,'2026_12_01_180000_create_dance_registration_tables',63);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (356,'2026_12_01_200000_create_trajectory_cash_forecasts',64);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (357,'2026_12_01_220000_add_saved_cart_to_dance_families',65);

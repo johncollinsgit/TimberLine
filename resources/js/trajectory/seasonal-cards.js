@@ -5,14 +5,35 @@ const subjects = {
 
 export const seasonSubject = key => Object.hasOwn(subjects, key) ? subjects[key] : null;
 
-// Only named budget categories receive illustrative photography.
+// Budget categories use a small, reviewed photo set so every budget row has a visual anchor.
 const budgetPhotos = {
   groceries:'/trajectory-brand/photos/groceries.webp',
   housing:'/trajectory-brand/photos/porch.webp',
+  home:'/trajectory-brand/photos/porch.webp',
+  rent:'/trajectory-brand/photos/ridgeline.webp',
+  studio:'/trajectory-brand/photos/ridgeline.webp',
+  payroll:'/trajectory-brand/photos/porch.webp',
+  owners:'/trajectory-brand/photos/porch.webp',
+  opex:'/trajectory-brand/photos/groceries.webp',
+  operating_expenses:'/trajectory-brand/photos/groceries.webp',
+  materials:'/trajectory-brand/photos/groceries.webp',
+  supplies:'/trajectory-brand/photos/groceries.webp',
+  software:'/trajectory-brand/photos/ridgeline.webp',
+  debt:'/trajectory-brand/photos/ridgeline.webp',
+  tax:'/trajectory-brand/photos/winter-gift.webp',
+  savings:'/trajectory-brand/photos/winter-gift.webp',
+  profit:'/trajectory-brand/photos/ridgeline.webp',
+  events:'/images/rentals/coastal-dunes.jpg',
+  fees:'/images/rentals/coastal-dunes.jpg',
   travel:'/images/rentals/coastal-dunes.jpg',
   edisto:subjects.edisto.photo, christmas:subjects.christmas.photo,
+  default:'/trajectory-brand/photos/ridgeline.webp',
 };
-export const budgetPhoto = category => Object.hasOwn(budgetPhotos, category) ? budgetPhotos[category] : null;
+export function budgetPhoto(category, label = '') {
+  const value = `${category ?? ''} ${label}`.toLowerCase().replace(/[^a-z0-9]+/g, '_');
+  for (const key of Object.keys(budgetPhotos)) if (key !== 'default' && value.includes(key)) return budgetPhotos[key];
+  return budgetPhotos.default;
+}
 
 const formatDay = new Intl.DateTimeFormat('en-US', {month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC'});
 export function seasonDates(card) {

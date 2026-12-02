@@ -294,7 +294,7 @@ function App() {
             <div className="cf-title">
                 <div>
                     <h1>Cash forecast</h1>
-                    <p>Plan payroll, account funding and debt payments against monthly receipts.</p>
+                    <p>Plan receipts, operating costs, payroll and debt payments with editable allocations.</p>
                 </div>
                 {context && (
                     <div className="cf-buttons">

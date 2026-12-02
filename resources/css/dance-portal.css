@@ -1,3 +1,5 @@
+@import "./dance-photo-focus.css";
+
 /* Households use the two-column registration shell, responsive field groups and
    step navigation adapted from the Watershed family registration stylesheet. */
 .dance-portal {
@@ -525,4 +527,32 @@
     .dance-auth-photo img { object-position: 50% 37%; }
     .dance-auth-body { padding: 2rem 6vw 3rem; }
     .dance-auth h1 { font-size: clamp(2.8rem, 8vw, 4rem); }
+}
+
+.class-gallery { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,195px),1fr)); gap:15px; margin:1.2rem 0 1.6rem; align-items:stretch; grid-auto-rows:1fr; }
+.class-photo-card { display:flex; flex-direction:column; min-width:0; position:relative; overflow:hidden; border:2px solid var(--portal-line); border-radius:10px; background:#fffdfa; }
+.class-photo-card.is-checked { border-color:#663751; }
+.class-cover { flex:none; position:relative; background:#f0e7e0; }
+.class-cover img { border-radius:8px; object-position:var(--dance-photo-position,center 35%); display:block; width:100%; aspect-ratio:4 / 3; object-fit:cover; }
+.class-copy { flex:1; min-width:0; padding:14px; display:flex; flex-direction:column; gap:5px; }
+.class-copy > strong { font:400 1.65rem/1.07 var(--display,Georgia,serif); }
+.class-copy > small { font-size:.84rem; line-height:1.4; color:var(--portal-muted); }
+.class-copy p { margin:3px 0; font-size:.88rem; }
+.class-copy a { font-weight:600; text-decoration:underline; }
+.class-photo-card .class-hit { appearance:none; position:absolute; inset:0; z-index:1; width:100%; border:none; padding:0; background:transparent; }
+.class-photo-card .class-hit:disabled { cursor:default; }
+.dance-portal .class-photo-card input[type=checkbox] { appearance:auto; width:20px; height:20px; min-height:0; margin:0; padding:0; accent-color:#663751; cursor:pointer; }
+.dance-portal .class-cover input { position:absolute; top:10px; right:10px; z-index:2; box-shadow:0 0 0 3px #fff; border-radius:3px; }
+.class-photo-card:has(.class-cover input:focus-visible) { outline:3px solid var(--portal-focus); outline-offset:3px; }
+.portal-card .card-dancers { position:relative; z-index:2; margin:auto 0 0; border:none; border-top:1px solid var(--portal-line); padding:.5rem 0 0; }
+.card-dancers legend { font:600 .82rem/1.4 var(--sans,Arial,sans-serif); padding:0 .3rem 0 0; }
+.portal-card .card-dancers label { display:flex; flex-direction:row; align-items:center; gap:8px; margin:.35rem 0; font-size:.86rem; line-height:1.35; }
+.cart-gallery .portal-link { align-self:flex-start; margin-top:auto; }
+@media (min-width:561px) {
+  .class-copy > strong { min-height:2.14em; }
+}
+@media (max-width:560px) {
+  .class-gallery { grid-template-columns:1fr; gap:12px; }
+  .class-photo-card { display:grid; grid-template-columns:90px 1fr; }
+  .class-cover img { height:100%; min-height:104px; aspect-ratio:auto; }
 }

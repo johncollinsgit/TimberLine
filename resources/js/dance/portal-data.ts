@@ -29,6 +29,8 @@ export type DanceProgram = {
     kind: "registration" | "interest";
     schedule: string;
     priceLabel: string;
+    registrationUrl?: string;
+    photo?: string;
     minimumAge?: number;
     maximumAge?: number;
 };
@@ -36,6 +38,7 @@ export type ProgramSession = {
     id: string;
     label: string;
     ages: string;
+    photo?: string;
     minimumAge: number;
     maximumAge?: number;
 };
