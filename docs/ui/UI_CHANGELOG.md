@@ -1,3 +1,7 @@
+## Watershed Fellowship workspace
+
+Watershed leaders land on a workspace with square photo cards for Wren Family Soccer and Watershed Co-op. Each program has its own sidebar navigation and a back link to Watershed Fellowship.
+
 ## One-time QuickBooks P&L import
 
 The Receipts step of business cash forecast setup offers a monthly P&L preview for a linked company. Review expense destinations and estimates by month before adding them to the draft. The saved forecast records the report period and basis.

@@ -81,7 +81,10 @@
   $brandLightLogoSrc = (string) $tenantBrand['light_logo_url'];
   $brandDarkLogoSrc = (string) $tenantBrand['dark_logo_url'];
   $brandHasFullLogo = ! $isLandlordShell && ! $isNeutralTenantSurface && (bool) ($tenantBrand['has_light_logo'] ?? false);
-  $brandWordmark = trim((string) $tenantBrand['display_name']);
+  $workspaceName = $navigationShell['workspace_name'] ?? null;
+  $workspaceHome = $navigationShell['workspace_home'] ?? $hrefDashboard;
+  $brandWordmark = $workspaceName ?? trim((string) $tenantBrand['display_name']);
+  $brandHasFullLogo = $workspaceName === null && $brandHasFullLogo;
   $assistantHref = $isLandlordShell
       ? route('shopify.embedded.assistant', absolute: false)
       : route('account-help.index', absolute: false);
@@ -113,7 +116,7 @@
       $topbarContextPills[] = 'Operator view';
       $topbarContextPills[] = 'Safe controls';
   } elseif (! empty($experienceProfile['tenant_name'] ?? null)) {
-      $topbarContextPills[] = (string) $experienceProfile['tenant_name'];
+      $topbarContextPills[] = $workspaceName ?? (string) $experienceProfile['tenant_name'];
       $topbarContextPills[] = strtoupper((string) ($experienceProfile['channel_type'] ?? 'direct'));
   }
 @endphp
@@ -208,7 +211,7 @@
       <flux:sidebar.header class="mf-transition mf-sidebar-header" data-shell-context="{{ $shellContext }}">
         <div class="mf-sidebar-brand-row">
           <a
-            href="{{ $hrefDashboard }}"
+            href="{{ $workspaceHome }}"
             wire:navigate
             class="mf-transition mf-sidebar-brand-lockup"
             aria-label="{{ $isLandlordShell ? 'Open Everbranch Admin home' : 'Open workspace home' }}"

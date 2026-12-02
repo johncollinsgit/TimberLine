@@ -1,9 +1,13 @@
 # Watershed co-op registration
 
-Watershed runs at `https://watershedfellowship.com/register`; John and Sarah use
-`/watershed?tenant=wren-family-soccer` in Everbranch. It is included under the
-existing Wren tenant and soccer entitlement. The public Site remains public;
-household and release endpoints require program-specific verified-email sessions.
+Families register at `https://watershedfellowship.com/register`. In Everbranch,
+John and Sarah land in Watershed Fellowship at
+`/watershed/fellowship?tenant=wren-family-soccer`. Its photo cards and sidebar
+open Wren Family Soccer and Watershed Co-op. Each program has a back link to
+Fellowship. The existing `/watershed?tenant=wren-family-soccer` URL still opens
+the co-op directly. The workspace uses the existing Wren tenant, soccer entitlement,
+and leadership access. Household and release endpoints require program-specific
+verified-email sessions.
 
 ## Identity and source ownership
 

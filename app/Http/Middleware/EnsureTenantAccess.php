@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Models\Tenant;
+use App\Services\Community\CommunityAccess;
 use App\Services\Onboarding\TenantOnboardingCompletionService;
 use App\Services\Tenancy\AuthenticatedTenantContextResolver;
 use App\Support\Auth\HomeRedirect;
@@ -59,7 +60,11 @@ class EnsureTenantAccess
 
         if (app(\App\Services\Soccer\SoccerAccess::class)->enabled($tenant) && ! $request->routeIs('soccer.*', 'watershed.*', 'community.*', 'tenant-payments.*', 'tenant.brand.*', 'profile.*', 'account-help.*', 'admin.users', 'admin.users.*', 'tenant.switch*', 'search.*', 'app.search')) {
             if ($request->isMethod('GET')) {
-                return redirect()->route('soccer.workspace', ['tenant' => $tenant->slug]);
+                $home = app(CommunityAccess::class)->allows($tenant, $user, 'watershed')
+                    ? 'watershed.fellowship'
+                    : 'soccer.workspace';
+
+                return redirect()->route($home, ['tenant' => $tenant->slug]);
             }
             abort(403, 'Use the soccer workspace for Wren operations.');
         }

@@ -201,6 +201,39 @@ it('allows only the named active tenant leaders to administer Watershed', functi
     $other->tenants()->attach($this->tenant, ['role' => 'admin', 'membership_active' => true]);
     $this->actingAs($other)->get('/watershed?tenant=wren-family-soccer')->assertForbidden();
 });
+it('opens both authorized programs from the Watershed Fellowship workspace', function () {
+    $leader = User::factory()->create(['email' => config('watershed.leaders')[0], 'is_active' => true, 'email_verified_at' => now(), 'approved_at' => now(), 'role' => 'admin']);
+    $leader->tenants()->attach($this->tenant, ['role' => 'admin', 'membership_active' => true]);
+    $scope = ['tenant' => $this->tenant->slug];
+    $hub = route('watershed.fellowship', $scope);
+    $soccer = route('soccer.workspace', $scope);
+    $coOp = route('watershed.workspace', $scope);
+
+    expect(\App\Support\Auth\HomeRedirect::pathFor($leader, $this->tenant))
+        ->toBe(route('watershed.fellowship', $scope, absolute: false));
+    $this->actingAs($leader)->get(route('dashboard', $scope))->assertRedirect($hub);
+    $this->get($hub)->assertOk()
+        ->assertSee('community-assets/soccer.webp')->assertSee('community-assets/watershed.webp')
+        ->assertSee($soccer)->assertSee($coOp)
+        ->assertSee('data-sidebar-key="fellowship-soccer"', false)
+        ->assertSee('data-sidebar-key="fellowship-co-op"', false)
+        ->assertDontSee('data-sidebar-key="soccer-players"', false);
+    $this->get($soccer)->assertOk()
+        ->assertSeeText('Back to Watershed Fellowship')
+        ->assertSee('data-sidebar-key="soccer-players"', false)
+        ->assertDontSee('data-sidebar-key="co-op-class-rosters"', false);
+    $this->get($coOp)->assertOk()
+        ->assertSeeText('Back to Watershed Fellowship')
+        ->assertSee($coOp.'#class-rosters')->assertSee('id="class-rosters"', false)
+        ->assertDontSee('data-sidebar-key="soccer-players"', false);
+
+    $other = User::factory()->create(['is_active' => true, 'email_verified_at' => now(), 'approved_at' => now(), 'role' => 'admin']);
+    $other->tenants()->attach($this->tenant, ['role' => 'admin', 'membership_active' => true]);
+    $this->actingAs($other)->get($hub)->assertForbidden();
+    $this->get(route('dashboard', $scope))->assertRedirect($soccer);
+    $this->get($soccer)->assertOk()->assertDontSeeText('Back to Watershed Fellowship')->assertDontSeeText('Watershed Co-op');
+});
+
 it('exports the immutable signed snapshot for the church renderer without losing long notes', function () {
     $notes = str_repeat('Detailed care instructions. ', 65);
     $this->submission['children'][0]['medical']['comments'] = $notes;

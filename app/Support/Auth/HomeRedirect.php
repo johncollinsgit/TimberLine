@@ -4,6 +4,7 @@ namespace App\Support\Auth;
 
 use App\Models\Tenant;
 use App\Models\User;
+use App\Services\Community\CommunityAccess;
 use App\Services\Onboarding\TenantOnboardingCompletionService;
 use App\Services\Tenancy\TenantModuleAccessResolver;
 
@@ -18,6 +19,10 @@ class HomeRedirect
         $activeTenants = $tenant ? null : $user->tenants()->wherePivot('membership_active', true)->get();
         $soccerTenant = $tenant ?? ($activeTenants?->count() === 1 ? $activeTenants->first() : null);
         $soccerAccess = app(\App\Services\Soccer\SoccerAccess::class);
+        if ($soccerTenant && app(CommunityAccess::class)->allows($soccerTenant, $user, 'watershed')) {
+            return route('watershed.fellowship', ['tenant' => $soccerTenant->slug], absolute: false);
+        }
+
         if ($soccerTenant && $soccerAccess->enabled($soccerTenant) && ($soccerAccess->admin($soccerTenant, $user) || $soccerAccess->coach($soccerTenant, $user))) {
             return route('soccer.workspace', ['tenant' => $soccerTenant->slug], absolute: false);
         }

@@ -1,6 +1,7 @@
 <x-layouts::app.sidebar title="T-shirt reconciliation · Wren Soccer">
     <flux:main>
         <div class="mx-auto max-w-6xl space-y-6 text-zinc-900">
+            <x-watershed-back :tenant="$tenant" />
             <header class="flex flex-wrap items-end justify-between gap-4">
                 <h1 class="text-2xl font-semibold tracking-tight">T-shirt reconciliation</h1>
                 @if ($season)
