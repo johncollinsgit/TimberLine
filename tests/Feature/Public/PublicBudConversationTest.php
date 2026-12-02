@@ -1,6 +1,7 @@
 <?php
 
 use App\Mail\PublicBudConversationMail;
+use App\Mail\PublicBudVisitorMail;
 use App\Models\ServiceInquiry;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
@@ -10,12 +11,12 @@ beforeEach(function (): void {
     $this->withoutVite();
 });
 
-test('public Bud conversation endpoint stores support context and emails the support inbox', function (): void {
+test('public Bud stores support context and emails the support inbox when the conversation ends', function (): void {
     Mail::fake();
 
     config()->set('everbranch.bud.support_email', 'johncollinsemail@gmail.com');
 
-    $this->postJson(route('platform.bud.conversations'), [
+    $first = $this->postJson(route('platform.bud.conversations'), [
         'conversation_id' => 'bud-test-123',
         'source_page' => 'everbranch_promo_bud',
         'page_url' => 'https://theeverbranch.com/platform/promo#tab-workflows',
@@ -54,9 +55,32 @@ test('public Bud conversation endpoint stores support context and emails the sup
         ->and((string) data_get($inquiry->calculator_payload, 'context.scenario'))->toBe('service')
         ->and((string) data_get($inquiry->calculator_payload, 'transcript.0.role'))->toBe('user');
 
+    Mail::assertNothingSent();
+    $cookie = config('session.cookie');
+    $this->withCredentials()->withCookie($cookie, $first->getCookie($cookie)->getValue());
+    $this->postJson(route('platform.bud.conversations'), [
+        'conversation_id' => 'bud-test-123',
+        'source_page' => 'everbranch_promo_bud',
+        'page_url' => 'https://theeverbranch.com/platform/promo#tab-workflows',
+        'question' => 'What does team ownership mean?',
+        'context' => ['customer' => 'Northline Maintenance'],
+    ])->assertCreated();
+    expect(ServiceInquiry::query()->count())->toBe(1);
+
+    $this->artisan('bud:send-ended-transcripts')->assertSuccessful();
+    Mail::assertNothingSent();
+
+    $finish = route('platform.bud.conversations.finish');
+    $this->postJson($finish, ['conversation_id' => 'bud-test-123'])->assertNoContent();
+    $this->postJson($finish, ['conversation_id' => 'bud-test-123'])->assertNoContent();
+    $this->artisan('bud:send-ended-transcripts')->assertSuccessful();
+    $this->artisan('bud:send-ended-transcripts')->assertSuccessful();
+    Mail::assertSentCount(1);
     Mail::assertSent(PublicBudConversationMail::class, function (PublicBudConversationMail $mail): bool {
         return $mail->hasTo('johncollinsemail@gmail.com')
-            && str_contains($mail->question, 'Could Everbranch help my service business')
+            && $mail->question === 'What does team ownership mean?'
+            && str_contains($mail->render(), 'Could Everbranch help my service business')
+            && str_contains($mail->render(), 'customer callback')
             && str_contains($mail->render(), 'Northline Maintenance');
     });
 });
@@ -114,7 +138,65 @@ test('public help remains usable if its support notification fails', function ()
     $this->postJson(route('platform.bud.conversations'), [
         'conversation_id' => 'public-mail-failure', 'question' => 'How do I build a website?',
     ])->assertCreated()->assertJsonPath('reply', fn (string $reply): bool => str_contains($reply, 'template'));
-    expect(ServiceInquiry::query()->count())->toBe(1);
+
+    $this->travel(6)->minutes();
+    $this->artisan('bud:send-ended-transcripts')->assertSuccessful();
+    $this->artisan('bud:send-ended-transcripts')->assertSuccessful();
+    expect(ServiceInquiry::query()->sole()->calculator_payload)->toHaveKey('bud_notification_failed_at');
+});
+
+test('public Bud sends one transcript for abandoned chat after five idle minutes', function (): void {
+    Mail::fake();
+    config()->set('everbranch.bud.support_email', 'support@theeverbranch.com');
+    $this->freezeTime();
+    $this->postJson(route('platform.bud.conversations'), [
+        'conversation_id' => 'public-bud-idle', 'question' => 'What does team ownership mean?',
+    ])->assertCreated();
+
+    $this->travel(4)->minutes();
+    $this->artisan('bud:send-ended-transcripts')->assertSuccessful();
+    Mail::assertNothingSent();
+
+    $this->travel(1)->minutes();
+    $this->artisan('bud:send-ended-transcripts')->assertSuccessful();
+    $this->artisan('bud:send-ended-transcripts')->assertSuccessful();
+    Mail::assertSentCount(1);
+});
+
+test('visitor recaps require confirmation and render only after the conversation ends', function (): void {
+    Mail::fake();
+    config()->set('everbranch.bud.support_email', 'support@example.test');
+    $first = $this->postJson(route('platform.bud.conversations'), [
+        'conversation_id' => 'public-bud-visitor-recap',
+        'question' => 'Which branches are included?',
+        'visitor_email' => 'visitor@example.test',
+    ])->assertCreated();
+
+    $this->artisan('bud:send-ended-transcripts')->assertSuccessful();
+    Mail::assertSentCount(1);
+    $verification = Mail::sent(PublicBudVisitorMail::class)->sole();
+    expect($verification->hasTo('visitor@example.test'))->toBeTrue()
+        ->and($verification->render())->not->toContain('Which branches are included?');
+
+    $this->get($verification->actionUrl)->assertOk()->assertSee('Confirm email address');
+    $this->get(route('platform.bud.transcripts.confirm', ['inquiry' => ServiceInquiry::query()->sole()->id]))->assertForbidden();
+
+    $cookie = config('session.cookie');
+    $this->withCredentials()->withCookie($cookie, $first->getCookie($cookie)->getValue());
+    $this->postJson(route('platform.bud.conversations.finish'), ['conversation_id' => 'public-bud-visitor-recap'])->assertNoContent();
+    $this->artisan('bud:send-ended-transcripts')->assertSuccessful();
+    Mail::assertSent(PublicBudConversationMail::class, 1);
+    Mail::assertSent(PublicBudVisitorMail::class, 1);
+
+    $this->post($verification->actionUrl)->assertOk()->assertSee('Email confirmed');
+    $this->artisan('bud:send-ended-transcripts')->assertSuccessful();
+    $this->artisan('bud:send-ended-transcripts')->assertSuccessful();
+    Mail::assertSent(PublicBudConversationMail::class, 1);
+    Mail::assertSent(PublicBudVisitorMail::class, 2);
+    Mail::assertSent(PublicBudVisitorMail::class, fn (PublicBudVisitorMail $mail): bool => $mail->hasTo('visitor@example.test')
+        && str_contains($mail->render(), 'Your conversation recap')
+        && str_contains($mail->render(), 'Which branches are included?')
+        && str_contains($mail->render(), 'A next step'));
 });
 
 test('public help limits conversation payload size', function (): void {

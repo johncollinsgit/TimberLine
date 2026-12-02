@@ -44,6 +44,14 @@ up to six short turns, and public product facts. It has no tools or tenant recor
 access. Bud uses its standard reply when the provider declines, times out or
 runs out of quota.
 
+The public chat asks for an email address before the first question and sends
+a confirmation link. A visitor receives a branded recap after confirming the
+address and finishing the chat. The support inbox receives one full transcript
+per completed conversation. Closing the chat ends it immediately. A chat left
+open or abandoned ends after five minutes without a new turn. The existing
+Laravel scheduler runs `bud:send-ended-transcripts` every minute. The command
+records delivery outcomes on the inquiry and prevents duplicate sends.
+
 To enable open-ended replies, confirm the Workers Free plan and create an
 account-scoped Workers AI API token. Store the token and account ID in the
 production environment as `EVERBRANCH_PUBLIC_BUD_CLOUDFLARE_TOKEN` and
