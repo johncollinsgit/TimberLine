@@ -255,6 +255,7 @@ try{
    await selectReportRange(page,'year');await expect(page.locator('#tr-content:not([aria-busy="true"])')).toBeVisible();
    // Account activity retains its original selector through fresh, scoped history restoration.
    await navigateSection('Accounts');
+   await page.locator('.tr-account-list-menu summary').click();
    await page.locator('.tr-row').filter({has:page.getByText('Fictional checking',{exact:true})}).getByRole('button',{name:'Activity',exact:true}).click();
    await page.getByRole('heading',{name:'Review transactions',level:1,exact:true}).waitFor();
    await expect(page.getByRole('row').filter({hasText:'Fictional employer'})).toBeVisible();

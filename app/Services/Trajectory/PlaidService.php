@@ -82,9 +82,6 @@ class PlaidService
                 'products' => ['transactions'],
                 'transactions' => ['days_requested' => 730],
             ];
-            if ($space->kind === 'household') {
-                $payload['additional_consented_products'] = ['investments', 'liabilities'];
-            }
         }
         if (config('trajectory.plaid.webhook_url')) {
             $payload['webhook'] = config('trajectory.plaid.webhook_url');
@@ -340,10 +337,6 @@ class PlaidService
                 };
                 $connection->update(['coverage' => $coverage, 'cursor' => $cursor, 'synced_at' => now(), 'status' => $unassigned ? 'mapping_required' : 'connected']);
             });
-            if ($space->kind === 'household' && $connection->refresh()->status !== 'disconnected') {
-                $this->liabilities($connection);
-                $this->investments($connection);
-            }
         });
     }
 

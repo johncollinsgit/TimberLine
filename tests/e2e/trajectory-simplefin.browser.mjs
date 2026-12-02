@@ -59,6 +59,17 @@ try{
       const page=await context.newPage(),errors=[];page.on('pageerror',error=>errors.push(error.message));page.setDefaultTimeout(15000);
       await page.goto(`${origin}/trajectory?space=${fixture.space_id}&tab=accounts`);
       if(await page.locator('#tr-splash-skip').isVisible())await page.locator('#tr-splash-skip').click();
+      await expect(page.getByRole('button',{name:'Import Monarch history',exact:true})).toBeHidden();
+      const accountList=page.locator('.tr-account-list-menu');
+      await expect(accountList.getByRole('button',{name:'Add account',exact:true})).toBeHidden();
+      await accountList.locator('summary').click();
+      await expect(accountList.getByRole('button',{name:'Add account',exact:true})).toBeVisible();
+      const listBox=await accountList.locator('.tr-account-list-popover').boundingBox();
+      assert.ok(listBox.x>=0&&listBox.x+listBox.width<=width,'Account list stays inside the viewport');
+      await accountList.locator('summary').click();
+      await page.locator('.tr-account-menu').filter({hasText:'More account options'}).locator('summary').click();
+      await expect(page.getByRole('button',{name:'Import Monarch history',exact:true})).toBeVisible();
+      await page.locator('.tr-account-menu').filter({hasText:'More account options'}).locator('summary').click();
       await page.getByRole('button',{name:'Connect a bank',exact:true}).click();
       await expect(page.getByRole('dialog')).toContainText('Choose a bank connection');
       await page.getByRole('button',{name:'Use SimpleFIN',exact:true}).click();
@@ -87,6 +98,9 @@ try{
       await expect(page.getByRole('dialog')).not.toBeVisible();
       assert.deepEqual(mapping.assignments,[{id:'cash-remote',space_id:fixture.space_id,kind:'cash',balance_multiplier:1,reuse_account_id:777},{id:'card-remote',space_id:fixture.company_id,kind:'credit',balance_multiplier:-1}]);
       assert.equal(claim.setup_token,'fictional-browser-setup-token');assert.ok(claim.request_id);assert.equal(claim.connection_id,null);
+      await expect(page.locator('.tr-bank-card').filter({hasText:'SimpleFIN Bridge'})).toBeVisible();
+      await page.screenshot({path:join(evidence,`${name}-${width}-accounts.png`)});
+      await page.locator('.tr-bank-card').filter({hasText:'SimpleFIN Bridge'}).locator('summary').click();
       await page.getByRole('button',{name:'Reconnect',exact:true}).click();
       await expect(page.getByLabel('SimpleFIN setup token')).toBeVisible();
       await page.keyboard.press('Escape');
