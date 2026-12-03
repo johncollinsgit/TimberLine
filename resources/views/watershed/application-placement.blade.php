@@ -6,7 +6,7 @@
         0 => 'Kindergarten',
         default => 'Grade '.$grade,
     };
-    $decisionPending = $reviewable && $child['placement_status'] === 'pending';
+    $decisionPending = $reviewable && in_array($child['placement_status'], ['pending', 'declined'], true);
     $birthday = $child['birthday'] ?? null;
     $assessment = $placement->assess($birthday, $term->school_year);
     $age = $assessment['age'] ?? null;
@@ -26,17 +26,19 @@
     @endif
 
     @if ($child['exception'])
-        @if ($decisionPending)
+        @if ($child['placement_status'] === 'declined')
+            <p><strong>Recommended placement awaiting leadership approval</strong></p>
+        @elseif ($decisionPending)
             <p><strong>Outside recommended placement · Review required</strong></p>
+        @elseif (($child['placement_decision'] ?? null) === 'recommended')
+            <p><strong>Leadership assigned the recommended placement</strong></p>
         @elseif ($child['placement_status'] === 'approved')
             <p><strong>Placement exception approved</strong></p>
-        @elseif ($child['placement_status'] === 'declined')
-            <p><strong>Placement denied · Returned to parent</strong></p>
         @else
             <p><strong>Outside recommended placement</strong></p>
         @endif
         <dl style="margin:10px 0">
-            <div><dt><strong>Requested</strong></dt><dd>{{ $classes[$child['class']] }} ({{ $classRanges[$child['class']] }}) · {{ $gradeLabel($child['grade']) }}</dd></div>
+            <div><dt><strong>Requested</strong></dt><dd>{{ $classes[$child['requested_class'] ?? $child['class']] }} ({{ $classRanges[$child['requested_class'] ?? $child['class']] }}) · {{ $gradeLabel($child['requested_grade'] ?? $child['grade']) }}</dd></div>
             <div><dt><strong>Recommended</strong></dt><dd>{{ $classes[$child['suggested_class']] }} ({{ $classRanges[$child['suggested_class']] }}) · {{ $gradeLabel($child['suggested_grade']) }}</dd></div>
         </dl>
         @if (filled($child['reason'] ?? null))
@@ -56,9 +58,9 @@
             <input type="hidden" name="version" value="{{ $application['version'] }}">
             <input type="hidden" name="player_id" value="{{ $child['player_id'] }}">
             <label>Placement note <textarea name="reason" maxlength="2000"></textarea></label>
-            <button>Approve placement</button>
-            <button formaction="{{ $actionUrl('decline-placement') }}">Deny placement</button>
-            <p class="quiet">Denying returns the recommended placement to the parent for review.</p>
+            <button>Approve requested placement</button>
+            <button formaction="{{ $actionUrl('decline-placement') }}">Use {{ $classes[$child['suggested_class']] }}</button>
+            <p class="quiet">Leadership’s placement decision is final. The family is approved once every placement is resolved.</p>
         </form>
     @endif
 

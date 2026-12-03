@@ -1,3 +1,7 @@
+## Watershed leadership approval
+
+Leadership’s placement decisions are final. Choosing a recommended class assigns it, and the last placement decision approves the family. Older parent-review holds can be approved directly. The parent account shows leadership’s final classes and payment next steps.
+
 ## Watershed placement review
 
 Applications highlights children outside the recommended placement and shows the cutoff age, requested class and recommended class. Placement decisions are available per child. Parent approval and acceptance emails include the two-week placement notice and the original Watershed logo.
