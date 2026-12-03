@@ -35,15 +35,20 @@ registration can use Nursery. Future birthdays are invalid.
 
 Preapproved complete applications with no unresolved exceptions become accepted.
 New families and placement exceptions remain pending. Every exception needs a
-written reason; approval lasts only through that school year. A denied placement
-returns the application for parent review and fresh signatures. Accepting a family
-does not automatically grant future preapproval. Leadership decisions use optimistic
-versions and row locks. Applications puts outstanding placement requests first,
-with the cutoff age, requested and recommended classes, and the parent's reason.
-Leaders can approve or deny each child individually. A denial keeps the family in
-parent review while leadership resolves any other outstanding siblings. Approval
-and family acceptance emails explain that leadership will contact parents after the
-first two weeks of class if teachers recommend a different placement.
+written reason; approval lasts only through that school year. Leadership makes the
+final placement decision. Approving an exception keeps the requested class.
+Choosing the recommended class assigns it immediately. Once the last placement
+is resolved, the family is accepted and receives the acceptance email and any
+tuition next steps. Parents can view the approved classes and leadership notes
+in their account. The two-week classroom observation notice appears in the email.
+
+Older applications stored as `needs_parent_review` appear as pending leadership
+approval. Leaders can approve them directly, finalizing any previously denied
+exception to its recommended class and preserving the original request, notes
+and signed releases. Accepting a family does not grant future preapproval.
+Leadership decisions use optimistic versions and row locks. Applications puts
+outstanding placement requests first, with the cutoff age, requested and
+recommended classes, and the parent's reason.
 Signed releases reference the submission version even when
 later admission decisions increment the application's current version.
 

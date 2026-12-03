@@ -20,8 +20,8 @@
 <section>
     <h2 id="applications">Applications</h2>
     <div class="grid">
-        @foreach (['pending', 'needs_parent_review', 'accepted', 'registered', 'declined'] as $status)
-            <p><b>{{ $applications->where('status', $status)->count() }}</b> {{ ucwords(str_replace('_', ' ', $status)) }}</p>
+        @foreach (['pending', 'accepted', 'registered', 'declined'] as $status)
+            <p><b>{{ $status === 'pending' ? $applications->whereIn('status', ['pending', 'needs_parent_review'])->count() : $applications->where('status', $status)->count() }}</b> {{ ucwords(str_replace('_', ' ', $status)) }}</p>
         @endforeach
     </div>
     @if ($placementCount)
@@ -30,12 +30,12 @@
     @forelse ($applications->sortByDesc(fn ($application) => $inReview($application) && $pendingPlacements($application) > 0) as $a)
         <article>
             <h3>{{ $families[$a['family_id']]['name'] ?? 'Family' }}</h3>
-            <p>{{ $families[$a['family_id']]['email'] ?? '' }} · {{ ucwords(str_replace('_', ' ', $a['status'])) }} · ${{ number_format($a['amount_cents'] / 100, 2) }}</p>
+            <p>{{ $families[$a['family_id']]['email'] ?? '' }} · {{ $a['status'] === 'needs_parent_review' ? 'Pending leadership approval' : ucwords(str_replace('_', ' ', $a['status'])) }} · ${{ number_format($a['amount_cents'] / 100, 2) }}</p>
             @foreach (collect($a['data']['children'])->sortByDesc(fn ($child) => $child['placement_status'] === 'pending') as $child)
                 @include('watershed.application-placement', ['application' => $a, 'reviewable' => $inReview($a)])
             @endforeach
 
-            @if ($a['status'] === 'pending')
+            @if ($inReview($a))
                 @php($needsPlacementReview = $pendingPlacements($a) > 0)
                 <form method="post" action="{{ $actionUrl('accept') }}">
                     @csrf
@@ -43,9 +43,9 @@
                     <input type="hidden" name="version" value="{{ $a['version'] }}">
                     <label>Leadership note (visible to parent) <textarea name="reason" maxlength="2000"></textarea></label>
                     @if ($needsPlacementReview)
-                        <p class="quiet">Decide each placement request before accepting this family.</p>
+                        <p class="quiet">The family is approved when the final placement decision is saved.</p>
                     @endif
-                    <button @disabled($needsPlacementReview)>Accept family</button>
+                    <button @disabled($needsPlacementReview)>Approve family</button>
                     <button formaction="{{ $actionUrl('decline') }}">Decline family</button>
                 </form>
             @endif

@@ -70,7 +70,7 @@ class WatershedRegistration
             'children' => $players, 'applications' => $apps->map(function ($a) use ($tenant) {
                 $invoice = $this->store->query('invoices', $tenant)->where('application_id', $a->id)->first();
 
-                return ['id' => $a->id, 'term_id' => $a->term_id, 'status' => $a->status, 'version' => $a->version, 'amount_cents' => $a->amount_cents, 'payload' => $this->store->decrypt($a->payload), 'invoice' => $invoice ? collect((array) $invoice)->only(['id', 'status', 'amount_cents', 'paid_at'])->all() : null, 'releases' => $this->store->query('releases', $tenant)->where('application_id', $a->id)->where('application_version', $this->store->decrypt($a->payload)['release_version'])->get(['id', 'player_id', 'signed_at'])];
+                return ['id' => $a->id, 'term_id' => $a->term_id, 'status' => $a->status === 'needs_parent_review' ? 'pending' : $a->status, 'version' => $a->version, 'amount_cents' => $a->amount_cents, 'payload' => $this->finalizedPlacements($this->store->decrypt($a->payload)), 'invoice' => $invoice ? collect((array) $invoice)->only(['id', 'status', 'amount_cents', 'paid_at'])->all() : null, 'releases' => $this->store->query('releases', $tenant)->where('application_id', $a->id)->where('application_version', $this->store->decrypt($a->payload)['release_version'])->get(['id', 'player_id', 'signed_at'])];
             })];
     }
 
@@ -189,9 +189,17 @@ class WatershedRegistration
     public function accept(int $tenant, string $id, ?int $actor): void
     {
         $app = $this->store->query('applications', $tenant)->where('id', $id)->lockForUpdate()->firstOrFail();
-        abort_unless($app->status === 'pending', 409, 'This application has already changed.');
-        $payload = $this->store->decrypt($app->payload);
+        abort_unless(in_array($app->status, ['pending', 'needs_parent_review'], true), 409, 'This application has already changed.');
+        $original = $this->store->decrypt($app->payload);
+        $payload = $this->finalizedPlacements($original);
         abort_if(collect($payload['children'])->contains(fn ($c) => $c['placement_status'] !== 'approved'), 422, 'Resolve every placement request before accepting the family.');
+        if ($actor !== null) {
+            foreach ($original['children'] as $index => $child) {
+                if ($child['placement_status'] === 'declined') {
+                    $this->savePlacementAdjustment($tenant, $payload['children'][$index], $payload['school_year'], $actor);
+                }
+            }
+        }
         $term = $this->store->row('terms', $tenant, $app->term_id);
         $current = $this->tuition($tenant, $app->family_id, $term);
         // Signed applications from before private tuition were reviewed at the previous fee.
@@ -217,7 +225,7 @@ class WatershedRegistration
         DB::transaction(function () use ($tenant, $id, $version, $action, $player, $reason, $actor) {
             $a = $this->store->query('applications', $tenant)->where('id', $id)->lockForUpdate()->firstOrFail();
             $placementDecision = in_array($action, ['approve-placement', 'decline-placement'], true);
-            $canDecide = $a->status === 'pending' || ($placementDecision && $a->status === 'needs_parent_review');
+            $canDecide = in_array($a->status, ['pending', 'needs_parent_review'], true);
             abort_unless($a->version === $version && $canDecide, 409, 'This application changed. Reload before deciding.');
             if ($action === 'accept') {
                 $this->accept($tenant, $id, $actor);
@@ -225,7 +233,7 @@ class WatershedRegistration
                 return;
             }
             $payload = $this->store->decrypt($a->payload);
-            $status = $a->status;
+            $status = 'pending';
             if ($action === 'decline') {
                 $status = 'declined';
             } elseif ($placementDecision) {
@@ -234,38 +242,76 @@ class WatershedRegistration
                     if ($child['player_id'] !== $player) {
                         continue;
                     }$found = true;
-                    abort_unless($child['placement_status'] === 'pending', 409);
+                    abort_unless(in_array($child['placement_status'], ['pending', 'declined'], true), 409);
                     $child['placement_status'] = $action === 'approve-placement' ? 'approved' : 'declined';
                     $child['leadership_note'] = $reason;
-                    if ($action === 'approve-placement') {
-                        $existing = $this->store->query('adjustments', $tenant)->where('player_id', $player)->where('school_year', $payload['school_year'])->first();
-                        $v = ['payload' => $this->store->encrypt(['grade' => $child['grade'], 'class' => $child['class'], 'birthday' => $child['birthday'], 'reason' => $child['reason'], 'actor' => $actor]), 'updated_at' => now()];
-                        if ($existing) {
-                            $this->store->query('adjustments', $tenant)->where('id', $existing->id)->update($v);
-                        } else {
-                            $this->store->insert('adjustments', $tenant, ['player_id' => $player, 'school_year' => $payload['school_year'], ...$v]);
-                        }
-                    } else {
-                        $status = 'needs_parent_review';
-                    }
                 }unset($child);
                 abort_unless($found, 404);
             } else {
                 abort(422);
             }
-            if ($action !== 'approve-placement' || $status === 'pending') {
+            $payload = $this->finalizedPlacements($payload);
+            if ($placementDecision) {
+                $decidedChild = collect($payload['children'])->firstWhere('player_id', $player);
+                $this->savePlacementAdjustment($tenant, $decidedChild, $payload['school_year'], $actor);
+            }
+            if (filled($reason)) {
                 $payload['leadership_note'] = $reason;
             }
             $this->store->query('applications', $tenant)->where('id', $id)->update(['status' => $status, 'payload' => $this->store->encrypt($payload), 'version' => $a->version + 1, 'updated_at' => now()]);
             $this->store->event($tenant, $action, ['application_id' => $id, 'player_id' => $player, 'reason' => $reason], $actor);
+            if ($placementDecision && collect($payload['children'])->every(fn ($child) => $child['placement_status'] === 'approved')) {
+                $this->accept($tenant, $id, $actor);
+
+                return;
+            }
+
             $family = $this->shared->row('families', $tenant, $a->family_id);
             [$title, $text] = match ($action) {
                 'decline' => ['Watershed application update', 'Leadership has reviewed your application and is unable to accept it this semester. Please contact us with any questions.'],
-                'decline-placement' => ['Please review your Watershed placement', 'Leadership was unable to approve the requested placement. Please sign in to review the suggested class and any updated tuition before submitting your application again.'],
-                'approve-placement' => ['Your Watershed placement request was approved', 'Leadership has approved the requested placement. Sign in to see the decision. Final family acceptance is a separate step.'],
+                'decline-placement' => ['Your Watershed placement was finalized', 'Leadership has assigned the recommended class. Your family’s other placement requests are still being reviewed. You can view the decision in your account.'],
+                'approve-placement' => ['Your Watershed placement request was approved', 'Leadership has approved the requested placement. Your family’s other placement requests are still being reviewed. You can view the decision in your account.'],
             };
             $this->notify($tenant, $family->email, $title, $text, 'decision:'.$id.':'.($a->version + 1), placementNotice: $action === 'approve-placement');
         }, 3);
+    }
+
+    private function savePlacementAdjustment(int $tenant, array $child, int $schoolYear, int $actor): void
+    {
+        $existing = $this->store->query('adjustments', $tenant)->where('player_id', $child['player_id'])->where('school_year', $schoolYear)->first();
+        $values = [
+            'payload' => $this->store->encrypt([
+                'grade' => $child['grade'], 'class' => $child['class'], 'birthday' => $child['birthday'],
+                'reason' => $child['reason'], 'actor' => $actor,
+            ]),
+            'updated_at' => now(),
+        ];
+        if ($existing) {
+            $this->store->query('adjustments', $tenant)->where('id', $existing->id)->update($values);
+        } else {
+            $this->store->insert('adjustments', $tenant, ['player_id' => $child['player_id'], 'school_year' => $schoolYear, ...$values]);
+        }
+    }
+
+    private function finalizedPlacements(array $payload): array
+    {
+        $payload['children'] = array_map(function (array $child): array {
+            if ($child['placement_status'] !== 'declined') {
+                return $child;
+            }
+
+            return [
+                ...$child,
+                'requested_grade' => $child['requested_grade'] ?? $child['grade'],
+                'requested_class' => $child['requested_class'] ?? $child['class'],
+                'grade' => $child['suggested_grade'],
+                'class' => $child['suggested_class'],
+                'placement_status' => 'approved',
+                'placement_decision' => 'recommended',
+            ];
+        }, $payload['children']);
+
+        return $payload;
     }
 
     public function preapprove(int $tenant, string $family, bool $approved, int $actor): void
