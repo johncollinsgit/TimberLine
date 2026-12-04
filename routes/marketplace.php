@@ -40,6 +40,7 @@ if (config('marketplace.host')) {
             ->withoutMiddleware([\Illuminate\Foundation\Http\Middleware\VerifyCsrfToken::class])
             ->middleware(\App\Http\Middleware\MakerStudioToken::class)->group(function (): void {
                 Route::prefix('/live/{session}')->whereUuid('session')->group(function (): void {
+                    Route::post('/youtube', [\App\Http\Controllers\Marketplace\MakerLiveController::class, 'youtube'])->middleware('throttle:30,1,mm-live-youtube')->name('studio.live.youtube');
                     Route::post('/', [\App\Http\Controllers\Marketplace\MakerLiveController::class, 'start'])->middleware('throttle:12,60,mm-live-start')->name('studio.live.start');
                     Route::post('/pulse', [\App\Http\Controllers\Marketplace\MakerLiveController::class, 'pulse'])->middleware('throttle:60,1,mm-live-pulse')->name('studio.live.pulse');
                     Route::post('/end', [\App\Http\Controllers\Marketplace\MakerLiveController::class, 'stop'])->middleware('throttle:30,1,mm-live-end')->name('studio.live.end');

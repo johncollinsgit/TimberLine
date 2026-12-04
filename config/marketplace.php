@@ -29,6 +29,13 @@ return [
     'video_shopify_client_secret' => env('MARKETPLACE_VIDEO_SHOPIFY_CLIENT_SECRET'),
     'api_version' => '2026-10',
     'currency' => 'USD',
+    'youtube_read_key' => env('MARKETPLACE_YOUTUBE_READ_KEY'),
+    'maker_youtube_channels' => [
+        'modern-forestry-nmeiji' => 'UCbzQ9XZQutOW1ufaeD0tPFg',
+        'evergrove-software-xwu72m' => 'UCE2XfZo8EQCTTPjqDBIbb8w',
+        'john-collins-moloul' => 'UCNJuXn9vM_HesY3SscsY1jw',
+        'free-range-humanity-d8xcnj' => 'UCX_dfnMMDFT6S8OHkD7wHWA',
+    ],
     'stream_account' => env('MARKETPLACE_STREAM_ACCOUNT'),
     'stream_token' => env('MARKETPLACE_STREAM_TOKEN'),
     'video_upload_mb' => max(1, min(2048, (int) env('MARKETPLACE_VIDEO_UPLOAD_MB', 512))),

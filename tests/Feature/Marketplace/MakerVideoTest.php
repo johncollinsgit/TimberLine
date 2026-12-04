@@ -445,6 +445,73 @@ it('isolates desktop grants by maker, revokes them and saves an approved export 
     $this->getJson($root.'/account')->assertUnauthorized();
 });
 
+it('shows only independently verified public YouTube live video for its maker and never starts a second live input', function () {
+    $channel = 'UCbzQ9XZQutOW1ufaeD0tPFg';
+    config(['marketplace.youtube_read_key' => 'fixture-read', 'marketplace.stream_token' => '', 'marketplace.maker_youtube_channels' => [$this->maker->slug => $channel]]);
+    mmEnableVideoMaker($this->maker);
+    $id = $this->maker->id;
+    $key = $this->withSession(['marketplace_identity' => $this->identity->id])->post($this->studio.'/connection')->assertOk()->viewData('key');
+    $api = $this->published.'/studio-api/makers/'.$id;
+    $session = (string) \Illuminate\Support\Str::uuid();
+    $live = $api.'/live/'.$session;
+    $watch = $this->published.'/watch';
+    $player = $watch.'/live/'.$session.'/player';
+    $video = 'Abc0123_xYz';
+    $item = ['id' => $video, 'snippet' => ['channelId' => $channel, 'liveBroadcastContent' => 'live', 'title' => 'Candle workshop'],
+        'status' => ['privacyStatus' => 'public', 'embeddable' => true], 'liveStreamingDetails' => ['actualStartTime' => now()->toIso8601String()]];
+    Http::fake(function ($req) use (&$item, $video) {
+        expect($req->method())->toBe('GET')->and(strtok($req->url(), '?'))->toBe('https://www.googleapis.com/youtube/v3/videos')
+            ->and($req['id'])->toBe($video)->and($req->hasHeader('X-Goog-Api-Key', 'fixture-read'))->toBeTrue();
+
+        return Http::response(['items' => [$item]]);
+    });
+
+    $this->postJson($live.'/youtube', ['video' => $video])->assertUnauthorized();
+    $this->withToken($key)->getJson($api.'/account')->assertOk()->assertJsonPath('liveEnabled', false)->assertJsonPath('youtubeChannel', $channel);
+    $this->postJson($live.'/youtube', ['video' => 'not a video ID'])->assertUnprocessable();
+    $this->postJson($live.'/youtube', ['video' => $video])->assertOk()->assertJsonPath('live', true);
+    $this->postJson($live.'/youtube', ['video' => $video])->assertOk();
+    $this->get($watch)->assertSee('/watch/live/'.$session);
+    $this->get($this->published.'/makers/'.$this->maker->slug)->assertSee('/watch/live/'.$session);
+    $other = Maker::create(['slug' => 'unselected', 'name' => 'Unselected maker', 'city' => 'Easley', 'story' => 'Fixture', 'status' => 'approved']);
+    $this->get($this->published.'/makers/'.$other->slug)->assertDontSee('/watch/live/'.$session);
+    $this->get($player)->assertRedirect('https://www.youtube-nocookie.com/embed/'.$video)->assertHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    $this->get($player)->assertRedirect();
+    Http::assertSentCount(1);
+    $this->postJson($live.'/youtube', ['video' => 'OtherVid123'])->assertConflict();
+    $this->postJson($live.'/pulse')->assertConflict();
+    $this->travel(46)->seconds();
+    $this->get($player)->assertNotFound();
+    $item['liveStreamingDetails']['actualEndTime'] = now()->toIso8601String();
+    $this->postJson($live.'/youtube', ['video' => $video])->assertOk()->assertJsonPath('live', false);
+    $this->get($watch)->assertDontSee('/watch/live/'.$session);
+    $this->postJson($live.'/end')->assertOk();
+    $this->postJson($live.'/end')->assertOk();
+    $this->postJson($live.'/youtube', ['video' => $video])->assertConflict();
+    Http::assertSentCount(2);
+});
+
+it('keeps a nonqualifying YouTube broadcast off the maker page', function (string $field, mixed $value) {
+    $channel = 'UCbzQ9XZQutOW1ufaeD0tPFg';
+    config(['marketplace.youtube_read_key' => 'fixture-read', 'marketplace.maker_youtube_channels' => [$this->maker->slug => $channel]]);
+    mmEnableVideoMaker($this->maker);
+    $key = $this->withSession(['marketplace_identity' => $this->identity->id])->post($this->studio.'/connection')->assertOk()->viewData('key');
+    $video = 'Abc0123_xYz';
+    $item = ['id' => $video, 'snippet' => ['channelId' => $channel, 'liveBroadcastContent' => 'live', 'title' => 'Workshop'],
+        'status' => ['privacyStatus' => 'public', 'embeddable' => true], 'liveStreamingDetails' => ['actualStartTime' => now()->toIso8601String()]];
+    data_set($item, $field, $value);
+    Http::fake(['https://www.googleapis.com/youtube/v3/videos*' => Http::response(['items' => [$item]])]);
+    $session = (string) \Illuminate\Support\Str::uuid();
+    $this->withToken($key)->postJson($this->published.'/studio-api/makers/'.$this->maker->id.'/live/'.$session.'/youtube', ['video' => $video])
+        ->assertOk()->assertJsonPath('live', false);
+    $this->get($this->published.'/watch/live/'.$session.'/player')->assertNotFound();
+})->with([
+    'wrong channel' => ['snippet.channelId', 'UCNJuXn9vM_HesY3SscsY1jw'], 'unlisted' => ['status.privacyStatus', 'unlisted'],
+    'private' => ['status.privacyStatus', 'private'], 'embed disabled' => ['status.embeddable', false],
+    'upcoming' => ['snippet.liveBroadcastContent', 'upcoming'], 'never started' => ['liveStreamingDetails.actualStartTime', null],
+    'ended' => ['liveStreamingDetails.actualEndTime', '2026-01-01T02:00:00Z'],
+]);
+
 it('sends one Cloudflare input to the chosen maker pages and takes the player down when the show ends', function () {
     config(['marketplace.stream_account' => str_repeat('a', 32), 'marketplace.stream_token' => 'fixture']);
     $other = Maker::create(['name' => 'Second maker', 'slug' => 'second-maker', 'city' => 'Easley', 'story' => 'Studio', 'status' => 'approved']);
