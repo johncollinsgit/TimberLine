@@ -10,6 +10,7 @@ use App\Services\FieldService\FieldServiceAccessService;
 use App\Services\ManagedWebsite\ConnectedWebsiteService;
 use App\Services\ManagedWebsite\ManagedWebsiteDomainService;
 use App\Services\ManagedWebsite\ManagedWebsiteService;
+use App\Services\ManagedWebsite\WebsiteEasyPostService;
 use Illuminate\Support\Facades\Route;
 use Laravel\Fortify\Features;
 
@@ -65,6 +66,9 @@ class WorkspaceSettingsService
         $add('plan', 'billing', 'Your plan & branches', 'See what is included, assigned and available to discuss.', 'subscription cost price upgrade package', 'marketing.modules', ['tab' => 'plan']);
         if ($owner && $marketing) {
             $add('agreements', 'billing', 'Agreements & billing', 'Review your recorded terms and existing billing options.', 'invoices payment method receipts charges', 'agreements.index');
+        }
+        if (app(WebsiteEasyPostService::class)->canConfigure($tenant, $user)) {
+            $add('easypost', 'integrations', 'EasyPost shipping account', 'Set up this workspace’s carrier credentials and review parcel shipping readiness.', 'postage rates printer labels shipping USPS UPS FedEx carrier account', 'workspace-settings.easypost');
         }
         if ($marketing && $enabled('integrations')) {
             $add('connections', 'integrations', 'Store & provider connections', 'Check connection status and available reconnect steps.', 'shopify square store connection email disconnected', 'marketing.providers-integrations', [], 'Branch');

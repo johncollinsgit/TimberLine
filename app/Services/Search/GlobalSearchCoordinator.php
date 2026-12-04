@@ -10,6 +10,7 @@ use App\Services\Search\Providers\ImportsSearchProvider;
 use App\Services\Search\Providers\ModulesSearchProvider;
 use App\Services\Search\Providers\NavigationSearchProvider;
 use App\Services\Search\Providers\OrdersSearchProvider;
+use App\Services\Search\Providers\WebsiteOrdersSearchProvider;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Log;
 
@@ -28,9 +29,10 @@ class GlobalSearchCoordinator
         ImportsSearchProvider $imports,
         ModulesSearchProvider $modules,
         NavigationSearchProvider $navigation,
-        ActionsSearchProvider $actions
+        ActionsSearchProvider $actions,
+        WebsiteOrdersSearchProvider $websiteOrders
     ) {
-        $this->providers = [$customers, $orders, $events, $fieldService, $imports, $modules, $navigation, $actions];
+        $this->providers = [$customers, $orders, $websiteOrders, $events, $fieldService, $imports, $modules, $navigation, $actions];
     }
 
     /**
@@ -58,7 +60,7 @@ class GlobalSearchCoordinator
         $results = collect($this->providers)
             ->reject(fn (GlobalSearchProvider $provider): bool => $navigationOnly && $provider instanceof ActionsSearchProvider)
             ->filter(fn (GlobalSearchProvider $provider): bool => ! $soccer || $provider instanceof NavigationSearchProvider)
-            ->filter(fn (GlobalSearchProvider $provider): bool => ! $websiteSales || $provider instanceof NavigationSearchProvider || $provider instanceof ActionsSearchProvider || $provider instanceof ModulesSearchProvider)
+            ->filter(fn (GlobalSearchProvider $provider): bool => ! $websiteSales || $provider instanceof WebsiteOrdersSearchProvider || $provider instanceof NavigationSearchProvider || $provider instanceof ActionsSearchProvider || $provider instanceof ModulesSearchProvider)
             ->flatMap(function (GlobalSearchProvider $provider) use ($normalized, $context): array {
                 try {
                     return $provider->search($normalized, $context);

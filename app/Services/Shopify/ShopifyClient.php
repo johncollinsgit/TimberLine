@@ -20,6 +20,20 @@ class ShopifyClient
         $this->apiVersion = $apiVersion;
     }
 
+    /** A single bounded read for an interactive order view. An unavailable provider leaves the original order link usable. */
+    public function getOrderById(string $id, array $fields): ?array
+    {
+        if (! ctype_digit($id)) {
+            return null;
+        }
+
+        $response = $this->request()->withoutRedirecting()->connectTimeout(3)->timeout(8)
+            ->get($this->baseUrl().'/orders/'.$id.'.json', ['fields' => implode(',', $fields)]);
+        $order = $response->json('order');
+
+        return $response->successful() && is_array($order) && (string) ($order['id'] ?? '') === $id ? $order : null;
+    }
+
     public function get(string $path, array $params = []): array
     {
         $page = $this->getPage($path, $params);

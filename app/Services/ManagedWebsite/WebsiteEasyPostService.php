@@ -3,14 +3,60 @@
 namespace App\Services\ManagedWebsite;
 
 use App\Models\IntegrationConnection;
+use App\Models\Tenant;
+use App\Models\User;
 use App\Models\WebsiteOrder;
 use App\Models\WebsiteShipment;
+use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 
 /** Original tenant credentials remain the authority for an existing shipment. */
 class WebsiteEasyPostService
 {
+    public function latestCredentials(int $tenantId, array $columns = ['*']): ?IntegrationConnection
+    {
+        // Select the latest set before checking its status. A paused set must
+        // never cause older credentials to resume quoting for this workspace.
+        return IntegrationConnection::query()->forTenantId($tenantId)->where('provider', 'easypost')
+            ->select($columns)->selectSub(DB::table('workspace_carrier_key_reviews')->select('reason')
+            ->whereColumn('connection_id', 'integration_connections.id'), 'ownership_review')->latest('id')->first();
+    }
+
+    public function currentForRates(int $tenantId): ?IntegrationConnection
+    {
+        $connection = $this->latestCredentials($tenantId);
+
+        return $connection && $this->canUseForNewPostage($connection) ? $connection : null;
+    }
+
+    public function canUseForNewPostage(IntegrationConnection $connection): bool
+    {
+        if (! $connection->isConnected() || $connection->provider !== 'easypost') {
+            return false;
+        }
+        $review = array_key_exists('ownership_review', $connection->getAttributes())
+            ? $connection->ownership_review
+            : DB::table('workspace_carrier_key_reviews')->where('connection_id', $connection->id)->value('reason');
+
+        if ($review !== null) {
+            return false;
+        }
+        try {
+            return filled($connection->access_token);
+        } catch (DecryptException) {
+            return false;
+        }
+    }
+
+    public function canConfigure(Tenant $tenant, User $user): bool
+    {
+        return $user->is_active && $user->email_verified_at
+            && $user->tenants()->whereKey($tenant->id)->wherePivot('membership_active', true)
+                ->wherePivotIn('role', ['owner', 'tenant_owner', 'admin', 'manager'])->exists();
+    }
+
     public function connection(WebsiteShipment $shipment): IntegrationConnection
     {
         WebsiteOrder::query()->forTenantId($shipment->tenant_id)->findOrFail($shipment->website_order_id)->assertNotPosSimulation();

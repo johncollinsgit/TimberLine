@@ -17,9 +17,8 @@ class WebsiteShippingPlanService
 {
     public function connection(int $tenantId): IntegrationConnection
     {
-        $connection = IntegrationConnection::query()->forTenantId($tenantId)->where('provider', 'easypost')
-            ->where('status', IntegrationConnection::STATUS_CONNECTED)->latest('id')->first();
-        abort_unless($connection && filled($connection->access_token), 423, 'Connect a tenant-owned EasyPost account before using shipping.');
+        $connection = app(WebsiteEasyPostService::class)->currentForRates($tenantId);
+        abort_unless($connection, 423, 'Connect a tenant-owned EasyPost account before using shipping.');
 
         return $connection;
     }
@@ -313,7 +312,7 @@ class WebsiteShippingPlanService
     {
         $connection = IntegrationConnection::query()->forTenantId($order->tenant_id)->where('provider', 'easypost')
             ->find(data_get($order->shipping_rate_snapshot, 'plan.connection_id'));
-        abort_unless($connection && $connection->isConnected() && filled($connection->access_token)
+        abort_unless($connection && app(WebsiteEasyPostService::class)->canUseForNewPostage($connection)
             && hash_equals((string) data_get($order->shipping_rate_snapshot, 'plan.account_fingerprint', ''), $this->accountFingerprint($connection)),
             423, 'Restore the original carrier credential set for this order. A newer account cannot purchase its postage.');
 

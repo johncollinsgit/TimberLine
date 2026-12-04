@@ -3,6 +3,11 @@
 declare(strict_types=1);
 
 return [
+    '2026_12_04_200000_create_workspace_carrier_key_owners.php' => [
+        'test' => 'tests/Integration/WorkspaceCarrierKeyMySqlRecoveryTest.php',
+        'scenarios' => ['first table durably created without primary/foreign keys before the second table',
+            'review table present without foreign key, and ownership backfill committed before migration bookkeeping'],
+    ],
     '2026_12_03_220000_create_marketplace_studio_live_shows.php' => [
         'test' => 'tests/Integration/MarketplaceVideoMySqlRecoveryTest.php',
         'scenarios' => ['Restore the maker foreign key and missing discovery indexes after partial DDL, preserving the saved show through replay and rollback.'],

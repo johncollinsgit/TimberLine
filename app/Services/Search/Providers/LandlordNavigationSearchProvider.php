@@ -45,6 +45,12 @@ class LandlordNavigationSearchProvider implements LandlordSearchProvider
                 'keywords' => ['setup', 'onboarding', 'review'],
             ],
             [
+                'title' => 'Review EasyPost connections',
+                'subtitle' => 'Find a workspace carrier account and its last accepted rate.',
+                'url' => route('landlord.tenants.easypost'),
+                'keywords' => ['carrier accounts', 'postage', 'shipping', 'easypost'],
+            ],
+            [
                 'title' => 'See requested Branches',
                 'subtitle' => 'Review custom Branch requests from workspaces.',
                 'url' => route('landlord.custom-module-requests.index'),

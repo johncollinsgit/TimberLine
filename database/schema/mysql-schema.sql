@@ -14894,6 +14894,27 @@ CREATE TABLE `workspace_assets` (
   CONSTRAINT `workspace_assets_uploader_fk` FOREIGN KEY (`uploaded_by_user_id`) REFERENCES `users` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `workspace_carrier_key_owners`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `workspace_carrier_key_owners` (
+  `key_digest` char(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `tenant_id` bigint unsigned DEFAULT NULL,
+  PRIMARY KEY (`key_digest`),
+  KEY `workspace_carrier_key_owners_tenant_id_foreign` (`tenant_id`),
+  CONSTRAINT `workspace_carrier_key_owners_tenant_id_foreign` FOREIGN KEY (`tenant_id`) REFERENCES `tenants` (`id`) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `workspace_carrier_key_reviews`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `workspace_carrier_key_reviews` (
+  `connection_id` bigint unsigned NOT NULL,
+  `reason` varchar(24) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  PRIMARY KEY (`connection_id`),
+  CONSTRAINT `workspace_carrier_key_reviews_connection_id_foreign` FOREIGN KEY (`connection_id`) REFERENCES `integration_connections` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
 /*!40103 SET TIME_ZONE=@OLD_TIME_ZONE */;
 
 /*!40101 SET SQL_MODE=@OLD_SQL_MODE */;
@@ -15259,3 +15280,4 @@ INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (355,'2026_12_01_18
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (356,'2026_12_01_200000_create_trajectory_cash_forecasts',64);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (357,'2026_12_01_220000_add_saved_cart_to_dance_families',65);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (358,'2026_12_03_220000_create_marketplace_studio_live_shows',66);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (359,'2026_12_04_200000_create_workspace_carrier_key_owners',67);

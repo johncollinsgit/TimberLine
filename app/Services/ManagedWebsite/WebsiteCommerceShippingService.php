@@ -26,7 +26,7 @@ class WebsiteCommerceShippingService
 
     public function enabledFor(Tenant $tenant): bool
     {
-        $connection = $this->connectionFor($tenant);
+        $connection = app(WebsiteEasyPostService::class)->currentForRates($tenant->id);
 
         return $this->rolloutEnabledFor($tenant)
             && $connection?->isConnected() && filled($connection->access_token) && filled($connection->external_account_secret);
@@ -140,11 +140,6 @@ class WebsiteCommerceShippingService
     public function processWebhook(array $payload): void
     {
         app(WebsiteShipmentLifecycleService::class)->ingest(json_encode($payload, JSON_THROW_ON_ERROR), [], 'POST', '/webhooks/website-easypost');
-    }
-
-    private function connectionFor(Tenant $tenant): ?IntegrationConnection
-    {
-        return IntegrationConnection::query()->forTenant($tenant)->where('provider', 'easypost')->where('status', IntegrationConnection::STATUS_CONNECTED)->latest('id')->first();
     }
 
     private function client(IntegrationConnection $connection): PendingRequest

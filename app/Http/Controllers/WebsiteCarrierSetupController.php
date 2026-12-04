@@ -7,48 +7,95 @@ use App\Models\Tenant;
 use App\Models\TenantSite;
 use App\Services\ManagedWebsite\ManagedWebsiteService;
 use App\Services\ManagedWebsite\WebsiteCatalogService;
+use App\Services\ManagedWebsite\WebsiteCommerceShippingService;
+use App\Services\ManagedWebsite\WebsiteEasyPostService;
 use App\Services\ManagedWebsite\WebsiteShippingAccessService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
+use Illuminate\View\View;
 
 class WebsiteCarrierSetupController extends Controller
 {
+    public function workspace(Request $request, WebsiteEasyPostService $accounts): View
+    {
+        $tenant = $this->workspaceTenant($request);
+        $connection = $accounts->latestCredentials($tenant->id, ['id', 'external_account_label', 'status', 'metadata']);
+        $nativeSetup = app(WebsiteShippingAccessService::class)->canManage($tenant, $request->user())
+            && app(ManagedWebsiteService::class)->editorEnabledFor($tenant)
+            && TenantSite::query()->forTenant($tenant)->exists();
+        $rolloutEnabled = $nativeSetup && app(WebsiteCommerceShippingService::class)->rolloutEnabledFor($tenant);
+
+        return view('workspace-settings.easypost', compact('tenant', 'connection', 'nativeSetup', 'rolloutEnabled'));
+    }
+
+    public function saveWorkspace(Request $request): RedirectResponse
+    {
+        $tenant = $this->workspaceTenant($request);
+
+        return $this->saveCredentials($request, $tenant);
+    }
+
     public function store(Request $request): RedirectResponse
     {
-        $tenant = $request->attributes->get('current_tenant');
-        abort_unless($tenant instanceof Tenant, 403);
+        $tenant = $this->workspaceTenant($request);
         app(WebsiteShippingAccessService::class)->assertCanManage($tenant, $request->user());
         $site = TenantSite::query()->forTenant($tenant)->firstOrFail();
         app(WebsiteCatalogService::class)->assertEditor($site, $request->user());
+
+        return $this->saveCredentials($request, $tenant);
+    }
+
+    private function workspaceTenant(Request $request): Tenant
+    {
+        $tenant = $request->attributes->get('current_tenant');
+        abort_unless($tenant instanceof Tenant && app(WebsiteEasyPostService::class)->canConfigure($tenant, $request->user()), 403);
+        abort_if($request->has('tenant_id') && (string) $request->input('tenant_id') !== (string) $tenant->id, 403);
+
+        return $tenant;
+    }
+
+    private function saveCredentials(Request $request, Tenant $tenant): RedirectResponse
+    {
         $validator = Validator::make($request->only('api_key', 'webhook_secret', 'mode', 'label'), [
             'api_key' => ['required', 'string', 'min:16', 'max:255', 'regex:/^[A-Za-z0-9_-]+$/D'],
             'webhook_secret' => ['required', 'string', 'min:16', 'max:255', 'not_regex:/[\r\n]/'],
             'mode' => ['required', 'in:test,production'], 'label' => ['required', 'string', 'max:190'],
         ]);
+        $back = fn () => back()->withInput($request->only('mode', 'label'));
         if ($validator->fails()) {
-            // Credential fields must never be flashed back to the session/form.
-            return back()->withErrors($validator)->withInput($request->only('mode', 'label'));
+            return $back()->withErrors($validator);
         }
         $data = $validator->validated();
-        DB::transaction(function () use ($site, $request, $data): void {
-            $site = TenantSite::query()->forTenantId($site->tenant_id)->whereKey($site->id)->lockForUpdate()->firstOrFail();
-            // Keep the original encrypted credentials available to older shipments.
-            // A new credential set invalidates quotes; it never retargets an attempt.
+        $saved = DB::transaction(function () use ($tenant, $request, $data): bool {
+            Tenant::query()->whereKey($tenant->id)->lockForUpdate()->firstOrFail();
+            $digest = hash('sha256', $data['api_key']);
+            $owners = DB::table('workspace_carrier_key_owners');
+            $owners->insertOrIgnore(['key_digest' => $digest, 'tenant_id' => $tenant->id]);
+            if ((int) $owners->where('key_digest', $digest)->lockForUpdate()->value('tenant_id') !== $tenant->id) {
+                return false;
+            }
             $connection = IntegrationConnection::query()->create([
-                'tenant_id' => $site->tenant_id, 'provider' => 'easypost', 'external_account_id' => 'native:'.Str::uuid(),
+                'tenant_id' => $tenant->id, 'provider' => 'easypost', 'external_account_id' => 'native:'.Str::uuid(),
                 'external_account_label' => $data['label'], 'status' => IntegrationConnection::STATUS_CONNECTED,
                 'access_token' => $data['api_key'], 'external_account_secret' => $data['webhook_secret'],
                 'connected_by_user_id' => $request->user()->id, 'connected_at' => now(),
                 'metadata' => ['native_shipping' => ['version' => 1, 'mode' => $data['mode'], 'verified_at' => null]],
             ]);
-            app(ManagedWebsiteService::class)->recordEvent($site, null, $request->user(), 'shipping.credentials_saved', [
-                'connection_id' => $connection->id, 'mode' => $data['mode'],
-            ]);
-        });
+            if ($site = TenantSite::query()->forTenant($tenant)->first()) {
+                app(ManagedWebsiteService::class)->recordEvent($site, null, $request->user(), 'shipping.credentials_saved', [
+                    'connection_id' => $connection->id, 'mode' => $data['mode'],
+                ]);
+            }
 
-        return back()->with('status', 'Carrier credentials saved. Configure the matching EasyPost webhook and verify test rates before launch. Shipping remains subject to its rollout gates.');
+            return true;
+        });
+        if (! $saved) {
+            return $back()->withErrors(['api_key' => 'Use a key issued for this workspace’s own EasyPost account.']);
+        }
+
+        return back()->with('status', 'Carrier credentials saved. Configure the matching EasyPost webhook and verify test rates before launch.');
     }
 }
