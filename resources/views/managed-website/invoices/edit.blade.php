@@ -1,8 +1,10 @@
 <x-layouts::app.sidebar :title="$order ? 'Revise draft' : 'Create quote or invoice'">
     @php
         $invoice = (array) data_get($order?->service_request,'invoice',[]);
-        $quoteVariant = $submission ? $variants->first(fn($variant)=>$variant->product->handle===data_get($submission->payload,'productSlug')) : null;
-        $initialLines = old('lines',$order ? $order->lines->map(fn($line)=>['website_product_variant_id'=>(string)($line->website_product_variant_id??''),'title'=>$line->website_product_variant_id?'':$line->title,'quantity'=>$line->quantity,'unit_price'=>number_format($line->unit_price_cents/100,2,'.','')])->all() : [['website_product_variant_id'=>(string)($quoteVariant?->id??''),'title'=>$quoteVariant?'':($submission?data_get($submission->payload,'productSlug',''):''),'quantity'=>max(1,min(1000,(int)($submission?data_get($submission->payload,'quantity',1):1))),'unit_price'=>'']]);
+        $quoteVariant ??= null;
+        $freightInquiry ??= false;
+        $fulfillment = old('fulfillment_method', $order?->fulfillment_method ?? ($freightInquiry ? 'ltl_freight' : 'pickup'));
+        $initialLines = old('lines',$order ? $order->lines->map(fn($line)=>['website_product_variant_id'=>(string)($line->website_product_variant_id??''),'title'=>$line->website_product_variant_id?'':$line->title,'quantity'=>$line->quantity,'unit_price'=>number_format($line->unit_price_cents/100,2,'.','')])->all() : [['website_product_variant_id'=>(string)($quoteVariant?->id??''),'title'=>'','quantity'=>max(1,min(1000,(int)($submission?data_get($submission->payload,'quantity',1):1))),'unit_price'=>'']]);
         $field = 'mt-1 block min-h-11 w-full rounded-lg border-zinc-300 text-base';
         $manualDiscount = empty($invoice['discount']['id']) ? ($invoice['discount']??[]) : [];
     @endphp
@@ -18,6 +20,11 @@
                 <label class="text-sm font-medium">Email<input required type="email" name="customer_email" autocomplete="email" value="{{ old('customer_email',data_get($order?->customer_snapshot,'email',$submission?->submitter_email)) }}" class="{{ $field }}"></label>
                 <label class="text-sm font-medium">Phone <span class="font-normal text-zinc-500">(optional)</span><input type="tel" name="customer_phone" autocomplete="tel" value="{{ old('customer_phone',data_get($order?->customer_snapshot,'phone',$submission?->submitter_phone)) }}" class="{{ $field }}"></label>
             </div></section>
+            @if($submission && ! $quoteVariant)
+                <p class="rounded-lg bg-amber-50 p-3 text-sm" role="status">Choose and review a catalog option for this inquiry. The requested option could not be matched to one available item.
+                    @if(data_get($submission->payload, 'variant_title') || data_get($submission->payload, 'finish')) Requested finish: {{ data_get($submission->payload, 'variant_title') ?: data_get($submission->payload, 'finish') }}. @endif
+                </p>
+            @endif
             <section class="border-t pt-6" x-data="{ lines: @js($initialLines) }"><h2 class="text-lg font-semibold">2. Items and agreed prices</h2><p class="mt-1 text-sm text-zinc-600">Catalog items use their saved price. Enter an agreed price for quote-only products and custom work.</p>
                 <template x-for="(line,index) in lines" :key="index"><div class="mt-4 grid gap-3 rounded-lg bg-zinc-50 p-4 sm:grid-cols-2">
                     <label class="text-sm font-medium sm:col-span-2">Product<select x-model="line.website_product_variant_id" :name="'lines['+index+'][website_product_variant_id]'" class="{{ $field }}"><option value="">Custom item or work</option>@foreach($variants as $variant)<option value="{{ $variant->id }}">{{ $variant->product->title }}{{ $variant->title!=='Default'?' · '.$variant->title:'' }} · {{ $variant->product->product_type==='quote'?'Enter agreed price':'$'.number_format($variant->price_cents/100,2) }}</option>@endforeach</select></label>
@@ -28,9 +35,9 @@
                 </div></template><button type="button" @click="if(lines.length<50)lines.push({website_product_variant_id:'',title:'',quantity:1,unit_price:''})" class="fb-btn fb-btn-secondary mt-4">Add another item</button>
             </section>
             <section class="border-t pt-6"><h2 class="text-lg font-semibold">3. Pickup, delivery, and tax</h2><div class="mt-4 grid gap-4 sm:grid-cols-2">
-                <label class="text-sm font-medium">Fulfillment<select name="fulfillment_method" class="{{ $field }}"><option value="pickup" @selected(old('fulfillment_method',$order?->fulfillment_method)==='pickup')>Pickup</option><option value="local_delivery" @selected(old('fulfillment_method',$order?->fulfillment_method)==='local_delivery')>Local delivery</option><option value="service" @selected(old('fulfillment_method',$order?->fulfillment_method)==='service')>Production service</option></select></label>
+                <label class="text-sm font-medium">Fulfillment<select name="fulfillment_method" class="{{ $field }}"><option value="pickup" @selected($fulfillment==='pickup')>Pickup</option><option value="local_delivery" @selected($fulfillment==='local_delivery')>Local delivery</option><option value="ltl_freight" @selected($fulfillment==='ltl_freight')>Pallet freight (LTL)</option><option value="service" @selected($fulfillment==='service')>Production service</option></select></label>
                 <label class="text-sm font-medium">Delivery charge ($)<input required name="delivery_charge" inputmode="decimal" value="{{ old('delivery_charge',number_format(($order?->shipping_cents??0)/100,2,'.','')) }}" class="{{ $field }}"></label>
-                <label class="text-sm font-medium sm:col-span-2">Agreed pickup or delivery details<textarea name="delivery_details" rows="2" class="{{ $field }}" placeholder="Include the delivery address when delivering">{{ old('delivery_details',$invoice['delivery_details']??'') }}</textarea></label>
+                <label class="text-sm font-medium sm:col-span-2">Agreed pickup or delivery details<textarea name="delivery_details" rows="2" class="{{ $field }}" placeholder="Include the delivery address when delivering">{{ old('delivery_details',$invoice['delivery_details'] ?? ($freightInquiry ? data_get($submission?->payload, 'notes', '') : '')) }}</textarea></label>
                 <label class="text-sm font-medium">Final sales tax ($)<input required name="tax" inputmode="decimal" value="{{ old('tax',number_format(($order?->tax_cents??0)/100,2,'.','')) }}" class="{{ $field }}"></label>
                 <label class="text-sm font-medium">Tax calculation or exemption basis<input name="tax_basis" value="{{ old('tax_basis',$invoice['tax_basis']??'') }}" maxlength="1000" class="{{ $field }}" placeholder="How this final tax amount was confirmed"></label>
                 <input type="hidden" name="delivery_confirmed" value="0"><label class="flex items-start gap-3 rounded-lg bg-zinc-50 p-3 text-sm"><input class="mt-1 size-5" type="checkbox" name="delivery_confirmed" value="1" @checked(old('delivery_confirmed',$invoice['delivery_confirmed']??false))>I confirmed the pickup or delivery terms.</label>

@@ -1,7 +1,9 @@
 <?php
 
+use App\Models\FormSubmission;
 use App\Models\Order;
 use App\Models\Tenant;
+use App\Models\TenantForm;
 use App\Models\TenantModuleEntitlement;
 use App\Models\User;
 use App\Models\WebsiteInventoryReservation;
@@ -125,3 +127,35 @@ it('renders usable quote admin screens and converts dollar inputs without floati
     $this->get(route('managed-website.invoices.show', ['order' => $order, 'tenant' => $this->tenant->slug]))->assertOk()->assertSee('Issue final quote');
     $this->get(route('managed-website.invoices.discounts', ['tenant' => $this->tenant->slug]))->assertOk()->assertSee('Maximum issued invoices');
 });
+
+it('prefills the precise inquiry option and keeps freight requirements in a manually reviewed draft', function (string $finish) {
+    $this->variant->update(['title' => 'Natural', 'options' => ['shipping_mode' => 'ltl']]);
+    $choice = $this->product->variants()->create(['tenant_id' => $this->tenant->id, 'title' => $finish, 'price_cents' => 219900, 'is_available' => true, 'options' => ['shipping_mode' => 'ltl']]);
+    $form = TenantForm::create(['tenant_id' => $this->tenant->id, 'slug' => 'connected-website-quote', 'name' => 'Website quote', 'status' => 'active', 'channel' => 'website']);
+    $notes = "Delivery: 10 Example Road, NC 27000\nLocation: Residence. Unloading: Liftgate needed. Site access: Limited access. Appointment requested.\n".str_repeat('Extra room for the carrier. ', 43);
+    $request = FormSubmission::create(['tenant_id' => $this->tenant->id, 'tenant_form_id' => $form->id, 'source' => 'managed_website_quote', 'source_key' => (string) Str::uuid(),
+        'status' => 'submitted', 'submitter_name' => 'Fictional Buyer', 'submitter_email' => $this->input['customer_email'],
+        'payload' => ['productSlug' => $this->product->handle, 'variantId' => $choice->id, 'variant_title' => $finish, 'finish' => $finish, 'quantity' => 3, 'notes' => trim($notes)],
+        'metadata' => ['site_id' => $this->site->id]]);
+    $entry = route('managed-website.invoices.create', ['tenant' => $this->tenant->slug, 'quote_request_id' => $request->id]);
+    $this->actingAs($this->actor)->get($entry)->assertOk()->assertViewHas('quoteVariant', fn ($v) => $v->id === $choice->id)
+        ->assertViewHas('freightInquiry', true)->assertSee(trim($notes))->assertSee('value="ltl_freight" selected', false);
+    $input = [...$this->input, 'quote_request_id' => $request->id, 'fulfillment_method' => 'ltl_freight', 'delivery_details' => trim($notes),
+        'delivery_confirmed' => false, 'manual_tax_confirmed' => false, 'lines' => [['website_product_variant_id' => $choice->id, 'quantity' => 3]]];
+    $draft = $this->quotes->create($this->site, $input, $this->actor);
+    expect($draft->order_status)->toBe('draft')->and($draft->lines->sole()->website_product_variant_id)->toBe($choice->id)
+        ->and($draft->lines->sole()->quantity)->toBe(3)->and($draft->lines->sole()->product_type)->toBe('physical')
+        ->and($draft->lines->sole()->invoiceTitle())->toContain($finish)->and(data_get($draft->service_request, 'invoice.delivery_details'))->toBe(trim($notes));
+    expect(fn () => $this->quotes->issue($draft, $this->actor, 1))->toThrow(HttpException::class, 'tax');
+    $reviewedTax = $this->quotes->revise($draft, [...$input, 'manual_tax_confirmed' => true], $this->actor, 1);
+    expect(fn () => $this->quotes->issue($reviewedTax, $this->actor, 2))->toThrow(HttpException::class, 'delivery');
+    $choice->update(['is_available' => false]);
+    $this->get($entry)->assertOk()->assertViewHas('quoteVariant', fn ($v) => $v === null)->assertSee('could not be matched')->assertSee($finish);
+    $request->update(['payload' => collect($request->payload)->except(['variantId', 'variant_title'])->all()]);
+    $this->get($entry)->assertOk()->assertViewHas('quoteVariant', fn ($v) => $v === null);
+    $request->update(['payload' => [...$request->payload, 'variantId' => $this->variant->id, 'productSlug' => 'a-different-product']]);
+    $this->get($entry)->assertOk()->assertViewHas('quoteVariant', fn ($v) => $v === null);
+    $request->update(['metadata' => ['site_id' => $this->site->id + 1]]);
+    $this->get($entry)->assertNotFound();
+    Http::assertNothingSent();
+})->with(['Dark walnut with antique bands', 'Burnt wood with black bands']);

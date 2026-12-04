@@ -33,6 +33,15 @@ class WebsiteQuoteOrderService
         abort_unless($actor->email_verified_at, 403);
     }
 
+    public function findInquiry(TenantSite $site, int $id): FormSubmission
+    {
+        $inquiry = FormSubmission::query()->forTenantId($site->tenant_id)->where('source', 'managed_website_quote')->findOrFail($id);
+        $sourceSite = data_get($inquiry->metadata, 'site_id') ?? data_get($inquiry->normalized_payload, 'tenant_site_id');
+        abort_if($sourceSite !== null && (int) $sourceSite !== (int) $site->id, 404);
+
+        return $inquiry;
+    }
+
     public function create(TenantSite $site, array $input, User $actor): WebsiteOrder
     {
         $this->assertEditor($site, $actor);
@@ -150,7 +159,7 @@ class WebsiteQuoteOrderService
             'lines.*.title' => 'nullable|string|max:190', 'lines.*.quantity' => 'required|integer|min:1|max:1000',
             'lines.*.unit_price_cents' => 'nullable|integer|min:0|max:100000000',
             'discount_code' => 'nullable|string|max:64', 'manual_discount' => 'nullable|array',
-            'fulfillment_method' => 'required|in:pickup,local_delivery,service', 'delivery_details' => 'nullable|string|max:1000',
+            'fulfillment_method' => 'required|in:pickup,local_delivery,service,ltl_freight', 'delivery_details' => 'nullable|string|max:3000',
             'delivery_confirmed' => 'required|boolean', 'shipping_cents' => 'required|integer|min:0|max:100000000',
             'tax_cents' => 'required|integer|min:0|max:100000000', 'manual_tax_confirmed' => 'required|boolean', 'tax_basis' => 'nullable|string|max:1000',
             'deposit_type' => 'required|in:none,fixed,percent', 'deposit_value' => 'nullable|integer|min:1|max:100000000',
@@ -182,7 +191,8 @@ class WebsiteQuoteOrderService
         abort_unless($subtotal <= 2000000000, 422, 'This invoice exceeds the supported amount limit.');
         $discount = $this->discounts->calculate($site, $lines, $data['discount_code'] ?? null, $data['manual_discount'] ?? null);
         abort_if(in_array($data['fulfillment_method'], ['pickup', 'service'], true) && (int) $data['shipping_cents'] !== 0, 422, 'Pickup and service orders must have zero shipping.');
-        abort_unless($data['fulfillment_method'] !== 'local_delivery' || filled($data['delivery_details'] ?? null), 422, 'Record the agreed delivery address and terms.');
+        abort_if($data['fulfillment_method'] === 'ltl_freight' && ! collect($lines)->contains('product_type', 'physical'), 422, 'Choose a physical item for pallet freight.');
+        abort_unless(! in_array($data['fulfillment_method'], ['local_delivery', 'ltl_freight'], true) || filled($data['delivery_details'] ?? null), 422, 'Record the agreed delivery address and terms.');
         $total = $subtotal - $discount['amount_cents'] + (int) $data['tax_cents'] + (int) $data['shipping_cents'];
         abort_unless($total <= 2000000000, 422, 'This invoice exceeds the supported amount limit.');
         $deposit = 0;
@@ -196,7 +206,7 @@ class WebsiteQuoteOrderService
         abort_unless(strtolower(trim((string) $customer->email)) === strtolower(trim($data['customer_email'])), 422, 'Use the selected customer’s email address.');
         $request = null;
         if (! empty($data['quote_request_id'])) {
-            $request = FormSubmission::query()->forTenantId($site->tenant_id)->where('source', 'managed_website_quote')->findOrFail($data['quote_request_id']);
+            $request = $this->findInquiry($site, $data['quote_request_id']);
             abort_unless(strtolower(trim((string) $request->submitter_email)) === strtolower(trim($data['customer_email'])), 422, 'The quote request belongs to a different customer email.');
         }
         $order->forceFill([

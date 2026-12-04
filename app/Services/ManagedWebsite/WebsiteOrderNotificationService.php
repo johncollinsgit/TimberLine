@@ -59,6 +59,9 @@ class WebsiteOrderNotificationService
         $validRecipient = filter_var($recipient, FILTER_VALIDATE_EMAIL) !== false && ! preg_match('/[\r\n]/', $recipient);
         $validToken = preg_match('/^[A-Za-z0-9]{56}$/', (string) $order->lookup_token) === 1;
         $brand = $this->oneLine($tenant->brandProfile?->display_name ?: $tenant->name);
+        $liftReceipt = $kind === 'invoice_payment' && in_array($order->source, ['staff_quote', 'staff_draft_invoice'], true)
+            && filled(data_get($order->service_request, 'invoice.issued_at')) && $tenant->slug === ConnectedWebsiteService::SLUG
+            && app(ConnectedWebsiteService::class)->connected(TenantSite::forTenantId($tenant->id)->find($order->tenant_site_id));
         [$heading, $message] = self::COPY[$kind];
         $snapshot = ['recipient' => $recipient, 'brand' => $brand, 'kind' => $kind,
             'subject' => $heading.' · '.$this->oneLine($order->number).' · '.$brand, 'heading' => $heading, 'message' => $message,
@@ -66,7 +69,8 @@ class WebsiteOrderNotificationService
             'shipping_cents' => $order->shipping_cents, 'tax_cents' => $order->tax_cents, 'total_cents' => $order->total_cents,
             'refunded_cents' => $order->refunded_cents,
             ...($kind === 'refund_confirmed' ? ['refund_cents' => $refundCents] : []),
-            'items' => $order->lines->map(fn ($line) => ['title' => $line->title, 'quantity' => $line->quantity, 'line_total_cents' => $line->line_total_cents])->all(),
+            'items' => $order->lines->map(fn ($line) => ['title' => $liftReceipt && $line->carolinaLiftFinish() ? $line->invoiceTitle() : $line->title,
+                'quantity' => $line->quantity, 'line_total_cents' => $line->line_total_cents])->all(),
             'carrier' => $shipment?->carrier, 'tracking_number' => $shipment?->tracking_number,
             'order_url' => $readiness['public_url'] && $validToken ? $this->orderUrl($order, $readiness['public_url']) : null,
             ...$this->identity(), 'identity_fingerprint' => $this->identityFingerprint()];
@@ -307,7 +311,7 @@ class WebsiteOrderNotificationService
     private function orderUrl(WebsiteOrder $order, string $base): string
     {
         if (in_array($order->source, ['staff_quote', 'staff_draft_invoice'], true)) {
-            return rtrim($base, '/').'/invoices/'.$order->lookup_token;
+            return app(ManagedWebsiteDomainService::class)->invoiceUrl($order, $base);
         }
 
         return rtrim($base, '/').'/orders/track?'.http_build_query(['order' => $order->number, 'token' => $order->lookup_token], '', '&', PHP_QUERY_RFC3986);

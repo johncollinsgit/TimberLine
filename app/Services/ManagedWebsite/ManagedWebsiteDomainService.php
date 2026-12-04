@@ -6,6 +6,7 @@ use App\Models\Tenant;
 use App\Models\TenantSite;
 use App\Models\TenantSiteDomain;
 use App\Models\User;
+use App\Models\WebsiteOrder;
 use App\Support\Tenancy\TenantHostBuilder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -53,6 +54,18 @@ class ManagedWebsiteDomainService
         }
 
         return $this->platformUrl($site);
+    }
+
+    public function invoiceUrl(WebsiteOrder $order, ?string $nativeOrigin = null): string
+    {
+        $site = TenantSite::query()->forTenantId($order->tenant_id)->findOrFail($order->tenant_site_id);
+        if (app(ConnectedWebsiteService::class)->connected($site)) {
+            $path = route('website-invoices.connected.show', $order->lookup_token, false);
+
+            return 'https://'.config('tenancy.domains.canonical.landlord_host').$path;
+        }
+
+        return rtrim($nativeOrigin ?? $this->publicUrl($site), '/').'/invoices/'.$order->lookup_token;
     }
 
     /**

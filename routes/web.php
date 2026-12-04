@@ -836,6 +836,13 @@ Route::post('/checkout/website/shop-pay/{uuid}', [\App\Http\Controllers\WebsiteS
 Route::post('/webhooks/website-shop-pay', [\App\Http\Controllers\WebsiteShopPayController::class, 'webhook'])->withoutMiddleware([VerifyCsrfToken::class])->middleware('throttle:120,1')->name('managed-website.store.shop-pay.webhook');
 Route::post('/cart/shipping-rates', [WebsiteCommerceController::class, 'shippingRates'])->middleware('throttle:10,1')->name('managed-website.store.shipping-rates');
 Route::get('/checkout/website/success', [WebsiteCommerceController::class, 'success'])->name('managed-website.store.success');
+Route::domain(config('tenancy.domains.canonical.landlord_host'))->prefix('connected-website/carolina-barrel/invoices')
+    ->name('website-invoices.connected.')->where(['token' => '[A-Za-z0-9]{56}'])->group(function (): void {
+        Route::get('/{token}', [\App\Http\Controllers\WebsiteInvoicePaymentController::class, 'show'])->middleware('throttle:60,1')->name('show');
+        Route::post('/{token}/accept', [\App\Http\Controllers\WebsiteInvoicePaymentController::class, 'accept'])->middleware('throttle:10,1')->name('accept');
+        Route::post('/{token}/pay', [\App\Http\Controllers\WebsiteInvoicePaymentController::class, 'pay'])->middleware('throttle:10,1')->name('pay');
+        Route::post('/{token}/refresh', [\App\Http\Controllers\WebsiteInvoicePaymentController::class, 'refresh'])->middleware('throttle:10,1')->name('refresh');
+    });
 Route::get('/invoices/{token}', [\App\Http\Controllers\WebsiteInvoicePaymentController::class, 'show'])->middleware('throttle:60,1')->name('website-invoices.public.show');
 Route::post('/invoices/{token}/accept', [\App\Http\Controllers\WebsiteInvoicePaymentController::class, 'accept'])->middleware('throttle:10,1')->name('website-invoices.public.accept');
 Route::post('/invoices/{token}/pay', [\App\Http\Controllers\WebsiteInvoicePaymentController::class, 'pay'])->middleware('throttle:10,1')->name('website-invoices.public.pay');
