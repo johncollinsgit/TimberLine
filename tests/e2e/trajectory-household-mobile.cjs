@@ -7,6 +7,7 @@ const base = path.resolve(__dirname, '../..');
 function fixture() {
   let html = fs.readFileSync(path.join(base, 'resources/views/trajectory/index.blade.php'), 'utf8');
   html = html.replace(/^[ \t]*@php\([^\n]+\)\n/gm, '').replace(/@if\(isset\(\$trajectorySurface\)[\s\S]*?@endif/, '');
+  html = html.replace('@disabled($spaces->isEmpty())','');
   html = html.replace(/@vite\([^\n]+\)/, '<link rel="stylesheet" href="/app.css"><link rel="stylesheet" href="/household-mobile.css"><link rel="stylesheet" href="/visual-finance.css"><link rel="stylesheet" href="/report-header.css">');
   html = html.replace(/data-spaces="[^"]*"/, 'data-spaces="[]"');
   // Render each named Blade container, rather than depending on loop order.
@@ -48,6 +49,20 @@ async function main() {
     assert.equal(await fast.locator('#tr-mobile-splash').isVisible(), false);
     assert.equal(await fast.locator('#tr-content').getAttribute('aria-busy'), 'true');
     const nav = fast.locator('.vf-mobile-nav');
+    for (const width of [320,390]) {
+      await fast.setViewportSize({width,height:844});
+      await fast.evaluate(() => {
+        const month = document.querySelector('#tr-month-nav');
+        month.hidden = false;
+        document.querySelector('#tr-month-name').textContent='September';
+        document.querySelector('#tr-month-year').textContent='2026';
+        const scope=document.querySelector('#tr-home-scope-field');
+        scope.hidden=false;
+        scope.querySelector('select').innerHTML='<option>Personal</option><option>Business</option><option>Both</option>';
+        month.append(scope);
+      });
+      assert.equal(await fast.evaluate(()=>document.documentElement.scrollWidth <= innerWidth),true);
+    }
     const before = await nav.boundingBox();
     await fast.locator('#tr-content').evaluate(node=>{node.style.minHeight='1800px';window.scrollTo(0,600);});
     await fast.waitForFunction(()=>scrollY>=600);
