@@ -23,6 +23,52 @@ use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Storage;
 
+it('binds Meta consent to the initiating browser and exchanges only a matching desktop proof once', function () {
+    config(['marketplace.studio_meta' => ['id' => 'example-app', 'secret' => 'fixture-secret', 'login_config' => 'example-config']]);
+    $base = $this->published.'/studio-auth/meta';
+    $verifier = str_repeat('v', 58);
+    $state = str_repeat('s', 43);
+    $proof = rtrim(strtr(base64_encode(hash('sha256', $verifier, true)), '+/', '-_'), '=');
+    $start = $this->get($base.'/start?'.http_build_query(['state' => $state, 'code_challenge' => $proof, 'code_challenge_method' => 'S256']))->assertRedirect();
+    $url = $start->headers->get('Location');
+    expect(parse_url($url, PHP_URL_HOST))->toBe('www.facebook.com');
+    parse_str(parse_url($url, PHP_URL_QUERY), $query);
+    expect($query['config_id'])->toBe('example-config')
+        ->and($query['redirect_uri'])->toBe($base.'/callback');
+    $callback = $base.'/callback?'.http_build_query(['state' => $query['state'], 'code' => 'fixture-provider-code']);
+    $this->withSession(['studio_meta_nonce' => 'different-browser'])->get($callback)->assertBadRequest();
+    $result = $this->withSession(['studio_meta_nonce' => $query['state']])->get($callback)->assertRedirect();
+    $target = $result->headers->get('Location');
+    expect(strtok($target, '?'))->toBe('http://127.0.0.1:47837/studio-callback');
+    parse_str(parse_url($target, PHP_URL_QUERY), $desktop);
+    expect($desktop['state'])->toBe($state)->and($desktop['code'])->not->toBe('fixture-provider-code');
+    $this->get($callback)->assertBadRequest();
+    $this->post($base.'/redeem', ['code' => $desktop['code'], 'verifier' => str_repeat('x', 60)])->assertBadRequest();
+    Http::assertNothingSent();
+    Http::fakeSequence('https://graph.facebook.com/v27.0/oauth/access_token')
+        ->push(['access_token' => 'fixture-short'])
+        ->push(['access_token' => 'fixture-long', 'expires_in' => 5000, 'private_other_field' => 'omit']);
+    $form = ['code' => $desktop['code'], 'verifier' => $verifier];
+    $this->post($base.'/redeem', $form)->assertOk()->assertExactJson(['access_token' => 'fixture-long', 'expires_in' => 5000]);
+    $this->post($base.'/redeem', $form)->assertBadRequest();
+    Http::assertSentCount(2);
+});
+
+it('closes Meta sign-in when unconfigured and handles declined consent on the fixed loopback URL', function () {
+    $base = $this->published.'/studio-auth/meta';
+    $state = str_repeat('k', 43);
+    $query = http_build_query(['state' => $state, 'code_challenge' => str_repeat('a', 43), 'code_challenge_method' => 'S256']);
+    config(['marketplace.studio_meta' => []]);
+    $this->get($base.'/start?'.$query)->assertServiceUnavailable();
+    config(['marketplace.studio_meta' => ['id' => 'example', 'login_config' => 'config', 'secret' => 'fixture']]);
+    $this->get($base.'/start?state=invalid')->assertBadRequest();
+    $start = $this->get($base.'/start?'.$query)->assertRedirect();
+    parse_str(parse_url($start->headers->get('Location'), PHP_URL_QUERY), $params);
+    $this->get($base.'/callback?state='.$params['state'].'&error=access_denied')
+        ->assertRedirect('http://127.0.0.1:47837/studio-callback?state='.$state.'&error=denied');
+    Http::assertNothingSent();
+});
+
 beforeEach(function () {
     config(['marketplace.enabled' => true, 'marketplace.checkout_provider' => 'everbranch', 'marketplace.host' => 'marketsandmakers.test', 'app.url' => 'https://app.theeverbranch.test']);
     Route::middleware('web')->group(base_path('routes/marketplace.php'));
@@ -421,6 +467,7 @@ it('sends one Cloudflare input to the chosen maker pages and takes the player do
     $this->postJson($live, ['title' => 'Workshop', 'grants' => $grants])->assertOk();
     Http::assertSentCount(2);
     $this->get($this->published.'/watch')->assertDontSee('/watch/live/'.$session);
+    Http::assertSent(fn ($request) => $request->method() === 'POST' && $request->hasHeader('Idempotency-Key', 'studio-'.$this->maker->id.'-'.$session));
     $this->postJson($live.'/pulse')->assertOk()->assertJsonPath('live', true);
     foreach ([$this->maker, $other] as $maker) {
         $this->get($this->published.'/makers/'.$maker->slug)->assertOk()->assertSee('/watch/live/'.$session)->assertDontSee('fixture-key');

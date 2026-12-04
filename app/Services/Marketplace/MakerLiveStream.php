@@ -15,10 +15,10 @@ class MakerLiveStream
         return preg_match('/^[a-f0-9]{32}$/D', (string) config('marketplace.stream_account')) && filled(config('marketplace.stream_token'));
     }
 
-    private function provider(string $method, string $path, array $body = []): array
+    private function provider(string $method, string $path, array $body = [], array $headers = []): array
     {
         abort_unless($this->configured(), 503, 'Markets & Makers live hosting is not configured.');
-        $response = Http::withToken(config('marketplace.stream_token'))->acceptJson()->timeout(8)->send($method,
+        $response = Http::withToken(config('marketplace.stream_token'))->acceptJson()->withHeaders($headers)->timeout(8)->send($method,
             'https://api.cloudflare.com/client/v4/accounts/'.config('marketplace.stream_account').'/stream/'.$path,
             $body ? ['json' => $body] : []);
         if ($method === 'DELETE' && $response->status() === 404) {
@@ -51,7 +51,7 @@ class MakerLiveStream
             } else {
                 $input = $this->provider('POST', 'live_inputs', ['meta' => ['name' => $title, 'studioSession' => $session],
                     'recording' => ['mode' => 'automatic', 'requireSignedURLs' => true, 'allowedOrigins' => [config('marketplace.host')]],
-                    'deleteRecordingAfterDays' => 30]);
+                    'deleteRecordingAfterDays' => 30], ['Idempotency-Key' => 'studio-'.$owner->id.'-'.$session]);
                 $uid = $input['uid'] ?? '';
                 abort_unless(preg_match('/^[a-f0-9]{32}$/D', $uid), 503);
                 try {

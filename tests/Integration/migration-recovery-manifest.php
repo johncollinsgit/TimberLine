@@ -3,6 +3,10 @@
 declare(strict_types=1);
 
 return [
+    '2026_12_03_220000_create_marketplace_studio_live_shows.php' => [
+        'test' => 'tests/Integration/MarketplaceVideoMySqlRecoveryTest.php',
+        'scenarios' => ['Restore the maker foreign key and missing discovery indexes after partial DDL, preserving the saved show through replay and rollback.'],
+    ],
     '2026_12_01_200000_create_trajectory_cash_forecasts.php' => [
         'test' => 'tests/Integration/TrajectoryCashForecastMySqlRecoveryTest.php',
         'scenarios' => ['Restore the missing space foreign key after the table commits, retaining encrypted forecasts across retries and application rollback.'],
