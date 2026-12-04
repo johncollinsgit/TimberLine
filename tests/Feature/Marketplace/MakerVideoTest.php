@@ -373,3 +373,61 @@ it('preserves a draft when assembled bytes fail verification and binds a replace
     expect($video->fresh()->revision)->toBe(2);
     Storage::disk('marketplace_video')->assertMissing($video->source_path);
 });
+
+it('isolates desktop grants by maker, revokes them and saves an approved export as one private draft', function () {
+    mmEnableVideoMaker($this->maker);
+    $id = $this->maker->id;
+    $root = $this->published.'/studio-api/makers/'.$id;
+    $this->getJson($root.'/account')->assertUnauthorized();
+    $this->post($this->studio.'/connection')->assertForbidden();
+    $key = $this->withSession(['marketplace_identity' => $this->identity->id])->post($this->studio.'/connection')->assertOk()->viewData('key');
+    $this->getJson($root.'/account')->assertUnauthorized();
+    $this->withToken($key)->getJson($root.'/account')->assertOk()->assertJsonPath('id', $id);
+    $other = Maker::create(['name' => 'Other channel', 'slug' => 'other-channel', 'city' => 'Easley', 'story' => 'A second maker.', 'status' => 'approved']);
+    $this->withToken($key)->getJson($this->published.'/studio-api/makers/'.$other->id.'/account')->assertUnauthorized();
+    $uuid = (string) \Illuminate\Support\Str::uuid();
+    $video = pack('N', 24).'ftypisom'.pack('N', 512).'isomiso2avc1'.str_repeat("\0", 1100);
+    $sha = hash('sha256', $video);
+    $this->postJson($root.'/uploads/'.$uuid, ['size' => strlen($video), 'fingerprint' => hash('sha256', $sha), 'revision' => 0])->assertOk();
+    $this->post($root.'/uploads/'.$uuid.'/parts/0', ['part' => UploadedFile::fake()->createWithContent('part.bin', $video), 'checksum' => $sha])->assertOk();
+    $this->postJson($root.'/uploads/'.$uuid.'/finish')->assertOk();
+    $payload = [...$this->draft, 'source_upload_id' => $uuid, 'source_sha256' => $sha];
+    $first = $this->postJson($root.'/drafts', $payload)->assertOk()->json('id');
+    $this->postJson($root.'/drafts', $payload)->assertOk()->assertJsonPath('id', $first);
+    expect(MakerVideo::sole()->status)->toBe('draft');
+    $this->withSession(['marketplace_identity' => $this->identity->id])->post($this->studio.'/connection', ['revoke' => true])->assertOk();
+    $this->getJson($root.'/account')->assertUnauthorized();
+});
+
+it('sends one Cloudflare input to the chosen maker pages and takes the player down when the show ends', function () {
+    config(['marketplace.stream_account' => str_repeat('a', 32), 'marketplace.stream_token' => 'fixture']);
+    $other = Maker::create(['name' => 'Second maker', 'slug' => 'second-maker', 'city' => 'Easley', 'story' => 'Studio', 'status' => 'approved']);
+    Membership::create(['maker_id' => $other->id, 'identity_id' => $this->identity->id, 'role' => 'owner', 'active' => true]);
+    $grants = [];
+    foreach ([$this->maker, $other] as $maker) {
+        mmEnableVideoMaker($maker);
+        $grants[$maker->id] = $this->withSession(['marketplace_identity' => $this->identity->id])->post($this->published.'/maker/'.$maker->id.'/studio/connection')->assertOk()->viewData('key');
+    }
+    $uid = str_repeat('b', 32);
+    $input = ['uid' => $uid, 'status' => 'connected', 'recording' => ['requireSignedURLs' => true],
+        'playback' => ['hls' => 'https://customer-fixture.cloudflarestream.com/film/manifest/video.m3u8'],
+        'rtmps' => ['url' => 'rtmps://live.cloudflare.com/live/', 'streamKey' => 'fixture-key']];
+    Http::fake(fn ($r) => Http::response(['success' => true, 'result' => str_ends_with($r->url(), '/token') ? ['token' => 'signed.test.value'] : $input]));
+    $session = (string) \Illuminate\Support\Str::uuid();
+    $live = $this->published.'/studio-api/makers/'.$this->maker->id.'/live/'.$session;
+    $this->withToken($grants[$this->maker->id]);
+    $this->postJson($live, ['title' => 'Workshop', 'grants' => [$this->maker->id => $grants[$this->maker->id], $other->id => str_repeat('f', 64)]])->assertForbidden();
+    $this->postJson($live, ['title' => 'Workshop', 'grants' => $grants])->assertOk();
+    $this->postJson($live, ['title' => 'Workshop', 'grants' => $grants])->assertOk();
+    Http::assertSentCount(2);
+    $this->get($this->published.'/watch')->assertDontSee('/watch/live/'.$session);
+    $this->postJson($live.'/pulse')->assertOk()->assertJsonPath('live', true);
+    foreach ([$this->maker, $other] as $maker) {
+        $this->get($this->published.'/makers/'.$maker->slug)->assertOk()->assertSee('/watch/live/'.$session)->assertDontSee('fixture-key');
+    }
+    $player = $this->published.'/watch/live/'.$session.'/player';
+    $this->get($player)->assertRedirect('https://customer-fixture.cloudflarestream.com/signed.test.value/iframe');
+    $this->postJson($live.'/end')->assertOk();
+    $this->get($player)->assertNotFound();
+    $this->get($this->published.'/watch')->assertDontSee('/watch/live/'.$session);
+});

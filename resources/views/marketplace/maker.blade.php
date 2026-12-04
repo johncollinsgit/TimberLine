@@ -1,12 +1,29 @@
 @extends('marketplace.layout')
 @section('title', $maker->name)
 @section('content')
-<div class="page-shell"><a class="back-link" href="/#makers">← Meet the makers</a><div class="maker-intro"><span class="maker-initial large">{{ mb_substr($maker->name,0,1) }}</span><div>@if(filled($maker->city))<span class="eyebrow">MADE IN {{ strtoupper($maker->city) }}, SOUTH CAROLINA</span>@endif<h1>{{ $maker->name }}</h1><p class="preserve-lines">{{ $maker->story }}</p></div></div>
-@if($hasVideos)<a class="button secondary" href="{{ route('marketplace.public.watch', ['maker' => $maker->slug]) }}">Watch {{ $maker->name }}</a>@endif
+<div class="page-shell"><a class="back-link" href="/#makers">← Meet the makers</a>
+@if($channelArt)<img class="maker-channel-cover" src="{{ $channelArt }}-cover.webp" alt="" width="1280" height="488">@endif
+<div class="maker-intro">
+@if($channelArt)<img class="maker-channel-avatar" src="{{ $channelArt }}-avatar.webp" alt="" width="96" height="96">
+@else<span class="maker-initial large">{{ mb_substr($maker->name,0,1) }}</span>@endif<div>@if(filled($maker->city))<span class="eyebrow">MADE IN {{ strtoupper($maker->city) }}, SOUTH CAROLINA</span>@endif<h1>{{ $maker->name }}</h1><p class="preserve-lines">{{ $maker->story }}</p></div></div>
+@include('marketplace.videos.live')
+@if($videos->isNotEmpty())
+    <section aria-labelledby="maker-videos">
+        <div class="heading-row"><h2 id="maker-videos">Latest videos</h2><a class="text-link" href="{{ route('marketplace.public.watch', ['maker' => $maker->slug]) }}">Watch {{ $maker->name }}</a></div>
+        <div class="product-grid">
+            @foreach($videos as $video)
+                <article><a class="maker-channel-video" href="{{ route('marketplace.public.watch.show', $video->id) }}">
+                    <img src="{{ route('marketplace.public.watch.poster', $video->id) }}" loading="lazy" alt="">
+                    <h3>{{ $video->title }}</h3>
+                </a></article>
+            @endforeach
+        </div>
+    </section>
+@endif
 @if($markets->isNotEmpty())
     <section><h2>Meet this maker at a market</h2><ul>
         @foreach($markets as $market)<li><a href="{{ route('marketplace.public.markets', ['maker' => $maker->slug]) }}#market-{{ $market->id }}">{{ $market->name }}</a> · {{ $market->starts_at->timezone($market->timezone)->format('M j, Y') }}</li>@endforeach
     </ul></section>
 @endif
-<h2>From this maker’s hands.</h2><div class="product-grid">@forelse($listings as $listing)@include('marketplace.partials.card')@empty<p>Fresh goods are on their way. Check back soon.</p>@endforelse</div></div>
+<h2>Shop {{ $maker->name }}</h2><div class="product-grid">@forelse($listings as $listing)@include('marketplace.partials.card')@empty<p>Fresh goods are on their way. Check back soon.</p>@endforelse</div></div>
 @endsection

@@ -1,0 +1,59 @@
+<?php
+
+namespace App\Http\Controllers\Marketplace;
+
+use App\Http\Controllers\Controller;
+use App\Models\Marketplace\Maker;
+use App\Models\Marketplace\MakerVideo;
+use App\Models\Marketplace\MakerVideoTag;
+use App\Services\Marketplace\MakerVideoCaptions;
+use App\Services\Marketplace\MakerVideoCatalog;
+use App\Services\Marketplace\MakerVideoSales;
+use App\Services\Marketplace\MarketplaceAccess;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+
+class StudioConnectionController extends Controller
+{
+    public function grant(Request $request, int $id, MarketplaceAccess $access)
+    {
+        $access->maker($request, $id);
+        abort_unless(MakerVideo::invited($id), 403);
+        $revoke = $request->boolean('revoke');
+        $key = $revoke ? null : bin2hex(random_bytes(32));
+        DB::transaction(function () use ($access, $request, $id, $key) {
+            $maker = Maker::where('status', 'approved')->lockForUpdate()->findOrFail($id);
+            $details = $maker->private_details ?? [];
+            if ($key) {
+                $details['studio_grant'] = ['hash' => hash('sha256', $key), 'owner' => $access->identity($request)->id];
+            } else {
+                unset($details['studio_grant']);
+            }
+            $maker->forceFill(['private_details' => $details])->save();
+        });
+
+        return response()->view('marketplace.videos.connection', compact('key', 'id'))->header('Cache-Control', 'no-store');
+    }
+
+    public function account(Request $request, int $id, MakerVideoSales $sales)
+    {
+        $maker = $request->attributes->get('studio_maker');
+        $published = MakerVideo::published()->where('maker_id', $id);
+        $tags = MakerVideoTag::whereIn('video_id', (clone $published)->select('id'));
+        $orders = $sales->summary($maker, (clone $tags)->pluck('id')->all());
+
+        return response()->json(['id' => $maker->id, 'slug' => $maker->slug, 'liveEnabled' => app(\App\Services\Marketplace\MakerLiveStream::class)->configured(), 'name' => $maker->name,
+            'videos' => $published->count(), 'views' => (int) $published->sum('views'),
+            'productClicks' => (int) $tags->sum('clicks'), 'orders' => $orders['orders']])->header('Cache-Control', 'no-store');
+    }
+
+    public function draft(Request $request, int $id, MarketplaceAccess $access, MakerVideoCatalog $catalog, MakerVideoCaptions $captions)
+    {
+        $request->validate(['source_upload_id' => 'required|uuid', 'source' => 'prohibited', 'source_sha256' => ['required', 'regex:/^[a-f0-9]{64}$/D']]);
+        $request->merge(['action' => 'draft', 'revision' => 0]);
+        $response = app(MakerVideoController::class)->save($request, $id, $access, $catalog, $captions);
+        $url = $response->getTargetUrl();
+
+        return response()->json(['id' => (int) basename(parse_url($url, PHP_URL_PATH)), 'editor' => $url, 'status' => 'draft']);
+    }
+}

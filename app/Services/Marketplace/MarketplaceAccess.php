@@ -31,6 +31,12 @@ class MarketplaceAccess
 
     public function maker(Request $request, int $id): Maker
     {
+        $studioMaker = $request->attributes->get('studio_maker');
+        if ($studioMaker instanceof Maker) {
+            abort_unless((int) $studioMaker->id === $id, 403);
+
+            return $studioMaker;
+        }
         $identity = $this->identity($request);
         abort_unless($identity && Membership::query()->where('identity_id', $identity->id)->where('maker_id', $id)->where('active', true)->where('role', 'owner')->exists(), 403);
 

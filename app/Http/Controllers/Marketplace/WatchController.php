@@ -21,7 +21,7 @@ class WatchController extends Controller
             ->when($maker, fn ($q) => $q->where('maker_id', $maker->id))
             ->orderByDesc('publish_at')->orderByDesc('id')->paginate(12)->withQueryString();
 
-        return view('marketplace.videos.watch', compact('videos', 'filters', 'maker'));
+        return view('marketplace.videos.watch', [...compact('videos', 'filters', 'maker'), 'liveShows' => app(\App\Services\Marketplace\MakerLiveStream::class)->visible($maker?->id)]);
     }
 
     public function show(int $videoId, MakerVideoCatalog $catalog)
