@@ -31,6 +31,9 @@
                                         <td class="px-5 py-4">
                                             <a href="{{ route('managed-website.products.edit', $variant->product) }}" class="font-semibold text-emerald-800">{{ $variant->product->title }}</a>
                                             <p class="mt-1 text-xs text-zinc-500">{{ $variant->title }} @if($variant->sku) · {{ $variant->sku }}@endif</p>
+                                            @if(in_array((int) $variant->id, $vesselVariantIds ?? [], true))
+                                                <a class="vessel-link text-xs text-emerald-800 underline" href="#vessel-reference-details">16 oz jar dimensions</a>
+                                            @endif
                                             <input type="hidden" name="variants[{{ $loop->index }}][id]" value="{{ $variant->id }}">
                                             <input type="hidden" name="variants[{{ $loop->index }}][revision]" value="{{ data_get($variant->product->service_details, 'catalog_revision', 0) }}">
                                         </td>
@@ -61,6 +64,7 @@
                 </form>
                 <div class="border-t p-4">{{ $variants->links() }}</div>
             </section>
+            @if($vesselSpec ?? null)@include('operations-orders.vessel-reference')@endif
         </div>
     </flux:main>
 </x-layouts::app.sidebar>

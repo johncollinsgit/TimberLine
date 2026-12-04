@@ -36,7 +36,6 @@
   ];
 
   // Blue-forward palette helpers
-  $panelBg    = 'linear-gradient(180deg, rgba(59,130,246,.12), rgba(0,0,0,0))';
   $cardBg     = 'linear-gradient(180deg, rgba(96,165,250,.14), rgba(255,255,255,.02))';
   $cardBgOpen = 'linear-gradient(180deg, rgba(96,165,250,.22), rgba(255,255,255,.04))';
 
@@ -93,6 +92,11 @@
 
   // Permissions placeholder
   $canEditOrders = true;
+  $orderDeskUrl = static fn ($row) =>
+    in_array((int) $row->tenant_id, $orderDeskTenantIds ?? [], true)
+    && in_array($row->source, ['shopify_retail', 'shopify_wholesale', 'shopify'], true)
+    && filled($row->shopify_order_id)
+      ? route('operations-orders.show', ['source' => 'shopify', 'order' => $row->id, 'tenant' => $row->tenant_id]) : null;
 
   // safe defaults (helps prevent "undefined" noise in blade)
   $lineDirty   = $lineDirty   ?? [];
@@ -103,7 +107,41 @@
   $wicks = $wicks ?? [];
 @endphp
 
+<div class="min-h-[calc(100vh-4rem)] min-w-0" x-data
+     @shipping-order-opened.window="$nextTick(() => document.getElementById('queue-detail-' + $event.detail.orderId)?.focus())"
+     @line-added.window="$nextTick(() => { const input = document.getElementById('new-line-scent-' + $event.detail.orderId); if (input) { input.focus(); input.select(); } })">
 <style>
+  .mf-queue-lookup { max-width: 58rem; color: #233b30; }
+  .mf-queue-lookup label { display:block; margin-bottom:5px; color:#284638; font-weight:650; font-size:14px; }
+  .mf-queue-field { position:relative; display:flex; align-items:center; }
+  .mf-queue-field svg,.mf-queue-field kbd { position:absolute; pointer-events:none; }
+  .mf-queue-field svg { left:13px; color:#54705c; }
+  .mf-queue-field kbd { right:12px; font-size:12px; border:1px solid #bac7b9; border-radius:4px; padding:0 5px; color:#475e4c; }
+  .mf-queue-field input { width:100%; min-height:45px; background:#f8f9f3; border:1px solid #a7b8a8; border-radius:8px; padding:8px 38px; color:#233b30; font-size:16px; }
+  .mf-queue-field #shipping-queue-search { padding-inline:38px !important; }
+  .mf-queue-field input:focus-visible,.mf-queue-results :is(a,button):focus-visible { outline:3px solid #8b622e; outline-offset:1px; }
+  .mf-queue-hint { margin:8px 0 4px; font-size:13px; color:#4b6052; }
+  .mf-queue-results { margin:0; padding:0; list-style:none; border-top:1px solid #d9dfd3; }
+  .mf-queue-results :is(a,button) { display:flex; align-items:center; justify-content:space-between; gap:8px; width:100%; min-height:44px; padding:5px 8px; border-bottom:1px solid #d9dfd3; text-align:left; color:#243f31; }
+  .mf-queue-results :is(a,button):hover,.mf-queue-results :is(a,button):focus-visible { background:#edf2e8; }
+  .mf-queue-identity { min-width:0; display:flex; align-items:baseline; gap:9px; font-size:14px; }
+  .mf-queue-identity > span { color:#4e5f52; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .mf-queue-identity strong { overflow-wrap:anywhere; }
+  .mf-queue-action { flex:none; font-size:12px; font-weight:650; }
+  @media(max-width:640px) { .mf-queue-identity { display:grid; gap:0; } .mf-queue-identity > span { font-size:12px; } }
+  .mf-orders-banner { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; min-height:86px; padding:13px clamp(14px,3vw,28px); border-bottom:1px solid #c3cdb9; color:#203e33; background-color:#f4f1e2; background-size:cover; background-position:center 50%; }
+  .mf-orders-banner h1 { font:550 clamp(27px,3.4vw,40px)/1 "Iowan Old Style", Georgia,serif; letter-spacing:-.045em; }
+  .mf-orders-banner p { margin-top:4px; font-size:13px; color:#415648; }
+  .mf-orders-nav { display:flex; gap:7px; flex-wrap:wrap; }
+  .mf-orders-nav a { display:inline-flex; align-items:center; min-height:38px; padding:6px 11px; font-size:13px; font-weight:650; text-decoration:none; color:#203e33; background:#fbf9ed; border:1px solid #b2bea8; border-radius:6px; }
+  .mf-orders-nav .mf-create { background:#224739; color:#fffef5; border-color:#224739; }
+  .mf-orders-nav a:focus-visible { outline:3px solid #a16931; outline-offset:2px; }
+  @media(max-width:767px) {
+    .mf-orders-banner { gap:7px; padding:11px 13px; min-height:68px; }
+    .mf-orders-nav a { min-height:34px; padding:5px 9px; font-size:12px; }
+    .mf-orders-filter-grid { grid-template-columns:repeat(3,minmax(0,1fr))!important; gap:5px!important; }
+    .mf-orders-filter-grid select { padding-inline:4px; }
+  }
   .mf-shipping-table-wrap {
     overflow-x: auto;
     overflow-y: hidden;
@@ -192,44 +230,29 @@
   }
 </style>
 
-<div class="min-h-[calc(100vh-4rem)] min-w-0">
+
   <div class="space-y-4 sm:space-y-6 min-w-0">
 
     {{-- TOP TOOLBAR --}}
-    <section class="sticky top-2 sm:top-4 z-30 min-w-0">
+    <section class="{{ trim($search) === '' ? 'lg:sticky lg:top-4' : '' }} z-30 min-w-0">
       <div
-        style="background: {{ $panelBg }};"
-        class="rounded-3xl border border-emerald-500/15 bg-white
+        class="rounded-xl border border-emerald-500/15 bg-white
                shadow-[0_18px_60px_-40px_rgba(0,0,0,1)] overflow-hidden min-w-0"
       >
+        <header class="mf-orders-banner" style="background-image:linear-gradient(90deg,rgba(250,247,232,.98),rgba(250,247,232,.83) 36%,rgba(250,247,232,.1) 86%),url('{{ asset('images/operations-display/mountains.webp') }}')">
+          <div><h1>Shipping orders</h1><p>{{ $orders->total() }} {{ $orders->total() === 1 ? 'order' : 'orders' }}</p></div>
+          <nav class="mf-orders-nav" aria-label="Shipping orders navigation">
+            <a href="{{ route('retail.plan') }}">Retail pour list</a>
+            @if($nativeOrdersUrl ?? null)<a href="{{ $nativeOrdersUrl }}">Website orders</a>@endif
+            @if($shopifyDraftUrl ?? null)<a class="mf-create" href="{{ $shopifyDraftUrl }}" target="_blank" rel="noopener noreferrer">Create Shopify draft</a>@endif
+            @if($createNativeUrl ?? null)<a class="mf-create" href="{{ $createNativeUrl }}">Create website draft</a>@endif
+          </nav>
+        </header>
         <div class="p-3 sm:p-4">
           <div class="space-y-4 min-w-0">
-            {{-- Row A: Identity + actions --}}
-            <div class="flex min-w-0 flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-              <div class="flex min-w-0 flex-wrap items-center gap-3">
-                <div>
-                  <div class="text-sm font-semibold text-zinc-950/95">Orders</div>
-                  <div class="text-xs text-zinc-500 mt-0.5">{{ $orders->total() }} total</div>
-                </div>
-                <a href="{{ route('retail.plan') }}"
-                  class="inline-flex h-10 sm:h-11 items-center rounded-full border border-zinc-300 bg-emerald-400/25 px-4 sm:px-5 text-sm font-semibold text-emerald-900 hover:bg-emerald-400/35 transition">
-                  Retail/Pour List
-                </a>
-              </div>
-              <div class="flex flex-wrap items-center gap-2">
-                <button type="button" wire:click="expandAll"
-                  class="h-9 px-3 rounded-xl text-xs border border-emerald-400/20 bg-emerald-100 hover:bg-emerald-100 text-zinc-700 transition">
-                  Expand
-                </button>
-                <button type="button" wire:click="collapseAll"
-                  class="h-9 px-3 rounded-xl text-xs border border-emerald-400/20 bg-emerald-100 hover:bg-emerald-100 text-zinc-700 transition">
-                  Collapse
-                </button>
-              </div>
-            </div>
+            @include('livewire.shipping.order-search')
 
-            {{-- Row B: View + Search --}}
-            <div class="flex min-w-0 flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
+            <div class="flex min-w-0 flex-wrap items-center justify-between gap-2">
               <div class="mf-shipping-view-tabs flex max-w-full overflow-x-auto rounded-2xl border border-emerald-400/20 bg-emerald-50 p-1">
                 @foreach($views as $key => $meta)
                   @php $active = (($view ?? 'list') === $key); @endphp
@@ -249,20 +272,15 @@
                 @endforeach
               </div>
 
-              <div class="w-full xl:max-w-md min-w-0">
-                <div class="relative">
-                  <div class="pointer-events-none absolute inset-y-0 left-3 flex items-center text-zinc-500">⌕</div>
-                  <input type="text" wire:model.live.debounce.250ms="search"
-                    placeholder="Search order #, customer, scent..."
-                    class="h-10 w-full pl-9 pr-3 rounded-2xl bg-emerald-50 border border-emerald-400/15 text-zinc-950 placeholder:text-zinc-500
-                           focus:outline-none focus:ring-2 focus:ring-emerald-400/20" />
-                </div>
+              <div class="flex items-center gap-2">
+                <button type="button" wire:click="expandAll" class="h-9 px-3 rounded-xl text-xs border border-emerald-400/20 bg-emerald-100 text-zinc-700">Expand</button>
+                <button type="button" wire:click="collapseAll" class="h-9 px-3 rounded-xl text-xs border border-emerald-400/20 bg-emerald-100 text-zinc-700">Collapse</button>
               </div>
             </div>
 
             {{-- Row C: Filters + active chips --}}
             <div class="grid grid-cols-1 xl:grid-cols-12 gap-3 items-start min-w-0">
-              <div class="lg:col-span-7 grid grid-cols-1 md:grid-cols-3 gap-3">
+              <div class="mf-orders-filter-grid lg:col-span-7 grid grid-cols-1 md:grid-cols-3 gap-3">
                 <div>
                   <label class="block text-[11px] uppercase tracking-[0.2em] text-zinc-500 mb-2">Status</label>
                   <select wire:model.live="status"
@@ -394,7 +412,7 @@
               <div class="absolute -inset-8 bg-emerald-50 blur-3xl pointer-events-none"></div>
               <div style="background: {{ $rail }};" class="absolute left-0 top-4 bottom-4 w-[6px] rounded-full opacity-95"></div>
 
-              <button type="button" wire:click="toggle({{ $order->id }})"
+              <button type="button" id="queue-detail-{{ $order->id }}" wire:click="toggle({{ $order->id }})"
                       class="relative w-full px-6 py-5 text-left hover:bg-emerald-50 transition">
                 <div class="flex items-start justify-between gap-4">
                   <div class="min-w-0 pl-1">
@@ -446,6 +464,9 @@
                 </div>
               </button>
 
+              @if($packingUrl = $orderDeskUrl($order))
+                <a href="{{ $packingUrl }}" class="relative mx-6 mb-3 inline-block text-sm font-semibold text-emerald-800 underline">Packing &amp; shipping</a>
+              @endif
               <div
                 class="relative overflow-hidden transition-all duration-300 ease-out"
                 style="max-height: {{ $isOpen ? '1600px' : '0px' }}; opacity: {{ $isOpen ? '1' : '0' }}; transform: {{ $isOpen ? 'translateY(0)' : 'translateY(-6px)' }};"
@@ -634,7 +655,11 @@
                     @if(!$isEditingOrder) wire:click="toggle({{ $order->id }})" @endif
                   >
                     <td class="px-4 py-3 text-emerald-800 whitespace-nowrap">
-                      {{ $order->order_number ?? '—' }}
+                      @if($packingUrl = $orderDeskUrl($order))
+                        <a href="{{ $packingUrl }}" x-on:click.stop class="font-semibold underline" aria-label="Packing and shipping for order {{ $order->order_number }}">{{ $order->order_number ?? 'Open order' }}</a>
+                      @else
+                        {{ $order->order_number ?? '—' }}
+                      @endif
                     </td>
 
                     <td class="px-4 py-3 text-zinc-700 whitespace-nowrap">
@@ -1266,15 +1291,3 @@
     </main>
   </div>
 </div>
-
-<script>
-  window.addEventListener('line-added', (event) => {
-    const orderId = event.detail?.orderId;
-    if (!orderId) return;
-    const input = document.getElementById(`new-line-scent-${orderId}`);
-    if (input) {
-      input.focus();
-      input.select();
-    }
-  });
-</script>

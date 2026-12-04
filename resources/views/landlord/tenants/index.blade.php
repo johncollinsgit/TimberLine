@@ -37,6 +37,7 @@
                         <p class="mt-2 max-w-2xl text-sm text-zinc-600">
                             Open any tenant to manage role, module access, applications, customers, activity, and performance from one clean workspace.
                         </p>
+                        <a href="{{ route('landlord.tenants.easypost') }}" class="mt-3 inline-block text-sm font-semibold text-emerald-800 underline underline-offset-4">Review EasyPost connections</a>
                     </div>
                     <a href="{{ route('landlord.dashboard') }}" class="rounded-full border border-zinc-300 px-4 py-2 text-xs font-semibold text-zinc-700 hover:bg-zinc-100">
                         Back to dashboard

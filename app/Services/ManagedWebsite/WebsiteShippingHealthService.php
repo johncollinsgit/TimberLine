@@ -2,7 +2,6 @@
 
 namespace App\Services\ManagedWebsite;
 
-use App\Models\IntegrationConnection;
 use App\Models\TenantSite;
 use App\Models\WebsiteFulfillmentLocation;
 use App\Models\WebsiteOrderNotification;
@@ -18,12 +17,13 @@ class WebsiteShippingHealthService
     public function forSite(TenantSite $site): array
     {
         $tenant = $site->tenant;
-        $connection = IntegrationConnection::query()->forTenant($tenant)->where('provider', 'easypost')->where('status', IntegrationConnection::STATUS_CONNECTED)->latest('id')->first();
+        $connection = app(WebsiteEasyPostService::class)->latestCredentials($tenant->id);
+        $active = $connection && app(WebsiteEasyPostService::class)->canUseForNewPostage($connection);
         $rows = [];
         $checkout = app(WebsiteCommerceService::class)->checkoutReadiness($tenant);
         $rows[] = ['label' => 'Checkout and merchant tax', 'ready' => $checkout['ready'], 'detail' => $checkout['ready'] ? 'Configured; real settlement and tax evidence remain launch checks.' : implode(' ', $checkout['blockers'])];
-        $rows[] = ['label' => 'Carrier credential set', 'ready' => filled($connection?->access_token), 'detail' => $connection ? 'Tenant-owned credential set saved. Live rates verify its account mode.' : 'Save this workspace’s EasyPost credentials.'];
-        $rows[] = ['label' => 'Carrier webhook', 'ready' => filled($connection?->external_account_secret), 'detail' => filled($connection?->external_account_secret) ? 'A per-account secret is saved. Prove a signed provider event during the launch rehearsal.' : 'Save a per-account webhook secret and configure the provider endpoint.'];
+        $rows[] = ['label' => 'Carrier credential set', 'ready' => $active && filled($connection?->access_token), 'detail' => $active ? 'Workspace credentials are saved. Request rates to check this account’s mode.' : 'Open EasyPost account settings to connect or replace this workspace’s credentials.'];
+        $rows[] = ['label' => 'Carrier webhook', 'ready' => $active && filled($connection?->external_account_secret), 'detail' => $active && filled($connection?->external_account_secret) ? 'A per-account secret is saved. Prove a signed provider event during the launch rehearsal.' : 'Save a per-account webhook secret and configure the provider endpoint.'];
         $policy = (array) data_get($site->settings, 'shipping', []);
         $mode = $policy['mode'] ?? '';
         $rows[] = ['label' => 'Carrier mode and services', 'ready' => in_array($mode, ['test', 'production'], true) && ! empty($policy['services'])

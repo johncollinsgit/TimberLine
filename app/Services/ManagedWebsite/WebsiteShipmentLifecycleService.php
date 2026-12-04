@@ -87,7 +87,7 @@ class WebsiteShipmentLifecycleService
                 return false;
             }
             abort_unless(app(WebsiteCommerceShippingService::class)->rolloutEnabledFor(Tenant::query()->findOrFail($order->tenant_id))
-                && app(WebsiteEasyPostService::class)->connection($shipment)->isConnected()
+                && app(WebsiteEasyPostService::class)->canUseForNewPostage(app(WebsiteEasyPostService::class)->connection($shipment))
                 && filled(app(WebsiteEasyPostService::class)->connection($shipment)->external_account_secret), 423, 'New postage is paused for this carrier account.');
             $this->assertReplacementOrigin($shipment);
             $this->metadata($shipment, ['buy_state' => 'purchasing', 'buy_started_at' => now()->toIso8601String()]);
@@ -319,6 +319,8 @@ class WebsiteShipmentLifecycleService
     {
         $this->authorize($actor, $original->tenant_id);
         abort_unless($confirmedUnused, 422, 'Confirm the original label is unused and will not be used.');
+        $accounts = app(WebsiteEasyPostService::class);
+        abort_unless($accounts->canUseForNewPostage($accounts->connection($original)), 423, 'Review the original carrier account before requesting a new rate.');
         $original = $this->reconcile($original);
         $replacement = $this->locked($original, function ($order, $original) use ($actor): WebsiteShipment {
             app(WebsitePaymentService::class)->assertFulfillable($order);

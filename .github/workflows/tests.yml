@@ -643,6 +643,9 @@ jobs:
         tests/Integration/TeamFileEventTargetsMySqlRecoveryTest.php tests/Integration/MarketplaceMySqlRecoveryTest.php tests/Integration/PlatformMailMySqlRecoveryTest.php
         tests/Integration/ServiceProposalMySqlRecoveryTest.php tests/Integration/FieldMaterialReviewMySqlRecoveryTest.php --compact
       if: matrix.group == 'schema'
+    - name: Verify workspace carrier ownership recovery
+      run: php ./vendor/bin/pest tests/Integration/WorkspaceCarrierKeyMySqlRecoveryTest.php --compact
+      if: matrix.group == 'schema'
     - name: Verify maker videos, catalog and Studio sponsorship migration recovery
       run: php ./vendor/bin/pest tests/Integration/MarketplaceVideoMySqlRecoveryTest.php tests/Integration/MakerVideoCatalogMySqlRecoveryTest.php tests/Integration/StudioSponsorshipMySqlRecoveryTest.php --compact
       if: matrix.group == 'schema'

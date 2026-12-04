@@ -50,8 +50,6 @@ return [
     'pirate_ship_bridge_tenant_ids' => $tenantIds('MANAGED_WEBSITE_PIRATE_SHIP_BRIDGE_TENANT_IDS'),
     'commerce_imports_enabled' => $bool('MANAGED_WEBSITE_COMMERCE_IMPORTS_ENABLED'),
     'commerce_imports_tenant_ids' => $tenantIds('MANAGED_WEBSITE_COMMERCE_IMPORTS_TENANT_IDS'),
-    'easypost_api_key' => env('MANAGED_WEBSITE_EASYPOST_API_KEY'),
-    'easypost_webhook_secret' => env('MANAGED_WEBSITE_EASYPOST_WEBHOOK_SECRET'),
     'easypost_api_base' => rtrim((string) env('MANAGED_WEBSITE_EASYPOST_API_BASE', 'https://api.easypost.com/v2'), '/'),
     'editor_enabled' => $bool('MANAGED_WEBSITE_EDITOR_ENABLED'),
     'publishing_enabled' => $bool('MANAGED_WEBSITE_PUBLISHING_ENABLED'),

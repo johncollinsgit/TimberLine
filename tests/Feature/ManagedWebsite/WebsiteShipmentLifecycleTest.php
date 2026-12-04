@@ -377,3 +377,25 @@ test('inactive foreign and marketing-only operators cannot buy postage', functio
     expect(fn () => $this->shipping->purchaseLabel($this->order, $this->quote, $actor))->toThrow(HttpException::class);
     expect($this->buyCalls)->toBe(0)->and(WebsiteShipment::query()->count())->toBe(0);
 })->with(['foreign', 'inactive', 'marketing']);
+
+test('a flagged credential cannot buy against a previously accepted rate', function (): void {
+    DB::table('workspace_carrier_key_reviews')->insert(['connection_id' => $this->connection->id, 'reason' => 'shared_key']);
+    expect(fn () => ($this->purchase)())->toThrow(HttpException::class)
+        ->and($this->buyCalls)->toBe(0)
+        ->and(WebsiteShipment::count())->toBe(0);
+});
+
+test('existing label evidence, signed events and refunds remain available during account ownership review', function (): void {
+    Queue::fake();
+    $shipment = ($this->purchase)();
+    DB::table('workspace_carrier_key_reviews')->insert(['connection_id' => $this->connection->id, 'reason' => 'shared_key']);
+    expect(data_get($this->lifecycle->providerEvidence($shipment), 'postage_label.id'))->toBe('pl_fixture_shp_parcel');
+    $payload = json_encode(['id' => 'evt_review', 'description' => 'tracker.updated', 'user_id' => 'user_parcel', 'mode' => 'test',
+        'result' => ['id' => 'trk_shp_parcel', 'shipment_id' => 'shp_parcel']], JSON_THROW_ON_ERROR);
+    $this->lifecycle->ingest($payload, ['X-Hmac-Signature' => 'hmac-sha256-hex='.hash_hmac('sha256', $payload, 'carrier-secret')], 'POST', '/webhooks/website-easypost');
+    Queue::assertPushed(ProcessWebsiteShippingEvent::class);
+    $refunded = $this->lifecycle->refund($shipment, $this->actor);
+    expect(data_get($refunded->parcel, '_native.refund_state'))->toBe('submitted')
+        ->and(fn () => $this->lifecycle->prepareReplacement($refunded, $this->actor, true))->toThrow(HttpException::class)
+        ->and($this->refundCalls)->toBe(1)->and($this->buyCalls)->toBe(1)->and($this->replacementCalls)->toBe(0);
+});

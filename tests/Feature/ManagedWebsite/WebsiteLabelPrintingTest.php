@@ -178,6 +178,36 @@ test('test PDF creates no postage or provider calls', function (): void {
     Http::assertNothingSent();
 });
 
+test('the label form opens the print dialog only on the matching opted-in redirect', function (): void {
+    $this->actingAs($this->actor)->withSession(['tenant_id' => $this->tenant->id]);
+    $this->get(route('managed-website.labels.show', $this->shipment))->assertOk()->assertSee('name="open_dialog" value="1"', false);
+    $post = route('managed-website.labels.print', $this->shipment);
+    $view = fn (string $id) => route('managed-website.labels.print-view', ['shipment' => $this->shipment, 'requestId' => $id]);
+    $auto = "labelImage.addEventListener('load', openAfterLoad";
+    $input = ['profile_id' => $this->profile['id']];
+    $manual = (string) Str::uuid();
+    $this->post($post, $input + ['request_id' => $manual])->assertRedirect($view($manual))->assertSessionMissing('open_label_print_dialog');
+    $this->get($view($manual).'?open_dialog=1')->assertOk()->assertSee('Open print dialog')->assertDontSee($auto, false);
+
+    $id = (string) Str::uuid();
+    $this->post($post, $input + ['request_id' => $id, 'open_dialog' => '1'])
+        ->assertRedirect($view($id))->assertSessionHas('open_label_print_dialog', $id);
+    $this->get($view($id))->assertOk()->assertSee($auto, false);
+    $this->get($view($id))->assertOk()->assertSee('Open print dialog')->assertDontSee($auto, false);
+    expect($this->shipment->events()->where('event_type', 'label_print_result')->count())->toBe(0);
+
+    // A newly opted-in attempt cannot arm a different request opened in a second tab.
+    $another = (string) Str::uuid();
+    $this->post($post, $input + ['request_id' => $another, 'open_dialog' => '1'])->assertRedirect($view($another));
+    $this->get($view($manual))->assertOk()->assertDontSee($auto, false);
+    $this->prints->result($this->shipment, $this->actor, $id, 'cancelled');
+    $this->withSession(['open_label_print_dialog' => $id])->get($view($id))->assertOk()
+        ->assertSee('Result already recorded')->assertDontSee($auto, false);
+    expect($this->shipment->events()->where('event_type', 'label_print_result')->count())->toBe(1);
+    Http::assertSentCount(1);
+    Http::assertNotSent(fn ($request) => $request->method() !== 'GET');
+});
+
 test('foreign tenant downloads and another operator print request fail closed', function (): void {
     $this->documents->prepare($this->shipment);
     $other = Tenant::query()->create(['name' => 'Foreign print tenant', 'slug' => 'foreign-print-tenant']);
