@@ -4,8 +4,13 @@ namespace App\Livewire\Shipping;
 
 use App\Models\Order;
 use App\Models\Scent;
+use App\Models\ShopifyStore;
 use App\Models\Size;
+use App\Models\TenantSite;
 use App\Models\User;
+use App\Services\ManagedWebsite\WebsiteCommerceService;
+use App\Services\ManagedWebsite\WebsiteShippingAccessService;
+use App\Services\OperationsDisplay\DisplayAccess;
 use App\Services\Shipping\BusinessDayCalculator;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
@@ -14,6 +19,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\Rule;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
 use Livewire\WithPagination;
 
@@ -30,6 +36,9 @@ class Orders extends Component
      * Without it you get: Property ...::$page does not exist
      */
     public int $page = 1;
+
+    #[Locked]
+    public ?int $shippingWorkspaceId = null;
 
     // Filters / view state
     public string $view = 'table';       // list | table | timeline | gantt
@@ -123,6 +132,17 @@ class Orders extends Component
 
     public function mount(): void
     {
+        $token = request()->attributes->get('current_tenant_id') ?? request()->query('tenant') ?? session('tenant_id');
+        if ($token !== null) {
+            $selected = is_scalar($token) ? $this->shippingMemberships()->first(
+                fn ($tenant) => in_array((string) $token, [(string) $tenant->id, $tenant->slug], true)
+            ) : null;
+            // An unknown selection must never open the wider default list.
+            $this->shippingWorkspaceId = (int) ($selected?->id ?? 0);
+            if ($selected && request()->hasSession()) {
+                session()->put('tenant_id', $selected->id);
+            }
+        }
         $this->applyUserPreferences();
 
         if ($this->timelineYm === '') {
@@ -432,10 +452,30 @@ class Orders extends Component
      */
     protected function ownedOrders(): Builder
     {
-        $user = auth()->user();
-        $tenantIds = $user instanceof User ? $user->accessibleTenantIds() : [];
+        return Order::query()->whereIn('tenant_id', $this->shippingMemberships()->pluck('id'));
+    }
 
-        return Order::query()->whereIn('tenant_id', $tenantIds);
+    private function shippingMemberships(): Collection
+    {
+        $actor = auth()->user();
+        if (! $actor instanceof User || ! $actor->is_active) {
+            return collect();
+        }
+        $query = $actor->tenants()->wherePivot('membership_active', true)->wherePivotIn('role', DisplayAccess::MANAGERS);
+        if ($this->shippingWorkspaceId !== null) {
+            $query->whereKey($this->shippingWorkspaceId);
+        }
+        // A workspace change in another tab also constrains the next Livewire request.
+        if (request()->isMethod('POST') && ($active = session('tenant_id')) !== null) {
+            $query->where(function (Builder $q) use ($active): void {
+                $q->where('tenants.slug', (string) $active);
+                if (ctype_digit((string) $active)) {
+                    $q->orWhere('tenants.id', (int) $active);
+                }
+            });
+        }
+
+        return $query->get(['tenants.id', 'tenants.name', 'tenants.slug']);
     }
 
     // --- Order editing (due_at + ship_by_at + status) ---
@@ -552,8 +592,7 @@ class Orders extends Component
             return (int) $this->lineOrder[$lineId];
         }
 
-        $lineModelClass = $this->lineModelClass();
-        $orderId = $lineModelClass::query()->whereKey($lineId)->value('order_id');
+        $orderId = $this->ownedLines()->whereKey($lineId)->value('order_id');
 
         if ($orderId) {
             $this->lineOrder[$lineId] = (int) $orderId;
@@ -643,8 +682,7 @@ class Orders extends Component
 
         abort_if(empty($updates), 500, 'No qty column found to update on order_lines.');
 
-        $lineModelClass = $this->lineModelClass();
-        $lineModelClass::query()->whereKey($lineId)->update($updates);
+        $this->ownedLines()->whereKey($lineId)->update($updates);
 
         unset($this->lineDirty[$lineId]); // keep sparse map behavior
     }
@@ -796,10 +834,8 @@ class Orders extends Component
 
         $orderId = $this->ensureLineOrderForLine($lineId);
 
-        $lineModelClass = $this->lineModelClass();
-
-        DB::transaction(function () use ($lineModelClass, $lineId, $orderId) {
-            $line = $lineModelClass::query()->lockForUpdate()->findOrFail($lineId);
+        DB::transaction(function () use ($lineId, $orderId) {
+            $line = $this->ownedLines()->lockForUpdate()->findOrFail($lineId);
 
             if ($orderId !== null && (int) $line->order_id !== (int) $orderId) {
                 abort(409, 'Line/order mismatch.');
@@ -903,6 +939,7 @@ class Orders extends Component
         $wickId = $lineHasWickId ? (int) ($this->newLine[$orderId]['wick_id'] ?? 0) : null;
 
         DB::transaction(function () use ($lineModelClass, $orderId, $scent, $size, $qtyToAdd, $lineHasWickId, $wickId) {
+            $this->ownedOrders()->whereKey($orderId)->lockForUpdate()->firstOrFail();
             $q = $lineModelClass::query()
                 ->where('order_id', $orderId)
                 ->where('scent_id', $scent->id)
@@ -985,7 +1022,7 @@ class Orders extends Component
 
     private function hydrateLineDraftsForOrder(int $orderId): void
     {
-        $order = Order::query()
+        $order = $this->ownedOrders()
             ->whereKey($orderId)
             ->with([
                 'lines' => function ($rel) {
@@ -1028,6 +1065,13 @@ class Orders extends Component
         foreach ($lineIds as $id) {
             unset($this->lineDirty[$id]);
         }
+    }
+
+    private function ownedLines(): Builder
+    {
+        $model = $this->lineModelClass();
+
+        return $model::query()->whereIn('order_id', $this->ownedOrders()->select('orders.id'));
     }
 
     private function lineModelClass(): string
@@ -1076,6 +1120,51 @@ class Orders extends Component
         });
     }
 
+    private function applyQueueSearch(Builder $orders, string $input): void
+    {
+        $query = trim(mb_substr($input, 0, 100));
+        $query = preg_replace('/^#\s*(?=[\pL\pN])/u', '', $query) ?? $query;
+        $terms = preg_split('/\s+/u', $query, 4, PREG_SPLIT_NO_EMPTY) ?: [];
+        $orderFields = ['order_number', 'shopify_name', 'customer_name', 'shipping_name', 'shipping_company', 'order_label', 'container_name'];
+        $lineFields = ['order_lines.raw_title', 'order_lines.raw_variant', 'order_lines.sku', 'order_lines.scent_name', 'order_lines.size_code', 'scents.name', 'sizes.code', 'sizes.label'];
+
+        foreach ($terms as $term) {
+            $pattern = '%'.strtr($term, ['!' => '!!', '%' => '!%', '_' => '!_']).'%';
+            $orders->where(function (Builder $match) use ($pattern, $term, $orderFields, $lineFields): void {
+                foreach ($orderFields as $field) {
+                    $match->orWhereRaw("$field LIKE ? ESCAPE '!'", [$pattern]);
+                }
+                if (ctype_digit($term) && strlen($term) <= 18) {
+                    $match->orWhere('shopify_order_id', (int) $term);
+                }
+                $match->orWhereHas('lines', function (Builder $lines) use ($pattern, $lineFields): void {
+                    $lines->leftJoin('scents', 'scents.id', '=', 'order_lines.scent_id')
+                        ->leftJoin('sizes', 'sizes.id', '=', 'order_lines.size_id')
+                        ->where(function (Builder $matchLine) use ($pattern, $lineFields): void {
+                            foreach ($lineFields as $field) {
+                                $matchLine->orWhereRaw("$field LIKE ? ESCAPE '!'", [$pattern]);
+                            }
+                        });
+                });
+            });
+        }
+
+        $orders->orderByRaw(
+            'CASE WHEN order_number IN (?, ?) OR shopify_name IN (?, ?) THEN 0 WHEN shopify_order_id = ? THEN 1 WHEN customer_name = ? OR shipping_name = ? THEN 2 ELSE 3 END',
+            [$query, '#'.$query, $query, '#'.$query, ctype_digit($query) && strlen($query) <= 18 ? (int) $query : null, $query, $query]
+        );
+    }
+
+    public function openQueueResult(int $orderId): void
+    {
+        $this->ownedOrders()->findOrFail($orderId);
+        $this->view = 'list';
+        if (empty($this->expanded[$orderId])) {
+            $this->toggle($orderId);
+        }
+        $this->dispatch('shipping-order-opened', orderId: $orderId);
+    }
+
     private function baseQuery(): Builder
     {
         $status = $this->status ?: 'all';
@@ -1085,7 +1174,7 @@ class Orders extends Component
         $sortKey = array_key_exists($this->sort, self::SORTS) ? $this->sort : 'ship_by_at';
         $dir = strtolower($this->dir) === 'desc' ? 'desc' : 'asc';
 
-        $q = Order::query()
+        $q = $this->ownedOrders()
             ->select('orders.*')
             ->with([
                 'lines' => function ($rel) {
@@ -1122,26 +1211,14 @@ class Orders extends Component
 
         if ($source !== 'all') {
             if ($source === 'manual') {
-                $q->whereNull('source');
+                $q->where(fn (Builder $manual) => $manual->whereNull('source')->orWhere('source', 'manual'));
             } else {
                 $q->where('source', $source);
             }
         }
 
         if ($search !== '') {
-            $s = '%'.$search.'%';
-            $q->where(function (Builder $inner) use ($s) {
-                $inner->where('order_number', 'like', $s)
-                    ->orWhere('order_label', 'like', $s)
-                    ->orWhere('container_name', 'like', $s)
-                    ->orWhere('customer_name', 'like', $s)
-                    ->orWhereHas('lines', function (Builder $l) use ($s) {
-                        $l->where(function (Builder $ll) use ($s) {
-                            $ll->where('scent_name', 'like', $s)
-                                ->orWhere('size_code', 'like', $s);
-                        });
-                    });
-            });
+            $this->applyQueueSearch($q, $search);
         }
 
         $q->tap(function (Builder $qq) use ($sortKey, $dir) {
@@ -1259,8 +1336,24 @@ class Orders extends Component
             ->orderBy('code')
             ->get(['id', 'code']);
 
+        $actor = auth()->user();
+        $deskTenants = $this->shippingMemberships();
+        $deskTenant = $deskTenants->count() === 1 ? $deskTenants->first() : null;
+        $canOpenNative = $deskTenant && app(WebsiteShippingAccessService::class)->canManage($deskTenant, $actor)
+            && TenantSite::forTenant($deskTenant)->exists();
+        $retailDomains = $deskTenant ? ShopifyStore::forTenant($deskTenant)->where('store_key', 'retail')
+            ->whereNotNull('installed_at')->limit(2)->pluck('shop_domain') : collect();
+        $retailDomain = $retailDomains->count() === 1 ? strtolower((string) $retailDomains->first()) : '';
+        $shopifyDraftUrl = preg_match('/^([a-z0-9][a-z0-9-]*)\.myshopify\.com$/D', $retailDomain, $shop)
+            ? 'https://admin.shopify.com/store/'.$shop[1].'/draft_orders/new' : null;
+
         return view('livewire.shipping.orders', [
             'orders' => $orders,
+            'orderDeskTenantIds' => $deskTenants->map(fn ($tenant) => (int) $tenant->id)->all(),
+            'nativeOrdersUrl' => $canOpenNative ? route('managed-website.orders.index', ['tenant' => $deskTenant->id]) : null,
+            'shopifyDraftUrl' => $shopifyDraftUrl,
+            'createNativeUrl' => $canOpenNative && app(WebsiteCommerceService::class)->enabledFor($deskTenant)
+                ? route('managed-website.orders.create', ['tenant' => $deskTenant->id]) : null,
             'statuses' => array_merge(['all'], self::STATUSES),
             'sorts' => array_keys(self::SORTS),
             'timelineMonth' => $timelineMonth,

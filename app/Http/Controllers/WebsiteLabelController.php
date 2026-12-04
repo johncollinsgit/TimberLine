@@ -77,7 +77,12 @@ class WebsiteLabelController extends Controller
         $data = $request->validate(['request_id' => ['required', 'uuid'], 'profile_id' => ['required', 'uuid']]);
         app(WebsiteLabelPrintService::class)->request($shipment, $request->user(), $data['profile_id'], $data['request_id']);
 
-        return redirect()->route('managed-website.labels.print-view', ['shipment' => $shipment, 'requestId' => $data['request_id']]);
+        $next = redirect()->route('managed-website.labels.print-view', ['shipment' => $shipment, 'requestId' => $data['request_id']]);
+        if ($request->boolean('open_dialog')) {
+            $next->with('open_label_print_dialog', $data['request_id']);
+        }
+
+        return $next;
     }
 
     public function printView(Request $request, WebsiteShipment $shipment, string $requestId): View

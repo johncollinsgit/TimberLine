@@ -163,10 +163,12 @@
       head.insertBefore(filterToggle, close); setFiltersOpen(false);
     }
     for (const [key, title, items] of [['type', 'All types', []], ['project', 'All projects / areas', []], ['person', 'Anyone', []], ['state', 'All work', [{ id: 'active', title: 'Active work' }, { id: 'closed', title: 'Completed / archived' }]]]) {
+      if (options.filterKeys && !options.filterKeys.includes(key)) continue;
       const select = element('select'); select.setAttribute('aria-label', title); select.append(new Option(title, ''));
       for (const item of items) select.append(new Option(item.title, item.id));
       select.onchange = () => { updateFilterLabel(); run(); }; selects[key] = select; filters.append(select);
     }
+    if (!Object.keys(selects).length) filters.hidden = true;
     const status = element('p', '', 'eb-search-status'); status.setAttribute('role', 'status'); status.setAttribute('aria-live', 'polite');
     const list = element('div', null, 'eb-search-list'); list.id = uid + '-list'; list.setAttribute('role', 'listbox'); list.setAttribute('aria-label', 'Workspace search results');
     const more = element('button', 'View all results', 'eb-search-more'); more.type = 'button'; more.onmousedown = event => event.preventDefault();
@@ -197,13 +199,13 @@
       try {
         const accepted = await options.open(row, () => opened && scope === currentScope && ticket === serial && options.available?.() !== false);
         if (scope !== currentScope || ticket !== serial || accepted === false) return;
-        if (row.type !== 'command') { recent = [row.id, ...recent.filter(id => id !== row.id)].slice(0, 8); try { sessionStorage.setItem(recentKey(), JSON.stringify(recent)); } catch { /* Optional. */ } }
+        if (row.type !== 'command' && options.remember?.(row) !== false) { recent = [row.id, ...recent.filter(id => id !== row.id)].slice(0, 8); try { sessionStorage.setItem(recentKey(), JSON.stringify(recent)); } catch { /* Optional. */ } }
         closePanel(false);
       } catch (error) { status.textContent = error.message || 'This item could not be opened. Search again.'; }
     }
     function facets(data) {
       for (const key of ['type', 'project', 'person']) {
-        if (!data?.[key]) continue;
+        if (!data?.[key] || !selects[key]) continue;
         const select = selects[key], value = select.value;
         const previousLabel = select.selectedOptions[0]?.textContent;
         select.replaceChildren(select.options[0]);
@@ -245,7 +247,7 @@
       }
       for (const node of [...list.children]) if (!retained.has(node)) node.remove();
       if (rows.length) { const selected = selectedKey ? rows.findIndex(row => rowIdentity(row) === selectedKey) : -1; choose(selected >= 0 ? selected : append ? Math.max(0, previousActive) : 0); }
-      status.textContent = rows.length ? (input.value.trim() ? rows.length + ' results' : 'Recent items and commands') + (cursor ? ' · More available' : '') : result.partial_notice ? '' : 'No results. Try fewer words or clear a filter.';
+      status.textContent = rows.length ? (input.value.trim() ? rows.length + (rows.length === 1 ? ' result' : ' results') : 'Recent items and commands') + (cursor ? ' · More available' : '') : result.partial_notice ? '' : 'No results. Try fewer words or clear a filter.';
       if (result.partial_notice) status.textContent += (status.textContent ? ' · ' : '') + result.partial_notice;
       const returnToInput = document.activeElement === more && !cursor;
       more.hidden = !cursor; more.textContent = expanded ? 'Load more results' : 'View all results'; more.disabled = false;
@@ -261,7 +263,7 @@
         const result = await options.search({ q: input.value, filters: selectedFilters(), cursor: append ? cursor : null, limit: append ? 25 : 8, recent, signal: controller.signal, onProgress: partial => {
           if (ticket !== serial || currentScope !== scope || !opened) return false;
           paint(partial, append, progressed); progressed = true;
-          status.textContent = (rows.length ? rows.length + ' results · ' : '') + 'Searching other apps…';
+          status.textContent = (rows.length ? rows.length + (rows.length === 1 ? ' result · ' : ' results · ') : '') + 'Searching other apps…';
           return true;
         } });
         if (ticket !== serial || currentScope !== scope || !opened) return;
@@ -274,7 +276,7 @@
     form.onsubmit = event => { event.preventDefault(); if (!opened) show(); else if (active >= 0) activate(active); else if (rows.length) activate(0); else run(); };
     input.onfocus = () => { if (!opened) show(); };
     input.addEventListener('compositionstart', () => { composing = true; }); input.addEventListener('compositionend', () => { composing = false; run(); });
-    input.oninput = () => { serial++; controller?.abort(); rows = []; list.replaceChildren(); input.removeAttribute('aria-activedescendant'); cursor = null; more.hidden = true; status.textContent = 'Searching…'; if (!opened) expand(); clearTimeout(timer); if (!composing) timer = setTimeout(() => run(), 100); };
+    input.oninput = () => { serial++; controller?.abort(); rows = []; list.replaceChildren(); input.removeAttribute('aria-activedescendant'); cursor = null; more.hidden = true; status.textContent = 'Searching…'; if (!opened) expand(); clearTimeout(timer); if (!composing) timer = setTimeout(() => run(), options.inputDelay ?? 100); };
     host.addEventListener('keydown', event => {
       if (event.isComposing) return;
       if (event.key === 'Escape' && opened) { event.preventDefault(); event.stopPropagation(); closePanel(); }

@@ -13,6 +13,7 @@ use App\Services\ManagedWebsite\WebsiteCatalogService;
 use App\Services\ManagedWebsite\WebsiteMediaUrls;
 use App\Services\ManagedWebsite\WebsiteShippingReadinessService;
 use App\Services\ManagedWebsite\WebsiteStarterCatalog;
+use App\Services\Shipping\ModernForestryVessel;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -64,7 +65,7 @@ class WebsiteCatalogController extends Controller
         return view('managed-website.catalog.products', ['site' => $site, 'products' => $query->paginate(30)->withQueryString(), 'filters' => $filters, 'status' => $status, 'counts' => $counts, 'collections' => $this->collectionsFor($site), 'canEdit' => app(ManagedWebsiteService::class)->editorEnabledFor($site->tenant), 'missingWeightProductCount' => $shipping->missingWeights($site)->distinct()->count('website_product_id')]);
     }
 
-    public function shippingWeights(Request $request, WebsiteCatalogService $catalog, WebsiteShippingReadinessService $shipping)
+    public function shippingWeights(Request $request, WebsiteCatalogService $catalog, WebsiteShippingReadinessService $shipping, ModernForestryVessel $vessels)
     {
         $site = $this->site($request);
         $catalog->assertEditor($site, $request->user());
@@ -81,8 +82,11 @@ class WebsiteCatalogController extends Controller
                 ->orWhereHas('product', fn ($query) => $query->where('title', 'like', $like)));
         }
 
+        $variants = $query->orderBy('website_product_id')->orderBy('id')->paginate(30)->withQueryString();
+
         return view('managed-website.catalog.shipping-weights', [
-            'site' => $site, 'variants' => $query->orderBy('website_product_id')->orderBy('id')->paginate(30)->withQueryString(),
+            'site' => $site, 'variants' => $variants, 'vesselSpec' => $vessels->reference($site->tenant),
+            'vesselVariantIds' => $vessels->nativeVariantIds($site->tenant, $site->id, $variants->pluck('id')->all()),
             'filters' => $filters, 'missingWeightCount' => $shipping->missingWeights($site)->count(),
         ]);
     }

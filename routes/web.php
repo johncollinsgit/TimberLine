@@ -452,6 +452,8 @@ $landlordRoutes = static function (): void {
         ->name('commercial.templates.reorder');
     Route::get('/landlord/tenants', [LandlordTenantDirectoryController::class, 'index'])
         ->name('tenants.index');
+    Route::get('/landlord/tenants/easypost', \App\Http\Controllers\Landlord\LandlordEasyPostDirectoryController::class)
+        ->name('tenants.easypost');
     Route::get('/landlord/tenants/create', [LandlordTenantDirectoryController::class, 'create'])
         ->name('tenants.create');
     Route::post('/landlord/tenants', [LandlordTenantDirectoryController::class, 'store'])
@@ -1208,6 +1210,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     Route::middleware(['tenant.access'])->prefix('workspace')->name('workspace-settings.')->controller(\App\Http\Controllers\WorkspaceSettingsController::class)->group(function (): void {
         Route::get('/settings', 'index')->name('index');
+        Route::get('/settings/easypost', [\App\Http\Controllers\WebsiteCarrierSetupController::class, 'workspace'])->name('easypost');
+        Route::post('/settings/easypost', [\App\Http\Controllers\WebsiteCarrierSetupController::class, 'saveWorkspace'])->name('easypost.save');
         Route::get('/settings/business', 'business')->name('business');
         Route::put('/settings/business', 'saveBusiness')->name('business.save');
         Route::get('/setup', 'setup')->name('setup');
@@ -1481,6 +1485,17 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::get('/shipping/orders', ShippingOrders::class)
             ->name('shipping.orders');
     });
+
+    Route::middleware(['role:admin,manager', 'tenant.access'])
+        ->get('/operations/orders/printing/test.pdf', [\App\Http\Controllers\Shipping\CompactOrderController::class, 'calibration'])
+        ->name('operations-orders.print-test');
+    Route::middleware(['role:admin,manager', 'tenant.access'])
+        ->get('/operations/orders/{source}/{order}', \App\Http\Controllers\Shipping\CompactOrderController::class)
+        ->whereIn('source', ['shopify', 'native'])->whereNumber('order')->name('operations-orders.show');
+
+    Route::middleware(['role:admin,manager', 'tenant.access', 'throttle:30,1'])
+        ->post('/operations/orders/{source}/{order}/rates', [\App\Http\Controllers\Shipping\CompactOrderController::class, 'rates'])
+        ->whereIn('source', ['shopify', 'native'])->whereNumber('order')->name('operations-orders.rates');
 
     // Pouring
     Route::middleware(['role:admin,manager,pouring'])->group(function () {

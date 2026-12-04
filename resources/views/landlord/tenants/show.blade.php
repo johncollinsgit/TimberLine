@@ -918,6 +918,7 @@
             <section class="rounded-3xl border border-zinc-200 bg-white p-6 shadow-sm">
                 <h3 class="text-lg font-semibold text-zinc-900">Tenant Applications</h3>
                 <p class="mt-1 text-sm text-zinc-600">Wholesale submissions and module access requests tied to this tenant.</p>
+                <a href="{{ route('landlord.tenants.easypost', ['q' => $tenant->slug]) }}" class="mt-2 inline-block text-sm font-semibold text-emerald-800 underline underline-offset-4">Review EasyPost connection</a>
                 <div class="mt-4 overflow-hidden rounded-2xl border border-zinc-200">
                     <table class="w-full divide-y divide-zinc-200 text-sm">
                         <thead class="bg-zinc-50 text-left text-xs uppercase tracking-[0.12em] text-zinc-500">
