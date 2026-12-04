@@ -195,8 +195,8 @@ test('a restricted member can explicitly send a workspace setup request while ti
     $this->assertDatabaseCount('tenant_support_tickets', 1);
     foreach ([1, 2] as $attempt) {
         $this->post($url, [...$fields, 'priority' => 'urgent', 'subject' => 'Untrusted subject', 'ticket' => $existing->id,
-            'created_by_user_id' => $member->id + 200])->assertRedirect(route('workspace-settings.personal', $params).'#setup-support-confirmation')
-            ->assertSessionHas('setup_support_saved', true);
+            'created_by_user_id' => $member->id + 200])->assertRedirect(route('workspace-settings.personal', $params))
+            ->assertSessionHas('status', 'Your setup request is in the Everbranch support queue.');
     }
     $this->assertDatabaseCount('tenant_support_tickets', 2);
     $this->assertDatabaseCount('tenant_support_ticket_messages', 1);

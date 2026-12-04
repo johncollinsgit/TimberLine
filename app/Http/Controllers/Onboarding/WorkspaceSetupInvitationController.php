@@ -89,7 +89,7 @@ final class WorkspaceSetupInvitationController extends Controller
         ]);
 
         return redirect()->route('workspace-settings.personal', ['tenant' => $tenant->slug])
-            ->withFragment('setup-support-confirmation')->with('setup_support_saved', true);
+            ->with('status', 'Your setup request is in the Everbranch support queue.');
     }
 
     private function hasWorkspaceAdmin(Tenant $tenant): bool

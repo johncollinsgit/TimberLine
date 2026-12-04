@@ -12,9 +12,6 @@
             @if($canUseAccountHelp)
                 <a class="ws-button secondary" href="{{ route('account-help.index', ['tenant' => $tenant->slug]) }}#setup-support">Open setup support</a>
             @else
-                @if(session('setup_support_saved'))
-                    <p id="setup-support-confirmation" class="ws-notice scroll-mt-16" role="status" tabindex="-1">Your setup request is in the Everbranch support queue.</p>
-                @endif
                 <details id="setup-support-request" @if($errors->has('setup_message')) open @endif>
                     <summary>Open setup support</summary>
                     <form method="post" action="{{ route('workspace-settings.personal.support', ['tenant' => $tenant->slug]) }}">
