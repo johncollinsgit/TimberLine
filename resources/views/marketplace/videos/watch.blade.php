@@ -5,6 +5,7 @@
 <div class="page-shell watch-channel">
     <h1>{{ $maker ? 'Watch '.$maker->name : 'Watch the makers' }}</h1>
     <p>Find ideas for starting a business, go inside makers’ workshops, or discover a business for your next market.</p>
+    @include('marketplace.videos.live')
     <nav class="watch-filters" aria-label="Video theme">
         @foreach(['' => 'All themes', ...\App\Models\Marketplace\MakerVideo::THEMES] as $theme => $label)
             <a href="{{ route('marketplace.public.watch', array_filter([...$filters, 'theme' => $theme])) }}" @if((string) ($filters['theme'] ?? '') === $theme) aria-current="page" @endif>{{ $label }}</a>

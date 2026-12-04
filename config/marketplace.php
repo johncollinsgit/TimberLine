@@ -1,6 +1,11 @@
 <?php
 
 return [
+    'studio_meta' => [
+        'id' => env('STUDIO_META_APP_ID'),
+        'secret' => env('STUDIO_META_APP_SECRET'),
+        'login_config' => env('STUDIO_META_LOGIN_CONFIG_ID'),
+    ],
     'enabled' => (bool) env('MARKETPLACE_ENABLED', false),
     // Private example-data preview only. This never grants merchant, tenant or payment access.
     'account_preview_user_ids' => array_values(array_map('intval', array_filter(
@@ -24,6 +29,8 @@ return [
     'video_shopify_client_secret' => env('MARKETPLACE_VIDEO_SHOPIFY_CLIENT_SECRET'),
     'api_version' => '2026-10',
     'currency' => 'USD',
+    'stream_account' => env('MARKETPLACE_STREAM_ACCOUNT'),
+    'stream_token' => env('MARKETPLACE_STREAM_TOKEN'),
     'video_upload_mb' => max(1, min(2048, (int) env('MARKETPLACE_VIDEO_UPLOAD_MB', 512))),
     'video_ffmpeg' => env('MARKETPLACE_VIDEO_FFMPEG', 'ffmpeg'),
     'video_ffprobe' => env('MARKETPLACE_VIDEO_FFPROBE', 'ffprobe'),

@@ -365,3 +365,19 @@ Schedule::command('campus-facilities:expire-voice')->everyMinute()->withoutOverl
 \Illuminate\Support\Facades\Schedule::command('customer-sources:renew-square --limit=200')->dailyAt('00:40')->withoutOverlapping();
 
 Schedule::command('watershed:process')->everyMinute()->withoutOverlapping(5)->runInBackground();
+
+Schedule::call(function () {
+    $stream = app(\App\Services\Marketplace\MakerLiveStream::class);
+    if (! $stream->configured()) {
+        return;
+    }
+    $stale = \Illuminate\Support\Facades\DB::table('marketplace_studio_live_shows')->whereIn('state', ['ready', 'live', 'closing'])
+        ->where('last_seen_at', '<', now()->subMinutes(5))->orderBy('last_seen_at')->limit(20)->get();
+    foreach ($stale as $show) {
+        try {
+            $stream->stop($show->maker_id, $show->id, true);
+        } catch (\Throwable $e) {
+            report($e);
+        }
+    }
+})->name('marketplace:close-stale-live-shows')->everyFiveMinutes()->withoutOverlapping();

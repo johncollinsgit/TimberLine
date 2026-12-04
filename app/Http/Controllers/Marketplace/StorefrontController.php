@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Marketplace\Checkout;
 use App\Models\Marketplace\Listing;
 use App\Models\Marketplace\Maker;
+use App\Models\Marketplace\MakerVideo;
 use App\Models\Marketplace\PickupLocation;
 use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\MarketplaceCheckout;
@@ -50,9 +51,11 @@ class StorefrontController extends Controller
         $markets = \App\Models\Marketplace\Market::where('status', 'published')->where('ends_at', '>=', now())
             ->whereHas('makers', fn ($q) => $q->where('marketplace_makers.id', $maker->id)->where('marketplace_market_makers.status', 'approved'))
             ->orderBy('starts_at')->limit(6)->get();
-        $hasVideos = \App\Models\Marketplace\MakerVideo::published()->where('maker_id', $maker->id)->exists();
+        $videos = MakerVideo::published()->where('maker_id', $maker->id)->orderByDesc('publish_at')->limit(6)->get();
+        $art = 'images/marketplace/channels/'.$maker->slug;
+        $channelArt = preg_match('/^[a-z0-9-]+$/D', $maker->slug) && is_file(public_path($art.'-cover.webp')) ? '/'.$art : null;
 
-        return view('marketplace.maker', ['maker' => $maker, 'markets' => $markets, 'hasVideos' => $hasVideos, 'listings' => $this->listings()->where('maker_id', $maker->id)->get()]);
+        return view('marketplace.maker', ['maker' => $maker, 'markets' => $markets, 'videos' => $videos, 'liveShows' => app(\App\Services\Marketplace\MakerLiveStream::class)->visible($maker->id), 'channelArt' => $channelArt, 'listings' => $this->listings()->where('maker_id', $maker->id)->get()]);
     }
 
     public function cart(Request $request, MarketplaceCheckout $checkout)

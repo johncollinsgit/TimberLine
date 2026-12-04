@@ -7128,6 +7128,27 @@ CREATE TABLE `marketplace_stores` (
   UNIQUE KEY `mm_store_host` (`host`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `marketplace_studio_live_shows`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `marketplace_studio_live_shows` (
+  `id` char(36) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `maker_id` bigint unsigned NOT NULL,
+  `maker_ids` json NOT NULL,
+  `title` varchar(160) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `input_uid` varchar(32) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `player_host` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `state` varchar(20) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `last_seen_at` timestamp NOT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `marketplace_studio_live_shows_maker_id_foreign` (`maker_id`),
+  KEY `marketplace_studio_live_shows_state_index` (`state`),
+  KEY `marketplace_studio_live_shows_last_seen_at_index` (`last_seen_at`),
+  CONSTRAINT `marketplace_studio_live_shows_maker_id_foreign` FOREIGN KEY (`maker_id`) REFERENCES `marketplace_makers` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `marketplace_video_catalog_sources`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
@@ -15237,3 +15258,4 @@ INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (354,'2026_11_27_19
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (355,'2026_12_01_180000_create_dance_registration_tables',63);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (356,'2026_12_01_200000_create_trajectory_cash_forecasts',64);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (357,'2026_12_01_220000_add_saved_cart_to_dance_families',65);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (358,'2026_12_03_220000_create_marketplace_studio_live_shows',66);

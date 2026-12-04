@@ -6,6 +6,38 @@ use Illuminate\Support\Facades\Schema;
 
 uses(Tests\TestCase::class);
 
+it('recovers the live show maker relationship and discovery indexes without losing shows', function (): void {
+    if (DB::connection()->getDriverName() !== 'mysql' || ! preg_match('/(^|_)(ci|test|testing)(_|$)/i', DB::connection()->getDatabaseName())) {
+        $this->markTestSkipped('Requires a disposable MySQL test database.');
+    }
+    $migration = require database_path('migrations/2026_12_03_220000_create_marketplace_studio_live_shows.php');
+    $migration->up();
+    $name = 'marketplace_studio_live_shows';
+    $id = (string) Illuminate\Support\Str::uuid();
+    $maker = DB::table('marketplace_makers')->insertGetId(['name' => 'Studio fixture', 'slug' => 'studio-'.$id, 'city' => 'Easley', 'story' => 'Fictional maker.']);
+    try {
+        DB::table($name)->insert(['id' => $id, 'maker_id' => $maker, 'maker_ids' => json_encode([$maker]), 'title' => 'Private rehearsal', 'state' => 'ended', 'last_seen_at' => now()]);
+        $before = (array) DB::table($name)->find($id);
+        Schema::table($name, function (Blueprint $table) {
+            $table->dropForeign(['maker_id']);
+            $table->dropIndex(['state']);
+            $table->dropIndex(['last_seen_at']);
+        });
+        $migration->up();
+        $migration->up();
+        $migration->down();
+        $foreign = collect(Schema::getForeignKeys($name))->firstWhere('columns', ['maker_id']);
+        expect((array) DB::table($name)->find($id))->toBe($before)
+            ->and($foreign['foreign_table'])->toBe('marketplace_makers')
+            ->and(strtolower($foreign['on_delete']))->toBe('cascade')
+            ->and(Schema::hasIndex($name, ['state']))->toBeTrue()
+            ->and(Schema::hasIndex($name, ['last_seen_at']))->toBeTrue();
+    } finally {
+        DB::table($name)->where('id', $id)->delete();
+        DB::table('marketplace_makers')->where('id', $maker)->delete();
+    }
+});
+
 it('restores interrupted video indexes and missing invitation table while preserving media and historical product attribution', function () {
     if (DB::connection()->getDriverName() !== 'mysql' || ! preg_match('/(^|_)(ci|test|testing)(_|$)/i', DB::connection()->getDatabaseName())) {
         $this->markTestSkipped('Requires a disposable MySQL test database.');

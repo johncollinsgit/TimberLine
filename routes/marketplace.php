@@ -21,6 +21,12 @@ Route::get('/marketplace/preview', \App\Http\Controllers\Marketplace\AccountPrev
 if (config('marketplace.host')) {
     Route::domain(config('marketplace.host'))->middleware(MarketplacePublicHost::class)->name('marketplace.public.')->group(function (): void {
         Route::get('/', [StorefrontController::class, 'index'])->name('home');
+        Route::prefix('/studio-auth/meta')->middleware('throttle:30,1,studio-meta')->group(function (): void {
+            Route::get('/start', [\App\Http\Controllers\Marketplace\StudioMetaController::class, 'start'])->name('studio.meta.start');
+            Route::get('/callback', [\App\Http\Controllers\Marketplace\StudioMetaController::class, 'callback'])->name('studio.meta.callback');
+            Route::post('/redeem', [\App\Http\Controllers\Marketplace\StudioMetaController::class, 'redeem'])
+                ->withoutMiddleware([\Illuminate\Foundation\Http\Middleware\VerifyCsrfToken::class])->name('studio.meta.redeem');
+        });
         require __DIR__.'/marketplace-video-catalog.php';
         Route::get('/markets', [\App\Http\Controllers\Marketplace\MarketController::class, 'index'])->name('markets');
         Route::prefix('/maker/{id}/studio/social')->whereNumber('id')->middleware('throttle:20,1')->group(function () {
@@ -28,6 +34,25 @@ if (config('marketplace.host')) {
             Route::get('/{platform}/{account}', [SocialVideoImportController::class, 'clips'])->whereIn('platform', ['instagram', 'facebook'])->whereNumber('account');
             Route::post('/{platform}/{account}/{clip}', [SocialVideoImportController::class, 'file'])->whereIn('platform', ['instagram', 'facebook'])->whereNumber(['account', 'clip']);
         });
+        Route::post('/maker/{id}/studio/connection', [\App\Http\Controllers\Marketplace\StudioConnectionController::class, 'grant'])
+            ->whereNumber('id')->middleware('throttle:10,60,mm-maker-studio-grant')->name('maker.studio.grant');
+        Route::prefix('/studio-api/makers/{id}')->whereNumber('id')
+            ->withoutMiddleware([\Illuminate\Foundation\Http\Middleware\VerifyCsrfToken::class])
+            ->middleware(\App\Http\Middleware\MakerStudioToken::class)->group(function (): void {
+                Route::prefix('/live/{session}')->whereUuid('session')->group(function (): void {
+                    Route::post('/', [\App\Http\Controllers\Marketplace\MakerLiveController::class, 'start'])->middleware('throttle:12,60,mm-live-start')->name('studio.live.start');
+                    Route::post('/pulse', [\App\Http\Controllers\Marketplace\MakerLiveController::class, 'pulse'])->middleware('throttle:60,1,mm-live-pulse')->name('studio.live.pulse');
+                    Route::post('/end', [\App\Http\Controllers\Marketplace\MakerLiveController::class, 'stop'])->middleware('throttle:30,1,mm-live-end')->name('studio.live.end');
+                });
+                Route::get('/account', [\App\Http\Controllers\Marketplace\StudioConnectionController::class, 'account'])->middleware('throttle:60,1,mm-studio-account')->name('studio.account');
+                Route::post('/drafts', [\App\Http\Controllers\Marketplace\StudioConnectionController::class, 'draft'])->middleware('throttle:30,60,mm-studio-draft')->name('studio.draft');
+                Route::prefix('/uploads/{token}')->whereUuid('token')->group(function (): void {
+                    Route::post('/', [MakerVideoUploadController::class, 'start'])->middleware('throttle:30,1,mm-studio-start')->name('studio.start');
+                    Route::post('/parts/{index}', [MakerVideoUploadController::class, 'chunk'])->whereNumber('index')->middleware('throttle:600,1,mm-studio-chunk')->name('studio.chunk');
+                    Route::post('/finish', [MakerVideoUploadController::class, 'finish'])->middleware('throttle:30,1,mm-studio-finish')->name('studio.finish');
+                });
+            });
+        Route::get('/watch/live/{session}/player', [\App\Http\Controllers\Marketplace\MakerLiveController::class, 'player'])->whereUuid('session')->middleware('throttle:90,1,mm-live-player')->name('live.player');
         Route::get('/watch', [WatchController::class, 'index'])->name('watch');
         Route::get('/watch/{videoId}', [WatchController::class, 'show'])->whereNumber('videoId')->name('watch.show');
         Route::get('/watch/{videoId}/film', [WatchController::class, 'file'])->whereNumber('videoId')->name('watch.file');

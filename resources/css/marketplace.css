@@ -14,3 +14,9 @@ body{font-size:16px}button,input,select{min-height:44px}.button{font-size:14px;f
 .market-cover{width:100%;height:220px;object-fit:cover;border-radius:14px;margin-bottom:22px}.metric small{font-size:12px;color:var(--muted);display:block;margin-top:10px}.section-tabs{row-gap:8px}.workspace-screen .site-header{padding-top:22px;padding-bottom:22px}.site-header nav{flex-wrap:wrap}@media(max-width:700px){.site-header nav{row-gap:14px}.market-cover{height:180px}}
 /* Financial tables scroll inside their card on narrow screens. */
 .operator-grid,.form-grid{min-width:0}.operator-grid>* , .form-grid>*{min-width:0}.data-table{max-width:100%;overflow-x:auto}.panel{min-width:0}.panel p,.panel .mono{overflow-wrap:anywhere}.heading-row{min-width:0}@media(max-width:700px){.operator-grid,.form-grid{grid-template-columns:minmax(0,1fr)}.heading-row{flex-wrap:wrap}}
+
+.maker-channel-cover { display: block; width: 100%; max-height: 29rem; object-fit: cover; height: auto; margin: 1rem 0 2rem; border-radius: 1rem; }
+.maker-channel-avatar { flex: none; border-radius: 50%; }
+.maker-channel-video img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: .6rem; }
+
+.maker-live-player iframe { display: block; width: 100%; max-width: 64rem; aspect-ratio: 16/9; border: 0; background: #141a14; }
