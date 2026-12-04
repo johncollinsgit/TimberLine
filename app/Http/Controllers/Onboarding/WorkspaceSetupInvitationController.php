@@ -7,9 +7,9 @@ use App\Models\Tenant;
 use App\Models\User;
 use App\Services\Mobile\TenantMobileSupportService;
 use App\Services\Onboarding\WorkspaceSetupGuide;
+use App\Services\Onboarding\WorkspaceSetupInvitation;
 use App\Services\Tenancy\WorkspaceAppearance;
 use App\Services\Tenancy\WorkspaceSettingsService;
-use App\Services\Onboarding\WorkspaceSetupInvitation;
 use App\Support\Auth\HomeRedirect;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -32,6 +32,7 @@ final class WorkspaceSetupInvitationController extends Controller
 
             return $ownerUrl ? redirect()->to($ownerUrl) : redirect()->route('workspace-settings.personal', ['tenant' => $tenant->slug]);
         }
+
         return $this->home($actor, $tenant);
     }
 

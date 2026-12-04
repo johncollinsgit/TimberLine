@@ -44,7 +44,9 @@ test('the home invitation resumes actual saved owner settings and finishes with 
         $form = $this->get($business($step))->assertOk()->assertSee('name="setup" value="1"', false);
         preg_match('/name="revision" value="([a-f0-9]{64})"/', $form->getContent(), $matches);
         expect($matches)->toHaveCount(2);
-        $expected = match ($step) {'business' => $business('model'), 'model' => $business('goal'), 'goal' => $appearance};
+        $expected = match ($step) {
+            'business' => $business('model'), 'model' => $business('goal'), 'goal' => $appearance
+        };
         $this->put(route('workspace-settings.business.save', $this->params), [...$input, 'setup' => '1', 'step' => $step, 'revision' => $matches[1]])
             ->assertSessionHasNoErrors()->assertRedirect($expected);
         $this->get($guide)->assertOk()->assertSee($expected);

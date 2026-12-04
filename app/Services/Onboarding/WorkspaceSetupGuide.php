@@ -12,11 +12,11 @@ use App\Services\FieldService\CollinsClientAccessService;
 use App\Services\FieldService\FieldServiceAccessService;
 use App\Services\ManagedWebsite\ManagedWebsiteService;
 use App\Services\Tenancy\TenantBlueprintProfileService;
-use App\Services\Tenancy\TenantModuleAccessResolver;
 use App\Services\Tenancy\TenantBrandProfileService;
+use App\Services\Tenancy\TenantModuleAccessResolver;
 use App\Services\Tenancy\WorkspaceAppearance;
-use App\Support\Auth\HomeRedirect;
 use App\Services\Tenancy\WorkspaceSettingsService;
+use App\Support\Auth\HomeRedirect;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 

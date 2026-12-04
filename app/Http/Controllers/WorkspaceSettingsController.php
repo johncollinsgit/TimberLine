@@ -139,7 +139,6 @@ class WorkspaceSettingsController extends Controller
             return redirect()->route('workspace-settings.setup', ['tenant' => $tenant->slug])->withFragment('workspace-setup-summary');
         }
 
-
         return redirect()->route('workspace-settings.setup', ['tenant' => $tenant->slug])
             ->withFragment('workspace-appearance')->with('status', 'Workspace theme saved.');
     }

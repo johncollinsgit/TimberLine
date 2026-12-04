@@ -21,7 +21,7 @@ class UiPreferencesController extends Controller
     public function update(Request $request)
     {
         $user = $request->user();
-        if (!$user) {
+        if (! $user) {
             abort(403);
         }
 
@@ -38,7 +38,7 @@ class UiPreferencesController extends Controller
     public function updateSidebarOrder(Request $request)
     {
         $user = $request->user();
-        if (!$user) {
+        if (! $user) {
             abort(403);
         }
 
@@ -58,7 +58,7 @@ class UiPreferencesController extends Controller
     public function updateTheme(Request $request)
     {
         $user = $request->user();
-        if (!$user) {
+        if (! $user) {
             abort(403);
         }
 
