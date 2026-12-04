@@ -1214,7 +1214,13 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::post('/settings/easypost', [\App\Http\Controllers\WebsiteCarrierSetupController::class, 'saveWorkspace'])->name('easypost.save');
         Route::get('/settings/business', 'business')->name('business');
         Route::put('/settings/business', 'saveBusiness')->name('business.save');
+        Route::post('/setup/invitation', \App\Http\Controllers\Onboarding\WorkspaceSetupInvitationController::class)
+            ->name('invitation');
         Route::get('/setup', 'setup')->name('setup');
+        Route::get('/setup/personal', [\App\Http\Controllers\Onboarding\WorkspaceSetupInvitationController::class, 'personal'])->name('personal');
+        Route::post('/setup/personal/support', [\App\Http\Controllers\Onboarding\WorkspaceSetupInvitationController::class, 'requestSetupSupport'])->name('personal.support');
+        Route::put('/setup/personal', [\App\Http\Controllers\Onboarding\WorkspaceSetupInvitationController::class, 'savePersonal'])->name('personal.save');
+        Route::put('/setup/appearance', 'saveAppearance')->name('appearance.save');
         Route::put('/setup/preferences', 'preferences')->name('preferences');
     });
 

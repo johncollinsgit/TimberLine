@@ -1,5 +1,5 @@
-<div class="flex items-start max-md:flex-col">
-    <div class="me-10 w-full pb-4 md:w-[220px]">
+<div class="ws-account-layout">
+    <div class="ws-account-nav">
         <flux:navlist aria-label="{{ __('Settings') }}">
             @if(request()->attributes->get('current_tenant'))
                 <flux:navlist.item :href="route('workspace-settings.index', ['tenant' => request()->attributes->get('current_tenant')->slug])">{{ __('All settings') }}</flux:navlist.item>
@@ -16,13 +16,11 @@
         </flux:navlist>
     </div>
 
-    <flux:separator class="md:hidden" />
-
-    <div class="flex-1 self-stretch max-md:pt-6">
+    <div class="ws-account-panel">
         <flux:heading>{{ $heading ?? '' }}</flux:heading>
         <flux:subheading>{{ $subheading ?? '' }}</flux:subheading>
 
-        <div class="mt-5 w-full max-w-lg">
+        <div class="ws-account-fields">
             {{ $slot }}
         </div>
     </div>

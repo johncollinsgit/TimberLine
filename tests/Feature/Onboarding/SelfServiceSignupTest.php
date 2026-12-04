@@ -50,20 +50,22 @@ test('signed email verification is bound to the current account and cannot be fo
 test('verified signup creates only one provisional workspace and continues to a private trial before explicit checkout', function (): void {
     $user = User::factory()->create(['is_active' => true, 'role' => 'self_service_pending', 'requested_via' => 'self_service_registration', 'email_verified_at' => now(), 'onboarding_guide_answers' => ['business_template' => 'generic', 'branch_selection' => ['managed_website']]]);
     $this->actingAs($user)->get(route('workspace.first-login'))->assertOk()->assertSeeText('Your business')->assertSeeText('General business');
-    $input = ['workspace_name' => 'Fictional Public Workshop', 'template_key' => 'generic', 'start_path' => 'self'];
+    $input = ['workspace_name' => 'Fictional Public Workshop', 'workspace_theme' => 'steve-jobs', 'template_key' => 'generic', 'start_path' => 'self'];
     $this->post(route('workspace.first-login.store'), $input)->assertRedirectContains('/workspace/guide');
     $tenant = $user->tenants()->firstOrFail();
     $profile = TenantAccessProfile::query()->where('tenant_id', $tenant->id)->firstOrFail();
     expect(data_get($profile->metadata, 'self_service_registration'))->toBeTrue()
         ->and($profile->plan_key)->toBe('base')
+        ->and($tenant->brandProfile->metadata['workspace_appearance'])->toBe('steve-jobs')
         ->and($tenant->pivot->role)->toBe('owner')
         ->and($tenant->setupStatus->module_interests)->toContain('managed_website');
     $this->actingAs($user->refresh())->get(route('self-service.purchase', ['tenant' => $tenant->slug]))->assertOk()
         ->assertSeeText('Activate plan')->assertSeeText('$798.00')
         ->assertDontSeeText('Build your website');
     expect(\App\Support\Auth\HomeRedirect::pathFor($user->refresh(), $tenant))->toBe(route('workspace.guide', ['tenant' => $tenant->slug], false));
-    $this->post(route('workspace.first-login.store'), $input);
-    expect($user->tenants()->count())->toBe(1);
+    $this->post(route('workspace.first-login.store'), array_replace($input, ['workspace_theme' => 'forestry-green']));
+    expect($user->tenants()->count())->toBe(1)
+        ->and($tenant->fresh()->brandProfile->metadata['workspace_appearance'])->toBe('steve-jobs');
 });
 
 test('unverified Google accounts must verify before creating a workspace', function (): void {

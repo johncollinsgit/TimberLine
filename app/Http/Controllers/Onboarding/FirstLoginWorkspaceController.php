@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Services\Onboarding\FirstLoginWorkspaceProvisioner;
 use App\Services\Tenancy\TenantBlueprintProfileService;
+use App\Services\Tenancy\WorkspaceAppearance;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -47,7 +48,7 @@ class FirstLoginWorkspaceController extends Controller
 
         $user->refresh();
         $savedDraft = (array) data_get($user->onboarding_guide_answers, 'workspace_draft', []);
-        $draftFields = array_replace((array) ($savedDraft['fields'] ?? []), array_intersect_key((array) session()->getOldInput(), array_flip(['workspace_name', 'template_key', 'team_size', 'hardest_part', 'start_path', 'module_choices', 'owner_need'])));
+        $draftFields = array_replace((array) ($savedDraft['fields'] ?? []), array_intersect_key((array) session()->getOldInput(), array_flip(['workspace_name', 'template_key', 'team_size', 'hardest_part', 'start_path', 'module_choices', 'owner_need', 'workspace_theme'])));
 
         // New personable, popup-based flow (feature-flagged); falls back to the
         // original full-page guide while the flag is off.
@@ -91,7 +92,8 @@ class FirstLoginWorkspaceController extends Controller
         abort_unless($user instanceof User && $user->is_active !== false && $user->email_verified_at, 403);
         $input = $request->validate([
             'revision' => ['required', 'integer', 'min:0'],
-            'fields' => ['required', 'array:workspace_name,template_key,team_size,hardest_part,start_path,module_choices,owner_need,resume_step,surface'],
+            'fields' => ['required', 'array:workspace_name,template_key,team_size,hardest_part,start_path,module_choices,owner_need,workspace_theme,resume_step,surface'],
+            'fields.workspace_theme' => ['nullable', 'string', Rule::in([WorkspaceAppearance::INHERIT, ...array_keys(config('workspace_appearance'))])],
             'fields.workspace_name' => ['nullable', 'string', 'max:120'],
             'fields.template_key' => ['nullable', Rule::in($this->allowedTemplateKeys())],
             'fields.team_size' => ['nullable', Rule::in(array_keys($this->teamSizeOptions()))],
@@ -147,6 +149,7 @@ class FirstLoginWorkspaceController extends Controller
 
         $validated = $request->validate([
             'workspace_name' => ['required', 'string', 'max:120'],
+            'workspace_theme' => ['nullable', 'string', Rule::in([WorkspaceAppearance::INHERIT, ...array_keys(config('workspace_appearance'))])],
             'template_key' => ['required', 'string', Rule::in($this->allowedTemplateKeys())],
             'hardest_part' => ['nullable', 'string', Rule::in(array_keys($this->hardestPartOptions()))],
             'team_size' => ['nullable', 'string', Rule::in(array_keys($this->teamSizeOptions()))],
@@ -186,7 +189,8 @@ class FirstLoginWorkspaceController extends Controller
                 $workspaceName,
                 (string) $validated['template_key'],
                 $selectedModuleKeys,
-                $guideAnswers
+                $guideAnswers,
+                $validated['workspace_theme'] ?? null
             );
         } catch (RuntimeException) {
             return back()

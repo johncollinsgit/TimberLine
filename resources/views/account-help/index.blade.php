@@ -37,8 +37,8 @@
                 </details>
             </section>
             <section class="rounded-[20px] border border-zinc-200 bg-white p-6">
-                <h2 class="text-lg font-semibold">Support ticket</h2>
-                <form method="post" action="{{ route('account-help.store') }}" class="mt-5 space-y-3">
+                <h2 class="text-lg font-semibold scroll-mt-16" id="setup-support" tabindex="-1">Support ticket</h2>
+                <form method="post" action="{{ route('account-help.store', ['tenant' => request()->attributes->get('current_tenant')->slug]) }}" class="mt-5 space-y-3">
                     @csrf
                     <label class="block text-sm font-medium" for="ticket-subject">Subject</label><input id="ticket-subject" name="subject" required maxlength="180" value="{{ old('subject') }}" class="w-full rounded-xl border-zinc-300 text-sm">
                     <div class="grid grid-cols-2 gap-3">

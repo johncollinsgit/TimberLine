@@ -1,5 +1,5 @@
 <x-layouts::app :title="'Automation connections'">
-    <div class="min-h-full bg-stone-50"><div class="mx-auto max-w-7xl space-y-6 px-4 py-7 sm:px-6 lg:px-8">
+    <div class="min-h-full bg-stone-50"><div class="ws-workflow-sheet space-y-6">
         <header class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between"><div><span class="text-xs font-black uppercase tracking-[0.2em] text-emerald-700">Connected apps</span><h1 class="mt-2 text-3xl font-black text-zinc-950">Connections</h1><p class="mt-2 max-w-2xl text-sm text-zinc-600">Connect the apps you already use. Sign in with the provider, choose the account for this workspace, and approve access. You can use that connection in multiple workflows.</p></div></header>
         <x-workflows.partials.nav />
         <div class="grid gap-5 lg:grid-cols-2">

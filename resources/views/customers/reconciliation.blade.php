@@ -1,5 +1,5 @@
 <x-layouts::app :title="'Customer sources & reconciliation'">
-    <main class="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:px-6">
+    <main class="eb-customer-workspace mx-auto max-w-6xl space-y-6 px-4 py-6 sm:px-6">
         <header class="flex flex-wrap items-start justify-between gap-4">
             <div><p class="text-sm text-zinc-500">{{ $tenant->name }} · Customers &amp; Marketing</p><h1 class="text-3xl font-semibold">Sources &amp; reconciliation</h1><p class="mt-2 max-w-2xl text-zinc-600">Bring older and recent purchases into the same customer history. Original records, group membership, permissions and rewards stay attached to their source.</p></div>
             <nav class="flex flex-wrap gap-3" aria-label="Customer sources"><a class="inline-flex min-h-11 items-center rounded-xl border px-4" href="{{ route('customers.directory', ['tenant'=>$tenant->slug]) }}">Customers</a><a class="inline-flex min-h-11 items-center rounded-xl border px-4" href="{{ route('marketing.event-audiences', ['tenant'=>$tenant->slug]) }}">Event audiences</a><a class="inline-flex min-h-11 items-center rounded-xl border px-4" href="{{ route('customers.square.index', ['tenant'=>$tenant->slug]) }}">Refresh Square</a></nav>

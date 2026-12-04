@@ -1,0 +1,111 @@
+import assert from 'node:assert/strict';
+import {execFile, spawn} from 'node:child_process';
+import {mkdtemp, mkdir, rm, writeFile} from 'node:fs/promises';
+import {createServer} from 'node:net';
+import {tmpdir} from 'node:os';
+import {join, resolve} from 'node:path';
+import {promisify} from 'node:util';
+import {chromium, webkit} from 'playwright';
+
+const exec = promisify(execFile);
+const temporary = await mkdtemp(join(tmpdir(), 'workspace-layout-'));
+const database = join(temporary, 'workspace-layout-test.sqlite');
+await writeFile(database, '');
+const portProbe = createServer();
+await new Promise(done => portProbe.listen(0, '127.0.0.1', done));
+const port = portProbe.address().port;
+await new Promise(done => portProbe.close(done));
+const origin = 'http://127.0.0.1:' + port;
+const evidence = resolve(process.env.LAYOUT_EVIDENCE || 'test-results/workspace-layout');
+await mkdir(evidence, {recursive:true});
+const env = {...process.env, APP_ENV:'testing', APP_DEBUG:'false', APP_URL:origin,
+    APP_KEY:'base64:MTIzNDU2Nzg5MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTI=',
+    DB_CONNECTION:'sqlite', DB_DATABASE:database, DB_URL:'', DATABASE_URL:'',
+    APP_CONFIG_CACHE:join(temporary,'config.php'), CACHE_STORE:'array', SESSION_DRIVER:'database',
+    SESSION_SECURE_COOKIE:'false', SESSION_DOMAIN:'', MAIL_MAILER:'array', QUEUE_CONNECTION:'sync',
+    BCRYPT_ROUNDS:'4', LOG_CHANNEL:'null'};
+
+async function signIn(context, email) {
+    const login = await context.request.get(origin+'/login');
+    const csrf = (await login.text()).match(/<meta name="csrf-token" content="([^"]+)"/)?.[1];
+    assert.ok(csrf);
+    const signedIn = await context.request.post(origin+'/login',{form:{email, password:'password', _token:csrf}, headers:{Accept:'application/json'}});
+    assert.ok(signedIn.ok(), 'Local owner can sign in');
+}
+
+const routes = [
+    ['workflows', '/workflows', '.eb-workflow-home'],
+    ['runs', '/workflows/history', '.ws-workflow-sheet'],
+    ['connections', '/workflows/connections', '.ws-workflow-sheet'],
+    ['workspace', '/workspace/settings', '.ws-layout'],
+    ['account', '/settings/password', '.ws-account-layout'],
+    ['studio', '/workflows/new', '[data-workflow-studio-root]'],
+];
+let server, browser;
+try {
+    await exec('php',['artisan','migrate','--force','--no-interaction'],{env,maxBuffer:3e6});
+    await exec('php',['tests/e2e/fixtures/workspace-layout.php'],{env});
+    server = spawn('php',['artisan','serve','--host=127.0.0.1','--port='+port,'--no-reload'],{env,stdio:'ignore'});
+    for (let i=0; i<100; i++) {
+        try { if ((await fetch(origin+'/up')).ok) break; } catch {}
+        await new Promise(done=>setTimeout(done,100));
+    }
+    for (const [engine, launcher] of [['chromium',chromium],['webkit',webkit]]) {
+        browser = await launcher.launch();
+        const context = await browser.newContext({reducedMotion:'reduce'});
+        await context.route('**/*', route =>
+            new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+        await signIn(context,'owner@layout.invalid');
+        const page = await context.newPage();
+        page.setDefaultTimeout(9000);
+        for (const [width,height] of [[390,844],[820,1000],[1720,1050]]) {
+            await page.setViewportSize({width,height});
+            for (const [name,path,selector] of routes) {
+                const response = await page.goto(origin+path+'?tenant=maple-layout-fixture');
+                assert.equal(response.status(),200,engine+' '+width+' '+name);
+                await page.locator(selector).first().waitFor({state:'visible'});
+                const geometry = await page.evaluate(() => {
+                    const main = document.querySelector('#app-main').getBoundingClientRect();
+                    const shell = document.querySelector('#app-main > .mf-shell-content').getBoundingClientRect();
+                    return {width:document.documentElement.scrollWidth, left:shell.left-main.left, right:main.right-shell.right,
+                        inner:main.width, shell:shell.width};
+                });
+                assert.ok(geometry.width <= width+1, name+' page overflow '+JSON.stringify(geometry));
+                assert.ok(Math.abs(geometry.left-geometry.right)<=2, name+' centered '+JSON.stringify(geometry));
+                if (name==='studio' && width>1000) assert.ok(geometry.shell > 1216, 'Full-width workflow editor');
+                if (name==='account') {
+                    const nav=page.locator('.ws-account-nav a').first();
+                    assert.ok((await nav.boundingBox()).height>=44,'44px settings navigation');
+                    await nav.focus();
+                    assert.ok(await nav.evaluate(a=>getComputedStyle(a).outlineStyle!=='none'),'Visible keyboard focus');
+                    assert.equal(await nav.evaluate(a=>parseFloat(getComputedStyle(a).transitionDuration)),0,'Reduced motion');
+                }
+                if (name==='workspace') {
+                    const search=page.getByRole('searchbox');
+                    await search.fill('password');
+                    await page.getByRole('button',{name:'Search',exact:true}).click();
+                    await page.getByRole('status').filter({hasText:'result'}).first().waitFor();
+                }
+                if (engine==='chromium') await page.screenshot({path:join(evidence,name+'-'+width+'.png')});
+                console.log(engine,width,name,Math.round(geometry.shell));
+            }
+        }
+        await page.emulateMedia({reducedMotion:'no-preference'});
+        await page.goto(origin+'/workflows?tenant=maple-layout-fixture');
+        const transitionTarget = page.locator('.eb-workflow-home__tabs a').first();
+        assert.ok(await transitionTarget.evaluate(a=>parseFloat(getComputedStyle(a).transitionDuration)>0), 'Standard motion is available');
+        const wide = await browser.newContext({viewport:{width:1720,height:1050}});
+        await wide.route('**/*',route=>new URL(route.request().url()).origin===origin ? route.continue() : route.abort());
+        await signIn(wide,'wide@layout.invalid');
+        const widePage = await wide.newPage();
+        await widePage.goto(origin+'/workflows?tenant=maple-layout-fixture');
+        const wideShell = widePage.locator('body.mf-wide #app-main > .mf-shell-content');
+        assert.ok((await wideShell.boundingBox()).width > 1216,'Wide workspace preference is preserved');
+        await wide.close();
+        await browser.close(); browser=undefined;
+    }
+} finally {
+    if (browser) await browser.close();
+    server?.kill();
+    await rm(temporary,{recursive:true,force:true});
+}

@@ -47,6 +47,13 @@ class HomeRedirect
         }
 
         if ($tenant instanceof Tenant && self::tenantSetupIsIncomplete($tenant)) {
+            if (self::needsPersonalSetupLanding($user, $tenant)) {
+                return route('workspace-settings.index', ['tenant' => $tenant->slug], absolute: false);
+            }
+            if (app(\App\Services\Onboarding\WorkspaceSetupInvitation::class)->answered($tenant, $user)) {
+                return route('dashboard', ['tenant' => $tenant->slug], absolute: false);
+            }
+
             return route('app.start', absolute: false);
         }
 
@@ -100,6 +107,17 @@ class HomeRedirect
         }
 
         return route('dashboard', absolute: false);
+    }
+
+    /** Staff status and dashboard routes use a restricted global or membership role. */
+    public static function needsPersonalSetupLanding(User $user, Tenant $tenant): bool
+    {
+        if ($user->isAdmin() || $user->isManager() || $user->isMarketingManager()) {
+            return false;
+        }
+
+        return ! $user->tenants()->whereKey($tenant->id)->wherePivot('membership_active', true)
+            ->wherePivotIn('role', ['owner', 'tenant_owner', 'admin', 'manager', 'marketing_manager'])->exists();
     }
 
     public static function isPlatformOperator(User $user): bool

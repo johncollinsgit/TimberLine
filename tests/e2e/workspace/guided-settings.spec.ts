@@ -64,8 +64,9 @@ test('member settings contain no owner-only profile or financial destinations', 
 
 test('setup guide separates real progress optional reminders and personal preferences', async ({ page }) => {
     const {errors,writes} = await settingsFixture(page, 'setup');
-    await expect(page.getByRole('heading', { name: 'A good place to start' })).toBeVisible();
-    await expect(page.getByRole('heading', { name: /starting steps complete/ })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Workspace setup', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Continue workspace setup' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Choose first goal' })).toHaveAttribute('href', /step=goal&setup=1/);
     await page.getByText('Control your setup guidance').click();
     await expect(page.getByLabel('Hide the setup reminder on my home screen')).toBeVisible();
     expect(errors).toEqual([]); expect(writes).toEqual([]);

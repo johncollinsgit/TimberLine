@@ -1,10 +1,13 @@
 <x-layouts::app title="Business profile">
 <div class="ws-settings">
     @include('workspace-settings.header', ['heading' => 'Make Everbranch fit your work', 'description' => 'A few useful details, one small step at a time. Each saved step is here when you return.'])
+    @if($guidedSetup)
+        <p class="ws-muted">Step {{ ['business' => 1, 'model' => 2, 'goal' => 3][$step] }} of {{ $stepCount }}</p>
+    @endif
     <p><a href="{{ route('workspace-settings.index', ['tenant' => $tenant->slug, 'category' => 'organization']) }}">← Organization settings</a></p>
     <nav aria-label="Business profile steps"><ol class="ws-steps">
         @foreach(['business' => '1 · Your business', 'model' => '2 · How you work', 'goal' => '3 · Your first goal'] as $key => $label)
-            <li><a href="{{ route('workspace-settings.business', ['tenant' => $tenant->slug, 'step' => $key]) }}" @if($step === $key) aria-current="step" @endif>{{ $label }}</a></li>
+            <li><a href="{{ route('workspace-settings.business', array_filter(['tenant' => $tenant->slug, 'step' => $key, 'setup' => $guidedSetup ? 1 : null])) }}" @if($step === $key) aria-current="step" @endif>{{ $label }}</a></li>
         @endforeach
     </ol></nav>
     <div class="ws-form">
@@ -15,6 +18,7 @@
         @csrf @method('PUT')
         <input type="hidden" name="revision" value="{{ old('revision', $revision) }}">
         <input type="hidden" name="step" value="{{ $step }}">
+        @if($guidedSetup)<input type="hidden" name="setup" value="1">@endif
         @if($step === 'business')
             <h2>What kind of organization are you?</h2>
             <p class="ws-muted">Choose the closest fit. You can be more specific below, and change this later.</p>
@@ -41,7 +45,7 @@
             @if($goals === [])<p class="ws-muted">No first-action tools are available to your role yet. You can save your profile and review your branches with your workspace owner.</p>@endif
             <details><summary>What will changing this profile affect?</summary><p class="ws-muted">It changes suggested next steps and guidance. Your saved work, customized labels, selected branches, purchased access, permissions and accepted prices stay as they are.</p></details>
         @endif
-        <div class="ws-actions"><button class="ws-button" type="submit">{{ $step === 'goal' ? 'Save profile & see next steps' : 'Save & continue' }}</button><a class="ws-button secondary" href="{{ route('workspace-settings.setup', ['tenant' => $tenant->slug]) }}">Finish later</a></div>
+        <div class="ws-actions"><button class="ws-button" type="submit">{{ $step === 'goal' && ! $guidedSetup ? 'Save profile & see next steps' : 'Save & continue' }}</button><a class="ws-button secondary" href="{{ route('workspace-settings.setup', ['tenant' => $tenant->slug]) }}">Finish later</a></div>
         @if($errors->has('revision'))<p><a href="{{ route('workspace-settings.business', ['tenant' => $tenant->slug, 'step' => $step]) }}">Reload the latest profile</a></p>@endif
     </form>
     @endif

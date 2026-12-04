@@ -2,7 +2,9 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\Tenancy\WorkspaceAppearance;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 
 class UiPreferencesController extends Controller
 {
@@ -16,17 +18,10 @@ class UiPreferencesController extends Controller
         'markets' => 'production',
     ];
 
-    private const THEMES = [
-        'forestry-green',
-        'sugar-and-spice',
-        'get-shit-done',
-        'steve-jobs',
-    ];
-
     public function update(Request $request)
     {
         $user = $request->user();
-        if (!$user) {
+        if (! $user) {
             abort(403);
         }
 
@@ -43,7 +38,7 @@ class UiPreferencesController extends Controller
     public function updateSidebarOrder(Request $request)
     {
         $user = $request->user();
-        if (!$user) {
+        if (! $user) {
             abort(403);
         }
 
@@ -63,18 +58,24 @@ class UiPreferencesController extends Controller
     public function updateTheme(Request $request)
     {
         $user = $request->user();
-        if (!$user) {
+        if (! $user) {
             abort(403);
         }
 
+        $appearanceOnly = $request->boolean('appearance_only');
+        $keys = array_keys(config('workspace_appearance'));
+        if ($appearanceOnly) {
+            $keys[] = WorkspaceAppearance::INHERIT;
+        }
         $validated = $request->validate([
-            'theme' => ['required', 'string', 'in:'.implode(',', self::THEMES)],
+            'theme' => ['required', 'string', Rule::in($keys)],
+            'appearance_only' => ['sometimes', 'boolean'],
         ]);
+        WorkspaceAppearance::savePersonal($user, $validated['theme'], $appearanceOnly);
 
-        $prefs = is_array($user->ui_preferences) ? $user->ui_preferences : [];
-        $prefs['theme'] = $validated['theme'];
-
-        $user->forceFill(['ui_preferences' => $prefs])->save();
+        if ($appearanceOnly && ! $request->expectsJson()) {
+            return back()->with('status', 'Your theme was saved.');
+        }
 
         return response()->json(['ok' => true, 'theme' => $validated['theme']]);
     }

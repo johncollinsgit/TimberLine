@@ -197,7 +197,7 @@ test('optional questionnaire answers never block one idempotent useful workspace
     $this->post(route('workspace.first-login.store'), $payload)->assertRedirect();
     $this->assertDatabaseCount('tenants', 1);
     $tenant = Tenant::firstOrFail();
-    $this->get(route('workspace-settings.setup', ['tenant' => $tenant->slug]))->assertOk()->assertSee('A good place to start');
+    $this->get(route('workspace-settings.setup', ['tenant' => $tenant->slug]))->assertOk()->assertSee('Workspace setup');
     Http::assertNothingSent();
     Mail::assertNothingSent();
 });
