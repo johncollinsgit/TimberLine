@@ -21,23 +21,25 @@ export async function checkDebtCharts({page, panel, report}) {
     const button = charts.locator(`${selector}[data-key="${row.id}"]`);
     if (selector === '.pt-ring-segment') {
       await button.evaluate(node => node.scrollIntoView({block:'center'}));
-      const position = await button.evaluate(node => {
+      const point = await button.evaluate(node => {
         const box = node.getBoundingClientRect();
         for (let degree = 0; degree < 360; degree += 5) {
           const angle = degree * Math.PI / 180;
-          const x = box.width / 2 + box.width * .4 * Math.cos(angle);
-          const y = box.height / 2 + box.height * .4 * Math.sin(angle);
-          if (document.elementFromPoint(box.left + x,box.top + y) === node) return {x,y};
+          const x = box.left + box.width / 2 + box.width * .405 * Math.cos(angle);
+          const y = box.top + box.height / 2 + box.height * .405 * Math.sin(angle);
+          // Pick an interior point because constituent ring buttons share the
+          // same bounds and only their clipped wedges receive pointer events.
+          if ([[0,0],[2,0],[-2,0],[0,2],[0,-2]].every(([dx,dy])=>document.elementFromPoint(x+dx,y+dy)===node)) return {x,y};
         }
         return null;
       });
-      assert.ok(position, 'The visible ring segment has its own pointer hit area');
-      await button.click({position});
+      assert.ok(point, 'The visible ring segment has its own pointer hit area');
+      await page.mouse.click(point.x,point.y);
     } else {
       await button.click();
     }
     const detail = page.locator('#tr-dialog');
-    await expect(detail).toBeVisible();
+    await expect(detail, `Debt detail opens from ${selector}`).toBeVisible();
     await expect(detail.locator('#tr-dialog-title')).toHaveText(row.name);
     await expect(detail).toContainText('Recorded balance');
     await expect(detail).toContainText(money(row.balance_cents));
