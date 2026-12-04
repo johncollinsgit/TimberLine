@@ -6,6 +6,8 @@ use App\Models\Tenant;
 use App\Models\User;
 use App\Services\Onboarding\WorkspaceSetupGuide;
 use App\Services\Tenancy\TenantBlueprintProfileService;
+use App\Services\Tenancy\TenantBrandProfileService;
+use App\Services\Tenancy\WorkspaceAppearance;
 use App\Services\Tenancy\WorkspaceSettingsService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -88,7 +90,26 @@ class WorkspaceSettingsController extends Controller
     {
         $tenant = $this->tenant($request);
 
-        return view('workspace-settings.setup', ['tenant' => $tenant, 'guide' => $guide->forTenant($tenant, $request->user())]);
+        return view('workspace-settings.setup', [
+            'tenant' => $tenant,
+            'guide' => $guide->forTenant($tenant, $request->user()),
+            'canManageAppearance' => app(TenantBrandProfileService::class)->userCanCustomize($request->user(), $tenant),
+            'workspaceAppearance' => WorkspaceAppearance::known(data_get($tenant->brandProfile?->metadata, 'workspace_appearance')),
+            'personalAppearance' => WorkspaceAppearance::personal((array) $request->user()->ui_preferences),
+        ]);
+    }
+
+    public function saveAppearance(Request $request, TenantBrandProfileService $brands)
+    {
+        $tenant = $this->tenant($request);
+        abort_unless($brands->userCanCustomize($request->user(), $tenant), 403);
+        $theme = $request->validate([
+            'theme' => ['required', 'string', Rule::in([WorkspaceAppearance::INHERIT, ...array_keys(config('workspace_appearance'))])],
+        ])['theme'];
+        WorkspaceAppearance::saveDefault($tenant, $request->user(), $theme);
+
+        return redirect()->route('workspace-settings.setup', ['tenant' => $tenant->slug])
+            ->withFragment('workspace-appearance')->with('status', 'Workspace theme saved.');
     }
 
     public function preferences(Request $request, WorkspaceSetupGuide $guide)

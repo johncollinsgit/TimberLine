@@ -63,6 +63,9 @@
   $tenantBrand = app(\App\Services\Tenancy\TenantBrandProfileService::class)->presentationFor(
       ($isLandlordShell || $isNeutralTenantSurface) ? null : ($activeTenant instanceof \App\Models\Tenant ? $activeTenant : null)
   );
+  $usesWorkspaceAppearance = ! $isLandlordShell && ! $isNeutralTenantSurface && $activeTenant instanceof \App\Models\Tenant;
+  $personalAppearance = \App\Services\Tenancy\WorkspaceAppearance::personal($prefs);
+  $workspaceAppearance = $personalAppearance === 'inherit' ? ($tenantBrand['workspace_appearance'] ?? 'inherit') : $personalAppearance;
   $tenantThemeStyle = implode('', [
       '--tenant-primary: '.e((string) $tenantBrand['primary_color']).';',
       '--tenant-accent: '.e((string) $tenantBrand['accent_color']).';',
@@ -121,6 +124,7 @@
   }
 @endphp
 <body
+  @if($usesWorkspaceAppearance) data-workspace-palette="{{ $workspaceAppearance }}" @endif
   @if($useShowcaseStyle) data-eb-workspace="showcase" @endif
   @if($isLandlordShell) data-eb-landlord="showcase" @endif
   data-mf-theme="{{ ($isLandlordShell || $isNeutralTenantSurface) ? 'everbranch' : $tenantBrand['theme_key'] }}"
@@ -128,7 +132,7 @@
   data-tenant-decor="{{ ($isLandlordShell || $isNeutralTenantSurface) ? 'none' : $tenantBrand['decor_preset'] }}"
   data-tenant-display="{{ ($isLandlordShell || $isNeutralTenantSurface) ? 'classic' : $tenantBrand['display_style'] }}"
   data-tenant-corners="{{ ($isLandlordShell || $isNeutralTenantSurface) ? 'soft' : $tenantBrand['corner_style'] }}"
-  style="{{ ($isLandlordShell || $isNeutralTenantSurface) ? '' : $tenantThemeStyle }}"
+  style="{{ ($isLandlordShell || $isNeutralTenantSurface) ? '' : $tenantThemeStyle.($usesWorkspaceAppearance ? \App\Services\Tenancy\WorkspaceAppearance::variables($workspaceAppearance) : '') }}"
   class="min-h-screen antialiased mf-app-shell {{ $wideLayout ? 'mf-wide' : '' }} {{ $marketingDeskSurface ? 'mf-marketing-desk' : '' }} {{ $compactTables ? 'mf-compact' : '' }} {{ $isLandlordShell ? 'mf-landlord-shell' : '' }} {{ (! $isLandlordShell && ! $isNeutralTenantSurface) ? 'mf-tenant-themed' : '' }} {{ $isCollinsWorkspace ? 'mf-collins-full-canvas' : '' }}"
 >
 
@@ -402,7 +406,8 @@
           </div>
         </div>
       @endif
-      <div class="mf-shell-content mx-auto text-[var(--fb-text)]">
+      <div class="mf-shell-content mx-auto text-[var(--fb-text)]"
+           @if(request()->routeIs('workflows.*', 'workspace-settings.*', '*.settings', '*.settings.*', 'profile.edit', 'user-password.edit', 'two-factor.show', 'appearance.edit')) data-workspace-page @endif>
         <div class="rounded-2xl {{ ($useShowcaseStyle || $isLandlordShell) ? 'eb-workspace-content' : 'mf-app-card mf-app-glow' }} p-5 md:p-7">
         {{ $slot }}
         </div>
@@ -530,5 +535,13 @@
 @livewireScripts
 @livewireScriptConfig
 @stack('scripts')
+@php($invitationTenant = request()->attributes->get('current_tenant'))
+@if(request()->routeIs('app.start', 'dashboard', 'marketing.overview', 'field-service.index', 'account-help.index', 'pouring.index', 'workspace.guide', 'client.projects.index', 'soccer.workspace', 'watershed.fellowship')
+    || (request()->routeIs('workspace-settings.index') && $user && $invitationTenant instanceof \App\Models\Tenant && \App\Support\Auth\HomeRedirect::needsPersonalSetupLanding($user, $invitationTenant)))
+    @if($invitationTenant instanceof \App\Models\Tenant && $user && !\App\Support\Auth\HomeRedirect::isPlatformOperator($user)
+        && app(\App\Services\Onboarding\WorkspaceSetupInvitation::class)->pending($invitationTenant, $user))
+        @include('onboarding.partials.workspace-invitation', ['tenant' => $invitationTenant])
+    @endif
+@endif
 </body>
 </html>

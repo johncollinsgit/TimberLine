@@ -1,0 +1,99 @@
+/* Measure the available work area beside the rail, including intermediate tablet widths. */
+.mf-app-main:has(> [data-workspace-page], .fb-workflow-shell) {
+    --workspace-gutter: clamp(.875rem, 2.4vw, 2.5rem);
+    --workspace-measure: 76rem;
+    padding-inline: var(--workspace-gutter);
+}
+
+#app-main :is([data-workspace-page], .mf-shell-content:has(.fb-workflow-shell)) {
+    min-inline-size: 0;
+    margin-inline: auto;
+}
+
+.mf-app-shell:not(.mf-wide, .mf-landlord-shell, .mf-collins-full-canvas)
+    #app-main > :is([data-workspace-page], .mf-shell-content:has(.fb-workflow-shell)):not(:has([data-workflow-studio-root], .fb-workflow-shell--wide)) {
+    max-inline-size: var(--workspace-measure);
+}
+
+#app-main > .mf-shell-content:has(.fb-workflow-shell--wide, [data-workflow-studio-root]) {
+    max-inline-size: none;
+}
+
+#app-main :is([data-workspace-page], .mf-shell-content:has(.fb-workflow-shell)) > div > [data-flux-main] {
+    min-inline-size: 0;
+    padding: 0;
+}
+
+#app-main .fb-workflow-shell {
+    padding-block: 0;
+}
+
+#app-main :is(.eb-workflow-home__tabs a, .eb-workflow-home .eb-primary-button, .eb-workflow-home .eb-secondary-button) {
+    display: inline-flex;
+    align-items: center;
+    min-block-size: 2.75rem;
+}
+
+#app-main .ws-workflow-sheet { min-inline-size: 0; }
+#app-main .ws-workflow-nav a {
+    display: inline-flex;
+    align-items: center;
+    min-block-size: 2.75rem;
+}
+#app-main .ws-workflow-sheet :is(select, button[type=submit]),
+#app-main .eb-workflow-toolbar :is(input, select, button) {
+    min-block-size: 2.75rem;
+}
+
+#app-main > [data-workspace-page]:has(.ws-account-layout) { container: account-settings / inline-size; }
+
+.ws-account-heading,
+.ws-account-layout {
+    width: min(100%, 62rem);
+    margin-inline: auto;
+}
+
+.ws-account-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: clamp(1.25rem, 3vw, 2.75rem);
+    align-items: start;
+}
+
+.ws-account-nav, .ws-account-panel, .ws-account-fields { min-inline-size: 0; }
+.ws-account-nav [data-flux-navlist] { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); gap: .375rem; }
+.ws-account-nav a { min-block-size: 2.75rem; white-space: normal; }
+.ws-account-fields { margin-block-start: 1.25rem; }
+.ws-account-fields :where(input:not([type=checkbox], [type=radio]), select, button) { min-block-size: 2.75rem; }
+
+@container account-settings (min-width: 42rem) {
+    .ws-account-layout {
+        grid-template-columns: minmax(9rem, 1fr) minmax(0, 2.65fr);
+    }
+    .ws-account-nav [data-flux-navlist] { grid-template-columns: 1fr; }
+}
+
+#app-main :is(.ws-settings, .ws-account-layout, .fb-workflow-shell, .eb-workflow-home, .ws-workflow-sheet) :focus-visible {
+    outline: 2px solid var(--eb-focus-ring, var(--fb-brand, #245b46));
+    outline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    @keyframes workspace-content-enter {
+        from { opacity: .85; transform: translateY(3px); }
+        to { opacity: 1; transform: none; }
+    }
+    #app-main :is(.ws-account-panel, .ws-layout > section, .eb-workflow-home, .ws-workflow-sheet) {
+        animation: workspace-content-enter 160ms ease-out;
+    }
+    #app-main :is(.ws-nav a, .ws-workflow-nav a, .ws-result, .ws-button, .ws-account-nav a, .fb-btn, .eb-workflow-home__tabs a) {
+        transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease, box-shadow 140ms ease;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    #app-main :is([data-workspace-page], .fb-workflow-shell) :is(a, button, input, select, summary) {
+        transition-duration: 0s !important;
+        scroll-behavior: auto;
+    }
+}

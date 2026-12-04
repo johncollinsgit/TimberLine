@@ -1210,7 +1210,10 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::get('/settings', 'index')->name('index');
         Route::get('/settings/business', 'business')->name('business');
         Route::put('/settings/business', 'saveBusiness')->name('business.save');
+        Route::post('/setup/invitation', \App\Http\Controllers\Onboarding\WorkspaceSetupInvitationController::class)
+            ->name('invitation');
         Route::get('/setup', 'setup')->name('setup');
+        Route::put('/setup/appearance', 'saveAppearance')->name('appearance.save');
         Route::put('/setup/preferences', 'preferences')->name('preferences');
     });
 

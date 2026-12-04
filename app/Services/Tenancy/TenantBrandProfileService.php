@@ -98,6 +98,7 @@ class TenantBrandProfileService
 
         return [
             'themed' => true,
+            'workspace_appearance' => WorkspaceAppearance::known(data_get($profile->metadata, 'workspace_appearance')),
             'theme_key' => $this->safeThemeKey((string) ($profile->theme_key ?: 'custom')),
             'display_name' => trim((string) $profile->display_name) ?: (string) $default['display_name'],
             'tagline' => trim((string) ($profile->tagline ?? '')) ?: null,

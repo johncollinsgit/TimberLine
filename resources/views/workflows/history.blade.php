@@ -9,7 +9,7 @@
 @endphp
 <x-layouts::app :title="'Workflow run history'">
     <div class="min-h-full bg-stone-50">
-        <div class="mx-auto max-w-7xl space-y-6 px-4 py-7 sm:px-6 lg:px-8">
+        <div class="ws-workflow-sheet space-y-6">
             <header>
                 <span class="text-xs font-black uppercase tracking-[0.2em] text-emerald-700">Observability</span>
                 <h1 class="mt-2 text-3xl font-black text-zinc-950">Run history</h1>
@@ -19,13 +19,13 @@
             <x-workflows.partials.nav />
 
             <form method="GET" class="grid gap-3 rounded-2xl border border-zinc-200 bg-white p-3 sm:grid-cols-[minmax(0,1fr)_200px_auto]">
-                <select name="workflow" class="rounded-xl border-zinc-200 bg-zinc-50 text-sm">
+                <select name="workflow" aria-label="Filter by workflow" class="rounded-xl border-zinc-200 bg-zinc-50 text-sm">
                     <option value="0">All workflows</option>
                     @foreach($workflows as $workflow)
                         <option value="{{ $workflow->id }}" @selected($workflowId === $workflow->id)>{{ $workflow->name }}</option>
                     @endforeach
                 </select>
-                <select name="status" class="rounded-xl border-zinc-200 bg-zinc-50 text-sm">
+                <select name="status" aria-label="Filter by run status" class="rounded-xl border-zinc-200 bg-zinc-50 text-sm">
                     @foreach(['all' => 'All statuses', 'running' => 'Running', 'success' => 'Success', 'held' => 'Held for review', 'failed' => 'Failed', 'partial_failure' => 'Partial failure', 'discarded' => 'Discarded'] as $value => $label)
                         <option value="{{ $value }}" @selected($status === $value)>{{ $label }}</option>
                     @endforeach

@@ -17,6 +17,17 @@
         @if($guide['context']['confirmed_at'] ?? null)<p class="ws-muted">{{ config('workspace_setup.categories.'.$guide['context']['category'], 'Your organization') }}@if(filled($guide['context']['specialty'] ?? null)) · {{ $guide['context']['specialty'] }}@endif · {{ config('workspace_setup.models.'.$guide['context']['model'], 'Your business') }}</p>@endif
         @if($guide['next'])<a class="ws-button" href="{{ $guide['next']['url'] }}">{{ $guide['next']['label'] }} →</a>@else<p class="ws-muted">Keep working in your available branches. There’s no need to restart onboarding.</p>@endif
     </div>
+    <section class="ws-card" id="workspace-appearance" aria-label="Appearance">
+        @if($canManageAppearance)
+            @include('workspace-settings.appearance-picker', ['scope' => 'workspace', 'active' => $workspaceAppearance])
+            <details class="ws-personal-theme"><summary>My theme · {{ config('workspace_appearance.'.$personalAppearance.'.name', 'Follow workspace') }}</summary>
+                @include('workspace-settings.appearance-picker', ['scope' => 'personal', 'active' => $personalAppearance])
+            </details>
+        @else
+            @include('workspace-settings.appearance-picker', ['scope' => 'personal', 'active' => $personalAppearance])
+        @endif
+        <a class="ws-mode-link" href="{{ route('appearance.edit', ['tenant' => $tenant->slug]) }}">Light, dark or system display →</a>
+    </section>
     @foreach(['Starting steps' => $required, 'Optional improvements' => $optional] as $heading => $steps)
         @if($steps->isNotEmpty())<h2 class="my-5">{{ $heading }}</h2>@endif
         @foreach($steps as $step)

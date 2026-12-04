@@ -9,7 +9,7 @@
             @endforeach
             <a href="{{ route('workspace-settings.setup', ['tenant' => $tenant->slug]) }}">Setup guide →</a>
         </nav>
-        <main>
+        <section aria-label="Settings directory">
             <form class="ws-search" method="get" action="{{ route('workspace-settings.index') }}" role="search">
                 <input type="hidden" name="tenant" value="{{ $tenant->slug }}">
                 <label class="sr-only" for="settings-search">Search settings</label>
@@ -28,7 +28,7 @@
                 @endforelse
             </div>
             <p class="ws-muted">Personal settings follow your account. Organization and branch settings belong to {{ $tenant->name }}.</p>
-        </main>
+        </section>
     </div>
 </div>
 @vite('resources/js/workspace-settings.js')

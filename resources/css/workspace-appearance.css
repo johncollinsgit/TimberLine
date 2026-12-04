@@ -1,0 +1,137 @@
+/* Flux owns light/dark/system. An inherited day palette keeps the business's existing shell. */
+body[data-workspace-palette] {
+    --ws-page: var(--ws-light-page);
+    --ws-surface: var(--ws-light-surface);
+    --ws-text: var(--ws-light-ink);
+    --ws-secondary: var(--ws-light-muted);
+    --ws-accent: var(--ws-light-accent);
+    --ws-on-accent: var(--ws-light-on-accent);
+}
+.dark body[data-workspace-palette] {
+    color-scheme: dark;
+    --ws-page: var(--ws-dark-page);
+    --ws-surface: var(--ws-dark-surface);
+    --ws-text: var(--ws-dark-ink);
+    --ws-secondary: var(--ws-dark-muted);
+    --ws-accent: var(--ws-dark-accent);
+    --ws-on-accent: var(--ws-dark-on-accent);
+}
+
+:is(body.mf-app-shell[data-workspace-palette]:not([data-workspace-palette="inherit"]), .dark body.mf-app-shell:is([data-workspace-palette], [data-eb-landlord])) {
+    --eb-page-background: var(--ws-page);
+    --eb-surface: var(--ws-surface);
+    --eb-surface-subtle: var(--ws-page);
+    --eb-surface-muted: color-mix(in srgb, var(--ws-accent) 10%, var(--ws-surface));
+    --eb-surface-strong: color-mix(in srgb, var(--ws-accent) 18%, var(--ws-surface));
+    --eb-border: color-mix(in srgb, var(--ws-secondary) 43%, var(--ws-surface));
+    --eb-text-primary: var(--ws-text);
+    --eb-text-secondary: var(--ws-secondary);
+    --eb-text-muted: var(--ws-secondary);
+    --eb-brand: var(--ws-accent);
+    --eb-accent: var(--ws-accent);
+    --eb-focus-ring: var(--ws-accent);
+    --fb-surface: var(--ws-surface);
+    --fb-text: var(--ws-text);
+    --fb-muted: var(--ws-secondary);
+    --fb-brand: var(--ws-accent);
+    --fb-accent: var(--ws-accent);
+    --color-accent: var(--ws-accent);
+    --color-accent-content: var(--ws-accent);
+    --color-accent-foreground: var(--ws-on-accent);
+    background: var(--ws-page);
+    color: var(--ws-text);
+
+    & :is(.mf-app-main, .ws-settings) { background: var(--ws-page); color: var(--ws-text); }
+    & .ws-settings { --ws-forest: var(--ws-accent); --ws-ink: var(--ws-text); --ws-muted: var(--ws-secondary); --ws-line: var(--eb-border); }
+    & :is(.mf-global-bar, .mf-global-search, .mf-global-bud, .mf-global-employee-preview, .ws-card, .ws-context, .ws-choice, .ws-setup-entry),
+    & #app-main :is(.fb-panel, .eb-dashboard-panel, .eb-dashboard-metrics > a, .eb-dashboard-sales-details, .bg-white) {
+        background: var(--ws-surface);
+        border-color: var(--eb-border);
+        color: var(--ws-text);
+    }
+    & .mf-sidebar-theme-shell { background: var(--ws-page) !important; border-color: var(--eb-border) !important; }
+    & :is(.mf-global-brand-link, .mf-global-context, .eb-mobile-context strong, .mf-nav-label, .mf-sidebar-brand-wordmark, .mf-user-menu-name) { color: var(--ws-text); }
+    & :is(.mf-admin-subnav-link, .mf-global-search-shortcut, .eb-mobile-context span, .mf-user-menu-email, .mf-admin-group-chevron, .mf-leaf-icon-badge) { color: var(--ws-secondary); }
+    & .mf-sidebar-group-balanced :is([data-flux-sidebar-group-heading], h2, h3, h4) { color: var(--ws-secondary) !important; }
+    & .mf-global-sidebar-toggle { color: var(--ws-accent) !important; }
+    & :is(.mf-sidebar-pin-btn, .ws-notice, .ws-state, .ws-nav a[aria-current="page"], .mf-admin-subnav-link-active, [data-flux-sidebar-item][data-current]) { background: var(--eb-surface-muted); color: var(--ws-text); }
+    & :is(.mf-sidebar-theme-shell [data-flux-sidebar-item], .mf-admin-group-summary, .mf-admin-subnav-link, .mf-user-menu-trigger, .ws-nav a, .eb-dashboard-rows > a):hover { background: var(--eb-surface-strong); color: var(--ws-text); }
+    & .ws-state.attention { background: #fff0c8; color: #583b03; }
+    & .ws-error { background: #fff0ef; color: #722f2f; }
+    & #app-main :is(.ws-button, .fb-btn-primary) { background: var(--ws-accent); color: var(--ws-on-accent) !important; border-color: var(--ws-accent); }
+    & #app-main :is(.ws-button.secondary, .fb-btn-secondary) { background: var(--ws-surface); color: var(--ws-accent) !important; border-color: var(--eb-border); }
+    & #app-main :is(input, select, textarea):not([type="radio"], [type="checkbox"], [type="hidden"]) { color: var(--ws-text); background-color: var(--ws-surface); border-color: var(--eb-border); }
+    & #app-main :is(input, textarea)::placeholder { color: var(--ws-secondary); }
+    & #app-main :is(input, textarea, select):disabled { background: var(--eb-surface-muted); color: var(--ws-secondary); }
+    & :is(a, button, input, textarea, select, summary):focus-visible { outline: 3px solid var(--ws-accent); outline-offset: 3px; }
+    & .ws-theme-picker { --picker-surface: var(--ws-surface); --picker-page: var(--ws-page); --picker-ink: var(--ws-text); --picker-muted: var(--ws-secondary); --picker-accent: var(--ws-accent); --picker-on-accent: var(--ws-on-accent); }
+}
+
+.dark body:is([data-workspace-palette], [data-eb-landlord]) .mf-global-brand-mark img { filter: brightness(0) invert(1); }
+.dark body:is([data-workspace-palette], [data-eb-landlord]) #app-main select:not([multiple]):not([size]) { appearance: auto; background-image: none; }
+
+/* The owner console has its own neutral identity, including when its operator belongs to a branded workspace. */
+.dark body.mf-app-shell[data-eb-landlord] {
+    color-scheme: dark;
+    --ws-page: #191c20; --ws-surface: #25292f; --ws-text: #f2f4f7;
+    --ws-secondary: #bcc4cc; --ws-accent: #c2d4e4; --ws-on-accent: #1b2730;
+
+    & #app-main :is(.eb-landlord-header h2, .eb-landlord-tabs a[aria-current="page"]) { color: var(--ws-text); }
+    & #app-main :is(.eb-landlord-header p, .eb-landlord-tabs a) { color: var(--ws-secondary); }
+    & #app-main .eb-landlord-tabs a[aria-current="page"] { border-color: var(--ws-accent); }
+    & #app-main :is(.eb-landlord-card, :is(section, article).bg-white, .eb-admin-button, .eb-admin-overflow summary, .eb-admin-overflow nav, .eb-tenant-actions__menu, .eb-tenant-actions > button) {
+        background: var(--ws-surface); border-color: var(--eb-border); color: var(--ws-text);
+    }
+    & #app-main :is(.bg-zinc-50, .bg-zinc-100, .eb-admin-overflow nav a:hover) { background: var(--eb-surface-muted); }
+    & #app-main .eb-admin-overflow nav a { color: var(--ws-text); }
+    & #app-main .text-zinc-800 { color: var(--ws-text); }
+    & #app-main :is(.text-emerald-800, .text-emerald-900, .text-emerald-950) { color: #abdec7; }
+    & #app-main :is(.bg-emerald-50, .bg-emerald-100) { background: #203b31; border-color: #628571; }
+    & #app-main :is(.bg-amber-50, .bg-amber-100) { background: #392f20; border-color: #897349; }
+    & #app-main .eb-admin-button.eb-admin-button--primary { background: var(--ws-accent); color: var(--ws-on-accent); }
+}
+
+/* Each choice previews the actual catalog swatches for the current display mode. */
+.ws-theme-picker {
+    --picker-surface: #fffef9; --picker-page: #edf2ec; --picker-ink: #192f25;
+    --picker-muted: #495e51; --picker-accent: #23573e; --picker-on-accent: #fff;
+    color: var(--picker-ink);
+}
+.dark .ws-theme-picker {
+    --picker-surface: #1c2d24; --picker-page: #11211a; --picker-ink: #eef5ec;
+    --picker-muted: #b6c8bb; --picker-accent: #9dd8ac; --picker-on-accent: #11291a;
+}
+.ws-theme-picker fieldset { margin: 0; min-inline-size: 0; padding: 0; border: 0; }
+.ws-theme-picker legend { font-size: 1.2rem; font-weight: 660; line-height: 1.35; }
+.ws-theme-picker .ws-theme-description { color: var(--picker-muted); margin: .35rem 0 .95rem; }
+.ws-theme-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.25rem), 1fr)); gap: .55rem; }
+.ws-theme-choice {
+    position: relative; display: flex; flex-direction: column; gap: .55rem; align-items: flex-start;
+    justify-content: center; min-height: 4.8rem; padding: .7rem .85rem;
+    border: 1px solid color-mix(in srgb, var(--picker-muted) 45%, var(--picker-surface)); border-radius: .7rem;
+    background: var(--picker-surface); color: var(--picker-ink); font-size: .875rem; font-weight: 600; cursor: pointer;
+}
+.ws-theme-choice:has(input:checked) { border-color: var(--picker-accent); box-shadow: inset 0 0 0 1px var(--picker-accent); }
+.ws-theme-choice:has(input:focus-visible) { outline: 3px solid var(--picker-accent); outline-offset: 2px; }
+.ws-theme-choice input[type=radio] { position: absolute; inset: .7rem .7rem auto auto; width: 1rem; height: 1rem; accent-color: var(--picker-accent); }
+.ws-theme-example { display: flex; align-items: center; height: 22px; gap: 2px; }
+.ws-theme-example i { width: 12px; height: 17px; border: 1px solid color-mix(in srgb, var(--ws-light-ink) 30%, transparent); border-radius: 4px; background: var(--ws-light-page); }
+.ws-theme-example i:nth-child(2) { background: var(--ws-light-accent); }
+.ws-theme-example i:nth-child(3) { background: var(--ws-light-ink); }
+.dark .ws-theme-example i { border-color: color-mix(in srgb, var(--ws-dark-ink) 35%, transparent); background: var(--ws-dark-page); }
+.dark .ws-theme-example i:nth-child(2) { background: var(--ws-dark-accent); }
+.dark .ws-theme-example i:nth-child(3) { background: var(--ws-dark-ink); }
+.ws-theme-inherit { color: var(--picker-muted); }
+.ws-theme-save {
+    margin-top: .9rem; min-height: 44px; padding: .55rem 1rem; border-radius: .65rem;
+    background: var(--picker-accent); color: var(--picker-on-accent); font-weight: 620; cursor: pointer;
+}
+.ws-theme-picker :is(input, button):focus-visible { outline: 3px solid var(--picker-accent); outline-offset: 3px; }
+.ws-personal-theme { margin-top: .65rem; }
+.ws-mode-link { display: inline-flex; align-items: center; min-height: 44px; margin-top: .3rem; text-decoration: underline; text-underline-offset: 3px; }
+
+@media (max-width: 365px) {
+    .ws-theme-choice { flex-direction: row; align-items: center; justify-content: start; min-height: 48px; }
+    .ws-theme-choice .ws-theme-example { flex: 0 0 40px; }
+    .ws-theme-choice input[type=radio] { position: static; order: 1; flex: 0 0 1rem; margin-inline-start: auto; }
+}

@@ -48,7 +48,9 @@ class EnsureTenantAccess
         $this->assertStoreAccess($request, (int) $tenant->id);
 
         if ($this->shouldRedirectForIncompleteOnboarding($request, $tenant, $user)) {
-            return redirect()->route('app.start', ['tenant' => (string) $tenant->slug]);
+            $landing = HomeRedirect::needsPersonalSetupLanding($user, $tenant) ? 'workspace-settings.index' : 'app.start';
+
+            return redirect()->route($landing, ['tenant' => (string) $tenant->slug]);
         }
 
         $request->attributes->set('current_tenant', $tenant);
@@ -58,7 +60,7 @@ class EnsureTenantAccess
         app(\App\Support\Tenancy\TenantContext::class)->set((int) $tenant->id);
         View::share('currentTenant', $tenant);
 
-        if (app(\App\Services\Soccer\SoccerAccess::class)->enabled($tenant) && ! $request->routeIs('soccer.*', 'watershed.*', 'community.*', 'tenant-payments.*', 'tenant.brand.*', 'profile.*', 'account-help.*', 'admin.users', 'admin.users.*', 'tenant.switch*', 'search.*', 'app.search')) {
+        if (app(\App\Services\Soccer\SoccerAccess::class)->enabled($tenant) && ! $request->routeIs('soccer.*', 'watershed.*', 'community.*', 'tenant-payments.*', 'tenant.brand.*', 'profile.*', 'account-help.*', 'admin.users', 'admin.users.*', 'tenant.switch*', 'search.*', 'app.search', 'workspace-settings.invitation', 'workspace-settings.setup', 'workspace-settings.index', 'workspace-settings.preferences', 'workspace-settings.appearance.save')) {
             if ($request->isMethod('GET')) {
                 $home = app(CommunityAccess::class)->allows($tenant, $user, 'watershed')
                     ? 'watershed.fellowship'
@@ -131,6 +133,13 @@ class EnsureTenantAccess
         }
 
         if ($this->onboardingCompletionService->isComplete($tenant)) {
+            return false;
+        }
+
+        // An invitation response may open the dashboard. Operational routes
+        // retain their individual readiness and entitlement requirements.
+        if ($request->routeIs('dashboard') && $user instanceof \App\Models\User
+            && app(\App\Services\Onboarding\WorkspaceSetupInvitation::class)->answered($tenant, $user)) {
             return false;
         }
 
