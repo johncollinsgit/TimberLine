@@ -1,5 +1,5 @@
 <x-layouts::app :title="$detail['customer']['name'] ?? 'Customers'">
-    <main class="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:px-6">
+    <main class="eb-customer-workspace mx-auto max-w-6xl space-y-6 px-4 py-6 sm:px-6">
         <header class="flex flex-wrap items-center justify-between gap-4">
             <div><p class="text-sm text-zinc-500">{{ $tenant->name }}</p><h1 class="text-3xl font-semibold">{{ $detail['customer']['name'] ?? 'Customers' }}</h1><p class="mt-2 text-zinc-600">Purchases, events and rewards connected to one customer.</p></div>
             <nav class="flex flex-wrap gap-3" aria-label="Customer workspace">

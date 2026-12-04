@@ -91,6 +91,41 @@ body[data-workspace-palette] {
     & #app-main .eb-admin-button.eb-admin-button--primary { background: var(--ws-accent); color: var(--ws-on-accent); }
 }
 
+/* These records use the legacy card selectors for text, links and tables. Resolve
+   their aliases on the same surface where the workspace palette changes. */
+:is(.dark body[data-workspace-palette], body[data-workspace-palette]:not([data-workspace-palette="inherit"]))
+    #app-main :is(.eb-customer-workspace, .eb-recharge-setup) {
+    --fb-text-primary: var(--ws-text);
+    --fb-text-secondary: var(--ws-secondary);
+    --fb-text-muted: var(--ws-secondary);
+    --fb-surface-subtle: var(--eb-surface-subtle);
+    --fb-surface-muted: var(--eb-surface-muted);
+    --fb-surface-strong: var(--eb-surface-strong);
+    --fb-border: var(--eb-border);
+    --eb-link: var(--ws-accent);
+    --eb-link-hover: var(--ws-text);
+}
+:is(.dark body[data-workspace-palette], body[data-workspace-palette]:not([data-workspace-palette="inherit"]))
+    #app-main :is(.eb-customer-workspace, .eb-square-connection, .md-desk) :is(.eb-primary-button, .eb-square-actions button) {
+    background: var(--ws-accent);
+    border-color: var(--ws-accent);
+    color: var(--ws-on-accent) !important;
+}
+.dark body[data-workspace-palette] #app-main .md-desk :is(.md-header, .md-section-heading, .md-tabs, .md-agenda) {
+    --fb-text-primary: var(--ws-text);
+    --md-ink: var(--ws-text);
+    --md-muted: var(--ws-secondary);
+    --eb-link: var(--ws-accent);
+    --eb-link-hover: var(--ws-text);
+    color: var(--ws-text);
+}
+
+.dark body[data-workspace-palette] #app-main .eb-recharge-setup .bg-amber-50 {
+    --fb-text-primary: #fff0ca;
+    background-color: #392f20;
+    color: #fff0ca;
+}
+
 /* Each choice previews the actual catalog swatches for the current display mode. */
 .ws-theme-picker {
     --picker-surface: #fffef9; --picker-page: #edf2ec; --picker-ink: #192f25;
