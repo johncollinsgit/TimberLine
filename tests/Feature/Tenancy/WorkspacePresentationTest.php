@@ -75,3 +75,24 @@ test('an unassigned field client receives a field presentation without changing 
     expect($presentation['key'])->toBe('field')->and($presentation['collection'])->toBe('Everbranch Field')
         ->and($profile->fresh()->metadata)->toBe(['preserved' => true]);
 });
+
+test('workspace headers use the local photograph for the current tenant or its selected presentation', function (): void {
+    $service = app(WorkspacePresentationService::class);
+    $configured = Tenant::create(['name' => 'Alpha Printing', 'slug' => 'alpha-printing']);
+    TenantAccessProfile::create(['tenant_id' => $configured->id, 'plan_key' => 'base', 'operating_mode' => 'direct',
+        'metadata' => ['workspace_presentation' => ['template' => 'care']]]);
+
+    $images = [
+        $service->headerPhoto(new Tenant(['slug' => 'alpha-printing'])),
+        $service->headerPhoto(new Tenant(['slug' => 'modern-forestry'])),
+        $service->headerPhoto($configured),
+        $service->headerPhoto(new Tenant(['slug' => 'unconfigured'])),
+    ];
+    expect($images)->toBe([
+        'images/workspace-templates/print-room.webp', 'brand/workspace-photos/modern-forestry.webp',
+        'images/workspace-templates/care.webp', 'images/workspace-templates/shared-studio.webp',
+    ]);
+    foreach ($images as $photo) {
+        expect(is_file(public_path($photo)))->toBeTrue();
+    }
+});

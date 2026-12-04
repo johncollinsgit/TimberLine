@@ -21,7 +21,7 @@ beforeEach(function () {
     $this->params = ['tenant' => $this->tenant->slug];
 });
 
-test('the home invitation resumes actual saved owner settings and finishes with confirmed tenant data', function (string $role, string $theme, bool $review) {
+test('the home invitation resumes actual saved owner settings and finishes with confirmed tenant data', function (string $role, bool $review) {
     $this->user->tenants()->updateExistingPivot($this->tenant->id, ['role' => $role]);
     $access = TenantAccessProfile::create(['tenant_id' => $this->tenant->id, 'plan_key' => 'base', 'operating_mode' => 'direct', 'source' => 'test',
         'metadata' => ['custom_flag' => 'keep', 'tenant_blueprint' => ['business_template' => 'generic']]]);
@@ -44,21 +44,25 @@ test('the home invitation resumes actual saved owner settings and finishes with 
         $form = $this->get($business($step))->assertOk()->assertSee('name="setup" value="1"', false);
         preg_match('/name="revision" value="([a-f0-9]{64})"/', $form->getContent(), $matches);
         expect($matches)->toHaveCount(2);
+        $form->assertSee('Step '.(['business' => 1, 'model' => 2, 'goal' => 3][$step]).' of 3')->assertDontSee('name="theme"', false);
+        if ($step === 'goal') {
+            $form->assertSee('Finish workspace setup');
+        }
         $expected = match ($step) {
-            'business' => $business('model'), 'model' => $business('goal'), 'goal' => $appearance
+            'business' => $business('model'), 'model' => $business('goal'), 'goal' => $guide
         };
         $this->put(route('workspace-settings.business.save', $this->params), [...$input, 'setup' => '1', 'step' => $step, 'revision' => $matches[1]])
             ->assertSessionHasNoErrors()->assertRedirect($expected);
-        $this->get($guide)->assertOk()->assertSee($expected);
+        if ($step !== 'goal') {
+            $this->get($guide)->assertOk()->assertSee($expected);
+            $this->get($appearance)->assertRedirect($expected);
+        }
     }
-    $this->get($appearance)->assertOk()->assertSee('Step 4 of 4')->assertSee('name="finish_setup" value="1"', false)->assertSee('Finish workspace setup');
-    $this->put(route('workspace-settings.appearance.save', $this->params), ['theme' => $theme, 'finish_setup' => 1])->assertRedirect($guide.'#workspace-setup-summary');
     $saved = $this->tenant->fresh();
     $context = app(TenantBlueprintProfileService::class)->companyContext($saved);
     expect($context)->toMatchArray(['category' => 'field_service', 'specialty' => 'Electrical', 'model' => 'both', 'channels' => ['on_site'], 'customer_types' => ['businesses'], 'goal' => 'job'])
         ->and($context['confirmed_at'])->not->toBeEmpty()
-        ->and($saved->brandProfile->metadata['workspace_appearance_confirmed_at'])->not->toBeEmpty()
-        ->and($saved->brandProfile->metadata['workspace_appearance'] ?? 'inherit')->toBe($theme)
+        ->and($saved->brandProfile?->metadata['workspace_appearance_confirmed_at'] ?? null)->toBeNull()
         ->and($access->fresh()->metadata['custom_flag'])->toBe('keep')->and($access->fresh()->operating_mode)->toBe('direct');
     $summary = $this->get($guide)->assertOk()->assertSee($review ? 'Workspace settings saved' : 'Workspace setup complete')->assertSee('Go to workspace')
         ->assertSee('Products and services')->assertSee('Electrical')->assertSee('Create your first job');
@@ -72,24 +76,26 @@ test('the home invitation resumes actual saved owner settings and finishes with 
     expect(FieldServiceJob::query()->where('tenant_id', $saved->id)->count())->toBe(0);
     $this->assertDatabaseCount('tenant_module_entitlements', 1);
     Http::assertNothingSent();
-})->with([['owner', 'steve-jobs', false], ['admin', 'inherit', true]]);
+})->with([['owner', false], ['admin', true]]);
 
 test('an unprovisioned owner and an ordinary member cannot submit fabricated setup completion', function () {
     $this->get(route('workspace-settings.setup', $this->params))->assertOk()->assertSee('Business profile setup needs a workspace record')->assertSee('Open account help');
-    $finish = route('workspace-settings.appearance.save', $this->params);
-    $this->put($finish, ['theme' => 'inherit', 'finish_setup' => 1])->assertSessionHasErrors('theme');
+    $finish = route('workspace-settings.business.save', $this->params);
+    $payload = ['step' => 'goal', 'goal' => '', 'revision' => app(TenantBlueprintProfileService::class)->companyContextRevision($this->tenant)];
+    $this->put($finish, $payload)->assertConflict();
     $this->assertDatabaseCount('tenant_access_profiles', 0);
     $this->user->tenants()->updateExistingPivot($this->tenant->id, ['role' => 'member']);
     $this->get(route('workspace-settings.business', $this->params))->assertForbidden();
-    $this->put($finish, ['theme' => 'forestry-green', 'finish_setup' => 1])->assertForbidden();
+    $this->put($finish, $payload)->assertForbidden();
     expect($this->tenant->fresh()->brandProfile?->metadata['workspace_appearance_confirmed_at'] ?? null)->toBeNull();
 });
 
-test('deciding later finishes with the previously saved brand and leaves available operational work optional', function () {
-    $profile = TenantAccessProfile::create(['tenant_id' => $this->tenant->id, 'plan_key' => 'base', 'operating_mode' => 'direct',
+test('deciding later confirms an existing unfinished profile and leaves operational tasks optional', function () {
+    TenantAccessProfile::create(['tenant_id' => $this->tenant->id, 'plan_key' => 'base', 'operating_mode' => 'direct',
         'metadata' => ['tenant_blueprint' => ['company_context' => ['category' => 'field_service', 'model' => 'services']]]]);
     TenantModuleEntitlement::create(['tenant_id' => $this->tenant->id, 'module_key' => 'field_service', 'enabled_status' => 'enabled', 'availability_status' => 'available', 'billing_status' => 'included']);
-    $this->put(route('workspace-settings.appearance.save', $this->params), ['theme' => 'inherit'])->assertSessionHasNoErrors();
+    $this->get(route('workspace-settings.setup', [...$this->params, 'stage' => 'appearance']))
+        ->assertRedirect(route('workspace-settings.business', [...$this->params, 'step' => 'goal', 'setup' => 1]));
     $this->get(route('workspace-settings.business', [...$this->params, 'step' => 'goal', 'setup' => 1]))->assertSee('Step 3 of 3');
     $this->put(route('workspace-settings.business.save', $this->params), ['step' => 'goal', 'setup' => 1, 'goal' => '',
         'revision' => app(TenantBlueprintProfileService::class)->companyContextRevision($this->tenant->fresh())])
@@ -99,3 +105,25 @@ test('deciding later finishes with the previously saved brand and leaves availab
         ->and(collect($guide['steps'])->firstWhere('id', 'job')['required'])->toBeFalse();
     $this->get(route('workspace-settings.setup', $this->params))->assertSee('Workspace setup complete')->assertSee('Decide later');
 });
+
+test('an existing business profile resumes according to its saved fields without an appearance step', function (array $context, ?string $step) {
+    $profile = TenantAccessProfile::create(['tenant_id' => $this->tenant->id, 'plan_key' => 'base', 'operating_mode' => 'direct',
+        'metadata' => ['tenant_blueprint' => ['company_context' => $context]]]);
+    $summary = route('workspace-settings.setup', $this->params);
+    $expected = $step ? route('workspace-settings.business', [...$this->params, 'step' => $step, 'setup' => 1]) : $summary;
+    $this->get(route('workspace-settings.setup', [...$this->params, 'stage' => 'appearance']))->assertRedirect($expected);
+    $this->put(route('workspace-settings.appearance.save', $this->params), ['finish_setup' => 1, 'theme' => 'inherit'])->assertRedirect($expected);
+    $this->post(route('workspace-settings.invitation', $this->params), ['choice' => 'start'])->assertRedirect($expected);
+    $response = $this->get($summary)->assertOk()->assertDontSee('name="theme"', false);
+    if ($step) {
+        $response->assertSee($expected)->assertDontSee('Workspace setup complete');
+    } else {
+        $response->assertSee('Workspace setup complete')->assertSee('Products')->assertSee('Decide later');
+    }
+    expect(data_get($profile->fresh()->metadata, 'tenant_blueprint.company_context'))->toBe($context);
+})->with([
+    'no profile answers' => [[], 'business'],
+    'type already saved' => [['category' => 'retail'], 'model'],
+    'previously interrupted at the goal' => [['category' => 'retail', 'model' => 'products'], 'goal'],
+    'existing confirmed profile with no saved theme' => [['category' => 'retail', 'model' => 'products', 'confirmed_at' => '2025-12-01T09:00:00Z'], null],
+]);

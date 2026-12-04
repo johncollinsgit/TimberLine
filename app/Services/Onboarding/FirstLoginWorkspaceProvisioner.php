@@ -8,7 +8,6 @@ use App\Services\Tenancy\LandlordCommercialConfigService;
 use App\Services\Tenancy\TenantBlueprintProfileService;
 use App\Services\Tenancy\TenantBrandProfileService;
 use App\Services\Tenancy\TenantModuleCatalogService;
-use App\Services\Tenancy\WorkspaceAppearance;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
@@ -44,8 +43,7 @@ class FirstLoginWorkspaceProvisioner
         string $workspaceName,
         string $templateKey,
         array $selectedModuleKeys,
-        array $guideAnswers,
-        ?string $workspaceTheme = null
+        array $guideAnswers
     ): array {
         $tenantId = null;
         $tenantSlug = null;
@@ -56,7 +54,6 @@ class FirstLoginWorkspaceProvisioner
             $templateKey,
             $selectedModuleKeys,
             $guideAnswers,
-            $workspaceTheme,
             &$tenantId,
             &$tenantSlug
         ): void {
@@ -99,11 +96,7 @@ class FirstLoginWorkspaceProvisioner
                 ],
             ]);
 
-            if ($workspaceTheme === null) {
-                $this->brandProfileService->ensureForTenant($tenant, $user);
-            } else {
-                WorkspaceAppearance::saveDefault($tenant, $user, $workspaceTheme, true);
-            }
+            $this->brandProfileService->ensureForTenant($tenant, $user);
 
             $profile = $this->commercialService->assignTenantPlan(
                 tenantId: $tenantId,

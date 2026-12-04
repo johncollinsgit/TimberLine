@@ -90,6 +90,25 @@ try {
                 console.log(engine,width,name,Math.round(geometry.shell));
             }
         }
+        // Check a legacy explicit preference as well as a dark device. Navigation
+        // must keep the workspace light without changing the saved browser mode.
+        await page.evaluate(() => localStorage.setItem('flux.appearance', 'dark'));
+        await page.emulateMedia({colorScheme:'dark'});
+        await page.goto(origin+'/settings/password?tenant=maple-layout-fixture');
+        const profileLink=page.locator('.ws-account-nav a[wire\\:navigate]').filter({hasText:'Profile'});
+        await Promise.all([page.waitForURL('**/settings/profile'), profileLink.click()]);
+        await page.locator('.ws-account-panel').waitFor();
+        const theme=await page.evaluate(() => ({
+            mode:localStorage.getItem('flux.appearance'),
+            dark:document.documentElement.classList.contains('dark'),
+            page:getComputedStyle(document.querySelector('#app-main')).backgroundColor,
+            rail:getComputedStyle(document.querySelector('#app-sidebar')).backgroundColor,
+            top:getComputedStyle(document.querySelector('.mf-global-bar')).backgroundColor,
+            navHeight:document.querySelector('#app-sidebar [data-flux-sidebar-item], #app-sidebar .mf-admin-group-summary').getBoundingClientRect().height,
+        }));
+        assert.deepEqual([theme.mode,theme.dark,theme.page,theme.rail,theme.top],
+            ['dark',false,'rgb(246, 247, 243)','rgb(35, 91, 78)','rgb(255, 255, 255)'],engine+' live navigation uses the shared campus palette');
+        assert.ok(theme.navHeight>=44,engine+' rail target size');
         await page.emulateMedia({reducedMotion:'no-preference'});
         await page.goto(origin+'/workflows?tenant=maple-layout-fixture');
         const transitionTarget = page.locator('.eb-workflow-home__tabs a').first();

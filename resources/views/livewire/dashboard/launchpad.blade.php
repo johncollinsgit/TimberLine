@@ -44,21 +44,20 @@
     @include('onboarding.partials.guide-nav', ['active' => 'today'])
     @include('workspace-settings.home-entry')
     <div class="space-y-4 min-w-0 {{ $showcaseWorkspace ? 'eb-dashboard-stack' : '' }}">
-        <header class="eb-dashboard-header {{ $showcaseWorkspace ? 'eb-workspace-banner' : '' }}">
-            @if(filled($workspacePresentation['photo'] ?? null))
-                <img src="{{ asset($workspacePresentation['photo']) }}" alt="" class="eb-workspace-banner__photo" />
-            @endif
+        <x-workspace-photo-header :tenant="$presentationTenant" :presentation="$workspacePresentation" class="eb-dashboard-header">
             <div>
-                @if($showcaseWorkspace)<span class="eb-workspace-banner__eyebrow">{{ $workspacePresentation['collection'] }}</span>@endif
+                @if($showcaseWorkspace)
+                    <div class="eb-photo-header__brandline">
+                        <span class="eb-photo-header__context">{{ $workspacePresentation['collection'] }}</span>
+                        <span class="eb-photo-header__brand"><img src="{{ asset('brand/everbranch-mark.svg') }}" alt="" width="15" height="16"> everbranch</span>
+                    </div>
+                @endif
                 <h1>{{ $showcaseWorkspace ? ($experience['tenant_name'] ?? 'Home') : 'Home' }}</h1>
                 @if(filled($workspace['label'] ?? null))
                     <p>{{ filled($workspacePresentation['summary'] ?? null) ? $workspacePresentation['summary'] : $workspace['label'] }}</p>
                 @endif
             </div>
-            @if($showcaseWorkspace)
-                <span class="eb-workspace-banner__brand"><img src="{{ asset('brand/everbranch-mark.svg') }}" alt="" /> everbranch</span>
-            @endif
-        </header>
+        </x-workspace-photo-header>
 
         @if(filled($dashboard['field_app_href'] ?? null))
             <nav class="grid gap-2" aria-label="Field work app">

@@ -1,10 +1,10 @@
 .ws-settings {
-    --ws-forest:#183e32;
-    --ws-ink:#233a32;
-    --ws-muted:#61736a;
-    --ws-line:#dce4dc;
+    --ws-forest:var(--eb-brand,#235b4e);
+    --ws-ink:var(--eb-text-primary,#243b33);
+    --ws-muted:var(--eb-text-secondary,#4a6359);
+    --ws-line:var(--eb-border,#e0e5d9);
     color:var(--ws-ink);
-    background:#fbfcf9;
+    background:var(--eb-page-background,#f6f7f3);
     max-width:1240px;
     margin:0 auto;
     padding:clamp(18px,3vw,38px);
@@ -88,7 +88,7 @@
     color:var(--ws-muted)
 }
 .ws-nav a[aria-current=page] {
-    background:#e8efe7;
+    background:var(--eb-surface-muted,#edf4f0);
     color:var(--ws-forest);
     font-weight:650
 }
@@ -138,8 +138,8 @@
 .ws-card {
     background:#fff;
     border:1px solid var(--ws-line);
-    border-radius:12px;
-    padding:20px;
+    border-radius:10px;
+    padding:clamp(18px,2.2vw,26px);
     margin-bottom:12px;
     min-width:0
 }

@@ -100,7 +100,8 @@ try {
         const response = await page.goto(origin + path);
         phase = { ...phase, status: response.status(), final_url: safeUrl(page.url()), step: 'page-assertions' };
         assert.equal(response.status(), 200, path);
-        await page.evaluate(dark => document.documentElement.classList.toggle('dark', dark), theme === 'dark');
+        assert.equal(await page.locator('html[data-workspace-light]').count(), 1, 'Signed-in tenant uses the shared light workspace');
+        assert.equal(await page.evaluate(() => document.documentElement.classList.contains('dark')), false, 'Device dark mode must not recolor the tenant workspace');
         if (label === 'profile') {
           await page.getByRole('heading', { name: 'Purchases & Candle Cash', exact: true }).waitFor();
           await page.locator('.customer-commerce-balance').getByText('7.25 reward credits', { exact: true }).waitFor();

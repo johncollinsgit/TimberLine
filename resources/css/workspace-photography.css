@@ -1,0 +1,105 @@
+/* Keep the working controls on paper; the photograph can crop independently. */
+#app-main .eb-photo-header {
+    --photo-padding: clamp(1rem, 2.5vw, 2rem);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: stretch;
+    gap: 0;
+    margin: 0 0 clamp(1.1rem, 2vw, 1.75rem);
+    padding: 0;
+    overflow: clip;
+    min-width: 0;
+    background: #fff;
+    color: #243b33;
+    border: 1px solid #d7e1d9;
+    border-radius: 1rem;
+    box-shadow: 0 2px 8px rgb(36 59 51 / 4%);
+}
+#app-main .eb-photo-header--pictured { grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr); }
+.eb-photo-header__copy {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    gap: .55rem;
+    min-width: 0;
+    padding: var(--photo-padding);
+}
+#app-main .eb-photo-header__copy h1 { margin: 0; color: #243b33; }
+#app-main .eb-photo-header__copy p { max-width: 60ch; margin: 0; color: #4b6055; }
+#app-main .eb-photo-header__copy > div > p { margin-top: .45rem; }
+.eb-photo-header__context, #app-main .eb-photo-header .ws-eyebrow { color: #496458; font-size: .78rem; font-weight: 650; letter-spacing: .07em; }
+.eb-photo-header__brandline { display: flex; align-items: center; flex-wrap: wrap; gap: .4rem 1rem; margin-bottom: .55rem; }
+.eb-photo-header__brand { display: inline-flex; align-items: center; gap: .3rem; color: #496458; font-size: .76rem; font-weight: 600; }
+.eb-photo-header__copy .md-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin: .25rem 0 0; }
+.eb-photo-header__frame { position: relative; min-height: 8rem; overflow: hidden; background: #e5eae4; }
+.eb-photo-header__frame > img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 48%; }
+@media (max-width: 600px) {
+    #app-main .eb-photo-header--pictured { grid-template-columns: minmax(0, 1fr); }
+    .eb-photo-header__frame { order: -1; min-height: 0; height: clamp(5rem, 22vw, 7.5rem); }
+    .eb-photo-header__copy { gap: .4rem; }
+}
+
+.eb-nav-photo {
+    display: block;
+    width: 44px;
+    height: 36px;
+    object-fit: cover;
+    border-radius: 6px;
+}
+.eb-rail-home-photo {
+    position: relative;
+    flex: 0 0 auto;
+}
+.eb-rail-home-photo ~ .mf-sidebar-brand-wordmark {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow-wrap: anywhere;
+    white-space: normal;
+    line-height: 1.15;
+}
+.eb-nav-photo-logo {
+    position: absolute;
+    right: -2px;
+    bottom: -2px;
+    width: 16px;
+    height: 16px;
+    padding: 1px;
+    border: 1px solid #d7e1d9;
+    border-radius: 4px;
+    background: white;
+    object-fit: contain;
+}
+#app-sidebar[data-flux-sidebar-collapsed-desktop] .eb-rail-home-photo .eb-nav-photo {
+    width: 34px;
+}
+#app-sidebar[data-flux-sidebar-collapsed-desktop] .eb-rail-home-photo + .mf-sidebar-brand-mark-image--full {
+    display: none;
+}
+@media (max-width: 1023px) {
+    [data-eb-workspace] .eb-mobile-context.eb-mobile-home {
+        grid-template-columns: auto minmax(0, 1fr);
+        grid-template-rows: auto auto;
+        align-content: center;
+        column-gap: 7px;
+        min-height: 44px;
+        border-radius: 6px;
+        color: #243b33;
+        text-decoration: none;
+    }
+    .eb-mobile-home .eb-nav-photo {
+        grid-row: 1 / 3;
+        align-self: center;
+        width: 36px;
+        height: 32px;
+    }
+    .eb-mobile-home:focus-visible {
+        outline: 2px solid #327466;
+        outline-offset: 1px;
+    }
+}
+@media (max-width: 360px) {
+    [data-eb-workspace] .eb-mobile-context.eb-mobile-home { column-gap: 5px; }
+    .eb-mobile-home .eb-nav-photo { width: 29px; height: 29px; }
+}

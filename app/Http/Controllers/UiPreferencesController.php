@@ -63,7 +63,7 @@ class UiPreferencesController extends Controller
         }
 
         $appearanceOnly = $request->boolean('appearance_only');
-        $keys = array_keys(config('workspace_appearance'));
+        $keys = WorkspaceAppearance::LEGACY_KEYS;
         if ($appearanceOnly) {
             $keys[] = WorkspaceAppearance::INHERIT;
         }
@@ -71,11 +71,14 @@ class UiPreferencesController extends Controller
             'theme' => ['required', 'string', Rule::in($keys)],
             'appearance_only' => ['sometimes', 'boolean'],
         ]);
-        WorkspaceAppearance::savePersonal($user, $validated['theme'], $appearanceOnly);
-
-        if ($appearanceOnly && ! $request->expectsJson()) {
-            return back()->with('status', 'Your theme was saved.');
+        if ($appearanceOnly) {
+            return $request->expectsJson()
+                ? response()->json(['ok' => true, 'theme' => 'everbranch'])
+                : back()->with('status', 'This workspace uses the shared Everbranch design.');
         }
+
+        // Older clients use this preference to change the density of their operations navigation.
+        WorkspaceAppearance::saveLegacyNavigation($user, $validated['theme']);
 
         return response()->json(['ok' => true, 'theme' => $validated['theme']]);
     }

@@ -20,19 +20,34 @@ class WorkspacePresentationService
             && Gate::forUser($user)->allows('manage-landlord-commercial');
     }
 
-    public function forTenant(Tenant $tenant, string $fallback = 'auto'): array
+    public function forTenant(Tenant $tenant, string $fallback = 'auto', ?array $experience = null): array
     {
-        if ($fallback === 'auto') {
-            $experience = app(TenantExperienceProfileService::class)->forTenant((int) $tenant->id, null, $tenant);
+        $templates = (array) config('workspace_presentation.templates', []);
+        $saved = (array) data_get($tenant->accessProfile?->metadata, 'workspace_presentation', []);
+        if ($fallback === 'auto' && ! isset($saved['template'])) {
+            $experience ??= $tenant->exists ? app(TenantExperienceProfileService::class)->forTenant((int) $tenant->id, null, $tenant) : [];
             $fallback = ($experience['workspace_focus'] ?? '') === 'website_sales'
                 ? 'retail' : (($experience['use_case_profile'] ?? '') === 'field_service' ? 'field' : 'generic');
         }
-        $templates = (array) config('workspace_presentation.templates', []);
-        $saved = (array) data_get($tenant->accessProfile?->metadata, 'workspace_presentation', []);
         $key = (string) ($saved['template'] ?? $fallback);
         $key = array_key_exists($key, $templates) ? $key : 'generic';
 
         return ['key' => $key, 'summary' => (string) ($saved['summary'] ?? ''), ...$templates[$key]];
+    }
+
+    public function headerPhoto(Tenant $tenant, ?array $presentation = null, ?array $experience = null): string
+    {
+        $assigned = data_get($tenant->accessProfile?->metadata, 'workspace_presentation.template');
+        $templates = (array) config('workspace_presentation.templates', []);
+        if (is_string($assigned) && filled($templates[$assigned]['photo'] ?? null)) {
+            return $templates[$assigned]['photo'];
+        }
+
+        return match ($tenant->slug) {
+            'alpha-printing' => 'images/workspace-templates/print-room.webp',
+            'modern-forestry' => 'brand/workspace-photos/modern-forestry.webp',
+            default => ($presentation ?? $this->forTenant($tenant, experience: $experience))['photo'] ?? 'images/workspace-templates/shared-studio.webp',
+        };
     }
 
     public function save(Tenant $tenant, User $actor, string $template, ?string $summary): void

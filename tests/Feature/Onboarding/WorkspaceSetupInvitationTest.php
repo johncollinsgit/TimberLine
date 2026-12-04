@@ -45,7 +45,7 @@ test('a staff account with ordinary workspace membership can skip from its tenan
     $this->get(route('dashboard', $params))->assertOk()->assertDontSee('data-workspace-invitation', false)->assertSee('Continue setup');
     $this->get(route('app.start', $params))->assertOk()->assertDontSee('Open setup guide')
         ->assertDontSee('Open your tailored setup guide')->assertDontSee('data-workspace-invitation', false);
-    $this->get(route('workspace-settings.setup', $params))->assertOk()->assertSee('Save my theme')->assertDontSee('Confirm your business profile');
+    $this->get(route('workspace-settings.setup', $params))->assertOk()->assertSee('My setup preferences')->assertDontSee('name="theme"', false)->assertDontSee('Confirm your business profile');
     expect(HomeRedirect::pathFor($user->fresh(), $tenant))->toBe('/dashboard?tenant=fixture-printing')
         ->and(data_get($user->fresh()->onboarding_guide_answers, 'other_answer'))->toBe('preserved')
         ->and($tenant->setupStatus->fresh()->landlord_review_status)->toBe('waiting_on_everbranch');
@@ -60,7 +60,7 @@ test('an active ordinary member receives a usable invitation on the correct land
     expect(HomeRedirect::pathFor($user, $tenant))->toBe(route($landing, $params, false));
     $this->actingAs($user)->get(route($landing, $params))->assertOk()->assertSee('data-workspace-invitation', false);
     $this->post(route('workspace-settings.invitation', $params), ['choice' => 'start'])->assertRedirect(route('workspace-settings.personal', $params));
-    $this->get(route('workspace-settings.setup', $params))->assertOk()->assertSee('Save my theme')
+    $this->get(route('workspace-settings.setup', $params))->assertOk()->assertSee('My setup preferences')->assertDontSee('name="theme"', false)
         ->assertDontSee('data-workspace-invitation', false);
     $this->get(route($landing, $params))->assertOk()->assertDontSee('data-workspace-invitation', false);
     $this->get(route('workspace-settings.business', $params))->assertForbidden();
@@ -110,7 +110,7 @@ test('trial members can answer and resume personal setup without changing trial 
     $this->actingAs($user)->get(route('workspace.guide', $params))->assertOk()->assertSee('data-workspace-invitation', false);
     $this->post(route('workspace-settings.invitation', $params), ['choice' => 'skip'])->assertRedirect(route('workspace.guide', $params));
     $this->get(route('workspace-settings.setup', $params))->assertOk();
-    $this->put(route('workspace-settings.appearance.save', $params), ['theme' => 'forestry-green'])->assertRedirectContains('/workspace/setup');
+    $this->get(route('workspace-settings.business', [...$params, 'step' => 'business', 'setup' => 1]))->assertOk()->assertSee('Step 1 of 3');
     $this->get(route('workspace.guide', $params))->assertOk()->assertDontSee('data-workspace-invitation', false);
     $this->get(route('app.search', $params))->assertStatus(423);
     $this->assertDatabaseCount('tenant_module_entitlements', 0);
@@ -133,22 +133,22 @@ test('the workspace member can finish personal setup, return, reload and request
     [$tenant, $user] = invitationFixture();
     $params = ['tenant' => $tenant->slug];
     $user->forceFill(['ui_preferences' => ['sidebar_order' => ['orders'], 'theme' => 'forestry-green']])->save();
-    $this->actingAs($user)->get(route('app.start', $params))->assertOk()->assertSee('Choose your own theme and setup reminder')
+    $this->actingAs($user)->get(route('app.start', $params))->assertOk()->assertSee('Choose your table spacing and set a reminder for this workspace')
         ->assertDontSee('Open your tailored setup guide');
     $this->post(route('workspace-settings.invitation', $params), ['choice' => 'start'])->assertRedirect(route('workspace-settings.personal', $params));
-    $this->get(route('workspace-settings.personal', $params))->assertOk()->assertSee('Make this workspace yours')
+    $this->get(route('workspace-settings.personal', $params))->assertOk()->assertSee('Set up your workspace view')->assertSee('Compact tables')
         ->assertSee('Save my setup and open workspace')->assertSee('Open setup support')->assertSee('no active workspace owner or administrator')
         ->assertDontSee('Save workspace theme');
-    $this->from(route('workspace-settings.personal', $params))->put(route('workspace-settings.personal.save', $params), ['theme' => 'not-a-palette', 'show_reminder' => '0'])->assertSessionHasErrors('theme');
+    $this->from(route('workspace-settings.personal', $params))->put(route('workspace-settings.personal.save', $params), ['show_reminder' => 'maybe'])->assertSessionHasErrors('show_reminder');
     expect(data_get($user->fresh()->onboarding_guide_answers, 'workspace_guidance.'.$tenant->id.'.personal_setup_saved_at'))->toBeNull();
-    $this->put(route('workspace-settings.personal.save', $params), ['theme' => 'sugar-and-spice', 'show_reminder' => '0'])
+    $this->put(route('workspace-settings.personal.save', $params), ['compact_tables' => '1', 'show_reminder' => '0'])
         ->assertRedirect(route('dashboard', $params))->assertSessionHas('personal_setup_saved');
-    $this->get(route('dashboard', $params))->assertOk()->assertSee('Your theme and setup reminder have been saved.')
-        ->assertSee('data-workspace-palette="sugar-and-spice"', false)->assertDontSee('data-workspace-invitation', false);
+    $this->get(route('dashboard', $params))->assertOk()->assertSee('Your table spacing and setup reminder have been saved.')
+        ->assertDontSee('data-workspace-invitation', false);
     $this->get(route('workspace-settings.personal', $params))->assertOk()->assertSee('Your personal setup is saved.');
     $this->get(route('workspace-settings.setup', $params))->assertOk()->assertSee(route('workspace-settings.personal', $params));
     $this->get(route('app.start', $params))->assertOk()->assertDontSee('Open your tailored setup guide')->assertDontSee('data-workspace-invitation', false);
-    expect($user->fresh()->ui_preferences)->toMatchArray(['appearance_theme' => 'sugar-and-spice', 'theme' => 'forestry-green', 'sidebar_order' => ['orders']])
+    expect($user->fresh()->ui_preferences)->toEqual(['sidebar_order' => ['orders'], 'theme' => 'forestry-green', 'compact_tables' => true])
         ->and(data_get($user->fresh()->onboarding_guide_answers, 'workspace_guidance.'.$tenant->id.'.hidden'))->toBeTrue()
         ->and(data_get($user->fresh()->onboarding_guide_answers, 'workspace_guidance.'.$tenant->id.'.personal_setup_saved_at'))->not->toBeNull()
         ->and($user->tenants()->first()->pivot->role)->toBe('member')
@@ -162,6 +162,23 @@ test('the workspace member can finish personal setup, return, reload and request
     $this->assertDatabaseCount('tenant_module_entitlements', 0);
 });
 
+test('member setup shares compact tables with account layout and older reminder forms preserve existing spacing', function () {
+    [$tenant, $member] = invitationFixture();
+    $member->forceFill(['ui_preferences' => ['wide_layout' => true, 'compact_tables' => true]])->save();
+    $params = ['tenant' => $tenant->slug];
+    $form = route('workspace-settings.personal', $params);
+    $save = route('workspace-settings.personal.save', $params);
+    $this->actingAs($member)->get($form)->assertOk()->assertSee('name="compact_tables" value="1" checked', false);
+    $this->put($save, ['theme' => 'steve-jobs', 'show_reminder' => '0'])->assertSessionHas('personal_setup_saved', 'Your setup reminder has been saved.');
+    expect($member->fresh()->ui_preferences)->toEqual(['wide_layout' => true, 'compact_tables' => true]);
+    $this->from($form)->put($save, ['compact_tables' => 'yes please', 'show_reminder' => '1'])->assertSessionHasErrors('compact_tables');
+    $this->put($save, ['compact_tables' => '0', 'show_reminder' => '1'])->assertSessionHasNoErrors();
+    $this->get($form)->assertOk()->assertDontSee('name="compact_tables" value="1" checked', false);
+    $this->get(route('appearance.edit', $params))->assertOk()->assertSeeText('Compact tables')->assertDontSee('name="compact_tables" value="1" checked', false);
+    expect($member->fresh()->ui_preferences)->toEqual(['wide_layout' => true, 'compact_tables' => false])
+        ->and(data_get($member->fresh()->onboarding_guide_answers, 'workspace_guidance.'.$tenant->id.'.hidden'))->toBeFalse();
+});
+
 test('an existing workspace administrator removes the unassigned support notice and forged personal setup requests never write', function () {
     [$tenant, $member] = invitationFixture();
     $admin = User::factory()->create(['is_active' => true, 'email_verified_at' => now()]);
@@ -170,10 +187,10 @@ test('an existing workspace administrator removes the unassigned support notice 
     $this->actingAs($member)->get(route('workspace-settings.personal', ['tenant' => $tenant->slug]))->assertOk()->assertDontSee('Open setup support');
     $this->get(route('workspace-settings.personal', ['tenant' => $other->slug]))->assertForbidden();
     $this->put(route('workspace-settings.personal.save', ['tenant' => $tenant->slug]),
-        ['tenant_id' => $other->id, 'theme' => 'steve-jobs', 'show_reminder' => '1'])->assertForbidden();
+        ['tenant_id' => $other->id, 'show_reminder' => '1'])->assertForbidden();
     $member->tenants()->updateExistingPivot($tenant->id, ['membership_active' => false]);
-    $this->put(route('workspace-settings.personal.save', ['tenant' => $tenant->slug]), ['theme' => 'steve-jobs', 'show_reminder' => '1'])->assertForbidden();
-    expect(data_get($member->fresh()->ui_preferences, 'appearance_theme'))->toBeNull();
+    $this->put(route('workspace-settings.personal.save', ['tenant' => $tenant->slug]), ['show_reminder' => '1'])->assertForbidden();
+    expect(data_get($member->fresh()->onboarding_guide_answers, 'workspace_guidance.'.$tenant->id.'.personal_setup_saved_at'))->toBeNull();
     $this->assertDatabaseCount('tenant_support_tickets', 0);
 });
 

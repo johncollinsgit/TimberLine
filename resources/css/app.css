@@ -11,6 +11,7 @@
 @import './action-leaf.css';
 @import './self-service-trial.css';
 @import './workspace-layout.css';
+@import './workspace-photography.css';
 @import './workspace-appearance.css';
 
 @source '../views';

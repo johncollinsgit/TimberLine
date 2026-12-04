@@ -9,7 +9,7 @@
 
 <x-layouts::app :title="'Workflow Automations'">
     <div class="eb-workflow-home">
-        <header class="eb-workflow-home__header">
+        <x-workspace-photo-header :tenant="request()->attributes->get('current_tenant')" class="eb-workflow-home__header">
             <div>
                 <h1>Workflows</h1>
                 <p>Build, publish, and monitor the automations running this workspace.</p>
@@ -20,7 +20,7 @@
                 <span aria-hidden="true">＋</span>
                 New workflow
             </a></div>
-        </header>
+        </x-workspace-photo-header>
 
         @unless($studioEnabled)
             <div class="eb-workflow-home__notice" role="status">

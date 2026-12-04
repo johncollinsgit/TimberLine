@@ -136,8 +136,13 @@ test('switching tenants re-scopes profile settings goals and personal preference
 
 test('new owner questionnaire drafts are private resumable and cannot create or duplicate an invited workspace', function () {
     $user = User::factory()->create(['role' => 'member', 'is_active' => true, 'email_verified_at' => now()]);
-    $this->actingAs($user)->putJson(route('workspace.first-login.draft'), ['revision' => 0, 'fields' => ['workspace_name' => 'Saved Fictional Studio', 'template_key' => 'electrician', 'resume_step' => 3, 'surface' => 'popup']])->assertOk()->assertJsonPath('saved', true)->assertJsonPath('revision', 1);
-    $this->get(route('workspace.first-login'))->assertOk()->assertSee('Saved Fictional Studio');
+    $this->actingAs($user)->putJson(route('workspace.first-login.draft'), ['revision' => 0, 'fields' => ['workspace_name' => 'Saved Fictional Studio', 'template_key' => 'electrician', 'workspace_theme' => 'steve-jobs', 'resume_step' => 3, 'surface' => 'popup']])->assertOk()->assertJsonPath('saved', true)->assertJsonPath('revision', 1);
+    expect(data_get($user->fresh()->onboarding_guide_answers, 'workspace_draft.fields'))->not->toHaveKey('workspace_theme');
+    foreach ([true, false] as $popup) {
+        config(['features.first_login_modal' => $popup]);
+        $this->get(route('workspace.first-login'))->assertOk()->assertSee('Saved Fictional Studio')->assertDontSee('name="workspace_theme"', false)
+            ->assertDontSee('class="fb-auth-card"', false);
+    }
     $this->putJson(route('workspace.first-login.draft'), ['revision' => 0, 'fields' => ['workspace_name' => 'Stale Name', 'surface' => 'popup']])->assertConflict();
     $this->assertDatabaseCount('tenants', 0);
     $other = User::factory()->create(['role' => 'member', 'is_active' => true, 'email_verified_at' => now()]);

@@ -12,9 +12,7 @@ use App\Services\FieldService\CollinsClientAccessService;
 use App\Services\FieldService\FieldServiceAccessService;
 use App\Services\ManagedWebsite\ManagedWebsiteService;
 use App\Services\Tenancy\TenantBlueprintProfileService;
-use App\Services\Tenancy\TenantBrandProfileService;
 use App\Services\Tenancy\TenantModuleAccessResolver;
-use App\Services\Tenancy\WorkspaceAppearance;
 use App\Services\Tenancy\WorkspaceSettingsService;
 use App\Support\Auth\HomeRedirect;
 use Illuminate\Support\Facades\Log;
@@ -41,19 +39,15 @@ class WorkspaceSetupGuide
     {
         $context = app(TenantBlueprintProfileService::class)->companyContext($tenant);
         $params = ['tenant' => $tenant->slug];
-        $canChooseTheme = app(TenantBrandProfileService::class)->userCanCustomize($user, $tenant);
-        $themeConfirmed = WorkspaceAppearance::hasSavedDefault($tenant);
         $next = match (true) {
             ! $tenant->accessProfile => 'blocked',
             empty($context['category']) => 'business',
             empty($context['model']) => 'model',
             empty($context['confirmed_at']) => 'goal',
-            $canChooseTheme && ! $themeConfirmed => 'appearance',
             default => 'complete',
         };
         $nextUrl = match ($next) {
             'business', 'model', 'goal' => route('workspace-settings.business', [...$params, 'step' => $next, 'setup' => 1]),
-            'appearance' => route('workspace-settings.setup', [...$params, 'stage' => 'appearance']),
             default => null,
         };
         $home = HomeRedirect::pathFor($user, $tenant);
@@ -61,7 +55,7 @@ class WorkspaceSetupGuide
             $home .= (str_contains($home, '?') ? '&' : '?').http_build_query($params);
         }
 
-        return ['stage' => $next, 'next_url' => $nextUrl, 'home_url' => $home, 'can_choose_theme' => $canChooseTheme, 'theme_confirmed' => $themeConfirmed,
+        return ['stage' => $next, 'next_url' => $nextUrl, 'home_url' => $home,
             'review' => app(TenantOnboardingCompletionService::class)->isIncomplete($tenant) ? $tenant->setupStatus?->landlord_review_status : null];
     }
 
@@ -101,14 +95,9 @@ class WorkspaceSetupGuide
         $steps = [];
         if ($owner) {
             $steps[] = ['id' => 'business', 'label' => 'Confirm your business profile', 'description' => 'Tell us what you do so the next steps fit your organization.',
-                'state' => filled($context['confirmed_at'] ?? null) ? 'complete' : ($context === [] ? 'not_started' : 'in_progress'),
+                'state' => $ownerSetup['stage'] === 'complete' ? 'complete' : ($context === [] ? 'not_started' : 'in_progress'),
                 'url' => $tenant->accessProfile ? route('workspace-settings.business', ['tenant' => $tenant->slug], false) : null,
                 'required' => true, 'note' => $tenant->accessProfile ? null : 'Ask Everbranch to finish configuring this workspace.'];
-            if ($ownerSetup['can_choose_theme']) {
-                $steps[] = ['id' => 'workspace_theme', 'label' => 'Choose your workspace theme', 'description' => 'Set the color palette for your team, or keep the workspace brand.',
-                    'state' => $ownerSetup['theme_confirmed'] ? 'complete' : 'not_started', 'required' => true,
-                    'url' => route('workspace-settings.setup', ['tenant' => $tenant->slug], false).'#workspace-appearance', 'note' => null];
-            }
         }
         try {
             $goals = $this->goals($tenant, $user);

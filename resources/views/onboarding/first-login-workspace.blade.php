@@ -8,12 +8,11 @@
     $steps = ['Name', 'Business', 'Team', 'Focus', 'Tools', 'Help', 'Ready'];
 @endphp
 
-<x-layouts::auth.simple :title="__('Create your workspace')">
+<x-layouts::auth.simple :workspace-wizard="true" :title="__('Create your workspace')">
     <style>
         [data-flw-shell] {
-            background:
-                linear-gradient(135deg, rgba(255, 255, 255, 0.92), rgba(244, 247, 246, 0.74)),
-                radial-gradient(120% 120% at 50% -8%, rgba(224, 241, 236, 0.9) 0%, rgba(248, 250, 250, 0.72) 48%, rgba(255, 255, 255, 1) 100%);
+            background: #f6f7f3;
+            color: #243b33;
         }
 
         [data-flw] {
@@ -22,14 +21,6 @@
 
         [data-step]:not([hidden]) {
             animation: flw-step-in 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
-        }
-
-        .flw-card,
-        .flw-team,
-        .flw-focus,
-        .flw-tool,
-        .flw-help {
-            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.75);
         }
 
         .flw-card:hover,
@@ -44,12 +35,10 @@
             from {
                 opacity: 0;
                 transform: translateY(10px) scale(0.985);
-                filter: blur(14px);
             }
             to {
                 opacity: 1;
                 transform: translateY(0) scale(1);
-                filter: blur(0);
             }
         }
 
@@ -57,12 +46,10 @@
             from {
                 opacity: 0;
                 transform: translateY(8px);
-                filter: blur(10px);
             }
             to {
                 opacity: 1;
                 transform: translateY(0);
-                filter: blur(0);
             }
         }
 
@@ -82,12 +69,12 @@
         }
     </style>
 
-    <div data-flw-shell class="min-h-[80vh] w-full px-3 py-8 sm:py-10">
+    <div data-flw-shell class="min-h-[80vh] w-full px-3 py-4 sm:py-8">
         <div
             data-flw
             data-workspace-name="{{ $workspaceName }}"
             data-recommended='@json($recommendedTools)'
-            class="mx-auto w-full max-w-2xl overflow-hidden rounded-[2rem] border border-white/80 bg-white/80 p-6 shadow-[0_24px_80px_rgba(15,28,31,0.16)] backdrop-blur-2xl sm:p-8"
+            class="mx-auto w-full max-w-2xl overflow-hidden rounded-xl border border-[#d5dfd2] border-t-4 border-t-[#e7ba43] bg-white p-5 sm:p-8"
         >
             <div class="flex items-center justify-between gap-3">
                 <div>
@@ -95,7 +82,7 @@
                     <h1 class="mt-1 text-xl font-semibold text-zinc-950 sm:text-2xl">Set up your workspace</h1>
                     <p class="mt-1 max-w-md text-sm text-zinc-500">Answer a few things and we will shape the first version around the work your team actually does.</p>
                 </div>
-                <span class="shrink-0 rounded-full border border-white/80 bg-white/70 px-3 py-1 text-xs font-medium text-zinc-500 shadow-sm">
+                <span class="shrink-0 rounded-lg border border-[#d5dfd2] bg-white px-3 py-1 text-xs font-medium text-zinc-500 shadow-sm">
                     Step <span data-step-num>1</span> of {{ count($steps) }}
                 </span>
             </div>
@@ -263,7 +250,6 @@
                         <h2 class="text-lg font-semibold text-zinc-900">Ready to create the workspace</h2>
                         <p class="mt-1 text-sm text-zinc-500">We will open the first version now and keep the launch items queued for review.</p>
                     </div>
-                    @include('onboarding.partials.create-workspace-theme')
                     <dl class="space-y-2 rounded-xl border border-zinc-200 bg-zinc-50 p-4 text-sm">
                         <div class="flex justify-between gap-4"><dt class="text-zinc-500">Workspace</dt><dd data-review-name class="font-medium text-zinc-900"></dd></div>
                         <div class="flex justify-between gap-4"><dt class="text-zinc-500">Business</dt><dd data-review-type class="font-medium text-zinc-900"></dd></div>
@@ -277,8 +263,8 @@
                 <div class="mt-7 flex items-center justify-between gap-3">
                     <button type="button" data-back class="rounded-full px-4 py-2 text-sm font-medium text-zinc-500 hover:text-zinc-800" hidden>Back</button>
                     <span class="flex-1"></span>
-                    <button type="button" data-next class="rounded-full bg-zinc-950 px-6 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-40">Continue</button>
-                    <button type="submit" data-submit class="rounded-full bg-zinc-950 px-6 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-zinc-800" hidden>Create workspace</button>
+                    <button type="button" data-next class="min-h-11 rounded-lg bg-[#235b4e] px-6 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-[#194639] disabled:cursor-not-allowed disabled:opacity-40">Continue</button>
+                    <button type="submit" data-submit class="min-h-11 rounded-lg bg-[#235b4e] px-6 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-[#194639]" hidden>Create workspace</button>
                 </div>
             </form>
         </div>
@@ -481,7 +467,6 @@
             render();
             const connectDraft = () => window.workspaceDraft(root.querySelector('form'), @json($draftRevision ?? 0), 'popup', () => ({
                 workspace_name: state.workspace_name, template_key: state.template_key, team_size: state.team_size,
-                workspace_theme: root.querySelector('[name=workspace_theme]').value,
                 hardest_part: state.hardest_part, module_choices: state.module_choices, start_path: state.start_path, resume_step: step,
             }));
             if (window.workspaceDraft) connectDraft(); else window.addEventListener('workspace-draft-ready', connectDraft, { once: true });

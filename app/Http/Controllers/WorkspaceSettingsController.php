@@ -7,7 +7,6 @@ use App\Models\User;
 use App\Services\Onboarding\WorkspaceSetupGuide;
 use App\Services\Tenancy\TenantBlueprintProfileService;
 use App\Services\Tenancy\TenantBrandProfileService;
-use App\Services\Tenancy\WorkspaceAppearance;
 use App\Services\Tenancy\WorkspaceSettingsService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -62,7 +61,7 @@ class WorkspaceSettingsController extends Controller
         }
 
         return view('workspace-settings.business', ['tenant' => $tenant, 'profile' => $suggested, 'revision' => $profiles->companyContextRevision($tenant),
-            'step' => $step, 'guidedSetup' => $guided, 'stepCount' => app(TenantBrandProfileService::class)->userCanCustomize($request->user(), $tenant) && ! WorkspaceAppearance::hasSavedDefault($tenant) ? 4 : 3, 'options' => config('workspace_setup'), 'goals' => $guide->goals($tenant, $request->user()), 'canSave' => $tenant->accessProfile !== null]);
+            'step' => $step, 'guidedSetup' => $guided, 'options' => config('workspace_setup'), 'goals' => $guide->goals($tenant, $request->user()), 'canSave' => $tenant->accessProfile !== null]);
     }
 
     public function saveBusiness(Request $request, TenantBlueprintProfileService $profiles, WorkspaceSetupGuide $guide)
@@ -100,47 +99,29 @@ class WorkspaceSettingsController extends Controller
             return redirect()->route('workspace-settings.business', $params)->with('status', 'Progress saved.');
         }
 
-        return $request->boolean('setup')
-            ? redirect()->to($guide->ownerStartUrl($tenant->fresh(), $request->user()))->with('status', 'Business profile saved.')
-            : redirect()->route('workspace-settings.setup', ['tenant' => $tenant->slug])->with('status', 'Business profile saved.');
+        return redirect()->route('workspace-settings.setup', ['tenant' => $tenant->slug])->with('status', 'Business profile saved.');
     }
 
     public function setup(Request $request, WorkspaceSetupGuide $guide)
     {
         $tenant = $this->tenant($request);
 
-        $steps = $guide->forTenant($tenant, $request->user());
-        $finishAppearance = $request->query('stage') === 'appearance';
-        if ($finishAppearance && ($steps['owner_setup']['stage'] ?? null) !== 'appearance') {
-            return redirect()->to($steps['owner_setup']['next_url'] ?? route('workspace-settings.setup', ['tenant' => $tenant->slug]));
+        if ($request->query('stage') === 'appearance') {
+            return redirect()->to($guide->ownerStartUrl($tenant, $request->user())
+                ?? route('workspace-settings.personal', ['tenant' => $tenant->slug]));
         }
 
-        return view('workspace-settings.setup', [
-            'tenant' => $tenant, 'guide' => $steps, 'finishAppearance' => $finishAppearance,
-            'canManageAppearance' => app(TenantBrandProfileService::class)->userCanCustomize($request->user(), $tenant),
-            'workspaceAppearance' => WorkspaceAppearance::known(data_get($tenant->brandProfile?->metadata, 'workspace_appearance')),
-            'personalAppearance' => WorkspaceAppearance::personal((array) $request->user()->ui_preferences),
-        ]);
+        return view('workspace-settings.setup', ['tenant' => $tenant, 'guide' => $guide->forTenant($tenant, $request->user())]);
     }
 
-    public function saveAppearance(Request $request, TenantBrandProfileService $brands)
+    /** Older setup forms can resume at the real outstanding step without writing a visual preference. */
+    public function saveAppearance(Request $request, TenantBrandProfileService $brands, WorkspaceSetupGuide $guide)
     {
         $tenant = $this->tenant($request);
         abort_unless($brands->userCanCustomize($request->user(), $tenant), 403);
-        $theme = $request->validate([
-            'theme' => ['required', 'string', Rule::in([WorkspaceAppearance::INHERIT, ...array_keys(config('workspace_appearance'))])],
-        ])['theme'];
-        $finish = $request->boolean('finish_setup');
-        if ($finish && ! filled(app(TenantBlueprintProfileService::class)->companyContext($tenant)['confirmed_at'] ?? null)) {
-            throw ValidationException::withMessages(['theme' => 'Confirm your business profile before finishing setup.']);
-        }
-        WorkspaceAppearance::saveDefault($tenant, $request->user(), $theme, true);
-        if ($finish) {
-            return redirect()->route('workspace-settings.setup', ['tenant' => $tenant->slug])->withFragment('workspace-setup-summary');
-        }
 
-        return redirect()->route('workspace-settings.setup', ['tenant' => $tenant->slug])
-            ->withFragment('workspace-appearance')->with('status', 'Workspace theme saved.');
+        return redirect()->to($guide->ownerStartUrl($tenant, $request->user())
+            ?? route('workspace-settings.personal', ['tenant' => $tenant->slug]));
     }
 
     public function preferences(Request $request, WorkspaceSetupGuide $guide)

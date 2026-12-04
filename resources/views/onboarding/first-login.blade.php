@@ -16,18 +16,18 @@
     $oldStartPath = old('start_path', 'self');
 @endphp
 
-<x-layouts::auth.simple :title="__('Create workspace')">
+<x-layouts::auth.simple :workspace-wizard="true" :title="__('Create workspace')">
     <div
         data-first-login-guide
         data-slide-count="{{ count($guideSlides) }}"
-        class="-mx-4 -my-8 min-h-screen overflow-hidden bg-white text-zinc-950 sm:-mx-8 lg:-mx-16"
+        class="mx-auto min-h-screen w-full max-w-[92rem] bg-white text-zinc-950"
     >
         <form data-draft-url="{{ route('workspace.first-login.draft') }}" method="POST" action="{{ route('workspace.first-login.store', absolute: false) }}" class="grid min-h-screen lg:grid-cols-[1.02fr_0.98fr]">
             @csrf
 
             <input type="hidden" name="start_path" value="{{ $oldStartPath }}" data-start-path-input>
 
-            <section class="flex min-h-screen flex-col px-6 py-6 sm:px-10 lg:px-14">
+            <section class="flex min-h-screen min-w-0 flex-col px-4 py-6 sm:px-10 lg:px-14">
                 <div class="flex items-center justify-between gap-4">
                     <x-app-logo />
                     <div class="rounded-full border border-zinc-200 bg-zinc-50 px-3 py-1 text-xs font-semibold text-zinc-600">
@@ -185,7 +185,7 @@
 
                         <div class="flex flex-wrap gap-3">
                             <button type="button" class="rounded-full border border-zinc-300 px-4 py-2 text-sm font-semibold text-zinc-700 hover:bg-zinc-100" data-slide-prev>Back</button>
-                            <button type="button" class="rounded-full bg-zinc-950 px-5 py-2 text-sm font-semibold text-white hover:bg-zinc-800" data-slide-next>Next</button>
+                            <button type="button" class="min-h-11 rounded-lg bg-[#235b4e] px-5 py-2 text-sm font-semibold text-white hover:bg-[#194639]" data-slide-next>Next</button>
                         </div>
                     </div>
 
@@ -215,7 +215,6 @@
                     </div>
 
                     <div class="mt-10 space-y-4 rounded-3xl border border-zinc-200 bg-zinc-50 p-5">
-                        @include('onboarding.partials.create-workspace-theme')
                         <div class="grid gap-4 sm:grid-cols-2">
                             <div class="space-y-2">
                                 <label for="workspace_name" class="block text-sm font-semibold text-zinc-900">Workspace name</label>
@@ -242,26 +241,24 @@
                     <button type="button" class="rounded-full border border-zinc-300 px-5 py-2.5 text-sm font-semibold text-zinc-700 hover:bg-zinc-100" data-guide-back>Back</button>
                     <div class="flex items-center gap-3">
                         <button type="button" class="rounded-full border border-zinc-300 px-5 py-2.5 text-sm font-semibold text-zinc-700 hover:bg-zinc-100" data-guide-skip>Skip tour</button>
-                        <button type="button" class="rounded-full bg-emerald-700 px-6 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-emerald-600" data-guide-next>Continue</button>
-                        <button type="submit" class="hidden rounded-full bg-zinc-950 px-6 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-zinc-800" data-guide-submit>Create workspace</button>
+                        <button type="button" class="min-h-11 rounded-lg bg-[#235b4e] px-6 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-[#194639]" data-guide-next>Continue</button>
+                        <button type="submit" class="hidden min-h-11 rounded-lg bg-[#235b4e] px-6 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-[#194639]" data-guide-submit>Create workspace</button>
                     </div>
                 </footer>
             </section>
 
-            <aside class="hidden min-h-screen items-center justify-center bg-[#111827] px-12 py-10 text-white lg:flex">
-                <div class="relative w-full max-w-xl">
-                    <div class="absolute -left-6 top-16 size-28 rounded-3xl bg-emerald-400/20 blur-2xl"></div>
-                    <div class="absolute -right-4 bottom-10 size-36 rounded-3xl bg-cyan-400/20 blur-2xl"></div>
-                    <div class="relative rounded-[2rem] border border-white/10 bg-white/10 p-8 shadow-2xl backdrop-blur">
+            <aside class="hidden min-h-screen items-center justify-center border-l border-[#e0e5d9] bg-[#f6f7f3] px-12 py-10 text-[#243b33] lg:flex">
+                <div class="w-full max-w-lg">
+                    <div class="rounded-xl border border-[#d5dfd2] border-t-4 border-t-[#e7ba43] bg-white p-8">
                         <div class="flex items-center gap-3">
                             <img src="{{ asset('brand/everbranch-mark.svg') }}" alt="Everbranch" class="size-12 rounded-2xl bg-white p-2">
                             <div>
-                                <p class="text-sm font-semibold text-emerald-200">Everbranch</p>
-                                <p class="text-xs text-white/60">One operating home for the branches of your business.</p>
+                                <p class="text-sm font-semibold text-[#235b4e]">Everbranch</p>
+                                <p class="text-xs text-[#4a6156]">One operating home for the branches of your business.</p>
                             </div>
                         </div>
 
-                        <div class="mt-10 rounded-3xl bg-white p-5 text-zinc-950 shadow-xl">
+                        <div class="mt-8 rounded-xl border border-[#e0e5d9] bg-[#f6f7f3] p-5 text-[#243b33]">
                             <div class="flex items-center gap-3">
                                 <span class="flex size-12 items-center justify-center rounded-2xl bg-emerald-100 text-2xl">🌿</span>
                                 <div>
@@ -276,9 +273,9 @@
                             </div>
                         </div>
 
-                        <div class="mt-6 rounded-3xl border border-white/10 bg-[#0f172a] p-5">
-                            <p class="text-sm font-semibold text-white">Custom tools without the software circus.</p>
-                            <p class="mt-2 text-sm leading-6 text-white/65">Your answers become the first map for what to simplify, what to build, and what the Everbranch team should help with first.</p>
+                        <div class="mt-6 rounded-xl bg-[#edf4f0] p-5">
+                            <p class="text-sm font-semibold text-[#235b4e]">Custom tools without the software circus.</p>
+                            <p class="mt-2 text-sm leading-6 text-[#4a6156]">Your answers become the first map for what to simplify, what to build, and what the Everbranch team should help with first.</p>
                         </div>
                     </div>
                 </div>
@@ -397,7 +394,7 @@
             });
 
             const form = root.querySelector('form');
-            const fields = ['workspace_name', 'template_key', 'team_size', 'hardest_part', 'module_choices', 'owner_need', 'start_path', 'workspace_theme'];
+            const fields = ['workspace_name', 'template_key', 'team_size', 'hardest_part', 'module_choices', 'owner_need', 'start_path'];
             form.querySelectorAll('[name]').forEach(input => {
                 const key = input.name.replace(/\[\]$/, '');
                 if (!fields.includes(key) || !(key in draft) || @json($errors->any())) return;
