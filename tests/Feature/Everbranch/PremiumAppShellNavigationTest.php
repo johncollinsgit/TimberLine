@@ -124,6 +124,7 @@ test('landlord shell keeps Home first and uses Everbranch Admin navigation', fun
         ->assertOk()
         ->assertSee('data-app-shell-topbar', false)
         ->assertSee('data-shell-context="landlord"', false)
+        ->assertDontSee('class="eb-nav-photo"', false)
         ->assertSeeText('Everbranch Admin')
         ->assertSeeText('Clients')
         ->assertSeeText('Access Requests')
@@ -201,4 +202,39 @@ test('Modern Forestry remains tenant context rather than generic legacy branding
         ->assertDontSeeText('Current Console')
         ->assertDontSeeText('Forestry Backstage')
         ->assertDontSeeText('Workspaces');
+});
+
+test('department navigation links the active tenant photo and logo to the correct home', function () {
+    $user = User::factory()->tenantAdmin()->create();
+    $fixtures = [
+        'alpha-printing' => ['print-room.webp', []],
+        'shell-client' => ['shared-studio.webp', ['workspace_presentation' => ['template' => 'generic']]],
+        'service-team' => ['everbranch-industry-field-service-exterior.jpg', []],
+        'retail-team' => ['everbranch-industry-retail.jpg', ['workspace_focus' => 'website_sales']],
+    ];
+    foreach ($fixtures as $slug => [$photo, $metadata]) {
+        $tenant = pr27ShellTenant($slug, ucwords(str_replace('-', ' ', $slug)));
+        $profile = $tenant->accessProfile;
+        $profile->update(['metadata' => [...(array) $profile->metadata, ...$metadata]]);
+        $user->tenants()->attach($tenant, ['role' => 'admin', 'membership_active' => true]);
+        $response = $this->actingAs($user)->get("http://{$slug}.theeverbranch.com/settings/profile?tenant={$slug}")->assertOk();
+        $dom = new DOMDocument;
+        @$dom->loadHTML($response->getContent());
+        $xpath = new DOMXPath($dom);
+        $links = $xpath->query('//a[.//img[@class="eb-nav-photo"]]');
+        expect($links->length)->toBe(2);
+        foreach ($links as $link) {
+            $url = parse_url($link->getAttribute('href'));
+            parse_str($url['query'] ?? '', $params);
+            expect($url['path'])->toBe('/dashboard')->and($params['tenant'] ?? null)->toBe($slug)
+                ->and($link->getAttribute('aria-label'))->toContain($tenant->name)
+                ->and($xpath->query('.//img[@class="eb-nav-photo"]', $link)->item(0)->getAttribute('src'))->toEndWith('/'.$photo);
+        }
+        expect($xpath->query('//a[.//img[@class="eb-nav-photo-logo"]]')->length)->toBe(1);
+        $settings = $this->get("http://{$slug}.theeverbranch.com/workspace/settings?tenant={$slug}")->assertOk();
+        $dom = new DOMDocument;
+        @$dom->loadHTML($settings->getContent());
+        $headerPhoto = (new DOMXPath($dom))->query('//div[@class="eb-photo-header__frame"]/img')->item(0);
+        expect($headerPhoto?->getAttribute('src'))->toEndWith('/'.$photo);
+    }
 });

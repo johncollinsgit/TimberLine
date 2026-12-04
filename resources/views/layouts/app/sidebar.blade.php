@@ -66,7 +66,8 @@
   $brandDarkLogoSrc = (string) $tenantBrand['dark_logo_url'];
   $brandHasFullLogo = ! $isLandlordShell && ! $isNeutralTenantSurface && (bool) ($tenantBrand['has_light_logo'] ?? false);
   $workspaceName = $navigationShell['workspace_name'] ?? null;
-  $workspaceHome = $navigationShell['workspace_home'] ?? $hrefDashboard;
+  $workspaceHome = $navigationShell['workspace_home'] ?? ($isTenantWorkspace ? route('dashboard', ['tenant' => $activeTenant->slug]) : $hrefDashboard);
+  $workspaceNavPhoto = $isTenantWorkspace ? asset(app(\App\Services\Tenancy\WorkspacePresentationService::class)->headerPhoto($activeTenant, experience: $experienceProfile)) : null;
   $brandWordmark = $workspaceName ?? trim((string) $tenantBrand['display_name']);
   $brandHasFullLogo = $workspaceName === null && $brandHasFullLogo;
   $assistantHref = $isLandlordShell
@@ -130,10 +131,18 @@
           <flux:icon.chevron-left class="size-5" aria-hidden="true" />
         </a>
       @endif
-      <div class="eb-mobile-context">
-        <strong>{{ $title ?? ($isLandlordShell ? 'Everbranch Admin' : 'Workspace') }}</strong>
-        <span>{{ $isLandlordShell ? 'Owner console' : $activeTenant->name }}</span>
-      </div>
+      @if($workspaceNavPhoto)
+        <a class="eb-mobile-context eb-mobile-home" href="{{ $workspaceHome }}" wire:navigate aria-label="Open {{ $activeTenant->name }} workspace home">
+          <img class="eb-nav-photo" src="{{ $workspaceNavPhoto }}" width="44" height="36" alt="" decoding="async">
+          <strong>{{ $title ?? 'Workspace' }}</strong>
+          <span>{{ $activeTenant->name }}</span>
+        </a>
+      @else
+        <div class="eb-mobile-context">
+          <strong>{{ $title ?? 'Everbranch Admin' }}</strong>
+          <span>Owner console</span>
+        </div>
+      @endif
     @endif
     <a href="{{ $hrefDashboard }}" wire:navigate class="mf-global-brand-link" aria-label="Open Everbranch home">
       <span class="mf-global-brand-mark" aria-hidden="true"><img src="{{ asset('brand/everbranch-mark.svg') }}" alt="" /></span>
@@ -199,12 +208,20 @@
             href="{{ $workspaceHome }}"
             wire:navigate
             class="mf-transition mf-sidebar-brand-lockup"
-            aria-label="{{ $isLandlordShell ? 'Open Everbranch Admin home' : 'Open workspace home' }}"
+            aria-label="{{ $isLandlordShell ? 'Open Everbranch Admin home' : ($workspaceNavPhoto ? 'Open '.$activeTenant->name.' workspace home' : 'Open workspace home') }}"
           >
+            @if($workspaceNavPhoto)
+              <span class="eb-rail-home-photo" aria-hidden="true">
+                <img class="eb-nav-photo" src="{{ $workspaceNavPhoto }}" width="44" height="36" alt="" decoding="async">
+                <img class="eb-nav-photo-logo" src="{{ $brandMarkSrc }}" width="16" height="16" alt="" decoding="async">
+              </span>
+            @endif
             @if($brandHasFullLogo)
               <img src="{{ $brandDarkLogoSrc }}" alt="{{ $brandWordmark }}" class="mf-sidebar-brand-mark-image mf-sidebar-brand-mark-image--full {{ $brandDarkLogoSrc === $brandLightLogoSrc ? 'eb-rail-logo-tile' : '' }}" loading="eager" decoding="async" />
             @else
-              <img src="{{ $brandMarkSrc }}" alt="" aria-hidden="true" class="mf-sidebar-brand-mark-image eb-rail-logo-tile" loading="eager" decoding="async" />
+              @unless($workspaceNavPhoto)
+                <img src="{{ $brandMarkSrc }}" alt="" aria-hidden="true" class="mf-sidebar-brand-mark-image eb-rail-logo-tile" loading="eager" decoding="async" />
+              @endunless
               <span class="mf-sidebar-brand-wordmark">{{ $brandWordmark }}</span>
             @endif
           </a>
