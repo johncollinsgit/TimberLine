@@ -14640,7 +14640,7 @@ body.eb-workflow-picker-open {
   border-bottom: 1px solid #d8dddd;
   border-top: 1px solid #d8dddd;
   display: grid;
-  grid-template-columns: minmax(9rem, 0.8fr) minmax(0, 4.2fr);
+  grid-template-columns: minmax(max-content, 0.8fr) minmax(0, 4.2fr);
 }
 .eb-channel-pulse__context {
   align-items: flex-start;
@@ -14665,7 +14665,8 @@ body.eb-workflow-picker-open {
   color: #343a3c;
   cursor: pointer;
   font: 690 0.82rem/1.2 var(--eb-font-ui);
-  margin: 0.15rem 0 0 -0.2rem;
+  margin: 0.15rem 0 0;
+  min-inline-size: 10em;
   padding: 0.14rem 1.1rem 0.14rem 0.2rem;
 }
 .eb-channel-pulse__context select:focus-visible { outline: 2px solid #176b4d; outline-offset: 2px; }
@@ -15020,7 +15021,7 @@ body.eb-workflow-picker-open {
   .eb-dashboard-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .eb-dashboard-metrics > a:nth-child(2) { border-right: 0; }
   .eb-dashboard-metrics > a:nth-child(-n+2) { border-bottom: 1px solid #dedede; }
-  .eb-channel-pulse { grid-template-columns: minmax(8.5rem, 0.9fr) minmax(0, 3.1fr); }
+  .eb-channel-pulse { grid-template-columns: minmax(max-content, 0.9fr) minmax(0, 3.1fr); }
   .eb-channel-pulse__metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .eb-channel-pulse__metric:nth-child(4) { border-left: 0; }
   .eb-channel-pulse__metric:nth-child(-n+3) { border-bottom: 1px solid #eceeee; }
@@ -15044,7 +15045,7 @@ body.eb-workflow-picker-open {
   .eb-dashboard-kpi-controls { justify-content: space-between; width: 100%; }
   .eb-dashboard-kpi-value { min-width: 0; }
   .eb-channel-pulse { display: block; }
-  .eb-channel-pulse__context { align-items: center; border-bottom: 1px solid #d8dddd; border-right: 0; flex-direction: row; justify-content: space-between; min-height: 3.25rem; padding: 0.6rem 0.8rem; }
+  .eb-channel-pulse__context { align-items: center; border-bottom: 1px solid #d8dddd; border-right: 0; flex-flow: row wrap; gap: 0.4rem; justify-content: space-between; min-height: 3.25rem; padding: 0.6rem 0.8rem; }
   .eb-channel-pulse__metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .eb-channel-pulse__metric { padding: 0.75rem 0.8rem; }
   .eb-channel-pulse__metric:nth-child(4) { border-left: 1px solid #eceeee; }

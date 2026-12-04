@@ -205,7 +205,7 @@
     <script>{!! file_get_contents(public_path('js/packing-search.js')) !!}</script>
 @else
     <script defer src="{{ asset('js/everbranch-search.js') }}"></script>
-    <script defer src="{{ asset('js/packing-search.js') }}"></script>
+    <script defer src="{{ asset('js/packing-search.js') }}?v={{ filemtime(public_path('js/packing-search.js')) }}"></script>
 @endif
 </body>
 </html>

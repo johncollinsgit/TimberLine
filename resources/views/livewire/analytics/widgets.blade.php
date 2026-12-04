@@ -34,7 +34,7 @@
 })
 
 <div class="space-y-6" data-widget-root wire:ignore.self>
-  <section class="rounded-3xl border border-zinc-200 bg-white p-6 shadow-sm">
+  <section class="rounded-3xl border border-zinc-200 bg-white p-4 shadow-sm sm:p-6">
     <div class="flex flex-col gap-4">
       <div>
         <div class="text-[11px] uppercase tracking-[0.35em] text-zinc-600">Reporting Widgets</div>
@@ -42,19 +42,19 @@
         <div class="mt-2 text-sm text-zinc-600">Forecast, current, and actual are separated and can be compared against explicit prior windows.</div>
       </div>
 
-      <div class="grid grid-cols-1 gap-3 lg:grid-cols-6">
+      <div class="grid grid-cols-[repeat(auto-fit,minmax(min(100%,15rem),1fr))] gap-3">
         <label class="flex flex-col gap-1 text-xs text-zinc-600">
           <span class="uppercase tracking-[0.22em]">Mode</span>
-          <select wire:model.defer="timeMode" class="rounded-xl border border-zinc-200 bg-emerald-100 px-3 py-2 text-sm text-zinc-950">
+          <select wire:model.defer="timeMode" class="rounded-xl border border-zinc-200 bg-emerald-100 px-3 py-2 text-zinc-950">
             @foreach($this->timeModeOptions as $option)
               <option value="{{ $option['value'] }}">{{ $option['label'] }}</option>
             @endforeach
           </select>
         </label>
 
-        <label class="flex flex-col gap-1 text-xs text-zinc-600 lg:col-span-2">
+        <label class="flex flex-col gap-1 text-xs text-zinc-600">
           <span class="uppercase tracking-[0.22em]">Preset</span>
-          <select wire:model.defer="preset" class="rounded-xl border border-zinc-200 bg-emerald-100 px-3 py-2 text-sm text-zinc-950">
+          <select wire:model.defer="preset" class="rounded-xl border border-zinc-200 bg-emerald-100 px-3 py-2 text-zinc-950">
             @foreach($this->presetOptions as $option)
               <option value="{{ $option['value'] }}">{{ $option['label'] }}</option>
             @endforeach
@@ -63,7 +63,7 @@
 
         <label class="flex flex-col gap-1 text-xs text-zinc-600">
           <span class="uppercase tracking-[0.22em]">Compare</span>
-          <select wire:model.defer="comparisonMode" class="rounded-xl border border-zinc-200 bg-emerald-100 px-3 py-2 text-sm text-zinc-950">
+          <select wire:model.defer="comparisonMode" class="rounded-xl border border-zinc-200 bg-emerald-100 px-3 py-2 text-zinc-950">
             @foreach($this->comparisonOptions as $option)
               <option value="{{ $option['value'] }}">{{ $option['label'] }}</option>
             @endforeach
@@ -72,14 +72,14 @@
 
         <label class="flex flex-col gap-1 text-xs text-zinc-600">
           <span class="uppercase tracking-[0.22em]">Channel</span>
-          <select wire:model.defer="channel" class="rounded-xl border border-zinc-200 bg-emerald-100 px-3 py-2 text-sm text-zinc-950">
+          <select wire:model.defer="channel" class="rounded-xl border border-zinc-200 bg-emerald-100 px-3 py-2 text-zinc-950">
             @foreach($this->channelOptions as $option)
               <option value="{{ $option['value'] }}">{{ $option['label'] }}</option>
             @endforeach
           </select>
         </label>
 
-        <div class="flex items-end justify-start gap-2 lg:justify-end">
+        <div class="flex flex-wrap items-end gap-2">
           <button type="button" wire:click="applyFilters"
             class="inline-flex items-center rounded-full border border-emerald-300/45 bg-emerald-500/30 px-4 py-2 text-sm font-semibold text-zinc-950 hover:bg-emerald-500/40">
             Apply

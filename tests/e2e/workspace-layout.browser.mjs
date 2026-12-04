@@ -33,6 +33,46 @@ async function signIn(context, email) {
     assert.ok(signedIn.ok(), 'Local owner can sign in');
 }
 
+async function checkChannelRange(page, engine) {
+    await page.goto(origin+'/dashboard?tenant=maple-layout-fixture&range=30d');
+    const skip = page.getByRole('button', {name: 'Skip for now', exact: true});
+    if (await skip.isVisible()) await skip.click();
+    const panel = page.getByRole('region', {name: 'Channel performance'});
+    const details = page.locator('.eb-dashboard-sales-details:not([open]) > summary');
+    if (await details.isVisible()) await details.click();
+    await panel.waitFor();
+    const range = panel.getByRole('combobox', {name: 'Time window'});
+    await range.selectOption('30d');
+    for (const width of [320, 641, 1024, 1440]) {
+        await page.setViewportSize({width, height: 900});
+        for (const collapsed of (width < 1024 ? [false] : [false, true])) {
+            const rail = page.locator('#app-sidebar');
+            if (width >= 1024 && await rail.evaluate(el => el.hasAttribute('data-flux-sidebar-collapsed-desktop')) !== collapsed) {
+                await page.locator('#mf-sidebar-collapse-toggle').click();
+            }
+            const bounds = await range.evaluate(select => {
+                const rect = select.getBoundingClientRect();
+                const cell = select.closest('.eb-channel-pulse__context').getBoundingClientRect();
+                const metric = select.closest('.eb-channel-pulse').querySelector('.eb-channel-pulse__metric').getBoundingClientRect();
+                const style = getComputedStyle(select);
+                const text = document.createElement('canvas').getContext('2d');
+                text.font = [style.fontWeight, style.fontSize, style.fontFamily].join(' ');
+                const available = rect.width - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
+                    - parseFloat(style.borderLeftWidth) - parseFloat(style.borderRightWidth);
+                return {
+                    inside: rect.left >= cell.left - 1 && rect.right <= cell.right + 1,
+                    clearOfMetric: rect.bottom <= metric.top + 1 || rect.right <= metric.left + 1,
+                    fitsTextAndArrow: text.measureText(select.selectedOptions[0].text).width <= available + 1,
+                };
+            });
+            assert.deepEqual(bounds, {inside: true, clearOfMetric: true, fitsTextAndArrow: true},
+                engine+' channel range at '+width+'px with '+(collapsed ? 'collapsed' : 'expanded')+' rail');
+        }
+    }
+    await page.locator('#mf-sidebar-collapse-toggle').click();
+    await page.locator('#app-sidebar:not([data-flux-sidebar-collapsed-desktop])').waitFor();
+}
+
 const routes = [
     ['workflows', '/workflows', '.eb-workflow-home'],
     ['runs', '/workflows/history', '.ws-workflow-sheet'],
@@ -58,6 +98,7 @@ try {
         await signIn(context,'owner@layout.invalid');
         const page = await context.newPage();
         page.setDefaultTimeout(9000);
+        await checkChannelRange(page, engine);
         for (const [width,height] of [[390,844],[820,1000],[1720,1050]]) {
             await page.setViewportSize({width,height});
             for (const [name,path,selector] of routes) {

@@ -67,6 +67,11 @@
         host, id: 'packing-desk', scope: ['packing', user, tenant, host.dataset.source, order].join(':'),
         filterKeys: [],
         inputDelay: 0,
+        beforeOpen() {
+            if (window.matchMedia('(min-width: 651px)').matches && host.getBoundingClientRect().top < 0) {
+                host.scrollIntoView({ block: 'start', behavior: 'instant' });
+            }
+        },
         remember: row => localTargets.has(row.id),
         async search({ q, recent, limit, cursor, signal, onProgress }) {
             const number = /^#?(\d+)$/.exec(q.trim());

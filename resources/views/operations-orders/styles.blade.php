@@ -21,6 +21,18 @@
     .packing-search .eb-search-option { min-height:48px; }
     .packing-search .eb-search-icon { color:#35553d; background:#f2f5ec; }
     .packing-search .eb-search-panel { z-index:2; }
+    @media screen and (min-width:651px) {
+        .packing-search .eb-search-panel {
+            left:0;
+            width:100%;
+            max-height:calc(100dvh - 7.5rem);
+            transform:none;
+            display:flex;
+            flex-direction:column;
+        }
+        .packing-search .eb-search-panel > :not(.eb-search-list) { flex:none; }
+        .packing-search .eb-search-list { min-height:0; }
+    }
     [data-packing-focus]:focus { outline:2px solid #527355; outline-offset:-2px; background-color:#edf3e5; }
     @media screen and (max-width:710px) {
         .page .top { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:6px 10px; padding:6px 0 10px; }
