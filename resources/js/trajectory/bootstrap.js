@@ -1,7 +1,7 @@
 export const isVisualFinanceView = view => ['overview','home-pies','home-bills','analysis','budget'].includes(view);
 export const isVisualContext = value => value?.projection === 'visual_context';
 export const isPlanContext = value => value?.projection === 'plan_context';
-export const isMetadataContext = value => isVisualContext(value) || isPlanContext(value) || value?.projection === 'house_context';
+export const isMetadataContext = value => isVisualContext(value) || isPlanContext(value) || ['house_context','transaction_context'].includes(value?.projection);
 export function visualContextPath(accountId=null, month=null){
   const params = new URLSearchParams();
   if (accountId !== null) params.set('account_id', String(accountId));
@@ -46,7 +46,7 @@ export function visualBootstrapMetadata(report,budgets,space,accountId=null,requ
     ||(report.scope.account_id??null)!==accountId||(report.scope.program_id??null)!==null||report.scope.basis!==(request.basis??'spending')
     ||(report.scope.calendar_range!==undefined&&report.scope.calendar_range!==key)||!isoDate(today)
     ||!expected||!isoDate(expected.from)||!isoDate(expected.through)||range?.from!==expected.from||range?.through!==expected.through
-    ||budgets?.month!==budget.month||budgets?.actual_through!==budget.actual_through)throw Error('The financial responses did not match the selected workspace and period. Refresh to try again.');
+    ||budgets!==undefined&&(budgets?.month!==budget.month||budgets?.actual_through!==budget.actual_through))throw Error('The financial responses did not match the selected workspace and period. Refresh to try again.');
   return {space,range:{start:range.from,end:range.through},today,
     account_options:report.account_options??[],scope_filter:{account_id:accountId,label:accountId?report.account_options?.find(account=>account.id===accountId)?.name??'Selected account':'All accounts'}};
 }
@@ -63,7 +63,7 @@ export function deriveVisualPeriod(report,budgets,request){
   }
   if(key==='custom'||report.year!==Number(target.through.slice(0,4))||!Array.isArray(report.entries))return null;
   const month=target.through.slice(0,7);
-  if(budgets?.month!==month||report.budget_context?.month!==month)return null;
+  if((budgets && budgets.month!==month)||report.budget_context?.month!==month)return null;
   const rows=report.entries.filter(row=>row.date>=target.from&&row.date<=target.through);
   const groups=(values,direction)=>{
     const result=[];

@@ -150,8 +150,10 @@ export async function checkHomeTabs({context, origin, width, populatedHouse, sea
   await expect(sidebar.locator('[data-tab="home-transactions"]')).toHaveAttribute('aria-current','page');
   if(phone){
     await expect(menu).toHaveAttribute('aria-expanded','false');
-    await expect(footer.getByRole('button',{name:'Home',exact:true})).toHaveAttribute('aria-current','page');
-    await expect(footer.getByRole('button',{name:'Transactions',exact:true})).toHaveCount(0);
+    await expect(footer.getByRole('button',{name:'Transactions',exact:true})).toHaveAttribute('aria-current','page');
+    await expect(footer.getByRole('button',{name:'Analysis',exact:true})).toHaveCount(0);
+    const split=content.locator('.tr-ledger-primary [data-action="split-ledger"]').first();
+    if(await split.isVisible())await split.click({trial:true});
     await menu.click();await expect(transactionLink).toHaveAttribute('aria-current','page');
   }
   if(process.env.TRAJECTORY_HOME_PREVIEW) await page.screenshot({path:process.env.TRAJECTORY_HOME_PREVIEW+'/transactions-sidebar-'+width+'.png'});

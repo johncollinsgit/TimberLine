@@ -86,6 +86,9 @@ export function initReportControls(root) {
     const homeTabs = find('#tr-home-tabs'), choice=find('#tr-home-choice');
     if(homeView && compact.matches && choice) move(choice,find('.tr-heading-main'));
     else if(positions.has(choice)) restore(choice);
+    const homeScope = find('#tr-home-scope-field');
+    if(compact.matches && homeView && homeScope) move(homeScope,find('#tr-month-nav'));
+    else if(positions.has(homeScope)) restore(homeScope);
     const account = find('.tr-account-picker');
     const reportFields = [find('#tr-company-label'), find('.tr-period-field'), find('#tr-date-fields')];
     if (home) {

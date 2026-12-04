@@ -60,6 +60,7 @@ export async function checkLedgerActions({context,origin,engine}) {
     await row.getByRole('checkbox').check();
     await row.locator('[data-action="transaction-list-detail"]').click();
     await expect(details).toBeVisible();
+    await details.getByRole('button',{name:'Split',exact:true}).click({trial:true});
     await details.getByRole('button',{name:'Assign or split',exact:true}).click();
     const split=page.getByRole('dialog',{name:'Split transaction'});
     const workspace=split.getByRole('combobox',{name:'Workspace',exact:true});

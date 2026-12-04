@@ -27,12 +27,12 @@ for (const engine of [chromium,webkit]) {
           if (method==='PUT') {window.saved=data;return {};}
           return path.endsWith('definitions') ? catalogs[path.split('/')[0]] : source;
         };
-        window.openPurchase = async (cents) => {
+        window.openPurchase = async (cents,startSplit=false) => {
           source.source_amount_cents = -cents;
           source.lines[0].amount_cents = -cents;
           await window.openSplitEditor({row:{merchant:'Example',date:'2026-11-25',id:1},root:document.querySelector('main'),
           sourceSpace:1,api,endpoint:(path,id)=>id+path,esc:v=>String(v??''),precise:c=>(c/100).toFixed(2),
-          categoryLabel:v=>v,notice:()=>{},onChanged:()=>{}});
+          categoryLabel:v=>v,notice:()=>{},onChanged:()=>{},startSplit});
         };
         await window.openPurchase(10001);
       });
@@ -92,6 +92,17 @@ for (const engine of [chromium,webkit]) {
       assert.deepEqual(gift.map(l=>l.category),['christmas','groceries']);
       assert.equal(gift[0].settlement_note,'gifts for christmas');
       assert.equal(gift[0].budget_account_id,8);
+      await page.evaluate(()=>window.openPurchase(10001,true));
+      const quickPart=dialog.getByRole('group',{name:'Part 2',exact:true});
+      assert.equal(await quickPart.getByLabel('Budget account').isVisible(),false);
+      await quickPart.getByLabel('Category',{exact:true}).selectOption('christmas');
+      await quickPart.getByLabel('Enter as').selectOption('percent');
+      await quickPart.getByLabel('Percentage (%)').fill('33');
+      assert.equal(await dialog.getByLabel('Remaining amount ($)').inputValue(),'67.01');
+      await dialog.getByRole('button',{name:'Save allocation'}).click();
+      const quickSplit=await page.evaluate(()=>window.saved);
+      assert.deepEqual(quickSplit.lines.map(line=>line.amount_cents),[-6701,-3300]);
+      assert.deepEqual(quickSplit.lines.map(line=>line.category),['groceries','christmas']);
       await page.close();
     }
   } finally {await browser.close();}

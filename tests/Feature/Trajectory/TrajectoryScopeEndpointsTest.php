@@ -68,6 +68,23 @@ test('dashboard account filter scopes actuals history reviews holdings and compa
     expect(collect($data['transactions'])->pluck('id'))->toContain($selectedExpense->id);
 });
 
+test('transaction projection bounds the ledger by account and exact reporting period', function (): void {
+    $selected = ($this->addEntry)($this->cash, 'selected', -2345, 'expense', '2026-12-03');
+    ($this->addEntry)($this->cash, 'later', -1200, 'expense', '2027-01-01');
+    ($this->addEntry)($this->otherCash, 'other-account', -3000, 'expense', '2026-12-03');
+
+    $path = '/trajectory/spaces/'.$this->space->id.'/dashboard?projection=transactions&range=custom&from=2026-12-01&through=2026-12-31';
+    $this->actingAs($this->owner)->getJson($path.'&account_id='.$this->cash->id)
+        ->assertOk()->assertJsonPath('projection', 'transaction_context')
+        ->assertJsonPath('range.start', '2026-12-01')->assertJsonPath('range.end', '2026-12-31')
+        ->assertJsonCount(1, 'transactions')->assertJsonPath('transactions.0.id', $selected->id)
+        ->assertJsonPath('transactions.0.amount_cents', -2345)
+        ->assertJsonMissingPath('planning')->assertJsonMissingPath('coverage');
+
+    $outsider = User::factory()->create(['is_active' => true, 'email_verified_at' => now()]);
+    $this->actingAs($outsider)->getJson($path)->assertForbidden();
+});
+
 test('account filters exclude other-account unresolved deposits and cached liability suggestions', function (): void {
     $deposit = ($this->addEntry)($this->otherCash, 'unresolved-other', 12000, 'transfer', '2027-01-01', ['original' => ['Original Statement' => 'CASHOUT DEPOSIT']]);
     $deposit->update(['reviewed' => false]);

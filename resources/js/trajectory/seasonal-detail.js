@@ -1,4 +1,3 @@
-import Chart from 'chart.js/auto';
 import {financeColors} from './visual-finance.js';
 import {seasonSubject, seasonCoverage, seasonDates} from './seasonal-cards.js';
 
@@ -88,6 +87,8 @@ export function createSeasonalDetail({root, dialog, api, endpoint, getContext, e
       };
       showEntries();
       if (slices.length) {
+        const {default:Chart}=await import('chart.js/auto');
+        if (!current() || !body.isConnected) return;
         pie = new Chart(body.querySelector('canvas'), {type:'pie', data:{
           labels:slices.map(group => group.label),
           datasets:[{data:slices.map(group => group.purchases_cents), backgroundColor:slices.map(group => colors.get(group.key)), borderColor:'#fff', borderWidth:2, hoverOffset:0}],

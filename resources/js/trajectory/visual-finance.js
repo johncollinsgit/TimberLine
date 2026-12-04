@@ -409,6 +409,7 @@ export function createVisualFinance({root, getContext, getSpaces = () => [], api
     const rows = financeBudgetRows(envelopes);
     const matching = rows.map((row, index) => ({row, index})).filter(({row}) => (row.mode === 'fund') === funds);
     const selected = limit ? matching.slice(0, limit) : matching;
+    if (!envelopes) return '<p class="vf-caption" role="status">Loading budgets…</p>';
     if (envelopes?.error) return `<div class="vf-error" role="status">Budgets could not load. ${esc(envelopes.error)} ${button('Try again', 'retry')}</div>`;
     if (!selected.length) return funds ? '' : `<div class="vf-empty"><h3>No category budgets yet</h3>${button('Set up a budget', 'legacy-budget')}</div>`;
     const money = amount => amount === null ? '—' : precise(amount);
@@ -516,9 +517,9 @@ export function createVisualFinance({root, getContext, getSpaces = () => [], api
     await change({...next, ledger: !child.children?.length, page: 1}, false);
   }
 
-  async function openAttribution(row,onSaved) {
+  async function openAttribution(row,onSaved, options={}) {
     const sourceSpace = row.source_space_id ?? row.space_id ?? getContext().space_id;
-    await openSplitEditor({root, row, sourceSpace, api, endpoint, esc, precise, categoryLabel: financeLabel, notice, onChanged, onSaved});
+    await openSplitEditor({root, row, sourceSpace, api, endpoint, esc, precise, categoryLabel: financeLabel, notice, onChanged, onSaved,...options});
   }
 
   async function handleClick(target) {
@@ -632,8 +633,13 @@ export function createVisualFinance({root, getContext, getSpaces = () => [], api
     adoptSnapshot(initialReport, initialBudgets) {
       reset();ownerContext=contextKey();report=initialReport;envelopes=initialBudgets;
       loading=false;
-      state.year=report.year;state.comparisonYear=state.year-1;state.grain=report.grain;state.basis=report.scope.basis;state.budgetMonth=envelopes.month;
+      state.year=report.year;state.comparisonYear=state.year-1;state.grain=report.grain;state.basis=report.scope.basis;state.budgetMonth=envelopes?.month??report.budget_context?.month??report.range.through.slice(0,7);
       loadedProjection=projectionKey();
+    },
+    completeSnapshot(initialReport, initialBudgets) {
+      if (report !== initialReport || ownerContext !== contextKey() || loadedProjection !== projectionKey()) return false;
+      envelopes=initialBudgets;
+      return true;
     },
     associateRevision(previousRevision) {
       if(!report||!envelopes||error||loading||envelopes.error||loadedProjection!==projectionKey(previousRevision))return false;
@@ -647,6 +653,7 @@ export function createVisualFinance({root, getContext, getSpaces = () => [], api
     restore(value) {if (value?.version === 1) state = {...state, merchantGroup: null, ...clone(value)};},
     getReport: () => report,
     getBudgets: () => envelopes,
+    hasCurrentReport: () => !!report && !error && !loading && loadedProjection === projectionKey(),
     hasCurrentSnapshot: () => !!report && !!envelopes && !error && !envelopes.error && !loading && loadedProjection === projectionKey(),
     isBusy: () => loading || categorySaves.size > 0,
   };

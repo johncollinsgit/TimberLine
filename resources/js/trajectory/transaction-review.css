@@ -208,3 +208,12 @@
 }
 .tr-review-primary-label { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; overflow-wrap:anywhere; white-space:normal; }
 .tr-app .tr-review-queue-cta button { box-sizing:border-box; height:44px; }
+
+.tr-ledger-sheet .tr-ledger-primary:has(>[data-action="split-ledger"]) { display:flex; justify-content:flex-end; align-items:center; flex-wrap:wrap; gap:6px; }
+.tr-app .tr-ledger-sheet .tr-ledger-primary>[data-action="split-ledger"] { min-width:0; }
+.tr-transaction-detail-dialog .tr-ledger-detail-actions button { min-height:44px; }
+.tr-transaction-detail-dialog [data-action="quick-category"],
+.tr-transaction-detail-dialog [data-action="split-ledger"] { background:#e7f2ec; color:#245d4f; }
+@media(max-width:700px) {
+  .tr-ledger-sheet .tr-ledger-primary > [data-action="split-ledger"] { display:none; }
+}
