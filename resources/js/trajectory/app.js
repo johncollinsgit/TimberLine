@@ -279,7 +279,7 @@ function boot() {
         try{
           const request=visualBootstrapRequest({range:reportingRange,from:$('#tr-start').value||null,through:$('#tr-end').value||null,accountId,basis:visualFinance.capture().basis});
           const adopt=(pair,cached=false)=>{
-            const metadata=visualBootstrapMetadata(pair.report,pair.budgets,space,accountId,request);
+            const metadata=visualBootstrapMetadata(pair.report,pair.budgets??undefined,space,accountId,request);
             visualMetadata={...metadata,ownerVersion:requestedVersion,cached};visualFinance.adoptSnapshot(pair.report,pair.budgets);if(savedClientSelection)visualFinance.restore({...visualFinance.capture(),...savedClientSelection});render();
           };
           const cached=periodChange?rangeSnapshots.find(cohort,request):null;
@@ -410,8 +410,8 @@ function boot() {
   const rangeCohort=()=>JSON.stringify([scope,active,businessSpace?.id,accountFilter,visualFinance.capture().basis,accountingBasis,scenarioId,seasonal]);
   function rememberRangeProjection(){
     const report=visualFinance.getReport(),budgets=visualFinance.getBudgets(),selection=visualFinance.capture();
-    if(visualFinance.hasCurrentSnapshot()&&selection.grain==='month'&&selection.comparisonYear===selection.year-1&&report?.scope?.space_id===active
-      &&(report.scope.account_id??null)===accountFilter&&(report.scope.program_id??null)===null&&budgets?.month===report.budget_context?.month)rangeSnapshots.remember(rangeCohort(),report,budgets);
+    if(visualFinance.hasCurrentReport()&&selection.grain==='month'&&selection.comparisonYear===selection.year-1&&report?.scope?.space_id===active
+      &&(report.scope.account_id??null)===accountFilter&&(report.scope.program_id??null)===null&&(!budgets||budgets.month===report.budget_context?.month))rangeSnapshots.remember(rangeCohort(),report,budgets);
   }
 
   const focusDescriptor=()=>{const node=document.activeElement?.closest?.('[data-action]');return node?{action:node.dataset.action,label:node.dataset.label||'',ids:node.dataset.ids||'',key:node.dataset.key||'',entry:node.dataset.entry||''}:null;};

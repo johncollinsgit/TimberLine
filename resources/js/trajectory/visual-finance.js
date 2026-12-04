@@ -653,6 +653,7 @@ export function createVisualFinance({root, getContext, getSpaces = () => [], api
     restore(value) {if (value?.version === 1) state = {...state, merchantGroup: null, ...clone(value)};},
     getReport: () => report,
     getBudgets: () => envelopes,
+    hasCurrentReport: () => !!report && !error && !loading && loadedProjection === projectionKey(),
     hasCurrentSnapshot: () => !!report && !!envelopes && !error && !envelopes.error && !loading && loadedProjection === projectionKey(),
     isBusy: () => loading || categorySaves.size > 0,
   };

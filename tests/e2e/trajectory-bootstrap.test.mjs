@@ -60,6 +60,16 @@ test('a current month snapshot produces exact day/week subsets without duplicate
  assert.deepEqual(monthReport,before);assert.deepEqual(day.budgets,budget);
  assert.equal(deriveVisualPeriod(monthReport,budget,{range:'year'}),null);
 });
+test('a scoped report can paint a narrower period while budgets are still loading',()=>{
+ const cache=createRangeSnapshotCache();
+ cache.remember('household:7:all:spending',monthReport,null);
+ const pair=cache.find('household:7:all:spending',{range:'day'});
+ assert.equal(pair.report.summary.recorded_spending_cents,2500);
+ assert.equal(pair.budgets,null);
+ assert.equal(visualBootstrapMetadata(pair.report,undefined,space,null,{range:'day'}).range.start,'2028-02-15');
+ assert.equal(cache.find('business:7:all:spending',{range:'day'}),null);
+});
+
 test('no recorded activity with incomplete history remains unknown rather than becoming a fake zero',()=>{
  const empty=structuredClone(monthReport);empty.entries=empty.entries.filter(row=>row.date!=='2028-02-15');
  empty.calendar_ranges.day.has_evidence=false;

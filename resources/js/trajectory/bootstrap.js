@@ -63,7 +63,7 @@ export function deriveVisualPeriod(report,budgets,request){
   }
   if(key==='custom'||report.year!==Number(target.through.slice(0,4))||!Array.isArray(report.entries))return null;
   const month=target.through.slice(0,7);
-  if(budgets?.month!==month||report.budget_context?.month!==month)return null;
+  if((budgets && budgets.month!==month)||report.budget_context?.month!==month)return null;
   const rows=report.entries.filter(row=>row.date>=target.from&&row.date<=target.through);
   const groups=(values,direction)=>{
     const result=[];
