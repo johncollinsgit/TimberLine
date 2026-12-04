@@ -187,7 +187,7 @@
 .tr-question-money{text-align:right;white-space:nowrap}
 .tr-question-month-notes{margin-top:13px}
 .tr-budget-phone-setup{display:none}
-.vf-mobile-nav{font-family:Inter,system-ui,sans-serif;color:#21372f;transform:translateZ(0);-webkit-backface-visibility:hidden}.vf-mobile-nav button{font-family:inherit;color:inherit}
+.vf-mobile-nav{font-family:Inter,system-ui,sans-serif;color:#21372f;}.vf-mobile-nav button{font-family:inherit;color:inherit}
 @media(max-width:700px){.tr-budget-desktop-setup{display:none}.tr-budget-phone-setup{display:block}.tr-budget-phone-setup>button{min-height:44px}.tr-budget-phone-setup>p{margin:10px 0 0}}
 .tr-question-scroll-hint{display:none;font-size:12px;line-height:1.6;color:var(--tr-muted)}
 @media(max-width:900px){.tr-question-list{column-gap:24px}.tr-question-heading{display:block}.tr-question-heading>.tr-question-status{margin-top:8px}}

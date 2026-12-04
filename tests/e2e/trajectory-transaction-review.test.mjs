@@ -119,6 +119,12 @@ test('the compact primary action cannot receive focus or commit while a suggesti
   assert.match(f.ui.slot(row,'detail'),/Evidence · #22, #34/);
   assert.equal(f.calls.length,1);
 });
+test('Transactions can choose a category immediately while suggestions load', () => {
+  const f = fixture({preview:()=>new Promise(()=>{})});
+  f.context.view='home-transactions';
+  f.ui.synchronize([row]);
+  assert.match(f.ui.slot(row,'primary'),/data-action="category-review-change">Choose category/);
+});
 test('transaction sort orders use posted dates, currency magnitude and stable ties', async () => {
   const {compareTransactions} = await import('../../resources/js/trajectory/transaction-sort.js');
   const rows = [{id:1,date:'2026-11-01',amount_cents:-201,merchant:'ABC',category:'z'}, {id:2,date:'2026-11-03',amount_cents:10,merchant:'ABC',category:'y'}, {id:3,date:'2026-10-01',amount_cents:105,merchant:'XYZ',category:'x'}, {id:4,date:'2026-11-01',amount_cents:201,merchant:'ABC',category:'z'}];

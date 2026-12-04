@@ -155,20 +155,36 @@ try{
    page.on('pageerror',error=>errors.push(error.message));page.on('request',request=>{if(request.method()==='GET')reads.push(new URL(request.url()).pathname);});
    let releaseDashboard,delivered=false;const dashboardGate=new Promise(done=>{releaseDashboard=done;});
    await page.route('**/visual-context*',async route=>{const response=await route.fetch();await dashboardGate;delivered=true;try{await route.fulfill({response});}catch{/* A later scope can abort the original request. */}});
+   let releaseBudget;const budgetGate=new Promise(done=>{releaseBudget=done;});
+   await page.route('**/budget-envelopes*',async route=>{const response=await route.fetch();await budgetGate;try{await route.fulfill({response});}catch{}});
    const projection=page.waitForResponse(response=>new URL(response.url()).pathname.endsWith('/analysis'));
    await page.goto(origin+'/trajectory');const initial=await(await projection).json();
-   await expect(page.locator('#vf-income-chart')).toBeVisible();assert.equal(delivered,false,'Real visual data paints before the blocked editing metadata');
+   await expect(page.locator('#vf-income-chart')).toBeVisible();assert.equal(delivered,false,'Real visual data paints before the blocked editing metadata and budget');
+   await expect(page.getByText('Loading budgets…',{exact:true})).toBeVisible();releaseBudget();
    await expect(page.locator('#tr-content')).toHaveAttribute('aria-busy','false');await expect(page.locator('#tr-add')).toBeDisabled();
    const expected=new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(initial.summary.inflow_cents/100);
    const cashTotals=page.locator('.vf-stat-row').filter({hasText:'Money coming in'});
    await expect(cashTotals).toContainText(expected);
-   const income=page.locator('#vf-income-chart'),box=await income.boundingBox();
+   const income=page.locator('#vf-income-chart');
+   await expect(income).toHaveAttribute('width',/\d+/);
+   const box=await income.boundingBox();
    await income.click({position:{x:box.width/2+Math.min(box.width,box.height)*.4,y:box.height/2}});
    await expect(page.locator('dialog.tr-donut-explanation')).toBeVisible();
    await expect(page.locator('#tr-page-title')).toHaveText('Home');
    await page.locator('dialog.tr-donut-explanation').getByRole('button',{name:'Close explanation',exact:true}).click();
    await expect(page.locator('dialog.tr-donut-explanation')).toHaveCount(0);
-   const primary=async key=>{const phone=page.locator(`.vf-mobile-nav [data-tab="${key}"]`);await(await phone.isVisible()?phone:page.locator(`.tr-primary-navigation [data-tab="${key}"]`)).click();};
+   const primary=async key=>{
+     const phone=page.locator(`.vf-mobile-nav [data-tab="${key}"]`);
+     if(await phone.isVisible()){await phone.click();return;}
+     if(key==='analysis'){
+       if(width===390)await page.locator('#tr-mobile-menu').click();
+       const tools=page.locator('.tr-nav-tools');
+       if(await tools.getAttribute('open')===null)await tools.locator('summary').click();
+       await tools.locator('[data-tab="analysis"]').click();
+       return;
+     }
+     await page.locator(`.tr-primary-navigation [data-tab="${key}"]`).click();
+   };
    await primary('analysis');await page.locator('[data-action="vf-ledger-all"]').click();
    const categories=page.locator('[data-vf-category]');assert.ok(await categories.count());
    assert.equal(await categories.evaluateAll(nodes=>nodes.every(node=>node.disabled)),true,'Editing waits for native editing metadata');

@@ -2,7 +2,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="csrf-token" content="{{ csrf_token() }}"><meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="#25766b"><title>Trajectory · Your money, in focus</title>@if(isset($trajectorySurface) && in_array($trajectorySurface, ['personal','business'], true))<link rel="manifest" href="/trajectory/{{ $trajectorySurface }}/manifest.webmanifest"><link rel="apple-touch-icon" href="/trajectory-brand/{{ $trajectorySurface }}-192.png"><meta name="apple-mobile-web-app-capable" content="yes">@endif</head><body class="trajectory-site">
     @vite('resources/js/trajectory/app.js')
-    @php($primaryTabs = ['overview'=>['⌂','Home'],'analysis'=>['◴','Analysis'],'budget'=>['▦','Budget'],'planning'=>['↗','Plan']] + ($spaces->contains('kind','household') ? ['debt'=>['↘','Debt']] : []) + ['accounts'=>['▤','Accounts']])
+    @php($primaryTabs = ['overview'=>['⌂','Home'],'home-transactions'=>['⇄','Transactions'],'budget'=>['▦','Budget'],'planning'=>['↗','Plan']] + ($spaces->contains('kind','household') ? ['debt'=>['↘','Debt']] : []) + ['accounts'=>['▤','Accounts']])
     <main id="trajectory" class="tr-app" data-viewer-id="{{ request()->user()->getAuthIdentifier() }}" data-spaces="{{ json_encode($spaces->map->only(['id','name','kind'])->values()) }}" data-invite="{{ request('invite','') }}" data-access-url="{{ route('platform.contact') }}" data-surface="{{ $trajectorySurface ?? '' }}">
         <div id="tr-mobile-overlay" class="tr-mobile-overlay" aria-hidden="true" hidden></div>
         <section id="tr-mobile-splash" class="tr-mobile-splash" aria-label="Loading Trajectory" hidden>
@@ -15,13 +15,10 @@
             <nav class="tr-tabs tr-primary-navigation" aria-label="Trajectory sections">
                 @foreach($primaryTabs as $key=>$item)
                 <button data-tab="{{ $key }}" @if($key==='debt') hidden @endif @if($key==='overview') aria-current="page" @endif><span aria-hidden="true">{{ $item[0] }}</span>{{ $item[1] }}</button>
-                @if($key==='overview')
-                <button type="button" data-tab="home-transactions"><span aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3l2 1.5L9 3l3 1.5L15 3l2 1.5L19 3v18l-2-1.5-2 1.5-3-1.5L9 21l-2-1.5L5 21zM9 9h6M9 13h6"/></svg></span>Transactions</button>
-                @endif
                 @endforeach
                 @if($spaces->contains('kind','household'))<button type="button" data-tab="house" hidden><span aria-hidden="true">⌂</span>House</button>@endif
             </nav>
-            <details class="tr-nav-tools"><summary>More tools</summary><nav class="tr-tabs" aria-label="Financial tools">@foreach(['transactions'=>['⇄','Review transactions'],'money-flow'=>['⇢','Money flow'],'history'=>['◷','Cash flow & history'],'bills'=>['▣','Bills & goals'],'medical'=>['♡','Medical sharing'],'assets'=>['◈','Wealth & debt'],'business'=>['▥','Business'],'anomalies'=>['!','Category anomalies'],'profit'=>['▤','Profit & loss'],'sales-tax'=>['▤','Sales tax'],'tax'=>['✓','Tax review'],'companies'=>['▦','Businesses'],'legacy-overview'=>['↗','Detailed forecast']] as $key=>$item)<button data-tab="{{ $key }}"><span aria-hidden="true">{{ $item[0] }}</span>{{ $item[1] }}</button>@endforeach</nav></details>
+            <details class="tr-nav-tools"><summary>More tools</summary><nav class="tr-tabs" aria-label="Financial tools">@foreach(['analysis'=>['◴','Analysis'],'transactions'=>['⇄','Review transactions'],'money-flow'=>['⇢','Money flow'],'history'=>['◷','Cash flow & history'],'bills'=>['▣','Bills & goals'],'medical'=>['♡','Medical sharing'],'assets'=>['◈','Wealth & debt'],'business'=>['▥','Business'],'anomalies'=>['!','Category anomalies'],'profit'=>['▤','Profit & loss'],'sales-tax'=>['▤','Sales tax'],'tax'=>['✓','Tax review'],'companies'=>['▦','Businesses'],'legacy-overview'=>['↗','Detailed forecast']] as $key=>$item)<button data-tab="{{ $key }}"><span aria-hidden="true">{{ $item[0] }}</span>{{ $item[1] }}</button>@endforeach</nav></details>
             <div class="tr-sidebar-bottom"><div class="tr-drawer-photo" aria-hidden="true"><img src="{{ asset('images/marketplace/studio.jpg') }}" alt="" loading="lazy"><span>Room for what matters.</span></div><details class="tr-help-menu"><summary>Help &amp; information</summary><div><a href="{{ route('legal.support') }}">Help &amp; support ↗</a><a href="{{ route('platform.contact') }}">Contact Everbranch ↗</a><div class="tr-footer-legal"><a href="{{ route('legal.privacy') }}">Privacy</a><a href="{{ route('legal.terms') }}">Terms</a></div><a href="{{ route('trajectory.welcome') }}">About Trajectory ↗</a></div></details><a href="{{ route('home') }}">← Back to Everbranch</a><div class="tr-user"><span class="tr-avatar">{{ mb_substr(auth()->user()->name,0,1) }}</span><div>{{ auth()->user()->name }}<small>Private financial workspace</small></div></div></div>
         </aside>
         <div class="tr-workspace">
@@ -126,9 +123,9 @@
             @endforeach
         </nav>
         <div class="tr-home-landscape" aria-hidden="true"></div>
-        <div id="tr-content" aria-busy="true"><div class="tr-empty">Loading your finance spaces…</div></div>
+        <div id="tr-content" aria-busy="true"><div class="tr-empty">Loading Home…</div></div>
         <dialog id="tr-dialog" class="tr-dialog" aria-labelledby="tr-dialog-title"><form id="tr-form"><header><h2 id="tr-dialog-title">Add to your plan</h2><button type="button" id="tr-close" aria-label="Close dialog">×</button></header><div id="tr-fields"></div><div id="tr-form-error" class="tr-error" role="alert" hidden></div><footer><button type="button" id="tr-cancel">Cancel</button><button type="submit" class="tr-primary" id="tr-save">Save</button></footer></form></dialog>
         </div>
-        <nav class="vf-mobile-nav" aria-label="Primary phone navigation">@foreach($primaryTabs as $key=>$item)<button type="button" data-tab="{{ $key }}" @if($key==='debt') hidden @endif @if($key==='overview') aria-current="page" @endif><span aria-hidden="true">{{ $item[0] }}</span>{{ $item[1] }}</button>@endforeach</nav>
     </main>
+    <nav class="vf-mobile-nav" aria-label="Primary phone navigation">@foreach($primaryTabs as $key=>$item)<button type="button" data-tab="{{ $key }}" @if($key==='debt') hidden @endif @if($key==='overview') aria-current="page" @endif><span aria-hidden="true">{{ $item[0] }}</span>{{ $item[1] }}</button>@endforeach</nav>
 </body></html>

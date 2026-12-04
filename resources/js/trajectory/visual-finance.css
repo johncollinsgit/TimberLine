@@ -125,7 +125,7 @@
 @media(max-width:600px){.vf-attribution-dialog{padding:16px}.vf-attribution-dialog fieldset{grid-template-columns:1fr}.vf-attribution-dialog input,.vf-attribution-dialog select{font-size:16px}.vf-attribution-dialog footer button{min-height:44px}}
 @media(min-width:1500px){.vf-finance .vf-pie-pair{gap:48px}.vf-chart.vf-donut{height:290px}.vf-chart.vf-trend{height:350px}}
 @media(max-width:1150px){.vf-envelope-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.vf-controls{gap:10px}.vf-pie-pair{gap:22px}.vf-pie-panel+.vf-pie-panel{padding-left:20px}.vf-stat>strong{font-size:26px}}
-@media(max-width:700px){.vf-finance{gap:24px}.vf-stat-row{grid-template-columns:1fr 1fr;gap:10px}.vf-stat{padding:14px 15px}.vf-stat>strong{font-size:25px}.vf-stat:last-child:nth-child(3){grid-column:1/-1}.vf-pie-pair,.vf-category-explore{grid-template-columns:1fr;gap:28px}.vf-pie-panel+.vf-pie-panel{border-left:0;border-top:1px solid #e8edef;padding:24px 0 0}.vf-chart.vf-donut{height:255px}.vf-chart.vf-trend{height:270px}.vf-envelope-grid{gap:10px}.tr-app .vf-envelope{padding:14px 13px}.vf-envelope>strong{font-size:23px}.vf-envelope-label{font-size:12px}.vf-envelope>small{font-size:11px}.vf-controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.vf-controls .vf-segmented{grid-column:1/-1;margin:0}.vf-controls label select{width:100%;font-size:14px;min-height:44px}.vf-controls .vf-segmented .vf-button{flex:1;min-height:40px}.vf-section-heading{align-items:start}.vf-section-heading h2{font-size:18px}.vf-section-heading>strong,.vf-pie-heading>strong{font-size:22px}.vf-finance .vf-button{min-height:40px}.vf-slice-list>button{min-height:46px}.vf-data-status details{margin-left:0}.vf-finance .vf-inline-category select{font-size:14px}.vf-table{min-width:650px}.vf-mobile-nav{display:flex;position:fixed;z-index:29;bottom:0;left:0;right:0;padding:6px 7px max(7px,env(safe-area-inset-bottom));background:#ffffffed;border-top:1px solid #e2e9eb;backdrop-filter:blur(12px);gap:2px}.vf-mobile-nav button{flex:1;display:grid;justify-items:center;gap:2px;font-size:10px!important;border:0!important;background:transparent;padding:7px 2px!important;min-height:47px}.vf-mobile-nav button span{font-size:18px;line-height:20px}.vf-mobile-nav button[aria-current]{color:#21796a;background:#eaf5f0;border-radius:8px}.trajectory-site .tr-toolbar{margin:5px 0 18px}.trajectory-site .tr-header{gap:12px}.trajectory-site .tr-header .tr-actions{width:100%}.trajectory-site #tr-add{margin-left:auto}.trajectory-site .tr-range-advanced{display:none}.trajectory-site .tr-nav-tools .tr-tabs{display:flex;flex-direction:column;overflow:visible}}
+@media(max-width:700px){.vf-finance{gap:24px}.vf-stat-row{grid-template-columns:1fr 1fr;gap:10px}.vf-stat{padding:14px 15px}.vf-stat>strong{font-size:25px}.vf-stat:last-child:nth-child(3){grid-column:1/-1}.vf-pie-pair,.vf-category-explore{grid-template-columns:1fr;gap:28px}.vf-pie-panel+.vf-pie-panel{border-left:0;border-top:1px solid #e8edef;padding:24px 0 0}.vf-chart.vf-donut{height:255px}.vf-chart.vf-trend{height:270px}.vf-envelope-grid{gap:10px}.tr-app .vf-envelope{padding:14px 13px}.vf-envelope>strong{font-size:23px}.vf-envelope-label{font-size:12px}.vf-envelope>small{font-size:11px}.vf-controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.vf-controls .vf-segmented{grid-column:1/-1;margin:0}.vf-controls label select{width:100%;font-size:14px;min-height:44px}.vf-controls .vf-segmented .vf-button{flex:1;min-height:40px}.vf-section-heading{align-items:start}.vf-section-heading h2{font-size:18px}.vf-section-heading>strong,.vf-pie-heading>strong{font-size:22px}.vf-finance .vf-button{min-height:40px}.vf-slice-list>button{min-height:46px}.vf-data-status details{margin-left:0}.vf-finance .vf-inline-category select{font-size:14px}.vf-table{min-width:650px}.trajectory-site .tr-toolbar{margin:5px 0 18px}.trajectory-site .tr-header{gap:12px}.trajectory-site .tr-header .tr-actions{width:100%}.trajectory-site #tr-add{margin-left:auto}.trajectory-site .tr-range-advanced{display:none}.trajectory-site .tr-nav-tools .tr-tabs{display:flex;flex-direction:column;overflow:visible}}
 @media(max-width:370px){.vf-envelope-grid{grid-template-columns:1fr}.vf-stat-row{grid-template-columns:1fr}.vf-stat:last-child:nth-child(3){grid-column:auto}.vf-pie-heading{gap:5px}.vf-quick-actions .vf-button{flex:1}.vf-finance .vf-pagination{justify-content:center}}
 @media(prefers-reduced-motion:reduce){.vf-finance *{animation:none!important;transition:none!important}}
 /* Compact budget rows: all financial figures live inside the bar. */
@@ -261,3 +261,28 @@
 .vf-account-funding th,.vf-account-funding td{padding:8px 6px;border-top:1px solid #e1eae5;text-align:right}
 .vf-account-funding thead th{font-size:12px;color:#53665e}
 .vf-account-funding th:first-child{text-align:left}
+
+
+@media(max-width:900px) {
+  .trajectory-site .tr-mobile-enhanced .tr-workspace { padding-bottom:calc(80px + env(safe-area-inset-bottom)); }
+  .vf-mobile-nav { display:flex; position:fixed; inset:auto 0 0; z-index:80; gap:2px; padding:5px 7px calc(5px + env(safe-area-inset-bottom)); border-top:1px solid #e2e9eb; background:#fff; }
+  .vf-mobile-nav button { flex:1 1 0; display:grid; justify-items:center; align-content:center; gap:2px; min-height:48px; min-width:0; padding:3px 1px; border:0; border-radius:8px; background:transparent; font-size:clamp(10px, 3vw, 12px); }
+  .vf-mobile-nav button[hidden] { display:none; }
+  .vf-mobile-nav button span { font-size:18px; line-height:20px; }
+  .vf-mobile-nav button[aria-current] { color:#176654; background:#eaf5f0; }
+  .vf-mobile-nav[inert] { pointer-events:none; }
+  .trajectory-site .tr-assistant-launch { bottom:calc(72px + env(safe-area-inset-bottom)); }
+}
+
+.vf-attribution-dialog form { display:flex; flex-direction:column; }
+.vf-split-options { grid-column:1/-1; }
+.vf-split-options summary { cursor:pointer; color:#286458; line-height:2; }
+.vf-split-option-fields { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%, 13rem),1fr)); gap:10px; padding-top:8px; }
+.vf-split-footer { position:sticky; bottom:0; padding-top:10px; background:#fff; }
+.vf-attribution-dialog .vf-split-footer footer { margin-top:8px; }
+@media(max-width:600px) {
+  .vf-attribution-dialog { width:calc(100% - 12px); max-height:calc(100dvh - 20px); padding:12px; }
+  .vf-attribution-dialog fieldset { margin:8px 0; padding:10px; gap:8px; }
+  .vf-attribution-dialog input,.vf-attribution-dialog select { min-height:44px; }
+  .vf-split-options summary { display:list-item; min-height:36px; }
+}

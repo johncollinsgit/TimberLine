@@ -18,6 +18,8 @@ use App\Services\Trajectory\MetalsService;
 use App\Services\Trajectory\Money;
 use App\Services\Trajectory\PlaidService;
 use App\Services\Trajectory\RecordService;
+use App\Services\Trajectory\VisualContextService;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -46,7 +48,31 @@ class TrajectoryController extends Controller
     public function dashboard(Request $request, Space $space, FinanceAccess $access, DashboardService $dashboard)
     {
         $access->authorize($request->user(), $space);
-        $data = $request->validate(['range' => ['nullable', Rule::in(['day', 'week', 'month', 'quarter', 'year', 'all', 'custom'])], 'scenario_id' => ['nullable', 'integer'], 'account_id' => 'sometimes|nullable|integer|min:1', 'from' => 'required_if:range,custom|nullable|date_format:Y-m-d|before_or_equal:today|after_or_equal:1900-01-01', 'through' => 'required_if:range,custom|nullable|date_format:Y-m-d|after_or_equal:from|before_or_equal:today', 'seasonal' => 'sometimes|boolean', 'accounting_basis' => ['sometimes', Rule::in(['cash', 'accrual'])]]);
+        $data = $request->validate(['range' => ['nullable', Rule::in(['day', 'week', 'month', 'quarter', 'year', 'all', 'custom'])], 'scenario_id' => ['nullable', 'integer'], 'account_id' => 'sometimes|nullable|integer|min:1', 'from' => 'required_if:range,custom|nullable|date_format:Y-m-d|before_or_equal:today|after_or_equal:1900-01-01', 'through' => 'required_if:range,custom|nullable|date_format:Y-m-d|after_or_equal:from|before_or_equal:today', 'seasonal' => 'sometimes|boolean', 'accounting_basis' => ['sometimes', Rule::in(['cash', 'accrual'])], 'projection' => ['sometimes', Rule::in(['transactions'])]]);
+
+        if (($data['projection'] ?? null) === 'transactions') {
+            $range = $data['range'] ?? 'month';
+            $accountId = isset($data['account_id']) ? (int) $data['account_id'] : null;
+            $context = app(VisualContextService::class)->build($request->user(), $space, $accountId, includeBills: false);
+            $today = CarbonImmutable::parse($context['today'], $space->timezone);
+            $start = match ($range) {
+                'day' => $today,
+                'week' => $today->startOfWeek(),
+                'quarter' => $today->startOfQuarter(),
+                'year' => $today->startOfYear(),
+                'custom' => CarbonImmutable::parse($data['from'], $space->timezone),
+                default => $today->startOfMonth(),
+            };
+            $end = $range === 'custom' ? $data['through'] : $context['today'];
+            $entries = app(LedgerService::class)->entries($space, $range === 'all' ? null : $start->toDateString(), $end, accountId: $accountId, viewer: $request->user());
+
+            return response()->json([
+                ...$context,
+                'projection' => 'transaction_context',
+                'range' => ['key' => $range, 'start' => $range === 'all' ? ($entries[0]['date'] ?? $start->toDateString()) : $start->toDateString(), 'end' => $end],
+                'transactions' => array_reverse($entries),
+            ])->header('Cache-Control', 'private, no-store');
+        }
 
         return response()->json([...$dashboard->build($space, $data['range'] ?? 'month', $data['scenario_id'] ?? null, $data['from'] ?? null, $data['through'] ?? null, (bool) ($data['seasonal'] ?? false), $request->user(), isset($data['account_id']) ? (int) $data['account_id'] : null, $data['accounting_basis'] ?? 'accrual'),
             'review_email' => app(\App\Services\Trajectory\ReviewEmailService::class)->preferences($request->user(), $space),

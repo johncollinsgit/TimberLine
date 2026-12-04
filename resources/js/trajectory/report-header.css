@@ -528,7 +528,10 @@
   .tr-home-view .tr-heading-main { gap: 6px; }
 }
 #tr-home-scope-field[hidden] { display: none; }
-@media(max-width:900px) { #tr-home-scope-field:not([hidden]) { display: none; } }
+@media(max-width:900px) {
+  #tr-month-nav #tr-home-scope-field:not([hidden]) { display:inline-flex; min-width:0; }
+  #tr-month-nav #tr-home-scope { min-height:44px; max-width:105px; font-size:16px; color:#234c3d; }
+}
 @media (max-width: 900px) {
   .tr-app .tr-month-nav { justify-content: center; padding: 6px 0; }
   .tr-app .tr-month-nav > button:not(#tr-month-picker) { width: 44px; height: 44px; }

@@ -12,7 +12,6 @@ import {canAssignOwnership,createLedgerActions} from './ledger-actions.js';
 import {createHomeReview} from './home-review.js';
 import {compareTransactions, transactionSortControl} from './transaction-sort.js';
 import './budget-comparisons.css';
-import Chart from 'chart.js/auto';
 import {createTrajectoryApi} from './api.js';
 import { planningUI } from './planning.js';
 import {createPlanTrajectory} from './plan-trajectory.js';
@@ -45,7 +44,7 @@ import {bankProviderName, bankHistoryStatus, simplefinMappingFields, simplefinAs
 import {createVisualFinance} from './visual-finance.js';
 import {createBillsHome} from './bills-home.js';
 import {createBudgetDetail} from './budget-detail.js';
-import {initCompactTransactionList,createTransactionReview,transactionIdentityHtml,normalizedReviewRow,saveTransactionCategory,renderLegacyTransactionLedger} from './transaction-review.js';
+import {canChooseCategory,canSplitTransaction,initCompactTransactionList,createTransactionReview,transactionIdentityHtml,normalizedReviewRow,saveTransactionCategory,renderLegacyTransactionLedger} from './transaction-review.js';
 import './transaction-review.css';
 import './visual-finance.css';
 import './report-header.css';
@@ -57,10 +56,11 @@ import {createDonutExplanation} from './donut-explanation.js';
 const root = document.querySelector('#trajectory');
 if (root) boot();
 function boot() {
-  const phoneNavigation = root.querySelector('.vf-mobile-nav');
-  if (phoneNavigation) root.after(phoneNavigation);
+  const phoneNavigation = root.nextElementSibling?.matches('.vf-mobile-nav')
+    ? root.nextElementSibling : root.querySelector('.vf-mobile-nav');
+  if (phoneNavigation?.parentNode === root) root.after(phoneNavigation);
   const sectionTabs = () => [...root.querySelectorAll('[data-tab]'), ...(phoneNavigation?.querySelectorAll('[data-tab]') ?? [])];
-  const mobile = initHouseholdMobile(root);
+  const mobile = initHouseholdMobile(root, {showIntroduction:false, phoneNavigation});
   const $ = (s) => root.querySelector(s);
   function clearReportContent() {
     $('#tr-content').replaceChildren();
@@ -133,7 +133,7 @@ function boot() {
   function syncSectionTabs() {
     const homeSection = isHomeView(tab) ? 'overview' : tab;
     for (const button of sectionTabs()) {
-      const section = tab === 'home-transactions' && button.closest('.tr-primary-navigation') ? tab : homeSection;
+      const section = tab === 'home-transactions' ? tab : homeSection;
       if (button.dataset.tab === 'house') button.hidden=scope!=='personal';
       if (button.dataset.tab === 'debt') button.hidden = !householdDebtAvailable();
       if (button.dataset.tab === section) button.setAttribute('aria-current','page');
@@ -146,6 +146,7 @@ function boot() {
     const tabs = [personalSpace&&['personal','Personal'], businessSpace&&['business','Business'], personalSpace&&businessSpace&&['both','Both']].filter(Boolean);
     $('#tr-company-label').hidden=scope==='personal'||!businessSpace;
     $('#tr-company').innerHTML=spaces.filter(s=>s.kind==='business').map(s=>`<option value="${s.id}" ${s.id===businessSpace?.id?'selected':''}>${esc(s.name)}</option>`).join('');
+    $('#tr-home-scope-field').hidden=!isHomeView(tab)||tabs.length<2;
     $('#tr-home-scope').innerHTML=tabs.map(([key,label])=>`<option value="${key}" ${scope===key?'selected':''}>${label}</option>`).join('');
     $('#tr-space-tabs').innerHTML=tabs.map(([key,label])=>`<button type="button" data-scope="${key}" role="tab" aria-selected="${scope===key}">${label}</button>`).join('');
   };
@@ -229,6 +230,7 @@ function boot() {
     const primary=scope!=='both'&&isVisualFinanceView(tab)&&!scenarioId&&!seasonal&&!oauthReturn&&!full;
     const houseOnly=tab==='house' && scope==='personal' && !full;
     const planOnly=scope!=='both'&&isPlanView(tab)&&!full;
+    const ledgerOnly=scope!=='both'&&tab==='home-transactions'&&!full;
     assistantFocusedTransaction=null;
     if(!reuse){if(periodChange)rememberRangeProjection();else rangeSnapshots.clear();}
     if (!active) {
@@ -246,12 +248,11 @@ function boot() {
       } catch(error){notice(error.message);}
       return;
     }
-    if(reuse&&primary&&!data&&(pendingDashboard?.context===reportContext()||visualMetadata&&displayedReportContext===reportContext())){
-      if(visualMetadata&&isVisualFinanceView(tab)&&!visualFinance.hasCurrentSnapshot())await visualFinance.refresh();
+    if(reuse&&primary&&!data&&pendingDashboard?.primary&&pendingDashboard.context===reportContext()){
       render();return true;
     }
     const requestedVersion = ++loadVersion;
-    const reuseDashboard=reuse&&!!data&&loadedDashboardContext===reportContext()&&(houseOnly ? data.projection==='house_context' : planOnly ? isPlanContext(data) : primary && data.projection!=='house_context' || !isMetadataContext(data));
+    const reuseDashboard=reuse&&!!data&&loadedDashboardContext===reportContext()&&(houseOnly ? data.projection==='house_context' : planOnly ? isPlanContext(data) : ledgerOnly ? !isMetadataContext(data)||data.projection==='transaction_context' : primary && data.projection==='visual_context' || !isMetadataContext(data));
     if(!reuseDashboard)loadedDashboardContext=null;
     if(!reuseDashboard&&displayedReportContext!==null&&displayedReportContext!==reportContext()){
       filter={};flowDialog=null;navigation.length=0;$('#tr-back').hidden=true;$('#tr-dialog').close();clearReportContent();data=null;
@@ -259,7 +260,7 @@ function boot() {
     evidenceRows=null;
     if(!data){$('#tr-add').disabled=true;$('#tr-compare').disabled=true;}
     $('#tr-content').classList.add('tr-loading');$('#tr-content').setAttribute('aria-busy','true');
-    let initialVisual=null,controller=null;
+    let initialVisual=null,initialCatalog=null,controller=null;
     const priorSelection=visualFinance.capture(),priorReport=visualFinance.getReport();
     const basicProjection=!!data&&!priorSelection.period&&(priorSelection.program??null)===null&&priorSelection.grain==='month'
       &&priorSelection.year===Number(data.range.end.slice(0,4))&&priorSelection.comparisonYear===priorSelection.year-1
@@ -267,7 +268,7 @@ function boot() {
     const savedClientSelection=!periodChange&&basicProjection?Object.fromEntries(['direction','category','subcategory','merchantGroup','ledger','ledgerSort','budgetAccount','expandedRefund','query','page','focusedEntry'].filter(key=>priorSelection[key]!==undefined).map(key=>[key,priorSelection[key]])):null;
     if(!reuseDashboard){
       loadAbort?.abort();controller=new AbortController();loadAbort=controller;
-      pendingDashboard={version:requestedVersion,context:reportContext()};dashboardError=null;
+      pendingDashboard={version:requestedVersion,context:reportContext(),primary};dashboardError=null;
       if(primary&&(!data||periodChange||basicProjection)){
         // Primary screens do not start the legacy forecast/history Dashboard.
         // Only period changes may reuse an exact, dated memory pair.
@@ -283,11 +284,27 @@ function boot() {
           };
           const cached=periodChange?rangeSnapshots.find(cohort,request):null;
           if(cached)adopt(cached,true);else render();
-          initialVisual=Promise.all([api(endpoint(request.analysisPath),'GET',null,controller.signal),api(endpoint(budgetPath(request.range === 'custom' ? request.through.slice(0,7) : null,accountId)),'GET',null,controller.signal)])
+          const month=request.range==='custom'?request.through.slice(0,7):null;
+          initialCatalog=api(endpoint(visualContextPath(accountId,month)),'GET',null,controller.signal)
+            .then(value=>({value}),error=>({error}));
+          const analysis=api(endpoint(request.analysisPath),'GET',null,controller.signal).then(report=>{
+            if(!current())return report;
+            const metadata=visualBootstrapMetadata(report,undefined,space,accountId,request);
+            if(!cached){
+              visualMetadata={...metadata,ownerVersion:requestedVersion};
+              visualFinance.adoptSnapshot(report,null);
+              if(savedClientSelection)visualFinance.restore({...visualFinance.capture(),...savedClientSelection});
+              render();
+            }
+            return report;
+          });
+          initialVisual=Promise.all([analysis,api(endpoint(budgetPath(month,accountId)),'GET',null,controller.signal)])
             .then(([report,budgets])=>{if(!current())return false;
-              const pair={report,budgets};visualBootstrapMetadata(report,budgets,space,accountId,request);
-              if(data&&(data.space.id!==space.id||data.range.start!==report.range.from||data.range.end!==report.range.through))return false;
-              rangeSnapshots.remember(cohort,report,budgets);adopt(pair);return true;})
+              visualBootstrapMetadata(report,budgets,space,accountId,request);
+              rangeSnapshots.remember(cohort,report,budgets);
+              if(cached)adopt({report,budgets});
+              else if(visualFinance.completeSnapshot(report,budgets))render();
+              return true;})
             .catch(error=>{if(current()){bootstrapError=error.message;if([401,403,404].includes(error.status)){controller.abort();pendingDashboard=null;rangeSnapshots.clear();visualMetadata=null;visualFinance.reset();data=null;}render();}return false;});
         }catch(error){bootstrapError=error.message;render();}
       }else if(!data){visualMetadata=null;bootstrapError=null;}
@@ -298,16 +315,21 @@ function boot() {
         let result;
         if(scope==='both'&&personalSpace&&businessSpace){
           const [personal,business]=await Promise.all([api(dashboardPath(personalSpace.id),'GET',null,controller.signal),api(dashboardPath(businessSpace.id),'GET',null,controller.signal)]);
-          let combined=null;
-          try {combined=await api(endpoint(`/combined?business_id=${businessSpace.id}&from=${personal.range.start}&through=${personal.range.end}`,personalSpace.id));} catch {}
-          const reports = [personal,business];
-          const budgets = await Promise.all(reports.map(report => api(endpoint(budgetPath(report.range.end.slice(0,7),null),report.space.id),'GET',null,controller.signal)));
+          const [combined,...budgets] = await Promise.all([
+            api(endpoint(`/combined?business_id=${businessSpace.id}&from=${personal.range.start}&through=${personal.range.end}`,personalSpace.id),'GET',null,controller.signal).catch(()=>null),
+            ...[personal,business].map(report=>api(endpoint(budgetPath(report.range.end.slice(0,7),null),report.space.id),'GET',null,controller.signal)),
+          ]);
           result=combinedDashboard({...personal,budget:budgets[0]},{...business,budget:budgets[1]},combined);
         } else if(primary){
           if(initialVisual)await initialVisual;
           if(requestedVersion!==loadVersion||controller.signal.aborted)return false;
-          result=validateVisualContext(await api(endpoint(visualContextPath(accountFilter,visualMetadata?.range.end.slice(0,7) ?? calendarMonth)),'GET',null,controller.signal),spaces.find(row=>row.id===active),accountFilter);
+          const catalog=initialCatalog?await initialCatalog:{value:await api(endpoint(visualContextPath(accountFilter,data?.range.end.slice(0,7)??calendarMonth)),'GET',null,controller.signal)};
+          if(catalog.error)throw catalog.error;
+          result=validateVisualContext(catalog.value,spaces.find(row=>row.id===active),accountFilter);
           result={...result,range:{key:reportingRange,...(visualMetadata?.range??{start:result.today,end:result.today})}};
+        } else if(ledgerOnly){
+          result=await api(dashboardPath(active)+'&projection=transactions','GET',null,controller.signal);
+          if(result.projection==='transaction_context')validateVisualContext({...result,projection:'visual_context'},spaces.find(space=>space.id===active),accountFilter);
         } else if(houseOnly){
           const space=spaces.find(space=>space.id===active), id=accountFilter;
           const [catalog,house]=await Promise.all([
@@ -334,7 +356,7 @@ function boot() {
       if(scope!=='both'&&isVisualFinanceView(tab)&&!initialVisual&&!visualFinance.hasCurrentSnapshot()){await visualFinance.refresh();if(requestedVersion!==loadVersion)return;}
       render();if(!reuseDashboard)void assistant.contextChanged?.().catch(error=>notice(error.message));return true;
     }
-    catch(e){if(requestedVersion===loadVersion){dashboardError=controller?.signal.aborted&&bootstrapError?bootstrapError:e.message;if([401,403,404].includes(e.status)){controller?.abort();pendingDashboard=null;rangeSnapshots.clear();visualMetadata=null;visualFinance.reset();data=null;}accountFilter=data?.scope_filter?.account_id??accountFilter;if($('#tr-account-filter'))$('#tr-account-filter').value=accountFilter??'';notice(dashboardError);if(!data)render();}return false;}
+    catch(e){if(requestedVersion===loadVersion){dashboardError=controller?.signal.aborted&&bootstrapError?bootstrapError:e.message;if([401,403,404].includes(e.status)){controller?.abort();pendingDashboard=null;rangeSnapshots.clear();visualMetadata=null;visualFinance.reset();data=null;}accountFilter=data?.scope_filter?.account_id??accountFilter;if($('#tr-account-filter'))$('#tr-account-filter').value=accountFilter??'';notice(dashboardError);render();}return false;}
     finally {if(requestedVersion===loadVersion){pendingDashboard=null;$('#tr-content').classList.remove('tr-loading');$('#tr-content').setAttribute('aria-busy','false');}}
   };
   const metric = (label,value,sub) => `<div class="tr-metric"><div class="tr-kicker">${esc(label)}</div><div class="tr-number">${money(value)}</div><div class="tr-subtle">${esc(sub)}</div></div>`;
@@ -342,6 +364,7 @@ function boot() {
   const empty = (message) => `<div class="tr-empty">${esc(message)}</div>`;
   const plot = (id,label,size='') => `<div class="tr-chart ${size}"><canvas id="${id}" role="img" aria-label="${esc(label)}"></canvas></div><button class="tr-chart-data" data-action="chart-data" data-chart="${id}">View chart data</button>`;
   const btn = (label,action,attrs='') => `<button data-action="${action}" ${attrs}>${esc(label)}</button>`;
+  let Chart, chartModule;
   const chart = (id,type,labels,datasets,click,extra={}) => {
     const canvas=document.getElementById(id);if(!canvas)return;
     chartTables[id]={labels,datasets,click,formatMoney:extra.formatMoney||money,title:canvas.getAttribute('aria-label')};
@@ -349,7 +372,14 @@ function boot() {
     if(extra.formatMoney&&presentation.options.scales?.y)presentation.options.scales.y.ticks.callback=value=>extra.formatMoney(value);
     const explanationContext=JSON.stringify([reportContext(),visualFinance.capture(),loadVersion]);
     const explanation=type==='doughnut'?createDonutExplanation({canvas,formatMoney:extra.formatMoney||precise,title:extra.explanation?.title||canvas.getAttribute('aria-label'),context:extra.explanation||{},onSelect:click,isCurrent:()=>explanationContext===JSON.stringify([reportContext(),visualFinance.capture(),loadVersion])}):null;
-    const instance=new Chart(canvas,{type,data:{labels,datasets},plugins:[...presentation.plugins,...(explanation?[explanation.plugin]:[])],options:{...presentation.options,onClick:(event,elements,currentChart)=>{if(explanation)explanation.onClick(event,elements,currentChart);else if(elements[0]&&click)click(elements[0].index,elements[0].datasetIndex);}}});charts.push(instance);
+    const draw=()=>{
+      if(!canvas.isConnected)return;
+      const instance=new Chart(canvas,{type,data:{labels,datasets},plugins:[...presentation.plugins,...(explanation?[explanation.plugin]:[])],options:{...presentation.options,onClick:(event,elements,currentChart)=>{if(explanation)explanation.onClick(event,elements,currentChart);else if(elements[0]&&click)click(elements[0].index,elements[0].datasetIndex);}}});
+      charts.push(instance);
+    };
+    if(Chart){draw();return;}
+    chartModule??=import('chart.js/auto').then(module=>{Chart=module.default;});
+    void chartModule.then(draw).catch(()=>{chartModule=null;if(canvas.isConnected)notice('Charts could not load. The data table is still available.');});
   };
   const line = (label,values,color,fill=false) => ({label,data:values,borderColor:color,backgroundColor:color+'0a',fill,tension:0,borderWidth:2.5,pointRadius:0,pointHoverRadius:4,pointHoverBackgroundColor:'#fff',pointHoverBorderWidth:2,pointHitRadius:16,spanGaps:false});
   const navigation=[];
@@ -381,7 +411,7 @@ function boot() {
       target?.focus({preventScroll:true});restoringNavigation=false;historyNavigation.sync();
     }});
   const remember=()=>{historyNavigation.push();navigation.push({});$('#tr-back').hidden=false;};
-  const navigate=(view,{primary=false}={})=>{remember();tab=view;if(primary&&view==='analysis')visualFinance.clearExploration();filter={};evidenceRows=null;if(!data||isMetadataContext(data)||view==='house'||loadedDashboardContext!==reportContext()||scope!=='both'&&(isVisualFinanceView(view)||isPlanView(view))){render();void load({reuse:true});}else render();window.scrollTo(0,0);};
+  const navigate=(view,{primary=false}={})=>{remember();tab=view;if(primary&&view==='analysis'&&(data||visualMetadata))visualFinance.clearExploration();filter={};evidenceRows=null;if(!data||isMetadataContext(data)||view==='house'||loadedDashboardContext!==reportContext()||scope!=='both'&&(isVisualFinanceView(view)||isPlanView(view))){render();void load({reuse:true});}else render();window.scrollTo(0,0);};
   const ensureFullDashboard=async()=>!isFutureMonth() && (!isMetadataContext(data)&&!!data&&loadedDashboardContext===reportContext()||await load({reuse:true,full:true}));
   const fetchEvidence=async (next,sourceId=active)=>{const batches=next.ids?.length>5000?Array.from({length:Math.ceil(next.ids.length/5000)},(_,index)=>({...next,ids:next.ids.slice(index*5000,(index+1)*5000)})):[next];return (await Promise.all(batches.map(batch=>api(endpoint('/evidence',sourceId),'POST',batch)))).flat();};
   const showTransactions = async (next) => {
@@ -439,7 +469,7 @@ function boot() {
   const outlook=outlookUI({getData:()=>data,esc,money,precise,date,plot,chart,line,btn,dialog,evidence:showTransactions,forecastDetail});
   const welcome=welcomeUI({getData:()=>data,esc,btn,navigate,render,budgetImportAction:'budget-import'});
   const debtPlanner=debtPlannerUI({getData:()=>data,esc,precise,btn,plot,chart,line,render,requestScenario:(extraCents,spaceId)=>api(endpoint('/debt-scenarios',spaceId),'POST',{extra_cents:extraCents,...(accountFilter!==null&&spaceId===active?{account_id:accountFilter}:{})})});
-  let legacyReviewRows=[];
+  let legacyReviewRows=[], splitRequest=0;
   let transactionPage=0, transactionQuery='', transactionListContext='', transactionSort='newest';
   const transactionPageSize=35;
   const reviewDefinitions=()=>{if(!data)return visualFinance.getReport()?.category_definitions??[];const source=data.records??[];return source.filter(record=>record.kind==='category_definition').map(record=>({id:record.id,record_id:record.id,key:record.data.key,label:record.name,parent_key:source.find(parent=>parent.id===record.data.parent_record_id)?.data.key}));};
@@ -508,15 +538,16 @@ function boot() {
     } catch(error){notice(error.message);}
   }
   const budgetDetail=createBudgetDetail({root,api,endpoint,photoFor:budgetPhoto,getContext:()=>({space_id:active,scope,account_id:accountFilter,month:visualFinance.capture().budgetMonth,program_id:visualFinance.capture().program}),esc,precise,onChanged:load,notice,onEntries:(row,envelopes)=>visualFinance.openBudgetEntries(row,envelopes)});
-  const visualFinance=createVisualFinance({root,getContext:()=>({space_id:active,scope,view:tab,account_id:accountFilter,from:data?.range.start??visualMetadata?.range.start,through:data?.range.end??visualMetadata?.range.end,today:data?.decision_support?.as_of??visualMetadata?.today,revision:dashboardRevision}),getSpaces:()=>spaces,api,endpoint,esc,precise,chart,transactionReview,billPromotionButton,renderBudgetComparisons,homeBills:()=>billsHome.render(),onOpenBudget:(row,envelopes)=>budgetDetail.open(row,envelopes),
+  const visualFinance=createVisualFinance({root,getContext:()=>({space_id:active,scope,view:tab,account_id:accountFilter,from:data?.range.start??visualMetadata?.range.start,through:data?.range.end??visualMetadata?.range.end,today:data?.today??data?.decision_support?.as_of??visualMetadata?.today,revision:dashboardRevision}),getSpaces:()=>spaces,api,endpoint,esc,precise,chart,transactionReview,billPromotionButton,renderBudgetComparisons,homeBills:()=>billsHome.render(),onOpenBudget:(row,envelopes)=>budgetDetail.open(row,envelopes),
     onBeforeChange:remember,onChange:()=>render(),onChanged:load,onCategorySaved:refreshSavedCategory,onNavigate:(view,rememberStep=true)=>{if(rememberStep)navigate(view);else{tab=view;filter={};evidenceRows=null;render();window.scrollTo(0,0);}},
     onReviewTransaction:row=>{if(!data){notice('Editing details are still loading. Try again in a moment.');return;}if(row.editable)transactionForm(row);else void showTransactions({ids:[row.id],economic_costs:true});},
     onEditBudget:()=>navigate('budget-targets'),onAddDefinition:()=>void definitionForm().catch(error=>notice(error.message)),onAsk:()=>assistant.openChat(),onClearAccount:()=>{accountFilter=null;filter={};evidenceRows=null;navigation.length=0;$('#tr-back').hidden=true;void load();},notice});
   const assistant=initTrajectoryAssistant({root,getContext:currentAssistantContext,api,endpoint,notice,onChanged:load,onMatchTransfers:showTransferMatches});
   function loadWorkspace() {
     renderSpaceTabs();
+    const loading=load();
     void assistant.contextChanged().catch(error => notice(error.message));
-    return load();
+    return loading;
   }
   initMedicalDocuments(root, {api, endpoint, esc, currentSpace:() => scope === 'personal' ? active : null});
   function currentAssistantContext(){
@@ -538,7 +569,7 @@ function boot() {
     budgetDetail?.contextChanged?.();
     updateHomeHeader();
     if (data?.projection === 'future_home') {renderFuture();return;}
-    if(!data||isMetadataContext(data)&&!isVisualFinanceView(tab)&&!(isPlanContext(data)&&isPlanView(tab))&&!(tab==='house'&&data.projection==='house_context')){renderBootstrap();return;}
+    if(!data||isMetadataContext(data)&&!(data.projection==='transaction_context'?tab==='home-transactions':isVisualFinanceView(tab))&&!(isPlanContext(data)&&isPlanView(tab))&&!(tab==='house'&&data.projection==='house_context')){renderBootstrap();return;}
     if(moneyFlowMode==='inflows'&&!data.money_flow?.family_inflows)moneyFlowMode='spending';
     charts.forEach(c=>c.destroy());charts=[];chartTables={};
     syncSectionTabs();
@@ -559,7 +590,7 @@ function boot() {
     if(isHomeView(tab)) $('#tr-context').textContent=date(data.range.start)+' – '+date(data.range.end)+' · Recorded activity';
     if(tab==='house' && data.house) $('#tr-context').textContent='Latest observations · As of '+data.house.as_of;
     labels.house='House';
-    $('#tr-page-title').textContent=isHomeView(tab)?'Home':tab==='welcome'?'Get started':labels[tab];
+    $('#tr-page-title').textContent=tab==='home-transactions'?'Transactions':isHomeView(tab)?'Home':tab==='welcome'?'Get started':labels[tab];
     const visualFailure=scope!=='both'&&isVisualFinanceView(tab)&&bootstrapError;
     const viewContent=visualFailure&&!visualFinance.getReport()?`<section class="vf-error" role="alert"><h2>This financial view could not update</h2><p>${esc(bootstrapError)}</p>${btn('Try again','bootstrap-retry')}</section>`:(views[tab]||combinedOnly)();
     $('#tr-content').innerHTML=(visualFailure&&visualFinance.getReport()?`<p class="tr-data-note" role="status">The figures could not update: ${esc(bootstrapError)}. Showing the previously loaded, dated projection. ${btn('Try again','bootstrap-retry')}</p>`:'')+viewContent;
@@ -590,7 +621,7 @@ function boot() {
   function renderFuture() {
     charts.forEach(chart=>chart.destroy());charts=[];chartTables={};
     syncSectionTabs();
-    $('#tr-page-title').textContent=isHomeView(tab)?'Home':tab==='budget'?'Your budget':'Report';
+    $('#tr-page-title').textContent=tab==='home-transactions'?'Transactions':isHomeView(tab)?'Home':tab==='budget'?'Your budget':'Report';
     $('#tr-context').textContent=data.range.start+' – '+data.range.end+' · Future period';
     $('#tr-account-filter').innerHTML=accountOptions(currentReports(),accountFilter,esc);
     $('#tr-account-filter').disabled=false;$('#tr-add').disabled=true;$('#tr-compare').disabled=true;
@@ -612,11 +643,11 @@ function boot() {
     charts.forEach(c=>c.destroy());charts=[];chartTables={};
     syncSectionTabs();
     const names={house:'House',overview:'Home',analysis:'Analysis',budget:'Your budget',accounts:'Accounts',planning:'Plan Trajectory',debt:'Debt',transactions:'Review transactions','money-flow':'Money flow',assets:'Wealth & debt',profit:'Profit & loss'};
-    $('#tr-page-title').textContent=isHomeView(tab)?'Home':names[tab]??'Financial details';$('#tr-add').disabled=true;$('#tr-compare').disabled=true;
+    $('#tr-page-title').textContent=tab==='home-transactions'?'Transactions':isHomeView(tab)?'Home':names[tab]??'Financial details';$('#tr-add').disabled=true;$('#tr-compare').disabled=true;
     $('#tr-context').textContent=visualMetadata?`${date(visualMetadata.range.start)} – ${date(visualMetadata.range.end)} · Recorded activity`:'Loading account details…';
     if(visualMetadata){const select=$('#tr-account-filter');select.innerHTML='<option value="">All accounts</option>'+visualMetadata.account_options.map(account=>`<option value="${account.id}"${account.id===accountFilter?' selected':''}>${esc(account.name)}</option>`).join('')+'<option value="add-account">＋ Add Account</option>';}
-    const error=visual?bootstrapError:dashboardError;
-    $('#tr-content').innerHTML=ready?((bootstrapError||dashboardError)?`<p class="tr-data-note" role="status">The figures could not update: ${esc(bootstrapError||dashboardError)}. Showing the previously loaded, dated projection.</p>`:'')+visualFinance.render(tab):error?`<section class="vf-error" role="alert"><h2>This ${visual?'financial view':'account detail'} could not load</h2><p>${esc(error)}</p>${btn('Try again','bootstrap-retry')}</section>`:'<div class="tr-empty" role="status">'+(visual?'Loading your financial picture…':'Loading account and planning details…')+'</div>';
+    const error=visual?(bootstrapError||dashboardError):dashboardError;
+    $('#tr-content').innerHTML=ready?((bootstrapError||dashboardError)?`<p class="tr-data-note" role="status">The figures could not update: ${esc(bootstrapError||dashboardError)}. Showing the previously loaded, dated projection.</p>`:'')+visualFinance.render(tab):error?`<section class="vf-error" role="alert"><h2>This ${visual?'financial view':'account detail'} could not load</h2><p>${esc(error)}</p>${btn('Try again','bootstrap-retry')}</section>`:'<div class="tr-empty" role="status">'+(tab==='home-transactions'?'Loading transactions…':visual?'Loading your financial picture…':'Loading account and planning details…')+'</div>';
     mobile?.syncControls();root.classList.toggle('tr-visual-view',visual);
     if(ready){
       root.querySelectorAll('[data-vf-category],[data-action="vf-review-row"],[data-action="vf-attribution"],[data-action="vf-definitions"],[data-action="vf-legacy-budget"]').forEach(control=>{control.disabled=true;control.title='Editing details are still loading';});
@@ -740,13 +771,14 @@ function boot() {
     return `<div class="tr-review-suggestions"><div class="tr-labels"><div><h3>Suggested bulk reviews</h3><p class="tr-subtle">Built from your past choices and clear merchant-title context. Nothing changes until you apply a suggestion.</p></div><span class="tr-pill">${suggestions.reduce((total,s)=>total+s.count,0)} ready</span></div>${suggestions.map((s,i)=>`<div class="tr-row tr-suggestion"><div><strong>${esc(s.merchant)} → ${esc(title(s.category))}</strong><div class="tr-subtle">${s.count} purchases · ${precise(s.amount_cents)} total · ${esc(s.evidence)}</div></div>${btn(`Review ${s.count} together`,'bulk-suggestion',`data-index="${i}"`)}</div>`).join('')}</div>`;
   }
   function transactions() {
-    let rows=(evidenceRows??data.transactions).map(row=>normalizedReviewRow(row,reviewDefinitions()));
+    const definitions=reviewDefinitions();
+    let rows=(evidenceRows??data.transactions).map(row=>normalizedReviewRow(row,definitions));
     if(filter.category)rows=rows.filter(t=>t.category===filter.category);
     if(filter.date)rows=rows.filter(t=>t.date===filter.date);
     if(filter.review){rows=rows.filter(t=>!t.reviewed||['unmatched','changed'].includes(t.transfer_review));if(!filter.ids&&!filter.date)rows=rows.filter(t=>t.date>=data.range.start&&t.date<=data.range.end);}
     if(filter.ids)rows=rows.filter(t=>filter.ids.includes(t.id));
     const homeList=tab==='home-transactions';
-    const listContext=JSON.stringify([reportContext(),tab,filter]);
+    const listContext=JSON.stringify([reportContext(),tab]);
     if(transactionListContext!==listContext){transactionListContext=listContext;transactionPage=0;transactionQuery='';}
     if(homeList && transactionQuery){
       const term=transactionQuery.trim().toLocaleLowerCase();
@@ -761,7 +793,7 @@ function boot() {
     legacyReviewRows=rows;
     const review=scope==='both'?{render:()=>'',renderUndo:()=>''}:transactionReview;
     ledgerActions.setRows(rows.map(row=>({row,space:row.space_id||active})),JSON.stringify([listContext,transactionQuery,transactionPage]));
-    const body=ledgerActions.bar()+renderLegacyTransactionLedger({ledgerActions,rows,scope,active,filter,transactionReview:review,esc,title,date,evidenceMoney,btn,empty,billPromotionButton});
+    const body=ledgerActions.bar()+renderLegacyTransactionLedger({ledgerActions,rows,scope,active,filter,quickActions:homeList,transactionReview:review,esc,title,date,evidenceMoney,btn,empty,billPromotionButton});
     const receiptVisible=row=>row.data.purchased_on>=data.range.start&&row.data.purchased_on<=data.range.end&&
       (accountFilter===null||data.transactions.some(transaction=>transaction.id===row.data.transaction_id));
     const receipts=scope==='both'?[]:data.records.filter(r=>r.kind==='receipt' && receiptVisible(r));
@@ -991,14 +1023,13 @@ function boot() {
   function categoryChoiceForm(row) {
     const source=scope==='both'?data.by_space[row.space_id]:data??visualFinance.getReport();
     const labels=Object.fromEntries(reviewDefinitions().map(definition=>[definition.key,definition.label]));
-    dialog('Choose a category',`<p class="tr-subtle">${esc(row.date)} · ${esc(row.merchant)} · ${precise(row.amount_cents)}</p>${transactionIdentityHtml(row,{esc})}${field('category','Category','text',row.category,source.category_options.map(category=>({value:category,label:labels[category]??title(category)})))}<p class="tr-subtle">This changes this purchase’s category only. Its amount, money movement and flags stay the same.</p>`,async values=>{
+    const categories=source.category_options.map(category=>({value:category,label:labels[category]??title(category)})).sort((a,b)=>a.label.localeCompare(b.label));
+    dialog('Choose a category',`<p class="tr-subtle">${esc(row.date)} · ${esc(row.merchant)} · ${precise(row.amount_cents)}</p>${transactionIdentityHtml(row,{esc})}${field('category','Category','text',row.category,categories)}`,async values=>{
       await transactionReview.saveChoice(row,values.get('category'));
-      notice('Category confirmed.');
-      if (mountedAnalysisLedger()) {
-        $('#tr-dialog').close();
-        if (!await refreshSavedCategory()) notice('Category saved. Refresh to update the displayed transactions.');
-        return false;
-      }
+      $('#tr-dialog').close();
+      const refreshed=await refreshReview();
+      notice(refreshed===false?'Category saved. Refresh to update the list.':'Category saved.');
+      return false;
     },'Confirm category');
   }
   function rememberSplitEdit(result,id,space){ledgerActions.record(space,'/transactions/'+id+'/attribution/undo',{version:result.version,event_id:result.event_id},'Allocation edited.');}
@@ -1154,6 +1185,19 @@ function boot() {
         return;
       }
       if(a==='bootstrap-retry'){await load();return;}
+      if(a==='quick-category'){
+        const row=legacyReviewRows.find(entry=>entry.id===id&&(entry.space_id||active)===spaceId);
+        if(row&&isTransactionList()&&scope!=='both'&&canChooseCategory(row))categoryChoiceForm(row);
+        return;
+      }
+      if(a==='split-ledger'){
+        const row=legacyReviewRows.find(entry=>entry.id===id&&(entry.space_id||active)===spaceId);
+        if(row&&canSplitTransaction(row)){
+          const context=reportContext(),view=tab,attempt=++splitRequest;
+          await visualFinance.openAttribution(row,rememberSplitEdit,{startSplit:true,isCurrent:()=>attempt===splitRequest&&context===reportContext()&&view===tab});
+        }
+        return;
+      }
       if(!data&&['vf-review-row','vf-attribution','vf-definitions','vf-legacy-budget'].includes(a)){notice('Editing details are still loading. Try again in a moment.');return;}
       if(a==='home-ask'){assistant.openChat();return;}
       if(a==='vf-inbox'){assistant.openInbox?.();return;}
@@ -1273,8 +1317,8 @@ function boot() {
         dialog(`Review ${suggestion.count} ${suggestion.merchant} purchases`, `<p class="tr-subtle">${esc(suggestion.evidence)}</p><div class="tr-row"><span>Category</span><strong>${esc(title(suggestion.category))}</strong></div><div class="tr-row"><span>Purchases</span><strong>${suggestion.count} · ${precise(suggestion.amount_cents)}</strong></div><div class="tr-table-wrap tr-suggestion-transactions"><table class="tr-table"><caption>Every transaction that will be changed</caption><thead><tr><th scope="col">Date</th><th scope="col">Merchant</th><th scope="col">Amount</th></tr></thead><tbody>${rows}</tbody></table></div><p class="tr-subtle">This applies the shown category to these exact purchases only. It does not create a rule for future purchases.</p>`, async()=>{await api(endpoint('/transactions/bulk-classify',sourceId),'POST',{transactions:suggestion.transactions.map(t=>({id:t.id,version:t.version})),category:suggestion.category,flow:suggestion.flow,face_punched:suggestion.face_punched,bullshit_spending:suggestion.bullshit_spending});notice(`${suggestion.count} transactions reviewed.`);},'Apply to these purchases');
       }
       else if(a==='date')showTransactions({date:target.dataset.date});
-      else if(a==='review'){remember();tab=tab==='home-transactions'?'home-transactions':'transactions';filter={review:true};evidenceRows=null;render();}
-      else if(a==='clear'&&tab==='home-transactions'){remember();filter={};evidenceRows=null;render();}
+      else if(a==='review'){remember();transactionPage=0;tab=tab==='home-transactions'?'home-transactions':'transactions';filter={review:true};evidenceRows=null;render();}
+      else if(a==='clear'&&tab==='home-transactions'){remember();transactionPage=0;filter={};evidenceRows=null;render();}
       else if(a==='clear')showTransactions({});
       else if(a==='reconciliation') await showTransferMatches();
       else if(a==='combined'){
@@ -1387,7 +1431,7 @@ function boot() {
     if(calendarToday && last>calendarToday && (first.slice(0,7)!==last.slice(0,7)||first<=calendarToday)){notice('For future plans, select one calendar month.');return;}
     calendarMonth=first>calendarToday?first.slice(0,7):null;load({periodChange:true});
   }};
-  sectionTabs().forEach(b=>b.onclick=()=>{if(data||visualMetadata||pendingDashboard)navigate(b.dataset.tab,{primary:true});});
+  sectionTabs().forEach(b=>b.onclick=()=>{if(active)navigate(b.dataset.tab,{primary:true});});
   $('#tr-back').onclick=()=>{if(tab==='analysis'&&historyNavigation.previous()?.tab!=='analysis'){visualFinance.clearExploration();void load({reuse:true});return;}historyNavigation.back();};
   $('#tr-company').onchange=()=>{welcome.reset();debtPlanner.reset();decisionMonth='';forecastExpanded=false;overviewExpanded=false;accountFilter=null;businessSpace=spaces.find(s=>s.id===Number($('#tr-company').value));active=businessSpace.id;scenarioId='';navigation.length=0;$('#tr-back').hidden=true;loadWorkspace();};
   if(root.dataset.invite){$('#tr-invite').hidden=false;$('#tr-accept').onclick=async()=>{try{await api('/trajectory/invites/accept','POST',{token:root.dataset.invite});location.href='/trajectory';}catch(e){notice(e.message);}};}

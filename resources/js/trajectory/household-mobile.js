@@ -62,6 +62,7 @@ export function initHouseholdMobile(root, options = {}) {
     }
     setInert(drawer, introducing || (small.matches && !open));
     setInert(workspace, introducing || open);
+    if (options.phoneNavigation) setInert(options.phoneNavigation, introducing || open);
     lockScroll(introducing || open);
   }
   function close(restore = true) {
@@ -120,7 +121,7 @@ export function initHouseholdMobile(root, options = {}) {
   if (content) observer.observe(content, {attributes: true, attributeFilter: ['aria-busy']});
   let seen = false;
   try { seen = win.sessionStorage.getItem(storageKey) === '1'; } catch { /* No preference is assumed when storage is blocked. */ }
-  introducing = !!splash && !seen && !reduced.matches && content?.getAttribute('aria-busy') === 'true';
+  introducing = options.showIntroduction !== false && !!splash && !seen && !reduced.matches && content?.getAttribute('aria-busy') === 'true';
   if (splash) splash.hidden = !introducing;
   if (introducing) {
     previousFocus = doc.activeElement;

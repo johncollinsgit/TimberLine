@@ -210,7 +210,7 @@ async function checkBadgeDuringWorkspaceSwitch(page, origin, fixture, phone) {
     }
     await closeReportControls(page);
     if (phone) {
-      await expect(page.locator('.vf-mobile-nav [data-tab="analysis"]')).toHaveAttribute('aria-current','page');
+      await expect(page.locator('.tr-nav-tools [data-tab="analysis"]')).toHaveAttribute('aria-current','page');
       await expect(page.locator('.tr-assistant-launch')).toBeVisible();
     }
     await expect.poll(() => householdWaiting).toBe(true);
