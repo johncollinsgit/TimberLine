@@ -355,7 +355,7 @@
 
       @auth
         <div class="mf-transition mf-sidebar-footer">
-          <x-desktop-user-menu class="hidden lg:block" position="top" :name="$footerUserName" :email="auth()->user()->email" :console-switches="$consoleSwitches->all()" />
+          <x-desktop-user-menu class="block" position="top" :name="$footerUserName" :email="auth()->user()->email" :console-switches="$consoleSwitches->all()" />
         </div>
       @endauth
     </div>
@@ -409,6 +409,7 @@
       <div class="mf-shell-content mx-auto text-[var(--fb-text)]"
            @if(request()->routeIs('workflows.*', 'workspace-settings.*', '*.settings', '*.settings.*', 'profile.edit', 'user-password.edit', 'two-factor.show', 'appearance.edit')) data-workspace-page @endif>
         <div class="rounded-2xl {{ ($useShowcaseStyle || $isLandlordShell) ? 'eb-workspace-content' : 'mf-app-card mf-app-glow' }} p-5 md:p-7">
+        @if(session('personal_setup_saved'))<p role="status" class="fb-state fb-state--success mb-4 px-4 py-3">{{ session('personal_setup_saved') }}</p>@endif
         {{ $slot }}
         </div>
       </div>

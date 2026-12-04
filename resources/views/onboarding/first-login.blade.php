@@ -215,6 +215,7 @@
                     </div>
 
                     <div class="mt-10 space-y-4 rounded-3xl border border-zinc-200 bg-zinc-50 p-5">
+                        @include('onboarding.partials.create-workspace-theme')
                         <div class="grid gap-4 sm:grid-cols-2">
                             <div class="space-y-2">
                                 <label for="workspace_name" class="block text-sm font-semibold text-zinc-900">Workspace name</label>
@@ -396,7 +397,7 @@
             });
 
             const form = root.querySelector('form');
-            const fields = ['workspace_name', 'template_key', 'team_size', 'hardest_part', 'module_choices', 'owner_need', 'start_path'];
+            const fields = ['workspace_name', 'template_key', 'team_size', 'hardest_part', 'module_choices', 'owner_need', 'start_path', 'workspace_theme'];
             form.querySelectorAll('[name]').forEach(input => {
                 const key = input.name.replace(/\[\]$/, '');
                 if (!fields.includes(key) || !(key in draft) || @json($errors->any())) return;

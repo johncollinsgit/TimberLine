@@ -50,9 +50,17 @@ final class WorkspaceAppearance
         });
     }
 
-    public static function saveDefault(Tenant $tenant, User $user, string $theme): void
+    public static function hasSavedDefault(Tenant $tenant): bool
     {
-        DB::transaction(function () use ($tenant, $user, $theme): void {
+        $metadata = (array) $tenant->brandProfile?->metadata;
+
+        return filled($metadata['workspace_appearance_confirmed_at'] ?? null)
+            || self::known($metadata['workspace_appearance'] ?? null) !== self::INHERIT;
+    }
+
+    public static function saveDefault(Tenant $tenant, User $user, string $theme, bool $confirmSetup = false): void
+    {
+        DB::transaction(function () use ($tenant, $user, $theme, $confirmSetup): void {
             $workspace = Tenant::query()->lockForUpdate()->findOrFail($tenant->id);
             $brand = app(TenantBrandProfileService::class)->ensureForTenant($workspace, $user);
             $brand = $workspace->brandProfile()->lockForUpdate()->findOrFail($brand->id);
@@ -61,6 +69,9 @@ final class WorkspaceAppearance
                 unset($metadata['workspace_appearance']);
             } else {
                 $metadata['workspace_appearance'] = $theme;
+            }
+            if ($confirmSetup) {
+                $metadata['workspace_appearance_confirmed_at'] = now()->toIso8601String();
             }
             $brand->forceFill(['metadata' => $metadata, 'updated_by_user_id' => $user->id])->save();
         });

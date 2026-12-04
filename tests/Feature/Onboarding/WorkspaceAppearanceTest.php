@@ -26,10 +26,12 @@ test('workspace owners can select or reset the default without overwriting brand
     $this->put($this->saveUrl, ['theme' => 'sugar-and-spice'])->assertRedirect($this->setupUrl.'#workspace-appearance');
     $this->get($this->setupUrl)->assertOk()->assertSee('data-workspace-palette="sugar-and-spice"', false);
     $this->get(route('workspace-settings.setup', ['tenant' => $other->slug]))->assertOk()->assertSee('data-workspace-palette="inherit"', false);
-    expect($brand->fresh()->metadata)->toBe(['custom' => 'retained', 'workspace_appearance' => 'sugar-and-spice']);
+    expect($brand->fresh()->metadata)->toMatchArray(['custom' => 'retained', 'workspace_appearance' => 'sugar-and-spice'])
+        ->and($brand->fresh()->metadata['workspace_appearance_confirmed_at'])->not->toBeEmpty();
     expect($brand->fresh()->primary_color)->toBe('#123456');
     $this->put($this->saveUrl, ['theme' => 'inherit'])->assertRedirect();
-    expect($brand->fresh()->metadata)->toBe(['custom' => 'retained']);
+    expect($brand->fresh()->metadata)->toMatchArray(['custom' => 'retained'])->not->toHaveKey('workspace_appearance')
+        ->and(WorkspaceAppearance::hasSavedDefault($this->tenant->fresh()))->toBeTrue();
 });
 
 test('membership determines default editing and active members can choose their own palette even with global admin role', function () {

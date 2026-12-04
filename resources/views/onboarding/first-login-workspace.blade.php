@@ -263,6 +263,7 @@
                         <h2 class="text-lg font-semibold text-zinc-900">Ready to create the workspace</h2>
                         <p class="mt-1 text-sm text-zinc-500">We will open the first version now and keep the launch items queued for review.</p>
                     </div>
+                    @include('onboarding.partials.create-workspace-theme')
                     <dl class="space-y-2 rounded-xl border border-zinc-200 bg-zinc-50 p-4 text-sm">
                         <div class="flex justify-between gap-4"><dt class="text-zinc-500">Workspace</dt><dd data-review-name class="font-medium text-zinc-900"></dd></div>
                         <div class="flex justify-between gap-4"><dt class="text-zinc-500">Business</dt><dd data-review-type class="font-medium text-zinc-900"></dd></div>
@@ -480,6 +481,7 @@
             render();
             const connectDraft = () => window.workspaceDraft(root.querySelector('form'), @json($draftRevision ?? 0), 'popup', () => ({
                 workspace_name: state.workspace_name, template_key: state.template_key, team_size: state.team_size,
+                workspace_theme: root.querySelector('[name=workspace_theme]').value,
                 hardest_part: state.hardest_part, module_choices: state.module_choices, start_path: state.start_path, resume_step: step,
             }));
             if (window.workspaceDraft) connectDraft(); else window.addEventListener('workspace-draft-ready', connectDraft, { once: true });

@@ -16,7 +16,7 @@ use Symfony\Component\HttpFoundation\Response;
 /** Default-deny trial actions: adding a new route never grants free provider use. */
 class EnforceSelfServiceTrial
 {
-    private const READ = ['workspace.guide', 'self-service.purchase', 'self-service.purchase.status', 'workspace-settings.index', 'workspace-settings.setup',
+    private const READ = ['workspace.guide', 'self-service.purchase', 'self-service.purchase.status', 'workspace-settings.index', 'workspace-settings.setup', 'workspace-settings.business', 'workspace-settings.personal',
         'documents.index', 'documents.preview', 'documents.download',
         'marketing.customers', 'marketing.customers.data', 'marketing.customers.create', 'marketing.customers.show',
         'field-service.index', 'field-service.jobs.data', 'field-service.jobs.show', 'field-service.jobs.updates', 'field-service.calendar',
@@ -68,11 +68,11 @@ class EnforceSelfServiceTrial
         }
         // Personal setup and the workspace palette use their own membership authorization.
         if (($name === 'workspace-settings.invitation' && $request->isMethod('POST'))
-            || (in_array($name, ['workspace-settings.preferences', 'workspace-settings.appearance.save'], true) && $request->isMethod('PUT'))) {
+            || (in_array($name, ['workspace-settings.preferences', 'workspace-settings.appearance.save', 'workspace-settings.business.save', 'workspace-settings.personal.save'], true) && $request->isMethod('PUT'))) {
             return $next($request);
         }
         // Durable help remains available; its service suppresses paid alerts for trials.
-        if (in_array($name, ['account-help.store', 'account-help.reply', 'account-help.bud.ask'], true) && $request->isMethod('POST')) {
+        if (in_array($name, ['account-help.store', 'account-help.reply', 'account-help.bud.ask', 'workspace-settings.personal.support'], true) && $request->isMethod('POST')) {
             return $next($request);
         }
         if (in_array($request->method(), ['GET', 'HEAD'], true)) {

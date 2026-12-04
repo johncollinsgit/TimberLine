@@ -1,11 +1,27 @@
-@php($workspaceScope = $scope === 'workspace')
-<form class="ws-theme-picker" method="POST" action="{{ $workspaceScope ? route('workspace-settings.appearance.save', ['tenant' => $tenant->slug]) : route('ui.preferences.theme') }}">
+@php
+    $workspaceScope = $scope === 'workspace';
+    $personalSetup = $personalSetup ?? false;
+    $finishWorkspaceSetup = $finishWorkspaceSetup ?? false;
+    $action = match (true) {
+        $personalSetup => route('workspace-settings.personal.save', ['tenant' => $tenant->slug]),
+        $workspaceScope => route('workspace-settings.appearance.save', ['tenant' => $tenant->slug]),
+        default => route('ui.preferences.theme'),
+    };
+    $saveLabel = match (true) {
+        $finishWorkspaceSetup => 'Finish workspace setup',
+        $personalSetup => 'Save my setup and open workspace',
+        $workspaceScope => 'Save workspace theme',
+        default => 'Save my theme',
+    };
+@endphp
+<form class="ws-theme-picker" method="POST" action="{{ $action }}">
     @csrf
-    @if($workspaceScope)
+    @if($workspaceScope || $personalSetup)
         @method('PUT')
     @else
         <input type="hidden" name="appearance_only" value="1">
     @endif
+    @if($finishWorkspaceSetup)<input type="hidden" name="finish_setup" value="1">@endif
     <fieldset>
         <legend>{{ $workspaceScope ? 'Workspace theme' : 'My theme' }}</legend>
         <p class="ws-theme-description">{{ $workspaceScope ? 'The default colors for people working in '.$tenant->name.'. Each person can choose their own.' : 'Choose the colors you see across your workspaces.' }}</p>
@@ -26,5 +42,9 @@
             @endforeach
         </div>
     </fieldset>
-    <button class="ws-theme-save" type="submit">{{ $workspaceScope ? 'Save workspace theme' : 'Save my theme' }}</button>
+    @if($personalSetup)
+        <input type="hidden" name="show_reminder" value="0">
+        <label class="ws-choice"><input type="checkbox" name="show_reminder" value="1" @checked(old('show_reminder', ! $hideReminder))>Show my setup reminder in {{ $tenant->name }}</label>
+    @endif
+    <button class="ws-theme-save" type="submit">{{ $saveLabel }}</button>
 </form>
