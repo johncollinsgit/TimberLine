@@ -230,7 +230,7 @@ function boot() {
     const primary=scope!=='both'&&isVisualFinanceView(tab)&&!scenarioId&&!seasonal&&!oauthReturn&&!full;
     const houseOnly=tab==='house' && scope==='personal' && !full;
     const planOnly=scope!=='both'&&isPlanView(tab)&&!full;
-    const ledgerOnly=scope!=='both'&&tab==='home-transactions'&&!full;
+    const ledgerOnly=tab==='home-transactions'&&!full;
     assistantFocusedTransaction=null;
     if(!reuse){if(periodChange)rememberRangeProjection();else rangeSnapshots.clear();}
     if (!active) {
@@ -298,8 +298,12 @@ function boot() {
             }
             return report;
           });
-          initialVisual=Promise.all([analysis,api(endpoint(budgetPath(month,accountId)),'GET',null,controller.signal)])
-            .then(([report,budgets])=>{if(!current())return false;
+          const budgetResult=api(endpoint(budgetPath(month,accountId)),'GET',null,controller.signal)
+            .then(value=>({value}),error=>({error}));
+          initialVisual=Promise.all([analysis,budgetResult])
+            .then(([report,budget])=>{if(!current())return false;
+              if(budget.error)throw budget.error;
+              const budgets=budget.value;
               visualBootstrapMetadata(report,budgets,space,accountId,request);
               rangeSnapshots.remember(cohort,report,budgets);
               if(cached)adopt({report,budgets});
@@ -313,7 +317,25 @@ function boot() {
     try {
       if(!reuseDashboard){
         let result;
-        if(scope==='both'&&personalSpace&&businessSpace){
+        if(ledgerOnly){
+          const id=scope==='both'?null:accountFilter;
+          const visibleSpaces=scope==='both'?[personalSpace,businessSpace]:[spaces.find(space=>space.id===active)];
+          const reports=await Promise.all(visibleSpaces.map(async space=>{
+            const report=await api(dashboardPath(space.id)+'&projection=transactions','GET',null,controller.signal);
+            validateVisualContext({...report,projection:'visual_context'},space,id);
+            return report;
+          }));
+          const [personal,business]=reports;
+          result=business?{
+            projection:'transaction_context',
+            space:{id:null,kind:'combined'},
+            today:personal.today,
+            range:personal.range,
+            records:[],
+            transactions:[...withSource(personal.transactions,personal.space),...withSource(business.transactions,business.space)],
+            by_space:Object.fromEntries(reports.map(report=>[report.space.id,report])),
+          }:personal;
+        } else if(scope==='both'&&personalSpace&&businessSpace){
           const [personal,business]=await Promise.all([api(dashboardPath(personalSpace.id),'GET',null,controller.signal),api(dashboardPath(businessSpace.id),'GET',null,controller.signal)]);
           const [combined,...budgets] = await Promise.all([
             api(endpoint(`/combined?business_id=${businessSpace.id}&from=${personal.range.start}&through=${personal.range.end}`,personalSpace.id),'GET',null,controller.signal).catch(()=>null),
@@ -327,9 +349,6 @@ function boot() {
           if(catalog.error)throw catalog.error;
           result=validateVisualContext(catalog.value,spaces.find(row=>row.id===active),accountFilter);
           result={...result,range:{key:reportingRange,...(visualMetadata?.range??{start:result.today,end:result.today})}};
-        } else if(ledgerOnly){
-          result=await api(dashboardPath(active)+'&projection=transactions','GET',null,controller.signal);
-          if(result.projection==='transaction_context')validateVisualContext({...result,projection:'visual_context'},spaces.find(space=>space.id===active),accountFilter);
         } else if(houseOnly){
           const space=spaces.find(space=>space.id===active), id=accountFilter;
           const [catalog,house]=await Promise.all([
@@ -573,7 +592,7 @@ function boot() {
     if(moneyFlowMode==='inflows'&&!data.money_flow?.family_inflows)moneyFlowMode='spending';
     charts.forEach(c=>c.destroy());charts=[];chartTables={};
     syncSectionTabs();
-    $('#tr-context').textContent=isPlanContext(data)&&isPlanView(tab)?`${date(data.range.start)} – ${date(data.range.end)} · ${tab==='debt'?'Debt payoff':'Income & cost plan'}`:isMetadataContext(data)?(visualMetadata?`${date(visualMetadata.range.start)} – ${date(visualMetadata.range.end)} · Recorded activity`:'Editing catalogs loaded; financial projection is unavailable'):tab==='profit'?`${date(data.range.start)} – ${date(data.range.end)} · ${data.business?.profit_loss?.source||'Choose a business and all its accounts'}${data.business?.profit_loss?.basis?' · '+data.business.profit_loss.basis:''}`:`${date(data.range.start)} – ${date(data.range.end)} · ${data.coverage.history_days} days of baseline history${data.scope_filter?.account_id?' · Account: '+data.scope_filter.label:''}${data.coverage.provisional?' · Provisional forecast':''}`;
+    $('#tr-context').textContent=tab==='home-transactions'?'':isPlanContext(data)&&isPlanView(tab)?`${date(data.range.start)} – ${date(data.range.end)} · ${tab==='debt'?'Debt payoff':'Income & cost plan'}`:isMetadataContext(data)?(visualMetadata?`${date(visualMetadata.range.start)} – ${date(visualMetadata.range.end)} · Recorded activity`:'Editing catalogs loaded; financial projection is unavailable'):tab==='profit'?`${date(data.range.start)} – ${date(data.range.end)} · ${data.business?.profit_loss?.source||'Choose a business and all its accounts'}${data.business?.profit_loss?.basis?' · '+data.business.profit_loss.basis:''}`:`${date(data.range.start)} – ${date(data.range.end)} · ${data.coverage.history_days} days of baseline history${data.scope_filter?.account_id?' · Account: '+data.scope_filter.label:''}${data.coverage.provisional?' · Provisional forecast':''}`;
     $('#tr-add').disabled=scope==='both';$('#tr-compare').disabled=scope==='both'||isMetadataContext(data);$('#tr-compare').hidden=tab==='profit';
     const accountSelect=$('#tr-account-filter');
     if(accountSelect){accountSelect.innerHTML=accountOptions(currentReports(),accountFilter,esc);accountSelect.disabled=false;}
