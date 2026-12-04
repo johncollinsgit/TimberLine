@@ -73,6 +73,13 @@ export function initCompactTransactionList({root, getContext}) {
       details.querySelectorAll('[data-action="transaction-list-detail"]').forEach(button => button.remove());
       section.append(details);body.append(section);
     }
+    const quickActions = [...body.querySelectorAll('.tr-ledger-detail-actions :is([data-action="quick-category"],[data-action="split-ledger"])')];
+    if (quickActions.length) {
+      const controls = doc.createElement('div');
+      controls.className = 'tr-ledger-detail-actions';
+      controls.append(...quickActions);
+      body.prepend(controls);
+    }
     if (editingCategory) body.querySelector('[data-vf-category]')?.focus({preventScroll:true});
     else if (focused) [...body.querySelectorAll('[data-action]')].find(node => node.dataset.action === focused)?.focus({preventScroll: true});
   }

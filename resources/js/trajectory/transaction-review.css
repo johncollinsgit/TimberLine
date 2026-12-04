@@ -215,9 +215,5 @@
 .tr-transaction-detail-dialog [data-action="quick-category"],
 .tr-transaction-detail-dialog [data-action="split-ledger"] { background:#e7f2ec; color:#245d4f; }
 @media(max-width:700px) {
-  .tr-ledger-sheet tbody tr:has([data-action="quick-category"],[data-action="split-ledger"]) td.tr-review-actions {
-    display:block; grid-column:2/-1; grid-row:3; z-index:1; padding-top:3px;
-  }
-  .tr-ledger-sheet .tr-ledger-primary { display:flex; flex-wrap:wrap; align-items:center; gap:5px; }
-  .tr-ledger-sheet .tr-ledger-primary button { width:auto; min-height:44px; padding:4px 9px; }
+  .tr-ledger-sheet .tr-ledger-primary > [data-action="split-ledger"] { display:none; }
 }
