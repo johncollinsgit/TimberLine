@@ -50,7 +50,7 @@ class WorkspaceSettingsService
         };
         $add('personal', 'account', 'Personal profile', 'Your name and sign-in email.', 'name email identity', 'profile.edit', [], 'Personal');
         $add('password', 'account', 'Password', 'Change the password you use to sign in.', 'security login sign in', 'user-password.edit', [], 'Personal');
-        $add('appearance', 'account', 'Appearance', 'Choose your display preferences.', 'theme dark light', 'appearance.edit', [], 'Personal');
+        $add('appearance', 'account', 'Workspace layout', 'Adjust dashboard width and table spacing.', 'appearance display density compact wide', 'appearance.edit', [], 'Personal');
         if (Features::canManageTwoFactorAuthentication()) {
             $add('2fa', 'account', 'Two-factor authentication', 'Add a second step to protect your account.', 'security authenticator recovery', 'two-factor.show', [], 'Personal');
         }
@@ -58,7 +58,7 @@ class WorkspaceSettingsService
             $add('business', 'organization', 'Business profile', 'Your industry, operating model and first goal.', 'company organization electrical plumbing retail maker specialty', 'workspace-settings.business');
         }
         if ($user->isAdmin() && app(TenantBrandProfileService::class)->userCanCustomize($user, $tenant)) {
-            $add('brand', 'organization', 'Brand & appearance', 'Workspace logo, colors and display name.', 'logo branding colour', 'tenant.brand.edit');
+            $add('brand', 'organization', 'Brand & appearance', 'Workspace logos, tagline and display name.', 'logo branding colour', 'tenant.brand.edit');
         }
         if ($owner && $user->isAdmin()) {
             $add('members', 'team', 'People & permissions', 'Review members, invitations and roles.', 'invite employees staff team access', 'admin.users');

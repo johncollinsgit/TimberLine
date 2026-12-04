@@ -1,6 +1,10 @@
 <style>
     .eb-invite-dialog { position:fixed; inset:0; margin:auto; box-sizing:border-box; width:min(38rem,calc(100% - 32px)); max-width:none; max-height:calc(100dvh - 32px); padding:0; border:1px solid #b6bd9e; border-radius:15px; background:#fffbed; color:#243d32; box-shadow:0 24px 100px rgb(22 38 26 / .28); overflow:auto; }
-    .eb-invite-dialog::backdrop { background:rgb(25 45 34 / .51); }
+    .eb-invite-dialog::backdrop { background:rgb(246 247 243 / .78); }
+    .eb-invite-dialog[open]:not(:modal) {
+        z-index:100;
+        box-shadow:0 24px 100px rgb(22 38 26 / .28), 0 0 0 100vmax rgb(246 247 243 / .78);
+    }
     .eb-invite-art { display:block; width:100%; height:auto; max-height:220px; aspect-ratio:3/1; object-fit:cover; }
     .eb-invite-content { padding:clamp(20px,4vw,34px); }
     .eb-invite-tenant { margin:0 0 7px; font-size:14px; font-weight:650; color:#566b53; overflow-wrap:anywhere; }
@@ -18,7 +22,7 @@
     <div class="eb-invite-content">
         <p class="eb-invite-tenant">{{ $tenant->name }}</p>
         <h2 id="workspace-invitation-title">Set up your workspace</h2>
-        <p class="eb-invite-copy" id="workspace-invitation-copy">@if(app(\App\Services\Tenancy\WorkspaceSettingsService::class)->canManage($tenant, auth()->user()))Choose your business profile and workspace theme. You can return to setup from Settings anytime.@else Choose your own theme and setup reminder. You can change both in Settings anytime.@endif</p>
+        <p class="eb-invite-copy" id="workspace-invitation-copy">@if(app(\App\Services\Tenancy\WorkspaceSettingsService::class)->canManage($tenant, auth()->user()))Describe your organization and choose a first goal. You can return to setup from Settings anytime.@else Choose your table spacing and set a reminder for this workspace. You can change both in Settings anytime.@endif</p>
         <form class="eb-invite-actions" method="post" action="{{ route('workspace-settings.invitation', ['tenant' => $tenant->slug]) }}">
             @csrf
             <button type="submit" name="choice" value="start" autofocus>Set up workspace</button>

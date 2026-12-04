@@ -1,23 +1,78 @@
-/* Flux owns light/dark/system. An inherited day palette keeps the business's existing shell. */
-body[data-workspace-palette] {
-    --ws-page: var(--ws-light-page);
-    --ws-surface: var(--ws-light-surface);
-    --ws-text: var(--ws-light-ink);
-    --ws-secondary: var(--ws-light-muted);
-    --ws-accent: var(--ws-light-accent);
-    --ws-on-accent: var(--ws-light-on-accent);
+/* The signed-in tenant workspace uses the Lees-McRae campus palette.
+   Account identity and navigation remain tenant-specific. */
+html[data-workspace-light] { color-scheme: light; }
+body.mf-app-shell[data-eb-workspace] {
+    --eb-page-background: #f6f7f3;
+    --eb-surface: #fff;
+    --eb-surface-subtle: #f6f7f3;
+    --eb-surface-muted: #edf4f0;
+    --eb-surface-strong: #dcebe3;
+    --eb-border: #e0e5d9;
+    --eb-text-primary: #243b33;
+    --eb-text-secondary: #4a6359;
+    --eb-text-muted: #4a6359;
+    --eb-brand: #235b4e;
+    --eb-accent: #235b4e;
+    --eb-focus-ring: #327466;
+    --eb-link: #235b4e;
+    --eb-link-hover: #1b483e;
+    --eb-font-ui: Arial, Helvetica, sans-serif;
+    --eb-font-display: Georgia, 'Times New Roman', serif;
+    --eb-shadow-sm: 0 2px 8px rgb(35 59 51 / 4%);
+    --color-accent: var(--eb-accent);
+    --color-accent-content: var(--eb-accent);
+    --color-accent-foreground: #fff;
+    --workspace-rail: #235b4e;
+    --workspace-rail-muted: #c7dbce;
+    --workspace-rail-active: #327466;
+    --workspace-gold: #ffc629;
+    background: var(--eb-page-background);
 }
-.dark body[data-workspace-palette] {
-    color-scheme: dark;
-    --ws-page: var(--ws-dark-page);
-    --ws-surface: var(--ws-dark-surface);
-    --ws-text: var(--ws-dark-ink);
-    --ws-secondary: var(--ws-dark-muted);
-    --ws-accent: var(--ws-dark-accent);
-    --ws-on-accent: var(--ws-dark-on-accent);
+[data-eb-workspace] .mf-global-bar {
+    background: white;
+    border-block-end: 2px solid var(--workspace-gold);
+    backdrop-filter: none;
+}
+[data-eb-workspace] #app-main :is(.fb-panel, .eb-dashboard-panel, .eb-channel-chart, .eb-dashboard-metrics > a, .eb-dashboard-sales-details) { border-radius: 10px; }
+[data-eb-workspace] #app-main :is(.ws-header h1, .fb-workflow-header h1) { font-family: var(--eb-font-display); letter-spacing: -.025em; }
+[data-eb-workspace] #app-sidebar {
+    --rail-background: var(--workspace-rail);
+    --rail-border: var(--workspace-rail);
+    --rail-heading: var(--workspace-rail-muted);
+    color: white;
+}
+[data-eb-workspace] #app-sidebar .mf-sidebar-glow { display: none; }
+[data-eb-workspace] #app-sidebar :is(.mf-nav-label, .mf-sidebar-brand-wordmark, .mf-user-menu-trigger .mf-user-menu-name) { color: white; }
+[data-eb-workspace] #app-sidebar :is(.mf-leaf-icon-badge, .mf-admin-subnav-link, .mf-admin-group-chevron, .mf-user-menu-trigger .mf-user-menu-email, .mf-user-menu-caret) { color: var(--workspace-rail-muted); }
+[data-eb-workspace] #app-sidebar :is([data-flux-sidebar-item], .mf-admin-group-summary, .mf-admin-subnav-link, .mf-user-menu-trigger, .mf-sidebar-brand-lockup, .mf-sidebar-pin-btn, [data-flux-sidebar-collapse]) { min-height: 44px; }
+[data-eb-workspace] #app-sidebar :is(.mf-sidebar-pin-btn, [data-flux-sidebar-collapse]) { min-width: 44px; }
+[data-eb-workspace] #app-sidebar .mf-sidebar-pin-btn { background: transparent; color: white; border-color: #77a699; }
+[data-eb-workspace] #app-sidebar :is([data-current], .is-current-group, .mf-admin-subnav-link-active, [data-flux-sidebar-item]:hover, .mf-admin-group-summary:hover, .mf-admin-subnav-link:hover, .mf-user-menu-trigger:hover, .mf-sidebar-pin-btn:hover) {
+    background: var(--workspace-rail-active);
+    color: #fff6d7;
+}
+[data-eb-workspace] #app-sidebar :is([data-current], .is-current-group) :is(.mf-nav-label, .mf-leaf-icon-badge) { color: #fff6d7; }
+[data-eb-workspace] #app-sidebar :focus-visible { outline: 2px solid var(--workspace-gold); outline-offset: -2px; }
+[data-eb-workspace] #app-sidebar .mf-sidebar-footer { border-color: #598476; }
+[data-eb-workspace] #app-sidebar :is(.mf-nav-item, .mf-admin-group-summary, .mf-sidebar-pin-btn, .mf-user-menu-trigger, [data-flux-sidebar-collapse]) svg { color: inherit; }
+[data-eb-workspace] #app-sidebar .eb-rail-logo-tile { background: #fff; border-radius: 6px; padding: 3px; }
+[data-eb-workspace] #app-sidebar .mf-sidebar-footer .mf-user-menu-trigger .mf-user-menu-avatar { background: var(--workspace-rail-active); color: white; }
+[data-eb-workspace] #app-main :is(.eb-customer-workspace, .eb-recharge-setup) {
+    --fb-text-primary: var(--eb-text-primary);
+    --fb-text-secondary: var(--eb-text-secondary);
+    --fb-text-muted: var(--eb-text-muted);
+    --fb-surface-subtle: var(--eb-surface-subtle);
+    --fb-surface-muted: var(--eb-surface-muted);
+    --fb-surface-strong: var(--eb-surface-strong);
+    --fb-border: var(--eb-border);
+}
+[data-eb-workspace] #app-main :is(.eb-primary-button, .eb-square-actions button, .fb-btn-primary) {
+    background: var(--eb-brand);
+    border-color: var(--eb-brand);
+    color: #fff;
 }
 
-:is(body.mf-app-shell[data-workspace-palette]:not([data-workspace-palette="inherit"]), .dark body.mf-app-shell:is([data-workspace-palette], [data-eb-landlord])) {
+.dark body.mf-app-shell[data-eb-landlord] {
     --eb-page-background: var(--ws-page);
     --eb-surface: var(--ws-surface);
     --eb-surface-subtle: var(--ws-page);
@@ -64,11 +119,10 @@ body[data-workspace-palette] {
     & #app-main :is(input, textarea)::placeholder { color: var(--ws-secondary); }
     & #app-main :is(input, textarea, select):disabled { background: var(--eb-surface-muted); color: var(--ws-secondary); }
     & :is(a, button, input, textarea, select, summary):focus-visible { outline: 3px solid var(--ws-accent); outline-offset: 3px; }
-    & .ws-theme-picker { --picker-surface: var(--ws-surface); --picker-page: var(--ws-page); --picker-ink: var(--ws-text); --picker-muted: var(--ws-secondary); --picker-accent: var(--ws-accent); --picker-on-accent: var(--ws-on-accent); }
 }
 
-.dark body:is([data-workspace-palette], [data-eb-landlord]) .mf-global-brand-mark img { filter: brightness(0) invert(1); }
-.dark body:is([data-workspace-palette], [data-eb-landlord]) #app-main select:not([multiple]):not([size]) { appearance: auto; background-image: none; }
+.dark body[data-eb-landlord] .mf-global-brand-mark img { filter: brightness(0) invert(1); }
+.dark body[data-eb-landlord] #app-main select:not([multiple]):not([size]) { appearance: auto; background-image: none; }
 
 /* The owner console has its own neutral identity, including when its operator belongs to a branded workspace. */
 .dark body.mf-app-shell[data-eb-landlord] {
@@ -89,84 +143,4 @@ body[data-workspace-palette] {
     & #app-main :is(.bg-emerald-50, .bg-emerald-100) { background: #203b31; border-color: #628571; }
     & #app-main :is(.bg-amber-50, .bg-amber-100) { background: #392f20; border-color: #897349; }
     & #app-main .eb-admin-button.eb-admin-button--primary { background: var(--ws-accent); color: var(--ws-on-accent); }
-}
-
-/* These records use the legacy card selectors for text, links and tables. Resolve
-   their aliases on the same surface where the workspace palette changes. */
-:is(.dark body[data-workspace-palette], body[data-workspace-palette]:not([data-workspace-palette="inherit"]))
-    #app-main :is(.eb-customer-workspace, .eb-recharge-setup) {
-    --fb-text-primary: var(--ws-text);
-    --fb-text-secondary: var(--ws-secondary);
-    --fb-text-muted: var(--ws-secondary);
-    --fb-surface-subtle: var(--eb-surface-subtle);
-    --fb-surface-muted: var(--eb-surface-muted);
-    --fb-surface-strong: var(--eb-surface-strong);
-    --fb-border: var(--eb-border);
-    --eb-link: var(--ws-accent);
-    --eb-link-hover: var(--ws-text);
-}
-:is(.dark body[data-workspace-palette], body[data-workspace-palette]:not([data-workspace-palette="inherit"]))
-    #app-main :is(.eb-customer-workspace, .eb-square-connection, .md-desk) :is(.eb-primary-button, .eb-square-actions button) {
-    background: var(--ws-accent);
-    border-color: var(--ws-accent);
-    color: var(--ws-on-accent) !important;
-}
-.dark body[data-workspace-palette] #app-main .md-desk :is(.md-header, .md-section-heading, .md-tabs, .md-agenda) {
-    --fb-text-primary: var(--ws-text);
-    --md-ink: var(--ws-text);
-    --md-muted: var(--ws-secondary);
-    --eb-link: var(--ws-accent);
-    --eb-link-hover: var(--ws-text);
-    color: var(--ws-text);
-}
-
-.dark body[data-workspace-palette] #app-main .eb-recharge-setup .bg-amber-50 {
-    --fb-text-primary: #fff0ca;
-    background-color: #392f20;
-    color: #fff0ca;
-}
-
-/* Each choice previews the actual catalog swatches for the current display mode. */
-.ws-theme-picker {
-    --picker-surface: #fffef9; --picker-page: #edf2ec; --picker-ink: #192f25;
-    --picker-muted: #495e51; --picker-accent: #23573e; --picker-on-accent: #fff;
-    color: var(--picker-ink);
-}
-.dark .ws-theme-picker {
-    --picker-surface: #1c2d24; --picker-page: #11211a; --picker-ink: #eef5ec;
-    --picker-muted: #b6c8bb; --picker-accent: #9dd8ac; --picker-on-accent: #11291a;
-}
-.ws-theme-picker fieldset { margin: 0; min-inline-size: 0; padding: 0; border: 0; }
-.ws-theme-picker legend { font-size: 1.2rem; font-weight: 660; line-height: 1.35; }
-.ws-theme-picker .ws-theme-description { color: var(--picker-muted); margin: .35rem 0 .95rem; }
-.ws-theme-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.25rem), 1fr)); gap: .55rem; }
-.ws-theme-choice {
-    position: relative; display: flex; flex-direction: column; gap: .55rem; align-items: flex-start;
-    justify-content: center; min-height: 4.8rem; padding: .7rem .85rem;
-    border: 1px solid color-mix(in srgb, var(--picker-muted) 45%, var(--picker-surface)); border-radius: .7rem;
-    background: var(--picker-surface); color: var(--picker-ink); font-size: .875rem; font-weight: 600; cursor: pointer;
-}
-.ws-theme-choice:has(input:checked) { border-color: var(--picker-accent); box-shadow: inset 0 0 0 1px var(--picker-accent); }
-.ws-theme-choice:has(input:focus-visible) { outline: 3px solid var(--picker-accent); outline-offset: 2px; }
-.ws-theme-choice input[type=radio] { position: absolute; inset: .7rem .7rem auto auto; width: 1rem; height: 1rem; accent-color: var(--picker-accent); }
-.ws-theme-example { display: flex; align-items: center; height: 22px; gap: 2px; }
-.ws-theme-example i { width: 12px; height: 17px; border: 1px solid color-mix(in srgb, var(--ws-light-ink) 30%, transparent); border-radius: 4px; background: var(--ws-light-page); }
-.ws-theme-example i:nth-child(2) { background: var(--ws-light-accent); }
-.ws-theme-example i:nth-child(3) { background: var(--ws-light-ink); }
-.dark .ws-theme-example i { border-color: color-mix(in srgb, var(--ws-dark-ink) 35%, transparent); background: var(--ws-dark-page); }
-.dark .ws-theme-example i:nth-child(2) { background: var(--ws-dark-accent); }
-.dark .ws-theme-example i:nth-child(3) { background: var(--ws-dark-ink); }
-.ws-theme-inherit { color: var(--picker-muted); }
-.ws-theme-save {
-    margin-top: .9rem; min-height: 44px; padding: .55rem 1rem; border-radius: .65rem;
-    background: var(--picker-accent); color: var(--picker-on-accent); font-weight: 620; cursor: pointer;
-}
-.ws-theme-picker :is(input, button):focus-visible { outline: 3px solid var(--picker-accent); outline-offset: 3px; }
-.ws-personal-theme { margin-top: .65rem; }
-.ws-mode-link { display: inline-flex; align-items: center; min-height: 44px; margin-top: .3rem; text-decoration: underline; text-underline-offset: 3px; }
-
-@media (max-width: 365px) {
-    .ws-theme-choice { flex-direction: row; align-items: center; justify-content: start; min-height: 48px; }
-    .ws-theme-choice .ws-theme-example { flex: 0 0 40px; }
-    .ws-theme-choice input[type=radio] { position: static; order: 1; flex: 0 0 1rem; margin-inline-start: auto; }
 }

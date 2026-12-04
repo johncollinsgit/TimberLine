@@ -1,3 +1,4 @@
+@props(['workspaceWizard' => false])
 <!DOCTYPE html>
 <html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
     <head>
@@ -25,6 +26,12 @@
             </a>
         </header>
 
+        @if($workspaceWizard)
+            <main class="w-full min-w-0 bg-[#f6f7f3] text-[#243b33]">
+                {{ $slot }}
+            </main>
+            <footer class="fb-auth-support px-4 py-5 text-center">Need a hand? <a href="mailto:{{ config('everbranch.support_email') }}">Contact our team</a></footer>
+        @else
         <div
             class="fb-auth-shell eb-photo-shell"
             data-landlord-mode="{{ $isLandlordMode ? '1' : '0' }}"
@@ -51,6 +58,8 @@
                 </div>
             </section>
         </div>
+
+        @endif
 
         @fluxScripts
     </body>

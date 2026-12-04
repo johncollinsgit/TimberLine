@@ -35,9 +35,12 @@ class TenantBrandController extends Controller
         $tenant = $this->tenant($request);
         $this->authorizeCustomization($request, $tenant, $brands);
         $profile = $brands->ensureForTenant($tenant, $request->user());
-        $validated = $request->validate([
+        $identityRules = [
             'display_name' => ['required', 'string', 'max:120'],
             'tagline' => ['nullable', 'string', 'max:180'],
+        ];
+        // Older clients may still manage colors used by connected branded surfaces.
+        $styleRules = $request->input('edit_scope') === 'identity' ? [] : [
             'primary_color' => ['required', 'regex:/^#[A-Fa-f0-9]{6}$/'],
             'accent_color' => ['required', 'regex:/^#[A-Fa-f0-9]{6}$/'],
             'surface_color' => ['required', 'regex:/^#[A-Fa-f0-9]{6}$/'],
@@ -45,11 +48,13 @@ class TenantBrandController extends Controller
             'display_style' => ['required', 'in:classic,technical,editorial,bold'],
             'corner_style' => ['required', 'in:soft,standard,sharp'],
             'decor_preset' => ['required', 'in:none,signal,grid,dawn'],
-        ]);
-
+        ];
+        $validated = $request->validate($identityRules + $styleRules);
         $validated['tagline'] = filled($validated['tagline'] ?? null) ? trim((string) $validated['tagline']) : null;
         foreach (['primary_color', 'accent_color', 'surface_color', 'text_color'] as $color) {
-            $validated[$color] = strtoupper((string) $validated[$color]);
+            if (isset($validated[$color])) {
+                $validated[$color] = strtoupper($validated[$color]);
+            }
         }
         $brands->update($profile, $validated, $request->user());
 

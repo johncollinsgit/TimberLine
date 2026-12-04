@@ -35,6 +35,21 @@ class WorkspacePresentationService
         return ['key' => $key, 'summary' => (string) ($saved['summary'] ?? ''), ...$templates[$key]];
     }
 
+    public function headerPhoto(Tenant $tenant, ?array $presentation = null): string
+    {
+        $presentation ??= $this->forTenant($tenant, 'generic');
+        $assigned = data_get($tenant->accessProfile?->metadata, 'workspace_presentation.template');
+        if ($assigned === $presentation['key'] && filled($presentation['photo'])) {
+            return $presentation['photo'];
+        }
+
+        return match ($tenant->slug) {
+            'alpha-printing' => 'images/workspace-templates/print-room.webp',
+            'modern-forestry' => 'brand/workspace-photos/modern-forestry.webp',
+            default => $presentation['photo'] ?? 'images/workspace-templates/shared-studio.webp',
+        };
+    }
+
     public function save(Tenant $tenant, User $actor, string $template, ?string $summary): void
     {
         abort_unless($this->canEdit($actor), 403);

@@ -8,13 +8,11 @@ use App\Models\User;
 use App\Services\Mobile\TenantMobileSupportService;
 use App\Services\Onboarding\WorkspaceSetupGuide;
 use App\Services\Onboarding\WorkspaceSetupInvitation;
-use App\Services\Tenancy\WorkspaceAppearance;
 use App\Services\Tenancy\WorkspaceSettingsService;
 use App\Support\Auth\HomeRedirect;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 final class WorkspaceSetupInvitationController extends Controller
@@ -43,7 +41,8 @@ final class WorkspaceSetupInvitationController extends Controller
         $guidance = (array) data_get($actor->onboarding_guide_answers, 'workspace_guidance.'.$tenant->id, []);
 
         return view('workspace-settings.personal', [
-            'tenant' => $tenant, 'active' => WorkspaceAppearance::personal((array) $actor->ui_preferences),
+            'tenant' => $tenant,
+            'compactTables' => (bool) data_get($actor->ui_preferences, 'compact_tables', false),
             'hideReminder' => (bool) ($guidance['hidden'] ?? false), 'hasWorkspaceAdmin' => $this->hasWorkspaceAdmin($tenant),
             'canUseAccountHelp' => $this->canUseAccountHelp($actor),
             'savedAt' => $guidance['personal_setup_saved_at'] ?? null,
@@ -54,23 +53,30 @@ final class WorkspaceSetupInvitationController extends Controller
     {
         $tenant = $this->tenant($request);
         $input = $request->validate([
-            'theme' => ['required', 'string', Rule::in([WorkspaceAppearance::INHERIT, ...array_keys(config('workspace_appearance'))])],
             'show_reminder' => ['required', 'boolean'],
+            'compact_tables' => ['sometimes', 'boolean'],
         ]);
         $actor = $request->user();
         DB::transaction(function () use ($actor, $tenant, $input): void {
             $member = User::query()->lockForUpdate()->findOrFail($actor->id);
             app(WorkspaceSettingsService::class)->authorize($tenant, $member);
-            WorkspaceAppearance::savePersonal($member, $input['theme'], true);
             $answers = (array) $member->onboarding_guide_answers;
             $path = 'workspace_guidance.'.$tenant->id;
             data_set($answers, $path.'.hidden', ! (bool) $input['show_reminder']);
             data_set($answers, $path.'.invitation', 'start');
             data_set($answers, $path.'.personal_setup_saved_at', now()->toIso8601String());
-            $member->update(['onboarding_guide_answers' => $answers]);
+            $member->onboarding_guide_answers = $answers;
+            if (array_key_exists('compact_tables', $input)) {
+                $member->ui_preferences = [...(array) $member->ui_preferences, 'compact_tables' => (bool) $input['compact_tables']];
+            }
+            $member->save();
         });
 
-        return $this->home($actor->refresh(), $tenant)->with('personal_setup_saved', 'Your theme and setup reminder have been saved.');
+        $message = array_key_exists('compact_tables', $input)
+            ? 'Your table spacing and setup reminder have been saved.'
+            : 'Your setup reminder has been saved.';
+
+        return $this->home($actor->refresh(), $tenant)->with('personal_setup_saved', $message);
     }
 
     public function requestSetupSupport(Request $request, TenantMobileSupportService $support): RedirectResponse

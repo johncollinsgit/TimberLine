@@ -59,4 +59,17 @@
 @vite(['resources/css/app.css', 'resources/js/app.js'])
 
 @fluxAppearance
+<script>
+    // Flux also reapplies the appearance on device changes and Livewire navigation.
+    // Check the current document on every invocation so other surfaces retain their own mode.
+    (() => {
+        const applyDeviceAppearance = window.Flux.applyAppearance;
+        const isWorkspace = () => document.documentElement.hasAttribute('data-workspace-light');
+        window.Flux.applyAppearance = (appearance) => {
+            if (isWorkspace()) document.documentElement.classList.remove('dark');
+            else applyDeviceAppearance(appearance);
+        };
+        if (isWorkspace()) document.documentElement.classList.remove('dark');
+    })();
+</script>
 @livewireStyles

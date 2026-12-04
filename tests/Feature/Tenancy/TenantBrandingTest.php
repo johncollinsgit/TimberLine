@@ -79,7 +79,8 @@ test('uploaded brand marks are served through the application with an opaque her
     $this->actingAs($user)->get('http://uploaded-brand.theeverbranch.com/workspace/brand')
         ->assertOk()
         ->assertSee('tenant-brand-editor__hero-mark', false)
-        ->assertSee('background:#061d42', false);
+        ->assertSee('background:#fff', false)
+        ->assertDontSee('name="surface_color"', false);
 });
 
 test('manager membership cannot customize the workspace', function (): void {
@@ -117,6 +118,14 @@ test('brand changes stay inside the selected tenant and contrast failures are re
 
     expect(TenantBrandProfile::query()->where('tenant_id', $second->id)->value('display_name'))->toBe('Second Signal')
         ->and(TenantBrandProfile::query()->where('tenant_id', $first->id)->value('display_name'))->toBe('First Workspace');
+
+    $this->put('http://second-workspace.theeverbranch.com/workspace/brand?tenant=second-workspace', [
+        'edit_scope' => 'identity', 'display_name' => 'Second Studio', 'tagline' => 'By appointment',
+    ])->assertSessionHasNoErrors()->assertRedirect();
+    $profile = TenantBrandProfile::where('tenant_id', $second->id)->firstOrFail();
+    expect($profile->display_name)->toBe('Second Studio')
+        ->and($profile->primary_color)->toBe('#123C43')
+        ->and($profile->decor_preset)->toBe('grid');
 
     try {
         app(TenantBrandProfileService::class)->assertAccessiblePalette('#FFFFFF', '#FDFDFD', '#FEFEFE', '#FFFFFF');

@@ -18,7 +18,6 @@
                 @endif
             @endforeach
             <div><dt>First goal</dt><dd><strong>{{ $guide['goals'][$context['goal'] ?? ''] ?? (filled($context['goal'] ?? null) ? 'Previously selected goal is currently unavailable' : 'Decide later') }}</strong></dd></div>
-            <div><dt>Workspace theme</dt><dd><strong>{{ config('workspace_appearance.'.$workspaceAppearance.'.name', 'Workspace brand') }}</strong></dd></div>
         </dl>
         <div class="ws-actions"><a class="ws-button" href="{{ $guide['owner_setup']['home_url'] }}">Go to workspace</a>
             <a href="{{ route('workspace-settings.business', ['tenant' => $tenant->slug]) }}">Edit business profile</a>
@@ -28,7 +27,7 @@
         </div>
     @elseif($stage === 'blocked')
         <h2 id="workspace-setup-summary-title">Business profile setup needs a workspace record</h2>
-        <p class="ws-muted">Everbranch needs to finish provisioning {{ $tenant->name }} before you can save its business profile. You can choose the workspace theme below.</p>
+        <p class="ws-muted">Everbranch needs to finish provisioning {{ $tenant->name }} before you can save its business profile.</p>
         @if(in_array(auth()->user()->role, ['admin', 'manager', 'marketing_manager', 'member'], true))
             <a class="ws-button" href="{{ route('account-help.index', ['tenant' => $tenant->slug]) }}">Open account help</a>
         @endif
@@ -37,11 +36,10 @@
         <p class="ws-muted">{{ match($stage) {
             'model' => 'Your organization type is saved. Choose what you offer and where you work.',
             'goal' => 'Your business details are saved. Choose your first goal or decide later.',
-            'appearance' => 'Your business profile is saved. Choose the colors your team will see, or keep your current workspace brand.',
-            default => 'Describe your organization, pick your first goal, and choose the colors your team will see.',
+            default => 'Describe your organization and choose a first goal.',
         } }}</p>
         <a class="ws-button" href="{{ $guide['owner_setup']['next_url'] }}">{{ match($stage) {
-            'business' => 'Start business profile', 'model' => 'Continue to operating model', 'goal' => 'Choose first goal', default => 'Choose workspace theme',
+            'business' => 'Start business profile', 'model' => 'Continue to operating model', 'goal' => 'Choose first goal',
         } }} →</a>
     @endif
 </section>

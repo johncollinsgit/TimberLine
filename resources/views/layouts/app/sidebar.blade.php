@@ -1,9 +1,3 @@
-<!DOCTYPE html>
-<html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
-<head>
-  @include('partials.head')
-</head>
-
 @php
   $prefs = is_array(auth()->user()?->ui_preferences ?? null) ? auth()->user()->ui_preferences : [];
   $marketingDeskSurface = request()->routeIs('marketing.desk.*');
@@ -46,11 +40,7 @@
   $isNeutralTenantSurface = request()->routeIs('proposals.*', 'billing.*', 'payments.*', 'invoices.*')
       || request()->is('proposals*', 'billing*', 'payments*', 'invoices*');
   $activeTenant = $navigationShell['tenant'] ?? null;
-  // The shared Everbranch workspace has its own presentation contract. Leave
-  // the established flagship console and separate product surfaces alone.
-  $useShowcaseStyle = ! $isLandlordShell && ! $isNeutralTenantSurface
-      && $activeTenant instanceof \App\Models\Tenant
-      && (string) $activeTenant->slug !== (string) config('tenancy.auth.flagship_tenant_slug');
+  $isTenantWorkspace = ! $isLandlordShell && ! $isNeutralTenantSurface && $activeTenant instanceof \App\Models\Tenant;
   $contextBackHref = match (true) {
       request()->routeIs('field-service.jobs.show') => route('field-service.index', ['tenant' => $activeTenant?->slug]),
       request()->routeIs('marketing.customers.show', 'marketing.customers.create', 'marketing.customers.edit') => route('marketing.customers', ['tenant' => $activeTenant?->slug]),
@@ -63,15 +53,6 @@
   $tenantBrand = app(\App\Services\Tenancy\TenantBrandProfileService::class)->presentationFor(
       ($isLandlordShell || $isNeutralTenantSurface) ? null : ($activeTenant instanceof \App\Models\Tenant ? $activeTenant : null)
   );
-  $usesWorkspaceAppearance = ! $isLandlordShell && ! $isNeutralTenantSurface && $activeTenant instanceof \App\Models\Tenant;
-  $personalAppearance = \App\Services\Tenancy\WorkspaceAppearance::personal($prefs);
-  $workspaceAppearance = $personalAppearance === 'inherit' ? ($tenantBrand['workspace_appearance'] ?? 'inherit') : $personalAppearance;
-  $tenantThemeStyle = implode('', [
-      '--tenant-primary: '.e((string) $tenantBrand['primary_color']).';',
-      '--tenant-accent: '.e((string) $tenantBrand['accent_color']).';',
-      '--tenant-surface: '.e((string) $tenantBrand['surface_color']).';',
-      '--tenant-text: '.e((string) $tenantBrand['text_color']).';',
-  ]);
   $showDataTools = $canAccessOps && ! $isLandlordShell;
   $hrefDashboard = $isLandlordShell ? route('landlord.dashboard') : route('dashboard');
   $workspaceLabel = (string) ($workspace['label'] ?? 'Unified workspace');
@@ -123,27 +104,27 @@
       $topbarContextPills[] = strtoupper((string) ($experienceProfile['channel_type'] ?? 'direct'));
   }
 @endphp
+<!DOCTYPE html>
+<html lang="{{ str_replace('_', '-', app()->getLocale()) }}" @if($isTenantWorkspace) data-workspace-light @endif>
+<head>
+  @include('partials.head')
+</head>
 <body
-  @if($usesWorkspaceAppearance) data-workspace-palette="{{ $workspaceAppearance }}" @endif
-  @if($useShowcaseStyle) data-eb-workspace="showcase" @endif
+  @if($isTenantWorkspace) data-eb-workspace="showcase" @endif
   @if($isLandlordShell) data-eb-landlord="showcase" @endif
   data-mf-theme="{{ ($isLandlordShell || $isNeutralTenantSurface) ? 'everbranch' : $tenantBrand['theme_key'] }}"
   data-tenant-theme="{{ ($isLandlordShell || $isNeutralTenantSurface) ? 'everbranch' : $tenantBrand['theme_key'] }}"
-  data-tenant-decor="{{ ($isLandlordShell || $isNeutralTenantSurface) ? 'none' : $tenantBrand['decor_preset'] }}"
-  data-tenant-display="{{ ($isLandlordShell || $isNeutralTenantSurface) ? 'classic' : $tenantBrand['display_style'] }}"
-  data-tenant-corners="{{ ($isLandlordShell || $isNeutralTenantSurface) ? 'soft' : $tenantBrand['corner_style'] }}"
-  style="{{ ($isLandlordShell || $isNeutralTenantSurface) ? '' : $tenantThemeStyle.($usesWorkspaceAppearance ? \App\Services\Tenancy\WorkspaceAppearance::variables($workspaceAppearance) : '') }}"
-  class="min-h-screen antialiased mf-app-shell {{ $wideLayout ? 'mf-wide' : '' }} {{ $marketingDeskSurface ? 'mf-marketing-desk' : '' }} {{ $compactTables ? 'mf-compact' : '' }} {{ $isLandlordShell ? 'mf-landlord-shell' : '' }} {{ (! $isLandlordShell && ! $isNeutralTenantSurface) ? 'mf-tenant-themed' : '' }} {{ $isCollinsWorkspace ? 'mf-collins-full-canvas' : '' }}"
+  class="min-h-screen antialiased mf-app-shell {{ $wideLayout ? 'mf-wide' : '' }} {{ $marketingDeskSurface ? 'mf-marketing-desk' : '' }} {{ $compactTables ? 'mf-compact' : '' }} {{ $isLandlordShell ? 'mf-landlord-shell' : '' }} {{ $isCollinsWorkspace ? 'mf-collins-full-canvas' : '' }}"
 >
 
-@if($useShowcaseStyle)
+@if($isTenantWorkspace)
   <a href="#app-main" class="eb-workspace-skip">Skip to workspace</a>
 @endif
 
 <header class="mf-global-bar" data-app-shell-topbar>
   <div class="mf-global-brand">
     <flux:sidebar.toggle class="lg:hidden mf-global-sidebar-toggle" icon="bars-2" />
-    @if($useShowcaseStyle || $isLandlordShell)
+    @if($isTenantWorkspace || $isLandlordShell)
       @if($contextBackHref)
         <a href="{{ $contextBackHref }}" wire:navigate class="eb-context-back" aria-label="Back to {{ request()->routeIs('field-service.jobs.show') ? 'jobs' : 'customers' }}">
           <flux:icon.chevron-left class="size-5" aria-hidden="true" />
@@ -221,10 +202,9 @@
             aria-label="{{ $isLandlordShell ? 'Open Everbranch Admin home' : 'Open workspace home' }}"
           >
             @if($brandHasFullLogo)
-              <img src="{{ $brandLightLogoSrc }}" alt="{{ $brandWordmark }}" class="mf-sidebar-brand-mark-image mf-sidebar-brand-mark-image--full mf-sidebar-brand-mark-image--light" loading="eager" decoding="async" />
-              <img src="{{ $brandDarkLogoSrc }}" alt="" aria-hidden="true" class="mf-sidebar-brand-mark-image mf-sidebar-brand-mark-image--full mf-sidebar-brand-mark-image--dark" loading="eager" decoding="async" />
+              <img src="{{ $brandDarkLogoSrc }}" alt="{{ $brandWordmark }}" class="mf-sidebar-brand-mark-image mf-sidebar-brand-mark-image--full {{ $brandDarkLogoSrc === $brandLightLogoSrc ? 'eb-rail-logo-tile' : '' }}" loading="eager" decoding="async" />
             @else
-              <img src="{{ $brandMarkSrc }}" alt="{{ $brandWordmark }}" class="mf-sidebar-brand-mark-image" loading="eager" decoding="async" />
+              <img src="{{ $brandMarkSrc }}" alt="" aria-hidden="true" class="mf-sidebar-brand-mark-image eb-rail-logo-tile" loading="eager" decoding="async" />
               <span class="mf-sidebar-brand-wordmark">{{ $brandWordmark }}</span>
             @endif
           </a>
@@ -408,7 +388,7 @@
       @endif
       <div class="mf-shell-content mx-auto text-[var(--fb-text)]"
            @if(request()->routeIs('workflows.*', 'workspace-settings.*', '*.settings', '*.settings.*', 'profile.edit', 'user-password.edit', 'two-factor.show', 'appearance.edit')) data-workspace-page @endif>
-        <div class="rounded-2xl {{ ($useShowcaseStyle || $isLandlordShell) ? 'eb-workspace-content' : 'mf-app-card mf-app-glow' }} p-5 md:p-7">
+        <div class="rounded-2xl {{ ($isTenantWorkspace || $isLandlordShell) ? 'eb-workspace-content' : 'mf-app-card mf-app-glow' }} p-5 md:p-7">
         @if(session('personal_setup_saved'))<p role="status" class="fb-state fb-state--success mb-4 px-4 py-3">{{ session('personal_setup_saved') }}</p>@endif
         {{ $slot }}
         </div>

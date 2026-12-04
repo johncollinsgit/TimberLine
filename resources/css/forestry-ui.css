@@ -14274,8 +14274,8 @@ body.eb-workflow-picker-open {
 }
 
 .mf-sidebar-theme-shell {
-  background: #ebebeb !important;
-  border-color: #d6d6d6 !important;
+  background: var(--rail-background, #ebebeb) !important;
+  border-color: var(--rail-border, #d6d6d6) !important;
 }
 
 .mf-sidebar-header { padding: 0.72rem 0.65rem 0.55rem; }
@@ -14289,7 +14289,7 @@ body.eb-workflow-picker-open {
 .mf-sidebar-nav { padding-inline: 0.45rem; }
 .mf-sidebar-group-balanced [data-flux-sidebar-group-heading],
 .mf-sidebar-group-balanced :is(h2, h3, h4) {
-  color: #7a7a7a !important;
+  color: var(--rail-heading, #7a7a7a) !important;
   font-size: 0.7rem !important;
   font-weight: 600 !important;
   letter-spacing: 0 !important;
@@ -14415,8 +14415,7 @@ body.eb-workflow-picker-open {
   padding-inline: 0;
 }
 
-/* The Collins wordmark is navy-on-light. Keep that high-contrast asset in the
-   permanently light sidebar and give its small type enough rendered size. */
+/* Give the detailed Collins wordmark room to read on wide dispatch screens. */
 .mf-app-shell.mf-collins-full-canvas .mf-sidebar-brand-lockup {
   min-height: 4rem;
   padding: 0.25rem 0.35rem;
@@ -14426,14 +14425,6 @@ body.eb-workflow-picker-open {
   filter: saturate(1.2) contrast(1.35) drop-shadow(0 1px 0 rgba(6, 29, 66, 0.12));
   height: 3.2rem;
   max-width: 12.75rem;
-}
-
-.mf-app-shell.mf-collins-full-canvas .mf-sidebar-brand-mark-image--light {
-  display: block !important;
-}
-
-.mf-app-shell.mf-collins-full-canvas .mf-sidebar-brand-mark-image--dark {
-  display: none !important;
 }
 
 .mf-global-employee-preview {

@@ -98,7 +98,6 @@ class TenantBrandProfileService
 
         return [
             'themed' => true,
-            'workspace_appearance' => WorkspaceAppearance::known(data_get($profile->metadata, 'workspace_appearance')),
             'theme_key' => $this->safeThemeKey((string) ($profile->theme_key ?: 'custom')),
             'display_name' => trim((string) $profile->display_name) ?: (string) $default['display_name'],
             'tagline' => trim((string) ($profile->tagline ?? '')) ?: null,
@@ -162,12 +161,14 @@ class TenantBrandProfileService
     /** @param array<string,mixed> $attributes */
     public function update(TenantBrandProfile $profile, array $attributes, User $actor): TenantBrandProfile
     {
-        $this->assertAccessiblePalette(
-            (string) $attributes['surface_color'],
-            (string) $attributes['text_color'],
-            (string) $attributes['primary_color'],
-            (string) $attributes['accent_color'],
-        );
+        if (isset($attributes['surface_color'])) {
+            $this->assertAccessiblePalette(
+                (string) $attributes['surface_color'],
+                (string) $attributes['text_color'],
+                (string) $attributes['primary_color'],
+                (string) $attributes['accent_color'],
+            );
+        }
 
         $profile->fill($attributes);
         $profile->updated_by_user_id = (int) $actor->id;
