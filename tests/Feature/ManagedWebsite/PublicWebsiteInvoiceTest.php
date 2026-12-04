@@ -291,7 +291,11 @@ test('connected invoice links require the approved HTTPS host, published site, m
     $this->get($url.$draft->lookup_token.'?tenant='.$other->slug)->assertNotFound();
     $this->postJson($url.$draft->lookup_token.'/pay', ['version' => 1, 'installment' => 'full'])->assertNotFound();
     $this->site->update(['public_enabled' => false]);
-    $this->get($url.$order->lookup_token)->assertStatus(423)->assertDontSeeText('Fictional Invoice Buyer');
+    config()->set('app.debug', true);
+    $denied = $this->get($url.$order->lookup_token)->assertStatus(423)->assertHeader('Referrer-Policy', 'no-referrer')
+        ->assertDontSeeText('Fictional Invoice Buyer')->assertDontSee($order->lookup_token);
+    expect($denied->getContent())->toBe('This private invoice is unavailable.');
+    expect($denied->headers->get('Cache-Control'))->toContain('private')->toContain('no-store');
     Http::assertNothingSent();
 });
 

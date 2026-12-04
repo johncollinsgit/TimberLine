@@ -837,6 +837,7 @@ Route::post('/webhooks/website-shop-pay', [\App\Http\Controllers\WebsiteShopPayC
 Route::post('/cart/shipping-rates', [WebsiteCommerceController::class, 'shippingRates'])->middleware('throttle:10,1')->name('managed-website.store.shipping-rates');
 Route::get('/checkout/website/success', [WebsiteCommerceController::class, 'success'])->name('managed-website.store.success');
 Route::domain(config('tenancy.domains.canonical.landlord_host'))->prefix('connected-website/carolina-barrel/invoices')
+    ->middleware(\App\Http\Middleware\ProtectConnectedInvoiceResponse::class)
     ->name('website-invoices.connected.')->where(['token' => '[A-Za-z0-9]{56}'])->group(function (): void {
         Route::get('/{token}', [\App\Http\Controllers\WebsiteInvoicePaymentController::class, 'show'])->middleware('throttle:60,1')->name('show');
         Route::post('/{token}/accept', [\App\Http\Controllers\WebsiteInvoicePaymentController::class, 'accept'])->middleware('throttle:10,1')->name('accept');
