@@ -42,7 +42,8 @@ class StudioConnectionController extends Controller
         $tags = MakerVideoTag::whereIn('video_id', (clone $published)->select('id'));
         $orders = $sales->summary($maker, (clone $tags)->pluck('id')->all());
 
-        return response()->json(['id' => $maker->id, 'slug' => $maker->slug, 'liveEnabled' => app(\App\Services\Marketplace\MakerLiveStream::class)->configured(), 'name' => $maker->name,
+        return response()->json(['id' => $maker->id, 'slug' => $maker->slug, 'liveEnabled' => app(\App\Services\Marketplace\MakerLiveStream::class)->configured(),
+            'youtubeChannel' => app(\App\Services\Marketplace\MakerYouTubeLive::class)->channel($maker), 'name' => $maker->name,
             'videos' => $published->count(), 'views' => (int) $published->sum('views'),
             'productClicks' => (int) $tags->sum('clicks'), 'orders' => $orders['orders']])->header('Cache-Control', 'no-store');
     }

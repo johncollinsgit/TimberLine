@@ -46,7 +46,8 @@ class MakerLiveStream
             $table = DB::table('marketplace_studio_live_shows');
             $row = $table->where('id', $session)->first();
             if ($row) {
-                abort_unless($row->maker_id == $owner->id && json_decode($row->maker_ids, true) === $ids && in_array($row->state, ['ready', 'live']), 409);
+                abort_unless($row->player_host !== MakerYouTubeLive::HOST && $row->maker_id == $owner->id
+                    && json_decode($row->maker_ids, true) === $ids && in_array($row->state, ['ready', 'live']), 409);
                 $input = $this->provider('GET', 'live_inputs/'.$row->input_uid);
             } else {
                 $input = $this->provider('POST', 'live_inputs', ['meta' => ['name' => $title, 'studioSession' => $session],
@@ -74,6 +75,7 @@ class MakerLiveStream
     {
         $query = DB::table('marketplace_studio_live_shows')->where('id', $session)->where('maker_id', $maker)->whereIn('state', ['ready', 'live']);
         $row = (clone $query)->firstOrFail();
+        abort_if($row->player_host === MakerYouTubeLive::HOST, 409);
         $input = $this->provider('GET', 'live_inputs/'.$row->input_uid);
         $status = $input['status'] ?? null;
         $live = in_array(is_array($status) ? data_get($status, 'current.state') : $status, ['connected', 'reconnected'], true);
@@ -91,7 +93,9 @@ class MakerLiveStream
                 return;
             }
             $query->update(['state' => 'closing', 'updated_at' => now()]);
-            $this->provider('DELETE', 'live_inputs/'.$row->input_uid);
+            if ($row->player_host !== MakerYouTubeLive::HOST) {
+                $this->provider('DELETE', 'live_inputs/'.$row->input_uid);
+            }
             $query->update(['state' => 'ended', 'updated_at' => now()]);
         });
     }
@@ -108,6 +112,11 @@ class MakerLiveStream
         $row = DB::table('marketplace_studio_live_shows')->where('id', $session)->where('state', 'live')
             ->where('last_seen_at', '>', now()->subSeconds(45))->firstOrFail();
         abort_unless(Maker::whereIn('id', json_decode($row->maker_ids, true))->where('status', 'approved')->exists(), 404);
+        if ($row->player_host === MakerYouTubeLive::HOST) {
+            abort_unless(preg_match('/^[a-zA-Z0-9_-]{11}$/D', $row->input_uid), 404);
+
+            return 'https://'.MakerYouTubeLive::HOST.'/embed/'.$row->input_uid;
+        }
         $token = Cache::remember('maker-live-player:'.$session, 45, fn () => $this->provider('POST', $row->input_uid.'/token', ['exp' => now()->addMinutes(15)->timestamp])['token'] ?? '');
         abort_unless($token && preg_match('/^[A-Za-z0-9_.-]+$/D', $token), 503);
 

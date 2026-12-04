@@ -368,10 +368,12 @@ Schedule::command('watershed:process')->everyMinute()->withoutOverlapping(5)->ru
 
 Schedule::call(function () {
     $stream = app(\App\Services\Marketplace\MakerLiveStream::class);
-    if (! $stream->configured()) {
+    $native = $stream->configured();
+    if (! $native && ! filled(config('marketplace.youtube_read_key'))) {
         return;
     }
     $stale = \Illuminate\Support\Facades\DB::table('marketplace_studio_live_shows')->whereIn('state', ['ready', 'live', 'closing'])
+        ->when(! $native, fn ($query) => $query->where('player_host', \App\Services\Marketplace\MakerYouTubeLive::HOST))
         ->where('last_seen_at', '<', now()->subMinutes(5))->orderBy('last_seen_at')->limit(20)->get();
     foreach ($stale as $show) {
         try {
