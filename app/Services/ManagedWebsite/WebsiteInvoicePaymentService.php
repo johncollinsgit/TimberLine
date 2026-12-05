@@ -135,13 +135,13 @@ class WebsiteInvoicePaymentService
                     'livemode' => $stripe->live(), 'fingerprint_version' => 2, 'platform_fingerprint' => $stripe->accountFingerprint(), 'nonce' => Str::random(40),
                     'invoice_version' => (int) $invoice['version'], 'quote_total_cents' => $order->total_cents,
                     'installment' => $installment, 'payment_method' => $method, 'expires_at' => $expires->timestamp, 'application_fee_cents' => 0]]);
-            $return = rtrim($origin, '/').'/invoices/'.$order->lookup_token;
+            $return = app(ManagedWebsiteDomainService::class)->invoiceUrl($order, $origin);
             $metadata = $stripe->metadata($payment);
             $payload = ['mode' => 'payment', 'payment_method_types' => [$method], 'success_url' => $return.'?payment=received',
                 'cancel_url' => $return, 'client_reference_id' => (string) $order->id, 'expires_at' => $expires->timestamp,
                 'metadata' => $metadata, 'payment_intent_data' => ['metadata' => $metadata],
                 'line_items' => [['price_data' => ['currency' => 'usd', 'unit_amount' => $amount,
-                    'product_data' => ['name' => $order->number.' · '.ucfirst($installment)]], 'quantity' => 1]]];
+                    'product_data' => $this->installmentProductData($order, $installment)], 'quantity' => 1]]];
             $details = $order->service_request;
             $details['invoice']['attempts'][$payment->id] = ['payload' => $payload];
             $order->update(['service_request' => $details]);
@@ -381,6 +381,36 @@ class WebsiteInvoicePaymentService
             $stripe->event($order, 'invoice_payment_confirmed', 'Invoice payment verified. Remaining balance $'.number_format($balance / 100, 2).'.', ['payment_id' => $payment->id, 'amount_cents' => $payment->amount_cents]);
             app(WebsiteOrderNotificationService::class)->record($order, 'invoice-payment:'.$payment->id, $committed ? 'invoice_payment' : 'payment_review');
         });
+    }
+
+    private function installmentProductData(WebsiteOrder $order, string $installment): array
+    {
+        $product = ['name' => $order->number.' · '.ucfirst($installment)];
+        $lines = $order->lines()->forTenantId($order->tenant_id)->where('product_type', 'physical')
+            ->where('snapshot->product_handle', 'lift-barrel')->orderBy('id')->get(['product_type', 'quantity', 'snapshot']);
+        if ($lines->isEmpty()) {
+            return $product;
+        }
+        $site = TenantSite::forTenantId($order->tenant_id)->find($order->tenant_site_id);
+        if (! app(ConnectedWebsiteService::class)->connected($site)) {
+            return $product;
+        }
+
+        $quantities = [];
+        foreach ($lines as $line) {
+            $finish = $line->carolinaLiftFinish();
+            $label = $finish ? 'Lift Barrel, '.$finish : 'Lift Barrel';
+            $quantities[$label] = ($quantities[$label] ?? 0) + $line->quantity;
+        }
+        $details = [];
+        foreach ($quantities as $label => $quantity) {
+            $details[] = $quantity.' × '.$label;
+        }
+        if ($order->fulfillment_method === 'ltl_freight') {
+            $details[] = 'Pallet freight (LTL) delivery';
+        }
+
+        return [...$product, 'description' => implode(' · ', $details)];
     }
 
     private function reserve(WebsiteOrder $order, $expires): void

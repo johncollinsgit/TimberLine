@@ -234,3 +234,86 @@ test('admin quote invoice coupon and payment setup forms render without provider
     exportPublicInvoiceQa('admin-payment-setup-new', $setup);
     Http::assertNothingSent();
 });
+
+test('customer quote shows the saved finish and freight terms even after the catalog title changes', function (): void {
+    $this->variant->update(['title' => 'Dark walnut with antique bands', 'options' => ['shipping_mode' => 'ltl']]);
+    $input = [...$this->input, 'fulfillment_method' => 'ltl_freight', 'delivery_details' => 'Pallet delivery to the side gate. Call for an appointment.'];
+    $draft = $this->quotes->create($this->site, $input, $this->actor);
+    $issued = $this->quotes->issue($draft, $this->actor, 1);
+    $this->variant->update(['title' => 'Renamed after quote']);
+    $this->get(($this->publicUrl)($issued))->assertOk()->assertSee('Dark walnut with antique bands')
+        ->assertSee('Pallet freight (LTL)')->assertSee($input['delivery_details'])->assertDontSee('Renamed after quote');
+    Http::assertNothingSent();
+});
+
+function connectCarolinaInvoiceFixture($fixture): void
+{
+    $fixture->tenant->update(['slug' => \App\Services\ManagedWebsite\ConnectedWebsiteService::SLUG]);
+    $fixture->site->update(['subdomain' => $fixture->tenant->slug]);
+    config()->set('tenant_payments.tenant_slugs', [$fixture->tenant->slug]);
+    config()->set('commercial.billing_readiness.tenant_payments.tenant_slugs', [$fixture->tenant->slug]);
+    app(\App\Services\ManagedWebsite\ConnectedWebsiteService::class)->connect($fixture->site->fresh(), $fixture->actor);
+    $fixture->site->refresh();
+}
+
+test('connected Carolina invoices retain their protected Laravel URL through quote acceptance and Stripe return', function (): void {
+    connectCarolinaInvoiceFixture($this);
+    $order = ($this->issued)();
+    $url = 'https://app.theeverbranch.com/connected-website/carolina-barrel/invoices/'.$order->lookup_token;
+    expect(app(\App\Services\ManagedWebsite\ManagedWebsiteDomainService::class)->invoiceUrl($order))->toBe($url);
+    $page = $this->get($url)->assertOk()->assertSee('action="'.$url.'/accept"', false)->assertSee('name="_token"', false)
+        ->assertHeader('Referrer-Policy', 'no-referrer')->assertHeader('X-Robots-Tag', 'noindex, nofollow');
+    expect($page->headers->get('Cache-Control'))->toContain('private')->toContain('no-store');
+    $this->from('https://app.theeverbranch.com/somewhere-else')->post($url.'/accept', ['version' => 1, 'agree' => 1])
+        ->assertRedirect($url)->assertHeader('Referrer-Policy', 'no-referrer');
+    $this->post($url.'/refresh')->assertRedirect($url);
+    $this->get($url)->assertOk()->assertSee('action="'.$url.'/pay"', false);
+    $this->post($url.'/pay', ['version' => 1, 'installment' => 'full'])->assertRedirect()
+        ->assertHeader('Referrer-Policy', 'no-referrer');
+    Http::assertSent(fn ($request): bool => str_ends_with($request->url(), '/v1/checkout/sessions')
+        && $request['success_url'] === $url.'?payment=received' && $request['cancel_url'] === $url);
+    $this->get($url)->assertSee('action="'.$url.'/refresh"', false);
+});
+
+test('connected invoice links require the approved HTTPS host, published site, matching tenant and issued token', function (): void {
+    connectCarolinaInvoiceFixture($this);
+    $order = ($this->issued)();
+    $path = '/connected-website/carolina-barrel/invoices/';
+    $url = 'https://app.theeverbranch.com'.$path;
+    $this->get('https://app.theeverbranch.com/invoices/'.$order->lookup_token)->assertNotFound();
+    $this->get('http://app.theeverbranch.com'.$path.$order->lookup_token)->assertNotFound();
+    $this->get('https://unrelated.theeverbranch.com'.$path.$order->lookup_token)->assertNotFound();
+    $this->get($url.'bad')->assertNotFound();
+    $draft = $this->quotes->create($this->site, [...$this->input, 'request_id' => (string) Str::uuid()], $this->actor);
+    $this->get($url.$draft->lookup_token)->assertNotFound();
+    $other = Tenant::create(['name' => 'Other fixture', 'slug' => 'other-connected-invoice-fixture']);
+    $draft->update(['tenant_id' => $other->id, 'service_request' => $order->service_request]);
+    $this->get($url.$draft->lookup_token.'?tenant='.$other->slug)->assertNotFound();
+    $this->postJson($url.$draft->lookup_token.'/pay', ['version' => 1, 'installment' => 'full'])->assertNotFound();
+    $this->site->update(['public_enabled' => false]);
+    config()->set('app.debug', true);
+    $denied = $this->get($url.$order->lookup_token)->assertStatus(423)->assertHeader('Referrer-Policy', 'no-referrer')
+        ->assertDontSeeText('Fictional Invoice Buyer')->assertDontSee($order->lookup_token);
+    expect($denied->getContent())->toBe('This private invoice is unavailable.');
+    expect($denied->headers->get('Cache-Control'))->toContain('private')->toContain('no-store');
+    Http::assertNothingSent();
+});
+
+test('connected invoice posts require the same session CSRF token as native forms', function (): void {
+    connectCarolinaInvoiceFixture($this);
+    $order = ($this->issued)();
+    $url = app(\App\Services\ManagedWebsite\ManagedWebsiteDomainService::class)->invoiceUrl($order);
+    app()->instance(\Illuminate\Foundation\Http\Middleware\ValidateCsrfToken::class,
+        new class(app(), app('encrypter')) extends \Illuminate\Foundation\Http\Middleware\ValidateCsrfToken
+        {
+            protected function runningUnitTests(): bool
+            {
+                return false;
+            }
+        });
+    foreach (['accept', 'refresh', 'pay'] as $action) {
+        $this->postJson($url.'/'.$action, ['_token' => 'invalid-session-token'])->assertStatus(419);
+    }
+    expect(data_get($order->fresh()->service_request, 'invoice.accepted_at'))->toBeNull();
+    Http::assertNothingSent();
+});

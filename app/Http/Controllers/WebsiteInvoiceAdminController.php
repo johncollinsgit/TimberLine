@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\FormSubmission;
 use App\Models\Tenant;
 use App\Models\TenantSite;
 use App\Models\WebsiteDiscount;
@@ -29,10 +28,33 @@ class WebsiteInvoiceAdminController extends Controller
     public function create(Request $request, WebsiteQuoteOrderService $quotes)
     {
         $site = $this->site($request, $quotes);
-        $submission = $request->filled('quote_request_id') ? FormSubmission::query()->forTenantId($site->tenant_id)->where('source', 'managed_website_quote')->findOrFail($request->integer('quote_request_id')) : null;
+        $submission = $request->filled('quote_request_id') ? $quotes->findInquiry($site, $request->integer('quote_request_id')) : null;
+        $variants = $this->variants($site);
+        $requested = null;
+        $freight = false;
+        if ($submission) {
+            $payload = $submission->payload ?? [];
+            $productId = data_get($submission->normalized_payload, 'website_product_id');
+            $options = isset($payload['productSlug'])
+                ? $variants->where('product.handle', $payload['productSlug'])
+                : $variants->where('website_product_id', $productId);
+            $matches = $options;
+            if (isset($payload['variantId'])) {
+                $matches = $options->where('id', $payload['variantId']);
+            } elseif (filled($payload['variant_title'] ?? $payload['finish'] ?? null)) {
+                $matches = $options->where('title', $payload['variant_title'] ?? $payload['finish']);
+                // Earlier single-option products recorded a free-form finish separately.
+                if (! isset($payload['variant_title']) && $options->count() === 1 && $options->first()->title === 'Default') {
+                    $matches = $options;
+                }
+            }
+            $requested = $matches->count() === 1 ? $matches->first() : null;
+            $freight = $requested ? data_get($requested->options, 'shipping_mode') === 'ltl'
+                : $options->isNotEmpty() && $options->every(fn ($variant) => data_get($variant->options, 'shipping_mode') === 'ltl');
+        }
         $order = null;
 
-        return view('managed-website.invoices.edit', ['site' => $site, 'order' => $order, 'submission' => $submission, 'variants' => $this->variants($site), 'requestId' => (string) Str::uuid()]);
+        return view('managed-website.invoices.edit', ['site' => $site, 'order' => $order, 'submission' => $submission, 'variants' => $variants, 'quoteVariant' => $requested, 'freightInquiry' => $freight, 'requestId' => (string) Str::uuid()]);
     }
 
     public function store(Request $request, WebsiteQuoteOrderService $quotes)
@@ -49,7 +71,7 @@ class WebsiteInvoiceAdminController extends Controller
         $this->assertOrder($order, $site);
         $order->load(['lines', 'events', 'payments']);
 
-        $publicUrl = rtrim(app(\App\Services\ManagedWebsite\ManagedWebsiteDomainService::class)->publicUrl($site), '/').'/invoices/'.$order->lookup_token;
+        $publicUrl = app(\App\Services\ManagedWebsite\ManagedWebsiteDomainService::class)->invoiceUrl($order);
 
         return view('managed-website.invoices.show', compact('site', 'order', 'publicUrl'));
     }
