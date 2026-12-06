@@ -61,6 +61,8 @@
   $consoleSwitches = collect((array) ($navigationShell['console_switches'] ?? []))
       ->filter(fn (mixed $switch): bool => is_array($switch) && trim((string) ($switch['href'] ?? '')) !== '')
       ->values();
+  $workspaceDirectory = $consoleSwitches->firstWhere('key', 'workspace-directory');
+  $workspaceShortcuts = $consoleSwitches->whereIn('group', ['Pinned', 'Recent']);
   $brandMarkSrc = (string) $tenantBrand['icon_url'];
   $brandLightLogoSrc = (string) $tenantBrand['light_logo_url'];
   $brandDarkLogoSrc = (string) $tenantBrand['dark_logo_url'];
@@ -238,6 +240,9 @@
         </div>
         <flux:sidebar.collapse class="lg:hidden mf-transition" />
       </flux:sidebar.header>
+      @if($workspaceDirectory)
+        <x-workspace-picker placement="sidebar" :directory="$workspaceDirectory['href']" :shortcuts="$workspaceShortcuts" />
+      @endif
 
       <flux:sidebar.nav class="mf-sidebar-nav">
         <flux:sidebar.group :heading="$isLandlordShell ? 'Everbranch Admin' : 'Workspace'" class="grid mf-sidebar-group-balanced">
@@ -352,7 +357,7 @@
 
       @auth
         <div class="mf-transition mf-sidebar-footer">
-          <x-desktop-user-menu class="block" position="top" :name="$footerUserName" :email="auth()->user()->email" :console-switches="$consoleSwitches->all()" />
+          <x-desktop-user-menu class="block" position="top" :name="$footerUserName" :email="auth()->user()->email" :console-switches="$consoleSwitches->all()" :current-console="$navigationShell['current_console'] ?? null" />
         </div>
       @endauth
     </div>
@@ -361,6 +366,9 @@
   {{-- Right side --}}
   <div class="flex-1 min-w-0 flex flex-col">
 
+    @if($workspaceDirectory)
+      <x-workspace-picker placement="mobile" :directory="$workspaceDirectory['href']" :shortcuts="$workspaceShortcuts" />
+    @endif
     {{-- Main content --}}
     <main id="app-main" tabindex="-1" class="mf-app-main flex-1 min-w-0 overflow-y-auto">
       @if(is_array($accessLaneBanner))

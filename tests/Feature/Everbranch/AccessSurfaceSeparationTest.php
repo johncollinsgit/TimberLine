@@ -232,8 +232,13 @@ test('platform admin attached to Modern Forestry can switch between operator and
         ->assertSee('johncollinsemail@gmail.com')
         ->assertSee('Everbranch Admin')
         ->assertSee('Operator console')
-        ->assertSee('Modern Forestry')
-        ->assertSee($tenantUrl ?? '', false);
+        ->assertSee('data-sidebar-key="workspaces"', false)
+        ->assertDontSee('data-console-key="tenant-'.$tenant->id.'"', false);
+
+    $this->get('http://app.theeverbranch.com/landlord/tenants?q=modern-forestry')
+        ->assertOk()
+        ->assertSeeText('Open console')
+        ->assertSee('href="'.$tenantUrl.'"', false);
 
     $this->actingAs($user)
         ->get('http://modern-forestry.theeverbranch.com/dashboard?tenant=modern-forestry')
@@ -243,7 +248,16 @@ test('platform admin attached to Modern Forestry can switch between operator and
         ->assertSee('Modern Forestry')
         ->assertSee('Tenant console')
         ->assertSee('Everbranch Admin')
+        ->assertSee('data-sidebar-key="workspaces"', false)
+        ->assertSee('data-console-group="Recent"', false)
+        ->assertSee('data-console-key="tenant-'.$tenant->id.'"', false)
         ->assertSee($landlordUrl ?? '', false);
+
+    $this->get('http://app.theeverbranch.com/landlord')
+        ->assertOk()
+        ->assertSee('data-console-group="Recent"', false)
+        ->assertSee('data-console-key="tenant-'.$tenant->id.'"', false)
+        ->assertSee('href="'.$tenantUrl.'"', false);
 });
 
 test('published tenant website keeps the console switch on the app host', function (): void {

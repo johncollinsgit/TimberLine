@@ -64,6 +64,7 @@ use App\Http\Controllers\Landlord\LandlordSupportTicketController;
 use App\Http\Controllers\Landlord\LandlordTenantDirectoryController;
 use App\Http\Controllers\Landlord\LandlordTenantOperationsController;
 use App\Http\Controllers\Landlord\LandlordTransactionController;
+use App\Http\Controllers\Landlord\LandlordWorkspacePinController;
 use App\Http\Controllers\MailboxInboundController;
 use App\Http\Controllers\ManagedWebsiteController;
 use App\Http\Controllers\Marketing\CandleCashPagesController;
@@ -466,6 +467,8 @@ $landlordRoutes = static function (): void {
         ->name('tenants.blueprint.edit');
     Route::match(['put', 'patch'], '/landlord/tenants/{tenant}/blueprint', [LandlordTenantDirectoryController::class, 'updateBlueprint'])
         ->name('tenants.blueprint.update');
+    Route::match(['put', 'delete'], '/landlord/tenants/{tenant}/pin', LandlordWorkspacePinController::class)
+        ->name('tenants.pin');
     Route::get('/landlord/tenants/{tenant}', [LandlordTenantDirectoryController::class, 'show'])
         ->name('tenants.show');
     Route::put('/landlord/tenants/{tenant}/presentation', [\App\Http\Controllers\Landlord\LandlordWorkspacePresentationController::class, 'update'])
@@ -2756,6 +2759,7 @@ Route::middleware(['guest', 'auth.tenant.context'])->prefix('auth/google')->name
 });
 
 Route::middleware(['auth', 'verified'])->group(function () {
+    Route::get('/ui/workspace-search', \App\Http\Controllers\WorkspaceSearchController::class)->name('ui.workspace-search');
     Route::post('/ui/preferences', [UiPreferencesController::class, 'update'])->name('ui.preferences.update');
     Route::post('/ui/preferences/sidebar-order', [UiPreferencesController::class, 'updateSidebarOrder'])->name('ui.preferences.sidebar-order');
     Route::post('/ui/preferences/theme', [UiPreferencesController::class, 'updateTheme'])->name('ui.preferences.theme');

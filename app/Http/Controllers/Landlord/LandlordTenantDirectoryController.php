@@ -18,6 +18,8 @@ use App\Models\TenantModuleState;
 use App\Models\TenantOnboardingJourneyEvent;
 use App\Models\User;
 use App\Services\Forms\TenantFormProvisioningService;
+use App\Services\Navigation\WorkspaceConsoleUrl;
+use App\Services\Navigation\WorkspaceSwitcherPreferences;
 use App\Services\Onboarding\OnboardingJourneyDiagnosticsService;
 use App\Services\Onboarding\OnboardingJourneyEventPresenter;
 use App\Services\Onboarding\TenantSetupStatusService;
@@ -34,6 +36,7 @@ use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -111,9 +114,18 @@ class LandlordTenantDirectoryController extends Controller
         return redirect()->route('landlord.dashboard')->with('status', 'Recurring cost added to the weekly break-even view.');
     }
 
-    public function index(Request $request, OnboardingJourneyDiagnosticsService $journeyDiagnostics): View
-    {
-        $onboardingFilter = strtolower(trim((string) $request->query('onboarding_filter', 'all')));
+    public function index(
+        Request $request,
+        OnboardingJourneyDiagnosticsService $journeyDiagnostics,
+        WorkspaceConsoleUrl $consoleUrl,
+        WorkspaceSwitcherPreferences $preferences,
+    ): Response {
+        $filters = $request->validate([
+            'q' => ['nullable', 'string', 'max:120'],
+            'onboarding_filter' => ['nullable', 'string'],
+        ]);
+        $search = trim($filters['q'] ?? '');
+        $onboardingFilter = strtolower(trim($filters['onboarding_filter'] ?? 'all'));
         $onboardingFilterOptions = [
             'all' => 'All',
             'no_telemetry' => 'No telemetry',
@@ -128,44 +140,52 @@ class LandlordTenantDirectoryController extends Controller
             $onboardingFilter = 'all';
         }
 
-        $tenants = $this->tenantDirectoryRows();
-        $tenantIds = $tenants
-            ->map(static fn (array $row): int => is_numeric($row['id'] ?? null) ? (int) $row['id'] : 0)
-            ->filter(static fn (int $id): bool => $id > 0)
-            ->values()
-            ->all();
+        $query = $this->tenantListQuery()->matchingWorkspace($search);
 
-        $onboardingSummaries = $journeyDiagnostics->directorySummaries($tenantIds);
-
-        $tenants = $tenants
-            ->map(static function (array $row) use ($onboardingSummaries): array {
-                $tenantId = is_numeric($row['id'] ?? null) ? (int) $row['id'] : 0;
-                $summary = $tenantId > 0 && isset($onboardingSummaries[$tenantId]) ? (array) $onboardingSummaries[$tenantId] : null;
-                $row['onboarding'] = $summary;
-
-                return $row;
-            })
-            ->when($onboardingFilter !== 'all', function (Collection $rows) use ($onboardingFilter): Collection {
-                return $rows->filter(function (array $row) use ($onboardingFilter): bool {
-                    $summary = is_array($row['onboarding'] ?? null) ? (array) $row['onboarding'] : null;
-
-                    if ($onboardingFilter === 'no_telemetry') {
-                        return ! (bool) ($summary['has_telemetry'] ?? false);
-                    }
-
-                    if ($onboardingFilter === OnboardingJourneyDiagnosticsService::STUCK_WAITING_IMPORT) {
-                        $stuck = (string) ($summary['stuck_point'] ?? '');
-
-                        return $stuck === OnboardingJourneyDiagnosticsService::STUCK_WAITING_IMPORT
-                            || $stuck === OnboardingJourneyDiagnosticsService::STUCK_PROGRESSING;
-                    }
-
-                    return (string) ($summary['stuck_point'] ?? '') === $onboardingFilter;
-                })->values();
+        if ($onboardingFilter !== 'all') {
+            $onboardingSummaries = $journeyDiagnostics->directorySummaries((clone $query)->select('id')->pluck('id')->all());
+            $filteredSummaries = array_filter($onboardingSummaries, static fn (array $summary): bool => match ($onboardingFilter) {
+                'no_telemetry' => ! $summary['has_telemetry'],
+                OnboardingJourneyDiagnosticsService::STUCK_WAITING_IMPORT => in_array($summary['stuck_point'], [
+                    OnboardingJourneyDiagnosticsService::STUCK_WAITING_IMPORT,
+                    OnboardingJourneyDiagnosticsService::STUCK_PROGRESSING,
+                ], true),
+                default => $summary['stuck_point'] === $onboardingFilter,
             });
+            $query->whereIntegerInRaw('id', array_keys($filteredSummaries));
+        }
 
-        return view('landlord.tenants.index', [
+        $user = $request->user();
+        $page = $query
+            ->with('managedSite:id,tenant_id,status,public_enabled,subdomain')
+            ->withConsoleAccessFor($user)
+            ->orderBy('name')
+            ->orderBy('id')
+            ->paginate(25)
+            ->withQueryString();
+
+        $onboardingSummaries ??= $journeyDiagnostics->directorySummaries($page->getCollection()->modelKeys());
+        $pinnedIds = $preferences->pinnedIds($user);
+        $tenants = $page->getCollection()->map(fn (Tenant $tenant): array => [
+            ...$this->presentTenant($tenant),
+            'onboarding' => $onboardingSummaries[$tenant->id] ?? null,
+            'console_url' => $tenant->has_console_access ? $consoleUrl->forTenant($tenant) : null,
+            'pinned' => in_array((int) $tenant->id, $pinnedIds, true),
+        ]);
+
+        $results = [
             'tenants' => $tenants,
+            'page' => $page,
+            'search' => $search,
+            'activeOnboardingFilter' => $onboardingFilter,
+        ];
+        $headers = ['Vary' => 'X-Workspace-Results', 'Cache-Control' => 'private, no-store'];
+        if ($request->header('X-Workspace-Results') === '1') {
+            return response()->view('landlord.tenants.partials.directory-results', $results, 200, $headers);
+        }
+
+        return response()->view('landlord.tenants.index', [
+            ...$results,
             'tenantRoleOptions' => $this->tenantRoleOptions(),
             'tenantTypeOptions' => $this->tenantTypeOptions(),
             'tenantStatusOptions' => $this->tenantStatusOptions(),
@@ -173,8 +193,7 @@ class LandlordTenantDirectoryController extends Controller
             'defaultTenantRole' => $this->defaultTenantRole(),
             'defaultTenantStatus' => 'active',
             'onboardingFilterOptions' => $onboardingFilterOptions,
-            'activeOnboardingFilter' => $onboardingFilter,
-        ]);
+        ], 200, $headers);
     }
 
     public function create(TenantBlueprintProfileService $blueprintService): View

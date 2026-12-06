@@ -4,9 +4,11 @@ namespace App\Http\Middleware;
 
 use App\Models\Tenant;
 use App\Services\Community\CommunityAccess;
+use App\Services\Navigation\WorkspaceSwitcherPreferences;
 use App\Services\Onboarding\TenantOnboardingCompletionService;
 use App\Services\Tenancy\AuthenticatedTenantContextResolver;
 use App\Support\Auth\HomeRedirect;
+use App\Support\Auth\LandlordOperatorAccess;
 use Closure;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
@@ -71,8 +73,16 @@ class EnsureTenantAccess
             abort(403, 'Use the soccer workspace for Wren operations.');
         }
 
-        return app(EnforceSelfServiceTrial::class)->handle($request,
+        $response = app(EnforceSelfServiceTrial::class)->handle($request,
             fn ($trialRequest) => app(\App\Services\AiBranch\AiFictionalPilot::class)->during($tenant, $user, fn () => $next($trialRequest)));
+
+        if ($request->isMethod('GET') && ! $request->prefetch() && ! $request->expectsJson()
+            && ! $request->routeIs('landlord.*') && $response->isOk() && str_starts_with((string) $response->headers->get('Content-Type'), 'text/html')
+            && ! $response->headers->has('Content-Disposition') && app(LandlordOperatorAccess::class)->allows($user)) {
+            app(WorkspaceSwitcherPreferences::class)->recordVisit($user, $tenant);
+        }
+
+        return $response;
     }
 
     protected function assertStoreAccess(Request $request, int $tenantId): void

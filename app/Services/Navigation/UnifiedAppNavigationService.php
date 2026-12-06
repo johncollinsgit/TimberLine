@@ -14,6 +14,7 @@ use App\Services\Tenancy\TenantBrandProfileService;
 use App\Services\Tenancy\TenantExperienceProfileService;
 use App\Services\Tenancy\TenantFinancialAccess;
 use App\Services\Tenancy\TenantModuleAccessResolver;
+use App\Support\Auth\LandlordOperatorAccess;
 use App\Support\Birthdays\BirthdaySectionRegistry;
 use App\Support\Marketing\MarketingSectionRegistry;
 use App\Support\Tenancy\TenantHostBuilder;
@@ -41,10 +42,29 @@ class UnifiedAppNavigationService
     {
         $user ??= $request->user();
 
-        if ($this->isLandlordShell($request)) {
-            return $this->buildLandlordShell($request, $user);
+        $isLandlordShell = $this->isLandlordShell($request);
+        $shell = $isLandlordShell ? $this->buildLandlordShell($request) : $this->buildTenantShell($request, $user);
+        $tenant = $shell['tenant'];
+        $isOperator = $user && app(LandlordOperatorAccess::class)->allows($user);
+
+        // Some focused workspaces have their own tenant navigation and no account switcher.
+        if (! $isOperator && ! isset($shell['console_switches'])) {
+            $shell['console_switches'] = $this->consoleSwitches($user, $tenant, $isLandlordShell, false);
         }
 
+        if (! $isLandlordShell) {
+            $shell = $this->trialNavigation($shell, $tenant, $request);
+        }
+
+        if ($isOperator) {
+            $shell['console_switches'] = $this->consoleSwitches($user, $tenant, $isLandlordShell, true);
+        }
+
+        return $shell;
+    }
+
+    protected function buildTenantShell(Request $request, ?User $user): array
+    {
         $attributeTenant = $request->attributes->get('current_tenant');
         $tenant = $attributeTenant instanceof Tenant
             ? $attributeTenant
@@ -58,11 +78,11 @@ class UnifiedAppNavigationService
                 $shell['items'][] = ['key' => 'ai-branch', 'icon' => 'sparkles', 'href' => app(\App\Services\AiBranch\AiWorkspacePage::class)->launcherUrl($request, $tenant), 'label' => 'AI Branch', 'current' => $request->routeIs('ai-branch.*')];
             }
 
-            return $this->trialNavigation($shell, $tenant, $request);
+            return $shell;
         }
 
         if (($profile['workspace_focus'] ?? null) === 'website_sales' && $tenant && $user) {
-            return $this->trialNavigation($this->buildWebsiteSalesShell($request, $tenant, $user, $profile), $tenant, $request);
+            return $this->buildWebsiteSalesShell($request, $tenant, $user, $profile);
         }
 
         $isAdmin = $user?->isAdmin() ?? true;
@@ -383,7 +403,7 @@ class UnifiedAppNavigationService
         $marketingSubGroups = $canAccessMarketing ? $this->marketingSubGroups() : [];
         $birthdaySubGroups = $canAccessMarketing ? $this->birthdaySubGroups() : [];
 
-        return $this->trialNavigation([
+        return [
             'tenant' => $tenant,
             'tenant_id' => $tenantId,
             'experience_profile' => $profile,
@@ -395,9 +415,8 @@ class UnifiedAppNavigationService
             'quick_actions' => $this->quickActions($profile, $canAccessOps, $canAccessMarketing, $tenantId, $fieldServiceEnabled),
             'ops_attention' => $canAccessOps ? $this->opsAttention($tenantId) : ['unresolved_exceptions' => 0, 'latest_run' => null],
             'current_console' => $this->currentConsolePayload($tenant, $profile),
-            'console_switches' => $this->consoleSwitches($user, $tenant, false),
             'shell_context' => 'tenant',
-        ], $tenant, $request);
+        ];
     }
 
     /** Resolve a trial destination using the server read policy without dispatching it. */
@@ -524,7 +543,7 @@ class UnifiedAppNavigationService
             'marketing_sub_groups' => [], 'birthday_sub_groups' => [], 'wiki_sections' => [],
             'quick_actions' => $quickActions, 'ops_attention' => ['unresolved_exceptions' => 0, 'latest_run' => null],
             'current_console' => $this->currentConsolePayload($tenant, $profile),
-            'console_switches' => $this->consoleSwitches($user, $tenant, false), 'shell_context' => 'tenant',
+            'shell_context' => 'tenant',
         ];
     }
 
@@ -536,22 +555,12 @@ class UnifiedAppNavigationService
     /**
      * @return array<string,mixed>
      */
-    protected function buildLandlordShell(Request $request, ?User $user = null): array
+    protected function buildLandlordShell(Request $request): array
     {
         $homeItem = ['key' => 'home', 'icon' => 'home', 'href' => route('landlord.dashboard'), 'label' => 'Home', 'current' => $request->routeIs('landlord.dashboard')];
 
         $landlordItems = [
-            [
-                'key' => 'workspaces',
-                'icon' => 'building-office-2',
-                'href' => route('landlord.tenants.index'),
-                'label' => 'Workspaces',
-                'current' => $request->routeIs('landlord.tenants.*') || $request->routeIs('landlord.transactions.*'),
-                'children' => [
-                    ['key' => 'workspace-directory', 'icon' => 'building-office-2', 'href' => route('landlord.tenants.index'), 'label' => 'All workspaces', 'current' => $request->routeIs('landlord.tenants.*')],
-                    ['key' => 'workspace-transactions', 'icon' => 'arrows-right-left', 'href' => route('landlord.transactions.index'), 'label' => 'Transactions', 'current' => $request->routeIs('landlord.transactions.*')],
-                ],
-            ],
+            ['key' => 'workspace-transactions', 'icon' => 'arrows-right-left', 'href' => route('landlord.transactions.index'), 'label' => 'Transactions', 'current' => $request->routeIs('landlord.transactions.*')],
             ['key' => 'access-requests', 'icon' => 'inbox', 'href' => route('landlord.onboarding.intake'), 'label' => 'Access Requests', 'current' => $request->routeIs('landlord.onboarding.intake')],
             ['key' => 'setup-reviews', 'icon' => 'clipboard-document-check', 'href' => route('landlord.onboarding.journey'), 'label' => 'Setup Reviews', 'current' => $request->routeIs('landlord.onboarding.journey') || $request->routeIs('landlord.onboarding.wizard')],
             ['key' => 'branches', 'icon' => 'squares-2x2', 'href' => route('landlord.branches.index'), 'label' => 'Branches', 'current' => $request->routeIs('landlord.branches.*')],
@@ -578,13 +587,12 @@ class UnifiedAppNavigationService
         };
         $items = [$homeItem,
             $group('clients', 'Clients', 'building-office-2', [
-                $destinations['workspaces']['children'][0],
                 ['key' => 'launch-partners', 'icon' => 'user-group', 'label' => 'Launch partners', 'href' => route('landlord.onboarding.prospects.index'), 'current' => $request->routeIs('landlord.onboarding.prospects.*')],
                 $destinations['access-requests'], $destinations['setup-reviews'],
             ]),
             $group('money', 'Money', 'credit-card', [
                 $destinations['invoices'], $destinations['agreements'],
-                $destinations['workspaces']['children'][1], $destinations['plan-billing-readiness'],
+                $destinations['workspace-transactions'], $destinations['plan-billing-readiness'],
             ]),
             $group('support', 'Support', 'lifebuoy', [
                 $destinations['tickets'], $destinations['custom-requests'],
@@ -632,7 +640,6 @@ class UnifiedAppNavigationService
                 'label' => 'Everbranch Admin',
                 'descriptor' => 'Operator console',
             ],
-            'console_switches' => $this->consoleSwitches($user, null, true),
             'shell_context' => 'landlord',
         ];
 
@@ -661,7 +668,7 @@ class UnifiedAppNavigationService
     /**
      * @return array<int,array{key:string,label:string,descriptor:string,href:string,active:bool}>
      */
-    protected function consoleSwitches(?User $user, ?Tenant $currentTenant = null, bool $isLandlordShell = false): array
+    protected function consoleSwitches(?User $user, ?Tenant $currentTenant, bool $isLandlordShell, bool $isOperator): array
     {
         if (! $user instanceof User) {
             return [];
@@ -669,53 +676,24 @@ class UnifiedAppNavigationService
 
         $switches = [];
 
-        if ($this->canAccessLandlordConsole($user)) {
-            $landlordPath = route('landlord.dashboard', absolute: false);
-            $landlordHref = $this->tenantHostBuilder->canonicalLandlordUrlForPath($landlordPath) ?? $landlordPath;
-
+        if ($isOperator || $this->canAccessLandlordConsole($user)) {
             $switches[] = [
                 'key' => 'landlord',
                 'label' => 'Everbranch Admin',
                 'descriptor' => 'Operator console',
-                'href' => $landlordHref,
+                'href' => $this->landlordHref('landlord.dashboard'),
                 'active' => $isLandlordShell,
             ];
         }
 
-        $memberships = $user->tenants()
-            ->with([
-                'setupStatus:id,tenant_id,landlord_review_status',
-                'managedSite:id,tenant_id,status,public_enabled,subdomain',
-            ])
-            ->orderBy('tenants.name')
-            ->get(['tenants.id', 'tenants.name', 'tenants.slug']);
-
-        foreach ($memberships as $tenant) {
-            if (! $tenant instanceof Tenant) {
-                continue;
-            }
-
-            $tenantPath = $this->tenantConsolePath($tenant);
-            $tenantHost = filled($tenant->slug) ? $this->tenantHostBuilder->hostForSlug((string) $tenant->slug) : null;
-            $site = $tenant->managedSite;
-            $tenantHostServesWebsite = $site !== null
-                && $site->status === 'published'
-                && $site->public_enabled
-                && (string) $site->subdomain === (string) $tenant->slug;
-            $tenantHref = $tenantHostServesWebsite
-                ? ($this->tenantHostBuilder->canonicalLandlordUrlForPath($tenantPath) ?? $tenantPath)
-                : ($tenantHost !== null
-                    ? ($this->tenantHostBuilder->urlForHostPath($tenantHost, $tenantPath) ?? $tenantPath)
-                    : $tenantPath);
-
+        if ($isOperator) {
             $switches[] = [
-                'key' => 'tenant-'.$tenant->id,
-                'label' => trim((string) $tenant->name) !== '' ? trim((string) $tenant->name) : 'Workspace',
-                'descriptor' => 'Tenant console',
-                'href' => $tenantHref,
-                'active' => ! $isLandlordShell && $currentTenant instanceof Tenant && (int) $currentTenant->id === (int) $tenant->id,
+                'key' => 'workspace-directory', 'label' => 'All workspaces', 'descriptor' => 'Workspace directory',
+                'href' => $this->landlordHref('landlord.tenants.index'), 'active' => false,
             ];
         }
+
+        array_push($switches, ...$this->tenantConsoleSwitches($user, $currentTenant, $isOperator));
 
         $marketplacePreview = app(\App\Services\Marketplace\MarketplaceAccountPreview::class);
         if ($marketplacePreview->allows($user)) {
@@ -723,6 +701,7 @@ class UnifiedAppNavigationService
                 'key' => 'marketplace-preview',
                 'label' => 'Markets & Makers',
                 'descriptor' => 'Private account preview',
+                'group' => $isOperator ? 'Other consoles' : 'Switch Console',
                 'href' => $marketplacePreview->url(),
                 'active' => request()->routeIs('marketplace.preview'),
             ];
@@ -734,26 +713,64 @@ class UnifiedAppNavigationService
             ->all();
     }
 
+    protected function tenantConsoleSwitches(User $user, ?Tenant $currentTenant, bool $isOperator): array
+    {
+        $memberships = $user->tenants();
+        $groups = [];
+        if ($isOperator) {
+            $preferences = app(WorkspaceSwitcherPreferences::class);
+            $recent = $preferences->recentIds($user);
+            // The middleware persists this visit after a successful response. Reflect it on this page, too.
+            if ($currentTenant) {
+                array_unshift($recent, (int) $currentTenant->id);
+            }
+            $groups = array_fill_keys($preferences->pinnedIds($user), 'Pinned') + array_fill_keys($recent, 'Recent');
+            if ($groups === []) {
+                return [];
+            }
+            $memberships->wherePivot('membership_active', true)->whereIntegerInRaw('tenants.id', array_keys($groups));
+        }
+
+        $tenants = $memberships
+            ->with(['setupStatus:id,tenant_id,landlord_review_status', 'managedSite:id,tenant_id,status,public_enabled,subdomain'])
+            ->orderBy('tenants.name')
+            ->get(['tenants.id', 'tenants.name', 'tenants.slug'])
+            ->keyBy('id');
+        if ($isOperator) {
+            $groups = array_intersect_key($groups, $tenants->all());
+            $groups = array_slice($groups, 0, 5, true);
+        } else {
+            $groups = array_fill_keys($tenants->modelKeys(), 'Switch Console');
+        }
+
+        $consoleUrl = app(WorkspaceConsoleUrl::class);
+        $switches = [];
+        foreach ($groups as $id => $group) {
+            $tenant = $tenants->get($id);
+            $switches[] = [
+                'key' => 'tenant-'.$tenant->id,
+                'label' => trim((string) $tenant->name) !== '' ? trim((string) $tenant->name) : 'Workspace',
+                'descriptor' => 'Tenant console',
+                'group' => $group,
+                'manage' => $isOperator ? $consoleUrl->manage($tenant) : null,
+                'href' => $consoleUrl->forTenant($tenant),
+                'active' => $currentTenant && (int) $currentTenant->id === (int) $tenant->id,
+            ];
+        }
+
+        return $switches;
+    }
+
     protected function canAccessLandlordConsole(User $user): bool
     {
         return Gate::forUser($user)->allows('manage-landlord-commercial');
     }
 
-    protected function tenantConsolePath(Tenant $tenant): string
+    protected function landlordHref(string $route): string
     {
-        $tenant->loadMissing('setupStatus');
+        $path = route($route, absolute: false);
 
-        $path = ($tenant->setupStatus === null || (string) $tenant->setupStatus->landlord_review_status === 'reviewed')
-            ? route('dashboard', absolute: false)
-            : route('app.start', absolute: false);
-
-        $slug = trim((string) ($tenant->slug ?? ''));
-        if ($slug !== '') {
-            $separator = str_contains($path, '?') ? '&' : '?';
-            $path .= $separator.'tenant='.$slug;
-        }
-
-        return $path;
+        return $this->tenantHostBuilder->canonicalLandlordUrlForPath($path) ?? $path;
     }
 
     /**

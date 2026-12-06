@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -13,6 +14,29 @@ class Tenant extends Model
         'name',
         'slug',
     ];
+
+    public function scopeMatchingWorkspace(Builder $query, string $term): Builder
+    {
+        if ($term === '') {
+            return $query;
+        }
+
+        $literal = strtr($term, ['!' => '!!', '%' => '!%', '_' => '!_']);
+        $prefix = $literal.'%';
+        $contains = '%'.$literal.'%';
+
+        return $query
+            ->whereRaw("(tenants.name LIKE ? ESCAPE '!' OR tenants.slug LIKE ? ESCAPE '!')", [$contains, $contains])
+            ->orderByRaw("CASE WHEN tenants.name LIKE ? ESCAPE '!' OR tenants.slug LIKE ? ESCAPE '!' THEN 0
+                WHEN tenants.name LIKE ? ESCAPE '!' OR tenants.slug LIKE ? ESCAPE '!' THEN 1 ELSE 2 END",
+                [$literal, $literal, $prefix, $prefix]);
+    }
+
+    public function scopeWithConsoleAccessFor(Builder $query, User $user): Builder
+    {
+        return $query->withExists(['users as has_console_access' => fn (Builder $users) => $users
+            ->whereKey($user->getKey())->where('tenant_user.membership_active', true)]);
+    }
 
     public function orders(): HasMany
     {

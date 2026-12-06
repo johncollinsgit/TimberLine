@@ -1,3 +1,7 @@
+## Admin workspace navigation
+
+Everbranch admins can type a company name in **Search workspaces** at the top of the desktop sidebar or below the mobile header. Results appear as you type, including companies you have never pinned or visited. Each result offers **Manage** and, for active members, **Open console**. Focusing the empty field shows up to five pinned and recent shortcuts combined.
+
 ## Watershed leadership approval
 
 Leadership’s placement decisions are final. Choosing a recommended class assigns it, and the last placement decision approves the family. Older parent-review holds can be approved directly. The parent account shows leadership’s final classes and payment next steps.
