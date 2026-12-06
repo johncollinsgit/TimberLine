@@ -130,11 +130,11 @@ class HouseholdDebtPlanService
             $inputs[] = [...$debt, 'id' => $id, 'name' => $row['name'], 'rate_millis' => $rate];
         }
         $result = app(DebtScenarioService::class)->compare($inputs, $today, $extra, $issues, false, true);
-        $comparisons = array_map(fn ($s) => Arr::only($s, ['method', 'status', 'payoff_on', 'interest_cents', 'extra_monthly_cents']), $result['scenarios']);
+        $comparisons = array_map(fn ($s) => Arr::only($s, ['method', 'status', 'payoff_on', 'interest_cents', 'extra_monthly_cents', 'upcoming_payments', 'rows', 'payoff_order']), $result['scenarios']);
 
         return ['as_of' => $through, 'period' => ['from' => $from, 'through' => $through], 'space_id' => $space->id, 'complete' => false,
             'status' => $result['status'], 'extra_monthly_cents' => $extra, 'inventory' => $inventory, 'balance_review' => $review,
-            'missing' => $result['missing'], 'method_comparisons' => $comparisons, 'recommendation' => $this->recommendation($inventory, $comparisons)];
+            'missing' => $result['missing'], 'required_payments' => $result['required_payments'] ?? null, 'method_comparisons' => $comparisons, 'recommendation' => $this->recommendation($inventory, $comparisons)];
     }
 
     private function balanceStatus(?Account $account, ?int $balance, ?string $on, bool $medical, CarbonImmutable $today): string

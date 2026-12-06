@@ -65,10 +65,10 @@ class DebtScenarioService
         }
         $scenarios = [];
         foreach ($equalExtra ? ['snowball', 'avalanche'] : ['minimum', 'snowball', 'avalanche', 'custom'] as $method) {
-            $scenarios[] = $this->simulate($activeDebts, $from, $method, $equalExtra || $method === 'custom' ? $extraCents : 0);
+            $scenarios[] = $this->simulate($activeDebts, $from, $method, $equalExtra || $method === 'custom' ? $extraCents : 0, includeSchedule: $equalExtra);
         }
 
-        return [...$base, 'status' => 'estimated', 'scenarios' => $scenarios, 'assumptions' => [
+        return [...$base, ...($equalExtra ? ['required_payments' => $this->simulate($activeDebts, $from, 'minimum', includeSchedule: true)] : []), 'status' => 'estimated', 'scenarios' => $scenarios, 'assumptions' => [
             'Recorded principal balances and reviewed APRs are held fixed; no new borrowing, purchases, fees, rate changes or changing card minimum formulas.',
             'Keep current payments leaves each recorded payment fixed and stops it at payoff. Snowball and avalanche redirect freed payments on their original scheduled dates.',
             'Custom extra is paid once each month on the same day as the scenario start, beginning one month later, using avalanche order.',
@@ -85,7 +85,7 @@ class DebtScenarioService
         return $parsed && $parsed->format('Y-m-d') === $date;
     }
 
-    public function simulate(array $debts, CarbonImmutable $from, string $method, int $extraCents = 0, int $months = 600): array
+    public function simulate(array $debts, CarbonImmutable $from, string $method, int $extraCents = 0, int $months = 600, bool $includeSchedule = false): array
     {
         $projection = new ProjectionService;
         $until = $from->addMonthsNoOverflow($months);
@@ -118,10 +118,18 @@ class DebtScenarioService
             $debts[$i]['previous'] = $date;
             $interest += $charge;
         };
-        $pay = function (int $i, int $available, string $date) use (&$debts, &$payments, &$order): int {
+        $schedule = [];
+        $scheduleEnd = $from->addDays(89)->toDateString();
+        $pay = function (int $i, int $available, string $date, string $kind) use (&$debts, &$payments, &$order, &$schedule, $includeSchedule, $scheduleEnd): int {
             $paid = min($available, $debts[$i]['balance_cents']);
             $debts[$i]['balance_cents'] -= $paid;
             $payments += $paid;
+            if ($includeSchedule && $paid > 0 && $date <= $scheduleEnd) {
+                $key = $date.':'.$i;
+                $schedule[$key] ??= ['date' => $date, 'id' => $debts[$i]['id'], 'name' => $debts[$i]['name'],
+                    'scheduled_cents' => 0, 'accelerated_cents' => 0];
+                $schedule[$key][$kind] += $paid;
+            }
             if ($paid > 0 && $debts[$i]['balance_cents'] === 0) {
                 $order[] = ['id' => $debts[$i]['id'], 'name' => $debts[$i]['name'], 'date' => $date];
             }
@@ -137,7 +145,7 @@ class DebtScenarioService
             $pool = $event['extra'] ?? 0;
             foreach ($event['scheduled'] ?? [] as $i) {
                 $accrue($i, $on, true);
-                $unused = $debts[$i]['payment_cents'] - $pay($i, $debts[$i]['payment_cents'], $date);
+                $unused = $debts[$i]['payment_cents'] - $pay($i, $debts[$i]['payment_cents'], $date, 'scheduled_cents');
                 if ($method !== 'minimum') {
                     $pool += $unused;
                 }
@@ -152,7 +160,7 @@ class DebtScenarioService
                         continue;
                     }
                     $accrue($i, $on, false);
-                    $pool -= $pay($i, $pool, $date);
+                    $pool -= $pay($i, $pool, $date, 'accelerated_cents');
                 }
             }
             $balance = array_sum(array_column($debts, 'balance_cents'));
@@ -165,6 +173,6 @@ class DebtScenarioService
         }
         $points = [...$points, ...array_values($monthly)];
 
-        return ['method' => $method, 'status' => $payoff ? 'projected' : ($overflowHorizon ? 'not_amortizing' : 'beyond_horizon'), 'payoff_on' => $payoff, 'interest_cents' => $payoff ? $interest : null, 'interest_through_horizon_cents' => $interest, 'payments_cents' => $payments, 'extra_monthly_cents' => $extraCents, 'rows' => $points, 'payoff_order' => $order];
+        return ['method' => $method, 'status' => $payoff ? 'projected' : ($overflowHorizon ? 'not_amortizing' : 'beyond_horizon'), 'payoff_on' => $payoff, 'interest_cents' => $payoff ? $interest : null, 'interest_through_horizon_cents' => $interest, 'payments_cents' => $payments, 'extra_monthly_cents' => $extraCents, 'rows' => $points, 'payoff_order' => $order, ...($includeSchedule ? ['upcoming_payments' => array_values($schedule)] : [])];
     }
 }

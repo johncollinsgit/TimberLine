@@ -123,6 +123,14 @@ async function checkDebtPlanning(page, origin, books, database) {
     assert.equal(comparisons.get(key).extra_monthly_cents, 15000, 'Both strategies compare equal extra dollars');
     await expect(panel).toContainText(money(comparisons.get(key).interest_cents));
   }
+  const map=panel.locator('.pt-repayment-map');
+  await expect(map.getByRole('heading',{name:'Repayment map'})).toBeVisible();
+  const schedule=map.locator('details').filter({has:page.getByText('Payment schedule · next 90 days',{exact:true})});
+  await schedule.locator('summary').click();
+  await expect(schedule.getByRole('table')).toContainText(comparisons.get('avalanche').upcoming_payments[0].name);
+  const year=map.getByLabel('Projection year');
+  const years=await year.locator('option').allTextContents();
+  if(years.length>1){await year.selectOption(years[1]);await expect(year).toHaveValue(years[1]);}
   assert.ok(comparisons.get('avalanche').interest_cents <= comparisons.get('snowball').interest_cents);
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, 'Debt inventory and comparison fit the viewport');
   assert.deepEqual(requestedChanges, [], 'A read-only payoff preview leaves workspace settings and ledger intact');

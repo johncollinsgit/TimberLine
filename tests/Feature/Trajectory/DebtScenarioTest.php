@@ -71,3 +71,24 @@ test('actual365 interest preserves exact day count and cent rounding', function 
         ->and($result['scenarios'][0]['payments_cents'])->toBe(100460)
         ->and($result['scenarios'][0]['payoff_on'])->toBe('2027-01-15');
 });
+
+test('the repayment map separates scheduled payments from extra and rollover on the same date', function () {
+    $debts = [
+        fictionalScenarioDebt(['balance_cents' => 4000, 'next_due_on' => '2027-01-01']),
+        fictionalScenarioDebt(['id' => 2, 'name' => 'Second loan', 'next_due_on' => '2027-01-01']),
+    ];
+    $report = (new DebtScenarioService)->compare($debts, CarbonImmutable::parse('2027-01-01'), 3000, equalExtra: true);
+    $baseline = $report['required_payments'];
+    expect($baseline['extra_monthly_cents'])->toBe(0)
+        ->and(array_sum(array_column($baseline['upcoming_payments'], 'accelerated_cents')))->toBe(0);
+    foreach ($report['scenarios'] as $scenario) {
+        $rows = collect($scenario['upcoming_payments']);
+        $byDate = $rows->where('id', 2)->keyBy('date');
+        expect($byDate['2027-01-01']['scheduled_cents'])->toBe(10000)
+            ->and($byDate['2027-01-01']['accelerated_cents'])->toBe(6000)
+            ->and($byDate['2027-02-01']['accelerated_cents'])->toBe(13000)
+            ->and($rows->max('date'))->toBe('2027-03-01')
+            ->and($rows->sum('scheduled_cents') + $rows->sum('accelerated_cents'))->toBe(collect($scenario['rows'])->firstWhere('date', '2027-03-01')['payment_cents'])
+            ->and($scenario['payoff_order'][0]['id'])->toBe(1);
+    }
+});

@@ -1,3 +1,10 @@
+## 2026-12-05 · Household debt repayment scenarios
+
+The Debt page compares required payments with the chosen monthly extra under snowball
+and avalanche. The repayment map shows the next 90 days of payments by debt, monthly
+projected payments, interest and balances by year, and each projected payoff date.
+Previewing a scenario leaves the budget and ledger unchanged.
+
 ## Watershed leadership approval
 
 Leadership’s placement decisions are final. Choosing a recommended class assigns it, and the last placement decision approves the family. Older parent-review holds can be approved directly. The parent account shows leadership’s final classes and payment next steps.

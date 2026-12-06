@@ -1,3 +1,4 @@
+import {repaymentMap} from './debt-repayment-map.js';
 import {minor} from './money.js';
 import {openChartDetail} from './plan-chart-ui.js';
 import {debtChartAccount, renderDebtCharts} from './plan-debt-charts.js';
@@ -9,10 +10,11 @@ const rate = value => isAmount(value) ? (value / 1000).toLocaleString('en-US', {
 const cadence = {monthly:'monthly',biweekly:'every two weeks',weekly:'weekly',quarterly:'quarterly',once:'one payment'};
 
 export function createPlanDebt({getData, esc, precise, api, endpoint, load, getMonthlyTarget}) {
-  let source, method, extra, report, previewExtra, panel, busy, feedback, sequence = 0;
+  let source, method, extra, report, previewExtra, selectedYear, panel, busy, feedback, sequence = 0;
   function reset() {
     ++sequence;
     source = report = panel = null;
+    selectedYear = null;
     method = 'avalanche'; extra = '0'; previewExtra = null; feedback = ''; busy = false;
   }
   reset();
@@ -83,9 +85,14 @@ export function createPlanDebt({getData, esc, precise, api, endpoint, load, getM
     const impact = isAmount(target) ? `<div class="pt-debt-facts pt-impact">${pair('Monthly take-home with this extra',cash(target))}${isAmount(income) ? pair(target >= income ? 'Additional income needed' : 'Above the monthly target',cash(Math.abs(target-income))) : ''}</div>` : '';
     if (previewExtra !== amount) return impact + '<p class="pt-note">Compare again to see the estimate for this amount.</p>';
     const best = report.recommendation, options = report.method_comparisons ?? [];
+    const baseline = report.required_payments;
+    const displayed = baseline ? [baseline,...options] : options;
+    const selected = displayed.find(option => option.method === (method==='custom' ? 'avalanche' : method));
     const name = best?.priority_name;
     return `${impact}${best ? `<div class="pt-scenario-output"><strong>${esc(best.status === 'estimated' ? 'Suggested approach' : 'Payoff priority')} · ${esc(best.status === 'estimated' ? methods[best.method] ?? 'Review terms' : name ?? 'Review terms')}</strong>${best.status === 'estimated' && name ? `<p>First balance · ${esc(name)}${isAmount(best.rate_millis) ? ' · ' + esc(rate(best.rate_millis)) : ''}</p>` : ''}<p>${esc(best.reason ?? '')}</p></div>` : ''}
-      ${options.length ? `<table class="pt-table"><thead><tr><th>Approach</th><th>Projected payoff</th><th>Future interest</th></tr></thead><tbody>${options.map(o => `<tr><th scope="row">${esc(methods[o.method] ?? o.method)}</th><td>${esc(o.payoff_on ? date(o.payoff_on) : 'Beyond model horizon')}</td><td>${esc(cash(o.interest_cents))}</td></tr>`).join('')}</tbody></table><p class="pt-note">Both estimates keep rates fixed and redirect each freed payment to the next balance. They assume no new borrowing.</p>` : '<p class="pt-note">Payoff dates and total future interest need current balances, rates and payment terms.</p>'}`;
+      ${options.length ? `<table class="pt-table"><thead><tr><th>Approach</th><th>Projected payoff</th><th>Future interest</th></tr></thead><tbody>${displayed.map(o => `<tr><th scope="row">${esc(methods[o.method] ?? o.method)}</th><td>${esc(o.payoff_on ? date(o.payoff_on) : 'Beyond model horizon')}</td><td>${esc(cash(o.interest_cents))}</td></tr>`).join('')}</tbody></table><p class="pt-note">Estimates hold rates fixed. Snowball and avalanche redirect freed payments to the next balance. They assume no new borrowing.</p>` : '<p class="pt-note">Payoff dates and total future interest need current balances, rates and payment terms.</p>'}
+      ${repaymentMap(selected,baseline,selectedYear,{cash,date,esc})}
+      ${!options.length && report.missing?.length ? '<ul>'+report.missing.map(reason=>'<li>'+esc(reason)+'</li>').join('')+'</ul>' : ''}`;
   }
   function render() {
     const current = saved();
@@ -155,6 +162,12 @@ export function createPlanDebt({getData, esc, precise, api, endpoint, load, getM
     if (!report && !busy) await work(false);
   }
   function input(target) {
+    if (target.name === 'pt-debt-year') {
+      selectedYear = target.value;
+      paint();
+      panel.querySelector('[name="pt-debt-year"]')?.focus({preventScroll:true});
+      return;
+    }
     if (target.name === 'pt-debt-method') {
       method = target.value;
       const field = panel.querySelector('[name="pt-debt-extra"]');
