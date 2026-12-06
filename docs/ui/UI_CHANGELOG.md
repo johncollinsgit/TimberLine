@@ -1,3 +1,7 @@
+## Admin workspace navigation
+
+Everbranch admins can open **Workspaces** from the sidebar, search for a company, and choose **Open console** or **Manage**. The account switcher keeps up to five pinned workspaces and five recent visits. Use **All workspaces** to reach the full directory.
+
 ## Watershed leadership approval
 
 Leadership’s placement decisions are final. Choosing a recommended class assigns it, and the last placement decision approves the family. Older parent-review holds can be approved directly. The parent account shows leadership’s final classes and payment next steps.

@@ -352,7 +352,7 @@
 
       @auth
         <div class="mf-transition mf-sidebar-footer">
-          <x-desktop-user-menu class="block" position="top" :name="$footerUserName" :email="auth()->user()->email" :console-switches="$consoleSwitches->all()" />
+          <x-desktop-user-menu class="block" position="top" :name="$footerUserName" :email="auth()->user()->email" :console-switches="$consoleSwitches->all()" :current-console="$navigationShell['current_console'] ?? null" />
         </div>
       @endauth
     </div>

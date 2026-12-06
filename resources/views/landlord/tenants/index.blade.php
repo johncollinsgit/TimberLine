@@ -1,10 +1,10 @@
 <x-app-layout>
     <x-slot name="header">
-        <h1 class="text-xl font-semibold text-zinc-900">Tenant Directory</h1>
+        <h1 class="text-xl font-semibold text-zinc-900">Workspaces</h1>
     </x-slot>
 
     @php
-        $totalTenants = $tenants->count();
+        $totalTenants = $page->total();
         $activeTenants = $tenants->filter(fn (array $row): bool => (string) ($row['tenant_status'] ?? '') === 'active')->count();
         $attentionTenants = $tenants->filter(fn (array $row): bool => in_array((string) ($row['status'] ?? ''), ['attention_needed', 'shopify_connection_pending', 'users_pending', 'access_profile_missing'], true))->count();
         $connectedShopifyTenants = $tenants->filter(fn (array $row): bool => (int) ($row['connected_shopify_stores_count'] ?? 0) > 0)->count();
@@ -28,119 +28,28 @@
             </section>
         @endif
 
-        <section class="grid gap-6 xl:grid-cols-[1.2fr_1fr]">
-            <article class="rounded-3xl border border-zinc-200 bg-white p-6 shadow-sm">
-                <div class="flex flex-wrap items-start justify-between gap-4">
-                    <div>
-                        <p class="text-xs font-semibold uppercase tracking-[0.24em] text-zinc-500">Landlord</p>
-                        <h2 class="mt-2 text-3xl font-semibold text-zinc-950">Tenant Workspace Directory</h2>
-                        <p class="mt-2 max-w-2xl text-sm text-zinc-600">
-                            Open any tenant to manage role, module access, applications, customers, activity, and performance from one clean workspace.
-                        </p>
-                        <a href="{{ route('landlord.tenants.easypost') }}" class="mt-3 inline-block text-sm font-semibold text-emerald-800 underline underline-offset-4">Review EasyPost connections</a>
-                    </div>
-                    <a href="{{ route('landlord.dashboard') }}" class="rounded-full border border-zinc-300 px-4 py-2 text-xs font-semibold text-zinc-700 hover:bg-zinc-100">
-                        Back to dashboard
-                    </a>
-                </div>
-
-                <div class="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-                    <article class="rounded-2xl border border-zinc-200 bg-zinc-50 px-4 py-3">
-                        <p class="text-[11px] uppercase tracking-[0.2em] text-zinc-500">Total tenants</p>
-                        <p class="mt-1 text-2xl font-semibold text-zinc-900">{{ number_format($totalTenants) }}</p>
-                    </article>
-                    <article class="rounded-2xl border border-zinc-200 bg-zinc-50 px-4 py-3">
-                        <p class="text-[11px] uppercase tracking-[0.2em] text-zinc-500">Active</p>
-                        <p class="mt-1 text-2xl font-semibold text-zinc-900">{{ number_format($activeTenants) }}</p>
-                    </article>
-                    <article class="rounded-2xl border border-zinc-200 bg-zinc-50 px-4 py-3">
-                        <p class="text-[11px] uppercase tracking-[0.2em] text-zinc-500">Connected Shopify</p>
-                        <p class="mt-1 text-2xl font-semibold text-zinc-900">{{ number_format($connectedShopifyTenants) }}</p>
-                    </article>
-                    <article class="rounded-2xl border border-zinc-200 bg-zinc-50 px-4 py-3">
-                        <p class="text-[11px] uppercase tracking-[0.2em] text-zinc-500">Needs attention</p>
-                        <p class="mt-1 text-2xl font-semibold text-zinc-900">{{ number_format($attentionTenants) }}</p>
-                    </article>
-                </div>
-            </article>
-
-            <article class="rounded-3xl border border-zinc-200 bg-white p-6 shadow-sm">
-                <h3 class="text-base font-semibold text-zinc-900">Create tenant</h3>
-                <p class="mt-1 text-sm text-zinc-600">
-                    Use the setup plan flow for Shopify, direct, CSV, manual, Square-pending, demo, sandbox, and unknown setup paths.
-                </p>
-
-                <a href="{{ route('landlord.tenants.create') }}" class="mt-4 inline-flex rounded-xl bg-zinc-900 px-4 py-2 text-xs font-semibold text-white hover:bg-zinc-800">
-                    Create tenant setup plan
-                </a>
-
-                <form method="POST" action="{{ route('landlord.tenants.store') }}" class="mt-4 space-y-3">
-                    @csrf
-                    <label class="block text-sm text-zinc-700">
-                        Name
-                        <input type="text" name="name" value="{{ old('name') }}" required class="mt-1 w-full rounded-xl border border-zinc-300 px-3 py-2 text-sm text-zinc-900">
-                    </label>
-                    <label class="block text-sm text-zinc-700">
-                        Primary contact email
-                        <input type="email" name="primary_contact_email" value="{{ old('primary_contact_email') }}" class="mt-1 w-full rounded-xl border border-zinc-300 px-3 py-2 text-sm text-zinc-900">
-                    </label>
-                    <div class="grid gap-3 sm:grid-cols-3">
-                        <label class="block text-sm text-zinc-700">
-                            Tenant type
-                            <select name="tenant_type" class="mt-1 w-full rounded-xl border border-zinc-300 px-3 py-2 text-sm text-zinc-900">
-                                @foreach ($tenantTypeOptions as $value => $label)
-                                    <option value="{{ $value }}" @selected(old('tenant_type', $defaultTenantType) === $value)>{{ $label }}</option>
-                                @endforeach
-                            </select>
-                        </label>
-                        <label class="block text-sm text-zinc-700">
-                            Role
-                            <select name="role" class="mt-1 w-full rounded-xl border border-zinc-300 px-3 py-2 text-sm text-zinc-900">
-                                @foreach ($tenantRoleOptions as $value => $label)
-                                    <option value="{{ $value }}" @selected(old('role', $defaultTenantRole) === $value)>{{ $label }}</option>
-                                @endforeach
-                            </select>
-                        </label>
-                        <label class="block text-sm text-zinc-700">
-                            Status
-                            <select name="status" class="mt-1 w-full rounded-xl border border-zinc-300 px-3 py-2 text-sm text-zinc-900">
-                                @foreach ($tenantStatusOptions as $value => $label)
-                                    <option value="{{ $value }}" @selected(old('status', $defaultTenantStatus) === $value)>{{ $label }}</option>
-                                @endforeach
-                            </select>
-                        </label>
-                    </div>
-
-                    <details class="rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2">
-                        <summary class="cursor-pointer text-xs font-semibold uppercase tracking-[0.16em] text-zinc-500">Advanced settings</summary>
-                        <label class="mt-3 block text-sm text-zinc-700">
-                            Slug (optional)
-                            <input type="text" name="slug" value="{{ old('slug') }}" class="mt-1 w-full rounded-xl border border-zinc-300 px-3 py-2 text-sm text-zinc-900" placeholder="example-tenant">
-                        </label>
-                    </details>
-
-                    <div class="flex justify-end">
-                        <button type="submit" class="rounded-xl bg-zinc-900 px-4 py-2 text-xs font-semibold text-white hover:bg-zinc-800">Create tenant</button>
-                    </div>
-                </form>
-            </article>
-        </section>
-
         <section class="rounded-3xl border border-zinc-200 bg-white p-6 shadow-sm">
             <div class="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                    <h3 class="text-base font-semibold text-zinc-900">Tenants</h3>
-                    <p class="mt-1 text-sm text-zinc-600">Open a tenant to manage modules, role, type, applications, customers, activity, and performance.</p>
+                <h2 class="text-2xl font-semibold text-zinc-950">Workspace directory</h2>
+                <div class="flex flex-wrap gap-x-4 gap-y-2 text-sm font-semibold text-emerald-800">
+                    <a href="{{ route('landlord.tenants.create') }}" class="underline underline-offset-4">Create tenant setup plan</a>
+                    <a href="{{ route('landlord.tenants.easypost') }}" class="underline underline-offset-4">Review EasyPost connections</a>
+                    <a href="{{ route('landlord.dashboard') }}" class="underline underline-offset-4">Back to dashboard</a>
                 </div>
             </div>
 
-            <form method="GET" action="{{ route('landlord.tenants.index') }}" class="mt-4 flex flex-wrap items-center gap-2 text-sm">
-                @foreach (request()->except(['onboarding_filter', 'page']) as $key => $value)
+            <form method="GET" action="{{ route('landlord.tenants.index') }}" class="mt-4 flex flex-wrap items-end gap-3 text-sm">
+                @foreach (request()->except(['q', 'onboarding_filter', 'page']) as $key => $value)
                     @if (is_scalar($value) && $value !== '')
                         <input type="hidden" name="{{ $key }}" value="{{ (string) $value }}" />
                     @endif
                 @endforeach
-                <label class="flex items-center gap-2 text-sm text-zinc-700">
+                <label class="grid gap-1 text-sm font-semibold text-zinc-700">
+                    Search workspaces
+                    <input type="search" name="q" value="{{ $search }}" placeholder="Company name or slug" maxlength="120"
+                        class="rounded-xl border border-zinc-300 px-3 py-2 text-sm font-normal text-zinc-900">
+                </label>
+                <label class="grid gap-1 text-sm text-zinc-700">
                     <span class="text-xs font-semibold uppercase tracking-[0.18em] text-zinc-500">Onboarding</span>
                     <select name="onboarding_filter" class="rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900" onchange="this.form.submit()">
                         @foreach (($onboardingFilterOptions ?? []) as $value => $label)
@@ -148,17 +57,20 @@
                         @endforeach
                     </select>
                 </label>
-                <noscript>
-                    <button type="submit" class="rounded-xl border border-zinc-300 px-3 py-2 text-xs font-semibold text-zinc-700 hover:bg-zinc-100">Apply</button>
-                </noscript>
+                <button type="submit" class="rounded-xl bg-emerald-800 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-900">Search</button>
+                @if ($search !== '' || $activeOnboardingFilter !== 'all')
+                    <a href="{{ route('landlord.tenants.index') }}" class="px-2 py-2 text-sm font-semibold text-zinc-700 underline underline-offset-4">Clear filters</a>
+                @endif
             </form>
 
-            <div class="mt-4 overflow-hidden rounded-2xl border border-zinc-200">
+            <p class="mt-4 text-sm text-zinc-600">{{ number_format($totalTenants) }} {{ Str::plural('workspace', $totalTenants) }} · Pin up to {{ $maxPinned }} for quick access.</p>
+
+            <div class="mt-2 overflow-hidden rounded-2xl border border-zinc-200">
                 <div class="overflow-x-auto">
                     <table class="w-full min-w-[1120px] divide-y divide-zinc-200 text-sm">
                         <thead class="bg-zinc-50 text-left text-xs uppercase tracking-[0.12em] text-zinc-500">
                             <tr>
-                                <th class="px-4 py-3">Tenant</th>
+                                <th class="px-4 py-3">Workspace</th>
                                 <th class="px-4 py-3">Type</th>
                                 <th class="px-4 py-3">Role</th>
                                 <th class="px-4 py-3">Status</th>
@@ -166,7 +78,7 @@
                                 <th class="px-4 py-3 text-right">Connected stores</th>
                                 <th class="px-4 py-3">Health</th>
                                 <th class="px-4 py-3">Onboarding</th>
-                                <th class="px-4 py-3">Actions</th>
+                                <th class="px-4 py-3">Details</th>
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-zinc-100 text-zinc-700">
@@ -199,6 +111,24 @@
                                         @if (! empty($row['primary_contact_email']))
                                             <div class="mt-1 font-mono text-xs text-zinc-500">{{ $row['primary_contact_email'] }}</div>
                                         @endif
+                                        <div class="mt-3 flex min-w-44 flex-wrap items-center gap-2">
+                                            @if ($row['console_url'])
+                                                <a href="{{ $row['console_url'] }}" aria-label="Open console for {{ $row['name'] }}"
+                                                    class="rounded-lg bg-emerald-800 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-900">Open console</a>
+                                            @endif
+                                            <a href="{{ route('landlord.tenants.show', ['tenant' => $row['id'], 'tab' => 'overview']) }}" aria-label="Manage {{ $row['name'] }}"
+                                                class="rounded-lg border border-zinc-300 px-3 py-2 text-xs font-semibold text-zinc-800 hover:bg-zinc-100">Manage</a>
+                                            @if ($row['console_url'])
+                                                <form method="POST" action="{{ route('landlord.tenants.pin', ['tenant' => $row['id']]) }}">
+                                                    @csrf
+                                                    @method($row['pinned'] ? 'DELETE' : 'PUT')
+                                                    <button type="submit" aria-label="{{ $row['pinned'] ? 'Unpin' : 'Pin' }} {{ $row['name'] }}"
+                                                        class="rounded-lg px-2 py-2 text-xs font-semibold text-emerald-800 hover:bg-emerald-50">
+                                                        {{ $row['pinned'] ? 'Unpin' : 'Pin' }}
+                                                    </button>
+                                                </form>
+                                            @endif
+                                        </div>
                                     </td>
                                     <td class="px-4 py-3 align-top">{{ $row['tenant_type_label'] }}</td>
                                     <td class="px-4 py-3 align-top">{{ $row['tenant_role_label'] }}</td>
@@ -241,7 +171,6 @@
                                     </td>
                                     <td class="px-4 py-3 align-top">
                                         <div class="flex flex-wrap gap-1.5">
-                                            <a href="{{ route('landlord.tenants.show', ['tenant' => $row['id'], 'tab' => 'overview']) }}" class="rounded-full border border-zinc-300 px-2.5 py-1 text-[11px] font-semibold text-zinc-700 hover:bg-zinc-100">Workspace</a>
                                             <a href="{{ route('landlord.tenants.show', ['tenant' => $row['id'], 'tab' => 'applications']) }}" class="rounded-full border border-zinc-300 px-2.5 py-1 text-[11px] font-semibold text-zinc-700 hover:bg-zinc-100">Applications</a>
                                             <a href="{{ route('landlord.tenants.show', ['tenant' => $row['id'], 'tab' => 'activity']) }}" class="rounded-full border border-zinc-300 px-2.5 py-1 text-[11px] font-semibold text-zinc-700 hover:bg-zinc-100">Activity</a>
                                             <a href="{{ route('landlord.tenants.show', ['tenant' => $row['id'], 'tab' => 'performance']) }}" class="rounded-full border border-zinc-300 px-2.5 py-1 text-[11px] font-semibold text-zinc-700 hover:bg-zinc-100">Performance</a>
@@ -250,14 +179,85 @@
                                 </tr>
                             @empty
                                 <tr>
-                                    <td colspan="9" class="px-4 py-8 text-center text-sm text-zinc-500">No tenants yet. Create the first tenant from the panel above.</td>
+                                    <td colspan="9" class="px-4 py-8 text-sm text-zinc-600">
+                                        @if ($search !== '' || $activeOnboardingFilter !== 'all')
+                                            No workspaces match your search or filters.
+                                        @elseif ($totalTenants > 0)
+                                            No workspaces on this page.
+                                        @else
+                                            No workspaces yet.
+                                        @endif
+                                    </td>
                                 </tr>
                             @endforelse
                         </tbody>
                     </table>
                 </div>
             </div>
+            <div class="mt-3">{{ $page->links() }}</div>
+            @if ($tenants->isNotEmpty())
+                <p class="mt-4 text-xs text-zinc-600">
+                    On this page · {{ number_format($activeTenants) }} active · {{ number_format($connectedShopifyTenants) }} with Shopify connected · {{ number_format($attentionTenants) }} needing attention
+                </p>
+            @endif
         </section>
+
+        <details id="create-workspace" @if($errors->hasAny(['name', 'slug', 'primary_contact_email', 'tenant_type', 'role', 'status'])) open @endif class="rounded-3xl border border-zinc-200 bg-white p-6 shadow-sm">
+            <summary class="cursor-pointer text-base font-semibold text-zinc-900">Create workspace</summary>
+            <p class="mt-1 text-sm text-zinc-600">
+                Use the setup plan flow for Shopify, direct, CSV, manual, Square-pending, demo, sandbox, and unknown setup paths.
+            </p>
+
+            <form method="POST" action="{{ route('landlord.tenants.store') }}" class="mt-4 space-y-3">
+                @csrf
+                <label class="block text-sm text-zinc-700">
+                    Name
+                    <input type="text" name="name" value="{{ old('name') }}" required class="mt-1 w-full rounded-xl border border-zinc-300 px-3 py-2 text-sm text-zinc-900">
+                </label>
+                <label class="block text-sm text-zinc-700">
+                    Primary contact email
+                    <input type="email" name="primary_contact_email" value="{{ old('primary_contact_email') }}" class="mt-1 w-full rounded-xl border border-zinc-300 px-3 py-2 text-sm text-zinc-900">
+                </label>
+                <div class="grid gap-3 sm:grid-cols-3">
+                    <label class="block text-sm text-zinc-700">
+                        Tenant type
+                        <select name="tenant_type" class="mt-1 w-full rounded-xl border border-zinc-300 px-3 py-2 text-sm text-zinc-900">
+                            @foreach ($tenantTypeOptions as $value => $label)
+                                <option value="{{ $value }}" @selected(old('tenant_type', $defaultTenantType) === $value)>{{ $label }}</option>
+                            @endforeach
+                        </select>
+                    </label>
+                    <label class="block text-sm text-zinc-700">
+                        Role
+                        <select name="role" class="mt-1 w-full rounded-xl border border-zinc-300 px-3 py-2 text-sm text-zinc-900">
+                            @foreach ($tenantRoleOptions as $value => $label)
+                                <option value="{{ $value }}" @selected(old('role', $defaultTenantRole) === $value)>{{ $label }}</option>
+                            @endforeach
+                        </select>
+                    </label>
+                    <label class="block text-sm text-zinc-700">
+                        Status
+                        <select name="status" class="mt-1 w-full rounded-xl border border-zinc-300 px-3 py-2 text-sm text-zinc-900">
+                            @foreach ($tenantStatusOptions as $value => $label)
+                                <option value="{{ $value }}" @selected(old('status', $defaultTenantStatus) === $value)>{{ $label }}</option>
+                            @endforeach
+                        </select>
+                    </label>
+                </div>
+
+                <details class="rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2">
+                    <summary class="cursor-pointer text-xs font-semibold uppercase tracking-[0.16em] text-zinc-500">Advanced settings</summary>
+                    <label class="mt-3 block text-sm text-zinc-700">
+                        Slug (optional)
+                        <input type="text" name="slug" value="{{ old('slug') }}" class="mt-1 w-full rounded-xl border border-zinc-300 px-3 py-2 text-sm text-zinc-900" placeholder="example-tenant">
+                    </label>
+                </details>
+
+                <div class="flex justify-end">
+                    <button type="submit" class="rounded-xl bg-zinc-900 px-4 py-2 text-xs font-semibold text-white hover:bg-zinc-800">Create tenant</button>
+                </div>
+            </form>
+        </details>
 
         <section class="rounded-3xl border border-zinc-200 bg-white p-6 shadow-sm">
             <h3 class="text-base font-semibold text-zinc-900">Advanced</h3>
