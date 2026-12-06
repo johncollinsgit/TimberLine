@@ -1,6 +1,6 @@
 ## Admin workspace navigation
 
-Everbranch admins can open **Workspaces** from the sidebar, search for a company, and choose **Open console** or **Manage**. The account switcher keeps up to five pinned workspaces and five recent visits. Use **All workspaces** to reach the full directory.
+Everbranch admins can type a company name in **Search workspaces** at the top of the desktop sidebar or below the mobile header. Results appear as you type, including companies you have never pinned or visited. Each result offers **Manage** and, for active members, **Open console**. Focusing the empty field shows up to five pinned and recent shortcuts combined.
 
 ## Watershed leadership approval
 

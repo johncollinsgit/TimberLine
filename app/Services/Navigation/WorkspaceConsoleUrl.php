@@ -16,11 +16,24 @@ class WorkspaceConsoleUrl
         $slug = trim((string) $tenant->slug);
         $path = route($reviewed ? 'dashboard' : 'app.start', $slug !== '' ? ['tenant' => $slug] : [], absolute: false);
 
-        $site = $tenant->managedSite;
-        if ($site !== null && $site->status === 'published' && $site->public_enabled && (string) $site->subdomain === $slug) {
+        if ($this->usesPublicSubdomain($tenant)) {
             return $this->hosts->canonicalLandlordUrlForPath($path) ?? $path;
         }
 
         return $this->hosts->urlForHostPath($this->hosts->hostForSlug($slug), $path) ?? $path;
+    }
+
+    public function usesPublicSubdomain(Tenant $tenant): bool
+    {
+        $site = $tenant->managedSite;
+
+        return $site !== null && $site->status === 'published' && $site->public_enabled && (string) $site->subdomain === $tenant->slug;
+    }
+
+    public function manage(Tenant $tenant): string
+    {
+        $path = route('landlord.tenants.show', ['tenant' => $tenant->id, 'tab' => 'overview'], absolute: false);
+
+        return $this->hosts->canonicalLandlordUrlForPath($path) ?? $path;
     }
 }

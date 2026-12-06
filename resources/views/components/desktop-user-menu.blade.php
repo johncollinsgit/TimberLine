@@ -18,7 +18,9 @@
     $activeConsole = collect($consoleSwitches)->first(
         fn (mixed $switch): bool => is_array($switch) && ! empty($switch['active'])
     ) ?? (collect($consoleSwitches)->contains('key', 'workspace-directory') ? $currentConsole : null);
+    $directory = collect($consoleSwitches)->firstWhere('key', 'workspace-directory');
     $switchGroups = collect($consoleSwitches)
+        ->reject(fn (array $switch): bool => $directory && str_starts_with($switch['key'] ?? '', 'tenant-'))
         ->filter(fn (mixed $switch): bool => is_array($switch) && filled($switch['href'] ?? null))
         ->groupBy(fn (array $switch): string => $switch['group'] ?? 'Switch Console');
     $secondaryLine = $displayEmail !== ''
@@ -57,6 +59,10 @@
                 <flux:menu.separator />
                 <div class="mf-user-menu-panel-section" data-console-group="{{ $heading }}">{{ $heading }}</div>
                 @foreach($entries as $switch)
+                    @if(($switch['key'] ?? '') === 'workspace-directory')
+                        <flux:menu.item :href="$switch['href']" data-focus-workspace-search>Switch workspace</flux:menu.item>
+                        @continue
+                    @endif
                     <flux:menu.item href="{{ $switch['href'] }}" data-console-key="{{ $switch['key'] ?? '' }}" class="{{ ! empty($switch['active']) ? 'mf-user-menu-item-active' : '' }}">
                         <span class="mf-menu-leaf-copy">
                             <span class="mf-menu-leaf" aria-hidden="true">

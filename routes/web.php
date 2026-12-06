@@ -2759,6 +2759,7 @@ Route::middleware(['guest', 'auth.tenant.context'])->prefix('auth/google')->name
 });
 
 Route::middleware(['auth', 'verified'])->group(function () {
+    Route::get('/ui/workspace-search', \App\Http\Controllers\WorkspaceSearchController::class)->name('ui.workspace-search');
     Route::post('/ui/preferences', [UiPreferencesController::class, 'update'])->name('ui.preferences.update');
     Route::post('/ui/preferences/sidebar-order', [UiPreferencesController::class, 'updateSidebarOrder'])->name('ui.preferences.sidebar-order');
     Route::post('/ui/preferences/theme', [UiPreferencesController::class, 'updateTheme'])->name('ui.preferences.theme');

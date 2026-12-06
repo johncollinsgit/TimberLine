@@ -54,6 +54,19 @@ test('operators can manage a workspace without a console membership and cannot p
     }
 });
 
+test('the live directory returns filtered rows and a matching full page at the same url', function (): void {
+    Tenant::create(['name' => 'Carolina Barrel Co.', 'slug' => 'carolina-barrel-co']);
+    Tenant::create(['name' => 'Hi-Lo', 'slug' => 'hi-lo']);
+    $url = $this->directory.'?q=caro&onboarding_filter=no_telemetry';
+
+    $this->actingAs($this->operator)->get($url, ['X-Workspace-Results' => '1'])
+        ->assertOk()->assertViewIs('landlord.tenants.partials.directory-results')
+        ->assertHeader('Vary', 'X-Workspace-Results')->assertSeeText('Carolina Barrel Co.')
+        ->assertDontSeeText('Hi-Lo')->assertDontSee('data-directory-filter', false);
+    $this->get($url)->assertOk()->assertViewIs('landlord.tenants.index')
+        ->assertHeader('Vary', 'X-Workspace-Results')->assertSee('data-directory-filter', false);
+});
+
 test('tenant administrators keep their workspace switcher without an operator directory link', function (): void {
     $tenantAdmin = User::factory()->tenantAdmin()->create();
     $current = Tenant::create(['name' => 'Cedar Workshop', 'slug' => 'cedar-workshop']);
@@ -66,4 +79,42 @@ test('tenant administrators keep their workspace switcher without an operator di
         ->assertDontSee('data-sidebar-key="workspaces"', false)
         ->assertDontSee('data-console-key="workspace-directory"', false);
     $this->get($this->directory)->assertForbidden();
+});
+
+test('workspace suggestions search the whole directory from an authorized client console and rank the results', function (): void {
+    $home = Tenant::create(['name' => 'Juniper Workshop', 'slug' => 'juniper-workshop']);
+    $target = Tenant::create(['name' => 'Carolina Barrel Co.', 'slug' => 'carolina-barrel-co']);
+    foreach ([$home, $target] as $member) {
+        $this->operator->tenants()->attach($member, ['role' => 'admin', 'membership_active' => true]);
+    }
+    $exact = Tenant::create(['name' => 'Car', 'slug' => 'car']);
+    Tenant::create(['name' => 'Atlas Cartography', 'slug' => 'atlas-room']);
+    $results = $this->actingAs($this->operator)->getJson('http://juniper-workshop.theeverbranch.com/ui/workspace-search?q=CAR')
+        ->assertOk()->assertJsonPath('matches.0.name', $exact->name)->assertJsonPath('matches.0.console', null)
+        ->assertJsonPath('matches.1.name', $target->name)->assertJsonPath('matches.2.name', 'Atlas Cartography');
+    expect($results->json('matches.1.console'))->toBe('https://carolina-barrel-co.theeverbranch.com/dashboard?tenant=carolina-barrel-co')
+        ->and(parse_url($results->json('matches.1.manage'), PHP_URL_HOST))->toBe('app.theeverbranch.com');
+    $this->getJson('http://app.theeverbranch.com/ui/workspace-search?q=atlas-room')->assertOk()->assertJsonCount(1, 'matches');
+    $this->getJson('http://app.theeverbranch.com/ui/workspace-search?q=%25')->assertOk()->assertJsonCount(0, 'matches');
+
+    foreach (range(1, 6) as $index) {
+        Tenant::create(['name' => 'Car shop '.$index, 'slug' => 'car-shop-'.$index]);
+    }
+    $this->getJson('http://app.theeverbranch.com/ui/workspace-search?q=car')->assertOk()->assertJsonCount(5, 'matches');
+});
+
+test('workspace lookup requires an operator and an authorized console host', function (): void {
+    $tenant = Tenant::create(['name' => 'Field Studio', 'slug' => 'field-studio']);
+    $tenantAdmin = User::factory()->tenantAdmin()->create();
+    $tenantAdmin->tenants()->attach($tenant, ['role' => 'admin', 'membership_active' => true]);
+    $this->actingAs($tenantAdmin)->getJson('http://field-studio.theeverbranch.com/ui/workspace-search?q=field')->assertForbidden();
+    $this->getJson('http://app.theeverbranch.com/ui/workspace-search?q=field')->assertForbidden();
+
+    $this->actingAs($this->operator)->getJson('http://field-studio.theeverbranch.com/ui/workspace-search?q=field')->assertForbidden();
+    $this->getJson('http://unknown-example.test/ui/workspace-search?q=field')->assertNotFound();
+    $this->operator->tenants()->attach($tenant, ['role' => 'admin', 'membership_active' => true]);
+    \App\Models\TenantSite::create(['tenant_id' => $tenant->id, 'subdomain' => $tenant->slug, 'status' => 'published', 'public_enabled' => true]);
+    $this->getJson('http://field-studio.theeverbranch.com/ui/workspace-search?q=field')->assertNotFound();
+    $this->getJson('http://app.theeverbranch.com/ui/workspace-search?q=field')->assertOk()
+        ->assertJsonPath('matches.0.console', 'https://app.theeverbranch.com/dashboard?tenant=field-studio');
 });

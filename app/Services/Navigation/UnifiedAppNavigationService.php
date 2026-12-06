@@ -58,11 +58,6 @@ class UnifiedAppNavigationService
 
         if ($isOperator) {
             $shell['console_switches'] = $this->consoleSwitches($user, $tenant, $isLandlordShell, true);
-            $directory = $this->landlordHref('landlord.tenants.index');
-            array_splice($shell['items'], 1, 0, [[
-                'key' => 'workspaces', 'label' => 'Workspaces', 'icon' => 'building-office-2',
-                'href' => $directory, 'current' => $request->routeIs('landlord.tenants.*'), 'standalone_app' => true,
-            ]]);
         }
 
         return $shell;
@@ -743,8 +738,7 @@ class UnifiedAppNavigationService
             ->keyBy('id');
         if ($isOperator) {
             $groups = array_intersect_key($groups, $tenants->all());
-            $pinCount = count(array_keys($groups, 'Pinned', true));
-            $groups = array_slice($groups, 0, $pinCount + WorkspaceSwitcherPreferences::MAX_RECENT, true);
+            $groups = array_slice($groups, 0, 5, true);
         } else {
             $groups = array_fill_keys($tenants->modelKeys(), 'Switch Console');
         }
@@ -758,6 +752,7 @@ class UnifiedAppNavigationService
                 'label' => trim((string) $tenant->name) !== '' ? trim((string) $tenant->name) : 'Workspace',
                 'descriptor' => 'Tenant console',
                 'group' => $group,
+                'manage' => $isOperator ? $consoleUrl->manage($tenant) : null,
                 'href' => $consoleUrl->forTenant($tenant),
                 'active' => $currentTenant && (int) $currentTenant->id === (int) $tenant->id,
             ];

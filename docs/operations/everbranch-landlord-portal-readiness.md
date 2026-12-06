@@ -20,17 +20,15 @@ Define and harden the landlord/admin portal as the safe control center for Everb
 
 ## Managing workspaces
 
-Operators can select **Workspaces** in the sidebar of Everbranch Admin or a client
-console. The directory at `/landlord/tenants` supports company name and slug
-search, onboarding filters and pagination. **Manage** opens the company's admin
-record. **Open console** takes an active member to the company's own dashboard
-or setup screen.
+**Search workspaces** appears beneath the company name in the desktop sidebar and below
+the mobile header. Focusing the field shows up to five personal shortcuts from pinned
+and recently visited companies. Typing searches all companies available to the
+operator by name or slug, with exact and prefix matches first.
 
-Use **Pin** or **Unpin** beside a company to customize the account switcher.
-Each operator can pin five workspaces. The switcher also shows up to five
-recently visited workspaces, skipping companies already pinned. Preferences
-follow the operator's account across devices. The full directory is available
-from the switcher even before the first pin or visit.
+**Open console** takes an active member to the company's dashboard or setup screen.
+**Manage** opens the company's admin record. **See all matches** carries the query
+into the directory, where typing updates the list and preserves the onboarding filter.
+Use **Pin** and **Unpin** in the directory to manage up to five account-wide pins.
 
 ## Branches Preview
 

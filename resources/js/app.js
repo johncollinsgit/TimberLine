@@ -6,6 +6,12 @@ import "./evergrove-navigation";
 
 const contextualModules = [
   {
+    key: "workspacePicker",
+    selectors: ["workspace-picker"],
+    load: () => import("./workspace-picker"),
+    mountExport: "mountWorkspacePicker",
+  },
+  {
     key: "aiAssistant",
     selectors: ["[data-ai-assistant]"],
     load: () => import("./ai-assistant.jsx"),

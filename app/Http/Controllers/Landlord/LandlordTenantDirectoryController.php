@@ -36,6 +36,7 @@ use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -118,7 +119,7 @@ class LandlordTenantDirectoryController extends Controller
         OnboardingJourneyDiagnosticsService $journeyDiagnostics,
         WorkspaceConsoleUrl $consoleUrl,
         WorkspaceSwitcherPreferences $preferences,
-    ): View {
+    ): Response {
         $filters = $request->validate([
             'q' => ['nullable', 'string', 'max:120'],
             'onboarding_filter' => ['nullable', 'string'],
@@ -139,11 +140,7 @@ class LandlordTenantDirectoryController extends Controller
             $onboardingFilter = 'all';
         }
 
-        $query = $this->tenantListQuery();
-        if ($search !== '') {
-            $like = '%'.strtr($search, ['!' => '!!', '%' => '!%', '_' => '!_']).'%';
-            $query->whereRaw("(name LIKE ? ESCAPE '!' OR slug LIKE ? ESCAPE '!')", [$like, $like]);
-        }
+        $query = $this->tenantListQuery()->matchingWorkspace($search);
 
         if ($onboardingFilter !== 'all') {
             $onboardingSummaries = $journeyDiagnostics->directorySummaries((clone $query)->select('id')->pluck('id')->all());
@@ -161,8 +158,7 @@ class LandlordTenantDirectoryController extends Controller
         $user = $request->user();
         $page = $query
             ->with('managedSite:id,tenant_id,status,public_enabled,subdomain')
-            ->withExists(['users as has_console_access' => fn (Builder $users) => $users
-                ->whereKey($user->getKey())->where('tenant_user.membership_active', true)])
+            ->withConsoleAccessFor($user)
             ->orderBy('name')
             ->orderBy('id')
             ->paginate(25)
@@ -177,11 +173,19 @@ class LandlordTenantDirectoryController extends Controller
             'pinned' => in_array((int) $tenant->id, $pinnedIds, true),
         ]);
 
-        return view('landlord.tenants.index', [
+        $results = [
             'tenants' => $tenants,
             'page' => $page,
             'search' => $search,
-            'maxPinned' => WorkspaceSwitcherPreferences::MAX_PINNED,
+            'activeOnboardingFilter' => $onboardingFilter,
+        ];
+        $headers = ['Vary' => 'X-Workspace-Results', 'Cache-Control' => 'private, no-store'];
+        if ($request->header('X-Workspace-Results') === '1') {
+            return response()->view('landlord.tenants.partials.directory-results', $results, 200, $headers);
+        }
+
+        return response()->view('landlord.tenants.index', [
+            ...$results,
             'tenantRoleOptions' => $this->tenantRoleOptions(),
             'tenantTypeOptions' => $this->tenantTypeOptions(),
             'tenantStatusOptions' => $this->tenantStatusOptions(),
@@ -189,8 +193,7 @@ class LandlordTenantDirectoryController extends Controller
             'defaultTenantRole' => $this->defaultTenantRole(),
             'defaultTenantStatus' => 'active',
             'onboardingFilterOptions' => $onboardingFilterOptions,
-            'activeOnboardingFilter' => $onboardingFilter,
-        ]);
+        ], 200, $headers);
     }
 
     public function create(TenantBlueprintProfileService $blueprintService): View
