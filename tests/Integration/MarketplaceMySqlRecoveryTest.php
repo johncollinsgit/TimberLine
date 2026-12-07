@@ -32,6 +32,21 @@ it('recovers interrupted marketplace table and index DDL without changing encryp
     DB::table('marketplace_identities')->where('id', $identity)->delete();
 });
 
+it('restores the source key without duplicating a verified market occurrence', function (): void {
+    $migration = require database_path('migrations/2026_12_07_230000_create_marketplace_market_sources.php');
+    $migration->up();
+    $row = ['market_id' => 98123, 'source_key' => 'fixture:verified-market', 'source_url' => 'https://example.test/market',
+        'verified_on' => '2026-12-07', 'content_hash' => hash('sha256', 'verified-market')];
+    DB::table('marketplace_market_sources')->insert($row);
+    Schema::table('marketplace_market_sources', fn (Blueprint $table) => $table->dropUnique('mm_market_source_key'));
+    $migration->up();
+    $migration->up();
+    $migration->down();
+    expect(Schema::hasIndex('marketplace_market_sources', 'mm_market_source_key', 'unique'))->toBeTrue()
+        ->and(DB::table('marketplace_market_sources')->where($row)->count())->toBe(1);
+    DB::table('marketplace_market_sources')->where('market_id', 98123)->delete();
+});
+
 it('does not delete conflicting marketplace identities to force a unique key repair', function (): void {
     $migration = require database_path('migrations/2026_10_20_120000_create_marketplace_tables.php');
     $migration->up();

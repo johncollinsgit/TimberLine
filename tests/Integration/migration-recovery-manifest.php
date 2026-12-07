@@ -3,6 +3,10 @@
 declare(strict_types=1);
 
 return [
+    '2026_12_07_230000_create_marketplace_market_sources.php' => [
+        'test' => 'tests/Integration/MarketplaceMySqlRecoveryTest.php',
+        'scenarios' => ['Repair the source-key unique index after durable table creation and retain the original occurrence and verification metadata through replay.'],
+    ],
     '2026_12_04_200000_create_workspace_carrier_key_owners.php' => [
         'test' => 'tests/Integration/WorkspaceCarrierKeyMySqlRecoveryTest.php',
         'scenarios' => ['first table durably created without primary/foreign keys before the second table',

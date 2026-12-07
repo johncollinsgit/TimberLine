@@ -31,7 +31,7 @@
 @endif
 @if($markets->isNotEmpty())
     <section><h2>Meet this maker at a market</h2><ul>
-        @foreach($markets as $market)<li><a href="{{ route('marketplace.public.markets', ['maker' => $maker->slug]) }}#market-{{ $market->id }}">{{ $market->name }}</a> · {{ $market->starts_at->timezone($market->timezone)->format('M j, Y') }}</li>@endforeach
+        @foreach($markets as $market)<li><a href="{{ route('marketplace.public.markets.show', $market->slug) }}">{{ $market->name }}</a> · {{ $market->starts_at->timezone($market->timezone)->format('M j, Y') }}</li>@endforeach
     </ul></section>
 @endif
 <h2 id="maker-goods">Shop {{ $maker->name }}</h2><div class="product-grid">@forelse($listings as $listing)@include('marketplace.partials.card')@empty<p>Fresh goods are on their way. Check back soon.</p>@endforelse</div></div>

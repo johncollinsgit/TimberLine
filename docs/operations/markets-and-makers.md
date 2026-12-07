@@ -291,6 +291,22 @@ For a made-to-order Everbranch product, an owner or administrator can share a pu
 
 During the pilot, a direct Shopify or Everbranch visit earns the marketplace a 0% referral fee. The maker’s store keeps payment, fulfillment, and refund authority. External referrals report clicks. Marketplace video sales derive from reconciled, non-test order lines after discounts and refunded units, excluding orders held for review. A fully refunded line contributes zero sales and revenue. Checkout continues to apply the maker’s accepted marketplace rate once. Production services and sponsorships are separate bookings.
 
+### Public market dates and locations
+
+The Markets directory opens on the South Carolina Upstate. Its markers and list cover the same page of upcoming published dates. **Search this map area** restricts the results to verified coordinates within the displayed bounds. Each occurrence has its own URL. Maker profiles link to the dates for which both the maker and their participation are approved.
+
+The Travelers Rest profile links to the organizer’s calendar and photo gallery. Its holiday and winter occurrences use the [organizer calendar](https://www.travelersrestfarmersmarket.com/events), the event-page location metadata and the [market contact page](https://www.travelersrestfarmersmarket.com/contact). Pendleton dates use the [town calendar](https://www.townofpendleton.org/Events-directory/Christkindlmarkt-2026) and its [vendor map](https://www.townofpendleton.org/files/assets/town/v/1/news-amp-public-notices-amp-events/vendor-mrketing-8.pdf). The location pin marks the [northeast corner of the Village Green](https://www.hmdb.org/m.asp?m=9614). Landrum’s [organizer calendar](https://landrumfarmersmarket.com/calendar) provides its craft-fair date and address. Its pin uses the U.S. Census address match. The [City of Greenville holiday calendar](https://www.greenvillesc.gov/holiday-happenings) gives the TD Saturday Market date, with the pin at the [South Main and McBee intersection](https://www.hmdb.org/m.asp?m=315621).
+
+Preview the reviewed seed from the active release.
+
+```sh
+php artisan marketplace:import-market-events
+```
+
+Publish with `--apply --operator=<verified market operator user ID>`. For future events use `--file=<reviewed JSON path>`. Use the schema in `resources/data/marketplace/verified-events.json`. Each row represents a single occurrence with a stable source key, public organizer URL, verification date and local start/end in its IANA time zone. A reviewed Asana export can use an `asana:<task-id>` source key. Include only verified public schedule fields in the manifest. Booking deposits, waitlists and tentative invitations can require further verification before publishing an appearance.
+
+Add a confirmed maker using their exact approved marketplace slug. An organizer roster or confirmed booking supports an appearance, and a documented booth can be attached. The importer preserves existing roster decisions and skips unapproved or unmatched accounts. Replaying the manifest keeps occurrence IDs and URLs. If an operator has edited a schedule or the event has pickup commitments, a conflicting source revision stops the batch and identifies the occurrence for operator review.
+
 ### Watch and maker Studio
 
 Watch is public at `/watch`. Customers, market organizers and other makers can browse **Starting a business**, **Behind the scenes** and **Maker showcases**, then filter short or long videos within a theme. Each post identifies the maker and links to their public business profile, videos, goods and approved upcoming market appearances. The channel has no public posting or commenting endpoint.

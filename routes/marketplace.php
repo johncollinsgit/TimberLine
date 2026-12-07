@@ -32,6 +32,9 @@ if (config('marketplace.host')) {
         });
         require __DIR__.'/marketplace-video-catalog.php';
         Route::get('/markets', [\App\Http\Controllers\Marketplace\MarketController::class, 'index'])->name('markets');
+        Route::get('/markets/venues/{venue}', [\App\Http\Controllers\Marketplace\MarketController::class, 'venue'])
+            ->where('venue', '[a-z0-9-]+')->name('markets.venue');
+        Route::get('/markets/{slug}', [\App\Http\Controllers\Marketplace\MarketController::class, 'show'])->name('markets.show');
         Route::prefix('/maker/{id}/studio/social')->whereNumber('id')->middleware('throttle:20,1')->group(function () {
             Route::get('/accounts', [SocialVideoImportController::class, 'accounts'])->name('maker.social.accounts');
             Route::get('/{platform}/{account}', [SocialVideoImportController::class, 'clips'])->whereIn('platform', ['instagram', 'facebook'])->whereNumber('account');

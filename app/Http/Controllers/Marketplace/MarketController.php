@@ -18,21 +18,47 @@ class MarketController extends Controller
 {
     public function index(Request $request)
     {
-        $filters = $request->validate(['maker' => 'nullable|string|max:160', 'market' => 'nullable|integer|min:1']);
+        $filters = $request->validate(['maker' => 'nullable|string|max:160', 'market' => 'nullable|integer|min:1',
+            'south' => 'nullable|required_with:west,north,east|numeric|between:-90,90',
+            'north' => 'nullable|required_with:south,west,east|numeric|between:-90,90|gt:south',
+            'west' => 'nullable|required_with:south,north,east|numeric|between:-180,180',
+            'east' => 'nullable|required_with:south,north,west|numeric|between:-180,180|gt:west']);
         $markets = Market::where('status', 'published')->where('ends_at', '>=', now())
             ->when($filters['market'] ?? null, fn ($query, $id) => $query->whereKey($id))
+            ->when(isset($filters['south']), fn ($query) => $query->whereHas('source', fn ($source) => $source
+                ->whereBetween('latitude', [$filters['south'], $filters['north']])->whereBetween('longitude', [$filters['west'], $filters['east']])))
             ->when($filters['maker'] ?? null, fn ($q, $slug) => $q->whereHas('makers', fn ($makers) => $makers->where('marketplace_makers.slug', $slug)
                 ->where('marketplace_makers.status', 'approved')->where('marketplace_market_makers.status', 'approved')))
             ->with(['makers' => fn ($q) => $q->where('marketplace_market_makers.status', 'approved')->where('marketplace_makers.status', 'approved')])
-            ->orderBy('starts_at')->paginate(20)->withQueryString();
+            ->with('source')->orderBy('starts_at')->orderBy('id')->paginate(20)->withQueryString();
 
         return view('marketplace.markets', compact('markets'));
+    }
+
+    public function show(string $slug)
+    {
+        $market = Market::where('slug', $slug)->where('status', 'published')->with(['source', 'makers' => fn ($q) => $q
+            ->where('marketplace_makers.status', 'approved')->where('marketplace_market_makers.status', 'approved')->orderBy('name')])->firstOrFail();
+        $venue = config('marketplace_venues')[$market->source?->venue_slug] ?? null;
+
+        return view('marketplace.market-event', compact('market', 'venue'));
+    }
+
+    public function venue(string $venue)
+    {
+        $profile = config('marketplace_venues')[$venue] ?? null;
+        abort_unless($profile, 404);
+        $markets = Market::where('status', 'published')->where('ends_at', '>=', now())
+            ->whereHas('source', fn ($query) => $query->where('venue_slug', $venue))
+            ->orderBy('starts_at')->orderBy('id')->paginate(20);
+
+        return view('marketplace.market-venue', compact('profile', 'markets'));
     }
 
     public function feed()
     {
         $published = Market::query()->where('marketplace_markets.status', 'published')
-            ->select(['marketplace_markets.id', 'marketplace_markets.name', 'marketplace_markets.description',
+            ->select(['marketplace_markets.id', 'marketplace_markets.name', 'marketplace_markets.slug', 'marketplace_markets.description',
                 'marketplace_markets.image_url', 'marketplace_markets.address', 'marketplace_markets.timezone',
                 'marketplace_markets.starts_at', 'marketplace_markets.ends_at']);
 
