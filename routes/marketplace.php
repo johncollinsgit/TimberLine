@@ -161,6 +161,7 @@ Route::middleware(['auth', MarketplaceAppHost::class.':operator'])->prefix('mark
     Route::get('/community', [\App\Http\Controllers\Marketplace\CommunityReviewController::class, 'index'])->name('community');
     Route::get('/community/{entry}/photo', [\App\Http\Controllers\Marketplace\CommunityReviewController::class, 'photo'])->whereNumber('entry')->name('community.photo');
     Route::post('/community/{entry}', [\App\Http\Controllers\Marketplace\CommunityReviewController::class, 'decide'])->whereNumber('entry')->name('community.review');
+    Route::get('/barrel-referrals', \App\Http\Controllers\Marketplace\CarolinaBarrelReferralsController::class)->name('referrals');
     Route::get('/support', [\App\Http\Controllers\Marketplace\SupportInboxController::class, 'index'])->name('support');
     Route::get('/support/{messageId}', [\App\Http\Controllers\Marketplace\SupportInboxController::class, 'show'])->whereNumber('messageId')->name('support.show');
     Route::post('/support/{messageId}/read', [\App\Http\Controllers\Marketplace\SupportInboxController::class, 'markRead'])->whereNumber('messageId')->name('support.read');
