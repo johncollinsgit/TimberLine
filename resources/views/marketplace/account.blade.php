@@ -23,7 +23,7 @@
             @else<a class="text-link" href="{{ route('marketplace.public.join', request()->only('maker', 'role')) }}">New here? Create an account</a>@endif
             <p class="fine-print"><a class="text-link" href="{{ rtrim(config('app.url'), '/') }}/marketplace/operations">Everbranch team sign-in →</a></p>
         </section>
-        <img src="/images/marketplace/pottery-workbench.webp" alt="" width="1140" height="760">
+        <img src="{{ asset('images/marketplace/welcome/'.match ($role) { 'maker' => 'maker', 'market' => 'market', default => 'customer' }.'.webp') }}" alt="" width="960" height="640">
     </div>
 @else
     <header class="customer-intro">

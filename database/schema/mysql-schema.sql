@@ -6950,6 +6950,22 @@ CREATE TABLE `marketplace_market_organizers` (
   KEY `mm_organizer_status` (`status`,`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `marketplace_market_sources`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `marketplace_market_sources` (
+  `market_id` bigint unsigned NOT NULL,
+  `source_key` varchar(160) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `source_url` varchar(1000) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `verified_on` date NOT NULL,
+  `venue_slug` varchar(160) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `latitude` decimal(9,6) DEFAULT NULL,
+  `longitude` decimal(9,6) DEFAULT NULL,
+  `content_hash` char(64) COLLATE utf8mb4_unicode_ci NOT NULL,
+  PRIMARY KEY (`market_id`),
+  UNIQUE KEY `mm_market_source_key` (`source_key`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `marketplace_markets`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
@@ -7270,11 +7286,11 @@ DROP TABLE IF EXISTS `marketplace_support_messages`;
 CREATE TABLE `marketplace_support_messages` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `tenant_id` bigint unsigned NOT NULL,
-  `kind` varchar(12) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `provider_id` varchar(34) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `sender` text COLLATE utf8mb4_unicode_ci NOT NULL,
-  `body` longtext COLLATE utf8mb4_unicode_ci NOT NULL,
-  `media` text COLLATE utf8mb4_unicode_ci NOT NULL,
+  `kind` varchar(12) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `provider_id` varchar(34) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `sender` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `body` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `media` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `read_at` timestamp NULL DEFAULT NULL,
   `read_by` bigint unsigned DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT NULL,
@@ -15427,3 +15443,4 @@ INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (366,'2026_12_07_21
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (367,'2026_12_07_210200_create_marketplace_customer_notifications',69);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (368,'2026_12_07_220000_add_maker_total_to_marketplace_order_lines',69);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (369,'2026_12_07_235000_create_marketplace_support_messages',70);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (370,'2026_12_07_230000_create_marketplace_market_sources',71);
