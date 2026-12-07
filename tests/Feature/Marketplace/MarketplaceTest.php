@@ -728,3 +728,94 @@ test('inventory contention retries only a definitively rejected CAS with a fresh
     expect($writes)->toBe(2)->and($remote)->toBe(6)->and($allocation->fresh()->applied_at)->not->toBeNull()
         ->and(Operation::where('kind', 'stock_allocation')->pluck('status')->all())->toBe(['rejected', 'completed']);
 });
+
+test('maker earnings exclude test money and display original fees and cumulative confirmed reversals', function (): void {
+    $f = marketsFixture();
+    $orders = app(MarketplaceOrders::class);
+    $checkout = marketsCheckout($f, 3);
+    $paid = marketsProvider($checkout);
+    $order = $orders->sync($f['connection'], $paid);
+    $original = $checkout->snapshot['lines'][0]['maker_total_cents'];
+    $shipping = $order->shipping_cents;
+    expect($orders->unassignedEarnings($f['maker']->id))->toBe(['pending' => $original + $shipping, 'eligible' => 0]);
+    $orders->sync($f['connection'], marketsFulfilled(marketsRefund($paid)));
+    $line = $order->lines()->sole();
+    expect($orders->unassignedEarnings($f['maker']->id))->toBe(['pending' => 0, 'eligible' => $line->retainedMakerCents() + $shipping]);
+    $this->withSession(['marketplace_identity' => $f['identity']->id])->get('https://marketsandmakers.test/maker/'.$f['maker']->id)
+        ->assertOk()->assertSee('Marketplace fee')->assertSee('Payment processing')->assertSee('Sold-item fees')
+        ->assertSee('Merchandise reversed for 1 refunded unit')->assertSee('$'.number_format($line->retainedMakerCents() / 100, 2));
+    $orders->statement($f['maker']->id, 1);
+    expect($orders->unassignedEarnings($f['maker']->id))->toBe(['pending' => 0, 'eligible' => 0]);
+    $test = marketsFixture(true);
+    $testProvider = marketsFulfilled(marketsProvider(marketsCheckout($test)));
+    $testProvider['id'] = 'gid://shopify/Order/901';
+    $orders->sync($test['connection'], $testProvider);
+    expect($orders->unassignedEarnings($test['maker']->id))->toBe(['pending' => 0, 'eligible' => 0]);
+});
+
+test('the original Shopify refund blocks duplicate refunds and a bank payment until its transaction and maker reversal agree', function (bool $loseResponse): void {
+    $f = marketsFixture();
+    $orders = app(MarketplaceOrders::class);
+    $checkout = marketsCheckout($f, 2);
+    $provider = marketsFulfilled(marketsProvider($checkout));
+    $order = $orders->sync($f['connection'], $provider);
+    $line = $order->lines()->sole();
+    $statement = $orders->statement($f['maker']->id, 1);
+    $orders->approveStatement($statement, 1);
+    $service = app(\App\Services\Marketplace\MarketplaceFulfillment::class);
+    $uuid = (string) Str::uuid();
+    $state = (object) ['successful' => false, 'writes' => 0];
+    Http::fake(function ($request) use ($state, $provider, $loseResponse, $uuid) {
+        if (str_contains($request['query'], 'MarketplaceRefundPreview')) {
+            return Http::response(['data' => ['order' => ['suggestedRefund' => ['amountSet' => ['shopMoney' => ['amount' => '50.00', 'currencyCode' => 'USD']],
+                'suggestedTransactions' => [['gateway' => 'shopify_payments', 'parentTransaction' => ['id' => 'gid://shopify/OrderTransaction/950'], 'amountSet' => ['shopMoney' => ['amount' => '50.00']]]]]]]]);
+        }
+        if (str_contains($request['query'], 'mutation MarketplaceRefund')) {
+            $state->writes++;
+            expect($request['variables']['input']['note'])->toBe('Markets and Makers refund '.$uuid);
+
+            return $loseResponse ? Http::response([], 503) : Http::response(['data' => ['refundCreate' => ['refund' => ['id' => 'gid://shopify/Refund/1100'], 'userErrors' => []]]]);
+        }
+        $result = marketsRefund($provider);
+        $result['refunds'][0]['note'] = 'Markets and Makers refund '.$uuid;
+        if (! $state->successful) {
+            $result['refunds'][0]['transactions']['nodes'][0]['status'] = 'PENDING';
+        }
+
+        return Http::response(['data' => ['order' => $result]]);
+    });
+    $submit = fn (string $key) => $service->refund($line->fresh(), 1, 0, 5000, $key, 1);
+    if ($loseResponse) {
+        expect(fn () => $submit($uuid))->toThrow(\Illuminate\Validation\ValidationException::class);
+    } else {
+        $submit($uuid);
+    }
+    expect($orders->providerWorkPending($order))->toBeTrue()
+        ->and(fn () => $submit((string) Str::uuid()))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class)
+        ->and(fn () => $submit($uuid))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class)
+        ->and(fn () => $orders->recordPayment($statement, 1, 'FIXTURE-ONLY', $statement->amount_cents))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+    $state->successful = true;
+    $submit($uuid);
+    $submit($uuid);
+    expect($state->writes)->toBe(1)->and($line->fresh()->refunded_quantity)->toBe(1)
+        ->and($orders->providerWorkPending($order))->toBeFalse()->and($statement->fresh()->status)->toBe('review')
+        ->and(LedgerEntry::where('order_line_id', $line->id)->where('kind', 'refund')->count())->toBe(1);
+})->with(['confirmed create response' => [false], 'lost create response' => [true]]);
+
+test('a stale maker statement reopens with its exact eligible live ledger total before bank recording', function (): void {
+    $f = marketsFixture();
+    $service = app(MarketplaceOrders::class);
+    $service->sync($f['connection'], marketsFulfilled(marketsProvider(marketsCheckout($f))));
+    $statement = $service->statement($f['maker']->id, 1);
+    $correct = $statement->amount_cents;
+    $statement->update(['amount_cents' => $correct + 1]);
+    expect(fn () => $service->approveStatement($statement, 1))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+    expect($statement->fresh()->amount_cents)->toBe($correct)->and($statement->fresh()->status)->toBe('review');
+    $service->approveStatement($statement, 1);
+    $statement->refresh()->update(['amount_cents' => $correct + 1]);
+    expect(fn () => $service->recordPayment($statement, 1, 'UNRECORDED', $correct + 1))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+    expect($statement->fresh()->amount_cents)->toBe($correct)->and($statement->fresh()->status)->toBe('review')->and($statement->fresh()->bank_reference)->toBeNull();
+    $service->approveStatement($statement, 1);
+    $service->recordPayment($statement, 1, 'FIXTURE', $correct);
+    expect($statement->fresh()->status)->toBe('paid');
+});

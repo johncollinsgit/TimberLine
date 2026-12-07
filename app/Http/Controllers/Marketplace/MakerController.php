@@ -3,7 +3,6 @@
 namespace App\Http\Controllers\Marketplace;
 
 use App\Http\Controllers\Controller;
-use App\Models\Marketplace\LedgerEntry;
 use App\Models\Marketplace\OrderLine;
 use App\Models\Marketplace\PickupLocation;
 use App\Models\Marketplace\RateAgreement;
@@ -12,6 +11,7 @@ use App\Models\Marketplace\WorkspaceLink;
 use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\MarketplaceCatalog;
 use App\Services\Marketplace\MarketplaceFulfillment;
+use App\Services\Marketplace\MarketplaceOrders;
 use App\Services\Marketplace\MarketplaceRates;
 use App\Services\Marketplace\MarketplaceShopify;
 use Illuminate\Http\Request;
@@ -36,7 +36,7 @@ class MakerController extends Controller
         return redirect('/maker/'.$maker->id)->with('status', 'Application received. You can prepare your listings while we review it.');
     }
 
-    public function dashboard(Request $request, int $id, MarketplaceAccess $access, MarketplaceRates $rates)
+    public function dashboard(Request $request, int $id, MarketplaceAccess $access, MarketplaceRates $rates, MarketplaceOrders $orders)
     {
         $maker = $access->maker($request, $id);
         $listings = $maker->listings()->latest('id')->get();
@@ -45,7 +45,7 @@ class MakerController extends Controller
             $agreements->push($override);
         }
 
-        return view('marketplace.maker-dashboard', ['markets' => \App\Models\Marketplace\Market::where('status', 'published')->where('ends_at', '>=', now())->with(['makers' => fn ($q) => $q->where('marketplace_makers.id', $maker->id)])->orderBy('starts_at')->get(), 'storeLinks' => \App\Models\Marketplace\StoreLink::where('maker_id', $maker->id)->where('status', 'shared')->get(), 'maker' => $maker, 'listings' => $listings, 'agreements' => $agreements->unique('id'), 'locations' => PickupLocation::query()->where('active', true)->get()->filter(fn ($location) => app(\App\Services\Marketplace\MarketplaceMarkets::class)->pickupAvailable($maker, $location->id)), 'lines' => OrderLine::query()->where('maker_id', $maker->id)->with('order')->latest('id')->paginate(20), 'statements' => Statement::query()->where('maker_id', $maker->id)->latest('id')->limit(30)->get(), 'balance' => LedgerEntry::query()->where('maker_id', $maker->id)->whereNull('statement_id')->sum('amount_cents')]);
+        return view('marketplace.maker-dashboard', ['markets' => \App\Models\Marketplace\Market::where('status', 'published')->where('ends_at', '>=', now())->with(['makers' => fn ($q) => $q->where('marketplace_makers.id', $maker->id)])->orderBy('starts_at')->get(), 'storeLinks' => \App\Models\Marketplace\StoreLink::where('maker_id', $maker->id)->where('status', 'shared')->get(), 'maker' => $maker, 'listings' => $listings, 'agreements' => $agreements->unique('id'), 'locations' => PickupLocation::query()->where('active', true)->get()->filter(fn ($location) => app(\App\Services\Marketplace\MarketplaceMarkets::class)->pickupAvailable($maker, $location->id)), 'lines' => OrderLine::query()->where('maker_id', $maker->id)->with('order.checkout')->latest('id')->paginate(20), 'statements' => Statement::query()->where('maker_id', $maker->id)->latest('id')->limit(30)->get(), 'balance' => $orders->unassignedEarnings($maker->id)]);
     }
 
     public function save(Request $request, int $id, MarketplaceAccess $access, MarketplaceCatalog $catalog)

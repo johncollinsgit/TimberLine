@@ -271,6 +271,7 @@ class MarketplaceNativeCheckout
         $net = collect($checkout->snapshot['lines'])->sum(fn ($l) => $l['net_unit_cents'] * $l['quantity']);
         $tax = (int) ($session['total_details']['amount_tax'] ?? -1);
         $shipping = (int) ($session['total_details']['amount_shipping'] ?? -1);
+        $shippingTax = data_get($session, 'shipping_cost.amount_tax', 0);
         abort_unless($tax >= 0 && $shipping === $checkout->snapshot['shipping_cents'] && $session['amount_subtotal'] === $net && $session['amount_total'] === $net + $shipping + $tax && ($pi['amount_received'] ?? -1) === $session['amount_total'] && ($pi['currency'] ?? '') === 'usd', 422, 'Reconcile the original payment, tax, and shipping totals.');
         $mapped = [];
         $expected = collect($checkout->snapshot['lines'])->keyBy('listing_id');
@@ -278,9 +279,15 @@ class MarketplaceNativeCheckout
             $key = (int) data_get($item, 'price.product.metadata.marketplace_listing_id');
             $line = $expected->get($key);
             abort_unless($line && ! isset($mapped[$key]) && $item['quantity'] === $line['quantity'] && data_get($item, 'price.unit_amount') === $line['net_unit_cents'], 422, 'The paid products do not match the frozen cart.');
+            $subtotal = $line['net_unit_cents'] * $line['quantity'];
+            $itemTotal = $item['amount_total'] ?? null;
+            abort_unless(is_int($itemTotal) && $itemTotal >= $subtotal && ($item['amount_subtotal'] ?? $subtotal) === $subtotal
+                && ($item['amount_discount'] ?? 0) === 0 && ($item['amount_tax'] ?? ($itemTotal - $subtotal)) === $itemTotal - $subtotal, 422, 'Reconcile the original paid line amounts before settling this order.');
             $mapped[$key] = $item;
         }
-        abort_unless(count($mapped) === $expected->count(), 422);
+        abort_unless(count($mapped) === $expected->count() && is_int($shippingTax) && $shippingTax >= 0
+            && ($shipping > 0 || $shippingTax === 0) && array_sum(array_column($mapped, 'amount_total')) + $shipping + $shippingTax === $session['amount_total'],
+            422, 'The refundable line and shipping amounts must match the confirmed payment.');
         $email = app(EventPickupOffers::class)->buyerEmail($checkout, strtolower(trim($session['customer_details']['email'] ?? '')));
         $address = data_get($session, 'collected_information.shipping_details', data_get($session, 'shipping_details'));
         if ($checkout->group_key === 'shipping') {

@@ -58,9 +58,9 @@ function nativeMarketFixture(): array
     return compact('tenant', 'store', 'account', 'identity', 'maker', 'listing', 'rate');
 }
 
-function nativeMarketFake(array $f, array &$refunds = [], string &$state = 'complete'): void
+function nativeMarketFake(array $f, array &$refunds = [], string &$state = 'complete', int $lineTotal = 4815): void
 {
-    Http::fake(function ($request) use ($f, &$refunds, &$state) {
+    Http::fake(function ($request) use ($f, &$refunds, &$state, $lineTotal) {
         expect($request->header('Stripe-Account'))->toBe(['acct_marketsfixture']);
         if ($request->method() === 'POST' && str_ends_with($request->url(), '/v1/customers')) {
             return Http::response(['id' => 'cus_pickupfixture']);
@@ -73,10 +73,10 @@ function nativeMarketFake(array $f, array &$refunds = [], string &$state = 'comp
         $tax = $shipping === 0 ? 315 : 357;
         $total = 4500 + $shipping + $tax;
         if ($request->method() === 'GET' && str_contains($request->url(), '/checkout/sessions/cs_test_nativefixture/line_items')) {
-            return Http::response(['has_more' => false, 'data' => [['id' => 'li_nativefixture', 'quantity' => 1, 'amount_total' => 4815, 'price' => ['unit_amount' => 4500, 'product' => ['metadata' => ['marketplace_listing_id' => (string) $f['listing']->id]]]]]]);
+            return Http::response(['has_more' => false, 'data' => [['id' => 'li_nativefixture', 'quantity' => 1, 'amount_total' => $lineTotal, 'price' => ['unit_amount' => 4500, 'product' => ['metadata' => ['marketplace_listing_id' => (string) $f['listing']->id]]]]]]);
         }
         if ($request->method() === 'GET' && str_contains($request->url(), '/checkout/sessions/cs_test_nativefixture')) {
-            return Http::response(['id' => 'cs_test_nativefixture', 'livemode' => false, 'currency' => 'usd', 'status' => $state, 'payment_status' => $state === 'expired' ? 'unpaid' : 'paid', 'automatic_tax' => ['status' => 'complete'], 'amount_subtotal' => 4500, 'amount_total' => $total, 'customer' => ['shipping' => ['address' => $checkout->snapshot['pickup']['tax_address'] ?? []]], 'total_details' => ['amount_tax' => $tax, 'amount_shipping' => $shipping], 'shipping_cost' => ['amount_tax' => 42], 'metadata' => ['marketplace_checkout' => $checkout->uuid, 'marketplace_nonce' => $checkout->snapshot['nonce']], 'customer_details' => ['email' => 'buyer@native.example.test', 'name' => 'Fictional buyer'], 'collected_information' => ['shipping_details' => ['name' => 'Fictional buyer', 'address' => ['line1' => '100 Example Street', 'city' => 'Easley', 'state' => 'SC', 'postal_code' => '29640', 'country' => 'US']]], 'payment_intent' => ['id' => 'pi_nativefixture', 'status' => 'succeeded', 'amount_received' => $total, 'currency' => 'usd', 'latest_charge' => ['balance_transaction' => ['fee' => 188]]]]);
+            return Http::response(['id' => 'cs_test_nativefixture', 'livemode' => false, 'currency' => 'usd', 'status' => $state, 'payment_status' => $state === 'expired' ? 'unpaid' : 'paid', 'automatic_tax' => ['status' => 'complete'], 'amount_subtotal' => 4500, 'amount_total' => $total, 'customer' => ['shipping' => ['address' => $checkout->snapshot['pickup']['tax_address'] ?? []]], 'total_details' => ['amount_tax' => $tax, 'amount_shipping' => $shipping], 'shipping_cost' => ['amount_tax' => $shipping === 0 ? 0 : 42], 'metadata' => ['marketplace_checkout' => $checkout->uuid, 'marketplace_nonce' => $checkout->snapshot['nonce']], 'customer_details' => ['email' => 'buyer@native.example.test', 'name' => 'Fictional buyer'], 'collected_information' => ['shipping_details' => ['name' => 'Fictional buyer', 'address' => ['line1' => '100 Example Street', 'city' => 'Easley', 'state' => 'SC', 'postal_code' => '29640', 'country' => 'US']]], 'payment_intent' => ['id' => 'pi_nativefixture', 'status' => 'succeeded', 'amount_received' => $total, 'currency' => 'usd', 'latest_charge' => ['balance_transaction' => ['fee' => 188]]]]);
         }
         if ($request->method() === 'GET' && str_contains($request->url(), '/v1/refunds')) {
             return Http::response(['has_more' => false, 'data' => $refunds]);
@@ -846,4 +846,14 @@ test('an earlier event deadline caps checkout and safely releases an unpaid pick
     $this->artisan('marketplace:event-pickups')->assertSuccessful();
     expect($checkout->fresh()->status)->toBe('cancelled')->and($stock())->toBe(2)->and(Order::count())->toBe(0)->and($state['captures'])->toBe(0);
     $this->post('https://marketsandmakers.test/cart/add', ['listing_id' => $f['listing']->id, 'group' => 'pickup:'.$location->id, 'quantity' => '1', 'agreement' => app(\App\Services\Marketplace\EventPickupOffers::class)->agreement($offer)])->assertUnprocessable();
+});
+
+test('a captured payment with an unbalanced refundable breakdown cannot settle stock or maker earnings', function (): void {
+    $f = nativeMarketFixture();
+    $refunds = [];
+    $state = 'complete';
+    nativeMarketFake($f, $refunds, $state, 4900);
+    $checkout = nativeMarketBegin($this, $f);
+    expect(fn () => app(MarketplaceNativeCheckout::class)->reconcile($checkout))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class)
+        ->and(Order::count())->toBe(0)->and(LedgerEntry::count())->toBe(0)->and(StockReservation::first()->committed_at)->toBeNull();
 });
