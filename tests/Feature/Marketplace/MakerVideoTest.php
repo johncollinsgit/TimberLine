@@ -334,6 +334,8 @@ it('saves a real video larger than the PHP file limit through private retryable 
     ], $json);
     $send(1)->assertConflict();
     $send(0, str_repeat('0', 64))->assertUnprocessable();
+    $this->call('POST', $url.'/parts/0', [], [], [], ['CONTENT_TYPE' => 'application/octet-stream',
+        'HTTP_ACCEPT' => 'application/json', 'HTTP_X_CHUNK_SHA256' => $hashes[0]], $parts[0])->assertOk()->assertJsonPath('next_index', 1);
     $send(0)->assertOk()->assertJsonPath('next_index', 1);
     $send(0)->assertOk()->assertJsonPath('next_index', 1);
     $this->postJson($url, $init)->assertOk()->assertJsonPath('next_index', 1);
