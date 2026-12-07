@@ -68,6 +68,23 @@ function marketsFixture(bool $testMode = false): array
     return compact('identity', 'maker', 'connection', 'listing', 'rate');
 }
 
+test('the public welcome is available on guest discovery pages and leaves carts, sign-in and product links open', function (): void {
+    $site = 'https://marketsandmakers.test';
+    $marker = 'market-welcome-template';
+    $fixture = marketsFixture();
+    foreach (['/', '/markets', '/makers', '/shop', '/watch', '/watch/live', '/market-feed'] as $path) {
+        $this->get($site.$path)->assertOk()->assertSee($marker)->assertSee("Markets and Makers is where you'll find real.", false);
+    }
+    foreach (['/cart', '/account', '/join', '/products/'.$fixture['listing']->slug, '/makers/'.$fixture['maker']->slug, '/?feed=following'] as $path) {
+        $this->get($site.$path)->assertOk()->assertDontSee($marker);
+    }
+    $this->post($site.'/cart/add', ['listing_id' => $fixture['listing']->id, 'quantity' => 1, 'group' => 'shipping'])->assertRedirect('/cart');
+    $this->get($site.'/cart')->assertOk()->assertSee($fixture['listing']->title)->assertDontSee($marker);
+    $this->get($site.'/shop')->assertOk()->assertDontSee($marker);
+    $this->withSession(['marketplace_cart' => [], 'marketplace_identity' => $fixture['identity']->id])
+        ->get($site.'/')->assertOk()->assertDontSee($marker);
+});
+
 function marketsCheckout(array $fixture, int $quantity = 1, string $group = 'shipping'): Checkout
 {
     $listing = $fixture['listing'];
