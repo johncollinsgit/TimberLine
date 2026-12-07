@@ -92,6 +92,31 @@ it('restores the source key without duplicating a verified market occurrence', f
     DB::table('marketplace_market_sources')->where('market_id', 98123)->delete();
 });
 
+it('repairs private support inbox keys and retains encrypted messages and read receipts', function (): void {
+    $migration = require database_path('migrations/2026_12_07_235000_create_marketplace_support_messages.php');
+    $migration->up();
+    $tenant = DB::table('tenants')->insertGetId(['name' => 'Support fixture', 'slug' => 'support-recovery-'.Illuminate\Support\Str::uuid()]);
+    $table = 'marketplace_support_messages';
+    try {
+        $id = DB::table($table)->insertGetId(['tenant_id' => $tenant, 'kind' => 'sms', 'provider_id' => 'SM'.str_repeat('0', 32),
+            'sender' => 'encrypted-sender', 'body' => 'encrypted-body', 'media' => 'encrypted-media', 'read_at' => now(), 'read_by' => 71]);
+        $before = (array) DB::table($table)->find($id);
+        Schema::table($table, fn (Blueprint $t) => $t->dropForeign('mm_support_tenant_fk'));
+        Schema::table($table, fn (Blueprint $t) => $t->dropUnique('mm_support_provider'));
+        Schema::table($table, fn (Blueprint $t) => $t->dropIndex('mm_support_received'));
+        $migration->up();
+        $migration->up();
+        $migration->down();
+        expect(collect(Schema::getForeignKeys($table))->firstWhere('columns', ['tenant_id'])['foreign_table'])->toBe('tenants')
+            ->and(Schema::hasIndex($table, 'mm_support_provider', 'unique'))->toBeTrue()
+            ->and(Schema::hasIndex($table, 'mm_support_received'))->toBeTrue()
+            ->and((array) DB::table($table)->find($id))->toBe($before);
+    } finally {
+        DB::table($table)->where('tenant_id', $tenant)->delete();
+        DB::table('tenants')->where('id', $tenant)->delete();
+    }
+});
+
 it('does not delete conflicting marketplace identities to force a unique key repair', function (): void {
     $migration = require database_path('migrations/2026_10_20_120000_create_marketplace_tables.php');
     $migration->up();

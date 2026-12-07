@@ -132,7 +132,8 @@ class MarketplaceImportMarketEvents extends Command
             }
             $source->market_id = $market->id;
             $source->save();
-            Audit::create(['actor_user_id' => $operator->id, 'action' => 'market.verified_import', 'subject_id' => $market->id]);
+            Audit::create(['actor_user_id' => $operator->id, 'action' => 'market.verified_import', 'subject_id' => $market->id,
+                'details' => ['origin' => 'marketplace:import-market-events', 'verified_on' => $source->verified_on]]);
         }
         foreach ($event['confirmed_makers'] ?? [] as $appearance) {
             $maker = Maker::where('slug', $appearance['maker_slug'])->where('status', 'approved')->lockForUpdate()->first();
@@ -141,7 +142,7 @@ class MarketplaceImportMarketEvents extends Command
             } elseif ($apply && $market->status === 'published' && ! $market->makers()->whereKey($maker->id)->exists()) {
                 $market->makers()->attach($maker->id, ['status' => 'approved', 'approved_by' => $operator->id, 'booth' => $appearance['booth'] ?? null]);
                 Audit::create(['actor_user_id' => $operator->id, 'action' => 'market.verified_appearance', 'subject_id' => $market->id,
-                    'details' => ['maker_id' => $maker->id, 'confirmation' => $appearance['confirmation']]]);
+                    'details' => ['origin' => 'marketplace:import-market-events', 'maker_id' => $maker->id, 'confirmation' => $appearance['confirmation']]]);
             }
         }
     }

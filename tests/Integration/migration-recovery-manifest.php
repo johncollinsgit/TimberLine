@@ -7,6 +7,14 @@ return [
         'test' => 'tests/Integration/MarketplaceMySqlRecoveryTest.php',
         'scenarios' => ['Recover missing feed and request indexes and the trailing likes table while retaining moderation and ungranted feature consent.'],
     ],
+    '2026_12_07_230000_create_marketplace_market_sources.php' => [
+        'test' => 'tests/Integration/MarketplaceMySqlRecoveryTest.php',
+        'scenarios' => ['Repair the source-key unique index after durable table creation and retain the original occurrence and verification metadata through replay.'],
+    ],
+    '2026_12_07_235000_create_marketplace_support_messages.php' => [
+        'test' => 'tests/Integration/MarketplaceMySqlRecoveryTest.php',
+        'scenarios' => ['Restore the tenant foreign key and provider replay key after partial DDL while retaining encrypted messages and read receipts.'],
+    ],
     '2026_12_07_210200_create_marketplace_customer_notifications.php' => [
         'test' => 'tests/Integration/MarketplaceMySqlRecoveryTest.php',
         'scenarios' => ['Restore the unread index without changing the recipient, delivery key, or read state.'],
@@ -22,10 +30,6 @@ return [
     '2026_12_07_210100_create_marketplace_customer_top_eights.php' => [
         'test' => 'tests/Integration/MarketplaceMySqlRecoveryTest.php',
         'scenarios' => ['Restore the missing share index after table creation and retain customer choices through replay and rollback.'],
-    ],
-    '2026_12_07_230000_create_marketplace_market_sources.php' => [
-        'test' => 'tests/Integration/MarketplaceMySqlRecoveryTest.php',
-        'scenarios' => ['Repair the source-key unique index after durable table creation and retain the original occurrence and verification metadata through replay.'],
     ],
     '2026_12_04_200000_create_workspace_carrier_key_owners.php' => [
         'test' => 'tests/Integration/WorkspaceCarrierKeyMySqlRecoveryTest.php',

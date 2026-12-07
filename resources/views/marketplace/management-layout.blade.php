@@ -39,6 +39,9 @@
                 @endforeach
                 </div>
             @endforeach
+            @if(!$makerMode && !$previewMode)
+                <div class="mm-nav-group"><p>Customer service</p><a href="{{ route('marketplace.operator.support') }}" @if($activeTab === 'support') aria-current="page" @endif>Support inbox</a></div>
+            @endif
             @if(!$previewMode)
                 <div class="mm-nav-group"><p>Video</p>
                     @if($makerMode)
