@@ -15,6 +15,11 @@ class OrderLine extends Model
         return ['fulfilled_at' => 'datetime'];
     }
 
+    public function returns(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(MakerReturn::class, 'order_line_id');
+    }
+
     public function eventPickup(): \Illuminate\Database\Eloquent\Relations\HasOne
     {
         return $this->hasOne(EventPickupLine::class, 'order_line_id');

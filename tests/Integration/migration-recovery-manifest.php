@@ -3,6 +3,10 @@
 declare(strict_types=1);
 
 return [
+    '2026_12_08_110000_create_marketplace_returns.php' => [
+        'test' => 'tests/Integration/MarketplaceMySqlRecoveryTest.php',
+        'scenarios' => ['Restore the request uniqueness and line status indexes after durable table creation, retaining the original buyer correspondence on replay.'],
+    ],
     '2026_12_08_090000_create_marketplace_event_pickups.php' => [
         'test' => 'tests/Integration/MarketplaceMySqlRecoveryTest.php',
         'scenarios' => ['Resume offer, ask, deadline and organizer settlement indexes after prior tables were committed while retaining pickup terms and signed organizer amounts.'],
@@ -43,6 +47,10 @@ return [
         'test' => 'tests/Integration/WorkspaceCarrierKeyMySqlRecoveryTest.php',
         'scenarios' => ['first table durably created without primary/foreign keys before the second table',
             'review table present without foreign key, and ownership backfill committed before migration bookkeeping'],
+    ],
+    '2026_12_07_234000_create_marketplace_channel_variants_table.php' => [
+        'test' => 'tests/Integration/MarketplaceMySqlRecoveryTest.php',
+        'scenarios' => ['Resume after a retained selection table loses its deduplication and source lookup indexes, preserving seller choices across replay and rollback.'],
     ],
     '2026_12_03_220000_create_marketplace_studio_live_shows.php' => [
         'test' => 'tests/Integration/MarketplaceVideoMySqlRecoveryTest.php',

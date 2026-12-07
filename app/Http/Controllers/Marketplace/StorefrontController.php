@@ -3,12 +3,14 @@
 namespace App\Http\Controllers\Marketplace;
 
 use App\Http\Controllers\Controller;
+use App\Models\Marketplace\ChannelVariant;
 use App\Models\Marketplace\Checkout;
 use App\Models\Marketplace\CustomerTopEight;
 use App\Models\Marketplace\Listing;
 use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\MakerVideo;
 use App\Models\Marketplace\PickupLocation;
+use App\Models\Marketplace\Setting;
 use App\Services\Marketplace\CustomerFavorites;
 use App\Services\Marketplace\EditorialShopCatalog;
 use App\Services\Marketplace\MarketplaceAccess;
@@ -107,6 +109,12 @@ class StorefrontController extends Controller
             'storeGoods' => $storeGoods,
             'relatedGoods' => $relatedGoods,
             'listings' => $query->latest('id')->paginate(12)->appends($filters),
+            'channelVariants' => ChannelVariant::publiclyVisible()->with('maker')
+                ->when($budget, fn ($q) => $q->where('snapshot->price_cents', '<=', (int) $budget * 100))
+                ->when($search, fn ($q) => $q->where(fn ($sub) => $sub->where('title', 'like', '%'.$search.'%')->orWhereHas('maker', fn ($m) => $m->where('name', 'like', '%'.$search.'%'))))
+                ->when($city, fn ($q) => $q->whereHas('maker', fn ($m) => $m->where('city', $city)))
+                ->when(filled($filters['category'] ?? null) || filled($filters['delivery'] ?? null), fn ($q) => $q->whereRaw('1 = 0'))
+                ->orderBy('title')->orderBy('id')->paginate(12, ['*'], 'store_page')->withQueryString(),
             'categories' => $categories,
             'category' => $category,
             'cities' => Maker::query()->where('status', 'approved')->distinct()->orderBy('city')->pluck('city'),
@@ -171,7 +179,10 @@ class StorefrontController extends Controller
         $isFollowing = $identity && DB::table('marketplace_maker_follows')->where(['maker_id' => $maker->id, 'identity_id' => $identity->id])->exists();
         $inTopEight = $identity && in_array($maker->id, CustomerTopEight::find($identity->id)?->maker_ids ?? [], true);
 
-        return response()->view('marketplace.maker', [...compact('maker', 'identity', 'isFollowing', 'inTopEight', 'businesses', 'bio', 'markets', 'people', 'posts', 'videos', 'channelArt', 'listings', 'storeGoods', 'section'), 'shopIdentity' => $identity, 'savedReferralIds' => app(CustomerFavorites::class)->savedReferralIds($identity), 'referralSource' => 'profile', 'liveShows' => app(\App\Services\Marketplace\MakerLiveStream::class)->visible($maker->id)])->header('Cache-Control', 'private, no-store');
+        $channelVariants = ChannelVariant::publiclyVisible()->with('maker')->whereIn('maker_id', $makers)
+            ->orderBy('title')->orderBy('id')->paginate(12, ['*'], 'store_page')->withQueryString();
+
+        return response()->view('marketplace.maker', [...compact('maker', 'identity', 'isFollowing', 'inTopEight', 'businesses', 'bio', 'markets', 'people', 'posts', 'videos', 'channelArt', 'listings', 'storeGoods', 'channelVariants', 'section'), 'shopIdentity' => $identity, 'savedReferralIds' => app(CustomerFavorites::class)->savedReferralIds($identity), 'referralSource' => 'profile', 'liveShows' => app(\App\Services\Marketplace\MakerLiveStream::class)->visible($maker->id)])->header('Cache-Control', 'private, no-store');
     }
 
     public function follow(Request $request, string $slug, MarketplaceAccess $access)
@@ -240,11 +251,16 @@ class StorefrontController extends Controller
         return view('marketplace.checkout-status', ['attempt' => $attempt]);
     }
 
-    public function policy(string $type, MarketplaceAccess $access)
+    public function policy(string $type)
     {
-        abort_unless(in_array($type, ['shipping', 'return', 'privacy'], true), 404);
+        $titles = ['shipping' => 'Shipping & pickup', 'return' => 'Returns', 'privacy' => 'Privacy'];
+        abort_unless(isset($titles[$type]), 404);
+        $settings = Setting::find(1);
 
-        return view('marketplace.policy', ['title' => ucfirst($type === 'return' ? 'Returns' : $type), 'body' => $access->settings()->getAttribute($type.'_policy'), 'supportEmail' => $access->settings()->support_email]);
+        return view('marketplace.policy', [
+            'type' => $type, 'title' => $titles[$type], 'body' => $settings?->getAttribute($type.'_policy'),
+            'supportEmail' => $settings?->support_email,
+        ]);
     }
 
     private function listings()
