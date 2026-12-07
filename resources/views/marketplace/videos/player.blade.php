@@ -34,6 +34,9 @@
                     @if(!empty($card['variant']))<p>{{ $card['variant'] }}</p>@endif
                     @if($tag->start_seconds !== null)<button type="button" class="watch-time" data-seek="{{ $tag->start_seconds }}" hidden>Shown at {{ gmdate($tag->start_seconds >= 3600 ? 'G:i:s' : 'i:s', $tag->start_seconds) }}</button>@endif
                     @if(!empty($card['available']) && !empty($card['href']))
+                        @if($card['affiliate'] ?? false)
+                            <p class="fine-print">Markets &amp; Makers may earn a commission on your purchase. Check that <strong>markets-and-makers</strong> appears in the referral field on your quote.</p>
+                        @endif
                         <form action="{{ route('marketplace.public.watch.shop', [$video->id, $tag->id]) }}" method="post">@csrf
                             <button class="button compact">{{ match ($card['lane']) { 'maker_quote' => 'Request a quote', 'marketplace' => 'Shop on Markets & Makers', default => 'Shop at '.$video->maker->name } }}</button>
                         </form>

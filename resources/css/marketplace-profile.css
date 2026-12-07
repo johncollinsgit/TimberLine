@@ -16,7 +16,7 @@
 .mm-profile .mm-profile-share > summary { border: 1px solid var(--line); border-radius: 7px; text-decoration: none; font-weight: 600; }
 .mm-profile .mm-profile-actions .button { min-height: 46px; padding: 9px 17px; border-radius: 7px; }
 .mm-profile-nav a[aria-current="page"] { box-shadow: inset 0 -3px var(--leaf); }
-.mm-profile-view-products, .mm-profile-view-markets { display: block; }
+.mm-profile-columns.mm-profile-view-products, .mm-profile-columns.mm-profile-view-markets { display: block; }
 .mm-profile-view-products .market-product-grid { grid-template-columns: repeat(auto-fit,minmax(min(200px, 100%),1fr)); }
 .mm-profile-more > summary { cursor: pointer; display: inline-flex; align-items: center; padding: 0 12px; color: var(--ink); text-decoration: underline; text-underline-offset: .2em; list-style: none; }
 .mm-profile-more > summary::-webkit-details-marker { display: none; }

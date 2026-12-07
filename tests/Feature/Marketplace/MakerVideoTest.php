@@ -278,6 +278,16 @@ it('hands a single made-to-order option to its authorized published seller witho
     $this->post($player.'/products/'.$tag->id)->assertStatus(303)->assertRedirect($destination)->assertSessionMissing('marketplace.video_tags');
     expect($tag->fresh()->clicks)->toBe(1)->and($variant->fresh()->inventory_quantity)->toBe(0);
     $this->assertDatabaseCount('marketplace_orders', 0);
+    $ordinarySlug = $this->maker->slug;
+    $this->maker->update(['slug' => 'carolina-barrel-co-hrcgig']);
+    $affiliateUrl = ConnectedWebsiteService::ORIGIN.'/products/convertible-lift-barrel-bar?variant='.$variant->id.'&ref=markets-and-makers#order';
+    expect($catalog->resolve($this->maker, $key))->toMatchArray(['affiliate' => true, 'href' => $affiliateUrl]);
+    $this->get($player)->assertOk()->assertSee('may earn a commission');
+    $this->post($player.'/products/'.$tag->id)->assertRedirect($affiliateUrl)->assertSessionMissing('marketplace.video_tags');
+    $this->assertDatabaseCount('marketplace_orders', 0);
+    $this->maker->update(['slug' => $ordinarySlug]);
+    expect($catalog->resolve($this->maker, $key))->toMatchArray(['affiliate' => false, 'href' => $destination]);
+    $this->get($player)->assertOk()->assertDontSee('may earn a commission');
     $ambiguous = $product->variants()->create([...$option, 'title' => 'Another finish']);
     expect($catalog->resolve($this->maker, $key)['href'])->toBeNull();
     $this->post($manager.'/video-variants', $select)->assertUnprocessable();
@@ -285,7 +295,7 @@ it('hands a single made-to-order option to its authorized published seller witho
     expect($catalog->resolve($this->maker, $key)['href'])->toBe($destination);
     $product->update(['handle' => 'other-destination']);
     $this->post($player.'/products/'.$tag->id)->assertRedirect($player);
-    expect($tag->fresh()->clicks)->toBe(1);
+    expect($tag->fresh()->clicks)->toBe(2);
     $product->update(['handle' => 'convertible-lift-barrel-bar', 'track_inventory' => true]);
     expect($catalog->resolve($this->maker, $key)['href'])->toBeNull();
     $product->update(['track_inventory' => false]);
