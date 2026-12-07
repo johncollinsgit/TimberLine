@@ -7,6 +7,22 @@ return [
         'test' => 'tests/Integration/MarketplaceMySqlRecoveryTest.php',
         'scenarios' => ['Restore the tenant foreign key and provider replay key after partial DDL while retaining encrypted messages and read receipts.'],
     ],
+    '2026_12_07_210200_create_marketplace_customer_notifications.php' => [
+        'test' => 'tests/Integration/MarketplaceMySqlRecoveryTest.php',
+        'scenarios' => ['Restore the unread index without changing the recipient, delivery key, or read state.'],
+    ],
+    '2026_12_07_173100_create_marketplace_ad_reports.php' => [
+        'test' => 'tests/Integration/MarketplaceMySqlRecoveryTest.php',
+        'scenarios' => ['Restore missing unique day index after table creation while retaining the operator report.'],
+    ],
+    '2026_12_07_120000_create_marketplace_market_organizers.php' => [
+        'test' => 'tests/Integration/MarketplaceMySqlRecoveryTest.php',
+        'scenarios' => ['Restore the identity and market uniqueness constraint and review queue index after durable table creation, preserving existing access decisions.'],
+    ],
+    '2026_12_07_210100_create_marketplace_customer_top_eights.php' => [
+        'test' => 'tests/Integration/MarketplaceMySqlRecoveryTest.php',
+        'scenarios' => ['Restore the missing share index after table creation and retain customer choices through replay and rollback.'],
+    ],
     '2026_12_04_200000_create_workspace_carrier_key_owners.php' => [
         'test' => 'tests/Integration/WorkspaceCarrierKeyMySqlRecoveryTest.php',
         'scenarios' => ['first table durably created without primary/foreign keys before the second table',

@@ -1,6 +1,7 @@
 <?php
 
 return [
+    'maker_invitation' => 'Sell your products, find new customers, find great markets, find your maker friends.',
     'studio_meta' => [
         'id' => env('STUDIO_META_APP_ID'),
         'secret' => env('STUDIO_META_APP_SECRET'),

@@ -102,12 +102,13 @@ class MarketplaceNativeCheckout
             abort_unless($promotion >= 0 && $promotion <= 10000, 422);
             foreach ($groups[$group]['lines'] as $entry) {
                 $listing = Listing::query()->with('maker')->lockForUpdate()->findOrFail($entry['listing']->id);
-                abort_unless($listing->status === 'approved' && $listing->maker->status === 'approved' && $rates->accepted($listing), 422, 'An item is awaiting approval or the maker’s current rate agreement.');
+                $rate = $rates->resolve($listing);
+                abort_unless($listing->status === 'approved' && $listing->maker->status === 'approved' && $rates->accepted($listing, $rate), 422, 'An item is awaiting approval or the maker’s current rate agreement.');
                 abort_unless($group === 'shipping' ? $listing->shipping : in_array((int) substr($group, 7), array_map('intval', $listing->pickup_location_ids ?? []), true), 422, 'This delivery option is no longer available.');
                 if ($group !== 'shipping') {
                     abort_unless(app(MarketplaceMarkets::class)->pickupAvailable($listing->maker, (int) substr($group, 7)), 422, 'The maker is not available for this market pickup.');
                 }
-                $amounts = $rates->amounts($listing->price_cents, $rates->resolve($listing));
+                $amounts = $rates->checkoutAmounts($listing, $rate);
                 $discount = intdiv($listing->price_cents * $promotion + 5000, 10000);
                 abort_unless($listing->price_cents - $discount >= 50, 422, 'The discounted item must be at least $0.50.');
                 $lines[] = [...array_intersect_key($entry, ['video_tag_id' => true]), 'cart_key' => $entry['key'], 'listing_id' => $listing->id, 'maker_id' => $listing->maker_id, 'title' => $listing->title, 'quantity' => $entry['quantity'], 'images' => $listing->images, ...$amounts, 'discount_unit_cents' => $discount, 'net_unit_cents' => $listing->price_cents - $discount, 'revision' => $listing->revision, 'location_gid' => app(MarketplaceStock::class)->location($listing, $group)];
@@ -115,6 +116,7 @@ class MarketplaceNativeCheckout
                     $shippingByMaker[$listing->maker_id] = max($shippingByMaker[$listing->maker_id] ?? 0, $listing->shipping_fee_cents ?? (int) ($settings->readiness['shipping_per_maker_cents'] ?? 600));
                 }
             }
+            $lines = $rates->allocateOrderFees($lines);
             $freeShipping = $group === 'shipping' && ! empty($settings->readiness['free_shipping_promotion']);
             $shippingActor = null;
             $shippingSubsidy = 0;
@@ -139,7 +141,7 @@ class MarketplaceNativeCheckout
                 return $pending;
             }
             $discount = collect($lines)->sum(fn ($l) => $l['discount_unit_cents'] * $l['quantity']);
-            $margin = collect($lines)->sum(fn ($l) => $l['fee_cents'] * $l['quantity']);
+            $margin = collect($lines)->sum(fn ($l) => MarketplaceRates::promotionMargin($l));
             $subsidy = (int) ($settings->readiness['promotion_subsidy_limit_cents'] ?? 0);
             abort_unless($discount + $shippingSubsidy <= $margin + $subsidy, 422, 'The promotion exceeds the operator’s approved marketplace subsidy.');
             $checkout = Checkout::create(['uuid' => $uuid, 'session_hash' => $owner, 'identity_id' => app(MarketplaceAccess::class)->identity($request)?->id, 'provider' => $provider, 'connection_id' => null, 'group_key' => $group, 'status' => 'creating', 'expires_at' => now()->addMinutes(45), 'snapshot' => ['fingerprint' => $fingerprint, 'merchant' => $merchant, 'lines' => $lines, 'shipping_by_maker' => $shippingByMaker, 'shipping_cents' => $shippingCollected, 'shipping_subsidy_cents' => $shippingSubsidy, 'shipping_subsidy_actor' => $shippingActor, 'subsidy_limit_cents' => $subsidy, 'nonce' => Str::random(40)]]);
@@ -289,8 +291,8 @@ class MarketplaceNativeCheckout
             abort_if($checkout->status === 'expired', 409, 'A late payment needs operator stock review.');
             $order = Order::firstOrCreate(['checkout_id' => $checkout->id], ['provider' => 'stripe', 'connection_id' => null, 'provider_order_gid' => $session['id'], 'number' => 'MM-'.str_pad((string) $checkout->id, 5, '0', STR_PAD_LEFT), 'identity_id' => $checkout->identity_id, 'customer' => ['email' => $email, 'shipping_address' => ['name' => $address['name'] ?? $session['customer_details']['name'] ?? '', 'address1' => data_get($address, 'address.line1'), 'address2' => data_get($address, 'address.line2'), 'city' => data_get($address, 'address.city'), 'provinceCode' => data_get($address, 'address.state'), 'zip' => data_get($address, 'address.postal_code'), 'countryCodeV2' => data_get($address, 'address.country')]], 'email_hash' => hash('sha256', $email), 'group_key' => $checkout->group_key, 'merchandise_cents' => $gross, 'discount_cents' => $gross - $net, 'shipping_cents' => $shipping, 'tax_cents' => $tax, 'total_cents' => $session['amount_total'], 'test_mode' => ! $merchant['livemode'], 'status' => 'paid']);
             foreach ($checkout->snapshot['lines'] as $snapshot) {
-                $line = OrderLine::firstOrCreate(['order_id' => $order->id, 'provider_line_gid' => $mapped[$snapshot['listing_id']]['id']], ['video_tag_id' => $snapshot['video_tag_id'] ?? null, 'maker_id' => $snapshot['maker_id'], 'listing_id' => $snapshot['listing_id'], 'title' => $snapshot['title'], 'quantity' => $snapshot['quantity'], 'unit_price_cents' => $snapshot['price_cents'], 'maker_unit_cents' => $snapshot['maker_cents'], 'rate_id' => $snapshot['rate_id'], 'discount_cents' => $snapshot['discount_unit_cents'] * $snapshot['quantity']]);
-                LedgerEntry::firstOrCreate(['source_key' => 'sale:'.$line->id], ['maker_id' => $line->maker_id, 'order_line_id' => $line->id, 'kind' => 'merchandise', 'amount_cents' => $line->maker_unit_cents * $line->quantity]);
+                $line = OrderLine::firstOrCreate(['order_id' => $order->id, 'provider_line_gid' => $mapped[$snapshot['listing_id']]['id']], ['video_tag_id' => $snapshot['video_tag_id'] ?? null, 'maker_id' => $snapshot['maker_id'], 'listing_id' => $snapshot['listing_id'], 'title' => $snapshot['title'], 'quantity' => $snapshot['quantity'], 'unit_price_cents' => $snapshot['price_cents'], 'maker_unit_cents' => $snapshot['maker_cents'], 'maker_total_cents' => $snapshot['maker_total_cents'] ?? null, 'rate_id' => $snapshot['rate_id'], 'discount_cents' => $snapshot['discount_unit_cents'] * $snapshot['quantity']]);
+                LedgerEntry::firstOrCreate(['source_key' => 'sale:'.$line->id], ['maker_id' => $line->maker_id, 'order_line_id' => $line->id, 'kind' => 'merchandise', 'amount_cents' => $line->makerTotalCents()]);
             }
             $checkout->forceFill(['status' => 'paid', 'paid_at' => $checkout->paid_at ?? now(), 'provider_order_gid' => $session['id'], 'provider_payment_ref' => $pi['id'], 'provider_cart' => [...$checkout->provider_cart, 'payment_intent_id' => $pi['id'], 'settled_lines' => $mapped, 'shipping_tax_cents' => (int) data_get($session, 'shipping_cost.amount_tax', 0)]])->save();
             app(MarketplaceStock::class)->settle($checkout, true);
@@ -340,6 +342,9 @@ class MarketplaceNativeCheckout
             }
             $line->forceFill(['fulfillment_status' => $action === 'ready' ? 'ready' : 'fulfilled', 'fulfilled_at' => $action === 'ready' ? null : now(), 'tracking_number' => $data['tracking_number'] ?? null, 'tracking_url' => $data['tracking_url'] ?? null])->save();
             Audit::create(['action' => 'native.fulfillment.'.$action, 'subject_id' => $line->id, 'details' => ['request' => $uuid]]);
+            if ($pickup) {
+                app(MarketplaceNotifications::class)->pickupMilestone($line, $action);
+            }
             app(MarketplaceOrders::class)->releaseEarnings($order);
         });
     }
@@ -447,7 +452,7 @@ class MarketplaceNativeCheckout
                 $quantity = $operation->payload['quantity'];
                 abort_unless($line->refunded_quantity + $quantity <= $line->quantity, 422);
                 $eligible = LedgerEntry::where('source_key', 'sale:'.$line->id)->whereNotNull('eligible_at')->exists();
-                LedgerEntry::create(['source_key' => $key, 'maker_id' => $line->maker_id, 'order_line_id' => $line->id, 'kind' => 'refund', 'amount_cents' => -$line->maker_unit_cents * $quantity, 'eligible_at' => ! $order->test_mode && $eligible ? now() : null]);
+                LedgerEntry::create(['source_key' => $key, 'maker_id' => $line->maker_id, 'order_line_id' => $line->id, 'kind' => 'refund', 'amount_cents' => -$line->makerRefundCents($quantity), 'eligible_at' => ! $order->test_mode && $eligible ? now() : null]);
                 $line->increment('refunded_quantity', $quantity);
                 if ($operation->payload['shipping_cents'] > 0) {
                     $order->forceFill(['shipping_refunds' => [...($order->shipping_refunds ?? []), $refund['id'] => ['amount_cents' => $operation->payload['shipping_cents'], 'status' => 'review']]])->save();

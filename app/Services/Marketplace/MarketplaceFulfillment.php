@@ -49,7 +49,10 @@ class MarketplaceFulfillment
         abort_unless($fulfillments !== [], 422, 'Shopify has no remaining fulfillment for this item. Reconcile the order first.');
         if ($action === 'ready') {
             $this->shopify->operation($connection, $uuid, 'pickup_ready', $line->id, ['fulfillments' => $fulfillments], fn () => $this->shopify->graph($connection, 'mutation MarketplacePickup($input: FulfillmentOrderLineItemsPreparedForPickupInput!) { fulfillmentOrderLineItemsPreparedForPickup(input: $input) { userErrors { field message } } }', ['input' => ['lineItemsByFulfillmentOrder' => $fulfillments]]));
-            $line->forceFill(['fulfillment_status' => 'ready'])->save();
+            \Illuminate\Support\Facades\DB::transaction(function () use ($line): void {
+                $line->forceFill(['fulfillment_status' => 'ready'])->save();
+                app(MarketplaceNotifications::class)->pickupMilestone($line, 'ready');
+            });
 
             return;
         }

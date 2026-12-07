@@ -6,6 +6,25 @@ use Illuminate\Support\Facades\Schema;
 
 uses(Tests\TestCase::class);
 
+it('repairs organizer access indexes without changing the operator decision', function (): void {
+    $migration = require database_path('migrations/2026_12_07_120000_create_marketplace_market_organizers.php');
+    $migration->up();
+    $id = DB::table('marketplace_market_organizers')->insertGetId([
+        'identity_id' => 711, 'market_id' => 722, 'requested_name' => 'Fixture market',
+        'status' => 'approved', 'reviewed_by' => 733, 'context' => 'encrypted-sentinel',
+    ]);
+    $before = (array) DB::table('marketplace_market_organizers')->find($id);
+    Schema::table('marketplace_market_organizers', fn (Blueprint $table) => $table->dropUnique('mm_organizer_identity_market'));
+    Schema::table('marketplace_market_organizers', fn (Blueprint $table) => $table->dropIndex('mm_organizer_status'));
+    $migration->up();
+    $migration->up();
+    $migration->down();
+    expect(Schema::hasIndex('marketplace_market_organizers', 'mm_organizer_identity_market', 'unique'))->toBeTrue()
+        ->and(Schema::hasIndex('marketplace_market_organizers', 'mm_organizer_status'))->toBeTrue()
+        ->and((array) DB::table('marketplace_market_organizers')->find($id))->toBe($before);
+    DB::table('marketplace_market_organizers')->where('id', $id)->delete();
+});
+
 beforeEach(function (): void {
     if (DB::connection()->getDriverName() !== 'mysql' || ! preg_match('/(^|_)(ci|test|testing)(_|$)/i', DB::connection()->getDatabaseName())) {
         $this->markTestSkipped('Requires a disposable MySQL test database.');
@@ -68,6 +87,61 @@ it('does not delete conflicting marketplace identities to force a unique key rep
     } finally {
         DB::table('marketplace_identities')->where('email', 'conflict@example.test')->delete();
         $migration->up();
+    }
+});
+
+it('repairs a missing notification unread index while preserving the received and read event', function (): void {
+    $migration = require database_path('migrations/2026_12_07_210200_create_marketplace_customer_notifications.php');
+    $migration->up();
+    $table = 'marketplace_customer_notifications';
+    $key = ['identity_id' => 887731, 'event_key' => str_repeat('a', 64)];
+    DB::table($table)->insert([...$key, 'kind' => 'follow', 'subject_id' => 123, 'maker_id' => 123,
+        'message' => 'Fixture activity.', 'created_at' => now(), 'read_at' => now()]);
+    $row = DB::table($table)->where($key);
+    $before = (array) $row->first();
+    try {
+        Schema::table($table, fn (Blueprint $t) => $t->dropIndex('mm_notice_unread'));
+        $migration->up();
+        $migration->up();
+        $migration->down();
+        expect(Schema::hasIndex($table, 'mm_notice_unread'))->toBeTrue()->and((array) $row->first())->toBe($before);
+    } finally {
+        $row->delete();
+    }
+});
+
+it('restores the missing top eight sharing index while retaining the customer list and sharing state', function (): void {
+    $migration = require database_path('migrations/2026_12_07_210100_create_marketplace_customer_top_eights.php');
+    $migration->up();
+    $table = 'marketplace_customer_top_eights';
+    $owner = 97832651;
+    DB::table($table)->insert(['identity_id' => $owner, 'maker_ids' => json_encode([3, 7]), 'share_key' => (string) \Illuminate\Support\Str::uuid()]);
+    $row = DB::table($table)->where('identity_id', $owner);
+    $before = (array) $row->first();
+    try {
+        Schema::table($table, fn (Blueprint $t) => $t->dropUnique('mm_top_eight_share'));
+        $migration->up();
+        $migration->up();
+        $migration->down();
+        expect(Schema::hasIndex($table, 'mm_top_eight_share', 'unique'))->toBeTrue()
+            ->and((array) $row->first())->toBe($before);
+    } finally {
+        $row->delete();
+    }
+});
+
+it('recovers the daily advertising report index with its original evidence', function (): void {
+    $migration = require database_path('migrations/2026_12_07_173100_create_marketplace_ad_reports.php');
+    $migration->up();
+    $id = DB::table('marketplace_ad_reports')->insertGetId(['request_id' => 923, 'report_date' => '2026-12-08', 'evidence' => 'fixture report', 'reviewer_id' => 5]);
+    try {
+        Schema::table('marketplace_ad_reports', fn (Blueprint $t) => $t->dropUnique('mm_ad_report_day'));
+        $migration->up();
+        $migration->up();
+        expect(Schema::hasIndex('marketplace_ad_reports', 'mm_ad_report_day', 'unique'))->toBeTrue()
+            ->and(DB::table('marketplace_ad_reports')->where('id', $id)->value('evidence'))->toBe('fixture report');
+    } finally {
+        DB::table('marketplace_ad_reports')->where('id', $id)->delete();
     }
 });
 

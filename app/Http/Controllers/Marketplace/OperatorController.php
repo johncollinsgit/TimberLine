@@ -7,6 +7,7 @@ use App\Models\Marketplace\Audit;
 use App\Models\Marketplace\Connection;
 use App\Models\Marketplace\Listing;
 use App\Models\Marketplace\Maker;
+use App\Models\Marketplace\MarketOrganizer;
 use App\Models\Marketplace\Operation;
 use App\Models\Marketplace\Order;
 use App\Models\Marketplace\OrderLine;
@@ -44,6 +45,9 @@ class OperatorController extends Controller
 
         return view('marketplace.operator', [
             ...$report,
+            'organizerRequests' => $tab === 'markets' ? MarketOrganizer::whereIn('status', ['requested', 'approved'])
+                ->with('identity:id,email', 'market:id,name')->orderByRaw("case when status = 'requested' then 0 else 1 end")
+                ->latest('id')->paginate(15, ['*'], 'organizers')->withQueryString()->fragment('organizer-access') : null,
             'markets' => \App\Models\Marketplace\Market::with('makers', 'pickupLocation')->latest('starts_at')->limit(100)->get(),
             'tab' => $tab, 'settings' => $settings, 'connection' => Connection::query()->find($settings->connection_id), 'blockers' => $checkout->blockers(),
             'merchantStore' => $merchantStore, 'consoleBusinessName' => $brandName,

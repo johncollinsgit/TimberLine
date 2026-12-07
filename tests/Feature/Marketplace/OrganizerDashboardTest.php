@@ -1,0 +1,136 @@
+<?php
+
+use App\Models\Marketplace\Checkout;
+use App\Models\Marketplace\Identity;
+use App\Models\Marketplace\Maker;
+use App\Models\Marketplace\Market;
+use App\Models\Marketplace\MarketOrganizer;
+use App\Models\Marketplace\Order;
+use App\Models\Marketplace\OrderLine;
+use App\Models\User;
+use Illuminate\Routing\RouteCollection;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Str;
+
+beforeEach(function (): void {
+    $this->staff = User::factory()->create(['is_active' => true, 'email_verified_at' => now()]);
+    config(['marketplace.enabled' => true, 'marketplace.checkout_provider' => 'shopify', 'marketplace.host' => 'marketsandmakers.test',
+        'app.url' => 'https://app.theeverbranch.test', 'marketplace.operator_user_ids' => [$this->staff->id]]);
+    Route::middleware('web')->group(base_path('routes/marketplace.php'));
+    $routes = new RouteCollection;
+    foreach ([true, false] as $public) {
+        foreach (Route::getRoutes() as $route) {
+            if (str_starts_with((string) $route->getName(), 'marketplace.public.') === $public) {
+                $routes->add($route);
+            }
+        }
+    }
+    Route::setRoutes($routes);
+    $this->withoutVite();
+    $this->host = 'https://marketsandmakers.test';
+    $this->organizer = Identity::create(['email' => 'private-host@example.test', 'active' => true]);
+    $this->other = Identity::create(['email' => 'other-host@example.test', 'active' => true]);
+});
+
+function organizerMarket(string $name, string $status = 'published', ?int $pickup = null): Market
+{
+    return Market::create(['name' => $name, 'slug' => Str::slug($name), 'status' => $status, 'address' => '12 Test Lane',
+        'starts_at' => now()->addWeek(), 'ends_at' => now()->addWeek()->addHours(4), 'created_by' => 1, 'pickup_location_id' => $pickup]);
+}
+
+function organizerGrant(Identity $identity, Market $market, User $staff): void
+{
+    MarketOrganizer::create(['market_id' => $market->id, 'identity_id' => $identity->id,
+        'requested_name' => $market->name, 'status' => 'approved', 'reviewed_by' => $staff->id]);
+}
+
+function organizerPickupOrder(int $pickup, Maker $maker, int $quantity, bool $test = false): Order
+{
+    $key = 'pickup:'.$pickup;
+    $checkout = Checkout::create(['uuid' => (string) Str::uuid(), 'session_hash' => hash('sha256', Str::random()),
+        'provider' => 'stripe', 'group_key' => $key, 'status' => 'paid', 'snapshot' => [], 'expires_at' => now()->addHour()]);
+    $order = Order::create(['checkout_id' => $checkout->id, 'provider' => 'stripe', 'provider_order_gid' => Str::uuid()->toString(),
+        'number' => 'PRIVATE-ORDER', 'customer' => ['email' => 'private-buyer@example.test'], 'email_hash' => hash('sha256', 'private-buyer@example.test'),
+        'group_key' => $key, 'merchandise_cents' => 5000, 'total_cents' => 5000, 'test_mode' => $test]);
+    OrderLine::create(['order_id' => $order->id, 'maker_id' => $maker->id, 'listing_id' => 1, 'provider_line_gid' => Str::uuid()->toString(),
+        'title' => 'Private purchase title', 'quantity' => $quantity, 'unit_price_cents' => 500, 'maker_unit_cents' => 400, 'rate_id' => 1]);
+
+    return $order;
+}
+
+test('market access requires a verified request and a separate operator decision for the specified event', function (): void {
+    $event = organizerMarket('Upcoming Spring Market');
+    $draft = organizerMarket('Unpublished private event', 'draft');
+    $setup = $this->host.'/organizer/setup';
+    $dashboard = $this->host.'/organizer';
+    $this->get($dashboard)->assertRedirect(route('marketplace.public.join', ['role' => 'market']));
+    $this->post($setup, ['market_id' => $event->id, 'context' => 'I organize this event.'])->assertForbidden();
+    $this->withSession(['marketplace_identity' => $this->organizer->id]);
+    $this->get($setup)->assertOk()->assertSeeText($event->name)->assertDontSeeText($draft->name);
+    $this->post($setup, ['market_id' => $draft->id, 'context' => 'A guessed ID'])->assertNotFound();
+    $data = ['market_id' => $event->id, 'identity_id' => $this->other->id, 'status' => 'approved', 'context' => 'Check my private festival contract'];
+    $this->post($setup, $data)->assertRedirect($setup);
+    $this->post($setup, $data)->assertRedirect($setup);
+    $claim = MarketOrganizer::sole();
+    expect($claim->identity_id)->toBe($this->organizer->id)->and($claim->status)->toBe('requested');
+    expect(DB::table('marketplace_market_organizers')->value('context'))->not->toContain('private festival contract');
+    $this->get($dashboard)->assertRedirect($setup);
+    $this->get($this->host.'/markets')->assertDontSee($this->organizer->email)->assertDontSee('private festival contract');
+    $review = 'https://app.theeverbranch.test/marketplace/operations/market-organizers/'.$claim->id;
+    $this->actingAs(User::factory()->create())->post($review, ['decision' => 'approve'])->assertForbidden();
+    $this->actingAs($this->staff)->post($review, ['decision' => 'approve', 'market_id' => $draft->id])->assertUnprocessable();
+    $this->post($review, ['decision' => 'approve'])->assertRedirect();
+    $this->get($dashboard)->assertOk()->assertSeeText($event->name)->assertDontSeeText($draft->name);
+    $this->withSession(['marketplace_identity' => $this->other->id])->get($dashboard)->assertRedirect($setup);
+    $this->post($setup, ['requested_name' => 'Unlisted festival', 'context' => 'I run the festival.'])->assertRedirect();
+    $unlisted = MarketOrganizer::where('identity_id', $this->other->id)->sole();
+    $this->post('https://app.theeverbranch.test/marketplace/operations/market-organizers/'.$unlisted->id, ['decision' => 'approve', 'market_id' => $draft->id])->assertRedirect();
+    $this->get($dashboard)->assertOk()->assertSeeText($draft->name)->assertDontSeeText($event->name);
+    $this->post($review, ['decision' => 'revoke'])->assertRedirect();
+    $this->withSession(['marketplace_identity' => $this->organizer->id])->get($dashboard)->assertRedirect($setup);
+    $this->assertDatabaseHas('marketplace_audits', ['actor_user_id' => $this->staff->id, 'action' => 'market.organizer_revoked']);
+
+    $this->post($setup, ['requested_name' => 'Spring fair alternate name', 'context' => 'Confirm my renewed organizer contract.'])->assertRedirect();
+    $again = MarketOrganizer::where('status', 'requested')->sole();
+    $this->post('https://app.theeverbranch.test/marketplace/operations/market-organizers/'.$again->id, ['decision' => 'approve', 'market_id' => $event->id])->assertRedirect();
+    expect($claim->fresh()->status)->toBe('approved')->and($again->fresh()->status)->toBe('matched');
+    $this->get($dashboard)->assertOk()->assertSeeText($event->name);
+});
+
+test('organizers manage only their own roster and see only their event’s live pickup counts', function (): void {
+    $event = organizerMarket('My event', 'published', 51);
+    $otherEvent = organizerMarket('Another organizer event', 'published', 52);
+    organizerGrant($this->organizer, $event, $this->staff);
+    organizerGrant($this->other, $otherEvent, $this->staff);
+    $maker = Maker::create(['name' => 'Linwood Studio', 'slug' => 'linwood', 'city' => 'Easley', 'story' => 'Fibres', 'status' => 'approved']);
+    $pending = Maker::create(['name' => 'Pending studio', 'slug' => 'pending', 'city' => 'Easley', 'story' => 'Fibres', 'status' => 'pending']);
+    $otherEvent->makers()->attach($maker->id, ['status' => 'applied']);
+    $dashboard = $this->host.'/organizer';
+    $path = fn ($market) => $dashboard.'/markets/'.$market->id.'/makers';
+    $this->withSession(['marketplace_identity' => $this->organizer->id]);
+    $this->post($path($otherEvent), ['maker_id' => $maker->id, 'action' => 'approve'])->assertNotFound();
+    $this->post($path($event), ['maker_id' => $pending->id, 'action' => 'invite'])->assertNotFound();
+    $this->get($dashboard.'?search=Linwood')->assertOk()->assertSeeText('Linwood Studio')->assertDontSee($otherEvent->name);
+    $this->post($path($event), ['maker_id' => $maker->id, 'action' => 'invite'])->assertRedirect();
+    $this->post($path($event), ['maker_id' => $maker->id, 'action' => 'approve'])->assertConflict();
+    $event->makers()->updateExistingPivot($maker->id, ['status' => 'applied', 'notes' => 'Private staff-only note']);
+    $this->get($dashboard)->assertOk()->assertSeeText('Maker requests (1)')->assertDontSee('Private staff-only note');
+    $this->post($path($event), ['maker_id' => $maker->id, 'action' => 'approve', 'booth' => 'B4'])->assertRedirect();
+    $this->post($path($event), ['maker_id' => $maker->id, 'action' => 'booth', 'booth' => 'B7', 'notes' => 'attempt to overwrite'])->assertRedirect();
+    $this->assertDatabaseHas('marketplace_market_makers', ['market_id' => $event->id, 'status' => 'approved', 'booth' => 'B7', 'notes' => 'Private staff-only note']);
+    $sale = organizerPickupOrder(51, $maker, 4);
+    $sale->lines()->update(['refunded_quantity' => 1, 'fulfillment_status' => 'ready']);
+    organizerPickupOrder(51, $maker, 22, true);
+    $otherSale = organizerPickupOrder(52, $maker, 33);
+    $this->get($dashboard)->assertOk()->assertSeeText('Approved roster (1)')->assertSeeText('Booth B7')
+        ->assertDontSee('Private purchase title')->assertDontSee('private-buyer@example.test')->assertDontSee('PRIVATE-ORDER')
+        ->assertViewHas('pickups', fn ($rows) => $rows->count() === 1 && (int) $rows['pickup:51']->ready === 3 && (int) $rows['pickup:51']->waiting === 0);
+    $this->post($path($event), ['maker_id' => $maker->id, 'action' => 'decline'])->assertRedirect();
+    expect($sale->fresh()->review_required)->toBeTrue()->and($otherSale->fresh()->review_required)->toBeFalse();
+    $this->get($dashboard)->assertViewHas('pickups', fn ($rows) => (int) $rows['pickup:51']->held === 3);
+    $otherEvent->update(['pickup_location_id' => 51]);
+    $this->get($dashboard)->assertOk()->assertSeeText('shared location')->assertViewHas('pickups', fn ($rows) => $rows->isEmpty());
+    $this->organizer->update(['active' => false]);
+    $this->post($path($event), ['maker_id' => $maker->id, 'action' => 'invite'])->assertForbidden();
+});

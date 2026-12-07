@@ -155,7 +155,7 @@ test('linked preview details use consistent fictional order and statement amount
             ->and($query)->not->toMatch('/(?:from|join)\s+["`]?tenant(?:s|_)/i')
             ->and($query)->not->toContain('marketplace_', 'website_', 'shopify');
     }
-    $this->get($this->previewUrl.'?tab=statements')->assertSeeText('$40.80')->assertSeeText('no automatic payout');
+    $this->get($this->previewUrl.'?tab=statements')->assertSeeText('$42.79')->assertSeeText('no automatic payout');
     $this->get($this->previewUrl.'?tab=orders')->assertSeeText('$38.16')->assertSeeText('$67.84')->assertSeeText('$50.88');
     Http::assertNothingSent();
     Mail::assertNothingSent();

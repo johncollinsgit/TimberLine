@@ -1,4 +1,4 @@
-@extends('marketplace.management-layout', ['consoleRole' => 'operator', 'consoleTab' => 'support', 'consoleBase' => route('marketplace.operator.index'), 'consoleContext' => 'Markets & Makers'])
+@extends('marketplace.management-layout', ['consoleRole' => 'operator', 'consoleTab' => 'support', 'consoleBase' => route('marketplace.operator.index'), 'consoleContext' => 'Markets & Makers', 'consoleTitle' => 'Support inbox'])
 @section('title', 'Support message')
 @section('content')
 <a class="text-link" href="{{ route('marketplace.operator.support') }}">Support inbox</a>

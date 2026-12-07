@@ -1,4 +1,4 @@
-@extends('marketplace.management-layout', ['consoleRole' => 'operator', 'consoleTab' => 'support', 'consoleBase' => route('marketplace.operator.index'), 'consoleContext' => 'Markets & Makers'])
+@extends('marketplace.management-layout', ['consoleRole' => 'operator', 'consoleTab' => 'support', 'consoleBase' => route('marketplace.operator.index'), 'consoleContext' => 'Markets & Makers', 'consoleTitle' => 'Support inbox'])
 @section('title', 'Support inbox')
 @section('content')
 <h1>Support inbox</h1>
