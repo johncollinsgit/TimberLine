@@ -6820,15 +6820,15 @@ CREATE TABLE `marketplace_event_pickup_lines` (
   `market_id` bigint unsigned NOT NULL,
   `organizer_assignment_id` bigint unsigned NOT NULL,
   `organizer_identity_id` bigint unsigned NOT NULL,
-  `status` varchar(32) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `status` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `terms` json NOT NULL,
-  `private_details` text COLLATE utf8mb4_unicode_ci,
+  `private_details` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
   `reminder_at` timestamp NOT NULL,
   `reminded_at` timestamp NULL DEFAULT NULL,
   `resolve_at` timestamp NOT NULL,
   `collected_at` timestamp NULL DEFAULT NULL,
   `collected_by` bigint unsigned DEFAULT NULL,
-  `refund_key` char(36) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `refund_key` char(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `organizer_accrued_cents` int NOT NULL DEFAULT '0',
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
@@ -6952,6 +6952,55 @@ CREATE TABLE `marketplace_listings` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `mm_listing_slug` (`slug`),
   KEY `mm_listing_maker` (`maker_id`,`status`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `marketplace_local_ad_days`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `marketplace_local_ad_days` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `request_id` bigint unsigned NOT NULL,
+  `day` date NOT NULL,
+  `views` int unsigned NOT NULL DEFAULT '0',
+  `clicks` int unsigned NOT NULL DEFAULT '0',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `mm_local_ad_daily_report` (`request_id`,`day`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `marketplace_local_ad_visits`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `marketplace_local_ad_visits` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `request_id` bigint unsigned NOT NULL,
+  `day` date NOT NULL,
+  `viewer_key` char(64) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `clicked_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `mm_local_ad_daily_viewer` (`request_id`,`day`,`viewer_key`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `marketplace_local_ads`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `marketplace_local_ads` (
+  `request_id` bigint unsigned NOT NULL,
+  `maker_id` bigint unsigned NOT NULL,
+  `listing_id` bigint unsigned NOT NULL,
+  `revision` char(36) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `status` varchar(16) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'proposed',
+  `headline` varchar(100) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `copy` varchar(260) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `photo_url` text COLLATE utf8mb4_unicode_ci,
+  `starts_on` date NOT NULL,
+  `ends_on` date NOT NULL,
+  `reviewer_id` bigint unsigned NOT NULL,
+  `approved_by` bigint unsigned DEFAULT NULL,
+  `approved_at` timestamp NULL DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`request_id`),
+  KEY `mm_local_ad_dates` (`status`,`starts_on`,`ends_on`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `marketplace_login_links`;
@@ -7204,12 +7253,12 @@ DROP TABLE IF EXISTS `marketplace_pickup_asks`;
 /*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `marketplace_pickup_asks` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
-  `request_key` char(36) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `request_key` char(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `offer_id` bigint unsigned NOT NULL,
   `identity_id` bigint unsigned NOT NULL,
   `quantity` int unsigned NOT NULL,
-  `terms_hash` varchar(64) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `status` varchar(24) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `terms_hash` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `status` varchar(24) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `reviewed_by` bigint unsigned DEFAULT NULL,
   `checkout_id` bigint unsigned DEFAULT NULL,
   `expires_at` timestamp NOT NULL,
@@ -7244,8 +7293,8 @@ CREATE TABLE `marketplace_pickup_offers` (
   `listing_id` bigint unsigned NOT NULL,
   `maker_id` bigint unsigned NOT NULL,
   `accepted_by` bigint unsigned NOT NULL,
-  `kind` varchar(24) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `terms` text COLLATE utf8mb4_unicode_ci,
+  `kind` varchar(24) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `terms` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
   `active` tinyint(1) NOT NULL,
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
@@ -7276,10 +7325,10 @@ CREATE TABLE `marketplace_pickup_organizer_statements` (
   `identity_id` bigint unsigned NOT NULL,
   `week_ending` date NOT NULL,
   `amount_cents` int NOT NULL,
-  `status` varchar(20) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `status` varchar(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `reviewed_by` bigint unsigned NOT NULL,
   `paid_by` bigint unsigned DEFAULT NULL,
-  `payment_reference` text COLLATE utf8mb4_unicode_ci,
+  `payment_reference` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
   `paid_at` timestamp NULL DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
@@ -15616,3 +15665,4 @@ INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (370,'2026_12_07_23
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (371,'2026_12_08_001000_create_marketplace_identity_factors_table',72);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (372,'2026_12_08_080000_create_marketplace_community',72);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (373,'2026_12_08_090000_create_marketplace_event_pickups',73);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (374,'2026_12_08_110000_create_marketplace_local_ads',74);
