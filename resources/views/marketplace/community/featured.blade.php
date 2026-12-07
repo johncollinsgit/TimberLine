@@ -6,10 +6,10 @@
     <div class="community-gallery">
         @forelse($entries as $entry)
             <figure>
-                <a href="{{ route('marketplace.public.community.show', $entry->parent_id ?? $entry->id) }}#community-{{ $entry->id }}">
+                <a href="{{ route('marketplace.public.community.permalink', $entry->id) }}">
                     <img class="community-photo" src="{{ route('marketplace.public.community.featured.photo', $entry->id) }}" alt="{{ $entry->photo->alt }}" loading="lazy">
-                    <figcaption>{{ $entry->public_name }}</figcaption>
                 </a>
+                <figcaption>{{ $entry->public_name }}</figcaption>
             </figure>
         @empty<p>Featured photos will appear here when selected by the marketplace team with the photographer’s permission.</p>@endforelse
     </div>

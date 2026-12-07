@@ -12,7 +12,7 @@
             <a class="community-author" href="{{ route('marketplace.public.community.index', ['market' => $entry->market->slug]) }}">{{ $entry->public_name }}</a>
         @else<strong>{{ $entry->public_name }}</strong>@endif
         <small>{{ match($entry->actor_kind) { 'maker' => 'Maker', 'market' => 'Market organizer', default => 'Community member' } }} ·
-            <time datetime="{{ $entry->published_at->toIso8601String() }}">{{ $entry->published_at->format('M j, Y') }}</time>
+            <a href="{{ route('marketplace.public.community.permalink', $entry->id) }}" aria-label="Open {{ $entry->parent_id ? 'comment' : 'post' }} from {{ $entry->published_at->format('M j, Y') }}"><time datetime="{{ $entry->published_at->toIso8601String() }}">{{ $entry->published_at->format('M j, Y') }}</time></a>
         </small>
         </div>
     </header>
