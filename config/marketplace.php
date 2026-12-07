@@ -33,8 +33,6 @@ return [
         'shop' => env('MARKETPLACE_CHANNEL_PILOT_SHOP'),
         'variant_id' => env('MARKETPLACE_CHANNEL_PILOT_VARIANT_ID'),
         'sku' => env('MARKETPLACE_CHANNEL_PILOT_SKU'),
-        'channel_token' => env('MARKETPLACE_CHANNEL_PILOT_TOKEN'),
-        'attribution' => env('MARKETPLACE_CHANNEL_PILOT_ATTRIBUTION'),
         'order_enabled' => (bool) env('MARKETPLACE_CHANNEL_PILOT_ORDER_ENABLED', false),
     ],
     'currency' => 'USD',

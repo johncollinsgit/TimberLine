@@ -62,7 +62,7 @@ GRAPHQL;
     public function catalog(ShopifyStore $store): array
     {
         $id = 'gid://shopify/ProductVariant/'.config('marketplace.shopify_channel_pilot.variant_id');
-        $data = $this->request($store, self::CATALOG, ['id' => $id], false);
+        $data = $this->request($store, self::CATALOG, ['id' => $id]);
         $variant = $data['productVariant'] ?? null;
         abort_unless(($variant['id'] ?? null) === $id && ($variant['sku'] ?? null) === config('marketplace.shopify_channel_pilot.sku')
             && data_get($data, 'shop.currencyCode') === 'USD' && data_get($variant, 'product.status') === 'DRAFT', 409, 'The selected private draft SKU is no longer available for this pilot.');
@@ -85,10 +85,9 @@ GRAPHQL;
             'status' => 'completed', 'payload' => ['shop' => $store->shop_domain, 'identity_id' => $identityId, 'variant' => $variant]]);
     }
 
-    private function request(ShopifyStore $store, string $query, array $variables, bool $channel): array
+    private function request(ShopifyStore $store, string $query, array $variables): array
     {
-        $token = $channel ? config('marketplace.shopify_channel_pilot.channel_token') : $store->access_token;
-        abort_unless(filled($token), 423, 'The Shopify installation for this operation is not connected.');
+        $token = app(EvergroveChannelInstallation::class)->token($store);
         $response = Http::withoutRedirecting()->acceptJson()->connectTimeout(3)->timeout(12)
             ->withHeaders(['X-Shopify-Access-Token' => $token])->post('https://'.$store->shop_domain.'/admin/api/'.config('marketplace.api_version').'/graphql.json',
                 ['query' => $query, 'variables' => $variables ?: (object) []]);
@@ -101,8 +100,8 @@ GRAPHQL;
 
     private function grant(ShopifyStore $store): string
     {
-        $handle = config('marketplace.shopify_channel_pilot.attribution');
-        $data = $this->request($store, self::GRANT, [], true);
+        $handle = config('evergrove_channel.attribution');
+        $data = $this->request($store, self::GRANT, []);
         $scopes = collect(data_get($data, 'currentAppInstallation.accessScopes', []))->pluck('handle');
         $approved = collect(data_get($data, 'orderAttributionDefinitions.nodes', []))->firstWhere('handle', $handle);
         abort_unless(is_string($handle) && $handle !== '' && ($approved['displayName'] ?? null) === 'Markets & Makers'
@@ -136,7 +135,7 @@ GRAPHQL;
         abort_unless($operation->kind === 'shopify_channel_pilot' && $operation->subject_id == $maker->id && $terms['shop'] === $store->shop_domain
             && $terms['store_id'] === $store->id && $terms['tenant_id'] === $maker->tenant_id && $terms['handle'] === $handle, 409);
         $lookup = 'query MarketplacePilotRecover($query: String!) { shop { myshopifyDomain } orders(first: 2, query: $query) { nodes { '.self::ORDER_FIELDS.' } pageInfo { hasNextPage } } }';
-        $result = $this->request($store, $lookup, ['query' => 'source_identifier:'.$reference], true);
+        $result = $this->request($store, $lookup, ['query' => 'source_identifier:'.$reference]);
         $matches = data_get($result, 'orders.nodes');
         abort_unless(is_array($matches) && count($matches) <= 1 && data_get($result, 'orders.pageInfo.hasNextPage') === false, 409, 'The original Shopify order needs review.');
         if ($matches === []) {
@@ -151,7 +150,7 @@ GRAPHQL;
             $mutation = 'mutation MarketplacePilotCreate($order: OrderCreateOrderInput!, $options: OrderCreateOptionsInput!) { orderCreate(order: $order, options: $options) { order { '.self::ORDER_FIELDS.' } userErrors { field message } } }';
             // A mutation cannot contain the shop query field. The recovery read verifies shop and result.
             $response = Http::withoutRedirecting()->acceptJson()->connectTimeout(3)->timeout(12)
-                ->withHeaders(['X-Shopify-Access-Token' => config('marketplace.shopify_channel_pilot.channel_token')])
+                ->withHeaders(['X-Shopify-Access-Token' => app(EvergroveChannelInstallation::class)->token($store)])
                 ->post('https://'.$store->shop_domain.'/admin/api/'.config('marketplace.api_version').'/graphql.json', ['query' => $mutation,
                     'variables' => ['order' => $order, 'options' => ['inventoryBehaviour' => 'BYPASS', 'sendReceipt' => false, 'sendFulfillmentReceipt' => false]]]);
             abort_unless($response->successful() && ! $response->json('errors') && ! $response->json('data.orderCreate.userErrors') && is_array($response->json('data.orderCreate.order')),

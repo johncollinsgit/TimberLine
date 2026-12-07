@@ -33,8 +33,11 @@ beforeEach(function (): void {
     $this->store = ShopifyStore::create(['tenant_id' => $tenant->id, 'shop_domain' => 'pilot-shop.myshopify.com', 'store_key' => 'retail',
         'store_role' => 'retail', 'access_token' => 'fixture-catalog-token', 'installed_at' => now()]);
     config(['marketplace.shopify_channel_pilot' => ['maker_id' => $this->maker->id, 'shop' => $this->store->shop_domain,
-        'variant_id' => '808', 'sku' => 'MM-PRIVATE-PILOT', 'order_enabled' => true, 'attribution' => 'channel:markets-and-makers',
-        'channel_token' => 'fixture-channel-token']]);
+        'variant_id' => '808', 'sku' => 'MM-PRIVATE-PILOT', 'order_enabled' => true],
+        'evergrove_channel.client_id' => 'fixture-channel-app', 'evergrove_channel.client_secret' => str_repeat('x', 32)]);
+    Operation::create(['uuid' => Ramsey\Uuid\Uuid::uuid5(Ramsey\Uuid\Uuid::NAMESPACE_URL, 'evergrove-market-channel:fixture-channel-app:'.$this->store->shop_domain)->toString(),
+        'subject_id' => $this->store->id, 'connection_id' => null, 'kind' => 'evergrove_channel_install', 'status' => 'connected',
+        'payload' => ['tenant_id' => $tenant->id, 'maker_id' => $this->maker->id, 'access_token' => 'fixture-channel-token', 'expires_at' => now()->addHour()->timestamp]]);
     $this->url = 'https://marketsandmakers.test/maker/'.$this->maker->id.'/shopify-channel';
 });
 
@@ -45,14 +48,14 @@ function fixtureChannelProvider(object $state): void
         expect($request->url())->toBe('https://pilot-shop.myshopify.com/admin/api/2026-10/graphql.json');
         $data = ['shop' => ['myshopifyDomain' => 'pilot-shop.myshopify.com', 'currencyCode' => 'USD']];
         if (str_contains($query, 'MarketplacePilotCatalog')) {
-            expect($request->header('X-Shopify-Access-Token'))->toBe(['fixture-catalog-token'])
+            expect($request->header('X-Shopify-Access-Token'))->toBe(['fixture-channel-token'])
                 ->and($request['variables']['id'])->toBe('gid://shopify/ProductVariant/808');
             $data['productVariant'] = ['id' => 'gid://shopify/ProductVariant/808', 'sku' => 'MM-PRIVATE-PILOT', 'title' => '8 oz', 'price' => $state->price ?? '0.00',
                 'product' => ['status' => $state->status ?? 'DRAFT', 'title' => $state->title ?? 'Workshop sample', 'updatedAt' => now()->toIso8601String()]];
         } elseif (str_contains($query, 'MarketplacePilotGrant')) {
             expect($request->header('X-Shopify-Access-Token'))->toBe(['fixture-channel-token']);
             $data['currentAppInstallation'] = ['accessScopes' => [['handle' => 'write_orders'], ['handle' => 'read_products']]];
-            $data['orderAttributionDefinitions'] = ['nodes' => ($state->attributed ?? true) ? [['handle' => 'channel:markets-and-makers', 'displayName' => 'Markets & Makers']] : [], 'pageInfo' => ['hasNextPage' => false]];
+            $data['orderAttributionDefinitions'] = ['nodes' => ($state->attributed ?? true) ? [['handle' => 'markets-and-makers', 'displayName' => 'Markets & Makers']] : [], 'pageInfo' => ['hasNextPage' => false]];
         } elseif (str_contains($query, 'MarketplacePilotRecover')) {
             $data['orders'] = ['nodes' => ($state->visible ?? true) && isset($state->order) ? [$state->order] : [], 'pageInfo' => ['hasNextPage' => false]];
         } else {

@@ -24,12 +24,13 @@ Markets & Makers sales channel installation is needed for named channel attribut
 Shopify requires a channel-configured app for those definitions.
 [Shopify order attribution](https://shopify.dev/docs/apps/build/sales-channels/order-attribution)
 
-Supply the dedicated channel grant through the server secret
-`MARKETPLACE_CHANNEL_PILOT_TOKEN` and its approved handle through
-`MARKETPLACE_CHANNEL_PILOT_ATTRIBUTION`. Order handoff rechecks the exact shop,
-the app’s granted scopes and Shopify’s display name for the handle. The chat
-connector’s Shopify grant and the read-only maker video catalog cannot authorize
-this handoff.
+Install Evergrove’s dedicated **Markets & Makers** app. Open it in the retail
+Shopify admin and choose **Connect retail store**. The server verifies the
+public client ID and store with Shopify, then stores the app’s expiring offline
+grant and refresh token encrypted. The pilot uses that grant for its product
+read and order handoff. Every handoff rechecks the shop, granted scopes, and the
+provider’s approved `markets-and-makers` attribution.
+[Dedicated app setup](../../apps/markets-and-makers-channel/README.md)
 
 ## One test order
 
