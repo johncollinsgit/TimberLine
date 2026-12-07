@@ -12,6 +12,7 @@
     <p><strong><time datetime="{{ $start->toIso8601String() }}">{{ $start->format('l, F j, Y · g:i a') }}</time>–<time datetime="{{ $end->toIso8601String() }}">{{ $end->format($start->isSameDay($end) ? 'g:i a T' : 'l, F j, Y · g:i a T') }}</time></strong><br>{{ $market->address }}</p>
     @if($market->description)<p class="preserve-lines">{{ $market->description }}</p>@endif
     <div class="inline-actions">
+        <a class="text-link" href="{{ route('marketplace.public.community.index', ['market' => $market->slug]) }}">Organizer posts &amp; photos</a>
         <a class="text-link" href="https://www.google.com/maps/dir/?api=1&amp;destination={{ rawurlencode($market->address) }}">Get directions</a>
         @if($market->source)<a class="text-link" href="{{ $market->source->source_url }}">Official event information</a>@endif
         @if($venue)<a class="text-link" href="{{ route('marketplace.public.markets.venue', $market->source->venue_slug) }}">{{ $venue['name'] }}</a>@endif
