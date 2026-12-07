@@ -11,7 +11,8 @@ const destinations = [
     { label: 'Sell', path: '/sell' },
 ];
 
-async function loadPublicPages(page: Page) {
+async function loadPublicPages(page: Page, seenWelcome = true, landing = '/') {
+    if (seenWelcome) await page.addInitScript(() => localStorage.setItem('mm_welcome_seen', '1'));
     const paths = new Set([...destinations.map(({ path }) => path), '/shop']);
     await page.route('**/*', async route => {
         const request = route.request();
@@ -25,8 +26,78 @@ async function loadPublicPages(page: Page) {
             .replaceAll('http://localhost', url.origin);
         return route.fulfill({ contentType: 'text/html', body: html });
     });
-    await page.goto('/');
+    await page.goto(landing);
 }
+
+test('first-time visitors can read and dismiss the tent welcome and return directly to the market', async ({ page }) => {
+    await loadPublicPages(page, false);
+    const dialog = page.getByRole('dialog', { name: 'Welcome to Markets & Makers' });
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole('heading')).toBeFocused();
+    await expect(dialog.getByText("Markets and Makers is where you'll find real.", { exact: false })).toBeVisible();
+    await expect.poll(() => dialog.locator('img').evaluate((image: HTMLImageElement) => image.complete && image.naturalWidth === 960)).toBe(true);
+    for (const width of [1440, 390, 320]) {
+        await page.setViewportSize({ width, height: width === 320 ? 568 : 850 });
+        await expect(dialog.getByRole('button', { name: 'Enter the market' })).toBeInViewport({ ratio: 1 });
+        expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+    }
+    await dialog.getByRole('button', { name: 'Enter the market' }).click();
+    await expect(dialog).toHaveCount(0);
+    await page.goto('/shop');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await page.reload();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+});
+
+test('Escape and ordinary browsing work when cookies and local storage are disabled', async ({ page }) => {
+    await page.addInitScript(() => {
+        Object.defineProperty(window, 'localStorage', { get() { throw new DOMException('Disabled', 'SecurityError'); } });
+        Object.defineProperty(document, 'cookie', { get() { return ''; }, set() { throw new DOMException('Disabled', 'SecurityError'); } });
+    });
+    await loadPublicPages(page, false);
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+    await page.reload();
+    await expect(dialog).toHaveCount(0);
+    await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'Markets', exact: true }).click();
+    await expect(page).toHaveURL('/markets');
+    await expect(dialog).toHaveCount(0);
+});
+
+test('the close control remembers the preference with first-party cookies when local storage is unavailable', async ({ page }) => {
+    await page.addInitScript(() => Object.defineProperty(window, 'localStorage', { get() { throw new DOMException('Disabled', 'SecurityError'); } }));
+    await loadPublicPages(page, false, '/markets');
+    await page.getByRole('button', { name: 'Close welcome' }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    expect((await page.context().cookies()).some(cookie => cookie.name === 'mm_welcome_seen' && cookie.value === '1')).toBe(true);
+    await page.goto('/');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+});
+
+test('anchored visits and crawlers can read the site directly', async ({ page }) => {
+    await loadPublicPages(page, false, '/#feed');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await page.addInitScript(() => Object.defineProperty(navigator, 'userAgent', { value: 'Googlebot' }));
+    await page.goto('/');
+    await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+});
+
+test('an existing checkout opens directly to its order confirmation', async ({ page }) => {
+    const receipt = '/checkout/a70279dd-c905-4495-aee8-513e2efb9e45';
+    await page.route('**' + receipt, route => route.fulfill({
+        contentType: 'text/html',
+        body: readFileSync('storage/framework/testing/marketplace-console/checkout-confirmed.html', 'utf8')
+            .replaceAll('https://marketsandmakers.test', 'http://127.0.0.1:4178')
+            .replaceAll('http://localhost', 'http://127.0.0.1:4178'),
+    }));
+    await page.goto(receipt);
+    await expect(page.getByRole('heading', { name: /confirmed/i })).toBeVisible();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page.getByRole('link', { name: /Your orders/ }).first()).toBeVisible();
+});
 
 test('visitors can navigate between every public destination and return to their previous page', async ({ page }) => {
     await loadPublicPages(page);

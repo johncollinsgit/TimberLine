@@ -191,6 +191,12 @@ test('export marketplace management browser fixtures', function (): void {
         file_put_contents($directory.'/'.$fixture.'.html', $response->getContent());
     }
     $order = marketTestSale($f);
+    $ownerKey = Str::random(64);
+    $checkout = Checkout::findOrFail($order->checkout_id);
+    $checkout->update(['session_hash' => hash('sha256', $ownerKey)]);
+    $receipt = $this->withSession(['marketplace_cart_owner' => $ownerKey])
+        ->get('https://marketsandmakers.test/checkout/'.$checkout->uuid)->assertOk()->assertDontSee('market-welcome-template');
+    file_put_contents($directory.'/checkout-confirmed.html', $receipt->getContent());
     $order->update(['review_required' => true, 'review_reason' => 'Fictional operator review hold']);
     \App\Models\Marketplace\Statement::create(['uuid' => (string) Str::uuid(), 'maker_id' => $f['maker']->id, 'status' => 'review', 'amount_cents' => 8500]);
     $this->actingAs($f['owner']);

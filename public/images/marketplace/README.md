@@ -1,5 +1,7 @@
 # Marketplace image provenance
 
+The first-visit welcome dialog uses the original Markets & Makers watercolor of white market tents, kept in `welcome/market.webp`.
+
 `markets-makers-wordmark.png` and `markets-makers-mark.png` come from an original generated Markets & Makers design showing two hands presenting a ceramic bowl. The full wordmark appears in site navigation and sign-in mail. The compact symbol is used for app and browser icons.
 
 `pottery-workbench.webp` is an AI-generated watercolor illustration of a pottery workshop. It appears in market invitations and account graphics, separate from actual maker listings.

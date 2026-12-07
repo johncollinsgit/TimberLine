@@ -34,4 +34,8 @@
 </main>
 <footer class="site-footer"><div><a class="footer-brand" href="{{ $marketRoot }}/"><img class="market-wordmark reversed" src="/images/marketplace/markets-makers-wordmark.png" width="800" height="194" alt="Markets &amp; Makers"></a><p>Independent makers and craft shows in Upstate South Carolina.</p></div><nav aria-label="Footer"><a href="{{ $marketRoot }}/sell">Sell with us</a><a href="{{ $marketRoot }}/policies/shipping">Shipping & pickup</a><a href="{{ $marketRoot }}/policies/return">Returns</a><a href="{{ $marketRoot }}/policies/privacy">Privacy</a><a href="{{ $marketRoot }}/account">Your orders</a></nav><div class="footer-bottom"><span>© {{ date('Y') }} Markets and Makers</span><span>Made with care. Connected by Everbranch.</span></div></footer>
 @stack('scripts')
+@if(request()->routeIs('marketplace.public.home', 'marketplace.public.market-feed', 'marketplace.public.markets', 'marketplace.public.makers', 'marketplace.public.shop', 'marketplace.public.watch', 'marketplace.public.watch.live')
+    && ! request()->query() && ! session('marketplace_identity') && ! session('marketplace_cart') && ! session('marketplace_challenge'))
+    @include('marketplace.partials.welcome')
+@endif
 </body></html>
