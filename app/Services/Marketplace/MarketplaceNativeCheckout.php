@@ -241,7 +241,7 @@ class MarketplaceNativeCheckout
         return $payload;
     }
 
-    public function reconcile(Checkout $checkout): ?Order
+    public function reconcile(Checkout $checkout, ?string $disputeId = null): ?Order
     {
         abort_unless($checkout->provider === 'stripe' && ! empty($checkout->provider_cart['id']), 422);
         $merchant = $checkout->snapshot['merchant'];
@@ -326,7 +326,11 @@ class MarketplaceNativeCheckout
 
             return $order;
         });
-        app(MarketplaceMarkets::class)->reviewPaidPickup($order);
+        $disputed = data_get($pi, 'latest_charge.disputed') === true;
+        if ($disputed || $disputeId !== null || isset($order->fulfillment_details['stripe_disputes'])) {
+            app(MarketplaceCardDisputes::class)->refresh($order, $disputeId, $disputed);
+        }
+        app(MarketplaceMarkets::class)->reviewPaidPickup($order->fresh());
         $this->reconcileRefunds($order);
 
         return $order->fresh();

@@ -88,7 +88,8 @@ class StripeWebhookController extends Controller
                     }
                     abort_unless($checkout->provider_session_ref === $object['id'], 422);
                 }
-                $order = app(MarketplaceNativeCheckout::class)->reconcile($checkout->fresh());
+                $disputeId = str_starts_with($payload['type'], 'charge.dispute.') ? $object['id'] : null;
+                $order = app(MarketplaceNativeCheckout::class)->reconcile($checkout->fresh(), $disputeId);
                 if ($order && $order->test_mode && ! $order->review_required && $payload['type'] === 'checkout.session.completed' && $payload['livemode'] === false) {
                     $settings = app(\App\Services\Marketplace\MarketplaceAccess::class)->settings();
                     $settings->forceFill(['readiness' => [...($settings->readiness ?? []), 'stripe_test_account_id' => $checkout->snapshot['merchant']['account_id'], 'stripe_test_store_id' => $checkout->snapshot['merchant']['store_id'], 'stripe_test_order_id' => $order->id]])->save();
