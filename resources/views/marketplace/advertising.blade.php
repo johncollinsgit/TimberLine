@@ -11,7 +11,7 @@
     </div>
     <section class="panel"><h2>How the advertising pilot works</h2>
         <ol class="hub-steps"><li>Choose a placement, describe your creative, and set your maximum budget.</li><li>Review a proposal showing where your ad will appear, its dates, price, delivery commitment and what happens if it falls short. You approve the offer before booking. Submitting an inquiry is free.</li><li>Shoppers see <strong>Local Ad</strong> alongside the advertiser’s name. Your private Stats page shows verified views, clicks, spend and sales attributed to the campaign when those figures are available.</li></ol>
-        <p>Ordinary listings, maker follows, and customers’ Top 8 picks are independent of advertising. <a class="text-link" href="{{ route('marketplace.public.fees') }}">See selling fees →</a></p>
+        <p>Ordinary listings, maker follows, and customers’ Top 8 picks are independent of advertising. <a class="text-link" href="{{ route('marketplace.public.fees') }}">See selling fees</a></p>
     </section>
     <section id="ad-inquiry"><h2>Request a placement</h2>
     @if($maker)
@@ -26,8 +26,8 @@
         </form>
         <h2>Your inquiries</h2>
         @forelse($campaigns as $campaign)<article class="panel"><strong>{{ $campaign->title }}</strong><p>{{ ucfirst($campaign->status) }} · {{ \App\Services\Marketplace\MarketplaceAdvertising::PLACEMENTS[$campaign->placement] }}</p>@if($campaign->response)<p>{{ $campaign->response }}</p>@endif</article>@empty<p>Your first inquiry will appear here.</p>@endforelse
-        {{ $campaigns->links() }}
-        <a class="text-link" href="{{ route('marketplace.public.maker.stats', $maker->id) }}">View your Stats →</a>
+        {{ $campaigns->links('marketplace.partials.pagination') }}
+        <a class="text-link" href="{{ route('marketplace.public.maker.stats', $maker->id) }}">View your Stats</a>
     @elseif($memberships->isNotEmpty())
         <p>Choose your shop.</p>@foreach($memberships as $membership)<a class="button secondary" href="{{ route('marketplace.public.advertising', ['maker' => $membership->maker_id]) }}#ad-inquiry">{{ $membership->maker->name }}</a>@endforeach
     @else

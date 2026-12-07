@@ -2,7 +2,7 @@
 @section('title', 'Your favorites')
 @section('content')
 <div class="page-shell customer-account favorite-page">
-    <a class="back-link" href="{{ route('marketplace.public.account') }}">← Your account</a>
+    <a class="back-link" href="{{ route('marketplace.public.account') }}">Your account</a>
     <h1>Your favorites</h1>
     <section aria-labelledby="favorite-makers">
         <div class="board-heading">
@@ -53,7 +53,7 @@
                     @endforeach
                 </div>
             @endif
-            {{ $listings->links() }}
+            {{ $listings->links('marketplace.partials.pagination') }}
         </section>
     @endforeach
 </div>

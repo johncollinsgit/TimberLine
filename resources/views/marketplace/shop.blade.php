@@ -11,7 +11,7 @@
 @endphp
 <div class="market-shop">
     <header class="market-shop-intro">
-        @if($category)<a class="back-link" href="{{ route('marketplace.public.shop', $otherFilters) }}">← All goods</a>@endif
+        @if($category)<a class="back-link" href="{{ route('marketplace.public.shop', $otherFilters) }}">All goods</a>@endif
         <h1>{{ $category['name'] ?? 'Shop handmade goods' }}</h1>
         <form class="market-shop-search" action="{{ $shopUrl }}" method="get" role="search">
             <label for="goods-query" class="sr-only">Search products and makers</label>
@@ -28,7 +28,7 @@
                 <span>{{ $spotlight['maker_name'] }}</span>
                 <h2>{{ $spotlight['title'] }}</h2>
                 <p>{{ !empty($spotlight['price_is_from']) ? 'From ' : '' }}${{ number_format($spotlight['price_cents'] / 100, 2) }}</p>
-                <a class="shop-spotlight-cta" href="{{ $spotlight['product_url'] }}" rel="external">Shop with the maker <span aria-hidden="true">↗</span></a>
+                <a class="shop-spotlight-cta" href="{{ $spotlight['product_url'] }}" rel="external">Shop with the maker</a>
             </div>
             <a class="shop-spotlight-photo" href="{{ $spotlight['product_url'] }}" rel="external" aria-label="{{ $spotlight['title'] }} at {{ $spotlight['maker_name'] }}">
                 <img src="{{ $spotlight['photo_url'] }}" @if($spotlight['photo_srcset']) srcset="{{ $spotlight['photo_srcset'] }}" sizes="(max-width: 580px) 44vw, (max-width: 1400px) 54vw, 780px" @endif width="820" height="430" alt="{{ $spotlight['title'] }}" fetchpriority="high">
@@ -95,8 +95,8 @@
                 <img src="/images/marketplace/markets-makers-mark.png" alt="" width="48" height="48">
                 <div><h3>{{ $category && ! $otherFilters ? 'No products here yet.' : 'No matching goods today.' }}</h3>
                     <p>{{ $otherFilters ? 'Try another search, remove a filter, or explore a collection above.' : 'Explore another collection or meet the makers behind the shops.' }}</p>
-                    <a class="text-link" href="{{ route('marketplace.public.shop') }}">Explore all goods →</a>
-                    <a class="text-link" href="{{ route('marketplace.public.makers') }}">Meet the makers →</a>
+                    <a class="text-link" href="{{ route('marketplace.public.shop') }}">Explore all goods</a>
+                    <a class="text-link" href="{{ route('marketplace.public.makers') }}">Meet the makers</a>
                 </div>
             </div>
         @endif
@@ -108,7 +108,7 @@
                 @endforeach
             </div>
         @endif
-        @if($listings->hasPages())<div class="pagination">{{ $listings->links() }}</div>@endif
+        @if($listings->hasPages())<div class="pagination">{{ $listings->links('marketplace.partials.pagination') }}</div>@endif
     </section>
 </div>
 @endsection

@@ -2,7 +2,7 @@
 @section('title', 'Event pickup offers')
 @section('content')
 <div class="page-shell narrow">
-    <a class="back-link" href="{{ route('marketplace.public.maker.dashboard', $maker->id) }}">← {{ $maker->name }}</a>
+    <a class="back-link" href="{{ route('marketplace.public.maker.dashboard', $maker->id) }}">{{ $maker->name }}</a>
     <h1>Event pickup</h1>
     @if($markets->isNotEmpty() && $listings->isNotEmpty())
         <form class="panel stack" method="post" action="{{ route('marketplace.public.pickup.offer', $maker->id) }}">
@@ -32,7 +32,7 @@
             </form>
         </article>
     @empty<p>No requests are waiting.</p>@endforelse
-    {{ $asks->links() }}
+    {{ $asks->links('marketplace.partials.pagination') }}
     @if($returns->isNotEmpty())
         <h2>Uncollected items to inspect</h2>
         @foreach($returns as $return)
@@ -46,7 +46,7 @@
                 </form>
             </article>
         @endforeach
-        {{ $returns->links() }}
+        {{ $returns->links('marketplace.partials.pagination') }}
     @endif
     <h2>Pickup arrangements</h2>
     @forelse($resolutions as $record)

@@ -302,9 +302,9 @@ test('maker fulfillment pagination retains the orders section across more than t
     }
     $this->withSession(['marketplace_identity' => $f['identity']->id]);
     $url = 'https://marketsandmakers.test/maker/'.$f['maker']->id;
-    $first = $this->get($url)->assertOk()->assertSee('page=2#orders', false)->assertSeeText('Fictional owned item 21');
+    $first = $this->get($url)->assertOk()->assertSee('page=2#orders', false)->assertSee('rel="next">Next</a>', false)->assertSeeText('Fictional owned item 21');
     expect($first->viewData('lines')->count())->toBe(20)->and($first->viewData('lines')->pluck('title')->all())->not->toContain('Fictional owned item 1');
-    $response = $this->get($url.'?page=2')->assertOk()->assertSee('page=1#orders', false)->assertSeeText('Fictional owned item 1')->assertDontSeeText('Fictional owned item 21');
+    $response = $this->get($url.'?page=2')->assertOk()->assertSee('page=1#orders', false)->assertSee('rel="prev">Previous</a>', false)->assertSeeText('Fictional owned item 1')->assertDontSeeText('Fictional owned item 21');
     expect($response->viewData('lines')->total())->toBe(21)->and($response->viewData('lines')->count())->toBe(1);
     Http::assertNothingSent();
 });

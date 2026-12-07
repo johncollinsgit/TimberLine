@@ -2,7 +2,7 @@
 @section('title', 'Your contributions')
 @section('content')
 <div class="page-shell community-page">
-    <a class="back-link" href="{{ route('marketplace.public.community.index') }}">← Community</a><h1>Your contributions</h1>
+    <a class="back-link" href="{{ route('marketplace.public.community.index') }}">Community</a><h1>Your contributions</h1>
     @forelse($entries as $entry)
         <article class="community-entry">
             <header><strong>{{ $entry->parent_id ? 'Comment' : 'Post' }} by {{ $entry->public_name }}</strong>
@@ -23,6 +23,6 @@
             @endif
         </article>
     @empty<p>Your submitted posts and comments will appear here.</p>@endforelse
-    {{ $entries->links() }}
+    {{ $entries->links('marketplace.partials.pagination') }}
 </div>
 @endsection

@@ -3,7 +3,7 @@
 @section('content')
 <div class="page-shell narrow">
     <h1>Edit your public profile</h1>
-    @if($maker->status === 'approved')<a class="text-link" href="{{ route('marketplace.public.maker', $maker->slug) }}">View {{ $maker->name }}’s profile →</a>@endif
+    @if($maker->status === 'approved')<a class="text-link" href="{{ route('marketplace.public.maker', $maker->slug) }}">View {{ $maker->name }}’s profile</a>@endif
     <form class="stack panel" method="post" action="{{ route('marketplace.public.maker.profile.save', $maker->id) }}">
         @csrf
         @foreach(\App\Services\Marketplace\MakerProfile::FIELDS as $field => $label)

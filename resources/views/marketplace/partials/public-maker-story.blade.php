@@ -17,7 +17,7 @@
     <dl>@foreach(\App\Services\Marketplace\MakerProfile::FIELDS as $field => $label)
         @if(filled($bio[$field] ?? null))<div><dt>{{ $label }}</dt><dd>{{ $bio[$field] }}</dd></div>@endif
     @endforeach</dl>
-    @if($source)<a class="text-link" href="{{ $source['url'] }}">{{ $source['label'] }} ↗</a>@endif
+    @if($source)<a class="text-link" href="{{ $source['url'] }}">{{ $source['label'] }}</a>@endif
 </section>
 @endif
 @if($businesses->isNotEmpty())
