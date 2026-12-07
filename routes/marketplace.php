@@ -31,6 +31,12 @@ if (config('marketplace.host')) {
                 ->withoutMiddleware([\Illuminate\Foundation\Http\Middleware\VerifyCsrfToken::class])->name('studio.meta.redeem');
         });
         require __DIR__.'/marketplace-video-catalog.php';
+        Route::prefix('phone')->name('phone.')->withoutMiddleware([\Illuminate\Foundation\Http\Middleware\VerifyCsrfToken::class])->group(function (): void {
+            Route::post('/texts', [\App\Http\Controllers\Marketplace\SupportPhoneController::class, 'sms'])->name('texts');
+            Route::post('/voicemail', [\App\Http\Controllers\Marketplace\SupportPhoneController::class, 'voice'])->name('voice');
+            Route::post('/recording', [\App\Http\Controllers\Marketplace\SupportPhoneController::class, 'recording'])->name('recording');
+            Route::post('/goodbye', [\App\Http\Controllers\Marketplace\SupportPhoneController::class, 'goodbye'])->name('goodbye');
+        });
         Route::get('/markets', [\App\Http\Controllers\Marketplace\MarketController::class, 'index'])->name('markets');
         Route::prefix('/maker/{id}/studio/social')->whereNumber('id')->middleware('throttle:20,1')->group(function () {
             Route::get('/accounts', [SocialVideoImportController::class, 'accounts'])->name('maker.social.accounts');
@@ -128,6 +134,10 @@ Route::middleware(['auth', MarketplaceAppHost::class])->prefix('marketplace')->n
 });
 
 Route::middleware(['auth', MarketplaceAppHost::class.':operator'])->prefix('marketplace/operations')->name('marketplace.operator.')->group(function (): void {
+    Route::get('/support', [\App\Http\Controllers\Marketplace\SupportInboxController::class, 'index'])->name('support');
+    Route::get('/support/{messageId}', [\App\Http\Controllers\Marketplace\SupportInboxController::class, 'show'])->whereNumber('messageId')->name('support.show');
+    Route::post('/support/{messageId}/read', [\App\Http\Controllers\Marketplace\SupportInboxController::class, 'markRead'])->whereNumber('messageId')->name('support.read');
+    Route::get('/support/{messageId}/media/{sid}', [\App\Http\Controllers\Marketplace\SupportMediaController::class, 'show'])->whereNumber('messageId')->where('sid', '(ME|RE)[a-fA-F0-9]{32}')->name('support.media');
     Route::get('/', [OperatorController::class, 'index'])->name('index');
     Route::get('/videos', [VideoReviewController::class, 'index'])->name('videos');
     Route::post('/videos/invitations', [VideoReviewController::class, 'invite'])->name('videos.invite');
