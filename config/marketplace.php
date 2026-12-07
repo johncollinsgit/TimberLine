@@ -17,6 +17,13 @@ return [
     'checkout_enabled' => (bool) env('MARKETPLACE_CHECKOUT_ENABLED', false),
     'checkout_provider' => env('MARKETPLACE_CHECKOUT_PROVIDER', 'everbranch'),
     'stripe_webhook_secret' => env('MARKETPLACE_STRIPE_WEBHOOK_SECRET'),
+    'stripe_sandbox' => [
+        'store_id' => env('MARKETPLACE_STRIPE_TEST_STORE_ID'),
+        'account_id' => env('MARKETPLACE_STRIPE_TEST_CONNECTED_ACCOUNT_ID'),
+        'live_account_id' => env('MARKETPLACE_STRIPE_TEST_BOUND_LIVE_ACCOUNT_ID'),
+        'key' => env('MARKETPLACE_STRIPE_TEST_SECRET_KEY'),
+        'webhook_secret' => env('MARKETPLACE_STRIPE_TEST_WEBHOOK_SECRET'),
+    ],
     'paypal_enabled' => (bool) env('MARKETPLACE_PAYPAL_ENABLED', false),
     'paypal_webhook_id' => env('MARKETPLACE_PAYPAL_WEBHOOK_ID'),
     'paypal_webhook_verified' => (bool) env('MARKETPLACE_PAYPAL_WEBHOOK_VERIFIED', false),

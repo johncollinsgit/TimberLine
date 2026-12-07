@@ -45,7 +45,7 @@ function nativeMarketFixture(): array
 {
     $tenant = Tenant::create(['name' => 'Markets and Makers', 'slug' => 'markets-and-makers']);
     $store = Store::create(['tenant_id' => $tenant->id, 'name' => 'Markets and Makers', 'host' => 'marketsandmakers.test', 'verified_at' => now()]);
-    $account = TenantPaymentAccount::create(['tenant_id' => $tenant->id, 'provider' => 'stripe', 'provider_account_id' => 'acct_marketsfixture', 'status' => 'ready', 'charges_enabled' => true, 'payouts_enabled' => true, 'details_submitted' => true, 'metadata' => ['routing_mode' => 'direct']]);
+    $account = TenantPaymentAccount::create(['tenant_id' => $tenant->id, 'provider' => 'stripe_connect', 'provider_account_id' => 'acct_marketsfixture', 'status' => 'ready', 'charges_enabled' => true, 'payouts_enabled' => true, 'details_submitted' => true, 'metadata' => ['routing_mode' => 'direct']]);
     $identity = Identity::create(['email' => 'maker@native.example.test', 'active' => true]);
     $maker = Maker::create(['name' => 'Native Maker', 'slug' => 'native-maker', 'city' => 'Easley', 'story' => 'Test goods', 'status' => 'approved']);
     Membership::create(['maker_id' => $maker->id, 'identity_id' => $identity->id, 'role' => 'owner', 'active' => true]);
@@ -58,25 +58,32 @@ function nativeMarketFixture(): array
     return compact('tenant', 'store', 'account', 'identity', 'maker', 'listing', 'rate');
 }
 
-function nativeMarketFake(array $f, array &$refunds = [], string &$state = 'complete'): void
+function nativeMarketFake(array $f, array &$refunds = [], string &$state = 'complete', int $lineTotal = 4815, ?array &$disputes = []): void
 {
-    Http::fake(function ($request) use ($f, &$refunds, &$state) {
+    $live = str_starts_with((string) config('services.stripe.secret'), 'sk_live_');
+    $sessionId = $live ? 'cs_live_nativefixture' : 'cs_test_nativefixture';
+    Http::fake(function ($request) use ($f, &$refunds, &$state, $lineTotal, &$disputes, $live, $sessionId) {
         expect($request->header('Stripe-Account'))->toBe(['acct_marketsfixture']);
         if ($request->method() === 'POST' && str_ends_with($request->url(), '/v1/customers')) {
             return Http::response(['id' => 'cus_pickupfixture']);
         }
         if ($request->method() === 'POST' && str_ends_with($request->url(), '/checkout/sessions')) {
-            return Http::response(['id' => 'cs_test_nativefixture', 'url' => 'https://checkout.stripe.com/c/pay/cs_test_nativefixture']);
+            return Http::response(['id' => $sessionId, 'url' => 'https://checkout.stripe.com/c/pay/'.$sessionId]);
         }
         $checkout = Checkout::first();
         $shipping = $checkout?->snapshot['shipping_cents'] ?? 600;
         $tax = $shipping === 0 ? 315 : 357;
         $total = 4500 + $shipping + $tax;
-        if ($request->method() === 'GET' && str_contains($request->url(), '/checkout/sessions/cs_test_nativefixture/line_items')) {
-            return Http::response(['has_more' => false, 'data' => [['id' => 'li_nativefixture', 'quantity' => 1, 'amount_total' => 4815, 'price' => ['unit_amount' => 4500, 'product' => ['metadata' => ['marketplace_listing_id' => (string) $f['listing']->id]]]]]]);
+        if ($request->method() === 'GET' && str_contains($request->url(), '/checkout/sessions/'.$sessionId.'/line_items')) {
+            return Http::response(['has_more' => false, 'data' => [['id' => 'li_nativefixture', 'quantity' => 1, 'amount_total' => $lineTotal, 'price' => ['unit_amount' => 4500, 'product' => ['metadata' => ['marketplace_listing_id' => (string) $f['listing']->id]]]]]]);
         }
-        if ($request->method() === 'GET' && str_contains($request->url(), '/checkout/sessions/cs_test_nativefixture')) {
-            return Http::response(['id' => 'cs_test_nativefixture', 'livemode' => false, 'currency' => 'usd', 'status' => $state, 'payment_status' => $state === 'expired' ? 'unpaid' : 'paid', 'automatic_tax' => ['status' => 'complete'], 'amount_subtotal' => 4500, 'amount_total' => $total, 'customer' => ['shipping' => ['address' => $checkout->snapshot['pickup']['tax_address'] ?? []]], 'total_details' => ['amount_tax' => $tax, 'amount_shipping' => $shipping], 'shipping_cost' => ['amount_tax' => 42], 'metadata' => ['marketplace_checkout' => $checkout->uuid, 'marketplace_nonce' => $checkout->snapshot['nonce']], 'customer_details' => ['email' => 'buyer@native.example.test', 'name' => 'Fictional buyer'], 'collected_information' => ['shipping_details' => ['name' => 'Fictional buyer', 'address' => ['line1' => '100 Example Street', 'city' => 'Easley', 'state' => 'SC', 'postal_code' => '29640', 'country' => 'US']]], 'payment_intent' => ['id' => 'pi_nativefixture', 'status' => 'succeeded', 'amount_received' => $total, 'currency' => 'usd', 'latest_charge' => ['balance_transaction' => ['fee' => 188]]]]);
+        if ($request->method() === 'GET' && str_contains($request->url(), '/checkout/sessions/'.$sessionId)) {
+            return Http::response(['id' => $sessionId, 'livemode' => $live, 'currency' => 'usd', 'status' => $state, 'payment_status' => $state === 'expired' ? 'unpaid' : 'paid', 'automatic_tax' => ['status' => 'complete'], 'amount_subtotal' => 4500, 'amount_total' => $total, 'customer' => ['shipping' => ['address' => $checkout->snapshot['pickup']['tax_address'] ?? []]], 'total_details' => ['amount_tax' => $tax, 'amount_shipping' => $shipping], 'shipping_cost' => ['amount_tax' => $shipping === 0 ? 0 : 42], 'metadata' => ['marketplace_checkout' => $checkout->uuid, 'marketplace_nonce' => $checkout->snapshot['nonce']], 'customer_details' => ['email' => 'buyer@native.example.test', 'name' => 'Fictional buyer'], 'collected_information' => ['shipping_details' => ['name' => 'Fictional buyer', 'address' => ['line1' => '100 Example Street', 'city' => 'Easley', 'state' => 'SC', 'postal_code' => '29640', 'country' => 'US']]], 'payment_intent' => ['id' => 'pi_nativefixture', 'status' => 'succeeded', 'amount_received' => $total, 'currency' => 'usd', 'latest_charge' => ['disputed' => $disputes !== [], 'balance_transaction' => ['fee' => 188]]]]);
+        }
+        if ($request->method() === 'GET' && str_contains($request->url(), '/v1/disputes')) {
+            expect($request['payment_intent'])->toBe('pi_nativefixture');
+
+            return $disputes === null ? Http::response([], 503) : Http::response(['has_more' => false, 'data' => $disputes]);
         }
         if ($request->method() === 'GET' && str_contains($request->url(), '/v1/refunds')) {
             return Http::response(['has_more' => false, 'data' => $refunds]);
@@ -93,7 +100,7 @@ function nativeMarketFake(array $f, array &$refunds = [], string &$state = 'comp
 function nativeMarketBegin($test, array $f): Checkout
 {
     $test->post('https://marketsandmakers.test/cart/add', ['listing_id' => $f['listing']->id, 'quantity' => 1, 'group' => 'shipping'])->assertRedirect('/cart');
-    $test->post('https://marketsandmakers.test/checkout', ['group' => 'shipping', 'uuid' => (string) Str::uuid()])->assertRedirect('https://checkout.stripe.com/c/pay/cs_test_nativefixture');
+    $test->post('https://marketsandmakers.test/checkout', ['group' => 'shipping', 'uuid' => (string) Str::uuid()])->assertRedirect('https://checkout.stripe.com/c/pay/'.(str_starts_with((string) config('services.stripe.secret'), 'sk_live_') ? 'cs_live_nativefixture' : 'cs_test_nativefixture'));
 
     return Checkout::first();
 }
@@ -214,6 +221,89 @@ test('native refunds include verified tax and reverse original supplier terms wi
     expect(count($refunds))->toBe(1)->and($line->fresh()->refunded_quantity)->toBe(1)->and(LedgerEntry::where('kind', 'refund')->sum('amount_cents'))->toBe(-4480)->and(InventoryLevel::sum('quantity'))->toBe(4)->and($order->fresh()->shipping_refunds['re_nativefixture']['status'])->toBe('review');
 });
 
+test('an approved supplier statement checks the original Stripe dispute history before recording a bank payment', function (): void {
+    $f = nativeMarketFixture();
+    config(['services.stripe.secret' => 'sk_live_native_fixture', 'marketplace.stripe_live_verified' => true,
+        'commercial.billing_readiness.tenant_payments.connect_webhooks_verified' => true, 'tenant_payments.stripe_direct_webhooks_verified' => true]);
+    $settings = app(MarketplaceAccess::class)->settings();
+    $settings->update(['readiness' => [...$settings->readiness, 'stripe_test_store_id' => $f['store']->id, 'stripe_test_account_id' => $f['account']->provider_account_id]]);
+    $refunds = $disputes = [];
+    $state = 'complete';
+    nativeMarketFake($f, $refunds, $state, disputes: $disputes);
+    $checkout = nativeMarketBegin($this, $f);
+    $native = app(MarketplaceNativeCheckout::class);
+    $orders = app(\App\Services\Marketplace\MarketplaceOrders::class);
+    $order = $native->reconcile($checkout);
+    $order->lines()->update(['fulfilled_at' => now()]);
+    $orders->releaseEarnings($order->fresh());
+    $case = ['id' => 'dp_native', 'payment_intent' => 'pi_nativefixture', 'livemode' => true, 'status' => 'under_review'];
+    $original = $orders->unassignedEarnings($f['maker']->id);
+    $disputes = [[...$case, 'id' => 'dp_inquiry']];
+    $native->reconcile($checkout->fresh());
+    expect($original['eligible'])->toBeGreaterThan(0)->and($orders->unassignedEarnings($f['maker']->id))
+        ->toBe(['pending' => $original['eligible'], 'eligible' => 0]);
+    $disputes[0]['status'] = 'warning_closed';
+    $native->reconcile($checkout->fresh());
+    expect($orders->unassignedEarnings($f['maker']->id))->toBe($original);
+    $statement = $orders->statement($f['maker']->id, 1);
+    $orders->approveStatement($statement, 1);
+    $disputes = [$case];
+    expect(fn () => $orders->recordPayment($statement, 1, 'BANK-TEST', $statement->amount_cents))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class)
+        ->and($statement->fresh()->status)->toBe('review')->and($statement->fresh()->bank_reference)->toBeNull()
+        ->and($order->fresh()->review_required)->toBeTrue()->and($order->fresh()->fulfillment_details['stripe_disputes']['cases'])->toBe(['dp_native' => 'under_review']);
+    $disputes = [[...$case, 'status' => 'lost']];
+    expect(fn () => $orders->approveStatement($statement, 1))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+    $disputes = [];
+    expect(fn () => $orders->approveStatement($statement, 1))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class)
+        ->and($order->fresh()->review_required)->toBeTrue();
+    $disputes = [[...$case, 'status' => 'won']];
+    $orders->approveStatement($statement, 1);
+    expect($order->fresh()->review_required)->toBeFalse();
+    $disputes = null;
+    expect(fn () => $orders->recordPayment($statement, 1, 'BANK-TEST', $statement->amount_cents))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class)
+        ->and($order->fresh()->fulfillment_details['stripe_disputes']['verified'])->toBeFalse();
+    $disputes = [[...$case, 'status' => 'won']];
+    $orders->approveStatement($statement, 1);
+    $orders->recordPayment($statement, 1, 'BANK-TEST', $statement->amount_cents);
+    $disputes[] = [...$case, 'id' => 'dp_next', 'status' => 'needs_response'];
+    $native->reconcile($checkout->fresh());
+    $orders->recordPayment($statement, 1, 'BANK-TEST', $statement->amount_cents);
+    expect($order->fresh()->review_required)->toBeTrue()->and($statement->fresh()->status)->toBe('paid')
+        ->and($statement->fresh()->bank_reference)->toBe('BANK-TEST')->and(LedgerEntry::where('kind', 'refund')->count())->toBe(0);
+});
+
+test('dispute webhooks require the original merchant payment and retain independent order reviews', function (): void {
+    $f = nativeMarketFixture();
+    $refunds = $disputes = [];
+    $state = 'complete';
+    nativeMarketFake($f, $refunds, $state, disputes: $disputes);
+    $checkout = nativeMarketBegin($this, $f);
+    $order = app(MarketplaceNativeCheckout::class)->reconcile($checkout);
+    $order->update(['review_required' => true, 'review_reason' => 'A separate shipping adjustment is under review.']);
+    $case = ['id' => 'dp_native', 'payment_intent' => 'pi_nativefixture', 'livemode' => false, 'status' => 'needs_response'];
+    $event = ['id' => 'evt_carddispute', 'account' => $f['account']->provider_account_id, 'type' => 'charge.dispute.created',
+        'livemode' => false, 'data' => ['object' => $case]];
+    $raw = json_encode($event);
+    $time = (string) time();
+    $send = fn () => $this->call('POST', 'https://app.theeverbranch.test/webhooks/marketplace/stripe', [], [], [],
+        ['CONTENT_TYPE' => 'application/json', 'HTTP_STRIPE_SIGNATURE' => 't='.$time.',v1='.hash_hmac('sha256', $time.'.'.$raw, 'whsec_native_fixture')], $raw);
+    $disputes = [[...$case, 'payment_intent' => 'pi_unrelated']];
+    $send()->assertStatus(202);
+    expect($order->fresh()->fulfillment_details['stripe_disputes']['verified'])->toBeFalse();
+    $disputes = [];
+    expect(fn () => app(\App\Services\Marketplace\MarketplaceCardDisputes::class)->refresh($order->fresh()))
+        ->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+    expect($order->fresh()->fulfillment_details['stripe_disputes']['cases'])->toBe(['dp_native' => 'reported']);
+    $disputes = [$case];
+    $send()->assertOk();
+    $send()->assertOk();
+    expect($order->fresh()->fulfillment_details['stripe_disputes']['cases'])->toBe(['dp_native' => 'needs_response']);
+    $disputes = [[...$case, 'status' => 'warning_closed']];
+    app(MarketplaceNativeCheckout::class)->reconcile($checkout->fresh());
+    expect($order->fresh()->fulfillment_details)->not->toHaveKey('stripe_disputes')
+        ->and($order->fresh()->review_required)->toBeTrue()->and($order->fresh()->review_reason)->toBe('A separate shipping adjustment is under review.');
+});
+
 test('signed native events reject other merchant accounts and browser returns cannot record payment', function (): void {
     $f = nativeMarketFixture();
     $refunds = [];
@@ -223,11 +313,21 @@ test('signed native events reject other merchant accounts and browser returns ca
     $this->get('https://marketsandmakers.test/checkout/'.$checkout->uuid.'?success=1')->assertOk();
     expect(Order::count())->toBe(0);
     $payload = ['id' => 'evt_nativefixture', 'type' => 'checkout.session.completed', 'account' => 'acct_wrongmerchant', 'livemode' => false, 'data' => ['object' => ['id' => 'cs_test_nativefixture', 'metadata' => ['marketplace_checkout' => $checkout->uuid, 'marketplace_nonce' => $checkout->snapshot['nonce']]]]];
-    $raw = json_encode($payload);
-    $time = (string) time();
-    $signature = 't='.$time.',v1='.hash_hmac('sha256', $time.'.'.$raw, 'whsec_native_fixture');
-    $this->call('POST', 'https://app.theeverbranch.test/webhooks/marketplace/stripe', [], [], [], ['CONTENT_TYPE' => 'application/json', 'HTTP_STRIPE_SIGNATURE' => $signature], $raw)->assertStatus(202);
-    expect(Order::count())->toBe(0);
+    $send = function (array $event) {
+        $raw = json_encode($event);
+        $time = (string) time();
+        $signature = 't='.$time.',v1='.hash_hmac('sha256', $time.'.'.$raw, 'whsec_native_fixture');
+
+        return $this->call('POST', 'https://app.theeverbranch.test/webhooks/marketplace/stripe', [], [], [], ['CONTENT_TYPE' => 'application/json', 'HTTP_STRIPE_SIGNATURE' => $signature], $raw);
+    };
+    $send($payload)->assertOk();
+    $payload['account'] = $f['account']->provider_account_id;
+    $send([...$payload, 'livemode' => true])->assertOk();
+    $send([...$payload, 'data' => ['object' => ['id' => 'pi_unrelated', 'customer_email' => 'unrelated@example.test']]])->assertOk();
+    expect(Order::count())->toBe(0)->and(\App\Models\Marketplace\PaymentEvent::count())->toBe(0);
+    $send($payload)->assertOk();
+    $send($payload)->assertOk();
+    expect(Order::count())->toBe(1)->and(\App\Models\Marketplace\PaymentEvent::count())->toBe(1);
 });
 
 function nativeWalletFixture(): array
@@ -879,4 +979,148 @@ test('an earlier event deadline caps checkout and safely releases an unpaid pick
     $this->artisan('marketplace:event-pickups')->assertSuccessful();
     expect($checkout->fresh()->status)->toBe('cancelled')->and($stock())->toBe(2)->and(Order::count())->toBe(0)->and($state['captures'])->toBe(0);
     $this->post('https://marketsandmakers.test/cart/add', ['listing_id' => $f['listing']->id, 'group' => 'pickup:'.$location->id, 'quantity' => '1', 'agreement' => app(\App\Services\Marketplace\EventPickupOffers::class)->agreement($offer)])->assertUnprocessable();
+});
+
+test('a captured payment with an unbalanced refundable breakdown cannot settle stock or maker earnings', function (): void {
+    $f = nativeMarketFixture();
+    $refunds = [];
+    $state = 'complete';
+    nativeMarketFake($f, $refunds, $state, 4900);
+    $checkout = nativeMarketBegin($this, $f);
+    expect(fn () => app(MarketplaceNativeCheckout::class)->reconcile($checkout))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class)
+        ->and(Order::count())->toBe(0)->and(LedgerEntry::count())->toBe(0)->and(StockReservation::first()->committed_at)->toBeNull();
+});
+
+test('only an independently signed captured sandbox checkout verifies the current merchant while checkout stays closed', function (): void {
+    $f = nativeMarketFixture();
+    $settings = app(MarketplaceAccess::class)->settings();
+    $settings->update(['checkout_enabled' => false]);
+    config(['marketplace.checkout_enabled' => false, 'services.stripe.secret' => 'sk_live_fixture',
+        'marketplace.stripe_webhook_secret' => null,
+        'marketplace.stripe_sandbox' => ['store_id' => $f['store']->id, 'account_id' => 'acct_sandboxfixture',
+            'live_account_id' => $f['account']->provider_account_id, 'webhook_secret' => 'whsec_sandboxfixture', 'key' => 'sk_test_fixture']]);
+    $owner = User::factory()->create(['is_active' => true, 'email_verified_at' => now()]);
+    $uuid = (string) Str::uuid();
+    $url = 'https://app.theeverbranch.test/marketplace/operations/stripe-sandbox';
+    $this->actingAs($owner)->post($url, ['uuid' => $uuid])->assertForbidden();
+    $owner->tenants()->attach($f['tenant']->id, ['role' => 'owner', 'membership_active' => true]);
+    $metadata = [];
+    $amount = 99;
+    $providerError = false;
+    Http::fake(function ($request) use (&$metadata, &$amount, &$providerError, $uuid) {
+        expect($request->hasHeader('Stripe-Account', 'acct_sandboxfixture'))->toBeTrue()
+            ->and($request->hasHeader('Authorization', 'Basic '.base64_encode('sk_test_fixture:')))->toBeTrue();
+        if ($request->method() === 'POST') {
+            expect($request->url())->toBe('https://api.stripe.com/v1/checkout/sessions')
+                ->and($request['line_items'][0]['price_data']['unit_amount'])->toEqual(100)
+                ->and($request['metadata'])->toBe($request['payment_intent_data']['metadata'])
+                ->and($request->hasHeader('Idempotency-Key', 'stripe_sandbox_checkout-'.$uuid))->toBeTrue();
+            $metadata = $request['metadata'];
+
+            return Http::response(['id' => 'cs_test_verify', 'livemode' => false, 'url' => 'https://checkout.stripe.com/c/pay/cs_test_verify']);
+        }
+        if ($providerError) {
+            return Http::response([], 503);
+        }
+        expect($request->url())->toStartWith('https://api.stripe.com/v1/checkout/sessions/cs_test_verify?');
+
+        return Http::response(['id' => 'cs_test_verify', 'metadata' => $metadata, 'livemode' => false, 'currency' => 'usd', 'amount_total' => 100,
+            'mode' => 'payment', 'status' => 'complete', 'payment_status' => 'paid', 'payment_intent' => ['id' => 'pi_verify', 'livemode' => false,
+                'currency' => 'usd', 'status' => 'succeeded', 'amount_received' => $amount, 'metadata' => $metadata]]);
+    });
+    $this->post($url, ['uuid' => $uuid])->assertRedirect('https://checkout.stripe.com/c/pay/cs_test_verify');
+    $this->post($url, ['uuid' => $uuid])->assertRedirect('https://checkout.stripe.com/c/pay/cs_test_verify');
+    $op = \App\Models\Marketplace\Operation::where('uuid', $uuid)->sole();
+    $sandbox = app(\App\Services\Marketplace\MarketplaceStripeSandbox::class);
+    expect($op->status)->toBe('awaiting_callback')->and($sandbox->requestId($f['store'], $owner))->toBe($uuid);
+    $event = ['id' => 'evt_verify', 'account' => 'acct_sandboxfixture', 'type' => 'checkout.session.completed', 'livemode' => false,
+        'data' => ['object' => ['id' => 'cs_test_verify', 'payment_intent' => 'pi_verify', 'livemode' => false, 'metadata' => $metadata]]];
+    $send = function (array $event, string $secret = 'whsec_sandboxfixture', string $host = 'app.theeverbranch.test') {
+        $body = json_encode($event);
+        $time = time();
+        $signature = 't='.$time.',v1='.hash_hmac('sha256', $time.'.'.$body, $secret);
+
+        return $this->call('POST', 'https://'.$host.'/webhooks/marketplace/stripe', [], [], [], ['CONTENT_TYPE' => 'application/json', 'HTTP_STRIPE_SIGNATURE' => $signature], $body);
+    };
+    $send($event, 'whsec_wrong')->assertUnauthorized();
+    config(['marketplace.stripe_webhook_secret' => 'whsec_livefixture']);
+    $send($event, 'whsec_livefixture')->assertUnprocessable();
+    config(['marketplace.stripe_webhook_secret' => null]);
+    $send($event, 'whsec_sandboxfixture', 'elsewhere.test')->assertNotFound();
+    $send([...$event, 'livemode' => true])->assertUnprocessable();
+    $send([...$event, 'account' => 'acct_elsewhere'])->assertOk();
+    $providerError = true;
+    $send($event)->assertStatus(503);
+    $providerError = false;
+    $tampered = $event;
+    $tampered['data']['object']['metadata']['marketplace_nonce'] = 'incorrect';
+    $send($tampered)->assertUnprocessable();
+    $send($event)->assertUnprocessable();
+    expect($op->fresh()->status)->toBe('awaiting_callback');
+    $amount = 100;
+    $send($event)->assertOk();
+    $receipt = $op->fresh()->result;
+    $providerError = true;
+    $send($event)->assertOk();
+    expect($op->fresh()->status)->toBe('verified')->and($op->fresh()->result)->toBe($receipt)
+        ->and($receipt['payment_intent'])->toBe('pi_verify')->and($receipt['event_id'])->toBe('evt_verify')
+        ->and($settings->fresh()->checkout_enabled)->toBeFalse()->and(Order::count())->toBe(0)->and(LedgerEntry::count())->toBe(0)->and(Checkout::count())->toBe(0);
+    $blockers = fn () => app(MarketplaceNativeCheckout::class)->blockers();
+    $reason = 'Reconcile a signed test payment for this dedicated merchant store first.';
+    expect($blockers())->not->toContain($reason)->and($blockers())->toContain('Checkout is not enabled for the launch yet.', 'Configure signed Markets and Makers payment callbacks.');
+    $f['account']->update(['status' => 'restricted', 'charges_enabled' => false, 'payouts_enabled' => false]);
+    expect($blockers())->not->toContain($reason)->and($blockers())->toContain('The tenant has not completed verified Stripe Connect onboarding and payouts.');
+    $f['account']->update(['provider' => 'paypal']);
+    expect($blockers())->toContain($reason);
+    $f['account']->update(['provider' => 'stripe_connect']);
+    $f['account']->update(['provider_account_id' => 'acct_changed']);
+    expect($blockers())->toContain($reason);
+    $f['account']->update(['provider_account_id' => 'acct_marketsfixture']);
+    config(['marketplace.stripe_sandbox.account_id' => 'acct_replacement']);
+    expect($blockers())->toContain($reason);
+    config(['marketplace.stripe_sandbox.account_id' => 'acct_sandboxfixture', 'services.stripe.account_id' => 'acct_anotherplatform']);
+    expect($blockers())->toContain($reason);
+});
+
+test('sandbox launch fails closed for a live key, unverified store mapping or reused signing secret', function (): void {
+    $f = nativeMarketFixture();
+    $sandbox = app(\App\Services\Marketplace\MarketplaceStripeSandbox::class);
+    $owner = User::factory()->create(['is_active' => true, 'email_verified_at' => now()]);
+    $owner->tenants()->attach($f['tenant']->id, ['role' => 'owner', 'membership_active' => true]);
+    $this->actingAs($owner);
+    Http::fake();
+    $settings = ['store_id' => $f['store']->id, 'account_id' => 'acct_sandboxfixture', 'key' => 'sk_test_fixture', 'webhook_secret' => 'whsec_separate'];
+    foreach ([['key' => 'sk_live_fixture'], ['store_id' => 0], ['account_id' => 'wrong'], ['webhook_secret' => config('marketplace.stripe_webhook_secret')]] as $bad) {
+        config(['marketplace.stripe_sandbox' => [...$settings, ...$bad]]);
+        expect($sandbox->configured($f['store']))->toBeFalse();
+        $this->post('https://app.theeverbranch.test/marketplace/operations/stripe-sandbox', ['uuid' => (string) Str::uuid()])->assertForbidden();
+    }
+    Http::assertNothingSent();
+});
+
+test('an operator may start a sandbox-only check before a direct live merchant exists and that attempt keeps its original scope', function (): void {
+    $f = nativeMarketFixture();
+    $f['account']->delete();
+    config(['marketplace.checkout_enabled' => false, 'services.stripe.secret' => 'sk_live_fixture',
+        'marketplace.stripe_sandbox' => ['store_id' => $f['store']->id, 'account_id' => 'acct_sandboxfixture',
+            'live_account_id' => 'acct_later', 'webhook_secret' => 'whsec_sandboxfixture', 'key' => 'rk_test_fixture']]);
+    $operator = User::factory()->create(['is_active' => true, 'email_verified_at' => now()]);
+    $operator->tenants()->attach($f['tenant']->id, ['role' => 'admin', 'membership_active' => true]);
+    $this->actingAs($operator);
+    $payments = 'https://app.theeverbranch.test/marketplace/operations?tab=payments';
+    $this->get($payments)->assertOk()->assertSee('Open $1.00 Stripe sandbox Checkout');
+    Http::fake(['https://api.stripe.com/v1/checkout/sessions' => Http::response(['id' => 'cs_test_early', 'livemode' => false, 'url' => 'https://checkout.stripe.com/c/pay/cs_test_early'])]);
+    $uuid = (string) Str::uuid();
+    $url = 'https://app.theeverbranch.test/marketplace/operations/stripe-sandbox';
+    $this->post($url, ['uuid' => $uuid])->assertRedirect('https://checkout.stripe.com/c/pay/cs_test_early');
+    $original = \App\Models\Marketplace\Operation::where('uuid', $uuid)->sole();
+    expect($original->payload['binding']['live_account_id'])->toBeNull()->and($original->payload['binding']['live_platform_id'])->toBeNull();
+    TenantPaymentAccount::create(['tenant_id' => $f['tenant']->id, 'provider' => 'stripe_connect', 'provider_account_id' => 'acct_later',
+        'status' => 'ready', 'charges_enabled' => true, 'payouts_enabled' => true, 'details_submitted' => true, 'metadata' => ['routing_mode' => 'direct']]);
+    $this->post($url, ['uuid' => $uuid])->assertConflict();
+    $sandbox = app(\App\Services\Marketplace\MarketplaceStripeSandbox::class);
+    expect($sandbox->requestId($f['store'], $operator))->not->toBe($uuid)
+        ->and($original->fresh()->payload['binding']['live_account_id'])->toBeNull()
+        ->and(app(MarketplaceNativeCheckout::class)->blockers())->toContain('Reconcile a signed test payment for this dedicated merchant store first.');
+    Http::assertSentCount(1);
 });

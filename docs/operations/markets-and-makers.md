@@ -151,14 +151,52 @@ For pickup, a merchant-bound Customer records the frozen physical pickup shippin
 address so automatic tax uses that address. Canonical payment reads verify it.
 No Website Commerce or legacy order/customer record is created by this lane.
 
-Configure `MARKETPLACE_STRIPE_WEBHOOK_SECRET` for signed connected-account events at
-`/webhooks/marketplace/stripe` on the canonical application host. Raw-body signatures,
-timestamp tolerance, merchant account, environment, nonce, captured funds, line
+Configure a live connected-account snapshot destination at
+`https://app.theeverbranch.com/webhooks/marketplace/stripe` for
+`checkout.session.completed`, `checkout.session.expired`, `charge.refunded`,
+`refund.created`, `refund.updated`, `refund.failed`, `charge.dispute.created`,
+`charge.dispute.updated` and `charge.dispute.closed`. Store its signing secret
+in `MARKETPLACE_STRIPE_WEBHOOK_SECRET`. Check for an existing endpoint at that URL
+before creation. Stripe delivers events for all connected accounts, so deploy
+the checkout and merchant filter before enabling delivery. Only events matching an
+existing checkout's original merchant and payment mode are retained.
+Raw-body signatures, timestamp tolerance, merchant account, environment, nonce, captured funds, line
 items, currency and totals are verified. Browser returns never record payment.
+Before approving or recording a supplier bank payment, the platform checks Stripe's
+dispute history for each native card payment on that statement. An open or lost
+case, an incomplete history or a failed provider read puts the unpaid statement
+back in review. Open the original merchant's Stripe Dashboard to inspect the case.
+A won case, closed inquiry or prevented dispute can clear the hold after
+reconciliation. Other reviews continue to apply. A lost dispute needs a financial
+decision on allocation. Previously recorded bank payments keep their original amount
+and reference.
 Live collection additionally requires the existing direct-payment readiness gate,
 `MARKETPLACE_STRIPE_LIVE_VERIFIED`, and a genuinely signed reconciled test payment
 for this Store and connected account. Confirm the actual merchant’s tax settings,
 payout setup, US delivery and payment acceptance before enabling collection.
+
+#### Validate the payment callback while public checkout is closed
+
+Use an existing authorized Stripe sandbox and its connected merchant. In that sandbox,
+configure a connected-account event destination for the snapshot event
+`checkout.session.completed` at the canonical application URL
+`https://app.theeverbranch.com/webhooks/marketplace/stripe`. Configure the
+application host through its secret manager.
+
+- `MARKETPLACE_STRIPE_TEST_STORE_ID` is the verified Markets & Makers store's database ID.
+- `MARKETPLACE_STRIPE_TEST_CONNECTED_ACCOUNT_ID` is the sandbox merchant account.
+- `MARKETPLACE_STRIPE_TEST_SECRET_KEY` is the sandbox platform API key with connected-account Checkout Session write/read and PaymentIntent read access.
+- `MARKETPLACE_STRIPE_TEST_WEBHOOK_SECRET` is this sandbox destination's signing secret.
+- `MARKETPLACE_STRIPE_TEST_BOUND_LIVE_ACCOUNT_ID` is optional. To count a test toward live checkout readiness, the operator must explicitly map the authorized sandbox merchant to the verified store's current direct live Stripe account before starting the test. A changed merchant or platform requires a new test.
+
+In **Marketplace operations → Payments**, open the $1.00 sandbox Checkout and use
+a Stripe test card and synthetic email. Return to Payments to see the signed
+callback result. Everbranch independently reads the captured test PaymentIntent
+from Stripe under the scoped account. A browser return never proves payment.
+The check creates no marketplace order, stock movement or payable. It validates
+only the sandbox payment callback. Keep the separate live callback, tax, fulfillment,
+refund and payout checks in the launch runbook. [Stripe sandbox testing](https://docs.stripe.com/testing)
+and [Connect webhooks](https://docs.stripe.com/connect/webhooks) describe the provider setup.
 
 ### Shop Pay
 

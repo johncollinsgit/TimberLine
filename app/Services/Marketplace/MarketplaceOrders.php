@@ -6,6 +6,7 @@ use App\Models\Marketplace\Audit;
 use App\Models\Marketplace\Checkout;
 use App\Models\Marketplace\Connection;
 use App\Models\Marketplace\LedgerEntry;
+use App\Models\Marketplace\Operation;
 use App\Models\Marketplace\Order;
 use App\Models\Marketplace\OrderLine;
 use App\Models\Marketplace\Setting;
@@ -43,7 +44,7 @@ class MarketplaceOrders
               fulfillmentLineItems(first: 100) { nodes { quantity lineItem { id } } pageInfo { hasNextPage } }
             }
             refunds {
-              id totalRefundedSet { shopMoney { amount } }
+              id note totalRefundedSet { shopMoney { amount } }
               refundLineItems(first: 100) { nodes { quantity lineItem { id } } pageInfo { hasNextPage } }
               refundShippingLines(first: 100) { nodes { subtotalAmountSet { shopMoney { amount } } } pageInfo { hasNextPage } }
               transactions(first: 100) { nodes { status kind amountSet { shopMoney { amount } } } pageInfo { hasNextPage } }
@@ -265,6 +266,7 @@ class MarketplaceOrders
     {
         foreach ($provider['refunds'] as $refund) {
             $successful = collect($refund['transactions']['nodes'])->filter(fn ($tx) => $tx['kind'] === 'REFUND' && $tx['status'] === 'SUCCESS')->sum(fn ($tx) => MarketplaceShopify::cents($tx['amountSet']['shopMoney']['amount']));
+            $this->recoverShopifyRefund($order, $refund, $successful);
             if ($successful < MarketplaceShopify::cents($refund['totalRefundedSet']['shopMoney']['amount']) || $successful === 0) {
                 continue;
             }
@@ -298,6 +300,36 @@ class MarketplaceOrders
         }
     }
 
+    private function recoverShopifyRefund(Order $order, array $refund, int $successful): void
+    {
+        $note = (string) ($refund['note'] ?? '');
+        $prefix = 'Markets and Makers refund ';
+        $uuid = Str::after($note, $prefix);
+        if (! str_starts_with($note, $prefix) || ! Str::isUuid($uuid)) {
+            return;
+        }
+        $operation = Operation::where('uuid', $uuid)->where('kind', 'refund')->where('connection_id', $order->connection_id)
+            ->whereIn('status', ['sending', 'unknown', 'completed'])->whereIn('subject_id', $order->lines()->select('id'))->lockForUpdate()->first();
+        if (! $operation || $this->shopifyRefundPosted($operation)) {
+            return;
+        }
+        $transactions = collect($refund['transactions']['nodes'])->where('kind', 'REFUND');
+        $failed = $transactions->isNotEmpty() && $transactions->every(fn ($tx) => $tx['status'] === 'FAILURE');
+        if (! $failed && ($successful === 0 || $successful < MarketplaceShopify::cents($refund['totalRefundedSet']['shopMoney']['amount']))) {
+            return;
+        }
+        $input = $operation->payload['input'];
+        $items = $refund['refundLineItems']['nodes'];
+        $shipping = collect($refund['refundShippingLines']['nodes'])->sum(fn ($row) => MarketplaceShopify::cents($row['subtotalAmountSet']['shopMoney']['amount']));
+        $knownId = data_get($operation->result, 'refundCreate.refund.id');
+        $amount = $failed ? $transactions->sum(fn ($tx) => MarketplaceShopify::cents($tx['amountSet']['shopMoney']['amount'])) : $successful;
+        abort_unless(($knownId === null || $knownId === $refund['id']) && $input['orderId'] === $order->provider_order_gid
+            && count($items) === 1 && $input['refundLineItems'][0]['lineItemId'] === $items[0]['lineItem']['id']
+            && $input['refundLineItems'][0]['quantity'] === $items[0]['quantity'] && MarketplaceShopify::cents($input['shipping']['amount']) === $shipping
+            && $operation->payload['expected_cents'] === $amount, 409, 'Review the provider refund against its original request.');
+        $operation->update(['status' => $failed ? 'rejected' : 'completed', 'result' => ['refundCreate' => ['refund' => ['id' => $refund['id']], 'userErrors' => []]]]);
+    }
+
     public function allocateShippingRefund(Order $order, string $refundGid, array $credits, int $platformCost, int $actor): void
     {
         DB::transaction(function () use ($order, $refundGid, $credits, $platformCost, $actor): void {
@@ -323,7 +355,8 @@ class MarketplaceOrders
 
     public function financialReviewPending(Order $order): bool
     {
-        return $this->providerWorkPending($order) || $order->review_required || ! $order->shipping_allocated_at || collect($order->shipping_refunds ?? [])->contains(fn ($refund) => $refund['status'] !== 'allocated');
+        return $this->providerWorkPending($order) || $order->review_required || isset($order->fulfillment_details['stripe_disputes'])
+            || ! $order->shipping_allocated_at || collect($order->shipping_refunds ?? [])->contains(fn ($refund) => $refund['status'] !== 'allocated');
     }
 
     public function providerWorkPending(Order $order): bool
@@ -336,6 +369,9 @@ class MarketplaceOrders
             if (in_array($operation->status, ['prepared', 'sending', 'unknown'], true)) {
                 return true;
             }
+            if ($operation->kind === 'refund' && $operation->status === 'completed' && ! $this->shopifyRefundPosted($operation)) {
+                return true;
+            }
             if ($operation->kind === 'native_refund' && $operation->status === 'completed' && ! in_array($operation->result['status'] ?? '', ['failed', 'canceled'], true) && ! LedgerEntry::where('source_key', 'native-refund:'.($operation->result['id'] ?? '').':'.$operation->subject_id)->exists()) {
                 return true;
             }
@@ -345,6 +381,23 @@ class MarketplaceOrders
         }
 
         return false;
+    }
+
+    public function shopifyRefundPosted(Operation $operation): bool
+    {
+        $refundId = data_get($operation->result, 'refundCreate.refund.id');
+
+        return is_string($refundId) && preg_match('~^gid://shopify/Refund/[1-9][0-9]*$~D', $refundId)
+            && LedgerEntry::where('source_key', 'refund:'.Str::afterLast($refundId, '/').':'.$operation->subject_id)->exists();
+    }
+
+    public function unassignedEarnings(int $makerId): array
+    {
+        $balance = LedgerEntry::liveForMaker($makerId)->whereNull('statement_id')
+            ->selectRaw('SUM(CASE WHEN eligible_at IS NULL THEN amount_cents ELSE 0 END) AS pending, SUM(CASE WHEN eligible_at IS NOT NULL THEN amount_cents ELSE 0 END) AS eligible')
+            ->first();
+
+        return ['pending' => (int) $balance->pending, 'eligible' => (int) $balance->eligible];
     }
 
     private function assertSupplierReady(int $makerId): void
@@ -382,7 +435,7 @@ class MarketplaceOrders
         return DB::transaction(function () use ($makerId, $actor): Statement {
             // Serialize selections; an entry can belong to exactly one statement.
             Setting::query()->whereKey(1)->lockForUpdate()->firstOrFail();
-            $entries = LedgerEntry::query()->where('maker_id', $makerId)->whereNull('statement_id')->whereNotNull('eligible_at')->lockForUpdate()->get();
+            $entries = LedgerEntry::liveForMaker($makerId)->whereNull('statement_id')->whereNotNull('eligible_at')->lockForUpdate()->get();
             abort_unless($entries->isNotEmpty(), 422, 'There are no eligible unpaid entries.');
             abort_if(Statement::query()->where('maker_id', $makerId)->where('status', 'approved')->exists(), 409, 'Finish or reopen the approved statement before preparing another.');
             $statement = Statement::query()->where('maker_id', $makerId)->where('status', 'review')->lockForUpdate()->first();
@@ -400,40 +453,63 @@ class MarketplaceOrders
 
     public function approveStatement(Statement $statement, int $actor): void
     {
+        app(MarketplaceCardDisputes::class)->refreshStatement($statement);
         $changed = DB::transaction(function () use ($statement, $actor): bool {
             Setting::query()->whereKey(1)->lockForUpdate()->firstOrFail();
             $statement = Statement::query()->lockForUpdate()->findOrFail($statement->id);
             $this->assertSupplierReady($statement->maker_id);
-            abort_unless($statement->status === 'review' && $statement->amount_cents > 0, 422, 'A positive reviewed balance is required.');
-            $unassignedAdjustments = LedgerEntry::query()->where('maker_id', $statement->maker_id)->whereNull('statement_id')->where('amount_cents', '<', 0)->whereNotNull('eligible_at')->lockForUpdate()->get();
+            abort_unless($statement->status === 'review', 422, 'Review the statement before approving.');
+            $unassignedAdjustments = LedgerEntry::liveForMaker($statement->maker_id)->whereNull('statement_id')->where('amount_cents', '<', 0)->whereNotNull('eligible_at')->lockForUpdate()->get();
             if ($unassignedAdjustments->isNotEmpty()) {
                 LedgerEntry::query()->whereIn('id', $unassignedAdjustments->modelKeys())->update(['statement_id' => $statement->id]);
-                $statement->forceFill(['amount_cents' => $statement->amount_cents + $unassignedAdjustments->sum('amount_cents')])->save();
+            }
+            $balance = $this->statementBalance($statement);
+            if ($balance !== $statement->amount_cents || $unassignedAdjustments->isNotEmpty()) {
+                $statement->update(['amount_cents' => $balance]);
 
                 return true;
             }
+            abort_unless($balance > 0, 422, 'A positive reviewed balance is required.');
             $statement->forceFill(['status' => 'approved', 'approved_by' => $actor, 'approved_at' => now()])->save();
 
             return false;
         });
-        abort_if($changed, 409, 'Refund adjustments changed this statement. Review the updated amount before approving.');
+        abort_if($changed, 409, 'The ledger changed this statement. Review the updated amount before approving.');
+    }
+
+    private function statementBalance(Statement $statement): int
+    {
+        $entries = $statement->entries()->lockForUpdate()->get(['id', 'amount_cents']);
+        $valid = LedgerEntry::liveForMaker($statement->maker_id)->where('statement_id', $statement->id)->whereNotNull('eligible_at')->count();
+        abort_unless($entries->isNotEmpty() && $entries->count() === $valid, 409, 'Reconcile statement rows with this maker’s eligible live order lines.');
+
+        return (int) $entries->sum('amount_cents');
     }
 
     public function recordPayment(Statement $statement, int $actor, string $reference, int $expected): void
     {
-        DB::transaction(function () use ($statement, $actor, $reference, $expected): void {
+        app(MarketplaceCardDisputes::class)->refreshStatement($statement);
+        $changed = DB::transaction(function () use ($statement, $actor, $reference, $expected): bool {
             Setting::query()->whereKey(1)->lockForUpdate()->firstOrFail();
             $statement = Statement::query()->lockForUpdate()->findOrFail($statement->id);
             if ($statement->status === 'paid') {
                 abort_unless($statement->bank_reference === $reference && $statement->amount_cents === $expected, 409);
 
-                return;
+                return false;
             }
             abort_unless($statement->status === 'approved' && $statement->amount_cents === $expected && $expected > 0 && trim($reference) !== '', 409, 'Review and approve the current statement before recording its bank payment.');
             $this->assertSupplierReady($statement->maker_id);
-            abort_if(LedgerEntry::query()->where('maker_id', $statement->maker_id)->whereNull('statement_id')->where('amount_cents', '<', 0)->whereNotNull('eligible_at')->exists(), 409, 'Reconcile outstanding refunds before paying this maker.');
+            $balance = $this->statementBalance($statement);
+            if ($balance !== $statement->amount_cents || LedgerEntry::liveForMaker($statement->maker_id)->whereNull('statement_id')->where('amount_cents', '<', 0)->whereNotNull('eligible_at')->exists()) {
+                $statement->update(['status' => 'review', 'amount_cents' => $balance, 'approved_at' => null, 'approved_by' => null]);
+
+                return true;
+            }
             $statement->forceFill(['status' => 'paid', 'paid_at' => now(), 'bank_reference' => $reference])->save();
             Audit::query()->create(['actor_user_id' => $actor, 'action' => 'statement.payment_recorded', 'subject_id' => $statement->id, 'details' => ['amount_cents' => $expected, 'bank_reference' => $reference]]);
+
+            return false;
         });
+        abort_if($changed, 409, 'The ledger changed. Review the maker statement and any refund adjustments before recording a payment.');
     }
 }
