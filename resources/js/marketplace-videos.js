@@ -3,12 +3,53 @@ import {attachSocialImporter} from './marketplace-social-import.js';
 import {attachStudioImporter} from './marketplace-studio-package.js';
 import {attachVideoUpload} from './marketplace-video-upload.js';
 
+function recordPlay(url) {
+    const token = document.querySelector('meta[name="csrf-token"]')?.content;
+    if (token) fetch(url, {method: 'POST', headers: {'X-CSRF-TOKEN': token}, credentials: 'same-origin'}).catch(() => {});
+}
+
+const film = document.querySelector('[data-youtube-film]');
+if (film) {
+    film.querySelector('[data-load-film]').addEventListener('click', event => {
+        if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0) return;
+        event.preventDefault();
+        const frame = document.createElement('iframe');
+        frame.title = film.querySelector('a').getAttribute('aria-label');
+        frame.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen';
+        frame.allowFullscreen = true;
+        frame.referrerPolicy = 'strict-origin-when-cross-origin';
+        const embed = new URL('https://www.youtube-nocookie.com/embed/' + encodeURIComponent(film.dataset.youtubeFilm));
+        embed.search = new URLSearchParams({autoplay: '1', playsinline: '1', enablejsapi: '1', origin: location.origin});
+        frame.src = embed.href;
+        film.replaceChildren(frame);
+        frame.focus();
+
+        // The official player continues working even when API scripts are blocked.
+        let recorded = false;
+        function observe() {
+            new window.YT.Player(frame, {events: {onStateChange(event) {
+                if (!recorded && event.data === window.YT.PlayerState.PLAYING) {
+                    recorded = true;
+                    recordPlay(film.dataset.playUrl);
+                }
+            }}});
+        }
+        if (window.YT?.Player) {
+            observe();
+        } else {
+            const previous = window.onYouTubeIframeAPIReady;
+            window.onYouTubeIframeAPIReady = () => { previous?.(); observe(); };
+            const script = document.createElement('script');
+            script.src = 'https://www.youtube.com/iframe_api';
+            script.async = true;
+            document.head.append(script);
+        }
+    });
+}
+
 const player = document.querySelector('[data-watch-player]');
 if (player) {
-    player.addEventListener('playing', () => {
-        const token = document.querySelector('meta[name="csrf-token"]')?.content;
-        if (token) fetch(player.dataset.playUrl, {method: 'POST', headers: {'X-CSRF-TOKEN': token}, credentials: 'same-origin'}).catch(() => {});
-    }, {once: true});
+    player.addEventListener('playing', () => recordPlay(player.dataset.playUrl), {once: true});
     const products = [...document.querySelectorAll('[data-tag-start]')];
     player.addEventListener('timeupdate', () => {
         for (const product of products) {

@@ -33,7 +33,11 @@
     @endif
     <div class="dashboard-list">
         @forelse($videos as $video)
-            <article class="panel"><h2><a href="{{ route('marketplace.public.maker.videos.edit', [$maker->id, $video->id]) }}">{{ $video->title }}</a></h2>
+            <article class="panel"><h2>
+                @if($video->source_type === \App\Models\Marketplace\MakerVideo::YOUTUBE)
+                    @if($video->status === 'approved')<a href="{{ route('marketplace.public.watch.show', $video->id) }}">{{ $video->title }}</a>@else{{ $video->title }}@endif
+                @else<a href="{{ route('marketplace.public.maker.videos.edit', [$maker->id, $video->id]) }}">{{ $video->title }}</a>@endif
+            </h2>
                 <p>{{ ucfirst($video->format) }} video · {{ ucfirst($video->status) }} · {{ number_format($video->views) }} views</p>
             </article>
         @empty

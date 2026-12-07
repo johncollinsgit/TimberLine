@@ -97,6 +97,56 @@ beforeEach(function () {
     ];
 });
 
+it('publishes the verified Modern Forestry film as a separate reversible post with its own views', function () {
+    $this->maker->update(['slug' => 'modern-forestry-nmeiji']);
+    $old = MakerVideo::create(['maker_id' => $this->maker->id, 'title' => 'Pricing a first candle batch', 'format' => 'short',
+        'source_path' => 'private/old.mp4', 'source_type' => 'video/mp4', 'render_path' => 'old.mp4',
+        'duration' => 23.08, 'status' => 'approved', 'publish_at' => now()->subDays(7), 'views' => 3]);
+    $published = $old->publish_at;
+    config(['marketplace.youtube_read_key' => 'fixture']);
+    $row = ['id' => 'HvqxBaLTTiY', 'snippet' => ['channelId' => 'UCbzQ9XZQutOW1ufaeD0tPFg', 'title' => 'The Story Of Modern Forestry SMALL BUSINESS SUCCESS'],
+        'status' => ['privacyStatus' => 'public', 'embeddable' => true], 'contentDetails' => ['duration' => 'PT16M45S']];
+    Http::fake(['www.googleapis.com/youtube/v3/videos*' => Http::response(['items' => [$row]])]);
+    $this->artisan('marketplace:modern-forestry-film')->assertSuccessful();
+    expect(MakerVideo::count())->toBe(1);
+    $this->artisan('marketplace:modern-forestry-film --publish')->assertSuccessful();
+    $this->artisan('marketplace:modern-forestry-film --publish')->assertSuccessful();
+    $film = MakerVideo::published()->sole();
+    expect($film->id)->not->toBe($old->id)->and($old->fresh()->status)->toBe('withdrawn')->and($old->fresh()->views)->toBe(3)
+        ->and($film->views)->toBe(0)->and($film->duration)->toBe(1005.0)->and($film->source_post_url)->toBe('https://www.youtube.com/watch?v=HvqxBaLTTiY');
+    $watch = $this->published.'/watch/'.$film->id;
+    $this->get($watch)->assertOk()->assertSee('Play film')->assertSee($film->source_post_url)->assertSee('data-youtube-film="HvqxBaLTTiY"', false)
+        ->assertHeader('Referrer-Policy', 'strict-origin-when-cross-origin')->assertDontSee('<video ', false);
+    $this->get($watch.'/film')->assertNotFound();
+    $this->get($watch.'/poster.jpg')->assertOk()->assertHeader('Content-Type', 'image/webp');
+    foreach (['/', '/makers/'.$this->maker->slug, '/watch?format=long'] as $path) {
+        $this->get($this->published.$path)->assertOk()->assertSee($film->title)->assertDontSee($old->title);
+    }
+    $this->get($this->published.'/watch/'.$old->id)->assertNotFound();
+    $this->withCookie(config('session.cookie'), \Illuminate\Support\Str::random(40));
+    $this->post($watch.'/play')->assertNoContent();
+    $this->post($watch.'/play')->assertNoContent();
+    expect($film->fresh()->views)->toBe(1)->and($old->fresh()->views)->toBe(3);
+    $this->artisan('marketplace:modern-forestry-film --restore')->assertSuccessful();
+    $this->artisan('marketplace:modern-forestry-film --restore')->assertSuccessful();
+    expect(MakerVideo::published()->sole()->id)->toBe($old->id)->and($old->fresh()->publish_at->equalTo($published))->toBeTrue()
+        ->and($film->fresh()->status)->toBe('withdrawn')->and($film->fresh()->views)->toBe(1);
+});
+
+it('keeps a film private when the provider denies embedding or the maker does not own its channel', function () {
+    $source = ['id' => 'HvqxBaLTTiY', 'snippet' => ['channelId' => 'UCbzQ9XZQutOW1ufaeD0tPFg', 'title' => 'Source'],
+        'status' => ['privacyStatus' => 'public', 'embeddable' => false], 'contentDetails' => ['duration' => 'PT16M45S']];
+    config(['marketplace.youtube_read_key' => 'fixture']);
+    Http::fake(['www.googleapis.com/youtube/v3/videos*' => Http::response(['items' => [$source]])]);
+    $wrong = MakerVideo::create(['maker_id' => $this->maker->id, 'title' => 'Other maker', 'format' => 'long', 'status' => 'approved',
+        'source_type' => MakerVideo::YOUTUBE, 'source_path' => 'HvqxBaLTTiY', 'publish_at' => now()]);
+    $this->get($this->published.'/watch/'.$wrong->id)->assertNotFound();
+    $this->maker->update(['slug' => 'modern-forestry-nmeiji']);
+    expect(fn () => \Illuminate\Support\Facades\Artisan::call('marketplace:modern-forestry-film', ['--publish' => true]))
+        ->toThrow(RuntimeException::class, 'YouTube did not confirm');
+    expect(MakerVideo::count())->toBe(1);
+});
+
 it('exports the maker editor and shoppable player for the isolated browser fixtures', function () {
     if (! getenv('MARKETPLACE_CONSOLE_FIXTURES')) {
         $this->markTestSkipped('Rendered browser fixtures are opt-in.');
@@ -112,6 +162,11 @@ it('exports the maker editor and shoppable player for the isolated browser fixtu
     $player = $this->get($this->published.'/watch/'.$video->id)->assertOk();
     file_put_contents($directory.'/video-editor.html', $editor->getContent());
     file_put_contents($directory.'/video-player.html', $player->getContent());
+    $this->maker->update(['slug' => 'modern-forestry-nmeiji']);
+    $film = MakerVideo::create(['maker_id' => $this->maker->id, 'title' => 'Modern Forestry story fixture',
+        'format' => 'long', 'theme' => 'starting-a-business', 'source_type' => MakerVideo::YOUTUBE,
+        'source_path' => 'HvqxBaLTTiY', 'duration' => 1005, 'status' => 'approved', 'publish_at' => now()]);
+    file_put_contents($directory.'/video-youtube.html', $this->get($this->published.'/watch/'.$film->id)->assertOk()->getContent());
 });
 
 it('lets customers and organizers discover business ideas and featured makers while only invited approved maker owners may publish', function () {

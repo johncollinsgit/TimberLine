@@ -13,7 +13,9 @@ class MarketplacePublicHost
         abort_unless(app(MarketplaceAccess::class)->publicHost($request->getHost()), 404);
         $response = $next($request);
         $response->headers->set('Cache-Control', 'no-store, private');
-        $response->headers->set('Referrer-Policy', $request->routeIs('marketplace.public.live.player') ? 'strict-origin-when-cross-origin' : 'same-origin');
+        if (! $response->headers->has('Referrer-Policy')) {
+            $response->headers->set('Referrer-Policy', $request->routeIs('marketplace.public.live.player') ? 'strict-origin-when-cross-origin' : 'same-origin');
+        }
         $response->headers->set('X-Content-Type-Options', 'nosniff');
 
         return $response;
