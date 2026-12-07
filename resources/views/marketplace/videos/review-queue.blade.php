@@ -31,7 +31,7 @@
                 <p>{{ $video->maker->name }} · {{ ucfirst($video->status) }} @if($video->publish_at) · {{ $video->publish_at->timezone(config('marketplace.timezone'))->format('M j, Y g:i a T') }}@endif</p>
             </article>
         @empty <p>No submissions yet.</p> @endforelse
-        {{ $videos->links() }}
+        {{ $videos->links('marketplace.partials.pagination') }}
     </section>
 </div>
 @endsection

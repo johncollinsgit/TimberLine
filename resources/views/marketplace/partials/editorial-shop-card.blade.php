@@ -5,5 +5,5 @@
     <div class="shop-maker-byline">{{ $item['maker_name'] }}</div>
     <h3><a href="{{ $item['product_url'] }}" rel="external">{{ $item['title'] }}</a></h3>
     @isset($item['price_cents'])<p class="shop-price">{{ !empty($item['price_is_from']) ? 'From ' : '' }}${{ number_format($item['price_cents'] / 100, 2) }}@if(filled($item['variant_label'] ?? null)) <small>· {{ $item['variant_label'] }}</small>@endif</p>@endisset
-    <a class="shop-maker-link" href="{{ $item['product_url'] }}" rel="external">{{ ($item['purchase_mode'] ?? '') === 'quote' ? 'Ask the maker for a quote' : 'Shop on maker’s site' }} ↗</a>
+    <a class="shop-maker-link" href="{{ $item['product_url'] }}" rel="external">{{ ($item['purchase_mode'] ?? '') === 'quote' ? 'Ask the maker for a quote' : 'Shop on maker’s site' }}</a>
 </article>

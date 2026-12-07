@@ -1,0 +1,41 @@
+@php
+    $feedCurrent = request()->is('market-feed');
+    $shopCurrent = request()->is('shop', 'shop/*', 'products/*', 'cart', 'checkout/*');
+    $marketsCurrent = request()->is('markets', 'markets/*');
+    $moreLinks = [
+        ['Maker Feed', '/', ['/']],
+        ['Makers', '/makers', ['makers', 'makers/*']],
+        ['Watch', '/watch', request()->is('watch/live', 'watch/live/*') ? [] : ['watch', 'watch/*']],
+        ['Watch Live', '/watch/live', ['watch/live', 'watch/live/*']],
+        ['Sell', '/sell', ['sell', 'seller-fees', 'advertising']],
+        ['Your account', '/account', ['account', 'account/*']],
+    ];
+    if (!session('marketplace_identity')) {
+        $moreLinks[] = ['Join', '/join', ['join']];
+    }
+    $inMenu = collect($moreLinks)->contains(fn ($link) => $link[2] && request()->is(...$link[2]));
+@endphp
+<nav class="market-phone-nav" aria-label="Mobile navigation">
+    <a href="{{ $marketRoot }}/market-feed" @if($feedCurrent) aria-current="page" @endif>
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5Zm4 2v5h5V7H7Zm7 0v2h3V7h-3Zm0 4v2h3v-2h-3Zm-7 4v2h10v-2H7Z" fill-rule="evenodd"/></svg>
+        <span>Feed</span>
+    </a>
+    <a href="{{ $marketRoot }}/shop" @if($shopCurrent) aria-current="{{ request()->is('shop') ? 'page' : 'location' }}" @endif>
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M7 7V6a5 5 0 0 1 10 0v1h3l1 14H3L4 7h3Zm2 0h6V6a3 3 0 0 0-6 0v1Zm0 3h-2v3h2v-3Zm8 0h-2v3h2v-3Z" fill-rule="evenodd"/></svg>
+        <span>Shop</span>
+    </a>
+    <a href="{{ $marketRoot }}/markets" @if($marketsCurrent) aria-current="{{ request()->is('markets') ? 'page' : 'location' }}" @endif>
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m3 3-2 6v2a3 3 0 0 0 2 2.8V21h18v-7.2a3 3 0 0 0 2-2.8V9l-2-6H3Zm3 11c1 0 2-.5 2.6-1.3a4 4 0 0 0 6.8 0A3.4 3.4 0 0 0 18 14v4h-5v-3H9v3H6v-4Z" fill-rule="evenodd"/></svg>
+        <span>Markets</span>
+    </a>
+    <details class="market-phone-menu" data-market-menu>
+        <summary @class(['section-current' => $inMenu])>
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 4h18v3H3zm0 6.5h18v3H3zM3 17h18v3H3z"/></svg><span>Menu</span>
+        </summary>
+        <div class="market-phone-menu-links">
+            @foreach($moreLinks as [$label, $path, $patterns])
+                <a href="{{ $marketRoot }}{{ $path }}" @if($patterns && request()->is(...$patterns)) aria-current="{{ request()->is(ltrim($path, '/') ?: '/') ? 'page' : 'location' }}" @endif>{{ $label }}</a>
+            @endforeach
+        </div>
+    </details>
+</nav>

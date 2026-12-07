@@ -20,6 +20,6 @@
     @empty
         <p>No posts have been published here yet.</p>
     @endforelse
-    {{ $posts->links() }}
+    {{ $posts->links('marketplace.partials.pagination') }}
 </div>
 @endsection

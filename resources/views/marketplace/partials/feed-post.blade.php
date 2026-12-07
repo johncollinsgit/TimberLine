@@ -34,7 +34,7 @@
     </a>@endif
     <div class="post-copy"><div class="post-title"><h2><a href="{{ $url }}">{{ $record->title ?? $maker->name }}</a></h2>@if($kind === 'listing')<strong>${{ number_format($record->price_cents / 100, 2) }}</strong>@endif</div>
         @if($caption = Str::limit($kind === 'maker' ? $maker->story : $record->description, 200))<p>{{ $caption }}</p>@endif
-        <div class="post-tools"><a class="post-action" href="{{ $url }}">{{ match ($kind) { 'listing' => 'Shop this piece', 'video' => 'Watch video', default => 'Visit shop' } }} <span aria-hidden="true">↗</span></a>
+        <div class="post-tools"><a class="post-action" href="{{ $url }}">{{ match ($kind) { 'listing' => 'Shop this piece', 'video' => 'Watch video', default => 'Visit shop' } }}</a>
         <details data-share-post class="post-share"><summary>Share</summary><div><label>Post link<input type="url" readonly value="{{ $url }}"></label><button type="button" hidden data-title="{{ $record->title ?? $maker->name }}">Share link</button><small role="status"></small></div></details>
         </div>
     </div>

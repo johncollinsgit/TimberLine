@@ -2,7 +2,7 @@
 @section('title', 'Featured community photos')
 @section('content')
 <div class="page-shell community-page">
-    <a class="back-link" href="{{ route('marketplace.public.community.index') }}">← Community</a><h1>Featured community photos</h1>
+    <a class="back-link" href="{{ route('marketplace.public.community.index') }}">Community</a><h1>Featured community photos</h1>
     <div class="community-gallery">
         @forelse($entries as $entry)
             <figure>
@@ -13,6 +13,6 @@
             </figure>
         @empty<p>Featured photos will appear here when selected by the marketplace team with the photographer’s permission.</p>@endforelse
     </div>
-    {{ $entries->links() }}
+    {{ $entries->links('marketplace.partials.pagination') }}
 </div>
 @endsection

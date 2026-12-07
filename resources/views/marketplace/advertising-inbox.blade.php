@@ -19,5 +19,5 @@
         <button class="button secondary">Save daily results</button></form></details>@endif
 </details>
 @empty <p>No makers have requested advertising yet.</p> @endforelse
-{{ $requests->links() }}</div>
+{{ $requests->links('marketplace.partials.pagination') }}</div>
 @endsection

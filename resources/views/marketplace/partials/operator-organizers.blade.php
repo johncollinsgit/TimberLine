@@ -23,5 +23,5 @@
     @empty
         <p>No organizer requests or active assignments.</p>
     @endforelse
-    {{ $organizerRequests->links() }}
+    {{ $organizerRequests->links('marketplace.partials.pagination') }}
 </section>

@@ -11,7 +11,7 @@
                 <div class="heading-row"><strong>{{ $claim->requested_name }}</strong><span class="badge">{{ match ($claim->status) { 'requested' => 'Awaiting review', 'matched' => 'Matched to existing event', default => ucfirst($claim->status) } }}</span></div>
                 @if($claim->status === 'approved')<a class="text-link" href="{{ route('marketplace.public.organizer.dashboard') }}">Open market dashboard</a>@endif
             @endforeach
-            {{ $claims->links() }}
+            {{ $claims->links('marketplace.partials.pagination') }}
         </section>
     @endif
     <form class="panel stack" method="post" action="{{ route('marketplace.public.organizer.claim') }}">@csrf

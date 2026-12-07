@@ -3,7 +3,7 @@
 @push('head') @vite('resources/js/marketplace-videos.js') @endpush
 @section('content')
 <div class="page-shell watch-channel">
-    <a class="back-link" href="{{ route('marketplace.public.watch') }}">← Watch</a>
+    <a class="back-link" href="{{ route('marketplace.public.watch') }}">Watch</a>
     <div class="watch-feature">
         <section>
             <video class="watch-player" controls playsinline preload="metadata" data-watch-player data-play-url="{{ route('marketplace.public.watch.play', $video->id) }}" poster="{{ route('marketplace.public.watch.poster', $video->id) }}">

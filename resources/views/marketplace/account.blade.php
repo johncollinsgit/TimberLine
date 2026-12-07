@@ -21,7 +21,7 @@
             </form>
             @if($joining)<a class="text-link" href="{{ route('marketplace.public.account', request()->only('maker', 'role')) }}">Already a member? Sign in</a>
             @else<a class="text-link" href="{{ route('marketplace.public.join', request()->only('maker', 'role')) }}">New here? Create an account</a>@endif
-            <p class="fine-print"><a class="text-link" href="{{ rtrim(config('app.url'), '/') }}/marketplace/operations">Everbranch team sign-in →</a></p>
+            <p class="fine-print"><a class="text-link" href="{{ rtrim(config('app.url'), '/') }}/marketplace/operations">Everbranch team sign-in</a></p>
         </section>
         <img src="{{ asset('images/marketplace/welcome/'.match ($role) { 'maker' => 'maker', 'market' => 'market', default => 'customer' }.'.webp') }}" alt="" width="960" height="640">
     </div>
@@ -36,15 +36,15 @@
     <section aria-label="Your workspaces" class="hub-cards">
         <a href="{{ route('marketplace.public.account.favorites') }}"><h2>Favorites &amp; Top 8</h2><p>Saved products, likes, and the makers you want to feature.</p></a>
         @foreach($shops as $membership)
-            <article><h2>{{ $membership->maker->name }}</h2><div class="hub-actions"><a href="{{ route('marketplace.public.maker.dashboard', $membership->maker_id) }}">Maker dashboard →</a><a href="{{ route('marketplace.public.maker.stats', $membership->maker_id) }}">Stats →</a></div></article>
+            <article><h2>{{ $membership->maker->name }}</h2><div class="hub-actions"><a href="{{ route('marketplace.public.maker.dashboard', $membership->maker_id) }}">Maker dashboard</a><a href="{{ route('marketplace.public.maker.stats', $membership->maker_id) }}">Stats</a></div></article>
         @endforeach
         @if($organizes)<a href="{{ route('marketplace.public.organizer.dashboard') }}"><h2>Market dashboard</h2><p>Events, applications, and your maker lineup.</p></a>@endif
     </section>
     <nav class="feed-tabs" aria-label="Your account"><a href="#following">Following ({{ $followed->total() }})</a><a href="#profile">Edit profile</a><a href="#orders">Orders</a><a href="{{ route('marketplace.public.account.security') }}">Sign-in security</a></nav>
-    <section id="following"><div class="board-heading"><h2>Your makers</h2><a href="{{ route('marketplace.public.home', ['feed' => 'following']) }}">Open following feed →</a></div>
-        @forelse($followed as $maker)<a class="board-maker" href="{{ route('marketplace.public.maker', $maker->slug) }}">@include('marketplace.partials.craft-avatar')<span><strong>{{ $maker->name }}</strong><small>{{ $maker->city }}</small></span><span aria-hidden="true">↗</span></a>
-        @empty<p>Follow a maker from a post or their shop to see them here.</p><a class="text-link" href="{{ route('marketplace.public.home') }}#feed">Browse the maker feed →</a>@endforelse
-        {{ $followed->links() }}
+    <section id="following"><div class="board-heading"><h2>Your makers</h2><a href="{{ route('marketplace.public.home', ['feed' => 'following']) }}">Open following feed</a></div>
+        @forelse($followed as $maker)<a class="board-maker" href="{{ route('marketplace.public.maker', $maker->slug) }}">@include('marketplace.partials.craft-avatar')<span><strong>{{ $maker->name }}</strong><small>{{ $maker->city }}</small></span></a>
+        @empty<p>Follow a maker from a post or their shop to see them here.</p><a class="text-link" href="{{ route('marketplace.public.home') }}#feed">Browse the maker feed</a>@endforelse
+        {{ $followed->links('marketplace.partials.pagination') }}
     </section>
     <section class="panel account-profile" id="profile"><h2>Edit your profile</h2><p>Your profile and followed makers are private to your account.</p>
         <form action="{{ route('marketplace.public.account.profile') }}" method="post" enctype="multipart/form-data" class="stack" data-profile-form>@csrf
@@ -58,10 +58,10 @@
         </form>
     </section>
     <section id="orders"><h2>Your orders</h2>
-        @forelse($orders as $order)<a class="order-summary panel" href="/account/orders/{{ $order->id }}"><div><strong>{{ $order->number }}</strong><p>{{ $order->created_at->format('M j, Y') }} · {{ $order->group_key === 'shipping' ? 'Shipping' : 'Market pickup' }} {{ $order->test_mode ? '· Test order' : '' }}</p></div><span>${{ number_format($order->total_cents/100,2) }} →</span></a>
-        @empty<p>Orders placed with this email will appear here.</p><a class="text-link" href="/shop">Shop handmade goods →</a>@endforelse{{ $orders->links() }}
+        @forelse($orders as $order)<a class="order-summary panel" href="/account/orders/{{ $order->id }}"><div><strong>{{ $order->number }}</strong><p>{{ $order->created_at->format('M j, Y') }} · {{ $order->group_key === 'shipping' ? 'Shipping' : 'Market pickup' }} {{ $order->test_mode ? '· Test order' : '' }}</p></div><span>${{ number_format($order->total_cents/100,2) }}</span></a>
+        @empty<p>Orders placed with this email will appear here.</p><a class="text-link" href="/shop">Shop handmade goods</a>@endforelse{{ $orders->links('marketplace.partials.pagination') }}
     </section>
-    <div class="account-foot"><p>Signed in as {{ $identity->email }}.</p>@if($shops->isEmpty())<a class="text-link" href="/sell">Open a maker shop →</a>@endif @unless($organizes)<a class="text-link" href="{{ route('marketplace.public.organizer.setup') }}">Manage a market →</a>@endunless
+    <div class="account-foot"><p>Signed in as {{ $identity->email }}.</p>@if($shops->isEmpty())<a class="text-link" href="/sell">Open a maker shop</a>@endif @unless($organizes)<a class="text-link" href="{{ route('marketplace.public.organizer.setup') }}">Manage a market</a>@endunless
         <form action="/account/logout" method="post">@csrf<button class="text-button">Sign out</button></form>
     </div>
 @endif

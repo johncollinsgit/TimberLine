@@ -9,7 +9,7 @@
     @else
         <section class="craft-empty">
             <h2>No makers are live right now.</h2>
-            <a class="text-link" href="{{ route('marketplace.public.watch') }}">Browse recorded maker videos →</a>
+            <a class="text-link" href="{{ route('marketplace.public.watch') }}">Browse recorded maker videos</a>
         </section>
     @endif
 </div>

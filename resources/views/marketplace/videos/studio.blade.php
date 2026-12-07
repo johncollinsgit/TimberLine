@@ -2,7 +2,7 @@
 @section('title', 'Maker Studio')
 @section('content')
 <div class="page-shell">
-    <a class="back-link" href="{{ route('marketplace.public.maker.dashboard', $maker->id) }}">← {{ $maker->name }} workspace</a>
+    <a class="back-link" href="{{ route('marketplace.public.maker.dashboard', $maker->id) }}">{{ $maker->name }} workspace</a>
     <h1>{{ $maker->name }} <span>· Maker Studio</span></h1>
     @if($invited)
         <p>Upload footage and add a caption. @if($maker->videoTrustVersion())Choose Publish now to put the finished video on your maker page and in Watch.@else Submit it for editorial review to appear on your maker page and in Watch.@endif</p>
@@ -40,6 +40,6 @@
             @if($invited)<p>Your first video will appear here after you save a draft.</p>@endif
         @endforelse
     </div>
-    {{ $videos->links() }}
+    {{ $videos->links('marketplace.partials.pagination') }}
 </div>
 @endsection
