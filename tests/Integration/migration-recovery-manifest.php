@@ -3,6 +3,10 @@
 declare(strict_types=1);
 
 return [
+    '2026_12_07_235000_create_marketplace_support_messages.php' => [
+        'test' => 'tests/Integration/MarketplaceMySqlRecoveryTest.php',
+        'scenarios' => ['Restore the tenant foreign key and provider replay key after partial DDL while retaining encrypted messages and read receipts.'],
+    ],
     '2026_12_04_200000_create_workspace_carrier_key_owners.php' => [
         'test' => 'tests/Integration/WorkspaceCarrierKeyMySqlRecoveryTest.php',
         'scenarios' => ['first table durably created without primary/foreign keys before the second table',
