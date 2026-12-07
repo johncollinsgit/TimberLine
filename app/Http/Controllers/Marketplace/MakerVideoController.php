@@ -102,12 +102,15 @@ class MakerVideoController extends Controller
             'source' => [($videoId ? 'nullable' : 'required'), 'file', 'mimetypes:video/mp4,video/quicktime,video/webm', 'max:'.$maxKb],
             'source_post_url' => ['nullable', 'string', 'max:1024'],
             'source_sha256' => ['nullable', 'regex:/^[a-f0-9]{64}$/iD'],
-            'revision' => 'required|integer|min:0', 'action' => 'required|in:draft,submit',
+            'revision' => 'required|integer|min:0', 'action' => 'required|in:draft,submit,publish',
             'trim_start' => 'nullable|integer|min:0|max:14399', 'trim_end' => 'nullable|integer|min:1|max:14400',
             'captions' => 'nullable|string|max:1000000', 'tags' => 'nullable|array|max:12',
             'tags.*.key' => 'nullable|string|max:145', 'tags.*.start' => 'nullable|integer|min:0|max:14399',
             'tags.*.end' => 'nullable|integer|min:1|max:14400',
         ])->validate();
+        $submit = $data['action'] !== 'draft';
+        $trust = $data['action'] === 'publish' ? $maker->videoTrustVersion() : null;
+        abort_if($data['action'] === 'publish' && ! $trust, 403);
         $sourceUrl = ! empty($data['source_post_url']) ? \App\Services\Marketplace\MakerSocialImport::postUrl($data['source_post_url']) : null;
         if (! empty($data['source_post_url']) && ! $sourceUrl) {
             throw ValidationException::withMessages(['source_post_url' => 'Use an Instagram, Facebook or YouTube video link.']);
@@ -146,7 +149,6 @@ class MakerVideoController extends Controller
             throw new \RuntimeException('The private source video could not be stored.');
         }
         $obsolete = [];
-        $submit = $data['action'] === 'submit';
         try {
             $video = DB::transaction(function () use ($maker, $videoId, $data, $path, $file, $tags, $vtt, $start, $end, $submit, $sourceUrl, &$obsolete) {
                 $video = $videoId ? MakerVideo::where('maker_id', $maker->id)->lockForUpdate()->findOrFail($videoId) : new MakerVideo(['maker_id' => $maker->id]);
@@ -185,7 +187,7 @@ class MakerVideoController extends Controller
         }
         if ($submit) {
             try {
-                RenderMarketplaceVideo::dispatch($video->id, $video->revision);
+                RenderMarketplaceVideo::dispatch($video->id, $video->revision, $trust);
             } catch (Throwable $error) {
                 report($error);
                 MakerVideo::whereKey($video->id)->where('revision', $video->revision)->where('status', 'processing')

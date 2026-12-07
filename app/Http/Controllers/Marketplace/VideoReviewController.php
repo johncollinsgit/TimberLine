@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Marketplace;
 
 use App\Http\Controllers\Controller;
+use App\Models\Marketplace\Audit;
 use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\MakerVideo;
 use App\Services\Marketplace\MakerVideoCatalog;
@@ -25,18 +26,30 @@ class VideoReviewController extends Controller
 
     public function invite(Request $request)
     {
-        $data = $request->validate(['maker_id' => 'required|integer', 'action' => 'required|in:invite,remove']);
-        $maker = DB::transaction(function () use ($data) {
+        $data = $request->validate(['maker_id' => 'required|integer', 'action' => 'required|in:invite,remove,trust,untrust']);
+        $maker = DB::transaction(function () use ($data, $request) {
             $maker = Maker::where('status', 'approved')->lockForUpdate()->findOrFail($data['maker_id']);
             $table = DB::table('marketplace_video_invitations');
-            if ($data['action'] === 'invite') {
+            $details = $maker->private_details ?? [];
+            $trustedBefore = $maker->videoTrustVersion() !== null;
+            if ($data['action'] === 'trust') {
+                abort_unless(MakerVideo::invited($maker->id), 422, 'Enable Maker Studio for this maker first.');
+                $details['video_trust'] ??= ['operator' => $request->user()->id, 'at' => now()->toIso8601String(),
+                    'version' => (string) \Illuminate\Support\Str::uuid()];
+            } elseif ($data['action'] === 'invite') {
                 $table->insertOrIgnore(['maker_id' => $maker->id, 'created_at' => now(), 'updated_at' => now()]);
             } else {
-                $table->where('maker_id', $maker->id)->delete();
+                unset($details['video_trust'], $details['studio_grant']['publish']);
+                if ($data['action'] === 'remove') {
+                    $table->where('maker_id', $maker->id)->delete();
+                }
             }
-            $details = $maker->private_details ?? [];
             unset($details['video_access_requested']);
             $maker->update(['private_details' => $details]);
+            if ($trustedBefore !== ($maker->videoTrustVersion() !== null)) {
+                Audit::create(['actor_user_id' => $request->user()->id, 'subject_id' => $maker->id, 'action' => 'video.publisher_trust',
+                    'details' => ['previous' => $trustedBefore, 'enabled' => ! $trustedBefore]]);
+            }
 
             return $maker;
         });

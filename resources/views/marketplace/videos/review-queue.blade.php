@@ -7,8 +7,10 @@
         @php($requested = $makers->filter(fn ($maker) => !empty($maker->private_details['video_access_requested'])))
         @if($requested->isNotEmpty())<p>Requesting video access: {{ $requested->pluck('name')->join(', ') }}</p>@endif
         <form method="post" action="{{ route('marketplace.operator.videos.invite') }}" class="form-grid">@csrf
-            <label>Approved maker<select name="maker_id" required><option value="">Choose a maker</option>@foreach($makers as $maker)<option value="{{ $maker->id }}">{{ $maker->name }}{{ in_array($maker->id, $invited) ? ' · Studio enabled' : '' }}</option>@endforeach</select></label>
+            <label>Approved maker<select name="maker_id" required><option value="">Choose a maker</option>@foreach($makers as $maker)<option value="{{ $maker->id }}">{{ $maker->name }}{{ $maker->videoTrustVersion() ? ' · Trusted publisher' : (in_array($maker->id, $invited) ? ' · Studio enabled' : '') }}</option>@endforeach</select></label>
             <div class="inline-actions"><button class="button" name="action" value="invite">Enable Studio</button><button class="button secondary" name="action" value="remove">End Studio access</button></div>
+            <p>Trusted channels can publish directly after their video finishes processing.</p>
+            <div class="inline-actions"><button class="button secondary" name="action" value="trust">Trust selected channel</button><button class="button secondary" name="action" value="untrust">Require editorial review</button></div>
         </form>
     </section>
     <details class="panel"><summary>Last 60 days of the pilot</summary>

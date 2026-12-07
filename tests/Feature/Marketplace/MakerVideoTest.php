@@ -454,12 +454,36 @@ it('isolates desktop grants by maker, revokes them and saves an approved export 
     $this->postJson($root.'/uploads/'.$uuid.'/finish')->assertOk();
     $payload = [...$this->draft, 'source_upload_id' => $uuid, 'source_sha256' => $sha];
     $this->postJson($root.'/drafts', [...$payload, 'delivery' => 'review'])->assertForbidden();
+    $this->postJson($root.'/drafts', [...$payload, 'delivery' => 'public'])->assertForbidden();
     $first = $this->postJson($root.'/drafts', $payload)->assertOk()->json('id');
     $this->postJson($root.'/drafts', $payload)->assertOk()->assertJsonPath('id', $first);
     expect(MakerVideo::sole()->status)->toBe('draft');
     $this->withSession(['marketplace_identity' => $this->identity->id])->post($this->studio.'/connection', ['revoke' => true])->assertOk();
     $this->getJson($root.'/account')->assertUnauthorized();
 });
+
+it('publishes only an explicitly requested cut from a still trusted maker', function (bool $revoke) {
+    $id = $this->maker->id;
+    mmEnableVideoMaker($this->maker);
+    $this->withSession(['marketplace_identity' => $this->identity->id]);
+    $publicCut = [...$this->draft, 'action' => 'publish', 'source' => UploadedFile::fake()->create('cut.mp4', 16, 'video/mp4')];
+    $this->post($this->studio, $publicCut)->assertForbidden();
+    $this->actingAs($this->operator)->post($this->reviews.'/invitations', ['maker_id' => $id, 'action' => 'trust'])->assertRedirect();
+    $this->get($this->studio.'/new')->assertSee('Publish now');
+    $this->post($this->studio, $publicCut)->assertSessionHasNoErrors()->assertRedirect();
+    $video = MakerVideo::sole();
+    $queued = Queue::pushed(RenderMarketplaceVideo::class)->sole();
+    expect($queued->trustVersion)->toBe($this->maker->fresh()->videoTrustVersion());
+    if ($revoke) {
+        $this->post($this->reviews.'/invitations', ['maker_id' => $id, 'action' => 'untrust'])->assertRedirect();
+        $this->post($this->reviews.'/invitations', ['maker_id' => $id, 'action' => 'trust'])->assertRedirect();
+    }
+    $renderer = Mockery::mock(MakerVideoRenderer::class);
+    $renderer->shouldReceive('render')->once()->andReturn(8.0);
+    $queued->handle($renderer);
+    expect($video->fresh()->status)->toBe($revoke ? 'review' : 'approved')
+        ->and(MakerVideo::published()->whereKey($video->id)->exists())->toBe(! $revoke);
+})->with([true, false]);
 
 it('requires an explicit grant to submit desktop videos for editorial review', function () {
     mmEnableVideoMaker($this->maker);

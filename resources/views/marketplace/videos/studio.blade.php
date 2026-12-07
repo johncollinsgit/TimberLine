@@ -5,7 +5,7 @@
     <a class="back-link" href="{{ route('marketplace.public.maker.dashboard', $maker->id) }}">← {{ $maker->name }} workspace</a>
     <h1>{{ $maker->name }} <span>· Maker Studio</span></h1>
     @if($invited)
-        <p>Upload footage, add a caption, and send your video for editorial review. Approved videos appear on your maker page and in Watch.</p>
+        <p>Upload footage and add a caption. @if($maker->videoTrustVersion())Choose Publish now to put the finished video on your maker page and in Watch.@else Submit it for editorial review to appear on your maker page and in Watch.@endif</p>
         <div class="creator-formats">
             <a href="{{ route('marketplace.public.maker.videos.new', [$maker->id, 'format' => 'short']) }}"><img src="/images/marketplace/studio.jpg" alt=""><strong>Upload a short</strong><span>Show a detail or a moment from your day.</span></a>
             <a href="{{ route('marketplace.public.maker.videos.new', [$maker->id, 'format' => 'long']) }}"><img src="/images/marketplace/retail.jpg" alt=""><strong>Upload a long video</strong><span>Share a walkthrough, interview, or full episode.</span></a>
@@ -25,6 +25,7 @@
                 @csrf
                 <p>A new key replaces the current desktop connection for this maker.</p>
                 <label class="check"><input type="checkbox" name="submit_for_review" value="1"> Allow Studio to submit videos for editorial review</label>
+                @if($maker->videoTrustVersion())<label class="check"><input type="checkbox" name="publish" value="1"> Allow Studio to publish directly to this trusted channel</label>@endif
                 <button class="button secondary" type="submit">Create connection key</button>
                 @if(isset($maker->private_details['studio_grant']))<button class="button secondary" name="revoke" value="1">Revoke connection</button>@endif
             </form>
