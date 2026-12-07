@@ -1,7 +1,7 @@
 @extends('marketplace.layout')
 @section('title', $maker->name)
 @section('content')
-<div class="page-shell craft-shop"><a class="back-link" href="/#makers">← All makers</a>
+<div class="page-shell craft-shop"><a class="back-link" href="/makers">← All makers</a>
 @if($channelArt)<img class="maker-channel-cover" src="{{ $channelArt }}-cover.webp" alt="" width="1280" height="488">@endif
 <div class="maker-intro">
 @if($channelArt)<img class="maker-channel-avatar" src="{{ $channelArt }}-avatar.webp" alt="" width="96" height="96">

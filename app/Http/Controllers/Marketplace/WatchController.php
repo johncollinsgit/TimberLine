@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Marketplace;
 use App\Http\Controllers\Controller;
 use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\MakerVideo;
+use App\Services\Marketplace\MakerLiveStream;
 use App\Services\Marketplace\MakerVideoCatalog;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -21,7 +22,12 @@ class WatchController extends Controller
             ->when($maker, fn ($q) => $q->where('maker_id', $maker->id))
             ->orderByDesc('publish_at')->orderByDesc('id')->paginate(12)->withQueryString();
 
-        return view('marketplace.videos.watch', [...compact('videos', 'filters', 'maker'), 'liveShows' => app(\App\Services\Marketplace\MakerLiveStream::class)->visible($maker?->id)]);
+        return view('marketplace.videos.watch', compact('videos', 'filters', 'maker'));
+    }
+
+    public function live(MakerLiveStream $stream)
+    {
+        return view('marketplace.videos.watch-live', ['liveShows' => $stream->visible()]);
     }
 
     public function show(int $videoId, MakerVideoCatalog $catalog)

@@ -10,6 +10,7 @@ publishing and dropshipping remain phase two.
 
 ## Release state and appearance
 
+<<<<<<< HEAD
 ### Community publishing
 
 Shoppers sign in on the verified marketplace host to submit posts and replies at `/community`. Personal contributions use the public name entered for that submission, with “Market member” as the default. Active maker owners can represent an approved shop. Verified organizers can represent their assigned published market. The operator checks attribution again before publication.
@@ -17,6 +18,9 @@ Shoppers sign in on the verified marketplace host to submit posts and replies at
 Review pending contributions and reports at `/marketplace/operations/community` on the app host. Operators can publish, reject or hide a contribution. Hiding or withdrawing a parent post removes its replies from public threads and photo routes. The author’s private contributions page retains its submission history.
 
 Each contribution accepts a JPEG, PNG or WebP image up to 4 MB with a written description. The server stores a resized JPEG without the original file metadata. A published attachment can appear in its thread. The separate featured gallery requires both the uploader’s explicit permission for that photo and an operator’s selection. Withdrawing permission immediately removes access through the featured image URL.
+=======
+The public header opens Market Feed (`/market-feed`), Maker Feed (`/`), Markets (`/markets`), Makers (`/makers`), Watch (`/watch`), Watch Live (`/watch/live`) and Sell (`/sell`). Shop (`/shop`) is beside the account controls. Markets orders public events by their dates. Watch Live uses the existing broadcast heartbeat and player.
+>>>>>>> origin/main
 
 All availability and collection flags default off. This change does not connect
 an actual merchant, create a business entity, change DNS, deploy production, or

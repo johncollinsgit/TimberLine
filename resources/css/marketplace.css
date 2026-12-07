@@ -49,9 +49,9 @@ button, input, select, textarea { font-family: var(--sans); }
 .market-wordmark.reversed { filter: brightness(0) invert(1); }
 .site-header .wordmark { flex: none; }
 .mm-brand .market-wordmark { width: 158px; }
-.site-header nav { justify-content: center; gap: clamp(14px,2.2vw,34px); }
+.site-header nav { justify-content: flex-start; gap: clamp(14px,1.8vw,28px); }
 .site-header nav a { white-space: nowrap; font-weight: 500; }
-.site-header nav a[aria-current="page"] { text-decoration: underline; text-underline-offset: 6px; text-decoration-color: var(--clay); }
+.site-header a[aria-current="page"] { text-decoration: underline; text-underline-offset: 6px; text-decoration-color: var(--clay); }
 .site-footer { background: #19392a; color: #f4f0e5; }
 .page-shell h1,.page-shell h2,.craft-directory h2,.shop-section h2,.site-footer .footer-brand { font-family: var(--market-display); font-weight: 700; }
 .page-shell h1 { line-height: 1.04; }
@@ -132,10 +132,11 @@ button, input, select, textarea { font-family: var(--sans); }
 .account-foot { margin-top: 36px; border-top: 1px solid var(--line); padding-top: 18px; display: flex; gap: 1em; align-items: center; flex-wrap: wrap; }
 .join-market { font-weight: 600; }
 @media (max-width: 700px) { .customer-welcome { grid-template-columns: 1fr; } .customer-welcome img { max-height: 200px; object-fit: cover; } }
-@media (max-width: 900px) { .site-header { flex-wrap: wrap; } .site-header nav { order: 3; width: 100%; } .site-header .header-actions { margin-left: auto; } }
+@media (max-width: 1050px) { .site-header { flex-wrap: wrap; } .site-header nav { order: 3; width: 100%; } .site-header .header-actions { margin-left: auto; } }
 @media (max-width: 700px) {
     .site-header { padding: 13px 4% 0; gap: 12px; }
     .site-header .market-wordmark { width: 145px; }
+    .site-header .header-actions { gap: clamp(8px,2.4vw,16px); }
     .site-header nav { margin: 0; display: flex; overflow-x: auto; justify-content: flex-start; flex-wrap: nowrap; gap: 18px; padding: 0; }
     .site-header nav a { display: inline-flex; align-items: center; min-height: 44px; font-size: 13px; }
     .craft-floor { grid-template-columns: minmax(0,1fr); margin-top: 24px; }
