@@ -31,12 +31,10 @@
                 </div></details>
                 @if($identity)<details class="mm-profile-more"><summary>More<span class="sr-only"> profile actions</span></summary><div>
                     <a href="{{ route('marketplace.public.makers') }}">Maker directory</a>
-                    @if($identity)
                         <form method="post" action="{{ route('marketplace.public.account.top-eight.maker', $maker->slug) }}">@csrf
                             <input type="hidden" name="action" value="{{ $inTopEight ? 'remove' : 'add' }}">
                             <button>{{ $inTopEight ? 'Remove from Top 8' : 'Add to Top 8' }}</button>
                         </form><a href="{{ route('marketplace.public.account.favorites') }}">Your Top 8</a>
-                    @endif
                 </div></details>@endif
             </div>
         </div>
