@@ -90,6 +90,45 @@ test('market participation controls maker pickup eligibility and publication exp
     $market->update(['pickup_cutoff_at' => now()->subMinute()]);
     expect(app(MarketplaceMarkets::class)->pickupAvailable($f['maker'], $pickup->id))->toBeFalse();
 });
+test('public market feed orders listing and lineup updates separately from the market calendar', function (): void {
+    $f = marketAdminFixture();
+    $feed = 'https://marketsandmakers.test/market-feed';
+    $calendar = 'https://marketsandmakers.test/markets';
+    $this->get($feed)->assertOk()->assertSeeText('No market updates yet')->assertSee(route('marketplace.public.shop'));
+
+    $market = fn (string $name, string $status, int $weeks, int $daysSinceUpdate) => Market::create([
+        'name' => $name, 'slug' => Str::slug($name), 'status' => $status, 'address' => '17 Field Road',
+        'starts_at' => now()->addWeeks($weeks), 'ends_at' => now()->addWeeks($weeks)->addHours(4),
+        'created_by' => $f['owner']->id, 'created_at' => now()->subDays(5), 'updated_at' => now()->subDays($daysSinceUpdate),
+    ]);
+    $firstDate = $market('Autumn Craft Fair', 'published', 1, 4);
+    $latestListing = $market('Winter Clay Market', 'published', 2, 2);
+    $draft = $market('Private draft market', 'draft', 1, 0);
+    $market('Cancelled craft fair', 'cancelled', 1, 0);
+    $participation = ['status' => 'approved', 'notes' => 'Confidential lineup notes', 'updated_at' => now()->subDay()];
+    $firstDate->makers()->attach($f['maker']->id, $participation);
+    $draft->makers()->attach($f['maker']->id, $participation);
+    $unapproved = Maker::create(['name' => 'Private pending studio', 'slug' => 'private-pending-studio', 'city' => 'Easley', 'story' => 'A test studio.', 'status' => 'pending']);
+    $firstDate->makers()->attach($unapproved->id, $participation);
+    $invited = Maker::create(['name' => 'Invited studio', 'slug' => 'invited-studio', 'city' => 'Easley', 'story' => 'A test studio.', 'status' => 'approved']);
+    $firstDate->makers()->attach($invited->id, ['status' => 'invited']);
+
+    $page = $this->get($feed)->assertOk()->assertViewIs('marketplace.market-feed')
+        ->assertSeeTextInOrder([$f['maker']->name, 'Autumn Craft Fair', 'Winter Clay Market', 'Autumn Craft Fair'])
+        ->assertSee(route('marketplace.public.maker', $f['maker']->slug))
+        ->assertSee(route('marketplace.public.markets', ['market' => $latestListing->id]).'#market-'.$latestListing->id)
+        ->assertDontSeeText('Private draft market')->assertDontSeeText('Cancelled craft fair')
+        ->assertDontSeeText('Private pending studio')->assertDontSeeText('Invited studio')
+        ->assertDontSee('Confidential lineup notes')->assertDontSee('Private Supplier LLC');
+    expect($page->viewData('updates')->total())->toBe(3);
+    $this->get($calendar)->assertOk()->assertViewIs('marketplace.markets')
+        ->assertSeeTextInOrder(['Autumn Craft Fair', 'Winter Clay Market']);
+    $this->get($calendar.'?market='.$latestListing->id)->assertOk()->assertSeeText('Winter Clay Market')->assertDontSeeText('Autumn Craft Fair');
+    $this->get($calendar.'?market='.$draft->id)->assertOk()->assertDontSeeText('Private draft market');
+
+    $firstDate->makers()->updateExistingPivot($f['maker']->id, ['status' => 'withdrawn']);
+    $this->get($feed)->assertOk()->assertDontSeeText($f['maker']->name);
+});
 test('makers can share storefronts and private business information without granting ecommerce or other maker access', function (): void {
     $f = marketAdminFixture();
     $this->withSession(['marketplace_identity' => $f['identity']->id])->post('https://marketsandmakers.test/maker/'.$f['maker']->id.'/store-links', ['platform' => 'wix', 'url' => 'https://example.test/my-store', 'label' => 'My existing store'])->assertRedirect();
@@ -146,6 +185,11 @@ test('export marketplace management browser fixtures', function (): void {
     }
     $f = marketAdminFixture();
     $f['listing']->update(['images' => ['/images/marketplace/studio.jpg']]);
+    foreach (['/', '/market-feed', '/markets', '/makers', '/watch', '/watch/live', '/sell', '/shop'] as $path) {
+        $response = $this->get('https://marketsandmakers.test'.$path)->assertOk();
+        $fixture = $path === '/' ? 'shopper' : 'public-'.str_replace('/', '-', ltrim($path, '/'));
+        file_put_contents($directory.'/'.$fixture.'.html', $response->getContent());
+    }
     $order = marketTestSale($f);
     $order->update(['review_required' => true, 'review_reason' => 'Fictional operator review hold']);
     \App\Models\Marketplace\Statement::create(['uuid' => (string) Str::uuid(), 'maker_id' => $f['maker']->id, 'status' => 'review', 'amount_cents' => 8500]);
@@ -158,8 +202,6 @@ test('export marketplace management browser fixtures', function (): void {
     file_put_contents($directory.'/operator-maker.html', $response->getContent());
     $response = $this->withSession(['marketplace_identity' => $f['identity']->id])->get('https://marketsandmakers.test/maker/'.$f['maker']->id)->assertOk();
     file_put_contents($directory.'/maker.html', $response->getContent());
-    $response = $this->get('https://marketsandmakers.test/')->assertOk();
-    file_put_contents($directory.'/shopper.html', $response->getContent());
     // Distinct >20-line fixtures exercise the existing authorized paginator.
     for ($i = 0; $i < 20; $i++) {
         $sale = marketTestSale($f);

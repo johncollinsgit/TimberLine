@@ -537,7 +537,8 @@ it('shows only independently verified public YouTube live video for its maker an
     $this->postJson($live.'/youtube', ['video' => 'not a video ID'])->assertUnprocessable();
     $this->postJson($live.'/youtube', ['video' => $video])->assertOk()->assertJsonPath('live', true);
     $this->postJson($live.'/youtube', ['video' => $video])->assertOk();
-    $this->get($watch)->assertSee('/watch/live/'.$session);
+    $this->get($watch.'/live')->assertOk()->assertSee('/watch/live/'.$session);
+    $this->get($watch)->assertOk()->assertDontSee('/watch/live/'.$session);
     $this->get($this->published.'/makers/'.$this->maker->slug)->assertSee('/watch/live/'.$session);
     $other = Maker::create(['slug' => 'unselected', 'name' => 'Unselected maker', 'city' => 'Easley', 'story' => 'Fixture', 'status' => 'approved']);
     $this->get($this->published.'/makers/'.$other->slug)->assertDontSee('/watch/live/'.$session);
@@ -550,7 +551,7 @@ it('shows only independently verified public YouTube live video for its maker an
     $this->get($player)->assertNotFound();
     $item['liveStreamingDetails']['actualEndTime'] = now()->toIso8601String();
     $this->postJson($live.'/youtube', ['video' => $video])->assertOk()->assertJsonPath('live', false);
-    $this->get($watch)->assertDontSee('/watch/live/'.$session);
+    $this->get($watch.'/live')->assertDontSee('/watch/live/'.$session)->assertSeeText('No makers are live right now.');
     $this->postJson($live.'/end')->assertOk();
     $this->postJson($live.'/end')->assertOk();
     $this->postJson($live.'/youtube', ['video' => $video])->assertConflict();
@@ -599,7 +600,7 @@ it('sends one Cloudflare input to the chosen maker pages and takes the player do
     $this->postJson($live, ['title' => 'Workshop', 'grants' => $grants])->assertOk();
     $this->postJson($live, ['title' => 'Workshop', 'grants' => $grants])->assertOk();
     Http::assertSentCount(2);
-    $this->get($this->published.'/watch')->assertDontSee('/watch/live/'.$session);
+    $this->get($this->published.'/watch/live')->assertDontSee('/watch/live/'.$session);
     Http::assertSent(fn ($request) => $request->method() === 'POST' && $request->hasHeader('Idempotency-Key', 'studio-'.$this->maker->id.'-'.$session));
     $this->postJson($live.'/pulse')->assertOk()->assertJsonPath('live', true);
     foreach ([$this->maker, $other] as $maker) {
@@ -609,5 +610,5 @@ it('sends one Cloudflare input to the chosen maker pages and takes the player do
     $this->get($player)->assertRedirect('https://customer-fixture.cloudflarestream.com/signed.test.value/iframe');
     $this->postJson($live.'/end')->assertOk();
     $this->get($player)->assertNotFound();
-    $this->get($this->published.'/watch')->assertDontSee('/watch/live/'.$session);
+    $this->get($this->published.'/watch/live')->assertDontSee('/watch/live/'.$session);
 });

@@ -2,6 +2,8 @@
 
 ## Markets & Makers feed and sign-in
 
+Market Feed leads the public navigation with updates from published markets. Maker Feed stays at the storefront home address. Markets, Makers, Watch, Watch Live, Sell, and Shop each open a dedicated page. Watch Live shows current broadcasts and offers recorded videos between broadcasts.
+
 Shoppers can create a private customer profile, upload a picture, follow makers, share a public item and open short or long videos from the home feed. The storefront, maker directory and sign-in email pair the original Markets & Makers bowl-and-hands mark with the Free Range Humanity forest and sage palette. Barlow Semi Condensed headings and Barlow body text carry through the feed, shops, customer profiles and management tools. Expired sign-in links lead to a branded page where a shopper can request a new one.
 
 ## Markets & Makers video publishing

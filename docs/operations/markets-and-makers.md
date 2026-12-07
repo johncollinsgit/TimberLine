@@ -10,6 +10,8 @@ publishing and dropshipping remain phase two.
 
 ## Release state and appearance
 
+The public header opens Market Feed (`/market-feed`), Maker Feed (`/`), Markets (`/markets`), Makers (`/makers`), Watch (`/watch`), Watch Live (`/watch/live`) and Sell (`/sell`). Shop (`/shop`) is beside the account controls. Markets orders public events by their dates. Watch Live uses the existing broadcast heartbeat and player.
+
 All availability and collection flags default off. This change does not connect
 an actual merchant, create a business entity, change DNS, deploy production, or
 verify real payments on customer devices. The local preview contains fictional

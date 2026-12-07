@@ -117,6 +117,37 @@ test('only the independently configured marketplace host serves the storefront a
     $this->get('https://marketsandmakers.test/')->assertNotFound();
 });
 
+test('shop filters and saved searches open the dedicated shop with approved goods', function (): void {
+    $visible = marketsFixture();
+    $hidden = marketsFixture();
+    $hidden['maker']->update(['status' => 'pending']);
+    $hidden['listing']->update(['title' => 'Hidden ceramic mug']);
+    $base = 'https://marketsandmakers.test';
+    $filters = ['q' => 'mug', 'category' => 'Ceramics', 'delivery' => 'shipping', 'city' => 'Easley'];
+
+    $this->get($base.'/?'.http_build_query($filters))->assertRedirect(route('marketplace.public.shop', $filters));
+    $this->get($base.'/shop?'.http_build_query($filters))
+        ->assertOk()->assertViewIs('marketplace.shop')
+        ->assertSee($visible['listing']->title)->assertDontSee('Hidden ceramic mug');
+    $this->get($base.'/shop?delivery=pickup')
+        ->assertOk()->assertDontSee($visible['listing']->title)->assertSee('Explore all goods');
+});
+
+test('the dedicated makers directory paginates approved shops and accepts saved directory links', function (): void {
+    $profile = ['city' => 'Easley', 'story' => 'Fictional textile studio.'];
+    for ($i = 1; $i <= 9; $i++) {
+        Maker::create([...$profile, 'slug' => 'weaver-'.$i, 'name' => 'Weaver '.$i, 'status' => 'approved']);
+    }
+    Maker::create([...$profile, 'slug' => 'unlisted', 'name' => 'Unlisted maker', 'status' => 'pending']);
+    $base = 'https://marketsandmakers.test';
+
+    $this->get($base.'/makers')->assertOk()->assertViewIs('marketplace.makers')
+        ->assertSee('Weaver 1')->assertDontSee('Weaver 9')->assertDontSee('Unlisted maker')
+        ->assertSee($base.'/makers?page=2', false);
+    $this->get($base.'/?makers=2')->assertRedirect(route('marketplace.public.makers', ['page' => 2]));
+    $this->get($base.'/makers?page=2')->assertOk()->assertSee('Weaver 9')->assertDontSee('Weaver 1');
+});
+
 test('guest cart groups shipping and pickup while checkout remains disabled by default', function (): void {
     $f = marketsFixture();
     $pickup = PickupLocation::create(['name' => 'Fictional Saturday Market', 'address' => 'Test location', 'instructions' => 'Saturday morning', 'shopify_location_gid' => 'gid://shopify/Location/600', 'active' => true]);

@@ -18,6 +18,28 @@ class StorefrontController extends Controller
 {
     public function index(Request $request, MarketplaceFeed $feed, MarketplaceAccess $access)
     {
+        // Keep saved searches and directory pages from the combined storefront usable.
+        if ($request->has('makers')) {
+            return redirect()->route('marketplace.public.makers', ['page' => $request->integer('makers', 1)]);
+        }
+        $shopParameters = $request->only(['q', 'category', 'delivery', 'city', 'page']);
+        if ($shopParameters !== []) {
+            return redirect()->route('marketplace.public.shop', $shopParameters);
+        }
+
+        $following = $request->query('feed') === 'following';
+        $identity = $access->identity($request);
+        $posts = $feed->page($identity, $following);
+        $followedMakers = $identity ? DB::table('marketplace_maker_follows')
+            ->where('identity_id', $identity->id)->whereIn('maker_id', $posts->pluck('maker.id'))
+            ->pluck('maker_id')->flip() : collect();
+        $makers = Maker::query()->where('status', 'approved')->orderBy('name')->orderBy('id')->limit(4)->get();
+
+        return view('marketplace.home', compact('posts', 'following', 'identity', 'followedMakers', 'makers'));
+    }
+
+    public function shop(Request $request)
+    {
         $filters = $request->validate(['q' => 'nullable|string|max:100', 'category' => 'nullable|string|max:80', 'delivery' => 'nullable|in:shipping,pickup', 'city' => 'nullable|string|max:100']);
         $query = $this->listings();
         if ($search = $filters['q'] ?? null) {
@@ -36,14 +58,19 @@ class StorefrontController extends Controller
             $query->whereHas('maker', fn ($m) => $m->where('city', $city));
         }
 
-        $following = $request->query('feed') === 'following';
-        $identity = $access->identity($request);
-        $posts = $feed->page($identity, $following);
-        $followedMakers = $identity ? DB::table('marketplace_maker_follows')
-            ->where('identity_id', $identity->id)->whereIn('maker_id', $posts->pluck('maker.id'))
-            ->pluck('maker_id')->flip() : collect();
+        return view('marketplace.shop', [
+            'listings' => $query->latest('id')->paginate(12)->appends($filters),
+            'categories' => $this->listings()->distinct()->orderBy('category')->pluck('category'),
+            'cities' => Maker::query()->where('status', 'approved')->distinct()->orderBy('city')->pluck('city'),
+            'filters' => $filters,
+        ]);
+    }
 
-        return view('marketplace.home', [...compact('posts', 'following', 'identity', 'followedMakers'), 'listings' => $query->latest('id')->paginate(12)->withQueryString()->fragment('shop'), 'categories' => $this->listings()->distinct()->orderBy('category')->pluck('category'), 'cities' => Maker::query()->where('status', 'approved')->distinct()->orderBy('city')->pluck('city'), 'makers' => Maker::query()->where('status', 'approved')->orderBy('name')->paginate(8, ['*'], 'makers')->withQueryString()->fragment('makers'), 'filters' => $filters]);
+    public function makers()
+    {
+        return view('marketplace.makers', [
+            'makers' => Maker::query()->where('status', 'approved')->orderBy('name')->orderBy('id')->paginate(8),
+        ]);
     }
 
     public function product(string $slug)
