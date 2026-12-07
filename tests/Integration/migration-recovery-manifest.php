@@ -3,6 +3,10 @@
 declare(strict_types=1);
 
 return [
+    '2026_12_08_110000_create_marketplace_local_ads.php' => [
+        'test' => 'tests/Integration/MarketplaceMySqlRecoveryTest.php',
+        'scenarios' => ['Restore the eligible-date and daily viewer/report deduplication indexes after interrupted DDL, retaining approval and measured totals.'],
+    ],
     '2026_12_08_090000_create_marketplace_event_pickups.php' => [
         'test' => 'tests/Integration/MarketplaceMySqlRecoveryTest.php',
         'scenarios' => ['Resume offer, ask, deadline and organizer settlement indexes after prior tables were committed while retaining pickup terms and signed organizer amounts.'],

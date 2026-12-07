@@ -43,6 +43,8 @@ if (config('marketplace.host')) {
         require __DIR__.'/marketplace-organizers.php';
         require __DIR__.'/marketplace-event-pickup.php';
         Route::get('/maker/{id}/stats', [\App\Http\Controllers\Marketplace\MakerStatsController::class, 'show'])->whereNumber('id')->name('maker.stats');
+        Route::post('/local-ads/{campaign}/measure', [\App\Http\Controllers\Marketplace\LocalAdController::class, 'measure'])->whereNumber('campaign')->middleware('throttle:40,1,mm-local-ad')->name('advertising.measure');
+        Route::post('/maker/{id}/advertising/{campaign}/decision', [\App\Http\Controllers\Marketplace\LocalAdController::class, 'decide'])->whereNumber(['id', 'campaign'])->name('advertising.decide');
         Route::get('/advertising', [\App\Http\Controllers\Marketplace\AdvertisingController::class, 'index'])->name('advertising');
         Route::post('/maker/{id}/advertising', [\App\Http\Controllers\Marketplace\AdvertisingController::class, 'requestPlacement'])->whereNumber('id')->middleware('throttle:8,60,mm-ad-request')->name('maker.advertising');
         Route::get('/seller-fees', [\App\Http\Controllers\Marketplace\SellerFeesController::class, 'index'])->name('fees');
@@ -169,6 +171,7 @@ Route::middleware(['auth', MarketplaceAppHost::class.':operator'])->prefix('mark
     Route::post('/market-organizers/{assignmentId}', [\App\Http\Controllers\Marketplace\OrganizerController::class, 'review'])->whereNumber('assignmentId')->name('markets.organizers');
     Route::get('/advertising', [\App\Http\Controllers\Marketplace\AdvertisingController::class, 'inbox'])->name('advertising');
     Route::post('/advertising/{campaign}', [\App\Http\Controllers\Marketplace\AdvertisingController::class, 'review'])->whereNumber('campaign')->name('advertising.review');
+    Route::post('/advertising/{campaign}/proposal', [\App\Http\Controllers\Marketplace\LocalAdController::class, 'propose'])->whereNumber('campaign')->name('advertising.propose');
     Route::post('/advertising/{campaign}/report', [\App\Http\Controllers\Marketplace\AdvertisingController::class, 'report'])->whereNumber('campaign')->name('advertising.report');
     Route::get('/videos', [VideoReviewController::class, 'index'])->name('videos');
     Route::post('/videos/invitations', [VideoReviewController::class, 'invite'])->name('videos.invite');

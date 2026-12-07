@@ -22,9 +22,11 @@ class AdvertisingController extends Controller
             $maker = $memberships->first()->maker;
         }
 
+        $campaigns = $maker ? DB::table('marketplace_ad_requests')->where('maker_id', $maker->id)->latest('id')->paginate(10)->withQueryString() : null;
+
         return response()->view('marketplace.advertising', [
             'memberships' => $memberships, 'maker' => $maker,
-            'campaigns' => $maker ? DB::table('marketplace_ad_requests')->where('maker_id', $maker->id)->latest('id')->paginate(10)->withQueryString() : null,
+            'campaigns' => $campaigns, ...$this->pilotReports($campaigns?->pluck('id') ?? []),
         ])->header('Cache-Control', 'private, no-store');
     }
 
@@ -51,7 +53,16 @@ class AdvertisingController extends Controller
         $requests = DB::table('marketplace_ad_requests as ads')->join('marketplace_makers as makers', 'makers.id', '=', 'ads.maker_id')
             ->select('ads.*', 'makers.name as maker_name')->orderByDesc('ads.updated_at')->orderByDesc('ads.id')->paginate(20);
 
-        return view('marketplace.advertising-inbox', compact('requests'));
+        $listings = \App\Models\Marketplace\Listing::publiclyVisible()->whereIn('maker_id', $requests->pluck('maker_id'))->orderBy('title')->get(['id', 'maker_id', 'title'])->groupBy('maker_id');
+
+        return view('marketplace.advertising-inbox', [...compact('requests', 'listings'), ...$this->pilotReports($requests->pluck('id'))]);
+    }
+
+    private function pilotReports($ids): array
+    {
+        return ['pilots' => \App\Models\Marketplace\LocalAd::with('listing', 'maker')->whereIn('request_id', $ids)->get()->keyBy('request_id'),
+            'delivery' => DB::table('marketplace_local_ad_days')->whereIn('request_id', $ids)->select('request_id')
+                ->selectRaw('SUM(views) AS views, SUM(clicks) AS clicks')->groupBy('request_id')->get()->keyBy('request_id')];
     }
 
     public function review(Request $request, int $campaign)
@@ -63,6 +74,9 @@ class AdvertisingController extends Controller
             $record = DB::table('marketplace_ad_requests')->where('id', $campaign)->lockForUpdate()->first();
             abort_unless($record, 404);
             DB::table('marketplace_ad_requests')->where('id', $campaign)->update($data + ['reviewer_id' => $request->user()->id, 'updated_at' => now()]);
+            if ($data['status'] !== 'reviewing') {
+                \App\Models\Marketplace\LocalAd::whereKey($campaign)->whereIn('status', ['proposed', 'approved'])->update(['status' => 'withdrawn']);
+            }
             Audit::create(['actor_user_id' => $request->user()->id, 'action' => 'advertising.reviewed', 'subject_id' => $campaign, 'details' => ['before' => $record->status, 'after' => $data['status']]]);
         });
 

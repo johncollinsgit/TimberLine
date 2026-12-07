@@ -39,7 +39,9 @@ class StorefrontController extends Controller
             ->pluck('maker_id')->flip() : collect();
         $makers = Maker::query()->where('status', 'approved')->orderBy('name')->orderBy('id')->limit(4)->get();
 
-        return view('marketplace.home', compact('posts', 'following', 'identity', 'followedMakers', 'makers'));
+        $localAd = $following ? null : app(\App\Services\Marketplace\MarketplaceLocalAds::class)->placement($request);
+
+        return response()->view('marketplace.home', compact('posts', 'following', 'identity', 'followedMakers', 'makers', 'localAd'))->header('Cache-Control', 'private, no-store');
     }
 
     public function shop(Request $request, MarketplaceShopCategories $directory, ?string $categorySlug = null)

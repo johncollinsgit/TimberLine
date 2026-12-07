@@ -16,6 +16,7 @@
             <a href="{{ route('marketplace.public.watch', ['format' => 'long']) }}">Long videos</a>
             <a href="{{ route('marketplace.public.community.index') }}">Community</a>
         </nav>
+        @if($localAd) @include('marketplace.partials.local-ad', ['placement' => $localAd]) @endif
         @forelse($posts as $post)
             @if($post['kind'] === 'community')
                 @include('marketplace.community.entry', ['entry' => $post['record'], 'viewer' => $identity])

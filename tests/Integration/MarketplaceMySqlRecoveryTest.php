@@ -6,6 +6,29 @@ use Illuminate\Support\Facades\Schema;
 
 uses(Tests\TestCase::class);
 
+it('preserves Local Ad consent and aggregate counts when interrupted advertising indexes are replayed', function (): void {
+    $migration = require database_path('migrations/2026_12_08_110000_create_marketplace_local_ads.php');
+    $migration->up();
+    $request = 93701;
+    DB::table('marketplace_local_ads')->insert(['request_id' => $request, 'maker_id' => 2, 'listing_id' => 3, 'revision' => (string) \Illuminate\Support\Str::uuid(), 'status' => 'approved', 'headline' => 'Fixture', 'copy' => 'Fixture copy', 'starts_on' => '2026-12-07', 'ends_on' => '2026-12-10', 'approved_by' => 12, 'reviewer_id' => 17]);
+    DB::table('marketplace_local_ad_days')->insert(['request_id' => $request, 'day' => '2026-12-07', 'views' => 2, 'clicks' => 1]);
+    try {
+        Schema::table('marketplace_local_ads', fn (Blueprint $t) => $t->dropIndex('mm_local_ad_dates'));
+        Schema::table('marketplace_local_ad_visits', fn (Blueprint $t) => $t->dropUnique('mm_local_ad_daily_viewer'));
+        Schema::table('marketplace_local_ad_days', fn (Blueprint $t) => $t->dropUnique('mm_local_ad_daily_report'));
+        $migration->up();
+        $migration->up();
+        expect(Schema::hasIndex('marketplace_local_ads', 'mm_local_ad_dates'))->toBeTrue()
+            ->and(Schema::hasIndex('marketplace_local_ad_visits', 'mm_local_ad_daily_viewer'))->toBeTrue()
+            ->and(Schema::hasIndex('marketplace_local_ad_days', 'mm_local_ad_daily_report'))->toBeTrue()
+            ->and((int) DB::table('marketplace_local_ads')->where('request_id', $request)->value('approved_by'))->toBe(12)
+            ->and((int) DB::table('marketplace_local_ad_days')->where('request_id', $request)->value('clicks'))->toBe(1);
+    } finally {
+        DB::table('marketplace_local_ads')->where('request_id', $request)->delete();
+        DB::table('marketplace_local_ad_days')->where('request_id', $request)->delete();
+    }
+});
+
 it('replays event pickup DDL without changing accepted offers or organizer earnings', function (): void {
     $migration = require database_path('migrations/2026_12_08_090000_create_marketplace_event_pickups.php');
     $migration->up();

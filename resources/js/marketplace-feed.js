@@ -19,3 +19,42 @@ for (const group of document.querySelectorAll('[data-share-post]')) {
         }
     });
 }
+
+for (const card of document.querySelectorAll('[data-local-ad]')) {
+    if (!('IntersectionObserver' in window)) continue;
+
+    let inView = false;
+    let qualified = false;
+    let pending;
+    let timer;
+    const measure = (kind) => fetch(card.dataset.measure, {
+        method: 'POST', credentials: 'same-origin', keepalive: true,
+        body: new URLSearchParams({_token: card.dataset.csrf, issued: card.dataset.issued, token: card.dataset.token, kind}),
+    }).then(response => response.ok).catch(() => false);
+
+    function onVisibility() {
+        clearTimeout(timer);
+        if (qualified || pending || !inView || document.visibilityState !== 'visible') return;
+        timer = setTimeout(() => {
+            if (!inView || document.visibilityState !== 'visible') return;
+            pending = measure('view').then(recorded => {
+                qualified = recorded;
+                pending = null;
+                if (qualified) {
+                    observer.disconnect();
+                    document.removeEventListener('visibilitychange', onVisibility);
+                }
+            });
+        }, 1000);
+    }
+
+    const observer = new IntersectionObserver(([entry]) => {
+        inView = entry.isIntersecting && entry.intersectionRatio >= .5;
+        onVisibility();
+    }, {threshold: [0, .5]});
+    observer.observe(card);
+    document.addEventListener('visibilitychange', onVisibility);
+    card.querySelector('[data-local-ad-link]').addEventListener('click', event => {
+        if (event.isTrusted && qualified && document.visibilityState === 'visible') void measure('click');
+    });
+}
