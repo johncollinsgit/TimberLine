@@ -5,6 +5,10 @@
             @csrf
             <input type="hidden" name="selected" value="{{ $selected ? 0 : 1 }}">
             <input type="hidden" name="from" value="{{ $referralSource ?? 'shop' }}">
+            @if(($referralSource ?? 'shop') === 'profile')
+                <input type="hidden" name="profile_slug" value="{{ $maker->slug }}">
+                <input type="hidden" name="profile_section" value="{{ $section }}">
+            @endif
             @if(($referralSource ?? 'shop') === 'shop')
                 @if(request()->route('categorySlug'))<input type="hidden" name="category_slug" value="{{ request()->route('categorySlug') }}">@endif
                 @foreach(request()->only(['q', 'city', 'delivery', 'budget', 'category', 'page']) as $key => $value)

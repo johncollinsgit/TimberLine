@@ -19,6 +19,7 @@
             @if($item['affiliate'] ?? false)<p>Markets &amp; Makers may earn a commission if you buy this barrel.</p>@endif
             <a class="button" rel="{{ ($item['affiliate'] ?? false) ? 'sponsored external' : 'external' }}" href="{{ $item['product_url'] }}">{{ $item['purchase_mode'] === 'quote' ? 'Request a quote from '.$maker->name : 'Shop with '.$maker->name }}</a>
             <p class="fine-print">{{ $item['purchase_mode'] === 'quote' ? 'The maker confirms your finish, delivery and final price before payment.' : 'Check availability, shipping and returns in the maker’s shop.' }}</p>
+            @include('marketplace.partials.save-referral')
             <div class="shop-good-links">
                 <a href="{{ route('marketplace.public.maker', $maker->slug) }}">Meet the maker</a>
                 <a href="{{ route('marketplace.public.community.index', ['maker' => $maker->slug]) }}">Maker posts &amp; comments</a>

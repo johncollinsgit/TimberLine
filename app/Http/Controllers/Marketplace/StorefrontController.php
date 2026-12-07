@@ -121,14 +121,17 @@ class StorefrontController extends Controller
         ]);
     }
 
-    public function editorialProduct(string $makerSlug, string $productSlug, EditorialShopCatalog $catalog, \App\Services\Marketplace\MakerProfile $profile)
+    public function editorialProduct(string $makerSlug, string $productSlug, Request $request, EditorialShopCatalog $catalog, \App\Services\Marketplace\MakerProfile $profile, MarketplaceAccess $access, CustomerFavorites $favorites)
     {
         $maker = Maker::where('status', 'approved')->where('slug', $makerSlug)->firstOrFail();
         $goods = $catalog->items()->where('maker_slug', $makerSlug);
         $item = $goods->firstWhere('slug', $productSlug);
         abort_unless($item, 404);
 
+        $identity = $access->identity($request);
+
         return view('marketplace.editorial-product', [
+            'shopIdentity' => $identity, 'savedReferralIds' => $favorites->savedReferralIds($identity), 'referralSource' => 'product',
             'item' => $item, 'maker' => $maker, 'markets' => $profile->markets($maker),
             'people' => $profile->linkedProfiles($maker), 'related' => $goods->where('slug', '!=', $productSlug)->take(4),
         ]);
@@ -167,7 +170,7 @@ class StorefrontController extends Controller
         $isFollowing = $identity && DB::table('marketplace_maker_follows')->where(['maker_id' => $maker->id, 'identity_id' => $identity->id])->exists();
         $inTopEight = $identity && in_array($maker->id, CustomerTopEight::find($identity->id)?->maker_ids ?? [], true);
 
-        return response()->view('marketplace.maker', [...compact('maker', 'identity', 'isFollowing', 'inTopEight', 'businesses', 'bio', 'markets', 'people', 'posts', 'videos', 'channelArt', 'listings', 'storeGoods', 'section'), 'liveShows' => app(\App\Services\Marketplace\MakerLiveStream::class)->visible($maker->id)])->header('Cache-Control', 'private, no-store');
+        return response()->view('marketplace.maker', [...compact('maker', 'identity', 'isFollowing', 'inTopEight', 'businesses', 'bio', 'markets', 'people', 'posts', 'videos', 'channelArt', 'listings', 'storeGoods', 'section'), 'shopIdentity' => $identity, 'savedReferralIds' => app(CustomerFavorites::class)->savedReferralIds($identity), 'referralSource' => 'profile', 'liveShows' => app(\App\Services\Marketplace\MakerLiveStream::class)->visible($maker->id)])->header('Cache-Control', 'private, no-store');
     }
 
     public function follow(Request $request, string $slug, MarketplaceAccess $access)

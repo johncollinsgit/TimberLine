@@ -56,7 +56,8 @@ class CustomerFavoritesController extends Controller
         $identity = $this->access->identity($request);
         abort_unless($identity, 403);
         $data = $request->validate([
-            'selected' => 'required|boolean', 'from' => 'required|in:shop,product,favorites',
+            'selected' => 'required|boolean', 'from' => 'required|in:shop,product,favorites,profile',
+            'profile_slug' => 'required_if:from,profile|alpha_dash|max:160', 'profile_section' => 'required_if:from,profile|in:overview,products',
             'category_slug' => 'nullable|alpha_dash|max:100', 'filters' => 'sometimes|array:q,city,delivery,budget,category,page',
             'filters.q' => 'nullable|string|max:100', 'filters.city' => 'nullable|string|max:100', 'filters.category' => 'nullable|string|max:80',
             'filters.delivery' => 'nullable|in:shipping,pickup', 'filters.budget' => 'nullable|in:25,50,100', 'filters.page' => 'nullable|integer|min:1',
@@ -67,6 +68,10 @@ class CustomerFavoritesController extends Controller
 
         if ($data['from'] === 'favorites') {
             return redirect()->route('marketplace.public.account.favorites')->withFragment('saved-products');
+        }
+        if ($data['from'] === 'profile') {
+            return redirect()->route('marketplace.public.maker', ['slug' => $data['profile_slug'], 'section' => $data['profile_section']])
+                ->withFragment('shop-good-'.$item['preference_id']);
         }
         if ($data['from'] === 'product') {
             return Route::has('marketplace.public.shop.good')
