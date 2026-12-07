@@ -67,7 +67,11 @@ it('allows one of two simultaneous authenticator submissions on independent MySQ
                 $processes[] = $process;
             }
             foreach ($processes as $process) {
-                expect($process->waitUntil(fn ($type, $output) => str_contains($output, "ready\n")))->toBeTrue();
+                while (! str_contains($process->getOutput(), "ready\n")) {
+                    $process->checkTimeout();
+                    expect($process->isRunning())->toBeTrue($process->getErrorOutput());
+                    usleep(10_000);
+                }
             }
         } finally {
             DB::rollBack();

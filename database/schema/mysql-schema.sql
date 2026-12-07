@@ -6780,6 +6780,21 @@ CREATE TABLE `marketplace_identities` (
   UNIQUE KEY `mm_identity_email` (`email`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `marketplace_identity_factors`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `marketplace_identity_factors` (
+  `identity_id` bigint unsigned NOT NULL,
+  `version` bigint unsigned NOT NULL,
+  `secret` text COLLATE utf8mb4_unicode_ci,
+  `last_counter` bigint unsigned NOT NULL DEFAULT '0',
+  `recovery_hashes` json DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`identity_id`),
+  CONSTRAINT `mm_factor_identity_fk` FOREIGN KEY (`identity_id`) REFERENCES `marketplace_identities` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `marketplace_inventory_allocations`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
@@ -15427,3 +15442,4 @@ INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (366,'2026_12_07_21
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (367,'2026_12_07_210200_create_marketplace_customer_notifications',69);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (368,'2026_12_07_220000_add_maker_total_to_marketplace_order_lines',69);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (369,'2026_12_07_235000_create_marketplace_support_messages',70);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (370,'2026_12_08_001000_create_marketplace_identity_factors_table',70);

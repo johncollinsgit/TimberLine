@@ -1,7 +1,7 @@
 @extends('marketplace.layout')
 @section('title', 'Sign-in security')
 @section('content')
-<div class="page-shell craft-auth"><div class="auth-print" aria-hidden="true"></div><section class="panel stack">
+<div class="page-shell craft-auth member-security"><div class="auth-print" aria-hidden="true"></div><section class="panel stack">
     <a class="text-link" href="{{ route('marketplace.public.account') }}">← Your account</a>
     <h1>Sign-in security</h1>
     <p>Authenticator sign-in is <strong>{{ $enabled ? 'on' : 'off' }}</strong> for {{ $identity->email }}.</p>
