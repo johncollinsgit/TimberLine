@@ -1,0 +1,37 @@
+.favorite-page > section { margin: 2.5rem 0; }
+.favorite-page .board-heading h2 { margin: 0; }
+.top-eight-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+    gap: .8rem;
+    padding: 0;
+    margin: 1.25rem 0;
+    list-style: none;
+}
+.top-eight-list > li {
+    min-width: 0;
+    padding: 1rem;
+    border: 1px solid var(--line);
+    border-radius: .5rem;
+    background: var(--white);
+}
+.top-eight-maker, .top-eight-controls, .top-eight-controls form { display: flex; align-items: center; gap: .65rem; }
+.top-eight-maker strong, .top-eight-maker small { display: block; overflow-wrap: anywhere; }
+.top-eight-maker small { color: var(--muted); }
+.top-eight-rank { font: 700 1.5rem/1 var(--market-display); color: var(--leaf); min-width: 1.5ch; }
+.top-eight-controls { margin-top: .8rem; flex-wrap: wrap; justify-content: space-between; }
+.top-eight-controls select { width: auto; min-height: 2.5rem; }
+.top-eight-sharing { padding: 1rem; background: var(--cream); border-radius: .5rem; }
+.top-eight-sharing p { margin: 0 0 .7rem; }
+.top-eight-sharing input { display: block; width: 100%; max-width: 40rem; margin: .5rem 0; }
+.favorite-products { margin: 1.1rem 0; }
+.favorite-products > div { min-width: 0; }
+.favorite-products form { margin-top: .5rem; }
+.notice-bell { position: relative; display: inline-flex; align-items: center; justify-content: center; min-width: 30px; min-height: 44px; }
+.notice-bell > span { position: absolute; top: 2px; right: -4px; min-width: 16px; padding: 1px 3px; text-align: center; border-radius: 12px; background: var(--leaf); color: white; font: 600 10px/1.3 var(--sans); }
+.market-notices { list-style: none; padding: 0; margin: 1rem 0; }
+.market-notices > li { padding: 1rem 0; border-top: 1px solid var(--line); }
+.market-notices p { margin: .25rem 0; }
+.market-notices time { color: var(--muted); font-size: .85rem; }
+.market-notices .inline-actions { margin-top: .6rem; }
+.notice-unread { font-weight: 700; color: var(--leaf); }

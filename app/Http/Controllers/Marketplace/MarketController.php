@@ -84,11 +84,19 @@ class MarketController extends Controller
         $market = Market::findOrFail($id);
         $maker = Maker::findOrFail($data['maker_id']);
         abort_if($data['status'] === 'approved' && $maker->status !== 'approved', 422, 'Approve the maker before their market participation.');
-        DB::table('marketplace_market_makers')->updateOrInsert(['market_id' => $market->id, 'maker_id' => $maker->id], ['status' => $data['status'], 'booth' => $data['booth'] ?? null, 'notes' => $data['notes'] ?? null, 'approved_by' => $request->user()->id, 'created_at' => now(), 'updated_at' => now()]);
-        if ($data['status'] !== 'approved') {
-            app(\App\Services\Marketplace\MarketplaceMarkets::class)->reviewMakerDeparture($market, $maker);
-        }
-        Audit::create(['actor_user_id' => $request->user()->id, 'action' => 'market.maker_updated', 'subject_id' => $market->id, 'details' => ['maker_id' => $maker->id, 'status' => $data['status']]]);
+        DB::transaction(function () use ($market, $maker, $data, $request): void {
+            Market::whereKey($market->id)->lockForUpdate()->firstOrFail();
+            $pair = ['market_id' => $market->id, 'maker_id' => $maker->id];
+            $before = DB::table('marketplace_market_makers')->where($pair)->first();
+            DB::table('marketplace_market_makers')->updateOrInsert($pair, ['status' => $data['status'], 'booth' => $data['booth'] ?? null, 'notes' => $data['notes'] ?? null, 'approved_by' => $request->user()->id, 'created_at' => $before?->created_at ?? now(), 'updated_at' => now()]);
+            if ($data['status'] !== 'approved') {
+                app(\App\Services\Marketplace\MarketplaceMarkets::class)->reviewMakerDeparture($market, $maker);
+            }
+            $audit = Audit::create(['actor_user_id' => $request->user()->id, 'action' => 'market.maker_updated', 'subject_id' => $market->id, 'details' => ['maker_id' => $maker->id, 'status' => $data['status']]]);
+            if ($data['status'] === 'invited' && $before?->status !== 'invited') {
+                app(\App\Services\Marketplace\MarketplaceNotifications::class)->makerInvited($maker, $market, $audit->id);
+            }
+        });
 
         return back()->with('status', 'Maker participation updated.');
     }

@@ -24,4 +24,29 @@ class OrderLine extends Model
     {
         return $this->belongsTo(Maker::class, 'maker_id');
     }
+
+    public function netMerchandiseCents(): int
+    {
+        $discounted = $this->unit_price_cents * $this->quantity - $this->discount_cents;
+
+        return $discounted - intdiv($discounted * $this->refunded_quantity, $this->quantity);
+    }
+
+    public function makerTotalCents(): int
+    {
+        return $this->maker_total_cents ?? $this->maker_unit_cents * $this->quantity;
+    }
+
+    public function makerRefundCents(int $additionalUnits): int
+    {
+        $total = $this->makerTotalCents();
+        $after = $this->refunded_quantity + $additionalUnits;
+
+        return intdiv($total * $after, $this->quantity) - intdiv($total * $this->refunded_quantity, $this->quantity);
+    }
+
+    public function retainedMakerCents(): int
+    {
+        return $this->makerRefundCents($this->quantity - $this->refunded_quantity);
+    }
 }

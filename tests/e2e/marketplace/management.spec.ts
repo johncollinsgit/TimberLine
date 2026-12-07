@@ -14,6 +14,7 @@ async function fixture(page: Page, role = 'preview', tab = 'overview', simulated
         if (url.pathname === '/marketplace/operations') name='operator-'+(url.searchParams.get('tab') || 'overview');
         if (url.pathname.startsWith('/marketplace/operations/makers/')) name='operator-maker';
         if (/^\/maker\/\d+$/.test(url.pathname)) name=url.searchParams.has('page') ? 'maker-orders-page-'+url.searchParams.get('page') : 'maker';
+        if (/^\/maker\/\d+\/stats$/.test(url.pathname)) name='maker-stats-'+(url.searchParams.get('days') || '30');
         if (url.pathname === '/qa/shopper') name='shopper';
         if (!name) return route.continue();
         const html=fs.readFileSync('storage/framework/testing/marketplace-console/'+name+'.html','utf8')
@@ -106,6 +107,21 @@ test('shopper retains the public shell and never receives management CSS or navi
     await expect(page.locator('.site-header')).toBeVisible();await expect(page.locator('.mm-sidebar')).toHaveCount(0);
     expect(await page.locator('script[src*="marketplace-management"]').count()).toBe(0);
     expect(errors).toEqual([]);expect(writes).toEqual([]);
+});
+
+test('maker opens their sales trend, changes periods and reaches advertising', async ({page}) => {
+    const {errors, writes} = await fixture(page, 'maker');
+    await page.getByRole('link', {name:'View maker stats'}).click();
+    await expect(page.getByRole('heading', {name:'Maker stats', exact:true})).toBeVisible();
+    await page.getByRole('navigation', {name:'Reporting period'}).getByRole('link', {name:'7 days'}).click();
+    await expect(page).toHaveURL(/\/maker\/1\/stats\?days=7$/);
+    await expect(page.getByRole('link', {name:'7 days'})).toHaveAttribute('aria-current', 'page');
+    await page.getByText('Sales by day', {exact:true}).click();
+    await expect(page.locator('.stats-values tbody tr')).toHaveCount(7);
+    await expect(page.getByRole('link', {name:'Manage advertising'})).toHaveAttribute('href', /\/advertising\?maker=1$/);
+    await noOverflow(page);
+    expect(errors).toEqual([]);
+    expect(writes).toEqual([]);
 });
 
 test('all real operator sections and maker hash destinations remain usable',async({page})=>{

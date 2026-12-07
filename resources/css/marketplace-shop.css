@@ -1,0 +1,24 @@
+.shop-section.shop-catalog { max-width: 1240px; }
+.shop-heading { text-align: center; }
+.shop-heading h1 { margin: .5rem 0 1.35rem; }
+.shop-search { display: grid; max-width: 43rem; margin: 0 auto; gap: .65rem; }
+.shop-query { display: flex; align-items: center; gap: .6rem; padding: .2rem .8rem; background: var(--white); border: 1px solid var(--muted); border-radius: .5rem; }
+.shop-query svg { flex: none; width: 1.2rem; height: 1.2rem; }
+.shop-query input { border: 0; background: transparent; min-width: 0; width: 100%; min-height: 44px; }
+.shop-search-filters { display: flex; flex-wrap: wrap; align-items: stretch; gap: .55rem; justify-content: center; }
+.shop-search-filters label, .shop-search-filters button { flex: 1 1 7.5rem; min-width: 0; }
+.shop-search-filters select { width: 100%; min-height: 44px; padding-inline: .65rem; }
+.shop-search-filters button { min-height: 44px; }
+.category-gallery { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .8rem; margin: 2rem 0; }
+.category-gallery .category-choice { display: flex; flex-direction: column; justify-content: center; overflow: hidden; border: 1px solid var(--line); border-radius: .55rem; background: var(--white); }
+.category-gallery img { display: block; width: 100%; aspect-ratio: 1.65; height: auto; object-fit: cover; }
+.category-gallery .category-choice span { display: block; padding: .65rem .8rem; font: 700 clamp(1.1rem,2.4vw,1.5rem)/1.15 var(--market-display); }
+.category-choice:hover span { text-decoration: underline; text-underline-offset: .18em; }
+.category-switcher { display: flex; flex-wrap: wrap; gap: .5rem; margin: 1.8rem 0; }
+.category-switcher a { padding: .55rem .8rem; border: 1px solid var(--line); border-radius: 1.5rem; background: var(--white); }
+.category-switcher a[aria-current] { background: var(--leaf); color: var(--white); }
+.shop-results { margin: 1.8rem 0 1.1rem; align-items: baseline; }
+.shop-results h2 { margin: 0; }
+@media (min-width: 700px) {
+    .category-gallery { grid-template-columns: repeat(4,minmax(0,1fr)); gap: 1rem; }
+}
