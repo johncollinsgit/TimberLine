@@ -31,6 +31,11 @@ if (config('marketplace.host')) {
                 ->withoutMiddleware([\Illuminate\Foundation\Http\Middleware\VerifyCsrfToken::class])->name('studio.meta.redeem');
         });
         require __DIR__.'/marketplace-video-catalog.php';
+        Route::prefix('/maker/{id}/shopify-channel')->whereNumber('id')->controller(\App\Http\Controllers\Marketplace\ShopifyChannelPilotController::class)->group(function (): void {
+            Route::get('/', 'show')->name('channel-pilot');
+            Route::post('/import', 'import')->middleware('throttle:10,1')->name('channel-pilot.import');
+            Route::post('/handoff', 'handoff')->middleware('throttle:5,1')->name('channel-pilot.handoff');
+        });
         Route::get('/markets', [\App\Http\Controllers\Marketplace\MarketController::class, 'index'])->name('markets');
         Route::prefix('/maker/{id}/studio/social')->whereNumber('id')->middleware('throttle:20,1')->group(function () {
             Route::get('/accounts', [SocialVideoImportController::class, 'accounts'])->name('maker.social.accounts');

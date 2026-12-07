@@ -28,6 +28,13 @@ return [
     'video_shopify_client_id' => env('MARKETPLACE_VIDEO_SHOPIFY_CLIENT_ID'),
     'video_shopify_client_secret' => env('MARKETPLACE_VIDEO_SHOPIFY_CLIENT_SECRET'),
     'api_version' => '2026-10',
+    'shopify_channel_pilot' => [
+        'maker_id' => (int) env('MARKETPLACE_CHANNEL_PILOT_MAKER_ID', 0),
+        'shop' => env('MARKETPLACE_CHANNEL_PILOT_SHOP'),
+        'variant_id' => env('MARKETPLACE_CHANNEL_PILOT_VARIANT_ID'),
+        'sku' => env('MARKETPLACE_CHANNEL_PILOT_SKU'),
+        'order_enabled' => (bool) env('MARKETPLACE_CHANNEL_PILOT_ORDER_ENABLED', false),
+    ],
     'currency' => 'USD',
     'youtube_read_key' => env('MARKETPLACE_YOUTUBE_READ_KEY'),
     'maker_youtube_channels' => [
