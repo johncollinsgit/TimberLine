@@ -18,6 +18,7 @@ export default defineConfig(() => ({
         'resources/js/marketplace-wallet.js',
         'resources/js/marketplace-videos.js',
         'resources/js/marketplace-feed.js',
+        'resources/js/marketplace-mobile-menu.js',
         'resources/js/marketplace-map.js',
         'resources/js/marketplace-account.js',
         'resources/js/website-shop-pay.js',
