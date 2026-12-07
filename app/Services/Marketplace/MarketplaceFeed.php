@@ -16,17 +16,17 @@ class MarketplaceFeed
         $makers = Maker::where('status', 'approved');
         $listings = Listing::where('status', 'approved')->whereHas('maker', fn ($query) => $query->where('status', 'approved'));
         $videos = MakerVideo::published();
-        $stalls = (clone $makers)->selectRaw("'stall' as kind, id, id as maker_id, coalesce(approved_at, created_at) as posted_at");
+        $profiles = (clone $makers)->selectRaw("'maker' as kind, id, id as maker_id, coalesce(approved_at, created_at) as posted_at");
         $goods = (clone $listings)->selectRaw("'listing' as kind, id, maker_id, created_at as posted_at");
         $films = (clone $videos)->selectRaw("'video' as kind, id, maker_id, publish_at as posted_at");
-        $query = DB::query()->fromSub($stalls->unionAll($goods)->unionAll($films), 'posts');
+        $query = DB::query()->fromSub($profiles->unionAll($goods)->unionAll($films), 'posts');
         if ($following) {
             $query->whereIn('maker_id', DB::table('marketplace_maker_follows')->select('maker_id')->where('identity_id', $identity?->id ?? 0));
         }
         $page = $query->orderByDesc('posted_at')->orderBy('kind')->orderByDesc('id')->paginate(8, ['*'], 'posts')->withQueryString()->fragment('feed');
         $groups = $page->getCollection()->groupBy('kind');
         $records = [];
-        foreach (['stall' => $makers, 'listing' => $listings->with('maker'), 'video' => $videos->with('maker')] as $kind => $source) {
+        foreach (['maker' => $makers, 'listing' => $listings->with('maker'), 'video' => $videos->with('maker')] as $kind => $source) {
             $records[$kind] = $source->whereKey($groups->get($kind, collect())->pluck('id'))->get()->keyBy('id');
         }
         $posts = $page->getCollection()->map(function ($row) use ($records) {
@@ -35,7 +35,7 @@ class MarketplaceFeed
                 return null;
             }
 
-            return ['kind' => $row->kind, 'record' => $record, 'maker' => $row->kind === 'stall' ? $record : $record->maker];
+            return ['kind' => $row->kind, 'record' => $record, 'maker' => $row->kind === 'maker' ? $record : $record->maker];
         })->filter()->values();
         $page->setCollection($posts);
 

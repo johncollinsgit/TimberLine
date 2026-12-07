@@ -184,7 +184,7 @@ test('standalone makers can apply and use a portal without Everbranch subscripti
     $this->get('https://marketsandmakers.test/maker/'.$maker->id)->assertOk()->assertSee('Your products')->assertSee('Accepted terms');
 });
 
-test('individual shoppers join by email and keep a private profile and followed stalls without a seller membership', function (): void {
+test('individual shoppers join by email and keep a private profile and followed makers without a seller membership', function (): void {
     $f = marketsFixture();
     $base = 'https://marketsandmakers.test';
     $this->get($base.'/join')->assertOk()->assertSee('Email me a link to join');
@@ -224,18 +224,18 @@ test('profile images are small private thumbnails and shoppers can remove their 
     $this->get($base.'/photo')->assertNotFound();
 });
 
-test('the feed mixes approved stalls and goods and follows stay scoped to the signed-in shopper', function (): void {
+test('the feed mixes approved makers and goods and follows stay scoped to the signed-in shopper', function (): void {
     $one = marketsFixture();
     $two = marketsFixture();
     $followUrl = 'https://marketsandmakers.test/makers/'.$one['maker']->slug.'/follow';
     $following = 'https://marketsandmakers.test/?feed=following';
     $this->post($followUrl, ['following' => 1])->assertForbidden();
     $this->withSession(['marketplace_identity' => $one['identity']->id]);
-    $this->post($followUrl, ['following' => 1, 'feed' => 'all', 'posts' => 1, 'post_anchor' => 'post-stall-'.$one['maker']->id])
-        ->assertRedirect(route('marketplace.public.home', ['posts' => 1]).'#post-stall-'.$one['maker']->id);
+    $this->post($followUrl, ['following' => 1, 'feed' => 'all', 'posts' => 1, 'post_anchor' => 'post-maker-'.$one['maker']->id])
+        ->assertRedirect(route('marketplace.public.home', ['posts' => 1]).'#post-maker-'.$one['maker']->id);
     $this->post($followUrl, ['following' => 1])->assertRedirect();
     $page = $this->get($following)->assertOk()->viewData('posts')->getCollection();
-    expect($page->pluck('kind')->sort()->values()->all())->toBe(['listing', 'stall'])
+    expect($page->pluck('kind')->sort()->values()->all())->toBe(['listing', 'maker'])
         ->and($page->pluck('maker.id')->unique()->values()->all())->toBe([$one['maker']->id]);
     $this->withSession(['marketplace_identity' => $two['identity']->id]);
     expect($this->get($following)->assertOk()->viewData('posts')->total())->toBe(0);

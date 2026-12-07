@@ -3,6 +3,7 @@
 <head>
     <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
     <title>@yield('title', 'Markets & Makers')</title>
+    <link rel="icon" type="image/png" href="/images/marketplace/markets-makers-mark.png">
     @vite(['resources/css/marketplace.css', 'resources/js/marketplace-management.js'])
     @stack('head')
 </head>
@@ -19,7 +20,7 @@
 <a class="mm-skip" href="#mm-main">Skip to workspace</a>
 <div class="mm-shell">
     <aside class="mm-sidebar" id="mm-navigation" aria-label="Markets & Makers navigation" tabindex="-1">
-        <a class="mm-brand" href="{{ $consoleBase }}{{ $makerMode ? '#products' : '?tab=overview' }}"><span class="mm-mark" aria-hidden="true">✳</span><span>markets & makers<small>AN EVERBRANCH APPLICATION</small></span></a>
+        <a class="mm-brand" href="{{ $consoleBase }}{{ $makerMode ? '#products' : '?tab=overview' }}"><img class="market-wordmark reversed" src="/images/marketplace/markets-makers-wordmark.png" width="800" height="194" alt="Markets &amp; Makers"></a>
         <div class="mm-context"><span class="mm-context-dot" aria-hidden="true"></span><div>{{ $consoleContext }}<small>{{ $makerMode ? 'Maker workspace' : ($previewMode ? 'Example workspace' : 'Merchant workspace') }}@if($consoleContextHint ?? null) · {{ $consoleContextHint }}@endif</small></div></div>
         <button type="button" class="mm-drawer-close" data-mm-close-nav>Close navigation ×</button>
         <nav aria-label="{{ $makerMode ? 'Maker workspace' : 'Marketplace operations' }}">

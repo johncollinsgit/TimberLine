@@ -43,7 +43,7 @@ class StorefrontController extends Controller
             ->where('identity_id', $identity->id)->whereIn('maker_id', $posts->pluck('maker.id'))
             ->pluck('maker_id')->flip() : collect();
 
-        return view('marketplace.home', [...compact('posts', 'following', 'identity', 'followedMakers'), 'listings' => $query->latest('id')->paginate(12)->withQueryString()->fragment('shop'), 'categories' => $this->listings()->distinct()->orderBy('category')->pluck('category'), 'cities' => Maker::query()->where('status', 'approved')->distinct()->orderBy('city')->pluck('city'), 'makers' => Maker::query()->where('status', 'approved')->orderBy('name')->paginate(8, ['*'], 'stalls')->withQueryString()->fragment('makers'), 'filters' => $filters]);
+        return view('marketplace.home', [...compact('posts', 'following', 'identity', 'followedMakers'), 'listings' => $query->latest('id')->paginate(12)->withQueryString()->fragment('shop'), 'categories' => $this->listings()->distinct()->orderBy('category')->pluck('category'), 'cities' => Maker::query()->where('status', 'approved')->distinct()->orderBy('city')->pluck('city'), 'makers' => Maker::query()->where('status', 'approved')->orderBy('name')->paginate(8, ['*'], 'makers')->withQueryString()->fragment('makers'), 'filters' => $filters]);
     }
 
     public function product(string $slug)
@@ -73,7 +73,7 @@ class StorefrontController extends Controller
         $maker = Maker::where('status', 'approved')->where('slug', $slug)->firstOrFail();
         $identity = $access->identity($request);
         abort_unless($identity, 403);
-        $context = $request->validate(['following' => 'required|boolean', 'feed' => 'sometimes|in:all,following', 'posts' => 'sometimes|integer|min:1', 'post_anchor' => ['sometimes', 'regex:/^post-(stall|video|listing)-[0-9]+$/D']]);
+        $context = $request->validate(['following' => 'required|boolean', 'feed' => 'sometimes|in:all,following', 'posts' => 'sometimes|integer|min:1', 'post_anchor' => ['sometimes', 'regex:/^post-(maker|video|listing)-[0-9]+$/D']]);
         $pair = ['identity_id' => $identity->id, 'maker_id' => $maker->id];
         if ($request->boolean('following')) {
             DB::table('marketplace_maker_follows')->insertOrIgnore($pair);

@@ -2,7 +2,7 @@
 
 ## Markets & Makers feed and sign-in
 
-Shoppers can create a private customer profile, upload a picture, follow stalls, share a public item and open short or long videos from the home feed. The storefront, maker directory and sign-in email use the Free Range Humanity forest and sage palette. Expired sign-in links lead to a branded page where a shopper can request a new one.
+Shoppers can create a private customer profile, upload a picture, follow makers, share a public item and open short or long videos from the home feed. The storefront, maker directory and sign-in email pair the original Markets & Makers bowl-and-hands mark with the Free Range Humanity forest and sage palette. Barlow Semi Condensed headings and Barlow body text carry through the feed, shops, customer profiles and management tools. Expired sign-in links lead to a branded page where a shopper can request a new one.
 
 ## Markets & Makers video publishing
 
