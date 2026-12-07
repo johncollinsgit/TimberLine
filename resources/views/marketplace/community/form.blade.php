@@ -5,7 +5,7 @@
     @else<input type="hidden" name="actor" value="customer">@endif
     <label>Public name <small>(for personal posts)</small><input name="public_name" maxlength="100" placeholder="Market member" value="{{ old('public_name') }}"></label>
     <label>{{ $replyTo ? 'Your comment' : 'Your post' }}<textarea name="body" rows="3" maxlength="3000">{{ old('body') }}</textarea></label>
-    <details><summary>Add a photo</summary>
+    <details @if($errors->hasAny(['photo', 'alt', 'feature_consent'])) open @endif><summary>Add a photo</summary>
         <label>Photo <small>(JPEG, PNG or WebP, up to 4 MB)</small><input type="file" name="photo" accept="image/jpeg,image/png,image/webp"></label>
         <label>Describe your photo<input name="alt" maxlength="200" value="{{ old('alt') }}"></label>
         <label class="check"><input type="checkbox" name="feature_consent" value="1" @checked(old('feature_consent'))> Allow Markets &amp; Makers to feature this photo in its public featured gallery. You can withdraw permission at any time.</label>

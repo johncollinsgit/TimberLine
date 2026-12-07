@@ -1,15 +1,27 @@
-<article class="community-entry" id="community-{{ $entry->id }}">
-    <header><strong>{{ $entry->public_name }}</strong>
+<article class="community-entry{{ $entry->parent_id ? ' community-reply' : '' }}" id="community-{{ $entry->id }}">
+    <header class="community-byline">
+        @if($entry->maker)
+            @include('marketplace.partials.craft-avatar', ['maker' => $entry->maker])
+        @else
+            <span class="craft-avatar craft-initial" aria-hidden="true">{{ mb_substr($entry->public_name, 0, 1) }}</span>
+        @endif
+        <div>
+        @if($entry->maker)
+            <a class="community-author" href="{{ route('marketplace.public.maker', $entry->maker->slug) }}">{{ $entry->public_name }}</a>
+        @elseif($entry->market)
+            <a class="community-author" href="{{ route('marketplace.public.community.index', ['market' => $entry->market->slug]) }}">{{ $entry->public_name }}</a>
+        @else<strong>{{ $entry->public_name }}</strong>@endif
         <small>{{ match($entry->actor_kind) { 'maker' => 'Maker', 'market' => 'Market organizer', default => 'Community member' } }} ·
             <time datetime="{{ $entry->published_at->toIso8601String() }}">{{ $entry->published_at->format('M j, Y') }}</time>
         </small>
+        </div>
     </header>
     @if($entry->body)<p class="preserve-lines">{{ $entry->body }}</p>@endif
     @if($entry->photo)<img class="community-photo" src="{{ route('marketplace.public.community.photo', $entry->id) }}" alt="{{ $entry->photo->alt }}" loading="lazy">@endif
-    <div class="inline-actions">
+    <div class="inline-actions community-actions">
         @if($viewer)<form method="post" action="{{ route('marketplace.public.community.like', $entry->id) }}">
             @csrf<input type="hidden" name="liked" value="{{ $entry->viewer_likes ? 0 : 1 }}">
-            <button class="text-button">{{ $entry->viewer_likes ? 'Unlike' : 'Like' }}</button>
+            <button class="text-button" aria-pressed="{{ $entry->viewer_likes ? 'true' : 'false' }}">{{ $entry->viewer_likes ? 'Unlike' : 'Like' }}</button>
         </form>@endif
         <span>{{ $entry->likes_count }} {{ Str::plural('like', $entry->likes_count) }}</span>
         @unless($entry->parent_id)
