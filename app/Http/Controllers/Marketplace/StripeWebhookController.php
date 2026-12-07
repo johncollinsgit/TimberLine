@@ -44,14 +44,33 @@ class StripeWebhookController extends Controller
             return response()->json(['received' => true]);
         }
         abort_if(isset($payload['data']['object']['metadata']['marketplace_sandbox_check']), 422);
+        $checkout = $this->checkoutFor($payload);
+        if (! $checkout || ! is_bool($payload['livemode'] ?? null) || $payload['account'] !== ($checkout->snapshot['merchant']['account_id'] ?? null)
+            || ($payload['livemode'] ?? null) !== ($checkout->snapshot['merchant']['livemode'] ?? null)) {
+            // A Connect destination receives events from the entire platform.
+            return response()->json(['received' => true]);
+        }
         $event = PaymentEvent::firstOrCreate(['provider' => 'stripe', 'merchant_key' => $payload['account'], 'event_id' => $payload['id']], ['payload_hash' => hash('sha256', $raw), 'payload' => $payload]);
         abort_unless(hash_equals($event->payload_hash, hash('sha256', $raw)), 409);
-        $this->process($event);
+        $this->process($event, $checkout);
 
         return response()->json(['received' => true], $event->fresh()->status === 'failed' ? 202 : 200);
     }
 
-    public function process(PaymentEvent $event): void
+    private function checkoutFor(array $payload): ?Checkout
+    {
+        $object = $payload['data']['object'] ?? [];
+        $uuid = data_get($object, 'metadata.marketplace_checkout');
+        $query = Checkout::where('provider', 'stripe');
+        if (is_string($uuid) && $uuid !== '') {
+            return $query->where('uuid', $uuid)->first();
+        }
+        $payment = $object['payment_intent'] ?? $object['id'] ?? null;
+
+        return is_string($payment) && $payment !== '' ? $query->where('provider_payment_ref', $payment)->first() : null;
+    }
+
+    public function process(PaymentEvent $event, ?Checkout $checkout = null): void
     {
         if ($event->status === 'processed') {
             return;
@@ -59,8 +78,7 @@ class StripeWebhookController extends Controller
         try {
             $payload = $event->payload;
             $object = $payload['data']['object'] ?? [];
-            $uuid = $object['metadata']['marketplace_checkout'] ?? null;
-            $checkout = $uuid ? Checkout::where('uuid', $uuid)->where('provider', 'stripe')->first() : Checkout::where('provider_payment_ref', is_string($object['payment_intent'] ?? null) ? $object['payment_intent'] : ($object['id'] ?? ''))->where('provider', 'stripe')->first();
+            $checkout ??= $this->checkoutFor($payload);
             if ($checkout) {
                 abort_unless($payload['account'] === $checkout->snapshot['merchant']['account_id'] && (bool) $payload['livemode'] === (bool) $checkout->snapshot['merchant']['livemode'], 422);
                 if (str_starts_with($payload['type'], 'checkout.session.')) {

@@ -151,9 +151,15 @@ For pickup, a merchant-bound Customer records the frozen physical pickup shippin
 address so automatic tax uses that address. Canonical payment reads verify it.
 No Website Commerce or legacy order/customer record is created by this lane.
 
-Configure `MARKETPLACE_STRIPE_WEBHOOK_SECRET` for signed connected-account events at
-`/webhooks/marketplace/stripe` on the canonical application host. Raw-body signatures,
-timestamp tolerance, merchant account, environment, nonce, captured funds, line
+Configure a live connected-account snapshot destination at
+`https://app.theeverbranch.com/webhooks/marketplace/stripe` for
+`checkout.session.completed`, `checkout.session.expired`, `charge.refunded`,
+`refund.created`, `refund.updated` and `refund.failed`. Store its signing secret
+in `MARKETPLACE_STRIPE_WEBHOOK_SECRET`. Check for an existing endpoint at that URL
+before creation. Stripe delivers events for all connected accounts, so deploy
+the checkout and merchant filter before enabling delivery. Only events matching an
+existing checkout's original merchant and payment mode are retained.
+Raw-body signatures, timestamp tolerance, merchant account, environment, nonce, captured funds, line
 items, currency and totals are verified. Browser returns never record payment.
 Live collection additionally requires the existing direct-payment readiness gate,
 `MARKETPLACE_STRIPE_LIVE_VERIFIED`, and a genuinely signed reconciled test payment

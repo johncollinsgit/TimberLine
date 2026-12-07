@@ -190,11 +190,21 @@ test('signed native events reject other merchant accounts and browser returns ca
     $this->get('https://marketsandmakers.test/checkout/'.$checkout->uuid.'?success=1')->assertOk();
     expect(Order::count())->toBe(0);
     $payload = ['id' => 'evt_nativefixture', 'type' => 'checkout.session.completed', 'account' => 'acct_wrongmerchant', 'livemode' => false, 'data' => ['object' => ['id' => 'cs_test_nativefixture', 'metadata' => ['marketplace_checkout' => $checkout->uuid, 'marketplace_nonce' => $checkout->snapshot['nonce']]]]];
-    $raw = json_encode($payload);
-    $time = (string) time();
-    $signature = 't='.$time.',v1='.hash_hmac('sha256', $time.'.'.$raw, 'whsec_native_fixture');
-    $this->call('POST', 'https://app.theeverbranch.test/webhooks/marketplace/stripe', [], [], [], ['CONTENT_TYPE' => 'application/json', 'HTTP_STRIPE_SIGNATURE' => $signature], $raw)->assertStatus(202);
-    expect(Order::count())->toBe(0);
+    $send = function (array $event) {
+        $raw = json_encode($event);
+        $time = (string) time();
+        $signature = 't='.$time.',v1='.hash_hmac('sha256', $time.'.'.$raw, 'whsec_native_fixture');
+
+        return $this->call('POST', 'https://app.theeverbranch.test/webhooks/marketplace/stripe', [], [], [], ['CONTENT_TYPE' => 'application/json', 'HTTP_STRIPE_SIGNATURE' => $signature], $raw);
+    };
+    $send($payload)->assertOk();
+    $payload['account'] = $f['account']->provider_account_id;
+    $send([...$payload, 'livemode' => true])->assertOk();
+    $send([...$payload, 'data' => ['object' => ['id' => 'pi_unrelated', 'customer_email' => 'unrelated@example.test']]])->assertOk();
+    expect(Order::count())->toBe(0)->and(\App\Models\Marketplace\PaymentEvent::count())->toBe(0);
+    $send($payload)->assertOk();
+    $send($payload)->assertOk();
+    expect(Order::count())->toBe(1)->and(\App\Models\Marketplace\PaymentEvent::count())->toBe(1);
 });
 
 function nativeWalletFixture(): array
