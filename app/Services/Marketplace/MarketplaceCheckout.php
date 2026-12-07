@@ -174,6 +174,8 @@ class MarketplaceCheckout
             return $new;
         });
         if ($checkout->status === 'ready') {
+            abort_unless($checkout->expires_at->isFuture(), 409, 'This checkout expired. Return to the item to check availability.');
+
             return $checkout;
         }
         if (! $checkout->wasRecentlyCreated) {

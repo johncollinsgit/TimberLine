@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Marketplace;
 
 use App\Http\Controllers\Controller;
+use App\Models\Marketplace\Audit;
+use App\Models\Marketplace\EventPickupLine;
 use App\Models\Marketplace\Identity;
 use App\Models\Marketplace\Market;
 use App\Models\Marketplace\MarketOrganizer;
@@ -51,7 +53,22 @@ class EventPickupController extends Controller
         $resolutions = \App\Models\Marketplace\EventPickupLine::with('line')->whereHas('line', fn ($q) => $q->where('maker_id', $makerId))
             ->whereIn('status', ['alternative_requested', 'shipping_paid', 'maker_review'])->orderBy('resolve_at')->limit(50)->get();
 
-        return view('marketplace.pickup.maker', compact('maker', 'markets', 'listings', 'activeOffers', 'asks', 'resolutions'));
+        $returns = EventPickupLine::with('line')->whereHas('line', fn ($q) => $q->where('maker_id', $makerId))
+            ->where('status', 'refunded')->whereNotNull('refund_key')->whereNotIn('order_line_id', Audit::select('subject_id')->where('action', 'pickup.stock_reviewed'))
+            ->orderBy('resolve_at')->paginate(10, ['*'], 'returns');
+
+        return view('marketplace.pickup.maker', compact('maker', 'markets', 'listings', 'activeOffers', 'asks', 'resolutions', 'returns'));
+    }
+
+    public function returnStock(Request $request, int $makerId, int $line, \App\Services\Marketplace\EventPickupStock $stock)
+    {
+        $maker = $this->access->maker($request, $makerId);
+        $viewer = $this->access->identity($request);
+        abort_unless($viewer, 403);
+        $data = $request->validate(['quantity' => 'required|integer|min:0|max:99999', 'inspected' => 'accepted']);
+        $stock->review($maker, $viewer, $line, (int) $data['quantity']);
+
+        return back()->with('status', 'Your stock decision was recorded.');
     }
 
     public function offer(Request $request, int $makerId)

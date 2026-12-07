@@ -2,12 +2,15 @@
 
 namespace App\Console\Commands;
 
+use App\Models\Marketplace\Checkout;
 use App\Models\Marketplace\EventPickupLine;
 use App\Models\Marketplace\PickupAsk;
 use App\Services\Marketplace\EventPickupSettlement;
 use App\Services\Marketplace\EventPickupShipping;
 use App\Services\Marketplace\MarketplaceFulfillment;
 use App\Services\Marketplace\MarketplaceNotifications;
+use App\Services\Marketplace\MarketplacePayPal;
+use App\Services\Marketplace\MarketplaceWallet;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 use Throwable;
@@ -23,7 +26,28 @@ class MarketplaceEventPickups extends Command
         if (! config('marketplace.enabled')) {
             return self::SUCCESS;
         }
-        PickupAsk::whereIn('status', ['pending', 'approved'])->whereNull('checkout_id')->where('expires_at', '<=', now())->update(['status' => 'expired']);
+        // Wallet submission and PayPal capture start inside this app. Their cancellation methods lock the checkout and reject an in-flight submission.
+        Checkout::where('group_key', 'like', 'pickup:%')->where('expires_at', '<=', now())
+            ->whereIn('status', ['paypal_ready', 'paypal_approval', 'wallet_ready', 'wallet_session'])->chunkById(50, function ($checkouts): void {
+                foreach ($checkouts as $checkout) {
+                    if (collect($checkout->snapshot['lines'])->pluck('pickup_terms.cutoff_at')->filter()->isEmpty()) {
+                        continue;
+                    }
+                    try {
+                        if ($checkout->provider === 'paypal') {
+                            app(MarketplacePayPal::class)->cancel($checkout);
+                        } elseif ($checkout->provider === 'shop_pay') {
+                            app(MarketplaceWallet::class)->cancel($checkout);
+                        }
+                    } catch (\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $error) {
+                        if ($error->getStatusCode() !== 409) {
+                            throw $error;
+                        }
+                    }
+                }
+            });
+        PickupAsk::whereIn('status', ['pending', 'approved'])->where(fn ($q) => $q->whereNull('checkout_id')->orWhereHas('checkout', fn ($c) => $c->whereIn('status', ['cancelled', 'expired'])))
+            ->where('expires_at', '<=', now())->update(['status' => 'expired']);
         $active = ['reserved', 'alternative_requested', 'alternative_offered', 'alternative_confirmed', 'shipping_requested', 'shipping_offered'];
         EventPickupLine::whereIn('status', $active)->whereNull('reminded_at')->where('reminder_at', '<=', now())
             ->where('resolve_at', '>', now())->chunkById(50, function ($lines) use ($notifications): void {

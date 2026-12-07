@@ -18,7 +18,7 @@ class MarketplaceOrders
     public const QUERY = <<<'GRAPHQL'
         query MarketplaceOrder($id: ID!) {
           order(id: $id) {
-            id name test email currencyCode displayFinancialStatus taxesIncluded sourceIdentifier
+            id name test email processedAt currencyCode displayFinancialStatus taxesIncluded sourceIdentifier
             customAttributes { key value }
             shippingAddress { name address1 address2 city provinceCode zip countryCodeV2 phone }
             totalPriceSet { shopMoney { amount currencyCode } }
@@ -159,7 +159,11 @@ class MarketplaceOrders
             if ($discount > $margin + (int) ($checkout->snapshot['subsidy_limit_cents'] ?? 0)) {
                 $review[] = 'The promotion exceeds the approved marketplace subsidy.';
             }
-            $email = strtolower(trim((string) ($provider['email'] ?? '')));
+            $email = app(EventPickupOffers::class)->buyerEmail($checkout, strtolower(trim((string) ($provider['email'] ?? ''))));
+            $cutoff = $expected->pluck('pickup_terms.cutoff_at')->filter()->map(fn ($value) => \Illuminate\Support\Carbon::parse($value))->min();
+            if ($cutoff && empty($checkout->order?->fulfillment_details['pickup']) && (! filled($provider['processedAt'] ?? null) || \Illuminate\Support\Carbon::parse($provider['processedAt'])->gt($cutoff))) {
+                $review[] = 'The hosted pickup payment needs review against the event reservation deadline.';
+            }
             if (! filter_var($email, FILTER_VALIDATE_EMAIL)) {
                 $review[] = 'The customer contact email is missing.';
             }
