@@ -46,7 +46,11 @@ class CommunityController extends Controller
 
     public function permalink(int $entry)
     {
-        $item = CommunityEntry::visible()->findOrFail($entry);
+        return $this->returnToEntry(CommunityEntry::visible()->findOrFail($entry));
+    }
+
+    private function returnToEntry(CommunityEntry $item)
+    {
         if (! $item->parent_id) {
             return redirect()->route('marketplace.public.community.show', $item->id);
         }
@@ -119,7 +123,7 @@ class CommunityController extends Controller
             return $item;
         }, 3);
 
-        return redirect()->route('marketplace.public.community.show', $item->parent_id ?? $item->id);
+        return $this->returnToEntry($item);
     }
 
     public function report(Request $request, int $entry)
@@ -129,7 +133,7 @@ class CommunityController extends Controller
         $item = CommunityEntry::visible()->findOrFail($entry);
         CommunityEntry::whereKey($item->id)->whereNull('reported_at')->update(['reported_at' => now(), 'report_reason' => $data['reason']]);
 
-        return redirect()->route('marketplace.public.community.show', $item->parent_id ?? $item->id)->with('status', 'Sent to the marketplace team for review.');
+        return $this->returnToEntry($item)->with('status', 'Sent to the marketplace team for review.');
     }
 
     public function withdraw(Request $request, int $entry)

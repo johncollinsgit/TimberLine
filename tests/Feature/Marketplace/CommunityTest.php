@@ -159,7 +159,10 @@ test('reactions and approved replies deliver private deduplicated notifications 
         ->assertSee('Someone commented on your post.')->assertSee($permalink, false)
         ->assertSee('Someone liked your post.')->assertDontSee('other@example.test');
     expect(DB::table('marketplace_customer_notifications')->where('kind', 'community_like')->count())->toBe(1);
-    $this->get($permalink)->assertRedirect($this->community.'/posts/'.$post->id.'?page=2#community-'.$reply->id);
+    $replyUrl = $this->community.'/posts/'.$post->id.'?page=2#community-'.$reply->id;
+    $this->get($permalink)->assertRedirect($replyUrl);
+    $this->post($permalink.'/like', ['liked' => 1])->assertRedirect($replyUrl);
+    $this->post($permalink.'/report', ['reason' => 'Review this comment'])->assertRedirect($replyUrl);
     $this->withSession(['marketplace_identity' => $this->other->id])->post($reaction, ['liked' => 0])->assertRedirect();
     $this->withSession(['marketplace_identity' => $this->shopper->id])->get($inbox)->assertDontSee('Someone liked your post.');
     $this->post($this->review.'/'.$reply->id, ['action' => 'hide'])->assertRedirect();
