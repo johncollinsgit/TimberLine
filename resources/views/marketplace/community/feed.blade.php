@@ -9,7 +9,7 @@
         @if($viewer)<a href="{{ route('marketplace.public.community.mine') }}">Your contributions</a>@endif
     </nav>
     @if($viewer)
-        <details class="community-compose"><summary>Write a post or share a photo</summary>
+        <details class="community-compose" @if($errors->any()) open @endif><summary>Write a post or share a photo</summary>
             @include('marketplace.community.form', ['replyTo' => null, 'preferredActor' => $maker ? 'maker:'.$maker->id : ($market ? 'market:'.$market->id : 'customer')])
         </details>
     @else
