@@ -10,11 +10,13 @@ use App\Models\Marketplace\MakerVideo;
 use App\Models\Marketplace\PickupLocation;
 use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\MarketplaceCheckout;
+use App\Services\Marketplace\MarketplaceFeed;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class StorefrontController extends Controller
 {
-    public function index(Request $request)
+    public function index(Request $request, MarketplaceFeed $feed, MarketplaceAccess $access)
     {
         $filters = $request->validate(['q' => 'nullable|string|max:100', 'category' => 'nullable|string|max:80', 'delivery' => 'nullable|in:shipping,pickup', 'city' => 'nullable|string|max:100']);
         $query = $this->listings();
@@ -34,7 +36,14 @@ class StorefrontController extends Controller
             $query->whereHas('maker', fn ($m) => $m->where('city', $city));
         }
 
-        return view('marketplace.home', ['listings' => $query->latest('id')->paginate(12)->withQueryString(), 'categories' => $this->listings()->distinct()->orderBy('category')->pluck('category'), 'cities' => Maker::query()->where('status', 'approved')->distinct()->orderBy('city')->pluck('city'), 'makers' => Maker::query()->where('status', 'approved')->limit(4)->get(), 'filters' => $filters]);
+        $following = $request->query('feed') === 'following';
+        $identity = $access->identity($request);
+        $posts = $feed->page($identity, $following);
+        $followedMakers = $identity ? DB::table('marketplace_maker_follows')
+            ->where('identity_id', $identity->id)->whereIn('maker_id', $posts->pluck('maker.id'))
+            ->pluck('maker_id')->flip() : collect();
+
+        return view('marketplace.home', [...compact('posts', 'following', 'identity', 'followedMakers'), 'listings' => $query->latest('id')->paginate(12)->withQueryString()->fragment('shop'), 'categories' => $this->listings()->distinct()->orderBy('category')->pluck('category'), 'cities' => Maker::query()->where('status', 'approved')->distinct()->orderBy('city')->pluck('city'), 'makers' => Maker::query()->where('status', 'approved')->orderBy('name')->paginate(8, ['*'], 'makers')->withQueryString()->fragment('makers'), 'filters' => $filters]);
     }
 
     public function product(string $slug)
@@ -44,7 +53,7 @@ class StorefrontController extends Controller
         return view('marketplace.product', ['listing' => $listing, 'locations' => PickupLocation::query()->whereIn('id', $listing->pickup_location_ids ?? [])->where('active', true)->get()->filter(fn ($location) => app(\App\Services\Marketplace\MarketplaceMarkets::class)->pickupAvailable($listing->maker, $location->id))]);
     }
 
-    public function maker(string $slug)
+    public function maker(string $slug, Request $request, MarketplaceAccess $access)
     {
         $maker = Maker::query()->where('slug', $slug)->where('status', 'approved')->firstOrFail();
 
@@ -52,10 +61,34 @@ class StorefrontController extends Controller
             ->whereHas('makers', fn ($q) => $q->where('marketplace_makers.id', $maker->id)->where('marketplace_market_makers.status', 'approved'))
             ->orderBy('starts_at')->limit(6)->get();
         $videos = MakerVideo::published()->where('maker_id', $maker->id)->orderByDesc('publish_at')->limit(6)->get();
-        $art = 'images/marketplace/channels/'.$maker->slug;
-        $channelArt = preg_match('/^[a-z0-9-]+$/D', $maker->slug) && is_file(public_path($art.'-cover.webp')) ? '/'.$art : null;
+        $channelArt = $maker->channelArt();
+        $identity = $access->identity($request);
+        $isFollowing = $identity && DB::table('marketplace_maker_follows')->where(['maker_id' => $maker->id, 'identity_id' => $identity->id])->exists();
 
-        return view('marketplace.maker', ['maker' => $maker, 'markets' => $markets, 'videos' => $videos, 'liveShows' => app(\App\Services\Marketplace\MakerLiveStream::class)->visible($maker->id), 'channelArt' => $channelArt, 'listings' => $this->listings()->where('maker_id', $maker->id)->get()]);
+        return view('marketplace.maker', [...compact('maker', 'identity', 'isFollowing'), 'markets' => $markets, 'videos' => $videos, 'liveShows' => app(\App\Services\Marketplace\MakerLiveStream::class)->visible($maker->id), 'channelArt' => $channelArt, 'listings' => $this->listings()->where('maker_id', $maker->id)->get()]);
+    }
+
+    public function follow(Request $request, string $slug, MarketplaceAccess $access)
+    {
+        $maker = Maker::where('status', 'approved')->where('slug', $slug)->firstOrFail();
+        $identity = $access->identity($request);
+        abort_unless($identity, 403);
+        $context = $request->validate(['following' => 'required|boolean', 'feed' => 'sometimes|in:all,following', 'posts' => 'sometimes|integer|min:1', 'post_anchor' => ['sometimes', 'regex:/^post-(maker|video|listing)-[0-9]+$/D']]);
+        $pair = ['identity_id' => $identity->id, 'maker_id' => $maker->id];
+        if ($request->boolean('following')) {
+            DB::table('marketplace_maker_follows')->insertOrIgnore($pair);
+        } else {
+            DB::table('marketplace_maker_follows')->where($pair)->delete();
+        }
+
+        if (isset($context['feed'])) {
+            $params = array_filter(['feed' => $context['feed'] === 'following' ? 'following' : null, 'posts' => $context['posts'] ?? null]);
+            $fragment = $context['feed'] === 'following' && ! $request->boolean('following') ? 'feed' : ($context['post_anchor'] ?? 'feed');
+
+            return redirect()->to(route('marketplace.public.home', $params).'#'.$fragment);
+        }
+
+        return redirect()->route('marketplace.public.maker', $maker->slug);
     }
 
     public function cart(Request $request, MarketplaceCheckout $checkout)

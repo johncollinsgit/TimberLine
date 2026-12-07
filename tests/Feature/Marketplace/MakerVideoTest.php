@@ -121,6 +121,11 @@ it('lets customers and organizers discover business ideas and featured makers wh
     $create('Pricing a first collection', 'starting-a-business', 'short');
     $create('Trimming the foot', 'behind-the-scenes', 'short');
     $create('A first collection', 'maker-showcases', 'long');
+    $create('Unreleased workshop tour', 'behind-the-scenes', 'short')->update(['status' => 'review']);
+    $create('Scheduled film', 'maker-showcases', 'long')->update(['publish_at' => now()->addDay()]);
+    $this->get($this->published.'/')->assertOk()
+        ->assertSee('Starting a pottery studio')->assertSee('Trimming the foot')
+        ->assertDontSee('Unreleased workshop tour')->assertDontSee('Scheduled film');
     $url = $this->published.'/watch';
     $this->get($url.'?theme=starting-a-business&format=long')->assertOk()->assertSee('Starting a pottery studio')->assertDontSee('Pricing a first collection')->assertDontSee('Trimming the foot');
     $this->get($url.'?theme=behind-the-scenes&format=long')->assertOk()->assertSee('No videos match these filters');

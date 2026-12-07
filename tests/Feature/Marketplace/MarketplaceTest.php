@@ -109,7 +109,7 @@ function marketsRefund(array $provider, int $quantity = 1): array
 
 test('only the independently configured marketplace host serves the storefront and isolates app routes', function (): void {
     marketsFixture();
-    $this->get('https://marketsandmakers.test/')->assertOk()->assertSee('Good things.')->assertSee('Fictional ceramic mug');
+    $this->get('https://marketsandmakers.test/')->assertOk()->assertSee('The maker feed')->assertSee('Fictional ceramic mug');
     $this->get('https://marketsandmakers.test/login')->assertNotFound();
     $this->get('https://marketsandmakers.test/marketplace/operations')->assertNotFound();
     $this->get('https://unrelated.invalid/products/ceramic-mug')->assertNotFound();
@@ -184,6 +184,95 @@ test('standalone makers can apply and use a portal without Everbranch subscripti
     $this->get('https://marketsandmakers.test/maker/'.$maker->id)->assertOk()->assertSee('Your products')->assertSee('Accepted terms');
 });
 
+test('individual shoppers join by email and keep a private profile and followed makers without a seller membership', function (): void {
+    $f = marketsFixture();
+    $base = 'https://marketsandmakers.test';
+    $this->get($base.'/join')->assertOk()->assertSee('Email me a link to join');
+    $this->post($base.'/account/profile', ['name' => 'Guest'])->assertForbidden();
+    $this->get($base.'/account/photo')->assertForbidden();
+    \Illuminate\Support\Facades\Mail::fake();
+    $this->post($base.'/account/link', ['email' => 'collector@example.test'])->assertRedirect('/account');
+    $mail = \Illuminate\Support\Facades\Mail::sent(\App\Mail\MarketplaceSignInMail::class)->first();
+    $this->get($mail->signInUrl)->assertOk();
+    expect(Identity::where('email', 'collector@example.test')->exists())->toBeFalse();
+    $this->post($mail->signInUrl)->assertRedirect('/account');
+    $shopper = Identity::where('email', 'collector@example.test')->firstOrFail();
+    expect($shopper->memberships()->count())->toBe(0);
+    $this->post($base.'/account/profile', ['name' => 'Clay Collector', 'town' => 'Easley', 'bio' => 'I collect handmade cups.'])->assertRedirect();
+    $this->post($base.'/makers/'.$f['maker']->slug.'/follow', ['following' => 1])->assertRedirect();
+    $this->get($base.'/account')->assertOk()->assertSee('Clay Collector')->assertSee('I collect handmade cups.')->assertSee('Following (1)')->assertSee($f['maker']->name);
+    $this->post($base.'/account/logout');
+    $this->withSession(['marketplace_identity' => $f['identity']->id])->get($base.'/account')->assertOk()->assertDontSee('Clay Collector')->assertSee('Following (0)');
+});
+
+test('profile images are small private thumbnails and shoppers can remove their own photo', function (): void {
+    if (! function_exists('imagecreatefromstring')) {
+        $this->markTestSkipped('The PHP GD image extension is unavailable.');
+    }
+    $f = marketsFixture();
+    $other = Identity::create(['email' => 'second@example.test', 'active' => true]);
+    $base = 'https://marketsandmakers.test/account';
+    $this->withSession(['marketplace_identity' => $f['identity']->id]);
+    $photo = \Illuminate\Http\UploadedFile::fake()->image('maker-visit.png', 600, 400);
+    $this->post($base.'/profile', ['name' => 'Customer', 'photo' => $photo])->assertRedirect();
+    $response = $this->get($base.'/photo')->assertOk()->assertHeader('Content-Type', 'image/jpeg');
+    expect(getimagesizefromstring($response->getContent())[0])->toBe(256);
+    $this->post($base.'/profile', ['name' => 'Updated name'])->assertRedirect();
+    $this->get($base.'/photo')->assertOk();
+    $this->withSession(['marketplace_identity' => $other->id])->get($base.'/photo')->assertNotFound();
+    $this->withSession(['marketplace_identity' => $f['identity']->id])->post($base.'/profile', ['name' => 'Updated name', 'remove_photo' => 1])->assertRedirect();
+    $this->get($base.'/photo')->assertNotFound();
+});
+
+test('the feed mixes approved makers and goods and follows stay scoped to the signed-in shopper', function (): void {
+    $one = marketsFixture();
+    $two = marketsFixture();
+    $followUrl = 'https://marketsandmakers.test/makers/'.$one['maker']->slug.'/follow';
+    $following = 'https://marketsandmakers.test/?feed=following';
+    $this->post($followUrl, ['following' => 1])->assertForbidden();
+    $this->withSession(['marketplace_identity' => $one['identity']->id]);
+    $this->post($followUrl, ['following' => 1, 'feed' => 'all', 'posts' => 1, 'post_anchor' => 'post-maker-'.$one['maker']->id])
+        ->assertRedirect(route('marketplace.public.home', ['posts' => 1]).'#post-maker-'.$one['maker']->id);
+    $this->post($followUrl, ['following' => 1])->assertRedirect();
+    $page = $this->get($following)->assertOk()->viewData('posts')->getCollection();
+    expect($page->pluck('kind')->sort()->values()->all())->toBe(['listing', 'maker'])
+        ->and($page->pluck('maker.id')->unique()->values()->all())->toBe([$one['maker']->id]);
+    $this->withSession(['marketplace_identity' => $two['identity']->id]);
+    expect($this->get($following)->assertOk()->viewData('posts')->total())->toBe(0);
+    $one['listing']->update(['status' => 'pending']);
+    $this->withSession(['marketplace_identity' => $one['identity']->id]);
+    expect($this->get($following)->viewData('posts')->total())->toBe(1);
+    $this->post($followUrl, ['following' => 0])->assertRedirect();
+    expect($this->get($following)->viewData('posts')->total())->toBe(0);
+});
+
+test('a shopper who signs in from a feed post returns to the approved maker before choosing to follow', function (): void {
+    $f = marketsFixture();
+    \Illuminate\Support\Facades\Mail::fake();
+    $base = 'https://marketsandmakers.test';
+    $slug = $f['maker']->slug;
+    $this->post($base.'/account/link', ['email' => 'shopper@example.test', 'maker' => $slug])->assertRedirect();
+    $mail = \Illuminate\Support\Facades\Mail::sent(\App\Mail\MarketplaceSignInMail::class)->first();
+    $this->get($mail->signInUrl)->assertOk()->assertSee('name="maker" value="'.$slug.'"', false);
+    $this->post($base.parse_url($mail->signInUrl, PHP_URL_PATH), ['maker' => $slug])
+        ->assertRedirect($base.'/makers/'.$slug);
+    expect(DB::table('marketplace_maker_follows')->count())->toBe(0);
+});
+
+test('marketplace sign-in mail has a branded sender, accessible button and direct plain-text link', function (): void {
+    \Illuminate\Support\Facades\Mail::fake();
+    $this->post('https://marketsandmakers.test/account/link', ['email' => 'reader@example.test'])->assertRedirect('/account');
+    \Illuminate\Support\Facades\Mail::assertSent(\App\Mail\MarketplaceSignInMail::class, function ($mail): bool {
+        expect($mail->envelope()->from->name)->toBe('Markets & Makers')
+            ->and($mail->signInUrl)->toStartWith('https://marketsandmakers.test/account/verify/')
+            ->and($mail->render())->toContain('Sign in to Markets &amp; Makers', 'href="'.$mail->signInUrl.'"', '15 minutes')
+            ->and(view($mail->content()->text, ['signInUrl' => $mail->signInUrl])->render())->toContain($mail->signInUrl)
+            ->and(json_decode($mail->headers()->text['X-SMTPAPI'], true)['filters']['clicktrack']['settings']['enable'])->toBe(0);
+
+        return $mail->hasTo('reader@example.test');
+    });
+});
+
 test('email link GETs do not consume sign-ins and verified identities see only their own orders', function (): void {
     $f = marketsFixture();
     $order = app(MarketplaceOrders::class)->sync($f['connection'], marketsProvider(marketsCheckout($f)));
@@ -194,6 +283,7 @@ test('email link GETs do not consume sign-ins and verified identities see only t
     $this->post('https://marketsandmakers.test/account/verify/'.$token)->assertRedirect('/account');
     $this->get('https://marketsandmakers.test/account/orders/'.$order->id)->assertOk()->assertSee('#MM1001');
     $this->post('https://marketsandmakers.test/account/verify/'.$token)->assertNotFound();
+    $this->get('https://marketsandmakers.test/account/verify/'.$token)->assertNotFound()->assertSee('Get a new link');
     $this->withSession(['marketplace_identity' => $f['identity']->id])->get('https://marketsandmakers.test/account/orders/'.$order->id)->assertNotFound();
 });
 

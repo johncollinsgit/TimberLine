@@ -12,6 +12,13 @@ class Maker extends Model
 
     protected $hidden = ['private_details'];
 
+    public function channelArt(): ?string
+    {
+        $path = 'images/marketplace/channels/'.$this->slug;
+
+        return preg_match('/^[a-z0-9-]+$/D', $this->slug) && is_file(public_path($path.'-cover.webp')) ? '/'.$path : null;
+    }
+
     public function videoTrustVersion(): ?string
     {
         return $this->status === 'approved' ? ($this->private_details['video_trust']['version'] ?? null) : null;

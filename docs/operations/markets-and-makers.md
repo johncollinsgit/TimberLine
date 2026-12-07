@@ -15,7 +15,7 @@ an actual merchant, create a business entity, change DNS, deploy production, or
 verify real payments on customer devices. The local preview contains fictional
 makers, products, and markets, and checkout stays disabled.
 
-Public shopping keeps the Android tablet Everbranch Showcase presentation.
+Public shopping opens on a chronological feed of published videos, approved goods and approved maker profiles. Customers can join by email and edit a private display name, town, biography and photo. Followed makers appear on the customer’s profile and in their Following feed. The market uses Free Range Humanity’s forest and sage colors. Self-hosted Barlow Semi Condensed headings match the block wordmark, while Barlow is used for posts, navigation and form controls. Sign-in email uses the existing verified sender address under the Markets & Makers display name, a direct one-time button and a plain-text version. A shopper who starts sign-in from a shop returns there after confirming.
 Management follows the user's newer Teams preference: a scoped forest sidebar,
 compact white header, warm canvas, loaded-list search and expandable details.
 The account preview, operator and maker surfaces share presentation only, never

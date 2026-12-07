@@ -1,5 +1,9 @@
 ## Admin workspace navigation
 
+## Markets & Makers feed and sign-in
+
+Shoppers can create a private customer profile, upload a picture, follow makers, share a public item and open short or long videos from the home feed. The storefront, maker directory and sign-in email pair the original Markets & Makers bowl-and-hands mark with the Free Range Humanity forest and sage palette. Barlow Semi Condensed headings and Barlow body text carry through the feed, shops, customer profiles and management tools. Expired sign-in links lead to a branded page where a shopper can request a new one.
+
 ## Markets & Makers video publishing
 
 The maker application links short and long Watch feeds. Approved owners can request video access in Maker Studio. Invited makers can select a format when uploading or grant their desktop connection permission to submit a video for editorial review. Operators can also trust a channel for direct publication. Both the owner and desktop uploader must explicitly choose direct publication, and the worker rechecks the channel before releasing the video.

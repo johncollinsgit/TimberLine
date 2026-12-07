@@ -76,6 +76,7 @@ if (config('marketplace.host')) {
         Route::post('/maker/{id}/studio/{videoId}', [MakerVideoController::class, 'save'])->whereNumber(['id', 'videoId'])->middleware('throttle:30,60')->name('maker.videos.save');
         Route::get('/maker/{id}/studio/{videoId}/source', [MakerVideoController::class, 'source'])->whereNumber(['id', 'videoId'])->name('maker.videos.source');
         Route::get('/products/{slug}', [StorefrontController::class, 'product'])->name('product');
+        Route::post('/makers/{slug}/follow', [StorefrontController::class, 'follow'])->middleware('throttle:60,1')->name('maker.follow');
         Route::get('/makers/{slug}', [StorefrontController::class, 'maker'])->name('maker');
         Route::get('/policies/{type}', [StorefrontController::class, 'policy'])->name('policy');
         Route::get('/cart', [StorefrontController::class, 'cart'])->name('cart');
@@ -88,6 +89,9 @@ if (config('marketplace.host')) {
         Route::post('/checkout/{uuid}/shop-pay', [\App\Http\Controllers\Marketplace\WalletController::class, 'event'])->middleware('throttle:60,1')->name('wallet.event');
         Route::post('/checkout/{uuid}/shop-pay/cancel', [\App\Http\Controllers\Marketplace\WalletController::class, 'cancel'])->name('wallet.cancel');
         Route::get('/checkout/{uuid}', [StorefrontController::class, 'progress'])->name('checkout.status');
+        Route::get('/join', [AccountController::class, 'index'])->name('join');
+        Route::post('/account/profile', [\App\Http\Controllers\Marketplace\CustomerProfileController::class, 'save'])->middleware('throttle:30,1')->name('account.profile');
+        Route::get('/account/photo', [\App\Http\Controllers\Marketplace\CustomerProfileController::class, 'photo'])->name('account.photo');
         Route::get('/account', [AccountController::class, 'index'])->name('account');
         Route::post('/account/link', [AccountController::class, 'send'])->middleware('throttle:3,10')->name('account.link');
         Route::get('/account/verify/{token}', [AccountController::class, 'verify'])->name('account.verify');

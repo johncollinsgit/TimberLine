@@ -1,0 +1,44 @@
+@font-face {
+    font-family: 'Barlow';
+    src: url('/fonts/marketplace/barlow-regular.woff2') format('woff2');
+    font-weight: 400;
+    font-style: normal;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: 'Barlow';
+    src: url('/fonts/marketplace/barlow-semibold.woff2') format('woff2');
+    font-weight: 600;
+    font-style: normal;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: 'Barlow';
+    src: url('/fonts/marketplace/barlow-bold.woff2') format('woff2');
+    font-weight: 700;
+    font-style: normal;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: 'Barlow Semi Condensed';
+    src: url('/fonts/marketplace/barlow-semi-condensed-bold.woff2') format('woff2');
+    font-weight: 700;
+    font-style: normal;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: 'Barlow Semi Condensed';
+    src: url('/fonts/marketplace/barlow-semi-condensed-extrabold.woff2') format('woff2');
+    font-weight: 800;
+    font-style: normal;
+    font-display: swap;
+}
+
+:root {
+    --sans: 'Barlow', 'Segoe UI', Arial, sans-serif;
+    --market-display: 'Barlow Semi Condensed', 'Arial Narrow', Arial, sans-serif;
+}

@@ -2498,10 +2498,10 @@ DROP TABLE IF EXISTS `dance_families`;
 CREATE TABLE `dance_families` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `tenant_id` bigint unsigned NOT NULL,
-  `email` varchar(254) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `email` varchar(254) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
-  `saved_cart` longtext COLLATE utf8mb4_unicode_ci,
+  `saved_cart` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
   PRIMARY KEY (`id`),
   UNIQUE KEY `dance_family_email` (`tenant_id`,`email`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -2512,8 +2512,8 @@ DROP TABLE IF EXISTS `dance_family_links`;
 CREATE TABLE `dance_family_links` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `tenant_id` bigint unsigned NOT NULL,
-  `email` varchar(254) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `token_hash` char(64) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `email` varchar(254) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `token_hash` char(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `expires_at` timestamp NOT NULL,
   `consumed_at` timestamp NULL DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT NULL,
@@ -2529,7 +2529,7 @@ DROP TABLE IF EXISTS `dance_program_schedules`;
 CREATE TABLE `dance_program_schedules` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `tenant_id` bigint unsigned NOT NULL,
-  `program_id` varchar(64) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `program_id` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `start_date` date DEFAULT NULL,
   `registration_deadline` date DEFAULT NULL,
   PRIMARY KEY (`id`),
@@ -2540,16 +2540,16 @@ DROP TABLE IF EXISTS `dance_registrations`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `dance_registrations` (
-  `id` char(36) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `id` char(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `tenant_id` bigint unsigned NOT NULL,
   `family_id` bigint unsigned NOT NULL,
   `marketing_profile_id` bigint unsigned DEFAULT NULL,
-  `program_id` varchar(64) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `session_id` varchar(40) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT '',
+  `program_id` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `session_id` varchar(40) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT '',
   `camp_start_date` date DEFAULT NULL,
-  `family_details` longtext COLLATE utf8mb4_unicode_ci NOT NULL,
-  `status` varchar(20) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `active_key` varchar(64) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `family_details` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `status` varchar(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `active_key` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
   PRIMARY KEY (`id`),
@@ -6690,6 +6690,17 @@ CREATE TABLE `marketplace_connections` (
   UNIQUE KEY `mm_connection_uuid` (`uuid`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `marketplace_customer_profiles`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `marketplace_customer_profiles` (
+  `identity_id` bigint unsigned NOT NULL,
+  `town` varchar(100) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `bio` varchar(320) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `photo` mediumtext COLLATE utf8mb4_unicode_ci,
+  PRIMARY KEY (`identity_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `marketplace_identities`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
@@ -6806,6 +6817,15 @@ CREATE TABLE `marketplace_login_links` (
   `updated_at` timestamp NULL DEFAULT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `mm_login_hash` (`token_hash`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `marketplace_maker_follows`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `marketplace_maker_follows` (
+  `identity_id` bigint unsigned NOT NULL,
+  `maker_id` bigint unsigned NOT NULL,
+  PRIMARY KEY (`identity_id`,`maker_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `marketplace_makers`;
@@ -7132,13 +7152,13 @@ DROP TABLE IF EXISTS `marketplace_studio_live_shows`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `marketplace_studio_live_shows` (
-  `id` char(36) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `id` char(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `maker_id` bigint unsigned NOT NULL,
   `maker_ids` json NOT NULL,
-  `title` varchar(160) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `input_uid` varchar(32) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  `player_host` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  `state` varchar(20) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `title` varchar(160) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `input_uid` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `player_host` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `state` varchar(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `last_seen_at` timestamp NOT NULL,
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
@@ -7155,9 +7175,9 @@ DROP TABLE IF EXISTS `marketplace_video_catalog_sources`;
 CREATE TABLE `marketplace_video_catalog_sources` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `maker_id` bigint unsigned NOT NULL,
-  `provider` varchar(16) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `reference` varchar(180) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `credentials` text COLLATE utf8mb4_unicode_ci,
+  `provider` varchar(16) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `reference` varchar(180) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `credentials` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
   `selections` json DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
@@ -7183,8 +7203,8 @@ DROP TABLE IF EXISTS `marketplace_video_tags`;
 CREATE TABLE `marketplace_video_tags` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `video_id` bigint unsigned NOT NULL,
-  `product_key` varchar(145) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `label` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `product_key` varchar(145) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `label` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `start_seconds` int unsigned DEFAULT NULL,
   `end_seconds` int unsigned DEFAULT NULL,
   `active` tinyint(1) NOT NULL DEFAULT '1',
@@ -7202,19 +7222,19 @@ DROP TABLE IF EXISTS `marketplace_videos`;
 CREATE TABLE `marketplace_videos` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `maker_id` bigint unsigned NOT NULL,
-  `title` varchar(160) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `description` text COLLATE utf8mb4_unicode_ci,
-  `format` varchar(10) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `status` varchar(16) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'draft',
+  `title` varchar(160) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `description` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
+  `format` varchar(10) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `status` varchar(16) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'draft',
   `revision` int unsigned NOT NULL DEFAULT '1',
-  `source_path` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `source_type` varchar(50) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `render_path` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  `captions` longtext COLLATE utf8mb4_unicode_ci,
+  `source_path` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `source_type` varchar(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `render_path` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `captions` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
   `trim_start` int unsigned NOT NULL DEFAULT '0',
   `trim_end` int unsigned DEFAULT NULL,
   `duration` decimal(10,3) DEFAULT NULL,
-  `review_note` text COLLATE utf8mb4_unicode_ci,
+  `review_note` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
   `reviewer_user_id` bigint unsigned DEFAULT NULL,
   `publish_at` timestamp NULL DEFAULT NULL,
   `first_submitted_at` timestamp NULL DEFAULT NULL,
@@ -7223,8 +7243,8 @@ CREATE TABLE `marketplace_videos` (
   `views` bigint unsigned NOT NULL DEFAULT '0',
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
-  `theme` varchar(32) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'maker-showcases',
-  `source_post_url` varchar(1024) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `theme` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'maker-showcases',
+  `source_post_url` varchar(1024) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   PRIMARY KEY (`id`),
   KEY `marketplace_videos_maker_id_foreign` (`maker_id`),
   KEY `mm_video_publication` (`status`,`publish_at`),
@@ -9715,11 +9735,11 @@ DROP TABLE IF EXISTS `studio_briefs`;
 CREATE TABLE `studio_briefs` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `studio_offer_id` bigint unsigned NOT NULL,
-  `request_id` char(36) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `status` varchar(24) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'submitted',
-  `sponsor` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `email` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `brief` text COLLATE utf8mb4_unicode_ci NOT NULL,
+  `request_id` char(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `status` varchar(24) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'submitted',
+  `sponsor` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `email` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `brief` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `social_clip` tinyint(1) NOT NULL DEFAULT '0',
   `website_order_id` bigint unsigned DEFAULT NULL,
   `proof` json DEFAULT NULL,
@@ -9735,11 +9755,11 @@ DROP TABLE IF EXISTS `studio_episode_deliveries`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `studio_episode_deliveries` (
-  `id` char(64) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `id` char(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `tenant_id` bigint unsigned NOT NULL,
-  `destination` varchar(16) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `status` varchar(24) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `details` longtext COLLATE utf8mb4_unicode_ci NOT NULL,
+  `destination` varchar(16) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `status` varchar(24) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `details` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
   PRIMARY KEY (`id`)
@@ -9751,9 +9771,9 @@ DROP TABLE IF EXISTS `studio_offers`;
 CREATE TABLE `studio_offers` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `tenant_site_id` bigint unsigned NOT NULL,
-  `episode_id` char(36) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `title` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `kind` varchar(24) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `episode_id` char(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `title` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `kind` varchar(24) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `price_cents` int unsigned NOT NULL,
   `clip_cents` int unsigned DEFAULT NULL,
   `closes_at` timestamp NOT NULL,
@@ -13103,8 +13123,8 @@ DROP TABLE IF EXISTS `trajectory_cash_forecasts`;
 CREATE TABLE `trajectory_cash_forecasts` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `space_id` bigint unsigned NOT NULL,
-  `name` varchar(160) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `inputs` longtext COLLATE utf8mb4_unicode_ci NOT NULL,
+  `name` varchar(160) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `inputs` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `version` int unsigned NOT NULL DEFAULT '1',
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
@@ -13208,10 +13228,10 @@ CREATE TABLE `trajectory_medical_documents` (
   `space_id` bigint unsigned NOT NULL,
   `need_id` bigint unsigned DEFAULT NULL,
   `uploaded_by` bigint unsigned NOT NULL,
-  `sha256` char(64) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `sha256` char(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `byte_size` int unsigned NOT NULL,
-  `metadata` text COLLATE utf8mb4_unicode_ci NOT NULL,
-  `contents` longtext COLLATE utf8mb4_unicode_ci NOT NULL,
+  `metadata` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `contents` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
   PRIMARY KEY (`id`),
@@ -15281,3 +15301,5 @@ INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (356,'2026_12_01_20
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (357,'2026_12_01_220000_add_saved_cart_to_dance_families',65);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (358,'2026_12_03_220000_create_marketplace_studio_live_shows',66);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (359,'2026_12_04_200000_create_workspace_carrier_key_owners',67);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (360,'2026_12_07_045000_create_marketplace_maker_follows',68);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (361,'2026_12_07_052000_create_marketplace_customer_profiles',68);

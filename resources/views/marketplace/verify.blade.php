@@ -1,3 +1,9 @@
 @extends('marketplace.layout')
 @section('title', 'Confirm sign-in')
-@section('content')<div class="page-shell narrow"><section class="panel"><span class="eyebrow">WELCOME TO YOUR CORNER.</span><h1>One more click.</h1><p>Confirm to sign in to your Markets and Makers account.</p><form method="post" action="/account/verify/{{ $token }}">@csrf<button class="button">Sign in securely →</button></form></section></div>@endsection
+@section('content')
+<div class="page-shell craft-auth"><div class="auth-print" aria-hidden="true"></div><section class="panel">
+    <span class="craft-kicker">Market account</span><h1>One more click.</h1>
+    <p>Confirm here to sign in to Markets &amp; Makers.</p>
+    <form method="post" action="/account/verify/{{ $token }}">@csrf @if($returnMaker)<input type="hidden" name="maker" value="{{ $returnMaker }}">@endif<button class="button">Confirm sign-in</button></form>
+</section></div>
+@endsection
