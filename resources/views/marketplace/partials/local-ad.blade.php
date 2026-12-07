@@ -8,4 +8,9 @@
         @if($ad->photo_url)<img src="{{ $ad->photo_url }}" alt="" width="250" height="250" loading="lazy">@endif
         <div><h2>{{ $ad->headline }}</h2><p>{{ $ad->copy }}</p><span class="text-link">View {{ $ad->listing->title }} →</span></div>
     </a>
+    <form hidden method="post" action="{{ route('marketplace.public.advertising.visit', $ad->request_id) }}">@csrf
+        <input type="hidden" name="issued" value="{{ $placement['issued'] }}">
+        <input type="hidden" name="token" value="{{ $placement['token'] }}">
+        <input type="hidden" name="listing_id" value="{{ $ad->listing_id }}">
+    </form>
 </article>

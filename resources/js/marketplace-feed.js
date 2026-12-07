@@ -55,6 +55,9 @@ for (const card of document.querySelectorAll('[data-local-ad]')) {
     observer.observe(card);
     document.addEventListener('visibilitychange', onVisibility);
     card.querySelector('[data-local-ad-link]').addEventListener('click', event => {
-        if (event.isTrusted && qualified && document.visibilityState === 'visible') void measure('click');
+        if (!event.isTrusted || !qualified || document.visibilityState !== 'visible' || event.defaultPrevented
+            || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        event.preventDefault();
+        card.querySelector('form').requestSubmit();
     });
 }

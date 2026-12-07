@@ -27,7 +27,8 @@ class LocalAdController extends Controller
             $listing = Listing::publiclyVisible()->where('maker_id', $record->maker_id)->findOrFail($data['listing_id']);
             $ad = LocalAd::updateOrCreate(['request_id' => $campaign], [...$data, 'maker_id' => $record->maker_id, 'revision' => (string) Str::uuid(),
                 'status' => 'proposed', 'photo_url' => $listing->images[0] ?? null, 'approved_by' => null, 'approved_at' => null, 'reviewer_id' => $request->user()->id]);
-            Audit::create(['actor_user_id' => $request->user()->id, 'action' => 'local_ad.proposed', 'subject_id' => $campaign, 'details' => ['revision' => $ad->revision, 'listing' => $listing->id, 'starts' => $ad->starts_on, 'ends' => $ad->ends_on]]);
+            Audit::create(['actor_user_id' => $request->user()->id, 'action' => 'local_ad.proposed', 'subject_id' => $campaign, 'details' => ['revision' => $ad->revision, 'listing' => $listing->id, 'maker' => $ad->maker_id,
+                'headline' => $ad->headline, 'copy' => $ad->copy, 'photo' => $ad->photo_url, 'starts' => $ad->starts_on, 'ends' => $ad->ends_on, 'maximum_charge_cents' => 0]]);
         }, 3);
 
         return back()->with('status', 'Local Ad proposal sent to the maker for approval.');
@@ -62,11 +63,23 @@ class LocalAdController extends Controller
         return back()->with('status', $data['decision'] === 'approve' ? 'Your Local Ad is approved for the proposed dates.' : 'Your Local Ad has been withdrawn.');
     }
 
+    public function visit(Request $request, int $campaign, MarketplaceLocalAds $ads)
+    {
+        $data = $request->validate(['listing_id' => 'required|integer', 'issued' => 'required|integer', 'token' => 'required|string|size:64']);
+        $ad = LocalAd::findOrFail($campaign);
+        $listing = Listing::publiclyVisible()->where('maker_id', $ad->maker_id)->findOrFail($data['listing_id']);
+        if ($ad->listing_id === $listing->id) {
+            $ads->measure($request, $campaign, 'click', (int) $data['issued'], $data['token']);
+        }
+
+        return redirect()->route('marketplace.public.product', $listing->slug);
+    }
+
     public function measure(Request $request, int $campaign, MarketplaceLocalAds $ads)
     {
-        $data = $request->validate(['kind' => 'required|in:view,click', 'issued' => 'required|integer', 'token' => 'required|string|size:64']);
-        $ads->measure($request,$campaign,$data['kind'],(int) $data['issued'],$data['token']);
+        $data = $request->validate(['kind' => 'required|in:view', 'issued' => 'required|integer', 'token' => 'required|string|size:64']);
+        $ads->measure($request, $campaign, $data['kind'], (int) $data['issued'], $data['token']);
 
-        return response()->noContent()->header('Cache-Control','no-store');
+        return response()->noContent()->header('Cache-Control', 'no-store');
     }
 }

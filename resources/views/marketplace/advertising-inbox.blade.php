@@ -13,7 +13,8 @@
         @php($pilot = $pilots->get($ad->id))
         <details><summary>No-charge Local Ad</summary>
         @if($pilot)<p>{{ ucfirst($pilot->status) }} · {{ $pilot->starts_on }} through {{ $pilot->ends_on }}</p>
-        <p>{{ number_format($delivery->get($ad->id)->views ?? 0) }} measured views · {{ number_format($delivery->get($ad->id)->clicks ?? 0) }} measured product clicks</p>@endif
+        @if(($pilot->approved_at && $pilot->starts_on <= now(config('marketplace.timezone'))->toDateString()) || $delivery->has($ad->id))
+        <p>{{ number_format($delivery->get($ad->id)->views ?? 0) }} measured views · {{ number_format($delivery->get($ad->id)->clicks ?? 0) }} measured product clicks</p>@else<p>Delivery has not started.</p>@endif @endif
         @if($listings->get($ad->maker_id)?->isNotEmpty())
         <form class="stack" method="post" action="{{ route('marketplace.operator.advertising.propose', $ad->id) }}">@csrf
             <label>Approved product<select required name="listing_id">@foreach($listings[$ad->maker_id] as $item)<option value="{{ $item->id }}" @selected($pilot?->listing_id === $item->id)>{{ $item->title }}</option>@endforeach</select></label>

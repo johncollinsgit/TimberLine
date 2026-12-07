@@ -43,6 +43,7 @@ if (config('marketplace.host')) {
         require __DIR__.'/marketplace-organizers.php';
         require __DIR__.'/marketplace-event-pickup.php';
         Route::get('/maker/{id}/stats', [\App\Http\Controllers\Marketplace\MakerStatsController::class, 'show'])->whereNumber('id')->name('maker.stats');
+        Route::post('/local-ads/{campaign}/visit', [\App\Http\Controllers\Marketplace\LocalAdController::class, 'visit'])->whereNumber('campaign')->middleware('throttle:40,1,mm-local-ad-click')->name('advertising.visit');
         Route::post('/local-ads/{campaign}/measure', [\App\Http\Controllers\Marketplace\LocalAdController::class, 'measure'])->whereNumber('campaign')->middleware('throttle:40,1,mm-local-ad')->name('advertising.measure');
         Route::post('/maker/{id}/advertising/{campaign}/decision', [\App\Http\Controllers\Marketplace\LocalAdController::class, 'decide'])->whereNumber(['id', 'campaign'])->name('advertising.decide');
         Route::get('/advertising', [\App\Http\Controllers\Marketplace\AdvertisingController::class, 'index'])->name('advertising');

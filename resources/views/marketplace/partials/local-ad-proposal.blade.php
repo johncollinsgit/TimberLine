@@ -5,7 +5,7 @@
         @if($pilot->photo_url)<img src="{{ $pilot->photo_url }}" alt="Proposed ad image" width="112" height="112">@endif
         <p>Public Maker Feed · {{ $pilot->starts_on }} through {{ $pilot->ends_on }} (Eastern time). The maximum charge for this pilot is $0. You can withdraw at any time.</p>
         <p>Product link · <a class="text-link" href="{{ route('marketplace.public.product', $pilot->listing->slug) }}">{{ $pilot->listing->title }}</a></p>
-        @if($pilot->approved_at || $delivery->has($campaign->id))
+        @if(($pilot->approved_at && $pilot->starts_on <= now(config('marketplace.timezone'))->toDateString()) || $delivery->has($campaign->id))
             <p>{{ number_format($delivery->get($campaign->id)->views ?? 0) }} measured {{ Str::plural('view', (int) ($delivery->get($campaign->id)->views ?? 0)) }} · {{ number_format($delivery->get($campaign->id)->clicks ?? 0) }} measured product {{ Str::plural('click', (int) ($delivery->get($campaign->id)->clicks ?? 0)) }}</p>
             <p class="fine-print">These counts cover this campaign’s feed placements. Views require half the card on screen for one continuous second. Each browser session counts once per campaign per day. Clicks follow measured views.</p>
         @endif
