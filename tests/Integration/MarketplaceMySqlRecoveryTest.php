@@ -6,6 +6,27 @@ use Illuminate\Support\Facades\Schema;
 
 uses(Tests\TestCase::class);
 
+it('repairs the authenticator identity relationship without restoring used codes or stale sessions', function (): void {
+    $migration = require database_path('migrations/2026_12_08_001000_create_marketplace_identity_factors_table.php');
+    $migration->up();
+    $table = 'marketplace_identity_factors';
+    $id = DB::table('marketplace_identities')->insertGetId(['email' => 'authenticator-recovery@example.test', 'active' => true]);
+    try {
+        DB::table($table)->insert(['identity_id' => $id, 'secret' => 'encrypted-secret', 'version' => 3, 'last_counter' => 1002,
+            'recovery_hashes' => json_encode([hash('sha256', 'fixture')])]);
+        $before = (array) DB::table($table)->where('identity_id', $id)->first();
+        Schema::table($table, fn (Blueprint $t) => $t->dropForeign('mm_factor_identity_fk'));
+        $migration->up();
+        $migration->up();
+        $migration->down();
+        expect(collect(Schema::getForeignKeys($table))->firstWhere('columns', ['identity_id'])['foreign_table'])->toBe('marketplace_identities')
+            ->and((array) DB::table($table)->where('identity_id', $id)->first())->toBe($before);
+    } finally {
+        DB::table($table)->where('identity_id', $id)->delete();
+        DB::table('marketplace_identities')->where('id', $id)->delete();
+    }
+});
+
 it('repairs organizer access indexes without changing the operator decision', function (): void {
     $migration = require database_path('migrations/2026_12_07_120000_create_marketplace_market_organizers.php');
     $migration->up();

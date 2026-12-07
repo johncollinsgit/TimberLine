@@ -3,6 +3,10 @@
 declare(strict_types=1);
 
 return [
+    '2026_12_08_001000_create_marketplace_identity_factors_table.php' => [
+        'test' => 'tests/Integration/MarketplaceMySqlRecoveryTest.php',
+        'scenarios' => ['Restore the identity foreign key while preserving the encrypted authenticator, consumed counter, recovery hashes and revoked session version.'],
+    ],
     '2026_12_07_235000_create_marketplace_support_messages.php' => [
         'test' => 'tests/Integration/MarketplaceMySqlRecoveryTest.php',
         'scenarios' => ['Restore the tenant foreign key and provider replay key after partial DDL while retaining encrypted messages and read receipts.'],
