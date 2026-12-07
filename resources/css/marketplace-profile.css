@@ -41,6 +41,8 @@
 .mm-profile-photos, .mm-profile-videos { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: .55rem; margin-top: .8rem; }
 .mm-profile-videos { grid-template-columns: repeat(2,minmax(0,1fr)); }
 .mm-profile-videos strong { display: block; padding: .35rem 0; }
+.mm-profile-photos figure { margin: 0; }
+.mm-profile-photos figcaption { overflow-wrap: anywhere; margin-top: .35rem; }
 .mm-profile-photos img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 7px; }
 .mm-profile .market-product-grid { grid-template-columns: repeat(3,minmax(0,1fr)); gap: 18px 14px; }
 .mm-profile .profile-businesses { display: grid; gap: 0; }

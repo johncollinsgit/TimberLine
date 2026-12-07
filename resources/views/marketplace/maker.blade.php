@@ -85,7 +85,7 @@
             @if($section === 'overview' && ($photos || $picturedProducts->isNotEmpty() || $storeGoods->isNotEmpty()))
                 <section id="maker-photos" class="mm-profile-panel"><h2>Photos</h2><div class="mm-profile-photos">
                     @foreach($photos as $id => $caption)
-                        <a href="{{ route('marketplace.public.maker.photo', [$maker->slug, $id]) }}"><img src="{{ route('marketplace.public.maker.photo', [$maker->slug, $id]) }}" loading="lazy" alt="{{ $caption }}"></a>
+                        <figure><a href="{{ route('marketplace.public.maker.photo', [$maker->slug, $id]) }}"><img src="{{ route('marketplace.public.maker.photo', [$maker->slug, $id]) }}" loading="lazy" alt="{{ $caption }}"></a><figcaption>{{ $caption }}</figcaption></figure>
                     @endforeach
                     @foreach($picturedProducts as $product)
                         <a href="{{ route('marketplace.public.product', $product->slug) }}"><img src="{{ $product->images[0] }}" loading="lazy" alt="{{ $product->title }}"></a>
@@ -96,7 +96,7 @@
                 </div></section>
             @endif
             @if($section === 'overview' && $videos->isNotEmpty())
-                <section id="maker-videos" class="mm-profile-panel"><div class="mm-profile-section-title"><h2>Videos</h2><a href="{{ route('marketplace.public.watch', ['maker' => $maker->slug]) }}">All videos</a></div>
+                <section id="maker-videos" class="mm-profile-panel"><div class="mm-profile-section-title"><h2>Videos</h2><a href="{{ route('marketplace.public.watch', ['maker' => $maker->slug]) }}" aria-label="Watch {{ $maker->name }}">All videos</a></div>
                     <div class="mm-profile-videos">@foreach($videos as $video)
                         <a href="{{ route('marketplace.public.watch.show', $video->id) }}"><img src="{{ route('marketplace.public.watch.poster', $video->id) }}" alt="" loading="lazy"><strong>{{ $video->title }}</strong></a>
                     @endforeach</div>
