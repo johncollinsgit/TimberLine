@@ -26,7 +26,19 @@ class MarketplaceAccess
 
     public function identity(Request $request): ?Identity
     {
-        return Identity::query()->whereKey((int) $request->session()->get('marketplace_identity', 0))->where('active', true)->first();
+        $id = $request->session()->get('marketplace_identity');
+        if (! $id) {
+            return null;
+        }
+        $identity = Identity::query()->leftJoin('marketplace_identity_factors as factor', 'factor.identity_id', '=', 'marketplace_identities.id')
+            ->whereKey($id)->where('active', true)->select('marketplace_identities.*', 'factor.version as factor_version')->first();
+        if (! $identity || (int) $identity->factor_version !== (int) $request->session()->get('marketplace_factor_version', 0)) {
+            app(MemberSession::class)->clear($request);
+
+            return null;
+        }
+
+        return $identity;
     }
 
     public function maker(Request $request, int $id): Maker

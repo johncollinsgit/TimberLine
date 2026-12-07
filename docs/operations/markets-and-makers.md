@@ -41,6 +41,10 @@ There is no working video, chat, stream schedule or live-session checkout.
 
 ## Workspace, domain, and access
 
+Marketplace members can turn on authenticator-app sign-in at `/account/security`. Setup pairs a locally generated QR code or manual key with the member's app and displays eight single-use recovery codes. Customers, makers and organizers confirm their email link, then enter an app code or saved recovery code to open their workspace. The email link and the pending challenge each work once.
+
+Settings changes require sign-in within the last ten minutes. Replacing recovery codes or disabling the authenticator also requires a current app code or an unused recovery code. Each change signs other marketplace sessions out. Staff manage their separate Everbranch authenticator at `/settings/two-factor`.
+
 ### Private account preview
 
 `/marketplace/preview` is a separate, read-only example-data console on the
