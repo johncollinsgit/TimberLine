@@ -1,0 +1,72 @@
+<?php
+
+namespace App\Services\Marketplace;
+
+use App\Models\Marketplace\Maker;
+use App\Models\Marketplace\MakerVideo;
+use App\Models\Marketplace\MakerVideoTag;
+use App\Models\Marketplace\OrderLine;
+use Carbon\CarbonImmutable;
+
+class MakerStats
+{
+    public function report(Maker $maker, int $days, CarbonImmutable $asOf): array
+    {
+        $asOf = $asOf->setTimezone(config('marketplace.timezone'));
+        $start = $asOf->startOfDay()->subDays($days - 1);
+        $previousStart = $start->subDays($days);
+        $bucketDays = $days === 90 ? 7 : 1;
+        $trend = [];
+        for ($day = $start; $day <= $asOf; $day = $day->addDays($bucketDays)) {
+            $trend[$day->toDateString()] = [
+                'from' => $day, 'through' => $day->addDays($bucketDays - 1)->min($asOf),
+                'net_cents' => 0,
+            ];
+        }
+
+        $totals = [
+            'orders' => 0, 'units' => 0, 'refunded_units' => 0,
+            'gross_cents' => 0, 'discount_cents' => 0, 'refund_cents' => 0, 'net_cents' => 0,
+            'video_orders' => 0, 'video_sales_cents' => 0,
+        ];
+        $periods = ['current' => $totals, 'previous' => $totals];
+        $lines = OrderLine::query()->join('marketplace_orders as orders', 'orders.id', '=', 'marketplace_order_lines.order_id')
+            ->where('marketplace_order_lines.maker_id', $maker->id)->where('orders.status', 'paid')
+            ->where('orders.test_mode', false)->where('orders.review_required', false)
+            ->whereBetween('orders.created_at', [$previousStart->utc(), $asOf->utc()])
+            ->select('marketplace_order_lines.*', 'orders.created_at as ordered_at')
+            ->orderBy('order_id')->cursor();
+        $lastOrder = $lastVideoOrder = null;
+        foreach ($lines as $line) {
+            $date = CarbonImmutable::parse($line->ordered_at, 'UTC')->setTimezone($asOf->timezone)->startOfDay();
+            $period = $date < $start ? 'previous' : 'current';
+            $gross = $line->unit_price_cents * $line->quantity;
+            $net = $line->netMerchandiseCents();
+            $periods[$period]['orders'] += (int) ($lastOrder !== $line->order_id);
+            $lastOrder = $line->order_id;
+            $periods[$period]['units'] += $line->quantity;
+            $periods[$period]['refunded_units'] += $line->refunded_quantity;
+            $periods[$period]['gross_cents'] += $gross;
+            $periods[$period]['discount_cents'] += $line->discount_cents;
+            $periods[$period]['refund_cents'] += $gross - $line->discount_cents - $net;
+            $periods[$period]['net_cents'] += $net;
+            if ($line->video_tag_id && $line->quantity > $line->refunded_quantity) {
+                $periods[$period]['video_orders'] += (int) ($lastVideoOrder !== $line->order_id);
+                $periods[$period]['video_sales_cents'] += $net;
+                $lastVideoOrder = $line->order_id;
+            }
+            if ($period === 'current') {
+                $offset = (int) $start->diffInDays($date);
+                $bucket = $start->addDays($offset - $offset % $bucketDays);
+                $trend[$bucket->toDateString()]['net_cents'] += $net;
+            }
+        }
+
+        $videos = MakerVideo::where('maker_id', $maker->id);
+        $plays = (int) (clone $videos)->sum('views');
+        $clicks = (int) MakerVideoTag::whereIn('video_id', $videos->select('id'))->sum('clicks');
+
+        return [...$periods, 'from' => $start, 'as_of' => $asOf, 'previous_from' => $previousStart,
+            'trend' => $trend, 'video_plays' => $plays, 'video_clicks' => $clicks];
+    }
+}

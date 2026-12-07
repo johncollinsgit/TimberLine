@@ -1,53 +1,61 @@
 @extends('marketplace.layout')
-@section('title', 'Shop handmade goods')
+@section('title', $category['name'] ?? 'Shop handmade goods')
 @section('content')
-<div class="page-shell shop-section">
-    <h1>Shop handmade goods</h1>
-    <form class="shop-filters" action="{{ route('marketplace.public.shop') }}" method="get">
-        <label class="search-field">
-            @include('marketplace.partials.icon', ['name' => 'search'])
-            <span class="sr-only">Search products and makers</span>
-            <input type="search" name="q" value="{{ $filters['q'] ?? '' }}" placeholder="What are you looking for?">
-        </label>
-        <label>
-            <span class="sr-only">Category</span>
-            <select name="category">
-                <option value="">All categories</option>
-                @foreach($categories as $category)
-                    <option @selected(($filters['category'] ?? '') === $category)>{{ $category }}</option>
-                @endforeach
-            </select>
-        </label>
-        <label>
-            <span class="sr-only">Delivery</span>
-            <select name="delivery">
-                <option value="">Pickup or shipping</option>
-                <option value="pickup" @selected(($filters['delivery'] ?? '') === 'pickup')>Market pickup</option>
-                <option value="shipping" @selected(($filters['delivery'] ?? '') === 'shipping')>Ships to you</option>
-            </select>
-        </label>
-        <label>
-            <span class="sr-only">Maker city</span>
-            <select name="city">
-                <option value="">All Upstate towns</option>
-                @foreach($cities as $city)
-                    <option @selected(($filters['city'] ?? '') === $city)>{{ $city }}</option>
-                @endforeach
-            </select>
-        </label>
-        <button class="button compact">Find goods</button>
-    </form>
-    <h2 class="sr-only">Products</h2>
+@php($otherFilters = array_filter(Arr::except($filters, 'category'), fn ($value) => filled($value)))
+<div class="page-shell shop-section shop-catalog">
+    <header class="shop-heading">
+        @if($category)<a class="back-link" href="{{ route('marketplace.public.shop', $otherFilters) }}">← All goods</a>@endif
+        <h1>{{ $category['name'] ?? 'Shop handmade goods' }}</h1>
+        <form class="shop-search" method="get" action="{{ $category ? route('marketplace.public.shop.category', $category['slug']) : route('marketplace.public.shop') }}">
+            <label class="shop-query">
+                @include('marketplace.partials.icon', ['name' => 'search'])
+                <span class="sr-only">Search products and makers</span>
+                <input type="search" name="q" maxlength="100" value="{{ $filters['q'] ?? '' }}" placeholder="Search products and makers">
+            </label>
+            <div class="shop-search-filters">
+                <label><span class="sr-only">Delivery</span>
+                    <select name="delivery">
+                        <option value="">Pickup or shipping</option>
+                        <option value="pickup" @selected(($filters['delivery'] ?? '') === 'pickup')>Market pickup</option>
+                        <option value="shipping" @selected(($filters['delivery'] ?? '') === 'shipping')>Ships to you</option>
+                    </select>
+                </label>
+                <label><span class="sr-only">Maker city</span>
+                    <select name="city">
+                        <option value="">All towns</option>
+                        @foreach($cities as $city)
+                            <option @selected(($filters['city'] ?? '') === $city)>{{ $city }}</option>
+                        @endforeach
+                    </select>
+                </label>
+                <button class="button" type="submit">Find goods</button>
+            </div>
+        </form>
+    </header>
+    <nav class="{{ $category ? 'category-switcher' : 'category-gallery' }}" aria-label="Shop by category">
+        @if($category)<a href="{{ route('marketplace.public.shop', $otherFilters) }}">All goods</a>@endif
+        @foreach($categories as $item)
+            <a class="category-choice" href="{{ route('marketplace.public.shop.category', ['categorySlug' => $item['slug'], ...$otherFilters]) }}"
+                @if(($category['slug'] ?? null) === $item['slug']) aria-current="page" @endif>
+                @if(!$category && $item['photo'])<img src="{{ $item['photo'] }}" alt="" width="620" height="520" loading="lazy">@endif
+                <span>{{ $item['name'] }}</span>
+            </a>
+        @endforeach
+    </nav>
+    <div class="board-heading shop-results"><h2>{{ $category ? 'Products' : 'All products' }}</h2>
+        @if($otherFilters)
+            <a class="text-link" href="{{ $category ? route('marketplace.public.shop.category', $category['slug']) : route('marketplace.public.shop') }}">Clear search filters</a>
+        @endif
+    </div>
     <div class="product-grid">
         @forelse($listings as $listing)
             @include('marketplace.partials.card')
         @empty
             @if($channelVariants->total() === 0)
             <div class="empty-state">
-                <span aria-hidden="true">✳</span>
                 @if(array_filter($filters))
-                    <h3>Nothing here just yet.</h3>
-                    <p>Try a different search or explore all the goods.</p>
+                    <h3>No products here yet.</h3>
+                    <p>{{ $otherFilters ? 'Try a different search or choose another category.' : 'Explore the other categories to see what makers have available.' }}</p>
                     <a class="text-link" href="{{ route('marketplace.public.shop') }}">Explore all goods →</a>
                 @else
                     <h3>The good things are on their way.</h3>
@@ -58,9 +66,7 @@
             @endif
         @endforelse
     </div>
-    @if($listings->hasPages())
-        <div class="pagination">{{ $listings->links() }}</div>
-    @endif
+    @if($listings->hasPages())<div class="pagination">{{ $listings->links() }}</div>@endif
     @include('marketplace.partials.store-products')
 </div>
 @endsection

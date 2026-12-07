@@ -18,21 +18,55 @@ class MarketController extends Controller
 {
     public function index(Request $request)
     {
-        $filters = $request->validate(['maker' => 'nullable|string|max:160', 'market' => 'nullable|integer|min:1']);
+        $filters = $request->validate(['maker' => 'nullable|string|max:160', 'market' => 'nullable|integer|min:1',
+            'south' => 'nullable|required_with:west,north,east|numeric|between:-90,90',
+            'north' => 'nullable|required_with:south,west,east|numeric|between:-90,90|gt:south',
+            'west' => 'nullable|required_with:south,north,east|numeric|between:-180,180',
+            'east' => 'nullable|required_with:south,north,west|numeric|between:-180,180|gt:west']);
         $markets = Market::where('status', 'published')->where('ends_at', '>=', now())
             ->when($filters['market'] ?? null, fn ($query, $id) => $query->whereKey($id))
+            ->when(isset($filters['south']), fn ($query) => $query->whereHas('source', fn ($source) => $source
+                ->whereBetween('latitude', [$filters['south'], $filters['north']])->whereBetween('longitude', [$filters['west'], $filters['east']])))
             ->when($filters['maker'] ?? null, fn ($q, $slug) => $q->whereHas('makers', fn ($makers) => $makers->where('marketplace_makers.slug', $slug)
                 ->where('marketplace_makers.status', 'approved')->where('marketplace_market_makers.status', 'approved')))
             ->with(['makers' => fn ($q) => $q->where('marketplace_market_makers.status', 'approved')->where('marketplace_makers.status', 'approved')])
-            ->orderBy('starts_at')->paginate(20)->withQueryString();
+            ->with('source')->orderBy('starts_at')->orderBy('id')->paginate(20)->withQueryString();
 
         return view('marketplace.markets', compact('markets'));
+    }
+
+    public function show(string $slug)
+    {
+        $market = Market::where('slug', $slug)->where('status', 'published')->with(['source', 'makers' => fn ($q) => $q
+            ->where('marketplace_makers.status', 'approved')->where('marketplace_market_makers.status', 'approved')->orderBy('name')])->firstOrFail();
+        $venue = config('marketplace_venues')[$market->source?->venue_slug] ?? null;
+
+        $cutoff = app(\App\Services\Marketplace\EventPickupOffers::class)->cutoff($market);
+        $program = \App\Models\Marketplace\PickupProgram::where('active', true)->whereHas('organizer', fn ($q) => $q->where('status', 'approved')
+            ->where('market_id', $market->id)->whereHas('identity', fn ($identity) => $identity->where('active', true)))->find($market->id);
+        $pickupOffers = ! $program || ! $market->pickupLocation?->active || $cutoff->isPast() ? collect()
+            : \App\Models\Marketplace\PickupOffer::with('listing')->where('market_id', $market->id)->where('active', true)->whereIn('maker_id', $market->makers->pluck('id'))
+                ->whereHas('listing', fn ($q) => $q->publiclyVisible())->get()
+                ->filter(fn ($offer) => in_array($market->pickup_location_id, array_map('intval', $offer->listing->pickup_location_ids ?? []), true));
+
+        return view('marketplace.market-event', compact('market', 'venue', 'pickupOffers', 'cutoff'));
+    }
+
+    public function venue(string $venue)
+    {
+        $profile = config('marketplace_venues')[$venue] ?? null;
+        abort_unless($profile, 404);
+        $markets = Market::where('status', 'published')->where('ends_at', '>=', now())
+            ->whereHas('source', fn ($query) => $query->where('venue_slug', $venue))
+            ->orderBy('starts_at')->orderBy('id')->paginate(20);
+
+        return view('marketplace.market-venue', compact('profile', 'markets'));
     }
 
     public function feed()
     {
         $published = Market::query()->where('marketplace_markets.status', 'published')
-            ->select(['marketplace_markets.id', 'marketplace_markets.name', 'marketplace_markets.description',
+            ->select(['marketplace_markets.id', 'marketplace_markets.name', 'marketplace_markets.slug', 'marketplace_markets.description',
                 'marketplace_markets.image_url', 'marketplace_markets.address', 'marketplace_markets.timezone',
                 'marketplace_markets.starts_at', 'marketplace_markets.ends_at']);
 
@@ -84,11 +118,19 @@ class MarketController extends Controller
         $market = Market::findOrFail($id);
         $maker = Maker::findOrFail($data['maker_id']);
         abort_if($data['status'] === 'approved' && $maker->status !== 'approved', 422, 'Approve the maker before their market participation.');
-        DB::table('marketplace_market_makers')->updateOrInsert(['market_id' => $market->id, 'maker_id' => $maker->id], ['status' => $data['status'], 'booth' => $data['booth'] ?? null, 'notes' => $data['notes'] ?? null, 'approved_by' => $request->user()->id, 'created_at' => now(), 'updated_at' => now()]);
-        if ($data['status'] !== 'approved') {
-            app(\App\Services\Marketplace\MarketplaceMarkets::class)->reviewMakerDeparture($market, $maker);
-        }
-        Audit::create(['actor_user_id' => $request->user()->id, 'action' => 'market.maker_updated', 'subject_id' => $market->id, 'details' => ['maker_id' => $maker->id, 'status' => $data['status']]]);
+        DB::transaction(function () use ($market, $maker, $data, $request): void {
+            Market::whereKey($market->id)->lockForUpdate()->firstOrFail();
+            $pair = ['market_id' => $market->id, 'maker_id' => $maker->id];
+            $before = DB::table('marketplace_market_makers')->where($pair)->first();
+            DB::table('marketplace_market_makers')->updateOrInsert($pair, ['status' => $data['status'], 'booth' => $data['booth'] ?? null, 'notes' => $data['notes'] ?? null, 'approved_by' => $request->user()->id, 'created_at' => $before?->created_at ?? now(), 'updated_at' => now()]);
+            if ($data['status'] !== 'approved') {
+                app(\App\Services\Marketplace\MarketplaceMarkets::class)->reviewMakerDeparture($market, $maker);
+            }
+            $audit = Audit::create(['actor_user_id' => $request->user()->id, 'action' => 'market.maker_updated', 'subject_id' => $market->id, 'details' => ['maker_id' => $maker->id, 'status' => $data['status']]]);
+            if ($data['status'] === 'invited' && $before?->status !== 'invited') {
+                app(\App\Services\Marketplace\MarketplaceNotifications::class)->makerInvited($maker, $market, $audit->id);
+            }
+        });
 
         return back()->with('status', 'Maker participation updated.');
     }

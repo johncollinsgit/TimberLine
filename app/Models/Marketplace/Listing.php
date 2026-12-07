@@ -2,6 +2,7 @@
 
 namespace App\Models\Marketplace;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
 class Listing extends Model
@@ -9,6 +10,12 @@ class Listing extends Model
     protected $table = 'marketplace_listings';
 
     protected $guarded = [];
+
+    public function scopePubliclyVisible(Builder $query): Builder
+    {
+        return $query->where('marketplace_listings.status', 'approved')
+            ->whereHas('maker', fn (Builder $maker) => $maker->where('status', 'approved'));
+    }
 
     protected function casts(): array
     {

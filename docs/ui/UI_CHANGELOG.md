@@ -1,6 +1,12 @@
+## Markets & Makers event pickup
+
+Eligible product pages show event-local ordering deadlines, inventory-backed reservations and maker approval requests. Signed-in shoppers can review pickup terms and request another arrangement from their order. Makers and organizers each opt into an event; staff review handoffs, refunds and weekly organizer payouts in Pickup operations.
+
 ## Admin workspace navigation
 
 ## Markets & Makers feed and sign-in
+
+The Markets directory pairs upcoming dates with an interactive Upstate map and a phone-sized list/map switch. Select a shared-location pin to choose an event date, or search the visible area. Individual event pages show the approved lineup and link to the organizer’s published information. Travelers Rest Farmers Market has a profile with its venue, official photographs and upcoming dates.
 
 Market Feed leads the public navigation with updates from published markets. Maker Feed stays at the storefront home address. Markets, Makers, Watch, Watch Live, Sell, and Shop each open a dedicated page. Watch Live shows current broadcasts and offers recorded videos between broadcasts.
 
@@ -1122,6 +1128,10 @@ Projects and Requests use the full work canvas. Sort headers for fields present 
 - The inbox explains that access is verified when deciding an application; it no longer labels valid Shopify reviewers as read-only before that check.
 
 # UI Changelog
+
+## Markets & Makers community contributions
+
+The maker feed links to a community page where signed-in shoppers can submit a post or photo, comment and like a published contribution. A maker’s approved posts also appear in the maker feed and on their shop’s Posts & photos page. Contributors can review their submissions, withdraw them and independently manage whether a photo may appear in the featured gallery.
 
 ## 2026-09-06 — Safe first-time Website setup
 

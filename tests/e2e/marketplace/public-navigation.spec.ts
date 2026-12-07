@@ -71,3 +71,20 @@ test('header navigation fits narrow phones, tablets and desktop windows', async 
         expect(await page.evaluate(() => document.documentElement.scrollWidth), 'page width at ' + width).toBeLessThanOrEqual(width + 1);
     }
 });
+
+test('market list and map select the same dates at a shared location', async ({ page, isMobile }) => {
+    await loadPublicPages(page);
+    await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'Markets', exact: true }).click();
+    await page.getByRole('button', { name: 'Show on map' }).first().click();
+    const popup = page.locator('.leaflet-popup-content');
+    await expect(popup.getByRole('link')).toHaveCount(2);
+    await expect(popup.getByRole('link').first()).toHaveAttribute('href', /\/markets\/fixture-market-1$/);
+    await popup.getByRole('button', { name: /Show Fixture market 2/ }).click();
+    await expect(page.locator('.market-result.is-selected')).toContainText('Fixture market 2');
+    if (isMobile) {
+        await expect(page.getByRole('button', { name: 'List', exact: true })).toHaveAttribute('aria-pressed', 'true');
+        await page.getByRole('button', { name: 'Map', exact: true }).click();
+    }
+    await page.getByRole('button', { name: 'Search this map area' }).click();
+    await expect(page).toHaveURL(/\/markets\?south=/);
+});

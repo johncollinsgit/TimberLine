@@ -110,7 +110,8 @@ class MakerController extends Controller
     {
         $maker = $access->maker($request, $id);
         $line = OrderLine::query()->where('maker_id', $maker->id)->findOrFail($lineId);
-        $data = $request->validate(['action' => 'required|in:ready,collected,shipped', 'uuid' => 'required|uuid', 'tracking_number' => 'nullable|string|max:160', 'tracking_url' => 'nullable|url:https|max:1000', 'pickup_code' => 'nullable|string|max:12']);
+        $data = $request->validate(['action' => 'required|in:ready,collected,shipped', 'uuid' => 'required|uuid', 'tracking_number' => 'nullable|string|max:160', 'tracking_url' => 'nullable|url:https|max:1000', 'pickup_code' => 'nullable|string|max:12', 'collector_name' => 'nullable|string|max:120']);
+        $data['maker_identity_id'] = $access->identity($request)?->id;
         $fulfillment->fulfill($line, $data['action'], $data, $data['uuid']);
 
         return back()->with('status', 'Fulfillment updated.');
