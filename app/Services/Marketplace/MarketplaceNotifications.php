@@ -20,7 +20,7 @@ class MarketplaceNotifications
             ->where('identity_id', $identity->id)
             ->where(fn ($q) => $q->whereNull('maker_id')->orWhereIn('maker_id', Membership::select('maker_id')
                 ->where('identity_id', $identity->id)->where('role', 'owner')->where('active', true)))
-            ->where(fn ($q) => $q->whereNotIn('kind', ['pickup_ready', 'pickup_collected', 'pickup_reminder', 'pickup_option'])->orWhereIn('subject_id',
+            ->where(fn ($q) => $q->whereNotIn('kind', ['pickup_ready', 'pickup_collected', 'pickup_reminder', 'pickup_option', 'return_update'])->orWhereIn('subject_id',
                 Order::select('id')->where('email_hash', hash('sha256', $identity->email))))
             ->where(fn ($q) => $q->whereNotIn('kind', ['community_like', 'community_reply'])
                 ->orWhereIn('subject_id', CommunityEntry::visible()->select('id')));
@@ -96,6 +96,11 @@ class MarketplaceNotifications
         $this->record($recipient, $kind, $event, $order->id, null, $message);
 
         return true;
+    }
+
+    public function makerReturnRequested(Maker $maker, int $caseId): void
+    {
+        $this->notifyOwners($maker, 'return_requested', (string) $caseId, 'A customer requested a return. Review the item and reply with your instructions.');
     }
 
     public function pickupAskRequested(\App\Models\Marketplace\PickupAsk $ask): void
