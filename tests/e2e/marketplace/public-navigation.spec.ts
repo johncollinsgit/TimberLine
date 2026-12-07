@@ -61,7 +61,9 @@ test('Escape and ordinary browsing work when cookies and local storage are disab
     await expect(dialog).toHaveCount(0);
     await page.reload();
     await expect(dialog).toHaveCount(0);
-    await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'Markets', exact: true }).click();
+    const phoneNavigation = page.getByRole('navigation', { name: 'Mobile navigation' });
+    const navigation = await phoneNavigation.isVisible() ? phoneNavigation : page.getByRole('navigation', { name: 'Main navigation' });
+    await navigation.getByRole('link', { name: 'Markets', exact: true }).click();
     await expect(page).toHaveURL('/markets');
     await expect(dialog).toHaveCount(0);
 });
