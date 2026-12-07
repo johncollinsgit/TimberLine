@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Marketplace;
 
 use App\Http\Controllers\Controller;
+use App\Models\Marketplace\ChannelVariant;
 use App\Models\Marketplace\Checkout;
 use App\Models\Marketplace\CustomerTopEight;
 use App\Models\Marketplace\Listing;
@@ -107,6 +108,12 @@ class StorefrontController extends Controller
             'storeGoods' => $storeGoods,
             'relatedGoods' => $relatedGoods,
             'listings' => $query->latest('id')->paginate(12)->appends($filters),
+            'channelVariants' => ChannelVariant::publiclyVisible()->with('maker')
+                ->when($budget, fn ($q) => $q->where('snapshot->price_cents', '<=', (int) $budget * 100))
+                ->when($search, fn ($q) => $q->where(fn ($sub) => $sub->where('title', 'like', '%'.$search.'%')->orWhereHas('maker', fn ($m) => $m->where('name', 'like', '%'.$search.'%'))))
+                ->when($city, fn ($q) => $q->whereHas('maker', fn ($m) => $m->where('city', $city)))
+                ->when(filled($filters['category'] ?? null) || filled($filters['delivery'] ?? null), fn ($q) => $q->whereRaw('1 = 0'))
+                ->orderBy('title')->orderBy('id')->paginate(12, ['*'], 'store_page')->withQueryString(),
             'categories' => $categories,
             'category' => $category,
             'cities' => Maker::query()->where('status', 'approved')->distinct()->orderBy('city')->pluck('city'),
@@ -171,7 +178,10 @@ class StorefrontController extends Controller
         $isFollowing = $identity && DB::table('marketplace_maker_follows')->where(['maker_id' => $maker->id, 'identity_id' => $identity->id])->exists();
         $inTopEight = $identity && in_array($maker->id, CustomerTopEight::find($identity->id)?->maker_ids ?? [], true);
 
-        return response()->view('marketplace.maker', [...compact('maker', 'identity', 'isFollowing', 'inTopEight', 'businesses', 'bio', 'markets', 'people', 'posts', 'videos', 'channelArt', 'listings', 'storeGoods', 'section'), 'shopIdentity' => $identity, 'savedReferralIds' => app(CustomerFavorites::class)->savedReferralIds($identity), 'referralSource' => 'profile', 'liveShows' => app(\App\Services\Marketplace\MakerLiveStream::class)->visible($maker->id)])->header('Cache-Control', 'private, no-store');
+        $channelVariants = ChannelVariant::publiclyVisible()->with('maker')->whereIn('maker_id', $makers)
+            ->orderBy('title')->orderBy('id')->paginate(12, ['*'], 'store_page')->withQueryString();
+
+        return response()->view('marketplace.maker', [...compact('maker', 'identity', 'isFollowing', 'inTopEight', 'businesses', 'bio', 'markets', 'people', 'posts', 'videos', 'channelArt', 'listings', 'storeGoods', 'channelVariants', 'section'), 'shopIdentity' => $identity, 'savedReferralIds' => app(CustomerFavorites::class)->savedReferralIds($identity), 'referralSource' => 'profile', 'liveShows' => app(\App\Services\Marketplace\MakerLiveStream::class)->visible($maker->id)])->header('Cache-Control', 'private, no-store');
     }
 
     public function follow(Request $request, string $slug, MarketplaceAccess $access)

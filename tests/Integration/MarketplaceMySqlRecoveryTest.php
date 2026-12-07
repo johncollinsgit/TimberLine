@@ -319,6 +319,26 @@ it('repairs native merchant and payment keys after durable partial DDL without d
     DB::table('marketplace_payment_events')->where('id', $id)->delete();
 });
 
+it('recovers unique and source lookup indexes with selected maker variants retained', function (): void {
+    $migration = require database_path('migrations/2026_12_07_234000_create_marketplace_channel_variants_table.php');
+    $migration->up();
+    $table = 'marketplace_channel_variants';
+    $id = DB::table($table)->insertGetId(['maker_id' => 887, 'shopify_store_id' => 1276, 'variant_id' => '97641', 'shop_domain' => 'test.myshopify.com',
+        'product_id' => '124', 'inventory_item_id' => '173', 'snapshot' => '{"stock":9}']);
+    Schema::table($table, fn ($t) => $t->dropUnique('mm_cv_store_variant_uq'));
+    foreach (['mm_cv_store_product_ix', 'mm_cv_store_item_ix', 'mm_cv_public_ix', 'mm_cv_maker_ix'] as $index) {
+        Schema::table($table, fn ($t) => $t->dropIndex($index));
+    }
+    $migration->up();
+    $migration->up();
+    $migration->down();
+    foreach (['mm_cv_store_variant_uq', 'mm_cv_store_product_ix', 'mm_cv_store_item_ix', 'mm_cv_public_ix', 'mm_cv_maker_ix'] as $index) {
+        expect(Schema::hasIndex($table, $index))->toBeTrue();
+    }
+    expect(json_decode(DB::table($table)->where('id', $id)->value('snapshot'), true)['stock'])->toBe(9);
+    DB::table($table)->where('id', $id)->delete();
+});
+
 it('repairs market participation keys while retaining encrypted maker information', function (): void {
     $migration = require database_path('migrations/2026_10_20_140000_add_marketplace_markets_and_reporting.php');
     $migration->up();
