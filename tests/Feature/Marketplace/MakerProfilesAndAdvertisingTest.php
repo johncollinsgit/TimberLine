@@ -92,7 +92,7 @@ test('advertising inquiries stay with the owner and operators can review then re
     $this->withSession(['marketplace_identity' => $this->owner->id])->post($endpoint, $campaign)->assertRedirect();
     $inquiry = DB::table('marketplace_ad_requests')->sole();
     expect($inquiry->budget_cents)->toBe(6000)->and($inquiry->status)->toBe('requested');
-    $this->get($this->host.'/advertising')->assertOk()->assertSeeText('Spring mugs');
+    $this->get($this->host.'/advertising')->assertOk()->assertSeeText('Spring mugs')->assertSeeText('Local Ad');
     $this->withSession(['marketplace_identity' => null])->get($this->host.'/advertising?maker='.$this->maker->id)->assertDontSeeText('Spring mugs');
     $review = $this->ops.'/advertising/'.$inquiry->id;
     $this->actingAs(User::factory()->create())->post($review, ['status' => 'reviewing', 'response' => 'Planning placement'])->assertForbidden();

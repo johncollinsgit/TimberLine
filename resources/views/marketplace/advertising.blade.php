@@ -10,7 +10,7 @@
         <article><h3>Market-day feature</h3><p>Help shoppers find your booth and eligible goods at a market you’re confirmed to attend.</p></article>
     </div>
     <section class="panel"><h2>How the advertising pilot works</h2>
-        <ol class="hub-steps"><li>Choose a placement, describe your creative, and set your maximum budget.</li><li>The team reviews the content and availability. You approve the proposed price, dates and creative separately. Submitting an inquiry is free.</li><li>Each paid placement carries a Sponsored label. Your private Stats page shows the delivery and spending figures the team can verify. Orders are credited only when a sale can be traced to the campaign.</li></ol>
+        <ol class="hub-steps"><li>Choose a placement, describe your creative, and set your maximum budget.</li><li>Review a proposal showing where your ad will appear, its dates, price, delivery commitment and what happens if it falls short. You approve the offer before booking. Submitting an inquiry is free.</li><li>Shoppers see <strong>Local Ad</strong> alongside the advertiser’s name. Your private Stats page shows verified views, clicks, spend and sales attributed to the campaign when those figures are available.</li></ol>
         <p>Ordinary listings, maker follows, and customers’ Top 8 picks are independent of advertising. <a class="text-link" href="{{ route('marketplace.public.fees') }}">See selling fees →</a></p>
     </section>
     <section id="ad-inquiry"><h2>Request a placement</h2>
