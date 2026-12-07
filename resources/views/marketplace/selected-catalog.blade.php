@@ -2,7 +2,7 @@
 @section('title', 'Connected store products')
 @section('content')
 <div class="page-shell">
-    <a class="back-link" href="{{ route('marketplace.public.maker.dashboard', $maker->id) }}">← Maker workspace</a>
+    <a class="back-link" href="{{ route('marketplace.public.maker.dashboard', $maker->id) }}">Maker workspace</a>
     <h1>Connected store products</h1>
     <p>Choose retail variants to show in the shop and on your maker page. Shoppers check out at your store. Your store handles payment, shipping and returns.</p>
     @if(session('status'))<p role="status" class="notice">{{ session('status') }}</p>@endif
@@ -35,7 +35,7 @@
                 </form>
             @empty <p>No published variants on this page.</p>
             @endforelse
-            @if($page['next'])<a class="text-link" href="{{ route('marketplace.public.selected-catalog', ['id'=>$maker->id, 'after'=>$page['next']]) }}">Next variants →</a>@endif
+            @if($page['next'])<a class="text-link" href="{{ route('marketplace.public.selected-catalog', ['id'=>$maker->id, 'after'=>$page['next']]) }}">Next variants</a>@endif
         @endif
     </section>
 </div>
