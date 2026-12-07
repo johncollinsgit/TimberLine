@@ -27,6 +27,69 @@ it('repairs the authenticator identity relationship without restoring used codes
     }
 });
 
+it('allows one of two simultaneous authenticator submissions on independent MySQL connections', function (string $kind): void {
+    $identity = \App\Models\Marketplace\Identity::create(['email' => 'factor-race-'.bin2hex(random_bytes(6)).'@example.test', 'active' => true]);
+    $service = app(\App\Services\Marketplace\MemberAuthenticator::class);
+    $secret = $service->newSecret();
+    $recovery = bin2hex(random_bytes(16));
+    $code = $kind === 'recovery' ? $recovery : app(\PragmaRX\Google2FA\Google2FA::class)->oathTotp($secret, intdiv(now()->timestamp, 30));
+    $processes = [];
+    $table = 'marketplace_identity_factors';
+    try {
+        \App\Models\Marketplace\IdentityFactor::create(['identity_id' => $identity->id, 'secret' => $secret, 'version' => 1, 'last_counter' => 0,
+            'recovery_hashes' => [hash('sha256', $recovery)]]);
+        $worker = <<<'PHP'
+            require 'vendor/autoload.php';
+            $app = require 'bootstrap/app.php';
+            $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+            [$id, $code] = json_decode(stream_get_contents(STDIN), true);
+            $service = app(App\Services\Marketplace\MemberAuthenticator::class);
+            echo "ready\n";
+            flush();
+            try {
+                $service->locked($id, 1, function ($identity, $factor) use ($service, $code) {
+                    $service->consume($factor, $code);
+                });
+                echo 'accepted';
+            } catch (Illuminate\Validation\ValidationException) {
+                echo 'already used';
+            }
+            PHP;
+        $db = DB::connection()->getConfig();
+        $env = ['APP_ENV' => 'testing', 'APP_KEY' => config('app.key'), 'DB_CONNECTION' => 'mysql', 'DB_HOST' => $db['host'],
+            'DB_PORT' => (string) $db['port'], 'DB_DATABASE' => $db['database'], 'DB_USERNAME' => $db['username'], 'DB_PASSWORD' => $db['password'], 'LOG_CHANNEL' => 'null'];
+        DB::beginTransaction();
+        try {
+            DB::table($table)->where('identity_id', $identity->id)->lockForUpdate()->first();
+            foreach ([1, 2] as $attempt) {
+                $process = new \Symfony\Component\Process\Process([PHP_BINARY, '-r', $worker], base_path(), $env, json_encode([$identity->id, $code]), 30);
+                $process->start();
+                $processes[] = $process;
+            }
+            foreach ($processes as $process) {
+                expect($process->waitUntil(fn ($type, $output) => str_contains($output, "ready\n")))->toBeTrue();
+            }
+        } finally {
+            DB::rollBack();
+        }
+        $results = [];
+        foreach ($processes as $process) {
+            $process->wait();
+            expect($process->isSuccessful())->toBeTrue($process->getErrorOutput());
+            $results[] = trim(str_replace("ready\n", '', $process->getOutput()));
+        }
+        sort($results);
+        expect($results)->toBe(['accepted', 'already used']);
+    } finally {
+        foreach ($processes as $process) {
+            if ($process->isRunning()) {
+                $process->stop();
+            }
+        }
+        $identity->delete();
+    }
+})->with(['authenticator', 'recovery']);
+
 it('repairs organizer access indexes without changing the operator decision', function (): void {
     $migration = require database_path('migrations/2026_12_07_120000_create_marketplace_market_organizers.php');
     $migration->up();

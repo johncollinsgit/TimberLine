@@ -54,8 +54,10 @@
             @endif
         </nav>
         <div class="mm-sidebar-bottom">
-            @if($makerMode)<a href="/account">← Maker account</a><small>Independent makers welcome.<br>No Everbranch subscription required.</small>
-            @else<a href="{{ rtrim(config('app.url'), '/') }}/dashboard">← Back to Everbranch</a><a href="{{ rtrim(config('app.url'), '/') }}/settings/profile">Account & security</a>@endif
+            @if($makerMode)<a href="/account">← Maker account</a><a href="{{ route('marketplace.public.account.security') }}">Sign-in security</a><small>Independent makers welcome.<br>No Everbranch subscription required.</small>
+            @else<a href="{{ rtrim(config('app.url'), '/') }}/dashboard">← Back to Everbranch</a><a href="{{ rtrim(config('app.url'), '/') }}/settings/profile">Account & security</a>
+                @if(!$previewMode && \Laravel\Fortify\Features::canManageTwoFactorAuthentication())<a href="{{ rtrim(config('app.url'), '/') }}{{ route('two-factor.show', [], false) }}">Staff two-factor authentication</a>@endif
+            @endif
         </div>
     </aside>
     <button type="button" class="mm-backdrop" data-mm-backdrop hidden tabindex="-1" aria-label="Close navigation"></button>
