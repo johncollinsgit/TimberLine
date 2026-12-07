@@ -158,7 +158,7 @@ class MarketController extends Controller
     public function link(Request $request, int $id, MarketplaceAccess $access)
     {
         $maker = $access->maker($request, $id);
-        $data = $request->validate(['platform' => 'required|in:shopify,wix,square,etsy,woocommerce,other', 'url' => 'required|url:https|max:1000', 'label' => 'nullable|string|max:160']);
+        $data = $request->validate(['platform' => 'required|in:shopify,wix,squarespace,square,etsy,woocommerce,other', 'url' => 'required|url:https|max:1000', 'label' => 'nullable|string|max:160']);
         $url = parse_url($data['url']);
         abort_if(isset($url['user']) || isset($url['pass']), 422, 'Use the public storefront URL.');
         StoreLink::create([...$data, 'maker_id' => $maker->id, 'identity_id' => $access->identity($request)->id, 'status' => 'shared']);

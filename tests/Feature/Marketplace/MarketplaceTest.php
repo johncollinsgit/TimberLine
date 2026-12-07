@@ -68,6 +68,28 @@ function marketsFixture(bool $testMode = false): array
     return compact('identity', 'maker', 'connection', 'listing', 'rate');
 }
 
+test('public shopping guides respect each saved operator policy and leave checkout readiness independent', function (): void {
+    $site = 'https://marketsandmakers.test/policies/';
+    $fallbacks = ['shipping' => 'Buying from a maker’s website', 'return' => 'If you paid on the maker’s website', 'privacy' => 'Browsing and leaving the marketplace'];
+    foreach ($fallbacks as $type => $heading) {
+        $this->get($site.$type)->assertOk()->assertSeeText($heading)->assertDontSee('mailto:', false);
+    }
+    $this->assertDatabaseCount('marketplace_settings', 0);
+    $settings = app(MarketplaceAccess::class)->settings();
+    $settings->update(['shipping_policy' => 'Use the approved studio pickup instructions.', 'support_email' => 'help@example.test']);
+    $this->get($site.'shipping')->assertOk()->assertSeeText('Use the approved studio pickup instructions.')->assertSee('mailto:help@example.test', false)->assertDontSeeText($fallbacks['shipping']);
+    $this->get($site.'return')->assertSeeText($fallbacks['return']);
+    $this->get($site.'privacy')->assertSeeText($fallbacks['privacy']);
+    expect(app(MarketplaceCheckout::class)->blockers())->toContain('Publish shipping, returns, privacy, and support information.');
+    foreach (['return', 'privacy'] as $type) {
+        $settings->update([$type.'_policy' => 'Operator <b>'.$type.'</b> policy.']);
+        $this->get($site.$type)->assertOk()->assertSee('Operator &lt;b&gt;'.$type.'&lt;/b&gt; policy.', false)->assertDontSeeText($fallbacks[$type]);
+    }
+    expect($settings->fresh()->checkout_enabled)->toBeFalse()
+        ->and(app(MarketplaceCheckout::class)->blockers())->toContain('Checkout is not enabled for the launch yet.');
+    $this->get($site.'unknown')->assertNotFound();
+});
+
 test('the public welcome is available on guest discovery pages and leaves carts, sign-in and product links open', function (): void {
     $site = 'https://marketsandmakers.test';
     $marker = 'market-welcome-template';

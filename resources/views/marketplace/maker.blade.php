@@ -76,10 +76,11 @@
                         @foreach(($section === 'products' ? $storeGoods : $storeGoods->take(max(0, 3 - $listings->count()))) as $item)@include('marketplace.partials.editorial-shop-card')@endforeach
                     </div>
                     @if($section === 'products'){{ $listings->links('marketplace.partials.pagination') }}@endif
-                @else
+                @elseif(! $channelVariants->total())
                     <p>No products listed yet. <a class="text-link" href="{{ route('marketplace.public.shop') }}">Browse the shop</a></p>
                 @endif
             </section>
+            @include('marketplace.partials.store-products')
             @endif
             @if($section === 'markets')@include('marketplace.partials.maker-appearances')@endif
             @if($section === 'overview' && ($photos || $picturedProducts->isNotEmpty() || $storeGoods->isNotEmpty()))

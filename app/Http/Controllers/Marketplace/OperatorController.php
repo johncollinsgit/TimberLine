@@ -258,17 +258,32 @@ class OperatorController extends Controller
     {
         $data = $request->validate(['quantity' => 'required|integer|min:1|max:99', 'shipping_amount' => ['required', 'regex:/^[0-9]{1,5}(\.[0-9]{1,2})?$/']]);
         $line = OrderLine::query()->with('order')->findOrFail($id);
+        $case = $this->returnCase($request, $line, (int) $data['quantity']);
         $preview = $fulfillment->refundPreview($line, $data['quantity'], MarketplaceShopify::cents($data['shipping_amount']));
 
-        return view('marketplace.refund-confirm', ['line' => $line, 'preview' => $preview]);
+        return view('marketplace.refund-confirm', ['line' => $line, 'preview' => $preview, 'returnCase' => $case]);
     }
 
     public function refund(Request $request, int $id, MarketplaceFulfillment $fulfillment)
     {
         $data = $request->validate(['quantity' => 'required|integer|min:1|max:99', 'shipping_cents' => 'required|integer|min:0', 'expected_cents' => 'required|integer|min:1', 'uuid' => 'required|uuid', 'confirm' => 'required|accepted']);
-        $fulfillment->refund(OrderLine::query()->findOrFail($id), $data['quantity'], $data['shipping_cents'], $data['expected_cents'], $data['uuid'], $request->user()->id);
+        $line = OrderLine::query()->findOrFail($id);
+        $case = $this->returnCase($request, $line, (int) $data['quantity']);
+        $fulfillment->refund($line, $data['quantity'], $data['shipping_cents'], $data['expected_cents'], $case?->refundKey() ?? $data['uuid'], $request->user()->id);
 
         return redirect('/marketplace/operations?tab=orders')->with('status', 'Refund sent to the original provider. Supplier adjustments follow verified refund completion.');
+    }
+
+    private function returnCase(Request $request, OrderLine $line, int $quantity): ?\App\Models\Marketplace\MakerReturn
+    {
+        if (! $request->has('return_id')) {
+            return null;
+        }
+        $id = $request->validate(['return_id' => 'required|integer|min:1'])['return_id'];
+        $case = $line->returns()->where('status', 'received')->findOrFail($id);
+        abort_unless($case->quantity === $quantity, 409, 'The quantity must match the items received by the maker.');
+
+        return $case;
     }
 
     public function statement(Request $request, MarketplaceOrders $orders)

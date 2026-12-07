@@ -6,6 +6,24 @@ use Illuminate\Support\Facades\Schema;
 
 uses(Tests\TestCase::class);
 
+it('restores return request indexes and preserves the original correspondence', function (): void {
+    $migration = require database_path('migrations/2026_12_08_110000_create_marketplace_returns.php');
+    $migration->up();
+    $id = DB::table('marketplace_returns')->insertGetId(['request_key' => (string) \Illuminate\Support\Str::uuid(), 'order_line_id' => 72, 'quantity' => 1, 'status' => 'requested', 'buyer_message' => 'encrypted-test-note']);
+    try {
+        Schema::table('marketplace_returns', fn (Blueprint $t) => $t->dropUnique('mm_return_request'));
+        Schema::table('marketplace_returns', fn (Blueprint $t) => $t->dropIndex('mm_return_line'));
+        $migration->up();
+        $migration->up();
+        $migration->down();
+        expect(Schema::hasIndex('marketplace_returns', 'mm_return_request'))->toBeTrue()
+            ->and(Schema::hasIndex('marketplace_returns', 'mm_return_line'))->toBeTrue()
+            ->and(DB::table('marketplace_returns')->where('id', $id)->value('buyer_message'))->toBe('encrypted-test-note');
+    } finally {
+        DB::table('marketplace_returns')->where('id', $id)->delete();
+    }
+});
+
 it('replays event pickup DDL without changing accepted offers or organizer earnings', function (): void {
     $migration = require database_path('migrations/2026_12_08_090000_create_marketplace_event_pickups.php');
     $migration->up();
@@ -213,6 +231,9 @@ it('restores the source key without duplicating a verified market occurrence', f
 });
 
 it('repairs private support inbox keys and retains encrypted messages and read receipts', function (): void {
+    if (! Schema::hasTable('tenants')) {
+        (require database_path('migrations/2026_02_04_031802_create_tenants_table.php'))->up();
+    }
     $migration = require database_path('migrations/2026_12_07_235000_create_marketplace_support_messages.php');
     $migration->up();
     $tenant = DB::table('tenants')->insertGetId(['name' => 'Support fixture', 'slug' => 'support-recovery-'.Illuminate\Support\Str::uuid()]);
@@ -317,6 +338,26 @@ it('repairs native merchant and payment keys after durable partial DDL without d
     $migration->up();
     expect(Schema::hasTable('marketplace_stock_reservations'))->toBeTrue()->and(Schema::hasIndex('marketplace_payment_events', 'mm_payment_event'))->toBeTrue()->and((array) DB::table('marketplace_payment_events')->find($id))->toBe($before)->and(Schema::hasIndex('marketplace_checkouts', 'mm_native_session'))->toBeTrue();
     DB::table('marketplace_payment_events')->where('id', $id)->delete();
+});
+
+it('recovers unique and source lookup indexes with selected maker variants retained', function (): void {
+    $migration = require database_path('migrations/2026_12_07_234000_create_marketplace_channel_variants_table.php');
+    $migration->up();
+    $table = 'marketplace_channel_variants';
+    $id = DB::table($table)->insertGetId(['maker_id' => 887, 'shopify_store_id' => 1276, 'variant_id' => '97641', 'shop_domain' => 'test.myshopify.com',
+        'product_id' => '124', 'inventory_item_id' => '173', 'snapshot' => '{"stock":9}']);
+    Schema::table($table, fn ($t) => $t->dropUnique('mm_cv_store_variant_uq'));
+    foreach (['mm_cv_store_product_ix', 'mm_cv_store_item_ix', 'mm_cv_public_ix', 'mm_cv_maker_ix'] as $index) {
+        Schema::table($table, fn ($t) => $t->dropIndex($index));
+    }
+    $migration->up();
+    $migration->up();
+    $migration->down();
+    foreach (['mm_cv_store_variant_uq', 'mm_cv_store_product_ix', 'mm_cv_store_item_ix', 'mm_cv_public_ix', 'mm_cv_maker_ix'] as $index) {
+        expect(Schema::hasIndex($table, $index))->toBeTrue();
+    }
+    expect(json_decode(DB::table($table)->where('id', $id)->value('snapshot'), true)['stock'])->toBe(9);
+    DB::table($table)->where('id', $id)->delete();
 });
 
 it('repairs market participation keys while retaining encrypted maker information', function (): void {

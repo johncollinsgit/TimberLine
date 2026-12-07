@@ -1,0 +1,152 @@
+<?php
+
+namespace App\Services\Marketplace;
+
+use App\Models\Marketplace\ChannelVariant;
+use App\Models\Marketplace\Maker;
+use App\Models\ShopifyStore;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+
+class ShopifySelectedCatalog
+{
+    public const FIELDS = 'legacyResourceId title price availableForSale sellableOnlineQuantity inventoryPolicy inventoryItem { legacyResourceId tracked } media(first: 1) { nodes { ... on MediaImage { image { url } } } } product { legacyResourceId title status onlineStoreUrl featuredMedia { ... on MediaImage { image { url } } } }';
+
+    public function store(Maker $maker): ShopifyStore
+    {
+        abort_unless($maker->status === 'approved' && $maker->tenant_id, 403);
+        $stores = ShopifyStore::forTenantId($maker->tenant_id)->where('store_role', 'retail')
+            ->whereNotNull('installed_at')->whereNotNull('access_token')->limit(2)->get();
+        abort_unless($stores->count() === 1, 409, 'Connect one retail Shopify store to this maker’s Everbranch workspace.');
+
+        return $stores->first();
+    }
+
+    private function transport(ShopifyStore $store, string $query, array $variables): array
+    {
+        $domain = app(MakerVideoShopify::class)->shopDomain($store->shop_domain);
+        $response = Http::withoutRedirecting()->acceptJson()->connectTimeout(3)->timeout(7)
+            ->withHeaders(['X-Shopify-Access-Token' => $store->access_token])
+            ->post('https://'.$domain.'/admin/api/'.config('marketplace.api_version').'/graphql.json', ['query' => $query, 'variables' => $variables]);
+        $data = $response->json('data');
+        abort_unless($response->successful() && empty($response->json('errors')) && is_array($data), 503, 'Shopify could not verify the source catalog.');
+
+        return $data;
+    }
+
+    private function request(ShopifyStore $store, string $query, array $variables): array
+    {
+        $data = $this->transport($store, $query, $variables);
+        abort_unless(data_get($data, 'shop.myshopifyDomain') === $store->shop_domain, 503, 'Shopify returned a different source store.');
+        abort_unless(data_get($data, 'shop.currencyCode') === 'USD', 422, 'Selected products currently support USD retail stores.');
+
+        return $data;
+    }
+
+    public function browse(ShopifyStore $store, ?string $cursor): array
+    {
+        $query = 'query SelectedCatalogBrowse($after: String) { shop { myshopifyDomain currencyCode } productVariants(first: 24, after: $after, query: "published_status:published") { nodes { legacyResourceId title product { title status onlineStoreUrl } } pageInfo { hasNextPage endCursor } } }';
+        $page = $this->request($store, $query, ['after' => $cursor])['productVariants'];
+        $nodes = collect($page['nodes'])->filter(fn ($v) => $v['product']['status'] === 'ACTIVE' && ! empty($v['product']['onlineStoreUrl']));
+
+        return ['variants' => $nodes, 'next' => $page['pageInfo']['hasNextPage'] ? $page['pageInfo']['endCursor'] : null];
+    }
+
+    public const TOPICS = ['PRODUCTS_UPDATE', 'PRODUCTS_DELETE', 'INVENTORY_LEVELS_UPDATE', 'INVENTORY_LEVELS_CONNECT', 'INVENTORY_LEVELS_DISCONNECT'];
+
+    public const HOOKS = 'query SelectedCatalogHooks($uri: String!, $topics: [WebhookSubscriptionTopic!]!) { shop { myshopifyDomain currencyCode } webhookSubscriptions(first: 100, topics: $topics, uri: $uri) { nodes { uri topic } pageInfo { hasNextPage } } }';
+
+    public const ADD_HOOK = 'mutation SelectedCatalogAddHook($topic: WebhookSubscriptionTopic!, $hook: WebhookSubscriptionInput!) { webhookSubscriptionCreate(topic: $topic, webhookSubscription: $hook) { webhookSubscription { uri topic } userErrors { field message } } }';
+
+    public function enableUpdates(Maker $maker): void
+    {
+        DB::transaction(function () use ($maker): void {
+            $store = $this->store($maker);
+            $store = ShopifyStore::forTenantId($maker->tenant_id)->lockForUpdate()->findOrFail($store->id);
+            abort_unless(ChannelVariant::where('maker_id', $maker->id)->where('shopify_store_id', $store->id)->where('shop_domain', $store->shop_domain)->exists(), 409, 'Select a variant first.');
+            abort_unless(filled(config('services.shopify.stores.'.$store->store_key.'.client_secret')), 409, 'This store needs a configured webhook signing secret.');
+            $uri = rtrim((string) config('app.url'), '/').route('marketplace.selected-catalog.webhook', [], false);
+            abort_unless(str_starts_with($uri, 'https://'), 409, 'Configure the HTTPS webhook origin.');
+            $existing = $this->request($store, self::HOOKS, ['uri' => $uri, 'topics' => self::TOPICS])['webhookSubscriptions'];
+            abort_unless($existing['pageInfo']['hasNextPage'] === false, 409, 'Review existing store subscriptions.');
+            $topics = collect($existing['nodes'])->where('uri', $uri)->pluck('topic')->all();
+            foreach (array_diff(self::TOPICS, $topics) as $topic) {
+                $fields = [str_starts_with($topic, 'PRODUCTS_') ? 'id' : 'inventory_item_id'];
+                if (str_ends_with($topic, '_UPDATE')) {
+                    $fields[] = 'updated_at';
+                }
+                $result = $this->transport($store, self::ADD_HOOK, ['topic' => $topic, 'hook' => ['uri' => $uri, 'format' => 'JSON', 'includeFields' => $fields]]);
+                $hook = data_get($result, 'webhookSubscriptionCreate.webhookSubscription');
+                abort_unless(empty(data_get($result, 'webhookSubscriptionCreate.userErrors')) && ($hook['topic'] ?? null) === $topic && ($hook['uri'] ?? null) === $uri,
+                    409, 'Shopify has not confirmed all subscriptions. Recheck the connection to resume.');
+            }
+        });
+    }
+
+    private function variant(ShopifyStore $store, string $id): ?array
+    {
+        abort_unless(preg_match('/^[1-9][0-9]{0,19}$/D', $id), 422);
+        $query = 'query SelectedCatalogVariant($id: ID!) { shop { myshopifyDomain currencyCode primaryDomain { host } } productVariant(id: $id) { '.self::FIELDS.' } }';
+        $data = $this->request($store, $query, ['id' => 'gid://shopify/ProductVariant/'.$id]);
+        abort_unless(array_key_exists('productVariant', $data), 503);
+        $node = $data['productVariant'];
+        if ($node === null || $node['product']['status'] !== 'ACTIVE' || ! $node['product']['onlineStoreUrl']) {
+            return null;
+        }
+        $product = $node['product'];
+        $item = $node['inventoryItem'];
+        abort_unless((string) $node['legacyResourceId'] === $id && preg_match('/^[1-9][0-9]{0,19}$/D', (string) $item['legacyResourceId'])
+            && preg_match('/^[1-9][0-9]{0,19}$/D', (string) $product['legacyResourceId']), 503);
+        $url = parse_url($product['onlineStoreUrl']);
+        $hosts = [$store->shop_domain, data_get($data, 'shop.primaryDomain.host')];
+        if (($url['scheme'] ?? null) !== 'https' || ! in_array($url['host'] ?? '', $hosts, true)
+            || ! preg_match('~^/(?:[a-zA-Z-]{2,10}/)?products/[a-zA-Z0-9%_-]+$~D', $url['path'] ?? '')) {
+            return null;
+        }
+        $photo = data_get($node, 'media.nodes.0.image.url') ?? data_get($product, 'featuredMedia.image.url');
+        $photoUrl = parse_url((string) $photo);
+        if (($photoUrl['scheme'] ?? '') !== 'https' || ! in_array($photoUrl['host'] ?? '', [...$hosts, 'cdn.shopify.com'], true) || isset($photoUrl['user']) || isset($photoUrl['port'])) {
+            $photo = null;
+        }
+        $quantity = $item['tracked'] && is_int($node['sellableOnlineQuantity']) ? max(0, $node['sellableOnlineQuantity']) : null;
+        $available = $node['availableForSale'] && (! $item['tracked'] || $node['inventoryPolicy'] === 'CONTINUE' || ($quantity ?? 0) > 0);
+
+        return ['product_id' => (string) $product['legacyResourceId'], 'inventory_item_id' => (string) $item['legacyResourceId'],
+            'title' => $product['title'], 'visible' => true, 'snapshot' => ['option' => $node['title'], 'photo' => $photo,
+                'price_cents' => MarketplaceShopify::cents($node['price']), 'available' => (bool) $available, 'stock' => $quantity,
+                'url' => 'https://'.$url['host'].$url['path'].'?variant='.$id]];
+    }
+
+    public function select(Maker $maker, string $id): ChannelVariant
+    {
+        return DB::transaction(function () use ($maker, $id): ChannelVariant {
+            $store = $this->store($maker);
+            $store = ShopifyStore::forTenantId($maker->tenant_id)->lockForUpdate()->findOrFail($store->id);
+            $row = ChannelVariant::lockForUpdate()->firstOrNew(['shopify_store_id' => $store->id, 'variant_id' => $id]);
+            abort_if($row->exists && ((int) $row->maker_id !== $maker->id || $row->shop_domain !== $store->shop_domain), 409);
+            $snapshot = $this->variant($store, $id);
+            abort_unless($snapshot, 422, 'Choose a published variant from this retail store.');
+            $row->fill([...$snapshot, 'maker_id' => $maker->id, 'shop_domain' => $store->shop_domain, 'checked_at' => now()])->save();
+
+            return $row;
+        });
+    }
+
+    public function refresh(int $id): void
+    {
+        // Serialize provider reads for this selection. An older webhook cannot overwrite a newer read.
+        DB::transaction(function () use ($id): void {
+            $row = ChannelVariant::with(['maker', 'shop'])->lockForUpdate()->find($id);
+            if (! $row) {
+                return;
+            }
+            $store = $row->shop;
+            $snapshot = null;
+            if ($row->maker?->status === 'approved' && $store && $store->tenant_id === $row->maker->tenant_id
+                && $store->shop_domain === $row->shop_domain && $store->installed_at && $store->store_role === 'retail' && filled($store->access_token)) {
+                $snapshot = $this->variant($store, $row->variant_id);
+            }
+            $row->fill([...($snapshot ?? ['visible' => false, 'title' => null, 'snapshot' => null]), 'checked_at' => now()])->save();
+        });
+    }
+}

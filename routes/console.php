@@ -348,6 +348,15 @@ Schedule::command('ai-branch:prune --apply')->dailyAt('03:40')->withoutOverlappi
 Schedule::command('marketplace:event-pickups')->everyFiveMinutes()->withoutOverlapping(15)->runInBackground();
 Schedule::command('marketplace:reconcile --limit=25')->everyFiveMinutes()->withoutOverlapping(10)->runInBackground();
 
+Schedule::call(function (): void {
+    \App\Models\Marketplace\ChannelVariant::where(fn ($query) => $query->whereNull('checked_at')->orWhere('checked_at', '<', now()->subMinutes(20)))
+        ->select('id')->chunkById(150, function ($rows): void {
+            foreach ($rows as $row) {
+                \App\Jobs\RefreshMarketplaceChannelVariant::dispatch($row->id);
+            }
+        });
+})->name('marketplace:refresh-selected-catalog')->everyFiveMinutes()->when(fn () => (bool) config('marketplace.enabled'))->withoutOverlapping();
+
 // Default off; only recovers never-submitted durable platform email intents.
 Schedule::command('email:ses-platform-dispatch')->everyMinute()->withoutOverlapping(5)->runInBackground();
 Schedule::command('queue:work', [

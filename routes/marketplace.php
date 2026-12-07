@@ -25,6 +25,13 @@ if (config('marketplace.host')) {
         Route::get('/makers', [StorefrontController::class, 'makers'])->name('makers');
         Route::get('/shop', [StorefrontController::class, 'shop'])->name('shop');
         Route::get('/shop/goods/{makerSlug}/{productSlug}', [StorefrontController::class, 'editorialProduct'])->name('shop.good');
+        Route::get('/shop/store/{selection}', [\App\Http\Controllers\Marketplace\SelectedCatalogController::class, 'visit'])->whereNumber('selection')->middleware('throttle:40,1')->name('selected-catalog.visit');
+        Route::prefix('/maker/{id}/store-catalog')->whereNumber('id')->controller(\App\Http\Controllers\Marketplace\SelectedCatalogController::class)->group(function (): void {
+            Route::get('/', 'show')->middleware('throttle:30,1,mm-catalog-browse')->name('selected-catalog');
+            Route::post('/', 'select')->middleware('throttle:30,1,mm-catalog-select')->name('selected-catalog.select');
+            Route::post('/updates', 'updates')->middleware('throttle:6,1,mm-catalog-updates')->name('selected-catalog.updates');
+            Route::delete('/{selection}', 'remove')->whereNumber('selection')->name('selected-catalog.remove');
+        });
         Route::get('/shop/category/{categorySlug}', [StorefrontController::class, 'shop'])->name('shop.category');
         Route::prefix('/studio-auth/meta')->middleware('throttle:30,1,studio-meta')->group(function (): void {
             Route::get('/start', [\App\Http\Controllers\Marketplace\StudioMetaController::class, 'start'])->name('studio.meta.start');
@@ -43,6 +50,9 @@ if (config('marketplace.host')) {
         require __DIR__.'/marketplace-customer-favorites.php';
         require __DIR__.'/marketplace-organizers.php';
         require __DIR__.'/marketplace-event-pickup.php';
+        Route::post('/account/orders/{orderId}/lines/{lineId}/returns', [\App\Http\Controllers\Marketplace\MakerReturnController::class, 'requestReturn'])->whereNumber(['orderId', 'lineId'])->middleware('throttle:12,1')->name('returns.request');
+        Route::get('/maker/{makerId}/returns', [\App\Http\Controllers\Marketplace\MakerReturnController::class, 'maker'])->whereNumber('makerId')->name('returns.maker');
+        Route::post('/maker/{makerId}/returns/{caseId}', [\App\Http\Controllers\Marketplace\MakerReturnController::class, 'review'])->whereNumber(['makerId', 'caseId'])->middleware('throttle:20,1')->name('returns.review');
         Route::get('/maker/{id}/stats', [\App\Http\Controllers\Marketplace\MakerStatsController::class, 'show'])->whereNumber('id')->name('maker.stats');
         Route::get('/advertising', [\App\Http\Controllers\Marketplace\AdvertisingController::class, 'index'])->name('advertising');
         Route::post('/maker/{id}/advertising', [\App\Http\Controllers\Marketplace\AdvertisingController::class, 'requestPlacement'])->whereNumber('id')->middleware('throttle:8,60,mm-ad-request')->name('maker.advertising');
@@ -186,6 +196,7 @@ Route::middleware(['auth', MarketplaceAppHost::class.':operator'])->prefix('mark
     Route::post('/makers/{id}/retail-benefit', [\App\Http\Controllers\Marketplace\RetailBenefitController::class, 'update'])->whereNumber('id')->name('maker.retail-benefit');
     Route::post('/markets', [\App\Http\Controllers\Marketplace\MarketController::class, 'save'])->name('markets.save');
     Route::post('/markets/{id}/makers', [\App\Http\Controllers\Marketplace\MarketController::class, 'participant'])->name('markets.makers');
+    Route::get('/returns', [\App\Http\Controllers\Marketplace\MakerReturnController::class, 'operations'])->name('returns');
     Route::post('/settings', [OperatorController::class, 'settings'])->name('settings');
     Route::post('/wallet', [\App\Http\Controllers\Marketplace\WalletController::class, 'connect'])->middleware('throttle:5,10')->name('wallet.connect');
     Route::post('/connection', [OperatorController::class, 'connection'])->middleware('throttle:5,10')->name('connection');
@@ -202,5 +213,6 @@ Route::middleware(['auth', MarketplaceAppHost::class.':operator'])->prefix('mark
 
 Route::post('/webhooks/marketplace/shopify/{connection}', [ShopifyWebhookController::class, 'receive'])->withoutMiddleware([\Illuminate\Foundation\Http\Middleware\VerifyCsrfToken::class])->middleware('throttle:240,1')->name('marketplace.webhook');
 Route::post('/webhooks/marketplace/stripe', [\App\Http\Controllers\Marketplace\StripeWebhookController::class, 'receive'])->withoutMiddleware([\Illuminate\Foundation\Http\Middleware\VerifyCsrfToken::class])->middleware('throttle:240,1')->name('marketplace.stripe.webhook');
+Route::post('/webhooks/marketplace/store-catalog/shopify', \App\Http\Controllers\Marketplace\SelectedCatalogWebhook::class)->withoutMiddleware([\Illuminate\Foundation\Http\Middleware\VerifyCsrfToken::class])->name('marketplace.selected-catalog.webhook');
 
 Route::post('/webhooks/marketplace/paypal', [\App\Http\Controllers\Marketplace\PayPalWebhookController::class, 'receive'])->withoutMiddleware([\Illuminate\Foundation\Http\Middleware\VerifyCsrfToken::class])->middleware('throttle:240,1')->name('marketplace.paypal.webhook');

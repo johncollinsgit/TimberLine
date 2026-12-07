@@ -130,6 +130,39 @@ test('native checkout reserves only allocated stock and pays the dedicated merch
     expect(Order::count())->toBe(1)->and($order->merchandise_cents)->toBe(5000)->and($order->discount_cents)->toBe(500)->and($order->lines()->first()->maker_unit_cents)->toBe(4480)->and($order->processing_cost_cents)->toBe(188)->and(StockReservation::first()->committed_at)->not->toBeNull()->and(InventoryLevel::sum('quantity'))->toBe(4)->and(LedgerEntry::whereNotNull('eligible_at')->count())->toBe(0);
 });
 
+test('a maker return confirms the original refund once through the operator preview and buyer receipt', function (): void {
+    $f = nativeMarketFixture();
+    $refunds = [];
+    $state = 'complete';
+    nativeMarketFake($f, $refunds, $state);
+    $checkout = nativeMarketBegin($this, $f);
+    $order = app(MarketplaceNativeCheckout::class)->reconcile($checkout);
+    $line = $order->lines()->sole();
+    $line->update(['fulfillment_status' => 'fulfilled', 'fulfilled_at' => now()]);
+    $buyer = Identity::create(['email' => 'buyer@native.example.test', 'active' => true]);
+    $home = 'https://marketsandmakers.test';
+    $this->withSession(['marketplace_identity' => $buyer->id])->post($home.'/account/orders/'.$order->id.'/lines/'.$line->id.'/returns', [
+        'request_key' => (string) Str::uuid(), 'quantity' => 1, 'message' => 'The glaze chipped.',
+    ])->assertRedirect();
+    $case = $line->returns()->sole();
+    $desk = $home.'/maker/'.$f['maker']->id.'/returns/'.$case->id;
+    $this->withSession(['marketplace_identity' => $f['identity']->id])->post($desk, [
+        'status' => 'approved', 'message' => 'Please bring the mug to our shop.',
+    ])->assertRedirect();
+    $this->post($desk, ['status' => 'received'])->assertRedirect();
+    $staff = User::factory()->create(['is_active' => true, 'email_verified_at' => now()]);
+    $staff->tenants()->attach($f['tenant']->id, ['role' => 'owner', 'membership_active' => true]);
+    $refund = 'https://app.theeverbranch.test/marketplace/operations/refunds/'.$line->id;
+    $this->actingAs($staff)->post($refund.'/preview', ['return_id' => $case->id, 'quantity' => 1, 'shipping_amount' => '0.00'])
+        ->assertOk()->assertSee($case->refundKey());
+    $confirmation = ['return_id' => $case->id, 'quantity' => 1, 'shipping_cents' => 0, 'expected_cents' => 4815, 'uuid' => $case->refundKey(), 'confirm' => '1'];
+    $this->post($refund, $confirmation)->assertRedirect();
+    $this->post($refund, $confirmation)->assertRedirect();
+    expect($refunds)->toHaveCount(1)->and($refunds[0]['amount'])->toBe(4815)
+        ->and($case->fresh()->refundConfirmed())->toBeTrue()->and($line->fresh()->refunded_quantity)->toBe(1);
+    $this->withSession(['marketplace_identity' => $buyer->id])->get($home.'/account/orders/'.$order->id)->assertOk()->assertSee('Refund confirmed');
+});
+
 test('a video sale uses the accepted native fee, commits stock once and credits only net verified merchandise', function (): void {
     $f = nativeMarketFixture();
     $video = \App\Models\Marketplace\MakerVideo::create(['maker_id' => $f['maker']->id, 'title' => 'Glazing the mug', 'format' => 'short',
