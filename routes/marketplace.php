@@ -24,6 +24,7 @@ if (config('marketplace.host')) {
         Route::get('/market-feed', [\App\Http\Controllers\Marketplace\MarketController::class, 'feed'])->name('market-feed');
         Route::get('/makers', [StorefrontController::class, 'makers'])->name('makers');
         Route::get('/shop', [StorefrontController::class, 'shop'])->name('shop');
+        Route::get('/shop/goods/{makerSlug}/{productSlug}', [StorefrontController::class, 'editorialProduct'])->name('shop.good');
         Route::get('/shop/category/{categorySlug}', [StorefrontController::class, 'shop'])->name('shop.category');
         Route::prefix('/studio-auth/meta')->middleware('throttle:30,1,studio-meta')->group(function (): void {
             Route::get('/start', [\App\Http\Controllers\Marketplace\StudioMetaController::class, 'start'])->name('studio.meta.start');

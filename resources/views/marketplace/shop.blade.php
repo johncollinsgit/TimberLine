@@ -25,12 +25,12 @@
     @if($spotlight)
         <section class="shop-spotlight" aria-label="Featured product">
             <div class="shop-spotlight-copy">
-                <span>{{ $spotlight['maker_name'] }}</span>
+                <span><a href="{{ route('marketplace.public.maker', $spotlight['maker_slug']) }}">{{ $spotlight['maker_name'] }}</a></span>
                 <h2>{{ $spotlight['title'] }}</h2>
                 <p>{{ !empty($spotlight['price_is_from']) ? 'From ' : '' }}${{ number_format($spotlight['price_cents'] / 100, 2) }}</p>
-                <a class="shop-spotlight-cta" href="{{ $spotlight['product_url'] }}" rel="external">Shop with the maker <span aria-hidden="true">↗</span></a>
+                <a class="shop-spotlight-cta" href="{{ route('marketplace.public.shop.good', [$spotlight['maker_slug'], $spotlight['slug']]) }}">Explore this find</a>
             </div>
-            <a class="shop-spotlight-photo" href="{{ $spotlight['product_url'] }}" rel="external" aria-label="{{ $spotlight['title'] }} at {{ $spotlight['maker_name'] }}">
+            <a class="shop-spotlight-photo" href="{{ route('marketplace.public.shop.good', [$spotlight['maker_slug'], $spotlight['slug']]) }}" aria-label="{{ $spotlight['title'] }} at {{ $spotlight['maker_name'] }}">
                 <img src="{{ $spotlight['photo_url'] }}" @if($spotlight['photo_srcset']) srcset="{{ $spotlight['photo_srcset'] }}" sizes="(max-width: 580px) 44vw, (max-width: 1400px) 54vw, 780px" @endif width="820" height="430" alt="{{ $spotlight['title'] }}" fetchpriority="high">
             </a>
         </section>

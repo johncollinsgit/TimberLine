@@ -3,6 +3,7 @@
 namespace App\Services\Marketplace;
 
 use App\Models\Marketplace\Maker;
+use App\Models\Marketplace\Market;
 use App\Models\Marketplace\Membership;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
@@ -27,6 +28,26 @@ class MakerProfile
         return Maker::where('status', 'approved')->where('id', '!=', $maker->id)
             ->whereHas('memberships', fn ($query) => $query->where('identity_id', $ownerId)->where('active', true)->where('role', 'owner'))
             ->orderBy('name')->get();
+    }
+
+    public function markets(Maker $maker): Collection
+    {
+        return Market::where('status', 'published')->where('ends_at', '>=', now())
+            ->whereHas('makers', fn ($query) => $query->where('marketplace_makers.id', $maker->id)
+                ->where('marketplace_market_makers.status', 'approved'))
+            ->orderBy('starts_at')->orderBy('id')->limit(6)->get();
+    }
+
+    public function linkedProfiles(Maker $business): Collection
+    {
+        $editorial = collect(config('marketplace-makers'))->filter(fn ($profile) => in_array($business->slug, $profile['businesses'] ?? [], true))->keys();
+        $owners = Membership::where('maker_id', $business->id)->where('active', true)->where('role', 'owner')->select('identity_id');
+        $candidates = Maker::where('status', 'approved')->where('id', '!=', $business->id)
+            ->where(fn ($query) => $query->whereIn('slug', $editorial)->orWhereHas('memberships', fn ($members) => $members
+                ->where('active', true)->where('role', 'owner')->whereIn('identity_id', $owners)))
+            ->orderBy('name')->get();
+
+        return $candidates->filter(fn ($candidate) => $this->businesses($candidate)->contains('id', $business->id))->values();
     }
 
     public function photos(Maker $maker): array

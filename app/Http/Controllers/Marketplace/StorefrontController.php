@@ -117,6 +117,19 @@ class StorefrontController extends Controller
         ]);
     }
 
+    public function editorialProduct(string $makerSlug, string $productSlug, EditorialShopCatalog $catalog, \App\Services\Marketplace\MakerProfile $profile)
+    {
+        $maker = Maker::where('status', 'approved')->where('slug', $makerSlug)->firstOrFail();
+        $goods = $catalog->items()->where('maker_slug', $makerSlug);
+        $item = $goods->firstWhere('slug', $productSlug);
+        abort_unless($item, 404);
+
+        return view('marketplace.editorial-product', [
+            'item' => $item, 'maker' => $maker, 'markets' => $profile->markets($maker),
+            'people' => $profile->linkedProfiles($maker), 'related' => $goods->where('slug', '!=', $productSlug)->take(4),
+        ]);
+    }
+
     public function product(string $slug, Request $request, MarketplaceAccess $access, CustomerFavorites $favorites)
     {
         $listing = $this->listings()->where('slug', $slug)->firstOrFail();
@@ -132,20 +145,25 @@ class StorefrontController extends Controller
     {
         $maker = Maker::query()->where('slug', $slug)->where('status', 'approved')->firstOrFail();
 
-        $markets = \App\Models\Marketplace\Market::where('status', 'published')->where('ends_at', '>=', now())
-            ->whereHas('makers', fn ($q) => $q->where('marketplace_makers.id', $maker->id)->where('marketplace_market_makers.status', 'approved'))
-            ->orderBy('starts_at')->limit(6)->get();
+        $section = $request->validate(['section' => 'sometimes|in:overview,products,markets'])['section'] ?? 'overview';
+        $markets = $profile->markets($maker);
+        $people = $profile->linkedProfiles($maker);
         $businesses = $profile->businesses($maker);
         $makers = [$maker->id, ...$businesses->pluck('id')->all()];
         $bio = $profile->biography($maker);
         $videos = MakerVideo::published()->whereIn('maker_id', $makers)->with('maker')->orderByDesc('publish_at')->limit(6)->get();
-        $listings = $this->listings()->whereIn('maker_id', $makers)->latest('id')->paginate(12)->fragment('maker-goods');
+        $listings = $this->listings()->whereIn('maker_id', $makers)->latest('id')->paginate(12)->appends(['section' => 'products'])->fragment('maker-goods');
+        $storeGoods = $listings->currentPage() === 1
+            ? app(EditorialShopCatalog::class)->items()->whereIn('maker_slug', [$maker->slug, ...$businesses->pluck('slug')->all()])
+            : collect();
         $channelArt = $maker->channelArt();
         $identity = $access->identity($request);
+        $posts = \App\Models\Marketplace\CommunityEntry::forFeed($identity)->where('maker_id', $maker->id)
+            ->whereNull('parent_id')->orderByDesc('published_at')->orderByDesc('id')->limit(3)->get();
         $isFollowing = $identity && DB::table('marketplace_maker_follows')->where(['maker_id' => $maker->id, 'identity_id' => $identity->id])->exists();
         $inTopEight = $identity && in_array($maker->id, CustomerTopEight::find($identity->id)?->maker_ids ?? [], true);
 
-        return response()->view('marketplace.maker', [...compact('maker', 'identity', 'isFollowing', 'inTopEight', 'businesses', 'bio', 'markets', 'videos', 'channelArt', 'listings'), 'liveShows' => app(\App\Services\Marketplace\MakerLiveStream::class)->visible($maker->id)])->header('Cache-Control', 'private, no-store');
+        return response()->view('marketplace.maker', [...compact('maker', 'identity', 'isFollowing', 'inTopEight', 'businesses', 'bio', 'markets', 'people', 'posts', 'videos', 'channelArt', 'listings', 'storeGoods', 'section'), 'liveShows' => app(\App\Services\Marketplace\MakerLiveStream::class)->visible($maker->id)])->header('Cache-Control', 'private, no-store');
     }
 
     public function follow(Request $request, string $slug, MarketplaceAccess $access)

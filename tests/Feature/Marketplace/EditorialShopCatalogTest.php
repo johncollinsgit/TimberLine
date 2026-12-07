@@ -22,7 +22,9 @@ test('the editorial shop attaches exact maker storefront links and prices only t
     Maker::create(['slug' => 'carolina-barrel-co-hrcgig', 'name' => 'Carolina Barrel Co.', 'city' => 'Greenville', 'story' => 'Local test fixture', 'status' => 'approved']);
     $barrel = $catalog->items()->sole();
     expect($barrel['purchase_mode'])->toBe('quote')->and($barrel['price_cents'])->toBe(219900)
-        ->and($barrel['price_is_from'])->toBeTrue()->and($barrel['category_slug'])->toBe('woodwork');
+        ->and($barrel['price_is_from'])->toBeTrue()->and($barrel['category_slug'])->toBe('woodwork')
+        ->and($barrel['affiliate'])->toBeTrue()
+        ->and($barrel['product_url'])->toBe('https://carolinabarrelcompany.com/products/lift-barrel?ref=markets-and-makers#build-quote');
 
     $foreign = config('marketplace_editorial_shop.products.2');
     $foreign['product_url'] = 'https://unrelated.example.test/products/lift-barrel';

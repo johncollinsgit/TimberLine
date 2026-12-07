@@ -166,6 +166,32 @@ test('the empty native shop offers real maker products and respects price, categ
     $this->get($base)->assertOk()->assertDontSee('Christmas Garland')->assertDontSee('theforestrystudio.com/products', false);
 });
 
+test('a shopper can move between goods, the public people behind a maker, approved market appearances and community', function (): void {
+    $base = 'https://marketsandmakers.test';
+    $maker = Maker::create(['name' => 'Modern Forestry', 'slug' => 'modern-forestry-nmeiji', 'city' => 'Powdersville', 'story' => 'Fixture', 'status' => 'approved']);
+    $person = Maker::create(['name' => 'John Collins', 'slug' => 'john-collins-moloul', 'city' => 'Powdersville', 'story' => 'Fixture', 'status' => 'approved']);
+    $market = \App\Models\Marketplace\Market::create(['name' => 'December Market', 'slug' => 'december-market', 'address' => 'Market Road', 'created_by' => 1, 'timezone' => 'America/New_York', 'starts_at' => now()->addDay(), 'ends_at' => now()->addDays(2), 'status' => 'published']);
+    $market->makers()->attach($maker, ['status' => 'approved']);
+    $good = '/shop/goods/'.$maker->slug.'/christmas-garland';
+    $profile = '/makers/'.$maker->slug;
+    $this->get($base.'/shop')->assertOk()->assertSee($good, false);
+    $this->get($base.$good)->assertOk()->assertSee('16oz Cotton Wick')->assertSee($profile, false)
+        ->assertSee('/makers/'.$person->slug, false)->assertSee('/markets/december-market', false)
+        ->assertSee('/community?maker='.$maker->slug, false)->assertSee('theforestrystudio.com/products/christmas-garland?variant=', false);
+    $this->get($base.$profile)->assertOk()->assertSee($good, false)->assertSee('/makers/'.$person->slug, false);
+    $this->get($base.'/makers/'.$person->slug)->assertOk()->assertSee($profile, false)->assertSee($good, false);
+    $this->get($base.$profile.'?section=products')->assertOk()->assertSee($good, false)->assertDontSee('id="maker-posts"', false);
+    $this->get($base.$profile.'?section=markets')->assertOk()->assertSee('/markets/december-market', false)->assertDontSee('id="maker-goods"', false);
+    $this->get($base.'/markets/december-market')->assertOk()->assertSee($profile, false);
+    $this->get($base.'/community?maker='.$maker->slug)->assertOk()->assertSee('Sign in to post, comment or like');
+    $market->makers()->updateExistingPivot($maker, ['status' => 'requested']);
+    $person->update(['private_details' => ['public_profile' => ['business_ids' => []]]]);
+    $this->get($base.$good)->assertOk()->assertDontSee('/markets/december-market', false)->assertDontSee('/makers/'.$person->slug, false);
+    $this->get($base.'/shop/goods/'.$maker->slug.'/missing')->assertNotFound();
+    $maker->update(['status' => 'suspended']);
+    $this->get($base.$good)->assertNotFound();
+});
+
 test('photographed categories have shareable filtered pages and preserve maker-entered categories', function (): void {
     $goods = marketsFixture();
     $goods['listing']->update(['category' => 'Pottery']);

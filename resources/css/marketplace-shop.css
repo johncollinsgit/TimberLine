@@ -87,6 +87,26 @@
 .shop-no-matches h3 { font-size: 24px; }
 .shop-no-matches p { margin: 5px 0 10px; }
 .shop-no-matches a { display: inline-block; margin-right: 16px; }
+.shop-good-path, .shop-good-links { display: flex; align-items: center; gap: .8rem; flex-wrap: wrap; }
+.shop-good-path a, .shop-good-links a, .shop-good-author { display: inline-flex; align-items: center; min-height: 44px; }
+.shop-good-path { margin-bottom: 1rem; }
+.shop-good-intro { display: grid; grid-template-columns: minmax(0,1.12fr) minmax(0,1fr); align-items: start; gap: clamp(20px,5vw,80px); }
+.shop-good-photo { width: 100%; height: auto; max-height: 640px; object-fit: contain; border-radius: 14px; background: var(--paper); }
+.shop-good-summary { align-self: center; min-width: 0; }
+.shop-good-summary h1 { font-size: clamp(30px,4vw,56px); line-height: 1.1; margin-block: .4em; overflow-wrap: anywhere; }
+.shop-good-summary .button { min-height: 46px; }
+.shop-good-author { gap: .75rem; }
+.shop-good-author strong, .shop-good-author small { display: block; }
+.shop-good > section, .maker-appearances { margin-block: 2.5rem; }
+.shop-good > section > h2 { margin-bottom: 1rem; }
+.maker-appearances ul { list-style: none; padding: 0; }
+.maker-appearances li { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; }
+.maker-appearances li a, .maker-appearances .heading-row a, .shop-maker-byline a { display: inline-flex; align-items: center; min-height: 44px; }
+@media (max-width: 700px) {
+    .shop-good-intro { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+    .shop-good-photo { max-height: min(78vw, 400px); }
+    .shop-good-summary .button { width: 100%; text-align: center; }
+}
 @media (max-width: 780px) {
     .market-product-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     .shop-spotlight { min-height: 218px; }
