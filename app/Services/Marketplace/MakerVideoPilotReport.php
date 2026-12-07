@@ -28,7 +28,7 @@ class MakerVideoPilotReport
                 $paidUnits += $retained;
                 $net -= intdiv($net * $line->refunded_quantity, $line->quantity);
                 $report['merchandise'] += $net;
-                $report['margin'] += $net - $line->maker_unit_cents * $retained;
+                $report['margin'] += $net - $line->retainedMakerCents();
             }
             $report['orders'] += (int) ($paidUnits > 0);
             if ($order->processing_cost_cents !== null && $attributed->count() === $order->lines->count()) {

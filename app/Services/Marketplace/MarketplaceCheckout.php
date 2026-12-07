@@ -158,10 +158,10 @@ class MarketplaceCheckout
                 $levels = $this->shopify->inventory($listing);
                 $location = $group === 'shipping' ? $listing->shipping_location_gid : PickupLocation::query()->findOrFail((int) substr($group, 7))->shopify_location_gid;
                 abort_unless(($levels[$location] ?? 0) >= $entry['quantity'], 422, 'An item no longer has enough stock for this delivery option.');
-                $lines[] = [...$entry, ...$this->rates->amounts($listing->price_cents, $rate), 'maker_id' => $listing->maker_id, 'title' => $listing->title, 'variant_gid' => $listing->shopify_variant_gid, 'location_gid' => $location];
+                $lines[] = [...$entry, ...$this->rates->checkoutAmounts($listing, $rate), 'maker_id' => $listing->maker_id, 'title' => $listing->title, 'variant_gid' => $listing->shopify_variant_gid, 'location_gid' => $location];
             }
 
-            return Checkout::query()->create(['uuid' => $uuid, 'session_hash' => $owner, 'identity_id' => $this->access->identity($request)?->id, 'connection_id' => $connection->id, 'group_key' => $group, 'status' => 'creating', 'snapshot' => ['fingerprint' => $fingerprint, 'lines' => $lines, 'currency' => 'USD', 'subsidy_limit_cents' => (int) ($this->access->settings()->readiness['promotion_subsidy_limit_cents'] ?? 0)], 'expires_at' => now()->addDays(10)]);
+            return Checkout::query()->create(['uuid' => $uuid, 'session_hash' => $owner, 'identity_id' => $this->access->identity($request)?->id, 'connection_id' => $connection->id, 'group_key' => $group, 'status' => 'creating', 'snapshot' => ['fingerprint' => $fingerprint, 'lines' => $this->rates->allocateOrderFees($lines), 'currency' => 'USD', 'subsidy_limit_cents' => (int) ($this->access->settings()->readiness['promotion_subsidy_limit_cents'] ?? 0)], 'expires_at' => now()->addDays(10)]);
         });
         if ($checkout->status === 'ready') {
             return $checkout;
@@ -186,7 +186,7 @@ class MarketplaceCheckout
             $providerLines = collect($cart['lines']['nodes'] ?? []);
             $matched = $providerLines->count() === $expectedLines->count() && $providerLines->every(fn ($line) => isset($expectedLines[$line['merchandise']['id'] ?? '']) && $expectedLines[$line['merchandise']['id']]['quantity'] === $line['quantity']);
             $gross = $expectedLines->sum(fn ($line) => $line['price_cents'] * $line['quantity']);
-            $margin = $expectedLines->sum(fn ($line) => $line['fee_cents'] * $line['quantity']);
+            $margin = $expectedLines->sum(fn ($line) => MarketplaceRates::promotionMargin($line));
             $subtotal = MarketplaceShopify::cents($cart['cost']['subtotalAmount']['amount']);
             if (! $matched || $subtotal > $gross || $subtotal < $gross - $margin - $checkout->snapshot['subsidy_limit_cents']) {
                 throw ValidationException::withMessages(['checkout' => 'The provider cart changed. Please ask us to review the items or promotion before paying.']);

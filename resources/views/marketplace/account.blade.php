@@ -1,20 +1,27 @@
 @extends('marketplace.layout')
-@section('title', $joining ? 'Create a customer account' : 'Your account')
+@section('title', $joining ? 'Join Markets & Makers' : 'Your account')
 @push('head') @vite('resources/js/marketplace-account.js') @endpush
 @section('content')
 <div class="page-shell customer-account">
 @if(!$identity)
     <div class="customer-welcome">
-        <section><p class="craft-kicker">Customer account</p><h1>{{ $joining ? 'Make yourself at home.' : 'Sign in to the market.' }}</h1>
-            <p>{{ $joining ? 'Create your profile, follow your favorite makers and keep up with what they make.' : 'Open your profile, see the makers you follow, and check your orders or market pickups.' }}</p>
+        <section><h1>{{ $joining ? 'Make yourself at home.' : 'Sign in to the market.' }}</h1>
+            <nav class="role-picker" aria-label="Choose your workspace">
+                @foreach(['customer' => 'Customer', 'maker' => 'Maker', 'market' => 'Market organizer'] as $key => $label)
+                    <a href="{{ route($joining ? 'marketplace.public.join' : 'marketplace.public.account', ['role' => $key, ...request()->only('maker')]) }}" @if($role === $key) aria-current="page" @endif>{{ $label }}</a>
+                @endforeach
+            </nav>
+            <p>{{ match($role) { 'maker' => 'Manage your shop, check sales and video stats, and plan advertising.', 'market' => 'Manage market dates, review maker applications and see who is coming.', default => 'Follow your favorite makers, choose your Top 8, and keep track of orders and pickups.' } }}</p>
             <form action="{{ route('marketplace.public.account.link') }}" method="post" class="stack">@csrf
+                <input type="hidden" name="role" value="{{ $role }}">
                 @if(is_string(request('maker')))<input type="hidden" name="maker" value="{{ request('maker') }}">@endif
                 <label>Email address<input type="email" name="email" value="{{ old('email') }}" autocomplete="email" required placeholder="you@example.com"></label>
                 <button class="button">{{ $joining ? 'Email me a link to join' : 'Email me a sign-in link' }}</button>
                 <p class="fine-print">Your link works once and expires in 15 minutes.</p>
             </form>
-            @if($joining)<a class="text-link" href="{{ route('marketplace.public.account', request()->only('maker')) }}">Already a member? Sign in</a>
-            @else<a class="text-link" href="{{ route('marketplace.public.join', request()->only('maker')) }}">New here? Create a customer account</a>@endif
+            @if($joining)<a class="text-link" href="{{ route('marketplace.public.account', request()->only('maker', 'role')) }}">Already a member? Sign in</a>
+            @else<a class="text-link" href="{{ route('marketplace.public.join', request()->only('maker', 'role')) }}">New here? Create an account</a>@endif
+            <p class="fine-print"><a class="text-link" href="{{ rtrim(config('app.url'), '/') }}/marketplace/operations">Everbranch team sign-in →</a></p>
         </section>
         <img src="/images/marketplace/pottery-workbench.webp" alt="" width="1140" height="760">
     </div>
@@ -25,6 +32,13 @@
         <div><p class="craft-kicker">Customer profile</p><h1>{{ $identity->name ?: 'Your profile' }}</h1>@if($profile?->town)<p>{{ $profile->town }}</p>@endif</div>
     </header>
     @if($profile?->bio)<p class="customer-bio">{{ $profile->bio }}</p>@endif
+    <section aria-label="Your workspaces" class="hub-cards">
+        <a href="{{ route('marketplace.public.account.favorites') }}"><h2>Favorites &amp; Top 8</h2><p>Saved products, likes, and the makers you want to feature.</p></a>
+        @foreach($shops as $membership)
+            <article><h2>{{ $membership->maker->name }}</h2><div class="hub-actions"><a href="{{ route('marketplace.public.maker.dashboard', $membership->maker_id) }}">Maker dashboard →</a><a href="{{ route('marketplace.public.maker.stats', $membership->maker_id) }}">Stats →</a></div></article>
+        @endforeach
+        @if($organizes)<a href="{{ route('marketplace.public.organizer.dashboard') }}"><h2>Market dashboard</h2><p>Events, applications, and your maker lineup.</p></a>@endif
+    </section>
     <nav class="feed-tabs" aria-label="Your account"><a href="#following">Following ({{ $followed->total() }})</a><a href="#profile">Edit profile</a><a href="#orders">Orders</a></nav>
     <section id="following"><div class="board-heading"><h2>Your makers</h2><a href="{{ route('marketplace.public.home', ['feed' => 'following']) }}">Open following feed →</a></div>
         @forelse($followed as $maker)<a class="board-maker" href="{{ route('marketplace.public.maker', $maker->slug) }}">@include('marketplace.partials.craft-avatar')<span><strong>{{ $maker->name }}</strong><small>{{ $maker->city }}</small></span><span aria-hidden="true">↗</span></a>
@@ -46,7 +60,7 @@
         @forelse($orders as $order)<a class="order-summary panel" href="/account/orders/{{ $order->id }}"><div><strong>{{ $order->number }}</strong><p>{{ $order->created_at->format('M j, Y') }} · {{ $order->group_key === 'shipping' ? 'Shipping' : 'Market pickup' }} {{ $order->test_mode ? '· Test order' : '' }}</p></div><span>${{ number_format($order->total_cents/100,2) }} →</span></a>
         @empty<p>Orders placed with this email will appear here.</p><a class="text-link" href="/shop">Shop handmade goods →</a>@endforelse{{ $orders->links() }}
     </section>
-    <div class="account-foot"><p>Signed in as {{ $identity->email }}.</p><a class="text-link" href="/sell">Your maker workspace →</a>
+    <div class="account-foot"><p>Signed in as {{ $identity->email }}.</p>@if($shops->isEmpty())<a class="text-link" href="/sell">Open a maker shop →</a>@endif @unless($organizes)<a class="text-link" href="{{ route('marketplace.public.organizer.setup') }}">Manage a market →</a>@endunless
         <form action="/account/logout" method="post">@csrf<button class="text-button">Sign out</button></form>
     </div>
 @endif

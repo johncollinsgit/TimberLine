@@ -69,6 +69,14 @@ class MarketplaceAccess
         return $user->tenants()->where('tenants.id', $tenantId)->wherePivot('membership_active', true)->wherePivotIn('role', ['owner', 'tenant_owner', 'admin'])->firstOrFail();
     }
 
+    public function supportTenant(User $user): int
+    {
+        $store = $this->store();
+        abort_unless($store, 404);
+
+        return (int) $this->assertWorkspaceManager($user, (int) $store->tenant_id)->id;
+    }
+
     public function settings(): Setting
     {
         return Setting::query()->firstOrCreate(['id' => 1], ['checkout_enabled' => false, 'readiness' => []]);

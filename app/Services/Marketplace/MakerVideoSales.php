@@ -48,8 +48,7 @@ class MakerVideoSales
                 $totals[$bucket]['orders']++;
                 $previousOrder[$bucket] = $line->order_id;
             }
-            $net = $line->unit_price_cents * $line->quantity - $line->discount_cents;
-            $totals[$bucket]['net_merchandise_cents'] += $net - intdiv($net * $line->refunded_quantity, $line->quantity);
+            $totals[$bucket]['net_merchandise_cents'] += $line->netMerchandiseCents();
         }
 
         return $totals;

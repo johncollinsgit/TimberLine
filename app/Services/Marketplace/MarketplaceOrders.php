@@ -155,7 +155,7 @@ class MarketplaceOrders
             if ($checkout->group_key === 'shipping' && ($provider['shippingAddress']['countryCodeV2'] ?? '') !== 'US') {
                 $review[] = 'Shipping is available in the United States only.';
             }
-            $margin = $expected->sum(fn ($line) => $line['fee_cents'] * $line['quantity']);
+            $margin = $expected->sum(fn ($line) => MarketplaceRates::promotionMargin($line));
             if ($discount > $margin + (int) ($checkout->snapshot['subsidy_limit_cents'] ?? 0)) {
                 $review[] = 'The promotion exceeds the approved marketplace subsidy.';
             }
@@ -180,9 +180,9 @@ class MarketplaceOrders
             foreach ($mapped as [$snapshot, $line, $lineDiscount]) {
                 $local = OrderLine::query()->firstOrCreate(['order_id' => $order->id, 'provider_line_gid' => $line['id']], [
                     'video_tag_id' => $snapshot['video_tag_id'] ?? null, 'maker_id' => $snapshot['maker_id'], 'listing_id' => $snapshot['listing_id'], 'title' => $snapshot['title'], 'quantity' => $snapshot['quantity'],
-                    'unit_price_cents' => $snapshot['price_cents'], 'maker_unit_cents' => $snapshot['maker_cents'], 'rate_id' => $snapshot['rate_id'], 'discount_cents' => $lineDiscount,
+                    'unit_price_cents' => $snapshot['price_cents'], 'maker_unit_cents' => $snapshot['maker_cents'], 'maker_total_cents' => $snapshot['maker_total_cents'] ?? null, 'rate_id' => $snapshot['rate_id'], 'discount_cents' => $lineDiscount,
                 ]);
-                LedgerEntry::query()->firstOrCreate(['source_key' => 'sale:'.$local->id], ['maker_id' => $local->maker_id, 'order_line_id' => $local->id, 'kind' => 'merchandise', 'amount_cents' => $local->maker_unit_cents * $local->quantity]);
+                LedgerEntry::query()->firstOrCreate(['source_key' => 'sale:'.$local->id], ['maker_id' => $local->maker_id, 'order_line_id' => $local->id, 'kind' => 'merchandise', 'amount_cents' => $local->makerTotalCents()]);
             }
             $checkout->forceFill(['status' => 'paid', 'provider_order_gid' => $provider['id'], 'paid_at' => $checkout->paid_at ?? now()])->save();
             if ($connection->test_mode && $review === []) {
@@ -249,6 +249,9 @@ class MarketplaceOrders
                 }
                 $tracking = $fulfillment['trackingInfo'][0] ?? [];
                 $line->forceFill(['fulfillment_status' => 'fulfilled', 'fulfilled_at' => $line->fulfilled_at ?? now(), 'tracking_number' => $tracking['number'] ?? null, 'tracking_url' => $tracking['url'] ?? null])->save();
+                if ($line->wasChanged('fulfillment_status') && str_starts_with((string) $order->group_key, 'pickup:')) {
+                    app(MarketplaceNotifications::class)->pickupMilestone($line, 'collected');
+                }
             }
         }
     }
@@ -271,7 +274,7 @@ class MarketplaceOrders
                 }
                 abort_unless($item['quantity'] > 0 && $line->quantity >= $item['quantity'] + $line->refunded_quantity, 422);
                 $saleEligible = LedgerEntry::query()->where('source_key', 'sale:'.$line->id)->whereNotNull('eligible_at')->exists();
-                LedgerEntry::query()->create(['source_key' => $key, 'maker_id' => $line->maker_id, 'order_line_id' => $line->id, 'kind' => 'refund', 'amount_cents' => -$line->maker_unit_cents * $item['quantity'], 'eligible_at' => ! $order->test_mode && $saleEligible ? now() : null]);
+                LedgerEntry::query()->create(['source_key' => $key, 'maker_id' => $line->maker_id, 'order_line_id' => $line->id, 'kind' => 'refund', 'amount_cents' => -$line->makerRefundCents($item['quantity']), 'eligible_at' => ! $order->test_mode && $saleEligible ? now() : null]);
                 $line->increment('refunded_quantity', $item['quantity']);
                 // Refunds against already reviewed statements must stop an unpaid bank batch.
                 $statementIds = LedgerEntry::query()->where('order_line_id', $line->id)->whereNotNull('statement_id')->pluck('statement_id');
