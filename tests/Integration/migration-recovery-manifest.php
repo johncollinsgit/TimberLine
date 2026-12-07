@@ -3,6 +3,10 @@
 declare(strict_types=1);
 
 return [
+    '2026_12_07_210200_create_marketplace_customer_notifications.php' => [
+        'test' => 'tests/Integration/MarketplaceMySqlRecoveryTest.php',
+        'scenarios' => ['Restore the unread index without changing the recipient, delivery key, or read state.'],
+    ],
     '2026_12_07_173100_create_marketplace_ad_reports.php' => [
         'test' => 'tests/Integration/MarketplaceMySqlRecoveryTest.php',
         'scenarios' => ['Restore missing unique day index after table creation while retaining the operator report.'],

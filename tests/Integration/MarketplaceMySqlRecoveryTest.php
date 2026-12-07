@@ -65,6 +65,26 @@ it('does not delete conflicting marketplace identities to force a unique key rep
     }
 });
 
+it('repairs a missing notification unread index while preserving the received and read event', function (): void {
+    $migration = require database_path('migrations/2026_12_07_210200_create_marketplace_customer_notifications.php');
+    $migration->up();
+    $table = 'marketplace_customer_notifications';
+    $key = ['identity_id' => 887731, 'event_key' => str_repeat('a', 64)];
+    DB::table($table)->insert([...$key, 'kind' => 'follow', 'subject_id' => 123, 'maker_id' => 123,
+        'message' => 'Fixture activity.', 'created_at' => now(), 'read_at' => now()]);
+    $row = DB::table($table)->where($key);
+    $before = (array) $row->first();
+    try {
+        Schema::table($table, fn (Blueprint $t) => $t->dropIndex('mm_notice_unread'));
+        $migration->up();
+        $migration->up();
+        $migration->down();
+        expect(Schema::hasIndex($table, 'mm_notice_unread'))->toBeTrue()->and((array) $row->first())->toBe($before);
+    } finally {
+        $row->delete();
+    }
+});
+
 it('restores the missing top eight sharing index while retaining the customer list and sharing state', function (): void {
     $migration = require database_path('migrations/2026_12_07_210100_create_marketplace_customer_top_eights.php');
     $migration->up();
