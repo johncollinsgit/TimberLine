@@ -231,6 +231,9 @@ it('restores the source key without duplicating a verified market occurrence', f
 });
 
 it('repairs private support inbox keys and retains encrypted messages and read receipts', function (): void {
+    if (! Schema::hasTable('tenants')) {
+        (require database_path('migrations/2026_02_04_031802_create_tenants_table.php'))->up();
+    }
     $migration = require database_path('migrations/2026_12_07_235000_create_marketplace_support_messages.php');
     $migration->up();
     $tenant = DB::table('tenants')->insertGetId(['name' => 'Support fixture', 'slug' => 'support-recovery-'.Illuminate\Support\Str::uuid()]);
