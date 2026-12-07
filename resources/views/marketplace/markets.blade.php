@@ -19,6 +19,7 @@
                 <h2>{{ $market->name }}</h2>
                 <p><time datetime="{{ $start->toIso8601String() }}">{{ $start->format('l, F j · g:i a') }}</time>–<time datetime="{{ $end->toIso8601String() }}">{{ $end->format($start->isSameDay($end) ? 'g:i a T' : 'l, F j · g:i a T') }}</time><br>{{ $market->address }}</p>
                 @if($market->description)<p class="preserve-lines">{{ $market->description }}</p>@endif
+                <p><a class="text-link" href="{{ route('marketplace.public.community.index', ['market' => $market->slug]) }}">Posts from {{ $market->name }}</a></p>
                 <h3>Meet the makers</h3>
                 <div class="inline-actions">
                     @forelse($market->makers as $maker)
