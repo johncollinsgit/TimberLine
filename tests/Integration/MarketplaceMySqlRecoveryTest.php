@@ -12,6 +12,32 @@ beforeEach(function (): void {
     }
 });
 
+it('resumes community table and index creation with the submitted content and original photo permissions intact', function (): void {
+    $migration = require database_path('migrations/2026_12_08_080000_create_marketplace_community.php');
+    $migration->up();
+    $id = DB::table('marketplace_community_entries')->insertGetId(['request_key' => (string) \Illuminate\Support\Str::uuid(),
+        'identity_id' => 111, 'actor_kind' => 'customer', 'public_name' => 'Studio visitor', 'body' => 'Test contribution', 'status' => 'pending']);
+    DB::table('marketplace_community_photos')->insert(['entry_id' => $id, 'jpeg' => 'fixture', 'alt' => 'An unfinished bowl']);
+    $entry = DB::table('marketplace_community_entries')->where('id', $id);
+    $photo = DB::table('marketplace_community_photos')->where('entry_id', $id);
+    $before = [(array) $entry->first(), (array) $photo->first()];
+    try {
+        Schema::table('marketplace_community_entries', fn (Blueprint $t) => $t->dropUnique('mm_community_request'));
+        Schema::table('marketplace_community_entries', fn (Blueprint $t) => $t->dropIndex('mm_community_feed'));
+        Schema::drop('marketplace_community_likes');
+        $migration->up();
+        $migration->up();
+        $migration->down();
+        expect(Schema::hasIndex('marketplace_community_entries', 'mm_community_request', 'unique'))->toBeTrue()
+            ->and(Schema::hasIndex('marketplace_community_entries', 'mm_community_feed'))->toBeTrue()
+            ->and(Schema::hasTable('marketplace_community_likes'))->toBeTrue()
+            ->and([(array) $entry->first(), (array) $photo->first()])->toBe($before);
+    } finally {
+        $photo->delete();
+        $entry->delete();
+    }
+});
+
 it('recovers interrupted marketplace table and index DDL without changing encrypted evidence', function (): void {
     $migration = require database_path('migrations/2026_10_20_120000_create_marketplace_tables.php');
     $migration->up();
