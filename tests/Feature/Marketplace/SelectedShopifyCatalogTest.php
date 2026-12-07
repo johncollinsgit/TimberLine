@@ -1,0 +1,176 @@
+<?php
+
+use App\Jobs\RefreshMarketplaceChannelVariant;
+use App\Models\Marketplace\ChannelVariant;
+use App\Models\Marketplace\Identity;
+use App\Models\Marketplace\Listing;
+use App\Models\Marketplace\Maker;
+use App\Models\Marketplace\Membership;
+use App\Models\Marketplace\Operation;
+use App\Models\Marketplace\Store;
+use App\Models\ShopifyStore;
+use App\Models\Tenant;
+use App\Services\Marketplace\ShopifySelectedCatalog;
+use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Str;
+
+beforeEach(function (): void {
+    config(['marketplace.host' => 'marketsandmakers.test', 'marketplace.enabled' => true, 'marketplace.checkout_provider' => 'everbranch',
+        'services.shopify.stores.retail.client_secret' => 'signed-fixture', 'app.url' => 'https://app.theeverbranch.test']);
+    Route::middleware('web')->group(base_path('routes/marketplace.php'));
+    $routes = new Illuminate\Routing\RouteCollection;
+    foreach (collect(Route::getRoutes()->getRoutes())->sortBy(fn ($route) => str_starts_with((string) $route->getName(), 'marketplace.public.') ? 0 : 1) as $route) {
+        $routes->add($route);
+    }
+    Route::setRoutes($routes);
+    $this->withoutVite();
+    Queue::fake();
+    Http::preventStrayRequests();
+    $this->tenant = Tenant::create(['name' => 'Catalog maker', 'slug' => 'catalog-maker']);
+    Store::create(['tenant_id' => $this->tenant->id, 'name' => 'Marketplace', 'host' => 'marketsandmakers.test', 'verified_at' => now()]);
+    $this->maker = Maker::create(['tenant_id' => $this->tenant->id, 'name' => 'Selected Goods', 'slug' => 'selected-goods',
+        'city' => 'Easley', 'story' => 'Fixture', 'status' => 'approved']);
+    $this->owner = Identity::create(['email' => 'catalog@example.test', 'active' => true]);
+    Membership::create(['identity_id' => $this->owner->id, 'maker_id' => $this->maker->id, 'role' => 'owner', 'active' => true]);
+    $this->shop = ShopifyStore::create(['tenant_id' => $this->tenant->id, 'shop_domain' => 'preview.myshopify.com', 'store_key' => 'retail',
+        'store_role' => 'retail', 'access_token' => 'fictional-token', 'installed_at' => now()]);
+    $this->host = 'https://marketsandmakers.test';
+    $this->manage = $this->host.'/maker/'.$this->maker->id.'/store-catalog';
+    $this->provider = (object) ['title' => 'Handmade bowl', 'stock' => 2, 'price' => '14.00', 'photo' => 'https://cdn.shopify.com/first.jpg',
+        'status' => 'ACTIVE', 'available' => true, 'removed' => false, 'offline' => false];
+    $source = $this->provider;
+    Http::fake(function (Request $request) use ($source) {
+        expect($request->url())->toBe('https://preview.myshopify.com/admin/api/2026-10/graphql.json')
+            ->and($request->header('X-Shopify-Access-Token'))->toBe(['fictional-token']);
+        if ($source->offline) {
+            return Http::response([], 503);
+        }
+        $shop = ['myshopifyDomain' => 'preview.myshopify.com', 'currencyCode' => 'USD', 'primaryDomain' => ['host' => 'maker.example.test']];
+        $node = ['legacyResourceId' => '172', 'title' => 'Walnut', 'price' => $source->price, 'availableForSale' => $source->available,
+            'sellableOnlineQuantity' => $source->stock, 'inventoryPolicy' => 'DENY', 'inventoryItem' => ['legacyResourceId' => '116', 'tracked' => true],
+            'media' => ['nodes' => [['image' => ['url' => $source->photo]]]], 'product' => ['legacyResourceId' => '216',
+                'title' => $source->title, 'status' => $source->status, 'onlineStoreUrl' => 'https://maker.example.test/products/bowl']];
+        $query = $request['query'];
+        if (str_contains($query, 'SelectedCatalogHooks')) {
+            return Http::response(['data' => ['shop' => $shop, 'webhookSubscriptions' => ['nodes' => array_values($source->hooks ?? []), 'pageInfo' => ['hasNextPage' => false]]]]);
+        }
+        if (str_contains($query, 'SelectedCatalogAddHook')) {
+            $topic = $request['variables']['topic'];
+            $hook = $request['variables']['hook'];
+            expect($hook['uri'])->toBe('https://app.theeverbranch.test/webhooks/marketplace/store-catalog/shopify')
+                ->and($hook['includeFields'])->toContain(str_starts_with($topic, 'PRODUCTS_') ? 'id' : 'inventory_item_id');
+            $source->creates = ($source->creates ?? 0) + 1;
+            $source->hooks[$topic] = ['topic' => $topic, 'uri' => $hook['uri']];
+            if (($source->loseHook ?? false) && $topic === 'PRODUCTS_DELETE') {
+                return Http::response([], 503);
+            }
+
+            return Http::response(['data' => ['webhookSubscriptionCreate' => ['webhookSubscription' => $source->hooks[$topic], 'userErrors' => []]]]);
+        }
+        if (str_contains($query, 'SelectedCatalogBrowse')) {
+            return Http::response(['data' => ['shop' => $shop, 'productVariants' => ['nodes' => [$node], 'pageInfo' => ['hasNextPage' => false]]]]);
+        }
+        expect($query)->toContain('SelectedCatalogVariant')->and($request['variables']['id'])->toBe('gid://shopify/ProductVariant/172');
+
+        return Http::response(['data' => ['shop' => $shop, 'productVariant' => $source->removed ? null : $node]]);
+    });
+});
+
+function catalogSignal(object $case, string $event, string $topic, array $payload, string $secret = 'signed-fixture')
+{
+    $raw = json_encode($payload, JSON_THROW_ON_ERROR);
+
+    return $case->call('POST', 'https://app.theeverbranch.test/webhooks/marketplace/store-catalog/shopify', [], [], [], [
+        'CONTENT_TYPE' => 'application/json', 'HTTP_X_SHOPIFY_SHOP_DOMAIN' => 'preview.myshopify.com',
+        'HTTP_X_SHOPIFY_EVENT_ID' => $event, 'HTTP_X_SHOPIFY_TOPIC' => $topic,
+        'HTTP_X_SHOPIFY_HMAC_SHA256' => base64_encode(hash_hmac('sha256', $raw, $secret, true)),
+    ], $raw);
+}
+
+test('owners share individual variants with source price, inventory, photos and direct store checkout', function (): void {
+    $this->get($this->manage)->assertForbidden();
+    $this->post($this->manage, ['variant' => '172', 'share' => '1'])->assertForbidden();
+    Http::assertNothingSent();
+    $this->get($this->host.'/shop')->assertOk()->assertDontSee('Handmade bowl');
+    $this->withSession(['marketplace_identity' => $this->owner->id])->get($this->manage)->assertOk()->assertSee('Handmade bowl');
+    $this->post($this->manage, ['variant' => '172'])->assertSessionHasErrors('share');
+    $this->post($this->manage, ['variant' => '172', 'share' => '1'])->assertRedirect($this->manage);
+    $this->post($this->manage, ['variant' => '172', 'share' => '1'])->assertRedirect($this->manage);
+    $row = ChannelVariant::sole();
+    expect(Listing::count())->toBe(0);
+    $this->get($this->host.'/shop?q=bowl')->assertOk()->assertSee('Handmade bowl')->assertSee('$14.00')->assertSee('2 available online')->assertSee($this->provider->photo);
+    $this->get($this->host.'/shop?q=unrelated')->assertOk()->assertDontSee('Handmade bowl');
+    $this->get($this->host.'/makers/selected-goods')->assertOk()->assertSee('Shop at Selected Goods');
+    $this->get($this->host.'/shop/store/'.$row->id)->assertRedirect('https://maker.example.test/products/bowl?variant=172');
+    $other = Tenant::create(['name' => 'Independent shop', 'slug' => 'independent-shop']);
+    $this->shop->update(['tenant_id' => $other->id]);
+    $this->get($this->host.'/shop')->assertOk()->assertDontSee('Handmade bowl');
+    $this->post($this->manage, ['variant' => '172', 'share' => '1'])->assertConflict();
+    $this->shop->update(['tenant_id' => $this->tenant->id]);
+    $this->maker->update(['status' => 'pending']);
+    $this->get($this->host.'/shop')->assertOk()->assertDontSee('Handmade bowl');
+    $this->maker->update(['status' => 'approved']);
+    $this->delete($this->manage.'/'.$row->id)->assertRedirect($this->manage);
+    (new RefreshMarketplaceChannelVariant($row->id))->handle(app(ShopifySelectedCatalog::class));
+    expect(ChannelVariant::count())->toBe(0);
+});
+
+test('signed update, stock, and deletion signals invalidate selected rows and reconciliation uses current provider data', function (): void {
+    $this->withSession(['marketplace_identity' => $this->owner->id])->post($this->manage, ['variant' => '172', 'share' => '1'])->assertRedirect();
+    $row = ChannelVariant::sole();
+    $event = (string) Str::uuid();
+    catalogSignal($this, $event, 'products/update', ['id' => 216], 'wrong')->assertUnauthorized();
+    catalogSignal($this, (string) Str::uuid(), 'products/update', ['id' => 123])->assertNoContent();
+    expect(Operation::where('kind', 'selected_catalog_event')->count())->toBe(0);
+    $this->provider->title = 'Revised walnut bowl';
+    $this->provider->stock = 4;
+    $this->provider->price = '17.25';
+    $this->provider->photo = 'https://cdn.shopify.com/updated.jpg';
+    catalogSignal($this, $event, 'products/update', ['id' => 216, 'title' => 'Obsolete delivery body'])->assertNoContent();
+    expect($row->fresh()->checked_at)->toBeNull();
+    $this->get($this->host.'/shop')->assertOk()->assertDontSee('Handmade bowl');
+    $job = new RefreshMarketplaceChannelVariant($row->id);
+    $job->handle(app(ShopifySelectedCatalog::class));
+    $this->get($this->host.'/shop')->assertOk()->assertSee($this->provider->title)->assertSee('$17.25')->assertSee('4 available online')->assertSee($this->provider->photo)->assertDontSee('Obsolete delivery body');
+    catalogSignal($this, $event, 'products/update', ['id' => 216, 'title' => 'Obsolete delivery body'])->assertNoContent();
+    catalogSignal($this, $event, 'products/update', ['id' => 216, 'title' => 'Changed body'])->assertConflict();
+    expect(Operation::where('kind', 'selected_catalog_event')->count())->toBe(1)->and($row->fresh()->checked_at)->not->toBeNull();
+    $this->provider->stock = 0;
+    catalogSignal($this, (string) Str::uuid(), 'inventory_levels/update', ['inventory_item_id' => 116, 'available' => 999])->assertNoContent();
+    $job->handle(app(ShopifySelectedCatalog::class));
+    $this->get($this->host.'/shop')->assertOk()->assertSee('Sold out at the maker')->assertDontSee('Shop at Selected Goods');
+    $this->get($this->host.'/shop/store/'.$row->id)->assertGone();
+    $this->provider->removed = true;
+    catalogSignal($this, (string) Str::uuid(), 'products/delete', ['id' => 216])->assertNoContent();
+    $job->handle(app(ShopifySelectedCatalog::class));
+    expect($row->fresh()->visible)->toBeFalse()->and($row->fresh()->snapshot)->toBeNull();
+    $this->get($this->host.'/shop/store/'.$row->id)->assertNotFound();
+});
+
+test('unpublished variants and stale sources never advertise an unverified purchase', function (): void {
+    $this->provider->status = 'DRAFT';
+    $this->withSession(['marketplace_identity' => $this->owner->id])->post($this->manage, ['variant' => '172', 'share' => '1'])->assertUnprocessable();
+    expect(ChannelVariant::count())->toBe(0);
+    $this->provider->status = 'ACTIVE';
+    $this->post($this->manage, ['variant' => '172', 'share' => '1'])->assertRedirect();
+    $this->provider->offline = true;
+    $this->get($this->host.'/shop/store/'.ChannelVariant::sole()->id)->assertServiceUnavailable();
+    $this->travel(61)->minutes();
+    $this->get($this->host.'/shop')->assertOk()->assertDontSee('Handmade bowl');
+});
+
+test('updates require separate owner permission and recover only missing subscriptions after a lost response', function (): void {
+    $this->post($this->manage.'/updates', ['updates' => '1'])->assertForbidden();
+    $this->withSession(['marketplace_identity' => $this->owner->id])->post($this->manage.'/updates', ['updates' => '1'])->assertConflict();
+    $this->post($this->manage, ['variant' => '172', 'share' => '1'])->assertRedirect();
+    $this->post($this->manage.'/updates')->assertSessionHasErrors('updates');
+    $this->provider->loseHook = true;
+    $this->post($this->manage.'/updates', ['updates' => '1'])->assertServiceUnavailable();
+    expect($this->provider->creates)->toBe(2);
+    $this->post($this->manage.'/updates', ['updates' => '1'])->assertRedirect();
+    $this->post($this->manage.'/updates', ['updates' => '1'])->assertRedirect();
+    expect($this->provider->creates)->toBe(5)->and(array_keys($this->provider->hooks))->toBe(ShopifySelectedCatalog::TOPICS);
+});

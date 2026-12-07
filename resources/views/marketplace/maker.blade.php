@@ -34,5 +34,7 @@
         @foreach($markets as $market)<li><a href="{{ route('marketplace.public.markets', ['maker' => $maker->slug]) }}#market-{{ $market->id }}">{{ $market->name }}</a> · {{ $market->starts_at->timezone($market->timezone)->format('M j, Y') }}</li>@endforeach
     </ul></section>
 @endif
-<h2 id="maker-goods">Shop {{ $maker->name }}</h2><div class="product-grid">@forelse($listings as $listing)@include('marketplace.partials.card')@empty<p>Fresh goods are on their way. Check back soon.</p>@endforelse</div></div>
+<h2 id="maker-goods">Shop {{ $maker->name }}</h2><div class="product-grid">@forelse($listings as $listing)@include('marketplace.partials.card')@empty @if($channelVariants->total() === 0)<p>Fresh goods are on their way. Check back soon.</p>@endif @endforelse</div>
+@include('marketplace.partials.store-products')
+</div>
 @endsection

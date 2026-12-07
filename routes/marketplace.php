@@ -24,6 +24,13 @@ if (config('marketplace.host')) {
         Route::get('/market-feed', [\App\Http\Controllers\Marketplace\MarketController::class, 'feed'])->name('market-feed');
         Route::get('/makers', [StorefrontController::class, 'makers'])->name('makers');
         Route::get('/shop', [StorefrontController::class, 'shop'])->name('shop');
+        Route::get('/shop/store/{selection}', [\App\Http\Controllers\Marketplace\SelectedCatalogController::class, 'visit'])->whereNumber('selection')->middleware('throttle:40,1')->name('selected-catalog.visit');
+        Route::prefix('/maker/{id}/store-catalog')->whereNumber('id')->controller(\App\Http\Controllers\Marketplace\SelectedCatalogController::class)->group(function (): void {
+            Route::get('/', 'show')->middleware('throttle:30,1,mm-catalog-browse')->name('selected-catalog');
+            Route::post('/', 'select')->middleware('throttle:30,1,mm-catalog-select')->name('selected-catalog.select');
+            Route::post('/updates', 'updates')->middleware('throttle:6,1,mm-catalog-updates')->name('selected-catalog.updates');
+            Route::delete('/{selection}', 'remove')->whereNumber('selection')->name('selected-catalog.remove');
+        });
         Route::prefix('/studio-auth/meta')->middleware('throttle:30,1,studio-meta')->group(function (): void {
             Route::get('/start', [\App\Http\Controllers\Marketplace\StudioMetaController::class, 'start'])->name('studio.meta.start');
             Route::get('/callback', [\App\Http\Controllers\Marketplace\StudioMetaController::class, 'callback'])->name('studio.meta.callback');
@@ -154,5 +161,6 @@ Route::middleware(['auth', MarketplaceAppHost::class.':operator'])->prefix('mark
 
 Route::post('/webhooks/marketplace/shopify/{connection}', [ShopifyWebhookController::class, 'receive'])->withoutMiddleware([\Illuminate\Foundation\Http\Middleware\VerifyCsrfToken::class])->middleware('throttle:240,1')->name('marketplace.webhook');
 Route::post('/webhooks/marketplace/stripe', [\App\Http\Controllers\Marketplace\StripeWebhookController::class, 'receive'])->withoutMiddleware([\Illuminate\Foundation\Http\Middleware\VerifyCsrfToken::class])->middleware('throttle:240,1')->name('marketplace.stripe.webhook');
+Route::post('/webhooks/marketplace/store-catalog/shopify', \App\Http\Controllers\Marketplace\SelectedCatalogWebhook::class)->withoutMiddleware([\Illuminate\Foundation\Http\Middleware\VerifyCsrfToken::class])->name('marketplace.selected-catalog.webhook');
 
 Route::post('/webhooks/marketplace/paypal', [\App\Http\Controllers\Marketplace\PayPalWebhookController::class, 'receive'])->withoutMiddleware([\Illuminate\Foundation\Http\Middleware\VerifyCsrfToken::class])->middleware('throttle:240,1')->name('marketplace.paypal.webhook');

@@ -42,6 +42,7 @@
         @forelse($listings as $listing)
             @include('marketplace.partials.card')
         @empty
+            @if($channelVariants->total() === 0)
             <div class="empty-state">
                 <span aria-hidden="true">✳</span>
                 @if(array_filter($filters))
@@ -54,10 +55,12 @@
                     <a class="text-link" href="{{ route('marketplace.public.sell') }}">Become a founding maker →</a>
                 @endif
             </div>
+            @endif
         @endforelse
     </div>
     @if($listings->hasPages())
         <div class="pagination">{{ $listings->links() }}</div>
     @endif
+    @include('marketplace.partials.store-products')
 </div>
 @endsection

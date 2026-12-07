@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Marketplace;
 
 use App\Http\Controllers\Controller;
+use App\Models\Marketplace\ChannelVariant;
 use App\Models\Marketplace\Checkout;
 use App\Models\Marketplace\Listing;
 use App\Models\Marketplace\Maker;
@@ -60,6 +61,11 @@ class StorefrontController extends Controller
 
         return view('marketplace.shop', [
             'listings' => $query->latest('id')->paginate(12)->appends($filters),
+            'channelVariants' => ChannelVariant::publiclyVisible()->with('maker')
+                ->when($search, fn ($q) => $q->where(fn ($sub) => $sub->where('title', 'like', '%'.$search.'%')->orWhereHas('maker', fn ($m) => $m->where('name', 'like', '%'.$search.'%'))))
+                ->when($city, fn ($q) => $q->whereHas('maker', fn ($m) => $m->where('city', $city)))
+                ->when($category || filled($filters['delivery'] ?? null), fn ($q) => $q->whereRaw('1 = 0'))
+                ->orderBy('title')->orderBy('id')->paginate(12, ['*'], 'store_page')->withQueryString(),
             'categories' => $this->listings()->distinct()->orderBy('category')->pluck('category'),
             'cities' => Maker::query()->where('status', 'approved')->distinct()->orderBy('city')->pluck('city'),
             'filters' => $filters,
@@ -92,7 +98,8 @@ class StorefrontController extends Controller
         $identity = $access->identity($request);
         $isFollowing = $identity && DB::table('marketplace_maker_follows')->where(['maker_id' => $maker->id, 'identity_id' => $identity->id])->exists();
 
-        return view('marketplace.maker', [...compact('maker', 'identity', 'isFollowing'), 'markets' => $markets, 'videos' => $videos, 'liveShows' => app(\App\Services\Marketplace\MakerLiveStream::class)->visible($maker->id), 'channelArt' => $channelArt, 'listings' => $this->listings()->where('maker_id', $maker->id)->get()]);
+        return view('marketplace.maker', [...compact('maker', 'identity', 'isFollowing'), 'markets' => $markets, 'videos' => $videos, 'liveShows' => app(\App\Services\Marketplace\MakerLiveStream::class)->visible($maker->id), 'channelArt' => $channelArt, 'listings' => $this->listings()->where('maker_id', $maker->id)->get(),
+            'channelVariants' => ChannelVariant::publiclyVisible()->with('maker')->where('maker_id', $maker->id)->orderBy('title')->orderBy('id')->paginate(12, ['*'], 'store_page')]);
     }
 
     public function follow(Request $request, string $slug, MarketplaceAccess $access)
