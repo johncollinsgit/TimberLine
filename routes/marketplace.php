@@ -127,6 +127,9 @@ if (config('marketplace.host')) {
         Route::post('/sell', [MakerController::class, 'apply'])->middleware('throttle:5,60')->name('apply');
         Route::get('/maker/{id}', [MakerController::class, 'dashboard'])->whereNumber('id')->name('maker.dashboard');
         Route::get('/maker/{id}/profile', [\App\Http\Controllers\Marketplace\MakerProfileController::class, 'edit'])->whereNumber('id')->name('maker.profile.edit');
+        Route::post('/maker/{id}/profile/person', [\App\Http\Controllers\Marketplace\MakerPersonController::class, 'save'])->whereNumber('id')->middleware('throttle:30,1')->name('maker.profile.person');
+        Route::get('/makers/{slug}/person/{key}', [\App\Http\Controllers\Marketplace\MakerPersonController::class, 'show'])->whereUuid('key')->name('person');
+        Route::get('/makers/{slug}/person/{key}/photo', [\App\Http\Controllers\Marketplace\MakerPersonController::class, 'photo'])->whereUuid('key')->name('person.photo');
         Route::post('/maker/{id}/profile', [\App\Http\Controllers\Marketplace\MakerProfileController::class, 'save'])->whereNumber('id')->name('maker.profile.save');
         Route::post('/maker/{id}/photos', [\App\Http\Controllers\Marketplace\MakerPhotoController::class, 'store'])->whereNumber('id')->middleware('throttle:16,1,mm-maker-photo')->name('maker.photos.store');
         Route::delete('/maker/{id}/photos/{photo}', [\App\Http\Controllers\Marketplace\MakerPhotoController::class, 'destroy'])->whereNumber('id')->whereUuid('photo')->name('maker.photos.destroy');

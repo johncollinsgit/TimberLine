@@ -29,6 +29,7 @@
         <button class="button">Save featured businesses</button>
     </form>
     @endif
+    @include('marketplace.partials.person-profile-editor')
     <section class="panel" id="gallery"><h2>Photo gallery</h2>
         <form method="post" action="{{ route('marketplace.public.maker.photos.store', $maker->id) }}" enctype="multipart/form-data" class="stack">
             @csrf<label>Photo<input type="file" name="photo" required accept="image/jpeg,image/png,image/webp"></label>

@@ -175,6 +175,13 @@ test('a shopper can move between goods, the public people behind a maker, approv
     $good = '/shop/goods/'.$maker->slug.'/christmas-garland';
     $profile = '/makers/'.$maker->slug;
     $this->get($base.'/shop')->assertOk()->assertSee($good, false);
+    $this->get($base.$good)->assertOk()->assertDontSee('/makers/'.$person->slug, false);
+    $owner = \App\Models\Marketplace\Identity::create(['email' => 'journey-owner@example.test', 'active' => true]);
+    foreach ([$maker, $person] as $page) {
+        \App\Models\Marketplace\Membership::create(['maker_id' => $page->id, 'identity_id' => $owner->id, 'role' => 'owner', 'active' => true]);
+    }
+    $personSetting = $base.'/maker/'.$maker->id.'/profile/person';
+    $this->withSession(['marketplace_identity' => $owner->id])->post($personSetting, ['mode' => 'page', 'page_id' => $person->id])->assertRedirect();
     $this->get($base.$good)->assertOk()->assertSee('16oz Cotton Wick')->assertSee($profile, false)
         ->assertSee('/makers/'.$person->slug, false)->assertSee('/markets/december-market', false)
         ->assertSee('/community?maker='.$maker->slug, false)->assertSee('theforestrystudio.com/products/christmas-garland?variant=', false);
@@ -183,9 +190,9 @@ test('a shopper can move between goods, the public people behind a maker, approv
     $this->get($base.$profile.'?section=products')->assertOk()->assertSee($good, false)->assertDontSee('id="maker-posts"', false);
     $this->get($base.$profile.'?section=markets')->assertOk()->assertSee('/markets/december-market', false)->assertDontSee('id="maker-goods"', false);
     $this->get($base.'/markets/december-market')->assertOk()->assertSee($profile, false);
-    $this->get($base.'/community?maker='.$maker->slug)->assertOk()->assertSee('Sign in to post, comment or like');
+    $this->withSession(['marketplace_identity' => null])->get($base.'/community?maker='.$maker->slug)->assertOk()->assertSee('Sign in to post, comment or like');
     $market->makers()->updateExistingPivot($maker, ['status' => 'requested']);
-    $person->update(['private_details' => ['public_profile' => ['business_ids' => []]]]);
+    $this->withSession(['marketplace_identity' => $owner->id])->post($personSetting, ['mode' => 'off'])->assertRedirect();
     $this->get($base.$good)->assertOk()->assertDontSee('/markets/december-market', false)->assertDontSee('/makers/'.$person->slug, false);
     $this->get($base.'/shop/goods/'.$maker->slug.'/missing')->assertNotFound();
     $maker->update(['status' => 'suspended']);

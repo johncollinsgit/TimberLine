@@ -40,14 +40,35 @@ class MakerProfile
 
     public function linkedProfiles(Maker $business): Collection
     {
-        $editorial = collect(config('marketplace-makers'))->filter(fn ($profile) => in_array($business->slug, $profile['businesses'] ?? [], true))->keys();
-        $owners = Membership::where('maker_id', $business->id)->where('active', true)->where('role', 'owner')->select('identity_id');
-        $candidates = Maker::where('status', 'approved')->where('id', '!=', $business->id)
-            ->where(fn ($query) => $query->whereIn('slug', $editorial)->orWhereHas('memberships', fn ($members) => $members
-                ->where('active', true)->where('role', 'owner')->whereIn('identity_id', $owners)))
-            ->orderBy('name')->get();
+        $link = $this->personAttachment($business);
+        if (! $link) {
+            return collect();
+        }
+        if ($link['kind'] === 'card') {
+            $params = [$business->slug, $link['key']];
 
-        return $candidates->filter(fn ($candidate) => $this->businesses($candidate)->contains('id', $business->id))->values();
+            return collect([['name' => $link['name'], 'city' => null, 'url' => route('marketplace.public.person', $params),
+                'photo' => ! empty($link['photo']) ? route('marketplace.public.person.photo', $params) : null]]);
+        }
+        $page = $this->businessChoices($link['owner_id'], $business)->find($link['page_id']);
+        if (! $page) {
+            return collect();
+        }
+
+        return collect([['name' => $page->name, 'city' => $page->city, 'url' => route('marketplace.public.maker', $page->slug),
+            'photo' => $page->channelArt() ? $page->channelArt().'-avatar.webp' : $page->image_url]]);
+    }
+
+    public function personAttachment(Maker $business): ?array
+    {
+        $link = $business->private_details['public_profile']['person_attachment'] ?? [];
+        if ($business->status !== 'approved' || ! in_array($link['kind'] ?? '', ['page', 'card'], true) || empty($link['owner_id'])) {
+            return null;
+        }
+        $active = Membership::where(['maker_id' => $business->id, 'identity_id' => $link['owner_id'], 'role' => 'owner', 'active' => true])
+            ->whereHas('identity', fn ($identity) => $identity->where('active', true))->exists();
+
+        return $active ? $link : null;
     }
 
     public function photos(Maker $maker): array
@@ -57,9 +78,25 @@ class MakerProfile
 
     public function businesses(Maker $maker): Collection
     {
+        $owners = Membership::where(['maker_id' => $maker->id, 'active' => true, 'role' => 'owner'])
+            ->whereHas('identity', fn ($identity) => $identity->where('active', true))->pluck('identity_id');
+        $attached = $owners->isEmpty() ? collect() : Maker::where('status', 'approved')->where('id', '!=', $maker->id)
+            ->whereHas('memberships', fn ($q) => $q->whereIn('identity_id', $owners)->where('active', true)->where('role', 'owner'))
+            ->get()->filter(function ($business) use ($maker, $owners) {
+                $link = $business->private_details['public_profile']['person_attachment'] ?? [];
+
+                return ($link['kind'] ?? '') === 'page' && ($link['page_id'] ?? 0) === $maker->id && $owners->contains($link['owner_id'])
+                    && $this->personAttachment($business) !== null;
+            });
+
+        return $this->featuredBusinesses($maker)->concat($attached)->unique('id')->sortBy('name')->values();
+    }
+
+    public function featuredBusinesses(Maker $maker): Collection
+    {
         $profile = $maker->private_details['public_profile'] ?? [];
         if (! array_key_exists('business_ids', $profile)) {
-            return Maker::where('status', 'approved')->whereIn('slug', config('marketplace-makers.'.$maker->slug.'.businesses', []))->orderBy('name')->get();
+            return collect();
         }
         $ownerId = (int) ($profile['linked_by'] ?? 0);
         $stillOwner = $profile['business_ids'] && Membership::where(['maker_id' => $maker->id, 'identity_id' => $ownerId, 'active' => true, 'role' => 'owner'])
