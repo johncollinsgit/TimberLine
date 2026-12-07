@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\Schema;
 uses(Tests\TestCase::class);
 
 it('repairs the authenticator identity relationship without restoring used codes or stale sessions', function (): void {
+    (require database_path('migrations/2026_10_20_120000_create_marketplace_tables.php'))->up();
     $migration = require database_path('migrations/2026_12_08_001000_create_marketplace_identity_factors_table.php');
     $migration->up();
     $table = 'marketplace_identity_factors';
@@ -28,6 +29,8 @@ it('repairs the authenticator identity relationship without restoring used codes
 });
 
 it('allows one of two simultaneous authenticator submissions on independent MySQL connections', function (string $kind): void {
+    (require database_path('migrations/2026_10_20_120000_create_marketplace_tables.php'))->up();
+    (require database_path('migrations/2026_12_08_001000_create_marketplace_identity_factors_table.php'))->up();
     $identity = \App\Models\Marketplace\Identity::create(['email' => 'factor-race-'.bin2hex(random_bytes(6)).'@example.test', 'active' => true]);
     $service = app(\App\Services\Marketplace\MemberAuthenticator::class);
     $secret = $service->newSecret();
