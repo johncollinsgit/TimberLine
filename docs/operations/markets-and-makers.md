@@ -271,6 +271,12 @@ collection requires the buyer’s code. Operators approve the current positive
 statement, make the bank payment outside Everbranch, and record the exact amount
 and actual bank reference. V1 does not move supplier money automatically.
 
+### Customer returns
+
+A buyer signs in with their checkout email, opens the order, and requests a return from the maker of a fulfilled item. Each maker reviews their own requests in **Maker orders → Manage customer returns**, replies with return instructions or a reason for declining, and confirms when the goods arrive. Private notes stay encrypted. Both parties receive scoped in-app updates. A buyer can request another partial return after the preceding one is declined or its refund is reconciled.
+
+The operator opens **Customer orders → Review returns received by makers** to preview the original payment refund and confirm the amount. All attempts for the same return use one durable provider operation key. The receipt shows **Refund confirmed** only after the supplier ledger contains the matching provider refund on that order line. Receiving the goods does not add inventory. Uncollected event pickups continue to follow their separate deadline and no-show agreement.
+
 Refunds go through the original payment account, with original paid amounts/tax and
 durable request IDs. Confirmed refunds reverse original supplier merchandise
 obligations once; shipping refunds and retained actual processing costs are separate.

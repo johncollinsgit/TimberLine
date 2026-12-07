@@ -18,8 +18,10 @@
                     <time datetime="{{ \Illuminate\Support\Carbon::parse($item->created_at)->toIso8601String() }}">{{ \Illuminate\Support\Carbon::parse($item->created_at)->diffForHumans() }}</time>
                 </div>
                 <div class="inline-actions">
-                    @if(in_array($item->kind, ['pickup_ready', 'pickup_collected', 'pickup_reminder', 'pickup_option'], true))
+                    @if(in_array($item->kind, ['pickup_ready', 'pickup_collected', 'pickup_reminder', 'pickup_option', 'return_update'], true))
                         <a class="text-link" href="{{ route('marketplace.public.account.order', $item->subject_id) }}">View order</a>
+                    @elseif($item->kind === 'return_requested')
+                        <a class="text-link" href="{{ route('marketplace.public.returns.maker', $item->maker_id) }}">Review returns</a>
                     @elseif($item->kind === 'pickup_ask_received')
                         <a class="text-link" href="{{ route('marketplace.public.pickup.maker', $item->maker_id) }}">Review pickup requests</a>
                     @elseif($item->kind === 'pickup_ask')

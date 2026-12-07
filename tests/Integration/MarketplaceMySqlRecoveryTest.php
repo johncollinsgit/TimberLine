@@ -6,6 +6,24 @@ use Illuminate\Support\Facades\Schema;
 
 uses(Tests\TestCase::class);
 
+it('restores return request indexes and preserves the original correspondence', function (): void {
+    $migration = require database_path('migrations/2026_12_08_110000_create_marketplace_returns.php');
+    $migration->up();
+    $id = DB::table('marketplace_returns')->insertGetId(['request_key' => (string) \Illuminate\Support\Str::uuid(), 'order_line_id' => 72, 'quantity' => 1, 'status' => 'requested', 'buyer_message' => 'encrypted-test-note']);
+    try {
+        Schema::table('marketplace_returns', fn (Blueprint $t) => $t->dropUnique('mm_return_request'));
+        Schema::table('marketplace_returns', fn (Blueprint $t) => $t->dropIndex('mm_return_line'));
+        $migration->up();
+        $migration->up();
+        $migration->down();
+        expect(Schema::hasIndex('marketplace_returns', 'mm_return_request'))->toBeTrue()
+            ->and(Schema::hasIndex('marketplace_returns', 'mm_return_line'))->toBeTrue()
+            ->and(DB::table('marketplace_returns')->where('id', $id)->value('buyer_message'))->toBe('encrypted-test-note');
+    } finally {
+        DB::table('marketplace_returns')->where('id', $id)->delete();
+    }
+});
+
 it('replays event pickup DDL without changing accepted offers or organizer earnings', function (): void {
     $migration = require database_path('migrations/2026_12_08_090000_create_marketplace_event_pickups.php');
     $migration->up();

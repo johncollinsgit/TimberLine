@@ -42,6 +42,9 @@ if (config('marketplace.host')) {
         require __DIR__.'/marketplace-customer-favorites.php';
         require __DIR__.'/marketplace-organizers.php';
         require __DIR__.'/marketplace-event-pickup.php';
+        Route::post('/account/orders/{orderId}/lines/{lineId}/returns', [\App\Http\Controllers\Marketplace\MakerReturnController::class, 'requestReturn'])->whereNumber(['orderId', 'lineId'])->middleware('throttle:12,1')->name('returns.request');
+        Route::get('/maker/{makerId}/returns', [\App\Http\Controllers\Marketplace\MakerReturnController::class, 'maker'])->whereNumber('makerId')->name('returns.maker');
+        Route::post('/maker/{makerId}/returns/{caseId}', [\App\Http\Controllers\Marketplace\MakerReturnController::class, 'review'])->whereNumber(['makerId', 'caseId'])->middleware('throttle:20,1')->name('returns.review');
         Route::get('/maker/{id}/stats', [\App\Http\Controllers\Marketplace\MakerStatsController::class, 'show'])->whereNumber('id')->name('maker.stats');
         Route::get('/advertising', [\App\Http\Controllers\Marketplace\AdvertisingController::class, 'index'])->name('advertising');
         Route::post('/maker/{id}/advertising', [\App\Http\Controllers\Marketplace\AdvertisingController::class, 'requestPlacement'])->whereNumber('id')->middleware('throttle:8,60,mm-ad-request')->name('maker.advertising');
@@ -180,6 +183,7 @@ Route::middleware(['auth', MarketplaceAppHost::class.':operator'])->prefix('mark
     Route::post('/makers/{id}/retail-benefit', [\App\Http\Controllers\Marketplace\RetailBenefitController::class, 'update'])->whereNumber('id')->name('maker.retail-benefit');
     Route::post('/markets', [\App\Http\Controllers\Marketplace\MarketController::class, 'save'])->name('markets.save');
     Route::post('/markets/{id}/makers', [\App\Http\Controllers\Marketplace\MarketController::class, 'participant'])->name('markets.makers');
+    Route::get('/returns', [\App\Http\Controllers\Marketplace\MakerReturnController::class, 'operations'])->name('returns');
     Route::post('/settings', [OperatorController::class, 'settings'])->name('settings');
     Route::post('/wallet', [\App\Http\Controllers\Marketplace\WalletController::class, 'connect'])->middleware('throttle:5,10')->name('wallet.connect');
     Route::post('/connection', [OperatorController::class, 'connection'])->middleware('throttle:5,10')->name('connection');
