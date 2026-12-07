@@ -13,7 +13,7 @@
     $makerMode = ($consoleRole ?? '') === 'maker';
     $groups = \App\Services\Marketplace\MarketplaceManagementPresentation::groups($makerMode ? 'maker' : 'operator');
     $activeTab = $consoleTab ?? ($makerMode ? 'products' : 'overview');
-    $activeLabel = collect($groups)->flatMap(fn($items) => $items)->get($activeTab, 'Maker details');
+    $activeLabel = $activeTab === 'support' ? 'Support inbox' : collect($groups)->flatMap(fn($items) => $items)->get($activeTab, 'Maker details');
     $retainedFilters = $makerMode || $previewMode ? [] : request()->only(['from', 'to', 'maker', 'customer', 'include_test']);
 @endphp
 <body class="mm-console" data-mm-role="{{ $consoleRole ?? 'operator' }}">
@@ -31,6 +31,9 @@
                 @endforeach
                 </div>
             @endforeach
+            @if(!$makerMode && !$previewMode)
+                <div class="mm-nav-group"><p>Customer service</p><a href="{{ route('marketplace.operator.support') }}" @if($activeTab === 'support') aria-current="page" @endif>Support inbox</a></div>
+            @endif
             @if(!$previewMode)
                 <div class="mm-nav-group"><p>Video</p>
                     @if($makerMode)
