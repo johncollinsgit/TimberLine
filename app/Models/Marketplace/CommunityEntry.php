@@ -1,0 +1,76 @@
+<?php
+
+namespace App\Models\Marketplace;
+
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
+
+class CommunityEntry extends Model
+{
+    protected $table = 'marketplace_community_entries';
+
+    protected $guarded = [];
+
+    protected function casts(): array
+    {
+        return ['published_at' => 'datetime', 'reported_at' => 'datetime'];
+    }
+
+    public function identity(): BelongsTo
+    {
+        return $this->belongsTo(Identity::class);
+    }
+
+    public function maker(): BelongsTo
+    {
+        return $this->belongsTo(Maker::class);
+    }
+
+    public function market(): BelongsTo
+    {
+        return $this->belongsTo(Market::class);
+    }
+
+    public function parent(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'parent_id');
+    }
+
+    public function replies(): HasMany
+    {
+        return $this->hasMany(self::class, 'parent_id');
+    }
+
+    public function photo(): HasOne
+    {
+        return $this->hasOne(CommunityPhoto::class, 'entry_id')->select('entry_id', 'alt', 'feature_consented_at', 'featured_at');
+    }
+
+    public function likes(): HasMany
+    {
+        return $this->hasMany(CommunityLike::class, 'entry_id');
+    }
+
+    public function scopePublished(Builder $query): Builder
+    {
+        return $query->where('status', 'published')
+            ->whereHas('identity', fn ($identity) => $identity->where('active', true))
+            ->where(fn ($q) => $q->whereNull('maker_id')->orWhereHas('maker', fn ($maker) => $maker->where('status', 'approved')))
+            ->where(fn ($q) => $q->whereNull('market_id')->orWhereHas('market', fn ($market) => $market->where('status', 'published')));
+    }
+
+    public function scopeVisible(Builder $query): Builder
+    {
+        return $query->published()->where(fn ($q) => $q->whereNull('parent_id')->orWhereHas('parent', fn ($parent) => $parent->published()));
+    }
+
+    public function scopeForFeed(Builder $query, ?Identity $viewer): Builder
+    {
+        return $query->visible()->with(['photo', 'maker:id,name,slug,image_url', 'market:id,name,slug'])
+            ->withCount(['likes', 'replies' => fn ($replies) => $replies->published()])
+            ->withExists(['likes as viewer_likes' => fn ($likes) => $likes->where('identity_id', $viewer?->id ?? 0)]);
+    }
+}

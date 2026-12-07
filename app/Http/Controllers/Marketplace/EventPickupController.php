@@ -1,0 +1,153 @@
+<?php
+
+namespace App\Http\Controllers\Marketplace;
+
+use App\Http\Controllers\Controller;
+use App\Models\Marketplace\Audit;
+use App\Models\Marketplace\EventPickupLine;
+use App\Models\Marketplace\Identity;
+use App\Models\Marketplace\Market;
+use App\Models\Marketplace\MarketOrganizer;
+use App\Models\Marketplace\PickupAsk;
+use App\Models\Marketplace\PickupOffer;
+use App\Models\Marketplace\PickupProgram;
+use App\Services\Marketplace\EventPickupOffers;
+use App\Services\Marketplace\MarketplaceAccess;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+
+class EventPickupController extends Controller
+{
+    public function __construct(private MarketplaceAccess $access, private EventPickupOffers $offers) {}
+
+    public function program(Request $request, int $market)
+    {
+        $viewer = $this->access->identity($request);
+        abort_unless($viewer, 403);
+        $data = $request->validate(['enabled' => 'required|boolean']);
+        DB::transaction(function () use ($market, $viewer, $data): void {
+            $event = Market::where('status', 'published')->whereNotNull('pickup_location_id')->lockForUpdate()->findOrFail($market);
+            $organizers = MarketOrganizer::where('market_id', $event->id)->where('status', 'approved')
+                ->whereHas('identity', fn ($q) => $q->where('active', true))->lockForUpdate()->get();
+            $claim = $organizers->firstWhere('identity_id', $viewer->id);
+            abort_unless($claim, 403);
+            $program = PickupProgram::find($market);
+            abort_unless($program ? $program->organizer_assignment_id === $claim->id : $organizers->count() === 1, 409, 'The marketplace operator must designate the organizer for this event.');
+            PickupProgram::updateOrCreate(['market_id' => $market], ['organizer_assignment_id' => $claim->id, 'active' => (bool) $data['enabled']]);
+        });
+
+        return back()->with('status', 'Event pickup participation saved.');
+    }
+
+    public function maker(Request $request, int $makerId)
+    {
+        $maker = $this->access->maker($request, $makerId);
+        $markets = Market::where('status', 'published')->where('ends_at', '>', now())->whereNotNull('pickup_location_id')
+            ->whereIn('id', PickupProgram::select('market_id')->where('active', true))
+            ->whereHas('makers', fn ($q) => $q->where('marketplace_makers.id', $maker->id)->where('marketplace_market_makers.status', 'approved'))->orderBy('starts_at')->get();
+        $listings = $maker->listings()->where('status', 'approved')->orderBy('title')->get();
+        $activeOffers = PickupOffer::with('market', 'listing')->where('maker_id', $makerId)->where('active', true)->get();
+        $asks = PickupAsk::with('offer.market', 'offer.listing')->whereIn('offer_id', PickupOffer::select('id')->where('maker_id', $makerId))
+            ->where('status', 'pending')->where('expires_at', '>', now())->orderBy('expires_at')->paginate(20);
+
+        $resolutions = \App\Models\Marketplace\EventPickupLine::with('line')->whereHas('line', fn ($q) => $q->where('maker_id', $makerId))
+            ->whereIn('status', ['alternative_requested', 'shipping_paid', 'maker_review'])->orderBy('resolve_at')->limit(50)->get();
+
+        $returns = EventPickupLine::with('line')->whereHas('line', fn ($q) => $q->where('maker_id', $makerId))
+            ->where('status', 'refunded')->whereNotNull('refund_key')->whereNotIn('order_line_id', Audit::select('subject_id')->where('action', 'pickup.stock_reviewed'))
+            ->orderBy('resolve_at')->paginate(10, ['*'], 'returns');
+
+        return view('marketplace.pickup.maker', compact('maker', 'markets', 'listings', 'activeOffers', 'asks', 'resolutions', 'returns'));
+    }
+
+    public function returnStock(Request $request, int $makerId, int $line, \App\Services\Marketplace\EventPickupStock $stock)
+    {
+        $maker = $this->access->maker($request, $makerId);
+        $viewer = $this->access->identity($request);
+        abort_unless($viewer, 403);
+        $data = $request->validate(['quantity' => 'required|integer|min:0|max:99999', 'inspected' => 'accepted']);
+        $stock->review($maker, $viewer, $line, (int) $data['quantity']);
+
+        return back()->with('status', 'Your stock decision was recorded.');
+    }
+
+    public function offer(Request $request, int $makerId)
+    {
+        $maker = $this->access->maker($request, $makerId);
+        $viewer = $this->access->identity($request);
+        abort_unless($viewer && $maker->status === 'approved', 403);
+        $data = $request->validate(['market_id' => 'required|integer', 'listing_id' => 'required|integer', 'enabled' => 'required|boolean',
+            'kind' => 'required|in:resellable,perishable,personalized', 'terms' => 'required_unless:kind,resellable|nullable|string|max:1500']);
+        DB::transaction(function () use ($data, $maker, $viewer): void {
+            $listing = $maker->listings()->lockForUpdate()->findOrFail($data['listing_id']);
+            $key = ['listing_id' => $listing->id, 'market_id' => $data['market_id']];
+            if (! $data['enabled']) {
+                PickupOffer::where($key)->where('maker_id', $maker->id)->update(['active' => false]);
+
+                return;
+            }
+            $event = Market::where('status', 'published')->lockForUpdate()->findOrFail($data['market_id']);
+            $program = PickupProgram::where('active', true)->whereHas('organizer', fn ($q) => $q->where('status', 'approved'))->findOrFail($event->id);
+            abort_unless($program && $listing->status === 'approved' && $event->pickup_location_id
+                && $event->makers()->where('marketplace_makers.id', $maker->id)->wherePivot('status', 'approved')->exists()
+                && in_array($event->pickup_location_id, array_map('intval', $listing->pickup_location_ids ?? []), true)
+                && $this->offers->cutoff($event)->isFuture(), 422, 'Select an approved product with this event enabled as a pickup location.');
+            PickupOffer::updateOrCreate($key, ['maker_id' => $maker->id, 'kind' => $data['kind'], 'terms' => $data['terms'] ?? null, 'active' => true, 'accepted_by' => $viewer->id]);
+        });
+
+        return back()->with('status', 'Product pickup terms saved.');
+    }
+
+    public function index(Request $request)
+    {
+        $viewer = $this->access->identity($request);
+        if (! $viewer) {
+            return redirect()->route('marketplace.public.account');
+        }
+        $asks = PickupAsk::with('offer.market', 'offer.listing')->where('identity_id', $viewer->id)->latest('id')->paginate(20);
+
+        return view('marketplace.pickup.asks', compact('asks'));
+    }
+
+    public function ask(Request $request, int $offerId)
+    {
+        $viewer = $this->access->identity($request);
+        abort_unless($viewer, 403);
+        $data = $request->validate(['quantity' => 'required|integer|between:1,99', 'request_key' => 'required|uuid']);
+        $offer = PickupOffer::findOrFail($offerId);
+        abort_unless($this->offers->eligible($offer), 422, 'This event is no longer accepting requests.');
+        DB::transaction(function () use ($viewer, $offer, $data): void {
+            Identity::where('active', true)->lockForUpdate()->findOrFail($viewer->id);
+            $ask = PickupAsk::firstOrCreate(['identity_id' => $viewer->id, 'request_key' => $data['request_key']], [
+                'offer_id' => $offer->id, 'quantity' => $data['quantity'], 'terms_hash' => $this->offers->agreement($offer),
+                'status' => 'pending', 'expires_at' => $this->offers->cutoff($offer->market),
+            ]);
+            abort_unless($ask->offer_id === $offer->id && $ask->quantity === (int) $data['quantity'], 409);
+            if ($ask->wasRecentlyCreated) {
+                app(\App\Services\Marketplace\MarketplaceNotifications::class)->pickupAskRequested($ask);
+            }
+        });
+
+        return redirect()->route('marketplace.public.pickup.asks')->with('status', 'Your request was sent to the maker. There is no charge.');
+    }
+
+    public function decide(Request $request, int $makerId, int $askId)
+    {
+        $maker = $this->access->maker($request, $makerId);
+        $viewer = $this->access->identity($request);
+        abort_unless($viewer, 403);
+        $decision = $request->validate(['decision' => 'required|in:approved,declined'])['decision'];
+        DB::transaction(function () use ($maker, $viewer, $askId, $decision): void {
+            $ask = PickupAsk::whereHas('offer', fn ($q) => $q->where('maker_id', $maker->id))->lockForUpdate()->findOrFail($askId);
+            abort_unless($ask->status === 'pending' && $ask->expires_at->isFuture(), 409, 'This request is no longer open.');
+            if ($decision === 'approved') {
+                abort_unless($this->offers->eligible($ask->offer) && hash_equals($ask->terms_hash, $this->offers->agreement($ask->offer))
+                    && $this->offers->availableUnits($ask->offer) >= $ask->quantity, 422, 'Allocate the requested stock at this event and verify the original terms before approving.');
+            }
+            $ask->update(['status' => $decision, 'reviewed_by' => $viewer->id]);
+            app(\App\Services\Marketplace\MarketplaceNotifications::class)->pickupAskReviewed($ask);
+        });
+
+        return back()->with('status', 'Pickup request reviewed.');
+    }
+}

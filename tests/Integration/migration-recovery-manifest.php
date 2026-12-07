@@ -3,6 +3,46 @@
 declare(strict_types=1);
 
 return [
+    '2026_12_08_110000_create_marketplace_local_ads.php' => [
+        'test' => 'tests/Integration/MarketplaceMySqlRecoveryTest.php',
+        'scenarios' => ['Restore the eligible-date and daily viewer/report deduplication indexes after interrupted DDL, retaining approval and measured totals.'],
+    ],
+    '2026_12_08_090000_create_marketplace_event_pickups.php' => [
+        'test' => 'tests/Integration/MarketplaceMySqlRecoveryTest.php',
+        'scenarios' => ['Resume offer, ask, deadline and organizer settlement indexes after prior tables were committed while retaining pickup terms and signed organizer amounts.'],
+    ],
+    '2026_12_08_080000_create_marketplace_community.php' => [
+        'test' => 'tests/Integration/MarketplaceMySqlRecoveryTest.php',
+        'scenarios' => ['Recover missing feed and request indexes and the trailing likes table while retaining moderation and ungranted feature consent.'],
+    ],
+    '2026_12_07_230000_create_marketplace_market_sources.php' => [
+        'test' => 'tests/Integration/MarketplaceMySqlRecoveryTest.php',
+        'scenarios' => ['Repair the source-key unique index after durable table creation and retain the original occurrence and verification metadata through replay.'],
+    ],
+    '2026_12_08_001000_create_marketplace_identity_factors_table.php' => [
+        'test' => 'tests/Integration/MarketplaceMySqlRecoveryTest.php',
+        'scenarios' => ['Restore the identity foreign key while preserving the encrypted authenticator, consumed counter, recovery hashes and revoked session version.'],
+    ],
+    '2026_12_07_235000_create_marketplace_support_messages.php' => [
+        'test' => 'tests/Integration/MarketplaceMySqlRecoveryTest.php',
+        'scenarios' => ['Restore the tenant foreign key and provider replay key after partial DDL while retaining encrypted messages and read receipts.'],
+    ],
+    '2026_12_07_210200_create_marketplace_customer_notifications.php' => [
+        'test' => 'tests/Integration/MarketplaceMySqlRecoveryTest.php',
+        'scenarios' => ['Restore the unread index without changing the recipient, delivery key, or read state.'],
+    ],
+    '2026_12_07_173100_create_marketplace_ad_reports.php' => [
+        'test' => 'tests/Integration/MarketplaceMySqlRecoveryTest.php',
+        'scenarios' => ['Restore missing unique day index after table creation while retaining the operator report.'],
+    ],
+    '2026_12_07_120000_create_marketplace_market_organizers.php' => [
+        'test' => 'tests/Integration/MarketplaceMySqlRecoveryTest.php',
+        'scenarios' => ['Restore the identity and market uniqueness constraint and review queue index after durable table creation, preserving existing access decisions.'],
+    ],
+    '2026_12_07_210100_create_marketplace_customer_top_eights.php' => [
+        'test' => 'tests/Integration/MarketplaceMySqlRecoveryTest.php',
+        'scenarios' => ['Restore the missing share index after table creation and retain customer choices through replay and rollback.'],
+    ],
     '2026_12_04_200000_create_workspace_carrier_key_owners.php' => [
         'test' => 'tests/Integration/WorkspaceCarrierKeyMySqlRecoveryTest.php',
         'scenarios' => ['first table durably created without primary/foreign keys before the second table',

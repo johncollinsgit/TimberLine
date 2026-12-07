@@ -1,0 +1,136 @@
+<?php
+
+namespace App\Services\Marketplace;
+
+use App\Models\Marketplace\CommunityEntry;
+use App\Models\Marketplace\Identity;
+use App\Models\Marketplace\Maker;
+use App\Models\Marketplace\Market;
+use App\Models\Marketplace\Membership;
+use App\Models\Marketplace\Order;
+use App\Models\Marketplace\OrderLine;
+use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Facades\DB;
+
+class MarketplaceNotifications
+{
+    public function inbox(Identity $identity): Builder
+    {
+        return DB::table('marketplace_customer_notifications')
+            ->where('identity_id', $identity->id)
+            ->where(fn ($q) => $q->whereNull('maker_id')->orWhereIn('maker_id', Membership::select('maker_id')
+                ->where('identity_id', $identity->id)->where('role', 'owner')->where('active', true)))
+            ->where(fn ($q) => $q->whereNotIn('kind', ['pickup_ready', 'pickup_collected', 'pickup_reminder', 'pickup_option'])->orWhereIn('subject_id',
+                Order::select('id')->where('email_hash', hash('sha256', $identity->email))))
+            ->where(fn ($q) => $q->whereNotIn('kind', ['community_like', 'community_reply'])
+                ->orWhereIn('subject_id', CommunityEntry::visible()->select('id')));
+    }
+
+    public function communityLike(CommunityEntry $item, Identity $viewer, bool $liked): void
+    {
+        if ($item->identity_id === $viewer->id) {
+            return;
+        }
+        $event = $viewer->id.':'.$item->id;
+        if ($liked) {
+            $this->record($item->identity_id, 'community_like', $event, $item->id, null, $item->parent_id ? 'Someone liked your comment.' : 'Someone liked your post.');
+        } else {
+            DB::table('marketplace_customer_notifications')->where('identity_id', $item->identity_id)
+                ->where('event_key', $this->deliveryKey('community_like', $event))->delete();
+        }
+    }
+
+    public function communityReviewed(CommunityEntry $item): void
+    {
+        $this->record($item->identity_id, 'community_review', $item->id.':'.$item->status, $item->id, null, match ($item->status) {
+            'published' => 'Your community contribution was published.',
+            'hidden' => 'Your community contribution was taken down.',
+            'rejected' => 'Your community contribution was declined.',
+        });
+        if ($item->status === 'published' && $item->parent_id && $item->parent->identity_id !== $item->identity_id) {
+            $this->record($item->parent->identity_id, 'community_reply', (string) $item->id, $item->id, null, 'Someone commented on your post.');
+        }
+    }
+
+    public function followed(Identity $shopper, Maker $maker): void
+    {
+        $this->notifyOwners($maker, 'follow', $shopper->id.':'.$maker->id, 'A customer followed '.$maker->name.'.', $shopper->id);
+    }
+
+    public function topEight(Identity $shopper, Maker $maker, bool $shared): void
+    {
+        if ($shared) {
+            $this->notifyOwners($maker, 'top_eight', $shopper->id.':'.$maker->id, 'A customer added '.$maker->name.' to a shared Top 8.', $shopper->id);
+        }
+    }
+
+    public function makerInvited(Maker $maker, Market $market, int $auditId): void
+    {
+        $this->notifyOwners($maker, 'invitation', (string) $auditId, 'Your shop was invited to '.$market->name.'.');
+    }
+
+    public function pickupMilestone(OrderLine $line, string $action): void
+    {
+        $order = $line->order;
+        if (! str_starts_with((string) $order->group_key, 'pickup:') || ! in_array($action, ['ready', 'collected'], true)) {
+            return;
+        }
+        if ($line->fulfillment_status !== ($action === 'ready' ? 'ready' : 'fulfilled')) {
+            return;
+        }
+        $description = $action === 'ready' ? ' is ready for pickup.' : ' was collected.';
+        $this->pickupOrderNotice($line, 'pickup_'.$action, (string) $line->id, $line->title.$description);
+    }
+
+    public function pickupOrderNotice(OrderLine $line, string $kind, string $event, string $message): bool
+    {
+        $order = $line->order;
+        $email = strtolower(trim((string) ($order->customer['email'] ?? '')));
+        if ($email === '' || ! hash_equals((string) $order->email_hash, hash('sha256', $email))) {
+            return false;
+        }
+        $recipient = Identity::where('active', true)->where('email', $email)->value('id');
+        if (! $recipient) {
+            return false;
+        }
+        $this->record($recipient, $kind, $event, $order->id, null, $message);
+
+        return true;
+    }
+
+    public function pickupAskRequested(\App\Models\Marketplace\PickupAsk $ask): void
+    {
+        $this->notifyOwners($ask->offer->maker, 'pickup_ask_received', (string) $ask->id, 'A buyer requested event pickup for '.$ask->offer->listing->title.'.');
+    }
+
+    public function pickupAskReviewed(\App\Models\Marketplace\PickupAsk $ask): void
+    {
+        $this->record($ask->identity_id, 'pickup_ask', $ask->id.':'.$ask->status, $ask->id, null,
+            $ask->status === 'approved' ? 'Your event pickup request was approved. Review the terms and pay to reserve it.' : 'The maker declined your event pickup request.');
+    }
+
+    private function notifyOwners(Maker $maker, string $kind, string $event, string $message, ?int $except = null): void
+    {
+        $owners = Membership::where('maker_id', $maker->id)->where('active', true)->where('role', 'owner')
+            ->whereHas('identity', fn ($identity) => $identity->where('active', true))
+            ->when($except, fn ($query) => $query->where('identity_id', '!=', $except))->distinct()->pluck('identity_id');
+        foreach ($owners as $recipient) {
+            $this->record($recipient, $kind, $event, $maker->id, $maker->id, $message);
+        }
+    }
+
+    private function deliveryKey(string $kind, string $event): string
+    {
+        return hash('sha256', $kind.':'.$event);
+    }
+
+    private function record(int $recipient, string $kind, string $event, int $subject, ?int $makerId, string $message): void
+    {
+        DB::table('marketplace_customer_notifications')->insertOrIgnore([
+            'identity_id' => $recipient,
+            'event_key' => $this->deliveryKey($kind, $event),
+            'kind' => $kind, 'subject_id' => $subject, 'maker_id' => $makerId,
+            'message' => $message, 'created_at' => now(),
+        ]);
+    }
+}

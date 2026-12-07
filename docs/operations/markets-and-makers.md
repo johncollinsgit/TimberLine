@@ -8,9 +8,17 @@ Standalone makers do not need an Everbranch subscription. Native checkout is the
 default (`MARKETPLACE_CHECKOUT_PROVIDER=everbranch`). Shopify/Wix reseller
 publishing and dropshipping remain phase two.
 
+## Community publishing
+
+Shoppers sign in on the verified marketplace host to submit posts and replies at `/community`. Personal contributions use the public name entered for that submission, with “Market member” as the default. Active maker owners can represent an approved shop. Verified organizers can represent their assigned published market. The operator checks attribution again before publication.
+
+Review pending contributions and reports at `/marketplace/operations/community` on the app host. Operators can publish, reject or hide a contribution. Hiding or withdrawing a parent post removes its replies from public threads and photo routes. The author’s private contributions page retains its submission history. Contributors receive inbox updates when a submission is reviewed and when someone likes or comments on their published work. Removing a like or hiding a comment removes the corresponding activity from the recipient’s inbox.
+
+Each contribution accepts a JPEG, PNG or WebP image up to 4 MB with a written description. The server stores a resized JPEG without the original file metadata. A published attachment can appear in its thread. The separate featured gallery requires both the uploader’s explicit permission for that photo and an operator’s selection. Withdrawing permission immediately removes access through the featured image URL.
+
 ## Release state and appearance
 
-The public header opens Market Feed (`/market-feed`), Maker Feed (`/`), Markets (`/markets`), Makers (`/makers`), Watch (`/watch`), Watch Live (`/watch/live`) and Sell (`/sell`). Shop (`/shop`) is beside the account controls. Markets orders public events by their dates. Watch Live uses the existing broadcast heartbeat and player.
+The Maker Feed links to Community (`/community`). The public header opens Market Feed (`/market-feed`), Maker Feed (`/`), Markets (`/markets`), Makers (`/makers`), Watch (`/watch`), Watch Live (`/watch/live`) and Sell (`/sell`). Shop (`/shop`) is beside the account controls. Markets orders public events by their dates. Watch Live uses the existing broadcast heartbeat and player.
 
 All availability and collection flags default off. This change does not connect
 an actual merchant, create a business entity, change DNS, deploy production, or
@@ -31,7 +39,23 @@ approved makers, published products and optional market events; resulting orders
 would still use native stock, accepted terms and original-provider payment gates.
 There is no working video, chat, stream schedule or live-session checkout.
 
+## Event pickup reservations
+
+A verified organizer opens pickup for a published event with an active pickup location. If several approved organizers share the event, an operator designates the participating organizer under **Pickup operations**. A maker on the approved roster enables a product at that location, opts into the event, selects its item type and allocates inventory. Buyers see the earlier of the event cutoff and 5 p.m. event-local time the day before the event. Native payment sessions expire by that cutoff. Card checkout requires enough time for Stripe’s minimum session duration. Unsubmitted PayPal and Shop Pay holds release their stock when their sessions expire. Previously issued Shopify-hosted checkout links are controlled by Shopify. A payment recorded after the cutoff goes to operator review before fulfillment. [Stripe Checkout session expiration](https://docs.stripe.com/payments/checkout/managing-limited-inventory)
+
+A private request never charges or creates a paid order. With no allocated units the product offers **Ask maker first**. Perishable and personalized products require item-specific collection and no-show terms and a maker-approved request for that buyer and quantity. The buyer accepts the displayed item terms before adding an event pickup to the bag. Checkout verifies the original terms, entitlement and stock again. Existing paid orders keep their original agreement.
+
+The marketplace inbox delivers pickup reminders and proposal updates. A maker enters the customer’s pickup code and records who collected the goods. The private handoff record is available to authorized staff. The organizer sees aggregate counts. Resellable items have a 48-hour window after the event ends. A confirmed new pickup moves the window. The scheduler submits a due refund through the order’s original provider with a stable request key and closes the pickup after the reconciled units are refunded. Provider disputes or ambiguous refunds remain in review. Perishable and personalized no-shows go to the maker and operator under the accepted terms.
+
+For a shipping alternative the buyer supplies an address in their private order page. Staff create a customer-paid shipping invoice in the original merchant account, using the shipping reference displayed under **Pickup operations**. Stripe and Shopify use the **mm_pickup_reference** metadata/custom attribute. PayPal uses the invoice reference. The server reads the provider’s invoice, checks the reference, amount, currency and buyer, then presents the quote for explicit consent. Shipping is enabled only after a matching provider payment. Staff must void an unused invoice at its provider when instructed, so a late payment cannot race a refund.
+
+Collection earns the verified organizer 2% of net merchandise, capped at the available platform commission after discounts. Confirmed handoffs accrue once. Refunded quantities reverse the corresponding share, with rounding reconciled when the final unit is returned. Test orders, shipped alternatives and unconfirmed handoffs have no organizer earnings. Operators approve a completed Sunday-ending weekly statement and refresh it against intervening returns before paying. The recorded amount and external payment reference must match the reviewed statement. A fully reversed balance closes without a transfer. Under **Event pickup**, the maker inspects refunded no-show units and enters how many can be sold again. Zero keeps them off sale. Each decision is recorded once. Native stock returns to the original pickup allocation. Shopify inventory uses its original listing, merchant and location and the existing inventory synchronization.
+
 ## Workspace, domain, and access
+
+Marketplace members can turn on authenticator-app sign-in at `/account/security`. Setup pairs a locally generated QR code or manual key with the member's app and displays eight single-use recovery codes. Customers, makers and organizers confirm their email link, then enter an app code or saved recovery code to open their workspace. The email link and the pending challenge each work once.
+
+Settings changes require sign-in within the last ten minutes. Replacing recovery codes or disabling the authenticator also requires a current app code or an unused recovery code. Each change signs other marketplace sessions out. Staff manage their separate Everbranch authenticator at `/settings/two-factor`.
 
 ### Private account preview
 
@@ -220,10 +244,15 @@ Paid groups are cleared once while other groups remain. Pending changed terms
 cannot create an overlapping replacement checkout. Unknown outcomes stay visible
 for reconciliation rather than assuming payment failed.
 
-The default fee is 15% of merchandise before marketplace-funded discounts, excluding
-shipping and tax, with processing included and no monthly/listing fee. Product
-rates override maker rates, then the global rate. Percentages use basis points;
-fixed fees and all calculations use integer cents. Fees above item price fail.
+The U.S. standard agreement charges 6.5% of merchandise before marketplace-funded
+discounts, or 5% during a verified active Retail benefit. Processing adds 3% plus
+$0.25 once per paid order. Each unit sold costs $0.20. Listings are free. Tax and
+shipping are excluded. The checkout allocates processing across ordinary lines
+by merchandise value in listing-ID order. Negotiated listing terms take priority
+over maker terms and then the global rate. Negotiated lines retain their agreed
+fees. Each ordinary line freezes the fee breakdown and exact supplier total.
+Partial refunds reverse the cumulative share of that original total in cents.
+Older lines retain their original per-unit earnings. Fees above merchandise value fail.
 Every applicable new rate requires maker acceptance before new sales. Immutable
 checkout snapshots preserve prices, effective terms, fees, supplier earnings,
 delivery choices and authorized promotion funding.
@@ -290,6 +319,24 @@ For Everbranch, the maker links their workspace and a workspace owner or adminis
 For a made-to-order Everbranch product, an owner or administrator can share a published quote product with one available option. **Request a quote** opens that exact product on the seller’s published site. A changed destination requires the owner to share the option again. A disconnected site or an additional available option disables the link until an exact quote destination is available. The visit counts as a product click. It creates no order, stock reservation, referral charge, or verified sale.
 
 During the pilot, a direct Shopify or Everbranch visit earns the marketplace a 0% referral fee. The maker’s store keeps payment, fulfillment, and refund authority. External referrals report clicks. Marketplace video sales derive from reconciled, non-test order lines after discounts and refunded units, excluding orders held for review. A fully refunded line contributes zero sales and revenue. Checkout continues to apply the maker’s accepted marketplace rate once. Production services and sponsorships are separate bookings.
+
+### Public market dates and locations
+
+The Markets directory opens on the South Carolina Upstate. Its markers and list cover the same page of upcoming published dates. **Search this map area** restricts the results to verified coordinates within the displayed bounds. Each occurrence has its own URL. Maker profiles link to the dates for which both the maker and their participation are approved.
+
+The Travelers Rest profile links to the organizer’s calendar and photo gallery. Its holiday and winter occurrences use the [organizer calendar](https://www.travelersrestfarmersmarket.com/events), the event-page location metadata and the [market contact page](https://www.travelersrestfarmersmarket.com/contact). Pendleton dates use the [town calendar](https://www.townofpendleton.org/Events-directory/Christkindlmarkt-2026) and its [vendor map](https://www.townofpendleton.org/files/assets/town/v/1/news-amp-public-notices-amp-events/vendor-mrketing-8.pdf). The location pin marks the [northeast corner of the Village Green](https://www.hmdb.org/m.asp?m=9614). Landrum’s [organizer calendar](https://landrumfarmersmarket.com/calendar) provides its craft-fair date and address. Its pin uses the U.S. Census address match. The [City of Greenville holiday calendar](https://www.greenvillesc.gov/holiday-happenings) gives the TD Saturday Market date, with the pin at the [South Main and McBee intersection](https://www.hmdb.org/m.asp?m=315621).
+
+The additional holiday schedules use the organizers’ public listings for [Bavarian Holiday Fest](https://downtownbelmont.org/bavarian-holiday-fest/), [Christmas at BridgeWay](https://www.bridgewaystation.com/event-details/christmas-at-bridgeway-2026-12-11-14-00), [Swamp Rabbit Holiday Flea](https://www.swamprabbitcafe.com/events), and [Village Holiday Market](https://www.millcommunity.org/events). The [Florida Strawberry Festival](https://flstrawberryfestival.com/information/admission/) lists daily March hours. Its pin marks the main ticket gate on West Oak Avenue. Coordinates use Census street-address matches and BridgeWay’s own event coordinates. A dated booking or public vendor roster is required to attach a maker to an occurrence.
+
+Preview the reviewed seed from the active release.
+
+```sh
+php artisan marketplace:import-market-events
+```
+
+Publish with `--apply --operator=<verified market operator user ID>`. For future events use `--file=<reviewed JSON path>`. Use the schema in `resources/data/marketplace/verified-events.json`. Each row represents a single occurrence with a stable source key, public organizer URL, verification date and local start/end in its IANA time zone. A reviewed Asana export can use an `asana:<task-id>` source key. Include only verified public schedule fields in the manifest. Booking deposits, waitlists and tentative invitations can require further verification before publishing an appearance.
+
+Add a confirmed maker using their exact approved marketplace slug. An organizer roster or confirmed booking supports an appearance, and a documented booth can be attached. The importer preserves existing roster decisions and skips unapproved or unmatched accounts. Replaying the manifest keeps occurrence IDs and URLs. If an operator has edited a schedule or the event has pickup commitments, a conflicting source revision stops the batch and identifies the occurrence for operator review.
 
 ### Watch and maker Studio
 

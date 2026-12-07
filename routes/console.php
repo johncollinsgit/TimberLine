@@ -345,6 +345,12 @@ Schedule::command('team:remind-operations')->everyMinute()->when(fn () => (bool)
 Schedule::command('ai-branch:prune --apply')->dailyAt('03:40')->withoutOverlapping(20);
 
 // Read-only provider reconciliation continues for accepted events while checkout is off.
+Schedule::command('marketplace:event-pickups')->everyFiveMinutes()->withoutOverlapping(15)->runInBackground();
+Schedule::call(function (): void {
+    if (config('marketplace.enabled')) {
+        \Illuminate\Support\Facades\DB::table('marketplace_local_ad_visits')->where('day', '<', now(config('marketplace.timezone'))->subDays(2)->toDateString())->delete();
+    }
+})->name('marketplace:prune-local-ad-visits')->dailyAt('03:15')->withoutOverlapping();
 Schedule::command('marketplace:reconcile --limit=25')->everyFiveMinutes()->withoutOverlapping(10)->runInBackground();
 
 // Default off; only recovers never-submitted durable platform email intents.

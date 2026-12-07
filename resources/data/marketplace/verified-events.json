@@ -1,0 +1,512 @@
+{
+    "events": [
+        {
+            "source_key": "trfm:very-merry-2026",
+            "source_url": "https://www.travelersrestfarmersmarket.com/events/2026/12/12/christmas-market",
+            "verified_on": "2026-12-07",
+            "name": "Very Merry Christmas Market",
+            "kind": "market",
+            "address": "Trailblazer Park, 235 Trailblazer Drive, Travelers Rest, SC 29690",
+            "timezone": "America/New_York",
+            "starts_at": "2026-12-12 12:00",
+            "ends_at": "2026-12-12 16:00",
+            "description": "A holiday market at Trailblazer Park after the downtown Travelers Rest Christmas Parade, with local artisans, food makers and live music.",
+            "latitude": 34.955196,
+            "longitude": -82.442711,
+            "venue_slug": "travelers-rest-farmers-market",
+            "confirmed_makers": [
+                {"maker_slug": "modern-forestry-nmeiji", "confirmation": "confirmed_booking"}
+            ]
+        },
+        {
+            "source_key": "trfm:winter-2027-january",
+            "source_url": "https://www.travelersrestfarmersmarket.com/events/2027/1/16/winter-pop-up",
+            "verified_on": "2026-12-07",
+            "name": "Winter Pop-Up",
+            "kind": "popup",
+            "address": "Trailblazer Park, 235 Trailblazer Drive, Travelers Rest, SC 29690",
+            "timezone": "America/New_York",
+            "starts_at": "2027-01-16 12:00",
+            "ends_at": "2027-01-16 15:00",
+            "description": "The winter farmers market at Trailblazer Park brings together local produce, prepared foods and handmade goods.",
+            "latitude": 34.955196,
+            "longitude": -82.442711,
+            "venue_slug": "travelers-rest-farmers-market"
+        },
+        {
+            "source_key": "trfm:winter-2027-february",
+            "source_url": "https://www.travelersrestfarmersmarket.com/events/2027/1/16/winter-pop-up-tt32l",
+            "verified_on": "2026-12-07",
+            "name": "Winter Pop-Up",
+            "kind": "popup",
+            "address": "Trailblazer Park, 235 Trailblazer Drive, Travelers Rest, SC 29690",
+            "timezone": "America/New_York",
+            "starts_at": "2027-02-20 12:00",
+            "ends_at": "2027-02-20 15:00",
+            "description": "The winter farmers market at Trailblazer Park brings together local produce, prepared foods and handmade goods.",
+            "latitude": 34.955196,
+            "longitude": -82.442711,
+            "venue_slug": "travelers-rest-farmers-market"
+        },
+        {
+            "source_key": "trfm:winter-2027-march",
+            "source_url": "https://www.travelersrestfarmersmarket.com/events/2027/1/16/winter-pop-up-tt32l-zk8y9",
+            "verified_on": "2026-12-07",
+            "name": "Winter Pop-Up",
+            "kind": "popup",
+            "address": "Trailblazer Park, 235 Trailblazer Drive, Travelers Rest, SC 29690",
+            "timezone": "America/New_York",
+            "starts_at": "2027-03-20 12:00",
+            "ends_at": "2027-03-20 15:00",
+            "description": "The winter farmers market at Trailblazer Park brings together local produce, prepared foods and handmade goods.",
+            "latitude": 34.955196,
+            "longitude": -82.442711,
+            "venue_slug": "travelers-rest-farmers-market"
+        },
+        {
+            "source_key": "pendleton:christkindlmarkt-2026-dec-11",
+            "source_url": "https://www.townofpendleton.org/Events-directory/Christkindlmarkt-2026",
+            "verified_on": "2026-12-07",
+            "name": "Pendleton Christkindlmarkt",
+            "kind": "market",
+            "address": "Village Green, 105 Exchange Street, Pendleton, SC 29670",
+            "timezone": "America/New_York",
+            "starts_at": "2026-12-11 16:00",
+            "ends_at": "2026-12-11 20:00",
+            "description": "An evening Christmas market on the historic Village Green between Exchange and Mechanic Streets.",
+            "latitude": 34.651717,
+            "longitude": -82.783317,
+            "confirmed_makers": [
+                {
+                    "maker_slug": "modern-forestry-nmeiji",
+                    "booth": "13",
+                    "confirmation": "organizer_roster"
+                }
+            ]
+        },
+        {
+            "source_key": "pendleton:christkindlmarkt-2026-dec-12",
+            "source_url": "https://www.townofpendleton.org/Events-directory/Christkindlmarkt-2026",
+            "verified_on": "2026-12-07",
+            "name": "Pendleton Christkindlmarkt",
+            "kind": "market",
+            "address": "Village Green, 105 Exchange Street, Pendleton, SC 29670",
+            "timezone": "America/New_York",
+            "starts_at": "2026-12-12 16:00",
+            "ends_at": "2026-12-12 20:00",
+            "description": "An evening Christmas market on the historic Village Green between Exchange and Mechanic Streets.",
+            "latitude": 34.651717,
+            "longitude": -82.783317,
+            "confirmed_makers": [
+                {
+                    "maker_slug": "modern-forestry-nmeiji",
+                    "booth": "13",
+                    "confirmation": "organizer_roster"
+                }
+            ]
+        },
+        {
+            "source_key": "landrum:winter-craft-fair-2026-final",
+            "source_url": "https://landrumfarmersmarket.com/calendar",
+            "verified_on": "2026-12-07",
+            "name": "Landrum Winter Market & Holiday Craft Fair",
+            "kind": "market",
+            "address": "221 W. Rutherford Street, Landrum, SC 29356",
+            "timezone": "America/New_York",
+            "starts_at": "2026-12-12 08:00",
+            "ends_at": "2026-12-12 12:00",
+            "latitude": 35.174,
+            "longitude": -82.191443
+        },
+        {
+            "source_key": "greenville:td-holiday-market-2026",
+            "source_url": "https://www.greenvillesc.gov/holiday-happenings",
+            "verified_on": "2026-12-07",
+            "name": "TD Saturday Market Holiday Edition",
+            "kind": "market",
+            "address": "South Main Street and McBee Avenue, Greenville, SC 29601",
+            "timezone": "America/New_York",
+            "starts_at": "2026-12-12 09:00",
+            "ends_at": "2026-12-12 13:00",
+            "latitude": 34.849617,
+            "longitude": -82.39985
+        },
+        {
+            "source_key": "belmont:2026-12-12",
+            "source_url": "https://downtownbelmont.org/bavarian-holiday-fest/",
+            "verified_on": "2026-12-07",
+            "name": "Bavarian Holiday Fest",
+            "kind": "show",
+            "address": "Stowe Park and Main Street, 24 S Main St, Belmont, NC 28012",
+            "timezone": "America/New_York",
+            "starts_at": "2026-12-12 11:00",
+            "ends_at": "2026-12-12 18:00",
+            "latitude": 35.241355,
+            "longitude": -81.038269,
+            "confirmed_makers": [
+                {
+                    "maker_slug": "modern-forestry-nmeiji",
+                    "confirmation": "confirmed_booking"
+                }
+            ]
+        },
+        {
+            "source_key": "bridgeway:2026-12-11",
+            "source_url": "https://www.bridgewaystation.com/event-details/christmas-at-bridgeway-2026-12-11-14-00",
+            "verified_on": "2026-12-07",
+            "name": "Christmas Market at BridgeWay Station",
+            "kind": "market",
+            "address": "1000 Via Corso Avenue, Simpsonville, SC 29681",
+            "timezone": "America/New_York",
+            "starts_at": "2026-12-11 14:00",
+            "ends_at": "2026-12-11 20:00",
+            "latitude": 34.795861,
+            "longitude": -82.276571
+        },
+        {
+            "source_key": "bridgeway:2026-12-12",
+            "source_url": "https://www.bridgewaystation.com/event-details/christmas-at-bridgeway-2026-12-11-14-00",
+            "verified_on": "2026-12-07",
+            "name": "Christmas Market at BridgeWay Station",
+            "kind": "market",
+            "address": "1000 Via Corso Avenue, Simpsonville, SC 29681",
+            "timezone": "America/New_York",
+            "starts_at": "2026-12-12 12:00",
+            "ends_at": "2026-12-12 20:00",
+            "latitude": 34.795861,
+            "longitude": -82.276571
+        },
+        {
+            "source_key": "bridgeway:2026-12-13",
+            "source_url": "https://www.bridgewaystation.com/event-details/christmas-at-bridgeway-2026-12-11-14-00",
+            "verified_on": "2026-12-07",
+            "name": "Christmas Market at BridgeWay Station",
+            "kind": "market",
+            "address": "1000 Via Corso Avenue, Simpsonville, SC 29681",
+            "timezone": "America/New_York",
+            "starts_at": "2026-12-13 10:00",
+            "ends_at": "2026-12-13 16:00",
+            "latitude": 34.795861,
+            "longitude": -82.276571
+        },
+        {
+            "source_key": "swamp-rabbit:2026-12-12",
+            "source_url": "https://www.swamprabbitcafe.com/events",
+            "verified_on": "2026-12-07",
+            "name": "Swamp Rabbit Holiday Flea",
+            "kind": "market",
+            "address": "205 Cedar Lane Road, Greenville, SC 29611",
+            "timezone": "America/New_York",
+            "starts_at": "2026-12-12 10:00",
+            "ends_at": "2026-12-12 15:00",
+            "latitude": 34.870306,
+            "longitude": -82.422243,
+            "confirmed_makers": [
+                {
+                    "maker_slug": "modern-forestry-nmeiji",
+                    "confirmation": "confirmed_booking"
+                }
+            ]
+        },
+        {
+            "source_key": "swamp-rabbit:2026-12-19",
+            "source_url": "https://www.swamprabbitcafe.com/events",
+            "verified_on": "2026-12-07",
+            "name": "Swamp Rabbit Holiday Flea",
+            "kind": "market",
+            "address": "205 Cedar Lane Road, Greenville, SC 29611",
+            "timezone": "America/New_York",
+            "starts_at": "2026-12-19 10:00",
+            "ends_at": "2026-12-19 15:00",
+            "latitude": 34.870306,
+            "longitude": -82.422243
+        },
+        {
+            "source_key": "village:2026-12-11",
+            "source_url": "https://www.millcommunity.org/events",
+            "verified_on": "2026-12-07",
+            "name": "Village Holiday Market",
+            "kind": "market",
+            "address": "Mill Village Ministries, 1186 Pendleton Street, Greenville, SC 29611",
+            "timezone": "America/New_York",
+            "starts_at": "2026-12-11 12:00",
+            "ends_at": "2026-12-11 18:00",
+            "latitude": 34.84629,
+            "longitude": -82.425907
+        },
+        {
+            "source_key": "village:2026-12-12",
+            "source_url": "https://www.millcommunity.org/events",
+            "verified_on": "2026-12-07",
+            "name": "Village Holiday Market",
+            "kind": "market",
+            "address": "Mill Village Ministries, 1186 Pendleton Street, Greenville, SC 29611",
+            "timezone": "America/New_York",
+            "starts_at": "2026-12-12 12:00",
+            "ends_at": "2026-12-12 18:00",
+            "latitude": 34.84629,
+            "longitude": -82.425907
+        },
+        {
+            "source_key": "village:2026-12-13",
+            "source_url": "https://www.millcommunity.org/events",
+            "verified_on": "2026-12-07",
+            "name": "Village Holiday Market",
+            "kind": "market",
+            "address": "Mill Village Ministries, 1186 Pendleton Street, Greenville, SC 29611",
+            "timezone": "America/New_York",
+            "starts_at": "2026-12-13 12:00",
+            "ends_at": "2026-12-13 18:00",
+            "latitude": 34.84629,
+            "longitude": -82.425907
+        },
+        {
+            "source_key": "village:2026-12-18",
+            "source_url": "https://www.millcommunity.org/events",
+            "verified_on": "2026-12-07",
+            "name": "Village Holiday Market",
+            "kind": "market",
+            "address": "Mill Village Ministries, 1186 Pendleton Street, Greenville, SC 29611",
+            "timezone": "America/New_York",
+            "starts_at": "2026-12-18 12:00",
+            "ends_at": "2026-12-18 18:00",
+            "latitude": 34.84629,
+            "longitude": -82.425907
+        },
+        {
+            "source_key": "village:2026-12-19",
+            "source_url": "https://www.millcommunity.org/events",
+            "verified_on": "2026-12-07",
+            "name": "Village Holiday Market",
+            "kind": "market",
+            "address": "Mill Village Ministries, 1186 Pendleton Street, Greenville, SC 29611",
+            "timezone": "America/New_York",
+            "starts_at": "2026-12-19 12:00",
+            "ends_at": "2026-12-19 18:00",
+            "latitude": 34.84629,
+            "longitude": -82.425907
+        },
+        {
+            "source_key": "village:2026-12-20",
+            "source_url": "https://www.millcommunity.org/events",
+            "verified_on": "2026-12-07",
+            "name": "Village Holiday Market",
+            "kind": "market",
+            "address": "Mill Village Ministries, 1186 Pendleton Street, Greenville, SC 29611",
+            "timezone": "America/New_York",
+            "starts_at": "2026-12-20 12:00",
+            "ends_at": "2026-12-20 18:00",
+            "latitude": 34.84629,
+            "longitude": -82.425907
+        },
+        {
+            "source_key": "berryfest:2027-03-04",
+            "source_url": "https://flstrawberryfestival.com/information/admission/",
+            "verified_on": "2026-12-07",
+            "name": "Florida Strawberry Festival",
+            "kind": "show",
+            "address": "Main ticket gate, 2209 W Oak Avenue, Plant City, FL 33563",
+            "timezone": "America/New_York",
+            "starts_at": "2027-03-04 10:00",
+            "ends_at": "2027-03-04 23:00",
+            "latitude": 28.016458,
+            "longitude": -82.145239,
+            "confirmed_makers": [
+                {
+                    "maker_slug": "modern-forestry-nmeiji",
+                    "confirmation": "confirmed_booking"
+                }
+            ]
+        },
+        {
+            "source_key": "berryfest:2027-03-05",
+            "source_url": "https://flstrawberryfestival.com/information/admission/",
+            "verified_on": "2026-12-07",
+            "name": "Florida Strawberry Festival",
+            "kind": "show",
+            "address": "Main ticket gate, 2209 W Oak Avenue, Plant City, FL 33563",
+            "timezone": "America/New_York",
+            "starts_at": "2027-03-05 10:00",
+            "ends_at": "2027-03-05 23:00",
+            "latitude": 28.016458,
+            "longitude": -82.145239,
+            "confirmed_makers": [
+                {
+                    "maker_slug": "modern-forestry-nmeiji",
+                    "confirmation": "confirmed_booking"
+                }
+            ]
+        },
+        {
+            "source_key": "berryfest:2027-03-06",
+            "source_url": "https://flstrawberryfestival.com/information/admission/",
+            "verified_on": "2026-12-07",
+            "name": "Florida Strawberry Festival",
+            "kind": "show",
+            "address": "Main ticket gate, 2209 W Oak Avenue, Plant City, FL 33563",
+            "timezone": "America/New_York",
+            "starts_at": "2027-03-06 10:00",
+            "ends_at": "2027-03-06 23:00",
+            "latitude": 28.016458,
+            "longitude": -82.145239,
+            "confirmed_makers": [
+                {
+                    "maker_slug": "modern-forestry-nmeiji",
+                    "confirmation": "confirmed_booking"
+                }
+            ]
+        },
+        {
+            "source_key": "berryfest:2027-03-07",
+            "source_url": "https://flstrawberryfestival.com/information/admission/",
+            "verified_on": "2026-12-07",
+            "name": "Florida Strawberry Festival",
+            "kind": "show",
+            "address": "Main ticket gate, 2209 W Oak Avenue, Plant City, FL 33563",
+            "timezone": "America/New_York",
+            "starts_at": "2027-03-07 10:00",
+            "ends_at": "2027-03-07 23:00",
+            "latitude": 28.016458,
+            "longitude": -82.145239,
+            "confirmed_makers": [
+                {
+                    "maker_slug": "modern-forestry-nmeiji",
+                    "confirmation": "confirmed_booking"
+                }
+            ]
+        },
+        {
+            "source_key": "berryfest:2027-03-08",
+            "source_url": "https://flstrawberryfestival.com/information/admission/",
+            "verified_on": "2026-12-07",
+            "name": "Florida Strawberry Festival",
+            "kind": "show",
+            "address": "Main ticket gate, 2209 W Oak Avenue, Plant City, FL 33563",
+            "timezone": "America/New_York",
+            "starts_at": "2027-03-08 10:00",
+            "ends_at": "2027-03-08 23:00",
+            "latitude": 28.016458,
+            "longitude": -82.145239,
+            "confirmed_makers": [
+                {
+                    "maker_slug": "modern-forestry-nmeiji",
+                    "confirmation": "confirmed_booking"
+                }
+            ]
+        },
+        {
+            "source_key": "berryfest:2027-03-09",
+            "source_url": "https://flstrawberryfestival.com/information/admission/",
+            "verified_on": "2026-12-07",
+            "name": "Florida Strawberry Festival",
+            "kind": "show",
+            "address": "Main ticket gate, 2209 W Oak Avenue, Plant City, FL 33563",
+            "timezone": "America/New_York",
+            "starts_at": "2027-03-09 10:00",
+            "ends_at": "2027-03-09 23:00",
+            "latitude": 28.016458,
+            "longitude": -82.145239,
+            "confirmed_makers": [
+                {
+                    "maker_slug": "modern-forestry-nmeiji",
+                    "confirmation": "confirmed_booking"
+                }
+            ]
+        },
+        {
+            "source_key": "berryfest:2027-03-10",
+            "source_url": "https://flstrawberryfestival.com/information/admission/",
+            "verified_on": "2026-12-07",
+            "name": "Florida Strawberry Festival",
+            "kind": "show",
+            "address": "Main ticket gate, 2209 W Oak Avenue, Plant City, FL 33563",
+            "timezone": "America/New_York",
+            "starts_at": "2027-03-10 10:00",
+            "ends_at": "2027-03-10 23:00",
+            "latitude": 28.016458,
+            "longitude": -82.145239,
+            "confirmed_makers": [
+                {
+                    "maker_slug": "modern-forestry-nmeiji",
+                    "confirmation": "confirmed_booking"
+                }
+            ]
+        },
+        {
+            "source_key": "berryfest:2027-03-11",
+            "source_url": "https://flstrawberryfestival.com/information/admission/",
+            "verified_on": "2026-12-07",
+            "name": "Florida Strawberry Festival",
+            "kind": "show",
+            "address": "Main ticket gate, 2209 W Oak Avenue, Plant City, FL 33563",
+            "timezone": "America/New_York",
+            "starts_at": "2027-03-11 10:00",
+            "ends_at": "2027-03-11 23:00",
+            "latitude": 28.016458,
+            "longitude": -82.145239,
+            "confirmed_makers": [
+                {
+                    "maker_slug": "modern-forestry-nmeiji",
+                    "confirmation": "confirmed_booking"
+                }
+            ]
+        },
+        {
+            "source_key": "berryfest:2027-03-12",
+            "source_url": "https://flstrawberryfestival.com/information/admission/",
+            "verified_on": "2026-12-07",
+            "name": "Florida Strawberry Festival",
+            "kind": "show",
+            "address": "Main ticket gate, 2209 W Oak Avenue, Plant City, FL 33563",
+            "timezone": "America/New_York",
+            "starts_at": "2027-03-12 10:00",
+            "ends_at": "2027-03-12 23:00",
+            "latitude": 28.016458,
+            "longitude": -82.145239,
+            "confirmed_makers": [
+                {
+                    "maker_slug": "modern-forestry-nmeiji",
+                    "confirmation": "confirmed_booking"
+                }
+            ]
+        },
+        {
+            "source_key": "berryfest:2027-03-13",
+            "source_url": "https://flstrawberryfestival.com/information/admission/",
+            "verified_on": "2026-12-07",
+            "name": "Florida Strawberry Festival",
+            "kind": "show",
+            "address": "Main ticket gate, 2209 W Oak Avenue, Plant City, FL 33563",
+            "timezone": "America/New_York",
+            "starts_at": "2027-03-13 10:00",
+            "ends_at": "2027-03-13 23:00",
+            "latitude": 28.016458,
+            "longitude": -82.145239,
+            "confirmed_makers": [
+                {
+                    "maker_slug": "modern-forestry-nmeiji",
+                    "confirmation": "confirmed_booking"
+                }
+            ]
+        },
+        {
+            "source_key": "berryfest:2027-03-14",
+            "source_url": "https://flstrawberryfestival.com/information/admission/",
+            "verified_on": "2026-12-07",
+            "name": "Florida Strawberry Festival",
+            "kind": "show",
+            "address": "Main ticket gate, 2209 W Oak Avenue, Plant City, FL 33563",
+            "timezone": "America/New_York",
+            "starts_at": "2027-03-14 10:00",
+            "ends_at": "2027-03-14 23:00",
+            "latitude": 28.016458,
+            "longitude": -82.145239,
+            "confirmed_makers": [
+                {
+                    "maker_slug": "modern-forestry-nmeiji",
+                    "confirmation": "confirmed_booking"
+                }
+            ]
+        }
+    ]
+}
