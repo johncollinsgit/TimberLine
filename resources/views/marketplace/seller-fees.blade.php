@@ -1,0 +1,85 @@
+@extends('marketplace.layout')
+@section('title', 'Seller fees')
+@section('content')
+<div class="page-shell fee-guide">
+    <header class="fee-intro">
+        <div>
+            <a class="back-link" href="{{ route('marketplace.public.sell') }}">← Sell with us</a>
+            <h1>Seller fees</h1>
+            <p>List your handmade goods for free. When a shopper buys through Markets &amp; Makers checkout, you pay fees on the merchandise sold.</p>
+            <a class="button" href="#fee-calculator">Estimate your earnings</a>
+        </div>
+        <img src="/images/marketplace/pottery-workbench.webp" alt="" width="1200" height="800">
+    </header>
+
+    <section aria-labelledby="schedule-title">
+        <h2 id="schedule-title">What a U.S. sale costs</h2>
+        <dl class="fee-schedule">
+            <div><dt>Marketplace fee</dt><dd><strong>6.5%</strong> of merchandise sales. Verified Everbranch Retail makers pay <b>5%</b>.</dd></div>
+            <div><dt>Payment processing</dt><dd><strong>3% + 25¢</strong> per order. The fixed 25¢ applies once, even when several items sell.</dd></div>
+            <div><dt>Sold-item fee</dt><dd><strong>20¢</strong> for each unit sold. Listing an item costs $0.</dd></div>
+        </dl>
+        <p>Fees apply to merchandise prices before marketplace-funded discounts. Shipping and sales tax are excluded. If a shopper leaves our marketplace to buy from your own storefront, that referral carries no marketplace sale fee.</p>
+    </section>
+
+    <section id="fee-calculator" class="fee-calculator" aria-labelledby="calculator-title">
+        <div>
+            <h2 id="calculator-title">Calculate your earnings</h2>
+            <p>Estimate an order of identical items at the same price.</p>
+            <form method="get" action="{{ route('marketplace.public.fees') }}#fee-calculator">
+                <div class="fee-inputs">
+                    <label>Item price (USD)
+                        <input name="price" type="text" inputmode="decimal" maxlength="10" required value="{{ is_scalar($input['price']) ? $input['price'] : '' }}"
+                            @if($issues->has('price')) aria-invalid="true" aria-describedby="price-error" @endif>
+                        @if($issues->has('price'))<span class="fee-error" id="price-error">{{ $issues->first('price') }}</span>@endif
+                    </label>
+                    <label>Quantity
+                        <input name="quantity" type="number" inputmode="numeric" min="1" max="99" required value="{{ is_scalar($input['quantity']) ? $input['quantity'] : '' }}"
+                            @if($issues->has('quantity')) aria-invalid="true" aria-describedby="quantity-error" @endif>
+                        @if($issues->has('quantity'))<span class="fee-error" id="quantity-error">{{ $issues->first('quantity') }}</span>@endif
+                    </label>
+                </div>
+                <label>Marketplace rate
+                    <select name="plan" @if($issues->has('plan')) aria-invalid="true" aria-describedby="plan-error" @endif>
+                        <option value="standard" @selected($input['plan'] === 'standard')>Standard · 6.5%</option>
+                        <option value="retail" @selected($input['plan'] === 'retail')>Verified Everbranch Retail · 5%</option>
+                    </select>
+                    @if($issues->has('plan'))<span class="fee-error" id="plan-error">Choose one of the marketplace rates.</span>@endif
+                </label>
+                <button class="button" type="submit">Calculate</button>
+            </form>
+        </div>
+        <div class="fee-receipt">
+            <h3>Your estimate</h3>
+            @if($estimate !== null)
+                <dl>
+                    <div><dt>Merchandise subtotal</dt><dd>${{ number_format($subtotal / 100, 2) }}</dd></div>
+                    <div><dt>Marketplace fee</dt><dd>−${{ number_format($estimate['marketplace_cents'] / 100, 2) }}</dd></div>
+                    <div><dt>Payment processing</dt><dd>−${{ number_format($estimate['processing_cents'] / 100, 2) }}</dd></div>
+                    <div><dt>Sold-item fee</dt><dd>−${{ number_format($estimate['sold_item_cents'] / 100, 2) }}</dd></div>
+                    <div class="fee-net"><dt>You keep</dt><dd>${{ number_format($estimate['maker_cents'] / 100, 2) }}</dd></div>
+                </dl>
+            @else
+                <p role="alert">Check the highlighted fields to calculate your earnings.</p>
+            @endif
+        </div>
+    </section>
+
+    <section class="fee-examples" aria-labelledby="example-title">
+        <h2 id="example-title">Selling a $30 item</h2>
+        <table>
+            <caption>Maker earnings after fees</caption>
+            <thead><tr><th scope="col">Order</th><th scope="col">Standard</th><th scope="col">Verified Retail</th></tr></thead>
+            <tbody>
+                @foreach($examples as $units => $earnings)
+                    <tr><th scope="row">{{ $units === 1 ? '1 item' : '2 items' }} · ${{ $units * 30 }}</th>
+                        <td>${{ number_format($earnings['standard'] / 100, 2) }}</td><td>${{ number_format($earnings['retail'] / 100, 2) }}</td>
+                    </tr>
+                @endforeach
+            </tbody>
+        </table>
+        <p>Your accepted maker or listing agreement governs any negotiated fees. The calculator uses the published rates above.</p>
+        <p>Advertising is optional and priced separately. <a class="text-link" href="{{ route('marketplace.public.advertising') }}">Explore advertising →</a></p>
+    </section>
+</div>
+@endsection

@@ -274,8 +274,8 @@ class MarketplacePayPal
             $order = Order::firstOrCreate(['checkout_id' => $c->id], ['provider' => 'paypal', 'connection_id' => null, 'provider_order_gid' => $provider['id'], 'number' => 'MM-'.str_pad((string) $c->id, 5, '0', STR_PAD_LEFT), 'identity_id' => $c->identity_id, 'customer' => ['email' => $email, 'shipping_address' => ['name' => $contact['name'], ...($c->group_key === 'shipping' ? $contact['address'] : [])]], 'email_hash' => hash('sha256', $email), 'group_key' => $c->group_key, 'merchandise_cents' => $gross, 'discount_cents' => $gross - $net, 'shipping_cents' => $c->snapshot['shipping_cents'], 'tax_cents' => $quote['tax_cents'], 'total_cents' => $quote['total_cents'], 'test_mode' => $c->snapshot['paypal']['environment'] === 'sandbox', 'status' => 'paid', 'review_required' => true, 'review_reason' => 'PayPal tax posting needs reconciliation.']);
             $settled = [];
             foreach ($c->snapshot['lines'] as $l) {
-                $line = OrderLine::firstOrCreate(['order_id' => $order->id, 'provider_line_gid' => 'paypal:'.$provider['id'].':'.$l['listing_id']], ['video_tag_id' => $l['video_tag_id'] ?? null, 'maker_id' => $l['maker_id'], 'listing_id' => $l['listing_id'], 'title' => $l['title'], 'quantity' => $l['quantity'], 'unit_price_cents' => $l['price_cents'], 'maker_unit_cents' => $l['maker_cents'], 'rate_id' => $l['rate_id'], 'discount_cents' => $l['discount_unit_cents'] * $l['quantity']]);
-                LedgerEntry::firstOrCreate(['source_key' => 'sale:'.$line->id], ['maker_id' => $line->maker_id, 'order_line_id' => $line->id, 'kind' => 'merchandise', 'amount_cents' => $line->maker_unit_cents * $line->quantity]);
+                $line = OrderLine::firstOrCreate(['order_id' => $order->id, 'provider_line_gid' => 'paypal:'.$provider['id'].':'.$l['listing_id']], ['video_tag_id' => $l['video_tag_id'] ?? null, 'maker_id' => $l['maker_id'], 'listing_id' => $l['listing_id'], 'title' => $l['title'], 'quantity' => $l['quantity'], 'unit_price_cents' => $l['price_cents'], 'maker_unit_cents' => $l['maker_cents'], 'maker_total_cents' => $l['maker_total_cents'] ?? null, 'rate_id' => $l['rate_id'], 'discount_cents' => $l['discount_unit_cents'] * $l['quantity']]);
+                LedgerEntry::firstOrCreate(['source_key' => 'sale:'.$line->id], ['maker_id' => $line->maker_id, 'order_line_id' => $line->id, 'kind' => 'merchandise', 'amount_cents' => $line->makerTotalCents()]);
                 $settled[$l['listing_id']] = ['amount_total' => $l['net_unit_cents'] * $l['quantity'] + ($quote['line_tax_cents'][$l['listing_id']] ?? 0)];
             }
             $c->update(['status' => 'paid', 'provider_payment_ref' => $capture['id'], 'paid_at' => $c->paid_at ?? now(), 'provider_cart' => [...$c->provider_cart, 'settled_lines' => $settled, 'shipping_tax_cents' => $quote['shipping_tax_cents']]]);
@@ -379,7 +379,7 @@ class MarketplacePayPal
                 }$quantity = $op->payload['quantity'];
                 abort_unless($quantity <= $line->quantity - $line->refunded_quantity, 409);
                 $eligible = LedgerEntry::where('source_key', 'sale:'.$line->id)->whereNotNull('eligible_at')->exists();
-                LedgerEntry::create(['source_key' => $key, 'maker_id' => $line->maker_id, 'order_line_id' => $line->id, 'kind' => 'refund', 'amount_cents' => -$line->maker_unit_cents * $quantity, 'eligible_at' => ! $order->test_mode && $eligible ? now() : null]);
+                LedgerEntry::create(['source_key' => $key, 'maker_id' => $line->maker_id, 'order_line_id' => $line->id, 'kind' => 'refund', 'amount_cents' => -$line->makerRefundCents($quantity), 'eligible_at' => ! $order->test_mode && $eligible ? now() : null]);
                 $line->increment('refunded_quantity', $quantity);
                 $locked = Order::query()->lockForUpdate()->findOrFail($order->id);
                 if ($op->payload['shipping_cents'] > 0) {

@@ -220,10 +220,15 @@ Paid groups are cleared once while other groups remain. Pending changed terms
 cannot create an overlapping replacement checkout. Unknown outcomes stay visible
 for reconciliation rather than assuming payment failed.
 
-The default fee is 15% of merchandise before marketplace-funded discounts, excluding
-shipping and tax, with processing included and no monthly/listing fee. Product
-rates override maker rates, then the global rate. Percentages use basis points;
-fixed fees and all calculations use integer cents. Fees above item price fail.
+The U.S. standard agreement charges 6.5% of merchandise before marketplace-funded
+discounts, or 5% during a verified active Retail benefit. Processing adds 3% plus
+$0.25 once per paid order. Each unit sold costs $0.20. Listings are free. Tax and
+shipping are excluded. The checkout allocates processing across ordinary lines
+by merchandise value in listing-ID order. Negotiated listing terms take priority
+over maker terms and then the global rate. Negotiated lines retain their agreed
+fees. Each ordinary line freezes the fee breakdown and exact supplier total.
+Partial refunds reverse the cumulative share of that original total in cents.
+Older lines retain their original per-unit earnings. Fees above merchandise value fail.
 Every applicable new rate requires maker acceptance before new sales. Immutable
 checkout snapshots preserve prices, effective terms, fees, supplier earnings,
 delivery choices and authorized promotion funding.

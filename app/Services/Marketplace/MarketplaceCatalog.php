@@ -74,7 +74,7 @@ class MarketplaceCatalog
         abort_unless($listing->maker->status === 'approved', 422, 'Approve the maker first.');
         abort_unless($listing->images && $listing->title && $listing->description && ($listing->shipping || $listing->pickup_location_ids), 422, 'Complete product photos, details, and delivery options first.');
         $rates = app(MarketplaceRates::class);
-        $rates->amounts($listing->price_cents, $rates->resolve($listing));
+        $rates->amounts($listing->price_cents, $rates->resolve($listing), $listing->maker->hasRetailFeeBenefit());
         abort_unless($rates->accepted($listing), 422, 'The maker must accept the current rate agreement first.');
         $listing->forceFill(['status' => 'approved', 'approved_by' => $actor->id])->save();
         Audit::query()->create(['actor_user_id' => $actor->id, 'action' => 'listing.approved', 'subject_id' => $listing->id, 'details' => ['revision' => $listing->revision]]);

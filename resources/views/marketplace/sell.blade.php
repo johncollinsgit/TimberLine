@@ -3,11 +3,15 @@
 @section('content')
 <div class="page-shell">
     <section class="creator-intro">
-        <div><h1>Bring your workshop to market.</h1>
+        <div><h1 class="maker-invitation">{{ config('marketplace.maker_invitation') }}</h1>
             <p>Give customers a place to shop your goods and see how you make them. Open to independent makers in Upstate South Carolina.</p>
             <div class="creator-links"><a class="button" href="#creator-start">{{ $identity ? 'Your maker workspace' : 'Become a maker' }}</a><a class="text-link" href="{{ route('marketplace.public.watch') }}">Watch the makers →</a></div>
         </div>
         <img src="/images/marketplace/pottery-workbench.webp" alt="" fetchpriority="high" width="960" height="640">
+    </section>
+    <section class="website-offer" aria-labelledby="everbranch-websites"><h2 id="everbranch-websites">Give your business its own website</h2>
+        <p>Explore an Everbranch storefront for your products. Verified Everbranch Retail members pay a 5% marketplace fee on eligible sales. Teams helps you organize the work and Trajectory helps you plan customer follow-up.</p>
+        <div class="creator-links"><a class="text-link" href="https://theeverbranch.com/platform/promo">Explore Everbranch websites →</a><a class="text-link" href="https://theeverbranch.com/platform/plans">Compare plans →</a></div>
     </section>
     <section aria-labelledby="creator-video-title"><h2 id="creator-video-title">Share what you make</h2>
         <div class="creator-formats">
@@ -17,7 +21,16 @@
     </section>
     <div class="narrow" id="creator-start"><h2>Start your maker page</h2>
     <p>Apply with your business name, town, and story. Once approved, you can request video access in Maker Studio. Upload a short or a long video and submit it for review.</p>
-<div class="metrics"><div class="metric"><span>Default marketplace fee</span><strong>15%</strong></div><div class="metric"><span>Listing and monthly seller fees</span><strong>$0</strong></div><div class="metric"><span>You keep, before agreed overrides</span><strong>85%</strong></div></div><p class="fine-print">Standard payment processing is included in our share. Shipping collected goes to the maker. Markets and Makers funds its own promotions. Your actual agreement is shown before you accept it.</p>@if(!$identity)<section class="panel"><h2>Let’s meet.</h2><p>Sign in with your email to apply. You don’t need an Everbranch subscription.</p><a class="button" href="/account">Start with your email →</a></section>@else @foreach($memberships as $membership)<a class="panel order-summary" href="/maker/{{ $membership->maker_id }}"><strong>{{ $membership->maker->name }}</strong><span class="badge">{{ ucfirst($membership->maker->status) }} →</span></a>
+    <section aria-labelledby="seller-terms">
+        <h3 id="seller-terms">Free to list. Fees when you sell.</h3>
+        <p>List your goods for $0. Standard marketplace checkout fees are 6.5% of merchandise sales, plus 3% + 25¢ per order for payment processing and 20¢ per unit sold. Verified Everbranch Retail makers qualify for a 5% marketplace fee.</p>
+        <p>Shipping and tax are excluded. Referrals to your own storefront carry no marketplace sale fee. Your accepted agreement governs any negotiated rates.</p>
+        <div class="creator-links">
+            <a class="text-link" href="{{ route('marketplace.public.fees') }}">See seller fees and calculate earnings →</a>
+            <a class="text-link" href="{{ route('marketplace.public.advertising') }}">Explore optional advertising →</a>
+        </div>
+    </section>
+@if(!$identity)<section class="panel"><h2>Let’s meet.</h2><p>Sign in with your email to apply. You don’t need an Everbranch subscription.</p><a class="button" href="{{ route('marketplace.public.join', ['role' => 'maker']) }}">Start with your email →</a></section>@else @foreach($memberships as $membership)<a class="panel order-summary" href="/maker/{{ $membership->maker_id }}"><strong>{{ $membership->maker->name }}</strong><span class="badge">{{ ucfirst($membership->maker->status) }} →</span></a>
 @if($membership->role === 'owner')<a class="text-link" href="{{ route('marketplace.public.maker.videos', $membership->maker_id) }}">Open Maker Studio for {{ $membership->maker->name }} →</a>@endif
 @endforeach<section class="panel"><h2>Tell us what you make.</h2><form action="/sell" method="post" class="stack">@csrf<label>Business or maker name<input name="name" value="{{ old('name') }}" required maxlength="160" autocomplete="organization"></label><label>Your Upstate town or city<input name="city" value="{{ old('city') }}" required maxlength="100" placeholder="Easley, Greenville, Spartanburg…"></label><label>The story behind your goods<textarea name="story" required maxlength="5000" placeholder="What do you make, and what makes it yours?">{{ old('story') }}</textarea></label><button class="button">Apply to become a maker →</button><p class="fine-print">We review makers and initial listings before they go live. You can prepare products while your application is being reviewed.</p></form></section>@endif</div></div>
 @endsection

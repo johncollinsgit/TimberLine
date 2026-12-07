@@ -1,0 +1,39 @@
+@extends('marketplace.layout')
+@section('title', 'Your notifications')
+@section('content')
+<div class="page-shell customer-account favorite-page">
+    <a href="{{ route('marketplace.public.account') }}" class="back-link">← Your account</a>
+    <h1>Your notifications</h1>
+    @if($items->isNotEmpty())
+        <form method="post" action="{{ route('marketplace.public.account.notifications.read-all') }}">
+            @csrf<button class="text-button">Mark all as read</button>
+        </form>
+    @endif
+    <ul class="market-notices">
+        @forelse($items as $item)
+            <li>
+                <div>
+                    @unless($item->read_at)<small class="notice-unread">Unread</small>@endunless
+                    <p>{{ $item->message }}</p>
+                    <time datetime="{{ \Illuminate\Support\Carbon::parse($item->created_at)->toIso8601String() }}">{{ \Illuminate\Support\Carbon::parse($item->created_at)->diffForHumans() }}</time>
+                </div>
+                <div class="inline-actions">
+                    @if(in_array($item->kind, ['pickup_ready', 'pickup_collected'], true))
+                        <a class="text-link" href="{{ route('marketplace.public.account.order', $item->subject_id) }}">View order</a>
+                    @else
+                        <a class="text-link" href="{{ route('marketplace.public.maker.dashboard', $item->maker_id) }}{{ $item->kind === 'invitation' ? '#markets' : '' }}">{{ $item->kind === 'invitation' ? 'Open market invitations' : 'Open maker workspace' }}</a>
+                    @endif
+                    @unless($item->read_at)
+                        <form method="post" action="{{ route('marketplace.public.account.notifications.read', $item->event_key) }}">
+                            @csrf<button class="text-button">Mark as read</button>
+                        </form>
+                    @endunless
+                </div>
+            </li>
+        @empty
+            <li><p>You’re all caught up. New updates will appear here.</p></li>
+        @endforelse
+    </ul>
+    {{ $items->links() }}
+</div>
+@endsection
