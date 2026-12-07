@@ -6642,6 +6642,31 @@ CREATE TABLE `marketplace_audits` (
   PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `marketplace_channel_variants`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `marketplace_channel_variants` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `maker_id` bigint unsigned NOT NULL,
+  `shopify_store_id` bigint unsigned NOT NULL,
+  `shop_domain` varchar(100) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `variant_id` varchar(20) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `product_id` varchar(20) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `inventory_item_id` varchar(20) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `visible` tinyint(1) NOT NULL DEFAULT '0',
+  `title` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `snapshot` json DEFAULT NULL,
+  `checked_at` timestamp NULL DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `mm_cv_store_variant_uq` (`shopify_store_id`,`variant_id`),
+  KEY `mm_cv_store_product_ix` (`shopify_store_id`,`product_id`),
+  KEY `mm_cv_store_item_ix` (`shopify_store_id`,`inventory_item_id`),
+  KEY `mm_cv_public_ix` (`visible`,`checked_at`),
+  KEY `mm_cv_maker_ix` (`maker_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `marketplace_checkouts`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
@@ -6695,9 +6720,9 @@ DROP TABLE IF EXISTS `marketplace_customer_profiles`;
 /*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `marketplace_customer_profiles` (
   `identity_id` bigint unsigned NOT NULL,
-  `town` varchar(100) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  `bio` varchar(320) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  `photo` mediumtext COLLATE utf8mb4_unicode_ci,
+  `town` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `bio` varchar(320) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `photo` mediumtext CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
   PRIMARY KEY (`identity_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
@@ -15303,3 +15328,4 @@ INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (358,'2026_12_03_22
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (359,'2026_12_04_200000_create_workspace_carrier_key_owners',67);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (360,'2026_12_07_045000_create_marketplace_maker_follows',68);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (361,'2026_12_07_052000_create_marketplace_customer_profiles',68);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (362,'2026_12_07_234000_create_marketplace_channel_variants_table',69);
