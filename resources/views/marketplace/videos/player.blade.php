@@ -13,7 +13,7 @@
                         <span>▶ Play film</span>
                     </a>
                 </div>
-                <p><a class="text-link" href="{{ $film['url'] }}" rel="external">Watch on Modern Forestry’s YouTube channel ↗</a></p>
+                <p><a class="text-link" href="{{ $film['url'] }}" rel="external">Watch on Modern Forestry’s YouTube channel</a></p>
             @else
             <video class="watch-player" controls playsinline preload="metadata" data-watch-player data-play-url="{{ route('marketplace.public.watch.play', $video->id) }}" poster="{{ route('marketplace.public.watch.poster', $video->id) }}">
                 <source src="{{ route('marketplace.public.watch.file', $video->id) }}" type="video/mp4">

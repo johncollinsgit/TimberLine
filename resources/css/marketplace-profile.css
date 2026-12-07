@@ -51,6 +51,14 @@
 .mm-profile .profile-businesses .craft-avatar { flex: none; width: 44px; height: 44px; }
 .mm-profile .community-entry { margin-bottom: 0; }
 .mm-profile-empty { margin-bottom: 0; color: var(--muted); }
+.mm-person { max-width: 680px; }
+.mm-person-identity, .mm-person-links { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; }
+.mm-person-identity > div { flex: 1 1 180px; min-width: 0; }
+.mm-person-identity p { margin: .3rem 0 0; }
+.mm-person-portrait { display: block; width: clamp(72px, 18vw, 96px); height: auto; aspect-ratio: 1; object-fit: cover; border-radius: 50%; }
+.mm-person-intro { margin: 1rem 0 0; line-height: 1.6; overflow-wrap: anywhere; }
+.mm-person-links { gap: .6rem; border-top: 1px solid var(--line); padding-top: 1rem; margin-top: 1.25rem; }
+.mm-person-links .button { min-height: 46px; border-radius: 7px; }
 @media (max-width: 760px) {
     .mm-profile { width: min(100% - 20px, 600px); margin-top: 10px; }
     .mm-profile-cover { height: clamp(105px, 32vw, 170px); }
