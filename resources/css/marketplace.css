@@ -235,3 +235,9 @@ button, input, select, textarea { font-family: var(--sans); }
         .market-public-site body:has(input:is([type=search],[type=text],[type=email],[type=number],[type=tel],[type=password]):focus, textarea:focus) .market-phone-nav { display: none; }
     }
 }
+
+.page-shell.shopping-policy { width: min(92%, 68ch); margin-inline: auto; padding-inline: 0; }
+.shopping-policy section { margin-block: 1.65rem; }
+.shopping-policy h2 { margin-bottom: .45rem; font-size: clamp(1.25rem, 3vw, 1.65rem); line-height: 1.2; }
+.shopping-policy p { margin-block: .6rem; line-height: 1.6; }
+.shopping-policy .inline-actions { margin-block: 1.5rem; }

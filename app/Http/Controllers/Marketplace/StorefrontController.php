@@ -9,6 +9,7 @@ use App\Models\Marketplace\Listing;
 use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\MakerVideo;
 use App\Models\Marketplace\PickupLocation;
+use App\Models\Marketplace\Setting;
 use App\Services\Marketplace\CustomerFavorites;
 use App\Services\Marketplace\EditorialShopCatalog;
 use App\Services\Marketplace\MarketplaceAccess;
@@ -240,11 +241,16 @@ class StorefrontController extends Controller
         return view('marketplace.checkout-status', ['attempt' => $attempt]);
     }
 
-    public function policy(string $type, MarketplaceAccess $access)
+    public function policy(string $type)
     {
-        abort_unless(in_array($type, ['shipping', 'return', 'privacy'], true), 404);
+        $titles = ['shipping' => 'Shipping & pickup', 'return' => 'Returns', 'privacy' => 'Privacy'];
+        abort_unless(isset($titles[$type]), 404);
+        $settings = Setting::find(1);
 
-        return view('marketplace.policy', ['title' => ucfirst($type === 'return' ? 'Returns' : $type), 'body' => $access->settings()->getAttribute($type.'_policy'), 'supportEmail' => $access->settings()->support_email]);
+        return view('marketplace.policy', [
+            'type' => $type, 'title' => $titles[$type], 'body' => $settings?->getAttribute($type.'_policy'),
+            'supportEmail' => $settings?->support_email,
+        ]);
     }
 
     private function listings()
