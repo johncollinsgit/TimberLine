@@ -33,6 +33,21 @@
         </article>
     @empty<p>No requests are waiting.</p>@endforelse
     {{ $asks->links() }}
+    @if($returns->isNotEmpty())
+        <h2>Uncollected items to inspect</h2>
+        @foreach($returns as $return)
+            <article class="panel"><h3>{{ $return->line->title }}</h3>
+                <p>{{ $return->terms['market'] }} · {{ $return->private_details['no_show_units'] }} refunded after the pickup deadline.</p>
+                <form class="stack" method="post" action="{{ route('marketplace.public.pickup.return-stock', [$maker->id, $return->order_line_id]) }}">@csrf
+                    <label>Units to return to marketplace stock<input type="number" name="quantity" min="0" max="{{ $return->private_details['no_show_units'] }}" required></label>
+                    <p>Enter zero to keep every unit off sale. Returned units go to their original pickup location.</p>
+                    <label class="check"><input type="checkbox" name="inspected" value="1" required> I inspected these units and confirmed this quantity can be sold again.</label>
+                    <button class="button">Record stock decision</button>
+                </form>
+            </article>
+        @endforeach
+        {{ $returns->links() }}
+    @endif
     <h2>Pickup arrangements</h2>
     @forelse($resolutions as $record)
         <article class="panel"><h3>{{ $record->line->title }}</h3><p>{{ $record->terms['market'] }} · {{ str_replace('_', ' ', $record->status) }}</p>

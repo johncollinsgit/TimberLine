@@ -10,6 +10,7 @@ use App\Models\Marketplace\Market;
 use App\Models\Marketplace\PickupAsk;
 use App\Models\Marketplace\PickupOffer;
 use Carbon\CarbonInterface;
+use Illuminate\Support\Carbon;
 
 class EventPickupOffers
 {
@@ -110,8 +111,24 @@ class EventPickupOffers
         return ['pickup_terms' => [...$terms, 'agreement' => $hash, 'ask_id' => $askId ?: null]];
     }
 
+    public function buyerEmail(Checkout $checkout, string $paymentEmail): string
+    {
+        if (collect($checkout->snapshot['lines'])->pluck('pickup_terms.offer_id')->filter()->isEmpty()) {
+            return $paymentEmail;
+        }
+
+        // The account that agreed to the terms owns the private arrangements, including when another person pays.
+        return Identity::findOrFail($checkout->identity_id)->email;
+    }
+
     public function bindApprovals(Checkout $checkout): void
     {
+        $cutoff = collect($checkout->snapshot['lines'])->pluck('pickup_terms.cutoff_at')->filter()->map(fn ($value) => Carbon::parse($value))->min();
+        if ($cutoff && $cutoff->lt($checkout->expires_at)) {
+            abort_unless($cutoff->isFuture(), 422, 'Event pickup reservations have closed.');
+            abort_if($checkout->provider === 'stripe' && now()->addMinutes(31)->gt($cutoff), 422, 'Card checkout needs at least 31 minutes before the event cutoff. Choose another available payment method.');
+            $checkout->update(['expires_at' => $cutoff]);
+        }
         foreach ($checkout->snapshot['lines'] as $line) {
             if ($id = $line['pickup_terms']['ask_id'] ?? null) {
                 $ask = PickupAsk::where('status', 'approved')->where('expires_at', '>', now())->lockForUpdate()->findOrFail($id);

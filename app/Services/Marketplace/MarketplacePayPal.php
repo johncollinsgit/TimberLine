@@ -270,7 +270,7 @@ class MarketplacePayPal
             $gross = collect($c->snapshot['lines'])->sum(fn ($l) => $l['price_cents'] * $l['quantity']);
             $net = collect($c->snapshot['lines'])->sum(fn ($l) => $l['net_unit_cents'] * $l['quantity']);
             $contact = $c->provider_cart['contact'];
-            $email = strtolower($contact['email']);
+            $email = app(EventPickupOffers::class)->buyerEmail($c, strtolower($contact['email']));
             $order = Order::firstOrCreate(['checkout_id' => $c->id], ['provider' => 'paypal', 'connection_id' => null, 'provider_order_gid' => $provider['id'], 'number' => 'MM-'.str_pad((string) $c->id, 5, '0', STR_PAD_LEFT), 'identity_id' => $c->identity_id, 'customer' => ['email' => $email, 'shipping_address' => ['name' => $contact['name'], ...($c->group_key === 'shipping' ? $contact['address'] : [])]], 'email_hash' => hash('sha256', $email), 'group_key' => $c->group_key, 'merchandise_cents' => $gross, 'discount_cents' => $gross - $net, 'shipping_cents' => $c->snapshot['shipping_cents'], 'tax_cents' => $quote['tax_cents'], 'total_cents' => $quote['total_cents'], 'test_mode' => $c->snapshot['paypal']['environment'] === 'sandbox', 'status' => 'paid', 'review_required' => true, 'review_reason' => 'PayPal tax posting needs reconciliation.']);
             $settled = [];
             foreach ($c->snapshot['lines'] as $l) {

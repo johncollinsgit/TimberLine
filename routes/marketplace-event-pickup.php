@@ -8,6 +8,7 @@ Route::post('/organizer/markets/{market}/pickup', [EventPickupController::class,
 Route::get('/maker/{makerId}/event-pickup', [EventPickupController::class, 'maker'])->whereNumber('makerId')->name('pickup.maker');
 Route::post('/maker/{makerId}/event-pickup/offers', [EventPickupController::class, 'offer'])->whereNumber('makerId')->name('pickup.offer');
 Route::post('/maker/{makerId}/event-pickup/requests/{askId}', [EventPickupController::class, 'decide'])->whereNumber(['makerId', 'askId'])->name('pickup.decide');
+Route::post('/maker/{makerId}/event-pickup/{line}/return-stock', [EventPickupController::class, 'returnStock'])->whereNumber(['makerId', 'line'])->name('pickup.return-stock');
 Route::get('/account/pickup-requests', [EventPickupController::class, 'index'])->name('pickup.asks');
 Route::post('/event-pickup/{offerId}/ask', [EventPickupController::class, 'ask'])->whereNumber('offerId')->middleware('throttle:12,60,mm-pickup-ask')->name('pickup.ask');
 

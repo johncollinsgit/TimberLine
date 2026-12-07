@@ -102,7 +102,9 @@ class EventPickupSettlement
 
                 return null;
             }
-            $record->update(['status' => 'refund_due', 'refund_key' => $record->refund_key ?? (string) Str::uuid()]);
+            $details = $record->private_details ?? [];
+            $record->update(['status' => 'refund_due', 'refund_key' => $record->refund_key ?? (string) Str::uuid(),
+                'private_details' => [...$details, 'no_show_units' => $details['no_show_units'] ?? max(0, $line->quantity - $line->refunded_quantity)]]);
 
             return $record;
         });

@@ -281,7 +281,7 @@ class MarketplaceNativeCheckout
             $mapped[$key] = $item;
         }
         abort_unless(count($mapped) === $expected->count(), 422);
-        $email = strtolower(trim($session['customer_details']['email'] ?? ''));
+        $email = app(EventPickupOffers::class)->buyerEmail($checkout, strtolower(trim($session['customer_details']['email'] ?? '')));
         $address = data_get($session, 'collected_information.shipping_details', data_get($session, 'shipping_details'));
         if ($checkout->group_key === 'shipping') {
             abort_unless(data_get($address, 'address.country') === 'US', 422);
