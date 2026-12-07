@@ -959,3 +959,30 @@ test('sandbox launch fails closed for a live key, unverified store mapping or re
     }
     Http::assertNothingSent();
 });
+
+test('an operator may start a sandbox-only check before a direct live merchant exists and that attempt keeps its original scope', function (): void {
+    $f = nativeMarketFixture();
+    $f['account']->delete();
+    config(['marketplace.checkout_enabled' => false, 'services.stripe.secret' => 'sk_live_fixture',
+        'marketplace.stripe_sandbox' => ['store_id' => $f['store']->id, 'account_id' => 'acct_sandboxfixture',
+            'live_account_id' => 'acct_later', 'webhook_secret' => 'whsec_sandboxfixture', 'key' => 'rk_test_fixture']]);
+    $operator = User::factory()->create(['is_active' => true, 'email_verified_at' => now()]);
+    $operator->tenants()->attach($f['tenant']->id, ['role' => 'admin', 'membership_active' => true]);
+    $this->actingAs($operator);
+    $payments = 'https://app.theeverbranch.test/marketplace/operations?tab=payments';
+    $this->get($payments)->assertOk()->assertSee('Open $1.00 Stripe sandbox Checkout');
+    Http::fake(['https://api.stripe.com/v1/checkout/sessions' => Http::response(['id' => 'cs_test_early', 'livemode' => false, 'url' => 'https://checkout.stripe.com/c/pay/cs_test_early'])]);
+    $uuid = (string) Str::uuid();
+    $url = 'https://app.theeverbranch.test/marketplace/operations/stripe-sandbox';
+    $this->post($url, ['uuid' => $uuid])->assertRedirect('https://checkout.stripe.com/c/pay/cs_test_early');
+    $original = \App\Models\Marketplace\Operation::where('uuid', $uuid)->sole();
+    expect($original->payload['binding']['live_account_id'])->toBeNull()->and($original->payload['binding']['live_platform_id'])->toBeNull();
+    TenantPaymentAccount::create(['tenant_id' => $f['tenant']->id, 'provider' => 'stripe', 'provider_account_id' => 'acct_later',
+        'status' => 'ready', 'charges_enabled' => true, 'payouts_enabled' => true, 'details_submitted' => true, 'metadata' => ['routing_mode' => 'direct']]);
+    $this->post($url, ['uuid' => $uuid])->assertConflict();
+    $sandbox = app(\App\Services\Marketplace\MarketplaceStripeSandbox::class);
+    expect($sandbox->requestId($f['store'], $operator))->not->toBe($uuid)
+        ->and($original->fresh()->payload['binding']['live_account_id'])->toBeNull()
+        ->and(app(MarketplaceNativeCheckout::class)->blockers())->toContain('Reconcile a signed test payment for this dedicated merchant store first.');
+    Http::assertSentCount(1);
+});
