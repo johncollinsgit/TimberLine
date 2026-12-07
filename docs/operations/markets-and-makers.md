@@ -154,13 +154,22 @@ No Website Commerce or legacy order/customer record is created by this lane.
 Configure a live connected-account snapshot destination at
 `https://app.theeverbranch.com/webhooks/marketplace/stripe` for
 `checkout.session.completed`, `checkout.session.expired`, `charge.refunded`,
-`refund.created`, `refund.updated` and `refund.failed`. Store its signing secret
+`refund.created`, `refund.updated`, `refund.failed`, `charge.dispute.created`,
+`charge.dispute.updated` and `charge.dispute.closed`. Store its signing secret
 in `MARKETPLACE_STRIPE_WEBHOOK_SECRET`. Check for an existing endpoint at that URL
 before creation. Stripe delivers events for all connected accounts, so deploy
 the checkout and merchant filter before enabling delivery. Only events matching an
 existing checkout's original merchant and payment mode are retained.
 Raw-body signatures, timestamp tolerance, merchant account, environment, nonce, captured funds, line
 items, currency and totals are verified. Browser returns never record payment.
+Before approving or recording a supplier bank payment, the platform checks Stripe's
+dispute history for each native card payment on that statement. An open or lost
+case, an incomplete history or a failed provider read puts the unpaid statement
+back in review. Open the original merchant's Stripe Dashboard to inspect the case.
+A won case, closed inquiry or prevented dispute can clear the hold after
+reconciliation. Other reviews continue to apply. A lost dispute needs a financial
+decision on allocation. Previously recorded bank payments keep their original amount
+and reference.
 Live collection additionally requires the existing direct-payment readiness gate,
 `MARKETPLACE_STRIPE_LIVE_VERIFIED`, and a genuinely signed reconciled test payment
 for this Store and connected account. Confirm the actual merchant’s tax settings,

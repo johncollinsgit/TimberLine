@@ -355,7 +355,8 @@ class MarketplaceOrders
 
     public function financialReviewPending(Order $order): bool
     {
-        return $this->providerWorkPending($order) || $order->review_required || ! $order->shipping_allocated_at || collect($order->shipping_refunds ?? [])->contains(fn ($refund) => $refund['status'] !== 'allocated');
+        return $this->providerWorkPending($order) || $order->review_required || isset($order->fulfillment_details['stripe_disputes'])
+            || ! $order->shipping_allocated_at || collect($order->shipping_refunds ?? [])->contains(fn ($refund) => $refund['status'] !== 'allocated');
     }
 
     public function providerWorkPending(Order $order): bool
@@ -452,6 +453,7 @@ class MarketplaceOrders
 
     public function approveStatement(Statement $statement, int $actor): void
     {
+        app(MarketplaceCardDisputes::class)->refreshStatement($statement);
         $changed = DB::transaction(function () use ($statement, $actor): bool {
             Setting::query()->whereKey(1)->lockForUpdate()->firstOrFail();
             $statement = Statement::query()->lockForUpdate()->findOrFail($statement->id);
@@ -486,6 +488,7 @@ class MarketplaceOrders
 
     public function recordPayment(Statement $statement, int $actor, string $reference, int $expected): void
     {
+        app(MarketplaceCardDisputes::class)->refreshStatement($statement);
         $changed = DB::transaction(function () use ($statement, $actor, $reference, $expected): bool {
             Setting::query()->whereKey(1)->lockForUpdate()->firstOrFail();
             $statement = Statement::query()->lockForUpdate()->findOrFail($statement->id);
