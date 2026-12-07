@@ -39,6 +39,61 @@ function favoriteMaker(int $number): Maker
     return Maker::create(['name' => 'Studio '.$number, 'slug' => 'studio-'.$number, 'city' => 'Easley', 'story' => 'Local textiles', 'status' => 'approved']);
 }
 
+test('a shopper saves an exact reviewed referral privately, independently of native listings and shop filters', function (): void {
+    $items = collect(config('marketplace_editorial_shop.products'));
+    expect($items->pluck('preference_id')->unique()->count())->toBe($items->count())
+        ->and($items->every(fn ($item) => is_int($item['preference_id']) && $item['preference_id'] > 0))->toBeTrue();
+    $item = $items->first();
+    $maker = favoriteMaker(1);
+    $maker->update(['slug' => $item['maker_slug']]);
+    $listing = Listing::create(['id' => $item['preference_id'], 'maker_id' => $maker->id, 'slug' => 'native-towel', 'title' => 'Native woven towel', 'category' => 'Textiles',
+        'description' => 'Woven locally', 'images' => [], 'price_cents' => 2100, 'shipping' => true, 'status' => 'approved']);
+    $save = $this->market.'/shop/goods/'.$item['maker_slug'].'/'.$item['slug'].'/save';
+    $shop = $this->market.'/shop/category/candles?q=Garland';
+    $favorites = $this->market.'/account/favorites';
+    $other = Identity::create(['email' => 'other@example.test', 'active' => true]);
+    $this->get($shop)->assertSee('Sign in to save '.$item['title']);
+    $this->post($save, ['from' => 'shop', 'selected' => 1])->assertForbidden();
+    $this->withSession(['marketplace_identity' => $this->shopper->id]);
+    $this->get($shop)->assertOk()->assertSee('aria-pressed="false"', false);
+    foreach ([1, 1] as $selected) {
+        $this->post($save, ['from' => 'shop', 'selected' => $selected, 'identity_id' => $other->id, 'category_slug' => 'candles', 'filters' => ['q' => 'Garland']])
+            ->assertRedirect($shop.'#shop-good-'.$item['preference_id']);
+    }
+    $this->get($shop)->assertOk()->assertSee('Saved · Remove');
+    $page = $this->get($favorites)->assertOk()->assertSee($item['title'])->assertSee($item['product_url']);
+    expect($page->viewData('saved')->total())->toBe(0)->and($page->viewData('liked')->total())->toBe(0)
+        ->and($page->viewData('savedReferrals')->count())->toBe(1)->and(DB::table('marketplace_product_preferences')->count())->toBe(1);
+    $this->post($this->market.'/products/'.$listing->slug.'/preferences/saved', ['selected' => 1])->assertRedirect();
+    $this->get($favorites)->assertSee($item['title'])->assertSee('Native woven towel');
+    $this->withSession(['marketplace_identity' => $other->id])->get($favorites)->assertDontSee($item['title'])->assertDontSee('Native woven towel');
+    $this->withSession(['marketplace_identity' => $this->shopper->id]);
+    $this->post($save, ['from' => 'favorites', 'selected' => 0])->assertRedirect($favorites.'#saved-products');
+    $this->get($favorites)->assertDontSee($item['title'])->assertSee('Native woven towel');
+    $this->post($save, ['from' => 'product', 'selected' => 1])->assertRedirect();
+    $maker->update(['status' => 'pending']);
+    $this->post($save, ['from' => 'shop', 'selected' => 1])->assertNotFound();
+    $this->get($favorites)->assertDontSee($item['title']);
+});
+
+test('removed, unreviewed or ambiguous referral catalog entries cannot surface a saved product', function (): void {
+    $item = config('marketplace_editorial_shop.products.0');
+    favoriteMaker(1)->update(['slug' => $item['maker_slug']]);
+    $this->withSession(['marketplace_identity' => $this->shopper->id]);
+    $save = $this->market.'/shop/goods/'.$item['maker_slug'].'/'.$item['slug'].'/save';
+    $favorites = $this->market.'/account/favorites';
+    $this->post($save, ['from' => 'shop', 'selected' => 1])->assertRedirect();
+    $this->get($favorites)->assertSee($item['title']);
+    foreach ([[], [[...$item, 'product_url' => 'https://unreviewed.example.test/product']], [$item, [...$item, 'slug' => 'another-product']]] as $catalog) {
+        config(['marketplace_editorial_shop.products' => $catalog]);
+        $this->post($save, ['from' => 'shop', 'selected' => 1])->assertNotFound();
+        $this->get($favorites)->assertDontSee($item['title']);
+    }
+    config(['marketplace_editorial_shop.products' => [$item]]);
+    $this->shopper->update(['active' => false]);
+    $this->post($save, ['from' => 'shop', 'selected' => 0])->assertForbidden();
+});
+
 test('real follows, public top eight additions and invitations notify the current maker owner privately', function (): void {
     $maker = favoriteMaker(1);
     $owner = Identity::create(['email' => 'maker@example.test', 'active' => true]);

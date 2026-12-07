@@ -83,6 +83,10 @@
 .shop-maker-card h3 { font-size: clamp(17px, 1.5vw, 23px); line-height: 1.2; }
 .shop-price { margin: 5px 0 3px; font-size: 16px; font-weight: 700; }
 .shop-maker-link { font-size: 13px; font-weight: 550; color: #456344; }
+.shop-save-form { margin: 0; }
+.shop-save-action { display: inline-flex; align-items: center; min-height: 36px; padding: 0 2px; border: 0; background: transparent; color: #345239; font: inherit; font-size: 13px; font-weight: 650; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.shop-maker-card > .shop-save-action { display: flex; width: fit-content; }
+.shop-save-action:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 .shop-no-matches { display: flex; gap: 18px; align-items: start; padding: 25px 0; }
 .shop-no-matches h3 { font-size: 24px; }
 .shop-no-matches p { margin: 5px 0 10px; }

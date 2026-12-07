@@ -6,8 +6,10 @@ return [
         'modern-forestry-nmeiji' => 'theforestrystudio.com',
         'carolina-barrel-co-hrcgig' => 'carolinabarrelcompany.com',
     ],
+    // Permanent private-save IDs. Keep them when editing a product and never reassign retired IDs.
     'products' => [
         [
+            'preference_id' => 1,
             'slug' => 'christmas-garland',
             'title' => 'Christmas Garland',
             'category' => 'Candles',
@@ -22,6 +24,7 @@ return [
             'purchase_mode' => 'checkout',
         ],
         [
+            'preference_id' => 2,
             'slug' => 'holiday-tree-collection-river-birch-candle',
             'title' => 'Holiday Tree Candle – River Birch',
             'category' => 'Candles',
@@ -36,6 +39,7 @@ return [
             'purchase_mode' => 'checkout',
         ],
         [
+            'preference_id' => 3,
             'slug' => 'lift-barrel',
             'title' => 'Lift Barrel',
             'category' => 'Woodwork',
@@ -51,6 +55,7 @@ return [
             'purchase_mode' => 'quote',
         ],
         [
+            'preference_id' => 4,
             'slug' => 'new-room-spray',
             'title' => 'Room Spray',
             'category' => 'Home Fragrance',
@@ -65,6 +70,7 @@ return [
             'purchase_mode' => 'checkout',
         ],
         [
+            'preference_id' => 5,
             'slug' => 'white-christmas-amber-jar-candle',
             'title' => 'White Christmas Amber Jar Candle',
             'category' => 'Candles',
@@ -79,6 +85,7 @@ return [
             'purchase_mode' => 'checkout',
         ],
         [
+            'preference_id' => 6,
             'slug' => 'gingerbread-cookie-jar-wax-melt-warmer',
             'title' => 'Gingerbread Cookie Jar Wax Melt Warmer',
             'category' => 'Wax Warmers',
@@ -93,6 +100,7 @@ return [
             'purchase_mode' => 'checkout',
         ],
         [
+            'preference_id' => 7,
             'slug' => 'gingersnap',
             'title' => 'Gingersnap',
             'category' => 'Candles',
@@ -107,6 +115,7 @@ return [
             'purchase_mode' => 'checkout',
         ],
         [
+            'preference_id' => 8,
             'slug' => 'holiday-hike-in',
             'title' => 'Holiday Hike In',
             'category' => 'Wax Melts',
@@ -121,6 +130,7 @@ return [
             'purchase_mode' => 'checkout',
         ],
         [
+            'preference_id' => 9,
             'slug' => 'forest-bundle-3-candles',
             'title' => 'Forest Bundle (3 Candles)',
             'category' => 'Candle Sets',
@@ -135,6 +145,7 @@ return [
             'purchase_mode' => 'checkout',
         ],
         [
+            'preference_id' => 10,
             'slug' => 'peppermint-milkshake',
             'title' => 'Peppermint Milkshake',
             'category' => 'Candles',
@@ -149,6 +160,7 @@ return [
             'purchase_mode' => 'checkout',
         ],
         [
+            'preference_id' => 11,
             'slug' => 'fire-pit-wax-melt-warmer',
             'title' => 'Fire Pit Wax Melt Warmer',
             'category' => 'Wax Warmers',
@@ -163,6 +175,7 @@ return [
             'purchase_mode' => 'checkout',
         ],
         [
+            'preference_id' => 12,
             'slug' => 'candle-wick-trimmer',
             'title' => 'Wick Trimmer',
             'category' => 'Candle Care',
@@ -177,6 +190,7 @@ return [
             'purchase_mode' => 'checkout',
         ],
         [
+            'preference_id' => 13,
             'slug' => 'orange-pomander',
             'title' => 'Orange Pomander',
             'category' => 'Candles',
