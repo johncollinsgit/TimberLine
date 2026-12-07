@@ -6,10 +6,20 @@
     <a class="back-link" href="{{ route('marketplace.public.watch') }}">← Watch</a>
     <div class="watch-feature">
         <section>
+            @if($film = $video->youtubeFilm())
+                <div class="watch-youtube" data-youtube-film="{{ $film['video_id'] }}" data-play-url="{{ route('marketplace.public.watch.play', $video->id) }}">
+                    <a href="{{ $film['url'] }}" data-load-film aria-label="Play {{ $video->title }}">
+                        <img src="{{ route('marketplace.public.watch.poster', $video->id) }}" width="1440" height="810" alt="">
+                        <span>▶ Play film</span>
+                    </a>
+                </div>
+                <p><a class="text-link" href="{{ $film['url'] }}" rel="external">Watch on Modern Forestry’s YouTube channel ↗</a></p>
+            @else
             <video class="watch-player" controls playsinline preload="metadata" data-watch-player data-play-url="{{ route('marketplace.public.watch.play', $video->id) }}" poster="{{ route('marketplace.public.watch.poster', $video->id) }}">
                 <source src="{{ route('marketplace.public.watch.file', $video->id) }}" type="video/mp4">
                 @if($video->captions)<track kind="captions" label="English" srclang="en" src="{{ route('marketplace.public.watch.captions', $video->id) }}" default>@endif
             </video>
+            @endif
             <h1>{{ $video->title }}</h1>
             <p>By <a class="text-link" href="{{ route('marketplace.public.maker', $video->maker->slug) }}">{{ $video->maker->name }}</a> · <a href="{{ route('marketplace.public.watch', ['theme' => $video->theme]) }}">{{ \App\Models\Marketplace\MakerVideo::THEMES[$video->theme] }}</a></p>
             <p>Scouting for a market? <a class="text-link" href="{{ route('marketplace.public.maker', $video->maker->slug) }}">Explore this maker’s business</a></p>

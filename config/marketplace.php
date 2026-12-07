@@ -30,6 +30,13 @@ return [
     'api_version' => '2026-10',
     'currency' => 'USD',
     'youtube_read_key' => env('MARKETPLACE_YOUTUBE_READ_KEY'),
+    'youtube_films' => [
+        'HvqxBaLTTiY' => [
+            'maker_slug' => 'modern-forestry-nmeiji',
+            'channel_id' => 'UCbzQ9XZQutOW1ufaeD0tPFg',
+            'poster' => 'images/marketplace/modern-forestry-story-cover.webp',
+        ],
+    ],
     'maker_youtube_channels' => [
         'modern-forestry-nmeiji' => 'UCbzQ9XZQutOW1ufaeD0tPFg',
         'evergrove-software-xwu72m' => 'UCE2XfZo8EQCTTPjqDBIbb8w',

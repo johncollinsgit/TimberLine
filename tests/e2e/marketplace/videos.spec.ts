@@ -3,7 +3,7 @@ import {readFileSync, mkdirSync, writeFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {join} from 'node:path';
 
-async function loadVideoFixture(page: Page, name: 'editor' | 'player') {
+async function loadVideoFixture(page: Page, name: 'editor' | 'player' | 'youtube') {
     const errors: string[] = [];
     page.on('pageerror', error => errors.push(error.message));
     const base = 'http://127.0.0.1:4178';
@@ -16,6 +16,7 @@ async function loadVideoFixture(page: Page, name: 'editor' | 'player') {
             return route.fulfill({contentType: 'text/html', body: html});
         }
         if (url.pathname.endsWith('/film')) return route.fulfill({path:'public/images/public-site/everbranch-studio-hero-loop.mp4', contentType:'video/mp4'});
+        if (url.pathname.endsWith('/poster.jpg') && name === 'youtube') return route.fulfill({path:'public/images/marketplace/modern-forestry-story-cover.webp', contentType:'image/webp'});
         if (url.pathname.endsWith('/poster.jpg')) return route.fulfill({path:'public/images/marketplace/studio.jpg', contentType:'image/jpeg'});
         if (url.pathname.endsWith('/play')) return route.fulfill({status:204, body:''});
         return route.continue();
@@ -71,4 +72,27 @@ test('shopper can find a timed product and see when its variant is unavailable',
     await expect(page.getByRole('button', {name:'Shown at 00:02'})).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
     expect(errors).toEqual([]);
+});
+test('official film starts from the cover, keeps an external fallback, and counts only provider-confirmed playback', async ({page}) => {
+    const plays: string[] = [];
+    page.on('request', request => { if (request.method() === 'POST' && request.url().endsWith('/play')) plays.push(request.url()); });
+    await page.addInitScript(() => {
+        const host = window as any;
+        host.YT = {PlayerState:{PLAYING:1}, Player: class {
+            constructor(_frame: HTMLIFrameElement, options: any) { host.testFilmState = options.events.onStateChange; }
+        }};
+    });
+    await loadVideoFixture(page, 'youtube');
+    await expect(page.locator('.watch-youtube iframe')).toHaveCount(0);
+    const cover = page.getByRole('link', {name:'Play Modern Forestry story fixture'});
+    await expect(cover).toHaveAttribute('href', 'https://www.youtube.com/watch?v=HvqxBaLTTiY');
+    await cover.focus();
+    await page.keyboard.press('Enter');
+    const embed = page.locator('.watch-youtube iframe');
+    await expect(embed).toHaveAttribute('src', /^https:\/\/www\.youtube-nocookie\.com\/embed\/HvqxBaLTTiY\?/);
+    await expect(embed).toHaveAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
+    await expect(page.getByRole('link', {name:'Watch on Modern Forestry’s YouTube channel'})).toBeVisible();
+    expect(plays).toHaveLength(0);
+    await page.evaluate(() => { (window as any).testFilmState({data:1}); (window as any).testFilmState({data:1}); });
+    await expect.poll(() => plays.length).toBe(1);
 });

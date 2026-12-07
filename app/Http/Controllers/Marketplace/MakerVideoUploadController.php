@@ -29,7 +29,7 @@ class MakerVideoUploadController extends Controller
         ]);
         $video = isset($data['video_id']) ? (int) $data['video_id'] : null;
         if ($video !== null) {
-            MakerVideo::where('maker_id', $id)->findOrFail($video);
+            MakerVideo::where('maker_id', $id)->where('source_type', '!=', MakerVideo::YOUTUBE)->findOrFail($video);
         }
 
         return response()->json($this->uploads->start($id, $token, (int) $data['size'], $data['fingerprint'], $video, (int) $data['revision']));
