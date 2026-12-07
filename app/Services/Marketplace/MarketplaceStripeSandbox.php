@@ -32,7 +32,7 @@ class MarketplaceStripeSandbox
         $platform = (string) config('services.stripe.account_id');
         $mapped = (string) config('marketplace.stripe_sandbox.live_account_id');
         $hasLiveBinding = app(WebsiteStripeService::class)->live() && preg_match('/^acct_[A-Za-z0-9]+$/D', $platform)
-            && $mapped !== '' && $account?->provider === 'stripe' && $account->routingMode() === 'direct'
+            && $mapped !== '' && $account?->provider === 'stripe_connect' && $account->routingMode() === 'direct'
             && $account->provider_account_id === $mapped;
 
         return [

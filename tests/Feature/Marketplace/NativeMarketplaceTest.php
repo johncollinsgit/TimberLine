@@ -45,7 +45,7 @@ function nativeMarketFixture(): array
 {
     $tenant = Tenant::create(['name' => 'Markets and Makers', 'slug' => 'markets-and-makers']);
     $store = Store::create(['tenant_id' => $tenant->id, 'name' => 'Markets and Makers', 'host' => 'marketsandmakers.test', 'verified_at' => now()]);
-    $account = TenantPaymentAccount::create(['tenant_id' => $tenant->id, 'provider' => 'stripe', 'provider_account_id' => 'acct_marketsfixture', 'status' => 'ready', 'charges_enabled' => true, 'payouts_enabled' => true, 'details_submitted' => true, 'metadata' => ['routing_mode' => 'direct']]);
+    $account = TenantPaymentAccount::create(['tenant_id' => $tenant->id, 'provider' => 'stripe_connect', 'provider_account_id' => 'acct_marketsfixture', 'status' => 'ready', 'charges_enabled' => true, 'payouts_enabled' => true, 'details_submitted' => true, 'metadata' => ['routing_mode' => 'direct']]);
     $identity = Identity::create(['email' => 'maker@native.example.test', 'active' => true]);
     $maker = Maker::create(['name' => 'Native Maker', 'slug' => 'native-maker', 'city' => 'Easley', 'story' => 'Test goods', 'status' => 'approved']);
     Membership::create(['maker_id' => $maker->id, 'identity_id' => $identity->id, 'role' => 'owner', 'active' => true]);
@@ -935,6 +935,11 @@ test('only an independently signed captured sandbox checkout verifies the curren
     $blockers = fn () => app(MarketplaceNativeCheckout::class)->blockers();
     $reason = 'Reconcile a signed test payment for this dedicated merchant store first.';
     expect($blockers())->not->toContain($reason)->and($blockers())->toContain('Checkout is not enabled for the launch yet.', 'Configure signed Markets and Makers payment callbacks.');
+    $f['account']->update(['status' => 'restricted', 'charges_enabled' => false, 'payouts_enabled' => false]);
+    expect($blockers())->not->toContain($reason)->and($blockers())->toContain('The tenant has not completed verified Stripe Connect onboarding and payouts.');
+    $f['account']->update(['provider' => 'paypal']);
+    expect($blockers())->toContain($reason);
+    $f['account']->update(['provider' => 'stripe_connect']);
     $f['account']->update(['provider_account_id' => 'acct_changed']);
     expect($blockers())->toContain($reason);
     $f['account']->update(['provider_account_id' => 'acct_marketsfixture']);
@@ -977,7 +982,7 @@ test('an operator may start a sandbox-only check before a direct live merchant e
     $this->post($url, ['uuid' => $uuid])->assertRedirect('https://checkout.stripe.com/c/pay/cs_test_early');
     $original = \App\Models\Marketplace\Operation::where('uuid', $uuid)->sole();
     expect($original->payload['binding']['live_account_id'])->toBeNull()->and($original->payload['binding']['live_platform_id'])->toBeNull();
-    TenantPaymentAccount::create(['tenant_id' => $f['tenant']->id, 'provider' => 'stripe', 'provider_account_id' => 'acct_later',
+    TenantPaymentAccount::create(['tenant_id' => $f['tenant']->id, 'provider' => 'stripe_connect', 'provider_account_id' => 'acct_later',
         'status' => 'ready', 'charges_enabled' => true, 'payouts_enabled' => true, 'details_submitted' => true, 'metadata' => ['routing_mode' => 'direct']]);
     $this->post($url, ['uuid' => $uuid])->assertConflict();
     $sandbox = app(\App\Services\Marketplace\MarketplaceStripeSandbox::class);
