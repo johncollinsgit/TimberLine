@@ -9,7 +9,7 @@ return [
             'review table present without foreign key, and ownership backfill committed before migration bookkeeping'],
     ],
     '2026_12_07_234000_create_marketplace_channel_variants_table.php' => [
-        'test' => 'tests/Integration/SelectedCatalogMySqlRecoveryTest.php',
+        'test' => 'tests/Integration/MarketplaceMySqlRecoveryTest.php',
         'scenarios' => ['Resume after a retained selection table loses its deduplication and source lookup indexes, preserving seller choices across replay and rollback.'],
     ],
     '2026_12_03_220000_create_marketplace_studio_live_shows.php' => [
