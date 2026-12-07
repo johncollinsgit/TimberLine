@@ -1,0 +1,229 @@
+<?php
+
+use App\Models\Marketplace\Checkout;
+use App\Models\Marketplace\EventPickupLine;
+use App\Models\Marketplace\Identity;
+use App\Models\Marketplace\InventoryLevel;
+use App\Models\Marketplace\Listing;
+use App\Models\Marketplace\Maker;
+use App\Models\Marketplace\Market;
+use App\Models\Marketplace\MarketOrganizer;
+use App\Models\Marketplace\Membership;
+use App\Models\Marketplace\Order;
+use App\Models\Marketplace\OrganizerPickupStatement;
+use App\Models\Marketplace\PickupAsk;
+use App\Models\Marketplace\PickupLocation;
+use App\Models\Marketplace\PickupOffer;
+use App\Models\User;
+use App\Services\Marketplace\EventPickupOffers;
+use App\Services\Marketplace\EventPickupSettlement;
+use App\Services\Marketplace\MarketplaceFulfillment;
+use App\Services\Marketplace\MarketplaceNativeCheckout;
+use App\Services\Marketplace\MarketplaceRates;
+use Illuminate\Routing\RouteCollection;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Str;
+
+beforeEach(function (): void {
+    $this->travelTo(Carbon::parse('2026-12-10 13:00:00', 'UTC'));
+    $this->staff = User::factory()->create(['is_active' => true, 'email_verified_at' => now()]);
+    config(['marketplace.enabled' => true, 'marketplace.host' => 'pickup.test', 'marketplace.checkout_provider' => 'shopify', 'app.url' => 'https://app.pickup.test', 'marketplace.operator_user_ids' => [$this->staff->id]]);
+    Route::middleware('web')->group(base_path('routes/marketplace.php'));
+    $routes = new RouteCollection;
+    foreach ([true, false] as $public) {
+        foreach (Route::getRoutes() as $route) {
+            if (str_starts_with((string) $route->getName(), 'marketplace.public.') === $public) {
+                $routes->add($route);
+            }
+        }
+    }
+    Route::setRoutes($routes);
+    $this->withoutVite();
+    Http::preventStrayRequests();
+    $this->shopper = Identity::create(['email' => 'buyer-private@example.test', 'active' => true]);
+    $this->host = Identity::create(['email' => 'organizer-private@example.test', 'active' => true]);
+    $this->seller = Identity::create(['email' => 'seller@example.test', 'active' => true]);
+    $this->maker = Maker::create(['name' => 'Test maker', 'slug' => 'test-maker', 'status' => 'approved', 'story' => 'Prints', 'city' => 'Easley']);
+    Membership::create(['maker_id' => $this->maker->id, 'identity_id' => $this->seller->id, 'role' => 'owner', 'active' => true]);
+    $this->location = PickupLocation::create(['name' => 'Winter market', 'address' => 'Market street', 'instructions' => 'Tent 4', 'shopify_location_gid' => 'eb:market:test', 'active' => true]);
+    $this->market = Market::create(['slug' => 'winter', 'name' => 'Winter market', 'address' => 'Market street', 'kind' => 'market', 'timezone' => 'America/New_York',
+        'starts_at' => '2026-12-12 15:00:00', 'ends_at' => '2026-12-12 21:00:00', 'pickup_location_id' => $this->location->id, 'status' => 'published', 'created_by' => $this->staff->id]);
+    $this->claim = MarketOrganizer::create(['identity_id' => $this->host->id, 'market_id' => $this->market->id, 'requested_name' => 'Winter market', 'status' => 'approved', 'reviewed_by' => $this->staff->id]);
+    $this->market->makers()->attach($this->maker->id, ['status' => 'approved']);
+    $this->listing = Listing::create(['maker_id' => $this->maker->id, 'slug' => 'print', 'title' => 'Woodblock print', 'category' => 'Art', 'description' => 'A studio print', 'images' => [], 'price_cents' => 3000, 'shipping' => true, 'status' => 'approved', 'pickup_location_ids' => [$this->location->id]]);
+    $this->base = 'https://pickup.test';
+    $this->ops = 'https://app.pickup.test/marketplace/operations/event-pickup';
+    $this->sellerPage = $this->base.'/maker/'.$this->maker->id.'/event-pickup';
+    $this->enable = $this->base.'/organizer/markets/'.$this->market->id.'/pickup';
+});
+
+function enrolledPickup($test, string $kind = 'resellable'): PickupOffer
+{
+    $test->withSession(['marketplace_identity' => $test->host->id])->post($test->enable, ['enabled' => 1])->assertRedirect();
+    $test->withSession(['marketplace_identity' => $test->seller->id])->post($test->sellerPage.'/offers',
+        ['enabled' => 1, 'kind' => $kind, 'terms' => 'Refrigerate and collect by closing.', 'market_id' => $test->market->id, 'listing_id' => $test->listing->id])->assertRedirect();
+
+    return PickupOffer::sole();
+}
+
+function paidPickup($test, PickupOffer $offer, bool $mode = false): EventPickupLine
+{
+    $group = 'pickup:'.$test->location->id;
+    $terms = app(EventPickupOffers::class)->snapshot($offer);
+    $snapshot = ['listing_id' => $test->listing->id, 'quantity' => 3, 'pickup_terms' => $terms, 'fees' => ['marketplace_cents' => 585]];
+    $checkout = Checkout::create(['uuid' => (string) Str::uuid(), 'session_hash' => hash('sha256', Str::random()), 'provider' => 'stripe', 'group_key' => $group, 'status' => 'paid', 'snapshot' => ['lines' => [$snapshot], 'merchant' => []], 'expires_at' => now()->addHour()]);
+    $order = Order::create(['checkout_id' => $checkout->id, 'provider' => 'stripe', 'provider_order_gid' => 'cs_'.Str::random(16), 'number' => 'MM-'.Str::random(8), 'customer' => ['email' => $test->shopper->email], 'email_hash' => hash('sha256', $test->shopper->email), 'group_key' => $group, 'merchandise_cents' => 9000, 'discount_cents' => 0, 'shipping_cents' => 0, 'tax_cents' => 0, 'total_cents' => 9000, 'status' => 'paid', 'test_mode' => $mode, 'shipping_allocated_at' => now()]);
+    $line = $order->lines()->create(['maker_id' => $test->maker->id, 'listing_id' => $test->listing->id, 'provider_line_gid' => 'li_'.Str::random(10), 'title' => 'Woodblock print', 'quantity' => 3, 'unit_price_cents' => 3000, 'maker_unit_cents' => 2600, 'rate_id' => app(MarketplaceRates::class)->global()->id]);
+    app(EventPickupSettlement::class)->register($line, $snapshot);
+
+    return EventPickupLine::findOrFail($line->id);
+}
+
+test('event and maker opt in separately, stock gates payment, and approvals belong to one buyer and expire without an order', function () {
+    $this->withSession(['marketplace_identity' => $this->shopper->id])->post($this->enable, ['enabled' => 1])->assertForbidden();
+    $offer = enrolledPickup($this, 'personalized');
+    $offers = app(EventPickupOffers::class);
+    expect($offers->cutoff($this->market)->format('Y-m-d H:i'))->toBe('2026-12-11 22:00');
+    $this->market->update(['pickup_cutoff_at' => '2026-12-11 19:30:00']);
+    expect($offers->cutoff($this->market)->format('Y-m-d H:i'))->toBe('2026-12-11 19:30');
+    $this->withSession(['marketplace_identity' => $this->shopper->id])->get($this->base.'/products/print')->assertOk()->assertSee('Ask maker first');
+    $cart = ['listing_id' => $this->listing->id, 'quantity' => 1, 'group' => 'pickup:'.$this->location->id, 'agreement' => $offers->agreement($offer)];
+    $this->post($this->base.'/cart/add', $cart)->assertUnprocessable();
+    $fields = ['quantity' => 2, 'request_key' => (string) Str::uuid()];
+    $this->post($this->base.'/event-pickup/'.$offer->id.'/ask', $fields)->assertRedirect();
+    $this->post($this->base.'/event-pickup/'.$offer->id.'/ask', $fields)->assertRedirect();
+    $ask = PickupAsk::sole();
+    $this->withSession(['marketplace_identity' => $this->seller->id])->post($this->sellerPage.'/requests/'.$ask->id, ['decision' => 'approved'])->assertUnprocessable();
+    InventoryLevel::create(['listing_id' => $offer->listing_id, 'shopify_location_gid' => $this->location->shopify_location_gid, 'quantity' => 3]);
+    $this->post($this->sellerPage.'/requests/'.$ask->id, ['decision' => 'approved'])->assertRedirect();
+    $this->get($this->sellerPage)->assertOk()->assertDontSee($this->shopper->email);
+    $this->post($this->base.'/cart/add', [...$cart, 'ask_id' => $ask->id])->assertUnprocessable();
+    $this->withSession(['marketplace_identity' => $this->shopper->id])->get($this->base.'/account/notifications')->assertSee('approved');
+    $this->get($this->base.'/products/print')->assertSee('I agree to these pickup terms.');
+    $this->post($this->base.'/cart/add', [...$cart, 'ask_id' => $ask->id])->assertRedirect('/cart');
+    $this->travelTo(Carbon::parse('2026-12-11 20:00:00', 'UTC'));
+    $this->artisan('marketplace:event-pickups')->assertSuccessful();
+    expect($ask->fresh()->status)->toBe('expired')->and(Order::count())->toBe(0)->and(Checkout::count())->toBe(0);
+    Http::assertNothingSent();
+});
+
+test('the pickup reminder is private and an uncollected resellable item receives one original-provider refund after 48 hours', function () {
+    $record = paidPickup($this, enrolledPickup($this));
+    expect($record->resolve_at->format('Y-m-d H:i'))->toBe('2026-12-14 21:00');
+    $this->travelTo(Carbon::parse('2026-12-12 10:00:00', 'UTC'));
+    $this->artisan('marketplace:event-pickups')->assertSuccessful();
+    $this->artisan('marketplace:event-pickups')->assertSuccessful();
+    expect(DB::table('marketplace_customer_notifications')->where('kind', 'pickup_reminder')->count())->toBe(1);
+    $this->withSession(['marketplace_identity' => $this->shopper->id])->get($this->base.'/account/notifications')->assertSee('Pickup reminder for Woodblock print');
+    $this->withSession(['marketplace_identity' => $this->host->id])->get($this->base.'/account/notifications')->assertDontSee('Pickup reminder for Woodblock print');
+    $this->travelTo(Carbon::parse('2026-12-14 21:01:00', 'UTC'));
+    $fake = Mockery::mock(MarketplaceFulfillment::class);
+    $fake->shouldReceive('refundPreview')->once()->andReturn(['amount_cents' => 9000]);
+    $fake->shouldReceive('refund')->once()->andReturnUsing(function ($line, $quantity, $ship, $cents, $key, $actor) {
+        expect($quantity)->toBe(3)->and($ship)->toBe(0)->and($cents)->toBe(9000)->and(Str::isUuid($key))->toBeTrue()->and($actor)->toBeNull();
+        $line->update(['refunded_quantity' => $quantity]);
+    });
+    $this->app->instance(MarketplaceFulfillment::class, $fake);
+    $this->artisan('marketplace:event-pickups')->assertSuccessful();
+    $this->artisan('marketplace:event-pickups')->assertSuccessful();
+    expect($record->fresh()->status)->toBe('refunded')->and(DB::table('marketplace_pickup_organizer_entries')->count())->toBe(0);
+    Http::assertNothingSent();
+});
+
+test('confirmed collected lines accrue an organizer share, proportionately reverse returns and require weekly payment review', function () {
+    $record = paidPickup($this, enrolledPickup($this));
+    $service = app(EventPickupSettlement::class);
+    $line = $record->line;
+    $service->sync($line);
+    expect($record->fresh()->organizer_accrued_cents)->toBe(0);
+    $service->beginCollection($line, ['collector_name' => 'Pickup delegate', 'maker_identity_id' => $this->seller->id], (string) Str::uuid());
+    $service->sync($line);
+    expect($record->fresh()->organizer_accrued_cents)->toBe(0);
+    $line->update(['fulfillment_status' => 'fulfilled', 'fulfilled_at' => now()]);
+    $service->sync($line);
+    $service->sync($line);
+    expect($record->fresh()->organizer_accrued_cents)->toBe(180);
+    $line->update(['refunded_quantity' => 1]);
+    $service->sync($line);
+    expect($record->fresh()->organizer_accrued_cents)->toBe(120)->and(DB::table('marketplace_pickup_organizer_entries')->pluck('amount_cents')->all())->toBe([180, -60]);
+    $this->travelTo(Carbon::parse('2026-12-14 15:00:00', 'UTC'));
+    $this->actingAs($this->staff)->get($this->ops)->assertOk();
+    $this->post($this->ops.'/statements', ['identity_id' => $this->host->id, 'week_ending' => '2026-12-13'])->assertRedirect();
+    $statement = OrganizerPickupStatement::sole();
+    expect($statement->amount_cents)->toBe(120)->and($statement->status)->toBe('approved');
+    $this->post($this->ops.'/statements/'.$statement->id.'/paid', ['reference' => 'External settlement 563'])->assertRedirect();
+    $this->post($this->ops.'/statements/'.$statement->id.'/paid', ['reference' => 'Different reference'])->assertConflict();
+    expect($statement->fresh()->status)->toBe('paid');
+    $this->withSession(['marketplace_identity' => $this->host->id])->get($this->base.'/organizer')->assertOk()->assertDontSee('Pickup delegate')->assertDontSee($this->shopper->email);
+    Http::assertNothingSent();
+});
+
+test('only the buyer confirms a maker-proposed collection date and previous paid orders retain their terms', function () {
+    $offer = enrolledPickup($this);
+    $record = paidPickup($this, $offer);
+    $line = $record->line;
+    $url = $this->base.'/account/event-pickup/'.$line->id;
+    $orderUrl = $this->base.'/account/orders/'.$line->order_id;
+    $this->withSession(['marketplace_identity' => $this->host->id])->post($url.'/options', ['choice' => 'alternative', 'details' => 'Meet me next Friday'])->assertNotFound();
+    $this->withSession(['marketplace_identity' => $this->shopper->id])->get($orderUrl)->assertOk()->assertSee('48 hours');
+    $this->post($url.'/options', ['choice' => 'alternative', 'details' => 'Meet me next Friday'])->assertRedirect();
+    $this->withSession(['marketplace_identity' => $this->seller->id])->post($this->sellerPage.'/'.$line->id.'/alternative', ['details' => 'Studio desk, signed handoff', 'collect_at' => '2026-12-18T16:30'])->assertRedirect();
+    expect($record->fresh()->status)->toBe('alternative_offered');
+    $this->post($url.'/confirm', ['accepted' => 1, 'quote' => $record->fresh()->quoteKey()])->assertNotFound();
+    $this->withSession(['marketplace_identity' => $this->shopper->id])->get($orderUrl)->assertSee('Studio desk, signed handoff');
+    $this->post($url.'/confirm', ['accepted' => 1, 'quote' => str_repeat('a', 64)])->assertConflict();
+    $this->post($url.'/confirm', ['accepted' => 1, 'quote' => $record->fresh()->quoteKey()])->assertRedirect();
+    expect($record->fresh()->resolve_at->format('Y-m-d H:i'))->toBe('2026-12-20 21:30');
+    $offer->update(['terms' => 'Changed future agreement', 'active' => false]);
+    expect($record->fresh()->terms['terms'])->toContain('48 hours');
+    $line->eventPickup()->delete();
+    app(EventPickupSettlement::class)->register($line, ['quantity' => 3, 'listing_id' => $this->listing->id]);
+    expect($line->fresh()->eventPickup)->toBeNull();
+    Http::assertNothingSent();
+});
+
+test('paid shipping requires a matched original-merchant invoice, explicit customer acceptance and provider payment', function () {
+    $record = paidPickup($this, enrolledPickup($this));
+    $url = $this->base.'/account/event-pickup/'.$record->order_line_id;
+    $this->withSession(['marketplace_identity' => $this->shopper->id])->post($url.'/options', ['choice' => 'shipping', 'details' => '12 Test Road, Easley SC 29640'])->assertRedirect();
+    $quoteUrl = $this->ops.'/lines/'.$record->order_line_id.'/shipping-quote';
+    $key = $record->fresh()->private_details['shipping_key'];
+    $paid = false;
+    $wrong = true;
+    $this->partialMock(MarketplaceNativeCheckout::class, function ($mock) {
+        $mock->shouldReceive('client')->andReturnUsing(fn () => Http::asJson()->withoutRedirecting());
+    });
+    Http::fake(function ($request) use (&$paid, &$wrong, $key) {
+        expect($request->method())->toBe('GET')->and(strtok($request->url(), '?'))->toBe('https://api.stripe.com/v1/invoices/in_pickupfixture');
+
+        return Http::response(['id' => 'in_pickupfixture', 'metadata' => ['mm_pickup_reference' => $wrong ? 'foreign' : $key], 'livemode' => true, 'currency' => 'usd',
+            'collection_method' => 'send_invoice', 'customer_email' => $this->shopper->email, 'total' => 850, 'amount_paid' => $paid ? 850 : 0, 'amount_remaining' => $paid ? 0 : 850,
+            'payments' => ['data' => $paid ? [['status' => 'paid', 'currency' => 'usd', 'payment' => ['type' => 'payment_intent'], 'amount_paid' => 850]] : []],
+            'status' => $paid ? 'paid' : 'open', 'hosted_invoice_url' => 'https://invoice.stripe.com/i/testcase']);
+    });
+    $this->actingAs($this->staff)->post($quoteUrl, ['invoice_id' => 'in_pickupfixture'])->assertUnprocessable();
+    $wrong = false;
+    $this->post($quoteUrl, ['invoice_id' => 'in_pickupfixture'])->assertRedirect();
+    expect($record->fresh()->status)->toBe('shipping_offered');
+    $this->get($this->base.'/account/orders/'.$record->line->order_id)->assertSee('$8.50')->assertDontSee('invoice.stripe.com');
+    $this->post($url.'/confirm', ['accepted' => 1, 'quote' => $record->fresh()->quoteKey()])->assertRedirect('https://invoice.stripe.com/i/testcase');
+    $this->artisan('marketplace:event-pickups')->assertSuccessful();
+    expect($record->fresh()->status)->toBe('shipping_accepted');
+    $paid = true;
+    $this->artisan('marketplace:event-pickups')->assertSuccessful();
+    expect($record->fresh()->status)->toBe('shipping_paid')->and($record->fresh()->organizer_accrued_cents)->toBe(0);
+    $this->withSession(['marketplace_identity' => $this->seller->id])->get($this->sellerPage)->assertSee('12 Test Road');
+    $this->withSession(['marketplace_identity' => $this->host->id])->get($this->base.'/organizer')->assertDontSee('12 Test Road');
+});
+
+test('perishable no-shows retain their explicit maker terms and require review without an automatic refund', function () {
+    $offer = enrolledPickup($this, 'perishable');
+    $record = paidPickup($this, $offer);
+    $this->travelTo(Carbon::parse('2026-12-14 21:01:00', 'UTC'));
+    $this->artisan('marketplace:event-pickups')->assertSuccessful();
+    expect($record->fresh()->status)->toBe('maker_review')->and($record->terms['terms'])->toBe('Refrigerate and collect by closing.');
+    Http::assertNothingSent();
+});

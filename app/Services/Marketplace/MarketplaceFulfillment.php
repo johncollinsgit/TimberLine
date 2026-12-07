@@ -24,10 +24,11 @@ class MarketplaceFulfillment
         }
         $order = $line->order;
         abort_unless(! $order->review_required && $line->quantity > $line->refunded_quantity && $line->fulfillment_status !== 'fulfilled', 422, 'This order needs review or has already been fulfilled.');
-        $pickup = $order->group_key !== 'shipping';
+        $pickup = $order->group_key !== 'shipping' && $line->eventPickup?->status !== 'shipping_paid';
         abort_unless(in_array($action, $pickup ? ['ready', 'collected'] : ['shipped'], true), 422);
         if ($action === 'collected') {
             abort_unless($line->fulfillment_status === 'ready' && hash_equals($this->pickupCode($line), strtoupper((string) ($data['pickup_code'] ?? ''))), 422, 'Enter the pickup code shown on the customer’s order.');
+            app(EventPickupSettlement::class)->beginCollection($line, $data, $uuid);
         }
         if (! $pickup) {
             abort_unless(! empty($data['tracking_number']), 422, 'Add the shipment tracking number.');
@@ -79,7 +80,7 @@ class MarketplaceFulfillment
         return ['line_id' => $line->id, 'quantity' => $quantity, 'shipping_cents' => $shipping, 'amount_cents' => MarketplaceShopify::cents($suggested['amountSet']['shopMoney']['amount']), 'suggested' => $suggested, 'lines' => $input];
     }
 
-    public function refund(OrderLine $line, int $quantity, int $shipping, int $expected, string $uuid, int $actor): void
+    public function refund(OrderLine $line, int $quantity, int $shipping, int $expected, string $uuid, ?int $actor): void
     {
         if ($line->order->provider === 'paypal') {
             app(MarketplacePayPal::class)->refund($line, $quantity, $shipping, $expected, $uuid, $actor);

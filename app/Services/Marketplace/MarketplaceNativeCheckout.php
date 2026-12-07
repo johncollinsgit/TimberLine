@@ -108,10 +108,11 @@ class MarketplaceNativeCheckout
                 if ($group !== 'shipping') {
                     abort_unless(app(MarketplaceMarkets::class)->pickupAvailable($listing->maker, (int) substr($group, 7)), 422, 'The maker is not available for this market pickup.');
                 }
+                $policy = app(EventPickupOffers::class)->termsFor($listing, $group, $entry['quantity'], app(MarketplaceAccess::class)->identity($request), $entry);
                 $amounts = $rates->checkoutAmounts($listing, $rate);
                 $discount = intdiv($listing->price_cents * $promotion + 5000, 10000);
                 abort_unless($listing->price_cents - $discount >= 50, 422, 'The discounted item must be at least $0.50.');
-                $lines[] = [...array_intersect_key($entry, ['video_tag_id' => true]), 'cart_key' => $entry['key'], 'listing_id' => $listing->id, 'maker_id' => $listing->maker_id, 'title' => $listing->title, 'quantity' => $entry['quantity'], 'images' => $listing->images, ...$amounts, 'discount_unit_cents' => $discount, 'net_unit_cents' => $listing->price_cents - $discount, 'revision' => $listing->revision, 'location_gid' => app(MarketplaceStock::class)->location($listing, $group)];
+                $lines[] = [...$policy, ...array_intersect_key($entry, ['video_tag_id' => true]), 'cart_key' => $entry['key'], 'listing_id' => $listing->id, 'maker_id' => $listing->maker_id, 'title' => $listing->title, 'quantity' => $entry['quantity'], 'images' => $listing->images, ...$amounts, 'discount_unit_cents' => $discount, 'net_unit_cents' => $listing->price_cents - $discount, 'revision' => $listing->revision, 'location_gid' => app(MarketplaceStock::class)->location($listing, $group)];
                 if ($group === 'shipping') {
                     $shippingByMaker[$listing->maker_id] = max($shippingByMaker[$listing->maker_id] ?? 0, $listing->shipping_fee_cents ?? (int) ($settings->readiness['shipping_per_maker_cents'] ?? 600));
                 }
@@ -151,6 +152,7 @@ class MarketplaceNativeCheckout
                 abort_unless(collect(['line1', 'city', 'state', 'postal_code', 'country'])->every(fn ($key) => ! empty($taxAddress[$key])) && $taxAddress['country'] === 'US', 422, 'This pickup location’s tax address needs to be completed.');
                 $checkout->forceFill(['snapshot' => [...$checkout->snapshot, 'pickup' => ['id' => $pickup->id, 'name' => $pickup->name, 'address' => $pickup->address, 'instructions' => $pickup->instructions, 'tax_address' => $taxAddress]]])->save();
             }
+            app(EventPickupOffers::class)->bindApprovals($checkout);
             foreach ($lines as $line) {
                 app(MarketplaceStock::class)->reserve($checkout, Listing::findOrFail($line['listing_id']), $line['quantity'], $group);
             }
@@ -292,6 +294,7 @@ class MarketplaceNativeCheckout
             $order = Order::firstOrCreate(['checkout_id' => $checkout->id], ['provider' => 'stripe', 'connection_id' => null, 'provider_order_gid' => $session['id'], 'number' => 'MM-'.str_pad((string) $checkout->id, 5, '0', STR_PAD_LEFT), 'identity_id' => $checkout->identity_id, 'customer' => ['email' => $email, 'shipping_address' => ['name' => $address['name'] ?? $session['customer_details']['name'] ?? '', 'address1' => data_get($address, 'address.line1'), 'address2' => data_get($address, 'address.line2'), 'city' => data_get($address, 'address.city'), 'provinceCode' => data_get($address, 'address.state'), 'zip' => data_get($address, 'address.postal_code'), 'countryCodeV2' => data_get($address, 'address.country')]], 'email_hash' => hash('sha256', $email), 'group_key' => $checkout->group_key, 'merchandise_cents' => $gross, 'discount_cents' => $gross - $net, 'shipping_cents' => $shipping, 'tax_cents' => $tax, 'total_cents' => $session['amount_total'], 'test_mode' => ! $merchant['livemode'], 'status' => 'paid']);
             foreach ($checkout->snapshot['lines'] as $snapshot) {
                 $line = OrderLine::firstOrCreate(['order_id' => $order->id, 'provider_line_gid' => $mapped[$snapshot['listing_id']]['id']], ['video_tag_id' => $snapshot['video_tag_id'] ?? null, 'maker_id' => $snapshot['maker_id'], 'listing_id' => $snapshot['listing_id'], 'title' => $snapshot['title'], 'quantity' => $snapshot['quantity'], 'unit_price_cents' => $snapshot['price_cents'], 'maker_unit_cents' => $snapshot['maker_cents'], 'maker_total_cents' => $snapshot['maker_total_cents'] ?? null, 'rate_id' => $snapshot['rate_id'], 'discount_cents' => $snapshot['discount_unit_cents'] * $snapshot['quantity']]);
+                app(EventPickupSettlement::class)->register($line, $snapshot);
                 LedgerEntry::firstOrCreate(['source_key' => 'sale:'.$line->id], ['maker_id' => $line->maker_id, 'order_line_id' => $line->id, 'kind' => 'merchandise', 'amount_cents' => $line->makerTotalCents()]);
             }
             $checkout->forceFill(['status' => 'paid', 'paid_at' => $checkout->paid_at ?? now(), 'provider_order_gid' => $session['id'], 'provider_payment_ref' => $pi['id'], 'provider_cart' => [...$checkout->provider_cart, 'payment_intent_id' => $pi['id'], 'settled_lines' => $mapped, 'shipping_tax_cents' => (int) data_get($session, 'shipping_cost.amount_tax', 0)]])->save();
@@ -329,13 +332,14 @@ class MarketplaceNativeCheckout
             $line = OrderLine::query()->lockForUpdate()->findOrFail($line->id);
             $order = $line->order;
             abort_unless(! $order->review_required && $line->quantity > $line->refunded_quantity, 422);
-            $pickup = $order->group_key !== 'shipping';
+            $pickup = $order->group_key !== 'shipping' && $line->eventPickup?->status !== 'shipping_paid';
             abort_unless(in_array($action, $pickup ? ['ready', 'collected'] : ['shipped'], true), 422);
             if ($line->fulfilled_at) {
                 return;
             }
             if ($action === 'collected') {
                 abort_unless($line->fulfillment_status === 'ready' && hash_equals(app(MarketplaceFulfillment::class)->pickupCode($line), strtoupper($data['pickup_code'] ?? '')), 422, 'Enter the customer’s pickup code.');
+                app(EventPickupSettlement::class)->beginCollection($line, $data, $uuid);
             }
             if ($action === 'shipped') {
                 abort_unless(! empty($data['tracking_number']), 422, 'Provide shipment tracking.');
@@ -375,7 +379,7 @@ class MarketplaceNativeCheckout
         return ['line_id' => $line->id, 'quantity' => $quantity, 'shipping_cents' => $shipping, 'amount_cents' => $itemAmount + $shipping + $shippingTax, 'suggested' => [], 'lines' => []];
     }
 
-    public function refund(OrderLine $line, int $quantity, int $shipping, int $expected, string $uuid, int $actor): void
+    public function refund(OrderLine $line, int $quantity, int $shipping, int $expected, string $uuid, ?int $actor): void
     {
         abort_unless(Str::isUuid($uuid), 422);
         $checkout = $line->order->checkout;

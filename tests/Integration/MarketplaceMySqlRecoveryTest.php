@@ -6,6 +6,35 @@ use Illuminate\Support\Facades\Schema;
 
 uses(Tests\TestCase::class);
 
+it('replays event pickup DDL without changing accepted offers or organizer earnings', function (): void {
+    $migration = require database_path('migrations/2026_12_08_090000_create_marketplace_event_pickups.php');
+    $migration->up();
+    $offer = DB::table('marketplace_pickup_offers')->insertGetId(['market_id' => 993, 'listing_id' => 998, 'maker_id' => 776,
+        'accepted_by' => 444, 'kind' => 'personalized', 'terms' => 'Original pickup agreement', 'active' => true]);
+    $entry = DB::table('marketplace_pickup_organizer_entries')->insertGetId(['order_line_id' => 556, 'identity_id' => 343,
+        'retained_quantity' => 1, 'amount_cents' => -31, 'created_at' => now()]);
+    $checks = ['marketplace_pickup_offers' => 'mm_pickup_offer', 'marketplace_pickup_asks' => 'mm_pickup_ask_key',
+        'marketplace_pickup_organizer_statements' => 'mm_organizer_week', 'marketplace_pickup_organizer_entries' => 'mm_organizer_line_qty'];
+    try {
+        foreach ($checks as $table => $index) {
+            Schema::table($table, fn (Blueprint $t) => $t->dropUnique($index));
+        }
+        Schema::table('marketplace_event_pickup_lines', fn (Blueprint $t) => $t->dropIndex('mm_pickup_due'));
+        $migration->up();
+        $migration->up();
+        $migration->down();
+        foreach ($checks as $table => $index) {
+            expect(Schema::hasIndex($table, $index))->toBeTrue();
+        }
+        expect(Schema::hasIndex('marketplace_event_pickup_lines', 'mm_pickup_due'))->toBeTrue()
+            ->and(DB::table('marketplace_pickup_offers')->where('id', $offer)->value('terms'))->toBe('Original pickup agreement')
+            ->and((int) DB::table('marketplace_pickup_organizer_entries')->where('id', $entry)->value('amount_cents'))->toBe(-31);
+    } finally {
+        DB::table('marketplace_pickup_organizer_entries')->where('id', $entry)->delete();
+        DB::table('marketplace_pickup_offers')->where('id', $offer)->delete();
+    }
+});
+
 it('repairs organizer access indexes without changing the operator decision', function (): void {
     $migration = require database_path('migrations/2026_12_07_120000_create_marketplace_market_organizers.php');
     $migration->up();

@@ -275,6 +275,7 @@ class MarketplacePayPal
             $settled = [];
             foreach ($c->snapshot['lines'] as $l) {
                 $line = OrderLine::firstOrCreate(['order_id' => $order->id, 'provider_line_gid' => 'paypal:'.$provider['id'].':'.$l['listing_id']], ['video_tag_id' => $l['video_tag_id'] ?? null, 'maker_id' => $l['maker_id'], 'listing_id' => $l['listing_id'], 'title' => $l['title'], 'quantity' => $l['quantity'], 'unit_price_cents' => $l['price_cents'], 'maker_unit_cents' => $l['maker_cents'], 'maker_total_cents' => $l['maker_total_cents'] ?? null, 'rate_id' => $l['rate_id'], 'discount_cents' => $l['discount_unit_cents'] * $l['quantity']]);
+                app(EventPickupSettlement::class)->register($line, $l);
                 LedgerEntry::firstOrCreate(['source_key' => 'sale:'.$line->id], ['maker_id' => $line->maker_id, 'order_line_id' => $line->id, 'kind' => 'merchandise', 'amount_cents' => $line->makerTotalCents()]);
                 $settled[$l['listing_id']] = ['amount_total' => $l['net_unit_cents'] * $l['quantity'] + ($quote['line_tax_cents'][$l['listing_id']] ?? 0)];
             }
@@ -302,7 +303,7 @@ class MarketplacePayPal
         return $order->fresh();
     }
 
-    public function refund(OrderLine $line, int $quantity, int $shipping, int $expected, string $uuid, int $actor): void
+    public function refund(OrderLine $line, int $quantity, int $shipping, int $expected, string $uuid, ?int $actor): void
     {
         abort_unless(Str::isUuid($uuid), 422);
         $checkout = $line->order->checkout;

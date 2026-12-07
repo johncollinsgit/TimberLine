@@ -1,3 +1,7 @@
+## Markets & Makers event pickup
+
+Eligible product pages show event-local ordering deadlines, inventory-backed reservations and maker approval requests. Signed-in shoppers can review pickup terms and request another arrangement from their order. Makers and organizers each opt into an event; staff review handoffs, refunds and weekly organizer payouts in Pickup operations.
+
 ## Admin workspace navigation
 
 ## Markets & Makers feed and sign-in

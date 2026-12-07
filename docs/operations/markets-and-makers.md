@@ -31,6 +31,18 @@ approved makers, published products and optional market events; resulting orders
 would still use native stock, accepted terms and original-provider payment gates.
 There is no working video, chat, stream schedule or live-session checkout.
 
+## Event pickup reservations
+
+A verified organizer opens pickup for a published event with an active pickup location. If several approved organizers share the event, an operator designates the participating organizer under **Pickup operations**. A maker on the approved roster enables a product at that location, opts into the event, selects its item type and allocates inventory. Buyers see the earlier of the event cutoff and 5 p.m. event-local time the day before the event.
+
+A private request never charges or creates a paid order. With no allocated units the product offers **Ask maker first**. Perishable and personalized products require item-specific collection and no-show terms and a maker-approved request for that buyer and quantity. The buyer accepts the displayed item terms before adding an event pickup to the bag. Checkout verifies the original terms, entitlement and stock again. Existing paid orders keep their original agreement.
+
+The marketplace inbox delivers pickup reminders and proposal updates. A maker enters the customer’s pickup code and records who collected the goods. The private handoff record is available to authorized staff. The organizer sees aggregate counts. Resellable items have a 48-hour window after the event ends. A confirmed new pickup moves the window. The scheduler submits a due refund through the order’s original provider with a stable request key and closes the pickup after the reconciled units are refunded. Provider disputes or ambiguous refunds remain in review. Perishable and personalized no-shows go to the maker and operator under the accepted terms.
+
+For a shipping alternative the buyer supplies an address in their private order page. Staff create a customer-paid shipping invoice in the original merchant account, using the shipping reference displayed under **Pickup operations**. Stripe and Shopify use the **mm_pickup_reference** metadata/custom attribute. PayPal uses the invoice reference. The server reads the provider’s invoice, checks the reference, amount, currency and buyer, then presents the quote for explicit consent. Shipping is enabled only after a matching provider payment. Staff must void an unused invoice at its provider when instructed, so a late payment cannot race a refund.
+
+Collection earns the verified organizer 2% of net merchandise, capped at the available platform commission after discounts. Confirmed handoffs accrue once. Refunded quantities reverse the corresponding share, with rounding reconciled when the final unit is returned. Test orders, shipped alternatives and unconfirmed handoffs have no organizer earnings. Operators approve a completed Sunday-ending weekly statement, then record its actual external payment reference. Returning stock to inventory after an original-provider refund requires the maker to confirm it can be resold.
+
 ## Workspace, domain, and access
 
 ### Private account preview

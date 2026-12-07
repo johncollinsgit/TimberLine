@@ -18,8 +18,12 @@
                     <time datetime="{{ \Illuminate\Support\Carbon::parse($item->created_at)->toIso8601String() }}">{{ \Illuminate\Support\Carbon::parse($item->created_at)->diffForHumans() }}</time>
                 </div>
                 <div class="inline-actions">
-                    @if(in_array($item->kind, ['pickup_ready', 'pickup_collected'], true))
+                    @if(in_array($item->kind, ['pickup_ready', 'pickup_collected', 'pickup_reminder', 'pickup_option'], true))
                         <a class="text-link" href="{{ route('marketplace.public.account.order', $item->subject_id) }}">View order</a>
+                    @elseif($item->kind === 'pickup_ask_received')
+                        <a class="text-link" href="{{ route('marketplace.public.pickup.maker', $item->maker_id) }}">Review pickup requests</a>
+                    @elseif($item->kind === 'pickup_ask')
+                        <a class="text-link" href="{{ route('marketplace.public.pickup.asks') }}">View pickup requests</a>
                     @else
                         <a class="text-link" href="{{ route('marketplace.public.maker.dashboard', $item->maker_id) }}{{ $item->kind === 'invitation' ? '#markets' : '' }}">{{ $item->kind === 'invitation' ? 'Open market invitations' : 'Open maker workspace' }}</a>
                     @endif

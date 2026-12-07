@@ -27,6 +27,12 @@
         <article class="panel">
             <header class="heading-row"><h2>{{ $market->name }}</h2><span class="badge">{{ ucfirst($market->status) }}</span></header>
             <p><time datetime="{{ $start->toIso8601String() }}">{{ $start->format('D, M j, Y · g:i a') }}</time>–<time datetime="{{ $end->toIso8601String() }}">{{ $end->format($start->isSameDay($end) ? 'g:i a T' : 'D, M j, Y · g:i a T') }}</time><br>{{ $market->address }}</p>
+            @if($editable && $market->pickup_location_id)
+                <form class="inline-actions" method="post" action="{{ route('marketplace.public.pickup.program', $market->id) }}">@csrf
+                    <button class="text-button" name="enabled" value="1">Open event pickup reservations</button>
+                    <button class="text-button" name="enabled" value="0">Close new reservations</button>
+                </form>
+            @endif
             @foreach(['applied' => 'Maker requests', 'approved' => 'Approved roster', 'invited' => 'Open invitations'] as $status => $heading)
                 <section class="section-box"><h3>{{ $heading }} ({{ $roster->where('status', $status)->count() }})</h3>
                     @foreach($roster->where('status', $status) as $participant)

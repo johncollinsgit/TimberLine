@@ -19,7 +19,7 @@ class MarketplaceNotifications
             ->where('identity_id', $identity->id)
             ->where(fn ($q) => $q->whereNull('maker_id')->orWhereIn('maker_id', Membership::select('maker_id')
                 ->where('identity_id', $identity->id)->where('role', 'owner')->where('active', true)))
-            ->where(fn ($q) => $q->whereNotIn('kind', ['pickup_ready', 'pickup_collected'])->orWhereIn('subject_id',
+            ->where(fn ($q) => $q->whereNotIn('kind', ['pickup_ready', 'pickup_collected', 'pickup_reminder', 'pickup_option'])->orWhereIn('subject_id',
                 Order::select('id')->where('email_hash', hash('sha256', $identity->email))));
     }
 
@@ -49,15 +49,35 @@ class MarketplaceNotifications
         if ($line->fulfillment_status !== ($action === 'ready' ? 'ready' : 'fulfilled')) {
             return;
         }
+        $description = $action === 'ready' ? ' is ready for pickup.' : ' was collected.';
+        $this->pickupOrderNotice($line, 'pickup_'.$action, (string) $line->id, $line->title.$description);
+    }
+
+    public function pickupOrderNotice(OrderLine $line, string $kind, string $event, string $message): bool
+    {
+        $order = $line->order;
         $email = strtolower(trim((string) ($order->customer['email'] ?? '')));
         if ($email === '' || ! hash_equals((string) $order->email_hash, hash('sha256', $email))) {
-            return;
+            return false;
         }
         $recipient = Identity::where('active', true)->where('email', $email)->value('id');
-        if ($recipient) {
-            $description = $action === 'ready' ? ' is ready for pickup.' : ' was collected.';
-            $this->record($recipient, 'pickup_'.$action, (string) $line->id, $order->id, null, $line->title.$description);
+        if (! $recipient) {
+            return false;
         }
+        $this->record($recipient, $kind, $event, $order->id, null, $message);
+
+        return true;
+    }
+
+    public function pickupAskRequested(\App\Models\Marketplace\PickupAsk $ask): void
+    {
+        $this->notifyOwners($ask->offer->maker, 'pickup_ask_received', (string) $ask->id, 'A buyer requested event pickup for '.$ask->offer->listing->title.'.');
+    }
+
+    public function pickupAskReviewed(\App\Models\Marketplace\PickupAsk $ask): void
+    {
+        $this->record($ask->identity_id, 'pickup_ask', $ask->id.':'.$ask->status, $ask->id, null,
+            $ask->status === 'approved' ? 'Your event pickup request was approved. Review the terms and pay to reserve it.' : 'The maker declined your event pickup request.');
     }
 
     private function notifyOwners(Maker $maker, string $kind, string $event, string $message, ?int $except = null): void

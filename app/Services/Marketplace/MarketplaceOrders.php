@@ -182,6 +182,7 @@ class MarketplaceOrders
                     'video_tag_id' => $snapshot['video_tag_id'] ?? null, 'maker_id' => $snapshot['maker_id'], 'listing_id' => $snapshot['listing_id'], 'title' => $snapshot['title'], 'quantity' => $snapshot['quantity'],
                     'unit_price_cents' => $snapshot['price_cents'], 'maker_unit_cents' => $snapshot['maker_cents'], 'maker_total_cents' => $snapshot['maker_total_cents'] ?? null, 'rate_id' => $snapshot['rate_id'], 'discount_cents' => $lineDiscount,
                 ]);
+                app(EventPickupSettlement::class)->register($local, $snapshot);
                 LedgerEntry::query()->firstOrCreate(['source_key' => 'sale:'.$local->id], ['maker_id' => $local->maker_id, 'order_line_id' => $local->id, 'kind' => 'merchandise', 'amount_cents' => $local->makerTotalCents()]);
             }
             $checkout->forceFill(['status' => 'paid', 'provider_order_gid' => $provider['id'], 'paid_at' => $checkout->paid_at ?? now()])->save();
@@ -316,7 +317,7 @@ class MarketplaceOrders
         });
     }
 
-    private function financialReviewPending(Order $order): bool
+    public function financialReviewPending(Order $order): bool
     {
         return $this->providerWorkPending($order) || $order->review_required || ! $order->shipping_allocated_at || collect($order->shipping_refunds ?? [])->contains(fn ($refund) => $refund['status'] !== 'allocated');
     }
@@ -352,6 +353,11 @@ class MarketplaceOrders
 
     public function releaseEarnings(Order $order): void
     {
+        if (str_starts_with((string) $order->group_key, 'pickup:')) {
+            foreach ($order->lines()->whereIn('id', \App\Models\Marketplace\EventPickupLine::select('order_line_id'))->get() as $pickupLine) {
+                app(EventPickupSettlement::class)->sync($pickupLine);
+            }
+        }
         if ($order->test_mode || $this->financialReviewPending($order)) {
             return;
         }
