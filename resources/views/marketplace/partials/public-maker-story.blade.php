@@ -5,6 +5,7 @@
 @endphp
 <nav class="profile-sections" aria-label="On this maker page">
     <a href="#maker-story">About</a>
+    <a href="{{ route('marketplace.public.community.index', ['maker' => $maker->slug]) }}">Posts</a>
     @if($businesses->isNotEmpty())<a href="#maker-businesses">Businesses</a>@endif
     @if($photos || $picturedProducts->isNotEmpty())<a href="#maker-photos">Photos</a>@endif
     @if($videos->isNotEmpty())<a href="#maker-videos">Videos</a>@endif

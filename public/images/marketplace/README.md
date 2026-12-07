@@ -11,6 +11,10 @@ The category directory uses licensed photographs as editorial illustrations. Pub
 
 `pottery-workbench.webp` is an AI-generated watercolor illustration of a pottery workshop. It appears in market invitations and account graphics, separate from actual maker listings.
 
+The three decorative welcome illustrations use original ImageGen watercolors. The customer signup shows a basket of peaches, the maker signup shows a potter in an indigo apron, and the organizer signup shows white pop-up tents. The illustrations represent account roles. Event pages use the event organizer’s sources for photographs.
+
+Carolina Barrel Co.’s cover and avatar use the company’s [official storefront social image](https://carolinabarrelcompany.com/og.png). The square crop preserves the original wordmark printed on that image.
+
 `studio.jpg` and `retail.jpg` are the original Everbranch Android Showcase sample
 photos, reused from `everbranch-field-showroom/public/sample/assets/`. They
 illustrate the Everbranch/M&M brand and must not be represented as participating

@@ -23,7 +23,7 @@
             @else<a class="text-link" href="{{ route('marketplace.public.join', request()->only('maker', 'role')) }}">New here? Create an account</a>@endif
             <p class="fine-print"><a class="text-link" href="{{ rtrim(config('app.url'), '/') }}/marketplace/operations">Everbranch team sign-in →</a></p>
         </section>
-        <img src="/images/marketplace/pottery-workbench.webp" alt="" width="1140" height="760">
+        <img src="{{ asset('images/marketplace/welcome/'.match ($role) { 'maker' => 'maker', 'market' => 'market', default => 'customer' }.'.webp') }}" alt="" width="960" height="640">
     </div>
 @else
     <header class="customer-intro">
@@ -40,7 +40,7 @@
         @endforeach
         @if($organizes)<a href="{{ route('marketplace.public.organizer.dashboard') }}"><h2>Market dashboard</h2><p>Events, applications, and your maker lineup.</p></a>@endif
     </section>
-    <nav class="feed-tabs" aria-label="Your account"><a href="#following">Following ({{ $followed->total() }})</a><a href="#profile">Edit profile</a><a href="#orders">Orders</a></nav>
+    <nav class="feed-tabs" aria-label="Your account"><a href="#following">Following ({{ $followed->total() }})</a><a href="#profile">Edit profile</a><a href="#orders">Orders</a><a href="{{ route('marketplace.public.account.security') }}">Sign-in security</a></nav>
     <section id="following"><div class="board-heading"><h2>Your makers</h2><a href="{{ route('marketplace.public.home', ['feed' => 'following']) }}">Open following feed →</a></div>
         @forelse($followed as $maker)<a class="board-maker" href="{{ route('marketplace.public.maker', $maker->slug) }}">@include('marketplace.partials.craft-avatar')<span><strong>{{ $maker->name }}</strong><small>{{ $maker->city }}</small></span><span aria-hidden="true">↗</span></a>
         @empty<p>Follow a maker from a post or their shop to see them here.</p><a class="text-link" href="{{ route('marketplace.public.home') }}#feed">Browse the maker feed →</a>@endforelse

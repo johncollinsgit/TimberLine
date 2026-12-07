@@ -32,6 +32,13 @@ if (config('marketplace.host')) {
                 ->withoutMiddleware([\Illuminate\Foundation\Http\Middleware\VerifyCsrfToken::class])->name('studio.meta.redeem');
         });
         require __DIR__.'/marketplace-video-catalog.php';
+        require __DIR__.'/marketplace-community.php';
+        Route::prefix('phone')->name('phone.')->withoutMiddleware([\Illuminate\Foundation\Http\Middleware\VerifyCsrfToken::class])->group(function (): void {
+            Route::post('/texts', [\App\Http\Controllers\Marketplace\SupportPhoneController::class, 'sms'])->name('texts');
+            Route::post('/voicemail', [\App\Http\Controllers\Marketplace\SupportPhoneController::class, 'voice'])->name('voice');
+            Route::post('/recording', [\App\Http\Controllers\Marketplace\SupportPhoneController::class, 'recording'])->name('recording');
+            Route::post('/goodbye', [\App\Http\Controllers\Marketplace\SupportPhoneController::class, 'goodbye'])->name('goodbye');
+        });
         require __DIR__.'/marketplace-customer-favorites.php';
         require __DIR__.'/marketplace-organizers.php';
         require __DIR__.'/marketplace-event-pickup.php';
@@ -40,6 +47,9 @@ if (config('marketplace.host')) {
         Route::post('/maker/{id}/advertising', [\App\Http\Controllers\Marketplace\AdvertisingController::class, 'requestPlacement'])->whereNumber('id')->middleware('throttle:8,60,mm-ad-request')->name('maker.advertising');
         Route::get('/seller-fees', [\App\Http\Controllers\Marketplace\SellerFeesController::class, 'index'])->name('fees');
         Route::get('/markets', [\App\Http\Controllers\Marketplace\MarketController::class, 'index'])->name('markets');
+        Route::get('/markets/venues/{venue}', [\App\Http\Controllers\Marketplace\MarketController::class, 'venue'])
+            ->where('venue', '[a-z0-9-]+')->name('markets.venue');
+        Route::get('/markets/{slug}', [\App\Http\Controllers\Marketplace\MarketController::class, 'show'])->name('markets.show');
         Route::prefix('/maker/{id}/studio/social')->whereNumber('id')->middleware('throttle:20,1')->group(function () {
             Route::get('/accounts', [SocialVideoImportController::class, 'accounts'])->name('maker.social.accounts');
             Route::get('/{platform}/{account}', [SocialVideoImportController::class, 'clips'])->whereIn('platform', ['instagram', 'facebook'])->whereNumber('account');
@@ -106,6 +116,7 @@ if (config('marketplace.host')) {
         Route::post('/account/profile', [\App\Http\Controllers\Marketplace\CustomerProfileController::class, 'save'])->middleware('throttle:30,1')->name('account.profile');
         Route::get('/account/photo', [\App\Http\Controllers\Marketplace\CustomerProfileController::class, 'photo'])->name('account.photo');
         Route::get('/account', [AccountController::class, 'index'])->name('account');
+        require __DIR__.'/marketplace-authenticator.php';
         Route::post('/account/link', [AccountController::class, 'send'])->middleware('throttle:3,10')->name('account.link');
         Route::get('/account/verify/{token}', [AccountController::class, 'verify'])->name('account.verify');
         Route::post('/account/verify/{token}', [AccountController::class, 'consume'])->middleware('throttle:10,1')->name('account.consume');
@@ -146,6 +157,13 @@ Route::middleware(['auth', MarketplaceAppHost::class.':operator'])->prefix('mark
     Route::post('/event-pickup/program', [\App\Http\Controllers\Marketplace\EventPickupOperations::class, 'designate'])->name('pickup.program');
     Route::post('/event-pickup/statements', [\App\Http\Controllers\Marketplace\EventPickupOperations::class, 'approve'])->name('pickup.statements');
     Route::post('/event-pickup/statements/{statementId}/paid', [\App\Http\Controllers\Marketplace\EventPickupOperations::class, 'paid'])->whereNumber('statementId')->name('pickup.paid');
+    Route::get('/community', [\App\Http\Controllers\Marketplace\CommunityReviewController::class, 'index'])->name('community');
+    Route::get('/community/{entry}/photo', [\App\Http\Controllers\Marketplace\CommunityReviewController::class, 'photo'])->whereNumber('entry')->name('community.photo');
+    Route::post('/community/{entry}', [\App\Http\Controllers\Marketplace\CommunityReviewController::class, 'decide'])->whereNumber('entry')->name('community.review');
+    Route::get('/support', [\App\Http\Controllers\Marketplace\SupportInboxController::class, 'index'])->name('support');
+    Route::get('/support/{messageId}', [\App\Http\Controllers\Marketplace\SupportInboxController::class, 'show'])->whereNumber('messageId')->name('support.show');
+    Route::post('/support/{messageId}/read', [\App\Http\Controllers\Marketplace\SupportInboxController::class, 'markRead'])->whereNumber('messageId')->name('support.read');
+    Route::get('/support/{messageId}/media/{sid}', [\App\Http\Controllers\Marketplace\SupportMediaController::class, 'show'])->whereNumber('messageId')->where('sid', '(ME|RE)[a-fA-F0-9]{32}')->name('support.media');
     Route::get('/', [OperatorController::class, 'index'])->name('index');
     Route::post('/market-organizers/{assignmentId}', [\App\Http\Controllers\Marketplace\OrganizerController::class, 'review'])->whereNumber('assignmentId')->name('markets.organizers');
     Route::get('/advertising', [\App\Http\Controllers\Marketplace\AdvertisingController::class, 'inbox'])->name('advertising');

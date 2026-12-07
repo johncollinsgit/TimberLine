@@ -1,4 +1,5 @@
 @import './marketplace-type.css';
+@import './marketplace-community.css';
 @import './marketplace-favorites.css';
 @import './marketplace-members.css';
 @import './marketplace-fees.css';
@@ -107,6 +108,9 @@ button, input, select, textarea { font-family: var(--sans); }
 .auth-print { height: 140px; background: url('/images/marketplace/pottery-workbench.webp') center 45%/cover; }
 .craft-auth .panel { margin: 0; border-radius: 0; padding: clamp(20px,4vw,45px); }
 .craft-auth .panel h1 { margin: 12px 0; }
+.member-security .panel { min-width: 0; overflow-wrap: anywhere; }
+.member-security li { padding-block: .25rem; }
+.member-security img { height: auto; }
 
 .feed-heading h1 span { color: #60734f; }
 .follow-action { display: inline-flex; justify-content: center; align-items: center; min-height: 36px; border: 1px solid #d3ddce; border-radius: 18px; background: #f3f6ef; color: var(--leaf); padding: 6px 13px; font: 600 13px var(--sans); white-space: nowrap; cursor: pointer; }

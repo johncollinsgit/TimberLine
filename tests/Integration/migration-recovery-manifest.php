@@ -7,6 +7,22 @@ return [
         'test' => 'tests/Integration/MarketplaceMySqlRecoveryTest.php',
         'scenarios' => ['Resume offer, ask, deadline and organizer settlement indexes after prior tables were committed while retaining pickup terms and signed organizer amounts.'],
     ],
+    '2026_12_08_080000_create_marketplace_community.php' => [
+        'test' => 'tests/Integration/MarketplaceMySqlRecoveryTest.php',
+        'scenarios' => ['Recover missing feed and request indexes and the trailing likes table while retaining moderation and ungranted feature consent.'],
+    ],
+    '2026_12_07_230000_create_marketplace_market_sources.php' => [
+        'test' => 'tests/Integration/MarketplaceMySqlRecoveryTest.php',
+        'scenarios' => ['Repair the source-key unique index after durable table creation and retain the original occurrence and verification metadata through replay.'],
+    ],
+    '2026_12_08_001000_create_marketplace_identity_factors_table.php' => [
+        'test' => 'tests/Integration/MarketplaceMySqlRecoveryTest.php',
+        'scenarios' => ['Restore the identity foreign key while preserving the encrypted authenticator, consumed counter, recovery hashes and revoked session version.'],
+    ],
+    '2026_12_07_235000_create_marketplace_support_messages.php' => [
+        'test' => 'tests/Integration/MarketplaceMySqlRecoveryTest.php',
+        'scenarios' => ['Restore the tenant foreign key and provider replay key after partial DDL while retaining encrypted messages and read receipts.'],
+    ],
     '2026_12_07_210200_create_marketplace_customer_notifications.php' => [
         'test' => 'tests/Integration/MarketplaceMySqlRecoveryTest.php',
         'scenarios' => ['Restore the unread index without changing the recipient, delivery key, or read state.'],

@@ -14,9 +14,14 @@
             <a href="{{ route('marketplace.public.home', ['feed' => 'following']) }}#feed" @if($following) aria-current="page" @endif>Following</a>
             <a href="{{ route('marketplace.public.watch', ['format' => 'short']) }}">Shorts</a>
             <a href="{{ route('marketplace.public.watch', ['format' => 'long']) }}">Long videos</a>
+            <a href="{{ route('marketplace.public.community.index') }}">Community</a>
         </nav>
         @forelse($posts as $post)
-            @include('marketplace.partials.feed-post', $post)
+            @if($post['kind'] === 'community')
+                @include('marketplace.community.entry', ['entry' => $post['record'], 'viewer' => $identity])
+            @else
+                @include('marketplace.partials.feed-post', $post)
+            @endif
         @empty
             <div class="craft-empty"><h2>{{ $following ? 'Your followed makers' : 'The first workbench is opening soon.' }}</h2>
                 @if($following)<p>{{ $identity ? 'Follow a maker from their shop to see their updates here.' : 'Sign in to follow makers and see their latest work here.' }}</p>

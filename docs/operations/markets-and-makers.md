@@ -8,9 +8,17 @@ Standalone makers do not need an Everbranch subscription. Native checkout is the
 default (`MARKETPLACE_CHECKOUT_PROVIDER=everbranch`). Shopify/Wix reseller
 publishing and dropshipping remain phase two.
 
+## Community publishing
+
+Shoppers sign in on the verified marketplace host to submit posts and replies at `/community`. Personal contributions use the public name entered for that submission, with “Market member” as the default. Active maker owners can represent an approved shop. Verified organizers can represent their assigned published market. The operator checks attribution again before publication.
+
+Review pending contributions and reports at `/marketplace/operations/community` on the app host. Operators can publish, reject or hide a contribution. Hiding or withdrawing a parent post removes its replies from public threads and photo routes. The author’s private contributions page retains its submission history. Contributors receive inbox updates when a submission is reviewed and when someone likes or comments on their published work. Removing a like or hiding a comment removes the corresponding activity from the recipient’s inbox.
+
+Each contribution accepts a JPEG, PNG or WebP image up to 4 MB with a written description. The server stores a resized JPEG without the original file metadata. A published attachment can appear in its thread. The separate featured gallery requires both the uploader’s explicit permission for that photo and an operator’s selection. Withdrawing permission immediately removes access through the featured image URL.
+
 ## Release state and appearance
 
-The public header opens Market Feed (`/market-feed`), Maker Feed (`/`), Markets (`/markets`), Makers (`/makers`), Watch (`/watch`), Watch Live (`/watch/live`) and Sell (`/sell`). Shop (`/shop`) is beside the account controls. Markets orders public events by their dates. Watch Live uses the existing broadcast heartbeat and player.
+The Maker Feed links to Community (`/community`). The public header opens Market Feed (`/market-feed`), Maker Feed (`/`), Markets (`/markets`), Makers (`/makers`), Watch (`/watch`), Watch Live (`/watch/live`) and Sell (`/sell`). Shop (`/shop`) is beside the account controls. Markets orders public events by their dates. Watch Live uses the existing broadcast heartbeat and player.
 
 All availability and collection flags default off. This change does not connect
 an actual merchant, create a business entity, change DNS, deploy production, or
@@ -44,6 +52,10 @@ For a shipping alternative the buyer supplies an address in their private order 
 Collection earns the verified organizer 2% of net merchandise, capped at the available platform commission after discounts. Confirmed handoffs accrue once. Refunded quantities reverse the corresponding share, with rounding reconciled when the final unit is returned. Test orders, shipped alternatives and unconfirmed handoffs have no organizer earnings. Operators approve a completed Sunday-ending weekly statement, then record its actual external payment reference. Returning stock to inventory after an original-provider refund requires the maker to confirm it can be resold.
 
 ## Workspace, domain, and access
+
+Marketplace members can turn on authenticator-app sign-in at `/account/security`. Setup pairs a locally generated QR code or manual key with the member's app and displays eight single-use recovery codes. Customers, makers and organizers confirm their email link, then enter an app code or saved recovery code to open their workspace. The email link and the pending challenge each work once.
+
+Settings changes require sign-in within the last ten minutes. Replacing recovery codes or disabling the authenticator also requires a current app code or an unused recovery code. Each change signs other marketplace sessions out. Staff manage their separate Everbranch authenticator at `/settings/two-factor`.
 
 ### Private account preview
 
@@ -307,6 +319,24 @@ For Everbranch, the maker links their workspace and a workspace owner or adminis
 For a made-to-order Everbranch product, an owner or administrator can share a published quote product with one available option. **Request a quote** opens that exact product on the seller’s published site. A changed destination requires the owner to share the option again. A disconnected site or an additional available option disables the link until an exact quote destination is available. The visit counts as a product click. It creates no order, stock reservation, referral charge, or verified sale.
 
 During the pilot, a direct Shopify or Everbranch visit earns the marketplace a 0% referral fee. The maker’s store keeps payment, fulfillment, and refund authority. External referrals report clicks. Marketplace video sales derive from reconciled, non-test order lines after discounts and refunded units, excluding orders held for review. A fully refunded line contributes zero sales and revenue. Checkout continues to apply the maker’s accepted marketplace rate once. Production services and sponsorships are separate bookings.
+
+### Public market dates and locations
+
+The Markets directory opens on the South Carolina Upstate. Its markers and list cover the same page of upcoming published dates. **Search this map area** restricts the results to verified coordinates within the displayed bounds. Each occurrence has its own URL. Maker profiles link to the dates for which both the maker and their participation are approved.
+
+The Travelers Rest profile links to the organizer’s calendar and photo gallery. Its holiday and winter occurrences use the [organizer calendar](https://www.travelersrestfarmersmarket.com/events), the event-page location metadata and the [market contact page](https://www.travelersrestfarmersmarket.com/contact). Pendleton dates use the [town calendar](https://www.townofpendleton.org/Events-directory/Christkindlmarkt-2026) and its [vendor map](https://www.townofpendleton.org/files/assets/town/v/1/news-amp-public-notices-amp-events/vendor-mrketing-8.pdf). The location pin marks the [northeast corner of the Village Green](https://www.hmdb.org/m.asp?m=9614). Landrum’s [organizer calendar](https://landrumfarmersmarket.com/calendar) provides its craft-fair date and address. Its pin uses the U.S. Census address match. The [City of Greenville holiday calendar](https://www.greenvillesc.gov/holiday-happenings) gives the TD Saturday Market date, with the pin at the [South Main and McBee intersection](https://www.hmdb.org/m.asp?m=315621).
+
+The additional holiday schedules use the organizers’ public listings for [Bavarian Holiday Fest](https://downtownbelmont.org/bavarian-holiday-fest/), [Christmas at BridgeWay](https://www.bridgewaystation.com/event-details/christmas-at-bridgeway-2026-12-11-14-00), [Swamp Rabbit Holiday Flea](https://www.swamprabbitcafe.com/events), and [Village Holiday Market](https://www.millcommunity.org/events). The [Florida Strawberry Festival](https://flstrawberryfestival.com/information/admission/) lists daily March hours. Its pin marks the main ticket gate on West Oak Avenue. Coordinates use Census street-address matches and BridgeWay’s own event coordinates. A dated booking or public vendor roster is required to attach a maker to an occurrence.
+
+Preview the reviewed seed from the active release.
+
+```sh
+php artisan marketplace:import-market-events
+```
+
+Publish with `--apply --operator=<verified market operator user ID>`. For future events use `--file=<reviewed JSON path>`. Use the schema in `resources/data/marketplace/verified-events.json`. Each row represents a single occurrence with a stable source key, public organizer URL, verification date and local start/end in its IANA time zone. A reviewed Asana export can use an `asana:<task-id>` source key. Include only verified public schedule fields in the manifest. Booking deposits, waitlists and tentative invitations can require further verification before publishing an appearance.
+
+Add a confirmed maker using their exact approved marketplace slug. An organizer roster or confirmed booking supports an appearance, and a documented booth can be attached. The importer preserves existing roster decisions and skips unapproved or unmatched accounts. Replaying the manifest keeps occurrence IDs and URLs. If an operator has edited a schedule or the event has pickup commitments, a conflicting source revision stops the batch and identifies the occurrence for operator review.
 
 ### Watch and maker Studio
 

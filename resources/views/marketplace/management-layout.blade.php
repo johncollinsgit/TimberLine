@@ -39,6 +39,9 @@
                 @endforeach
                 </div>
             @endforeach
+            @if(!$makerMode && !$previewMode)
+                <div class="mm-nav-group"><p>Customer service</p><a href="{{ route('marketplace.operator.support') }}" @if($activeTab === 'support') aria-current="page" @endif>Support inbox</a></div>
+            @endif
             @if(!$previewMode)
                 <div class="mm-nav-group"><p>Video</p>
                     @if($makerMode)
@@ -52,8 +55,11 @@
         </nav>
         <div class="mm-sidebar-bottom">
             @if(!$previewMode && !$makerMode)<a href="{{ route('marketplace.operator.pickup') }}">Pickup operations</a>@endif
-            @if($makerMode)<a href="/account">← Maker account</a><small>Independent makers welcome.<br>No Everbranch subscription required.</small>
-            @else<a href="{{ rtrim(config('app.url'), '/') }}/dashboard">← Back to Everbranch</a><a href="{{ rtrim(config('app.url'), '/') }}/settings/profile">Account & security</a>@endif
+            @if(!$previewMode && !$makerMode)<a href="{{ route('marketplace.operator.community') }}">Review community posts</a>@endif
+            @if($makerMode)<a href="/account">← Maker account</a><a href="{{ route('marketplace.public.account.security') }}">Sign-in security</a><small>Independent makers welcome.<br>No Everbranch subscription required.</small>
+            @else<a href="{{ rtrim(config('app.url'), '/') }}/dashboard">← Back to Everbranch</a><a href="{{ rtrim(config('app.url'), '/') }}/settings/profile">Account & security</a>
+                @if(!$previewMode && \Laravel\Fortify\Features::canManageTwoFactorAuthentication())<a href="{{ rtrim(config('app.url'), '/') }}{{ route('two-factor.show', [], false) }}">Staff two-factor authentication</a>@endif
+            @endif
         </div>
     </aside>
     <button type="button" class="mm-backdrop" data-mm-backdrop hidden tabindex="-1" aria-label="Close navigation"></button>

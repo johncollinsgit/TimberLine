@@ -167,7 +167,7 @@ test('public market feed orders listing and lineup updates separately from the m
     $page = $this->get($feed)->assertOk()->assertViewIs('marketplace.market-feed')
         ->assertSeeTextInOrder([$f['maker']->name, 'Autumn Craft Fair', 'Winter Clay Market', 'Autumn Craft Fair'])
         ->assertSee(route('marketplace.public.maker', $f['maker']->slug))
-        ->assertSee(route('marketplace.public.markets', ['market' => $latestListing->id]).'#market-'.$latestListing->id)
+        ->assertSee(route('marketplace.public.markets.show', $latestListing->slug))
         ->assertDontSeeText('Private draft market')->assertDontSeeText('Cancelled craft fair')
         ->assertDontSeeText('Private pending studio')->assertDontSeeText('Invited studio')
         ->assertDontSee('Confidential lineup notes')->assertDontSee('Private Supplier LLC');
@@ -236,6 +236,12 @@ test('export marketplace management browser fixtures', function (): void {
     }
     $f = marketAdminFixture();
     $f['listing']->update(['images' => ['/images/marketplace/studio.jpg']]);
+    foreach ([1, 2] as $week) {
+        $event = Market::create(['name' => 'Fixture market '.$week, 'slug' => 'fixture-market-'.$week, 'status' => 'published',
+            'address' => '123 Fictional Street', 'starts_at' => now()->addWeeks($week), 'ends_at' => now()->addWeeks($week)->addHour(), 'created_by' => $f['owner']->id]);
+        $event->source()->create(['source_key' => 'fixture:week-'.$week, 'source_url' => 'https://organizer.example.test/calendar', 'verified_on' => now()->toDateString(),
+            'latitude' => 34.95, 'longitude' => -82.44, 'content_hash' => hash('sha256', 'fixture-'.$week)]);
+    }
     foreach (['/', '/market-feed', '/markets', '/makers', '/watch', '/watch/live', '/sell', '/shop'] as $path) {
         $response = $this->get('https://marketsandmakers.test'.$path)->assertOk();
         $fixture = $path === '/' ? 'shopper' : 'public-'.str_replace('/', '-', ltrim($path, '/'));

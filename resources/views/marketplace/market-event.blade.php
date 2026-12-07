@@ -1,0 +1,30 @@
+@extends('marketplace.layout')
+@section('title', $market->name)
+@section('content')
+<article class="page-shell narrow">
+    <a class="text-link" href="{{ route('marketplace.public.markets') }}">All markets</a>
+    <h1>{{ $market->name }}</h1>
+    @if($market->image_url)<img class="market-cover" src="{{ $market->image_url }}" alt="">@endif
+    @php
+        $start = $market->starts_at->timezone($market->timezone);
+        $end = $market->ends_at->timezone($market->timezone);
+    @endphp
+    <p><strong><time datetime="{{ $start->toIso8601String() }}">{{ $start->format('l, F j, Y · g:i a') }}</time>–<time datetime="{{ $end->toIso8601String() }}">{{ $end->format($start->isSameDay($end) ? 'g:i a T' : 'l, F j, Y · g:i a T') }}</time></strong><br>{{ $market->address }}</p>
+    @if($market->description)<p class="preserve-lines">{{ $market->description }}</p>@endif
+    <div class="inline-actions">
+        <a class="text-link" href="{{ route('marketplace.public.community.index', ['market' => $market->slug]) }}">Organizer posts &amp; photos</a>
+        <a class="text-link" href="https://www.google.com/maps/dir/?api=1&amp;destination={{ rawurlencode($market->address) }}">Get directions</a>
+        @if($market->source)<a class="text-link" href="{{ $market->source->source_url }}">Official event information</a>@endif
+        @if($venue)<a class="text-link" href="{{ route('marketplace.public.markets.venue', $market->source->venue_slug) }}">{{ $venue['name'] }}</a>@endif
+    </div>
+    @if($market->source)<p class="fine-print">Schedule checked <time datetime="{{ $market->source->verified_on }}">{{ \Illuminate\Support\Carbon::parse($market->source->verified_on)->format('M j, Y') }}</time>.</p>@endif
+    <section class="panel"><h2>Meet the makers</h2>
+        @forelse($market->makers as $maker)
+            <a class="board-maker" href="{{ route('marketplace.public.maker', $maker->slug) }}">@include('marketplace.partials.craft-avatar')<span><strong>{{ $maker->name }}</strong>@if($maker->pivot->booth)<small>Booth {{ $maker->pivot->booth }}</small>@endif</span></a>
+        @empty<p>The maker lineup has yet to be announced.</p>@endforelse
+        @if($market->ends_at->isFuture() && $market->pickup_location_id && (!$market->pickup_cutoff_at || $market->pickup_cutoff_at->isFuture()))
+            <p>Eligible orders from participating makers can be picked up at this event.</p>
+        @endif
+    </section>
+</article>
+@endsection

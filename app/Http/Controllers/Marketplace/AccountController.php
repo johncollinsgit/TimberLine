@@ -10,6 +10,7 @@ use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\MarketOrganizer;
 use App\Models\Marketplace\Order;
 use App\Services\Marketplace\MarketplaceAccess;
+use App\Services\Marketplace\MemberSession;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
@@ -45,7 +46,7 @@ class AccountController extends Controller
             $url = $request->getSchemeAndHttpHost().'/account/verify/'.$token;
         }
         $maker = $this->returnMaker($request);
-        $context = array_filter(['maker' => $maker, 'role' => $this->role($request) !== 'customer' ? $this->role($request) : null]);
+        $context = array_filter(['maker' => $maker, 'role' => $this->role($request) !== 'customer' ? $this->role($request) : null, 'security' => $request->boolean('security') ? 1 : null]);
         if ($context) {
             $url .= '?'.http_build_query($context);
         }
@@ -67,40 +68,23 @@ class AccountController extends Controller
             return response()->view('marketplace.link-unavailable', [], 404);
         }
 
-        return view('marketplace.verify', ['token' => $token, 'returnMaker' => $this->returnMaker($request), 'role' => $this->role($request)]);
+        return view('marketplace.verify', ['token' => $token, 'returnMaker' => $this->returnMaker($request), 'role' => $this->role($request), 'security' => $request->boolean('security')]);
     }
 
-    public function consume(Request $request, string $token)
+    public function consume(Request $request, string $token, MemberSession $sessions)
     {
-        $identity = DB::transaction(function () use ($token) {
+        [$identity, $link] = DB::transaction(function () use ($token) {
             $link = LoginLink::query()->where('token_hash', hash('sha256', $token))->whereNull('consumed_at')->where('expires_at', '>', now())->lockForUpdate()->firstOrFail();
             $identity = Identity::query()->firstOrCreate(['email' => $link->email], ['active' => true]);
             abort_unless($identity->active, 403);
             $link->forceFill(['consumed_at' => now()])->save();
 
-            return $identity;
+            return [$identity, $link];
         });
-        $request->session()->regenerate();
-        $request->session()->put('marketplace_identity', $identity->id);
 
-        $maker = $this->returnMaker($request);
-        if ($maker) {
-            return redirect()->route('marketplace.public.maker', $maker)->with('status', 'You’re signed in. You can now follow this maker.');
-        }
-
-        if ($this->role($request) === 'market') {
-            return redirect()->route('marketplace.public.organizer.dashboard');
-        }
-        if ($this->role($request) === 'maker') {
-            $shops = $identity->memberships()->where('active', true)->where('role', 'owner')->limit(2)->pluck('maker_id');
-            if ($shops->count() === 1) {
-                return redirect()->route('marketplace.public.maker.dashboard', $shops->first());
-            }
-
-            return redirect()->route('marketplace.public.sell');
-        }
-
-        return redirect('/account')->with('status', 'You’re signed in.');
+        return $sessions->afterEmail($request, $identity, $link, [
+            'role' => $this->role($request), 'maker' => $this->returnMaker($request), 'security' => $request->boolean('security'),
+        ]);
     }
 
     private function role(Request $request): string
@@ -118,11 +102,9 @@ class AccountController extends Controller
             ? Maker::where('status', 'approved')->where('slug', $slug)->value('slug') : null;
     }
 
-    public function logout(Request $request)
+    public function logout(Request $request, MemberSession $sessions)
     {
-        $request->session()->forget('marketplace_identity');
-        $request->session()->regenerate();
-        $request->session()->regenerateToken();
+        $sessions->clear($request);
 
         return redirect('/');
     }

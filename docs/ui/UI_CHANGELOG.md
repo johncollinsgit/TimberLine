@@ -6,6 +6,8 @@ Eligible product pages show event-local ordering deadlines, inventory-backed res
 
 ## Markets & Makers feed and sign-in
 
+The Markets directory pairs upcoming dates with an interactive Upstate map and a phone-sized list/map switch. Select a shared-location pin to choose an event date, or search the visible area. Individual event pages show the approved lineup and link to the organizer’s published information. Travelers Rest Farmers Market has a profile with its venue, official photographs and upcoming dates.
+
 Market Feed leads the public navigation with updates from published markets. Maker Feed stays at the storefront home address. Markets, Makers, Watch, Watch Live, Sell, and Shop each open a dedicated page. Watch Live shows current broadcasts and offers recorded videos between broadcasts.
 
 Shoppers can create a private customer profile, upload a picture, follow makers, share a public item and open short or long videos from the home feed. The storefront, maker directory and sign-in email pair the original Markets & Makers bowl-and-hands mark with the Free Range Humanity forest and sage palette. Barlow Semi Condensed headings and Barlow body text carry through the feed, shops, customer profiles and management tools. Expired sign-in links lead to a branded page where a shopper can request a new one.
@@ -1126,6 +1128,10 @@ Projects and Requests use the full work canvas. Sort headers for fields present 
 - The inbox explains that access is verified when deciding an application; it no longer labels valid Shopify reviewers as read-only before that check.
 
 # UI Changelog
+
+## Markets & Makers community contributions
+
+The maker feed links to a community page where signed-in shoppers can submit a post or photo, comment and like a published contribution. A maker’s approved posts also appear in the maker feed and on their shop’s Posts & photos page. Contributors can review their submissions, withdraw them and independently manage whether a photo may appear in the featured gallery.
 
 ## 2026-09-06 — Safe first-time Website setup
 
