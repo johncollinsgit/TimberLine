@@ -31,25 +31,37 @@ async function loadPublicPages(page: Page) {
 test('visitors can navigate between every public destination and return to their previous page', async ({ page }) => {
     await loadPublicPages(page);
     const header = page.getByRole('banner');
-    const navigation = header.getByRole('navigation', { name: 'Main navigation' });
-    const current = header.locator('a[aria-current="page"]');
-    await expect(navigation.getByRole('link')).toHaveText(destinations.map(({ label }) => label));
+    const mobile = await page.getByRole('navigation', { name: 'Mobile navigation' }).isVisible();
+    const navigation = page.getByRole('navigation', { name: mobile ? 'Mobile navigation' : 'Main navigation' });
+    const current = navigation.locator('a[aria-current="page"]');
+    const menu = navigation.locator('summary');
+    if (mobile) {
+        await expect(navigation.getByRole('link')).toHaveText(['Feed', 'Shop', 'Markets']);
+        await menu.click();
+        await page.keyboard.press('Escape');
+        await expect(menu).toBeFocused();
+    } else {
+        await expect(navigation.getByRole('link')).toHaveText(destinations.map(({ label }) => label));
+    }
 
     const headings = new Set<string>();
     for (const { label, path } of destinations) {
-        await navigation.getByText(label, { exact: true }).click();
+        const inMenu = mobile && !['Market Feed', 'Markets'].includes(label);
+        const text = mobile && label === 'Market Feed' ? 'Feed' : label;
+        if (inMenu) await menu.click();
+        await navigation.getByRole('link', { name: text, exact: true }).click();
         await expect(page).toHaveURL(path);
-        await expect(current).toHaveText(label);
+        await expect(current).toHaveText(text);
         const heading = page.getByRole('main').getByRole('heading', { level: 1 });
         await expect(heading).toBeVisible();
         headings.add(await heading.innerText());
     }
 
-    const shop = header.locator('.header-actions').getByRole('link', { name: 'Shop', exact: true });
+    const shop = (mobile ? navigation : header.locator('.header-actions')).getByRole('link', { name: 'Shop', exact: true });
     await shop.click();
     await expect(page).toHaveURL('/shop');
     await expect(shop).toHaveAttribute('aria-current', 'page');
-    await expect(navigation.locator('[aria-current]')).toHaveCount(0);
+    await expect(navigation.locator('[aria-current]')).toHaveCount(mobile ? 1 : 0);
     const shopTitle = page.getByRole('main').getByRole('heading', { level: 1 });
     await expect(shopTitle).toBeVisible();
     headings.add(await shopTitle.innerText());
@@ -63,18 +75,21 @@ test('visitors can navigate between every public destination and return to their
 test('header navigation fits narrow phones, tablets and desktop windows', async ({ page }) => {
     await loadPublicPages(page);
     const header = page.getByRole('banner');
-    const shop = header.getByRole('link', { name: 'Shop', exact: true });
-    for (const width of [320, 768, 901, 1024, 1440]) {
+    for (const width of [320, 390, 768, 901, 1024, 1440]) {
         await page.setViewportSize({ width, height: 900 });
-        await expect(header.getByRole('navigation', { name: 'Main navigation' })).toBeInViewport();
-        await expect(shop).toBeInViewport({ ratio: 1 });
+        const mobile = width <= 700;
+        const nav = page.getByRole('navigation', { name: mobile ? 'Mobile navigation' : 'Main navigation' });
+        await expect(nav).toBeInViewport();
+        await expect((mobile ? nav : header).getByRole('link', { name: 'Shop', exact: true })).toBeInViewport({ ratio: 1 });
         expect(await page.evaluate(() => document.documentElement.scrollWidth), 'page width at ' + width).toBeLessThanOrEqual(width + 1);
     }
 });
 
 test('market list and map select the same dates at a shared location', async ({ page, isMobile }) => {
     await loadPublicPages(page);
-    await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'Markets', exact: true }).click();
+    const phoneNav = page.getByRole('navigation', { name: 'Mobile navigation' });
+    const nav = await phoneNav.isVisible() ? phoneNav : page.getByRole('navigation', { name: 'Main navigation' });
+    await nav.getByRole('link', { name: 'Markets', exact: true }).click();
     await page.getByRole('button', { name: 'Show on map' }).first().click();
     const popup = page.locator('.leaflet-popup-content');
     await expect(popup.getByRole('link')).toHaveCount(2);

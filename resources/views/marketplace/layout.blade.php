@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="market-public-site">
 <head>
     <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
@@ -7,7 +7,7 @@
     <title>@yield('title', 'The maker market') — Markets & Makers</title>
     <link rel="icon" type="image/png" href="/images/marketplace/markets-makers-mark.png">
     <link rel="apple-touch-icon" href="/images/marketplace/markets-makers-mark.png">
-    @vite('resources/css/marketplace.css')
+    @vite(['resources/css/marketplace.css', 'resources/js/marketplace-mobile-menu.js'])
     @stack('head')
 </head>
 @php($marketRoot = app(\App\Services\Marketplace\MarketplaceAccess::class)->publicHost(request()->getHost()) ? '' : rtrim(route('marketplace.public.home'),'/'))
@@ -27,6 +27,7 @@
     </nav>
     <div class="header-actions"><a href="{{ $marketRoot }}/shop" @if(request()->routeIs('marketplace.public.shop', 'marketplace.public.shop.category')) aria-current="page" @endif>Shop</a>@unless(session('marketplace_identity'))<a class="join-market" href="{{ $marketRoot }}/join">Join</a>@endunless@include('marketplace.partials.notification-bell')<a href="{{ $marketRoot }}/account" aria-label="Your account">@include('marketplace.partials.icon', ['name'=>'user'])<span>Account</span></a><a href="{{ $marketRoot }}/cart" class="bag-link" aria-label="Shopping bag">@include('marketplace.partials.icon', ['name'=>'bag'])<span class="bag-count">{{ array_sum(array_column(session('marketplace_cart', []), 'quantity')) }}</span></a></div>
 </header>
+@include('marketplace.partials.mobile-navigation')
 <main id="main">
     @if(session('status'))<div class="notice" role="status">{{ session('status') }}</div>@endif
     @if($errors->any())<div class="notice error" role="alert"><strong>Please check these details.</strong><ul>@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif
