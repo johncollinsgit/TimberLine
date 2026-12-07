@@ -3,8 +3,10 @@
 namespace App\Http\Controllers\Marketplace;
 
 use App\Http\Controllers\Controller;
+use App\Mail\MarketplaceSignInMail;
 use App\Models\Marketplace\Identity;
 use App\Models\Marketplace\LoginLink;
+use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\Order;
 use App\Services\Marketplace\MarketplaceAccess;
 use Illuminate\Http\Request;
@@ -18,7 +20,15 @@ class AccountController extends Controller
     {
         $identity = $access->identity($request);
 
-        return view('marketplace.account', ['identity' => $identity, 'orders' => $identity ? Order::query()->where('email_hash', hash('sha256', $identity->email))->latest('id')->paginate(15) : null]);
+        $joining = $request->routeIs('marketplace.public.join');
+        $profile = $identity ? DB::table('marketplace_customer_profiles')->where('identity_id', $identity->id)
+            ->select('town', 'bio')->selectRaw('photo is not null as has_photo')->first() : null;
+        $followed = $identity ? Maker::where('status', 'approved')
+            ->whereIn('id', DB::table('marketplace_maker_follows')->where('identity_id', $identity->id)->select('maker_id'))
+            ->orderBy('name')->paginate(12, ['*'], 'makers')->withQueryString()->fragment('following') : null;
+        $orders = $identity ? Order::where('email_hash', hash('sha256', $identity->email))->latest('id')->paginate(15)->withQueryString()->fragment('orders') : null;
+
+        return view('marketplace.account', compact('identity', 'joining', 'profile', 'followed', 'orders'));
     }
 
     public function send(Request $request)
@@ -30,8 +40,12 @@ class AccountController extends Controller
         if (app()->environment('local') && in_array(config('marketplace.host'), ['127.0.0.1', 'localhost'], true)) {
             $url = $request->getSchemeAndHttpHost().'/account/verify/'.$token;
         }
+        $maker = $this->returnMaker($request);
+        if ($maker) {
+            $url .= '?maker='.rawurlencode($maker);
+        }
         try {
-            Mail::raw("Sign in to Markets and Makers:\n\n".$url."\n\nThis link expires in 15 minutes. Open it and confirm sign-in. If you did not request this, you can ignore it.", fn ($message) => $message->to($email)->subject('Your Markets and Makers sign-in link'));
+            Mail::to($email)->send(new MarketplaceSignInMail($url));
         } catch (\Throwable) {
             $link->delete();
 
@@ -41,11 +55,14 @@ class AccountController extends Controller
         return redirect('/account')->with('status', 'Check your email for a sign-in link.');
     }
 
-    public function verify(string $token)
+    public function verify(Request $request, string $token)
     {
-        $link = LoginLink::query()->where('token_hash', hash('sha256', $token))->whereNull('consumed_at')->where('expires_at', '>', now())->firstOrFail();
+        $link = LoginLink::query()->where('token_hash', hash('sha256', $token))->whereNull('consumed_at')->where('expires_at', '>', now())->first();
+        if (! $link) {
+            return response()->view('marketplace.link-unavailable', [], 404);
+        }
 
-        return view('marketplace.verify', ['token' => $token]);
+        return view('marketplace.verify', ['token' => $token, 'returnMaker' => $this->returnMaker($request)]);
     }
 
     public function consume(Request $request, string $token)
@@ -61,7 +78,20 @@ class AccountController extends Controller
         $request->session()->regenerate();
         $request->session()->put('marketplace_identity', $identity->id);
 
+        $maker = $this->returnMaker($request);
+        if ($maker) {
+            return redirect()->route('marketplace.public.maker', $maker)->with('status', 'You’re signed in. You can now follow this maker.');
+        }
+
         return redirect('/account')->with('status', 'You’re signed in.');
+    }
+
+    private function returnMaker(Request $request): ?string
+    {
+        $slug = $request->input('maker');
+
+        return is_string($slug) && strlen($slug) <= 160 && preg_match('/^[a-z0-9-]+$/D', $slug)
+            ? Maker::where('status', 'approved')->where('slug', $slug)->value('slug') : null;
     }
 
     public function logout(Request $request)

@@ -1,5 +1,7 @@
 # Marketplace image provenance
 
+`pottery-workbench.webp` is an AI-generated watercolor illustration of a pottery workshop. It appears in market invitations and account graphics, separate from actual maker listings.
+
 `studio.jpg` and `retail.jpg` are the original Everbranch Android Showcase sample
 photos, reused from `everbranch-field-showroom/public/sample/assets/`. They
 illustrate the Everbranch/M&M brand and must not be represented as participating

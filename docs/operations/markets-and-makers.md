@@ -15,7 +15,7 @@ an actual merchant, create a business entity, change DNS, deploy production, or
 verify real payments on customer devices. The local preview contains fictional
 makers, products, and markets, and checkout stays disabled.
 
-Public shopping keeps the Android tablet Everbranch Showcase presentation.
+Public shopping opens on a chronological feed of published videos, approved goods and approved maker profiles. Customers can join by email and edit a private display name, town, biography and photo. Following a stall saves it to their profile and Following feed. The market uses Free Range Humanity’s forest and sage colors, Georgia headlines and restrained sans-serif controls. Sign-in email uses the existing verified sender address under the Markets & Makers display name, a direct one-time button and a plain-text version. A shopper who starts sign-in from a stall returns there after confirming.
 Management follows the user's newer Teams preference: a scoped forest sidebar,
 compact white header, warm canvas, loaded-list search and expandable details.
 The account preview, operator and maker surfaces share presentation only, never

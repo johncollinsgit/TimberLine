@@ -1,16 +1,46 @@
 @extends('marketplace.layout')
+@section('title', 'The maker feed')
+@push('head') @vite('resources/js/marketplace-feed.js') @endpush
 @section('content')
-<section class="hero">
-    <img class="hero-scene" src="/images/marketplace/studio.jpg" alt="" fetchpriority="high" width="1920" height="1080">
-    <div class="hero-copy"><div class="eyebrow"><span class="small-sun">✳</span> YOUR LOCAL, A LITTLE CLOSER</div><h1>Good things.<br>Made <em>right here.</em></h1><p>Thoughtful goods from the makers around you. Find something you’ll love, and meet the hands behind it.</p><div class="hero-actions"><a class="button" href="#shop">Find your next favorite @include('marketplace.partials.icon', ['name'=>'arrow'])</a><a class="text-link" href="/sell">Make something? Join us</a></div><div class="hero-location">@include('marketplace.partials.icon', ['name'=>'pin']) Starting in Upstate South Carolina</div></div>
-    <div class="hero-moment"><strong>A little closer to home.</strong><p>Meet the maker. Find your favorite. Pick up locally or ship it to your door.</p></div>
+<div class="craft-floor">
+    <section id="feed" aria-labelledby="feed-title" class="craft-feed">
+        <header class="feed-heading"><h1 id="feed-title">The maker feed<span>.</span></h1></header>
+        <nav class="feed-tabs" aria-label="Maker feed">
+            <a href="{{ route('marketplace.public.home') }}#feed" @unless($following) aria-current="page" @endunless>All makers</a>
+            <a href="{{ route('marketplace.public.home', ['feed' => 'following']) }}#feed" @if($following) aria-current="page" @endif>Following</a>
+            <a href="{{ route('marketplace.public.watch', ['format' => 'short']) }}">Shorts</a>
+            <a href="{{ route('marketplace.public.watch', ['format' => 'long']) }}">Long videos</a>
+        </nav>
+        @forelse($posts as $post)
+            @include('marketplace.partials.feed-post', $post)
+        @empty
+            <div class="craft-empty"><h2>{{ $following ? 'Your followed makers' : 'The first workbench is opening soon.' }}</h2>
+                @if($following)<p>{{ $identity ? 'Follow a maker from their stall to see their updates here.' : 'Sign in to follow makers and see their latest work here.' }}</p>
+                    <a class="button" href="{{ $identity ? '#makers' : route('marketplace.public.account') }}">{{ $identity ? 'Explore the stalls' : 'Sign in to follow makers' }}</a>
+                @else<a class="button" href="{{ route('marketplace.public.sell') }}">Open a maker stall</a>@endif
+            </div>
+        @endforelse
+        {{ $posts->links() }}
+    </section>
+    <aside class="craft-board" aria-label="Craft show directory">
+        <a class="show-invite" href="{{ route('marketplace.public.sell') }}">
+            <img src="/images/marketplace/pottery-workbench.webp" alt="Watercolor of a potter shaping clay beside an open workshop window" width="1200" height="800">
+            <div><h2>Open a maker stall</h2><span class="invite-link">Share your work ↗</span></div>
+        </a>
+        <section class="board-section"><div class="board-heading"><h2>Stall directory</h2><a href="#makers">View all</a></div>
+            @foreach($makers->take(4) as $maker)
+                <a class="board-maker" href="{{ route('marketplace.public.maker', $maker->slug) }}">@include('marketplace.partials.craft-avatar')<span><strong>{{ $maker->name }}</strong>@if($maker->city)<small>{{ $maker->city }}</small>@endif</span><span aria-hidden="true">↗</span></a>
+            @endforeach
+            @if($makers->isEmpty())<a href="{{ route('marketplace.public.sell') }}">Apply for a stall →</a>@endif
+        </section>
+        <a class="calendar-link" href="{{ route('marketplace.public.markets') }}">Craft shows &amp; pop-ups <span aria-hidden="true">→</span></a>
+    </aside>
+</div>
+@include('marketplace.partials.shop')
+<section class="makers-section craft-directory" id="makers"><div class="heading-row"><h2>Meet the makers</h2><a class="text-link" href="{{ route('marketplace.public.sell') }}">Open a stall →</a></div>
+    <div class="maker-grid">@forelse($makers as $maker)
+        <a class="maker-story" href="{{ route('marketplace.public.maker', $maker->slug) }}">@include('marketplace.partials.craft-avatar')<div><h3>{{ $maker->name }}</h3>@if($maker->city)<small>{{ $maker->city }}</small>@endif<p>{{ Str::limit($maker->story, 120) }}</p></div></a>
+    @empty<p>Maker applications are open.</p>@endforelse</div>
+    {{ $makers->links() }}
 </section>
-<div class="values-strip"><span>Made by independent makers</span><span>Pick up close to home</span><span>Or ship it to your door</span><span>A real person behind every product</span></div>
-<section class="shop-section" id="shop"><div class="section-heading"><div class="eyebrow">SMALL BATCH. BIG PERSONALITY.</div><div class="heading-row"><h2>Find your kind of good.</h2><span>Something useful. Something beautiful. Something yours.</span></div></div>
-    <form class="shop-filters" action="/#shop" method="get"><label class="search-field">@include('marketplace.partials.icon', ['name'=>'search'])<span class="sr-only">Search products and makers</span><input type="search" name="q" value="{{ $filters['q'] ?? '' }}" placeholder="What are you looking for?"></label><label><span class="sr-only">Category</span><select name="category"><option value="">All the good things</option>@foreach($categories as $category)<option @selected(($filters['category'] ?? '') === $category)>{{ $category }}</option>@endforeach</select></label><label><span class="sr-only">Delivery</span><select name="delivery"><option value="">Pickup or shipping</option><option value="pickup" @selected(($filters['delivery'] ?? '') === 'pickup')>Market pickup</option><option value="shipping" @selected(($filters['delivery'] ?? '') === 'shipping')>Ships to you</option></select></label><label><span class="sr-only">Maker city</span><select name="city"><option value="">All Upstate towns</option>@foreach($cities as $city)<option @selected(($filters['city'] ?? '') === $city)>{{ $city }}</option>@endforeach</select></label><button class="button compact">Find goods</button></form>
-    <div class="product-grid">@forelse($listings as $listing)@include('marketplace.partials.card')@empty<div class="empty-state"><span>✳</span><h3>{{ count(array_filter($filters)) ? 'Nothing here just yet.' : 'The good things are on their way.' }}</h3><p>{{ count(array_filter($filters)) ? 'Try a different search or explore all the goods.' : 'We’re gathering our first group of local makers. Make something wonderful? We’d love to meet you.' }}</p><a class="text-link" href="{{ count(array_filter($filters)) ? '/#shop' : '/sell' }}">{{ count(array_filter($filters)) ? 'Explore all goods →' : 'Become a founding maker →' }}</a></div>@endforelse</div>
-    @if($listings->hasPages())<div class="pagination">{{ $listings->links() }}</div>@endif
-</section>
-<section class="makers-section" id="makers"><div class="section-heading"><div class="eyebrow">YOUR NEIGHBORS HAVE GOOD TASTE.</div><div class="heading-row"><h2>Meet the hands behind it.</h2><a class="text-link" href="/sell">There’s a place for your craft →</a></div></div><div class="maker-grid">@forelse($makers as $maker)<a class="maker-story" href="/makers/{{ $maker->slug }}"><span class="maker-initial">{{ mb_substr($maker->name, 0, 1) }}</span><div>@if(filled($maker->city))<span class="eyebrow">{{ $maker->city }}, SOUTH CAROLINA</span>@endif<h3>{{ $maker->name }}</h3><p>{{ \Illuminate\Support\Str::limit($maker->story, 120) }}</p><span class="text-link">Get to know the maker ↗</span></div></a>@empty<div class="maker-story"><span class="maker-initial">✳</span><div><h3>From your workshop to someone’s favorite.</h3><p>Bring your craft. We’ll help with the storefront, checkout, and customer connection.</p><a class="text-link" href="/sell">Tell us what you make →</a></div></div>@endforelse</div></section>
-<section class="join-banner"><div><div class="eyebrow">MADE HERE. FOUND HERE.</div><h2>Your next favorite thing<br>might be made down the road.</h2></div><a class="button light" href="#shop">Take a look around @include('marketplace.partials.icon', ['name'=>'arrow'])</a></section>
 @endsection

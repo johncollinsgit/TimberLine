@@ -4,7 +4,7 @@
 @section('content')
 <div class="page-shell watch-channel">
     <h1>{{ $maker ? 'Watch '.$maker->name : 'Watch the makers' }}</h1>
-    <p>Find ideas for starting a business, go inside makers’ workshops, or discover a business for your next market.</p>
+    <p>Browse short process clips and longer films from independent makers.</p>
     @include('marketplace.videos.live')
     <nav class="watch-filters" aria-label="Video theme">
         @foreach(['' => 'All themes', ...\App\Models\Marketplace\MakerVideo::THEMES] as $theme => $label)
@@ -30,7 +30,7 @@
         @empty
             <div>
                 @if($filters)<h2>No videos match these filters yet.</h2><a class="text-link" href="{{ route('marketplace.public.watch') }}">Browse all maker videos</a>
-                @else<h2>The makers are getting ready.</h2><p>Watch will feature videos from invited makers after editorial review.</p><a class="text-link" href="{{ route('marketplace.public.home') }}#makers">Explore the maker directory</a>
+                @else<h2>The makers are getting ready.</h2><p>Published maker videos will appear here.</p><a class="text-link" href="{{ route('marketplace.public.home') }}#makers">Explore the maker directory</a>
                 @endif
             </div>
         @endforelse

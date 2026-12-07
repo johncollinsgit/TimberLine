@@ -7,7 +7,7 @@
             <p>Give customers a place to shop your goods and see how you make them. Open to independent makers in Upstate South Carolina.</p>
             <div class="creator-links"><a class="button" href="#creator-start">{{ $identity ? 'Your maker workspace' : 'Become a maker' }}</a><a class="text-link" href="{{ route('marketplace.public.watch') }}">Watch the makers →</a></div>
         </div>
-        <img src="/images/marketplace/studio.jpg" alt="" fetchpriority="high" width="960" height="640">
+        <img src="/images/marketplace/pottery-workbench.webp" alt="" fetchpriority="high" width="960" height="640">
     </section>
     <section aria-labelledby="creator-video-title"><h2 id="creator-video-title">Share what you make</h2>
         <div class="creator-formats">
