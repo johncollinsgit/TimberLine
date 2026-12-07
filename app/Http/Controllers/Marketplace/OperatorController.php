@@ -27,6 +27,13 @@ use Illuminate\Support\Str;
 
 class OperatorController extends Controller
 {
+    public function stripeSandbox(Request $request, \App\Services\Marketplace\MarketplaceStripeSandbox $sandbox)
+    {
+        $data = $request->validate(['uuid' => ['required', 'uuid']]);
+
+        return redirect()->away($sandbox->start($request->user(), $data['uuid']));
+    }
+
     public function index(Request $request, MarketplaceAccess $access, MarketplaceCheckout $checkout, MarketplaceRates $rates)
     {
         $tab = $request->query('tab', 'overview');
@@ -51,6 +58,7 @@ class OperatorController extends Controller
             'markets' => \App\Models\Marketplace\Market::with('makers', 'pickupLocation')->latest('starts_at')->limit(100)->get(),
             'tab' => $tab, 'settings' => $settings, 'connection' => Connection::query()->find($settings->connection_id), 'blockers' => $checkout->blockers(),
             'merchantStore' => $merchantStore, 'consoleBusinessName' => $brandName,
+            'stripeSandbox' => $tab === 'payments' ? app(\App\Services\Marketplace\MarketplaceStripeSandbox::class) : null,
             'consoleBusinessHint' => filled($context['confirmed_at'] ?? null) ? ($context['specialty'] ?? null) : null,
             'walletConnection' => app(\App\Services\Marketplace\MarketplaceWallet::class)->connection(),
             'makers' => Maker::query()->with('memberships')->latest('id')->limit(100)->get(), 'listings' => Listing::query()->with('maker', 'levels')->latest('id')->limit(100)->get(),

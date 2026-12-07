@@ -54,8 +54,13 @@ class MarketplaceNativeCheckout
         if (app(WebsiteStripeService::class)->live() && ! config('marketplace.stripe_live_verified')) {
             $reasons[] = 'Complete merchant test payments and verify live payment callbacks before launch.';
         }
-        if (app(WebsiteStripeService::class)->live() && $store && (($settings->readiness['stripe_test_store_id'] ?? null) !== $store->id || ($settings->readiness['stripe_test_account_id'] ?? '') !== $store->tenant->paymentAccount()->first()?->provider_account_id)) {
-            $reasons[] = 'Reconcile a signed test payment for this dedicated merchant store first.';
+        if (app(WebsiteStripeService::class)->live() && $store) {
+            $merchant = $store->tenant->paymentAccount()->first()?->provider_account_id;
+            $legacyTest = $merchant && ($settings->readiness['stripe_test_store_id'] ?? null) === $store->id
+                && ($settings->readiness['stripe_test_account_id'] ?? '') === $merchant;
+            if (! $legacyTest && ! (app(MarketplaceStripeSandbox::class)->verified($store)?->payload['binding']['live_account_id'] ?? null)) {
+                $reasons[] = 'Reconcile a signed test payment for this dedicated merchant store first.';
+            }
         }
 
         return array_unique($reasons);

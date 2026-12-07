@@ -160,6 +160,29 @@ Live collection additionally requires the existing direct-payment readiness gate
 for this Store and connected account. Confirm the actual merchant’s tax settings,
 payout setup, US delivery and payment acceptance before enabling collection.
 
+#### Validate the payment callback while public checkout is closed
+
+Use an existing authorized Stripe sandbox and its connected merchant. In that sandbox,
+configure a connected-account event destination for the snapshot event
+`checkout.session.completed` at the canonical application URL
+`https://app.theeverbranch.com/webhooks/marketplace/stripe`. Configure the
+application host through its secret manager.
+
+- `MARKETPLACE_STRIPE_TEST_STORE_ID` is the verified Markets & Makers store's database ID.
+- `MARKETPLACE_STRIPE_TEST_CONNECTED_ACCOUNT_ID` is the sandbox merchant account.
+- `MARKETPLACE_STRIPE_TEST_SECRET_KEY` is the sandbox platform API key with connected-account Checkout Session write/read and PaymentIntent read access.
+- `MARKETPLACE_STRIPE_TEST_WEBHOOK_SECRET` is this sandbox destination's signing secret.
+- `MARKETPLACE_STRIPE_TEST_BOUND_LIVE_ACCOUNT_ID` is optional. To count a test toward live checkout readiness, the operator must explicitly map the authorized sandbox merchant to the verified store's current direct live Stripe account before starting the test. A changed merchant or platform requires a new test.
+
+In **Marketplace operations → Payments**, open the $1.00 sandbox Checkout and use
+a Stripe test card and synthetic email. Return to Payments to see the signed
+callback result. Everbranch independently reads the captured test PaymentIntent
+from Stripe under the scoped account. A browser return never proves payment.
+The check creates no marketplace order, stock movement or payable. It validates
+only the sandbox payment callback. Keep the separate live callback, tax, fulfillment,
+refund and payout checks in the launch runbook. [Stripe sandbox testing](https://docs.stripe.com/testing)
+and [Connect webhooks](https://docs.stripe.com/connect/webhooks) describe the provider setup.
+
 ### Shop Pay
 
 Shop Pay is a separate merchant-specific Wallet connection for the Everbranch

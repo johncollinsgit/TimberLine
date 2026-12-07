@@ -857,3 +857,105 @@ test('a captured payment with an unbalanced refundable breakdown cannot settle s
     expect(fn () => app(MarketplaceNativeCheckout::class)->reconcile($checkout))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class)
         ->and(Order::count())->toBe(0)->and(LedgerEntry::count())->toBe(0)->and(StockReservation::first()->committed_at)->toBeNull();
 });
+
+test('only an independently signed captured sandbox checkout verifies the current merchant while checkout stays closed', function (): void {
+    $f = nativeMarketFixture();
+    $settings = app(MarketplaceAccess::class)->settings();
+    $settings->update(['checkout_enabled' => false]);
+    config(['marketplace.checkout_enabled' => false, 'services.stripe.secret' => 'sk_live_fixture',
+        'marketplace.stripe_webhook_secret' => null,
+        'marketplace.stripe_sandbox' => ['store_id' => $f['store']->id, 'account_id' => 'acct_sandboxfixture',
+            'live_account_id' => $f['account']->provider_account_id, 'webhook_secret' => 'whsec_sandboxfixture', 'key' => 'sk_test_fixture']]);
+    $owner = User::factory()->create(['is_active' => true, 'email_verified_at' => now()]);
+    $uuid = (string) Str::uuid();
+    $url = 'https://app.theeverbranch.test/marketplace/operations/stripe-sandbox';
+    $this->actingAs($owner)->post($url, ['uuid' => $uuid])->assertForbidden();
+    $owner->tenants()->attach($f['tenant']->id, ['role' => 'owner', 'membership_active' => true]);
+    $metadata = [];
+    $amount = 99;
+    $providerError = false;
+    Http::fake(function ($request) use (&$metadata, &$amount, &$providerError, $uuid) {
+        expect($request->hasHeader('Stripe-Account', 'acct_sandboxfixture'))->toBeTrue()
+            ->and($request->hasHeader('Authorization', 'Basic '.base64_encode('sk_test_fixture:')))->toBeTrue();
+        if ($request->method() === 'POST') {
+            expect($request->url())->toBe('https://api.stripe.com/v1/checkout/sessions')
+                ->and($request['line_items'][0]['price_data']['unit_amount'])->toEqual(100)
+                ->and($request['metadata'])->toBe($request['payment_intent_data']['metadata'])
+                ->and($request->hasHeader('Idempotency-Key', 'stripe_sandbox_checkout-'.$uuid))->toBeTrue();
+            $metadata = $request['metadata'];
+
+            return Http::response(['id' => 'cs_test_verify', 'livemode' => false, 'url' => 'https://checkout.stripe.com/c/pay/cs_test_verify']);
+        }
+        if ($providerError) {
+            return Http::response([], 503);
+        }
+        expect($request->url())->toStartWith('https://api.stripe.com/v1/checkout/sessions/cs_test_verify?');
+
+        return Http::response(['id' => 'cs_test_verify', 'metadata' => $metadata, 'livemode' => false, 'currency' => 'usd', 'amount_total' => 100,
+            'mode' => 'payment', 'status' => 'complete', 'payment_status' => 'paid', 'payment_intent' => ['id' => 'pi_verify', 'livemode' => false,
+                'currency' => 'usd', 'status' => 'succeeded', 'amount_received' => $amount, 'metadata' => $metadata]]);
+    });
+    $this->post($url, ['uuid' => $uuid])->assertRedirect('https://checkout.stripe.com/c/pay/cs_test_verify');
+    $this->post($url, ['uuid' => $uuid])->assertRedirect('https://checkout.stripe.com/c/pay/cs_test_verify');
+    $op = \App\Models\Marketplace\Operation::where('uuid', $uuid)->sole();
+    $sandbox = app(\App\Services\Marketplace\MarketplaceStripeSandbox::class);
+    expect($op->status)->toBe('awaiting_callback')->and($sandbox->requestId($f['store'], $owner))->toBe($uuid);
+    $event = ['id' => 'evt_verify', 'account' => 'acct_sandboxfixture', 'type' => 'checkout.session.completed', 'livemode' => false,
+        'data' => ['object' => ['id' => 'cs_test_verify', 'payment_intent' => 'pi_verify', 'livemode' => false, 'metadata' => $metadata]]];
+    $send = function (array $event, string $secret = 'whsec_sandboxfixture', string $host = 'app.theeverbranch.test') {
+        $body = json_encode($event);
+        $time = time();
+        $signature = 't='.$time.',v1='.hash_hmac('sha256', $time.'.'.$body, $secret);
+
+        return $this->call('POST', 'https://'.$host.'/webhooks/marketplace/stripe', [], [], [], ['CONTENT_TYPE' => 'application/json', 'HTTP_STRIPE_SIGNATURE' => $signature], $body);
+    };
+    $send($event, 'whsec_wrong')->assertUnauthorized();
+    config(['marketplace.stripe_webhook_secret' => 'whsec_livefixture']);
+    $send($event, 'whsec_livefixture')->assertUnprocessable();
+    config(['marketplace.stripe_webhook_secret' => null]);
+    $send($event, 'whsec_sandboxfixture', 'elsewhere.test')->assertNotFound();
+    $send([...$event, 'livemode' => true])->assertUnprocessable();
+    $send([...$event, 'account' => 'acct_elsewhere'])->assertOk();
+    $providerError = true;
+    $send($event)->assertStatus(503);
+    $providerError = false;
+    $tampered = $event;
+    $tampered['data']['object']['metadata']['marketplace_nonce'] = 'incorrect';
+    $send($tampered)->assertUnprocessable();
+    $send($event)->assertUnprocessable();
+    expect($op->fresh()->status)->toBe('awaiting_callback');
+    $amount = 100;
+    $send($event)->assertOk();
+    $receipt = $op->fresh()->result;
+    $providerError = true;
+    $send($event)->assertOk();
+    expect($op->fresh()->status)->toBe('verified')->and($op->fresh()->result)->toBe($receipt)
+        ->and($receipt['payment_intent'])->toBe('pi_verify')->and($receipt['event_id'])->toBe('evt_verify')
+        ->and($settings->fresh()->checkout_enabled)->toBeFalse()->and(Order::count())->toBe(0)->and(LedgerEntry::count())->toBe(0)->and(Checkout::count())->toBe(0);
+    $blockers = fn () => app(MarketplaceNativeCheckout::class)->blockers();
+    $reason = 'Reconcile a signed test payment for this dedicated merchant store first.';
+    expect($blockers())->not->toContain($reason)->and($blockers())->toContain('Checkout is not enabled for the launch yet.', 'Configure signed Markets and Makers payment callbacks.');
+    $f['account']->update(['provider_account_id' => 'acct_changed']);
+    expect($blockers())->toContain($reason);
+    $f['account']->update(['provider_account_id' => 'acct_marketsfixture']);
+    config(['marketplace.stripe_sandbox.account_id' => 'acct_replacement']);
+    expect($blockers())->toContain($reason);
+    config(['marketplace.stripe_sandbox.account_id' => 'acct_sandboxfixture', 'services.stripe.account_id' => 'acct_anotherplatform']);
+    expect($blockers())->toContain($reason);
+});
+
+test('sandbox launch fails closed for a live key, unverified store mapping or reused signing secret', function (): void {
+    $f = nativeMarketFixture();
+    $sandbox = app(\App\Services\Marketplace\MarketplaceStripeSandbox::class);
+    $owner = User::factory()->create(['is_active' => true, 'email_verified_at' => now()]);
+    $owner->tenants()->attach($f['tenant']->id, ['role' => 'owner', 'membership_active' => true]);
+    $this->actingAs($owner);
+    Http::fake();
+    $settings = ['store_id' => $f['store']->id, 'account_id' => 'acct_sandboxfixture', 'key' => 'sk_test_fixture', 'webhook_secret' => 'whsec_separate'];
+    foreach ([['key' => 'sk_live_fixture'], ['store_id' => 0], ['account_id' => 'wrong'], ['webhook_secret' => config('marketplace.stripe_webhook_secret')]] as $bad) {
+        config(['marketplace.stripe_sandbox' => [...$settings, ...$bad]]);
+        expect($sandbox->configured($f['store']))->toBeFalse();
+        $this->post('https://app.theeverbranch.test/marketplace/operations/stripe-sandbox', ['uuid' => (string) Str::uuid()])->assertForbidden();
+    }
+    Http::assertNothingSent();
+});
