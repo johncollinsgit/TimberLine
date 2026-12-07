@@ -10,6 +10,7 @@
     @if($identity)<form method="post" action="{{ route('marketplace.public.maker.follow', $maker->slug) }}">@csrf<input type="hidden" name="following" value="{{ $isFollowing ? 0 : 1 }}"><button class="button secondary">{{ $isFollowing ? 'Unfollow maker' : 'Follow maker' }}</button></form>
     @else<a class="button secondary" href="{{ route('marketplace.public.account', ['maker' => $maker->slug]) }}">Sign in to follow</a>@endif
     <a class="text-link" href="#maker-goods">Browse products ↓</a>
+    <a class="text-link" href="{{ route('marketplace.public.community.index', ['maker' => $maker->slug]) }}">Posts &amp; photos</a>
 </div>
 @include('marketplace.videos.live')
 <nav class="creator-links" aria-label="{{ $maker->name }} videos">

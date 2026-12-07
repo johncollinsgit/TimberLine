@@ -1121,6 +1121,10 @@ Projects and Requests use the full work canvas. Sort headers for fields present 
 
 # UI Changelog
 
+## Markets & Makers community contributions
+
+The maker feed links to a community page where signed-in shoppers can submit a post or photo, comment and like a published contribution. A maker’s approved posts also appear in the maker feed and on their shop’s Posts & photos page. Contributors can review their submissions, withdraw them and independently manage whether a photo may appear in the featured gallery.
+
 ## 2026-09-06 — Safe first-time Website setup
 
 ### What Changed

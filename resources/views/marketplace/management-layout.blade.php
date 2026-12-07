@@ -42,6 +42,7 @@
             @endif
         </nav>
         <div class="mm-sidebar-bottom">
+            @if(!$previewMode && !$makerMode)<a href="{{ route('marketplace.operator.community') }}">Review community posts</a>@endif
             @if($makerMode)<a href="/account">← Maker account</a><small>Independent makers welcome.<br>No Everbranch subscription required.</small>
             @else<a href="{{ rtrim(config('app.url'), '/') }}/dashboard">← Back to Everbranch</a><a href="{{ rtrim(config('app.url'), '/') }}/settings/profile">Account & security</a>@endif
         </div>

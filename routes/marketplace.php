@@ -28,6 +28,7 @@ if (config('marketplace.host')) {
                 ->withoutMiddleware([\Illuminate\Foundation\Http\Middleware\VerifyCsrfToken::class])->name('studio.meta.redeem');
         });
         require __DIR__.'/marketplace-video-catalog.php';
+        require __DIR__.'/marketplace-community.php';
         Route::get('/markets', [\App\Http\Controllers\Marketplace\MarketController::class, 'index'])->name('markets');
         Route::prefix('/maker/{id}/studio/social')->whereNumber('id')->middleware('throttle:20,1')->group(function () {
             Route::get('/accounts', [SocialVideoImportController::class, 'accounts'])->name('maker.social.accounts');
@@ -124,6 +125,9 @@ Route::middleware(['auth', MarketplaceAppHost::class])->prefix('marketplace')->n
 });
 
 Route::middleware(['auth', MarketplaceAppHost::class.':operator'])->prefix('marketplace/operations')->name('marketplace.operator.')->group(function (): void {
+    Route::get('/community', [\App\Http\Controllers\Marketplace\CommunityReviewController::class, 'index'])->name('community');
+    Route::get('/community/{entry}/photo', [\App\Http\Controllers\Marketplace\CommunityReviewController::class, 'photo'])->whereNumber('entry')->name('community.photo');
+    Route::post('/community/{entry}', [\App\Http\Controllers\Marketplace\CommunityReviewController::class, 'decide'])->whereNumber('entry')->name('community.review');
     Route::get('/', [OperatorController::class, 'index'])->name('index');
     Route::get('/videos', [VideoReviewController::class, 'index'])->name('videos');
     Route::post('/videos/invitations', [VideoReviewController::class, 'invite'])->name('videos.invite');
