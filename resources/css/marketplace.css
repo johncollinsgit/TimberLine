@@ -20,3 +20,14 @@ body{font-size:16px}button,input,select{min-height:44px}.button{font-size:14px;f
 .maker-channel-video img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: .6rem; }
 
 .maker-live-player iframe { display: block; width: 100%; max-width: 64rem; aspect-ratio: 16/9; border: 0; background: #141a14; }
+
+.creator-intro, .creator-formats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(1rem, 4vw, 4rem); align-items: center; margin-bottom: 3rem; }
+.creator-intro > img { width: 100%; height: auto; aspect-ratio: 3/2; border-radius: 1rem; }
+.creator-formats { gap: 1.25rem; align-items: stretch; }
+.creator-formats a { background: var(--white); border: 1px solid var(--line); border-radius: .8rem; overflow: hidden; padding-bottom: 1rem; }
+.creator-formats img { width: 100%; aspect-ratio: 3/1; }
+.creator-formats strong, .creator-formats span { display: block; padding: 0 1rem; }
+.creator-formats strong { margin: .8rem 0 .35rem; font-size: 1.25rem; }
+.creator-formats span { color: var(--muted); }
+.creator-links { display: flex; align-items: center; flex-wrap: wrap; gap: 1rem; margin: 1rem 0 2rem; }
+@media (max-width: 640px) { .creator-intro, .creator-formats { grid-template-columns: 1fr; gap: 1rem; } }

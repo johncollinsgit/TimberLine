@@ -17,7 +17,7 @@ class VideoReviewController extends Controller
     {
         $videos = MakerVideo::with('maker')->whereIn('status', ['review', 'approved', 'changes', 'processing'])
             ->orderByRaw("CASE WHEN status = 'review' THEN 0 ELSE 1 END")->orderByDesc('updated_at')->paginate(20);
-        $makers = Maker::where('status', 'approved')->orderBy('name')->get(['id', 'name']);
+        $makers = Maker::where('status', 'approved')->orderBy('name')->get(['id', 'name', 'private_details']);
         $invited = DB::table('marketplace_video_invitations')->pluck('maker_id')->all();
 
         return view('marketplace.videos.review-queue', ['videos' => $videos, 'makers' => $makers, 'invited' => $invited, 'pilot' => $report->lastSixtyDays()]);
@@ -26,13 +26,20 @@ class VideoReviewController extends Controller
     public function invite(Request $request)
     {
         $data = $request->validate(['maker_id' => 'required|integer', 'action' => 'required|in:invite,remove']);
-        $maker = Maker::where('status', 'approved')->findOrFail($data['maker_id']);
-        $table = DB::table('marketplace_video_invitations');
-        if ($data['action'] === 'invite') {
-            $table->insertOrIgnore(['maker_id' => $maker->id, 'created_at' => now(), 'updated_at' => now()]);
-        } else {
-            $table->where('maker_id', $maker->id)->delete();
-        }
+        $maker = DB::transaction(function () use ($data) {
+            $maker = Maker::where('status', 'approved')->lockForUpdate()->findOrFail($data['maker_id']);
+            $table = DB::table('marketplace_video_invitations');
+            if ($data['action'] === 'invite') {
+                $table->insertOrIgnore(['maker_id' => $maker->id, 'created_at' => now(), 'updated_at' => now()]);
+            } else {
+                $table->where('maker_id', $maker->id)->delete();
+            }
+            $details = $maker->private_details ?? [];
+            unset($details['video_access_requested']);
+            $maker->update(['private_details' => $details]);
+
+            return $maker;
+        });
 
         return back()->with('status', 'Studio access updated for '.$maker->name.'.');
     }

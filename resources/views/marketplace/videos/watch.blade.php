@@ -36,5 +36,6 @@
         @endforelse
     </div>
     {{ $videos->links() }}
+    <a class="text-link" href="{{ route('marketplace.public.sell') }}#creator-start">Share your own maker videos →</a>
 </div>
 @endsection

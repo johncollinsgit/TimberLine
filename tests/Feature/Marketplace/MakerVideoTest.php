@@ -420,6 +420,19 @@ it('preserves a draft when assembled bytes fail verification and binds a replace
     Storage::disk('marketplace_video')->assertMissing($video->source_path);
 });
 
+it('receives owner video access requests without granting an invitation', function () {
+    $this->get($this->published.'/sell')->assertOk()->assertSee('Watch shorts');
+    $this->post($this->studio.'/request-access')->assertForbidden();
+    $this->withSession(['marketplace_identity' => $this->identity->id]);
+    $this->post($this->studio.'/request-access')->assertRedirect();
+    $this->post($this->studio.'/request-access')->assertRedirect();
+    expect($this->maker->fresh()->private_details['video_access_requested'])->toBeTrue()
+        ->and(MakerVideo::invited($this->maker->id))->toBeFalse();
+    $this->get($this->studio.'/new')->assertForbidden();
+    mmEnableVideoMaker($this->maker);
+    $this->get($this->studio.'/new?format=long')->assertOk()->assertViewHas('video', fn ($video) => $video->format === 'long');
+});
+
 it('isolates desktop grants by maker, revokes them and saves an approved export as one private draft', function () {
     mmEnableVideoMaker($this->maker);
     $id = $this->maker->id;
@@ -438,11 +451,33 @@ it('isolates desktop grants by maker, revokes them and saves an approved export 
     $this->post($root.'/uploads/'.$uuid.'/parts/0', ['part' => UploadedFile::fake()->createWithContent('part.bin', $video), 'checksum' => $sha])->assertOk();
     $this->postJson($root.'/uploads/'.$uuid.'/finish')->assertOk();
     $payload = [...$this->draft, 'source_upload_id' => $uuid, 'source_sha256' => $sha];
+    $this->postJson($root.'/drafts', [...$payload, 'delivery' => 'review'])->assertForbidden();
     $first = $this->postJson($root.'/drafts', $payload)->assertOk()->json('id');
     $this->postJson($root.'/drafts', $payload)->assertOk()->assertJsonPath('id', $first);
     expect(MakerVideo::sole()->status)->toBe('draft');
     $this->withSession(['marketplace_identity' => $this->identity->id])->post($this->studio.'/connection', ['revoke' => true])->assertOk();
     $this->getJson($root.'/account')->assertUnauthorized();
+});
+
+it('requires an explicit grant to submit desktop videos for editorial review', function () {
+    mmEnableVideoMaker($this->maker);
+    $id = $this->maker->id;
+    $root = $this->published.'/studio-api/makers/'.$id;
+    $result = $this->withSession(['marketplace_identity' => $this->identity->id])
+        ->post($this->studio.'/connection', ['submit_for_review' => '1'])->assertOk();
+    $this->withToken($result->viewData('key'))->getJson($root.'/account')->assertOk()->assertJsonPath('canSubmitForReview', true);
+    $uuid = (string) \Illuminate\Support\Str::uuid();
+    $video = pack('N', 24).'ftypisom'.pack('N', 512).'isomiso2avc1'.str_repeat("\0", 1100);
+    $sha = hash('sha256', $video);
+    $this->postJson($root.'/uploads/'.$uuid, ['size' => strlen($video), 'fingerprint' => hash('sha256', $sha), 'revision' => 0])->assertOk();
+    $this->post($root.'/uploads/'.$uuid.'/parts/0', ['part' => UploadedFile::fake()->createWithContent('part.bin', $video), 'checksum' => $sha])->assertOk();
+    $this->postJson($root.'/uploads/'.$uuid.'/finish')->assertOk();
+    \Illuminate\Support\Facades\Queue::fake();
+    $payload = [...$this->draft, 'source_upload_id' => $uuid, 'source_sha256' => $sha, 'delivery' => 'review'];
+    $first = $this->postJson($root.'/drafts', $payload)->assertOk()->assertJsonPath('status', 'processing')->json('id');
+    $this->postJson($root.'/drafts', $payload)->assertOk()->assertJsonPath('id', $first);
+    expect(MakerVideo::sole()->status)->toBe('processing');
+    $this->get($this->published.'/watch/'.$first)->assertNotFound();
 });
 
 it('shows only independently verified public YouTube live video for its maker and never starts a second live input', function () {

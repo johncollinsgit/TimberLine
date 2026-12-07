@@ -34,6 +34,8 @@ if (config('marketplace.host')) {
             Route::get('/{platform}/{account}', [SocialVideoImportController::class, 'clips'])->whereIn('platform', ['instagram', 'facebook'])->whereNumber('account');
             Route::post('/{platform}/{account}/{clip}', [SocialVideoImportController::class, 'file'])->whereIn('platform', ['instagram', 'facebook'])->whereNumber(['account', 'clip']);
         });
+        Route::post('/maker/{id}/studio/request-access', [MakerVideoController::class, 'requestAccess'])
+            ->whereNumber('id')->middleware('throttle:8,60,mm-request-video')->name('maker.videos.request-access');
         Route::post('/maker/{id}/studio/connection', [\App\Http\Controllers\Marketplace\StudioConnectionController::class, 'grant'])
             ->whereNumber('id')->middleware('throttle:10,60,mm-maker-studio-grant')->name('maker.studio.grant');
         Route::prefix('/studio-api/makers/{id}')->whereNumber('id')

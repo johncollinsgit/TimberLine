@@ -30,10 +30,27 @@ class MakerVideoController extends Controller
         ]);
     }
 
+    public function requestAccess(Request $request, int $id, MarketplaceAccess $access)
+    {
+        $access->maker($request, $id);
+        DB::transaction(function () use ($id) {
+            $maker = Maker::where('status', 'approved')->lockForUpdate()->findOrFail($id);
+            if (! MakerVideo::invited($id)) {
+                $details = $maker->private_details ?? [];
+                $details['video_access_requested'] = true;
+                $maker->update(['private_details' => $details]);
+            }
+        });
+
+        return back()->with('status', 'Your video access request has been received.');
+    }
+
     public function edit(Request $request, int $id, MarketplaceAccess $access, MakerVideoCatalog $catalog, MakerVideoSales $sales, ?int $videoId = null)
     {
         $maker = $access->maker($request, $id);
-        $video = $videoId ? $this->ownedVideo($maker, $videoId) : new MakerVideo(['format' => 'short', 'theme' => 'maker-showcases', 'revision' => 0]);
+        $video = $videoId ? $this->ownedVideo($maker, $videoId) : new MakerVideo([
+            'format' => $request->query('format') === 'long' ? 'long' : 'short', 'theme' => 'maker-showcases', 'revision' => 0,
+        ]);
         $invited = $maker->status === 'approved' && MakerVideo::invited($id);
         abort_unless($video->exists || $invited, 403);
         $tags = $video->exists ? $video->tags()->orderBy('id')->get() : collect();
