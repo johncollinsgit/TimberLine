@@ -6687,12 +6687,12 @@ CREATE TABLE `marketplace_channel_variants` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `maker_id` bigint unsigned NOT NULL,
   `shopify_store_id` bigint unsigned NOT NULL,
-  `shop_domain` varchar(100) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `variant_id` varchar(20) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `product_id` varchar(20) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `inventory_item_id` varchar(20) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `shop_domain` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `variant_id` varchar(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `product_id` varchar(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `inventory_item_id` varchar(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `visible` tinyint(1) NOT NULL DEFAULT '0',
-  `title` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `title` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `snapshot` json DEFAULT NULL,
   `checked_at` timestamp NULL DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT NULL,
@@ -7364,6 +7364,25 @@ CREATE TABLE `marketplace_rate_agreements` (
   `updated_at` timestamp NULL DEFAULT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `mm_rate_version` (`scope_key`,`version`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `marketplace_returns`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `marketplace_returns` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `order_line_id` bigint unsigned NOT NULL,
+  `request_key` char(36) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `quantity` int unsigned NOT NULL,
+  `status` varchar(24) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `buyer_message` text COLLATE utf8mb4_unicode_ci NOT NULL,
+  `maker_message` text COLLATE utf8mb4_unicode_ci,
+  `reviewed_by_identity_id` bigint unsigned DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `mm_return_request` (`request_key`),
+  KEY `mm_return_line` (`order_line_id`,`status`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `marketplace_settings`;
@@ -15642,3 +15661,4 @@ INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (371,'2026_12_08_00
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (372,'2026_12_08_080000_create_marketplace_community',72);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (373,'2026_12_08_090000_create_marketplace_event_pickups',73);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (374,'2026_12_07_234000_create_marketplace_channel_variants_table',74);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (375,'2026_12_08_110000_create_marketplace_returns',75);
