@@ -102,6 +102,11 @@ test('owners share individual variants with source price, inventory, photos and 
     $row = ChannelVariant::sole();
     expect(Listing::count())->toBe(0);
     $this->get($this->host.'/shop?q=bowl')->assertOk()->assertSee('Handmade bowl')->assertSee('$14.00')->assertSee('2 available online')->assertSee($this->provider->photo);
+    $snapshot = $row->snapshot;
+    $row->update(['snapshot' => [...$snapshot, 'price_cents' => 3100]]);
+    $this->get($this->host.'/shop?q=bowl&budget=25')->assertOk()->assertDontSee('Handmade bowl');
+    $this->get($this->host.'/shop?q=bowl&budget=50')->assertOk()->assertSee('Handmade bowl')->assertDontSee('No matching goods today.');
+    $row->update(['snapshot' => $snapshot]);
     $this->get($this->host.'/shop?q=unrelated')->assertOk()->assertDontSee('Handmade bowl');
     $this->get($this->host.'/makers/selected-goods')->assertOk()->assertSee('Shop at Selected Goods');
     $this->get($this->host.'/shop/store/'.$row->id)->assertRedirect('https://maker.example.test/products/bowl?variant=172');
