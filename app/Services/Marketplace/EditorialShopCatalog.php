@@ -13,7 +13,10 @@ class EditorialShopCatalog
         $stores = config('marketplace_editorial_shop.makers', []);
         $makers = Maker::where('status', 'approved')->whereIn('slug', array_keys($stores))->get(['slug', 'name', 'city'])->keyBy('slug');
 
-        return collect(config('marketplace_editorial_shop.products', []))->filter(function (array $item) use ($makers, $stores): bool {
+        $products = collect(config('marketplace_editorial_shop.products', []));
+        $preferenceIds = $products->countBy(fn (array $item) => $item['preference_id'] ?? 0);
+
+        return $products->filter(function (array $item) use ($makers, $stores): bool {
             $slug = $item['maker_slug'];
             if (! $makers->has($slug)) {
                 return false;
@@ -26,8 +29,10 @@ class EditorialShopCatalog
             }
 
             return true;
-        })->map(function (array $item) use ($makers): array {
+        })->map(function (array $item) use ($makers, $preferenceIds): array {
             $maker = $makers[$item['maker_slug']];
+            $saveId = $item['preference_id'] ?? null;
+            $item['preference_id'] = is_int($saveId) && $saveId > 0 && $preferenceIds->get($saveId) === 1 ? $saveId : null;
 
             $photo = $item['photo_url'];
             $photoSources = [];

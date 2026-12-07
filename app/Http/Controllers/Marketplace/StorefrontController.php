@@ -99,7 +99,11 @@ class StorefrontController extends Controller
                 && (! $search || \Illuminate\Support\Str::contains(implode(' ', [$item['title'], $item['maker_name'], $item['category']]), $search, ignoreCase: true));
         })->values();
 
+        $shopIdentity = app(MarketplaceAccess::class)->identity($request);
+
         return view('marketplace.shop', [
+            'shopIdentity' => $shopIdentity,
+            'savedReferralIds' => app(CustomerFavorites::class)->savedReferralIds($shopIdentity),
             'storeGoods' => $storeGoods,
             'relatedGoods' => $relatedGoods,
             'listings' => $query->latest('id')->paginate(12)->appends($filters),
