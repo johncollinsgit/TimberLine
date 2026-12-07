@@ -23,5 +23,5 @@
         <p>{{ request()->filled('kind') || request()->boolean('unread') ? 'No messages match these filters.' : 'No support messages yet.' }}</p>
     @endforelse
 </div>
-{{ $messages->links() }}
+{{ $messages->links('marketplace.partials.pagination') }}
 @endsection

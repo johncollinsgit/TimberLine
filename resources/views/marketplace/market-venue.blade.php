@@ -14,7 +14,7 @@
             <a class="board-maker" href="{{ route('marketplace.public.markets.show', $market->slug) }}"><span><strong>{{ $market->name }}</strong>
                 <small>{{ $market->starts_at->timezone($market->timezone)->format('D, M j, Y · g:i a T') }}</small></span></a>
         @empty<p>Check the official calendar for upcoming market dates.</p>@endforelse
-        {{ $markets->links() }}
+        {{ $markets->links('marketplace.partials.pagination') }}
     </section>
 </article>
 @endsection

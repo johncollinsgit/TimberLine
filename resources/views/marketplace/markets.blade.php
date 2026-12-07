@@ -34,7 +34,7 @@
                     <a class="text-link" href="{{ request()->filled('south') ? route('marketplace.public.markets') : route('marketplace.public.shop') }}">{{ request()->filled('south') ? 'Clear map area' : 'Browse the shop' }}</a>
                 </div>
             @endforelse
-            {{ $markets->links() }}
+            {{ $markets->links('marketplace.partials.pagination') }}
         </section>
         <aside class="market-map-panel" aria-label="Market locations" hidden>
             <div class="market-map-canvas" data-market-map aria-label="Map of upcoming market locations"></div>

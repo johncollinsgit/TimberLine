@@ -56,8 +56,8 @@
         <div class="mm-sidebar-bottom">
             @if(!$previewMode && !$makerMode)<a href="{{ route('marketplace.operator.pickup') }}">Pickup operations</a>@endif
             @if(!$previewMode && !$makerMode)<a href="{{ route('marketplace.operator.community') }}">Review community posts</a>@endif
-            @if($makerMode)<a href="/account">← Maker account</a><a href="{{ route('marketplace.public.account.security') }}">Sign-in security</a><small>Independent makers welcome.<br>No Everbranch subscription required.</small>
-            @else<a href="{{ rtrim(config('app.url'), '/') }}/dashboard">← Back to Everbranch</a><a href="{{ rtrim(config('app.url'), '/') }}/settings/profile">Account & security</a>
+            @if($makerMode)<a href="/account">Maker account</a><a href="{{ route('marketplace.public.account.security') }}">Sign-in security</a><small>Independent makers welcome.<br>No Everbranch subscription required.</small>
+            @else<a href="{{ rtrim(config('app.url'), '/') }}/dashboard">Back to Everbranch</a><a href="{{ rtrim(config('app.url'), '/') }}/settings/profile">Account & security</a>
                 @if(!$previewMode && \Laravel\Fortify\Features::canManageTwoFactorAuthentication())<a href="{{ rtrim(config('app.url'), '/') }}{{ route('two-factor.show', [], false) }}">Staff two-factor authentication</a>@endif
             @endif
         </div>

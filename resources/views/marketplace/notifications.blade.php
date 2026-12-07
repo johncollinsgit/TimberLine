@@ -2,7 +2,7 @@
 @section('title', 'Your notifications')
 @section('content')
 <div class="page-shell customer-account favorite-page">
-    <a href="{{ route('marketplace.public.account') }}" class="back-link">← Your account</a>
+    <a href="{{ route('marketplace.public.account') }}" class="back-link">Your account</a>
     <h1>Your notifications</h1>
     @if($items->isNotEmpty())
         <form method="post" action="{{ route('marketplace.public.account.notifications.read-all') }}">
@@ -42,6 +42,6 @@
             <li><p>You’re all caught up. New updates will appear here.</p></li>
         @endforelse
     </ul>
-    {{ $items->links() }}
+    {{ $items->links('marketplace.partials.pagination') }}
 </div>
 @endsection

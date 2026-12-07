@@ -75,7 +75,7 @@
                         @foreach(($section === 'products' ? $listings : $listings->getCollection()->take(3)) as $listing)@include('marketplace.partials.card')@endforeach
                         @foreach(($section === 'products' ? $storeGoods : $storeGoods->take(max(0, 3 - $listings->count()))) as $item)@include('marketplace.partials.editorial-shop-card')@endforeach
                     </div>
-                    @if($section === 'products'){{ $listings->links() }}@endif
+                    @if($section === 'products'){{ $listings->links('marketplace.partials.pagination') }}@endif
                 @else
                     <p>No products listed yet. <a class="text-link" href="{{ route('marketplace.public.shop') }}">Browse the shop</a></p>
                 @endif

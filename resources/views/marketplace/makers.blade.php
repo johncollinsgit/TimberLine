@@ -4,7 +4,7 @@
 <div class="page-shell makers-section craft-directory">
     <div class="heading-row">
         <h1>Meet the makers</h1>
-        <a class="text-link" href="{{ route('marketplace.public.sell') }}">Open your shop →</a>
+        <a class="text-link" href="{{ route('marketplace.public.sell') }}">Open your shop</a>
     </div>
     <h2 class="sr-only">Maker profiles</h2>
     <div class="maker-grid profile-directory">
@@ -23,6 +23,6 @@
             <p>Maker applications are open.</p>
         @endforelse
     </div>
-    {{ $makers->links() }}
+    {{ $makers->links('marketplace.partials.pagination') }}
 </div>
 @endsection

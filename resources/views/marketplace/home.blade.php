@@ -29,22 +29,22 @@
                 @else<a class="button" href="{{ route('marketplace.public.sell') }}">Open your shop</a>@endif
             </div>
         @endforelse
-        {{ $posts->links() }}
+        {{ $posts->links('marketplace.partials.pagination') }}
     </section>
     <aside class="craft-board" aria-label="Maker and market directory">
         <a class="show-invite" href="{{ route('marketplace.public.sell') }}">
             <img src="/images/marketplace/pottery-workbench.webp" alt="Watercolor of a potter shaping clay beside an open workshop window" width="1200" height="800">
-            <div><h2>{{ config('marketplace.maker_invitation') }}</h2><span class="invite-link">Start your maker page ↗</span></div>
+            <div><h2>{{ config('marketplace.maker_invitation') }}</h2><span class="invite-link">Start your maker page</span></div>
         </a>
-        <div class="hub-actions"><a href="{{ route('marketplace.public.fees') }}">What does it cost to sell?</a><a href="{{ route('marketplace.public.advertising') }}">Advertise your shop →</a></div>
+        <div class="hub-actions"><a href="{{ route('marketplace.public.fees') }}">What does it cost to sell?</a><a href="{{ route('marketplace.public.advertising') }}">Advertise your shop</a></div>
         <section class="board-section" id="makers"><div class="board-heading"><h2>Maker directory</h2><a href="{{ route('marketplace.public.makers') }}">View all</a></div>
             @foreach($makers as $maker)
-                <a class="board-maker" href="{{ route('marketplace.public.maker', $maker->slug) }}">@include('marketplace.partials.craft-avatar')<span><strong>{{ $maker->name }}</strong>@if($maker->city)<small>{{ $maker->city }}</small>@endif</span><span aria-hidden="true">↗</span></a>
+                <a class="board-maker" href="{{ route('marketplace.public.maker', $maker->slug) }}">@include('marketplace.partials.craft-avatar')<span><strong>{{ $maker->name }}</strong>@if($maker->city)<small>{{ $maker->city }}</small>@endif</span></a>
             @endforeach
-            @if($makers->isEmpty())<a href="{{ route('marketplace.public.sell') }}">Apply to sell →</a>@endif
+            @if($makers->isEmpty())<a href="{{ route('marketplace.public.sell') }}">Apply to sell</a>@endif
         </section>
-        <a class="calendar-link" id="shop" href="{{ route('marketplace.public.shop') }}">Shop handmade goods <span aria-hidden="true">→</span></a>
-        <a class="calendar-link" href="{{ route('marketplace.public.markets') }}">Markets <span aria-hidden="true">→</span></a>
+        <a class="calendar-link" id="shop" href="{{ route('marketplace.public.shop') }}">Shop handmade goods</a>
+        <a class="calendar-link" href="{{ route('marketplace.public.markets') }}">Markets</a>
     </aside>
 </div>
 @endsection
