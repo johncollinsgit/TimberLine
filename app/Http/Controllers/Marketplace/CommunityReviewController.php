@@ -7,6 +7,7 @@ use App\Models\Marketplace\Audit;
 use App\Models\Marketplace\CommunityEntry;
 use App\Models\Marketplace\CommunityPhoto;
 use App\Services\Marketplace\CommunityAuthors;
+use App\Services\Marketplace\MarketplaceNotifications;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -29,10 +30,10 @@ class CommunityReviewController extends Controller
         return response(base64_decode($photo->jpeg), 200, ['Content-Type' => 'image/jpeg', 'Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff']);
     }
 
-    public function decide(Request $request, int $entry, CommunityAuthors $authors)
+    public function decide(Request $request, int $entry, CommunityAuthors $authors, MarketplaceNotifications $notifications)
     {
         $action = $request->validate(['action' => 'required|in:approve,reject,hide,dismiss,feature,unfeature'])['action'];
-        DB::transaction(function () use ($request, $entry, $action, $authors): void {
+        DB::transaction(function () use ($request, $entry, $action, $authors, $notifications): void {
             $item = CommunityEntry::lockForUpdate()->findOrFail($entry);
             if (in_array($action, ['approve', 'reject'], true)) {
                 abort_unless($item->status === 'pending', 409);
@@ -59,6 +60,9 @@ class CommunityReviewController extends Controller
                 $photo = $item->photo()->lockForUpdate()->firstOrFail();
                 abort_if($action === 'feature' && ! $photo->feature_consented_at, 409, 'The owner has not granted permission to feature this photo.');
                 $photo->update(['featured_at' => $action === 'feature' ? ($photo->featured_at ?? now()) : null]);
+            }
+            if (in_array($action, ['approve', 'reject', 'hide'], true)) {
+                $notifications->communityReviewed($item);
             }
             Audit::create(['actor_user_id' => $request->user()->id, 'action' => 'community.'.$action, 'subject_id' => $item->id]);
         });

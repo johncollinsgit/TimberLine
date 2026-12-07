@@ -11,11 +11,14 @@ use App\Models\Marketplace\Market;
 use App\Services\Marketplace\CommunityAuthors;
 use App\Services\Marketplace\CommunityPhotos;
 use App\Services\Marketplace\MarketplaceAccess;
+use App\Services\Marketplace\MarketplaceNotifications;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 class CommunityController extends Controller
 {
+    private const COMMENTS_PER_PAGE = 20;
+
     public function __construct(private MarketplaceAccess $access, private CommunityAuthors $authors) {}
 
     public function index(Request $request)
@@ -36,9 +39,23 @@ class CommunityController extends Controller
     {
         $viewer = $this->access->identity($request);
         $post = CommunityEntry::forFeed($viewer)->whereNull('parent_id')->findOrFail($entry);
-        $replies = CommunityEntry::forFeed($viewer)->where('parent_id', $post->id)->orderBy('published_at')->orderBy('id')->paginate(20);
+        $replies = CommunityEntry::forFeed($viewer)->where('parent_id', $post->id)->orderBy('published_at')->orderBy('id')->paginate(self::COMMENTS_PER_PAGE);
 
         return view('marketplace.community.thread', [...compact('viewer', 'post', 'replies'), 'authors' => $viewer ? $this->authors->choices($viewer) : collect()]);
+    }
+
+    public function permalink(int $entry)
+    {
+        $item = CommunityEntry::visible()->findOrFail($entry);
+        if (! $item->parent_id) {
+            return redirect()->route('marketplace.public.community.show', $item->id);
+        }
+        $earlier = CommunityEntry::visible()->where('parent_id', $item->parent_id)
+            ->where(fn ($q) => $q->where('published_at', '<', $item->published_at)
+                ->orWhere(fn ($sameTime) => $sameTime->where('published_at', $item->published_at)->where('id', '<', $item->id)))->count();
+
+        return redirect()->route('marketplace.public.community.show', ['entry' => $item->parent_id, 'page' => 1 + intdiv($earlier, self::COMMENTS_PER_PAGE)])
+            ->withFragment('community-'.$item->id);
     }
 
     public function mine(Request $request)
@@ -84,18 +101,23 @@ class CommunityController extends Controller
         return redirect()->route('marketplace.public.community.mine')->with('status', 'Submitted for review.');
     }
 
-    public function like(Request $request, int $entry)
+    public function like(Request $request, int $entry, MarketplaceNotifications $notifications)
     {
         $viewer = $this->access->identity($request);
         abort_unless($viewer, 403);
         $request->validate(['liked' => 'required|boolean']);
-        $item = CommunityEntry::visible()->findOrFail($entry);
-        $pair = ['entry_id' => $item->id, 'identity_id' => $viewer->id];
-        if ($request->boolean('liked')) {
-            DB::table('marketplace_community_likes')->insertOrIgnore($pair);
-        } else {
-            DB::table('marketplace_community_likes')->where($pair)->delete();
-        }
+        $liked = $request->boolean('liked');
+        $item = DB::transaction(function () use ($viewer, $entry, $liked, $notifications) {
+            $item = CommunityEntry::visible()->lockForUpdate()->findOrFail($entry);
+            $pair = ['entry_id' => $item->id, 'identity_id' => $viewer->id];
+            $likes = DB::table('marketplace_community_likes');
+            $changed = $liked ? $likes->insertOrIgnore($pair) : $likes->where($pair)->delete();
+            if ($changed) {
+                $notifications->communityLike($item, $viewer, $liked);
+            }
+
+            return $item;
+        }, 3);
 
         return redirect()->route('marketplace.public.community.show', $item->parent_id ?? $item->id);
     }

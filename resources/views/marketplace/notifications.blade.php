@@ -20,6 +20,10 @@
                 <div class="inline-actions">
                     @if(in_array($item->kind, ['pickup_ready', 'pickup_collected'], true))
                         <a class="text-link" href="{{ route('marketplace.public.account.order', $item->subject_id) }}">View order</a>
+                    @elseif(in_array($item->kind, ['community_like', 'community_reply'], true))
+                        <a class="text-link" href="{{ route('marketplace.public.community.permalink', $item->subject_id) }}">View conversation</a>
+                    @elseif($item->kind === 'community_review')
+                        <a class="text-link" href="{{ route('marketplace.public.community.mine') }}">Your contributions</a>
                     @else
                         <a class="text-link" href="{{ route('marketplace.public.maker.dashboard', $item->maker_id) }}{{ $item->kind === 'invitation' ? '#markets' : '' }}">{{ $item->kind === 'invitation' ? 'Open market invitations' : 'Open maker workspace' }}</a>
                     @endif

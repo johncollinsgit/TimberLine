@@ -78,9 +78,6 @@ test('a submitted customer photo is reviewed before publication and separately r
 });
 
 test('only approved organizers can publish as their assigned market', function (): void {
-    if (! \Illuminate\Support\Facades\Schema::hasTable('marketplace_market_organizers')) {
-        $this->markTestSkipped('Requires the marketplace organizer assignments migration.');
-    }
     $market = \App\Models\Marketplace\Market::create(['slug' => 'spring-market', 'name' => 'Spring market', 'kind' => 'market', 'status' => 'published',
         'address' => '10 Test Street', 'timezone' => 'America/New_York', 'starts_at' => now()->addDay(), 'ends_at' => now()->addDays(2), 'created_by' => $this->operator->id]);
     $form = ['request_key' => (string) Str::uuid(), 'actor' => 'market:'.$market->id, 'body' => 'Meet the spring vendors'];
@@ -134,4 +131,38 @@ test('maker attribution requires approved ownership and published posts enter th
     $this->get($thread)->assertNotFound();
     $this->post($this->community.'/entries/'.$reply->id.'/like', ['liked' => 1])->assertNotFound();
     $this->get($this->market.'/')->assertDontSee('Fresh from the press');
+});
+
+test('reactions and approved replies deliver private deduplicated notifications pointing to the correct conversation page', function (): void {
+    $make = fn (Identity $identity, array $fields = []) => CommunityEntry::create([
+        'request_key' => (string) Str::uuid(), 'identity_id' => $identity->id, 'actor_kind' => 'customer',
+        'public_name' => 'Market member', 'body' => 'A community contribution', 'status' => 'published', 'published_at' => now()->subMinute(), ...$fields,
+    ]);
+    $post = $make($this->shopper);
+    foreach (range(1, 20) as $i) {
+        $make($this->shopper, ['parent_id' => $post->id]);
+    }
+    $reply = $make($this->other, ['parent_id' => $post->id, 'status' => 'pending', 'published_at' => null]);
+    $reaction = $this->community.'/entries/'.$post->id.'/like';
+    $permalink = $this->community.'/entries/'.$reply->id;
+    $inbox = $this->market.'/account/notifications';
+    $this->withSession(['marketplace_identity' => $this->shopper->id])->post($reaction, ['liked' => 1])->assertRedirect();
+    $this->get($inbox)->assertOk()->assertDontSee('Someone liked')->assertDontSee('Someone commented');
+    $this->get($permalink)->assertNotFound();
+
+    $this->withSession(['marketplace_identity' => $this->other->id])->post($reaction, ['liked' => 1])->assertRedirect();
+    $this->post($reaction, ['liked' => 1])->assertRedirect();
+    $this->get($inbox)->assertOk()->assertDontSee('Someone liked');
+    $this->actingAs($this->operator)->post($this->review.'/'.$reply->id, ['action' => 'approve'])->assertRedirect();
+    $this->get($inbox)->assertOk()->assertSee('Your community contribution was published.')->assertDontSee('Someone commented');
+    $this->withSession(['marketplace_identity' => $this->shopper->id])->get($inbox)->assertOk()
+        ->assertSee('Someone commented on your post.')->assertSee($permalink, false)
+        ->assertSee('Someone liked your post.')->assertDontSee('other@example.test');
+    expect(DB::table('marketplace_customer_notifications')->where('kind', 'community_like')->count())->toBe(1);
+    $this->get($permalink)->assertRedirect($this->community.'/posts/'.$post->id.'?page=2#community-'.$reply->id);
+    $this->withSession(['marketplace_identity' => $this->other->id])->post($reaction, ['liked' => 0])->assertRedirect();
+    $this->withSession(['marketplace_identity' => $this->shopper->id])->get($inbox)->assertDontSee('Someone liked your post.');
+    $this->post($this->review.'/'.$reply->id, ['action' => 'hide'])->assertRedirect();
+    $this->get($inbox)->assertDontSee('Someone commented');
+    $this->get($permalink)->assertNotFound();
 });
