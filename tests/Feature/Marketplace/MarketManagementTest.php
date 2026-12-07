@@ -193,7 +193,10 @@ test('export marketplace management browser fixtures', function (): void {
     $order = marketTestSale($f);
     $ownerKey = Str::random(64);
     $checkout = Checkout::findOrFail($order->checkout_id);
-    $checkout->update(['session_hash' => hash('sha256', $ownerKey)]);
+    $snapshot = $checkout->snapshot;
+    $snapshot['lines'][0]['cart_key'] = $f['listing']->id.':shipping';
+    $snapshot['lines'][0]['quantity'] = 2;
+    $checkout->update(['session_hash' => hash('sha256', $ownerKey), 'snapshot' => $snapshot]);
     $receipt = $this->withSession(['marketplace_cart_owner' => $ownerKey])
         ->get('https://marketsandmakers.test/checkout/'.$checkout->uuid)->assertOk()->assertDontSee('market-welcome-template');
     file_put_contents($directory.'/checkout-confirmed.html', $receipt->getContent());
