@@ -7,8 +7,10 @@ use App\Mail\MarketplaceSignInMail;
 use App\Models\Marketplace\Identity;
 use App\Models\Marketplace\LoginLink;
 use App\Models\Marketplace\Maker;
+use App\Models\Marketplace\MarketOrganizer;
 use App\Models\Marketplace\Order;
 use App\Services\Marketplace\MarketplaceAccess;
+use App\Services\Marketplace\MemberSession;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
@@ -21,6 +23,9 @@ class AccountController extends Controller
         $identity = $access->identity($request);
 
         $joining = $request->routeIs('marketplace.public.join');
+        $role = $this->role($request);
+        $shops = $identity?->memberships()->where('active', true)->where('role', 'owner')->with('maker')->get() ?? collect();
+        $organizes = $identity && MarketOrganizer::where('identity_id', $identity->id)->where('status', 'approved')->exists();
         $profile = $identity ? DB::table('marketplace_customer_profiles')->where('identity_id', $identity->id)
             ->select('town', 'bio')->selectRaw('photo is not null as has_photo')->first() : null;
         $followed = $identity ? Maker::where('status', 'approved')
@@ -28,7 +33,7 @@ class AccountController extends Controller
             ->orderBy('name')->paginate(12, ['*'], 'makers')->withQueryString()->fragment('following') : null;
         $orders = $identity ? Order::where('email_hash', hash('sha256', $identity->email))->latest('id')->paginate(15)->withQueryString()->fragment('orders') : null;
 
-        return view('marketplace.account', compact('identity', 'joining', 'profile', 'followed', 'orders'));
+        return response()->view('marketplace.account', compact('identity', 'joining', 'role', 'shops', 'organizes', 'profile', 'followed', 'orders'))->header('Cache-Control', 'private, no-store');
     }
 
     public function send(Request $request)
@@ -41,8 +46,9 @@ class AccountController extends Controller
             $url = $request->getSchemeAndHttpHost().'/account/verify/'.$token;
         }
         $maker = $this->returnMaker($request);
-        if ($maker) {
-            $url .= '?maker='.rawurlencode($maker);
+        $context = array_filter(['maker' => $maker, 'role' => $this->role($request) !== 'customer' ? $this->role($request) : null, 'security' => $request->boolean('security') ? 1 : null]);
+        if ($context) {
+            $url .= '?'.http_build_query($context);
         }
         try {
             Mail::to($email)->send(new MarketplaceSignInMail($url));
@@ -62,28 +68,30 @@ class AccountController extends Controller
             return response()->view('marketplace.link-unavailable', [], 404);
         }
 
-        return view('marketplace.verify', ['token' => $token, 'returnMaker' => $this->returnMaker($request)]);
+        return view('marketplace.verify', ['token' => $token, 'returnMaker' => $this->returnMaker($request), 'role' => $this->role($request), 'security' => $request->boolean('security')]);
     }
 
-    public function consume(Request $request, string $token)
+    public function consume(Request $request, string $token, MemberSession $sessions)
     {
-        $identity = DB::transaction(function () use ($token) {
+        [$identity, $link] = DB::transaction(function () use ($token) {
             $link = LoginLink::query()->where('token_hash', hash('sha256', $token))->whereNull('consumed_at')->where('expires_at', '>', now())->lockForUpdate()->firstOrFail();
             $identity = Identity::query()->firstOrCreate(['email' => $link->email], ['active' => true]);
             abort_unless($identity->active, 403);
             $link->forceFill(['consumed_at' => now()])->save();
 
-            return $identity;
+            return [$identity, $link];
         });
-        $request->session()->regenerate();
-        $request->session()->put('marketplace_identity', $identity->id);
 
-        $maker = $this->returnMaker($request);
-        if ($maker) {
-            return redirect()->route('marketplace.public.maker', $maker)->with('status', 'You’re signed in. You can now follow this maker.');
-        }
+        return $sessions->afterEmail($request, $identity, $link, [
+            'role' => $this->role($request), 'maker' => $this->returnMaker($request), 'security' => $request->boolean('security'),
+        ]);
+    }
 
-        return redirect('/account')->with('status', 'You’re signed in.');
+    private function role(Request $request): string
+    {
+        $role = $request->input('role');
+
+        return in_array($role, ['maker', 'market'], true) ? $role : 'customer';
     }
 
     private function returnMaker(Request $request): ?string
@@ -94,11 +102,9 @@ class AccountController extends Controller
             ? Maker::where('status', 'approved')->where('slug', $slug)->value('slug') : null;
     }
 
-    public function logout(Request $request)
+    public function logout(Request $request, MemberSession $sessions)
     {
-        $request->session()->forget('marketplace_identity');
-        $request->session()->regenerate();
-        $request->session()->regenerateToken();
+        $sessions->clear($request);
 
         return redirect('/');
     }
@@ -107,7 +113,7 @@ class AccountController extends Controller
     {
         $identity = $access->identity($request);
         abort_unless($identity, 403);
-        $order = Order::query()->where('email_hash', hash('sha256', $identity->email))->with('lines.maker')->findOrFail($id);
+        $order = Order::query()->where('email_hash', hash('sha256', $identity->email))->with('lines.maker', 'lines.eventPickup')->findOrFail($id);
 
         return view('marketplace.order', compact('order'));
     }

@@ -1,0 +1,129 @@
+<?php
+
+namespace App\Services\Marketplace;
+
+use App\Models\Marketplace\CustomerTopEight;
+use App\Models\Marketplace\Identity;
+use App\Models\Marketplace\Listing;
+use App\Models\Marketplace\Maker;
+use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+
+class CustomerFavorites
+{
+    // The preference key includes kind. Referral IDs and native listing IDs have independent namespaces.
+    private const REFERRAL = 'referral';
+
+    public function savedReferralIds(?Identity $identity): Collection
+    {
+        return $identity ? DB::table('marketplace_product_preferences')
+            ->where(['identity_id' => $identity->id, 'kind' => self::REFERRAL])
+            ->orderByDesc('created_at')->orderByDesc('listing_id')->pluck('listing_id')->map(fn ($id) => (int) $id) : collect();
+    }
+
+    public function saveReferral(Identity $identity, int $preferenceId, bool $selected): void
+    {
+        $this->setProductKey($identity, $preferenceId, self::REFERRAL, $selected);
+    }
+
+    public function productPreferences(Identity $identity, Listing $listing): Collection
+    {
+        return DB::table('marketplace_product_preferences')
+            ->where(['identity_id' => $identity->id, 'listing_id' => $listing->id])->pluck('kind');
+    }
+
+    public function setPreference(Identity $identity, Listing $listing, string $kind, bool $selected): void
+    {
+        $this->setProductKey($identity, $listing->id, $kind, $selected);
+    }
+
+    private function setProductKey(Identity $identity, int $id, string $kind, bool $selected): void
+    {
+        $key = ['identity_id' => $identity->id, 'listing_id' => $id, 'kind' => $kind];
+        if ($selected) {
+            DB::table('marketplace_product_preferences')->insertOrIgnore([...$key, 'created_at' => now()]);
+        } else {
+            DB::table('marketplace_product_preferences')->where($key)->delete();
+        }
+    }
+
+    public function products(Identity $identity, string $kind): LengthAwarePaginator
+    {
+        return Listing::publiclyVisible()->with('maker')
+            ->join('marketplace_product_preferences as preference', 'preference.listing_id', '=', 'marketplace_listings.id')
+            ->where('preference.identity_id', $identity->id)->where('preference.kind', $kind)
+            ->orderByDesc('preference.created_at')->orderByDesc('preference.listing_id')
+            ->paginate(8, ['marketplace_listings.*'], $kind)->withQueryString();
+    }
+
+    public function makers(?CustomerTopEight $list): Collection
+    {
+        $ids = collect($list?->maker_ids ?? []);
+        if ($ids->isEmpty()) {
+            return collect();
+        }
+        $approved = Maker::where('status', 'approved')->whereKey($ids)->get()->keyBy('id');
+
+        return $ids->map(fn (int $id) => $approved->get($id))->filter()->values();
+    }
+
+    public function changeMaker(Identity $identity, Maker $maker, string $action, ?int $position): void
+    {
+        DB::transaction(function () use ($identity, $maker, $action, $position): void {
+            $list = $this->lockedList($identity);
+            $ids = $this->makers($list)->pluck('id')->all();
+            $current = array_search($maker->id, $ids, true);
+
+            if ($action === 'add' && $current === false) {
+                if (count($ids) >= 8) {
+                    throw ValidationException::withMessages(['maker' => 'Your Top 8 is full. Remove a maker before adding another.']);
+                }
+                $ids[] = $maker->id;
+                app(MarketplaceNotifications::class)->topEight($identity, $maker, $list->share_key !== null);
+            } elseif ($action === 'remove' && $current !== false) {
+                array_splice($ids, $current, 1);
+            } elseif ($action === 'rank') {
+                if ($current === false || $position > count($ids)) {
+                    throw ValidationException::withMessages(['position' => 'Your Top 8 has changed. Choose a current maker and position.']);
+                }
+                array_splice($ids, $current, 1);
+                array_splice($ids, $position - 1, 0, [$maker->id]);
+            }
+
+            $list->maker_ids = $ids;
+            if ($ids === []) {
+                $list->share_key = null;
+            }
+            $list->save();
+        }, 3);
+    }
+
+    public function share(Identity $identity, bool $enabled): void
+    {
+        DB::transaction(function () use ($identity, $enabled): void {
+            $list = $this->lockedList($identity);
+            if ($enabled && $list->share_key === null) {
+                $makers = $this->makers($list);
+                if ($makers->isEmpty()) {
+                    throw ValidationException::withMessages(['sharing' => 'Add a maker before sharing your Top 8.']);
+                }
+                foreach ($makers as $maker) {
+                    app(MarketplaceNotifications::class)->topEight($identity, $maker, true);
+                }
+            }
+            $list->share_key = $enabled ? ($list->share_key ?? (string) Str::uuid()) : null;
+            $list->save();
+        }, 3);
+    }
+
+    private function lockedList(Identity $identity): CustomerTopEight
+    {
+        // The identity row also serializes concurrent changes to a shopper's first list.
+        Identity::whereKey($identity->id)->where('active', true)->lockForUpdate()->firstOrFail();
+
+        return CustomerTopEight::firstOrNew(['identity_id' => $identity->id], ['maker_ids' => []]);
+    }
+}

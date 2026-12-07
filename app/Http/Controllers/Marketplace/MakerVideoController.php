@@ -210,6 +210,6 @@ class MakerVideoController extends Controller
 
     private function ownedVideo(Maker $maker, int $videoId): MakerVideo
     {
-        return MakerVideo::where('maker_id', $maker->id)->findOrFail($videoId);
+        return MakerVideo::where('maker_id', $maker->id)->where('source_type', '!=', MakerVideo::YOUTUBE)->findOrFail($videoId);
     }
 }

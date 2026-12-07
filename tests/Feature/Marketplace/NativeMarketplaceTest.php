@@ -53,7 +53,7 @@ function nativeMarketFixture(): array
     $rate = app(MarketplaceRates::class)->global();
     RateAcceptance::create(['maker_id' => $maker->id, 'identity_id' => $identity->id, 'rate_id' => $rate->id]);
     app(MarketplaceCatalog::class)->allocate($listing, 5, 'eb:shipping:'.$maker->id, (string) Str::uuid(), null, $identity);
-    app(MarketplaceAccess::class)->settings()->update(['checkout_enabled' => true, 'support_email' => 'support@native.example.test', 'shipping_policy' => 'US shipping', 'return_policy' => 'Contact us', 'privacy_policy' => 'Private orders', 'readiness' => ['merchant_setup' => true, 'shipping' => true, 'tax' => true, 'guest_checkout' => true, 'policies' => true, 'promotion_bps' => 1000, 'shipping_per_maker_cents' => 600]]);
+    app(MarketplaceAccess::class)->settings()->update(['checkout_enabled' => true, 'support_email' => 'support@native.example.test', 'shipping_policy' => 'US shipping', 'return_policy' => 'Contact us', 'privacy_policy' => 'Private orders', 'readiness' => ['merchant_setup' => true, 'shipping' => true, 'tax' => true, 'guest_checkout' => true, 'policies' => true, 'promotion_bps' => 1000, 'promotion_subsidy_limit_cents' => 400, 'shipping_per_maker_cents' => 600]]);
 
     return compact('tenant', 'store', 'account', 'identity', 'maker', 'listing', 'rate');
 }
@@ -120,7 +120,7 @@ test('native checkout reserves only allocated stock and pays the dedicated merch
     expect(Order::count())->toBe(0);
     $order = app(MarketplaceNativeCheckout::class)->reconcile($checkout);
     app(MarketplaceNativeCheckout::class)->reconcile($checkout->fresh());
-    expect(Order::count())->toBe(1)->and($order->merchandise_cents)->toBe(5000)->and($order->discount_cents)->toBe(500)->and($order->lines()->first()->maker_unit_cents)->toBe(4250)->and($order->processing_cost_cents)->toBe(188)->and(StockReservation::first()->committed_at)->not->toBeNull()->and(InventoryLevel::sum('quantity'))->toBe(4)->and(LedgerEntry::whereNotNull('eligible_at')->count())->toBe(0);
+    expect(Order::count())->toBe(1)->and($order->merchandise_cents)->toBe(5000)->and($order->discount_cents)->toBe(500)->and($order->lines()->first()->maker_unit_cents)->toBe(4480)->and($order->processing_cost_cents)->toBe(188)->and(StockReservation::first()->committed_at)->not->toBeNull()->and(InventoryLevel::sum('quantity'))->toBe(4)->and(LedgerEntry::whereNotNull('eligible_at')->count())->toBe(0);
 });
 
 test('a video sale uses the accepted native fee, commits stock once and credits only net verified merchandise', function (): void {
@@ -140,7 +140,7 @@ test('a video sale uses the accepted native fee, commits stock once and credits 
     $order = $service->reconcile($checkout);
     $service->reconcile($checkout->fresh());
     $line = $order->lines()->sole();
-    expect($line->video_tag_id)->toBe($tag->id)->and($line->maker_unit_cents)->toBe(4250)
+    expect($line->video_tag_id)->toBe($tag->id)->and($line->maker_unit_cents)->toBe(4480)
         ->and($sales->forTags($f['maker'], [$tag->id]))->toBe([])->and(InventoryLevel::sum('quantity'))->toBe(4);
     // The reporting fixture now represents a verified live payment. Provider calls remain faked.
     $order->update(['test_mode' => false, 'review_required' => false]);
@@ -178,7 +178,7 @@ test('native refunds include verified tax and reverse original supplier terms wi
     $uuid = (string) Str::uuid();
     $service->refund($line, 1, 600, 5457, $uuid, 1);
     $service->refund($line, 1, 600, 5457, $uuid, 1);
-    expect(count($refunds))->toBe(1)->and($line->fresh()->refunded_quantity)->toBe(1)->and(LedgerEntry::where('kind', 'refund')->sum('amount_cents'))->toBe(-4250)->and(InventoryLevel::sum('quantity'))->toBe(4)->and($order->fresh()->shipping_refunds['re_nativefixture']['status'])->toBe('review');
+    expect(count($refunds))->toBe(1)->and($line->fresh()->refunded_quantity)->toBe(1)->and(LedgerEntry::where('kind', 'refund')->sum('amount_cents'))->toBe(-4480)->and(InventoryLevel::sum('quantity'))->toBe(4)->and($order->fresh()->shipping_refunds['re_nativefixture']['status'])->toBe('review');
 });
 
 test('signed native events reject other merchant accounts and browser returns cannot record payment', function (): void {
@@ -306,7 +306,7 @@ test('canonical Wallet receipts settle native stock once and post tax before sup
     config(['marketplace.checkout_enabled' => false, 'marketplace.shop_pay_enabled' => false]);
     $order = $wallet->reconcile($checkout->fresh());
     $wallet->reconcile($checkout->fresh());
-    expect(Order::count())->toBe(1)->and($order->provider)->toBe('shop_pay')->and($order->review_required)->toBeFalse()->and($order->discount_cents)->toBe(500)->and($order->lines()->first()->maker_unit_cents)->toBe(4250)->and(StockReservation::first()->committed_at)->not->toBeNull()->and(InventoryLevel::sum('quantity'))->toBe(4)->and(\App\Models\Marketplace\Operation::where('kind', 'wallet_tax_sale')->count())->toBe(1);
+    expect(Order::count())->toBe(1)->and($order->provider)->toBe('shop_pay')->and($order->review_required)->toBeFalse()->and($order->discount_cents)->toBe(500)->and($order->lines()->first()->maker_unit_cents)->toBe(4480)->and(StockReservation::first()->committed_at)->not->toBeNull()->and(InventoryLevel::sum('quantity'))->toBe(4)->and(\App\Models\Marketplace\Operation::where('kind', 'wallet_tax_sale')->count())->toBe(1);
     Http::assertSent(fn ($r) => str_contains($r->url(), 'create_from_calculation') && $r['calculation'] === 'taxcalc_walletfixture');
 });
 
@@ -365,7 +365,7 @@ test('free shipping requires approved marketplace funding and snapshots maker sh
     $this->post('https://marketsandmakers.test/cart/add', ['listing_id' => $f['listing']->id, 'quantity' => 1, 'group' => 'shipping']);
     $this->post('https://marketsandmakers.test/checkout', ['group' => 'shipping', 'uuid' => (string) Str::uuid()])->assertStatus(422);
     expect(Checkout::count())->toBe(0)->and(InventoryLevel::sum('quantity'))->toBe(5);
-    $settings->update(['readiness' => [...$settings->readiness, 'free_shipping_credit_per_maker_cents' => 600, 'free_shipping_approved_by' => 1, 'promotion_subsidy_limit_cents' => 350]]);
+    $settings->update(['readiness' => [...$settings->readiness, 'free_shipping_credit_per_maker_cents' => 600, 'free_shipping_approved_by' => 1, 'promotion_subsidy_limit_cents' => 755]]);
     nativeMarketFake($f);
     $this->post('https://marketsandmakers.test/checkout', ['group' => 'shipping', 'uuid' => (string) Str::uuid()])->assertRedirect();
     $checkout = Checkout::firstOrFail();
@@ -396,7 +396,7 @@ test('signed Wallet callbacks work with checkout off and refunded supplier and t
     $provider['refunds'] = [['id' => 'gid://shopify/Refund/850', 'totalRefundedSet' => ['shopMoney' => ['amount' => '48.15']], 'refundLineItems' => ['nodes' => [['quantity' => 1, 'lineItem' => ['id' => 'gid://shopify/LineItem/801']]], 'pageInfo' => ['hasNextPage' => false]], 'refundShippingLines' => ['nodes' => [], 'pageInfo' => ['hasNextPage' => false]], 'transactions' => ['nodes' => [['kind' => 'REFUND', 'status' => 'SUCCESS', 'amountSet' => ['shopMoney' => ['amount' => '48.15']]]], 'pageInfo' => ['hasNextPage' => false]]]];
     $wallet->reconcile($checkout->fresh());
     $wallet->reconcile($checkout->fresh());
-    expect(Order::first()->lines()->first()->refunded_quantity)->toBe(1)->and(LedgerEntry::where('kind', 'refund')->sum('amount_cents'))->toBe(-4250)->and(\App\Models\Marketplace\Operation::where('kind', 'wallet_tax_refund')->count())->toBe(1);
+    expect(Order::first()->lines()->first()->refunded_quantity)->toBe(1)->and(LedgerEntry::where('kind', 'refund')->sum('amount_cents'))->toBe(-4480)->and(\App\Models\Marketplace\Operation::where('kind', 'wallet_tax_refund')->count())->toBe(1);
     Http::assertSent(fn ($r) => str_contains($r->url(), 'create_reversal') && $r['flat_amount'] === -4815);
 });
 
@@ -558,7 +558,7 @@ test('PayPal approval captures only server-priced merchant orders and preserves 
     $service = app(\App\Services\Marketplace\MarketplacePayPal::class);
     $order = $service->capture($checkout);
     $service->capture($checkout->fresh());
-    expect($state['captures'])->toBe(1)->and(Order::count())->toBe(1)->and($order->provider)->toBe('paypal')->and($order->review_required)->toBeFalse()->and($order->processing_cost_cents)->toBe(190)->and($order->lines()->first()->maker_unit_cents)->toBe(4250)->and(InventoryLevel::sum('quantity'))->toBe(4)->and(StockReservation::first()->committed_at)->not->toBeNull();
+    expect($state['captures'])->toBe(1)->and(Order::count())->toBe(1)->and($order->provider)->toBe('paypal')->and($order->review_required)->toBeFalse()->and($order->processing_cost_cents)->toBe(190)->and($order->lines()->first()->maker_unit_cents)->toBe(4480)->and(InventoryLevel::sum('quantity'))->toBe(4)->and(StockReservation::first()->committed_at)->not->toBeNull();
 });
 test('PayPal merchant delivery or price changes fail before capture', function (): void {
     $f = nativePayPalFixture();
@@ -615,7 +615,7 @@ test('original PayPal refunds reconcile lost responses with tax and supplier rev
     expect($order->fresh()->review_required)->toBeTrue()->and(\App\Models\Marketplace\Operation::where('uuid', $uuid)->value('status'))->toBe('unknown');
     $service->reconcile($checkout->fresh());
     $service->refund($line->fresh(), 1, 600, 5457, $uuid, 1);
-    expect($state['refund_calls'])->toBe(1)->and($line->fresh()->refunded_quantity)->toBe(1)->and(LedgerEntry::where('kind', 'refund')->sum('amount_cents'))->toBe(-4250)->and($order->fresh()->shipping_refunds['REFUNDFIXTURE01']['amount_cents'])->toBe(600)->and(InventoryLevel::sum('quantity'))->toBe(4);
+    expect($state['refund_calls'])->toBe(1)->and($line->fresh()->refunded_quantity)->toBe(1)->and(LedgerEntry::where('kind', 'refund')->sum('amount_cents'))->toBe(-4480)->and($order->fresh()->shipping_refunds['REFUNDFIXTURE01']['amount_cents'])->toBe(600)->and(InventoryLevel::sum('quantity'))->toBe(4);
     Http::assertSent(fn ($r) => str_contains($r->url(), 'create_reversal') && $r['flat_amount'] === -5457);
 });
 test('PayPal verified callbacks deduplicate while collection is off and reject invalid verification', function (): void {
@@ -697,7 +697,7 @@ test('multiple maker PayPal shipping has one charge and balanced maker obligatio
     $checkout->refresh();
     $state['provider']['status'] = 'APPROVED';
     $order = app(\App\Services\Marketplace\MarketplacePayPal::class)->capture($checkout);
-    expect($order->lines()->count())->toBe(2)->and($state['captures'])->toBe(1)->and($order->shipping_cents)->toBe(1200)->and($order->lines()->sum('shipping_credit_cents'))->toBe(1200)->and(LedgerEntry::where('kind', 'merchandise')->sum('amount_cents'))->toBe(8500)->and($order->total_cents)->toBe(10914);
+    expect($order->lines()->count())->toBe(2)->and($state['captures'])->toBe(1)->and($order->shipping_cents)->toBe(1200)->and($order->lines()->sum('shipping_credit_cents'))->toBe(1200)->and(LedgerEntry::where('kind', 'merchandise')->sum('amount_cents'))->toBe(8985)->and($order->total_cents)->toBe(10914);
 });
 test('PayPal pickup uses the frozen market address for tax instead of the buyers billing location', function (): void {
     $f = nativePayPalFixture();
@@ -745,4 +745,105 @@ test('native maker connections recognize active tenant owners and reject ordinar
     expect(app(MarketplaceAccess::class)->assertWorkspaceManager($owner, $f['tenant']->id)->id)->toBe($f['tenant']->id);
     $owner->tenants()->updateExistingPivot($f['tenant']->id, ['role' => 'member']);
     expect(fn () => app(MarketplaceAccess::class)->assertWorkspaceManager($owner, $f['tenant']->id))->toThrow(\Illuminate\Database\Eloquent\ModelNotFoundException::class);
+});
+
+function nativeEventPickup($test, array &$state, bool $pay = true): array
+{
+    $f = nativePayPalFixture();
+    $address = ['line1' => '200 Test Street', 'city' => 'Easley', 'state' => 'SC', 'postal_code' => '29640', 'country' => 'US'];
+    $location = \App\Models\Marketplace\PickupLocation::create(['name' => 'Spring market', 'address' => '200 Test Street', 'instructions' => 'Booth 2', 'tax_address' => $address, 'shopify_location_gid' => 'eb:event:test', 'active' => true]);
+    $buyer = Identity::create(['email' => 'buyer@paypal.example.test', 'active' => true]);
+    $host = Identity::create(['email' => 'host-event@example.test', 'active' => true]);
+    $market = \App\Models\Marketplace\Market::create(['name' => 'Spring market', 'slug' => 'spring', 'address' => '200 Test Street', 'status' => 'published', 'starts_at' => now()->addWeek(),
+        'ends_at' => now()->addWeek()->addHours(3), 'timezone' => 'America/New_York', 'pickup_location_id' => $location->id, 'created_by' => 1]);
+    if (! $pay) {
+        $market->update(['pickup_cutoff_at' => now()->addMinutes(10)]);
+    }
+    $market->makers()->attach($f['maker']->id, ['status' => 'approved']);
+    $claim = \App\Models\Marketplace\MarketOrganizer::create(['identity_id' => $host->id, 'market_id' => $market->id, 'status' => 'approved', 'requested_name' => $market->name]);
+    \App\Models\Marketplace\PickupProgram::create(['market_id' => $market->id, 'organizer_assignment_id' => $claim->id, 'active' => true]);
+    $f['listing']->update(['pickup_location_ids' => [$location->id]]);
+    $offer = \App\Models\Marketplace\PickupOffer::create(['market_id' => $market->id, 'listing_id' => $f['listing']->id, 'maker_id' => $f['maker']->id, 'kind' => 'resellable', 'accepted_by' => $f['identity']->id, 'active' => true]);
+    app(MarketplaceCatalog::class)->allocate($f['listing']->fresh(), 2, 'eb:pickup:'.$location->id, (string) Str::uuid(), null, $f['identity']);
+    $state = [];
+    nativePayPalFake($state);
+    $group = 'pickup:'.$location->id;
+    $test->withSession(['marketplace_identity' => $buyer->id])->post('https://marketsandmakers.test/cart/add', ['listing_id' => $f['listing']->id, 'quantity' => 1, 'group' => $group,
+        'agreement' => app(\App\Services\Marketplace\EventPickupOffers::class)->agreement($offer)])->assertRedirect();
+    $test->post('https://marketsandmakers.test/checkout', ['group' => $group, 'uuid' => (string) Str::uuid(), 'payment_method' => 'paypal'])->assertRedirect();
+    $checkout = Checkout::sole();
+    expect($checkout->snapshot['lines'][0]['pickup_terms']['market_id'])->toBe($market->id)
+        ->and(\App\Models\Marketplace\EventPickupLine::count())->toBe(0);
+    if (! $pay) {
+        return [$f, $checkout, $buyer, $location, $offer];
+    }
+    $test->post('https://marketsandmakers.test/checkout/'.$checkout->uuid.'/paypal', ['action' => 'create', 'email' => 'different-payer@example.test', 'name' => 'Fixture payer'])->assertRedirect();
+    $state['provider']['status'] = 'APPROVED';
+    $order = app(\App\Services\Marketplace\MarketplacePayPal::class)->capture($checkout->fresh());
+    expect($order->email_hash)->toBe(hash('sha256', $buyer->email));
+    $line = $order->lines()->sole();
+    $record = \App\Models\Marketplace\EventPickupLine::findOrFail($line->id);
+
+    return [$f, $order, $line, $record, $location, $buyer];
+}
+
+test('an opted-in event reserves only allocated stock, freezes accepted terms and records the code-verified collector after provider payment', function (): void {
+    $state = [];
+    [$f, $order, $line, $record] = nativeEventPickup($this, $state);
+    $orderPage = 'https://marketsandmakers.test/account/orders/'.$order->id;
+    $handoff = 'https://marketsandmakers.test/maker/'.$f['maker']->id.'/orders/'.$line->id;
+    $this->get($orderPage)->assertOk()->assertSee('48 hours');
+    $this->withSession(['marketplace_identity' => $f['identity']->id])->post($handoff, ['uuid' => (string) Str::uuid(), 'action' => 'ready'])->assertRedirect();
+    $code = app(\App\Services\Marketplace\MarketplaceFulfillment::class)->pickupCode($line);
+    $this->post($handoff, ['uuid' => (string) Str::uuid(), 'action' => 'collected', 'pickup_code' => 'WRONG', 'collector_name' => 'Delegate'])->assertUnprocessable();
+    $this->post($handoff, ['uuid' => (string) Str::uuid(), 'action' => 'collected', 'pickup_code' => $code])->assertUnprocessable();
+    $this->post($handoff, ['uuid' => (string) Str::uuid(), 'action' => 'collected', 'pickup_code' => $code, 'collector_name' => 'Delegate'])->assertRedirect();
+    expect($record->fresh()->status)->toBe('collected')->and($record->fresh()->private_details['collector'])->toBe('Delegate')
+        ->and($record->fresh()->collected_by)->toBe($f['identity']->id)->and($record->fresh()->organizer_accrued_cents)->toBe(0);
+});
+
+test('an uncollected purchase reconciles a lost original refund once and releases only physical stock the maker inspects', function (): void {
+    $state = [];
+    [$f, $order, $line, $record, $location, $buyer] = nativeEventPickup($this, $state);
+    $inventory = fn () => InventoryLevel::where('listing_id', $line->listing_id)->where('shopify_location_gid', 'eb:pickup:'.$location->id)->value('quantity');
+    $this->travelTo($record->resolve_at->copy()->subSecond());
+    $this->artisan('marketplace:event-pickups')->assertSuccessful();
+    expect($inventory())->toBe(1)->and($state['refund_calls'])->toBe(0);
+    $this->travelTo($record->resolve_at->copy()->addSecond());
+    $state['mode'] = 'refund_lost';
+    $this->artisan('marketplace:event-pickups')->assertFailed();
+    expect($record->fresh()->status)->toBe('refund_due')->and($state['refund_calls'])->toBe(1)
+        ->and($order->fresh()->review_required)->toBeTrue()->and($inventory())->toBe(1);
+    $this->artisan('marketplace:event-pickups')->assertSuccessful();
+    $this->artisan('marketplace:reconcile')->assertSuccessful();
+    $this->artisan('marketplace:event-pickups')->assertSuccessful();
+    $this->artisan('marketplace:reconcile')->assertSuccessful();
+    expect($record->fresh()->status)->toBe('refunded')->and($line->fresh()->refunded_quantity)->toBe(1)
+        ->and($state['refund_calls'])->toBe(1)->and($state['refunds']['REFUNDFIXTURE01']['amount']['value'])->toBe('48.15')
+        ->and(LedgerEntry::where('order_line_id', $line->id)->sum('amount_cents'))->toBe(0)
+        ->and($record->fresh()->organizer_accrued_cents)->toBe(0)->and($inventory())->toBe(1);
+    $route = 'https://marketsandmakers.test/maker/'.$f['maker']->id.'/event-pickup';
+    $post = $route.'/'.$line->id.'/return-stock';
+    $this->withSession(['marketplace_identity' => $buyer->id])->post($post, ['quantity' => '1', 'inspected' => '1'])->assertForbidden();
+    $this->withSession(['marketplace_identity' => $f['identity']->id])->get($route)->assertSee('Uncollected items to inspect');
+    $this->post($post, ['quantity' => '2', 'inspected' => '1'])->assertConflict();
+    $this->post($post, ['quantity' => '1', 'inspected' => '1'])->assertRedirect();
+    $this->post($post, ['quantity' => '1', 'inspected' => '1'])->assertRedirect();
+    $this->post($post, ['quantity' => '0', 'inspected' => '1'])->assertConflict();
+    expect($inventory())->toBe(2)->and(\App\Models\Marketplace\Audit::where('action', 'pickup.stock_reviewed')->count())->toBe(1)
+        ->and($state['refund_calls'])->toBe(1)->and($state['captures'])->toBe(1);
+    $this->get($route)->assertDontSee('Uncollected items to inspect');
+});
+
+test('an earlier event deadline caps checkout and safely releases an unpaid pickup hold exactly once', function (): void {
+    $state = [];
+    [$f, $checkout, $buyer, $location,$offer] = nativeEventPickup($this, $state, false);
+    $cutoff = $offer->market->pickup_cutoff_at;
+    $stock = fn () => InventoryLevel::where('listing_id', $f['listing']->id)->where('shopify_location_gid', 'eb:pickup:'.$location->id)->value('quantity');
+    expect($checkout->expires_at->equalTo($cutoff))->toBeTrue()->and($stock())->toBe(1);
+    $this->travelTo($cutoff->copy()->addSecond());
+    $this->artisan('marketplace:event-pickups')->assertSuccessful();
+    $this->artisan('marketplace:event-pickups')->assertSuccessful();
+    expect($checkout->fresh()->status)->toBe('cancelled')->and($stock())->toBe(2)->and(Order::count())->toBe(0)->and($state['captures'])->toBe(0);
+    $this->post('https://marketsandmakers.test/cart/add', ['listing_id' => $f['listing']->id, 'group' => 'pickup:'.$location->id, 'quantity' => '1', 'agreement' => app(\App\Services\Marketplace\EventPickupOffers::class)->agreement($offer)])->assertUnprocessable();
 });

@@ -1,12 +1,14 @@
 <?php
 
 return [
+    'maker_invitation' => 'Sell your products, find new customers, find great markets, find your maker friends.',
     'studio_meta' => [
         'id' => env('STUDIO_META_APP_ID'),
         'secret' => env('STUDIO_META_APP_SECRET'),
         'login_config' => env('STUDIO_META_LOGIN_CONFIG_ID'),
     ],
     'enabled' => (bool) env('MARKETPLACE_ENABLED', false),
+    'support_phone' => env('MARKETPLACE_SUPPORT_PHONE', '+18646892446'),
     // Private example-data preview only. This never grants merchant, tenant or payment access.
     'account_preview_user_ids' => array_values(array_map('intval', array_filter(
         explode(',', (string) env('MARKETPLACE_ACCOUNT_PREVIEW_USER_IDS', '')),
@@ -30,6 +32,13 @@ return [
     'api_version' => '2026-10',
     'currency' => 'USD',
     'youtube_read_key' => env('MARKETPLACE_YOUTUBE_READ_KEY'),
+    'youtube_films' => [
+        'HvqxBaLTTiY' => [
+            'maker_slug' => 'modern-forestry-nmeiji',
+            'channel_id' => 'UCbzQ9XZQutOW1ufaeD0tPFg',
+            'poster' => 'images/marketplace/modern-forestry-story-cover.webp',
+        ],
+    ],
     'maker_youtube_channels' => [
         'modern-forestry-nmeiji' => 'UCbzQ9XZQutOW1ufaeD0tPFg',
         'evergrove-software-xwu72m' => 'UCE2XfZo8EQCTTPjqDBIbb8w',

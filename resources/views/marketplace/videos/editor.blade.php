@@ -3,7 +3,7 @@
 @push('head') @vite('resources/js/marketplace-videos.js') @endpush
 @section('content')
 <div class="page-shell watch-editor">
-    <a class="back-link" href="{{ route('marketplace.public.maker.videos', $maker->id) }}">← Maker Studio</a>
+    <a class="back-link" href="{{ route('marketplace.public.maker.videos', $maker->id) }}">Maker Studio</a>
     <h1>{{ $video->exists ? $video->title : 'Create a video' }}</h1>
     @if($video->exists)
         <p><strong>{{ ucfirst($video->status) }}</strong>

@@ -1,38 +1,113 @@
 @extends('marketplace.layout')
 @section('title', $maker->name)
+@push('head') @vite('resources/js/marketplace-feed.js') @endpush
 @section('content')
-<div class="page-shell craft-shop"><a class="back-link" href="/makers">← All makers</a>
-@if($channelArt)<img class="maker-channel-cover" src="{{ $channelArt }}-cover.webp" alt="" width="1280" height="488">@endif
-<div class="maker-intro">
-@if($channelArt)<img class="maker-channel-avatar" src="{{ $channelArt }}-avatar.webp" alt="" width="96" height="96">
-@else<span class="maker-initial large">{{ mb_substr($maker->name,0,1) }}</span>@endif<div>@if(filled($maker->city))<span class="eyebrow">MADE IN {{ strtoupper($maker->city) }}, SOUTH CAROLINA</span>@endif<h1>{{ $maker->name }}</h1><p class="preserve-lines">{{ $maker->story }}</p></div></div>
-<div class="shop-tools">
-    @if($identity)<form method="post" action="{{ route('marketplace.public.maker.follow', $maker->slug) }}">@csrf<input type="hidden" name="following" value="{{ $isFollowing ? 0 : 1 }}"><button class="button secondary">{{ $isFollowing ? 'Unfollow maker' : 'Follow maker' }}</button></form>
-    @else<a class="button secondary" href="{{ route('marketplace.public.account', ['maker' => $maker->slug]) }}">Sign in to follow</a>@endif
-    <a class="text-link" href="#maker-goods">Browse products ↓</a>
-</div>
-@include('marketplace.videos.live')
-<nav class="creator-links" aria-label="{{ $maker->name }} videos">
-    <a class="button secondary" href="{{ route('marketplace.public.watch', ['maker' => $maker->slug, 'format' => 'short']) }}">Watch shorts</a>
-    <a class="button secondary" href="{{ route('marketplace.public.watch', ['maker' => $maker->slug, 'format' => 'long']) }}">Watch long videos</a>
-</nav>
-@if($videos->isNotEmpty())
-    <section aria-labelledby="maker-videos">
-        <div class="heading-row"><h2 id="maker-videos">Latest videos</h2><a class="text-link" href="{{ route('marketplace.public.watch', ['maker' => $maker->slug]) }}">Watch {{ $maker->name }}</a></div>
-        <div class="product-grid">
-            @foreach($videos as $video)
-                <article><a class="maker-channel-video" href="{{ route('marketplace.public.watch.show', $video->id) }}">
-                    <img src="{{ route('marketplace.public.watch.poster', $video->id) }}" loading="lazy" alt="">
-                    <h3>{{ $video->title }}</h3>
-                </a></article>
-            @endforeach
+@php
+    $photos = app(\App\Services\Marketplace\MakerProfile::class)->photos($maker);
+    $portrait = $channelArt ? $channelArt.'-avatar.webp' : $maker->image_url;
+    $cover = $channelArt ? $channelArt.'-cover.webp' : ($photos ? route('marketplace.public.maker.photo', [$maker->slug, array_key_first($photos)]) : $storeGoods->first()['photo_url'] ?? null);
+    $picturedProducts = $listings->getCollection()->filter(fn ($product) => !empty($product->images[0]))->take(6);
+    $communityUrl = route('marketplace.public.community.index', ['maker' => $maker->slug]);
+@endphp
+<article class="mm-profile">
+    <header class="mm-profile-header">
+        <div class="mm-profile-cover">@if($cover)<img src="{{ $cover }}" alt="" fetchpriority="high" width="1280" height="360">@endif</div>
+        <div class="mm-profile-identity">
+            @if($portrait)<img class="mm-profile-avatar" src="{{ $portrait }}" alt="" width="100" height="100">@else<span class="mm-profile-avatar" aria-hidden="true">{{ mb_substr($maker->name, 0, 1) }}</span>@endif
+            <h1>{{ $maker->name }}</h1>
+            @if(filled($bio['location'] ?? null))<p class="mm-profile-location">{{ $bio['location'] }}</p>@endif
+            @if($maker->story)<p class="mm-profile-intro">{{ Str::limit($maker->story, 220) }}</p>@endif
+            <div class="mm-profile-actions">
+                @if($identity)
+                    <form method="post" action="{{ route('marketplace.public.maker.follow', $maker->slug) }}">@csrf
+                        <input type="hidden" name="following" value="{{ $isFollowing ? 0 : 1 }}">
+                        <button class="button {{ $isFollowing ? 'secondary' : '' }}">{{ $isFollowing ? 'Unfollow maker' : 'Follow maker' }}</button>
+                    </form>
+                @else
+                    <a class="button" href="{{ route('marketplace.public.account', ['maker' => $maker->slug]) }}" aria-label="Sign in to follow {{ $maker->name }}">Follow maker</a>
+                @endif
+                <details class="mm-profile-more mm-profile-share" data-share-post><summary>Share profile</summary><div><label>Profile link<input readonly type="url" value="{{ route('marketplace.public.maker', $maker->slug) }}"></label>
+                    <button type="button" hidden data-title="{{ $maker->name }}">Share link</button><small role="status"></small>
+                </div></details>
+                @if($identity)<details class="mm-profile-more"><summary>More<span class="sr-only"> profile actions</span></summary><div>
+                    <a href="{{ route('marketplace.public.makers') }}">Maker directory</a>
+                        <form method="post" action="{{ route('marketplace.public.account.top-eight.maker', $maker->slug) }}">@csrf
+                            <input type="hidden" name="action" value="{{ $inTopEight ? 'remove' : 'add' }}">
+                            <button>{{ $inTopEight ? 'Remove from Top 8' : 'Add to Top 8' }}</button>
+                        </form><a href="{{ route('marketplace.public.account.favorites') }}">Your Top 8</a>
+                </div></details>@endif
+            </div>
         </div>
-    </section>
-@endif
-@if($markets->isNotEmpty())
-    <section><h2>Meet this maker at a market</h2><ul>
-        @foreach($markets as $market)<li><a href="{{ route('marketplace.public.markets', ['maker' => $maker->slug]) }}#market-{{ $market->id }}">{{ $market->name }}</a> · {{ $market->starts_at->timezone($market->timezone)->format('M j, Y') }}</li>@endforeach
-    </ul></section>
-@endif
-<h2 id="maker-goods">Shop {{ $maker->name }}</h2><div class="product-grid">@forelse($listings as $listing)@include('marketplace.partials.card')@empty<p>Fresh goods are on their way. Check back soon.</p>@endforelse</div></div>
+        <nav class="mm-profile-nav" aria-label="Profile sections">
+            @foreach(['overview' => 'Overview', 'products' => 'Products', 'markets' => 'Markets'] as $key => $label)
+                <a href="{{ route('marketplace.public.maker', ['slug' => $maker->slug, ...($key === 'overview' ? [] : ['section' => $key])]) }}" @if($section === $key) aria-current="page" @endif>{{ $label }}</a>
+            @endforeach
+        </nav>
+    </header>
+    <div class="mm-profile-columns mm-profile-view-{{ $section }}">
+        <div class="mm-profile-main">
+            @if($section === 'overview')
+            @include('marketplace.videos.live')
+            <section class="mm-profile-panel" id="maker-posts">
+                <div class="mm-profile-section-title"><h2>Posts</h2><a href="{{ $communityUrl }}">View all posts</a></div>
+                @foreach($posts as $entry)@include('marketplace.community.entry', ['viewer' => $identity])@endforeach
+                @if($posts->isEmpty() && $videos->isNotEmpty())
+                    @php($latest = $videos->first())
+                    <a class="mm-profile-feature" href="{{ route('marketplace.public.watch.show', $latest->id) }}">
+                        <img loading="lazy" src="{{ route('marketplace.public.watch.poster', $latest->id) }}" alt="">
+                        <span><small>Video from {{ $latest->maker->name }}</small><strong>{{ $latest->title }}</strong></span>
+                    </a>
+                @elseif($posts->isEmpty() && $storeGoods->isNotEmpty())
+                    @php($featured = $storeGoods->first())
+                    <a class="mm-profile-feature" href="{{ route('marketplace.public.shop.good', [$featured['maker_slug'], $featured['slug']]) }}">
+                        <img loading="lazy" src="{{ $featured['photo_url'] }}" @if($featured['photo_srcset']) srcset="{{ $featured['photo_srcset'] }}" sizes="(max-width: 760px) 90vw, 620px" @endif alt="{{ $featured['title'] }}">
+                        <span><small>From the shop</small><strong>{{ $featured['title'] }}</strong></span>
+                    </a>
+                @elseif($posts->isEmpty())
+                    <p class="mm-profile-empty">{{ $maker->name }} hasn’t shared any posts yet.</p>
+                @endif
+            </section>
+            @endif
+            @if($section === 'products' || $section === 'overview')
+            <section class="mm-profile-panel" id="maker-goods"><div class="mm-profile-section-title"><h2>Products</h2>@if($section === 'overview')<a href="{{ route('marketplace.public.maker', ['slug' => $maker->slug, 'section' => 'products']) }}">All products</a>@endif</div>
+                @if($listings->isNotEmpty() || $storeGoods->isNotEmpty())
+                    <div class="market-product-grid">
+                        @foreach(($section === 'products' ? $listings : $listings->getCollection()->take(3)) as $listing)@include('marketplace.partials.card')@endforeach
+                        @foreach(($section === 'products' ? $storeGoods : $storeGoods->take(max(0, 3 - $listings->count()))) as $item)@include('marketplace.partials.editorial-shop-card')@endforeach
+                    </div>
+                    @if($section === 'products'){{ $listings->links('marketplace.partials.pagination') }}@endif
+                @else
+                    <p>No products listed yet. <a class="text-link" href="{{ route('marketplace.public.shop') }}">Browse the shop</a></p>
+                @endif
+            </section>
+            @endif
+            @if($section === 'markets')@include('marketplace.partials.maker-appearances')@endif
+            @if($section === 'overview' && ($photos || $picturedProducts->isNotEmpty() || $storeGoods->isNotEmpty()))
+                <section id="maker-photos" class="mm-profile-panel"><h2>Photos</h2><div class="mm-profile-photos">
+                    @foreach($photos as $id => $caption)
+                        <figure><a href="{{ route('marketplace.public.maker.photo', [$maker->slug, $id]) }}"><img src="{{ route('marketplace.public.maker.photo', [$maker->slug, $id]) }}" loading="lazy" alt="{{ $caption }}"></a><figcaption>{{ $caption }}</figcaption></figure>
+                    @endforeach
+                    @foreach($picturedProducts as $product)
+                        <a href="{{ route('marketplace.public.product', $product->slug) }}"><img src="{{ $product->images[0] }}" loading="lazy" alt="{{ $product->title }}"></a>
+                    @endforeach
+                    @foreach($storeGoods->take(max(0, 6 - count($photos) - $picturedProducts->count())) as $good)
+                        <a href="{{ route('marketplace.public.shop.good', [$good['maker_slug'], $good['slug']]) }}"><img src="{{ $good['photo_url'] }}" @if($good['photo_srcset']) srcset="{{ $good['photo_srcset'] }}" sizes="(max-width: 700px) 28vw, 175px" @endif loading="lazy" alt="{{ $good['title'] }}"></a>
+                    @endforeach
+                </div></section>
+            @endif
+            @if($section === 'overview' && $videos->isNotEmpty())
+                <section id="maker-videos" class="mm-profile-panel"><div class="mm-profile-section-title"><h2>Videos</h2><a href="{{ route('marketplace.public.watch', ['maker' => $maker->slug]) }}" aria-label="Watch {{ $maker->name }}">All videos</a></div>
+                    <div class="mm-profile-videos">@foreach($videos as $video)
+                        <a href="{{ route('marketplace.public.watch.show', $video->id) }}"><img src="{{ route('marketplace.public.watch.poster', $video->id) }}" alt="" loading="lazy"><strong>{{ $video->title }}</strong></a>
+                    @endforeach</div>
+                </section>
+            @endif
+        </div>
+        @if($section === 'overview')<div class="mm-profile-side">
+            @include('marketplace.partials.public-maker-story')
+            @include('marketplace.partials.maker-people')
+            @include('marketplace.partials.maker-appearances')
+        </div>@endif
+    </div>
+</article>
 @endsection

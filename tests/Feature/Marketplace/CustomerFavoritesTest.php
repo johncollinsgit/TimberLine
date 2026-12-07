@@ -1,0 +1,240 @@
+<?php
+
+use App\Models\Marketplace\CustomerTopEight;
+use App\Models\Marketplace\Identity;
+use App\Models\Marketplace\Listing;
+use App\Models\Marketplace\Maker;
+use App\Models\Marketplace\Market;
+use App\Models\Marketplace\Membership;
+use App\Models\Marketplace\Order;
+use App\Models\Marketplace\OrderLine;
+use App\Services\Marketplace\MarketplaceNotifications;
+use Illuminate\Routing\RouteCollection;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Str;
+
+beforeEach(function (): void {
+    config(['marketplace.enabled' => true, 'marketplace.checkout_provider' => 'shopify', 'marketplace.host' => 'marketsandmakers.test']);
+    Route::middleware('web')->group(base_path('routes/marketplace.php'));
+    $routes = new RouteCollection;
+    foreach (Route::getRoutes() as $route) {
+        if (str_starts_with((string) $route->getName(), 'marketplace.public.')) {
+            $routes->add($route);
+        }
+    }
+    foreach (Route::getRoutes() as $route) {
+        if (! str_starts_with((string) $route->getName(), 'marketplace.public.')) {
+            $routes->add($route);
+        }
+    }
+    Route::setRoutes($routes);
+    $this->withoutVite();
+    $this->market = 'https://marketsandmakers.test';
+    $this->shopper = Identity::create(['name' => 'Private Shopper', 'email' => 'private@example.test', 'active' => true]);
+});
+
+function favoriteMaker(int $number): Maker
+{
+    return Maker::create(['name' => 'Studio '.$number, 'slug' => 'studio-'.$number, 'city' => 'Easley', 'story' => 'Local textiles', 'status' => 'approved']);
+}
+
+test('a shopper saves an exact reviewed referral privately, independently of native listings and shop filters', function (): void {
+    $items = collect(config('marketplace_editorial_shop.products'));
+    expect($items->pluck('preference_id')->unique()->count())->toBe($items->count())
+        ->and($items->every(fn ($item) => is_int($item['preference_id']) && $item['preference_id'] > 0))->toBeTrue();
+    $item = $items->first();
+    $maker = favoriteMaker(1);
+    $maker->update(['slug' => $item['maker_slug']]);
+    $listing = Listing::create(['id' => $item['preference_id'], 'maker_id' => $maker->id, 'slug' => 'native-towel', 'title' => 'Native woven towel', 'category' => 'Textiles',
+        'description' => 'Woven locally', 'images' => [], 'price_cents' => 2100, 'shipping' => true, 'status' => 'approved']);
+    $save = $this->market.'/shop/goods/'.$item['maker_slug'].'/'.$item['slug'].'/save';
+    $shop = $this->market.'/shop/category/candles?q=Garland';
+    $favorites = $this->market.'/account/favorites';
+    $other = Identity::create(['email' => 'other@example.test', 'active' => true]);
+    $this->get($shop)->assertSee('Sign in to save '.$item['title']);
+    $this->post($save, ['from' => 'shop', 'selected' => 1])->assertForbidden();
+    $this->withSession(['marketplace_identity' => $this->shopper->id]);
+    $this->get($shop)->assertOk()->assertSee('aria-pressed="false"', false);
+    foreach ([1, 1] as $selected) {
+        $this->post($save, ['from' => 'shop', 'selected' => $selected, 'identity_id' => $other->id, 'category_slug' => 'candles', 'filters' => ['q' => 'Garland']])
+            ->assertRedirect($shop.'#shop-good-'.$item['preference_id']);
+    }
+    $this->get($shop)->assertOk()->assertSee('Saved · Remove');
+    $page = $this->get($favorites)->assertOk()->assertSee($item['title'])->assertSee($item['product_url']);
+    expect($page->viewData('saved')->total())->toBe(0)->and($page->viewData('liked')->total())->toBe(0)
+        ->and($page->viewData('savedReferrals')->count())->toBe(1)->and(DB::table('marketplace_product_preferences')->count())->toBe(1);
+    $this->post($this->market.'/products/'.$listing->slug.'/preferences/saved', ['selected' => 1])->assertRedirect();
+    $this->get($favorites)->assertSee($item['title'])->assertSee('Native woven towel');
+    $this->withSession(['marketplace_identity' => $other->id])->get($favorites)->assertDontSee($item['title'])->assertDontSee('Native woven towel');
+    $this->withSession(['marketplace_identity' => $this->shopper->id]);
+    $this->post($save, ['from' => 'favorites', 'selected' => 0])->assertRedirect($favorites.'#saved-products');
+    $this->get($favorites)->assertDontSee($item['title'])->assertSee('Native woven towel');
+    $this->post($save, ['from' => 'product', 'selected' => 1])->assertRedirect();
+    $maker->update(['status' => 'pending']);
+    $this->post($save, ['from' => 'shop', 'selected' => 1])->assertNotFound();
+    $this->get($favorites)->assertDontSee($item['title']);
+});
+
+test('removed, unreviewed or ambiguous referral catalog entries cannot surface a saved product', function (): void {
+    $item = config('marketplace_editorial_shop.products.0');
+    favoriteMaker(1)->update(['slug' => $item['maker_slug']]);
+    $this->withSession(['marketplace_identity' => $this->shopper->id]);
+    $save = $this->market.'/shop/goods/'.$item['maker_slug'].'/'.$item['slug'].'/save';
+    $favorites = $this->market.'/account/favorites';
+    $this->post($save, ['from' => 'shop', 'selected' => 1])->assertRedirect();
+    $this->get($favorites)->assertSee($item['title']);
+    foreach ([[], [[...$item, 'product_url' => 'https://unreviewed.example.test/product']], [$item, [...$item, 'slug' => 'another-product']]] as $catalog) {
+        config(['marketplace_editorial_shop.products' => $catalog]);
+        $this->post($save, ['from' => 'shop', 'selected' => 1])->assertNotFound();
+        $this->get($favorites)->assertDontSee($item['title']);
+    }
+    config(['marketplace_editorial_shop.products' => [$item]]);
+    $this->shopper->update(['active' => false]);
+    $this->post($save, ['from' => 'shop', 'selected' => 0])->assertForbidden();
+});
+
+test('real follows, public top eight additions and invitations notify the current maker owner privately', function (): void {
+    $maker = favoriteMaker(1);
+    $owner = Identity::create(['email' => 'maker@example.test', 'active' => true]);
+    $membership = Membership::create(['maker_id' => $maker->id, 'identity_id' => $owner->id, 'role' => 'owner', 'active' => true]);
+    $shop = $this->market.'/makers/'.$maker->slug;
+    $inbox = $this->market.'/account/notifications';
+    $this->withSession(['marketplace_identity' => $this->shopper->id]);
+    $this->post($shop.'/follow', ['following' => 1])->assertRedirect();
+    $this->post($shop.'/follow', ['following' => 1])->assertRedirect();
+    $this->post($shop.'/top-eight', ['action' => 'add'])->assertRedirect();
+    expect(DB::table('marketplace_customer_notifications')->count())->toBe(1);
+    $this->post($this->market.'/account/top-eight/sharing', ['enabled' => 1])->assertRedirect();
+    $market = new Market(['name' => 'Summer street market']);
+    $market->id = 211;
+    app(MarketplaceNotifications::class)->makerInvited($maker, $market, 321);
+    app(MarketplaceNotifications::class)->makerInvited($maker, $market, 321);
+    $key = DB::table('marketplace_customer_notifications')->where('kind', 'follow')->value('event_key');
+    $this->post($inbox.'/'.$key.'/read')->assertNotFound();
+    $this->get($inbox)->assertOk()->assertDontSee('A customer followed');
+    $this->withSession(['marketplace_identity' => $owner->id]);
+    $this->get($inbox)->assertOk()->assertSee('Notifications, 3 unread')->assertSee('A customer followed Studio 1')
+        ->assertSee('a shared Top 8')->assertSee('Summer street market')->assertDontSee('private@example.test')->assertDontSee('Private Shopper');
+    $this->post($inbox.'/'.$key.'/read')->assertRedirect($inbox);
+    $this->get($inbox)->assertSee('Notifications, 2 unread');
+    $this->post($inbox.'/read')->assertRedirect($inbox);
+    $this->get($inbox)->assertDontSee(' unread')->assertSee('Summer street market');
+    $membership->update(['active' => false]);
+    $this->get($inbox)->assertDontSee('Summer street market')->assertDontSee('A customer followed');
+});
+
+test('pickup updates notify only the order email owner after a confirmed item milestone', function (): void {
+    $order = Order::create(['checkout_id' => 1, 'connection_id' => 1, 'provider_order_gid' => 'fixture-order', 'number' => 'MM-1',
+        'customer' => ['email' => $this->shopper->email], 'email_hash' => hash('sha256', $this->shopper->email),
+        'group_key' => 'pickup:1', 'merchandise_cents' => 2000, 'total_cents' => 2000]);
+    $line = OrderLine::create(['order_id' => $order->id, 'maker_id' => 1, 'listing_id' => 7, 'provider_line_gid' => 'fixture-line',
+        'title' => 'Handwoven cloth', 'quantity' => 1, 'unit_price_cents' => 2000, 'maker_unit_cents' => 1700, 'rate_id' => 1]);
+    $notifications = app(MarketplaceNotifications::class);
+    $notifications->pickupMilestone($line, 'ready');
+    expect($notifications->inbox($this->shopper)->count())->toBe(0);
+    $line->update(['fulfillment_status' => 'ready']);
+    $notifications->pickupMilestone($line, 'ready');
+    $notifications->pickupMilestone($line, 'ready');
+    $this->withSession(['marketplace_identity' => $this->shopper->id]);
+    $this->get($this->market.'/account/notifications')->assertSee('Handwoven cloth is ready for pickup.')->assertSee('/account/orders/'.$order->id, false);
+    $line->update(['fulfillment_status' => 'fulfilled', 'fulfilled_at' => now()]);
+    $notifications->pickupMilestone($line, 'collected');
+    expect($notifications->inbox($this->shopper)->count())->toBe(2);
+    $this->shopper->update(['email' => 'changed@example.test']);
+    $this->get($this->market.'/account/notifications')->assertDontSee('Handwoven cloth');
+});
+
+test('liking and saving are independent private choices for an active shopper and an approved product', function (): void {
+    $maker = favoriteMaker(1);
+    $listing = Listing::create(['maker_id' => $maker->id, 'slug' => 'woven-towel', 'title' => 'Woven hand towel', 'category' => 'Textiles', 'description' => 'Woven locally', 'images' => [], 'price_cents' => 2000, 'shipping' => true, 'status' => 'approved']);
+    $product = $this->market.'/products/woven-towel';
+    $favorites = $this->market.'/account/favorites';
+    $other = Identity::create(['email' => 'other@example.test', 'active' => true]);
+
+    $this->get($favorites)->assertRedirect($this->market.'/account');
+    $this->post($product.'/preferences/liked', ['selected' => 1])->assertForbidden();
+    $this->withSession(['marketplace_identity' => $this->shopper->id]);
+    $this->get($product)->assertOk()->assertSee('Like product')->assertSee('Save product');
+    foreach (['liked', 'saved', 'liked'] as $kind) {
+        $this->post($product.'/preferences/'.$kind, ['selected' => 1, 'identity_id' => $other->id])->assertRedirect($product);
+    }
+    $this->get($product)->assertOk()->assertSee('Unlike product')->assertSee('Unsave product');
+    $page = $this->get($favorites)->assertOk();
+    expect($page->viewData('liked')->total())->toBe(1)->and($page->viewData('saved')->total())->toBe(1);
+    $this->post($product.'/preferences/liked', ['selected' => 0, 'from' => 'favorites'])->assertRedirect($favorites);
+    expect($this->get($favorites)->viewData('liked')->total())->toBe(0);
+    $this->withSession(['marketplace_identity' => $other->id])->get($favorites)->assertOk()->assertDontSee('Woven hand towel');
+
+    $this->withSession(['marketplace_identity' => $this->shopper->id]);
+    $listing->update(['status' => 'pending']);
+    $this->post($product.'/preferences/liked', ['selected' => 1])->assertNotFound();
+    $this->get($favorites)->assertDontSee('Woven hand towel');
+    $listing->update(['status' => 'approved']);
+    $maker->update(['status' => 'pending']);
+    $this->post($product.'/preferences/liked', ['selected' => 1])->assertNotFound();
+    $this->get($favorites)->assertDontSee('Woven hand towel');
+    $maker->update(['status' => 'approved']);
+    $this->post($product.'/preferences/saved', ['selected' => 0])->assertRedirect($product);
+    expect(DB::table('marketplace_product_preferences')->count())->toBe(0);
+    $this->shopper->update(['active' => false]);
+    $this->post($product.'/preferences/saved', ['selected' => 1])->assertForbidden();
+});
+
+test('a shopper can curate and rerank eight distinct public makers from their shop pages', function (): void {
+    $makers = collect(range(1, 9))->map(fn (int $number) => favoriteMaker($number));
+    $path = fn (int $number) => $this->market.'/makers/studio-'.$number.'/top-eight';
+    $this->post($path(1), ['action' => 'add'])->assertForbidden();
+    $this->withSession(['marketplace_identity' => $this->shopper->id]);
+    $this->get($this->market.'/makers/studio-1')->assertOk()->assertSee('Add to Top 8');
+
+    foreach (range(1, 8) as $number) {
+        $this->post($path($number), ['action' => 'add'])->assertRedirect();
+    }
+    $this->post($path(1), ['action' => 'add'])->assertRedirect()->assertSessionHasNoErrors();
+    $this->post($path(9), ['action' => 'add'])->assertSessionHasErrors('maker');
+    $this->post($path(8), ['action' => 'rank', 'position' => 1, 'from' => 'favorites'])->assertRedirect($this->market.'/account/favorites');
+    $this->get($this->market.'/account/favorites')->assertOk()->assertSeeInOrder(['Studio 8', 'Studio 1', 'Studio 2']);
+    $this->get($this->market.'/makers/studio-1')->assertSee('Remove from Top 8');
+    $this->post($path(2), ['action' => 'remove'])->assertRedirect();
+    $this->post($path(9), ['action' => 'add'])->assertRedirect();
+    $rankedIds = collect([8, 1, 3, 4, 5, 6, 7, 9])->map(fn (int $number) => $makers[$number - 1]->id)->all();
+    expect(CustomerTopEight::find($this->shopper->id)->maker_ids)->toBe($rankedIds);
+    $makers[2]->update(['status' => 'pending']);
+    $this->get($this->market.'/account/favorites')->assertOk()->assertDontSee('Studio 3');
+    $this->post($path(3), ['action' => 'add'])->assertNotFound();
+});
+
+test('sharing a Top 8 is optional, conceals private details and revokes the old URL when switched off', function (): void {
+    $maker = favoriteMaker(1);
+    $other = Identity::create(['email' => 'other@example.test', 'active' => true]);
+    $share = $this->market.'/account/top-eight/sharing';
+    $dashboard = $this->market.'/account/favorites';
+    $this->withSession(['marketplace_identity' => $this->shopper->id]);
+    $this->post($share, ['enabled' => 1])->assertSessionHasErrors('sharing');
+    $this->post($this->market.'/makers/'.$maker->slug.'/top-eight', ['action' => 'add'])->assertRedirect();
+    expect(CustomerTopEight::find($this->shopper->id)->share_key)->toBeNull();
+    $this->post($share, ['enabled' => 1])->assertRedirect($dashboard);
+    $key = CustomerTopEight::find($this->shopper->id)->share_key;
+    $this->post($share, ['enabled' => 1])->assertRedirect($dashboard);
+    expect(CustomerTopEight::find($this->shopper->id)->share_key)->toBe($key);
+    $url = $this->market.'/top-eight/'.$key;
+
+    $this->withSession(['marketplace_identity' => null])->get($url)->assertOk()->assertSee('Studio 1')
+        ->assertDontSee('Private Shopper')->assertDontSee('private@example.test')->assertDontSee('Saved products')
+        ->assertDontSee('Turn off sharing')->assertHeader('X-Robots-Tag', 'noindex');
+    $this->withSession(['marketplace_identity' => $other->id])->get($dashboard)->assertDontSee('Studio 1');
+    $this->post($share, ['enabled' => 0, 'identity_id' => $this->shopper->id])->assertRedirect();
+    $this->get($url)->assertOk();
+    $maker->update(['status' => 'pending']);
+    $this->get($url)->assertNotFound();
+    $maker->update(['status' => 'approved']);
+    $this->shopper->update(['active' => false]);
+    $this->get($url)->assertNotFound();
+    $this->shopper->update(['active' => true]);
+    $this->withSession(['marketplace_identity' => $this->shopper->id])->post($share, ['enabled' => 0])->assertRedirect();
+    $this->get($url)->assertNotFound();
+    $this->post($share, ['enabled' => 1])->assertRedirect();
+    expect(CustomerTopEight::find($this->shopper->id)->share_key)->not->toBe($key);
+    $this->get($this->market.'/top-eight/'.Str::uuid())->assertNotFound();
+});

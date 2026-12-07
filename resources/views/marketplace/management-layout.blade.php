@@ -13,7 +13,7 @@
     $makerMode = ($consoleRole ?? '') === 'maker';
     $groups = \App\Services\Marketplace\MarketplaceManagementPresentation::groups($makerMode ? 'maker' : 'operator');
     $activeTab = $consoleTab ?? ($makerMode ? 'products' : 'overview');
-    $activeLabel = collect($groups)->flatMap(fn($items) => $items)->get($activeTab, 'Maker details');
+    $activeLabel = $consoleTitle ?? collect($groups)->flatMap(fn($items) => $items)->get($activeTab, 'Maker details');
     $retainedFilters = $makerMode || $previewMode ? [] : request()->only(['from', 'to', 'maker', 'customer', 'include_test']);
 @endphp
 <body class="mm-console" data-mm-role="{{ $consoleRole ?? 'operator' }}">
@@ -24,6 +24,14 @@
         <div class="mm-context"><span class="mm-context-dot" aria-hidden="true"></span><div>{{ $consoleContext }}<small>{{ $makerMode ? 'Maker workspace' : ($previewMode ? 'Example workspace' : 'Merchant workspace') }}@if($consoleContextHint ?? null) · {{ $consoleContextHint }}@endif</small></div></div>
         <button type="button" class="mm-drawer-close" data-mm-close-nav>Close navigation ×</button>
         <nav aria-label="{{ $makerMode ? 'Maker workspace' : 'Marketplace operations' }}">
+            @if($makerMode)
+                <div class="mm-nav-group"><p>Maker page</p>
+                    <a href="{{ route('marketplace.public.maker.profile.edit', $maker->id) }}" @if($activeTab === 'profile') aria-current="page" @endif><span class="mm-nav-dot" aria-hidden="true"></span>Public profile</a>
+                </div>
+                <div class="mm-nav-group"><p>Reporting</p>
+                    <a href="{{ route('marketplace.public.maker.stats', $maker->id) }}" @if($activeTab === 'stats') aria-current="page" @endif><span class="mm-nav-dot" aria-hidden="true"></span>Maker stats</a>
+                </div>
+            @endif
             @foreach($groups as $group => $items)
                 <div class="mm-nav-group"><p>{{ $group }}</p>
                 @foreach($items as $key => $label)
@@ -31,19 +39,28 @@
                 @endforeach
                 </div>
             @endforeach
+            @if(!$makerMode && !$previewMode)
+                <div class="mm-nav-group"><p>Referrals</p><a href="{{ route('marketplace.operator.referrals') }}" @if($activeTab === 'referrals') aria-current="page" @endif>Carolina Barrel Co.</a></div>
+                <div class="mm-nav-group"><p>Customer service</p><a href="{{ route('marketplace.operator.support') }}" @if($activeTab === 'support') aria-current="page" @endif>Support inbox</a></div>
+            @endif
             @if(!$previewMode)
                 <div class="mm-nav-group"><p>Video</p>
                     @if($makerMode)
                         <a href="{{ $consoleBase }}/studio">Maker Studio</a>
                     @else
                         <a href="{{ route('marketplace.operator.videos') }}">Watch review queue</a>
+                        <a href="{{ route('marketplace.operator.advertising') }}" @if(request()->routeIs('marketplace.operator.advertising')) aria-current="page" @endif>Advertising inquiries</a>
                     @endif
                 </div>
             @endif
         </nav>
         <div class="mm-sidebar-bottom">
-            @if($makerMode)<a href="/account">← Maker account</a><small>Independent makers welcome.<br>No Everbranch subscription required.</small>
-            @else<a href="{{ rtrim(config('app.url'), '/') }}/dashboard">← Back to Everbranch</a><a href="{{ rtrim(config('app.url'), '/') }}/settings/profile">Account & security</a>@endif
+            @if(!$previewMode && !$makerMode)<a href="{{ route('marketplace.operator.pickup') }}">Pickup operations</a>@endif
+            @if(!$previewMode && !$makerMode)<a href="{{ route('marketplace.operator.community') }}">Review community posts</a>@endif
+            @if($makerMode)<a href="/account">Maker account</a><a href="{{ route('marketplace.public.account.security') }}">Sign-in security</a><small>Independent makers welcome.<br>No Everbranch subscription required.</small>
+            @else<a href="{{ rtrim(config('app.url'), '/') }}/dashboard">Back to Everbranch</a><a href="{{ rtrim(config('app.url'), '/') }}/settings/profile">Account & security</a>
+                @if(!$previewMode && \Laravel\Fortify\Features::canManageTwoFactorAuthentication())<a href="{{ rtrim(config('app.url'), '/') }}{{ route('two-factor.show', [], false) }}">Staff two-factor authentication</a>@endif
+            @endif
         </div>
     </aside>
     <button type="button" class="mm-backdrop" data-mm-backdrop hidden tabindex="-1" aria-label="Close navigation"></button>
@@ -51,6 +68,7 @@
         <header class="mm-topbar">
             <button type="button" class="mm-menu" data-mm-menu aria-label="Navigation" aria-controls="mm-navigation" aria-expanded="false">☰</button>
             <div><span class="mm-breadcrumb">{{ $makerMode ? 'Your business' : 'Markets & Makers' }}</span><strong data-mm-page-title>{{ $activeLabel }}</strong></div>
+            @if($makerMode && !$previewMode)@include('marketplace.partials.notification-bell')@endif
             <span class="mm-role-badge">{{ $previewMode ? 'Read-only preview' : ($makerMode ? 'Maker' : 'Operator') }}</span>
         </header>
         @if($previewMode)

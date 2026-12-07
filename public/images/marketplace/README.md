@@ -1,8 +1,21 @@
 # Marketplace image provenance
 
+The category directory uses licensed photographs as editorial illustrations. Published product cards use their maker's actual listing photos. The four category photographs are cropped for small screens under the [Pexels License](https://www.pexels.com/license/).
+
+- Art & Prints — [Linocut printmaking by sury Onaly](https://www.pexels.com/photo/hands-creating-vibrant-linocut-art-prints-outdoors-31092838/).
+- Jewelry — [Close-up of a necklace by Samantha Garrote](https://www.pexels.com/photo/close-up-of-necklace-7695709/).
+- Ceramics — [Artisanal ceramic mugs by Mathias Reding](https://www.pexels.com/photo/artisanal-ceramic-mugs-on-wooden-table-in-amsterdam-31452624/).
+- Candles — [Candle making by Yan Krukau](https://www.pexels.com/photo/person-making-candle-in-glass-cup-7234429/).
+
+The first-visit welcome dialog uses the original Markets & Makers watercolor of white market tents, kept in `welcome/market.webp`.
+
 `markets-makers-wordmark.png` and `markets-makers-mark.png` come from an original generated Markets & Makers design showing two hands presenting a ceramic bowl. The full wordmark appears in site navigation and sign-in mail. The compact symbol is used for app and browser icons.
 
 `pottery-workbench.webp` is an AI-generated watercolor illustration of a pottery workshop. It appears in market invitations and account graphics, separate from actual maker listings.
+
+The three decorative welcome illustrations use original ImageGen watercolors. The customer signup shows a basket of peaches, the maker signup shows a potter in an indigo apron, and the organizer signup shows white pop-up tents. The illustrations represent account roles. Event pages use the event organizer’s sources for photographs.
+
+Carolina Barrel Co.’s cover and avatar use the company’s [official storefront social image](https://carolinabarrelcompany.com/og.png). The square crop preserves the original wordmark printed on that image.
 
 `studio.jpg` and `retail.jpg` are the original Everbranch Android Showcase sample
 photos, reused from `everbranch-field-showroom/public/sample/assets/`. They

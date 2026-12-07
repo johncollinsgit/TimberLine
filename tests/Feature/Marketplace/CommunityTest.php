@@ -1,0 +1,173 @@
+<?php
+
+use App\Models\Marketplace\CommunityEntry;
+use App\Models\Marketplace\CommunityPhoto;
+use App\Models\Marketplace\Identity;
+use App\Models\Marketplace\Maker;
+use App\Models\Marketplace\Membership;
+use App\Models\User;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Routing\RouteCollection;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Str;
+
+beforeEach(function (): void {
+    $this->operator = User::factory()->create(['is_active' => true, 'email_verified_at' => now()]);
+    config(['marketplace.enabled' => true, 'marketplace.host' => 'community-market.test', 'marketplace.checkout_provider' => 'shopify',
+        'app.url' => 'https://app.community.test', 'marketplace.operator_user_ids' => [$this->operator->id]]);
+    Route::middleware('web')->group(base_path('routes/marketplace.php'));
+    $routes = new RouteCollection;
+    foreach ([true, false] as $public) {
+        foreach (Route::getRoutes() as $route) {
+            if (str_starts_with((string) $route->getName(), 'marketplace.public.') === $public) {
+                $routes->add($route);
+            }
+        }
+    }
+    Route::setRoutes($routes);
+    $this->withoutVite();
+    $this->market = 'https://community-market.test';
+    $this->community = $this->market.'/community';
+    $this->review = 'https://app.community.test/marketplace/operations/community';
+    $this->shopper = Identity::create(['email' => 'secret@example.test', 'name' => 'Private profile name', 'active' => true]);
+    $this->other = Identity::create(['email' => 'other@example.test', 'active' => true]);
+});
+
+test('a submitted customer photo is reviewed before publication and separately requires revocable owner permission to feature', function (): void {
+    $key = (string) Str::uuid();
+    $form = ['request_key' => $key, 'actor' => 'customer', 'body' => 'Kiln day at the studio.', 'alt' => 'A green bowl on a workbench'];
+    $this->post($this->community.'/posts', $form)->assertForbidden();
+    $this->withSession(['marketplace_identity' => $this->shopper->id]);
+    $this->post($this->community.'/posts', [...$form, 'photo' => UploadedFile::fake()->image('green-bowl.png', 110, 90)])
+        ->assertRedirect($this->community.'/mine');
+    $this->post($this->community.'/posts', $form)->assertRedirect();
+    $item = CommunityEntry::sole();
+    $photo = $this->community.'/entries/'.$item->id.'/photo';
+    $featuredPhoto = $this->community.'/featured/'.$item->id.'/photo';
+    $consent = $this->community.'/entries/'.$item->id.'/feature-permission';
+    $decision = $this->review.'/'.$item->id;
+    $this->get($this->community.'/mine')->assertOk()->assertSee('Pending');
+    $this->get($photo)->assertOk()->assertHeader('Content-Type', 'image/jpeg');
+    expect(CommunityPhoto::find($item->id)->feature_consented_at)->toBeNull();
+    $this->withSession(['marketplace_identity' => $this->other->id]);
+    $this->get($photo)->assertNotFound();
+    $this->get($this->community)->assertOk()->assertDontSee('Kiln day');
+    $this->post($consent, ['allowed' => 1])->assertNotFound();
+    $this->actingAs(User::factory()->create(['is_active' => true, 'email_verified_at' => now()]))->get($this->review)->assertForbidden();
+    $this->actingAs($this->operator)->get($decision.'/photo')->assertOk();
+    $this->get($this->review)->assertOk()->assertSee('Kiln day');
+    $this->post($decision, ['action' => 'approve'])->assertRedirect();
+    $this->get($this->community)->assertOk()->assertSee('Kiln day')->assertSee('Market member')
+        ->assertDontSee('Private profile name')->assertDontSee('secret@example.test');
+    $this->get($photo)->assertOk();
+    $this->post($decision, ['action' => 'feature'])->assertConflict();
+    $this->get($this->community.'/featured')->assertOk()->assertDontSee($featuredPhoto, false);
+    $this->get($featuredPhoto)->assertNotFound();
+    $this->withSession(['marketplace_identity' => $this->shopper->id])->post($consent, ['allowed' => 1])->assertRedirect();
+    $this->post($decision, ['action' => 'feature'])->assertRedirect();
+    $this->get($this->community.'/featured')->assertOk()->assertSee($featuredPhoto, false);
+    $this->get($featuredPhoto)->assertOk()->assertHeader('Content-Type', 'image/jpeg');
+    $this->post($consent, ['allowed' => 0])->assertRedirect();
+    $this->get($this->community.'/featured')->assertDontSee($featuredPhoto, false);
+    $this->get($featuredPhoto)->assertNotFound();
+    $this->get($photo)->assertOk();
+    $this->post($this->community.'/entries/'.$item->id.'/withdraw')->assertRedirect();
+    $this->withSession(['marketplace_identity' => null])->get($photo)->assertNotFound();
+    $this->get($this->community.'/posts/'.$item->id)->assertNotFound();
+});
+
+test('only approved organizers can publish as their assigned market', function (): void {
+    $market = \App\Models\Marketplace\Market::create(['slug' => 'spring-market', 'name' => 'Spring market', 'kind' => 'market', 'status' => 'published',
+        'address' => '10 Test Street', 'timezone' => 'America/New_York', 'starts_at' => now()->addDay(), 'ends_at' => now()->addDays(2), 'created_by' => $this->operator->id]);
+    $form = ['request_key' => (string) Str::uuid(), 'actor' => 'market:'.$market->id, 'body' => 'Meet the spring vendors'];
+    $this->withSession(['marketplace_identity' => $this->shopper->id]);
+    $this->post($this->community.'/posts', $form)->assertForbidden();
+    $claim = DB::table('marketplace_market_organizers')->insertGetId(['identity_id' => $this->shopper->id, 'market_id' => $market->id,
+        'context' => encrypt('Fixture'), 'requested_name' => $market->name, 'status' => 'requested']);
+    $this->post($this->community.'/posts', $form)->assertForbidden();
+    DB::table('marketplace_market_organizers')->where('id', $claim)->update(['status' => 'approved']);
+    $this->post($this->community.'/posts', $form)->assertRedirect();
+    $entry = CommunityEntry::sole();
+    $this->actingAs($this->operator)->post($this->review.'/'.$entry->id, ['action' => 'approve'])->assertRedirect();
+    $this->get($this->community.'?market=spring-market')->assertOk()->assertSee('Meet the spring vendors')->assertSee('Market organizer');
+    $this->withSession(['marketplace_identity' => $this->other->id])->post($this->community.'/posts', $form)->assertForbidden();
+    $market->update(['status' => 'draft']);
+    $this->get($this->community.'/posts/'.$entry->id)->assertNotFound();
+});
+
+test('maker attribution requires approved ownership and published posts enter the maker feed with moderated comments', function (): void {
+    $maker = Maker::create(['slug' => 'maple-studio', 'name' => 'Maple studio', 'city' => 'Easley', 'story' => 'Original prints.', 'status' => 'approved']);
+    $form = ['request_key' => (string) Str::uuid(), 'actor' => 'maker:'.$maker->id, 'public_name' => 'False brand', 'body' => 'Fresh from the press'];
+    $this->withSession(['marketplace_identity' => $this->shopper->id]);
+    $this->post($this->community.'/posts', $form)->assertForbidden();
+    $this->post($this->community.'/posts', [...$form, 'actor' => 'market:987'])->assertForbidden();
+    $member = Membership::create(['maker_id' => $maker->id, 'identity_id' => $this->shopper->id, 'role' => 'owner', 'active' => true]);
+    $this->post($this->community.'/posts', $form)->assertRedirect();
+    $post = CommunityEntry::sole();
+    $thread = $this->community.'/posts/'.$post->id;
+    $member->update(['active' => false]);
+    $this->actingAs($this->operator)->post($this->review.'/'.$post->id, ['action' => 'approve'])->assertConflict();
+    $member->update(['active' => true]);
+    $this->post($this->review.'/'.$post->id, ['action' => 'approve'])->assertRedirect();
+    $this->get($this->market.'/')->assertOk()->assertSee('Fresh from the press');
+    $this->get($this->community.'?maker=maple-studio')->assertSee('Fresh from the press')->assertDontSee('False brand');
+    $this->get($this->market.'/makers/maple-studio')->assertOk()->assertSee('Fresh from the press')->assertSee($thread.'#comments', false);
+    $this->withSession(['marketplace_identity' => $this->other->id]);
+    $this->post($thread.'/comments', ['request_key' => (string) Str::uuid(), 'actor' => 'customer', 'body' => 'Love the ink texture'])->assertRedirect();
+    $reply = CommunityEntry::where('parent_id', $post->id)->sole();
+    $this->get($thread)->assertOk()->assertDontSee('Love the ink texture');
+    $this->post($this->review.'/'.$reply->id, ['action' => 'approve'])->assertRedirect();
+    $this->get($thread)->assertOk()->assertSee('Love the ink texture');
+    $reaction = $this->community.'/entries/'.$post->id.'/like';
+    $this->post($reaction, ['liked' => 1])->assertRedirect($thread);
+    $this->post($reaction, ['liked' => 1])->assertRedirect($thread);
+    expect(DB::table('marketplace_community_likes')->count())->toBe(1);
+    $this->get($thread)->assertSee('1 like');
+    $this->post($reaction, ['liked' => 0])->assertRedirect($thread);
+    expect(DB::table('marketplace_community_likes')->count())->toBe(0);
+    $this->post($this->community.'/entries/'.$post->id.'/report', ['reason' => 'Please review this attribution'])->assertRedirect();
+    $this->get($this->review.'?filter=reported')->assertOk()->assertSee('Please review this attribution');
+    $this->post($this->review.'/'.$post->id, ['action' => 'hide'])->assertRedirect();
+    $this->get($thread)->assertNotFound();
+    $this->post($this->community.'/entries/'.$reply->id.'/like', ['liked' => 1])->assertNotFound();
+    $this->get($this->market.'/')->assertDontSee('Fresh from the press');
+    $this->get($this->market.'/makers/maple-studio')->assertOk()->assertDontSee('Fresh from the press');
+});
+
+test('reactions and approved replies deliver private deduplicated notifications pointing to the correct conversation page', function (): void {
+    $make = fn (Identity $identity, array $fields = []) => CommunityEntry::create([
+        'request_key' => (string) Str::uuid(), 'identity_id' => $identity->id, 'actor_kind' => 'customer',
+        'public_name' => 'Market member', 'body' => 'A community contribution', 'status' => 'published', 'published_at' => now()->subMinute(), ...$fields,
+    ]);
+    $post = $make($this->shopper);
+    foreach (range(1, 20) as $i) {
+        $make($this->shopper, ['parent_id' => $post->id]);
+    }
+    $reply = $make($this->other, ['parent_id' => $post->id, 'status' => 'pending', 'published_at' => null]);
+    $reaction = $this->community.'/entries/'.$post->id.'/like';
+    $permalink = $this->community.'/entries/'.$reply->id;
+    $inbox = $this->market.'/account/notifications';
+    $this->withSession(['marketplace_identity' => $this->shopper->id])->post($reaction, ['liked' => 1])->assertRedirect();
+    $this->get($inbox)->assertOk()->assertDontSee('Someone liked')->assertDontSee('Someone commented');
+    $this->get($permalink)->assertNotFound();
+
+    $this->withSession(['marketplace_identity' => $this->other->id])->post($reaction, ['liked' => 1])->assertRedirect();
+    $this->post($reaction, ['liked' => 1])->assertRedirect();
+    $this->get($inbox)->assertOk()->assertDontSee('Someone liked');
+    $this->actingAs($this->operator)->post($this->review.'/'.$reply->id, ['action' => 'approve'])->assertRedirect();
+    $this->get($inbox)->assertOk()->assertSee('Your community contribution was published.')->assertDontSee('Someone commented');
+    $this->withSession(['marketplace_identity' => $this->shopper->id])->get($inbox)->assertOk()
+        ->assertSee('Someone commented on your post.')->assertSee($permalink, false)
+        ->assertSee('Someone liked your post.')->assertDontSee('other@example.test');
+    expect(DB::table('marketplace_customer_notifications')->where('kind', 'community_like')->count())->toBe(1);
+    $replyUrl = $this->community.'/posts/'.$post->id.'?page=2#community-'.$reply->id;
+    $this->get($permalink)->assertRedirect($replyUrl);
+    $this->post($permalink.'/like', ['liked' => 1])->assertRedirect($replyUrl);
+    $this->post($permalink.'/report', ['reason' => 'Review this comment'])->assertRedirect($replyUrl);
+    $this->withSession(['marketplace_identity' => $this->other->id])->post($reaction, ['liked' => 0])->assertRedirect();
+    $this->withSession(['marketplace_identity' => $this->shopper->id])->get($inbox)->assertDontSee('Someone liked your post.');
+    $this->post($this->review.'/'.$reply->id, ['action' => 'hide'])->assertRedirect();
+    $this->get($inbox)->assertDontSee('Someone commented');
+    $this->get($permalink)->assertNotFound();
+});

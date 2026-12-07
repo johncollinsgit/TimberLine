@@ -24,4 +24,9 @@ class Market extends Model
     {
         return $this->belongsTo(PickupLocation::class);
     }
+
+    public function source()
+    {
+        return $this->hasOne(MarketSource::class);
+    }
 }

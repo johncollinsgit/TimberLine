@@ -1,0 +1,27 @@
+<section class="panel" id="organizer-access">
+    <h2>Organizer access</h2>
+    <p>Verify each organizer’s connection to the event before granting access to its maker roster and pickup counts.</p>
+    @forelse($organizerRequests as $claim)
+        <details class="section-box">
+            <summary><strong>{{ $claim->market?->name ?? $claim->requested_name }}</strong> · {{ $claim->identity?->email }} · {{ $claim->status === 'requested' ? 'Awaiting review' : 'Approved' }}</summary>
+            @if($claim->context)<p class="preserve-lines">{{ $claim->context }}</p>@endif
+            <form class="inline-actions" method="post" action="{{ route('marketplace.operator.markets.organizers', $claim->id) }}">@csrf
+                @if($claim->status === 'requested')
+                    @unless($claim->market_id)
+                        <label>Event to assign<select name="market_id">
+                            <option value="">Choose the event to approve</option>
+                            @foreach($markets as $event)<option value="{{ $event->id }}">{{ $event->name }} · {{ $event->starts_at->timezone($event->timezone)->format('M j, Y') }}</option>@endforeach
+                        </select></label>
+                    @endunless
+                    <button class="button compact" name="decision" value="approve">Grant organizer access</button>
+                    <button class="button compact secondary" name="decision" value="decline">Decline request</button>
+                @else
+                    <button class="button compact secondary" name="decision" value="revoke">Revoke organizer access</button>
+                @endif
+            </form>
+        </details>
+    @empty
+        <p>No organizer requests or active assignments.</p>
+    @endforelse
+    {{ $organizerRequests->links('marketplace.partials.pagination') }}
+</section>

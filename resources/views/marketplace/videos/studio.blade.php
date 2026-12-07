@@ -2,7 +2,7 @@
 @section('title', 'Maker Studio')
 @section('content')
 <div class="page-shell">
-    <a class="back-link" href="{{ route('marketplace.public.maker.dashboard', $maker->id) }}">← {{ $maker->name }} workspace</a>
+    <a class="back-link" href="{{ route('marketplace.public.maker.dashboard', $maker->id) }}">{{ $maker->name }} workspace</a>
     <h1>{{ $maker->name }} <span>· Maker Studio</span></h1>
     @if($invited)
         <p>Upload footage and add a caption. @if($maker->videoTrustVersion())Choose Publish now to put the finished video on your maker page and in Watch.@else Submit it for editorial review to appear on your maker page and in Watch.@endif</p>
@@ -33,13 +33,17 @@
     @endif
     <div class="dashboard-list">
         @forelse($videos as $video)
-            <article class="panel"><h2><a href="{{ route('marketplace.public.maker.videos.edit', [$maker->id, $video->id]) }}">{{ $video->title }}</a></h2>
+            <article class="panel"><h2>
+                @if($video->source_type === \App\Models\Marketplace\MakerVideo::YOUTUBE)
+                    @if($video->status === 'approved')<a href="{{ route('marketplace.public.watch.show', $video->id) }}">{{ $video->title }}</a>@else{{ $video->title }}@endif
+                @else<a href="{{ route('marketplace.public.maker.videos.edit', [$maker->id, $video->id]) }}">{{ $video->title }}</a>@endif
+            </h2>
                 <p>{{ ucfirst($video->format) }} video · {{ ucfirst($video->status) }} · {{ number_format($video->views) }} views</p>
             </article>
         @empty
             @if($invited)<p>Your first video will appear here after you save a draft.</p>@endif
         @endforelse
     </div>
-    {{ $videos->links() }}
+    {{ $videos->links('marketplace.partials.pagination') }}
 </div>
 @endsection

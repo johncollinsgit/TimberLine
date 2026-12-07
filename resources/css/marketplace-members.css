@@ -1,0 +1,27 @@
+.member-hub { max-width: 1100px; }
+.member-hub > section { margin-block: 32px; }
+.hub-intro { display: grid; gap: 24px; align-items: center; }
+.hub-intro img { display: block; width: 100%; height: auto; border-radius: 10px; }
+.hub-cards { display: grid; gap: 12px; margin: 18px 0 28px; }
+.hub-cards > * { padding: 18px; border: 1px solid var(--line); border-radius: 10px; background: white; min-width: 0; }
+.hub-cards h2, .hub-cards h3 { color: var(--leaf); font: 700 1.45rem/1.15 var(--market-display); margin: 0 0 .4em; overflow-wrap: anywhere; }
+.hub-cards p { margin: 0; }
+.hub-cards > a:hover, .role-picker a:hover { border-color: var(--leaf); }
+.hub-actions, .role-picker { display: flex; flex-wrap: wrap; gap: 6px 12px; }
+.hub-actions a, .role-picker a { display: inline-flex; align-items: center; min-height: 44px; color: var(--leaf); font-weight: 600; }
+.role-picker { margin: 18px 0; gap: 6px; }
+.role-picker a { padding: 4px 12px; border-radius: 24px; border: 1px solid var(--line); background: white; }
+.role-picker [aria-current] { background: var(--leaf); border-color: var(--leaf); color: white; }
+.hub-steps { display: grid; gap: 10px; padding-left: 1.25rem; }
+.member-hub label, .member-hub .stack { min-width: 0; }
+.member-hub .stack { max-width: 42rem; }
+@media (min-width: 720px) {
+    .hub-intro { grid-template-columns: 1.2fr 1fr; }
+    .hub-cards { grid-template-columns: repeat(auto-fit,minmax(190px,1fr)); }
+}
+@media (max-width: 719px) {
+    .hub-intro img { max-height: 180px; object-fit: cover; }
+    .member-hub input, .member-hub textarea, .member-hub select,
+    .customer-account input, .customer-account textarea { font-size: 16px; max-width: 100%; }
+    .member-hub .button, .customer-account .button { min-height: 44px; }
+}

@@ -1,0 +1,42 @@
+.fee-guide { max-width: 1150px; }
+.fee-guide .fee-intro {
+    display: grid; align-items: center; gap: 1.5rem;
+    padding-bottom: clamp(1.5rem, 3vw, 3rem); border-bottom: 1px solid var(--line);
+}
+.fee-intro h1 { margin: .6rem 0; }
+.fee-intro p { max-width: 43ch; font-size: 1.125rem; }
+.fee-intro img { width: 100%; height: auto; max-height: 13rem; object-fit: cover; border-radius: .55rem; }
+.fee-guide > section { margin-block: clamp(1.8rem, 4.5vw, 3.6rem); }
+.fee-guide h2 { margin-bottom: .85rem; }
+.fee-schedule { display: grid; margin: 1rem 0; background: var(--white); border: 1px solid var(--line); border-radius: .65rem; overflow: hidden; }
+.fee-schedule > div { padding: 1.25rem; }
+.fee-schedule > div + div { border-top: 1px solid var(--line); }
+.fee-schedule dt, .fee-calculator label { font-weight: 600; }
+.fee-schedule dd { margin: .45rem 0 0; color: var(--muted); }
+.fee-schedule strong { display: block; color: var(--leaf); font: 700 clamp(2rem, 4vw, 2.9rem)/1.05 var(--market-display); margin-bottom: .5rem; }
+.fee-calculator { display: grid; gap: 1.3rem; background: var(--cream); border-radius: .75rem; padding: clamp(1rem, 4vw, 2.5rem); }
+.fee-calculator form, .fee-calculator label { display: grid; gap: .45rem; }
+.fee-calculator form { gap: 1rem; }
+.fee-calculator form > button { justify-self: start; }
+.fee-inputs { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(5.5rem, 1fr); gap: .75rem; }
+.fee-calculator input, .fee-calculator select { width: 100%; max-width: 100%; min-width: 0; min-height: 44px; font-size: 1rem; }
+.fee-error { color: #852d20; font-weight: 500; }
+.fee-receipt { align-self: center; background: var(--white); padding: clamp(1rem, 2.8vw, 1.75rem); border: 1px solid var(--line); border-radius: .45rem; }
+.fee-receipt h3 { margin: 0 0 .8rem; font-size: 1.65rem; }
+.fee-receipt dl { margin: 0; }
+.fee-receipt dl > div { display: flex; justify-content: space-between; gap: .8rem; padding: .4rem 0; }
+.fee-receipt dd { margin: 0; font-variant-numeric: tabular-nums; text-align: right; }
+.fee-receipt .fee-net { align-items: baseline; border-top: 1px dashed var(--muted); margin-top: .6rem; padding-top: .75rem; color: var(--leaf); font-weight: 700; }
+.fee-net dd { font: 700 clamp(1.5rem, 4vw, 2.1rem)/1.15 var(--market-display); overflow-wrap: anywhere; }
+.fee-examples { max-width: 45rem; }
+.fee-examples table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.fee-examples caption { text-align: left; color: var(--muted); margin-bottom: .5rem; }
+.fee-examples th, .fee-examples td { padding: .6rem .35rem; text-align: right; border-bottom: 1px solid var(--line); }
+.fee-examples th:first-child { text-align: left; }
+.fee-examples p { margin: 1rem 0; }
+@media (min-width: 700px) {
+    .fee-guide .fee-intro, .fee-calculator { grid-template-columns: 1fr 1fr; gap: clamp(1.5rem, 4vw, 3.4rem); }
+    .fee-intro img { max-height: 18rem; }
+    .fee-schedule { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .fee-schedule > div + div { border-top: 0; border-left: 1px solid var(--line); }
+}

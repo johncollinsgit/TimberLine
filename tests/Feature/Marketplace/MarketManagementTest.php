@@ -62,6 +62,57 @@ function marketTestSale(array $f, bool $testMode = false): Order
 
     return $order;
 }
+
+test('maker stats use only owned reconciled merchandise and compare local reporting dates', function (): void {
+    $this->travelTo(\Carbon\Carbon::parse('2026-11-04 15:00:00', 'UTC'));
+    $f = marketAdminFixture();
+    $other = Maker::create(['name' => 'Another maker', 'slug' => 'another-maker', 'city' => 'Greenville', 'status' => 'approved', 'story' => 'Another workshop']);
+    $makeTag = function (Maker $maker, int $plays, int $clicks) {
+        $video = \App\Models\Marketplace\MakerVideo::create(['maker_id' => $maker->id, 'title' => 'Studio film', 'format' => 'short', 'source_path' => 'test/film', 'source_type' => 'video/mp4', 'views' => $plays]);
+
+        return $video->tags()->create(['label' => 'Test mug', 'product_key' => 'test-mug', 'clicks' => $clicks]);
+    };
+    $tag = $makeTag($f['maker'], 21, 6);
+    $makeTag($other, 200, 100);
+
+    $order = marketTestSale($f);
+    $order->update(['created_at' => '2026-10-29 04:00:00']);
+    $line = $order->lines()->firstOrFail();
+    $line->update(['unit_price_cents' => 1235, 'quantity' => 3, 'refunded_quantity' => 1, 'discount_cents' => 200, 'video_tag_id' => $tag->id]);
+    $secondLine = $line->replicate();
+    $secondLine->fill(['provider_line_gid' => 'another-owned-item', 'quantity' => 1, 'refunded_quantity' => 0, 'unit_price_cents' => 299, 'discount_cents' => 0])->save();
+    $otherLine = $line->replicate();
+    $otherLine->fill(['provider_line_gid' => 'other-maker-item', 'maker_id' => $other->id, 'unit_price_cents' => 90000])->save();
+
+    $returned = marketTestSale($f);
+    $returned->lines()->update(['refunded_quantity' => 2, 'video_tag_id' => $tag->id]);
+    marketTestSale($f)->update(['created_at' => '2026-10-29 03:59:59']);
+    marketTestSale($f)->update(['review_required' => true]);
+    marketTestSale($f, true);
+    marketTestSale($f)->update(['created_at' => '2026-11-05 14:00:00']);
+
+    $url = 'https://marketsandmakers.test/maker/'.$f['maker']->id.'/stats';
+    $this->get($url)->assertForbidden();
+    $response = $this->withSession(['marketplace_identity' => $f['identity']->id])->get($url.'?days=7')
+        ->assertOk()->assertSeeText('Maker stats')->assertSeeText('Product-tag clicks · lifetime')
+        ->assertSeeText('Unavailable')->assertSeeText('$26.36')->assertDontSee('buyer@market.example.test');
+    $report = $response->viewData('report');
+    expect($report['current'])->toBe([
+        'orders' => 2, 'units' => 6, 'refunded_units' => 3, 'gross_cents' => 14004, 'discount_cents' => 1200,
+        'refund_cents' => 10168, 'net_cents' => 2636, 'video_orders' => 1, 'video_sales_cents' => 2636,
+    ])->and($report['previous']['net_cents'])->toBe(9000)
+        ->and($report['trend'])->toHaveCount(7)->and($report['trend']['2026-10-29']['net_cents'])->toBe(2636)
+        ->and($report['video_plays'])->toBe(21)->and($report['video_clicks'])->toBe(6);
+    $this->get($url)->assertOk()->assertViewHas('days', 30);
+    $ninety = $this->get($url.'?days=90')->assertOk();
+    expect($ninety->viewData('report')['trend'])->toHaveCount(13);
+    $this->getJson($url.'?days=400')->assertUnprocessable();
+    $this->get('https://marketsandmakers.test/maker/'.$other->id.'/stats')->assertForbidden();
+    Membership::where('maker_id', $f['maker']->id)->update(['active' => false]);
+    $this->get($url)->assertForbidden();
+    Http::assertNothingSent();
+});
+
 test('merchant management offers sales customers discounts maker drill downs markets pickups and connections', function (): void {
     $f = marketAdminFixture();
     marketTestSale($f);
@@ -116,7 +167,7 @@ test('public market feed orders listing and lineup updates separately from the m
     $page = $this->get($feed)->assertOk()->assertViewIs('marketplace.market-feed')
         ->assertSeeTextInOrder([$f['maker']->name, 'Autumn Craft Fair', 'Winter Clay Market', 'Autumn Craft Fair'])
         ->assertSee(route('marketplace.public.maker', $f['maker']->slug))
-        ->assertSee(route('marketplace.public.markets', ['market' => $latestListing->id]).'#market-'.$latestListing->id)
+        ->assertSee(route('marketplace.public.markets.show', $latestListing->slug))
         ->assertDontSeeText('Private draft market')->assertDontSeeText('Cancelled craft fair')
         ->assertDontSeeText('Private pending studio')->assertDontSeeText('Invited studio')
         ->assertDontSee('Confidential lineup notes')->assertDontSee('Private Supplier LLC');
@@ -185,12 +236,27 @@ test('export marketplace management browser fixtures', function (): void {
     }
     $f = marketAdminFixture();
     $f['listing']->update(['images' => ['/images/marketplace/studio.jpg']]);
+    foreach ([1, 2] as $week) {
+        $event = Market::create(['name' => 'Fixture market '.$week, 'slug' => 'fixture-market-'.$week, 'status' => 'published',
+            'address' => '123 Fictional Street', 'starts_at' => now()->addWeeks($week), 'ends_at' => now()->addWeeks($week)->addHour(), 'created_by' => $f['owner']->id]);
+        $event->source()->create(['source_key' => 'fixture:week-'.$week, 'source_url' => 'https://organizer.example.test/calendar', 'verified_on' => now()->toDateString(),
+            'latitude' => 34.95, 'longitude' => -82.44, 'content_hash' => hash('sha256', 'fixture-'.$week)]);
+    }
     foreach (['/', '/market-feed', '/markets', '/makers', '/watch', '/watch/live', '/sell', '/shop'] as $path) {
         $response = $this->get('https://marketsandmakers.test'.$path)->assertOk();
         $fixture = $path === '/' ? 'shopper' : 'public-'.str_replace('/', '-', ltrim($path, '/'));
         file_put_contents($directory.'/'.$fixture.'.html', $response->getContent());
     }
     $order = marketTestSale($f);
+    $ownerKey = Str::random(64);
+    $checkout = Checkout::findOrFail($order->checkout_id);
+    $snapshot = $checkout->snapshot;
+    $snapshot['lines'][0]['cart_key'] = $f['listing']->id.':shipping';
+    $snapshot['lines'][0]['quantity'] = 2;
+    $checkout->update(['session_hash' => hash('sha256', $ownerKey), 'snapshot' => $snapshot]);
+    $receipt = $this->withSession(['marketplace_cart_owner' => $ownerKey])
+        ->get('https://marketsandmakers.test/checkout/'.$checkout->uuid)->assertOk()->assertDontSee('market-welcome-template');
+    file_put_contents($directory.'/checkout-confirmed.html', $receipt->getContent());
     $order->update(['review_required' => true, 'review_reason' => 'Fictional operator review hold']);
     \App\Models\Marketplace\Statement::create(['uuid' => (string) Str::uuid(), 'maker_id' => $f['maker']->id, 'status' => 'review', 'amount_cents' => 8500]);
     $this->actingAs($f['owner']);
@@ -210,6 +276,10 @@ test('export marketplace management browser fixtures', function (): void {
     foreach ([1, 2] as $page) {
         $response = $this->withSession(['marketplace_identity' => $f['identity']->id])->get('https://marketsandmakers.test/maker/'.$f['maker']->id.'?page='.$page)->assertOk();
         file_put_contents($directory.'/maker-orders-page-'.$page.'.html', $response->getContent());
+    }
+    foreach ([7, 30] as $days) {
+        $response = $this->get('https://marketsandmakers.test/maker/'.$f['maker']->id.'/stats?days='.$days)->assertOk();
+        file_put_contents($directory.'/maker-stats-'.$days.'.html', $response->getContent());
     }
     config(['marketplace.account_preview_user_ids' => [$f['owner']->id], 'marketplace.enabled' => false, 'marketplace.checkout_enabled' => false, 'marketplace.host' => '']);
     foreach (array_keys(array_merge(...array_values(\App\Services\Marketplace\MarketplaceManagementPresentation::groups()))) as $tab) {
@@ -241,9 +311,9 @@ test('maker fulfillment pagination retains the orders section across more than t
     }
     $this->withSession(['marketplace_identity' => $f['identity']->id]);
     $url = 'https://marketsandmakers.test/maker/'.$f['maker']->id;
-    $first = $this->get($url)->assertOk()->assertSee('page=2#orders', false)->assertSeeText('Fictional owned item 21');
+    $first = $this->get($url)->assertOk()->assertSee('page=2#orders', false)->assertSee('rel="next">Next</a>', false)->assertSeeText('Fictional owned item 21');
     expect($first->viewData('lines')->count())->toBe(20)->and($first->viewData('lines')->pluck('title')->all())->not->toContain('Fictional owned item 1');
-    $response = $this->get($url.'?page=2')->assertOk()->assertSee('page=1#orders', false)->assertSeeText('Fictional owned item 1')->assertDontSeeText('Fictional owned item 21');
+    $response = $this->get($url.'?page=2')->assertOk()->assertSee('page=1#orders', false)->assertSee('rel="prev">Previous</a>', false)->assertSeeText('Fictional owned item 1')->assertDontSeeText('Fictional owned item 21');
     expect($response->viewData('lines')->total())->toBe(21)->and($response->viewData('lines')->count())->toBe(1);
     Http::assertNothingSent();
 });
