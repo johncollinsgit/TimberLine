@@ -19,7 +19,7 @@
     <nav aria-label="Main navigation">
         <a href="{{ $marketRoot }}/market-feed" @if(request()->routeIs('marketplace.public.market-feed')) aria-current="page" @endif>Market Feed</a>
         <a href="{{ $marketRoot }}/" @if(request()->routeIs('marketplace.public.home')) aria-current="page" @endif>Maker Feed</a>
-        <a href="{{ $marketRoot }}/markets" @if(request()->routeIs('marketplace.public.markets')) aria-current="page" @endif>Markets</a>
+        <a href="{{ $marketRoot }}/markets" @if(request()->routeIs('marketplace.public.markets')) aria-current="page" @elseif(request()->routeIs('marketplace.public.markets.*')) aria-current="location" @endif>Markets</a>
         <a href="{{ $marketRoot }}/makers" @if(request()->routeIs('marketplace.public.makers')) aria-current="page" @endif>Makers</a>
         <a href="{{ $marketRoot }}/watch" @if(request()->routeIs('marketplace.public.watch')) aria-current="page" @endif>Watch</a>
         <a href="{{ $marketRoot }}/watch/live" @if(request()->routeIs('marketplace.public.watch.live')) aria-current="page" @endif>Watch Live</a>

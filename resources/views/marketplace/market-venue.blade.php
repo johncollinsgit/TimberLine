@@ -1,0 +1,20 @@
+@extends('marketplace.layout')
+@section('title', $profile['name'])
+@section('content')
+<article class="page-shell narrow">
+    <a class="text-link" href="{{ route('marketplace.public.markets') }}">All markets</a>
+    <h1>{{ $profile['name'] }}</h1>
+    <p>{{ $profile['about'] }}</p><p><strong>{{ $profile['place'] }}</strong><br>{{ $profile['address'] }}</p>
+    <div class="inline-actions"><a class="text-link" href="{{ $profile['official_url'] }}">Market website</a>
+        <a class="text-link" href="{{ $profile['calendar_url'] }}">Official calendar</a>
+        <a class="text-link" href="{{ $profile['photos_url'] }}">{{ $profile['photos_label'] }}</a>
+    </div>
+    <section class="panel"><h2>Upcoming dates</h2>
+        @forelse($markets as $market)
+            <a class="board-maker" href="{{ route('marketplace.public.markets.show', $market->slug) }}"><span><strong>{{ $market->name }}</strong>
+                <small>{{ $market->starts_at->timezone($market->timezone)->format('D, M j, Y · g:i a T') }}</small></span></a>
+        @empty<p>Check the official calendar for upcoming market dates.</p>@endforelse
+        {{ $markets->links() }}
+    </section>
+</article>
+@endsection

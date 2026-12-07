@@ -40,6 +40,9 @@ if (config('marketplace.host')) {
         Route::post('/maker/{id}/advertising', [\App\Http\Controllers\Marketplace\AdvertisingController::class, 'requestPlacement'])->whereNumber('id')->middleware('throttle:8,60,mm-ad-request')->name('maker.advertising');
         Route::get('/seller-fees', [\App\Http\Controllers\Marketplace\SellerFeesController::class, 'index'])->name('fees');
         Route::get('/markets', [\App\Http\Controllers\Marketplace\MarketController::class, 'index'])->name('markets');
+        Route::get('/markets/venues/{venue}', [\App\Http\Controllers\Marketplace\MarketController::class, 'venue'])
+            ->where('venue', '[a-z0-9-]+')->name('markets.venue');
+        Route::get('/markets/{slug}', [\App\Http\Controllers\Marketplace\MarketController::class, 'show'])->name('markets.show');
         Route::prefix('/maker/{id}/studio/social')->whereNumber('id')->middleware('throttle:20,1')->group(function () {
             Route::get('/accounts', [SocialVideoImportController::class, 'accounts'])->name('maker.social.accounts');
             Route::get('/{platform}/{account}', [SocialVideoImportController::class, 'clips'])->whereIn('platform', ['instagram', 'facebook'])->whereNumber('account');

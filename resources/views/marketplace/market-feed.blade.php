@@ -21,9 +21,7 @@
                 <h2>@if($update->maker_id)<a class="text-link" href="{{ route('marketplace.public.maker', $update->maker_slug) }}">{{ $update->maker_name }}</a> at @endif{{ $update->name }}</h2>
                 <p><time datetime="{{ $start->toIso8601String() }}">{{ $start->format('D, M j, Y · g:i a T') }}</time><br>{{ $update->address }}</p>
                 @if(!$update->maker_id && $update->description)<p>{{ Str::limit($update->description, 240) }}</p>@endif
-                @if($update->ends_at->isFuture())
-                    <a class="post-action" href="{{ route('marketplace.public.markets', ['market' => $update->id]) }}#market-{{ $update->id }}">View market details <span aria-hidden="true">→</span></a>
-                @endif
+                <a class="post-action" href="{{ route('marketplace.public.markets.show', $update->slug) }}">View market details <span aria-hidden="true">→</span></a>
             </div>
         </article>
     @empty
