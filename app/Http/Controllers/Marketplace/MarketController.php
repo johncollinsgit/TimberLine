@@ -18,14 +18,35 @@ class MarketController extends Controller
 {
     public function index(Request $request)
     {
-        $filters = $request->validate(['maker' => 'nullable|string|max:160']);
+        $filters = $request->validate(['maker' => 'nullable|string|max:160', 'market' => 'nullable|integer|min:1']);
         $markets = Market::where('status', 'published')->where('ends_at', '>=', now())
+            ->when($filters['market'] ?? null, fn ($query, $id) => $query->whereKey($id))
             ->when($filters['maker'] ?? null, fn ($q, $slug) => $q->whereHas('makers', fn ($makers) => $makers->where('marketplace_makers.slug', $slug)
                 ->where('marketplace_makers.status', 'approved')->where('marketplace_market_makers.status', 'approved')))
             ->with(['makers' => fn ($q) => $q->where('marketplace_market_makers.status', 'approved')->where('marketplace_makers.status', 'approved')])
             ->orderBy('starts_at')->paginate(20)->withQueryString();
 
         return view('marketplace.markets', compact('markets'));
+    }
+
+    public function feed()
+    {
+        $published = Market::query()->where('marketplace_markets.status', 'published')
+            ->select(['marketplace_markets.id', 'marketplace_markets.name', 'marketplace_markets.description',
+                'marketplace_markets.image_url', 'marketplace_markets.address', 'marketplace_markets.timezone',
+                'marketplace_markets.starts_at', 'marketplace_markets.ends_at']);
+
+        $listings = (clone $published)->selectRaw('coalesce(marketplace_markets.updated_at, marketplace_markets.created_at) as posted_at, null as maker_id, null as maker_name, null as maker_slug');
+        $lineups = $published->join('marketplace_market_makers as participation', 'participation.market_id', '=', 'marketplace_markets.id')
+            ->join('marketplace_makers as makers', 'makers.id', '=', 'participation.maker_id')
+            ->where('participation.status', 'approved')->where('makers.status', 'approved')
+            ->selectRaw('coalesce(participation.updated_at, participation.created_at) as posted_at, makers.id as maker_id, makers.name as maker_name, makers.slug as maker_slug');
+
+        $updates = Market::query()->fromSub($listings->unionAll($lineups), 'updates')
+            ->whereNotNull('posted_at')->withCasts(['posted_at' => 'datetime'])
+            ->orderByDesc('posted_at')->orderByDesc('id')->orderBy('maker_id')->paginate(12);
+
+        return view('marketplace.market-feed', compact('updates'));
     }
 
     public function save(Request $request)

@@ -44,7 +44,7 @@
     </section>
     <section id="orders"><h2>Your orders</h2>
         @forelse($orders as $order)<a class="order-summary panel" href="/account/orders/{{ $order->id }}"><div><strong>{{ $order->number }}</strong><p>{{ $order->created_at->format('M j, Y') }} · {{ $order->group_key === 'shipping' ? 'Shipping' : 'Market pickup' }} {{ $order->test_mode ? '· Test order' : '' }}</p></div><span>${{ number_format($order->total_cents/100,2) }} →</span></a>
-        @empty<p>Orders placed with this email will appear here.</p><a class="text-link" href="/#shop">Shop handmade goods →</a>@endforelse{{ $orders->links() }}
+        @empty<p>Orders placed with this email will appear here.</p><a class="text-link" href="/shop">Shop handmade goods →</a>@endforelse{{ $orders->links() }}
     </section>
     <div class="account-foot"><p>Signed in as {{ $identity->email }}.</p><a class="text-link" href="/sell">Your maker workspace →</a>
         <form action="/account/logout" method="post">@csrf<button class="text-button">Sign out</button></form>

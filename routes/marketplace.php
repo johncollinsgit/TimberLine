@@ -21,6 +21,9 @@ Route::get('/marketplace/preview', \App\Http\Controllers\Marketplace\AccountPrev
 if (config('marketplace.host')) {
     Route::domain(config('marketplace.host'))->middleware(MarketplacePublicHost::class)->name('marketplace.public.')->group(function (): void {
         Route::get('/', [StorefrontController::class, 'index'])->name('home');
+        Route::get('/market-feed', [\App\Http\Controllers\Marketplace\MarketController::class, 'feed'])->name('market-feed');
+        Route::get('/makers', [StorefrontController::class, 'makers'])->name('makers');
+        Route::get('/shop', [StorefrontController::class, 'shop'])->name('shop');
         Route::prefix('/studio-auth/meta')->middleware('throttle:30,1,studio-meta')->group(function (): void {
             Route::get('/start', [\App\Http\Controllers\Marketplace\StudioMetaController::class, 'start'])->name('studio.meta.start');
             Route::get('/callback', [\App\Http\Controllers\Marketplace\StudioMetaController::class, 'callback'])->name('studio.meta.callback');
@@ -57,6 +60,7 @@ if (config('marketplace.host')) {
             });
         Route::get('/watch/live/{session}/player', [\App\Http\Controllers\Marketplace\MakerLiveController::class, 'player'])->whereUuid('session')->middleware('throttle:90,1,mm-live-player')->name('live.player');
         Route::get('/watch', [WatchController::class, 'index'])->name('watch');
+        Route::get('/watch/live', [WatchController::class, 'live'])->name('watch.live');
         Route::get('/watch/{videoId}', [WatchController::class, 'show'])->whereNumber('videoId')->name('watch.show');
         Route::get('/watch/{videoId}/film', [WatchController::class, 'file'])->whereNumber('videoId')->name('watch.file');
         Route::get('/watch/{videoId}/poster.jpg', [WatchController::class, 'poster'])->whereNumber('videoId')->name('watch.poster');
