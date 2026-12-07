@@ -1,5 +1,9 @@
 ## Admin workspace navigation
 
+## Markets & Makers video publishing
+
+The maker application links short and long Watch feeds. Approved owners can request video access in Maker Studio. Invited makers can select a format when uploading or grant their desktop connection permission to submit a video for editorial review. Operators can also trust a channel for direct publication. Both the owner and desktop uploader must explicitly choose direct publication, and the worker rechecks the channel before releasing the video.
+
 Everbranch admins can type a company name in **Search workspaces** at the top of the desktop sidebar or below the mobile header. Results appear as you type, including companies you have never pinned or visited. Each result offers **Manage** and, for active members, **Open console**. Focusing the empty field shows up to five pinned and recent shortcuts combined.
 
 ## Watershed leadership approval

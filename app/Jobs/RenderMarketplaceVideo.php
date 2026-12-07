@@ -2,12 +2,14 @@
 
 namespace App\Jobs;
 
+use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\MakerVideo;
 use App\Services\Marketplace\MakerVideoRenderer;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -23,8 +25,11 @@ class RenderMarketplaceVideo implements ShouldQueue
 
     public bool $failOnTimeout = true;
 
-    public function __construct(public int $videoId, public int $revision)
+    public ?string $trustVersion = null;
+
+    public function __construct(public int $videoId, public int $revision, ?string $trustVersion = null)
     {
+        $this->trustVersion = $trustVersion;
         $this->onConnection('maker_video')->onQueue('maker-video');
     }
 
@@ -43,7 +48,16 @@ class RenderMarketplaceVideo implements ShouldQueue
         $retained = false;
         try {
             $duration = $renderer->render($video, $output);
-            $retained = (bool) $current->update(['status' => 'review', 'render_path' => $output, 'duration' => $duration]);
+            $retained = DB::transaction(function () use ($current, $video, $output, $duration) {
+                $publish = false;
+                if ($this->trustVersion !== null) {
+                    $maker = Maker::lockForUpdate()->find($video->maker_id);
+                    $publish = $maker?->videoTrustVersion() === $this->trustVersion && MakerVideo::invited($video->maker_id);
+                }
+
+                return (bool) $current->update(['status' => $publish ? 'approved' : 'review', 'publish_at' => $publish ? now() : null,
+                    'render_path' => $output, 'duration' => $duration]);
+            });
         } catch (ValidationException $error) {
             $current->update(['status' => 'changes', 'review_note' => collect($error->errors())->flatten()->first()]);
         } finally {

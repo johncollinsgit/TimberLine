@@ -57,15 +57,16 @@ class MakerVideoUploads
         });
     }
 
-    public function chunk(int $maker, string $token, int $index, UploadedFile $part, string $checksum): array
+    public function chunk(int $maker, string $token, int $index, UploadedFile|string $part, string $checksum): array
     {
         return $this->locked($maker.':'.$token, function () use ($maker, $token, $index, $part, $checksum) {
             $dir = $this->directory($maker, $token);
             $meta = $this->read($dir);
             $expected = min(self::CHUNK_BYTES, $meta['size'] - $index * self::CHUNK_BYTES);
             $next = count($meta['hashes']);
-            abort_if($index < 0 || $expected <= 0 || $part->getSize() !== $expected, 422, 'Incorrect chunk size.');
-            $bytes = file_get_contents($part->getRealPath());
+            $size = is_string($part) ? strlen($part) : $part->getSize();
+            abort_if($index < 0 || $expected <= 0 || $size !== $expected, 422, 'Incorrect chunk size.');
+            $bytes = is_string($part) ? $part : file_get_contents($part->getRealPath());
             abort_unless($bytes !== false && hash_equals($checksum, hash('sha256', $bytes)), 422, 'Chunk checksum mismatch.');
             if ($index < $next) {
                 abort_unless(hash_equals($meta['hashes'][$index], $checksum), 409, 'A different chunk was already received.');
@@ -272,6 +273,6 @@ class MakerVideoUploads
 
     private function status(array $meta): array
     {
-        return ['state' => $meta['state'], 'next_index' => count($meta['hashes']), 'chunk_bytes' => self::CHUNK_BYTES];
+        return ['state' => $meta['state'], 'next_index' => count($meta['hashes']), 'chunk_bytes' => self::CHUNK_BYTES, 'raw_chunks' => true];
     }
 }

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Marketplace;
 
 use App\Http\Controllers\Controller;
+use App\Models\Marketplace\Audit;
 use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\MakerVideo;
 use App\Services\Marketplace\MakerVideoCatalog;
@@ -17,7 +18,7 @@ class VideoReviewController extends Controller
     {
         $videos = MakerVideo::with('maker')->whereIn('status', ['review', 'approved', 'changes', 'processing'])
             ->orderByRaw("CASE WHEN status = 'review' THEN 0 ELSE 1 END")->orderByDesc('updated_at')->paginate(20);
-        $makers = Maker::where('status', 'approved')->orderBy('name')->get(['id', 'name']);
+        $makers = Maker::where('status', 'approved')->orderBy('name')->get(['id', 'name', 'private_details']);
         $invited = DB::table('marketplace_video_invitations')->pluck('maker_id')->all();
 
         return view('marketplace.videos.review-queue', ['videos' => $videos, 'makers' => $makers, 'invited' => $invited, 'pilot' => $report->lastSixtyDays()]);
@@ -25,14 +26,33 @@ class VideoReviewController extends Controller
 
     public function invite(Request $request)
     {
-        $data = $request->validate(['maker_id' => 'required|integer', 'action' => 'required|in:invite,remove']);
-        $maker = Maker::where('status', 'approved')->findOrFail($data['maker_id']);
-        $table = DB::table('marketplace_video_invitations');
-        if ($data['action'] === 'invite') {
-            $table->insertOrIgnore(['maker_id' => $maker->id, 'created_at' => now(), 'updated_at' => now()]);
-        } else {
-            $table->where('maker_id', $maker->id)->delete();
-        }
+        $data = $request->validate(['maker_id' => 'required|integer', 'action' => 'required|in:invite,remove,trust,untrust']);
+        $maker = DB::transaction(function () use ($data, $request) {
+            $maker = Maker::where('status', 'approved')->lockForUpdate()->findOrFail($data['maker_id']);
+            $table = DB::table('marketplace_video_invitations');
+            $details = $maker->private_details ?? [];
+            $trustedBefore = $maker->videoTrustVersion() !== null;
+            if ($data['action'] === 'trust') {
+                abort_unless(MakerVideo::invited($maker->id), 422, 'Enable Maker Studio for this maker first.');
+                $details['video_trust'] ??= ['operator' => $request->user()->id, 'at' => now()->toIso8601String(),
+                    'version' => (string) \Illuminate\Support\Str::uuid()];
+            } elseif ($data['action'] === 'invite') {
+                $table->insertOrIgnore(['maker_id' => $maker->id, 'created_at' => now(), 'updated_at' => now()]);
+            } else {
+                unset($details['video_trust'], $details['studio_grant']['publish']);
+                if ($data['action'] === 'remove') {
+                    $table->where('maker_id', $maker->id)->delete();
+                }
+            }
+            unset($details['video_access_requested']);
+            $maker->update(['private_details' => $details]);
+            if ($trustedBefore !== ($maker->videoTrustVersion() !== null)) {
+                Audit::create(['actor_user_id' => $request->user()->id, 'subject_id' => $maker->id, 'action' => 'video.publisher_trust',
+                    'details' => ['previous' => $trustedBefore, 'enabled' => ! $trustedBefore]]);
+            }
+
+            return $maker;
+        });
 
         return back()->with('status', 'Studio access updated for '.$maker->name.'.');
     }

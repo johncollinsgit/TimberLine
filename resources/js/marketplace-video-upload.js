@@ -6,18 +6,25 @@ async function digest(value) {
     return Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, '0')).join('');
 }
 
-async function uploadRequest(url, csrf, fields, retryNotice, method = 'POST') {
+async function uploadRequest(url, csrf, fields, retryNotice, method = 'POST', raw = false) {
     let lastError;
     for (let attempt = 0; attempt < 4; attempt++) {
         let delay = 500 * (2 ** attempt);
         try {
-            const form = new FormData();
-            for (const [key, value] of Object.entries(fields)) {
-                if (value instanceof Blob) form.append(key, value, 'part.bin');
-                else if (value !== null && value !== undefined) form.append(key, String(value));
+            const headers = {Accept: 'application/json', 'X-CSRF-TOKEN': csrf};
+            let body;
+            if (raw) {
+                headers['Content-Type'] = 'application/octet-stream';
+                headers['X-Chunk-Sha256'] = fields.checksum;
+                body = fields.part;
+            } else {
+                body = new FormData();
+                for (const [key, value] of Object.entries(fields)) {
+                    if (value instanceof Blob) body.append(key, value, 'part.bin');
+                    else if (value !== null && value !== undefined) body.append(key, String(value));
+                }
             }
-            const response = await fetch(url, {method, body: form, credentials: 'same-origin',
-                headers: {Accept: 'application/json', 'X-CSRF-TOKEN': csrf}});
+            const response = await fetch(url, {method, body, credentials: 'same-origin', headers});
             const data = await response.json().catch(() => ({}));
             if (response.ok) return data;
             const message = Object.values(data.errors || {}).flat()[0] || data.message || 'The upload could not continue.';
@@ -136,7 +143,7 @@ export function attachVideoUpload(editor) {
                 const part = source.slice(index * CHUNK, (index + 1) * CHUNK);
                 const percent = Math.floor(index * CHUNK / source.size * 100);
                 display('Uploading video · ' + percent + '%', percent);
-                await uploadRequest(url + '/parts/' + index, csrf, {part, checksum: prepared.sums[index]}, retrying);
+                await uploadRequest(url + '/parts/' + index, csrf, {part, checksum: prepared.sums[index]}, retrying, 'POST', info.raw_chunks === true);
             }
             display('Verifying completed video…', 100);
             await uploadRequest(url + '/finish', csrf, {}, retrying);

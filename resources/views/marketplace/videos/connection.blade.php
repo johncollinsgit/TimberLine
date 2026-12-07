@@ -4,7 +4,7 @@
 <div class="page-shell">
     <h1>Everbranch Studio connection</h1>
     @if($key)
-        <p>Paste this connection key into the matching business in Everbranch Studio. The key grants access to private video drafts and channel statistics.</p>
+        <p>Paste this connection key into the matching business in Everbranch Studio. It allows private draft uploads and channel statistics. @if(request()->boolean('submit_for_review'))You also enabled submissions for editorial review.@endif @if(request()->boolean('publish') && $key)Direct publishing requires an operator-trusted channel.@endif</p>
         <label>Connection key<input readonly value="{{ $key }}" autocomplete="off" spellcheck="false"></label>
     @else
         <p>The desktop connection has been revoked.</p>

@@ -38,6 +38,14 @@ class MakerVideoUploadController extends Controller
     public function chunk(Request $request, int $id, string $token, int $index): JsonResponse
     {
         $this->authorizeMaker($request, $id);
+        if ($request->header('Content-Type') === 'application/octet-stream') {
+            $checksum = (string) $request->header('X-Chunk-Sha256');
+            abort_unless(preg_match('/^[a-f0-9]{64}$/D', $checksum), 422);
+            $bytes = stream_get_contents($request->getContent(true), MakerVideoUploads::CHUNK_BYTES + 1);
+            abort_if($bytes === false || strlen($bytes) > MakerVideoUploads::CHUNK_BYTES, 413);
+
+            return response()->json($this->uploads->chunk($id, $token, $index, $bytes, $checksum));
+        }
         $data = $request->validate(['part' => 'required|file|max:1024', 'checksum' => ['required', 'regex:/^[a-f0-9]{64}$/D']]);
 
         return response()->json($this->uploads->chunk($id, $token, $index, $request->file('part'), $data['checksum']));

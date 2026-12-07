@@ -7,6 +7,10 @@
 @if($channelArt)<img class="maker-channel-avatar" src="{{ $channelArt }}-avatar.webp" alt="" width="96" height="96">
 @else<span class="maker-initial large">{{ mb_substr($maker->name,0,1) }}</span>@endif<div>@if(filled($maker->city))<span class="eyebrow">MADE IN {{ strtoupper($maker->city) }}, SOUTH CAROLINA</span>@endif<h1>{{ $maker->name }}</h1><p class="preserve-lines">{{ $maker->story }}</p></div></div>
 @include('marketplace.videos.live')
+<nav class="creator-links" aria-label="{{ $maker->name }} videos">
+    <a class="button secondary" href="{{ route('marketplace.public.watch', ['maker' => $maker->slug, 'format' => 'short']) }}">Watch shorts</a>
+    <a class="button secondary" href="{{ route('marketplace.public.watch', ['maker' => $maker->slug, 'format' => 'long']) }}">Watch long videos</a>
+</nav>
 @if($videos->isNotEmpty())
     <section aria-labelledby="maker-videos">
         <div class="heading-row"><h2 id="maker-videos">Latest videos</h2><a class="text-link" href="{{ route('marketplace.public.watch', ['maker' => $maker->slug]) }}">Watch {{ $maker->name }}</a></div>

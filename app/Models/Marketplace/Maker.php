@@ -12,6 +12,11 @@ class Maker extends Model
 
     protected $hidden = ['private_details'];
 
+    public function videoTrustVersion(): ?string
+    {
+        return $this->status === 'approved' ? ($this->private_details['video_trust']['version'] ?? null) : null;
+    }
+
     protected function casts(): array
     {
         return ['private_details' => 'encrypted:array', 'approved_at' => 'datetime'];

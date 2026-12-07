@@ -88,7 +88,9 @@
             <p class="fine-print">Leave times empty to feature a product throughout. Choose “No tag” to remove it.</p>
         </fieldset>
         @if($video->status === 'approved')<p>Saving changes takes this version off Watch until the next edit is approved.</p>@endif
-        <div class="inline-actions"><button name="action" value="draft" class="button secondary">Save draft</button><button name="action" value="submit" class="button">Submit for review</button></div>
+        <div class="inline-actions"><button name="action" value="draft" class="button secondary">Save draft</button><button name="action" value="submit" class="button">Submit for review</button>
+            @if($maker->videoTrustVersion())<button name="action" value="publish" class="button">Publish now</button>@endif
+        </div>
     </form>
     @endif
 </div>

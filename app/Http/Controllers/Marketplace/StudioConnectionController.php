@@ -25,7 +25,9 @@ class StudioConnectionController extends Controller
             $maker = Maker::where('status', 'approved')->lockForUpdate()->findOrFail($id);
             $details = $maker->private_details ?? [];
             if ($key) {
-                $details['studio_grant'] = ['hash' => hash('sha256', $key), 'owner' => $access->identity($request)->id];
+                $details['studio_grant'] = ['hash' => hash('sha256', $key), 'owner' => $access->identity($request)->id,
+                    'submit_for_review' => $request->boolean('submit_for_review'),
+                    'publish' => $maker->videoTrustVersion() && $request->boolean('publish')];
             } else {
                 unset($details['studio_grant']);
             }
@@ -44,6 +46,8 @@ class StudioConnectionController extends Controller
 
         return response()->json(['id' => $maker->id, 'slug' => $maker->slug, 'liveEnabled' => app(\App\Services\Marketplace\MakerLiveStream::class)->configured(),
             'youtubeChannel' => app(\App\Services\Marketplace\MakerYouTubeLive::class)->channel($maker), 'name' => $maker->name,
+            'canSubmitForReview' => $maker->private_details['studio_grant']['submit_for_review'] ?? false,
+            'canPublishDirectly' => $maker->videoTrustVersion() && ! empty($maker->private_details['studio_grant']['publish']),
             'videos' => $published->count(), 'views' => (int) $published->sum('views'),
             'productClicks' => (int) $tags->sum('clicks'), 'orders' => $orders['orders']])->header('Cache-Control', 'no-store');
     }
@@ -51,10 +55,18 @@ class StudioConnectionController extends Controller
     public function draft(Request $request, int $id, MarketplaceAccess $access, MakerVideoCatalog $catalog, MakerVideoCaptions $captions)
     {
         $request->validate(['source_upload_id' => 'required|uuid', 'source' => 'prohibited', 'source_sha256' => ['required', 'regex:/^[a-f0-9]{64}$/D']]);
-        $request->merge(['action' => 'draft', 'revision' => 0]);
+        $request->validate(['delivery' => 'sometimes|required|in:draft,review,public']);
+        $submit = $request->input('delivery') === 'review';
+        $publish = $request->input('delivery') === 'public';
+        $maker = $request->attributes->get('studio_maker');
+        abort_if($submit && empty($maker->private_details['studio_grant']['submit_for_review']), 403);
+        abort_if($publish && (! $maker->videoTrustVersion() || empty($maker->private_details['studio_grant']['publish'])), 403);
+        $request->merge(['action' => $publish ? 'publish' : ($submit ? 'submit' : 'draft'), 'revision' => 0]);
         $response = app(MakerVideoController::class)->save($request, $id, $access, $catalog, $captions);
         $url = $response->getTargetUrl();
 
-        return response()->json(['id' => (int) basename(parse_url($url, PHP_URL_PATH)), 'editor' => $url, 'status' => 'draft']);
+        $video = MakerVideo::where('maker_id', $id)->findOrFail((int) basename(parse_url($url, PHP_URL_PATH)));
+
+        return response()->json(['id' => $video->id, 'editor' => $url, 'status' => $video->status]);
     }
 }

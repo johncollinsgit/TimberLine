@@ -115,7 +115,10 @@ class MarketController extends Controller
     {
         $maker = $access->maker($request, $id);
         $data = $request->validate(['legal_business_name' => 'nullable|string|max:160', 'contact_name' => 'nullable|string|max:160', 'phone' => 'nullable|string|max:40', 'business_address' => 'nullable|string|max:2000', 'notes' => 'nullable|string|max:3000']);
-        $maker->update(['private_details' => $data]);
+        DB::transaction(function () use ($maker, $data) {
+            $locked = $maker->newQuery()->lockForUpdate()->findOrFail($maker->id);
+            $locked->update(['private_details' => array_replace($locked->private_details ?? [], $data)]);
+        });
 
         return back()->with('status', 'Private business details saved for Markets and Makers.');
     }
