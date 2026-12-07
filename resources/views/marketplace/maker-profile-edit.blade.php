@@ -3,7 +3,7 @@
 @section('content')
 <div class="page-shell narrow">
     <h1>Edit your public profile</h1>
-    @if($maker->status === 'approved')<a class="text-link" href="{{ route('marketplace.public.maker', $maker->slug) }}">View {{ $maker->name }}’s profile →</a>@endif
+    @if($maker->status === 'approved')<a class="text-link" href="{{ route('marketplace.public.maker', $maker->slug) }}">View {{ $maker->name }}’s profile</a>@endif
     <form class="stack panel" method="post" action="{{ route('marketplace.public.maker.profile.save', $maker->id) }}">
         @csrf
         @foreach(\App\Services\Marketplace\MakerProfile::FIELDS as $field => $label)
@@ -29,6 +29,7 @@
         <button class="button">Save featured businesses</button>
     </form>
     @endif
+    @include('marketplace.partials.person-profile-editor')
     <section class="panel" id="gallery"><h2>Photo gallery</h2>
         <form method="post" action="{{ route('marketplace.public.maker.photos.store', $maker->id) }}" enctype="multipart/form-data" class="stack">
             @csrf<label>Photo<input type="file" name="photo" required accept="image/jpeg,image/png,image/webp"></label>

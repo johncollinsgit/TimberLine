@@ -4,7 +4,7 @@
 <div class="page-shell fee-guide">
     <header class="fee-intro">
         <div>
-            <a class="back-link" href="{{ route('marketplace.public.sell') }}">← Sell with us</a>
+            <a class="back-link" href="{{ route('marketplace.public.sell') }}">Sell with us</a>
             <h1>Seller fees</h1>
             <p>List your handmade goods for free. When a shopper buys through Markets &amp; Makers checkout, you pay fees on the merchandise sold.</p>
             <a class="button" href="#fee-calculator">Estimate your earnings</a>
@@ -79,7 +79,7 @@
             </tbody>
         </table>
         <p>Your accepted maker or listing agreement governs any negotiated fees. The calculator uses the published rates above.</p>
-        <p>Advertising is optional and priced separately. <a class="text-link" href="{{ route('marketplace.public.advertising') }}">Explore advertising →</a></p>
+        <p>Advertising is optional and priced separately. <a class="text-link" href="{{ route('marketplace.public.advertising') }}">Explore advertising</a></p>
     </section>
 </div>
 @endsection

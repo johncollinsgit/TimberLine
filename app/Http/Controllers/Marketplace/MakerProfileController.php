@@ -16,11 +16,17 @@ class MakerProfileController extends Controller
     public function edit(Request $request, int $id, MarketplaceAccess $access, MakerProfile $profile)
     {
         $maker = $access->maker($request, $id);
-        $choices = $profile->businessChoices($access->identity($request)->id, $maker);
+        $viewerId = $access->identity($request)->id;
+        $choices = $profile->businessChoices($viewerId, $maker);
+        $attachment = $maker->private_details['public_profile']['person_attachment'] ?? null;
+        if ($attachment && $attachment['owner_id'] !== $viewerId) {
+            $attachment = Arr::only($attachment, ['kind', 'owner_id']);
+        }
 
         return response()->view('marketplace.maker-profile-edit', [
             'maker' => $maker, 'bio' => $profile->biography($maker), 'choices' => $choices,
-            'linked' => $profile->businesses($maker)->pluck('id')->all(),
+            'linked' => $profile->featuredBusinesses($maker)->pluck('id')->all(),
+            'attachment' => $attachment, 'viewerId' => $viewerId,
         ])->header('Cache-Control', 'private, no-store');
     }
 

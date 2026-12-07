@@ -2,7 +2,7 @@
 @section('title', 'Your favorites')
 @section('content')
 <div class="page-shell customer-account favorite-page">
-    <a class="back-link" href="{{ route('marketplace.public.account') }}">← Your account</a>
+    <a class="back-link" href="{{ route('marketplace.public.account') }}">Your account</a>
     <h1>Your favorites</h1>
     <section aria-labelledby="favorite-makers">
         <div class="board-heading">
@@ -37,7 +37,7 @@
     @foreach(['saved' => $saved, 'liked' => $liked] as $kind => $listings)
         <section aria-labelledby="{{ $kind }}-products">
             <div class="board-heading"><h2 id="{{ $kind }}-products">{{ ucfirst($kind) }} products</h2></div>
-            @if($listings->isEmpty())
+            @if($listings->isEmpty() && ($kind !== 'saved' || $savedReferrals->isEmpty()))
                 <p>{{ $kind === 'saved' ? 'Save a product from its page to find it here.' : 'Products you like will appear here.' }}</p>
                 <a class="text-link" href="{{ route('marketplace.public.shop') }}">Browse the shop</a>
             @else
@@ -51,9 +51,14 @@
                             </form>
                         </div>
                     @endforeach
+                    @if($kind === 'saved')
+                        @foreach($savedReferrals as $item)
+                            @include('marketplace.partials.editorial-shop-card', ['referralSource' => 'favorites'])
+                        @endforeach
+                    @endif
                 </div>
             @endif
-            {{ $listings->links() }}
+            {{ $listings->links('marketplace.partials.pagination') }}
         </section>
     @endforeach
 </div>

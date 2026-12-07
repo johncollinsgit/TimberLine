@@ -248,6 +248,15 @@ test('export marketplace management browser fixtures', function (): void {
         file_put_contents($directory.'/'.$fixture.'.html', $response->getContent());
     }
     $order = marketTestSale($f);
+    $ownerKey = Str::random(64);
+    $checkout = Checkout::findOrFail($order->checkout_id);
+    $snapshot = $checkout->snapshot;
+    $snapshot['lines'][0]['cart_key'] = $f['listing']->id.':shipping';
+    $snapshot['lines'][0]['quantity'] = 2;
+    $checkout->update(['session_hash' => hash('sha256', $ownerKey), 'snapshot' => $snapshot]);
+    $receipt = $this->withSession(['marketplace_cart_owner' => $ownerKey])
+        ->get('https://marketsandmakers.test/checkout/'.$checkout->uuid)->assertOk()->assertDontSee('market-welcome-template');
+    file_put_contents($directory.'/checkout-confirmed.html', $receipt->getContent());
     $order->update(['review_required' => true, 'review_reason' => 'Fictional operator review hold']);
     \App\Models\Marketplace\Statement::create(['uuid' => (string) Str::uuid(), 'maker_id' => $f['maker']->id, 'status' => 'review', 'amount_cents' => 8500]);
     $this->actingAs($f['owner']);
@@ -302,9 +311,9 @@ test('maker fulfillment pagination retains the orders section across more than t
     }
     $this->withSession(['marketplace_identity' => $f['identity']->id]);
     $url = 'https://marketsandmakers.test/maker/'.$f['maker']->id;
-    $first = $this->get($url)->assertOk()->assertSee('page=2#orders', false)->assertSeeText('Fictional owned item 21');
+    $first = $this->get($url)->assertOk()->assertSee('page=2#orders', false)->assertSee('rel="next">Next</a>', false)->assertSeeText('Fictional owned item 21');
     expect($first->viewData('lines')->count())->toBe(20)->and($first->viewData('lines')->pluck('title')->all())->not->toContain('Fictional owned item 1');
-    $response = $this->get($url.'?page=2')->assertOk()->assertSee('page=1#orders', false)->assertSeeText('Fictional owned item 1')->assertDontSeeText('Fictional owned item 21');
+    $response = $this->get($url.'?page=2')->assertOk()->assertSee('page=1#orders', false)->assertSee('rel="prev">Previous</a>', false)->assertSeeText('Fictional owned item 1')->assertDontSeeText('Fictional owned item 21');
     expect($response->viewData('lines')->total())->toBe(21)->and($response->viewData('lines')->count())->toBe(1);
     Http::assertNothingSent();
 });

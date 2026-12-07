@@ -5,10 +5,9 @@ namespace App\Http\Controllers\Marketplace;
 use App\Http\Controllers\Controller;
 use App\Models\Marketplace\Identity;
 use App\Services\Marketplace\MarketplaceAccess;
+use App\Services\Marketplace\MarketplacePortrait;
 use Illuminate\Http\Request;
-use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Validation\ValidationException;
 
 class CustomerProfileController extends Controller
 {
@@ -25,7 +24,7 @@ class CustomerProfileController extends Controller
         ]);
         $fields = ['town' => $data['town'] ?? null, 'bio' => $data['bio'] ?? null];
         if ($request->hasFile('photo')) {
-            $fields['photo'] = $this->portrait($request->file('photo'));
+            $fields['photo'] = app(MarketplacePortrait::class)->croppedJpeg($request->file('photo'));
         } elseif ($request->boolean('remove_photo')) {
             $fields['photo'] = null;
         }
@@ -48,26 +47,5 @@ class CustomerProfileController extends Controller
         return response(base64_decode($image), 200, [
             'Content-Type' => 'image/jpeg', 'Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff',
         ]);
-    }
-
-    private function portrait(UploadedFile $file): string
-    {
-        $path = $file->getRealPath();
-        [$width, $height] = getimagesize($path);
-        if ($width * $height > 16000000 || ! function_exists('imagecreatefromstring')) {
-            throw ValidationException::withMessages(['photo' => 'Choose a smaller JPEG, PNG or WebP photo.']);
-        }
-        $source = @imagecreatefromstring(file_get_contents($path));
-        if (! $source) {
-            throw ValidationException::withMessages(['photo' => 'This picture could not be opened. Try a JPEG, PNG or WebP photo.']);
-        }
-        $side = min($width, $height);
-        $thumb = imagecreatetruecolor(256, 256);
-        imagefilledrectangle($thumb, 0, 0, 255, 255, imagecolorallocate($thumb, 255, 255, 255));
-        imagecopyresampled($thumb, $source, 0, 0, intdiv($width - $side, 2), intdiv($height - $side, 2), 256, 256, $side, $side);
-        ob_start();
-        imagejpeg($thumb, null, 85);
-
-        return base64_encode(ob_get_clean());
     }
 }

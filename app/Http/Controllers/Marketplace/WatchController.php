@@ -36,12 +36,17 @@ class WatchController extends Controller
         $cards = $video->tags()->where('active', true)->orderBy('start_seconds')->orderBy('id')->get()
             ->map(fn ($tag) => ['tag' => $tag, 'card' => $catalog->resolve($video->maker, $tag->product_key)]);
 
-        return view('marketplace.videos.player', compact('video', 'cards'));
+        $response = response()->view('marketplace.videos.player', compact('video', 'cards'));
+        if ($video->source_type === MakerVideo::YOUTUBE) {
+            $response->headers->set('Referrer-Policy', 'strict-origin-when-cross-origin');
+        }
+
+        return $response;
     }
 
     public function file(int $videoId)
     {
-        $video = MakerVideo::published()->findOrFail($videoId);
+        $video = MakerVideo::published()->whereNotNull('render_path')->where('source_type', '!=', MakerVideo::YOUTUBE)->findOrFail($videoId);
 
         return response()->file(Storage::disk('marketplace_video')->path($video->render_path), ['Content-Type' => 'video/mp4']);
     }
@@ -49,6 +54,9 @@ class WatchController extends Controller
     public function poster(int $videoId)
     {
         $video = MakerVideo::published()->findOrFail($videoId);
+        if ($film = $video->youtubeFilm()) {
+            return response()->file(public_path($film['poster']), ['Content-Type' => 'image/webp']);
+        }
 
         return response()->file(Storage::disk('marketplace_video')->path($video->render_path.'.jpg'), ['Content-Type' => 'image/jpeg']);
     }

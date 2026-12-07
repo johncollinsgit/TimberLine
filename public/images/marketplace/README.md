@@ -7,6 +7,8 @@ The category directory uses licensed photographs as editorial illustrations. Pub
 - Ceramics — [Artisanal ceramic mugs by Mathias Reding](https://www.pexels.com/photo/artisanal-ceramic-mugs-on-wooden-table-in-amsterdam-31452624/).
 - Candles — [Candle making by Yan Krukau](https://www.pexels.com/photo/person-making-candle-in-glass-cup-7234429/).
 
+The first-visit welcome dialog uses the original Markets & Makers watercolor of white market tents, kept in `welcome/market.webp`.
+
 `markets-makers-wordmark.png` and `markets-makers-mark.png` come from an original generated Markets & Makers design showing two hands presenting a ceramic bowl. The full wordmark appears in site navigation and sign-in mail. The compact symbol is used for app and browser icons.
 
 `pottery-workbench.webp` is an AI-generated watercolor illustration of a pottery workshop. It appears in market invitations and account graphics, separate from actual maker listings.

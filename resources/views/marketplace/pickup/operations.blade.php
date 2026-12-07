@@ -41,5 +41,5 @@
 <input type="hidden" name="amount_cents" value="{{ $statement->amount_cents }}">
 <label>External payment reference<input name="reference" maxlength="180" required></label><button class="button compact">Record sent payment</button></form>@endif</article>
 @empty<p>No statements have been approved yet.</p>@endforelse
-{{ $statements->links() }}</section></div>
+{{ $statements->links('marketplace.partials.pagination') }}</section></div>
 @endsection

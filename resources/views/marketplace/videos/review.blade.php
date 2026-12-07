@@ -3,7 +3,7 @@
 @push('head') @vite('resources/js/marketplace-videos.js') @endpush
 @section('content')
 <div class="page-shell watch-editor">
-    <a class="back-link" href="{{ route('marketplace.operator.videos') }}">← Review queue</a>
+    <a class="back-link" href="{{ route('marketplace.operator.videos') }}">Review queue</a>
     <h1>{{ $video->title }}</h1>
     <p>{{ $video->maker->name }} · {{ \App\Models\Marketplace\MakerVideo::THEMES[$video->theme] }} · {{ ucfirst($video->status) }} · Revision {{ $video->revision }}</p>
     @if($video->description)<p class="preserve-lines">{{ $video->description }}</p>@endif

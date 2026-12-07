@@ -112,6 +112,7 @@ test('maker attribution requires approved ownership and published posts enter th
     $this->post($this->review.'/'.$post->id, ['action' => 'approve'])->assertRedirect();
     $this->get($this->market.'/')->assertOk()->assertSee('Fresh from the press');
     $this->get($this->community.'?maker=maple-studio')->assertSee('Fresh from the press')->assertDontSee('False brand');
+    $this->get($this->market.'/makers/maple-studio')->assertOk()->assertSee('Fresh from the press')->assertSee($thread.'#comments', false);
     $this->withSession(['marketplace_identity' => $this->other->id]);
     $this->post($thread.'/comments', ['request_key' => (string) Str::uuid(), 'actor' => 'customer', 'body' => 'Love the ink texture'])->assertRedirect();
     $reply = CommunityEntry::where('parent_id', $post->id)->sole();
@@ -131,6 +132,7 @@ test('maker attribution requires approved ownership and published posts enter th
     $this->get($thread)->assertNotFound();
     $this->post($this->community.'/entries/'.$reply->id.'/like', ['liked' => 1])->assertNotFound();
     $this->get($this->market.'/')->assertDontSee('Fresh from the press');
+    $this->get($this->market.'/makers/maple-studio')->assertOk()->assertDontSee('Fresh from the press');
 });
 
 test('reactions and approved replies deliver private deduplicated notifications pointing to the correct conversation page', function (): void {

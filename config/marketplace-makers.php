@@ -8,7 +8,6 @@ return [
         'practice' => 'John co-founded Modern Forestry with Sarah Collins. He also shares the work of running a family business on Free Range Humanity.',
         'drive' => 'His videos follow the decisions behind the finished work, from pouring a candle to building software for a shop.',
         'why' => 'John and Sarah explore what it takes to be your own boss and still have room for life outside the business.',
-        'businesses' => ['modern-forestry-nmeiji', 'free-range-humanity-d8xcnj', 'evergrove-software-xwu72m'],
         'source' => ['label' => 'The Modern Forestry story', 'url' => 'https://theforestrystudio.com/pages/blog'],
     ],
     'free-range-humanity-d8xcnj' => [

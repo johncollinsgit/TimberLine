@@ -91,7 +91,15 @@ class MakerVideoCatalog
             $url = $this->quoteDestination($site, $variant);
             $available = $url !== null && $url === $consentedQuote;
 
-            return $this->card($maker, $key, $variant->product->title, $variant->title, $available, $url, 'maker_quote');
+            $affiliate = $available && $maker->slug === 'carolina-barrel-co-hrcgig'
+                && str_starts_with($url, ConnectedWebsiteService::ORIGIN.'/products/')
+                && in_array($variant->product->handle, ['convertible-lift-barrel-bar', 'lift-barrel'], true);
+            if ($affiliate) {
+                // Preserve the exact consented product, option and anchor when adding its referral code.
+                $url = str_replace('#order', '&ref=markets-and-makers#order', $url);
+            }
+
+            return [...$this->card($maker, $key, $variant->product->title, $variant->title, $available, $url, 'maker_quote'), 'affiliate' => $affiliate];
         }
         if ($consentedQuote !== null || data_get($site->publishedSiteVersion?->settings ?? $site->settings, 'domain_choice') === 'everbranch_subdomain') {
             return null;

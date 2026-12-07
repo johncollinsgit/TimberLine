@@ -28,6 +28,6 @@
             </form>
         </article>
     @empty<p>No {{ $filter }} contributions.</p>@endforelse
-    {{ $entries->links() }}
+    {{ $entries->links('marketplace.partials.pagination') }}
 </section>
 @endsection
