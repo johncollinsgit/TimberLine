@@ -29,7 +29,15 @@ class EditorialShopCatalog
         })->map(function (array $item) use ($makers): array {
             $maker = $makers[$item['maker_slug']];
 
-            return [...$item, 'id' => $maker->slug.'/'.$item['slug'], 'maker_name' => $maker->name, 'city' => $maker->city,
+            $photo = $item['photo_url'];
+            $photoSources = [];
+            if (str_starts_with($photo, 'https://theforestrystudio.com/cdn/shop/')) {
+                foreach ([240, 480, 800, 1280] as $width) {
+                    $photoSources[] = $photo.(str_contains($photo, '?') ? '&' : '?').'width='.$width.' '.$width.'w';
+                }
+            }
+
+            return [...$item, 'photo_srcset' => implode(', ', $photoSources), 'id' => $maker->slug.'/'.$item['slug'], 'maker_name' => $maker->name, 'city' => $maker->city,
                 'currency' => 'USD', 'purchase_location' => 'maker_store', 'verified_at' => config('marketplace_editorial_shop.verified_at')];
         })->values();
     }

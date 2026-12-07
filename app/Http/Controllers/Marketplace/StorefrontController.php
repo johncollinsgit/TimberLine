@@ -10,6 +10,7 @@ use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\MakerVideo;
 use App\Models\Marketplace\PickupLocation;
 use App\Services\Marketplace\CustomerFavorites;
+use App\Services\Marketplace\EditorialShopCatalog;
 use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\MarketplaceCheckout;
 use App\Services\Marketplace\MarketplaceFeed;
@@ -42,10 +43,16 @@ class StorefrontController extends Controller
         return view('marketplace.home', compact('posts', 'following', 'identity', 'followedMakers', 'makers'));
     }
 
-    public function shop(Request $request, MarketplaceShopCategories $directory, ?string $categorySlug = null)
+    public function shop(Request $request, MarketplaceShopCategories $directory, EditorialShopCatalog $editorial, ?string $categorySlug = null)
     {
-        $filters = $request->validate(['q' => 'nullable|string|max:100', 'category' => 'nullable|string|max:80', 'delivery' => 'nullable|in:shipping,pickup', 'city' => 'nullable|string|max:100']);
+        $filters = $request->validate(['q' => 'nullable|string|max:100', 'category' => 'nullable|string|max:80', 'delivery' => 'nullable|in:shipping,pickup', 'city' => 'nullable|string|max:100', 'budget' => 'nullable|in:25,50,100']);
+        $storeGoods = $editorial->items();
         $categories = $directory->all();
+        foreach ($storeGoods->groupBy('category_slug') as $slug => $items) {
+            if (! $categories->has($slug)) {
+                $categories->put($slug, ['slug' => $slug, 'name' => $items->first()['category'], 'labels' => [], 'photo' => $items->firstWhere('photo_url')['photo_url'] ?? null]);
+            }
+        }
         $category = $categories->get($categorySlug);
         abort_if($categorySlug !== null && ! $category, 404);
         if (! $category && filled($filters['category'] ?? null)) {
@@ -71,7 +78,30 @@ class StorefrontController extends Controller
             $query->whereHas('maker', fn ($m) => $m->where('city', $city));
         }
 
+        if ($budget = $filters['budget'] ?? null) {
+            $query->where('price_cents', '<=', (int) $budget * 100);
+        }
+
+        $relatedGoods = $storeGoods->unique('category_slug')->take(4);
+        $storeGoods = $storeGoods->filter(function ($item) use ($filters, $category, $search, $city, $budget) {
+            if (filled($filters['delivery'] ?? null)) {
+                return false;
+            }
+            if ($category && $item['category_slug'] !== $category['slug']) {
+                return false;
+            }
+            if (! $category && filled($filters['category'] ?? null) && $item['category'] !== $filters['category']) {
+                return false;
+            }
+
+            return (! $city || $item['city'] === $city)
+                && (! $budget || (isset($item['price_cents']) && $item['price_cents'] <= (int) $budget * 100))
+                && (! $search || \Illuminate\Support\Str::contains(implode(' ', [$item['title'], $item['maker_name'], $item['category']]), $search, ignoreCase: true));
+        })->values();
+
         return view('marketplace.shop', [
+            'storeGoods' => $storeGoods,
+            'relatedGoods' => $relatedGoods,
             'listings' => $query->latest('id')->paginate(12)->appends($filters),
             'categories' => $categories,
             'category' => $category,

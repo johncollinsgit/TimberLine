@@ -152,6 +152,20 @@ test('shop filters and saved searches open the dedicated shop with approved good
         ->assertOk()->assertDontSee($visible['listing']->title)->assertSee('Explore all goods');
 });
 
+test('the empty native shop offers real maker products and respects price, category and fulfillment filters', function (): void {
+    $maker = Maker::create(['name' => 'Modern Forestry', 'slug' => 'modern-forestry-nmeiji', 'city' => 'Powdersville', 'story' => 'Local test maker.', 'status' => 'approved']);
+    $base = 'https://marketsandmakers.test/shop';
+    $this->get($base)->assertOk()->assertSee('Shop by category')->assertSee('Christmas Garland')->assertSee('Shop on maker’s site')
+        ->assertSee('Search goods or makers')->assertDontSee('The good things are on their way.')->assertDontSee('✳');
+    $this->get($base.'?q=garland&budget=50')->assertOk()->assertViewHas('storeGoods', fn ($items) => $items->pluck('title')->all() === ['Christmas Garland']);
+    $this->get($base.'?q=garland&budget=25')->assertOk()->assertSee('No matching goods today.')->assertViewHas('storeGoods', fn ($items) => $items->isEmpty());
+    $this->get($base.'/category/wax-melts')->assertOk()->assertViewHas('storeGoods', fn ($items) => $items->isNotEmpty() && $items->every(fn ($item) => $item['category_slug'] === 'wax-melts'));
+    $this->get($base.'?delivery=pickup')->assertOk()->assertViewHas('storeGoods', fn ($items) => $items->isEmpty());
+    $this->get('https://marketsandmakers.test/cart')->assertOk()->assertSee('/images/marketplace/markets-makers-mark.png')->assertDontSee('✳');
+    $maker->update(['status' => 'suspended']);
+    $this->get($base)->assertOk()->assertDontSee('Christmas Garland')->assertDontSee('theforestrystudio.com/products', false);
+});
+
 test('photographed categories have shareable filtered pages and preserve maker-entered categories', function (): void {
     $goods = marketsFixture();
     $goods['listing']->update(['category' => 'Pottery']);

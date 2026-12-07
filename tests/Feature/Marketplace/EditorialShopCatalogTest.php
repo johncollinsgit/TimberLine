@@ -8,7 +8,7 @@ test('the editorial shop attaches exact maker storefront links and prices only t
     expect($catalog->items())->toBeEmpty();
 
     $slug = 'modern-forestry-nmeiji';
-    $maker = Maker::create(['slug' => $slug, 'name' => 'Modern Forestry', 'city' => 'Powdersville', 'status' => 'approved']);
+    $maker = Maker::create(['slug' => $slug, 'name' => 'Modern Forestry', 'city' => 'Powdersville', 'story' => 'Local test fixture', 'status' => 'approved']);
     $row = $catalog->items()->firstWhere('slug', 'christmas-garland');
     expect($row['maker_name'])->toBe('Modern Forestry')->and($row['maker_slug'])->toBe($slug)
         ->and($row['category_slug'])->toBe('candles')->and($row['variant_label'])->toBe('16oz Cotton Wick')
@@ -19,7 +19,7 @@ test('the editorial shop attaches exact maker storefront links and prices only t
     $maker->update(['status' => 'pending']);
     expect($catalog->items())->toBeEmpty();
 
-    Maker::create(['slug' => 'carolina-barrel-co-hrcgig', 'name' => 'Carolina Barrel Co.', 'status' => 'approved']);
+    Maker::create(['slug' => 'carolina-barrel-co-hrcgig', 'name' => 'Carolina Barrel Co.', 'city' => 'Greenville', 'story' => 'Local test fixture', 'status' => 'approved']);
     $barrel = $catalog->items()->sole();
     expect($barrel['purchase_mode'])->toBe('quote')->and($barrel['price_cents'])->toBe(219900)
         ->and($barrel['price_is_from'])->toBeTrue()->and($barrel['category_slug'])->toBe('woodwork');
