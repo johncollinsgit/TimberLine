@@ -43,7 +43,7 @@ class MarketplaceEventPickups extends Command
 
         $failed = 0;
         EventPickupLine::where('status', 'shipping_offered')->where('resolve_at', '<=', now())->update(['status' => 'shipping_invoice_review']);
-        EventPickupLine::whereIn('status', ['shipping_accepted', 'shipping_invoice_review'])->chunkById(50, function ($lines) use ($shipping, &$failed): void {
+        EventPickupLine::whereIn('status', ['shipping_accepted', 'shipping_invoice_review'])->chunkById(50, function ($lines) use ($shipping, $notifications, &$failed): void {
             foreach ($lines as $candidate) {
                 try {
                     $quote = $candidate->private_details['invoice'];
@@ -51,7 +51,12 @@ class MarketplaceEventPickups extends Command
                     abort_unless($invoice['cents'] === $quote['cents'], 409, 'Shipping quote changed.');
                     $unchanged = EventPickupLine::whereKey($candidate->order_line_id)->where('status', $candidate->status);
                     if ($invoice['paid']) {
-                        $unchanged->update(['status' => isset($candidate->private_details['accepted_at']) ? 'shipping_paid' : 'shipping_payment_review']);
+                        DB::transaction(function () use ($candidate, $unchanged, $notifications): void {
+                            $accepted = isset($candidate->private_details['shipping_accepted_at']);
+                            if ($unchanged->update(['status' => $accepted ? 'shipping_paid' : 'shipping_payment_review']) && $accepted) {
+                                $notifications->pickupOrderNotice($candidate->line, 'pickup_option', $candidate->order_line_id.':shipping_paid', 'Your shipping payment was confirmed.');
+                            }
+                        });
                     } elseif ($invoice['closed']) {
                         $unchanged->update(['status' => $candidate->resolve_at->isPast() ? 'refund_due' : 'reserved']);
                     } elseif ($candidate->status === 'shipping_accepted' && $candidate->resolve_at->isPast()) {

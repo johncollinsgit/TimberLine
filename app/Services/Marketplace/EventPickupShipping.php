@@ -48,7 +48,7 @@ class EventPickupShipping
             $allowed = in_array(parse_url($url, PHP_URL_HOST), ['www.paypal.com', 'www.sandbox.paypal.com'], true);
         } else {
             abort_unless(in_array($provider, ['shopify', 'shop_pay'], true) && preg_match('/^[1-9][0-9]{0,18}$/D', $id), 422);
-            $connection = Connection::findOrFail($order->connection_id);
+            $connection = Connection::whereNotNull('verified_at')->where('test_mode', $order->test_mode)->findOrFail($order->connection_id);
             $shopify = app(MarketplaceShopify::class);
             $invoice = $shopify->graph($connection, 'query PickupShippingInvoice($id: ID!) { draftOrder(id: $id) { id email invoiceUrl status customAttributes { key value } totalPriceSet { shopMoney { amount currencyCode } } order { id displayFinancialStatus cancelledAt transactions(first: 100) { kind status manualPaymentGateway test amountSet { shopMoney { currencyCode amount } } } totalReceivedSet { shopMoney { amount currencyCode } } } } }', ['id' => 'gid://shopify/DraftOrder/'.$id])['draftOrder'] ?? [];
             if (! $invoice && $allowClosed && data_get($pickup->private_details, 'invoice.id') === $id) {

@@ -87,5 +87,10 @@
         </div>
     @endforelse
     {{ $markets->links() }}
+    @if($unsettled || $statements->isNotEmpty())
+        <section class="panel"><h2>Your pickup earnings</h2><p>Awaiting weekly review <strong>${{ number_format($unsettled/100,2) }}</strong></p>
+            @foreach($statements as $statement)<p>Week ending {{ $statement->week_ending->format('M j, Y') }} · ${{ number_format($statement->amount_cents/100,2) }} · {{ ucfirst($statement->status) }}</p>@endforeach
+        </section>
+    @endif
 </div>
 @endsection

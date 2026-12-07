@@ -31,7 +31,7 @@ class EventPickupResolutionController extends Controller
             $record = $this->owned($request, $line);
             abort_unless(in_array($record->status, ['reserved', 'alternative_confirmed'], true) && $record->resolve_at->isFuture() && ! $record->line->order->review_required, 409);
             $record->update(['status' => $data['choice'].'_requested', 'private_details' => [...($record->private_details ?? []),
-                'customer_request' => $data['details'], 'shipping_key' => 'mm-pickup-'.$line.'-'.Str::random(12)]]);
+                'customer_request' => $data['details'], 'shipping_accepted_at' => null, 'shipping_key' => 'mm-pickup-'.$line.'-'.Str::random(12)]]);
         });
 
         return back()->with('status', 'Your request was sent. Your original pickup deadline applies until an alternative is confirmed.');
@@ -91,11 +91,11 @@ class EventPickupResolutionController extends Controller
             if ($record->status === 'shipping_offered') {
                 abort_if($invoice['paid'], 409, 'The operator must reconcile this payment.');
                 $record->update(['status' => 'shipping_accepted', 'resolve_at' => now()->addHours(48),
-                    'private_details' => [...$details, 'accepted_at' => now()->toIso8601String()]]);
+                    'private_details' => [...$details, 'shipping_accepted_at' => now()->toIso8601String()]]);
             }
             if ($invoice['paid']) {
                 $record->update(['status' => 'shipping_paid']);
-                $this->notice($record, 'Your shipping payment was confirmed.');
+                app(MarketplaceNotifications::class)->pickupOrderNotice($record->line, 'pickup_option', $record->order_line_id.':shipping_paid', 'Your shipping payment was confirmed.');
 
                 return null;
             }

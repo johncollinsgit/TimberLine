@@ -129,7 +129,10 @@ class OrganizerController extends Controller
             ->orderBy('name')->limit(30)->get(['id', 'name', 'city']);
         $support = Setting::whereKey(1)->value('support_email');
 
-        return view('marketplace.organizer-dashboard', compact('markets', 'past', 'rosters', 'pickups', 'pickupIds', 'search', 'candidates', 'support'));
+        $statements = \App\Models\Marketplace\OrganizerPickupStatement::where('identity_id', $identity->id)->latest('week_ending')->limit(10)->get();
+        $unsettled = (int) DB::table('marketplace_pickup_organizer_entries')->where('identity_id', $identity->id)->whereNull('statement_id')->sum('amount_cents');
+
+        return view('marketplace.organizer-dashboard', compact('statements', 'unsettled', 'markets', 'past', 'rosters', 'pickups', 'pickupIds', 'search', 'candidates', 'support'));
     }
 
     public function participant(Request $request, int $marketId, MarketplaceAccess $access, MarketplaceMarkets $service)

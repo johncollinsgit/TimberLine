@@ -22,8 +22,10 @@
         @forelse($market->makers as $maker)
             <a class="board-maker" href="{{ route('marketplace.public.maker', $maker->slug) }}">@include('marketplace.partials.craft-avatar')<span><strong>{{ $maker->name }}</strong>@if($maker->pivot->booth)<small>Booth {{ $maker->pivot->booth }}</small>@endif</span></a>
         @empty<p>The maker lineup has yet to be announced.</p>@endforelse
-        @if($market->ends_at->isFuture() && $market->pickup_location_id && (!$market->pickup_cutoff_at || $market->pickup_cutoff_at->isFuture()))
-            <p>Eligible orders from participating makers can be picked up at this event.</p>
+        @if($pickupOffers->isNotEmpty())
+            <h3>Reserve for event pickup</h3>
+            <p>Review the maker’s terms and reserve by {{ $cutoff->timezone($market->timezone)->format('M j, g:i a T') }}.</p>
+            <ul>@foreach($pickupOffers as $offer)<li><a class="text-link" href="{{ route('marketplace.public.product', $offer->listing->slug) }}#event-pickup-{{ $offer->id }}">{{ $offer->listing->title }}</a></li>@endforeach</ul>
         @endif
     </section>
 </article>

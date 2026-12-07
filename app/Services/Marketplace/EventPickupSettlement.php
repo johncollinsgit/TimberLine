@@ -38,7 +38,7 @@ class EventPickupSettlement
             if ($record->status === 'collecting' && ($details['handoff_key'] ?? null) === $uuid) {
                 return;
             }
-            abort_unless(in_array($record->status, ['reserved', 'alternative_requested', 'alternative_offered', 'shipping_requested', 'shipping_offered', 'alternative_confirmed'], true) && $record->resolve_at->isFuture(), 409, 'This pickup is being resolved. Check its current instructions.');
+            abort_unless(in_array($record->status, ['reserved', 'alternative_requested', 'alternative_offered', 'shipping_requested', 'alternative_confirmed'], true) && $record->resolve_at->isFuture(), 409, 'This pickup is being resolved. Check its current instructions.');
             $collector = trim((string) ($data['collector_name'] ?? ''));
             abort_unless($collector !== '' && mb_strlen($collector) <= 120 && ! empty($data['maker_identity_id']), 422, 'Record the name of the person presenting the pickup code.');
             $record->update(['status' => 'collecting', 'collected_by' => $data['maker_identity_id'],
@@ -62,6 +62,7 @@ class EventPickupSettlement
             }
             if ($line->refunded_quantity >= $line->quantity && $record->status !== 'refunded') {
                 $record->update(['status' => 'refunded']);
+                app(MarketplaceNotifications::class)->pickupOrderNotice($line, 'pickup_option', $line->id.':pickup_refunded', 'Your event pickup refund was confirmed on the original payment method.');
             }
             $order = $line->order;
             if (! $record->collected_at || $order->test_mode || app(MarketplaceOrders::class)->financialReviewPending($order)) {

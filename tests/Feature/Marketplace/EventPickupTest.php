@@ -92,7 +92,7 @@ test('event and maker opt in separately, stock gates payment, and approvals belo
     $this->withSession(['marketplace_identity' => $this->shopper->id])->get($this->base.'/products/print')->assertOk()->assertSee('Ask maker first');
     $cart = ['listing_id' => $this->listing->id, 'quantity' => 1, 'group' => 'pickup:'.$this->location->id, 'agreement' => $offers->agreement($offer)];
     $this->post($this->base.'/cart/add', $cart)->assertUnprocessable();
-    $fields = ['quantity' => 2, 'request_key' => (string) Str::uuid()];
+    $fields = ['quantity' => '2', 'request_key' => (string) Str::uuid()];
     $this->post($this->base.'/event-pickup/'.$offer->id.'/ask', $fields)->assertRedirect();
     $this->post($this->base.'/event-pickup/'.$offer->id.'/ask', $fields)->assertRedirect();
     $ask = PickupAsk::sole();
@@ -154,8 +154,18 @@ test('confirmed collected lines accrue an organizer share, proportionately rever
     $this->post($this->ops.'/statements', ['identity_id' => $this->host->id, 'week_ending' => '2026-12-13'])->assertRedirect();
     $statement = OrganizerPickupStatement::sole();
     expect($statement->amount_cents)->toBe(120)->and($statement->status)->toBe('approved');
-    $this->post($this->ops.'/statements/'.$statement->id.'/paid', ['reference' => 'External settlement 563'])->assertRedirect();
-    $this->post($this->ops.'/statements/'.$statement->id.'/paid', ['reference' => 'Different reference'])->assertConflict();
+    $payment = ['reference' => 'External settlement 563', 'amount_cents' => 120];
+    $line->update(['refunded_quantity' => 2]);
+    $service->sync($line);
+    $url = $this->ops.'/statements/'.$statement->id;
+    $this->post($url.'/paid', $payment)->assertConflict();
+    $this->post($url.'/refresh')->assertRedirect();
+    expect($statement->fresh()->amount_cents)->toBe(60);
+    $this->post($url.'/paid', $payment)->assertConflict();
+    $payment['amount_cents'] = 60;
+    $this->post($url.'/paid', $payment)->assertRedirect();
+    $this->post($url.'/paid', $payment)->assertRedirect();
+    $this->post($url.'/paid', [...$payment, 'reference' => 'Different reference'])->assertConflict();
     expect($statement->fresh()->status)->toBe('paid');
     $this->withSession(['marketplace_identity' => $this->host->id])->get($this->base.'/organizer')->assertOk()->assertDontSee('Pickup delegate')->assertDontSee($this->shopper->email);
     Http::assertNothingSent();
@@ -215,6 +225,7 @@ test('paid shipping requires a matched original-merchant invoice, explicit custo
     $paid = true;
     $this->artisan('marketplace:event-pickups')->assertSuccessful();
     expect($record->fresh()->status)->toBe('shipping_paid')->and($record->fresh()->organizer_accrued_cents)->toBe(0);
+    $this->get($this->base.'/account/notifications')->assertSee('Your shipping payment was confirmed.');
     $this->withSession(['marketplace_identity' => $this->seller->id])->get($this->sellerPage)->assertSee('12 Test Road');
     $this->withSession(['marketplace_identity' => $this->host->id])->get($this->base.'/organizer')->assertDontSee('12 Test Road');
 });
@@ -227,3 +238,48 @@ test('perishable no-shows retain their explicit maker terms and require review w
     expect($record->fresh()->status)->toBe('maker_review')->and($record->terms['terms'])->toBe('Refrigerate and collect by closing.');
     Http::assertNothingSent();
 });
+
+test('PayPal and Shopify shipping invoices require the matching buyer and a provider-settled nonmanual payment', function (string $provider): void {
+    $record = paidPickup($this, enrolledPickup($this));
+    $order = $record->line->order;
+    $key = 'fixture-shipping-key';
+    $record->update(['private_details' => ['shipping_key' => $key]]);
+    $actualPayment = false;
+    $id = $provider === 'paypal' ? 'INV2-ABCD-EFGH-IJKL' : '55221';
+    if ($provider === 'paypal') {
+        $checkout = $order->checkout;
+        $checkout->update(['snapshot' => [...$checkout->snapshot, 'paypal' => ['environment' => 'live', 'merchant_id' => 'fixture']]]);
+        $order->update(['provider' => 'paypal']);
+        $this->partialMock(\App\Services\Marketplace\MarketplacePayPal::class, function ($mock) {
+            $mock->shouldReceive('client')->andReturnUsing(fn () => Http::asJson()->withoutRedirecting());
+            $mock->shouldReceive('base')->andReturn('https://api-m.paypal.com');
+        });
+        Http::fake(function ($request) use ($id, $key, &$actualPayment) {
+            expect($request->method())->toBe('GET')->and($request->url())->toBe('https://api-m.paypal.com/v2/invoicing/invoices/'.$id);
+
+            return Http::response(['id' => $id, 'detail' => ['reference' => $key, 'metadata' => ['recipient_view_url' => 'https://www.paypal.com/invoice/view/test']],
+                'amount' => ['currency_code' => 'USD', 'value' => '8.00'], 'status' => 'PAID',
+                'primary_recipients' => [['billing_info' => ['email_address' => $this->shopper->email]]],
+                'payments' => ['paid_amount' => ['currency_code' => 'USD', 'value' => '8.00'], 'transactions' => [['type' => $actualPayment ? 'PAYPAL' : 'EXTERNAL', 'payment_id' => 'T000001', 'amount' => ['currency_code' => 'USD', 'value' => '8.00']]]]]);
+        });
+    } else {
+        $connection = \App\Models\Marketplace\Connection::create(['uuid' => (string) Str::uuid(), 'shop_domain' => 'pickup-fixture.myshopify.com', 'shop_gid' => 'gid://shopify/Shop/132',
+            'publication_gid' => 'gid://shopify/Publication/35', 'credentials' => ['admin_token' => 'fixture'], 'test_mode' => false, 'verified_at' => now(), 'created_by' => $this->staff->id]);
+        $order->update(['provider' => $provider, 'connection_id' => $connection->id]);
+        Http::fake(function ($request) use ($id, $key, &$actualPayment) {
+            expect($request->method())->toBe('POST')->and($request['query'])->toContain('query PickupShippingInvoice');
+
+            return Http::response(['data' => ['draftOrder' => ['id' => 'gid://shopify/DraftOrder/'.$id, 'email' => $this->shopper->email, 'invoiceUrl' => 'https://pickup-fixture.myshopify.com/invoice/1',
+                'status' => 'COMPLETED', 'customAttributes' => [['key' => 'mm_pickup_reference', 'value' => $key]],
+                'totalPriceSet' => ['shopMoney' => ['currencyCode' => 'USD', 'amount' => '8.00']],
+                'order' => ['displayFinancialStatus' => 'PAID', 'totalReceivedSet' => ['shopMoney' => ['currencyCode' => 'USD', 'amount' => '8.00']],
+                    'transactions' => [['kind' => 'SALE', 'status' => 'SUCCESS', 'manualPaymentGateway' => ! $actualPayment, 'test' => false, 'amountSet' => ['shopMoney' => ['currencyCode' => 'USD', 'amount' => '8.00']]]]]]]]);
+        });
+    }
+    $reader = app(\App\Services\Marketplace\EventPickupShipping::class);
+    expect(fn () => $reader->invoice($record->fresh(), $id))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+    $actualPayment = true;
+    expect($reader->invoice($record->fresh(), $id)['paid'])->toBeTrue();
+    $order->update(['email_hash' => hash('sha256', 'different@example.test')]);
+    expect(fn () => $reader->invoice($record->fresh(), $id))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+})->with(['paypal', 'shopify', 'shop_pay']);

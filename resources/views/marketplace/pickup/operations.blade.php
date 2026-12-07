@@ -35,7 +35,10 @@
 @forelse($statements as $statement)
 <article><h3>{{ $statement->identity->email }} · {{ $statement->week_ending->format('M j, Y') }}</h3>
 <strong>${{ number_format($statement->amount_cents / 100,2) }}</strong> · {{ ucfirst($statement->status) }}
-@if($statement->status === 'approved')<form class="inline-actions" method="post" action="{{ route('marketplace.operator.pickup.paid', $statement->id) }}">@csrf
+@if($statement->status === 'approved')
+<form method="post" action="{{ route('marketplace.operator.pickup.refresh', $statement->id) }}">@csrf<button class="text-button">Review current returns before payment</button></form>
+<form class="inline-actions" method="post" action="{{ route('marketplace.operator.pickup.paid', $statement->id) }}">@csrf
+<input type="hidden" name="amount_cents" value="{{ $statement->amount_cents }}">
 <label>External payment reference<input name="reference" maxlength="180" required></label><button class="button compact">Record sent payment</button></form>@endif</article>
 @empty<p>No statements have been approved yet.</p>@endforelse
 {{ $statements->links() }}</section></div>

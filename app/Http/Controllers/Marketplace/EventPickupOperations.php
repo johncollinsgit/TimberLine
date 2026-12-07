@@ -54,6 +54,7 @@ class EventPickupOperations extends Controller
             if (OrganizerPickupStatement::where('identity_id', $identity->id)->where('week_ending', $period)->exists()) {
                 return;
             }
+            abort_if(OrganizerPickupStatement::where('identity_id', $identity->id)->where('status', 'approved')->exists(), 409, 'Settle the previous approved statement first.');
             abort_if(OrganizerPickupStatement::where('identity_id', $identity->id)->where('week_ending', '>', $period)->exists(), 409, 'This organizer has a later approved statement.');
             $entries = DB::table('marketplace_pickup_organizer_entries')->where('identity_id', $identity->id)->whereNull('statement_id')
                 ->where('created_at', '<=', $end->copy()->utc())->lockForUpdate()->get();
@@ -68,11 +69,40 @@ class EventPickupOperations extends Controller
         return back()->with('status', 'Weekly organizer statement approved.');
     }
 
+    public function refresh(Request $request, int $statementId)
+    {
+        DB::transaction(function () use ($request, $statementId): void {
+            $statement = OrganizerPickupStatement::where('status', 'approved')->lockForUpdate()->findOrFail($statementId);
+            $entries = DB::table('marketplace_pickup_organizer_entries')->where('statement_id', $statement->id)->get();
+            $this->verifyLines($entries->pluck('order_line_id'));
+            $reversals = $this->pendingReversals($statement, $entries->pluck('order_line_id'));
+            if ($reversals->isEmpty()) {
+                return;
+            }
+            $amount = $statement->amount_cents + $reversals->sum('amount_cents');
+            DB::table('marketplace_pickup_organizer_entries')->whereIn('id', $reversals->pluck('id'))->update(['statement_id' => $statement->id]);
+            if ($amount < 0) {
+                // Carry the complete signed balance into the next week.
+                DB::table('marketplace_pickup_organizer_entries')->where('statement_id', $statement->id)->update(['statement_id' => null]);
+            }
+            $statement->update(['amount_cents' => max(0, $amount), 'status' => $amount > 0 ? 'approved' : ($amount === 0 ? 'offset' : 'carried'), 'reviewed_by' => $request->user()->id]);
+        }, 3);
+
+        return back()->with('status', 'Organizer statement reviewed against current returns.');
+    }
+
+    private function pendingReversals(OrganizerPickupStatement $statement, $lineIds)
+    {
+        return DB::table('marketplace_pickup_organizer_entries')->where('identity_id', $statement->identity_id)
+            ->whereNull('statement_id')->whereIn('order_line_id', $lineIds)->where('amount_cents', '<', 0)->lockForUpdate()->get();
+    }
+
     public function paid(Request $request, int $statementId)
     {
-        $data = $request->validate(['reference' => 'required|string|max:180']);
+        $data = $request->validate(['reference' => 'required|string|max:180', 'amount_cents' => 'required|integer|min:1']);
         DB::transaction(function () use ($request, $statementId, $data): void {
             $statement = OrganizerPickupStatement::lockForUpdate()->findOrFail($statementId);
+            abort_unless((int) $data['amount_cents'] === (int) $statement->amount_cents, 409, 'Review the updated statement amount before recording payment.');
             if ($statement->status === 'paid') {
                 abort_unless(hash_equals($statement->payment_reference, $data['reference']), 409);
 
@@ -80,6 +110,7 @@ class EventPickupOperations extends Controller
             }
             $entries = DB::table('marketplace_pickup_organizer_entries')->where('statement_id', $statementId)->get();
             $this->verifyLines($entries->pluck('order_line_id'));
+            abort_if($this->pendingReversals($statement, $entries->pluck('order_line_id'))->isNotEmpty(), 409, 'Apply new returns and review the revised statement before payment.');
             abort_unless($statement->status === 'approved' && $statement->amount_cents > 0 && $entries->sum('amount_cents') === $statement->amount_cents, 409);
             $statement->update(['status' => 'paid', 'paid_at' => now(), 'paid_by' => $request->user()->id, 'payment_reference' => $data['reference']]);
         });

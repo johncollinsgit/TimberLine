@@ -41,7 +41,15 @@ class MarketController extends Controller
             ->where('marketplace_makers.status', 'approved')->where('marketplace_market_makers.status', 'approved')->orderBy('name')])->firstOrFail();
         $venue = config('marketplace_venues')[$market->source?->venue_slug] ?? null;
 
-        return view('marketplace.market-event', compact('market', 'venue'));
+        $cutoff = app(\App\Services\Marketplace\EventPickupOffers::class)->cutoff($market);
+        $program = \App\Models\Marketplace\PickupProgram::where('active', true)->whereHas('organizer', fn ($q) => $q->where('status', 'approved')
+            ->where('market_id', $market->id)->whereHas('identity', fn ($identity) => $identity->where('active', true)))->find($market->id);
+        $pickupOffers = ! $program || ! $market->pickupLocation?->active || $cutoff->isPast() ? collect()
+            : \App\Models\Marketplace\PickupOffer::with('listing')->where('market_id', $market->id)->where('active', true)->whereIn('maker_id', $market->makers->pluck('id'))
+                ->whereHas('listing', fn ($q) => $q->publiclyVisible())->get()
+                ->filter(fn ($offer) => in_array($market->pickup_location_id, array_map('intval', $offer->listing->pickup_location_ids ?? []), true));
+
+        return view('marketplace.market-event', compact('market', 'venue', 'pickupOffers', 'cutoff'));
     }
 
     public function venue(string $venue)

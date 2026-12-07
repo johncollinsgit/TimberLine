@@ -746,3 +746,43 @@ test('native maker connections recognize active tenant owners and reject ordinar
     $owner->tenants()->updateExistingPivot($f['tenant']->id, ['role' => 'member']);
     expect(fn () => app(MarketplaceAccess::class)->assertWorkspaceManager($owner, $f['tenant']->id))->toThrow(\Illuminate\Database\Eloquent\ModelNotFoundException::class);
 });
+
+test('an opted-in event reserves only allocated stock, freezes accepted terms and records the code-verified collector after provider payment', function (): void {
+    $f = nativePayPalFixture();
+    $address = ['line1' => '200 Test Street', 'city' => 'Easley', 'state' => 'SC', 'postal_code' => '29640', 'country' => 'US'];
+    $location = \App\Models\Marketplace\PickupLocation::create(['name' => 'Spring market', 'address' => '200 Test Street', 'instructions' => 'Booth 2', 'tax_address' => $address, 'shopify_location_gid' => 'eb:event:test', 'active' => true]);
+    $buyer = Identity::create(['email' => 'buyer@paypal.example.test', 'active' => true]);
+    $host = Identity::create(['email' => 'host-event@example.test', 'active' => true]);
+    $market = \App\Models\Marketplace\Market::create(['name' => 'Spring market', 'slug' => 'spring', 'address' => '200 Test Street', 'status' => 'published', 'starts_at' => now()->addWeek(),
+        'ends_at' => now()->addWeek()->addHours(3), 'timezone' => 'America/New_York', 'pickup_location_id' => $location->id, 'created_by' => 1]);
+    $market->makers()->attach($f['maker']->id, ['status' => 'approved']);
+    $claim = \App\Models\Marketplace\MarketOrganizer::create(['identity_id' => $host->id, 'market_id' => $market->id, 'status' => 'approved', 'requested_name' => $market->name]);
+    \App\Models\Marketplace\PickupProgram::create(['market_id' => $market->id, 'organizer_assignment_id' => $claim->id, 'active' => true]);
+    $f['listing']->update(['pickup_location_ids' => [$location->id]]);
+    $offer = \App\Models\Marketplace\PickupOffer::create(['market_id' => $market->id, 'listing_id' => $f['listing']->id, 'maker_id' => $f['maker']->id, 'kind' => 'resellable', 'accepted_by' => $f['identity']->id, 'active' => true]);
+    app(MarketplaceCatalog::class)->allocate($f['listing']->fresh(), 2, 'eb:pickup:'.$location->id, (string) Str::uuid(), null, $f['identity']);
+    $state = [];
+    nativePayPalFake($state);
+    $group = 'pickup:'.$location->id;
+    $this->withSession(['marketplace_identity' => $buyer->id])->post('https://marketsandmakers.test/cart/add', ['listing_id' => $f['listing']->id, 'quantity' => 1, 'group' => $group,
+        'agreement' => app(\App\Services\Marketplace\EventPickupOffers::class)->agreement($offer)])->assertRedirect();
+    $this->post('https://marketsandmakers.test/checkout', ['group' => $group, 'uuid' => (string) Str::uuid(), 'payment_method' => 'paypal'])->assertRedirect();
+    $checkout = Checkout::sole();
+    expect($checkout->snapshot['lines'][0]['pickup_terms']['market_id'])->toBe($market->id)
+        ->and(\App\Models\Marketplace\EventPickupLine::count())->toBe(0);
+    nativePayPalCreate($this, $checkout);
+    $state['provider']['status'] = 'APPROVED';
+    $order = app(\App\Services\Marketplace\MarketplacePayPal::class)->capture($checkout->fresh());
+    $line = $order->lines()->sole();
+    $record = \App\Models\Marketplace\EventPickupLine::findOrFail($line->id);
+    $orderPage = 'https://marketsandmakers.test/account/orders/'.$order->id;
+    $handoff = 'https://marketsandmakers.test/maker/'.$f['maker']->id.'/orders/'.$line->id;
+    $this->get($orderPage)->assertOk()->assertSee('48 hours');
+    $this->withSession(['marketplace_identity' => $f['identity']->id])->post($handoff, ['uuid' => (string) Str::uuid(), 'action' => 'ready'])->assertRedirect();
+    $code = app(\App\Services\Marketplace\MarketplaceFulfillment::class)->pickupCode($line);
+    $this->post($handoff, ['uuid' => (string) Str::uuid(), 'action' => 'collected', 'pickup_code' => 'WRONG', 'collector_name' => 'Delegate'])->assertUnprocessable();
+    $this->post($handoff, ['uuid' => (string) Str::uuid(), 'action' => 'collected', 'pickup_code' => $code])->assertUnprocessable();
+    $this->post($handoff, ['uuid' => (string) Str::uuid(), 'action' => 'collected', 'pickup_code' => $code, 'collector_name' => 'Delegate'])->assertRedirect();
+    expect($record->fresh()->status)->toBe('collected')->and($record->fresh()->private_details['collector'])->toBe('Delegate')
+        ->and($record->fresh()->collected_by)->toBe($f['identity']->id)->and($record->fresh()->organizer_accrued_cents)->toBe(0);
+});

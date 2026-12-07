@@ -13,7 +13,7 @@ class PickupAsk extends Model
 
     protected function casts(): array
     {
-        return ['expires_at' => 'datetime'];
+        return ['quantity' => 'integer', 'expires_at' => 'datetime'];
     }
 
     public function offer(): BelongsTo

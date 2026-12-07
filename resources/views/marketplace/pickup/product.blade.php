@@ -1,7 +1,7 @@
 @foreach($eventChoices as $choice)
     @php($offer = $choice['offer'])
-    <details class="panel" id="event-pickup-{{ $offer->id }}"><summary>Pickup at {{ $offer->market->name }}</summary>
-        <p>{{ $offer->market->starts_at->timezone($offer->market->timezone)->format('M j, g:i a T') }} · {{ $offer->market->address }}</p>
+    <details class="panel" @if(count($eventChoices) === 1) open @endif><summary>Pickup at {{ $offer->market->name }}</summary>
+        <p id="event-pickup-{{ $offer->id }}">{{ $offer->market->starts_at->timezone($offer->market->timezone)->format('M j, g:i a T') }} · {{ $offer->market->address }}</p>
         <p>Reserve by {{ $choice['cutoff']->timezone($offer->market->timezone)->format('M j, g:i a T') }}.</p>
         <p class="preserve-lines">{{ $choice['terms'] }}</p>
         @if($choice['ready'] && $identity)
