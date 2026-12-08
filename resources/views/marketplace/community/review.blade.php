@@ -29,5 +29,16 @@
         </article>
     @empty<p>No {{ $filter }} contributions.</p>@endforelse
     {{ $entries->links('marketplace.partials.pagination') }}
+    @if($reports->isNotEmpty())
+        <h2>Community profile and circle reports</h2>
+        @foreach($reports as $report)
+            <article class="community-entry">
+                <a class="text-link" href="{{ $report->target_kind === 'circle' ? route('marketplace.public.social.circle',$report->target_id) : route('marketplace.public.social.profile',[$report->target_kind,$report->target_id]) }}">Review {{ $report->target_kind }} #{{ $report->target_id }}</a>
+                <p>{{ $report->reason }}</p>
+                <form method="post" action="{{ route('marketplace.operator.community.social-report',$report->id) }}">@csrf<button class="button">Mark reviewed</button></form>
+            </article>
+        @endforeach
+        {{ $reports->links('marketplace.partials.pagination') }}
+    @endif
 </section>
 @endsection

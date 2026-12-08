@@ -3,6 +3,10 @@
 declare(strict_types=1);
 
 return [
+    '2026_12_08_140000_create_marketplace_social_communities.php' => [
+        'test' => 'tests/Integration/MarketplaceMySqlRecoveryTest.php',
+        'scenarios' => ['Replay circle and friendship indexes after partial DDL, preserving the original block and supporter opt-out.'],
+    ],
     '2026_12_08_110000_create_marketplace_returns.php' => [
         'test' => 'tests/Integration/MarketplaceMySqlRecoveryTest.php',
         'scenarios' => ['Restore the request uniqueness and line status indexes after durable table creation, retaining the original buyer correspondence on replay.'],

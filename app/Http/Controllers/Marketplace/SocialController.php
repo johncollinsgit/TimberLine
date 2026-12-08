@@ -1,0 +1,199 @@
+<?php
+
+namespace App\Http\Controllers\Marketplace;
+
+use App\Http\Controllers\Controller;
+use App\Models\Marketplace\CommunityEntry;
+use App\Models\Marketplace\Identity;
+use App\Models\Marketplace\Maker;
+use App\Models\Marketplace\Market;
+use App\Services\Marketplace\MakerCircles;
+use App\Services\Marketplace\MakerCommunity;
+use App\Services\Marketplace\MakerSupporters;
+use App\Services\Marketplace\MarketplaceAccess;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+
+class SocialController extends Controller
+{
+    public function __construct(private MarketplaceAccess $access, private MakerCommunity $social, private MakerCircles $groups) {}
+
+    private function viewer(Request $request): Identity
+    {
+        return $this->access->identity($request) ?? abort(403);
+    }
+
+    public function hub(Request $request)
+    {
+        $viewer = $this->access->identity($request);
+        $actors = $this->social->actors($viewer);
+        $selected = $request->validate(['as' => 'nullable|string|max:48', 'q' => 'nullable|string|max:100']);
+        $actor = $selected['as'] ?? $actors->keys()->first();
+        $circles = $this->groups->circles()->orderBy('name')->paginate(16, ['*'], 'circles')->withQueryString();
+        $founders = Maker::whereIn('id', $circles->pluck('founder_maker_id'))->get(['id', 'name', 'slug', 'image_url'])->keyBy('id');
+        $search = trim($selected['q'] ?? '');
+        $people = collect();
+        $edges = collect();
+        $names = collect();
+        $invitations = collect();
+        if ($actor) {
+            abort_unless($viewer, 403);
+            [$kind,$id] = $this->social->actingAs($viewer, $actor);
+            $edges = $this->social->edges($kind, $id)->filter(function ($e) use ($id) {
+                $mine = (int) $e->low_id === $id ? 'low_blocked' : 'high_blocked';
+
+                return $e->$mine || ((! $e->low_blocked && ! $e->high_blocked) && ($e->requested_by || $e->accepted));
+            });
+            $names = $this->social->names($kind, $edges->keys());
+            $invitations = $this->groups->circles()->whereIn('id', DB::table('marketplace_circle_members')->where(['actor_kind' => $kind, 'actor_id' => $id, 'status' => 'invited'])->select('circle_id'))->get();
+            if ($search !== '' && $kind === 'person') {
+                $people = $this->social->people()->where('p.discoverable', true)->where('p.public_name', 'like', '%'.addcslashes($search, '%_\\').'%')
+                    ->where('p.identity_id', '<>', $id)->whereNotIn('p.identity_id', $this->social->edges($kind, $id)->filter(fn ($e) => $e->low_blocked || $e->high_blocked)->keys())->orderBy('p.public_name')->limit(30)->pluck('p.public_name', 'p.identity_id');
+            }
+        }
+        $prefs = $viewer ? DB::table('marketplace_social_people')->where('identity_id', $viewer->id)->first() : null;
+
+        return view('marketplace.social.hub', compact('founders', 'viewer', 'actors', 'actor', 'circles', 'people', 'edges', 'names', 'invitations', 'prefs', 'search'));
+    }
+
+    public function settings(Request $request)
+    {
+        $viewer = $this->viewer($request);
+        $data = $request->validate(['public_name' => 'nullable|required_if:recognition,1|required_if:discoverable,1|string|max:100',
+            'recognition' => 'sometimes|boolean', 'discoverable' => 'sometimes|boolean', 'notify_circle' => 'sometimes|boolean', 'notify_recommendation' => 'sometimes|boolean', 'notify_friend' => 'sometimes|boolean']);
+        $values = ['public_name' => $data['public_name'] ?? null];
+        foreach (['recognition', 'discoverable', 'notify_circle', 'notify_recommendation', 'notify_friend'] as $flag) {
+            $values[$flag] = $request->boolean($flag);
+        }
+        DB::table('marketplace_social_people')->updateOrInsert(['identity_id' => $viewer->id], $values);
+
+        return redirect()->route('marketplace.public.social.hub')->with('status', 'Community preferences saved.');
+    }
+
+    public function profile(Request $request, string $kind, int $target, MakerSupporters $supporters)
+    {
+        $name = $this->social->names($kind, [$target])->get($target) ?? abort(404);
+        $viewer = $this->access->identity($request);
+        $actors = $this->social->actors($viewer)->filter(fn ($n, $k) => str_starts_with($k, $kind.':'));
+        $maker = $kind === 'maker' ? Maker::findOrFail($target) : null;
+        $circles = $this->groups->memberships($kind, $target);
+        $markets = $maker ? Market::where('status', 'published')->whereHas('makers', fn ($q) => $q->where('marketplace_makers.id', $maker->id)->where('marketplace_market_makers.status', 'approved'))
+            ->orderByRaw('case when ends_at >= ? then 0 else 1 end', [now()])->orderBy('starts_at')->paginate(12) : collect();
+        $names = $maker ? $supporters->forMaker($maker) : collect();
+        $connections = collect();
+        foreach ($actors as $key => $label) {
+            [, $id] = explode(':', $key);
+            if ((int) $id === $target) {
+                continue;
+            }
+            $edge = $this->social->edges($kind, (int) $id)->get($target);
+            if ($kind === 'person' && $edge && ($edge->low_blocked || $edge->high_blocked)) {
+                abort(404);
+            }
+            $connections->put($key, ['label' => $label, 'edge' => $edge, 'mutuals' => $this->social->mutuals($kind, (int) $id, $target),
+                'sharedCircles' => $edge?->accepted ? $circles->whereIn('id', $this->groups->memberships($kind, (int) $id)->pluck('id')) : collect()]);
+        }
+
+        return view('marketplace.social.profile', compact('viewer', 'kind', 'target', 'name', 'maker', 'circles', 'markets', 'names', 'connections'));
+    }
+
+    public function friendship(Request $request, string $kind, int $target)
+    {
+        $data = $request->validate(['actor' => 'required|string|max:48', 'action' => 'required|in:request,accept,decline,remove,block,unblock,share,private']);
+        abort_unless(str_starts_with($data['actor'], $kind.':'), 422);
+        $this->social->friendship($this->viewer($request), $data['actor'], $target, $data['action']);
+
+        return redirect()->route('marketplace.public.social.hub', ['as' => $data['actor']])->with('status', 'Friend settings updated.');
+    }
+
+    public function report(Request $request, string $kind, int $target)
+    {
+        $viewer = $this->viewer($request);
+        $data = $request->validate(['reason' => 'required|string|max:320']);
+        if ($kind === 'circle') {
+            $this->groups->circles()->where('id', $target)->firstOrFail();
+        } else {
+            abort_unless($this->social->names($kind, [$target])->has($target), 404);
+        }
+        DB::table('marketplace_social_reports')->insert(['reporter_id' => $viewer->id, 'target_kind' => $kind, 'target_id' => $target, 'reason' => $data['reason'], 'created_at' => now()]);
+
+        return back()->with('status', 'Your report is with the marketplace team.');
+    }
+
+    public function create(Request $request)
+    {
+        $data = $request->validate(['actor' => 'required|string|max:48', 'name' => 'required|string|max:100', 'introduction' => 'required|string|max:500']);
+        [$kind,$id] = $this->social->actingAs($this->viewer($request), $data['actor']);
+        abort_unless($kind === 'maker', 403);
+        $circle = $this->groups->create($id, $data['name'], $data['introduction']);
+
+        return redirect()->route('marketplace.public.social.circle', $circle);
+    }
+
+    public function circle(Request $request, int $id)
+    {
+        $circle = $this->groups->circles()->where('id', $id)->firstOrFail();
+        $viewer = $this->access->identity($request);
+        $actors = $this->social->actors($viewer);
+        $seats = $this->groups->members($id)->get()->keyBy(fn ($s) => $s->actor_kind.':'.$s->actor_id);
+        $active = $seats->where('status', 'member');
+        $moderators = $actors->filter(fn ($n, $k) => $active->get($k)?->moderator);
+        $postActors = $actors->intersectByKeys($active);
+        $listed = $moderators->isNotEmpty() ? $seats : $active;
+        $names = collect();
+        foreach (['maker', 'person'] as $kind) {
+            foreach ($this->social->names($kind, $listed->where('actor_kind', $kind)->pluck('actor_id')) as $actorId => $name) {
+                $names->put($kind.':'.$actorId, $name);
+            }
+        }
+        $memberMakerIds = $active->where('actor_kind', 'maker')->pluck('actor_id');
+        $memberMakers = Maker::whereIn('id', $memberMakerIds)->where('status', 'approved')->get(['id', 'name', 'slug', 'image_url'])->keyBy('id');
+        $markets = Market::where('status', 'published')->where('ends_at', '>=', now())->whereHas('makers', fn ($q) => $q->whereIn('marketplace_makers.id', $memberMakerIds)
+            ->where('marketplace_makers.status', 'approved')->where('marketplace_market_makers.status', 'approved'))->orderBy('starts_at')->limit(12)->get();
+        $posts = CommunityEntry::forFeed($viewer)->whereNull('parent_id')->whereIn('id', DB::table('marketplace_circle_posts')->where('circle_id', $id)->select('entry_id'))
+            ->orderByDesc('published_at')->orderByDesc('id')->paginate(12);
+        $recommendations = DB::table('marketplace_circle_posts as cp')->join('marketplace_makers as m', 'm.id', '=', 'cp.recommended_maker_id')
+            ->where('m.status', 'approved')->whereIn('cp.entry_id', $posts->pluck('id'))->get(['cp.entry_id', 'm.name', 'm.slug'])->keyBy('entry_id');
+        $query = $request->validate(['find' => 'nullable|string|max:100']);
+        $find = trim($query['find'] ?? '');
+        $matching = '%'.addcslashes($find, '%_\\').'%';
+        $choices = ($postActors->isNotEmpty() || $moderators->isNotEmpty()) ? Maker::where('status', 'approved')->when($find !== '', fn ($q) => $q->where('name', 'like', $matching))->orderBy('name')->limit(50)->pluck('name', 'id') : collect();
+        $invitePeople = $moderators->isNotEmpty() ? $this->social->people()->where('p.discoverable', true)->when($find !== '', fn ($q) => $q->where('p.public_name', 'like', $matching))->orderBy('p.public_name')->limit(50)->pluck('p.public_name', 'p.identity_id') : collect();
+
+        $circleEntries = DB::table('marketplace_circle_posts')->where('circle_id', $id)->select('entry_id');
+        $reported = $moderators->isEmpty() ? collect() : CommunityEntry::visible()->whereNotNull('reported_at')
+            ->where(fn ($q) => $q->whereIn('id', clone $circleEntries)->orWhereIn('parent_id', clone $circleEntries))->orderBy('reported_at')->limit(25)->get();
+
+        return view('marketplace.social.circle', compact('memberMakers', 'find', 'reported', 'invitePeople', 'circle', 'viewer', 'actors', 'seats', 'active', 'moderators', 'postActors', 'names', 'markets', 'posts', 'recommendations', 'choices'));
+    }
+
+    public function change(Request $request, int $id)
+    {
+        $data = $request->validate(['actor' => 'required|string|max:48', 'action' => 'required|in:join,leave,accept,approve,invite,remove,promote', 'target' => ['nullable', 'regex:/^(maker|person):[1-9][0-9]{0,17}$/D']]);
+        $this->groups->change($this->viewer($request), $id, $data['actor'], $data['action'], $data['target'] ?? null, $this->social);
+
+        return back()->with('status', 'Circle membership updated.');
+    }
+
+    public function moderate(Request $request, int $id)
+    {
+        $data = $request->validate(['actor' => 'required|string|max:48', 'entry' => 'required|integer|min:1', 'action' => 'nullable|in:hide,dismiss']);
+        DB::transaction(function () use ($request, $data, $id) {
+            $this->groups->circles()->where('id', $id)->lockForUpdate()->firstOrFail();
+            [$kind,$actorId] = $this->social->actingAs($this->viewer($request), $data['actor']);
+            abort_unless($this->groups->seat($id, $kind, $actorId)->where(['moderator' => true, 'status' => 'member'])->exists(), 403);
+            $post = CommunityEntry::lockForUpdate()->findOrFail($data['entry']);
+            abort_unless(DB::table('marketplace_circle_posts')->where(['circle_id' => $id, 'entry_id' => $post->parent_id ?? $post->id])->exists(), 404);
+            abort_unless($post->status === 'published', 409);
+            if (($data['action'] ?? 'hide') === 'dismiss') {
+                abort_unless($post->reported_at, 409);
+                $post->update(['reported_at' => null, 'report_reason' => null]);
+            } else {
+                $post->update(['status' => 'hidden', 'reported_at' => null, 'report_reason' => null]);
+                $post->photo()->update(['featured_at' => null]);
+            }
+        });
+
+        return back()->with('status', 'Moderation decision saved.');
+    }
+}

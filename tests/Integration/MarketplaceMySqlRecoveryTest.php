@@ -372,3 +372,26 @@ it('repairs market participation keys while retaining encrypted maker informatio
     expect(Schema::hasTable('marketplace_store_links'))->toBeTrue()->and(Schema::hasIndex('marketplace_markets', 'mm_market_slug'))->toBeTrue()->and((array) DB::table('marketplace_markets')->find($id))->toBe($before)->and(Schema::getColumnType('marketplace_makers', 'private_details'))->toBe('longtext');
     DB::table('marketplace_markets')->where('id', $id)->delete();
 });
+
+it('resumes social community indexes while retaining blocks and recognition consent', function (): void {
+    $migration = require database_path('migrations/2026_12_08_140000_create_marketplace_social_communities.php');
+    $migration->up();
+    $pair = ['actor_kind' => 'person', 'low_id' => 98761, 'high_id' => 98762];
+    DB::table('marketplace_friendships')->insert($pair + ['low_blocked' => true]);
+    DB::table('marketplace_social_people')->insert(['identity_id' => 98761, 'public_name' => 'Test person', 'recognition' => false]);
+    try {
+        Schema::table('marketplace_friendships', fn (Blueprint $t) => $t->dropIndex('mm_friend_high'));
+        Schema::table('marketplace_circle_members', fn (Blueprint $t) => $t->dropIndex('mm_circle_affiliation'));
+        Schema::table('marketplace_circle_posts', fn (Blueprint $t) => $t->dropIndex('mm_circle_posts'));
+        $migration->up();
+        $migration->up();
+        expect(Schema::hasIndex('marketplace_friendships', 'mm_friend_high'))->toBeTrue()
+            ->and(Schema::hasIndex('marketplace_circle_members', 'mm_circle_affiliation'))->toBeTrue()
+            ->and(Schema::hasIndex('marketplace_circle_posts', 'mm_circle_posts'))->toBeTrue()
+            ->and((bool) DB::table('marketplace_friendships')->where($pair)->value('low_blocked'))->toBeTrue()
+            ->and((bool) DB::table('marketplace_social_people')->where('identity_id', 98761)->value('recognition'))->toBeFalse();
+    } finally {
+        DB::table('marketplace_friendships')->where($pair)->delete();
+        DB::table('marketplace_social_people')->where('identity_id', 98761)->delete();
+    }
+});

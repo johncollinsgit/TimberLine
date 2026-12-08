@@ -5,6 +5,7 @@
     <h1>{{ $maker ? $maker->name.' posts' : ($market ? $market->name.' posts' : 'Community') }}</h1>
     <nav class="feed-tabs" aria-label="Community pages">
         <a href="{{ route('marketplace.public.community.index') }}" @unless($maker || $market) aria-current="page" @endunless>All posts</a>
+        <a href="{{ route('marketplace.public.social.hub') }}">Maker circles &amp; friends</a>
         <a href="{{ route('marketplace.public.community.featured') }}">Featured photos</a>
         @if($viewer)<a href="{{ route('marketplace.public.community.mine') }}">Your contributions</a>@endif
     </nav>

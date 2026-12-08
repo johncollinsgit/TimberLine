@@ -39,3 +39,13 @@
 .market-social-posts .community-byline,.market-social-posts .community-entry > p,.market-social-posts .community-actions { margin: 0; padding: 16px 20px; }
 .market-social-posts .community-photo { width: 100%; max-height: 650px; margin: 0; object-fit: cover; border-radius: 0; }
 @media (max-width: 600px) { .market-feed-search > div { flex-direction: column; } .market-feed-search .button { width: 100%; } .market-social-posts .community-byline,.market-social-posts .community-entry > p,.market-social-posts .community-actions { padding: 14px; } }
+
+.social-network { max-width: 56rem; padding-inline: clamp(1rem, 4vw, 3rem); }
+.social-network h1, .social-network h2, .social-network h3, .social-network .community-author { overflow-wrap: anywhere; }
+.social-network > section, .social-network > details { margin-block: 1.25rem; }
+.social-network .community-byline h1, .social-network .community-byline h3 { margin: 0; }
+.social-network .social-roster { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: .8rem; padding: 0; list-style: none; }
+.social-network .social-roster small { display: block; color: var(--muted); font-weight: 400; }
+.social-network form.inline-actions { margin-block: .65rem; flex-wrap: wrap; }
+.social-network .text-button, .social-network .button { min-height: 44px; }
+.social-network :is(select, input, textarea) { min-width: 0; max-width: 100%; }

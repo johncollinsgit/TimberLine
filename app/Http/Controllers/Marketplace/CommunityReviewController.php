@@ -20,7 +20,21 @@ class CommunityReviewController extends Controller
             ->when($filter === 'reported', fn ($q) => $q->whereNotNull('reported_at')->where('status', 'published'), fn ($q) => $q->where('status', $filter))
             ->latest('id')->paginate(20)->withQueryString();
 
-        return view('marketplace.community.review', compact('entries', 'filter'));
+        $reports = DB::table('marketplace_social_reports')->whereNull('reviewed_at')->orderBy('id')->paginate(12, ['*'], 'social_page');
+
+        return view('marketplace.community.review', compact('entries', 'filter', 'reports'));
+    }
+
+    public function resolveReport(Request $request, int $report)
+    {
+        DB::transaction(function () use ($request, $report) {
+            $updated = DB::table('marketplace_social_reports')->where('id', $report)->whereNull('reviewed_at')->update(['reviewed_at' => now()]);
+            if ($updated) {
+                Audit::create(['actor_user_id' => $request->user()->id, 'action' => 'community.profile_report_reviewed', 'subject_id' => $report]);
+            }
+        });
+
+        return back()->with('status', 'Report marked reviewed.');
     }
 
     public function photo(int $entry)
@@ -43,6 +57,15 @@ class CommunityReviewController extends Controller
                         'customer' => 'customer', 'maker' => 'maker:'.$item->maker_id, 'market' => 'market:'.$item->market_id,
                     };
                     abort_unless($authors->choices($owner)->has($key), 409, 'The author no longer represents this page.');
+                    $circlePost = DB::table('marketplace_circle_posts')->where('entry_id', $item->id)->first();
+                    if ($circlePost) {
+                        $groups = app(\App\Services\Marketplace\MakerCircles::class);
+                        abort_unless($groups->circles()->where('id', $circlePost->circle_id)->exists()
+                            && $groups->seat($circlePost->circle_id, $item->actor_kind === 'customer' ? 'person' : 'maker', $item->maker_id ?? $item->identity_id)->where('status', 'member')->exists(), 409, 'The author is no longer a circle member.');
+                        if ($item->actor_kind === 'customer') {
+                            abort_unless(app(\App\Services\Marketplace\MakerCommunity::class)->names('person', [$item->identity_id])->isNotEmpty(), 409, 'The community profile is no longer public.');
+                        }
+                    }
                     abort_if($item->parent_id && ! CommunityEntry::visible()->whereKey($item->parent_id)->exists(), 409, 'The original post is unavailable.');
                 }
                 $item->update(['status' => $action === 'approve' ? 'published' : 'rejected', 'published_at' => $action === 'approve' ? now() : null, 'reviewed_by' => $request->user()->id]);
@@ -63,6 +86,12 @@ class CommunityReviewController extends Controller
             }
             if (in_array($action, ['approve', 'reject', 'hide'], true)) {
                 $notifications->communityReviewed($item);
+                if ($action === 'approve') {
+                    $recommendation = DB::table('marketplace_circle_posts')->where('entry_id', $item->id)->whereNotNull('recommended_maker_id')->first();
+                    if ($recommendation) {
+                        app(\App\Services\Marketplace\MakerCommunity::class)->notify('maker', $recommendation->recommended_maker_id, 'recommendation', (string) $item->id, $item->id, 'A circle member recommended your shop.');
+                    }
+                }
             }
             Audit::create(['actor_user_id' => $request->user()->id, 'action' => 'community.'.$action, 'subject_id' => $item->id]);
         });

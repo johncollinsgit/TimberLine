@@ -8,6 +8,7 @@ use App\Models\Marketplace\CommunityPhoto;
 use App\Models\Marketplace\Identity;
 use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\Market;
+use App\Models\Marketplace\Membership;
 use App\Services\Marketplace\CommunityAuthors;
 use App\Services\Marketplace\CommunityPhotos;
 use App\Services\Marketplace\MarketplaceAccess;
@@ -78,6 +79,7 @@ class CommunityController extends Controller
         $viewer = $this->access->identity($request);
         abort_unless($viewer, 403);
         $data = $request->validate([
+            'circle_id' => 'nullable|integer|min:1', 'recommended_maker_id' => 'nullable|integer|min:1',
             'request_key' => 'required|uuid', 'actor' => 'required|string|max:40',
             'public_name' => 'nullable|string|max:100', 'body' => 'nullable|required_without:photo|string|max:3000',
             'photo' => 'nullable|file|mimes:jpeg,jpg,png,webp|max:4096|dimensions:max_width=6000,max_height=6000',
@@ -88,6 +90,25 @@ class CommunityController extends Controller
             $identity = Identity::where('active', true)->lockForUpdate()->findOrFail($viewer->id);
             $actor = $this->authors->choices($identity)->get($data['actor']);
             abort_unless($actor, 403);
+            $circle = null;
+            if (! empty($data['circle_id'])) {
+                abort_if($entry !== null || $actor['kind'] === 'market', 422);
+                $groups = app(\App\Services\Marketplace\MakerCircles::class);
+                $circle = $groups->circles()->where('id', $data['circle_id'])->lockForUpdate()->firstOrFail();
+                $kind = $actor['kind'] === 'customer' ? 'person' : 'maker';
+                $actorId = $actor['maker_id'] ?? $viewer->id;
+                abort_unless($groups->seat($circle->id, $kind, $actorId)->where('status', 'member')->exists(), 403);
+                if ($kind === 'person') {
+                    $data['public_name'] = app(\App\Services\Marketplace\MakerCommunity::class)->names('person', [$viewer->id])->get($viewer->id) ?? abort(403);
+                }
+                if (! empty($data['recommended_maker_id'])) {
+                    abort_unless(filled($data['body'] ?? null) && $jpeg !== null, 422, 'Include a photo and explain your recommendation.');
+                    abort_if(Membership::where(['maker_id' => $data['recommended_maker_id'], 'identity_id' => $viewer->id, 'active' => true, 'role' => 'owner'])->exists(), 422);
+                    Maker::where('status', 'approved')->findOrFail($data['recommended_maker_id']);
+                }
+            } else {
+                abort_if(! empty($data['recommended_maker_id']), 422);
+            }
             if ($entry !== null) {
                 CommunityEntry::visible()->whereNull('parent_id')->lockForUpdate()->findOrFail($entry);
             }
@@ -96,6 +117,9 @@ class CommunityController extends Controller
                 'public_name' => $actor['kind'] === 'customer' ? ($data['public_name'] ?? 'Market member') : $actor['name'],
                 'body' => $data['body'] ?? null, 'status' => 'pending',
             ]);
+            if ($circle && $item->wasRecentlyCreated) {
+                DB::table('marketplace_circle_posts')->insert(['entry_id' => $item->id, 'circle_id' => $circle->id, 'recommended_maker_id' => $data['recommended_maker_id'] ?? null]);
+            }
             if ($jpeg !== null && $item->wasRecentlyCreated) {
                 CommunityPhoto::create(['entry_id' => $item->id, 'jpeg' => $jpeg, 'alt' => $data['alt'],
                     'feature_consented_at' => $request->boolean('feature_consent') ? now() : null]);

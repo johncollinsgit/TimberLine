@@ -22,7 +22,7 @@ class MarketplaceNotifications
                 ->where('identity_id', $identity->id)->where('role', 'owner')->where('active', true)))
             ->where(fn ($q) => $q->whereNotIn('kind', ['pickup_ready', 'pickup_collected', 'pickup_reminder', 'pickup_option', 'return_update'])->orWhereIn('subject_id',
                 Order::select('id')->where('email_hash', hash('sha256', $identity->email))))
-            ->where(fn ($q) => $q->whereNotIn('kind', ['community_like', 'community_reply'])
+            ->where(fn ($q) => $q->whereNotIn('kind', ['community_like', 'community_reply', 'social_recommendation'])
                 ->orWhereIn('subject_id', CommunityEntry::visible()->select('id')));
     }
 
