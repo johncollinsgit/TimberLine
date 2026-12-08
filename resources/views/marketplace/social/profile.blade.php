@@ -1,10 +1,19 @@
 @extends('marketplace.layout')
 @section('title', $name.' · Community')
 @section('content')
-<div class="page-shell community-page social-network">
-    <nav class="feed-tabs"><a href="{{ route('marketplace.public.social.hub') }}">Circles and friends</a>@if($maker)<a href="{{ route('marketplace.public.maker',$maker->slug) }}">Maker profile</a>@endif</nav>
-    <header class="community-byline">@if($maker)@include('marketplace.partials.craft-avatar')@endif<h1>{{ $name }}</h1></header>
-    @if($maker)<p>{{ $maker->city }}</p>@endif
+<div class="page-shell community-page social-network community-photo-page">
+    @if($cover)
+        @include('marketplace.community.photo-heading', [
+            'heading' => $name, 'description' => $maker->city, 'backUrl' => route('marketplace.public.social.hub'), 'backLabel' => 'Circles and friends',
+            'actionUrl' => route('marketplace.public.maker', $maker->slug), 'actionLabel' => 'View maker profile',
+        ])
+    @else
+        <header class="community-profile-intro">
+            <a class="community-back" href="{{ route('marketplace.public.social.hub') }}">Circles and friends</a>
+            <div>@if($maker)@include('marketplace.partials.craft-avatar')@else<span class="craft-avatar craft-initial" aria-hidden="true">{{ mb_substr($name, 0, 1) }}</span>@endif<h1>{{ $name }}</h1></div>
+            @if($maker)<a class="text-link" href="{{ route('marketplace.public.maker', $maker->slug) }}">View maker profile</a>@endif
+        </header>
+    @endif
     @foreach($connections as $actorKey=>$connection)
         <div class="community-entry"><p>Connecting as {{ $connection['label'] }}</p>
         @include('marketplace.social.friend-form',['actorKey'=>$actorKey,'targetId'=>$target,'edge'=>$connection['edge']])
@@ -25,6 +34,16 @@
         <section class="community-entry"><h2>Top Supporters</h2>
         @forelse($names as $label)<p><strong>{{ $label }}</strong></p>@empty<p>Recognition is open to community members who choose to participate.</p>@endforelse
         <a href="{{ route('marketplace.public.social.hub') }}#preferences" class="text-link">Manage recognition</a></section>
+    @endif
+    @if(! $cover)
+        @if($discovery->isNotEmpty())@include('marketplace.community.discover-makers')
+        @else
+            <aside class="community-craft-card">
+                <img src="{{ $craft['src'] }}" alt="{{ $craft['alt'] }}" width="480" height="270" loading="lazy">
+                <div><h2>Explore the crafts</h2><a class="button secondary compact" href="{{ route('marketplace.public.shop.category','art-prints') }}">Browse art &amp; prints</a>
+                <small>Photo by <a href="{{ $craft['url'] }}">{{ $craft['credit'] }}</a></small></div>
+            </aside>
+        @endif
     @endif
     @if($ownProfile && $kind === 'person')
         <a class="button secondary" href="{{ route('marketplace.public.social.hub') }}#preferences">Edit my community profile</a>

@@ -7,6 +7,7 @@ use App\Models\Marketplace\CommunityEntry;
 use App\Models\Marketplace\Identity;
 use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\Market;
+use App\Services\Marketplace\CommunityPhotography;
 use App\Services\Marketplace\MakerCircles;
 use App\Services\Marketplace\MakerCommunity;
 use App\Services\Marketplace\MakerSupporters;
@@ -23,14 +24,14 @@ class SocialController extends Controller
         return $this->access->identity($request) ?? abort(403);
     }
 
-    public function hub(Request $request)
+    public function hub(Request $request, CommunityPhotography $photography)
     {
         $viewer = $this->access->identity($request);
         $actors = $this->social->actors($viewer);
         $selected = $request->validate(['as' => 'nullable|string|max:48', 'q' => 'nullable|string|max:100']);
         $actor = $selected['as'] ?? $actors->keys()->first();
         $circles = $this->groups->circles()->orderBy('name')->paginate(16, ['*'], 'circles')->withQueryString();
-        $founders = Maker::whereIn('id', $circles->pluck('founder_maker_id'))->get(['id', 'name', 'slug', 'image_url'])->keyBy('id');
+        $founders = Maker::whereIn('id', $circles->pluck('founder_maker_id'))->get(['id', 'name', 'slug', 'image_url', 'status', 'private_details'])->keyBy('id');
         $search = trim($selected['q'] ?? '');
         $people = collect();
         $edges = collect();
@@ -53,7 +54,11 @@ class SocialController extends Controller
         }
         $prefs = $viewer ? DB::table('marketplace_social_people')->where('identity_id', $viewer->id)->first() : null;
 
-        return view('marketplace.social.hub', compact('founders', 'viewer', 'actors', 'actor', 'circles', 'people', 'edges', 'names', 'invitations', 'prefs', 'search'));
+        $cover = $photography->craft('ceramics');
+        $founderPhotos = $founders->map(fn ($founder) => $photography->maker($founder));
+        $discovery = $circles->isEmpty() ? $photography->discover() : collect();
+
+        return view('marketplace.social.hub', compact('cover', 'founderPhotos', 'discovery', 'founders', 'viewer', 'actors', 'actor', 'circles', 'people', 'edges', 'names', 'invitations', 'prefs', 'search'));
     }
 
     public function settings(Request $request)
@@ -70,7 +75,7 @@ class SocialController extends Controller
         return redirect()->route('marketplace.public.social.hub')->with('status', 'Community preferences saved.');
     }
 
-    public function profile(Request $request, string $kind, int $target, MakerSupporters $supporters)
+    public function profile(Request $request, string $kind, int $target, MakerSupporters $supporters, CommunityPhotography $photography)
     {
         $name = $this->social->names($kind, [$target])->get($target) ?? abort(404);
         $viewer = $this->access->identity($request);
@@ -96,7 +101,11 @@ class SocialController extends Controller
                 'sharedCircles' => $edge?->accepted ? $circles->whereIn('id', $this->groups->memberships($kind, (int) $id)->pluck('id')) : collect()]);
         }
 
-        return view('marketplace.social.profile', compact('viewer', 'kind', 'target', 'name', 'maker', 'circles', 'markets', 'names', 'connections', 'ownProfile'));
+        $cover = $photography->maker($maker);
+        $discovery = $maker ? collect() : $photography->discover();
+        $craft = $photography->craft('art-prints');
+
+        return view('marketplace.social.profile', compact('cover', 'discovery', 'craft', 'viewer', 'kind', 'target', 'name', 'maker', 'circles', 'markets', 'names', 'connections', 'ownProfile'));
     }
 
     public function friendship(Request $request, string $kind, int $target)
@@ -132,7 +141,7 @@ class SocialController extends Controller
         return redirect()->route('marketplace.public.social.circle', $circle);
     }
 
-    public function circle(Request $request, int $id)
+    public function circle(Request $request, int $id, CommunityPhotography $photography)
     {
         $circle = $this->groups->circles()->where('id', $id)->firstOrFail();
         $viewer = $this->access->identity($request);
@@ -149,7 +158,7 @@ class SocialController extends Controller
             }
         }
         $memberMakerIds = $active->where('actor_kind', 'maker')->pluck('actor_id');
-        $memberMakers = Maker::whereIn('id', $memberMakerIds)->where('status', 'approved')->get(['id', 'name', 'slug', 'image_url'])->keyBy('id');
+        $memberMakers = Maker::whereIn('id', $memberMakerIds)->where('status', 'approved')->get(['id', 'name', 'slug', 'image_url', 'status', 'private_details'])->keyBy('id');
         $markets = Market::where('status', 'published')->where('ends_at', '>=', now())->whereHas('makers', fn ($q) => $q->whereIn('marketplace_makers.id', $memberMakerIds)
             ->where('marketplace_makers.status', 'approved')->where('marketplace_market_makers.status', 'approved'))->orderBy('starts_at')->limit(12)->get();
         $posts = CommunityEntry::forFeed($viewer)->whereNull('parent_id')->whereIn('id', DB::table('marketplace_circle_posts')->where('circle_id', $id)->select('entry_id'))
@@ -166,7 +175,10 @@ class SocialController extends Controller
         $reported = $moderators->isEmpty() ? collect() : CommunityEntry::visible()->whereNotNull('reported_at')
             ->where(fn ($q) => $q->whereIn('id', clone $circleEntries)->orWhereIn('parent_id', clone $circleEntries))->orderBy('reported_at')->limit(25)->get();
 
-        return view('marketplace.social.circle', compact('memberMakers', 'find', 'reported', 'invitePeople', 'circle', 'viewer', 'actors', 'seats', 'active', 'moderators', 'postActors', 'names', 'markets', 'posts', 'recommendations', 'choices'));
+        $founder = $memberMakers->get($circle->founder_maker_id);
+        $cover = $photography->maker($founder) ?? $photography->craft('ceramics');
+
+        return view('marketplace.social.circle', compact('cover', 'memberMakers', 'find', 'reported', 'invitePeople', 'circle', 'viewer', 'actors', 'seats', 'active', 'moderators', 'postActors', 'names', 'markets', 'posts', 'recommendations', 'choices'));
     }
 
     public function change(Request $request, int $id)

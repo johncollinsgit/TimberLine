@@ -1,25 +1,27 @@
 @extends('marketplace.layout')
 @section('title', 'Circles and friends')
 @section('content')
-<div class="page-shell community-page social-network">
-    <h1>Circles and friends</h1>
+<div class="page-shell community-page social-network community-photo-page">
+    @include('marketplace.community.photo-heading', [
+        'heading' => 'Circles and friends', 'description' => 'Find the people behind the work and join the circles where they share it.',
+        'actionUrl' => ! $viewer ? route('marketplace.public.join', ['role'=>'customer']) : ($prefs?->discoverable ? route('marketplace.public.social.profile', ['person',$viewer->id]) : '#preferences'),
+        'actionLabel' => ! $viewer ? 'Join the community' : ($prefs?->discoverable ? 'View my community profile' : 'Set up my community profile'),
+    ])
     <nav class="feed-tabs" aria-label="Community pages"><a href="{{ route('marketplace.public.community.index') }}">Community posts</a><a href="#circles">Maker circles</a>@if($viewer)<a href="#connections">Friends</a><a href="#preferences">Preferences</a>@endif</nav>
-    @if(!$viewer)
-        <a class="button" href="{{ route('marketplace.public.join', ['role'=>'customer']) }}">Join the community</a>
-    @elseif($prefs?->discoverable)
-        <a class="button secondary" href="{{ route('marketplace.public.social.profile', ['person',$viewer->id]) }}">View my community profile</a>
-    @else
-        <a class="button secondary" href="#preferences">Set up my community profile</a>
-    @endif
     <section id="circles"><h2>Maker circles</h2>
         @forelse($circles as $circle)
-            <article class="community-entry"><div class="community-byline">
+            <article class="community-entry community-circle-card">
+                @if($photo = $founderPhotos->get($circle->founder_maker_id))
+                    <a class="circle-card-photo" href="{{ route('marketplace.public.social.circle', $circle->id) }}" aria-label="Visit {{ $circle->name }}"><img src="{{ $photo['src'] }}" alt="{{ $photo['alt'] }}" width="368" height="260" loading="lazy"></a>
+                @endif
+                <div><div class="community-byline">
                 @if($founder=$founders->get($circle->founder_maker_id))@include('marketplace.partials.craft-avatar',['maker'=>$founder])@endif
                 <div>@if($founder)<small>Founded by {{ $founder->name }}</small>@endif<h3><a href="{{ route('marketplace.public.social.circle',$circle->id) }}">{{ $circle->name }}</a></h3></div></div>
-                <p>{{ $circle->introduction }}</p><a class="button compact secondary" href="{{ route('marketplace.public.social.circle',$circle->id) }}">Visit circle</a>
+                <p>{{ $circle->introduction }}</p><a class="button compact secondary" href="{{ route('marketplace.public.social.circle',$circle->id) }}">Visit circle</a></div>
             </article>
         @empty<p>Maker circles are open for founding members.</p>@endforelse
         {{ $circles->links('marketplace.partials.pagination') }}
+        @include('marketplace.community.discover-makers')
         @if($actors->keys()->contains(fn($k)=>str_starts_with($k,'maker:')))
             <details class="community-compose"><summary>Start a maker circle</summary>
                 <form class="stack" method="post" action="{{ route('marketplace.public.social.create') }}">@csrf

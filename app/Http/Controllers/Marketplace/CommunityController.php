@@ -10,7 +10,9 @@ use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\Market;
 use App\Models\Marketplace\Membership;
 use App\Services\Marketplace\CommunityAuthors;
+use App\Services\Marketplace\CommunityPhotography;
 use App\Services\Marketplace\CommunityPhotos;
+use App\Services\Marketplace\MarketCovers;
 use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\MarketplaceNotifications;
 use Illuminate\Http\Request;
@@ -22,7 +24,7 @@ class CommunityController extends Controller
 
     public function __construct(private MarketplaceAccess $access, private CommunityAuthors $authors) {}
 
-    public function index(Request $request)
+    public function index(Request $request, CommunityPhotography $photography)
     {
         $viewer = $this->access->identity($request);
         $filters = $request->validate(['maker' => 'nullable|string|max:160', 'market' => 'nullable|string|max:160']);
@@ -33,7 +35,23 @@ class CommunityController extends Controller
             ->when($market, fn ($q) => $q->where('market_id', $market->id))
             ->orderByDesc('published_at')->orderByDesc('id')->paginate(12)->withQueryString();
 
-        return view('marketplace.community.feed', [...compact('viewer', 'posts', 'maker', 'market'), 'authors' => $viewer ? $this->authors->choices($viewer) : collect()]);
+        $cover = $photography->maker($maker);
+        if ($market) {
+            $eventPhoto = app(MarketCovers::class)->display($market, 'hero');
+            if ($eventPhoto['scope'] !== 'artwork') {
+                $cover = [...$eventPhoto, 'url' => $eventPhoto['source'] ?? route('marketplace.public.markets.show', $market->slug)];
+            }
+        }
+        if (! $cover) {
+            $featured = CommunityEntry::featured()->whereNotIn('id', DB::table('marketplace_circle_posts')->select('entry_id'))
+                ->whereNull('parent_id')->when($maker, fn ($q) => $q->where('maker_id', $maker->id))
+                ->when($market, fn ($q) => $q->where('market_id', $market->id))->latest('published_at')->first();
+            $cover = $featured ? ['src' => route('marketplace.public.community.featured.photo', $featured->id), 'alt' => $featured->photo->alt,
+                'credit' => $featured->public_name, 'url' => route('marketplace.public.community.permalink', $featured->id)] : $photography->craft('art-prints');
+        }
+        $discovery = ! $maker && ! $market && $posts->isEmpty() ? $photography->discover() : collect();
+
+        return view('marketplace.community.feed', [...compact('viewer', 'posts', 'maker', 'market', 'cover', 'discovery'), 'authors' => $viewer ? $this->authors->choices($viewer) : collect()]);
     }
 
     public function show(Request $request, int $entry)
@@ -203,12 +221,11 @@ class CommunityController extends Controller
         return response(base64_decode($photo->jpeg), 200, ['Content-Type' => 'image/jpeg', 'Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff']);
     }
 
-    public function featured()
+    public function featured(CommunityPhotography $photography)
     {
-        $entries = CommunityEntry::visible()->whereHas('photo', fn ($photo) => $photo->whereNotNull('featured_at')->whereNotNull('feature_consented_at'))
-            ->with('photo')->latest('published_at')->orderByDesc('id')->paginate(12);
+        $entries = CommunityEntry::featured()->latest('published_at')->orderByDesc('id')->paginate(12);
 
-        return view('marketplace.community.featured', compact('entries'));
+        return view('marketplace.community.featured', ['entries' => $entries, 'emptyCover' => $photography->craft('candles')]);
     }
 
     public function featuredPhoto(int $entry)

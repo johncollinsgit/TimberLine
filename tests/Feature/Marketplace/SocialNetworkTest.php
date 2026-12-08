@@ -171,3 +171,29 @@ test('customer community navigation exposes only opted in profile and friend lin
     DB::table('marketplace_social_people')->where('identity_id', $this->fan->id)->update(['discoverable' => false]);
     $this->withSession(['marketplace_identity' => $this->fan->id])->get($url.$this->owner->id)->assertNotFound();
 });
+
+test('circle covers use the approved founding maker gallery and person profiles keep account details private', function (): void {
+    $photo = (string) Str::uuid();
+    $this->maker->update(['private_details' => ['public_profile' => ['photos' => [$photo => 'Cups drying on the kiln shelf']]]]);
+    $circle = app(\App\Services\Marketplace\MakerCircles::class)->create($this->maker->id, 'Pottery circle', 'Share what is on your wheel.');
+    DB::table('marketplace_social_people')->insert(['identity_id' => $this->fan->id, 'public_name' => 'The Potter', 'discoverable' => true]);
+    $this->fan->update(['name' => 'Private customer identity']);
+
+    $this->get($this->network)->assertOk()->assertSee($photo)->assertSee('Cups drying on the kiln shelf');
+    $this->get($this->network.'/circles/'.$circle)->assertOk()->assertSee($photo)->assertSee($this->maker->name);
+    $this->get($this->network.'/profiles/maker/'.$this->maker->id)->assertOk()->assertSee($photo);
+    $this->get($this->network.'/profiles/person/'.$this->fan->id)->assertOk()->assertSee('The Potter')
+        ->assertDontSee($photo)->assertDontSee($this->fan->email)->assertDontSee('Private customer identity');
+
+    $entry = CommunityEntry::create(['identity_id' => $this->fan->id, 'request_key' => (string) Str::uuid(), 'actor_kind' => 'customer',
+        'public_name' => 'The Potter', 'body' => 'An afternoon in the studio', 'status' => 'published', 'published_at' => now()]);
+    DB::table('marketplace_circle_posts')->insert(['circle_id' => $circle, 'entry_id' => $entry->id]);
+    $thread = 'https://circle.test/community/posts/'.$entry->id;
+    $this->get($thread)->assertOk()->assertSee('An afternoon in the studio');
+    $this->maker->update(['status' => 'suspended']);
+    $this->get($thread)->assertNotFound();
+    $this->get($this->network)->assertOk()->assertDontSee($photo)->assertDontSee('Pottery circle');
+    $this->get($this->network.'/circles/'.$circle)->assertNotFound();
+    DB::table('marketplace_social_people')->where('identity_id', $this->fan->id)->update(['discoverable' => false]);
+    $this->get($this->network.'/profiles/person/'.$this->fan->id)->assertNotFound();
+});

@@ -64,14 +64,17 @@ test('a submitted customer photo is reviewed before publication and separately r
     $this->post($decision, ['action' => 'feature'])->assertConflict();
     $this->get($this->community.'/featured')->assertOk()->assertDontSee($featuredPhoto, false);
     $this->get($featuredPhoto)->assertNotFound();
+    $this->get($this->community)->assertDontSee($featuredPhoto, false);
     $this->withSession(['marketplace_identity' => $this->shopper->id])->post($consent, ['allowed' => 1])->assertRedirect();
     $this->post($decision, ['action' => 'feature'])->assertRedirect();
     $this->get($this->community.'/featured')->assertOk()->assertSee($featuredPhoto, false);
+    $this->get($this->community)->assertSee($featuredPhoto, false);
     $this->get($featuredPhoto)->assertOk()->assertHeader('Content-Type', 'image/jpeg');
     $this->post($consent, ['allowed' => 0])->assertRedirect();
     $this->get($this->community.'/featured')->assertDontSee($featuredPhoto, false);
     $this->get($featuredPhoto)->assertNotFound();
     $this->get($photo)->assertOk();
+    $this->get($this->community)->assertDontSee($featuredPhoto, false);
     $this->post($this->community.'/entries/'.$item->id.'/withdraw')->assertRedirect();
     $this->withSession(['marketplace_identity' => null])->get($photo)->assertNotFound();
     $this->get($this->community.'/posts/'.$item->id)->assertNotFound();

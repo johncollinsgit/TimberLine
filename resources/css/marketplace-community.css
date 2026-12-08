@@ -58,3 +58,84 @@
     }
     .social-network :is(#circles, #connections, #preferences) { scroll-margin-top: 1rem; }
 }
+
+.market-public-site .page-shell.community-photo-page {
+    width: min(100%, 66rem);
+    max-width: none;
+    margin-inline: auto;
+    padding: clamp(1rem, 3vw, 2.5rem) clamp(1rem, 4vw, 3rem) clamp(3rem, 7vw, 6rem);
+}
+.community-photo-heading {
+    display: grid;
+    grid-template-columns: minmax(0, .95fr) minmax(0, 1.05fr);
+    overflow: hidden;
+    margin-bottom: clamp(1rem, 3vw, 2rem);
+    border: 1px solid var(--line);
+    border-radius: 1.1rem;
+    background: #eaf0e3;
+}
+.community-heading-copy { align-self: center; padding: clamp(1.4rem, 3.8vw, 3.1rem); min-width: 0; }
+.community-photo-heading h1, .community-profile-intro h1 {
+    font-size: clamp(2.25rem, 4.8vw, 4.2rem);
+    line-height: 1.02;
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+.community-heading-copy p { margin: 1rem 0 0; line-height: 1.5; overflow-wrap: anywhere; white-space: pre-line; }
+.community-heading-copy .button { margin-top: 1.1rem; }
+.community-photo-heading figure { position: relative; min-height: 16rem; margin: 0; }
+.community-photo-heading figure img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.community-photo-heading figcaption {
+    position: absolute; right: .65rem; bottom: .65rem; max-width: calc(100% - 1.3rem);
+    border-radius: .25rem; padding: .3rem .55rem; background: #112b21e8; color: white;
+    font-size: .75rem; line-height: 1.45; overflow-wrap: anywhere;
+}
+.community-photo-heading figcaption a:hover, .community-back:hover, .community-craft-card small a:hover { text-decoration: underline; }
+.community-photo-heading figcaption a { display: inline-flex; align-items: center; min-height: 1.5rem; }
+.community-back { display: inline-flex; align-items: center; min-height: 44px; margin-bottom: .5rem; font-weight: 650; color: var(--muted); }
+.community-discovery { margin-block: 2rem; }
+.community-discovery > div { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; }
+.community-discovery h2 { margin: 0; }
+.community-discovery ul { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,14rem),1fr)); gap: 1rem; list-style: none; padding: 0; margin: .9rem 0 0; }
+.community-discovery li { min-width: 0; }
+.community-discovery li a, .community-craft-card { display: block; overflow: hidden; border: 1px solid var(--line); border-radius: .85rem; background: var(--white); }
+.community-discovery li img { width: 100%; height: auto; aspect-ratio: 16/9; object-fit: cover; }
+.community-discovery li strong { display: block; padding: .8rem 1rem; }
+.community-discovery li a:hover strong, .roster-profile:hover { text-decoration: underline; }
+.community-circle-card:has(.circle-card-photo) { display: grid; grid-template-columns: minmax(9rem,33%) 1fr; gap: 1.2rem; align-items: center; }
+.circle-card-photo { display: block; }
+.circle-card-photo img { width: 100%; height: auto; aspect-ratio: 16/10; object-fit: cover; border-radius: .5rem; }
+.roster-profile { display: inline-flex; align-items: center; gap: .65rem; }
+.community-profile-intro { padding: .25rem 0 1rem; }
+.community-profile-intro > div { display: flex; align-items: center; gap: 1rem; }
+.community-profile-intro .craft-avatar { flex: none; width: 3.5rem; height: 3.5rem; }
+.community-craft-card { display: grid; grid-template-columns: 1fr 1fr; align-items: center; margin-block: 1.5rem; }
+.community-craft-card img { width: 100%; height: 100%; min-height: 9rem; }
+.community-craft-card > div { padding: 1.25rem; }
+.community-craft-card h2 { margin: 0 0 .75rem; }
+.community-craft-card small { display: block; color: var(--muted); margin-top: .75rem; }
+.community-photo-page .community-gallery figure { overflow: hidden; background: var(--white); border-radius: .7rem; border: 1px solid var(--line); }
+.community-photo-page .community-gallery img { margin: 0; border-radius: 0; }
+.community-photo-page .community-gallery figcaption { padding: .7rem 1rem; }
+
+@media (max-width: 660px) {
+    .community-photo-heading, .community-craft-card { grid-template-columns: minmax(0,1fr); }
+    .community-heading-copy { padding: 1.2rem; }
+    .community-photo-heading figure { min-height: 0; aspect-ratio: 2.2; }
+    .community-heading-copy p { margin-top: .65rem; }
+    .community-heading-copy .button { margin-top: .8rem; min-height: 44px; }
+    .community-photo-heading .community-back { margin: -.25rem 0 .25rem; }
+    .community-circle-card:has(.circle-card-photo) { grid-template-columns: minmax(0,1fr); gap: .85rem; }
+    .community-discovery ul { grid-template-columns: repeat(2,minmax(0,1fr)); gap: .6rem; }
+    .community-discovery li strong { padding: .6rem; overflow-wrap: anywhere; }
+    .community-discovery li:only-child { grid-column: 1/-1; }
+    .community-craft-card img { min-height: 0; height: auto; aspect-ratio: 2.4; }
+}
+
+.community-photo-page img[src$="/modern-forestry/pouring-candles.webp"] { object-position: 50% 8%; }
+.community-discovery li span { display: block; padding: .8rem 1rem; }
+.community-discovery li strong { padding: 0; }
+.community-discovery li small { display: inline-block; margin-top: .3rem; font-weight: 600; color: var(--muted); }
+@media (min-width: 661px) {
+    .community-discovery li:only-child a { display: grid; grid-template-columns: minmax(0, 42%) 1fr; align-items: center; }
+}

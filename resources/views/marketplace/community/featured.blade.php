@@ -1,18 +1,26 @@
 @extends('marketplace.layout')
 @section('title', 'Featured community photos')
 @section('content')
-<div class="page-shell community-page">
+<div class="page-shell community-page community-photo-page">
+    @if($entries->isEmpty())
+        @include('marketplace.community.photo-heading', [
+            'cover' => $emptyCover, 'heading' => 'Featured community photos',
+            'description' => 'Featured photos will appear here when selected by the marketplace team with the photographer’s permission.',
+            'actionUrl' => route('marketplace.public.community.index'), 'actionLabel' => 'Explore community posts',
+        ])
+    @else
     <a class="back-link" href="{{ route('marketplace.public.community.index') }}">Community</a><h1>Featured community photos</h1>
     <div class="community-gallery">
-        @forelse($entries as $entry)
+        @foreach($entries as $entry)
             <figure>
                 <a href="{{ route('marketplace.public.community.permalink', $entry->id) }}">
                     <img class="community-photo" src="{{ route('marketplace.public.community.featured.photo', $entry->id) }}" alt="{{ $entry->photo->alt }}" loading="lazy">
                 </a>
                 <figcaption>{{ $entry->public_name }}</figcaption>
             </figure>
-        @empty<p>Featured photos will appear here when selected by the marketplace team with the photographer’s permission.</p>@endforelse
+        @endforeach
     </div>
     {{ $entries->links('marketplace.partials.pagination') }}
+    @endif
 </div>
 @endsection

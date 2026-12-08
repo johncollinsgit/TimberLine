@@ -1,10 +1,11 @@
 @extends('marketplace.layout')
 @section('title', $circle->name)
 @section('content')
-<div class="page-shell community-page social-network">
-    <a class="text-link" href="{{ route('marketplace.public.social.hub') }}">Circles and friends</a>
-    <h1>{{ $circle->name }}</h1>
-    <section class="community-entry"><h2>Pinned introduction</h2><p class="preserve-lines">{{ $circle->introduction }}</p></section>
+<div class="page-shell community-page social-network community-photo-page">
+    @include('marketplace.community.photo-heading', [
+        'heading' => $circle->name, 'description' => $circle->introduction, 'backUrl' => route('marketplace.public.social.hub'), 'backLabel' => 'Circles and friends',
+        'actionUrl' => '#discussion', 'actionLabel' => 'Circle discussion',
+    ])
     @if(!$viewer)<a class="button" href="{{ route('marketplace.public.join') }}">Join the community</a>@elseif($actors->isEmpty())<a class="button" href="{{ route('marketplace.public.social.hub') }}#preferences">Set up your community profile</a>@endif
     @foreach($actors as $key=>$label)
         @php($seat=$seats->get($key))
@@ -20,7 +21,7 @@
     @endforeach
     <section class="community-entry"><h2>Members</h2><ul class="social-roster">
         @foreach($active as $key=>$seat)@if($names->has($key))
-            <li><a class="community-author" href="{{ route('marketplace.public.social.profile',[$seat->actor_kind,$seat->actor_id]) }}">{{ $names[$key] }}</a>@if($seat->moderator) · Moderator @endif</li>
+            <li><a class="community-author roster-profile" href="{{ route('marketplace.public.social.profile',[$seat->actor_kind,$seat->actor_id]) }}">@if($seat->actor_kind === 'maker' && ($memberMaker = $memberMakers->get($seat->actor_id)))@include('marketplace.partials.craft-avatar', ['maker' => $memberMaker])@else<span class="craft-avatar craft-initial" aria-hidden="true">{{ mb_substr($names[$key], 0, 1) }}</span>@endif{{ $names[$key] }}</a>@if($seat->moderator) · Moderator @endif</li>
         @endif @endforeach
     </ul></section>
     @if($postActors->isNotEmpty())
@@ -57,7 +58,7 @@
     @if($markets->isNotEmpty())<section class="community-entry"><h2>Find our makers at a market</h2>@foreach($markets as $market)
         <p><a class="community-author" href="{{ route('marketplace.public.markets.show',$market->slug) }}">{{ $market->name }}</a> · {{ $market->starts_at->timezone($market->timezone)->format('M j, Y') }}</p>
     @endforeach</section>@endif
-    <h2>Circle discussion</h2>
+    <h2 id="discussion">Circle discussion</h2>
     @if($postActors->isNotEmpty())
         <details class="community-compose" @if($errors->any()) open @endif><summary>Share a photo, post or maker recommendation</summary>
             <form class="stack community-form" method="post" enctype="multipart/form-data" action="{{ route('marketplace.public.community.store') }}">@csrf
