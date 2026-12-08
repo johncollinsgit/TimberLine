@@ -1,5 +1,6 @@
 @extends('marketplace.layout')
 @section('title', $item['title'])
+@push('head') @vite('resources/js/marketplace-map.js') @endpush
 @section('content')
 <article class="market-shop shop-good">
     <nav aria-label="Product navigation" class="shop-good-path">
@@ -33,7 +34,7 @@
         </div>
     </div>
     @include('marketplace.partials.maker-people')
-    @include('marketplace.partials.maker-appearances')
+    @include('marketplace.partials.product-market-map')
     @if($related->isNotEmpty())
         <section><h2>More from {{ $maker->name }}</h2><div class="market-product-grid">
             @foreach($related as $item)@include('marketplace.partials.editorial-shop-card')@endforeach
