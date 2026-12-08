@@ -3,6 +3,18 @@
 // Each entry is an organizer post checked against its public Instagram embed and event calendar.
 return [
     [
+        'handle' => 'pendletonsouthcarolina', 'post' => 'DgqtC6IAmpZ', 'title' => 'Final weekend at Pendleton Christkindlmarkt',
+        'events' => ['pendleton:christkindlmarkt-2026-dec-11', 'pendleton:christkindlmarkt-2026-dec-12'],
+    ],
+    [
+        'handle' => 'gvillesatmarket', 'post' => 'DgSNzktCckE', 'title' => 'Greenville’s TD Saturday Market Holiday Edition',
+        'events' => ['greenville:td-holiday-market-2026'],
+    ],
+    [
+        'handle' => 'flstrawberryfestival', 'post' => 'Dgfb0hlxyQN', 'title' => 'The 2027 Florida Strawberry Festival concert lineup',
+        'events' => ['berryfest:2027'],
+    ],
+    [
         'handle' => 'trfarmersmarket', 'post' => 'DgfSzacMZgd', 'title' => 'Travelers Rest’s 2026 Christmas market vendor lineup',
         'events' => ['trfm:very-merry-2026', 'trfm:winter-2027-january', 'trfm:winter-2027-february', 'trfm:winter-2027-march'],
     ],

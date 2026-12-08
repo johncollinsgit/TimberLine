@@ -142,12 +142,15 @@ test('organizers manage individual Instagram posts independently of photo grants
 
 test('the quiet market feed suggests three distinct upcoming markets in the Upstate', function (): void {
     $this->artisan('marketplace:import-market-events', $this->apply)->assertSuccessful();
-    $response = $this->get($this->base.'/market-feed')->assertOk()->assertSeeText('No market posts here yet')->assertSeeText('Explore nearby markets')
+    $response = $this->get($this->base.'/market-feed')->assertOk()->assertSeeText('From the organizers on Instagram')->assertSeeText('Explore nearby markets')
+        ->assertDontSeeText('No market posts here yet')
         ->assertDontSeeText('Florida Strawberry Festival');
+    $dispatches = $response->viewData('organizerPosts');
+    expect($dispatches->pluck('post.post')->unique()->count())->toBe($dispatches->count())->and($dispatches->count())->toBeGreaterThan(2);
     $nearby = $response->viewData('nearby');
     expect($nearby)->toHaveCount(3)->and($nearby->pluck('name')->unique())->toHaveCount(3);
     $this->artisan('marketplace:import-market-events', ['--photo-coverage' => true])
-        ->expectsOutputToContain('21 upcoming dates, 2 photographic covers, 17 Instagram posts available')->assertSuccessful();
+        ->expectsOutputToContain('21 upcoming dates, 2 photographic covers, 21 Instagram posts available')->assertSuccessful();
     $this->get($this->base.'/market-feed?page=2')->assertDontSeeText('Explore nearby markets');
 });
 
