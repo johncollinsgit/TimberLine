@@ -21,7 +21,7 @@ beforeEach(function () {
     $this->store = ShopifyStore::create(['tenant_id' => $tenant->id, 'store_key' => 'retail', 'store_role' => 'retail',
         'shop_domain' => $this->shop, 'installed_at' => now(), 'access_token' => 'unrelated-retail-token']);
     $this->install = app(EvergroveChannelInstallation::class);
-    $this->state = (object) ['created' => 0, 'uninstalled' => false, 'scopes' => ['read_orders', 'read_product_listings',
+    $this->state = (object) ['created' => 0, 'uninstalled' => false, 'scopes' => ['read_orders', 'read_product_listings', 'read_publications',
         'unauthenticated_read_product_listings', 'unauthenticated_write_checkouts']];
     Http::preventStrayRequests();
     Http::fake(function (Request $request) {
@@ -36,7 +36,7 @@ beforeEach(function () {
         if ($this->state->uninstalled) {
             return Http::response([], 401);
         }
-        $channel = ['id' => 'gid://shopify/Channel/123', 'accountId' => 'maker-'.$this->maker->id, 'specificationHandle' => 'markets-and-makers-us'];
+        $channel = ['id' => 'gid://shopify/Channel/123', 'accountId' => 'maker-'.$this->maker->id, 'specificationHandle' => 'markets-and-makers-us', 'activeRegions' => ['US']];
         $token = ['title' => 'Markets & Makers hosted checkout', 'accessToken' => 'fixture-storefront'];
         if ($request['query'] === EvergroveChannelInstallation::CREATE) {
             expect($request['variables']['input']['accountId'])->toBe($channel['accountId']);
@@ -46,10 +46,15 @@ beforeEach(function () {
             EvergroveChannelInstallation::IDENTITY => ['shop' => ['id' => 'gid://shopify/Shop/1111', 'myshopifyDomain' => $this->shop, 'plan' => ['partnerDevelopment' => true]],
                 'currentAppInstallation' => ['app' => ['apiKey' => config('evergrove_channel.client_id'), 'id' => 'gid://shopify/App/'.config('evergrove_channel.app_id')],
                     'accessScopes' => array_map(fn ($s) => ['handle' => $s], $this->state->scopes)]],
-            EvergroveChannelInstallation::CHANNELS => ['channels' => ['nodes' => $this->state->created ? [$channel] : [], 'pageInfo' => ['hasNextPage' => false]]],
+            EvergroveChannelInstallation::CHANNELS => ['channels' => ['nodes' => [...($this->state->others ?? []), ...($this->state->created ? [$channel] : [])], 'pageInfo' => ['hasNextPage' => false]]],
             EvergroveChannelInstallation::CREATE => ['channelCreate' => ['channel' => $channel, 'userErrors' => []]],
-            EvergroveChannelInstallation::PUBLICATION => ['currentAppInstallation' => ['publication' => ['id' => 'gid://shopify/Publication/123']],
-                'shop' => ['storefrontAccessTokens' => ['nodes' => []]]],
+            EvergroveChannelInstallation::PUBLICATIONS => ['publications' => ['nodes' => [
+                ['id' => 'gid://shopify/Publication/77', 'channels' => ['nodes' => [['id' => 'gid://shopify/Channel/77']], 'pageInfo' => ['hasNextPage' => false]]],
+                ['id' => 'gid://shopify/Publication/123', 'channels' => ['nodes' => [], 'pageInfo' => ['hasNextPage' => true, 'endCursor' => 'cursor']]],
+                ...($this->state->duplicatePublications ?? []),
+            ], 'pageInfo' => ['hasNextPage' => false]]],
+            EvergroveChannelInstallation::PUBLICATION_CHANNELS => ['publication' => ['channels' => ['nodes' => [['id' => $channel['id']]], 'pageInfo' => ['hasNextPage' => false]]]],
+            EvergroveChannelInstallation::TOKENS => ['shop' => ['storefrontAccessTokens' => ['nodes' => []]]],
             EvergroveChannelInstallation::TOKEN => ['storefrontAccessTokenCreate' => ['storefrontAccessToken' => $token, 'userErrors' => []]],
         };
 
@@ -114,6 +119,8 @@ test('signed lifecycle events revoke only the actual uninstalled grant and route
     $this->state->uninstalled = true;
     $deliver('app/uninstalled', $event)->assertNoContent();
     expect($this->install->settings($this->shop))->toBeNull();
+    $remaining = Operation::where('kind', 'mm_hosted_store_install')->sole()->payload;
+    expect(array_keys($remaining))->toEqualCanonicalizing(['shop_gid', 'installed_at']);
     $event = ['shop_id' => 1111, 'shop_domain' => $this->shop, 'customer' => ['id' => 15], 'orders_to_redact' => [100]];
     $deliver('customers/redact', $event)->assertNoContent();
     $deliver('customers/redact', $event)->assertNoContent();
@@ -129,4 +136,33 @@ test('embedded home verifies the signed launch before allowing the Shopify admin
     $this->get($this->url.'?'.http_build_query($params))->assertOk()->assertSee('Connect your shop')
         ->assertHeader('Content-Security-Policy', 'frame-ancestors https://admin.shopify.com https://'.$this->shop."; base-uri 'none'; object-src 'none'");
     $this->get($this->url.'?'.http_build_query([...$params, 'shop' => 'another.myshopify.com']))->assertForbidden();
+});
+
+test('US channel selection ignores unrelated regions and refuses duplicate publications for the same maker channel', function () {
+    $this->install->prepare($this->maker, 17);
+    $this->state->others = [['id' => 'gid://shopify/Channel/77', 'accountId' => 'maker-'.$this->maker->id,
+        'specificationHandle' => 'markets-and-makers-ca', 'activeRegions' => ['CA']]];
+    $this->state->duplicatePublications = [['id' => 'gid://shopify/Publication/456', 'channels' => ['nodes' => [['id' => 'gid://shopify/Channel/123']], 'pageInfo' => ['hasNextPage' => false]]]];
+    $connect = fn () => $this->postJson($this->url.'/connect', [], ['Authorization' => 'Bearer '.mmHostedSession($this->shop)]);
+    $connect()->assertStatus(423);
+    expect($this->install->settings($this->shop))->toBeNull();
+    $this->state->duplicatePublications = [];
+    $connect()->assertOk();
+    expect($this->install->settings($this->shop))->toMatchArray(['channel_gid' => 'gid://shopify/Channel/123', 'publication_gid' => 'gid://shopify/Publication/123']);
+});
+
+test('only an owner of the maker can launch Shopify setup through the public marketplace', function () {
+    config(['marketplace.host' => 'maker-channel.test', 'marketplace.enabled' => true, 'marketplace.checkout_provider' => 'shopify']);
+    \Illuminate\Support\Facades\Route::middleware('web')->group(base_path('routes/evergrove-market-channel.php'));
+    $routes = new \Illuminate\Routing\RouteCollection;
+    foreach (collect(\Illuminate\Support\Facades\Route::getRoutes()->getRoutes())->sortBy(fn ($route) => $route->getName() === 'marketplace.public.channel.prepare' ? 0 : 1) as $route) {
+        $routes->add($route);
+    }
+    \Illuminate\Support\Facades\Route::setRoutes($routes);
+    $url = 'https://maker-channel.test/maker/'.$this->maker->id.'/store-catalog/channel';
+    $member = \App\Models\Marketplace\Identity::create(['email' => 'channel-owner@example.test', 'active' => true]);
+    $this->withSession(['marketplace_identity' => $member->id])->post($url, ['connect' => 1])->assertForbidden();
+    \App\Models\Marketplace\Membership::create(['identity_id' => $member->id, 'maker_id' => $this->maker->id, 'active' => true, 'role' => 'owner']);
+    $this->post($url, ['connect' => 1])->assertRedirect('https://admin.shopify.com/store/channel-fixture/oauth/install?client_id='.config('evergrove_channel.client_id'));
+    expect(Operation::where('kind', 'mm_hosted_store_install')->sole()->payload['owner_id'])->toBe($member->id);
 });

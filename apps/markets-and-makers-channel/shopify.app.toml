@@ -7,7 +7,7 @@ embedded = true
 automatically_update_urls_on_dev = false
 
 [access_scopes]
-scopes = "read_products,read_product_listings,read_orders,unauthenticated_read_product_listings,unauthenticated_write_checkouts,unauthenticated_read_checkouts"
+scopes = "read_products,read_product_listings,read_publications,read_orders,unauthenticated_read_product_listings,unauthenticated_write_checkouts,unauthenticated_read_checkouts"
 use_legacy_install_flow = false
 
 [auth]

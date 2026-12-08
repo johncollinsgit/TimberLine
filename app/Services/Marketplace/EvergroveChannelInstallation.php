@@ -15,15 +15,19 @@ class EvergroveChannelInstallation
 {
     public const IDENTITY = 'query MMChannelIdentity { shop { id myshopifyDomain plan { partnerDevelopment } } currentAppInstallation { app { id apiKey } accessScopes { handle } } }';
 
-    public const CHANNELS = 'query MMChannelConnections { channels(first:2) { nodes { id accountId specificationHandle } pageInfo { hasNextPage } } }';
+    public const CHANNELS = 'query MMChannelConnections($after:String) { channels(first:50, after:$after) { nodes { id accountId specificationHandle activeRegions } pageInfo { hasNextPage endCursor } } }';
 
-    public const CREATE = 'mutation MMChannelCreate($input:ChannelCreateInput!) { channelCreate(input:$input) { channel { id accountId specificationHandle } userErrors { code } } }';
+    public const CREATE = 'mutation MMChannelCreate($input:ChannelCreateInput!) { channelCreate(input:$input) { channel { id accountId specificationHandle activeRegions } userErrors { code } } }';
 
-    public const PUBLICATION = 'query MMChannelPublication { currentAppInstallation { publication { id } } shop { storefrontAccessTokens(first:100) { nodes { title accessToken } } } }';
+    public const PUBLICATIONS = 'query MMChannelPublications($after:String) { publications(first:15, after:$after, catalogType:APP) { nodes { id channels(first:20) { nodes { id } pageInfo { hasNextPage endCursor } } } pageInfo { hasNextPage endCursor } } }';
+
+    public const PUBLICATION_CHANNELS = 'query MMPublicationChannels($id:ID!, $after:String!) { publication(id:$id) { channels(first:50, after:$after) { nodes { id } pageInfo { hasNextPage endCursor } } } }';
+
+    public const TOKENS = 'query MMChannelTokens { shop { storefrontAccessTokens(first:100) { nodes { title accessToken } } } }';
 
     public const TOKEN = 'mutation MMChannelToken($input:StorefrontAccessTokenInput!) { storefrontAccessTokenCreate(input:$input) { storefrontAccessToken { accessToken } userErrors { field } } }';
 
-    private const SCOPES = ['read_orders', 'read_product_listings', 'unauthenticated_read_product_listings', 'unauthenticated_write_checkouts'];
+    private const SCOPES = ['read_orders', 'read_product_listings', 'read_publications', 'unauthenticated_read_product_listings', 'unauthenticated_write_checkouts'];
 
     private const TITLE = 'Markets & Makers hosted checkout';
 
@@ -134,21 +138,9 @@ class EvergroveChannelInstallation
                 && data_get($identity, 'currentAppInstallation.app.id') === 'gid://shopify/App/'.config('evergrove_channel.app_id')
                 && ! array_diff(self::SCOPES, array_column($identity['currentAppInstallation']['accessScopes'], 'handle')), 423, 'Approve the requested sales channel permissions in Shopify.');
 
-            $account = 'maker-'.$maker->id;
-            $spec = config('evergrove_channel.specification');
-            $channels = $this->graph($domain, $token, self::CHANNELS)['channels'];
-            abort_if($channels['pageInfo']['hasNextPage'] || count($channels['nodes']) > 1, 409, 'Contact support to select the correct channel connection.');
-            $channel = $channels['nodes'][0] ?? null;
-            if (! $channel) {
-                $result = $this->graph($domain, $token, self::CREATE, ['input' => ['specificationHandle' => $spec,
-                    'handle' => 'markets-and-makers-'.$account, 'accountId' => $account, 'accountName' => $maker->name]])['channelCreate'];
-                abort_if(! empty($result['userErrors']), 423, 'Shopify could not connect the store. Check that it has an active US market.');
-                $channel = $result['channel'];
-            }
-            abort_unless(($channel['accountId'] ?? null) === $account && ($channel['specificationHandle'] ?? null) === $spec, 409, 'Shopify has a different maker connected to this channel.');
-            $resources = $this->graph($domain, $token, self::PUBLICATION);
-            $publication = data_get($resources, 'currentAppInstallation.publication.id');
-            abort_unless(is_string($publication) && str_starts_with($publication, 'gid://shopify/Publication/'), 423, 'Shopify has not established the channel publication.');
+            $channel = $this->channel($domain, $token, $maker);
+            $publication = $this->publication($domain, $token, $channel['id']);
+            $resources = $this->graph($domain, $token, self::TOKENS);
             $storefront = collect($resources['shop']['storefrontAccessTokens']['nodes'])->firstWhere('title', self::TITLE)['accessToken'] ?? null;
             if (! $storefront) {
                 $result = $this->graph($domain, $token, self::TOKEN, ['input' => ['title' => self::TITLE]])['storefrontAccessTokenCreate'];
@@ -159,6 +151,63 @@ class EvergroveChannelInstallation
                 'storefront_token' => $storefront, 'shop_gid' => $shop['id'], 'publication_gid' => $publication, 'channel_gid' => $channel['id'],
                 'mode' => $shop['plan']['partnerDevelopment'] ? 'test' : 'live']]);
         });
+    }
+
+    private function channel(string $domain, string $token, Maker $maker): array
+    {
+        $account = 'maker-'.$maker->id;
+        $spec = config('evergrove_channel.specification');
+        $cursor = null;
+        $us = [];
+        do {
+            $page = $this->graph($domain, $token, self::CHANNELS, ['after' => $cursor])['channels'];
+            foreach ($page['nodes'] as $channel) {
+                if ($channel['specificationHandle'] === $spec) {
+                    $us[] = $channel;
+                }
+            }
+            $cursor = $page['pageInfo']['hasNextPage'] ? $page['pageInfo']['endCursor'] : null;
+        } while ($cursor !== null);
+        $matches = collect($us)->where('accountId', $account)->values();
+        abort_if($matches->count() > 1 || ($us && $matches->isEmpty()), 409, 'Resolve the existing US channel connection with your maker account.');
+        $channel = $matches->first();
+        if (! $channel) {
+            $result = $this->graph($domain, $token, self::CREATE, ['input' => ['specificationHandle' => $spec,
+                'handle' => 'markets-and-makers-'.$account, 'accountId' => $account, 'accountName' => $maker->name]])['channelCreate'];
+            abort_if(! empty($result['userErrors']), 423, 'Shopify could not connect the store. Check that it has an active US market.');
+            $channel = $result['channel'];
+        }
+        abort_unless(($channel['accountId'] ?? null) === $account && ($channel['specificationHandle'] ?? null) === $spec
+            && (empty($channel['activeRegions']) || in_array('US', $channel['activeRegions'], true)), 423, 'Shopify did not confirm the US maker channel.');
+
+        return $channel;
+    }
+
+    private function publication(string $domain, string $token, string $channelId): string
+    {
+        $cursor = null;
+        $matches = [];
+        do {
+            $page = $this->graph($domain, $token, self::PUBLICATIONS, ['after' => $cursor])['publications'];
+            foreach ($page['nodes'] as $publication) {
+                $channels = $publication['channels'];
+                while (true) {
+                    if (in_array($channelId, array_column($channels['nodes'], 'id'), true)) {
+                        $matches[] = $publication['id'];
+                        break;
+                    }
+                    if (! $channels['pageInfo']['hasNextPage']) {
+                        break;
+                    }
+                    $channels = $this->graph($domain, $token, self::PUBLICATION_CHANNELS,
+                        ['id' => $publication['id'], 'after' => $channels['pageInfo']['endCursor']])['publication']['channels'];
+                }
+            }
+            $cursor = $page['pageInfo']['hasNextPage'] ? $page['pageInfo']['endCursor'] : null;
+        } while ($cursor !== null);
+        abort_unless(count($matches) === 1 && str_starts_with($matches[0], 'gid://shopify/Publication/'), 423, 'Shopify must confirm a single publication for this maker channel.');
+
+        return $matches[0];
     }
 
     public function settings(string $domain): ?array
@@ -196,7 +245,7 @@ class EvergroveChannelInstallation
 
             return ['enabled' => $bound, 'maker_id' => $data['maker_id'], 'app_id' => config('evergrove_channel.app_id'), 'mode' => $data['mode'],
                 'admin_token' => $data['access_token'], 'storefront_token' => $data['storefront_token'], 'shop_gid' => $data['shop_gid'],
-                'publication_gid' => $data['publication_gid'], 'webhook_secret' => config('evergrove_channel.client_secret')];
+                'publication_gid' => $data['publication_gid'], 'channel_gid' => $data['channel_gid'], 'webhook_secret' => config('evergrove_channel.client_secret')];
         });
     }
 
