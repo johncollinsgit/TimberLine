@@ -52,14 +52,17 @@ function initializeDirectory(root) {
     for (const items of groups.values()) {
         const first = items[0];
         const position = [Number(first.dataset.lat), Number(first.dataset.lng)];
-        const label = items.length === 1 ? '1 date' : items.length + ' dates';
+        const range = first.dataset.range;
+        const label = items.length === 1 ? (range || '1 date') : items.length + ' dates';
         const title = first.querySelector('[data-event-link]').textContent;
         const marker = L.marker(position, {
-            icon: L.divIcon({className: 'market-pin', html: label, iconSize: [64, 32], iconAnchor: [32, 32]}),
+            icon: L.divIcon({className: 'market-pin', html: label, iconSize: [range && items.length === 1 ? 122 : 64, 32], iconAnchor: [range && items.length === 1 ? 61 : 32, 32]}),
             title: title + ' · ' + label, alt: title + ' · ' + label,
         }).addTo(map);
         const popup = document.createElement('div');
         popup.className = 'market-map-popup';
+        const cover = first.querySelector('.event-photo');
+        if (cover && !cover.classList.contains('event-photo-artwork')) popup.append(cover.cloneNode(true));
         for (const card of items) {
             const source = card.querySelector('[data-event-link]');
             const link = document.createElement('a');
@@ -87,7 +90,7 @@ function initializeDirectory(root) {
             });
             popup.append(showCard);
         }
-        marker.bindPopup(popup, {maxHeight: 195});
+        marker.bindPopup(popup, {maxHeight: 280});
         marker.on('click', () => selectCard(first));
     }
     root.classList.add('map-ready');

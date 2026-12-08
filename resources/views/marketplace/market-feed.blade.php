@@ -33,6 +33,16 @@
             </div>
         @endforelse
     </div>
+    @if($nearby->isNotEmpty())
+        <section class="market-nearby"><h2>Explore nearby markets</h2>
+            <div>@foreach($nearby as $market)
+                <article>@include('marketplace.partials.event-cover', ['size' => 'card'])
+                    <small>{{ $market->dateLabel() }}</small>
+                    <h3><a href="{{ route('marketplace.public.markets.show', $market->slug) }}">{{ $market->name }}</a></h3>
+                </article>
+            @endforeach</div>
+        </section>
+    @endif
     {{ $posts->links('marketplace.partials.pagination') }}
 </div>
 @endsection

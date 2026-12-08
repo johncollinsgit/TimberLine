@@ -4,17 +4,25 @@
 <article class="page-shell narrow">
     <a class="text-link" href="{{ route('marketplace.public.markets') }}">All markets</a>
     <h1>{{ $market->name }}</h1>
-    @if($market->image_url)<img class="market-cover" src="{{ $market->image_url }}" alt="">@endif
+    @include('marketplace.partials.event-cover', ['size' => 'hero'])
     @php
         $start = $market->starts_at->timezone($market->timezone);
         $end = $market->ends_at->timezone($market->timezone);
     @endphp
-    <p><strong><time datetime="{{ $start->toIso8601String() }}">{{ $start->format('l, F j, Y · g:i a') }}</time>–<time datetime="{{ $end->toIso8601String() }}">{{ $end->format($start->isSameDay($end) ? 'g:i a T' : 'l, F j, Y · g:i a T') }}</time></strong><br>{{ $market->address }}</p>
+    <p><strong>@if($start->isSameDay($end))
+        <time datetime="{{ $start->toIso8601String() }}">{{ $start->format('l, F j, Y · g:i a') }}</time>–<time datetime="{{ $end->toIso8601String() }}">{{ $end->format('g:i a T') }}</time>
+    @else
+        {{ $market->dateLabel() }}
+    @endif</strong><br>{{ $market->address }}</p>
+    @if(str_starts_with($market->source?->source_key ?? '', 'village:2026-12-'))
+        <p>The organizer announced extended hours starting Friday, December 11. <a class="text-link" href="https://www.instagram.com/p/DglyaIxOjhT/">Check the latest market hours</a>.</p>
+    @endif
     @if($market->description)<p class="preserve-lines">{{ $market->description }}</p>@endif
-    <div class="inline-actions">
+    <div class="inline-actions event-actions">
         <a class="text-link" href="{{ route('marketplace.public.community.index', ['market' => $market->slug]) }}">Organizer posts &amp; photos</a>
-        <a class="text-link" href="https://www.google.com/maps/dir/?api=1&amp;destination={{ rawurlencode($market->address) }}">Get directions</a>
+        <a class="button compact" href="https://www.google.com/maps/dir/?api=1&amp;destination={{ rawurlencode($market->address) }}">Get directions</a>
         @if($market->source)<a class="text-link" href="{{ $market->source->source_url }}">Official event information</a>@endif
+        @if(str_starts_with($market->source?->source_key ?? '', 'pendleton:christkindlmarkt-'))<a class="text-link" href="https://www.townofpendleton.org/Community-Life/Public-Events/Christkindlmarkt">Browse the town’s market photo gallery</a>@endif
         @if($venue)<a class="text-link" href="{{ route('marketplace.public.markets.venue', $market->source->venue_slug) }}">{{ $venue['name'] }}</a>@endif
     </div>
     @if($market->source)<p class="fine-print">Organizer calendar last reviewed on <time datetime="{{ $market->source->verified_on }}">{{ \Illuminate\Support\Carbon::parse($market->source->verified_on)->format('M j, Y') }}</time>. The event date is shown above.</p>@endif

@@ -1,3 +1,5 @@
+import './marketplace-event-crops.js';
+
 const menu = document.querySelector('[data-market-menu]');
 if (menu) {
     const toggle = menu.querySelector('summary');

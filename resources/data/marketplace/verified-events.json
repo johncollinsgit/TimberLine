@@ -15,7 +15,10 @@
             "longitude": -82.442711,
             "venue_slug": "travelers-rest-farmers-market",
             "confirmed_makers": [
-                {"maker_slug": "modern-forestry-nmeiji", "confirmation": "confirmed_booking"}
+                {
+                    "maker_slug": "modern-forestry-nmeiji",
+                    "confirmation": "confirmed_booking"
+                }
             ]
         },
         {
@@ -223,14 +226,14 @@
         },
         {
             "source_key": "village:2026-12-11",
-            "source_url": "https://www.millcommunity.org/events",
+            "source_url": "https://www.instagram.com/p/DglyaIxOjhT/",
             "verified_on": "2026-12-07",
             "name": "Village Holiday Market",
             "kind": "market",
             "address": "Mill Village Ministries, 1186 Pendleton Street, Greenville, SC 29611",
             "timezone": "America/New_York",
-            "starts_at": "2026-12-11 12:00",
-            "ends_at": "2026-12-11 18:00",
+            "starts_at": "2026-12-11 11:00",
+            "ends_at": "2026-12-11 19:00",
             "latitude": 34.84629,
             "longitude": -82.425907
         },
@@ -300,7 +303,8 @@
             "longitude": -82.425907
         },
         {
-            "source_key": "berryfest:2027-03-04",
+            "source_key": "berryfest:2027",
+            "description": "Plant City celebrates the Florida strawberry harvest for eleven days, March 4 through 14. Visitors can explore agricultural exhibits, watch livestock shows, ride the midway and try strawberry shortcake. Check the festival calendar for daily performances and admission details.",
             "source_url": "https://flstrawberryfestival.com/information/admission/",
             "verified_on": "2026-12-07",
             "name": "Florida Strawberry Festival",
@@ -308,204 +312,21 @@
             "address": "Main ticket gate, 2209 W Oak Avenue, Plant City, FL 33563",
             "timezone": "America/New_York",
             "starts_at": "2027-03-04 10:00",
-            "ends_at": "2027-03-04 23:00",
-            "latitude": 28.016458,
-            "longitude": -82.145239,
-            "confirmed_makers": [
-                {
-                    "maker_slug": "modern-forestry-nmeiji",
-                    "confirmation": "confirmed_booking"
-                }
-            ]
-        },
-        {
-            "source_key": "berryfest:2027-03-05",
-            "source_url": "https://flstrawberryfestival.com/information/admission/",
-            "verified_on": "2026-12-07",
-            "name": "Florida Strawberry Festival",
-            "kind": "show",
-            "address": "Main ticket gate, 2209 W Oak Avenue, Plant City, FL 33563",
-            "timezone": "America/New_York",
-            "starts_at": "2027-03-05 10:00",
-            "ends_at": "2027-03-05 23:00",
-            "latitude": 28.016458,
-            "longitude": -82.145239,
-            "confirmed_makers": [
-                {
-                    "maker_slug": "modern-forestry-nmeiji",
-                    "confirmation": "confirmed_booking"
-                }
-            ]
-        },
-        {
-            "source_key": "berryfest:2027-03-06",
-            "source_url": "https://flstrawberryfestival.com/information/admission/",
-            "verified_on": "2026-12-07",
-            "name": "Florida Strawberry Festival",
-            "kind": "show",
-            "address": "Main ticket gate, 2209 W Oak Avenue, Plant City, FL 33563",
-            "timezone": "America/New_York",
-            "starts_at": "2027-03-06 10:00",
-            "ends_at": "2027-03-06 23:00",
-            "latitude": 28.016458,
-            "longitude": -82.145239,
-            "confirmed_makers": [
-                {
-                    "maker_slug": "modern-forestry-nmeiji",
-                    "confirmation": "confirmed_booking"
-                }
-            ]
-        },
-        {
-            "source_key": "berryfest:2027-03-07",
-            "source_url": "https://flstrawberryfestival.com/information/admission/",
-            "verified_on": "2026-12-07",
-            "name": "Florida Strawberry Festival",
-            "kind": "show",
-            "address": "Main ticket gate, 2209 W Oak Avenue, Plant City, FL 33563",
-            "timezone": "America/New_York",
-            "starts_at": "2027-03-07 10:00",
-            "ends_at": "2027-03-07 23:00",
-            "latitude": 28.016458,
-            "longitude": -82.145239,
-            "confirmed_makers": [
-                {
-                    "maker_slug": "modern-forestry-nmeiji",
-                    "confirmation": "confirmed_booking"
-                }
-            ]
-        },
-        {
-            "source_key": "berryfest:2027-03-08",
-            "source_url": "https://flstrawberryfestival.com/information/admission/",
-            "verified_on": "2026-12-07",
-            "name": "Florida Strawberry Festival",
-            "kind": "show",
-            "address": "Main ticket gate, 2209 W Oak Avenue, Plant City, FL 33563",
-            "timezone": "America/New_York",
-            "starts_at": "2027-03-08 10:00",
-            "ends_at": "2027-03-08 23:00",
-            "latitude": 28.016458,
-            "longitude": -82.145239,
-            "confirmed_makers": [
-                {
-                    "maker_slug": "modern-forestry-nmeiji",
-                    "confirmation": "confirmed_booking"
-                }
-            ]
-        },
-        {
-            "source_key": "berryfest:2027-03-09",
-            "source_url": "https://flstrawberryfestival.com/information/admission/",
-            "verified_on": "2026-12-07",
-            "name": "Florida Strawberry Festival",
-            "kind": "show",
-            "address": "Main ticket gate, 2209 W Oak Avenue, Plant City, FL 33563",
-            "timezone": "America/New_York",
-            "starts_at": "2027-03-09 10:00",
-            "ends_at": "2027-03-09 23:00",
-            "latitude": 28.016458,
-            "longitude": -82.145239,
-            "confirmed_makers": [
-                {
-                    "maker_slug": "modern-forestry-nmeiji",
-                    "confirmation": "confirmed_booking"
-                }
-            ]
-        },
-        {
-            "source_key": "berryfest:2027-03-10",
-            "source_url": "https://flstrawberryfestival.com/information/admission/",
-            "verified_on": "2026-12-07",
-            "name": "Florida Strawberry Festival",
-            "kind": "show",
-            "address": "Main ticket gate, 2209 W Oak Avenue, Plant City, FL 33563",
-            "timezone": "America/New_York",
-            "starts_at": "2027-03-10 10:00",
-            "ends_at": "2027-03-10 23:00",
-            "latitude": 28.016458,
-            "longitude": -82.145239,
-            "confirmed_makers": [
-                {
-                    "maker_slug": "modern-forestry-nmeiji",
-                    "confirmation": "confirmed_booking"
-                }
-            ]
-        },
-        {
-            "source_key": "berryfest:2027-03-11",
-            "source_url": "https://flstrawberryfestival.com/information/admission/",
-            "verified_on": "2026-12-07",
-            "name": "Florida Strawberry Festival",
-            "kind": "show",
-            "address": "Main ticket gate, 2209 W Oak Avenue, Plant City, FL 33563",
-            "timezone": "America/New_York",
-            "starts_at": "2027-03-11 10:00",
-            "ends_at": "2027-03-11 23:00",
-            "latitude": 28.016458,
-            "longitude": -82.145239,
-            "confirmed_makers": [
-                {
-                    "maker_slug": "modern-forestry-nmeiji",
-                    "confirmation": "confirmed_booking"
-                }
-            ]
-        },
-        {
-            "source_key": "berryfest:2027-03-12",
-            "source_url": "https://flstrawberryfestival.com/information/admission/",
-            "verified_on": "2026-12-07",
-            "name": "Florida Strawberry Festival",
-            "kind": "show",
-            "address": "Main ticket gate, 2209 W Oak Avenue, Plant City, FL 33563",
-            "timezone": "America/New_York",
-            "starts_at": "2027-03-12 10:00",
-            "ends_at": "2027-03-12 23:00",
-            "latitude": 28.016458,
-            "longitude": -82.145239,
-            "confirmed_makers": [
-                {
-                    "maker_slug": "modern-forestry-nmeiji",
-                    "confirmation": "confirmed_booking"
-                }
-            ]
-        },
-        {
-            "source_key": "berryfest:2027-03-13",
-            "source_url": "https://flstrawberryfestival.com/information/admission/",
-            "verified_on": "2026-12-07",
-            "name": "Florida Strawberry Festival",
-            "kind": "show",
-            "address": "Main ticket gate, 2209 W Oak Avenue, Plant City, FL 33563",
-            "timezone": "America/New_York",
-            "starts_at": "2027-03-13 10:00",
-            "ends_at": "2027-03-13 23:00",
-            "latitude": 28.016458,
-            "longitude": -82.145239,
-            "confirmed_makers": [
-                {
-                    "maker_slug": "modern-forestry-nmeiji",
-                    "confirmation": "confirmed_booking"
-                }
-            ]
-        },
-        {
-            "source_key": "berryfest:2027-03-14",
-            "source_url": "https://flstrawberryfestival.com/information/admission/",
-            "verified_on": "2026-12-07",
-            "name": "Florida Strawberry Festival",
-            "kind": "show",
-            "address": "Main ticket gate, 2209 W Oak Avenue, Plant City, FL 33563",
-            "timezone": "America/New_York",
-            "starts_at": "2027-03-14 10:00",
             "ends_at": "2027-03-14 23:00",
             "latitude": 28.016458,
             "longitude": -82.145239,
-            "confirmed_makers": [
-                {
-                    "maker_slug": "modern-forestry-nmeiji",
-                    "confirmation": "confirmed_booking"
-                }
+            "supersedes": [
+                "berryfest:2027-03-04",
+                "berryfest:2027-03-05",
+                "berryfest:2027-03-06",
+                "berryfest:2027-03-07",
+                "berryfest:2027-03-08",
+                "berryfest:2027-03-09",
+                "berryfest:2027-03-10",
+                "berryfest:2027-03-11",
+                "berryfest:2027-03-12",
+                "berryfest:2027-03-13",
+                "berryfest:2027-03-14"
             ]
         }
     ]

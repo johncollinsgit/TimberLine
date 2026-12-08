@@ -1,0 +1,26 @@
+.event-photo { margin: 0 0 1rem; }
+.event-photo .market-cover { display: block; width: 100%; height: auto; max-height: none; border-radius: .8rem; object-fit: cover; }
+.event-photo-card .market-cover { aspect-ratio: 8 / 5; }
+.event-photo-hero .market-cover { aspect-ratio: 32 / 15; }
+.event-photo-artwork.event-photo-card .market-cover { aspect-ratio: 4 / 1; object-position: 50% 55%; }
+.event-photo figcaption, .event-crop-previews figcaption { margin-top: .3rem; font-size: .8rem; color: var(--muted); }
+.event-photo figcaption a { text-decoration: underline; }
+.event-organizer-post { display: grid; gap: .15rem; }
+.event-organizer-post span { font-weight: 650; color: var(--ink); }
+.event-organizer-post a { display: inline-flex; align-items: center; min-height: 44px; width: fit-content; }
+.event-post-dialog { width: min(94vw,34rem); max-height: 94dvh; border: 1px solid var(--line); border-radius: 1rem; background: var(--white,white); padding: .7rem; }
+.event-post-dialog::backdrop { background: rgba(18,30,23,.72); }
+.event-post-dialog > div { display: flex; align-items: center; justify-content: space-between; gap: .8rem; margin-bottom: .5rem; }
+.event-post-dialog iframe { display: block; width: 100%; height: min(72dvh,40rem); border: 0; }
+.market-nearby { margin-top: 2rem; }
+.market-nearby > div { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,13rem),1fr)); gap: 1rem; }
+.market-nearby article { padding: .8rem; border: 1px solid var(--line); border-radius: .8rem; background: var(--white); }
+.market-nearby h3 { margin: .25rem 0; }
+.event-cover-editor { margin-block: 1rem; }
+.event-cover-editor summary { cursor: pointer; font-weight: 650; padding-block: .6rem; }
+.event-crop-previews:not([hidden]) { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 1rem; }
+.event-crop-previews figure { margin: 0; }
+.event-crop-previews img { width: 100%; height: auto; object-fit: cover; }
+.event-crop-previews [data-crop-card] { aspect-ratio: 8 / 5; }
+.event-crop-previews [data-crop-hero] { aspect-ratio: 32 / 15; }
+.event-actions { flex-wrap: wrap; }

@@ -12,7 +12,18 @@ class Market extends Model
 
     protected function casts(): array
     {
-        return ['starts_at' => 'datetime', 'ends_at' => 'datetime', 'pickup_cutoff_at' => 'datetime'];
+        return ['starts_at' => 'datetime', 'ends_at' => 'datetime', 'pickup_cutoff_at' => 'datetime', 'cover_photo' => 'array'];
+    }
+
+    public function dateLabel(): string
+    {
+        $start = $this->starts_at->timezone($this->timezone);
+        $end = $this->ends_at->timezone($this->timezone);
+        if ($start->isSameDay($end)) {
+            return $start->format('D, M j, Y · g:i a T');
+        }
+
+        return $start->format($start->year !== $end->year ? 'M j, Y' : 'M j').'–'.$end->format($start->isSameMonth($end) ? 'j, Y' : 'M j, Y');
     }
 
     public function makers()

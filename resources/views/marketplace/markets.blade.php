@@ -20,17 +20,18 @@
             @forelse($markets as $market)
                 @php($start = $market->starts_at->timezone($market->timezone))
                 <article class="market-result" id="market-{{ $market->id }}" data-market-card
+                    @unless($start->isSameDay($market->ends_at->timezone($market->timezone))) data-range="{{ $market->dateLabel() }}" @endunless
                     @if($market->source?->latitude !== null && $market->source?->longitude !== null)
                         data-lat="{{ $market->source->latitude }}" data-lng="{{ $market->source->longitude }}"
                     @endif>
-                    @if($market->image_url)<img src="{{ $market->image_url }}" alt="" loading="lazy" class="market-cover">@endif
-                    <time class="eyebrow" datetime="{{ $start->toIso8601String() }}" data-date>{{ $start->format('D, M j, Y · g:i a T') }}</time>
+                    @include('marketplace.partials.event-cover', ['size' => 'card'])
+                    <time class="eyebrow" datetime="{{ $start->toIso8601String() }}" data-date>{{ $market->dateLabel() }}</time>
                     <h2><a data-event-link href="{{ route('marketplace.public.markets.show', $market->slug) }}">{{ $market->name }}</a></h2>
                     <p>{{ $market->address }}</p>
                     @if($market->makers->isNotEmpty())
                         <p>Meet @foreach($market->makers as $maker)<a class="text-link" href="{{ route('marketplace.public.maker', $maker->slug) }}">{{ $maker->name }}</a>{{ $loop->last ? '.' : ', ' }}@endforeach</p>
                     @endif
-                    <div class="inline-actions"><a class="text-link" href="{{ route('marketplace.public.markets.show', $market->slug) }}">Event details</a>
+                    <div class="inline-actions"><a class="button compact secondary" href="{{ route('marketplace.public.markets.show', $market->slug) }}">Event details</a>
                         @if($market->source?->latitude !== null && $market->source?->longitude !== null)<button type="button" class="text-button" data-locate hidden>Show on map</button>@endif
                     </div>
                 </article>
