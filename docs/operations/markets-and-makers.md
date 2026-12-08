@@ -18,7 +18,7 @@ Each contribution accepts a JPEG, PNG or WebP image up to 4 MB with a written de
 
 ## Release state and appearance
 
-The Maker Feed links to Community (`/community`). The public header opens Market Feed (`/market-feed`), Maker Feed (`/`), Markets (`/markets`), Makers (`/makers`), Watch (`/watch`), Watch Live (`/watch/live`) and Sell (`/sell`). Shop (`/shop`) is beside the account controls. Markets orders public events by their dates. Watch Live uses the existing broadcast heartbeat and player.
+The Maker Feed links to Community (`/community`). The public header opens Market Feed (`/market-feed`), Maker Feed (`/`), Markets (`/markets`), Makers (`/makers`), Watch (`/watch`), Watch Live (`/watch/live`) and Sell (`/sell`). Shop (`/shop`) is beside the account controls. Market Feed shows published posts written as approved market organizers through Community, with photo, comments and likes; event listings and roster changes are not posts. Markets orders public events by their dates. Watch Live uses the existing broadcast heartbeat and player.
 
 All availability and collection flags default off. This change does not connect
 an actual merchant, create a business entity, change DNS, deploy production, or
@@ -366,7 +366,7 @@ During the pilot, a direct Shopify or Everbranch visit earns the marketplace a 0
 
 ### Public market dates and locations
 
-The Markets directory opens on the South Carolina Upstate. Its markers and list cover the same page of upcoming published dates. **Search this map area** restricts the results to verified coordinates within the displayed bounds. Each occurrence has its own URL. Maker profiles link to the dates for which both the maker and their participation are approved.
+The Markets directory opens on the South Carolina Upstate and nearby communities, using `marketplace.discovery_bounds`. Its pins cover the geocoded dates on the displayed page; manually published events without a verified pin remain in the default list. Moving the map and selecting **Search this map area** restricts the results to verified coordinates within those bounds. Name search and **All markets** can find events outside the default region. Market Feed defaults to the same region but **All markets** and text search can discover posts from elsewhere. Each occurrence has its own URL. Maker profiles link to the dates for which both the maker and their participation are approved.
 
 The Travelers Rest profile links to the organizer’s calendar and photo gallery. Its holiday and winter occurrences use the [organizer calendar](https://www.travelersrestfarmersmarket.com/events), the event-page location metadata and the [market contact page](https://www.travelersrestfarmersmarket.com/contact). Pendleton dates use the [town calendar](https://www.townofpendleton.org/Events-directory/Christkindlmarkt-2026) and its [vendor map](https://www.townofpendleton.org/files/assets/town/v/1/news-amp-public-notices-amp-events/vendor-mrketing-8.pdf). The location pin marks the [northeast corner of the Village Green](https://www.hmdb.org/m.asp?m=9614). Landrum’s [organizer calendar](https://landrumfarmersmarket.com/calendar) provides its craft-fair date and address. Its pin uses the U.S. Census address match. The [City of Greenville holiday calendar](https://www.greenvillesc.gov/holiday-happenings) gives the TD Saturday Market date, with the pin at the [South Main and McBee intersection](https://www.hmdb.org/m.asp?m=315621).
 

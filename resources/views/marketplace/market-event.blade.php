@@ -17,7 +17,7 @@
         @if($market->source)<a class="text-link" href="{{ $market->source->source_url }}">Official event information</a>@endif
         @if($venue)<a class="text-link" href="{{ route('marketplace.public.markets.venue', $market->source->venue_slug) }}">{{ $venue['name'] }}</a>@endif
     </div>
-    @if($market->source)<p class="fine-print">Schedule checked <time datetime="{{ $market->source->verified_on }}">{{ \Illuminate\Support\Carbon::parse($market->source->verified_on)->format('M j, Y') }}</time>.</p>@endif
+    @if($market->source)<p class="fine-print">Organizer calendar last reviewed on <time datetime="{{ $market->source->verified_on }}">{{ \Illuminate\Support\Carbon::parse($market->source->verified_on)->format('M j, Y') }}</time>. The event date is shown above.</p>@endif
     <section class="panel"><h2>Meet the makers</h2>
         @forelse($market->makers as $maker)
             <a class="board-maker" href="{{ route('marketplace.public.maker', $maker->slug) }}">@include('marketplace.partials.craft-avatar')<span><strong>{{ $maker->name }}</strong>@if($maker->pivot->booth)<small>Booth {{ $maker->pivot->booth }}</small>@endif</span></a>

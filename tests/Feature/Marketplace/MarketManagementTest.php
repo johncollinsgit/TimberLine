@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\Marketplace\Checkout;
+use App\Models\Marketplace\CommunityEntry;
 use App\Models\Marketplace\Identity;
 use App\Models\Marketplace\Listing;
 use App\Models\Marketplace\Maker;
@@ -141,44 +142,35 @@ test('market participation controls maker pickup eligibility and publication exp
     $market->update(['pickup_cutoff_at' => now()->subMinute()]);
     expect(app(MarketplaceMarkets::class)->pickupAvailable($f['maker'], $pickup->id))->toBeFalse();
 });
-test('public market feed orders listing and lineup updates separately from the market calendar', function (): void {
+test('market feed contains organizer posts while the calendar keeps manually published dates visible', function (): void {
     $f = marketAdminFixture();
     $feed = 'https://marketsandmakers.test/market-feed';
     $calendar = 'https://marketsandmakers.test/markets';
-    $this->get($feed)->assertOk()->assertSeeText('No market updates yet')->assertSee(route('marketplace.public.shop'));
+    $this->get($feed)->assertOk()->assertSeeText('No market posts here yet')->assertSee(route('marketplace.public.markets'));
 
-    $market = fn (string $name, string $status, int $weeks, int $daysSinceUpdate) => Market::create([
+    $market = fn (string $name, string $status, int $weeks) => Market::create([
         'name' => $name, 'slug' => Str::slug($name), 'status' => $status, 'address' => '17 Field Road',
         'starts_at' => now()->addWeeks($weeks), 'ends_at' => now()->addWeeks($weeks)->addHours(4),
-        'created_by' => $f['owner']->id, 'created_at' => now()->subDays(5), 'updated_at' => now()->subDays($daysSinceUpdate),
+        'created_by' => $f['owner']->id,
     ]);
-    $firstDate = $market('Autumn Craft Fair', 'published', 1, 4);
-    $latestListing = $market('Winter Clay Market', 'published', 2, 2);
-    $draft = $market('Private draft market', 'draft', 1, 0);
-    $market('Cancelled craft fair', 'cancelled', 1, 0);
-    $participation = ['status' => 'approved', 'notes' => 'Confidential lineup notes', 'updated_at' => now()->subDay()];
-    $firstDate->makers()->attach($f['maker']->id, $participation);
-    $draft->makers()->attach($f['maker']->id, $participation);
-    $unapproved = Maker::create(['name' => 'Private pending studio', 'slug' => 'private-pending-studio', 'city' => 'Easley', 'story' => 'A test studio.', 'status' => 'pending']);
-    $firstDate->makers()->attach($unapproved->id, $participation);
-    $invited = Maker::create(['name' => 'Invited studio', 'slug' => 'invited-studio', 'city' => 'Easley', 'story' => 'A test studio.', 'status' => 'approved']);
-    $firstDate->makers()->attach($invited->id, ['status' => 'invited']);
+    $firstDate = $market('Autumn Craft Fair', 'published', 1);
+    $latestListing = $market('Winter Clay Market', 'published', 2);
+    $draft = $market('Private draft market', 'draft', 1);
+    $market('Cancelled craft fair', 'cancelled', 1);
 
-    $page = $this->get($feed)->assertOk()->assertViewIs('marketplace.market-feed')
-        ->assertSeeTextInOrder([$f['maker']->name, 'Autumn Craft Fair', 'Winter Clay Market', 'Autumn Craft Fair'])
-        ->assertSee(route('marketplace.public.maker', $f['maker']->slug))
-        ->assertSee(route('marketplace.public.markets.show', $latestListing->slug))
-        ->assertDontSeeText('Private draft market')->assertDontSeeText('Cancelled craft fair')
-        ->assertDontSeeText('Private pending studio')->assertDontSeeText('Invited studio')
-        ->assertDontSee('Confidential lineup notes')->assertDontSee('Private Supplier LLC');
-    expect($page->viewData('updates')->total())->toBe(3);
     $this->get($calendar)->assertOk()->assertViewIs('marketplace.markets')
-        ->assertSeeTextInOrder(['Autumn Craft Fair', 'Winter Clay Market']);
+        ->assertSeeTextInOrder(['Autumn Craft Fair', 'Winter Clay Market'])->assertDontSeeText('Private draft market');
     $this->get($calendar.'?market='.$latestListing->id)->assertOk()->assertSeeText('Winter Clay Market')->assertDontSeeText('Autumn Craft Fair');
     $this->get($calendar.'?market='.$draft->id)->assertOk()->assertDontSeeText('Private draft market');
+    $this->get($feed)->assertOk()->assertDontSeeText('Autumn Craft Fair')->assertDontSeeText('Winter Clay Market');
 
-    $firstDate->makers()->updateExistingPivot($f['maker']->id, ['status' => 'withdrawn']);
-    $this->get($feed)->assertOk()->assertDontSeeText($f['maker']->name);
+    CommunityEntry::create(['identity_id' => $f['identity']->id, 'request_key' => (string) Str::uuid(),
+        'actor_kind' => 'market', 'market_id' => $firstDate->id, 'public_name' => $firstDate->name,
+        'body' => 'Meet the autumn growers', 'status' => 'published', 'published_at' => now()]);
+    $this->get($feed)->assertOk()->assertSeeText('Meet the autumn growers')
+        ->assertSee(route('marketplace.public.markets.show', $firstDate->slug))->assertDontSeeText('Winter Clay Market');
+    $firstDate->update(['status' => 'draft']);
+    $this->get($feed)->assertOk()->assertDontSeeText('Meet the autumn growers');
 });
 test('makers can share storefronts and private business information without granting ecommerce or other maker access', function (): void {
     $f = marketAdminFixture();
