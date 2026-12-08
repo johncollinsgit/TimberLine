@@ -1,0 +1,151 @@
+<?php
+
+use App\Models\Marketplace\ChannelVariant;
+use App\Models\Marketplace\Checkout;
+use App\Models\Marketplace\Identity;
+use App\Models\Marketplace\Maker;
+use App\Models\Marketplace\Membership;
+use App\Models\Marketplace\Operation;
+use App\Models\Marketplace\Order;
+use App\Models\Marketplace\PaymentEvent;
+use App\Models\Marketplace\Store;
+use App\Models\ShopifyStore;
+use App\Models\Tenant;
+use App\Services\Marketplace\HostedOrderReceipt;
+use App\Services\Marketplace\MarketplaceHostedShopify;
+use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Str;
+
+beforeEach(function () {
+    $domain = 'connected-channel.myshopify.com';
+    $host = 'marketsandmakers.test';
+    $this->base = 'https://'.$host;
+    config(['marketplace.host' => $host, 'marketplace.enabled' => true, 'marketplace.checkout_provider' => 'everbranch', 'app.url' => 'https://app.theeverbranch.test']);
+    Route::middleware('web')->group(base_path('routes/marketplace.php'));
+    $routes = new Illuminate\Routing\RouteCollection;
+    foreach (collect(Route::getRoutes()->getRoutes())->sortBy(fn ($route) => str_starts_with((string) $route->getName(), 'marketplace.public.') ? 0 : 1) as $route) {
+        $routes->add($route);
+    }
+    Route::setRoutes($routes);
+    $this->withoutVite();
+    $tenant = Tenant::create(['name' => 'Channel maker', 'slug' => 'channel-maker']);
+    Store::create(['tenant_id' => $tenant->id, 'name' => 'Marketplace', 'host' => $host, 'verified_at' => now()]);
+    $this->maker = Maker::create(['tenant_id' => $tenant->id, 'name' => 'Channel maker', 'slug' => 'channel-maker', 'city' => 'Easley', 'story' => 'Fixture', 'status' => 'approved']);
+    $owner = Identity::create(['email' => 'owner@example.test', 'active' => true]);
+    $this->owner = $owner;
+    Membership::create(['identity_id' => $owner->id, 'maker_id' => $this->maker->id, 'role' => 'owner', 'active' => true]);
+    $this->buyer = Identity::create(['email' => 'buyer@example.test', 'active' => true]);
+    $shop = ShopifyStore::create(['tenant_id' => $tenant->id, 'shop_domain' => $domain, 'store_key' => 'retail', 'store_role' => 'retail', 'access_token' => 'retail-fixture', 'installed_at' => now()]);
+    $this->row = ChannelVariant::create(['maker_id' => $this->maker->id, 'shopify_store_id' => $shop->id, 'shop_domain' => $domain, 'product_id' => '90',
+        'inventory_item_id' => '115', 'variant_id' => '88', 'title' => 'Blue cup', 'checked_at' => now(), 'visible' => true, 'snapshot' => ['price_cents' => 2000, 'available' => true]]);
+    config(['marketplace.order_channels' => [$domain => ['maker_id' => $this->maker->id, 'app_id' => '12345', 'webhook_secret' => 'test-hook',
+        'storefront_token' => 'storefront-fixture', 'admin_token' => 'admin-fixture', 'mode' => 'test', 'enabled' => true]]]);
+    $this->key = (string) Str::uuid();
+    $this->state = (object) ['test' => true, 'payment' => 'PAID', 'subtotal' => '40.00', 'refunded' => '0.00', 'units' => 2, 'app' => 'gid://shopify/App/12345', 'unavailable' => false, 'carts' => 0];
+    $state = $this->state;
+    Http::preventStrayRequests();
+    Http::fake(function (Request $request) use ($domain, $state) {
+        $money = fn ($amount) => ['shopMoney' => ['amount' => $amount, 'currencyCode' => 'USD']];
+        $query = $request['query'];
+        if ($query === MarketplaceHostedShopify::CART) {
+            expect($request->url())->toBe('https://'.$domain.'/api/2026-10/graphql.json');
+            expect($request->header('X-Shopify-Storefront-Access-Token'))->toBe(['storefront-fixture']);
+            $input = $request['variables']['input'];
+            expect($input['sourceName'])->toBe('markets-and-makers')->and($input['lines'])->toBe([['quantity' => 2, 'merchandiseId' => 'gid://shopify/ProductVariant/88']]);
+            $state->attributes = $input['attributes'];
+            $state->carts++;
+
+            return Http::response(['data' => ['cartCreate' => ['userErrors' => [], 'cart' => ['id' => 'gid://shopify/Cart/fixture?key=fixture',
+                'checkoutUrl' => 'https://'.$domain.'/checkout/fixture', 'lines' => ['nodes' => [['quantity' => 2, 'merchandise' => ['id' => 'gid://shopify/ProductVariant/88',
+                    'price' => ['amount' => '20.00', 'currencyCode' => 'USD']]]]]]]]]);
+        }
+        expect($request->url())->toBe('https://'.$domain.'/admin/api/2026-10/graphql.json')->and($request->header('X-Shopify-Access-Token'))->toBe(['admin-fixture']);
+        if ($query === MarketplaceHostedShopify::GRANT) {
+            return Http::response(['data' => ['shop' => ['myshopifyDomain' => $domain, 'currencyCode' => 'USD', 'primaryDomain' => ['host' => $domain]],
+                'currentAppInstallation' => ['app' => ['id' => 'gid://shopify/App/12345'], 'accessScopes' => array_map(fn ($x) => ['handle' => $x],
+                    ['read_orders', 'read_products', 'unauthenticated_read_product_listings', 'unauthenticated_write_checkouts'])]]]);
+        }
+        expect($query)->toBe(HostedOrderReceipt::ORDER);
+        if ($state->unavailable) {
+            return Http::response([], 503);
+        }
+
+        return Http::response(['data' => ['shop' => ['myshopifyDomain' => $domain], 'order' => ['id' => 'gid://shopify/Order/100', 'name' => '#100', 'test' => $state->test,
+            'app' => ['id' => $state->app], 'customAttributes' => $state->attributes, 'displayFinancialStatus' => $state->payment, 'updatedAt' => now()->toISOString(),
+            'displayFulfillmentStatus' => 'UNFULFILLED', 'cancelledAt' => null, 'taxesIncluded' => false, 'subtotalPriceSet' => $money('40.00'),
+            'currentSubtotalPriceSet' => $money($state->subtotal), 'totalPriceSet' => $money('44.50'), 'totalRefundedSet' => $money($state->refunded),
+            'lineItems' => ['nodes' => [['quantity' => 2, 'currentQuantity' => $state->units, 'variant' => ['id' => 'gid://shopify/ProductVariant/88']]], 'pageInfo' => ['hasNextPage' => false]]]]]);
+    });
+    $this->send = function (?string $id = null, string $secret = 'test-hook') use ($domain) {
+        $raw = json_encode(['id' => 100, 'note_attributes' => [['name' => 'markets_makers_checkout', 'value' => $this->key]]]);
+
+        return $this->call('POST', 'https://app.theeverbranch.test/webhooks/marketplace/channel-orders/shopify', [], [], [], ['CONTENT_TYPE' => 'application/json', 'HTTP_X_SHOPIFY_SHOP_DOMAIN' => $domain,
+            'HTTP_X_SHOPIFY_TOPIC' => 'orders/updated', 'HTTP_X_SHOPIFY_EVENT_ID' => $id ?? (string) Str::uuid(), 'HTTP_X_SHOPIFY_HMAC_SHA256' => base64_encode(hash_hmac('sha256', $raw, $secret, true))], $raw);
+    };
+    $this->buy = function () {
+        $this->withSession(['marketplace_identity' => $this->owner->id])->post($this->base.'/maker/'.$this->maker->id.'/selected-catalog/'.$this->row->id.'/fulfillment', ['accept' => 1])->assertRedirect();
+
+        return $this->withSession(['marketplace_identity' => $this->buyer->id])->post($this->base.'/shop/store/'.$this->row->id.'/checkout', ['key' => $this->key, 'quantity' => 2]);
+    };
+});
+
+it('takes an attributed Shopify checkout only with maker terms and recognizes one verified sale, refunds and merchant commission', function () {
+    $url = $this->base.'/shop/store/'.$this->row->id.'/checkout';
+    $input = ['quantity' => 2, 'key' => $this->key];
+    $this->post($url, $input)->assertStatus(423);
+    ($this->buy)()->assertRedirect('https://connected-channel.myshopify.com/checkout/fixture');
+    $this->post($url, $input)->assertRedirect();
+    expect($this->state->carts)->toBe(1)->and(Checkout::sole()->paid_at)->toBeNull()->and(Order::count())->toBe(0);
+    $receipt = $this->base.'/account/shop-orders/'.$this->key;
+    $this->get($receipt)->assertOk()->assertSee('Awaiting payment confirmation');
+    ($this->send)(null, 'wrong')->assertUnauthorized();
+    $event = (string) Str::uuid();
+    ($this->send)($event)->assertNoContent();
+    ($this->send)($event)->assertNoContent();
+    $commission = Operation::where('kind', MarketplaceHostedShopify::FEE)->sole();
+    expect($commission->result['fee_cents'])->toBe(300)->and($commission->status)->toBe('test')->and(Order::count())->toBe(0);
+    $this->get($receipt)->assertOk()->assertSee('#100')->assertSee('$44.50');
+    $this->state->payment = 'PARTIALLY_REFUNDED';
+    $this->state->units = 1;
+    $this->state->refunded = '20.00';
+    $this->state->subtotal = '20.00';
+    ($this->send)()->assertNoContent();
+    expect($commission->fresh()->result['fee_cents'])->toBe(150);
+    $this->state->payment = 'REFUNDED';
+    $this->state->units = 0;
+    $this->state->refunded = '44.50';
+    $this->state->subtotal = '0.00';
+    ($this->send)()->assertNoContent();
+    expect($commission->fresh()->result['fee_cents'])->toBe(0)->and($commission->fresh()->status)->toBe('reversed');
+    $this->withSession(['marketplace_identity' => $this->owner->id])->get($receipt)->assertNotFound();
+    $this->get($this->base.'/maker/'.$this->maker->id.'/channel-orders')->assertOk()->assertSee('#100');
+});
+
+it('rejects unverified channel attribution and recovers a stored provider signal after a failed read', function () {
+    ($this->buy)()->assertRedirect();
+    $this->state->app = 'gid://shopify/App/42';
+    ($this->send)()->assertNoContent();
+    expect(Operation::where('kind', MarketplaceHostedShopify::FEE)->count())->toBe(0);
+    $this->state->app = 'gid://shopify/App/12345';
+    $this->state->unavailable = true;
+    ($this->send)()->assertNoContent();
+    expect(PaymentEvent::where('status', 'failed')->count())->toBe(1);
+    $this->state->unavailable = false;
+    $this->artisan('marketplace:reconcile')->assertSuccessful();
+    expect(PaymentEvent::where('status', 'failed')->count())->toBe(0)->and(Operation::where('kind', MarketplaceHostedShopify::FEE)->count())->toBe(1);
+});
+
+it('includes confirmed merchant-collected sales once in the maker report and only charges the agreed commission', function () {
+    $config = config('marketplace.order_channels');
+    $config['connected-channel.myshopify.com']['mode'] = 'live';
+    config(['marketplace.order_channels' => $config]);
+    $this->state->test = false;
+    ($this->buy)()->assertRedirect();
+    ($this->send)()->assertNoContent();
+    $summary = app(\App\Services\Marketplace\MakerStats::class)->report($this->maker, 7, \Carbon\CarbonImmutable::now());
+    expect($summary['current']['orders'])->toBe(1)->and($summary['current']['net_cents'])->toBe(4000)
+        ->and(Operation::where('kind', MarketplaceHostedShopify::FEE)->sole()->status)->toBe('receivable');
+    expect(Order::count())->toBe(0);
+});

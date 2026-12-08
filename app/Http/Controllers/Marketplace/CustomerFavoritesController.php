@@ -31,6 +31,8 @@ class CustomerFavoritesController extends Controller
             'makers' => $this->favorites->makers($list),
             'shareKey' => $list?->share_key,
             'saved' => $this->favorites->products($identity, 'saved'),
+            'selections' => $this->favorites->savedSelections($identity)->orderBy('title')->paginate(8, ['*'], 'selections')->withQueryString(),
+            'taggedProducts' => $this->favorites->savedTags($identity)->latest('id')->paginate(8, ['*'], 'tags')->withQueryString(),
             'shopIdentity' => $identity,
             'savedReferralIds' => $savedReferralIds,
             'savedReferrals' => $savedReferralIds->map(fn (int $id) => $referrals->get($id))->filter()->values(),

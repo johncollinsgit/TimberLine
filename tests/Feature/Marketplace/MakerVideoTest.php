@@ -162,11 +162,20 @@ it('exports the maker editor and shoppable player for the isolated browser fixtu
     $player = $this->get($this->published.'/watch/'.$video->id)->assertOk();
     file_put_contents($directory.'/video-editor.html', $editor->getContent());
     file_put_contents($directory.'/video-player.html', $player->getContent());
+    $second = $video->replicate();
+    $second->title = 'Second studio film';
+    $second->save();
+    file_put_contents($directory.'/video-inline.html', $this->get($this->published.'/watch')->assertOk()->getContent());
     $this->maker->update(['slug' => 'modern-forestry-nmeiji']);
     $film = MakerVideo::create(['maker_id' => $this->maker->id, 'title' => 'Modern Forestry story fixture',
         'format' => 'long', 'theme' => 'starting-a-business', 'source_type' => MakerVideo::YOUTUBE,
         'source_path' => 'HvqxBaLTTiY', 'duration' => 1005, 'status' => 'approved', 'publish_at' => now()]);
     file_put_contents($directory.'/video-youtube.html', $this->get($this->published.'/watch/'.$film->id)->assertOk()->getContent());
+    for ($i = 1; $i <= 5; $i++) {
+        Maker::create(['name' => 'Weaver '.$i, 'slug' => 'weaver-'.$i, 'city' => 'Easley', 'status' => 'approved', 'story' => 'Handwoven textiles from an Upstate studio.']);
+    }
+    $this->app['session']->flush();
+    file_put_contents($directory.'/maker-directory.html', $this->get($this->published.'/makers')->assertOk()->getContent());
 });
 
 it('lets customers and organizers discover business ideas and featured makers while only invited approved maker owners may publish', function () {
@@ -332,7 +341,7 @@ it('rejects other makers products and drafts and prevents mismatched, disconnect
     $catalog = Mockery::mock(MakerVideoCatalog::class);
     $this->app->instance(MakerVideoCatalog::class, $catalog);
     $catalog->shouldReceive('resolve')->once()->andReturn(['available' => true, 'href' => 'https://maker.example/products/cup?variant=123', 'lane' => 'maker_store']);
-    $this->post($url)->assertStatus(303)->assertRedirect('https://maker.example/products/cup?variant=123')->assertSessionMissing('marketplace.video_tags');
+    $this->post($url)->assertStatus(303)->assertRedirect($url)->assertSessionMissing('marketplace.video_tags');
     $catalog->shouldReceive('resolve')->once()->andReturn(['available' => true, 'href' => $this->published.'/products/cup', 'lane' => 'marketplace', 'listing_id' => 15]);
     $this->post($url)->assertStatus(303)->assertSessionHas('marketplace.video_tags.15', $tag->id);
     expect($tag->fresh()->clicks)->toBe(2);

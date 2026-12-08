@@ -1,0 +1,287 @@
+<?php
+
+namespace App\Services\Marketplace;
+
+use App\Models\Marketplace\Maker;
+use App\Models\Marketplace\Operation;
+use App\Models\ShopifyStore;
+use Firebase\JWT\JWT;
+use Firebase\JWT\Key;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Ramsey\Uuid\Uuid;
+
+class EvergroveChannelInstallation
+{
+    public const IDENTITY = 'query MMChannelIdentity { shop { id myshopifyDomain plan { partnerDevelopment } } currentAppInstallation { app { id apiKey } accessScopes { handle } } }';
+
+    public const CHANNELS = 'query MMChannelConnections($after:String) { channels(first:50, after:$after) { nodes { id accountId specificationHandle activeRegions } pageInfo { hasNextPage endCursor } } }';
+
+    public const CREATE = 'mutation MMChannelCreate($input:ChannelCreateInput!) { channelCreate(input:$input) { channel { id accountId specificationHandle activeRegions } userErrors { code } } }';
+
+    public const PUBLICATIONS = 'query MMChannelPublications($after:String) { publications(first:15, after:$after, catalogType:APP) { nodes { id channels(first:20) { nodes { id } pageInfo { hasNextPage endCursor } } } pageInfo { hasNextPage endCursor } } }';
+
+    public const PUBLICATION_CHANNELS = 'query MMPublicationChannels($id:ID!, $after:String!) { publication(id:$id) { channels(first:50, after:$after) { nodes { id } pageInfo { hasNextPage endCursor } } } }';
+
+    public const TOKENS = 'query MMChannelTokens { shop { storefrontAccessTokens(first:100) { nodes { title accessToken } } } }';
+
+    public const TOKEN = 'mutation MMChannelToken($input:StorefrontAccessTokenInput!) { storefrontAccessTokenCreate(input:$input) { storefrontAccessToken { accessToken } userErrors { field } } }';
+
+    private const SCOPES = ['read_orders', 'read_product_listings', 'read_publications', 'unauthenticated_read_product_listings', 'unauthenticated_write_checkouts'];
+
+    private const TITLE = 'Markets & Makers hosted checkout';
+
+    public function enabled(): bool
+    {
+        return filled(config('evergrove_channel.client_id')) && filled(config('evergrove_channel.client_secret'));
+    }
+
+    public function signedShop(string $token): string
+    {
+        abort_unless($this->enabled() && $token !== '' && strlen($token) <= 12000, 401);
+        try {
+            $claims = JWT::decode($token, new Key(config('evergrove_channel.client_secret'), 'HS256'));
+        } catch (\UnexpectedValueException|\DomainException|\InvalidArgumentException $e) {
+            abort(401);
+        }
+        abort_unless(is_string($claims->dest ?? null) && preg_match('~^https://([a-z0-9][a-z0-9-]{0,62}\.myshopify\.com)$~D', $claims->dest, $match)
+            && ($claims->aud ?? null) === config('evergrove_channel.client_id') && ($claims->iss ?? null) === $claims->dest.'/admin'
+            && ctype_digit((string) ($claims->sub ?? '')) && isset($claims->nbf, $claims->iat, $claims->exp)
+            && (int) $claims->iat <= now()->timestamp + 5 && (int) $claims->iat >= now()->timestamp - 120
+            && (int) $claims->exp > now()->timestamp && (int) $claims->exp <= (int) $claims->iat + 120, 401);
+
+        return $match[1];
+    }
+
+    private function key(string $domain): string
+    {
+        return Uuid::uuid5(Uuid::NAMESPACE_URL, 'markets-and-makers-hosted-channel:'.config('evergrove_channel.client_id').':'.$domain)->toString();
+    }
+
+    private function installation(string $domain)
+    {
+        return Operation::where('kind', 'mm_hosted_store_install')->where('uuid', $this->key($domain));
+    }
+
+    public function state(string $domain): ?string
+    {
+        return $this->installation($domain)->value('status');
+    }
+
+    public function prepare(Maker $maker, int $identityId): string
+    {
+        abort_unless($this->enabled(), 503, 'Shopify channel setup is unavailable.');
+        $store = app(ShopifySelectedCatalog::class)->store($maker);
+        $domain = app(MakerVideoShopify::class)->shopDomain($store->shop_domain);
+        DB::transaction(function () use ($maker, $identityId, $store, $domain): void {
+            Operation::firstOrCreate(['uuid' => $this->key($domain)], ['subject_id' => $store->id, 'kind' => 'mm_hosted_store_install', 'status' => 'prepared', 'payload' => []]);
+            $row = $this->installation($domain)->lockForUpdate()->firstOrFail();
+            $data = $row->payload ?? [];
+            $expiredIntent = $row->status === 'prepared' && ($data['confirm_by'] ?? 0) < now()->timestamp;
+            if ($row->status === 'revoked' || $expiredIntent) {
+                $data = [];
+            }
+            abort_if(isset($data['maker_id']) && ((int) $data['maker_id'] !== (int) $maker->id
+                || (int) $row->subject_id !== (int) $store->id || (int) $data['tenant_id'] !== (int) $store->tenant_id), 409, 'This store is already linked to another maker.');
+            $row->update(['subject_id' => $store->id, 'status' => $row->status === 'connected' ? 'connected' : 'prepared',
+                'payload' => [...$data, 'maker_id' => $maker->id, 'tenant_id' => $maker->tenant_id, 'owner_id' => $identityId,
+                    'domain' => $domain, 'confirm_by' => now()->addMinutes(30)->timestamp]]);
+        });
+
+        return 'https://admin.shopify.com/store/'.strstr($domain, '.', true).'/oauth/install?client_id='.rawurlencode(config('evergrove_channel.client_id'));
+    }
+
+    private function exchange(string $domain, array $input, bool $checkRevoked = false): ?array
+    {
+        $response = Http::withoutRedirecting()->acceptJson()->asForm()->connectTimeout(4)->timeout(12)
+            ->post('https://'.$domain.'/admin/oauth/access_token', ['client_id' => config('evergrove_channel.client_id'),
+                'client_secret' => config('evergrove_channel.client_secret'), ...$input]);
+        $data = $response->json() ?? [];
+        if ($checkRevoked && (in_array($response->status(), [401, 403], true) || ($response->status() === 400 && ($data['error'] ?? '') === 'invalid_grant'))) {
+            return null;
+        }
+        abort_unless($response->successful() && filled($data['access_token'] ?? null) && filled($data['refresh_token'] ?? null)
+            && ($data['expires_in'] ?? 0) > 0 && ($data['refresh_token_expires_in'] ?? 0) > 0, 423, 'Reconnect the sales channel in Shopify.');
+
+        return ['access_token' => $data['access_token'], 'refresh_token' => $data['refresh_token'],
+            'expires_at' => now()->timestamp + (int) $data['expires_in'], 'refresh_expires_at' => now()->timestamp + (int) $data['refresh_token_expires_in']];
+    }
+
+    private function graph(string $domain, string $token, string $query, array $variables = [], bool $checkRevoked = false): ?array
+    {
+        $response = Http::withoutRedirecting()->acceptJson()->connectTimeout(4)->timeout(12)->withHeaders(['X-Shopify-Access-Token' => $token])
+            ->post('https://'.$domain.'/admin/api/'.config('marketplace.api_version').'/graphql.json', ['query' => $query, 'variables' => $variables ?: (object) []]);
+        if ($checkRevoked && in_array($response->status(), [401, 403], true)) {
+            return null;
+        }
+        abort_unless($response->successful() && ! $response->json('errors') && is_array($response->json('data')), 502, 'Shopify could not verify this channel. Check its app permissions and try again.');
+
+        return $response->json('data');
+    }
+
+    public function connect(string $sessionToken): void
+    {
+        $domain = $this->signedShop($sessionToken);
+        DB::transaction(function () use ($domain, $sessionToken): void {
+            $row = $this->installation($domain)->lockForUpdate()->first();
+            abort_unless($row && ($row->status === 'connected' || ($row->status === 'prepared' && ($row->payload['confirm_by'] ?? 0) >= now()->timestamp)),
+                403, 'Start the connection from your Markets & Makers workspace.');
+            $maker = Maker::where('status', 'approved')->where('tenant_id', $row->payload['tenant_id'])->findOrFail($row->payload['maker_id']);
+            $store = app(ShopifySelectedCatalog::class)->store($maker);
+            abort_unless($store->shop_domain === $domain && (int) $row->subject_id === (int) $store->id, 403);
+            $tokens = $this->exchange($domain, ['grant_type' => 'urn:ietf:params:oauth:grant-type:token-exchange', 'subject_token' => $sessionToken,
+                'subject_token_type' => 'urn:ietf:params:oauth:token-type:id_token', 'requested_token_type' => 'urn:shopify:params:oauth:token-type:offline-access-token', 'expiring' => 1]);
+            $token = $tokens['access_token'];
+            $identity = $this->graph($domain, $token, self::IDENTITY);
+            $shop = $identity['shop'];
+            abort_unless($shop['myshopifyDomain'] === $domain && preg_match('~^gid://shopify/Shop/[1-9][0-9]*$~D', $shop['id'])
+                && data_get($identity, 'currentAppInstallation.app.apiKey') === config('evergrove_channel.client_id')
+                && data_get($identity, 'currentAppInstallation.app.id') === 'gid://shopify/App/'.config('evergrove_channel.app_id')
+                && ! array_diff(self::SCOPES, array_column($identity['currentAppInstallation']['accessScopes'], 'handle')), 423, 'Approve the requested sales channel permissions in Shopify.');
+
+            $channel = $this->channel($domain, $token, $maker);
+            $publication = $this->publication($domain, $token, $channel['id']);
+            $resources = $this->graph($domain, $token, self::TOKENS);
+            $storefront = collect($resources['shop']['storefrontAccessTokens']['nodes'])->firstWhere('title', self::TITLE)['accessToken'] ?? null;
+            if (! $storefront) {
+                $result = $this->graph($domain, $token, self::TOKEN, ['input' => ['title' => self::TITLE]])['storefrontAccessTokenCreate'];
+                abort_if(! empty($result['userErrors']) || blank(data_get($result, 'storefrontAccessToken.accessToken')), 423, 'Shopify could not issue channel storefront access.');
+                $storefront = $result['storefrontAccessToken']['accessToken'];
+            }
+            $row->update(['status' => 'connected', 'payload' => [...$row->payload, ...$tokens, 'installed_at' => now()->timestamp,
+                'storefront_token' => $storefront, 'shop_gid' => $shop['id'], 'publication_gid' => $publication, 'channel_gid' => $channel['id'],
+                'mode' => $shop['plan']['partnerDevelopment'] ? 'test' : 'live']]);
+        });
+    }
+
+    private function channel(string $domain, string $token, Maker $maker): array
+    {
+        $account = 'maker-'.$maker->id;
+        $spec = config('evergrove_channel.specification');
+        $cursor = null;
+        $us = [];
+        do {
+            $page = $this->graph($domain, $token, self::CHANNELS, ['after' => $cursor])['channels'];
+            foreach ($page['nodes'] as $channel) {
+                if ($channel['specificationHandle'] === $spec) {
+                    $us[] = $channel;
+                }
+            }
+            $cursor = $page['pageInfo']['hasNextPage'] ? $page['pageInfo']['endCursor'] : null;
+        } while ($cursor !== null);
+        $matches = collect($us)->where('accountId', $account)->values();
+        abort_if($matches->count() > 1 || ($us && $matches->isEmpty()), 409, 'Resolve the existing US channel connection with your maker account.');
+        $channel = $matches->first();
+        if (! $channel) {
+            $result = $this->graph($domain, $token, self::CREATE, ['input' => ['specificationHandle' => $spec,
+                'handle' => 'markets-and-makers-'.$account, 'accountId' => $account, 'accountName' => $maker->name]])['channelCreate'];
+            abort_if(! empty($result['userErrors']), 423, 'Shopify could not connect the store. Check that it has an active US market.');
+            $channel = $result['channel'];
+        }
+        abort_unless(($channel['accountId'] ?? null) === $account && ($channel['specificationHandle'] ?? null) === $spec
+            && (empty($channel['activeRegions']) || in_array('US', $channel['activeRegions'], true)), 423, 'Shopify did not confirm the US maker channel.');
+
+        return $channel;
+    }
+
+    private function publication(string $domain, string $token, string $channelId): string
+    {
+        $cursor = null;
+        $matches = [];
+        do {
+            $page = $this->graph($domain, $token, self::PUBLICATIONS, ['after' => $cursor])['publications'];
+            foreach ($page['nodes'] as $publication) {
+                $channels = $publication['channels'];
+                while (true) {
+                    if (in_array($channelId, array_column($channels['nodes'], 'id'), true)) {
+                        $matches[] = $publication['id'];
+                        break;
+                    }
+                    if (! $channels['pageInfo']['hasNextPage']) {
+                        break;
+                    }
+                    $channels = $this->graph($domain, $token, self::PUBLICATION_CHANNELS,
+                        ['id' => $publication['id'], 'after' => $channels['pageInfo']['endCursor']])['publication']['channels'];
+                }
+            }
+            $cursor = $page['pageInfo']['hasNextPage'] ? $page['pageInfo']['endCursor'] : null;
+        } while ($cursor !== null);
+        abort_unless(count($matches) === 1 && str_starts_with($matches[0], 'gid://shopify/Publication/'), 423, 'Shopify must confirm a single publication for this maker channel.');
+
+        return $matches[0];
+    }
+
+    public function settings(string $domain): ?array
+    {
+        if (! $this->enabled()) {
+            return null;
+        }
+
+        return DB::transaction(function () use ($domain): ?array {
+            $row = $this->installation($domain)->lockForUpdate()->first();
+            if ($row?->status !== 'connected') {
+                return null;
+            }
+            $data = $row->payload;
+            if ($data['domain'] !== $domain) {
+                return null;
+            }
+            $bound = ShopifyStore::forTenantId($data['tenant_id'])->whereKey($row->subject_id)->where('store_role', 'retail')
+                ->where('shop_domain', $domain)->whereNotNull('installed_at')->exists()
+                && Maker::where('tenant_id', $data['tenant_id'])->where('status', 'approved')->whereKey($data['maker_id'])->exists();
+            if ($data['expires_at'] <= now()->timestamp + 60) {
+                if ($data['refresh_expires_at'] <= now()->timestamp) {
+                    $row->update(['status' => 'renewal_required', 'payload' => $this->withoutTokens($data)]);
+
+                    return null;
+                }
+                $next = $this->exchange($domain, ['grant_type' => 'refresh_token', 'refresh_token' => $data['refresh_token']], true);
+                if (! $next) {
+                    $row->update(['status' => 'renewal_required', 'payload' => $this->withoutTokens($data)]);
+
+                    return null;
+                }
+                $row->update(['payload' => $data = [...$data, ...$next]]);
+            }
+
+            return ['enabled' => $bound, 'maker_id' => $data['maker_id'], 'app_id' => config('evergrove_channel.app_id'), 'mode' => $data['mode'],
+                'admin_token' => $data['access_token'], 'storefront_token' => $data['storefront_token'], 'shop_gid' => $data['shop_gid'],
+                'publication_gid' => $data['publication_gid'], 'channel_gid' => $data['channel_gid'], 'webhook_secret' => config('evergrove_channel.client_secret')];
+        });
+    }
+
+    private function withoutTokens(array $data): array
+    {
+        return array_diff_key($data, array_flip(['access_token', 'refresh_token', 'storefront_token', 'expires_at', 'refresh_expires_at']));
+    }
+
+    public function revoke(string $domain, string $shopId, int $triggeredAt, bool $redact): void
+    {
+        DB::transaction(function () use ($domain, $shopId, $triggeredAt, $redact): void {
+            $row = $this->installation($domain)->lockForUpdate()->first();
+            if (! $row || ($row->payload['shop_gid'] ?? null) !== 'gid://shopify/Shop/'.$shopId || $row->payload['installed_at'] > $triggeredAt) {
+                return;
+            }
+            if ($row->status === 'connected') {
+                // A replayed, signed uninstall body can refer to a prior installation of the same shop.
+                $data = $row->payload;
+                $token = $data['access_token'];
+                if ($data['expires_at'] <= now()->timestamp && $data['refresh_expires_at'] > now()->timestamp) {
+                    $next = $this->exchange($domain, ['grant_type' => 'refresh_token', 'refresh_token' => $data['refresh_token']], true);
+                    if ($next) {
+                        $row->update(['payload' => [...$data, ...$next]]);
+                    }
+                    $token = $next['access_token'] ?? null;
+                }
+                if ($token && $this->graph($domain, $token, self::IDENTITY, [], true) !== null) {
+                    return;
+                }
+            }
+            if ($redact) {
+                $row->delete();
+            } else {
+                $row->update(['status' => 'revoked', 'payload' => array_intersect_key($row->payload, array_flip(['shop_gid', 'installed_at']))]);
+            }
+        });
+    }
+}

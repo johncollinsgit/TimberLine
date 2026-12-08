@@ -166,6 +166,7 @@ Route::middleware(['auth', MarketplaceAppHost::class])->prefix('marketplace')->n
 });
 
 Route::middleware(['auth', MarketplaceAppHost::class.':operator'])->prefix('marketplace/operations')->name('marketplace.operator.')->group(function (): void {
+    Route::get('/channel-commissions', [\App\Http\Controllers\Marketplace\ChannelCheckoutController::class, 'operations'])->name('channel-commissions');
     Route::get('/event-pickup', [\App\Http\Controllers\Marketplace\EventPickupOperations::class, 'index'])->name('pickup');
     Route::post('/event-pickup/lines/{line}/shipping-quote', [\App\Http\Controllers\Marketplace\EventPickupResolutionController::class, 'invoice'])->whereNumber('line')->name('pickup.quote');
     Route::post('/event-pickup/program', [\App\Http\Controllers\Marketplace\EventPickupOperations::class, 'designate'])->name('pickup.program');
@@ -173,6 +174,7 @@ Route::middleware(['auth', MarketplaceAppHost::class.':operator'])->prefix('mark
     Route::post('/event-pickup/statements/{statementId}/refresh', [\App\Http\Controllers\Marketplace\EventPickupOperations::class, 'refresh'])->whereNumber('statementId')->name('pickup.refresh');
     Route::post('/event-pickup/statements/{statementId}/paid', [\App\Http\Controllers\Marketplace\EventPickupOperations::class, 'paid'])->whereNumber('statementId')->name('pickup.paid');
     Route::get('/community', [\App\Http\Controllers\Marketplace\CommunityReviewController::class, 'index'])->name('community');
+    Route::post('/community/social-reports/{report}', [\App\Http\Controllers\Marketplace\CommunityReviewController::class, 'resolveReport'])->whereNumber('report')->name('community.social-report');
     Route::get('/community/{entry}/photo', [\App\Http\Controllers\Marketplace\CommunityReviewController::class, 'photo'])->whereNumber('entry')->name('community.photo');
     Route::post('/community/{entry}', [\App\Http\Controllers\Marketplace\CommunityReviewController::class, 'decide'])->whereNumber('entry')->name('community.review');
     Route::get('/barrel-referrals', \App\Http\Controllers\Marketplace\CarolinaBarrelReferralsController::class)->name('referrals');
@@ -216,3 +218,5 @@ Route::post('/webhooks/marketplace/stripe', [\App\Http\Controllers\Marketplace\S
 Route::post('/webhooks/marketplace/store-catalog/shopify', \App\Http\Controllers\Marketplace\SelectedCatalogWebhook::class)->withoutMiddleware([\Illuminate\Foundation\Http\Middleware\VerifyCsrfToken::class])->name('marketplace.selected-catalog.webhook');
 
 Route::post('/webhooks/marketplace/paypal', [\App\Http\Controllers\Marketplace\PayPalWebhookController::class, 'receive'])->withoutMiddleware([\Illuminate\Foundation\Http\Middleware\VerifyCsrfToken::class])->middleware('throttle:240,1')->name('marketplace.paypal.webhook');
+
+Route::post('/webhooks/marketplace/channel-orders/shopify', [\App\Http\Controllers\Marketplace\ChannelCheckoutController::class, 'webhook'])->withoutMiddleware([\Illuminate\Foundation\Http\Middleware\VerifyCsrfToken::class])->name('marketplace.hosted-shopify.webhook');

@@ -7,6 +7,7 @@ use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\Market;
 use App\Models\Marketplace\MarketSource;
 use App\Models\User;
+use App\Services\Marketplace\MarketCovers;
 use App\Services\Marketplace\MarketplaceAccess;
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Command;
@@ -18,12 +19,21 @@ use Illuminate\Validation\ValidationException;
 
 class MarketplaceImportMarketEvents extends Command
 {
-    protected $signature = 'marketplace:import-market-events {--file= : Reviewed JSON manifest} {--apply : Publish verified occurrences} {--operator= : Verified marketplace operator user ID}';
+    protected $signature = 'marketplace:import-market-events {--photo-coverage : Report photo coverage for upcoming published markets} {--file= : Reviewed JSON manifest} {--apply : Publish verified occurrences} {--operator= : Verified marketplace operator user ID}';
 
     protected $description = 'Preview or import verified public market dates from an organizer calendar or reviewed Asana records';
 
     public function handle(MarketplaceAccess $access): int
     {
+        if ($this->option('photo-coverage')) {
+            if ($this->option('apply') || $this->option('file')) {
+                $this->error('Run the photo coverage report separately from a manifest import.');
+
+                return self::FAILURE;
+            }
+
+            return $this->photoCoverage(app(MarketCovers::class));
+        }
         $file = $this->option('file') ?: resource_path('data/marketplace/verified-events.json');
         $apply = (bool) $this->option('apply');
         $operator = $apply ? User::find((int) $this->option('operator')) : null;
@@ -42,7 +52,7 @@ class MarketplaceImportMarketEvents extends Command
             }
             $data = Validator::make($manifest, [
                 'events' => 'required|array|list|min:1|max:2000',
-                'events.*' => 'array:source_key,source_url,verified_on,name,kind,address,timezone,starts_at,ends_at,description,latitude,longitude,venue_slug,confirmed_makers',
+                'events.*' => 'array:source_key,source_url,verified_on,name,kind,address,timezone,starts_at,ends_at,description,latitude,longitude,venue_slug,confirmed_makers,supersedes',
                 'events.*.source_key' => ['required', 'string', 'distinct:strict', 'max:160', 'regex:/^[a-z0-9-]+:[a-z0-9-]+$/D'],
                 'events.*.source_url' => 'required|url:https|max:1000',
                 'events.*.verified_on' => 'required|date_format:Y-m-d|before_or_equal:today',
@@ -54,12 +64,20 @@ class MarketplaceImportMarketEvents extends Command
                 'events.*.latitude' => 'nullable|required_with:events.*.longitude|numeric|between:-90,90',
                 'events.*.longitude' => 'nullable|required_with:events.*.latitude|numeric|between:-180,180',
                 'events.*.venue_slug' => ['nullable', 'string', Rule::in(array_keys(config('marketplace_venues')))],
+                'events.*.supersedes' => 'sometimes|array|list|max:100',
+                'events.*.supersedes.*' => ['string', 'distinct:strict', 'max:160', 'regex:/^[a-z0-9-]+:[a-z0-9-]+$/D'],
                 'events.*.confirmed_makers' => 'sometimes|array|list|max:300',
                 'events.*.confirmed_makers.*' => 'array:maker_slug,booth,confirmation',
                 'events.*.confirmed_makers.*.maker_slug' => ['required', 'max:160', 'regex:/^[a-z0-9-]+$/D'],
                 'events.*.confirmed_makers.*.booth' => 'nullable|string|max:100',
                 'events.*.confirmed_makers.*.confirmation' => 'required|in:organizer_roster,confirmed_booking',
             ])->validate();
+            $currentKeys = array_column($data['events'], 'source_key');
+            foreach ($data['events'] as $event) {
+                if (array_intersect($currentKeys, $event['supersedes'] ?? [])) {
+                    throw new \RuntimeException('A retired occurrence cannot also be an active occurrence in this manifest.');
+                }
+            }
             DB::transaction(function () use ($data, $apply, $operator): void {
                 foreach ($data['events'] as $event) {
                     $this->import($event, $apply, $operator);
@@ -75,6 +93,27 @@ class MarketplaceImportMarketEvents extends Command
             return self::FAILURE;
         }
         $this->info($apply ? 'Verified market import complete.' : 'Preview complete. Use --apply and --operator to publish.');
+
+        return self::SUCCESS;
+    }
+
+    private function photoCoverage(MarketCovers $covers): int
+    {
+        $photos = $instagram = $count = 0;
+        Market::where('status', 'published')->whereNull('superseded_by_market_id')->where('ends_at', '>=', now())
+            ->with('source')->chunkById(100, function ($events) use ($covers, &$photos, &$instagram, &$count): void {
+                $covers->attach($events);
+                foreach ($events as $event) {
+                    $photo = $covers->display($event, 'card')['scope'] !== 'artwork';
+                    $post = $covers->instagram($event);
+                    $photos += (int) $photo;
+                    $instagram += (int) (bool) $post;
+                    $count++;
+                    $this->line(implode(' · ', [$event->source?->source_key ?? $event->slug, $event->name,
+                        $photo ? 'Photo on card' : 'Illustrated card', $post ? 'Instagram @'.$post['handle'] : 'No Instagram post']));
+                }
+            });
+        $this->info("$count upcoming dates, $photos photographic covers, $instagram Instagram posts available across those dates.");
 
         return self::SUCCESS;
     }
@@ -104,7 +143,23 @@ class MarketplaceImportMarketEvents extends Command
             return;
         }
         $market = $source ? Market::lockForUpdate()->findOrFail($source->market_id) : new Market;
-        if (! $source && Market::where('name', $fields['name'])->where('starts_at', $fields['starts_at'])->where('address', $fields['address'])->exists()) {
+        if ($market->superseded_by_market_id) {
+            $this->line('Retain retired occurrence · '.$event['source_key']);
+
+            return;
+        }
+        $retired = Market::whereHas('source', fn ($q) => $q->whereIn('source_key', $event['supersedes'] ?? []))
+            ->orderBy('id')->lockForUpdate()->get();
+        foreach ($retired as $day) {
+            if ($day->name !== $fields['name'] || $day->address !== $fields['address'] || $day->timezone !== $fields['timezone']
+                || $day->getRawOriginal('starts_at') < $fields['starts_at'] || $day->getRawOriginal('ends_at') > $fields['ends_at']
+                || $day->pickup_location_id || ($day->superseded_by_market_id && $day->superseded_by_market_id != $market->id)) {
+                throw new \RuntimeException('Review the dates, venue, or pickup commitments for '.$day->slug.' before consolidating.');
+            }
+        }
+        if (! $source && Market::whereNotIn('id', $retired->modelKeys())->where('name', $fields['name'])->where('address', $fields['address'])
+            ->where(fn ($query) => $query->where('starts_at', $fields['starts_at'])
+                ->orWhere(fn ($range) => $range->where('starts_at', '<', $fields['starts_at'])->where('ends_at', '>=', $fields['ends_at'])))->exists()) {
             throw new \RuntimeException('A market already matches '.$event['source_key'].'. Review the existing occurrence before importing a second source.');
         }
         $hash = hash('sha256', json_encode($fields, JSON_THROW_ON_ERROR));
@@ -134,6 +189,17 @@ class MarketplaceImportMarketEvents extends Command
             $source->save();
             Audit::create(['actor_user_id' => $operator->id, 'action' => 'market.verified_import', 'subject_id' => $market->id,
                 'details' => ['origin' => 'marketplace:import-market-events', 'verified_on' => $source->verified_on]]);
+        }
+        foreach ($retired as $day) {
+            if ($day->superseded_by_market_id && $day->status === 'draft') {
+                continue;
+            }
+            $this->line('Consolidate · '.$day->slug.' into '.$event['source_key']);
+            if ($apply) {
+                $day->update(['status' => 'draft', 'superseded_by_market_id' => $market->id]);
+                Audit::create(['actor_user_id' => $operator->id, 'action' => 'market.occurrence_consolidated', 'subject_id' => $day->id,
+                    'details' => ['canonical_market_id' => $market->id, 'source_key' => $event['source_key']]]);
+            }
         }
         foreach ($event['confirmed_makers'] ?? [] as $appearance) {
             $maker = Maker::where('slug', $appearance['maker_slug'])->where('status', 'approved')->lockForUpdate()->first();

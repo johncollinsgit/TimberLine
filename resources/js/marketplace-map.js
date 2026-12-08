@@ -1,4 +1,5 @@
 import L from 'leaflet';
+import { MarkerClusterGroup } from 'leaflet.markercluster';
 import 'leaflet/dist/leaflet.css';
 import '../css/marketplace-map.css';
 
@@ -22,12 +23,12 @@ function initializeDirectory(root) {
     const map = L.map(canvas, { scrollWheelZoom: false, minZoom: 3, maxZoom: 19, maxBounds: [[-85, -180], [85, 180]], maxBoundsViscosity: 1 })
         .setView([34.85, -82.36], 9);
     if (params.has('south')) {
-        map.fitBounds([[Number(params.get('south')), Number(params.get('west'))], [Number(params.get('north')), Number(params.get('east'))]]);
+        map.fitBounds([[Number(params.get('south')), Number(params.get('west'))], [Number(params.get('north')), Number(params.get('east'))]], {animate: false});
     } else if ((params.has('q') || params.get('area') === 'all') && cards.length) {
-        map.fitBounds(L.latLngBounds(cards.map(card => [Number(card.dataset.lat), Number(card.dataset.lng)])), {maxZoom: 11, padding: [24, 24]});
+        map.fitBounds(L.latLngBounds(cards.map(card => [Number(card.dataset.lat), Number(card.dataset.lng)])), {maxZoom: 11, padding: [24, 24], animate: false});
     } else {
         const bounds = JSON.parse(root.dataset.defaultBounds);
-        map.fitBounds([[bounds.south, bounds.west], [bounds.north, bounds.east]], {padding: [24, 24]});
+        map.fitBounds([[bounds.south, bounds.west], [bounds.north, bounds.east]], {padding: [24, 24], animate: false});
     }
     const tiles = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
         maxZoom: 19, referrerPolicy: 'origin',
@@ -49,17 +50,30 @@ function initializeDirectory(root) {
         mapButton.setAttribute('aria-pressed', String(showMap));
         map.invalidateSize();
     }
+    const locations = new MarkerClusterGroup({
+        maxClusterRadius: 90,
+        showCoverageOnHover: false,
+        animate: false,
+        iconCreateFunction: cluster => L.divIcon({
+            className: 'market-pin market-cluster',
+            html: cluster.getChildCount() + ' locations',
+            iconSize: [88, 40], iconAnchor: [44, 20],
+        }),
+    }).addTo(map);
     for (const items of groups.values()) {
         const first = items[0];
         const position = [Number(first.dataset.lat), Number(first.dataset.lng)];
-        const label = items.length === 1 ? '1 date' : items.length + ' dates';
+        const range = first.dataset.range;
+        const label = items.length === 1 ? (range || '1 date') : items.length + ' dates';
         const title = first.querySelector('[data-event-link]').textContent;
         const marker = L.marker(position, {
-            icon: L.divIcon({className: 'market-pin', html: label, iconSize: [64, 32], iconAnchor: [32, 32]}),
+            icon: L.divIcon({className: 'market-pin', html: label, iconSize: [range && items.length === 1 ? 122 : 64, 32], iconAnchor: [range && items.length === 1 ? 61 : 32, 32]}),
             title: title + ' · ' + label, alt: title + ' · ' + label,
-        }).addTo(map);
+        }).addTo(locations);
         const popup = document.createElement('div');
         popup.className = 'market-map-popup';
+        const cover = first.querySelector('.event-photo');
+        if (cover && !cover.classList.contains('event-photo-artwork')) popup.append(cover.cloneNode(true));
         for (const card of items) {
             const source = card.querySelector('[data-event-link]');
             const link = document.createElement('a');
@@ -70,10 +84,12 @@ function initializeDirectory(root) {
             locate.hidden = false;
             locate.addEventListener('click', () => {
                 if (mobile.matches) changeView(true);
-                map.setView(position, Math.max(map.getZoom(), 13));
-                marker.openPopup();
-                selectCard(card);
-                marker.getElement()?.focus({ preventScroll: true });
+                locations.zoomToShowLayer(marker, () => {
+                    map.panTo(position);
+                    marker.openPopup();
+                    selectCard(card);
+                    marker.getElement()?.focus({ preventScroll: true });
+                });
             });
             const showCard = document.createElement('button');
             showCard.type = 'button';
@@ -87,7 +103,7 @@ function initializeDirectory(root) {
             });
             popup.append(showCard);
         }
-        marker.bindPopup(popup, {maxHeight: 195});
+        marker.bindPopup(popup, {maxHeight: 280});
         marker.on('click', () => selectCard(first));
     }
     root.classList.add('map-ready');

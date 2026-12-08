@@ -62,6 +62,32 @@ class MakerStats
             }
         }
 
+        $sales = \App\Models\Marketplace\Operation::where('kind', MarketplaceHostedShopify::FEE)->where('subject_id', $maker->id)
+            ->whereIn('status', ['receivable', 'reversed'])->whereBetween('created_at', [$previousStart->utc(), $asOf->utc()])->cursor();
+        foreach ($sales as $sale) {
+            $receipt = $sale->result;
+            if ($receipt['test'] || ! isset($receipt['original_units'])) {
+                continue;
+            }
+            $date = $sale->created_at->toImmutable()->setTimezone($asOf->timezone)->startOfDay();
+            $period = $date < $start ? 'previous' : 'current';
+            $periods[$period]['orders']++;
+            $periods[$period]['units'] += $receipt['original_units'];
+            $periods[$period]['refunded_units'] += $receipt['original_units'] - $receipt['units'];
+            $periods[$period]['gross_cents'] += $receipt['gross_merchandise_cents'];
+            $periods[$period]['discount_cents'] += $receipt['gross_merchandise_cents'] - $receipt['original_merchandise_cents'];
+            $periods[$period]['refund_cents'] += $receipt['original_merchandise_cents'] - $receipt['merchandise_cents'];
+            $periods[$period]['net_cents'] += $receipt['merchandise_cents'];
+            if (($receipt['video_tag_id'] ?? null) && $receipt['units'] > 0) {
+                $periods[$period]['video_orders']++;
+                $periods[$period]['video_sales_cents'] += $receipt['merchandise_cents'];
+            }
+            if ($period === 'current') {
+                $offset = (int) $start->diffInDays($date);
+                $trend[$start->addDays($offset - $offset % $bucketDays)->toDateString()]['net_cents'] += $receipt['merchandise_cents'];
+            }
+        }
+
         $videos = MakerVideo::where('maker_id', $maker->id);
         $plays = (int) (clone $videos)->sum('views');
         $clicks = (int) MakerVideoTag::whereIn('video_id', $videos->select('id'))->sum('clicks');

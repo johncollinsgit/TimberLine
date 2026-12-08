@@ -5,6 +5,7 @@
     $moreLinks = [
         ['Maker Feed', '/', ['/']],
         ['Makers', '/makers', ['makers', 'makers/*']],
+        ['Community', '/community/network', ['community', 'community/*']],
         ['Watch', '/watch', request()->is('watch/live', 'watch/live/*') ? [] : ['watch', 'watch/*']],
         ['Watch Live', '/watch/live', ['watch/live', 'watch/live/*']],
         ['Sell', '/sell', ['sell', 'seller-fees', 'advertising']],

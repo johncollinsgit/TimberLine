@@ -117,7 +117,8 @@ class MarketplaceNativeCheckout
                 $amounts = $rates->checkoutAmounts($listing, $rate);
                 $discount = intdiv($listing->price_cents * $promotion + 5000, 10000);
                 abort_unless($listing->price_cents - $discount >= 50, 422, 'The discounted item must be at least $0.50.');
-                $lines[] = [...$policy, ...array_intersect_key($entry, ['video_tag_id' => true]), 'cart_key' => $entry['key'], 'listing_id' => $listing->id, 'maker_id' => $listing->maker_id, 'title' => $listing->title, 'quantity' => $entry['quantity'], 'images' => $listing->images, ...$amounts, 'discount_unit_cents' => $discount, 'net_unit_cents' => $listing->price_cents - $discount, 'revision' => $listing->revision, 'location_gid' => app(MarketplaceStock::class)->location($listing, $group)];
+                $destination = app(ExternalOrderStores::class)->destination($listing, $entry['quantity'], $merchant['livemode']);
+                $lines[] = [...$destination, ...$policy, ...array_intersect_key($entry, ['video_tag_id' => true]), 'cart_key' => $entry['key'], 'listing_id' => $listing->id, 'maker_id' => $listing->maker_id, 'title' => $listing->title, 'quantity' => $entry['quantity'], 'images' => $listing->images, ...$amounts, 'discount_unit_cents' => $discount, 'net_unit_cents' => $listing->price_cents - $discount, 'revision' => $listing->revision, 'location_gid' => app(MarketplaceStock::class)->location($listing, $group)];
                 if ($group === 'shipping') {
                     $shippingByMaker[$listing->maker_id] = max($shippingByMaker[$listing->maker_id] ?? 0, $listing->shipping_fee_cents ?? (int) ($settings->readiness['shipping_per_maker_cents'] ?? 600));
                 }
@@ -132,6 +133,9 @@ class MarketplaceNativeCheckout
                 abort_unless($credit > 0 && $shippingActor, 422, 'Free shipping requires an explicitly approved marketplace-funded maker credit.');
                 $shippingByMaker = array_fill_keys(array_keys($shippingByMaker), $credit);
                 $shippingSubsidy = array_sum($shippingByMaker);
+            }
+            foreach (collect($lines)->groupBy('maker_id') as $makerLines) {
+                abort_if($makerLines->pluck('external_store.connection')->unique()->count() > 1, 422, 'Purchase items sent to different stores from this maker separately.');
             }
             $shippingCollected = $freeShipping ? 0 : array_sum($shippingByMaker);
             $fingerprint = hash('sha256', json_encode([$lines, $shippingByMaker, $shippingCollected, $shippingActor, $merchant, $provider]));

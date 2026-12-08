@@ -11,7 +11,7 @@ class EditorialShopCatalog
     public function items(): Collection
     {
         $stores = config('marketplace_editorial_shop.makers', []);
-        $makers = Maker::where('status', 'approved')->whereIn('slug', array_keys($stores))->get(['slug', 'name', 'city'])->keyBy('slug');
+        $makers = Maker::where('status', 'approved')->whereIn('slug', array_keys($stores))->get(['id', 'slug', 'name', 'city', 'tenant_id', 'status', 'private_details'])->keyBy('slug');
 
         $products = collect(config('marketplace_editorial_shop.products', []));
         $preferenceIds = $products->countBy(fn (array $item) => $item['preference_id'] ?? 0);
@@ -43,7 +43,7 @@ class EditorialShopCatalog
             }
 
             return [...$item, 'photo_srcset' => implode(', ', $photoSources), 'id' => $maker->slug.'/'.$item['slug'], 'maker_name' => $maker->name, 'city' => $maker->city,
-                'currency' => 'USD', 'purchase_location' => 'maker_store', 'verified_at' => config('marketplace_editorial_shop.verified_at')];
+                'currency' => 'USD', 'checkout_url' => app(StoreOrderChannels::class)->editorialCheckout($maker, $item), 'purchase_location' => $item['purchase_mode'] === 'quote' ? 'maker_quote' : 'marketplace', 'verified_at' => config('marketplace_editorial_shop.verified_at')];
         })->values();
     }
 }

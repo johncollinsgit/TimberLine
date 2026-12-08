@@ -24,6 +24,7 @@ class AccountController extends Controller
 
         $joining = $request->routeIs('marketplace.public.join');
         $role = $this->role($request);
+        $followMaker = ! $identity && $request->boolean('follow') ? $this->returnMaker($request) : null;
         $shops = $identity?->memberships()->where('active', true)->where('role', 'owner')->with('maker')->get() ?? collect();
         $organizes = $identity && MarketOrganizer::where('identity_id', $identity->id)->where('status', 'approved')->exists();
         $profile = $identity ? DB::table('marketplace_customer_profiles')->where('identity_id', $identity->id)
@@ -33,7 +34,7 @@ class AccountController extends Controller
             ->orderBy('name')->paginate(12, ['*'], 'makers')->withQueryString()->fragment('following') : null;
         $orders = $identity ? Order::where('email_hash', hash('sha256', $identity->email))->latest('id')->paginate(15)->withQueryString()->fragment('orders') : null;
 
-        return response()->view('marketplace.account', compact('identity', 'joining', 'role', 'shops', 'organizes', 'profile', 'followed', 'orders'))->header('Cache-Control', 'private, no-store');
+        return response()->view('marketplace.account', compact('identity', 'joining', 'role', 'shops', 'organizes', 'profile', 'followed', 'orders', 'followMaker'))->header('Cache-Control', 'private, no-store');
     }
 
     public function send(Request $request)
@@ -45,8 +46,11 @@ class AccountController extends Controller
         if (app()->environment('local') && in_array(config('marketplace.host'), ['127.0.0.1', 'localhost'], true)) {
             $url = $request->getSchemeAndHttpHost().'/account/verify/'.$token;
         }
-        $maker = $this->returnMaker($request);
+        $maker = $this->returnMaker($request)?->slug;
         $context = array_filter(['maker' => $maker, 'role' => $this->role($request) !== 'customer' ? $this->role($request) : null, 'security' => $request->boolean('security') ? 1 : null]);
+        if ($maker && $request->boolean('follow')) {
+            $context['follow_key'] = $this->followKey($token, $maker);
+        }
         if ($context) {
             $url .= '?'.http_build_query($context);
         }
@@ -68,7 +72,9 @@ class AccountController extends Controller
             return response()->view('marketplace.link-unavailable', [], 404);
         }
 
-        return view('marketplace.verify', ['token' => $token, 'returnMaker' => $this->returnMaker($request), 'role' => $this->role($request), 'security' => $request->boolean('security')]);
+        $followMaker = $this->requestedFollow($request, $token);
+
+        return view('marketplace.verify', ['token' => $token, 'followMaker' => $followMaker, 'returnMaker' => $this->returnMaker($request)?->slug, 'role' => $this->role($request), 'security' => $request->boolean('security')]);
     }
 
     public function consume(Request $request, string $token, MemberSession $sessions)
@@ -83,8 +89,24 @@ class AccountController extends Controller
         });
 
         return $sessions->afterEmail($request, $identity, $link, [
-            'role' => $this->role($request), 'maker' => $this->returnMaker($request), 'security' => $request->boolean('security'),
+            'role' => $this->role($request), 'maker' => $this->returnMaker($request)?->slug, 'follow_id' => $this->requestedFollow($request, $token)?->id, 'security' => $request->boolean('security'),
         ]);
+    }
+
+    private function followKey(string $token, string $maker): string
+    {
+        return hash_hmac('sha256', $token.'|follow|'.$maker, config('app.key'));
+    }
+
+    private function requestedFollow(Request $request, string $token): ?Maker
+    {
+        $maker = $this->returnMaker($request);
+        $key = $request->input('follow_key');
+        if (! $maker || ! is_string($key) || ! hash_equals($this->followKey($token, $maker->slug), $key)) {
+            return null;
+        }
+
+        return $maker;
     }
 
     private function role(Request $request): string
@@ -94,12 +116,12 @@ class AccountController extends Controller
         return in_array($role, ['maker', 'market'], true) ? $role : 'customer';
     }
 
-    private function returnMaker(Request $request): ?string
+    private function returnMaker(Request $request): ?Maker
     {
         $slug = $request->input('maker');
 
         return is_string($slug) && strlen($slug) <= 160 && preg_match('/^[a-z0-9-]+$/D', $slug)
-            ? Maker::where('status', 'approved')->where('slug', $slug)->value('slug') : null;
+            ? Maker::where('status', 'approved')->where('slug', $slug)->first() : null;
     }
 
     public function logout(Request $request, MemberSession $sessions)

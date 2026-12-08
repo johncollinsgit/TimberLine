@@ -61,7 +61,7 @@ test('a shopper saves an exact reviewed referral privately, independently of nat
             ->assertRedirect($shop.'#shop-good-'.$item['preference_id']);
     }
     $this->get($shop)->assertOk()->assertSee('Saved · Remove');
-    $page = $this->get($favorites)->assertOk()->assertSee($item['title'])->assertSee($item['product_url']);
+    $page = $this->get($favorites)->assertOk()->assertSee($item['title'])->assertSee('Preview and save')->assertDontSee($item['product_url']);
     expect($page->viewData('saved')->total())->toBe(0)->and($page->viewData('liked')->total())->toBe(0)
         ->and($page->viewData('savedReferrals')->count())->toBe(1)->and(DB::table('marketplace_product_preferences')->count())->toBe(1);
     $this->post($this->market.'/products/'.$listing->slug.'/preferences/saved', ['selected' => 1])->assertRedirect();

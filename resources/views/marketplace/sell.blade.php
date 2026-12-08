@@ -7,7 +7,7 @@
             <p>Give customers a place to shop your goods and see how you make them. Open to independent makers in Upstate South Carolina.</p>
             <div class="creator-links"><a class="button" href="#creator-start">{{ $identity ? 'Your maker workspace' : 'Become a maker' }}</a><a class="text-link" href="{{ route('marketplace.public.watch') }}">Watch the makers</a></div>
         </div>
-        <img src="/images/marketplace/pottery-workbench.webp" alt="" fetchpriority="high" width="960" height="640">
+        <figure class="seller-photo"><img src="/images/marketplace/modern-forestry/pouring-candles.webp" alt="Sarah Collins pouring a batch of Modern Forestry candles" fetchpriority="high" width="1095" height="1080"><figcaption>Sarah Collins · Modern Forestry</figcaption></figure>
     </section>
     <section class="website-offer" aria-labelledby="everbranch-websites"><h2 id="everbranch-websites">Give your business its own website</h2>
         <p>Explore an Everbranch storefront for your products. Verified Everbranch Retail members pay a 5% marketplace fee on eligible sales. Teams helps you organize the work and Trajectory helps you plan customer follow-up.</p>
@@ -24,7 +24,7 @@
     <section aria-labelledby="seller-terms">
         <h3 id="seller-terms">Free to list. Fees when you sell.</h3>
         <p>List your goods for $0. Standard marketplace checkout fees are 6.5% of merchandise sales, plus 3% + 25¢ per order for payment processing and 20¢ per unit sold. Verified Everbranch Retail makers qualify for a 5% marketplace fee.</p>
-        <p>Shipping and tax are excluded. Referrals to your own storefront carry no marketplace sale fee. Your accepted agreement governs any negotiated rates.</p>
+        <p>Shipping and tax are excluded. For sales through your connected Shopify checkout, your store collects payment and pays its own processor. The marketplace commission and sold-item fee still apply. Your accepted agreement governs any negotiated rates.</p>
         <div class="creator-links">
             <a class="text-link" href="{{ route('marketplace.public.fees') }}">See seller fees and calculate earnings</a>
             <a class="text-link" href="{{ route('marketplace.public.advertising') }}">Explore optional advertising</a>

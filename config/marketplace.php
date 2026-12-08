@@ -39,6 +39,8 @@ return [
     'operator_user_ids' => array_filter(array_map('intval', explode(',', env('MARKETPLACE_OPERATOR_USER_IDS', '')))),
     'video_shopify_client_id' => env('MARKETPLACE_VIDEO_SHOPIFY_CLIENT_ID'),
     'video_shopify_client_secret' => env('MARKETPLACE_VIDEO_SHOPIFY_CLIENT_SECRET'),
+    // Store-specific operator verification receipts. Public store links never confer order privileges.
+    'external_order_connections' => json_decode((string) env('MARKETPLACE_VERIFIED_ORDER_CONNECTIONS', '{}'), true) ?: [],
     'api_version' => '2026-10',
     'currency' => 'USD',
     'youtube_read_key' => env('MARKETPLACE_YOUTUBE_READ_KEY'),

@@ -108,8 +108,8 @@ test('owners share individual variants with source price, inventory, photos and 
     $this->get($this->host.'/shop?q=bowl&budget=50')->assertOk()->assertSee('Handmade bowl')->assertDontSee('No matching goods today.');
     $row->update(['snapshot' => $snapshot]);
     $this->get($this->host.'/shop?q=unrelated')->assertOk()->assertDontSee('Handmade bowl');
-    $this->get($this->host.'/makers/selected-goods')->assertOk()->assertSee('Shop at Selected Goods');
-    $this->get($this->host.'/shop/store/'.$row->id)->assertRedirect('https://maker.example.test/products/bowl?variant=172');
+    $this->get($this->host.'/makers/selected-goods')->assertOk()->assertSee('View product');
+    $this->get($this->host.'/shop/store/'.$row->id)->assertOk()->assertSee('save it to your favorites')->assertDontSee('https://maker.example.test/products/bowl?variant=172');
     $other = Tenant::create(['name' => 'Independent shop', 'slug' => 'independent-shop']);
     $this->shop->update(['tenant_id' => $other->id]);
     $this->get($this->host.'/shop')->assertOk()->assertDontSee('Handmade bowl');

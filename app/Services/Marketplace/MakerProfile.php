@@ -32,10 +32,13 @@ class MakerProfile
 
     public function markets(Maker $maker): Collection
     {
-        return Market::where('status', 'published')->where('ends_at', '>=', now())
+        $events = Market::where('status', 'published')->whereNull('superseded_by_market_id')->where('ends_at', '>=', now())->with('source')
             ->whereHas('makers', fn ($query) => $query->where('marketplace_makers.id', $maker->id)
                 ->where('marketplace_market_makers.status', 'approved'))
             ->orderBy('starts_at')->orderBy('id')->limit(6)->get();
+        app(MarketCovers::class)->attach($events);
+
+        return $events;
     }
 
     public function linkedProfiles(Maker $business): Collection
@@ -69,6 +72,17 @@ class MakerProfile
             ->whereHas('identity', fn ($identity) => $identity->where('active', true))->exists();
 
         return $active ? $link : null;
+    }
+
+    public function coverImage(Maker $maker): ?string
+    {
+        $photo = array_key_first($this->photos($maker));
+        if ($photo !== null) {
+            return route('marketplace.public.maker.photo', [$maker->slug, $photo]);
+        }
+        $art = $maker->channelArt();
+
+        return config('marketplace-makers.'.$maker->slug.'.cover_image') ?? ($art ? $art.'-cover.webp' : $maker->image_url);
     }
 
     public function photos(Maker $maker): array

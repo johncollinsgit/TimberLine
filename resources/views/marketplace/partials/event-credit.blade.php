@@ -1,0 +1,1 @@
+{{ match ($cover['scope']) { 'venue' => 'Venue photo', 'market' => 'Market photo', default => 'Event photo' } }} · <a href="{{ $cover['source'] }}" rel="external">{{ $cover['credit'] }}</a>@isset($cover['license']) · <a href="{{ $cover['license_url'] }}" rel="license">{{ $cover['license'] }}</a>@endisset @isset($cover['changes']) · {{ $cover['changes'] }}@endisset

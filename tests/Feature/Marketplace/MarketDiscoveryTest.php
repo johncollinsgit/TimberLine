@@ -4,11 +4,14 @@ use App\Models\Marketplace\CommunityEntry;
 use App\Models\Marketplace\Identity;
 use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\Market;
+use App\Models\Marketplace\MarketOrganizer;
 use App\Models\Marketplace\MarketSource;
 use App\Models\User;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Routing\RouteCollection;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Storage;
 
 beforeEach(function (): void {
     $this->travelTo(Carbon::parse('2026-12-07 12:00:00 UTC'));
@@ -30,6 +33,131 @@ beforeEach(function (): void {
     $this->apply = ['--apply' => true, '--operator' => $this->staff->id];
 });
 
+test('eleven legacy festival links survive consolidation without rebooking a maker or compromising pickup', function (): void {
+    $command = 'marketplace:import-market-events';
+    $manifest = json_decode(file_get_contents(resource_path('data/marketplace/verified-events.json')), true, flags: JSON_THROW_ON_ERROR);
+    $festival = collect($manifest['events'])->firstWhere('source_key', 'berryfest:2027');
+    $oldRows = [];
+    foreach ($festival['supersedes'] as $key) {
+        $date = substr($key, strlen('berryfest:'));
+        $row = [...$festival, 'starts_at' => "$date 10:00", 'ends_at' => "$date 23:00", 'source_key' => $key,
+            'confirmed_makers' => [['maker_slug' => 'sample-maker', 'confirmation' => 'confirmed_booking']]];
+        unset($row['supersedes']);
+        $oldRows[] = $row;
+    }
+    $maker = Maker::create(['name' => 'Sample maker', 'slug' => 'sample-maker', 'city' => 'Easley', 'status' => 'approved', 'story' => 'Example']);
+    $file = tempnam(sys_get_temp_dir(), 'old-festival-');
+    try {
+        file_put_contents($file, json_encode(['events' => $oldRows], JSON_THROW_ON_ERROR));
+        $this->artisan($command, [...$this->apply, '--file' => $file])->assertSuccessful();
+        $old = Market::orderBy('starts_at')->get();
+        expect($old)->toHaveCount(11);
+        $old->last()->update(['pickup_location_id' => 270]);
+        $this->artisan($command, $this->apply)->assertFailed();
+        expect(Market::count())->toBe(11);
+        $old->last()->update(['pickup_location_id' => null]);
+        $this->artisan($command)->assertSuccessful();
+        expect(Market::whereNotNull('superseded_by_market_id')->count())->toBe(0);
+        $this->artisan($command, $this->apply)->assertSuccessful();
+        $event = Market::where('name', 'Florida Strawberry Festival')->where('status', 'published')->sole();
+        expect($event->dateLabel())->toBe('Mar 4–14, 2027')->and($event->makers()->count())->toBe(0);
+        $url = $this->base.'/markets/'.$event->slug;
+        foreach ($old as $day) {
+            expect($day->fresh()->superseded_by_market_id)->toEqual($event->id);
+            $this->get($this->base.'/markets/'.$day->slug)->assertStatus(301)->assertRedirect($url);
+        }
+        expect($old->first()->makers()->sole()->id)->toBe($maker->id);
+        $this->get($this->base.'/markets?q=strawberry')->assertOk()->assertSeeText('Mar 4–14, 2027')->assertDontSee($old->first()->slug);
+        $this->get($url)->assertOk()->assertSeeText('Florida Strawberry Festival®')->assertDontSeeText('Sample maker');
+        $this->artisan($command, $this->apply)->assertSuccessful();
+        $this->artisan($command, [...$this->apply, '--file' => $file])->assertSuccessful();
+        expect(Market::where('name', $event->name)->where('status', 'published')->count())->toBe(1);
+        $this->assertDatabaseCount('marketplace_markets', count($manifest['events']) + 11);
+    } finally {
+        unlink($file);
+    }
+});
+
+test('organizer covers grant scoped use, publish private derivatives, and disappear immediately on withdrawal', function (): void {
+    Storage::fake('local');
+    $this->artisan('marketplace:import-market-events', $this->apply)->assertSuccessful();
+    $event = Market::where('name', 'Very Merry Christmas Market')->sole();
+    $otherDate = Market::where('name', 'Winter Pop-Up')->orderBy('starts_at')->firstOrFail();
+    $owner = Identity::create(['email' => 'organizer@example.test', 'active' => true]);
+    $outsider = Identity::create(['email' => 'outsider@example.test', 'active' => true]);
+    MarketOrganizer::create(['identity_id' => $owner->id, 'market_id' => $event->id, 'requested_name' => $event->name, 'status' => 'approved', 'reviewed_by' => $this->staff->id]);
+    $edit = $this->base.'/organizer/markets/'.$event->id.'/cover';
+    $fields = ['alt' => 'The holiday tent', 'credit' => 'A local photographer', 'source' => 'https://organizer.example.test/photos',
+        'scope' => 'event', 'focus_x' => 70, 'focus_y' => 40];
+    $upload = fn () => UploadedFile::fake()->image('cover.jpg', 640, 480);
+    $this->withSession(['marketplace_identity' => $outsider->id])->post($edit, [...$fields, 'permission' => '1', 'photo' => $upload()])->assertForbidden();
+    $this->withSession(['marketplace_identity' => $owner->id])->post($edit, [...$fields, 'photo' => $upload()])->assertSessionHasErrors('permission');
+    $this->post($edit, [...$fields, 'permission' => '1', 'photo' => $upload()])->assertRedirect();
+    $event->refresh();
+    $version = $event->cover_photo['version'];
+    $prefix = 'marketplace/event-covers/'.$event->id.'/'.$version;
+    $publicPath = $this->base.'/event-covers/'.$event->id.'/'.$version.'/';
+    Storage::disk('local')->assertExists($prefix.'/original');
+    foreach (['card' => [680, 425], 'hero' => [1280, 600]] as $size => $dimensions) {
+        expect(array_slice(getimagesize(Storage::disk('local')->path($prefix.'/'.$size.'.jpg')), 0, 2))->toBe($dimensions);
+        $this->get($publicPath.$size.'.jpg')->assertOk()->assertHeader('Content-Type', 'image/jpeg');
+    }
+    $this->get($publicPath.'original.jpg')->assertNotFound();
+    $this->get($this->base.'/markets/'.$event->slug)->assertSeeText($fields['credit'])->assertSee($fields['source']);
+    $this->get($this->base.'/markets/'.$event->slug)->assertSee('data-event-instagram="DgfSzacMZgd"', false)
+        ->assertSeeText('View @trfarmersmarket on Instagram')->assertDontSee('instagram.com/p/DgfSzacMZgd/embed', false);
+    $otherUrl = $this->base.'/markets/'.$otherDate->slug;
+    $this->get($otherUrl)->assertDontSeeText($fields['credit']);
+    $this->post($edit, [...$fields, 'permission' => '1', 'scope' => 'market', 'photo' => $upload()])->assertRedirect();
+    $this->get($publicPath.'card.jpg')->assertNotFound();
+    Storage::disk('local')->assertMissing($prefix.'/original');
+    $this->get($otherUrl)->assertOk()->assertSeeText($fields['credit']);
+    $this->get($this->base.'/markets/venues/travelers-rest-farmers-market')->assertOk()->assertSeeText($fields['credit']);
+    $this->withSession(['marketplace_identity' => $outsider->id])->post($edit, ['remove' => true])->assertForbidden();
+    $this->withSession(['marketplace_identity' => $owner->id])->post($edit, ['remove' => true])->assertRedirect();
+    $this->get($otherUrl)->assertOk()->assertDontSeeText($fields['credit']);
+    expect($event->fresh()->cover_photo)->toBeNull();
+});
+
+test('organizers manage individual Instagram posts independently of photo grants', function (): void {
+    $this->artisan('marketplace:import-market-events', $this->apply)->assertSuccessful();
+    $event = Market::where('name', 'Very Merry Christmas Market')->sole();
+    $edit = $this->base.'/organizer/markets/'.$event->id.'/instagram';
+    $public = $this->base.'/markets/'.$event->slug;
+    $owner = Identity::create(['email' => 'host@example.test', 'active' => true]);
+    MarketOrganizer::create(['identity_id' => $owner->id, 'market_id' => $event->id, 'requested_name' => $event->name, 'status' => 'approved', 'reviewed_by' => $this->staff->id]);
+    $fields = ['permalink' => 'https://www.instagram.com/reel/fixture-post/?igsh=test', 'handle' => '@marketfixture', 'title' => 'Our first morning', 'official' => '1'];
+    $this->post($edit, $fields)->assertForbidden();
+    $this->withSession(['marketplace_identity' => $owner->id])->post($edit, [...$fields, 'permalink' => 'https://instagram.com.example.test/p/unsafe/'])->assertSessionHasErrors('permalink');
+    $this->post($edit, [...$fields, 'permalink' => 'https://www.instagram.com/trfarmersmarket/'])->assertSessionHasErrors('permalink');
+    $this->post($edit, [...$fields, 'official' => '0'])->assertSessionHasErrors('official');
+    $this->post($edit, $fields)->assertRedirect();
+    $this->get($public)->assertOk()->assertSee('https://www.instagram.com/reel/fixture-post/')->assertSeeText('Original post from @marketfixture')->assertDontSee('igsh=')
+        ->assertDontSee('DgfSzacMZgd')->assertSee('data-instagram-inline="https://www.instagram.com/reel/fixture-post/embed/"', false);
+    $this->post($this->base.'/organizer/markets/'.$event->id.'/cover', ['remove' => true])->assertRedirect();
+    $this->get($public)->assertSee('fixture-post');
+    $this->post($edit, ['remove' => true])->assertRedirect();
+    $this->get($public)->assertOk()->assertDontSee('fixture-post')->assertDontSee('DgfSzacMZgd');
+});
+
+test('the quiet market feed suggests three distinct upcoming markets in the Upstate', function (): void {
+    $this->artisan('marketplace:import-market-events', $this->apply)->assertSuccessful();
+    $response = $this->get($this->base.'/market-feed')->assertOk()->assertSeeText('From the organizers on Instagram')->assertSeeText('Explore nearby markets')
+        ->assertDontSeeText('No market posts here yet')
+        ->assertDontSeeText('Florida Strawberry Festival');
+    $dispatches = $response->viewData('organizerPosts');
+    expect($dispatches->pluck('post.post')->unique()->count())->toBe($dispatches->count())->and($dispatches->count())->toBeGreaterThan(2);
+    expect($dispatches->count())->toBe(7)->and($dispatches->first()['post']['handle'])->toBe('gvillesatmarket');
+    $response->assertSeeText('Denton Harryman / Greenville Daily Photo, 2008')->assertSee('data-instagram-inline="https://www.instagram.com/p/DglHlSNkd1R/embed/"', false)
+        ->assertSeeText('Show Instagram photos')->assertSeeText('Original post');
+    expect($this->get($this->base.'/market-feed?area=all')->assertOk()->viewData('organizerPosts'))->toHaveCount(9);
+    $nearby = $response->viewData('nearby');
+    expect($nearby)->toHaveCount(3)->and($nearby->pluck('name')->unique())->toHaveCount(3);
+    $this->artisan('marketplace:import-market-events', ['--photo-coverage' => true])
+        ->expectsOutputToContain('21 upcoming dates, 7 photographic covers, 21 Instagram posts available')->assertSuccessful();
+    $this->get($this->base.'/market-feed?page=2')->assertDontSeeText('Explore nearby markets');
+});
+
 test('markets start near the Upstate while name search and map bounds reach other regions', function (): void {
     $this->artisan('marketplace:import-market-events', $this->apply)->assertSuccessful();
     $local = Market::where('name', 'Very Merry Christmas Market')->sole();
@@ -38,7 +166,28 @@ test('markets start near the Upstate while name search and map bounds reach othe
     $this->get($this->base.'/markets')->assertOk()->assertSee($local->slug)->assertDontSee($florida->slug);
     $this->get($this->base.'/markets?q=Florida')->assertOk()->assertSee($florida->slug);
     $this->get($this->base.'/markets?south=27.9&north=28.2&west=-82.3&east=-82.0')->assertOk()->assertSee($florida->slug);
-    $this->get($this->base.'/markets?area=all')->assertOk()->assertSee($florida->slug);
+    $this->get($this->base.'/markets?area=all')->assertOk()->assertSee($florida->slug)->assertDontSee('data-instagram-inline=', false);
+    $this->get($this->base.'/markets/'.$local->slug)->assertOk()->assertSee('data-instagram-inline=', false)
+        ->assertSeeText('Original post from @trfarmersmarket')->assertSeeText('Saturday, December 12, 2026');
+    $this->get($this->base.'/markets/'.$florida->slug)->assertOk()->assertDontSee('data-instagram-inline=', false)
+        ->assertSee('florida-strawberry-festival.webp');
+});
+
+test('venue covers match exact addresses, carry licenses and keep the feed on the current holiday post', function (): void {
+    $maker = Maker::create(['name' => 'Modern Forestry', 'slug' => 'modern-forestry-nmeiji', 'city' => 'Easley', 'story' => 'Candle studio', 'status' => 'approved']);
+    $this->artisan('marketplace:import-market-events', $this->apply)->assertSuccessful();
+    $pendleton = Market::where('name', 'Pendleton Christkindlmarkt')->firstOrFail();
+    $bridgeway = Market::where('name', 'Christmas Market at BridgeWay Station')->firstOrFail();
+    foreach (['/markets?q=Pendleton', '/markets/'.$pendleton->slug, '/markets/venues/pendleton-village-green', '/makers/'.$maker->slug] as $path) {
+        $this->get($this->base.$path)->assertOk()->assertSee('pendleton-farmers-hall.webp')->assertSeeText('Venue photo')
+            ->assertSeeText('Bennyvuk')->assertSee('https://creativecommons.org/licenses/by-sa/3.0/')->assertSeeText('Resized and cropped');
+    }
+    $this->get($this->base.'/markets/venues/bridgeway-station')->assertOk()->assertSee('bridgeway-station.webp')->assertSeeText('MiamiMogul');
+    $bridgeway->address = 'An unrelated venue';
+    expect(app(\App\Services\Marketplace\MarketCovers::class)->display($bridgeway, 'hero')['scope'])->toBe('artwork');
+    $posts = $this->get($this->base.'/market-feed')->assertOk()->viewData('organizerPosts');
+    expect($posts->firstWhere('post.handle', 'pendletonsouthcarolina')['photo'])->toBeNull()
+        ->and($posts->firstWhere('post.handle', 'bridgewaystation')['photo'])->toBeNull();
 });
 
 test('market feed shows authored market posts instead of synthetic event announcements', function (): void {

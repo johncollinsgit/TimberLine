@@ -3,7 +3,7 @@ import {readFileSync, mkdirSync, writeFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {join} from 'node:path';
 
-async function loadVideoFixture(page: Page, name: 'editor' | 'player' | 'youtube') {
+async function loadVideoFixture(page: Page, name: 'editor' | 'player' | 'youtube' | 'inline') {
     const errors: string[] = [];
     page.on('pageerror', error => errors.push(error.message));
     const base = 'http://127.0.0.1:4178';
@@ -91,8 +91,25 @@ test('official film starts from the cover, keeps an external fallback, and count
     const embed = page.locator('.watch-youtube iframe');
     await expect(embed).toHaveAttribute('src', /^https:\/\/www\.youtube-nocookie\.com\/embed\/HvqxBaLTTiY\?/);
     await expect(embed).toHaveAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
-    await expect(page.getByRole('link', {name:'Watch on Modern Forestry’s YouTube channel'})).toBeVisible();
+    await expect(page.getByRole('link', {name:'Watch on YouTube'})).toBeVisible();
     expect(plays).toHaveLength(0);
     await page.evaluate(() => { (window as any).testFilmState({data:1}); (window as any).testFilmState({data:1}); });
     await expect.poll(() => plays.length).toBe(1);
+});
+
+
+test('only the selected inline upload plays and sharing keeps its watch address', async ({page}) => {
+    await loadVideoFixture(page, 'inline');
+    const covers = page.locator('[data-load-film]');
+    await expect(covers).toHaveCount(2);
+    await expect(page.locator('video')).toHaveCount(0);
+    await covers.nth(0).click();
+    const first = page.locator('video').first();
+    await expect.poll(() => first.evaluate((v: HTMLVideoElement) => !v.paused)).toBe(true);
+    await covers.nth(1).click();
+    await expect.poll(() => first.evaluate((v: HTMLVideoElement) => v.paused)).toBe(true);
+    const current = page.locator('video').nth(1);
+    await expect.poll(() => current.evaluate((v: HTMLVideoElement) => !v.paused)).toBe(true);
+    await page.getByText('Share video', {exact:true}).nth(1).click();
+    await expect(page.getByRole('textbox', {name:'Video link'}).nth(0)).toHaveValue(/\/watch\/\d+/);
 });

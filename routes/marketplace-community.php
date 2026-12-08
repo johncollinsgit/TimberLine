@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Marketplace\CommunityController;
+use App\Http\Controllers\Marketplace\SocialController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('/community')->name('community.')->group(function (): void {
@@ -17,4 +18,16 @@ Route::prefix('/community')->name('community.')->group(function (): void {
     Route::post('/entries/{entry}/report', [CommunityController::class, 'report'])->whereNumber('entry')->middleware('throttle:12,60')->name('report');
     Route::post('/entries/{entry}/withdraw', [CommunityController::class, 'withdraw'])->whereNumber('entry')->name('withdraw');
     Route::post('/entries/{entry}/feature-permission', [CommunityController::class, 'consent'])->whereNumber('entry')->name('consent');
+});
+
+Route::prefix('/community/network')->name('social.')->controller(SocialController::class)->group(function (): void {
+    Route::get('/', 'hub')->name('hub');
+    Route::post('/preferences', 'settings')->middleware('throttle:30,1')->name('settings');
+    Route::post('/circles', 'create')->middleware('throttle:5,60')->name('create');
+    Route::get('/circles/{id}', 'circle')->whereNumber('id')->name('circle');
+    Route::post('/circles/{id}/members', 'change')->whereNumber('id')->middleware('throttle:30,1')->name('circle.change');
+    Route::post('/circles/{id}/moderation', 'moderate')->whereNumber('id')->middleware('throttle:30,1')->name('circle.moderate');
+    Route::get('/profiles/{kind}/{target}', 'profile')->whereIn('kind', ['person', 'maker'])->whereNumber('target')->name('profile');
+    Route::post('/profiles/{kind}/{target}/friend', 'friendship')->whereIn('kind', ['person', 'maker'])->whereNumber('target')->middleware('throttle:30,1')->name('friend');
+    Route::post('/reports/{kind}/{target}', 'report')->whereIn('kind', ['person', 'maker', 'circle'])->whereNumber('target')->middleware('throttle:6,60')->name('report');
 });

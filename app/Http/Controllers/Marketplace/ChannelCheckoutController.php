@@ -1,0 +1,112 @@
+<?php
+
+namespace App\Http\Controllers\Marketplace;
+
+use App\Http\Controllers\Controller;
+use App\Models\Marketplace\Checkout;
+use App\Models\Marketplace\Operation;
+use App\Models\Marketplace\PaymentEvent;
+use App\Services\Marketplace\HostedOrderReceipt;
+use App\Services\Marketplace\MarketplaceAccess;
+use App\Services\Marketplace\MarketplaceCheckout;
+use App\Services\Marketplace\MarketplaceHostedShopify;
+use Illuminate\Http\Request;
+use Illuminate\Support\Str;
+use Throwable;
+
+class ChannelCheckoutController extends Controller
+{
+    public function checkout(Request $request, int $selection, MarketplaceHostedShopify $api)
+    {
+        $data = $request->validate(['key' => 'required|uuid', 'quantity' => 'required|integer|min:1|max:99']);
+        $checkout = $api->checkout($request, $selection, $data['key'], (int) $data['quantity']);
+
+        return redirect()->away($checkout->provider_cart['url'], 303)->header('Cache-Control', 'private, no-store');
+    }
+
+    public function receipt(Request $request, string $uuid, MarketplaceAccess $access)
+    {
+        $checkout = Checkout::where('provider', MarketplaceHostedShopify::PROVIDER)->where('uuid', $uuid)->firstOrFail();
+        $identity = $access->identity($request);
+        abort_unless(($checkout->identity_id && $identity?->id === (int) $checkout->identity_id)
+            || (! $checkout->identity_id && hash_equals($checkout->session_hash, app(MarketplaceCheckout::class)->owner($request))), 404);
+
+        return response()->view('marketplace.channel-receipt', compact('checkout'))->header('Cache-Control', 'private, no-store');
+    }
+
+    public function receipts(Request $request, MarketplaceAccess $access)
+    {
+        $identity = $access->identity($request);
+        $query = Checkout::where('provider', MarketplaceHostedShopify::PROVIDER);
+        if ($identity) {
+            $query->where('identity_id', $identity->id);
+        } else {
+            $query->whereNull('identity_id')->where('session_hash', app(MarketplaceCheckout::class)->owner($request));
+        }
+        $receipts = $query->latest('id')->paginate(20);
+
+        return response()->view('marketplace.channel-receipts', compact('receipts'))->header('Cache-Control', 'private, no-store');
+    }
+
+    public function maker(Request $request, int $id, MarketplaceAccess $access)
+    {
+        $maker = $access->maker($request, $id);
+        $receipts = Operation::where('kind', MarketplaceHostedShopify::FEE)->where('subject_id', $maker->id)->latest('id')->paginate(25);
+
+        return response()->view('marketplace.channel-statement', compact('maker', 'receipts'))->header('Cache-Control', 'private, no-store');
+    }
+
+    public function operations(Request $request)
+    {
+        $filters = $request->validate(['state' => 'nullable|in:receivable,reversed,review,test', 'maker' => 'nullable|integer|min:1']);
+        $receipts = Operation::where('kind', MarketplaceHostedShopify::FEE)
+            ->when($filters['state'] ?? null, fn ($q, $value) => $q->where('status', $value))
+            ->when($filters['maker'] ?? null, fn ($q, $value) => $q->where('subject_id', $value))
+            ->latest('id')->paginate(30)->withQueryString();
+        $makers = \App\Models\Marketplace\Maker::whereIn('id', $receipts->pluck('subject_id'))->pluck('name', 'id');
+
+        return response()->view('marketplace.channel-operations', compact('receipts', 'makers', 'filters'))->header('Cache-Control', 'private, no-store');
+    }
+
+    public function webhook(Request $request, MarketplaceHostedShopify $api)
+    {
+        $raw = $request->getContent();
+        $domain = (string) $request->header('X-Shopify-Shop-Domain');
+        $topic = (string) $request->header('X-Shopify-Topic');
+        $id = (string) $request->header('X-Shopify-Event-Id');
+        abort_unless(strlen($raw) <= 2000000 && Str::isUuid($id) && preg_match('/^[a-z0-9][a-z0-9-]{0,62}\.myshopify\.com$/D', $domain)
+            && in_array($topic, ['orders/paid', 'orders/updated', 'orders/cancelled', 'refunds/create'], true), 400);
+        $settings = $api->settings($domain);
+        $secret = $settings['webhook_secret'] ?? null;
+        abort_unless(filled($secret) && hash_equals(base64_encode(hash_hmac('sha256', $raw, $secret, true)), (string) $request->header('X-Shopify-Hmac-Sha256')), 401);
+        $data = json_decode($raw, true, 96, JSON_BIGINT_AS_STRING);
+        $orderId = $data[$topic === 'refunds/create' ? 'order_id' : 'id'] ?? '';
+        abort_unless(preg_match('/^[1-9][0-9]{0,19}$/D', (string) $orderId), 400);
+        $gid = 'gid://shopify/Order/'.$orderId;
+        // An installation may also see ordinary store orders. Never persist their customer details.
+        if ($topic !== 'refunds/create' && ! collect($data['note_attributes'] ?? [])->contains('name', 'markets_makers_checkout')
+            && ! Checkout::where('provider', MarketplaceHostedShopify::PROVIDER)->where('group_key', 'shop:'.$settings['maker_id'])->where('provider_order_gid', $gid)->exists()) {
+            return response()->noContent();
+        }
+        $event = PaymentEvent::firstOrCreate(['provider' => MarketplaceHostedShopify::PROVIDER, 'merchant_key' => $domain, 'event_id' => $id], [
+            'payload_hash' => hash('sha256', $raw), 'payload' => ['gid' => $gid, 'topic' => $topic], 'status' => 'pending',
+        ]);
+        abort_unless(hash_equals($event->payload_hash, hash('sha256', $raw)), 409);
+        $this->process($event);
+
+        return response()->noContent();
+    }
+
+    public function process(PaymentEvent $event): void
+    {
+        if ($event->provider !== MarketplaceHostedShopify::PROVIDER || $event->status === 'processed') {
+            return;
+        }
+        try {
+            app(HostedOrderReceipt::class)->reconcile($event->merchant_key, $event->payload['gid']);
+            $event->update(['status' => 'processed', 'processed_at' => now(), 'failure_code' => null]);
+        } catch (Throwable) {
+            $event->update(['status' => 'failed', 'failure_code' => 'hosted_order_read_required']);
+        }
+    }
+}

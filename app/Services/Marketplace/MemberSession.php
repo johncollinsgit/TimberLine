@@ -5,6 +5,7 @@ namespace App\Services\Marketplace;
 use App\Models\Marketplace\Identity;
 use App\Models\Marketplace\IdentityFactor;
 use App\Models\Marketplace\LoginLink;
+use App\Models\Marketplace\Maker;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 
@@ -42,6 +43,16 @@ class MemberSession
 
         if ($destination['security']) {
             return redirect()->route('marketplace.public.account.security');
+        }
+        if (! empty($destination['follow_id'])) {
+            $maker = Maker::where('status', 'approved')->find($destination['follow_id']);
+            if ($maker) {
+                app(MakerFollows::class)->follow($identity, $maker);
+
+                return redirect()->route('marketplace.public.maker', $maker->slug)->with('status', 'You are following '.$maker->name.'.');
+            }
+
+            return redirect()->route('marketplace.public.makers');
         }
         if ($destination['maker']) {
             return redirect()->route('marketplace.public.maker', $destination['maker'])->with('status', 'You’re signed in. You can now follow this maker.');

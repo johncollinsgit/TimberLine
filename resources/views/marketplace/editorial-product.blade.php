@@ -17,8 +17,14 @@
             <p class="detail-price">{{ $item['price_is_from'] ? 'From ' : '' }}${{ number_format($item['price_cents'] / 100, 2) }}</p>
             @if(filled($item['variant_label'] ?? null))<p>{{ $item['variant_label'] }}</p>@endif
             @if($item['affiliate'] ?? false)<p>Markets &amp; Makers may earn a commission if you buy this barrel.</p>@endif
-            <a class="button" rel="{{ ($item['affiliate'] ?? false) ? 'sponsored external' : 'external' }}" href="{{ $item['product_url'] }}">{{ $item['purchase_mode'] === 'quote' ? 'Request a quote from '.$maker->name : 'Shop with '.$maker->name }}</a>
-            <p class="fine-print">{{ $item['purchase_mode'] === 'quote' ? 'The maker confirms your finish, delivery and final price before payment.' : 'Check availability, shipping and returns in the maker’s shop.' }}</p>
+            @if($item['purchase_mode'] === 'quote')
+                <a class="button" rel="sponsored external" href="{{ $item['product_url'] }}">Request a quote from {{ $maker->name }}</a>
+                <p class="fine-print">The maker confirms your finish, delivery and final price before payment.</p>
+            @elseif(isset($item['checkout_url']))
+                <a class="button" href="{{ $item['checkout_url'] }}">Shop this product</a>
+            @else
+                <p>Preview this find and save it to your favorites. Marketplace ordering is coming to this product.</p>
+            @endif
             @include('marketplace.partials.save-referral')
             <div class="shop-good-links">
                 <a href="{{ route('marketplace.public.maker', $maker->slug) }}">Meet the maker</a>

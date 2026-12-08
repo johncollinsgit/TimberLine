@@ -10,6 +10,7 @@ use App\Models\Marketplace\Market;
 use App\Models\Marketplace\PickupLocation;
 use App\Models\Marketplace\StoreLink;
 use App\Services\Marketplace\CommunityAuthors;
+use App\Services\Marketplace\MarketCovers;
 use App\Services\Marketplace\MarketplaceAccess;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
@@ -25,12 +26,20 @@ class MarketController extends Controller
             ->with(['makers' => fn ($q) => $q->where('marketplace_market_makers.status', 'approved')->where('marketplace_makers.status', 'approved')])
             ->with('source')->orderBy('starts_at')->orderBy('id')->paginate(60)->withQueryString();
 
+        app(MarketCovers::class)->attach($markets->getCollection());
+
         return view('marketplace.markets', compact('markets', 'filters'));
     }
 
     public function show(string $slug)
     {
-        $market = Market::where('slug', $slug)->where('status', 'published')->with(['source', 'makers' => fn ($q) => $q
+        $alias = Market::where('slug', $slug)->value('superseded_by_market_id');
+        if ($alias) {
+            $canonical = Market::where('status', 'published')->whereKey($alias)->firstOrFail(['slug']);
+
+            return redirect()->route('marketplace.public.markets.show', $canonical->slug, 301);
+        }
+        $market = Market::where('slug', $slug)->whereNull('superseded_by_market_id')->where('status', 'published')->with(['source', 'makers' => fn ($q) => $q
             ->where('marketplace_makers.status', 'approved')->where('marketplace_market_makers.status', 'approved')->orderBy('name')])->firstOrFail();
         $venue = config('marketplace_venues')[$market->source?->venue_slug] ?? null;
 
@@ -42,6 +51,8 @@ class MarketController extends Controller
                 ->whereHas('listing', fn ($q) => $q->publiclyVisible())->get()
                 ->filter(fn ($offer) => in_array($market->pickup_location_id, array_map('intval', $offer->listing->pickup_location_ids ?? []), true));
 
+        app(MarketCovers::class)->attach($market->newCollection([$market]));
+
         return view('marketplace.market-event', compact('market', 'venue', 'pickupOffers', 'cutoff'));
     }
 
@@ -49,9 +60,11 @@ class MarketController extends Controller
     {
         $profile = config('marketplace_venues')[$venue] ?? null;
         abort_unless($profile, 404);
-        $markets = Market::where('status', 'published')->where('ends_at', '>=', now())
+        $markets = Market::whereNull('superseded_by_market_id')->where('status', 'published')->where('ends_at', '>=', now())
             ->whereHas('source', fn ($query) => $query->where('venue_slug', $venue))
             ->orderBy('starts_at')->orderBy('id')->paginate(20);
+
+        app(MarketCovers::class)->attach($markets->getCollection());
 
         return view('marketplace.market-venue', compact('profile', 'markets'));
     }
@@ -70,7 +83,39 @@ class MarketController extends Controller
             }))
             ->orderByDesc('published_at')->orderByDesc('id')->paginate(12)->withQueryString();
 
-        return view('marketplace.market-feed', compact('posts', 'viewer', 'authors', 'filters'));
+        $nearby = collect();
+        if ($posts->total() === 0 && $posts->currentPage() === 1) {
+            $events = $this->discoveryMarkets(config('marketplace.discovery_bounds'))
+                ->with('source')->orderBy('starts_at')->orderBy('id')->lazy(30)
+                ->unique(fn (Market $market) => $market->name.'|'.$market->address)->take(3);
+            $nearby = (new Market)->newCollection($events->all());
+            app(MarketCovers::class)->attach($nearby);
+        }
+
+        $organizerPosts = collect();
+        $organizerPage = max(1, (int) ($request->validate(['organizer_page' => 'nullable|integer|min:1|max:1000'])['organizer_page'] ?? 1));
+        $moreOrganizerPosts = false;
+        if ($posts->currentPage() === 1) {
+            $sourceKeys = collect(config('marketplace_event_instagram', []))->pluck('events')->flatten()->unique();
+            $covers = app(MarketCovers::class);
+            $organizerPosts = $this->discoveryMarkets($filters)->with('source')
+                ->where(fn ($query) => $query->whereNotNull('cover_photo->instagram->post')
+                    ->orWhereHas('source', fn ($source) => $source->whereIn('source_key', $sourceKeys)))
+                ->orderBy('starts_at')->orderBy('id')->lazy(24)
+                ->map(fn (Market $market) => ['market' => $market, 'post' => $covers->instagram($market)])
+                ->filter(fn ($item) => filled($item['post']['post'] ?? null))
+                ->unique('post.post')->skip(($organizerPage - 1) * 12)->take(13)->values()->collect();
+            $moreOrganizerPosts = $organizerPosts->count() > 12;
+            $organizerPosts = $organizerPosts->take(12);
+            $covers->attach((new Market)->newCollection($organizerPosts->pluck('market')->all()));
+            $organizerPosts = $organizerPosts->map(function ($item) use ($covers) {
+                $photo = $covers->display($item['market'], 'card');
+
+                return [...$item, 'photo' => $photo['scope'] !== 'venue' && isset($photo['credit']) ? $photo : null];
+            })->sortByDesc(fn ($item) => (bool) $item['photo'])->values();
+        }
+
+        return view('marketplace.market-feed', compact('posts', 'viewer', 'authors', 'filters', 'nearby', 'organizerPosts', 'organizerPage', 'moreOrganizerPosts'));
     }
 
     private function discoveryFilters(Request $request): array
@@ -90,7 +135,7 @@ class MarketController extends Controller
 
     private function discoveryMarkets(array $filters)
     {
-        return Market::where('marketplace_markets.status', 'published')->where('marketplace_markets.ends_at', '>=', now())
+        return Market::whereNull('marketplace_markets.superseded_by_market_id')->where('marketplace_markets.status', 'published')->where('marketplace_markets.ends_at', '>=', now())
             ->when($filters['market'] ?? null, fn ($query, $id) => $query->whereKey($id))
             ->when(isset($filters['south']), fn ($query) => $this->inArea($query, $filters))
             ->when($filters['maker'] ?? null, fn ($query, $slug) => $query->whereHas('makers', fn ($makers) => $makers->where('marketplace_makers.slug', $slug)
@@ -126,7 +171,7 @@ class MarketController extends Controller
             $request->validate(['tax_address.line1' => 'required|string|max:200', 'tax_address.city' => 'required|string|max:100', 'tax_address.state' => 'required|regex:/^[A-Z]{2}$/', 'tax_address.postal_code' => 'required|regex:/^[0-9]{5}(-[0-9]{4})?$/', 'tax_address.country' => 'required|in:US']);
         }
         DB::transaction(function () use ($data, $request): void {
-            $market = empty($data['market_id']) ? new Market(['slug' => Str::slug($data['name']).'-'.Str::lower(Str::random(6)), 'created_by' => $request->user()->id]) : Market::query()->lockForUpdate()->findOrFail($data['market_id']);
+            $market = empty($data['market_id']) ? new Market(['slug' => Str::slug($data['name']).'-'.Str::lower(Str::random(6)), 'created_by' => $request->user()->id]) : Market::whereNull('superseded_by_market_id')->lockForUpdate()->findOrFail($data['market_id']);
             foreach (['starts_at', 'ends_at', 'pickup_cutoff_at'] as $key) {
                 $data[$key] = empty($data[$key]) ? null : CarbonImmutable::parse($data[$key], $data['timezone'])->utc();
             }
@@ -151,11 +196,11 @@ class MarketController extends Controller
     public function participant(Request $request, int $id)
     {
         $data = $request->validate(['maker_id' => 'required|integer', 'status' => 'required|in:invited,applied,approved,declined,withdrawn', 'booth' => 'nullable|string|max:100', 'notes' => 'nullable|string|max:3000']);
-        $market = Market::findOrFail($id);
+        $market = Market::whereNull('superseded_by_market_id')->findOrFail($id);
         $maker = Maker::findOrFail($data['maker_id']);
         abort_if($data['status'] === 'approved' && $maker->status !== 'approved', 422, 'Approve the maker before their market participation.');
         DB::transaction(function () use ($market, $maker, $data, $request): void {
-            Market::whereKey($market->id)->lockForUpdate()->firstOrFail();
+            Market::whereNull('superseded_by_market_id')->whereKey($market->id)->lockForUpdate()->firstOrFail();
             $pair = ['market_id' => $market->id, 'maker_id' => $maker->id];
             $before = DB::table('marketplace_market_makers')->where($pair)->first();
             DB::table('marketplace_market_makers')->updateOrInsert($pair, ['status' => $data['status'], 'booth' => $data['booth'] ?? null, 'notes' => $data['notes'] ?? null, 'approved_by' => $request->user()->id, 'created_at' => $before?->created_at ?? now(), 'updated_at' => now()]);

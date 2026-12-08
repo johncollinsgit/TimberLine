@@ -2,11 +2,13 @@
 
 namespace App\Models\Marketplace;
 
+use App\Services\Marketplace\MakerCircles;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Support\Facades\DB;
 
 class CommunityEntry extends Model
 {
@@ -57,6 +59,8 @@ class CommunityEntry extends Model
     public function scopePublished(Builder $query): Builder
     {
         return $query->where('status', 'published')
+            ->whereNotIn('id', DB::table('marketplace_circle_posts')->select('entry_id')
+                ->whereNotIn('circle_id', app(MakerCircles::class)->circles()->select('id')))
             ->whereHas('identity', fn ($identity) => $identity->where('active', true))
             ->where(fn ($q) => $q->whereNull('maker_id')->orWhereHas('maker', fn ($maker) => $maker->where('status', 'approved')))
             ->where(fn ($q) => $q->whereNull('market_id')->orWhereHas('market', fn ($market) => $market->where('status', 'published')));
@@ -65,6 +69,11 @@ class CommunityEntry extends Model
     public function scopeVisible(Builder $query): Builder
     {
         return $query->published()->where(fn ($q) => $q->whereNull('parent_id')->orWhereHas('parent', fn ($parent) => $parent->published()));
+    }
+
+    public function scopeFeatured(Builder $query): Builder
+    {
+        return $query->visible()->whereHas('photo', fn ($photo) => $photo->whereNotNull('featured_at')->whereNotNull('feature_consented_at'))->with('photo');
     }
 
     public function scopeForFeed(Builder $query, ?Identity $viewer): Builder

@@ -2,7 +2,7 @@
 @section('title', 'Advertise with Markets & Makers')
 @section('content')
 <div class="page-shell member-hub">
-    <header class="hub-intro"><div><p class="craft-kicker">Advertising</p><h1>Put your work in front of local shoppers.</h1><p>Tell the market team what you want to promote. We’ll review the fit and propose dates, a placement, and a fixed price for you to approve before anything runs.</p><a class="button" href="#ad-inquiry">Plan a placement</a></div><img src="/images/marketplace/pottery-workbench.webp" width="960" height="640" alt=""></header>
+    <header class="hub-intro"><div><p class="craft-kicker">Advertising</p><h1>Put your work in front of local shoppers.</h1><p>Tell the market team what you want to promote. We’ll review the fit and propose dates, a placement, and a fixed price for you to approve before anything runs.</p><a class="button" href="#ad-inquiry">Plan a placement</a></div><img src="/images/marketplace/categories/jewelry.jpg" width="620" height="520" alt="A close look at a handcrafted necklace"></header>
     <h2>Where your work could appear</h2>
     <div class="hub-cards">
         <article><h3>Maker Feed spotlight</h3><p>Introduce your shop with a photo or short film about the work behind a collection.</p></article>

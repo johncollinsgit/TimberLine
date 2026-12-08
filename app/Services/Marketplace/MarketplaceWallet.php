@@ -109,12 +109,32 @@ class MarketplaceWallet
         $taxAddress = $checkout->group_key === 'shipping' ? array_filter(['line1' => $contact['address1'] ?? null, 'line2' => $contact['address2'] ?? null, 'city' => $contact['city'] ?? null, 'state' => $contact['provinceCode'] ?? null, 'postal_code' => $contact['postalCode'] ?? null, 'country' => $contact['countryCode'] ?? null]) : $checkout->snapshot['pickup']['tax_address'];
         abort_unless(($taxAddress['country'] ?? '') === 'US' && ! empty($taxAddress['postal_code']) && ! empty($taxAddress['line1']) && ! empty($taxAddress['city']), 422, 'Choose a complete US delivery address.');
         $payload = ['currency' => 'usd', 'customer_details' => ['address' => $taxAddress, 'address_source' => 'shipping'], 'line_items' => array_map(fn ($line) => ['amount' => $line['net_unit_cents'] * $line['quantity'], 'reference' => 'MM-'.$line['listing_id'], 'quantity' => $line['quantity'], 'tax_behavior' => 'exclusive'], $checkout->snapshot['lines']), 'shipping_cost' => ['amount' => $checkout->snapshot['shipping_cents'], 'tax_behavior' => 'exclusive']];
+        $needsMakerTax = collect($checkout->snapshot['lines'])->contains(fn ($line) => isset($line['external_store'])) && collect($checkout->snapshot['lines'])->pluck('maker_id')->unique()->count() > 1;
+        if ($needsMakerTax) {
+            $payload['expand'] = ['line_items'];
+        }
         $response = app(MarketplaceNativeCheckout::class)->client($checkout->snapshot['merchant'])->timeout(8)->connectTimeout(3)->post('https://api.stripe.com/v1/tax/calculations', $payload);
         abort_unless($response->successful() && is_string($response->json('id')) && $response->json('tax_amount_inclusive') === 0, 422, 'Tax could not be confirmed for this address.');
         $tax = (int) $response->json('tax_amount_exclusive');
         $input = $this->paymentRequest($checkout, $tax, $contact);
         abort_unless(MarketplaceShopify::cents($input['total']['amount']) === $response->json('amount_total'), 422, 'The tax calculation total changed.');
         $quote = ['input' => $input, 'contact' => $contact, 'tax_address' => $taxAddress, 'tax_cents' => $tax, 'tax_calculation_id' => $response->json('id'), 'expires_at' => min(now()->addMinutes(10)->timestamp, (int) $response->json('expires_at', now()->addMinutes(10)->timestamp))];
+        if ($needsMakerTax) {
+            $settled = [];
+            $taxLines = collect($response->json('line_items.data', []))->keyBy('reference');
+            $lineTax = 0;
+            foreach ($checkout->snapshot['lines'] as $line) {
+                $providerLine = $taxLines->get('MM-'.$line['listing_id']);
+                $amount = $line['quantity'] * $line['net_unit_cents'];
+                abort_unless($providerLine && $providerLine['amount'] === $amount && is_int($providerLine['amount_tax']) && $providerLine['amount_tax'] >= 0, 409, 'Confirm the tax on each maker’s items.');
+                $settled[$line['listing_id']] = ['amount_total' => $amount + $providerLine['amount_tax']];
+                $lineTax += $providerLine['amount_tax'];
+            }
+            $shippingTax = $response->json('shipping_cost.amount_tax', 0);
+            abort_unless(is_int($shippingTax) && $lineTax + $shippingTax === $tax, 409, 'Verify tax across all makers.');
+            $quote['settled_lines'] = $settled;
+            $quote['shipping_tax_cents'] = $shippingTax;
+        }
         $quote['hash'] = hash_hmac('sha256', json_encode($quote), config('app.key'));
         DB::transaction(function () use ($checkout, $quote): void {
             $locked = Checkout::query()->lockForUpdate()->findOrFail($checkout->id);
@@ -247,7 +267,7 @@ class MarketplaceWallet
                 app(EventPickupSettlement::class)->register($line, $snapshot);
                 LedgerEntry::firstOrCreate(['source_key' => 'sale:'.$line->id], ['maker_id' => $line->maker_id, 'order_line_id' => $line->id, 'kind' => 'merchandise', 'amount_cents' => $line->makerTotalCents()]);
             }
-            $locked->forceFill(['status' => 'paid', 'provider_order_gid' => $provider['id'], 'provider_payment_ref' => $provider['id'], 'paid_at' => $locked->paid_at ?? now()])->save();
+            $locked->forceFill(['provider_cart' => [...$locked->provider_cart, ...array_intersect_key($locked->provider_cart['quote'], ['settled_lines' => true, 'shipping_tax_cents' => true])], 'status' => 'paid', 'provider_order_gid' => $provider['id'], 'provider_payment_ref' => $provider['id'], 'paid_at' => $locked->paid_at ?? now()])->save();
             app(MarketplaceStock::class)->settle($locked, true);
             if (! $order->shipping_allocated_at) {
                 $credits = [];

@@ -13,7 +13,7 @@
                     <p>{{ $variant['option'] }}</p>
                     @if($variant['available'])
                         @if($variant['stock'] > 0)<p>{{ $variant['stock'] }} available online</p>@endif
-                        <a class="text-link" href="{{ route('marketplace.public.selected-catalog.visit', $item->id) }}">Shop at {{ $item->maker->name }}</a>
+                        <a class="text-link" href="{{ route('marketplace.public.selected-catalog.visit', $item->id) }}">View product</a>
                     @else
                         <p>Sold out at the maker’s store</p>
                     @endif

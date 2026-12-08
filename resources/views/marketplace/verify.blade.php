@@ -3,7 +3,7 @@
 @section('content')
 <div class="page-shell craft-auth"><div class="auth-print" aria-hidden="true"></div><section class="panel">
     <span class="craft-kicker">Market account</span><h1>One more click.</h1>
-    <p>Confirm here to sign in to Markets &amp; Makers.</p>
-    <form method="post" action="/account/verify/{{ $token }}">@csrf <input type="hidden" name="role" value="{{ $role }}">@if($returnMaker)<input type="hidden" name="maker" value="{{ $returnMaker }}">@endif @if($security)<input type="hidden" name="security" value="1">@endif<button class="button">Confirm sign-in</button></form>
+    <p>@if($followMaker)Confirm to sign in and follow <strong>{{ $followMaker->name }}</strong>.@else Confirm here to sign in to Markets &amp; Makers.@endif</p>
+    <form method="post" action="/account/verify/{{ $token }}">@csrf <input type="hidden" name="role" value="{{ $role }}">@if($returnMaker)<input type="hidden" name="maker" value="{{ $returnMaker }}">@endif @if($security)<input type="hidden" name="security" value="1">@endif@if($followMaker)<input type="hidden" name="follow_key" value="{{ request('follow_key') }}">@endif<button class="button">{{ $followMaker ? 'Sign in and follow' : 'Confirm sign-in' }}</button></form>
 </section></div>
 @endsection

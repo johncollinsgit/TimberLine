@@ -228,11 +228,14 @@ test('export marketplace management browser fixtures', function (): void {
     }
     $f = marketAdminFixture();
     $f['listing']->update(['images' => ['/images/marketplace/studio.jpg']]);
-    foreach ([1, 2] as $week) {
+    foreach ([1, 2, 3] as $week) {
         $event = Market::create(['name' => 'Fixture market '.$week, 'slug' => 'fixture-market-'.$week, 'status' => 'published',
             'address' => '123 Fictional Street', 'starts_at' => now()->addWeeks($week), 'ends_at' => now()->addWeeks($week)->addHour(), 'created_by' => $f['owner']->id]);
         $event->source()->create(['source_key' => 'fixture:week-'.$week, 'source_url' => 'https://organizer.example.test/calendar', 'verified_on' => now()->toDateString(),
-            'latitude' => 34.95, 'longitude' => -82.44, 'content_hash' => hash('sha256', 'fixture-'.$week)]);
+            'latitude' => $week === 3 ? 34.96 : 34.95, 'longitude' => -82.44, 'content_hash' => hash('sha256', 'fixture-'.$week)]);
+        if ($week === 3) {
+            $event->update(['cover_photo' => ['instagram' => ['handle' => 'fixturemarket', 'post' => 'fixtureMedia', 'type' => 'p', 'title' => 'Organizer gallery']]]);
+        }
     }
     foreach (['/', '/market-feed', '/markets', '/makers', '/watch', '/watch/live', '/sell', '/shop'] as $path) {
         $response = $this->get('https://marketsandmakers.test'.$path)->assertOk();
