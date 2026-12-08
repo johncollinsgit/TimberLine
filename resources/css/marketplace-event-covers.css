@@ -24,3 +24,18 @@
 .event-crop-previews [data-crop-card] { aspect-ratio: 8 / 5; }
 .event-crop-previews [data-crop-hero] { aspect-ratio: 32 / 15; }
 .event-actions { flex-wrap: wrap; }
+
+.organizer-dispatches { margin-block: 1.6rem; }
+.organizer-dispatches h2 { font-size: clamp(1.55rem, 3vw, 2.1rem); }
+.organizer-dispatches article { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 1rem; padding: 1rem; background: var(--white); border: 1px solid var(--line); border-radius: .8rem; }
+.organizer-dispatches article + article { margin-top: .65rem; }
+.organizer-dispatches time { display: grid; min-width: 3.35rem; align-self: start; padding: .45rem .3rem; text-align: center; border-radius: .45rem; background: var(--cream); color: var(--ink); line-height: 1; }
+.organizer-dispatches time span { font-size: .75rem; font-weight: 650; text-transform: uppercase; }
+.organizer-dispatches time b { font: 700 1.85rem/1.05 var(--market-display); }
+.organizer-dispatch-body > span { color: var(--muted); font-size: .82rem; }
+.organizer-dispatch-body h3 { margin: .15rem 0; font-size: 1.2rem; }
+.organizer-dispatches .button { min-height: 44px; }
+@media (max-width: 540px) {
+    .organizer-dispatches article { grid-template-columns: auto minmax(0, 1fr); gap: .55rem .8rem; }
+    .organizer-dispatches .button { grid-column: 2; justify-self: start; }
+}

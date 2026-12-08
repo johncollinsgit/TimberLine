@@ -92,7 +92,20 @@ class MarketController extends Controller
             app(MarketCovers::class)->attach($nearby);
         }
 
-        return view('marketplace.market-feed', compact('posts', 'viewer', 'authors', 'filters', 'nearby'));
+        $organizerPosts = collect();
+        if ($posts->currentPage() === 1) {
+            $sourceKeys = collect(config('marketplace_event_instagram', []))->pluck('events')->flatten()->unique();
+            $covers = app(MarketCovers::class);
+            $organizerPosts = $this->discoveryMarkets($filters)->with('source')
+                ->where(fn ($query) => $query->whereNotNull('cover_photo->instagram->post')
+                    ->orWhereHas('source', fn ($source) => $source->whereIn('source_key', $sourceKeys)))
+                ->orderBy('starts_at')->orderBy('id')->lazy(24)
+                ->map(fn (Market $market) => ['market' => $market, 'post' => $covers->instagram($market)])
+                ->filter(fn ($item) => filled($item['post']['post'] ?? null))
+                ->unique('post.post')->take(6)->values()->collect();
+        }
+
+        return view('marketplace.market-feed', compact('posts', 'viewer', 'authors', 'filters', 'nearby', 'organizerPosts'));
     }
 
     private function discoveryFilters(Request $request): array
