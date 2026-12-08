@@ -2,6 +2,8 @@
     <header class="community-byline">
         @if($entry->maker)
             @include('marketplace.partials.craft-avatar', ['maker' => $entry->maker])
+        @elseif($entry->market?->image_url)
+            <img class="craft-avatar" src="{{ $entry->market->image_url }}" alt="" loading="lazy">
         @else
             <span class="craft-avatar craft-initial" aria-hidden="true">{{ mb_substr($entry->public_name, 0, 1) }}</span>
         @endif
@@ -9,7 +11,7 @@
         @if($entry->maker)
             <a class="community-author" href="{{ route('marketplace.public.maker', $entry->maker->slug) }}">{{ $entry->public_name }}</a>
         @elseif($entry->market)
-            <a class="community-author" href="{{ route('marketplace.public.community.index', ['market' => $entry->market->slug]) }}">{{ $entry->public_name }}</a>
+            <a class="community-author" href="{{ route('marketplace.public.markets.show', $entry->market->slug) }}">{{ $entry->public_name }}</a>
         @else<strong>{{ $entry->public_name }}</strong>@endif
         <small>{{ match($entry->actor_kind) { 'maker' => 'Maker', 'market' => 'Market organizer', default => 'Community member' } }} ·
             <a href="{{ route('marketplace.public.community.permalink', $entry->id) }}" aria-label="Open {{ $entry->parent_id ? 'comment' : 'post' }} from {{ $entry->published_at->format('M j, Y') }}"><time datetime="{{ $entry->published_at->toIso8601String() }}">{{ $entry->published_at->format('M j, Y') }}</time></a>

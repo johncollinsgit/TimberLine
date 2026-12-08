@@ -3,7 +3,7 @@
 @section('content')
 <div class="page-shell">
     <a class="text-link" href="{{ route('marketplace.public.account') }}">Your account</a>
-    <div class="heading-row"><h1>Market dashboard</h1><a class="text-link" href="{{ route('marketplace.public.organizer.setup') }}">Request another event</a></div>
+    <div class="heading-row"><h1>Market dashboard</h1><div class="inline-actions"><a class="text-link" href="{{ route('marketplace.public.market-feed') }}#share">Share a market post</a><a class="text-link" href="{{ route('marketplace.public.organizer.setup') }}">Request another event</a></div></div>
     <nav class="feed-tabs" aria-label="Your market dates">
         <a href="{{ route('marketplace.public.organizer.dashboard') }}" @unless($past) aria-current="page" @endunless>Upcoming dates</a>
         <a href="{{ route('marketplace.public.organizer.dashboard', ['when' => 'past']) }}" @if($past) aria-current="page" @endif>Past dates</a>

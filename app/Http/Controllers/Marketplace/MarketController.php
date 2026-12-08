@@ -4,10 +4,12 @@ namespace App\Http\Controllers\Marketplace;
 
 use App\Http\Controllers\Controller;
 use App\Models\Marketplace\Audit;
+use App\Models\Marketplace\CommunityEntry;
 use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\Market;
 use App\Models\Marketplace\PickupLocation;
 use App\Models\Marketplace\StoreLink;
+use App\Services\Marketplace\CommunityAuthors;
 use App\Services\Marketplace\MarketplaceAccess;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
@@ -18,21 +20,12 @@ class MarketController extends Controller
 {
     public function index(Request $request)
     {
-        $filters = $request->validate(['maker' => 'nullable|string|max:160', 'market' => 'nullable|integer|min:1',
-            'south' => 'nullable|required_with:west,north,east|numeric|between:-90,90',
-            'north' => 'nullable|required_with:south,west,east|numeric|between:-90,90|gt:south',
-            'west' => 'nullable|required_with:south,north,east|numeric|between:-180,180',
-            'east' => 'nullable|required_with:south,north,west|numeric|between:-180,180|gt:west']);
-        $markets = Market::where('status', 'published')->where('ends_at', '>=', now())
-            ->when($filters['market'] ?? null, fn ($query, $id) => $query->whereKey($id))
-            ->when(isset($filters['south']), fn ($query) => $query->whereHas('source', fn ($source) => $source
-                ->whereBetween('latitude', [$filters['south'], $filters['north']])->whereBetween('longitude', [$filters['west'], $filters['east']])))
-            ->when($filters['maker'] ?? null, fn ($q, $slug) => $q->whereHas('makers', fn ($makers) => $makers->where('marketplace_makers.slug', $slug)
-                ->where('marketplace_makers.status', 'approved')->where('marketplace_market_makers.status', 'approved')))
+        $filters = $this->discoveryFilters($request);
+        $markets = $this->discoveryMarkets($filters)
             ->with(['makers' => fn ($q) => $q->where('marketplace_market_makers.status', 'approved')->where('marketplace_makers.status', 'approved')])
-            ->with('source')->orderBy('starts_at')->orderBy('id')->paginate(20)->withQueryString();
+            ->with('source')->orderBy('starts_at')->orderBy('id')->paginate(60)->withQueryString();
 
-        return view('marketplace.markets', compact('markets'));
+        return view('marketplace.markets', compact('markets', 'filters'));
     }
 
     public function show(string $slug)
@@ -63,24 +56,67 @@ class MarketController extends Controller
         return view('marketplace.market-venue', compact('profile', 'markets'));
     }
 
-    public function feed()
+    public function feed(Request $request, MarketplaceAccess $access, CommunityAuthors $communityAuthors)
     {
-        $published = Market::query()->where('marketplace_markets.status', 'published')
-            ->select(['marketplace_markets.id', 'marketplace_markets.name', 'marketplace_markets.slug', 'marketplace_markets.description',
-                'marketplace_markets.image_url', 'marketplace_markets.address', 'marketplace_markets.timezone',
-                'marketplace_markets.starts_at', 'marketplace_markets.ends_at']);
+        $filters = $this->discoveryFilters($request);
+        $viewer = $access->identity($request);
+        $authors = $viewer ? $communityAuthors->choices($viewer)->filter(fn ($choice) => $choice['kind'] === 'market') : collect();
+        $posts = CommunityEntry::forFeed($viewer)->whereNull('parent_id')->where('actor_kind', 'market')
+            ->when(isset($filters['south']), fn ($query) => $query->whereHas('market', fn ($market) => $this->inArea($market, $filters)))
+            ->when($filters['q'] ?? null, fn ($query, $term) => $query->where(function ($matching) use ($term): void {
+                $like = '%'.addcslashes(trim($term), '%_\\').'%';
+                $matching->where('body', 'like', $like)->orWhere('public_name', 'like', $like)
+                    ->orWhereHas('market', fn ($market) => $market->where('name', 'like', $like));
+            }))
+            ->orderByDesc('published_at')->orderByDesc('id')->paginate(12)->withQueryString();
 
-        $listings = (clone $published)->selectRaw('coalesce(marketplace_markets.updated_at, marketplace_markets.created_at) as posted_at, null as maker_id, null as maker_name, null as maker_slug');
-        $lineups = $published->join('marketplace_market_makers as participation', 'participation.market_id', '=', 'marketplace_markets.id')
-            ->join('marketplace_makers as makers', 'makers.id', '=', 'participation.maker_id')
-            ->where('participation.status', 'approved')->where('makers.status', 'approved')
-            ->selectRaw('coalesce(participation.updated_at, participation.created_at) as posted_at, makers.id as maker_id, makers.name as maker_name, makers.slug as maker_slug');
+        return view('marketplace.market-feed', compact('posts', 'viewer', 'authors', 'filters'));
+    }
 
-        $updates = Market::query()->fromSub($listings->unionAll($lineups), 'updates')
-            ->whereNotNull('posted_at')->withCasts(['posted_at' => 'datetime'])
-            ->orderByDesc('posted_at')->orderByDesc('id')->orderBy('maker_id')->paginate(12);
+    private function discoveryFilters(Request $request): array
+    {
+        $filters = $request->validate(['q' => 'nullable|string|max:160', 'area' => 'nullable|in:all',
+            'maker' => 'nullable|string|max:160', 'market' => 'nullable|integer|min:1',
+            'south' => 'nullable|required_with:west,north,east|numeric|between:-90,90',
+            'north' => 'nullable|required_with:south,west,east|numeric|between:-90,90|gt:south',
+            'west' => 'nullable|required_with:south,north,east|numeric|between:-180,180',
+            'east' => 'nullable|required_with:south,north,west|numeric|between:-180,180|gt:west']);
+        if (! isset($filters['south']) && empty($filters['q']) && empty($filters['area']) && empty($filters['market']) && empty($filters['maker'])) {
+            $filters = [...$filters, ...config('marketplace.discovery_bounds'), 'default_area' => true];
+        }
 
-        return view('marketplace.market-feed', compact('updates'));
+        return $filters;
+    }
+
+    private function discoveryMarkets(array $filters)
+    {
+        return Market::where('marketplace_markets.status', 'published')->where('marketplace_markets.ends_at', '>=', now())
+            ->when($filters['market'] ?? null, fn ($query, $id) => $query->whereKey($id))
+            ->when(isset($filters['south']), fn ($query) => $this->inArea($query, $filters))
+            ->when($filters['maker'] ?? null, fn ($query, $slug) => $query->whereHas('makers', fn ($makers) => $makers->where('marketplace_makers.slug', $slug)
+                ->where('marketplace_makers.status', 'approved')->where('marketplace_market_makers.status', 'approved')))
+            ->when($filters['q'] ?? null, fn ($query, $term) => $query->where(function ($matching) use ($term): void {
+                $like = '%'.addcslashes(trim($term), '%_\\').'%';
+                $matching->where('marketplace_markets.name', 'like', $like)
+                    ->orWhere('marketplace_markets.address', 'like', $like)
+                    ->orWhere('marketplace_markets.description', 'like', $like)
+                    ->orWhereHas('makers', fn ($makers) => $makers->where('marketplace_makers.name', 'like', $like)
+                        ->where('marketplace_makers.status', 'approved')->where('marketplace_market_makers.status', 'approved'));
+            }));
+    }
+
+    private function inArea($query, array $filters)
+    {
+        return $query->where(function ($area) use ($filters): void {
+            $area->whereHas('source', fn ($source) => $source
+                ->whereBetween('latitude', [$filters['south'], $filters['north']])
+                ->whereBetween('longitude', [$filters['west'], $filters['east']]));
+            // A manually published market has no verified map pin yet. Keep it
+            // findable in the default list; explicit map-area searches use pins only.
+            if ($filters['default_area'] ?? false) {
+                $area->orWhereDoesntHave('source');
+            }
+        });
     }
 
     public function save(Request $request)

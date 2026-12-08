@@ -26,3 +26,16 @@
 .community-actions details form { text-align: left; }
 .community-reply { margin-inline-start: clamp(.35rem,2vw,1.25rem); background: #f8faf5; }
 .community-compose[open] > summary { border-bottom: 1px solid var(--line); }
+.market-social-feed { max-width: 900px; }
+.market-feed-heading { margin-bottom: 24px; }
+.market-feed-heading h1 { margin: 8px 0; }
+.market-feed-heading p { max-width: 65ch; }
+.market-feed-search { display: grid; gap: 8px; margin-bottom: 12px; }
+.market-feed-search label { font-weight: 650; }
+.market-feed-search > div { display: flex; gap: 10px; }
+.market-feed-search input { flex: 1; min-width: 0; min-height: 48px; border: 1px solid var(--line); border-radius: 9px; padding: 0 14px; background: var(--white); }
+.market-feed-search .button { min-height: 48px; }
+.market-social-posts .community-entry { overflow: hidden; padding: 0; }
+.market-social-posts .community-byline,.market-social-posts .community-entry > p,.market-social-posts .community-actions { margin: 0; padding: 16px 20px; }
+.market-social-posts .community-photo { width: 100%; max-height: 650px; margin: 0; object-fit: cover; border-radius: 0; }
+@media (max-width: 600px) { .market-feed-search > div { flex-direction: column; } .market-feed-search .button { width: 100%; } .market-social-posts .community-byline,.market-social-posts .community-entry > p,.market-social-posts .community-actions { padding: 14px; } }

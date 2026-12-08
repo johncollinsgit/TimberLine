@@ -1,5 +1,7 @@
 <?php
 
+use App\Models\Marketplace\CommunityEntry;
+use App\Models\Marketplace\Identity;
 use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\Market;
 use App\Models\Marketplace\MarketSource;
@@ -26,6 +28,34 @@ beforeEach(function (): void {
     $this->withoutVite();
     $this->base = 'https://marketsandmakers.test';
     $this->apply = ['--apply' => true, '--operator' => $this->staff->id];
+});
+
+test('markets start near the Upstate while name search and map bounds reach other regions', function (): void {
+    $this->artisan('marketplace:import-market-events', $this->apply)->assertSuccessful();
+    $local = Market::where('name', 'Very Merry Christmas Market')->sole();
+    $florida = Market::where('name', 'Florida Strawberry Festival')->orderBy('id')->firstOrFail();
+
+    $this->get($this->base.'/markets')->assertOk()->assertSee($local->slug)->assertDontSee($florida->slug);
+    $this->get($this->base.'/markets?q=Florida')->assertOk()->assertSee($florida->slug);
+    $this->get($this->base.'/markets?south=27.9&north=28.2&west=-82.3&east=-82.0')->assertOk()->assertSee($florida->slug);
+    $this->get($this->base.'/markets?area=all')->assertOk()->assertSee($florida->slug);
+});
+
+test('market feed shows authored market posts instead of synthetic event announcements', function (): void {
+    $this->artisan('marketplace:import-market-events', $this->apply)->assertSuccessful();
+    $local = Market::where('name', 'Very Merry Christmas Market')->sole();
+    $florida = Market::where('name', 'Florida Strawberry Festival')->orderBy('id')->firstOrFail();
+    $identity = Identity::create(['email' => 'market-host@example.test', 'active' => true]);
+    foreach ([[$local, 'Meet our local growers'], [$florida, 'Florida opening day']] as [$market, $body]) {
+        CommunityEntry::create(['identity_id' => $identity->id, 'request_key' => (string) \Illuminate\Support\Str::uuid(),
+            'actor_kind' => 'market', 'market_id' => $market->id, 'public_name' => $market->name,
+            'body' => $body, 'status' => 'published', 'published_at' => now()]);
+    }
+
+    $this->get($this->base.'/market-feed')->assertOk()->assertSeeText('Meet our local growers')
+        ->assertDontSeeText('Florida opening day')->assertDontSeeText('Market listing');
+    $this->get($this->base.'/market-feed?area=all')->assertOk()->assertSeeText('Florida opening day');
+    $this->get($this->base.'/market-feed?q=Florida')->assertOk()->assertSeeText('Florida opening day');
 });
 
 test('verified dates have stable links, real geographic filters and approved lineups', function (): void {

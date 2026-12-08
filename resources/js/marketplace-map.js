@@ -20,6 +20,11 @@ function initializeDirectory(root) {
         .setView([34.85, -82.36], 9);
     if (params.has('south')) {
         map.fitBounds([[Number(params.get('south')), Number(params.get('west'))], [Number(params.get('north')), Number(params.get('east'))]]);
+    } else if ((params.has('q') || params.get('area') === 'all') && cards.length) {
+        map.fitBounds(L.latLngBounds(cards.map(card => [Number(card.dataset.lat), Number(card.dataset.lng)])), {maxZoom: 11, padding: [24, 24]});
+    } else {
+        const bounds = JSON.parse(root.dataset.defaultBounds);
+        map.fitBounds([[bounds.south, bounds.west], [bounds.north, bounds.east]], {padding: [24, 24]});
     }
     const tiles = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
         maxZoom: 19, referrerPolicy: 'origin',
@@ -93,6 +98,7 @@ function initializeDirectory(root) {
         const url = new URL(location.href);
         url.searchParams.delete('page');
         url.searchParams.delete('market');
+        url.searchParams.delete('area');
         const limit = (value, max) => Math.min(max, Math.max(-max, value)).toFixed(6);
         for (const [key, value] of Object.entries({
             south: limit(bounds.getSouth(), 90), north: limit(bounds.getNorth(), 90),
