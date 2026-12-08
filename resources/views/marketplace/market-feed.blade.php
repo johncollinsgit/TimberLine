@@ -46,7 +46,7 @@
                         @if($photo)
                             <figure>
                                 <img src="{{ $photo['src'] }}" alt="{{ $photo['alt'] }}" width="680" height="425" loading="{{ $loop->first ? 'eager' : 'lazy' }}">
-                                <figcaption>{{ $photo['scope'] === 'market' ? 'Market photo' : 'Event photo' }} · <a href="{{ $photo['source'] }}" rel="external">{{ $photo['credit'] }}</a></figcaption>
+                                <figcaption>@include('marketplace.partials.event-credit', ['cover' => $photo])</figcaption>
                             </figure>
                         @else
                             <div class="organizer-inline-media" data-instagram-inline="{{ $permalink }}embed/" data-embed-title="{{ $post['title'] }} from {{ '@'.$post['handle'] }}" hidden></div>

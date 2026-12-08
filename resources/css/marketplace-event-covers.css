@@ -24,6 +24,14 @@
 .event-crop-previews [data-crop-card] { aspect-ratio: 8 / 5; }
 .event-crop-previews [data-crop-hero] { aspect-ratio: 32 / 15; }
 .event-actions { flex-wrap: wrap; }
+.maker-appearances .maker-appearance { padding-block: .75rem; border-bottom: 1px solid var(--line); }
+.maker-appearance > div { display: grid; gap: .2rem; }
+.maker-appearance time { color: var(--muted); font-size: .85rem; }
+.maker-appearance figure { flex: 0 1 11rem; margin: 0; }
+.maker-appearance img { display: block; width: 100%; height: auto; aspect-ratio: 8 / 5; object-fit: cover; border-radius: .55rem; }
+.maker-appearance figcaption { margin-top: .25rem; font-size: .72rem; color: var(--muted); }
+.maker-appearances .maker-appearance figcaption a { display: inline; min-height: 0; text-decoration: underline; }
+
 
 .page-shell.market-social-feed { max-width: 1080px; }
 .organizer-dispatches { margin-block: 1.8rem; }

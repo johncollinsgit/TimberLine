@@ -154,7 +154,7 @@ test('the quiet market feed suggests three distinct upcoming markets in the Upst
     $nearby = $response->viewData('nearby');
     expect($nearby)->toHaveCount(3)->and($nearby->pluck('name')->unique())->toHaveCount(3);
     $this->artisan('marketplace:import-market-events', ['--photo-coverage' => true])
-        ->expectsOutputToContain('21 upcoming dates, 2 photographic covers, 21 Instagram posts available')->assertSuccessful();
+        ->expectsOutputToContain('21 upcoming dates, 7 photographic covers, 21 Instagram posts available')->assertSuccessful();
     $this->get($this->base.'/market-feed?page=2')->assertDontSeeText('Explore nearby markets');
 });
 
@@ -167,6 +167,23 @@ test('markets start near the Upstate while name search and map bounds reach othe
     $this->get($this->base.'/markets?q=Florida')->assertOk()->assertSee($florida->slug);
     $this->get($this->base.'/markets?south=27.9&north=28.2&west=-82.3&east=-82.0')->assertOk()->assertSee($florida->slug);
     $this->get($this->base.'/markets?area=all')->assertOk()->assertSee($florida->slug);
+});
+
+test('venue covers match exact addresses, carry licenses and keep the feed on the current holiday post', function (): void {
+    $maker = Maker::create(['name' => 'Modern Forestry', 'slug' => 'modern-forestry-nmeiji', 'city' => 'Easley', 'story' => 'Candle studio', 'status' => 'approved']);
+    $this->artisan('marketplace:import-market-events', $this->apply)->assertSuccessful();
+    $pendleton = Market::where('name', 'Pendleton Christkindlmarkt')->firstOrFail();
+    $bridgeway = Market::where('name', 'Christmas Market at BridgeWay Station')->firstOrFail();
+    foreach (['/markets?q=Pendleton', '/markets/'.$pendleton->slug, '/markets/venues/pendleton-village-green', '/makers/'.$maker->slug] as $path) {
+        $this->get($this->base.$path)->assertOk()->assertSee('pendleton-farmers-hall.webp')->assertSeeText('Venue photo')
+            ->assertSeeText('Bennyvuk')->assertSee('https://creativecommons.org/licenses/by-sa/3.0/')->assertSeeText('Resized and cropped');
+    }
+    $this->get($this->base.'/markets/venues/bridgeway-station')->assertOk()->assertSee('bridgeway-station.webp')->assertSeeText('MiamiMogul');
+    $bridgeway->address = 'An unrelated venue';
+    expect(app(\App\Services\Marketplace\MarketCovers::class)->display($bridgeway, 'hero')['scope'])->toBe('artwork');
+    $posts = $this->get($this->base.'/market-feed')->assertOk()->viewData('organizerPosts');
+    expect($posts->firstWhere('post.handle', 'pendletonsouthcarolina')['photo'])->toBeNull()
+        ->and($posts->firstWhere('post.handle', 'bridgewaystation')['photo'])->toBeNull();
 });
 
 test('market feed shows authored market posts instead of synthetic event announcements', function (): void {

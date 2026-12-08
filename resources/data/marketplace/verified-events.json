@@ -85,7 +85,8 @@
                     "booth": "13",
                     "confirmation": "organizer_roster"
                 }
-            ]
+            ],
+            "venue_slug": "pendleton-village-green"
         },
         {
             "source_key": "pendleton:christkindlmarkt-2026-dec-12",
@@ -106,7 +107,8 @@
                     "booth": "13",
                     "confirmation": "organizer_roster"
                 }
-            ]
+            ],
+            "venue_slug": "pendleton-village-green"
         },
         {
             "source_key": "landrum:winter-craft-fair-2026-final",
@@ -164,7 +166,8 @@
             "starts_at": "2026-12-11 14:00",
             "ends_at": "2026-12-11 20:00",
             "latitude": 34.795861,
-            "longitude": -82.276571
+            "longitude": -82.276571,
+            "venue_slug": "bridgeway-station"
         },
         {
             "source_key": "bridgeway:2026-12-12",
@@ -177,7 +180,8 @@
             "starts_at": "2026-12-12 12:00",
             "ends_at": "2026-12-12 20:00",
             "latitude": 34.795861,
-            "longitude": -82.276571
+            "longitude": -82.276571,
+            "venue_slug": "bridgeway-station"
         },
         {
             "source_key": "bridgeway:2026-12-13",
@@ -190,7 +194,8 @@
             "starts_at": "2026-12-13 10:00",
             "ends_at": "2026-12-13 16:00",
             "latitude": 34.795861,
-            "longitude": -82.276571
+            "longitude": -82.276571,
+            "venue_slug": "bridgeway-station"
         },
         {
             "source_key": "swamp-rabbit:2026-12-12",

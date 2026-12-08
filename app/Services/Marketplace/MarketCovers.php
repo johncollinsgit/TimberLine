@@ -75,7 +75,8 @@ class MarketCovers
                 'alt' => $cover['alt'], 'credit' => $cover['credit'], 'source' => $cover['source'], 'scope' => $cover['scope']];
         }
 
-        return ['src' => asset('images/marketplace/welcome/market.webp'), 'alt' => '', 'scope' => 'artwork'];
+        return config('marketplace_venue_photos')[$market->address]
+            ?? ['src' => asset('images/marketplace/welcome/market.webp'), 'alt' => '', 'scope' => 'artwork'];
     }
 
     public function prepare(UploadedFile $photo, int $marketId, int $focusX, int $focusY): string

@@ -6,6 +6,8 @@
     <h1>{{ $profile['name'] }}</h1>
     @if($markets->first())
         @include('marketplace.partials.event-cover', ['market' => $markets->first(), 'size' => 'hero'])
+    @elseif($cover = config('marketplace_venue_photos')[$profile['address']] ?? null)
+        @include('marketplace.partials.event-cover', ['market' => null, 'size' => 'hero', 'cover' => $cover])
     @endif
     <p>{{ $profile['about'] }}</p><p><strong>{{ $profile['place'] }}</strong><br>{{ $profile['address'] }}</p>
     <div class="inline-actions"><a class="text-link" href="{{ $profile['official_url'] }}">Market website</a>

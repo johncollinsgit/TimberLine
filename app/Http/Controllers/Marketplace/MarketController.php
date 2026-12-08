@@ -111,7 +111,7 @@ class MarketController extends Controller
             $organizerPosts = $organizerPosts->map(function ($item) use ($covers) {
                 $photo = $covers->display($item['market'], 'card');
 
-                return [...$item, 'photo' => isset($photo['credit']) ? $photo : null];
+                return [...$item, 'photo' => $photo['scope'] !== 'venue' && isset($photo['credit']) ? $photo : null];
             })->sortByDesc(fn ($item) => (bool) $item['photo'])->values();
         }
 

@@ -1,14 +1,14 @@
 @php
     $covers = app(\App\Services\Marketplace\MarketCovers::class);
-    $cover = $covers->display($market, $size);
-    $post = $covers->instagram($market);
+    $cover = $market ? $covers->display($market, $size) : $cover;
+    $post = $market ? $covers->instagram($market) : null;
 @endphp
 <figure class="event-photo event-photo-{{ $size }} event-photo-{{ $cover['scope'] }}">
     <img class="market-cover" src="{{ $cover['src'] }}" alt="{{ $cover['alt'] }}" width="{{ $size === 'hero' ? 1280 : 680 }}" height="{{ $size === 'hero' ? 600 : 425 }}" loading="lazy">
     @if(isset($cover['credit']) || $post)
         <figcaption>
             @if(isset($cover['credit']))
-                <div>{{ $cover['scope'] === 'market' ? 'Market photo' : 'Event photo' }} · <a href="{{ $cover['source'] }}" rel="external">{{ $cover['credit'] }}</a></div>
+                <div>@include('marketplace.partials.event-credit')</div>
             @endif
             @if($post)
                 <div class="event-organizer-post">

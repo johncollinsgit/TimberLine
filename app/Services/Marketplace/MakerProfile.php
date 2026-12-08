@@ -32,10 +32,13 @@ class MakerProfile
 
     public function markets(Maker $maker): Collection
     {
-        return Market::where('status', 'published')->where('ends_at', '>=', now())
+        $events = Market::where('status', 'published')->whereNull('superseded_by_market_id')->where('ends_at', '>=', now())->with('source')
             ->whereHas('makers', fn ($query) => $query->where('marketplace_makers.id', $maker->id)
                 ->where('marketplace_market_makers.status', 'approved'))
             ->orderBy('starts_at')->orderBy('id')->limit(6)->get();
+        app(MarketCovers::class)->attach($events);
+
+        return $events;
     }
 
     public function linkedProfiles(Maker $business): Collection
