@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Marketplace\Checkout;
 use App\Models\Marketplace\CommunityEntry;
 use App\Models\Marketplace\Identity;
 use App\Models\Marketplace\Maker;
@@ -135,5 +136,21 @@ test('published support counts only for active opted-in contributors outside the
     expect($names->forMaker($this->maker))->toBeEmpty();
     $post->update(['status' => 'published']);
     $reply->update(['published_at' => now()->subDays(91)]);
+    expect($names->forMaker($this->maker))->toBeEmpty();
+});
+
+test('supporter recognition includes verified channel purchases while protecting order details', function (): void {
+    DB::table('marketplace_social_people')->insert(['identity_id' => $this->fan->id, 'public_name' => 'Local supporter', 'recognition' => true]);
+    $receipt = ['test' => false, 'units' => 1, 'merchandise_cents' => 2000, 'fee_cents' => 150];
+    $sale = Checkout::create(['uuid' => (string) Str::uuid(), 'session_hash' => 'guest', 'identity_id' => $this->fan->id,
+        'group_key' => 'shop:'.$this->maker->id, 'provider' => 'shopify_channel', 'status' => 'paid', 'paid_at' => now(),
+        'provider_order_gid' => 'gid://shopify/Order/42', 'snapshot' => [], 'expires_at' => now()->addDay(), 'provider_cart' => ['receipt' => $receipt]]);
+    $names = app(MakerSupporters::class);
+    expect($names->forMaker($this->maker)->all())->toBe(['Local supporter']);
+    foreach ([['test' => true], ['units' => 0], ['merchandise_cents' => 0], ['fee_cents' => null]] as $adjustment) {
+        $sale->update(['provider_cart' => ['receipt' => [...$receipt, ...$adjustment]]]);
+        expect($names->forMaker($this->maker))->toBeEmpty();
+    }
+    $sale->update(['status' => 'refunded', 'provider_cart' => ['receipt' => $receipt]]);
     expect($names->forMaker($this->maker))->toBeEmpty();
 });

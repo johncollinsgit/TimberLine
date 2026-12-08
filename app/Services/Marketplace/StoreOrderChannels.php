@@ -48,6 +48,7 @@ class StoreOrderChannels
             || ! ($settings['enabled'] ?? false) || ! in_array($settings['mode'] ?? '', ['test', 'live'], true)) {
             return false;
         }
+
         return ($terms['terms'] ?? null) === self::TERMS && $terms['domain'] === $row->shop_domain && $terms['app_id'] === $settings['app_id'];
     }
 }

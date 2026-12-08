@@ -2,6 +2,7 @@
 
 namespace App\Services\Marketplace;
 
+use App\Models\Marketplace\Checkout;
 use App\Models\Marketplace\CommunityEntry;
 use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\Membership;
@@ -34,6 +35,17 @@ class MakerSupporters
         }
         foreach ($orders->cursor() as $order) {
             $credits[$order->identity_id]['week:'.Carbon::parse($order->day, 'UTC')->format('o-W')] = true;
+        }
+        $channelSales = Checkout::where('provider', MarketplaceHostedShopify::PROVIDER)
+            ->where('group_key', 'shop:'.$maker->id)->whereIn('status', ['paid', 'partially_refunded'])
+            ->whereIn('identity_id', (clone $eligible)->select('p.identity_id'))
+            ->where('paid_at', '>=', $since)->whereNotNull('provider_order_gid')
+            ->select(['identity_id', 'paid_at', 'provider_cart'])->cursor();
+        foreach ($channelSales as $sale) {
+            $receipt = $sale->provider_cart['receipt'] ?? [];
+            if (($receipt['test'] ?? true) === false && isset($receipt['fee_cents']) && ($receipt['merchandise_cents'] ?? 0) > 0 && ($receipt['units'] ?? 0) > 0) {
+                $credits[$sale->identity_id]['week:'.$sale->paid_at->utc()->format('o-W')] = true;
+            }
         }
         $ids = collect($credits)->map(fn ($periods) => count($periods))->sortKeys()->sortDesc()->take(8)->keys();
         $names = $eligible->whereIn('p.identity_id', $ids)->pluck('p.public_name', 'p.identity_id');

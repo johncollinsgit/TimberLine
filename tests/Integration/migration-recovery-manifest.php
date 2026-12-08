@@ -3,6 +3,10 @@
 declare(strict_types=1);
 
 return [
+    '2026_12_08_010000_add_market_cover_and_redirect.php' => [
+        'test' => 'tests/Integration/MarketplaceMySqlRecoveryTest.php',
+        'scenarios' => ['Resume after an event cover was stored and before the superseded market link was created.'],
+    ],
     '2026_12_08_140000_create_marketplace_social_communities.php' => [
         'test' => 'tests/Integration/MarketplaceMySqlRecoveryTest.php',
         'scenarios' => ['Replay circle and friendship indexes after partial DDL, preserving the original block and supporter opt-out.'],

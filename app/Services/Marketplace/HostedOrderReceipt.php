@@ -55,6 +55,7 @@ class HostedOrderReceipt
             $money = function (string $field) use ($order): int {
                 $value = $order[$field]['shopMoney'] ?? [];
                 abort_unless(($value['currencyCode'] ?? '') === 'USD', 409);
+
                 return MarketplaceShopify::cents($value['amount']);
             };
             $subtotal = $payment === 'REFUNDED' ? 0 : $money('currentSubtotalPriceSet');

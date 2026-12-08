@@ -45,7 +45,7 @@
                 <section>
                     <h2>Your account and public posts</h2>
                     <p>Sign-in links use your email address. Your saved products are private. Your Top 8 maker list also starts private. If you choose to share it, anyone with the link can see those makers. You can turn sharing off again.</p>
-                    <p>Public community posts and replies show the name submitted for publication. Photos you submit for public posts go through review. You choose separately whether the marketplace may feature a submitted photo. A maker owner chooses whether to attach a public person profile to a business page. Public maker and market affiliations appear on profiles. Friend requests and friendships are private. Top Supporters displays the names of members who opt into recognition. Purchase details and amounts stay private.</p>
+                    <p>Public community posts and replies show the name submitted for publication. Photos you submit for public posts go through review. You choose separately whether the marketplace may feature a submitted photo. A maker owner chooses whether to attach a public person profile to a business page. Public maker and market affiliations appear on profiles. Friend requests are private. A mutual friend can appear to another member when both people have enabled that visibility. Top Supporters displays the names of members who opt into recognition. Purchase details and amounts stay private.</p>
                 </section>
                 <section>
                     <h2>Orders and fulfillment</h2>

@@ -395,3 +395,24 @@ it('resumes social community indexes while retaining blocks and recognition cons
         DB::table('marketplace_social_people')->where('identity_id', 98761)->delete();
     }
 });
+
+it('restores the event redirect column after cover storage without losing the organizer photo', function (): void {
+    if (DB::connection()->getDriverName() !== 'mysql' || ! preg_match('/(^|_)(ci|test|testing)(_|$)/i', DB::connection()->getDatabaseName())) {
+        $this->markTestSkipped('Requires a disposable MySQL test database.');
+    }
+    $migration = require database_path('migrations/2026_12_08_010000_add_market_cover_and_redirect.php');
+    $migration->up();
+    $cover = ['credit' => 'Local organizer', 'scope' => 'market'];
+    $id = DB::table('marketplace_markets')->insertGetId(['name' => 'Festival recovery fixture', 'slug' => 'recovery-'.\Illuminate\Support\Str::uuid(),
+        'address' => 'Greenville', 'starts_at' => now(), 'ends_at' => now()->addHours(3), 'created_by' => 1, 'cover_photo' => json_encode($cover)]);
+    try {
+        Schema::table('marketplace_markets', fn (Blueprint $table) => $table->dropColumn('superseded_by_market_id'));
+        $migration->up();
+        $migration->up();
+        $migration->down();
+        expect(Schema::hasColumn('marketplace_markets', 'superseded_by_market_id'))->toBeTrue()
+            ->and(json_decode(DB::table('marketplace_markets')->where('id', $id)->value('cover_photo'), true))->toEqual($cover);
+    } finally {
+        DB::table('marketplace_markets')->where('id', $id)->delete();
+    }
+});

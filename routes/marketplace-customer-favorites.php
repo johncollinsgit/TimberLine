@@ -27,5 +27,5 @@ Route::get('/account/shop-orders/{uuid}', [\App\Http\Controllers\Marketplace\Cha
 Route::get('/account/shop-orders', [\App\Http\Controllers\Marketplace\ChannelCheckoutController::class, 'receipts'])->name('channel.receipts');
 Route::get('/maker/{id}/channel-orders', [\App\Http\Controllers\Marketplace\ChannelCheckoutController::class, 'maker'])->whereNumber('id')->name('channel.statement');
 
-Route::get('/watch/{videoId}/products/{tagId}', [\App\Http\Controllers\Marketplace\TaggedProductController::class, 'show'])->whereNumber(['videoId','tagId'])->name('watch.preview');
-Route::post('/watch/{videoId}/products/{tagId}/save', [\App\Http\Controllers\Marketplace\TaggedProductController::class, 'save'])->middleware('throttle:90,1')->whereNumber(['videoId','tagId'])->name('watch.preview-save');
+Route::get('/watch/{videoId}/products/{tagId}', [\App\Http\Controllers\Marketplace\TaggedProductController::class, 'show'])->whereNumber(['videoId', 'tagId'])->name('watch.preview');
+Route::post('/watch/{videoId}/products/{tagId}/save', [\App\Http\Controllers\Marketplace\TaggedProductController::class, 'save'])->middleware('throttle:90,1')->whereNumber(['videoId', 'tagId'])->name('watch.preview-save');

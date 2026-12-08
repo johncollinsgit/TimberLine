@@ -12,8 +12,11 @@ use Illuminate\Support\Str;
 class MarketplaceHostedShopify
 {
     public const PROVIDER = 'shopify_channel';
+
     public const FEE = 'hosted_store_commission';
+
     public const GRANT = 'query HostedGrant { shop { myshopifyDomain currencyCode primaryDomain { host } } currentAppInstallation { app { id } accessScopes { handle } } }';
+
     public const CART = 'mutation HostedCart($input: CartInput!) { cartCreate(input: $input) { cart { id checkoutUrl lines(first:2) { nodes { quantity merchandise { ... on ProductVariant { id price { amount currencyCode } } } } } } userErrors { field message } } }';
 
     public function settings(string $domain): array
@@ -70,6 +73,7 @@ class MarketplaceHostedShopify
                 'mode' => $settings['mode'], 'title' => $row->title, 'unit_cents' => $row->snapshot['price_cents'], 'quantity' => $quantity,
                 'nonce' => Str::random(40), 'commission_bps' => $row->maker->hasRetailFeeBenefit() ? 500 : 650, 'unit_fee' => 20,
                 'terms' => StoreOrderChannels::TERMS, 'video_tag_id' => $request->session()->get('marketplace.channel_video_tags.'.$row->id)]]);
+
         return DB::transaction(function () use ($checkout, $request, $owner, $row, $quantity, $settings) {
             $checkout = Checkout::lockForUpdate()->findOrFail($checkout->id);
             $snap = $checkout->snapshot;

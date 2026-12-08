@@ -44,6 +44,7 @@ class ChannelCheckoutController extends Controller
             $query->whereNull('identity_id')->where('session_hash', app(MarketplaceCheckout::class)->owner($request));
         }
         $receipts = $query->latest('id')->paginate(20);
+
         return response()->view('marketplace.channel-receipts', compact('receipts'))->header('Cache-Control', 'private, no-store');
     }
 
@@ -51,6 +52,7 @@ class ChannelCheckoutController extends Controller
     {
         $maker = $access->maker($request, $id);
         $receipts = Operation::where('kind', MarketplaceHostedShopify::FEE)->where('subject_id', $maker->id)->latest('id')->paginate(25);
+
         return response()->view('marketplace.channel-statement', compact('maker', 'receipts'))->header('Cache-Control', 'private, no-store');
     }
 

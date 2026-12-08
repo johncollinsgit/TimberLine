@@ -20,6 +20,7 @@ class TaggedProductController extends Controller
             return null;
         }
         $source = VideoCatalogSource::where('maker_id', $video->maker_id)->where('provider', 'shopify')->find($parts[1]);
+
         return $source ? ChannelVariant::publiclyVisible()->where('maker_id', $video->maker_id)->where('variant_id', $parts[2])->where('shop_domain', $source->reference)->first() : null;
     }
 
@@ -31,10 +32,12 @@ class TaggedProductController extends Controller
         abort_unless($card && $card['available'] && $card['lane'] === 'maker_store', 410);
         if ($selection = $this->selection($video, $tag)) {
             $request->session()->put('marketplace.channel_video_tags.'.$selection->id, $tag->id);
+
             return redirect()->route('marketplace.public.selected-catalog.visit', $selection->id);
         }
         $viewer = $access->identity($request);
         $saved = $viewer && app(CustomerFavorites::class)->savedTags($viewer)->whereKey($tag->id)->exists();
+
         return response()->view('marketplace.tag-preview', compact('video', 'tag', 'card', 'viewer', 'saved'))->header('Cache-Control', 'private, no-store');
     }
 
@@ -48,6 +51,7 @@ class TaggedProductController extends Controller
         $card = $catalog->resolve($video->maker, $tag->product_key);
         abort_unless($card && $card['available'] && $card['lane'] === 'maker_store', 410);
         app(CustomerFavorites::class)->saveTag($viewer, $tag->id, $request->boolean('selected'));
+
         return redirect()->route('marketplace.public.watch.preview', [$videoId, $tagId]);
     }
 }

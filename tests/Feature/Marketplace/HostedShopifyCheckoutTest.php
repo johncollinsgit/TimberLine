@@ -56,6 +56,7 @@ beforeEach(function () {
             expect($input['sourceName'])->toBe('markets-and-makers')->and($input['lines'])->toBe([['quantity' => 2, 'merchandiseId' => 'gid://shopify/ProductVariant/88']]);
             $state->attributes = $input['attributes'];
             $state->carts++;
+
             return Http::response(['data' => ['cartCreate' => ['userErrors' => [], 'cart' => ['id' => 'gid://shopify/Cart/fixture?key=fixture',
                 'checkoutUrl' => 'https://'.$domain.'/checkout/fixture', 'lines' => ['nodes' => [['quantity' => 2, 'merchandise' => ['id' => 'gid://shopify/ProductVariant/88',
                     'price' => ['amount' => '20.00', 'currencyCode' => 'USD']]]]]]]]]);
@@ -70,6 +71,7 @@ beforeEach(function () {
         if ($state->unavailable) {
             return Http::response([], 503);
         }
+
         return Http::response(['data' => ['shop' => ['myshopifyDomain' => $domain], 'order' => ['id' => 'gid://shopify/Order/100', 'name' => '#100', 'test' => true,
             'app' => ['id' => $state->app], 'customAttributes' => $state->attributes, 'displayFinancialStatus' => $state->payment, 'updatedAt' => now()->toISOString(),
             'displayFulfillmentStatus' => 'UNFULFILLED', 'cancelledAt' => null, 'taxesIncluded' => false, 'subtotalPriceSet' => $money('40.00'),
@@ -78,11 +80,13 @@ beforeEach(function () {
     });
     $this->send = function (?string $id = null, string $secret = 'test-hook') use ($domain) {
         $raw = json_encode(['id' => 100, 'note_attributes' => [['name' => 'markets_makers_checkout', 'value' => $this->key]]]);
+
         return $this->call('POST', 'https://app.theeverbranch.test/webhooks/marketplace/channel-orders/shopify', [], [], [], ['CONTENT_TYPE' => 'application/json', 'HTTP_X_SHOPIFY_SHOP_DOMAIN' => $domain,
             'HTTP_X_SHOPIFY_TOPIC' => 'orders/updated', 'HTTP_X_SHOPIFY_EVENT_ID' => $id ?? (string) Str::uuid(), 'HTTP_X_SHOPIFY_HMAC_SHA256' => base64_encode(hash_hmac('sha256', $raw, $secret, true))], $raw);
     };
     $this->buy = function () {
         $this->withSession(['marketplace_identity' => $this->owner->id])->post($this->base.'/maker/'.$this->maker->id.'/selected-catalog/'.$this->row->id.'/fulfillment', ['accept' => 1])->assertRedirect();
+
         return $this->withSession(['marketplace_identity' => $this->buyer->id])->post($this->base.'/shop/store/'.$this->row->id.'/checkout', ['key' => $this->key, 'quantity' => 2]);
     };
 });
