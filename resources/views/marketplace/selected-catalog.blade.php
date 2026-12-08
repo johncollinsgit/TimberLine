@@ -4,9 +4,19 @@
 <div class="page-shell">
     <a class="back-link" href="{{ route('marketplace.public.maker.dashboard', $maker->id) }}">Maker workspace</a>
     <h1>Connected store products</h1>
-    <p>Choose retail variants to show in the shop and on your maker page. Shoppers check out at your store. Your store handles payment, shipping and returns.</p>
+    <a class="button secondary" href="{{ route('marketplace.public.channel.statement', $maker->id) }}">Shopify sales and commissions</a>
+    <p>Choose retail variants to show in the shop and on your maker page. Customers can preview and save your products. Enable Shopify checkout to receive paid orders in your connected store.</p>
     @if(session('status'))<p role="status" class="notice">{{ session('status') }}</p>@endif
     @if($errors->any())<p role="alert">{{ $errors->first() }}</p>@endif
+    @if(app(\App\Services\Marketplace\EvergroveChannelInstallation::class)->enabled())
+        <section class="panel"><h2>Shopify sales channel</h2>
+            <p>Connect the Markets &amp; Makers channel to receive orders in Shopify. You choose which products customers can buy.</p>
+            <form method="post" action="{{ route('marketplace.public.channel.prepare', $maker->id) }}">@csrf
+                <label class="check"><input type="checkbox" name="connect" value="1" required> Connect this maker profile to my retail Shopify store.</label>
+                <button class="button">Connect Shopify</button>
+            </form>
+        </section>
+    @endif
     <section class="panel"><h2>Shared variants</h2>
         @forelse($selected as $item)
             <form method="post" action="{{ route('marketplace.public.selected-catalog.remove', [$maker->id, $item->id]) }}">@csrf @method('DELETE')
@@ -14,6 +24,12 @@
                     · {{ $item->visible && $item->checked_at?->greaterThanOrEqualTo(now()->subHour()) ? 'Shared' : 'Awaiting source confirmation' }}</p>
                 <button class="button compact secondary">Remove variant</button>
             </form>
+            @if($item->visible && $item->checked_at?->greaterThanOrEqualTo(now()->subHour()))
+                <form method="post" action="{{ route('marketplace.public.selected-catalog.fulfillment', [$maker->id, $item->id]) }}">@csrf
+                    <label class="check"><input type="checkbox" name="accept" value="1" required>Accept the Shopify checkout terms for this variant. Shopify pays my store and charges its payment processing fees. I owe Markets &amp; Makers 6.5% of net merchandise (5% with a verified Retail benefit) plus $0.20 per unit sold. Refunded merchandise reduces the commission. No additional marketplace processing charge applies.</label>
+                    <button class="button secondary">Enable Shopify checkout</button>
+                </form>
+            @endif
         @empty <p>You haven’t shared any store variants.</p>
         @endforelse
         {{ $selected->links() }}

@@ -1,0 +1,19 @@
+@extends('marketplace.layout')
+@section('title', 'Shopify order')
+@section('content')
+<article class="page-shell narrow">
+    <a class="back-link" href="{{ route('marketplace.public.channel.receipts') }}">Your store receipts</a>
+    <h1>{{ $checkout->snapshot['title'] }}</h1>
+    <p>{{ $checkout->snapshot['maker'] }} · Quantity {{ $checkout->snapshot['quantity'] }}</p>
+    @if($receipt = $checkout->provider_cart['receipt'] ?? null)
+        <h2>Order {{ $receipt['number'] }}</h2>
+        <p>{{ str($receipt['payment'])->replace('_', ' ')->lower()->ucfirst() }} · {{ str($receipt['fulfillment'])->replace('_', ' ')->lower()->ucfirst() }}</p>
+        <p>Order total ${{ number_format($receipt['gross_cents'] / 100, 2) }}@if($receipt['refund_cents']) · Refunded ${{ number_format($receipt['refund_cents'] / 100, 2) }}@endif</p>
+        <p>Contact {{ $checkout->snapshot['maker'] }} using your Shopify order confirmation for shipping and returns.</p>
+        @if($receipt['test'])<p>Development store test order</p>@endif
+    @else
+        <p>Awaiting payment confirmation from Shopify.</p>
+        @if($checkout->status === 'ready' && $checkout->expires_at->isFuture())<a class="button" href="{{ $checkout->provider_cart['url'] }}">Return to Shopify checkout</a>@endif
+    @endif
+</article>
+@endsection

@@ -13,7 +13,7 @@ test('the editorial shop attaches exact maker storefront links and prices only t
     expect($row['maker_name'])->toBe('Modern Forestry')->and($row['maker_slug'])->toBe($slug)
         ->and($row['category_slug'])->toBe('candles')->and($row['variant_label'])->toBe('16oz Cotton Wick')
         ->and($row['price_cents'])->toBe(3000)->and($row['price_is_from'])->toBeFalse()
-        ->and($row['purchase_mode'])->toBe('checkout')->and($row['purchase_location'])->toBe('maker_store')
+        ->and($row['purchase_mode'])->toBe('checkout')->and($row['purchase_location'])->toBe('marketplace')->and($row['checkout_url'])->toBeNull()
         ->and($row['product_url'])->toContain('theforestrystudio.com/products/christmas-garland?variant=')
         ->and($catalog->items()->contains('maker_slug', 'carolina-barrel-co-hrcgig'))->toBeFalse();
     $maker->update(['status' => 'pending']);

@@ -40,6 +40,30 @@ class CustomerFavorites
         $this->setProductKey($identity, $listing->id, $kind, $selected);
     }
 
+    public function saveSelection(Identity $identity, int $selection, bool $selected): void
+    {
+        $this->setProductKey($identity, $selection, 'selection', $selected);
+    }
+
+    public function saveTag(Identity $identity, int $tag, bool $selected): void
+    {
+        $this->setProductKey($identity, $tag, 'video_tag', $selected);
+    }
+
+    public function savedTags(Identity $identity)
+    {
+        return \App\Models\Marketplace\MakerVideoTag::where('active', true)
+            ->whereIn('video_id', \App\Models\Marketplace\MakerVideo::published()->select('marketplace_videos.id'))
+            ->whereIn('id', DB::table('marketplace_product_preferences')->where(['identity_id' => $identity->id, 'kind' => 'video_tag'])->select('listing_id'));
+    }
+
+    public function savedSelections(Identity $identity)
+    {
+        return \App\Models\Marketplace\ChannelVariant::publiclyVisible()->with('maker')
+            ->whereIn('id', DB::table('marketplace_product_preferences')
+                ->where(['identity_id' => $identity->id, 'kind' => 'selection'])->select('listing_id'));
+    }
+
     private function setProductKey(Identity $identity, int $id, string $kind, bool $selected): void
     {
         $key = ['identity_id' => $identity->id, 'listing_id' => $id, 'kind' => $kind];

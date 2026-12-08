@@ -24,7 +24,9 @@ class MarketplaceReconcile extends Command
         }
         if (Schema::hasTable('marketplace_payment_events')) {
             foreach (\App\Models\Marketplace\PaymentEvent::whereIn('status', ['pending', 'failed'])->oldest('updated_at')->limit(max(1, min(100, (int) $this->option('limit'))))->get() as $event) {
-                if ($event->provider === 'paypal') {
+                if ($event->provider === \App\Services\Marketplace\MarketplaceHostedShopify::PROVIDER) {
+                    app(\App\Http\Controllers\Marketplace\ChannelCheckoutController::class)->process($event);
+                } elseif ($event->provider === 'paypal') {
                     app(\App\Http\Controllers\Marketplace\PayPalWebhookController::class)->process($event);
                 } else {
                     app(\App\Http\Controllers\Marketplace\StripeWebhookController::class)->process($event);

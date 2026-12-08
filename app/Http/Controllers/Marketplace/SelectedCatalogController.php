@@ -12,14 +12,39 @@ use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 class SelectedCatalogController extends Controller
 {
-    public function visit(int $selection, ShopifySelectedCatalog $catalog)
+    public function visit(Request $request, int $selection, ShopifySelectedCatalog $catalog)
     {
         $row = ChannelVariant::publiclyVisible()->findOrFail($selection);
         $catalog->refresh($row->id);
         $row = ChannelVariant::publiclyVisible()->findOrFail($row->id);
         abort_unless($row->snapshot['available'], 410, 'This variant is sold out at the maker’s store.');
 
-        return redirect()->away($row->snapshot['url'])->header('Cache-Control', 'private, no-store');
+        $canBuy = app(\App\Services\Marketplace\StoreOrderChannels::class)->ready($row);
+        $viewer = app(MarketplaceAccess::class)->identity($request);
+        $saved = $viewer && app(\App\Services\Marketplace\CustomerFavorites::class)->savedSelections($viewer)->whereKey($row->id)->exists();
+
+        return response()->view('marketplace.store-preview', compact('row', 'viewer', 'saved', 'canBuy'))->header('Cache-Control', 'private, no-store');
+    }
+
+    public function save(Request $request, int $selection, MarketplaceAccess $access)
+    {
+        $viewer = $access->identity($request);
+        abort_unless($viewer, 403);
+        $request->validate(['selected' => 'required|boolean']);
+        $row = ChannelVariant::publiclyVisible()->findOrFail($selection);
+        app(\App\Services\Marketplace\CustomerFavorites::class)->saveSelection($viewer, $row->id, $request->boolean('selected'));
+
+        return redirect()->route('marketplace.public.selected-catalog.visit', $selection);
+    }
+
+    public function enableOrders(Request $request, int $id, int $selection, MarketplaceAccess $access)
+    {
+        $maker = $access->maker($request, $id);
+        $request->validate(['accept' => 'accepted']);
+        $row = ChannelVariant::publiclyVisible()->where('maker_id', $maker->id)->findOrFail($selection);
+        app(\App\Services\Marketplace\StoreOrderChannels::class)->accept($row, $access->identity($request)->id);
+
+        return redirect()->route('marketplace.public.selected-catalog', $maker->id)->with('status', 'Marketplace orders are connected to this variant.');
     }
 
     public function show(Request $request, int $id, MarketplaceAccess $access, ShopifySelectedCatalog $catalog)

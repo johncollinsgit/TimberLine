@@ -7,6 +7,10 @@
     <h3><a href="{{ $detailUrl }}">{{ $item['title'] }}</a></h3>
     @isset($item['price_cents'])<p class="shop-price">{{ !empty($item['price_is_from']) ? 'From ' : '' }}${{ number_format($item['price_cents'] / 100, 2) }}@if(filled($item['variant_label'] ?? null)) <small>· {{ $item['variant_label'] }}</small>@endif</p>@endisset
     @if($item['affiliate'] ?? false)<small>Affiliate link · We may earn a commission.</small>@endif
-    <a class="shop-maker-link" href="{{ $item['product_url'] }}" rel="{{ ($item['affiliate'] ?? false) ? 'sponsored external' : 'external' }}">{{ ($item['purchase_mode'] ?? '') === 'quote' ? 'Ask the maker for a quote' : 'Shop on maker’s site' }}</a>
+    @if(($item['purchase_mode'] ?? '') === 'quote')
+        <a class="shop-maker-link" href="{{ $item['product_url'] }}" rel="sponsored external">Ask the maker for a quote</a>
+    @else
+        <a class="shop-maker-link" href="{{ $item['checkout_url'] ?? $detailUrl }}">{{ isset($item['checkout_url']) ? 'Shop this product' : 'Preview and save' }}</a>
+    @endif
     @include('marketplace.partials.save-referral')
 </article>

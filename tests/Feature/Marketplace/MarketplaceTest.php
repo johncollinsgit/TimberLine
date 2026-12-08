@@ -194,7 +194,7 @@ test('shop filters and saved searches open the dedicated shop with approved good
 test('the empty native shop offers real maker products and respects price, category and fulfillment filters', function (): void {
     $maker = Maker::create(['name' => 'Modern Forestry', 'slug' => 'modern-forestry-nmeiji', 'city' => 'Powdersville', 'story' => 'Local test maker.', 'status' => 'approved']);
     $base = 'https://marketsandmakers.test/shop';
-    $this->get($base)->assertOk()->assertSee('Shop by category')->assertSee('Christmas Garland')->assertSee('Shop on maker’s site')
+    $this->get($base)->assertOk()->assertSee('Shop by category')->assertSee('Christmas Garland')->assertSee('Preview and save')
         ->assertSee('Search goods or makers')->assertDontSee('The good things are on their way.')->assertDontSee('✳');
     $this->get($base.'?q=garland&budget=50')->assertOk()->assertViewHas('storeGoods', fn ($items) => $items->pluck('title')->all() === ['Christmas Garland']);
     $this->get($base.'?q=garland&budget=25')->assertOk()->assertSee('No matching goods today.')->assertViewHas('storeGoods', fn ($items) => $items->isEmpty());
@@ -223,7 +223,7 @@ test('a shopper can move between goods, the public people behind a maker, approv
     $this->withSession(['marketplace_identity' => $owner->id])->post($personSetting, ['mode' => 'page', 'page_id' => $person->id])->assertRedirect();
     $this->get($base.$good)->assertOk()->assertSee('16oz Cotton Wick')->assertSee($profile, false)
         ->assertSee('/makers/'.$person->slug, false)->assertSee('/markets/december-market', false)
-        ->assertSee('/community?maker='.$maker->slug, false)->assertSee('theforestrystudio.com/products/christmas-garland?variant=', false);
+        ->assertSee('/community?maker='.$maker->slug, false)->assertDontSee('theforestrystudio.com/products/christmas-garland?variant=', false);
     $this->get($base.$profile)->assertOk()->assertSee($good, false)->assertSee('/makers/'.$person->slug, false);
     $this->get($base.'/makers/'.$person->slug)->assertOk()->assertSee($profile, false)->assertSee($good, false);
     $this->get($base.$profile.'?section=products')->assertOk()->assertSee($good, false)->assertDontSee('id="maker-posts"', false);
