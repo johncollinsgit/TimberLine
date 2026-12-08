@@ -9,7 +9,7 @@
             <p>List your handmade goods for free. When a shopper buys through Markets &amp; Makers checkout, you pay fees on the merchandise sold.</p>
             <a class="button" href="#fee-calculator">Estimate your earnings</a>
         </div>
-        <img src="/images/marketplace/pottery-workbench.webp" alt="" width="1200" height="800">
+        <img src="/images/marketplace/categories/art-prints.jpg" alt="Hands inking a handmade print" width="620" height="520" loading="eager">
     </header>
 
     <section aria-labelledby="schedule-title">

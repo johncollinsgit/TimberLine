@@ -1,5 +1,8 @@
 @php($source = config('marketplace-makers.'.$maker->slug.'.source'))
 <section class="mm-profile-panel" id="maker-story"><h2>About</h2>
+    @if($storyImage = config('marketplace-makers.'.$maker->slug.'.story_image'))
+        <figure class="maker-story-photo"><img src="{{ $storyImage['src'] }}" width="1280" height="964" alt="{{ $storyImage['caption'] }}" loading="lazy"><figcaption>{{ $storyImage['caption'] }}</figcaption></figure>
+    @endif
     @if(Str::length($maker->story ?? '') > 220)<p class="preserve-lines">{{ $maker->story }}</p>@endif
     <dl>@foreach(\App\Services\Marketplace\MakerProfile::FIELDS as $field => $label)
         @if(filled($bio[$field] ?? null))<div><dt>{{ $label }}</dt><dd>{{ $bio[$field] }}</dd></div>@endif
@@ -10,7 +13,11 @@
 <section class="mm-profile-panel" id="maker-businesses"><h2>Businesses &amp; projects</h2>
     <div class="profile-businesses">@foreach($businesses as $business)
         <a href="{{ route('marketplace.public.maker', $business->slug) }}">
-            @include('marketplace.partials.craft-avatar', ['maker' => $business])
+            @if($photo = app(\App\Services\Marketplace\MakerProfile::class)->coverImage($business))
+                <img class="business-cover" src="{{ $photo }}" alt="" loading="lazy" width="160" height="100">
+            @else
+                @include('marketplace.partials.craft-avatar', ['maker' => $business])
+            @endif
             <span><strong>{{ $business->name }}</strong>@if($business->city)<small>{{ $business->city }}</small>@endif</span>
         </a>
     @endforeach</div>

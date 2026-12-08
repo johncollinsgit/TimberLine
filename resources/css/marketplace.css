@@ -131,7 +131,16 @@ button, input, select, textarea { font-family: var(--sans); }
 .customer-welcome { display: grid; grid-template-columns: 1fr .95fr; gap: clamp(24px,5vw,70px); align-items: center; }
 .customer-welcome h1,.customer-intro h1 { margin: .25em 0; font: 800 clamp(34px,4.8vw,58px)/1.06 var(--market-display); letter-spacing: -.035em; }
 .customer-welcome .stack { max-width: 28rem; margin: 24px 0 14px; }
-.customer-welcome img { width: 100%; height: auto; }
+.customer-welcome .join-photograph { position: relative; overflow: hidden; margin: 0; border-radius: 14px; }
+.join-photograph > img { width: 100%; height: clamp(300px, 38vw, 490px); object-fit: cover; }
+.join-photograph figcaption,.seller-photo figcaption { position: absolute; bottom: 0; inset-inline: 0; padding: 2rem 1rem .75rem; color: white; font-size: .85rem; background: linear-gradient(transparent,rgba(15,23,16,.85)); }
+.join-follow-maker .craft-avatar { width: 44px; height: 44px; }
+.seller-photo { position: relative; overflow: hidden; margin: 0; border-radius: 14px; }
+.seller-photo img { width: 100%; height: clamp(250px, 30vw, 420px); object-fit: cover; object-position: 50% 43%; }
+.maker-story-photo { margin: 0 0 1rem; }
+.maker-story-photo img { width: 100%; height: auto; border-radius: .6rem; }
+.maker-story-photo figcaption { padding-top: .35rem; color: var(--muted); font-size: .85rem; }
+.profile-businesses .business-cover { width: clamp(72px, 22%, 120px); height: 68px; object-fit: cover; border-radius: .4rem; flex: none; }
 .customer-intro { display: flex; gap: 18px; align-items: center; }
 .customer-intro p { margin: 0; }
 .customer-avatar { display: inline-grid; width: 76px; height: 76px; border-radius: 50%; border: 1px solid var(--line); background: var(--cream); object-fit: cover; flex: none; }
@@ -141,7 +150,7 @@ button, input, select, textarea { font-family: var(--sans); }
 .customer-account .account-profile h2,.customer-account #orders h2 { font-size: 32px; margin: 0 0 .4em; }
 .account-foot { margin-top: 36px; border-top: 1px solid var(--line); padding-top: 18px; display: flex; gap: 1em; align-items: center; flex-wrap: wrap; }
 .join-market { font-weight: 600; }
-@media (max-width: 700px) { .customer-welcome { grid-template-columns: 1fr; } .customer-welcome img { max-height: 200px; object-fit: cover; } }
+@media (max-width: 700px) { .customer-welcome { grid-template-columns: 1fr; } .customer-welcome .join-photograph { grid-row: 1; } .join-photograph > img { height: 155px; object-position: 50% 36%; } }
 @media (max-width: 1050px) { .site-header { flex-wrap: wrap; } .site-header nav { order: 3; width: 100%; } .site-header .header-actions { margin-left: auto; } }
 @media (max-width: 700px) {
     .site-header { padding: 13px 4% 0; gap: 12px; }

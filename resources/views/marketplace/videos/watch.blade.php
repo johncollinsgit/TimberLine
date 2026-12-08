@@ -4,7 +4,10 @@
 @section('content')
 <div class="page-shell watch-channel">
     <h1>{{ $maker ? 'Watch '.$maker->name : 'Watch the makers' }}</h1>
-    <p>Browse short process clips and longer films from independent makers.</p>
+    @php($lead = !$filters && $videos->onFirstPage() ? $videos->first() : null)
+    @if($lead)
+        @include('marketplace.videos.tile', ['video' => $lead, 'featured' => true])
+    @endif
     <nav class="watch-filters" aria-label="Video theme">
         @foreach(['' => 'All themes', ...\App\Models\Marketplace\MakerVideo::THEMES] as $theme => $label)
             <a href="{{ route('marketplace.public.watch', array_filter([...$filters, 'theme' => $theme])) }}" @if((string) ($filters['theme'] ?? '') === $theme) aria-current="page" @endif>{{ $label }}</a>
@@ -18,12 +21,7 @@
     @if($maker)<p><a href="{{ route('marketplace.public.watch', array_diff_key($filters, ['maker' => true])) }}">See videos from all makers</a></p>@endif
     <div class="watch-grid">
         @forelse($videos as $video)
-            <article class="watch-tile">
-                @include('marketplace.videos.media')
-                <small>{{ \App\Models\Marketplace\MakerVideo::THEMES[$video->theme] }}</small>
-                <h2><a href="{{ route('marketplace.public.watch.show', $video->id) }}">{{ $video->title }}</a></h2>
-                <a class="text-link" href="{{ route('marketplace.public.maker', $video->maker->slug) }}">{{ $video->maker->name }}</a>
-            </article>
+            @unless($lead && $lead->is($video)) @include('marketplace.videos.tile') @endunless
         @empty
             <div>
                 @if($filters)<h2>No videos match these filters yet.</h2><a class="text-link" href="{{ route('marketplace.public.watch') }}">Browse all maker videos</a>

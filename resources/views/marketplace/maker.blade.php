@@ -5,7 +5,7 @@
 @php
     $photos = app(\App\Services\Marketplace\MakerProfile::class)->photos($maker);
     $portrait = $channelArt ? $channelArt.'-avatar.webp' : $maker->image_url;
-    $cover = $channelArt ? $channelArt.'-cover.webp' : ($photos ? route('marketplace.public.maker.photo', [$maker->slug, array_key_first($photos)]) : $storeGoods->first()['photo_url'] ?? null);
+    $cover = app(\App\Services\Marketplace\MakerProfile::class)->coverImage($maker) ?? ($storeGoods->first()['photo_url'] ?? null);
     $picturedProducts = $listings->getCollection()->filter(fn ($product) => !empty($product->images[0]))->take(6);
     $communityUrl = route('marketplace.public.community.index', ['maker' => $maker->slug]);
 @endphp

@@ -27,7 +27,20 @@
             @else<a class="text-link" href="{{ route('marketplace.public.join', request()->only('maker', 'role', 'follow')) }}">New here? Create an account</a>@endif
             <p class="fine-print"><a class="text-link" href="{{ rtrim(config('app.url'), '/') }}/marketplace/operations">Everbranch team sign-in</a></p>
         </section>
-        <img src="{{ asset('images/marketplace/welcome/'.match ($role) { 'maker' => 'maker', 'market' => 'market', default => 'customer' }.'.webp') }}" alt="" width="960" height="640">
+        @php
+            [$joinPhoto, $photoDescription] = match ($role) {
+                'maker' => ['/images/marketplace/modern-forestry/pouring-candles.webp', 'Sarah Collins hand-pouring Modern Forestry candles.'],
+                'market' => ['/images/marketplace/events/greenville-saturday-market.webp', 'Greenville Saturday Market, photographed by Denton Harryman in 2008.'],
+                default => ['/images/marketplace/categories/ceramics.jpg', 'Handmade ceramic mugs on a shop table.'],
+            };
+            if ($followMaker && ($makerPhoto = app(\App\Services\Marketplace\MakerProfile::class)->coverImage($followMaker))) {
+                $joinPhoto = $makerPhoto;
+                $photoDescription = $followMaker->name;
+            }
+        @endphp
+        <figure class="join-photograph"><img src="{{ $joinPhoto }}" alt="{{ $photoDescription }}" fetchpriority="high">
+            @if($role === 'market' && !$followMaker)<figcaption><a href="https://www.flickr.com/photos/120143184@N05/47951589872" rel="external">Greenville Saturday Market · Denton Harryman, 2008</a></figcaption>@endif
+        </figure>
     </div>
 @else
     <header class="customer-intro">

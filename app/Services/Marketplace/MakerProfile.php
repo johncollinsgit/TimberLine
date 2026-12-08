@@ -71,6 +71,17 @@ class MakerProfile
         return $active ? $link : null;
     }
 
+    public function coverImage(Maker $maker): ?string
+    {
+        $photo = array_key_first($this->photos($maker));
+        if ($photo !== null) {
+            return route('marketplace.public.maker.photo', [$maker->slug, $photo]);
+        }
+        $art = $maker->channelArt();
+
+        return config('marketplace-makers.'.$maker->slug.'.cover_image') ?? ($art ? $art.'-cover.webp' : $maker->image_url);
+    }
+
     public function photos(Maker $maker): array
     {
         return $maker->private_details['public_profile']['photos'] ?? [];

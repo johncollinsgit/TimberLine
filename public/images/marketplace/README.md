@@ -13,7 +13,7 @@ The first-visit welcome dialog uses the original Markets & Makers watercolor of 
 
 `pottery-workbench.webp` is an AI-generated watercolor illustration of a pottery workshop. It appears in market invitations and account graphics, separate from actual maker listings.
 
-The three decorative welcome illustrations use original ImageGen watercolors. The customer signup shows a basket of peaches, the maker signup shows a potter in an indigo apron, and the organizer signup shows white pop-up tents. The illustrations represent account roles. Event pages use the event organizer’s sources for photographs.
+The three decorative welcome illustrations use original ImageGen watercolors. The welcome artwork includes a basket of peaches, a potter in an indigo apron, and white pop-up tents. The account pages use role-specific photography. The illustrations represent account roles. Event pages use the event organizer’s sources for photographs.
 
 `events/florida-strawberry-festival.webp` is a resized editorial photo of the festival midway supplied in the [Florida Strawberry Festival media gallery](https://flstrawberryfestival.com/media-2/general-photos/) for use with festival stories. The [original Ferris wheel photograph](https://flstrawberryfestival.com/wp-content/uploads/2022/03/Ferris-Wheel-1.jpg) is credited to Florida Strawberry Festival®. Use it only alongside coverage of the festival.
 
@@ -25,6 +25,8 @@ Carolina Barrel Co.’s cover and avatar use the company’s [official storefron
 photos, reused from `everbranch-field-showroom/public/sample/assets/`. They
 illustrate the Everbranch/M&M brand and must not be represented as participating
 makers, endorsements, or a specific maker's actual workshop.
+
+The photographs in `modern-forestry/` come from the maker’s published [founding story](https://theforestrystudio.com/pages/blog) and [candle-making page](https://theforestrystudio.com/pages/about-our-candles). They show John and Sarah Collins and Sarah pouring candles. Use them in their maker stories or as credited examples of a participating maker.
 
 The local-only `marketplace:demo` command uses illustrative Unsplash images via
 their image URLs. Fictional maker/product names are labeled as preview data and

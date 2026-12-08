@@ -12,8 +12,7 @@
             @php
                 $bio = app(\App\Services\Marketplace\MakerProfile::class)->biography($maker);
                 $url = route('marketplace.public.maker', $maker->slug);
-                $art = $maker->channelArt();
-                $cover = $art ? $art.'-cover.webp' : $maker->image_url;
+                $cover = app(\App\Services\Marketplace\MakerProfile::class)->coverImage($maker);
             @endphp
             <article class="directory-card">
                 <a href="{{ $url }}" class="directory-art" aria-label="Meet {{ $maker->name }}">
