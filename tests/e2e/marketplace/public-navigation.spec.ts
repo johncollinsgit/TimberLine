@@ -158,6 +158,26 @@ test('header navigation fits narrow phones, tablets and desktop windows', async 
     }
 });
 
+test('nearby locations cluster and organizer media loads only after a visitor opens it', async ({ page, isMobile }) => {
+    await loadPublicPages(page, true, '/markets');
+    const post = page.getByRole('link', { name: 'View @fixturemarket on Instagram' });
+    await expect(post).toHaveAttribute('href', 'https://www.instagram.com/p/fixtureMedia/');
+    await expect(page.locator('iframe[src*="instagram.com"]')).toHaveCount(0);
+    await post.click();
+    const dialog = page.getByRole('dialog', { name: 'Organizer gallery' });
+    await expect(dialog).toBeVisible();
+    await expect(dialog.locator('iframe')).toHaveAttribute('src', 'https://www.instagram.com/p/fixtureMedia/embed/');
+    await expect(dialog.getByRole('link', { name: 'Open on Instagram' })).toHaveAttribute('href', await post.getAttribute('href') as string);
+    await dialog.getByRole('button', { name: 'Close' }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(post).toBeFocused();
+    if (isMobile) await page.getByRole('button', { name: 'Map', exact: true }).click();
+    const cluster = page.locator('.market-cluster').filter({ hasText: '2 locations' });
+    await expect(cluster).toBeVisible();
+    await cluster.click();
+    await expect(page.locator('.market-pin:not(.market-cluster)')).toHaveCount(2);
+});
+
 test('market list and map select the same dates at a shared location', async ({ page, isMobile }) => {
     await loadPublicPages(page);
     const phoneNav = page.getByRole('navigation', { name: 'Mobile navigation' });
