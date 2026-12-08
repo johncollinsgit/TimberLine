@@ -1,3 +1,4 @@
+@include('marketplace.partials.store-order-status', ['checkoutId' => $line->order->checkout_id,'makerId' => $line->maker_id])
 @unless($line->order->test_mode)
     @php
         $gross = $line->unit_price_cents * $line->quantity;

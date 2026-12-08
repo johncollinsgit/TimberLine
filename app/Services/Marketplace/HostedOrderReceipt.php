@@ -26,7 +26,8 @@ class HostedOrderReceipt
             return;
         }
         $attributes = collect($order['customAttributes'] ?? [])->pluck('value', 'key');
-        $uuid = $attributes['markets_makers_checkout'] ?? null;
+        $bound = Checkout::where('provider', MarketplaceHostedShopify::PROVIDER)->where('group_key', 'shop:'.$settings['maker_id'])->where('provider_order_gid', $gid)->first();
+        $uuid = $bound?->uuid ?? $attributes['markets_makers_checkout'] ?? null;
         if (! is_string($uuid) || ! Str::isUuid($uuid)) {
             return;
         }
@@ -38,7 +39,7 @@ class HostedOrderReceipt
             $snap = $checkout->snapshot;
             abort_unless($snap['domain'] === $domain && (int) $snap['maker_id'] === (int) $settings['maker_id']
                 && $snap['app_id'] === $settings['app_id'] && $snap['mode'] === $settings['mode']
-                && hash_equals($snap['nonce'], $attributes['markets_makers_reference'] ?? '') && $order['test'] === ($snap['mode'] === 'test')
+                && ($checkout->provider_order_gid === $gid || hash_equals($snap['nonce'], $attributes['markets_makers_reference'] ?? '')) && $order['test'] === ($snap['mode'] === 'test')
                 && (! $checkout->provider_order_gid || $checkout->provider_order_gid === $gid), 409, 'Channel order reference needs review.');
             $payment = $order['displayFinancialStatus'];
             if (! in_array($payment, ['PAID', 'REFUNDED', 'PARTIALLY_REFUNDED'], true)) {
@@ -70,7 +71,8 @@ class HostedOrderReceipt
                 || $subtotal > $snap['unit_cents'] * $snap['quantity'] || $refunded > $gross
                 || ($payment === 'PARTIALLY_REFUNDED' && $money('subtotalPriceSet') - $subtotal !== $refunded);
             $result = ['provider_updated_at' => $updated->toISOString(), 'number' => $order['name'], 'gross_cents' => $gross, 'refund_cents' => $refunded,
-                'merchandise_cents' => $subtotal, 'units' => $units, 'commission_bps' => $snap['commission_bps'], 'unit_fee' => $snap['unit_fee'],
+                'merchandise_cents' => $subtotal, 'original_merchandise_cents' => $money('subtotalPriceSet'), 'units' => $units,
+                'gross_merchandise_cents' => $snap['unit_cents'] * $snap['quantity'], 'original_units' => $snap['quantity'], 'video_tag_id' => $snap['video_tag_id'] ?? null, 'commission_bps' => $snap['commission_bps'], 'unit_fee' => $snap['unit_fee'],
                 'fee_cents' => $review ? null : intdiv($subtotal * $snap['commission_bps'] + 5000, 10000) + $units * $snap['unit_fee'],
                 'fulfillment' => $order['displayFulfillmentStatus'], 'payment' => $payment, 'test' => $order['test']];
             $receipt->update(['status' => $review ? 'review' : ($payment === 'REFUNDED' ? 'reversed' : ($order['test'] ? 'test' : 'receivable')), 'result' => $result]);

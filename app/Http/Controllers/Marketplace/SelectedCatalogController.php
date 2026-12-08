@@ -60,7 +60,19 @@ class SelectedCatalogController extends Controller
             $state = 'Connect an installed USD retail Shopify store with product and inventory read access to browse variants.';
         }
 
-        return response()->view('marketplace.selected-catalog', compact('maker', 'page', 'state', 'selected'))
+        $enabledShops = [];
+        foreach ($selected->pluck('shop_domain')->unique() as $domain) {
+            try {
+                $installed = app(\App\Services\Marketplace\MarketplaceHostedShopify::class)->settings($domain);
+                if (($installed['enabled'] ?? false) && (int) $installed['maker_id'] === $maker->id) {
+                    $enabledShops[] = $domain;
+                }
+            } catch (ConnectionException|HttpExceptionInterface) {
+                continue;
+            }
+        }
+
+        return response()->view('marketplace.selected-catalog', compact('maker', 'page', 'state', 'selected', 'enabledShops'))
             ->header('Cache-Control', 'private, no-store');
     }
 

@@ -43,7 +43,7 @@ beforeEach(function () {
     config(['marketplace.order_channels' => [$domain => ['maker_id' => $this->maker->id, 'app_id' => '12345', 'webhook_secret' => 'test-hook',
         'storefront_token' => 'storefront-fixture', 'admin_token' => 'admin-fixture', 'mode' => 'test', 'enabled' => true]]]);
     $this->key = (string) Str::uuid();
-    $this->state = (object) ['payment' => 'PAID', 'subtotal' => '40.00', 'refunded' => '0.00', 'units' => 2, 'app' => 'gid://shopify/App/12345', 'unavailable' => false, 'carts' => 0];
+    $this->state = (object) ['test' => true, 'payment' => 'PAID', 'subtotal' => '40.00', 'refunded' => '0.00', 'units' => 2, 'app' => 'gid://shopify/App/12345', 'unavailable' => false, 'carts' => 0];
     $state = $this->state;
     Http::preventStrayRequests();
     Http::fake(function (Request $request) use ($domain, $state) {
@@ -72,7 +72,7 @@ beforeEach(function () {
             return Http::response([], 503);
         }
 
-        return Http::response(['data' => ['shop' => ['myshopifyDomain' => $domain], 'order' => ['id' => 'gid://shopify/Order/100', 'name' => '#100', 'test' => true,
+        return Http::response(['data' => ['shop' => ['myshopifyDomain' => $domain], 'order' => ['id' => 'gid://shopify/Order/100', 'name' => '#100', 'test' => $state->test,
             'app' => ['id' => $state->app], 'customAttributes' => $state->attributes, 'displayFinancialStatus' => $state->payment, 'updatedAt' => now()->toISOString(),
             'displayFulfillmentStatus' => 'UNFULFILLED', 'cancelledAt' => null, 'taxesIncluded' => false, 'subtotalPriceSet' => $money('40.00'),
             'currentSubtotalPriceSet' => $money($state->subtotal), 'totalPriceSet' => $money('44.50'), 'totalRefundedSet' => $money($state->refunded),
@@ -135,4 +135,17 @@ it('rejects unverified channel attribution and recovers a stored provider signal
     $this->state->unavailable = false;
     $this->artisan('marketplace:reconcile')->assertSuccessful();
     expect(PaymentEvent::where('status', 'failed')->count())->toBe(0)->and(Operation::where('kind', MarketplaceHostedShopify::FEE)->count())->toBe(1);
+});
+
+it('includes confirmed merchant-collected sales once in the maker report and only charges the agreed commission', function () {
+    $config = config('marketplace.order_channels');
+    $config['connected-channel.myshopify.com']['mode'] = 'live';
+    config(['marketplace.order_channels' => $config]);
+    $this->state->test = false;
+    ($this->buy)()->assertRedirect();
+    ($this->send)()->assertNoContent();
+    $summary = app(\App\Services\Marketplace\MakerStats::class)->report($this->maker, 7, \Carbon\CarbonImmutable::now());
+    expect($summary['current']['orders'])->toBe(1)->and($summary['current']['net_cents'])->toBe(4000)
+        ->and(Operation::where('kind', MarketplaceHostedShopify::FEE)->sole()->status)->toBe('receivable');
+    expect(Order::count())->toBe(0);
 });

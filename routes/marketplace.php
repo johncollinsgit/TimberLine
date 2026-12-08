@@ -166,6 +166,7 @@ Route::middleware(['auth', MarketplaceAppHost::class])->prefix('marketplace')->n
 });
 
 Route::middleware(['auth', MarketplaceAppHost::class.':operator'])->prefix('marketplace/operations')->name('marketplace.operator.')->group(function (): void {
+    Route::get('/channel-commissions', [\App\Http\Controllers\Marketplace\ChannelCheckoutController::class, 'operations'])->name('channel-commissions');
     Route::get('/event-pickup', [\App\Http\Controllers\Marketplace\EventPickupOperations::class, 'index'])->name('pickup');
     Route::post('/event-pickup/lines/{line}/shipping-quote', [\App\Http\Controllers\Marketplace\EventPickupResolutionController::class, 'invoice'])->whereNumber('line')->name('pickup.quote');
     Route::post('/event-pickup/program', [\App\Http\Controllers\Marketplace\EventPickupOperations::class, 'designate'])->name('pickup.program');

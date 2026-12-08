@@ -155,10 +155,13 @@ class StorefrontController extends Controller
         $identity = $access->identity($request);
         $preferences = $identity ? $favorites->productPreferences($identity, $listing) : collect();
 
-        $eventChoices = app(\App\Services\Marketplace\EventPickupOffers::class)->productChoices($listing, $identity);
+        $storeAvailable = app(\App\Services\Marketplace\ExternalOrderStores::class)->available($listing);
+        $canPurchase = $storeAvailable && $listing->stock_quantity > 0 && app(\App\Services\Marketplace\MarketplaceRates::class)->accepted($listing)
+            && app(\App\Services\Marketplace\MarketplaceCheckout::class)->blockers() === [];
+        $eventChoices = $storeAvailable ? app(\App\Services\Marketplace\EventPickupOffers::class)->productChoices($listing, $identity) : [];
         $people = app(\App\Services\Marketplace\MakerProfile::class)->linkedProfiles($listing->maker);
 
-        return view('marketplace.product', [...compact('listing', 'identity', 'preferences', 'eventChoices', 'people'), 'locations' => PickupLocation::query()->whereIn('id', $listing->pickup_location_ids ?? [])->whereNotIn('id', \App\Models\Marketplace\Market::select('pickup_location_id')->whereNotNull('pickup_location_id'))->where('active', true)->get()->filter(fn ($location) => app(\App\Services\Marketplace\MarketplaceMarkets::class)->pickupAvailable($listing->maker, $location->id))]);
+        return view('marketplace.product', [...compact('listing', 'identity', 'preferences', 'eventChoices', 'people', 'canPurchase'), 'locations' => PickupLocation::query()->whereIn('id', $listing->pickup_location_ids ?? [])->whereNotIn('id', \App\Models\Marketplace\Market::select('pickup_location_id')->whereNotNull('pickup_location_id'))->where('active', true)->get()->filter(fn ($location) => app(\App\Services\Marketplace\MarketplaceMarkets::class)->pickupAvailable($listing->maker, $location->id))]);
     }
 
     public function maker(string $slug, Request $request, MarketplaceAccess $access, \App\Services\Marketplace\MakerProfile $profile)

@@ -29,3 +29,7 @@ Route::get('/maker/{id}/channel-orders', [\App\Http\Controllers\Marketplace\Chan
 
 Route::get('/watch/{videoId}/products/{tagId}', [\App\Http\Controllers\Marketplace\TaggedProductController::class, 'show'])->whereNumber(['videoId', 'tagId'])->name('watch.preview');
 Route::post('/watch/{videoId}/products/{tagId}/save', [\App\Http\Controllers\Marketplace\TaggedProductController::class, 'save'])->middleware('throttle:90,1')->whereNumber(['videoId', 'tagId'])->name('watch.preview-save');
+
+Route::get('/maker/{id}/store-orders', [\App\Http\Controllers\Marketplace\ExternalOrderStoreController::class, 'index'])->whereNumber('id')->name('external-orders');
+Route::post('/maker/{id}/store-orders', [\App\Http\Controllers\Marketplace\ExternalOrderStoreController::class, 'bind'])->whereNumber('id')->middleware('throttle:12,1')->name('external-orders.bind');
+Route::post('/maker/{id}/store-orders/{uuid}/pause', [\App\Http\Controllers\Marketplace\ExternalOrderStoreController::class, 'pause'])->whereNumber('id')->whereUuid('uuid')->name('external-orders.pause');

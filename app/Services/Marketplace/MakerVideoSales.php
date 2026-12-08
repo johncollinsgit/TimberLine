@@ -51,6 +51,19 @@ class MakerVideoSales
             $totals[$bucket]['net_merchandise_cents'] += $line->netMerchandiseCents();
         }
 
+        $channelSales = \App\Models\Marketplace\Operation::where('kind', MarketplaceHostedShopify::FEE)->where('subject_id', $maker->id)->where('status', 'receivable')->cursor();
+        foreach ($channelSales as $sale) {
+            $receipt = $sale->result;
+            $tag = $receipt['video_tag_id'] ?? null;
+            if (! $tag || ! in_array($tag, $tagIds, true) || $receipt['test'] || $receipt['units'] < 1) {
+                continue;
+            }
+            $bucket = $byTag ? $tag : 0;
+            $totals[$bucket] ??= ['orders' => 0, 'net_merchandise_cents' => 0];
+            $totals[$bucket]['orders']++;
+            $totals[$bucket]['net_merchandise_cents'] += $receipt['merchandise_cents'];
+        }
+
         return $totals;
     }
 }

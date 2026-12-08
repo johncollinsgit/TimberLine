@@ -56,6 +56,18 @@ class ChannelCheckoutController extends Controller
         return response()->view('marketplace.channel-statement', compact('maker', 'receipts'))->header('Cache-Control', 'private, no-store');
     }
 
+    public function operations(Request $request)
+    {
+        $filters = $request->validate(['state' => 'nullable|in:receivable,reversed,review,test', 'maker' => 'nullable|integer|min:1']);
+        $receipts = Operation::where('kind', MarketplaceHostedShopify::FEE)
+            ->when($filters['state'] ?? null, fn ($q, $value) => $q->where('status', $value))
+            ->when($filters['maker'] ?? null, fn ($q, $value) => $q->where('subject_id', $value))
+            ->latest('id')->paginate(30)->withQueryString();
+        $makers = \App\Models\Marketplace\Maker::whereIn('id', $receipts->pluck('subject_id'))->pluck('name', 'id');
+
+        return response()->view('marketplace.channel-operations', compact('receipts', 'makers', 'filters'))->header('Cache-Control', 'private, no-store');
+    }
+
     public function webhook(Request $request, MarketplaceHostedShopify $api)
     {
         $raw = $request->getContent();

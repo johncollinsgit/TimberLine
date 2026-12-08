@@ -17,7 +17,7 @@ class MarketplaceHostedShopify
 
     public const GRANT = 'query HostedGrant { shop { myshopifyDomain currencyCode primaryDomain { host } } currentAppInstallation { app { id } accessScopes { handle } } }';
 
-    public const CART = 'mutation HostedCart($input: CartInput!) { cartCreate(input: $input) { cart { id checkoutUrl lines(first:2) { nodes { quantity merchandise { ... on ProductVariant { id price { amount currencyCode } } } } } } userErrors { field message } } }';
+    public const CART = 'mutation HostedCart($input: CartInput!, $channelId: ID) @inContext(channelId: $channelId) { cartCreate(input: $input) { cart { id checkoutUrl lines(first:2) { nodes { quantity merchandise { ... on ProductVariant { id price { amount currencyCode } } } } } } userErrors { field message } } }';
 
     public function settings(string $domain): array
     {
@@ -66,13 +66,14 @@ class MarketplaceHostedShopify
         $row = ChannelVariant::publiclyVisible()->with('maker')->findOrFail($selection);
         abort_unless(app(StoreOrderChannels::class)->ready($row), 423, 'This product is available to preview and save.');
         $settings = $this->settings($row->shop_domain);
+        $attribution = $request->session()->pull('marketplace.channel_video_tags.'.$row->id, []);
         $checkout = Checkout::firstOrCreate(['uuid' => $key], ['provider' => self::PROVIDER, 'group_key' => 'shop:'.$row->maker_id, 'session_hash' => $owner,
             'status' => 'creating', 'identity_id' => app(MarketplaceAccess::class)->identity($request)?->id, 'expires_at' => now()->addDay(),
             'snapshot' => ['selection_id' => $row->id, 'maker_id' => $row->maker_id, 'maker' => $row->maker->name, 'domain' => $row->shop_domain,
                 'app_id' => $settings['app_id'], 'variant' => 'gid://shopify/ProductVariant/'.$row->variant_id,
                 'mode' => $settings['mode'], 'title' => $row->title, 'unit_cents' => $row->snapshot['price_cents'], 'quantity' => $quantity,
                 'nonce' => Str::random(40), 'commission_bps' => $row->maker->hasRetailFeeBenefit() ? 500 : 650, 'unit_fee' => 20,
-                'terms' => StoreOrderChannels::TERMS, 'video_tag_id' => $request->session()->get('marketplace.channel_video_tags.'.$row->id)]]);
+                'terms' => StoreOrderChannels::TERMS, 'video_tag_id' => (($attribution['expires'] ?? 0) > now()->timestamp ? $attribution['tag'] : null)]]);
 
         return DB::transaction(function () use ($checkout, $request, $owner, $row, $quantity, $settings) {
             $checkout = Checkout::lockForUpdate()->findOrFail($checkout->id);
@@ -86,7 +87,7 @@ class MarketplaceHostedShopify
             $domain = $snap['domain'];
             $verified = $this->verify($domain, $snap['maker_id']);
             abort_unless($verified['mode'] === $snap['mode'] && $verified['app_id'] === $snap['app_id'], 409);
-            $result = $this->graph($domain, $settings, self::CART, ['input' => [
+            $result = $this->graph($domain, $settings, self::CART, ['channelId' => $settings['channel_gid'] ?? null, 'input' => [
                 'sourceName' => 'markets-and-makers', 'lines' => [['quantity' => $quantity, 'merchandiseId' => $snap['variant']]], 'attributes' => [
                     ['key' => 'markets_makers_checkout', 'value' => $checkout->uuid], ['key' => 'markets_makers_reference', 'value' => $snap['nonce']],
                 ],

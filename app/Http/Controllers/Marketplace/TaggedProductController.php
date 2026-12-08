@@ -31,7 +31,7 @@ class TaggedProductController extends Controller
         $card = $catalog->resolve($video->maker, $tag->product_key);
         abort_unless($card && $card['available'] && $card['lane'] === 'maker_store', 410);
         if ($selection = $this->selection($video, $tag)) {
-            $request->session()->put('marketplace.channel_video_tags.'.$selection->id, $tag->id);
+            $request->session()->put('marketplace.channel_video_tags.'.$selection->id, ['tag' => $tag->id, 'expires' => now()->addMinutes(30)->timestamp]);
 
             return redirect()->route('marketplace.public.selected-catalog.visit', $selection->id);
         }

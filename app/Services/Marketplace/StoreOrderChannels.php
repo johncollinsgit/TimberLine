@@ -13,7 +13,16 @@ class StoreOrderChannels
 
     public function editorialCheckout(Maker $maker, array $item): ?string
     {
-        if ($item['purchase_mode'] === 'quote' || ! $maker->tenant_id) {
+        if ($item['purchase_mode'] === 'quote') {
+            return null;
+        }
+        if ($slug = $item['native_listing_slug'] ?? null) {
+            $listing = $maker->listings()->publiclyVisible()->where('slug', $slug)->where('stock_quantity', '>', 0)->first();
+            if ($listing && app(MarketplaceRates::class)->accepted($listing) && app(MarketplaceCheckout::class)->blockers() === [] && app(ExternalOrderStores::class)->available($listing)) {
+                return route('marketplace.public.product', $listing->slug);
+            }
+        }
+        if (! $maker->tenant_id) {
             return null;
         }
         $row = ChannelVariant::publiclyVisible()->where('maker_id', $maker->id)->where('snapshot->url', $item['product_url'])->first();
@@ -41,7 +50,11 @@ class StoreOrderChannels
         if (($terms['terms'] ?? null) !== self::TERMS) {
             return false;
         }
-        $settings = app(MarketplaceHostedShopify::class)->settings($row->shop_domain);
+        try {
+            $settings = app(MarketplaceHostedShopify::class)->settings($row->shop_domain);
+        } catch (\Illuminate\Http\Client\ConnectionException|\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface) {
+            return false;
+        }
         if (! ($row->snapshot['available'] ?? false) || (int) ($settings['maker_id'] ?? 0) !== (int) $row->maker_id
             || ! filled($settings['storefront_token'] ?? null) || ! filled($settings['app_id'] ?? null) || ! filled($settings['webhook_secret'] ?? null)
             || (($settings['mode'] ?? null) === 'test' && app()->environment('production'))
