@@ -75,6 +75,11 @@ class SocialController extends Controller
         $name = $this->social->names($kind, [$target])->get($target) ?? abort(404);
         $viewer = $this->access->identity($request);
         $actors = $this->social->actors($viewer)->filter(fn ($n, $k) => str_starts_with($k, $kind.':'));
+        $ownProfile = $actors->has($kind.':'.$target);
+        if ($kind === 'person' && $viewer && ! $ownProfile) {
+            $edge = $this->social->edges($kind, $viewer->id)->get($target);
+            abort_if($edge && ($edge->low_blocked || $edge->high_blocked), 404);
+        }
         $maker = $kind === 'maker' ? Maker::findOrFail($target) : null;
         $circles = $this->groups->memberships($kind, $target);
         $markets = $maker ? Market::where('status', 'published')->whereHas('makers', fn ($q) => $q->where('marketplace_makers.id', $maker->id)->where('marketplace_market_makers.status', 'approved'))
@@ -87,14 +92,11 @@ class SocialController extends Controller
                 continue;
             }
             $edge = $this->social->edges($kind, (int) $id)->get($target);
-            if ($kind === 'person' && $edge && ($edge->low_blocked || $edge->high_blocked)) {
-                abort(404);
-            }
             $connections->put($key, ['label' => $label, 'edge' => $edge, 'mutuals' => $this->social->mutuals($kind, (int) $id, $target),
                 'sharedCircles' => $edge?->accepted ? $circles->whereIn('id', $this->groups->memberships($kind, (int) $id)->pluck('id')) : collect()]);
         }
 
-        return view('marketplace.social.profile', compact('viewer', 'kind', 'target', 'name', 'maker', 'circles', 'markets', 'names', 'connections'));
+        return view('marketplace.social.profile', compact('viewer', 'kind', 'target', 'name', 'maker', 'circles', 'markets', 'names', 'connections', 'ownProfile'));
     }
 
     public function friendship(Request $request, string $kind, int $target)

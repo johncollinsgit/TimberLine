@@ -49,3 +49,12 @@
 .social-network form.inline-actions { margin-block: .65rem; flex-wrap: wrap; }
 .social-network .text-button, .social-network .button { min-height: 44px; }
 .social-network :is(select, input, textarea) { min-width: 0; max-width: 100%; }
+
+@media (max-width: 680px) {
+    .social-network :is(.social-roster, h3) .community-author {
+        display: inline-flex;
+        align-items: center;
+        min-height: 44px;
+    }
+    .social-network :is(#circles, #connections, #preferences) { scroll-margin-top: 1rem; }
+}

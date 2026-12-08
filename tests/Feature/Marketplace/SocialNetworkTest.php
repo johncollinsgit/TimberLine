@@ -154,3 +154,20 @@ test('supporter recognition includes verified channel purchases while protecting
     $sale->update(['status' => 'refunded', 'provider_cart' => ['receipt' => $receipt]]);
     expect($names->forMaker($this->maker))->toBeEmpty();
 });
+
+test('customer community navigation exposes only opted in profile and friend links', function () {
+    $url = $this->network.'/profiles/person/';
+    $this->get($this->network)->assertOk()->assertSee('Join the community');
+    $this->withSession(['marketplace_identity' => $this->fan->id])->get($this->network)->assertOk()
+        ->assertSee('Set up my community profile')->assertDontSee('View my community profile');
+    foreach ([$this->fan, $this->owner] as $person) {
+        DB::table('marketplace_social_people')->insert(['identity_id' => $person->id, 'public_name' => 'Fixture '.$person->id, 'discoverable' => true]);
+    }
+    $this->get($this->network)->assertSee('View my community profile')->assertSee($url.$this->fan->id);
+    $this->get($url.$this->fan->id)->assertSee('Edit my community profile')->assertDontSee('Report profile');
+    $this->post($url.$this->owner->id.'/friend', ['actor' => 'person:'.$this->fan->id, 'action' => 'request'])->assertRedirect();
+    $this->get($this->network)->assertSee($url.$this->owner->id);
+    $this->withSession(['marketplace_identity' => $this->owner->id])->post($url.$this->fan->id.'/friend', ['actor' => 'person:'.$this->owner->id, 'action' => 'block'])->assertRedirect();
+    DB::table('marketplace_social_people')->where('identity_id', $this->fan->id)->update(['discoverable' => false]);
+    $this->withSession(['marketplace_identity' => $this->fan->id])->get($url.$this->owner->id)->assertNotFound();
+});

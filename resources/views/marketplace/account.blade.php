@@ -14,7 +14,7 @@
                     <a href="{{ route($joining ? 'marketplace.public.join' : 'marketplace.public.account', ['role' => $key, ...request()->only('maker', 'follow')]) }}" @if($role === $key) aria-current="page" @endif>{{ $label }}</a>
                 @endforeach
             </nav>
-            <p>{{ match($role) { 'maker' => 'Manage your shop, check sales and video stats, and plan advertising.', 'market' => 'Manage market dates, review maker applications and see who is coming.', default => 'Follow your favorite makers, choose your Top 8, and keep track of orders and pickups.' } }}</p>
+            <p>{{ match($role) { 'maker' => 'Manage your shop, check sales and video stats, and plan advertising.', 'market' => 'Manage market dates, review maker applications and see who is coming.', default => 'Follow your favorite makers, choose your Top 8, join maker circles, and track orders and pickups.' } }}</p>
             <form action="{{ route('marketplace.public.account.link') }}" method="post" class="stack">@csrf
                 <input type="hidden" name="role" value="{{ $role }}">
                 @if(is_string(request('maker')))<input type="hidden" name="maker" value="{{ request('maker') }}">@endif
@@ -51,7 +51,7 @@
         @empty<p>Follow a maker from a post or their shop to see them here.</p><a class="text-link" href="{{ route('marketplace.public.home') }}#feed">Browse the maker feed</a>@endforelse
         {{ $followed->links('marketplace.partials.pagination') }}
     </section>
-    <section class="panel account-profile" id="profile"><h2>Edit your profile</h2><p>Your profile and followed makers are private to your account.</p>
+    <section class="panel account-profile" id="profile"><h2>Edit your profile</h2><p>Your account details and followed makers are private. Choose a public name in <a class="text-link" href="{{ route('marketplace.public.social.hub') }}#preferences">community preferences</a> to connect with friends.</p>
         <form action="{{ route('marketplace.public.account.profile') }}" method="post" enctype="multipart/form-data" class="stack" data-profile-form>@csrf
             <label>Display name<input name="name" autocomplete="nickname" value="{{ old('name', $identity->name) }}" required maxlength="100"></label>
             <label>Town <small>(optional)</small><input name="town" autocomplete="address-level2" value="{{ old('town', $profile?->town) }}" maxlength="100"></label>

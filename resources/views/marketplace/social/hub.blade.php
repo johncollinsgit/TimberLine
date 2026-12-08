@@ -4,6 +4,13 @@
 <div class="page-shell community-page social-network">
     <h1>Circles and friends</h1>
     <nav class="feed-tabs" aria-label="Community pages"><a href="{{ route('marketplace.public.community.index') }}">Community posts</a><a href="#circles">Maker circles</a>@if($viewer)<a href="#connections">Friends</a><a href="#preferences">Preferences</a>@endif</nav>
+    @if(!$viewer)
+        <a class="button" href="{{ route('marketplace.public.join', ['role'=>'customer']) }}">Join the community</a>
+    @elseif($prefs?->discoverable)
+        <a class="button secondary" href="{{ route('marketplace.public.social.profile', ['person',$viewer->id]) }}">View my community profile</a>
+    @else
+        <a class="button secondary" href="#preferences">Set up my community profile</a>
+    @endif
     <section id="circles"><h2>Maker circles</h2>
         @forelse($circles as $circle)
             <article class="community-entry"><div class="community-byline">
@@ -39,7 +46,7 @@
                 @else<a class="button secondary" href="{{ route('marketplace.public.makers') }}">Find maker friends</a>@endif
                 @forelse($edges as $id=>$edge)
                     @if(isset($names[$id]) || $edge->{(int)$ownId === (int)$edge->low_id ? 'low_blocked' : 'high_blocked'})
-                        <article class="community-entry"><h3>{{ $names[$id] ?? 'Unavailable profile' }}</h3>
+                        <article class="community-entry"><h3>@if(isset($names[$id]) && !$edge->low_blocked && !$edge->high_blocked)<a class="community-author" href="{{ route('marketplace.public.social.profile', [$kind,$id]) }}">{{ $names[$id] }}</a>@else{{ $names[$id] ?? 'Unavailable profile' }}@endif</h3>
                             @include('marketplace.social.friend-form',['targetId'=>$id,'actorKey'=>$actor,'edge'=>$edge])
                         </article>
                     @endif
@@ -58,6 +65,6 @@
                 <button class="button">Save preferences</button>
             </form>
         </section>
-    @else<a class="button" href="{{ route('marketplace.public.join') }}">Join the community</a>@endif
+    @endif
 </div>
 @endsection

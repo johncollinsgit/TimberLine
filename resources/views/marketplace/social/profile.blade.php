@@ -26,6 +26,8 @@
         @forelse($names as $label)<p><strong>{{ $label }}</strong></p>@empty<p>Recognition is open to community members who choose to participate.</p>@endforelse
         <a href="{{ route('marketplace.public.social.hub') }}#preferences" class="text-link">Manage recognition</a></section>
     @endif
-    @if($viewer)@include('marketplace.social.report',['reportKind'=>$kind,'reportId'=>$target])@endif
+    @if($ownProfile && $kind === 'person')
+        <a class="button secondary" href="{{ route('marketplace.public.social.hub') }}#preferences">Edit my community profile</a>
+    @elseif($viewer && ! $ownProfile)@include('marketplace.social.report',['reportKind'=>$kind,'reportId'=>$target])@endif
 </div>
 @endsection
