@@ -19,11 +19,9 @@
     <div class="watch-grid">
         @forelse($videos as $video)
             <article class="watch-tile">
-                <a href="{{ route('marketplace.public.watch.show', $video->id) }}">
-                    <img src="{{ route('marketplace.public.watch.poster', $video->id) }}" alt="" loading="lazy">
-                    <small>{{ \App\Models\Marketplace\MakerVideo::THEMES[$video->theme] }} · {{ gmdate($video->duration >= 3600 ? 'G:i:s' : 'i:s', (int) $video->duration) }}</small>
-                    <h2>{{ $video->title }}</h2>
-                </a>
+                @include('marketplace.videos.media')
+                <small>{{ \App\Models\Marketplace\MakerVideo::THEMES[$video->theme] }}</small>
+                <h2><a href="{{ route('marketplace.public.watch.show', $video->id) }}">{{ $video->title }}</a></h2>
                 <a class="text-link" href="{{ route('marketplace.public.maker', $video->maker->slug) }}">{{ $video->maker->name }}</a>
             </article>
         @empty

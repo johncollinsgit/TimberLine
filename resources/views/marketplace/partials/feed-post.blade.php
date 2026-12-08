@@ -26,16 +26,17 @@
             <input type="hidden" name="following" value="{{ $followedMakers->has($maker->id) ? '0' : '1' }}">
             <input type="hidden" name="feed" value="{{ $following ? 'following' : 'all' }}"><input type="hidden" name="posts" value="{{ $posts->currentPage() }}"><input type="hidden" name="post_anchor" value="{{ $anchor }}">
             <button class="follow-action" aria-label="{{ $followedMakers->has($maker->id) ? 'Unfollow' : 'Follow' }} {{ $maker->name }}">{{ $followedMakers->has($maker->id) ? 'Unfollow' : '+ Follow' }}</button>
-        </form>@else<a class="follow-action" href="{{ route('marketplace.public.account', ['maker' => $maker->slug]) }}" aria-label="Sign in to follow {{ $maker->name }}">+ Follow</a>@endif
+        </form>@else<a class="follow-action" href="{{ route('marketplace.public.join', ['maker' => $maker->slug, 'follow' => 1]) }}" aria-label="Sign in to follow {{ $maker->name }}">+ Follow</a>@endif
     </header>
-    @if($picture)<a href="{{ $url }}" class="post-media" aria-label="{{ $record->title ?? $maker->name }}">
+    @if($kind === 'video')
+        @include('marketplace.videos.media', ['video' => $record])
+    @elseif($picture)<a href="{{ $url }}" class="post-media" aria-label="{{ $record->title ?? $maker->name }}">
         <img src="{{ $picture }}" alt="{{ $kind === 'listing' ? $record->title : '' }}" @if($loop->first) fetchpriority="high" @else loading="lazy" @endif>
-        @if($kind === 'video')<span class="post-play">▶ &nbsp;{{ gmdate($record->duration >= 3600 ? 'G:i:s' : 'i:s', (int) $record->duration) }}</span>@endif
     </a>@endif
     <div class="post-copy"><div class="post-title"><h2><a href="{{ $url }}">{{ $record->title ?? $maker->name }}</a></h2>@if($kind === 'listing')<strong>${{ number_format($record->price_cents / 100, 2) }}</strong>@endif</div>
         @if($caption = Str::limit($kind === 'maker' ? $maker->story : $record->description, 200))<p>{{ $caption }}</p>@endif
         <div class="post-tools"><a class="post-action" href="{{ $url }}">{{ match ($kind) { 'listing' => 'Shop this piece', 'video' => 'Watch video', default => 'Visit shop' } }}</a>
-        <details data-share-post class="post-share"><summary>Share</summary><div><label>Post link<input type="url" readonly value="{{ $url }}"></label><button type="button" hidden data-title="{{ $record->title ?? $maker->name }}">Share link</button><small role="status"></small></div></details>
+        @unless($kind === 'video')<details data-share-post class="post-share"><summary>Share</summary><div><label>Post link<input type="url" readonly value="{{ $url }}"></label><button type="button" hidden data-title="{{ $record->title ?? $maker->name }}">Share link</button><small role="status"></small></div></details>@endunless
         </div>
     </div>
 </article>

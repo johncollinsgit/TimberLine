@@ -6,21 +6,25 @@
 @if(!$identity)
     <div class="customer-welcome">
         <section><h1>{{ $joining ? 'Make yourself at home.' : 'Sign in to the market.' }}</h1>
+            @if($followMaker)
+                <div class="join-follow-maker">@include('marketplace.partials.craft-avatar', ['maker' => $followMaker])<strong>Follow {{ $followMaker->name }}</strong></div>
+            @endif
             <nav class="role-picker" aria-label="Choose your workspace">
                 @foreach(['customer' => 'Customer', 'maker' => 'Maker', 'market' => 'Market organizer'] as $key => $label)
-                    <a href="{{ route($joining ? 'marketplace.public.join' : 'marketplace.public.account', ['role' => $key, ...request()->only('maker')]) }}" @if($role === $key) aria-current="page" @endif>{{ $label }}</a>
+                    <a href="{{ route($joining ? 'marketplace.public.join' : 'marketplace.public.account', ['role' => $key, ...request()->only('maker', 'follow')]) }}" @if($role === $key) aria-current="page" @endif>{{ $label }}</a>
                 @endforeach
             </nav>
             <p>{{ match($role) { 'maker' => 'Manage your shop, check sales and video stats, and plan advertising.', 'market' => 'Manage market dates, review maker applications and see who is coming.', default => 'Follow your favorite makers, choose your Top 8, and keep track of orders and pickups.' } }}</p>
             <form action="{{ route('marketplace.public.account.link') }}" method="post" class="stack">@csrf
                 <input type="hidden" name="role" value="{{ $role }}">
                 @if(is_string(request('maker')))<input type="hidden" name="maker" value="{{ request('maker') }}">@endif
+                @if($followMaker)<input type="hidden" name="follow" value="1">@endif
                 <label>Email address<input type="email" name="email" value="{{ old('email') }}" autocomplete="email" required placeholder="you@example.com"></label>
                 <button class="button">{{ $joining ? 'Email me a link to join' : 'Email me a sign-in link' }}</button>
                 <p class="fine-print">Your link works once and expires in 15 minutes.</p>
             </form>
-            @if($joining)<a class="text-link" href="{{ route('marketplace.public.account', request()->only('maker', 'role')) }}">Already a member? Sign in</a>
-            @else<a class="text-link" href="{{ route('marketplace.public.join', request()->only('maker', 'role')) }}">New here? Create an account</a>@endif
+            @if($joining)<a class="text-link" href="{{ route('marketplace.public.account', request()->only('maker', 'role', 'follow')) }}">Already a member? Sign in</a>
+            @else<a class="text-link" href="{{ route('marketplace.public.join', request()->only('maker', 'role', 'follow')) }}">New here? Create an account</a>@endif
             <p class="fine-print"><a class="text-link" href="{{ rtrim(config('app.url'), '/') }}/marketplace/operations">Everbranch team sign-in</a></p>
         </section>
         <img src="{{ asset('images/marketplace/welcome/'.match ($role) { 'maker' => 'maker', 'market' => 'market', default => 'customer' }.'.webp') }}" alt="" width="960" height="640">
@@ -34,6 +38,7 @@
     @if($profile?->bio)<p class="customer-bio">{{ $profile->bio }}</p>@endif
     <p><a class="text-link" href="{{ route('marketplace.public.pickup.asks') }}">Your pickup requests</a></p>
     <section aria-label="Your workspaces" class="hub-cards">
+        <a href="{{ route('marketplace.public.social.hub') }}"><h2>Your community</h2><p>Friends, maker circles and invitations.</p></a>
         <a href="{{ route('marketplace.public.account.favorites') }}"><h2>Favorites &amp; Top 8</h2><p>Saved products, likes, and the makers you want to feature.</p></a>
         @foreach($shops as $membership)
             <article><h2>{{ $membership->maker->name }}</h2><div class="hub-actions"><a href="{{ route('marketplace.public.maker.dashboard', $membership->maker_id) }}">Maker dashboard</a><a href="{{ route('marketplace.public.maker.stats', $membership->maker_id) }}">Stats</a></div></article>

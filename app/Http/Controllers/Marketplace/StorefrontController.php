@@ -13,10 +13,10 @@ use App\Models\Marketplace\PickupLocation;
 use App\Models\Marketplace\Setting;
 use App\Services\Marketplace\CustomerFavorites;
 use App\Services\Marketplace\EditorialShopCatalog;
+use App\Services\Marketplace\MakerFollows;
 use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\MarketplaceCheckout;
 use App\Services\Marketplace\MarketplaceFeed;
-use App\Services\Marketplace\MarketplaceNotifications;
 use App\Services\Marketplace\MarketplaceShopCategories;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -122,11 +122,15 @@ class StorefrontController extends Controller
         ]);
     }
 
-    public function makers()
+    public function makers(Request $request, MarketplaceAccess $access)
     {
-        return view('marketplace.makers', [
+        $identity = $access->identity($request);
+
+        return response()->view('marketplace.makers', [
             'makers' => Maker::query()->where('status', 'approved')->orderBy('name')->orderBy('id')->paginate(8),
-        ]);
+            'identity' => $identity,
+            'followedMakers' => $identity ? DB::table('marketplace_maker_follows')->where('identity_id', $identity->id)->pluck('maker_id')->flip() : collect(),
+        ])->header('Cache-Control', 'private, no-store');
     }
 
     public function editorialProduct(string $makerSlug, string $productSlug, Request $request, EditorialShopCatalog $catalog, \App\Services\Marketplace\MakerProfile $profile, MarketplaceAccess $access, CustomerFavorites $favorites)
@@ -193,11 +197,7 @@ class StorefrontController extends Controller
         $context = $request->validate(['following' => 'required|boolean', 'feed' => 'sometimes|in:all,following', 'posts' => 'sometimes|integer|min:1', 'post_anchor' => ['sometimes', 'regex:/^post-(maker|video|listing)-[0-9]+$/D']]);
         $pair = ['identity_id' => $identity->id, 'maker_id' => $maker->id];
         if ($request->boolean('following')) {
-            DB::transaction(function () use ($pair, $identity, $maker): void {
-                if (DB::table('marketplace_maker_follows')->insertOrIgnore($pair)) {
-                    app(MarketplaceNotifications::class)->followed($identity, $maker);
-                }
-            });
+            app(MakerFollows::class)->follow($identity, $maker);
         } else {
             DB::table('marketplace_maker_follows')->where($pair)->delete();
         }

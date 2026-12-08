@@ -27,7 +27,10 @@ class WatchController extends Controller
 
     public function live(MakerLiveStream $stream)
     {
-        return view('marketplace.videos.watch-live', ['liveShows' => $stream->visible()]);
+        $liveShows = $stream->visible();
+        $recording = $liveShows->isEmpty() ? MakerVideo::published()->with('maker')->latest('publish_at')->latest('id')->first() : null;
+
+        return view('marketplace.videos.watch-live', compact('liveShows', 'recording'));
     }
 
     public function show(int $videoId, MakerVideoCatalog $catalog)

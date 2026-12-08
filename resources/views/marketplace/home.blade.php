@@ -1,6 +1,6 @@
 @extends('marketplace.layout')
 @section('title', 'The maker feed')
-@push('head') @vite('resources/js/marketplace-feed.js') @endpush
+@push('head') @vite('resources/js/marketplace-videos.js') @endpush
 @section('content')
 <div class="craft-floor community-floor">
     <aside class="community-rail">

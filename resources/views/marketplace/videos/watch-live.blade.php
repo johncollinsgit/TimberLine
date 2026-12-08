@@ -9,7 +9,12 @@
     @else
         <section class="craft-empty">
             <h2>No makers are live right now.</h2>
-            <a class="text-link" href="{{ route('marketplace.public.watch') }}">Browse recorded maker videos</a>
+            @if($recording)
+                <article class="recent-film"><h3>{{ $recording->title }}</h3><p>Recorded by <a href="{{ route('marketplace.public.maker', $recording->maker->slug) }}">{{ $recording->maker->name }}</a></p>
+                    @include('marketplace.videos.media', ['video' => $recording])
+                </article>
+            @endif
+            <a class="button secondary"  href="{{ route('marketplace.public.watch') }}">Browse recorded maker videos</a>
         </section>
     @endif
 </div>
