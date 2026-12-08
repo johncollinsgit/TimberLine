@@ -16,6 +16,9 @@ function initializeDirectory(root) {
     const groups = new Map();
     const params = new URLSearchParams(location.search);
     panel.hidden = false;
+    // Size the desktop grid before Leaflet computes its center and zoom.
+    // On phones the map is initialized while visible, then hidden for List.
+    if (!mobile.matches) root.classList.add('map-ready');
     const map = L.map(canvas, { scrollWheelZoom: false, minZoom: 3, maxZoom: 19, maxBounds: [[-85, -180], [85, 180]], maxBoundsViscosity: 1 })
         .setView([34.85, -82.36], 9);
     if (params.has('south')) {
