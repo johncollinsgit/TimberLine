@@ -95,6 +95,10 @@ class WatchController extends Controller
         }
         $tag->increment('clicks');
 
+        if ($card['lane'] === 'maker_store') {
+            return redirect()->route('marketplace.public.watch.preview', [$video->id, $tag->id], 303);
+        }
+
         return redirect()->away($card['href'], 303);
     }
 }

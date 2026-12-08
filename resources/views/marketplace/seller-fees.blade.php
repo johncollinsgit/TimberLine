@@ -13,19 +13,26 @@
     </header>
 
     <section aria-labelledby="schedule-title">
-        <h2 id="schedule-title">What a U.S. sale costs</h2>
+        <h2 id="schedule-title">When shoppers pay Markets &amp; Makers</h2>
         <dl class="fee-schedule">
             <div><dt>Marketplace fee</dt><dd><strong>6.5%</strong> of merchandise sales. Verified Everbranch Retail makers pay <b>5%</b>.</dd></div>
             <div><dt>Payment processing</dt><dd><strong>3% + 25¢</strong> per order. The fixed 25¢ applies once, even when several items sell.</dd></div>
             <div><dt>Sold-item fee</dt><dd><strong>20¢</strong> for each unit sold. Listing an item costs $0.</dd></div>
         </dl>
-        <p>Fees apply to merchandise prices before marketplace-funded discounts. Shipping and sales tax are excluded. If a shopper leaves our marketplace to buy from your own storefront, that referral carries no marketplace sale fee.</p>
+        <p>We calculate these fees on merchandise before marketplace-funded discounts. Shipping and sales tax are excluded.</p>
+    </section>
+
+    <section aria-labelledby="shopify-fees">
+        <h2 id="shopify-fees">When shoppers pay your Shopify store</h2>
+        <p>With a connected Markets &amp; Makers channel and accepted terms, shoppers choose a product here and open your Shopify checkout with that item already in their bag. Your store receives the payment and handles fulfillment and returns.</p>
+        <p>We record the sale when Shopify confirms payment. Our fee is 6.5% of eligible merchandise, or 5% for verified Retail makers, plus 20¢ per unit sold. Your own processor charges its usual rate. For one $30 item, the marketplace fee and sold-item fee total $2.15 at the standard rate or $1.70 with verified Retail.</p>
+        <p>Shoppers can save a product marked Preview. An ordinary shop referral carries no marketplace sale fee. A custom quote with an affiliate agreement uses that maker’s separate terms.</p>
     </section>
 
     <section id="fee-calculator" class="fee-calculator" aria-labelledby="calculator-title">
         <div>
             <h2 id="calculator-title">Calculate your earnings</h2>
-            <p>Estimate an order of identical items at the same price.</p>
+            <p>Estimate a Markets &amp; Makers checkout order of identical items at the same price, including payment processing.</p>
             <form method="get" action="{{ route('marketplace.public.fees') }}#fee-calculator">
                 <div class="fee-inputs">
                     <label>Item price (USD)

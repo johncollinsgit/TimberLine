@@ -134,7 +134,7 @@ class MakerCommunity
             if ($enabled !== null && ! $enabled) {
                 continue;
             }
-            DB::table('marketplace_customer_notifications')->insertOrIgnore(['identity_id' => $recipient, 'event_key' => hash('sha256',$event.':'.$key),
+            DB::table('marketplace_customer_notifications')->insertOrIgnore(['identity_id' => $recipient, 'event_key' => hash('sha256', $event.':'.$key),
                 'kind' => 'social_'.$event, 'subject_id' => $subject, 'maker_id' => $kind === 'maker' ? $id : null, 'message' => $message, 'created_at' => now()]);
         }
     }

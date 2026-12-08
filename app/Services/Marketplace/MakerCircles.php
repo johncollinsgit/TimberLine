@@ -90,7 +90,7 @@ class MakerCircles
                     $query->update(['status' => 'removed', 'moderator' => false]);
                     break;
                 case 'promote':
-                    abort_unless($status === 'member',409);
+                    abort_unless($status === 'member', 409);
                     $query->update(['moderator' => true]);
                     break;
             }

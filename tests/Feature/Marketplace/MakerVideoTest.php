@@ -341,7 +341,7 @@ it('rejects other makers products and drafts and prevents mismatched, disconnect
     $catalog = Mockery::mock(MakerVideoCatalog::class);
     $this->app->instance(MakerVideoCatalog::class, $catalog);
     $catalog->shouldReceive('resolve')->once()->andReturn(['available' => true, 'href' => 'https://maker.example/products/cup?variant=123', 'lane' => 'maker_store']);
-    $this->post($url)->assertStatus(303)->assertRedirect('https://maker.example/products/cup?variant=123')->assertSessionMissing('marketplace.video_tags');
+    $this->post($url)->assertStatus(303)->assertRedirect($url)->assertSessionMissing('marketplace.video_tags');
     $catalog->shouldReceive('resolve')->once()->andReturn(['available' => true, 'href' => $this->published.'/products/cup', 'lane' => 'marketplace', 'listing_id' => 15]);
     $this->post($url)->assertStatus(303)->assertSessionHas('marketplace.video_tags.15', $tag->id);
     expect($tag->fresh()->clicks)->toBe(2);

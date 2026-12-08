@@ -2,7 +2,7 @@
 
 A marketplace maker owner opens **Manage connected store products** to browse the linked Everbranch tenant’s installed USD retail Shopify catalog. Sharing one published variant authorizes its display on the maker page and the marketplace shop. Each selected variant keeps its source shop, product, inventory item and variant identities. The owner can revoke a selection immediately, including during a provider outage.
 
-Markets & Makers displays the source photo, label, price and online availability. A click rechecks the exact source variant and links to its canonical product option. The maker’s checkout owns the payment, receipt, stock and fulfillment. The marketplace records no paid sale, fee, customer or reward for this referral. Marketplace checkout listings and the private attributed-order pilot have independent agreements and readiness checks.
+Markets & Makers displays the selected source photo, variant, price and availability. Ordinary products open an internal preview and can be saved privately. A selected product can offer checkout after the maker installs the dedicated Markets & Makers channel, connects its publication and Storefront token, and accepts fee terms. The site checks the exact variant, quantity and price when creating a Shopify cart. The buyer continues to the maker’s Shopify checkout, where the maker collects payment and handles fulfillment and returns. Signed provider events and a matching order reread establish the receipt and marketplace fee. A saved product or a visit earns no commission. The Modern Forestry live acceptance test remains parked.
 
 ## Source synchronization
 

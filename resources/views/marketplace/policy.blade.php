@@ -10,7 +10,7 @@
             @case('shipping')
                 <section>
                     <h2>Buying from a maker’s website</h2>
-                    <p>When you follow a shop link and pay on a maker’s website, the maker arranges delivery or pickup. Check the available destinations, shipping price and timing there before paying. Your confirmation and tracking updates come from that store.</p>
+                    <p>For a connected Shopify product, choose the item on Markets &amp; Makers and continue to the maker’s checkout. Your selected item and quantity go with you. The maker’s store shows delivery options and any available express payment methods, including Shop Pay when offered. The maker sends your confirmation and fulfills the order.</p>
                 </section>
                 <section>
                     <h2>Requesting a quote</h2>
@@ -45,11 +45,11 @@
                 <section>
                     <h2>Your account and public posts</h2>
                     <p>Sign-in links use your email address. Your saved products are private. Your Top 8 maker list also starts private. If you choose to share it, anyone with the link can see those makers. You can turn sharing off again.</p>
-                    <p>Public community posts and replies show the name submitted for publication. Photos you submit for public posts go through review. You choose separately whether the marketplace may feature a submitted photo. A maker owner chooses whether to attach a public person profile to a business page.</p>
+                    <p>Public community posts and replies show the name submitted for publication. Photos you submit for public posts go through review. You choose separately whether the marketplace may feature a submitted photo. A maker owner chooses whether to attach a public person profile to a business page. Public maker and market affiliations appear on profiles. Friend requests and friendships are private. Top Supporters displays the names of members who opt into recognition. Purchase details and amounts stay private.</p>
                 </section>
                 <section>
                     <h2>Orders and fulfillment</h2>
-                    <p>For marketplace orders, the payment service handles checkout. The marketplace records order items, payment and fulfillment status, the checkout email and any shipping address. Makers fulfilling their items can see the contact and delivery details they need. Marketplace staff can review orders and refunds. These details stay off public maker and market pages.</p>
+                    <p>For marketplace orders, the payment service handles checkout. The marketplace records order items, payment and fulfillment status, the checkout email and any shipping address. Makers fulfilling their items can see the contact and delivery details they need. Marketplace staff can review orders and refunds. These details stay off public maker and market pages. For a connected Shopify checkout, the maker’s store collects payment and confirms the order, refund and fulfillment status with Markets &amp; Makers. You can open the maker’s confirmation for delivery or return help.</p>
                 </section>
                 @break
         @endswitch
