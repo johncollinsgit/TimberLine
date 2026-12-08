@@ -4,7 +4,6 @@
 <article class="page-shell narrow">
     <a class="text-link" href="{{ route('marketplace.public.markets') }}">All markets</a>
     <h1>{{ $market->name }}</h1>
-    @include('marketplace.partials.event-cover', ['size' => 'hero'])
     @php
         $start = $market->starts_at->timezone($market->timezone);
         $end = $market->ends_at->timezone($market->timezone);
@@ -14,6 +13,24 @@
     @else
         {{ $market->dateLabel() }}
     @endif</strong><br>{{ $market->address }}</p>
+    @php
+        $covers = app(\App\Services\Marketplace\MarketCovers::class);
+        $cover = $covers->display($market, 'hero');
+        $post = $covers->instagram($market);
+    @endphp
+    @if($cover['scope'] === 'artwork' && $post)
+        @php($permalink = 'https://www.instagram.com/'.($post['type'] ?? 'p').'/'.$post['post'].'/')
+        <section class="event-inline-post" data-organizer-media aria-labelledby="event-organizer-post-title">
+            <div class="organizer-dispatch-heading">
+                <h2 id="event-organizer-post-title">{{ $post['title'] }}</h2>
+                @include('marketplace.partials.organizer-media-switch')
+            </div>
+            <a class="organizer-source" href="{{ $permalink }}" rel="external">Original post from {{ '@'.$post['handle'] }}</a>
+            @include('marketplace.partials.organizer-inline-media')
+        </section>
+    @else
+        @include('marketplace.partials.event-cover', ['size' => 'hero'])
+    @endif
     @if(str_starts_with($market->source?->source_key ?? '', 'village:2026-12-'))
         <p>The organizer announced extended hours starting Friday, December 11. <a class="text-link" href="https://www.instagram.com/p/DglyaIxOjhT/">Check the latest market hours</a>.</p>
     @endif

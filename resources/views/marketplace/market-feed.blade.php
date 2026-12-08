@@ -33,10 +33,10 @@
         @endforelse
     </div>
     @if($organizerPosts->isNotEmpty())
-        <section class="organizer-dispatches" aria-labelledby="organizer-post-title" data-market-dispatches>
+        <section class="organizer-dispatches" aria-labelledby="organizer-post-title" data-organizer-media>
             <div class="organizer-dispatch-heading">
                 <h2 id="organizer-post-title">From the organizers on Instagram</h2>
-                <label class="organizer-media-switch" hidden><input type="checkbox" role="switch" data-instagram-photos checked> Show Instagram photos</label>
+                @include('marketplace.partials.organizer-media-switch')
             </div>
             <div class="organizer-post-grid">
                 @foreach($organizerPosts as ['market' => $market, 'post' => $post, 'photo' => $photo])
@@ -49,7 +49,7 @@
                                 <figcaption>@include('marketplace.partials.event-credit', ['cover' => $photo])</figcaption>
                             </figure>
                         @else
-                            <div class="organizer-inline-media" data-instagram-inline="{{ $permalink }}embed/" data-embed-title="{{ $post['title'] }} from {{ '@'.$post['handle'] }}" hidden></div>
+                            @include('marketplace.partials.organizer-inline-media')
                         @endif
                         <footer>
                             <a class="organizer-event" href="{{ route('marketplace.public.markets.show', $market->slug) }}"><strong>{{ $market->name }}</strong><span>{{ $market->dateLabel() }}</span></a>

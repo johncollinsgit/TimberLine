@@ -132,8 +132,8 @@ test('organizers manage individual Instagram posts independently of photo grants
     $this->post($edit, [...$fields, 'permalink' => 'https://www.instagram.com/trfarmersmarket/'])->assertSessionHasErrors('permalink');
     $this->post($edit, [...$fields, 'official' => '0'])->assertSessionHasErrors('official');
     $this->post($edit, $fields)->assertRedirect();
-    $this->get($public)->assertOk()->assertSee('https://www.instagram.com/reel/fixture-post/')->assertSeeText('View @marketfixture on Instagram')->assertDontSee('igsh=')
-        ->assertDontSee('DgfSzacMZgd')->assertDontSee('instagram.com/reel/fixture-post/embed');
+    $this->get($public)->assertOk()->assertSee('https://www.instagram.com/reel/fixture-post/')->assertSeeText('Original post from @marketfixture')->assertDontSee('igsh=')
+        ->assertDontSee('DgfSzacMZgd')->assertSee('data-instagram-inline="https://www.instagram.com/reel/fixture-post/embed/"', false);
     $this->post($this->base.'/organizer/markets/'.$event->id.'/cover', ['remove' => true])->assertRedirect();
     $this->get($public)->assertSee('fixture-post');
     $this->post($edit, ['remove' => true])->assertRedirect();
@@ -166,7 +166,11 @@ test('markets start near the Upstate while name search and map bounds reach othe
     $this->get($this->base.'/markets')->assertOk()->assertSee($local->slug)->assertDontSee($florida->slug);
     $this->get($this->base.'/markets?q=Florida')->assertOk()->assertSee($florida->slug);
     $this->get($this->base.'/markets?south=27.9&north=28.2&west=-82.3&east=-82.0')->assertOk()->assertSee($florida->slug);
-    $this->get($this->base.'/markets?area=all')->assertOk()->assertSee($florida->slug);
+    $this->get($this->base.'/markets?area=all')->assertOk()->assertSee($florida->slug)->assertDontSee('data-instagram-inline=', false);
+    $this->get($this->base.'/markets/'.$local->slug)->assertOk()->assertSee('data-instagram-inline=', false)
+        ->assertSeeText('Original post from @trfarmersmarket')->assertSeeText('Saturday, December 12, 2026');
+    $this->get($this->base.'/markets/'.$florida->slug)->assertOk()->assertDontSee('data-instagram-inline=', false)
+        ->assertSee('florida-strawberry-festival.webp');
 });
 
 test('venue covers match exact addresses, carry licenses and keep the feed on the current holiday post', function (): void {

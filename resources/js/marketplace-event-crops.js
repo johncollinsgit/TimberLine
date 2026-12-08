@@ -1,7 +1,6 @@
-const feed = document.querySelector('[data-market-dispatches]');
-if (feed) {
-    const choice = feed.querySelector('[data-instagram-photos]');
-    const panels = [...feed.querySelectorAll('[data-instagram-inline]')];
+for (const media of document.querySelectorAll('[data-organizer-media]')) {
+    const choice = media.querySelector('[data-instagram-photos]');
+    const panels = [...media.querySelectorAll('[data-instagram-inline]')];
     const preference = 'mm_hide_organizer_embeds';
     let observer;
     const load = panel => {
