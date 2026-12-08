@@ -147,6 +147,10 @@ test('the quiet market feed suggests three distinct upcoming markets in the Upst
         ->assertDontSeeText('Florida Strawberry Festival');
     $dispatches = $response->viewData('organizerPosts');
     expect($dispatches->pluck('post.post')->unique()->count())->toBe($dispatches->count())->and($dispatches->count())->toBeGreaterThan(2);
+    expect($dispatches->count())->toBe(7)->and($dispatches->first()['post']['handle'])->toBe('gvillesatmarket');
+    $response->assertSeeText('Denton Harryman / Greenville Daily Photo, 2008')->assertSee('data-instagram-inline="https://www.instagram.com/p/DglHlSNkd1R/embed/"', false)
+        ->assertSeeText('Show Instagram photos')->assertSeeText('Original post');
+    expect($this->get($this->base.'/market-feed?area=all')->assertOk()->viewData('organizerPosts'))->toHaveCount(9);
     $nearby = $response->viewData('nearby');
     expect($nearby)->toHaveCount(3)->and($nearby->pluck('name')->unique())->toHaveCount(3);
     $this->artisan('marketplace:import-market-events', ['--photo-coverage' => true])

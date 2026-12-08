@@ -158,6 +158,25 @@ test('header navigation fits narrow phones, tablets and desktop windows', async 
     }
 });
 
+test('the market feed shows inline organizer media by default and remembers when a visitor hides it', async ({ page }) => {
+    await loadPublicPages(page, true, '/market-feed');
+    const card = page.locator('[data-organizer-account="fixturemarket"]');
+    await card.scrollIntoViewIfNeeded();
+    const photoSwitch = page.getByRole('switch', { name: 'Show Instagram photos' });
+    await expect(photoSwitch).toBeChecked();
+    await expect(card.locator('iframe')).toHaveAttribute('src', 'https://www.instagram.com/p/fixtureMedia/embed/');
+    await photoSwitch.uncheck();
+    await expect(card.locator('iframe')).toHaveCount(0);
+    await page.reload();
+    await expect(photoSwitch).not.toBeChecked();
+    await expect(card.locator('iframe')).toHaveCount(0);
+    await expect(card.getByRole('link', { name: 'Original post from @fixturemarket' }))
+        .toHaveAttribute('href', 'https://www.instagram.com/p/fixtureMedia/');
+    await photoSwitch.check();
+    await card.scrollIntoViewIfNeeded();
+    await expect(card.locator('iframe')).toHaveCount(1);
+});
+
 test('nearby locations cluster and organizer media loads only after a visitor opens it', async ({ page, isMobile }) => {
     await loadPublicPages(page, true, '/markets');
     const post = page.getByRole('link', { name: 'View @fixturemarket on Instagram' });

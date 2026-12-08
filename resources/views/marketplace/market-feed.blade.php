@@ -33,20 +33,37 @@
         @endforelse
     </div>
     @if($organizerPosts->isNotEmpty())
-        <section class="organizer-dispatches" aria-labelledby="organizer-post-title">
-            <h2 id="organizer-post-title">From the organizers on Instagram</h2>
-            @foreach($organizerPosts as ['market' => $market, 'post' => $post])
-                @php($date = $market->starts_at->timezone($market->timezone))
-                <article>
-                    <time datetime="{{ $date->toDateString() }}" aria-label="{{ $date->format('F j, Y') }}"><span>{{ $date->format('M') }}</span><b>{{ $date->format('j') }}</b></time>
-                    <div class="organizer-dispatch-body">
-                        <span>{{ '@'.$post['handle'] }}</span>
-                        <h3>{{ $post['title'] }}</h3>
-                        <a class="text-link" href="{{ route('marketplace.public.markets.show', $market->slug) }}">{{ $market->name }} · Event details</a>
-                    </div>
-                    <a class="button secondary compact" href="https://www.instagram.com/{{ $post['type'] ?? 'p' }}/{{ $post['post'] }}/" data-event-instagram="{{ $post['post'] }}" data-instagram-type="{{ $post['type'] ?? 'p' }}" data-post-title="{{ $post['title'] }}">View post<span class="sr-only"> from {{ '@'.$post['handle'] }}</span></a>
-                </article>
-            @endforeach
+        <section class="organizer-dispatches" aria-labelledby="organizer-post-title" data-market-dispatches>
+            <div class="organizer-dispatch-heading">
+                <h2 id="organizer-post-title">From the organizers on Instagram</h2>
+                <label class="organizer-media-switch" hidden><input type="checkbox" role="switch" data-instagram-photos checked> Show Instagram photos</label>
+            </div>
+            <div class="organizer-post-grid">
+                @foreach($organizerPosts as ['market' => $market, 'post' => $post, 'photo' => $photo])
+                    @php($permalink = 'https://www.instagram.com/'.($post['type'] ?? 'p').'/'.$post['post'].'/')
+                    <article class="organizer-card" data-organizer-account="{{ $post['handle'] }}">
+                        <header><span>{{ '@'.$post['handle'] }}</span><h3>{{ $post['title'] }}</h3></header>
+                        @if($photo)
+                            <figure>
+                                <img src="{{ $photo['src'] }}" alt="{{ $photo['alt'] }}" width="680" height="425" loading="{{ $loop->first ? 'eager' : 'lazy' }}">
+                                <figcaption>{{ $photo['scope'] === 'market' ? 'Market photo' : 'Event photo' }} · <a href="{{ $photo['source'] }}" rel="external">{{ $photo['credit'] }}</a></figcaption>
+                            </figure>
+                        @else
+                            <div class="organizer-inline-media" data-instagram-inline="{{ $permalink }}embed/" data-embed-title="{{ $post['title'] }} from {{ '@'.$post['handle'] }}" hidden></div>
+                        @endif
+                        <footer>
+                            <a class="organizer-event" href="{{ route('marketplace.public.markets.show', $market->slug) }}"><strong>{{ $market->name }}</strong><span>{{ $market->dateLabel() }}</span></a>
+                            <a class="organizer-source" href="{{ $permalink }}" rel="external">Original post<span class="sr-only"> from {{ '@'.$post['handle'] }}</span></a>
+                        </footer>
+                    </article>
+                @endforeach
+            </div>
+            @if($moreOrganizerPosts || $organizerPage > 1)
+                <nav class="inline-actions" aria-label="Organizer posts">
+                    @if($organizerPage > 1)<a class="button secondary compact" href="{{ request()->fullUrlWithQuery(['organizer_page' => $organizerPage - 1]) }}#organizer-post-title">Previous posts</a>@endif
+                    @if($moreOrganizerPosts)<a class="button secondary compact" href="{{ request()->fullUrlWithQuery(['organizer_page' => $organizerPage + 1]) }}#organizer-post-title">More organizer posts</a>@endif
+                </nav>
+            @endif
         </section>
     @endif
     @if($authors->isEmpty() && !$viewer)

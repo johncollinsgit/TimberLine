@@ -93,6 +93,8 @@ class MarketController extends Controller
         }
 
         $organizerPosts = collect();
+        $organizerPage = max(1, (int) ($request->validate(['organizer_page' => 'nullable|integer|min:1|max:1000'])['organizer_page'] ?? 1));
+        $moreOrganizerPosts = false;
         if ($posts->currentPage() === 1) {
             $sourceKeys = collect(config('marketplace_event_instagram', []))->pluck('events')->flatten()->unique();
             $covers = app(MarketCovers::class);
@@ -102,10 +104,18 @@ class MarketController extends Controller
                 ->orderBy('starts_at')->orderBy('id')->lazy(24)
                 ->map(fn (Market $market) => ['market' => $market, 'post' => $covers->instagram($market)])
                 ->filter(fn ($item) => filled($item['post']['post'] ?? null))
-                ->unique('post.post')->take(6)->values()->collect();
+                ->unique('post.post')->skip(($organizerPage - 1) * 12)->take(13)->values()->collect();
+            $moreOrganizerPosts = $organizerPosts->count() > 12;
+            $organizerPosts = $organizerPosts->take(12);
+            $covers->attach((new Market)->newCollection($organizerPosts->pluck('market')->all()));
+            $organizerPosts = $organizerPosts->map(function ($item) use ($covers) {
+                $photo = $covers->display($item['market'], 'card');
+
+                return [...$item, 'photo' => isset($photo['credit']) ? $photo : null];
+            })->sortByDesc(fn ($item) => (bool) $item['photo'])->values();
         }
 
-        return view('marketplace.market-feed', compact('posts', 'viewer', 'authors', 'filters', 'nearby', 'organizerPosts'));
+        return view('marketplace.market-feed', compact('posts', 'viewer', 'authors', 'filters', 'nearby', 'organizerPosts', 'organizerPage', 'moreOrganizerPosts'));
     }
 
     private function discoveryFilters(Request $request): array
