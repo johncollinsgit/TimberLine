@@ -150,7 +150,7 @@ button, input, select, textarea { font-family: var(--sans); }
 .customer-account .account-profile h2,.customer-account #orders h2 { font-size: 32px; margin: 0 0 .4em; }
 .account-foot { margin-top: 36px; border-top: 1px solid var(--line); padding-top: 18px; display: flex; gap: 1em; align-items: center; flex-wrap: wrap; }
 .join-market { font-weight: 600; }
-@media (max-width: 700px) { .customer-welcome { grid-template-columns: 1fr; } .customer-welcome .join-photograph { grid-row: 1; } .join-photograph > img { height: 155px; object-position: 50% 36%; } }
+@media (max-width: 700px) { .customer-welcome { grid-template-columns: 1fr; } .customer-welcome .join-photograph { grid-row: 1; } .join-photograph > img { height: clamp(172px, 45vw, 210px); object-position: 50% 36%; } }
 @media (max-width: 1050px) { .site-header { flex-wrap: wrap; } .site-header nav { order: 3; width: 100%; } .site-header .header-actions { margin-left: auto; } }
 @media (max-width: 700px) {
     .site-header { padding: 13px 4% 0; gap: 12px; }
@@ -265,3 +265,5 @@ button, input, select, textarea { font-family: var(--sans); }
 .directory-actions :is(.text-link, .follow-action) { min-height: 44px; display: inline-flex; align-items: center; }
 .join-follow-maker { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
 @media (max-width: 620px) { .directory-cards { grid-template-columns: 1fr; } }
+
+.market-public-site :is(.join-photograph,.mm-profile-cover,.directory-art,.seller-photo) img[src$="/modern-forestry/pouring-candles.webp"] { object-position: 50% 8%; }
