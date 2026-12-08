@@ -77,11 +77,12 @@ class EvergroveChannelInstallation
             Operation::firstOrCreate(['uuid' => $this->key($domain)], ['subject_id' => $store->id, 'kind' => 'mm_hosted_store_install', 'status' => 'prepared', 'payload' => []]);
             $row = $this->installation($domain)->lockForUpdate()->firstOrFail();
             $data = $row->payload ?? [];
-            abort_if($row->status !== 'revoked' && isset($data['maker_id']) && ((int) $data['maker_id'] !== (int) $maker->id
-                || (int) $row->subject_id !== (int) $store->id || (int) $data['tenant_id'] !== (int) $store->tenant_id), 409, 'This store is already linked to another maker.');
-            if ($row->status === 'revoked') {
+            $expiredIntent = $row->status === 'prepared' && ($data['confirm_by'] ?? 0) < now()->timestamp;
+            if ($row->status === 'revoked' || $expiredIntent) {
                 $data = [];
             }
+            abort_if(isset($data['maker_id']) && ((int) $data['maker_id'] !== (int) $maker->id
+                || (int) $row->subject_id !== (int) $store->id || (int) $data['tenant_id'] !== (int) $store->tenant_id), 409, 'This store is already linked to another maker.');
             $row->update(['subject_id' => $store->id, 'status' => $row->status === 'connected' ? 'connected' : 'prepared',
                 'payload' => [...$data, 'maker_id' => $maker->id, 'tenant_id' => $maker->tenant_id, 'owner_id' => $identityId,
                     'domain' => $domain, 'confirm_by' => now()->addMinutes(30)->timestamp]]);

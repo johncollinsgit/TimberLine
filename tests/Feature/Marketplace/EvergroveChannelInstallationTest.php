@@ -166,3 +166,14 @@ test('only an owner of the maker can launch Shopify setup through the public mar
     $this->post($url, ['connect' => 1])->assertRedirect('https://admin.shopify.com/store/channel-fixture/oauth/install?client_id='.config('evergrove_channel.client_id'));
     expect(Operation::where('kind', 'mm_hosted_store_install')->sole()->payload['owner_id'])->toBe($member->id);
 });
+
+test('an abandoned setup expires without reserving the shop for the wrong maker', function () {
+    $this->install->prepare($this->maker, 17);
+    $second = Maker::create(['tenant_id' => $this->maker->tenant_id, 'name' => 'Second maker', 'slug' => 'other-channel-maker',
+        'status' => 'approved', 'city' => 'Easley', 'story' => 'Fixture']);
+    $install = $this->install;
+    expect(fn () => $install->prepare($second, 18))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+    $this->travel(31)->minutes();
+    $install->prepare($second, 18);
+    expect(Operation::where('kind', 'mm_hosted_store_install')->sole()->payload['maker_id'])->toBe($second->id);
+});

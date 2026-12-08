@@ -30,7 +30,7 @@
     @endif
     @if($moderators->isNotEmpty())
         @if($reported->isNotEmpty())<section class="community-entry"><h2>Reported contributions</h2>@foreach($reported as $flag)
-            <p><a href="{{ route('marketplace.public.community.permalink',$flag->id) }}">{{ $flag->public_name }} · View contribution</a></p><p>{{ $flag->report_reason }}</p>
+            <p><a href="{{ route('marketplace.public.community.permalink',$flag->id) }}">{{ $flag->public_name }} &middot; View contribution</a></p><p>{{ $flag->report_reason }}</p>
             <form method="post" class="inline-actions" action="{{ route('marketplace.public.social.circle.moderate',$circle->id) }}">@csrf
                 <input type="hidden" name="actor" value="{{ $moderators->keys()->first() }}"><input type="hidden" name="entry" value="{{ $flag->id }}">
                 <button class="button compact" name="action" value="hide">Remove contribution</button><button class="button secondary compact" name="action" value="dismiss">Dismiss report</button>
