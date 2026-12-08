@@ -2,6 +2,9 @@
 @section('title', $card['name'])
 @section('content')
 <article class="mm-profile mm-person" aria-labelledby="person-name">
+    @if($cover = app(\App\Services\Marketplace\MakerProfile::class)->coverImage($maker))
+        <a class="person-business-photo" href="{{ route('marketplace.public.maker', $maker->slug) }}" aria-label="Visit {{ $maker->name }}"><img src="{{ $cover }}" alt="" width="1100" height="320"></a>
+    @endif
     <div class="mm-profile-panel">
         <div class="mm-person-identity">
             @if(!empty($card['photo']))

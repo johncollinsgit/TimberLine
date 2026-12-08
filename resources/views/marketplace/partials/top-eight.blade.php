@@ -2,6 +2,9 @@
     @foreach($makers as $maker)
         <li>
             <a class="top-eight-maker" href="{{ route('marketplace.public.maker', $maker->slug) }}">
+                @if($cover = app(\App\Services\Marketplace\MakerProfile::class)->coverImage($maker))
+                    <img class="top-eight-cover" src="{{ $cover }}" loading="lazy" alt="" width="360" height="160">
+                @endif
                 <span class="top-eight-rank" aria-hidden="true">{{ $loop->iteration }}</span>
                 @include('marketplace.partials.craft-avatar')
                 <span><strong>{{ $maker->name }}</strong><small>{{ $maker->city }}</small></span>
