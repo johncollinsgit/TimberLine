@@ -210,11 +210,16 @@ test('a shopper can move between goods, the public people behind a maker, approv
     $maker = Maker::create(['name' => 'Modern Forestry', 'slug' => 'modern-forestry-nmeiji', 'city' => 'Powdersville', 'story' => 'Fixture', 'status' => 'approved']);
     $person = Maker::create(['name' => 'John Collins', 'slug' => 'john-collins-moloul', 'city' => 'Powdersville', 'story' => 'Fixture', 'status' => 'approved']);
     $market = \App\Models\Marketplace\Market::create(['name' => 'December Market', 'slug' => 'december-market', 'address' => 'Market Road', 'created_by' => 1, 'timezone' => 'America/New_York', 'starts_at' => now()->addDay(), 'ends_at' => now()->addDays(2), 'status' => 'published']);
+    \App\Models\Marketplace\MarketSource::create(['market_id' => $market->id, 'source_key' => 'december-market-test',
+        'source_url' => 'https://example.test/december-market', 'verified_on' => now()->toDateString(),
+        'latitude' => 34.923400, 'longitude' => -82.437500, 'content_hash' => hash('sha256', 'december-market-test')]);
     $market->makers()->attach($maker, ['status' => 'approved']);
     $good = '/shop/goods/'.$maker->slug.'/christmas-garland';
     $profile = '/makers/'.$maker->slug;
     $this->get($base.'/shop')->assertOk()->assertSee($good, false);
-    $this->get($base.$good)->assertOk()->assertDontSee('/makers/'.$person->slug, false);
+    $this->get($base.$good)->assertOk()->assertSee('data-product-markets', false)
+        ->assertSee('data-product-market-map', false)->assertSee('data-lat="34.9234', false)
+        ->assertSee('December Market')->assertDontSee('/makers/'.$person->slug, false);
     $owner = \App\Models\Marketplace\Identity::create(['email' => 'journey-owner@example.test', 'active' => true]);
     foreach ([$maker, $person] as $page) {
         \App\Models\Marketplace\Membership::create(['maker_id' => $page->id, 'identity_id' => $owner->id, 'role' => 'owner', 'active' => true]);
@@ -228,6 +233,11 @@ test('a shopper can move between goods, the public people behind a maker, approv
     $this->get($base.'/makers/'.$person->slug)->assertOk()->assertSee($profile, false)->assertSee($good, false);
     $this->get($base.$profile.'?section=products')->assertOk()->assertSee($good, false)->assertDontSee('id="maker-posts"', false);
     $this->get($base.$profile.'?section=markets')->assertOk()->assertSee('/markets/december-market', false)->assertDontSee('id="maker-goods"', false);
+    $listing = Listing::create(['maker_id' => $maker->id, 'slug' => 'market-candle', 'title' => 'Market candle',
+        'category' => 'Candles', 'description' => 'Fixture candle', 'images' => [], 'price_cents' => 3000,
+        'shipping' => true, 'status' => 'approved']);
+    $this->get($base.'/products/'.$listing->slug)->assertOk()->assertSee('data-product-market-map', false)
+        ->assertSee('data-lng="-82.4375', false)->assertSee('/markets/december-market', false);
     $this->get($base.'/markets/december-market')->assertOk()->assertSee($profile, false);
     $this->withSession(['marketplace_identity' => null])->get($base.'/community?maker='.$maker->slug)->assertOk()->assertSee('Sign in to post, comment or like');
     $market->makers()->updateExistingPivot($maker, ['status' => 'requested']);
