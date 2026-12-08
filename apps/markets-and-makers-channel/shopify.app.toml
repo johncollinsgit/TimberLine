@@ -1,0 +1,29 @@
+client_id = "98eba3e7bd160314e915617e59063d38"
+name = "Markets & Makers"
+application_url = "https://app.theeverbranch.com/integrations/markets-and-makers/channel"
+embedded = true
+
+[build]
+automatically_update_urls_on_dev = false
+
+[access_scopes]
+scopes = "read_products,read_product_listings,read_orders,unauthenticated_read_product_listings,unauthenticated_write_checkouts,unauthenticated_read_checkouts"
+use_legacy_install_flow = false
+
+[auth]
+redirect_urls = ["https://app.theeverbranch.com/integrations/markets-and-makers/channel"]
+
+[webhooks]
+api_version = "2026-10"
+
+[[webhooks.subscriptions]]
+topics = ["app/uninstalled"]
+uri = "https://app.theeverbranch.com/integrations/markets-and-makers/channel/webhooks"
+
+[[webhooks.subscriptions]]
+compliance_topics = ["customers/data_request", "customers/redact", "shop/redact"]
+uri = "https://app.theeverbranch.com/integrations/markets-and-makers/channel/webhooks"
+
+[[webhooks.subscriptions]]
+topics = ["orders/paid", "orders/updated", "orders/cancelled", "refunds/create"]
+uri = "https://app.theeverbranch.com/webhooks/marketplace/channel-orders/shopify"
