@@ -124,6 +124,46 @@ class CardActivityService
         return ['cards' => $cards, 'space_kind' => $space->kind, 'from' => $from, 'through' => $through, 'period_available' => $periodAvailable];
     }
 
+    /** Sum posted card activity once, on the issuer side. Checking reserves are credit lines. */
+    public function personalSummary(Space $space, Collection $accounts, string $from, string $through, User $viewer): ?array
+    {
+        if ($space->kind !== 'household') {
+            return null;
+        }
+        $cards = $accounts->where('currency', $space->currency)->where('kind', 'credit')
+            ->reject(fn ($account) => preg_match('/\b(?:checkline reserve|line of credit|overdraft line)\b/i', $account->name));
+        $report = $this->build($space, $cards, collect(), $from, $through, $viewer);
+        if (! $report || ! $report['period_available']) {
+            return null;
+        }
+        $totals = ['charged' => 0, 'refunded' => 0, 'paid' => 0, 'interest_fees' => 0, 'unclassified_debits' => 0, 'unclassified_credits' => 0, 'balance_change' => 0];
+        $reported = 0;
+        foreach ($report['cards'] as $card) {
+            if ($card['recorded_charges_cents'] === null) {
+                continue;
+            }
+            $reported++;
+            $totals['balance_change'] += $card['recorded_charges_cents'] - $card['recorded_credits_cents'];
+            foreach ($card['groups'] as $group) {
+                $key = $group['key'];
+                if (in_array($key, ['purchases', 'metals', 'other_assets'], true)) {
+                    $totals['charged'] += $group['debits_cents'];
+                    $totals['refunded'] += $group['credits_cents'];
+                } elseif ($key === 'payments') {
+                    $totals['paid'] -= $group['net_outlay_cents'];
+                } elseif (in_array($key, ['interest', 'fees'], true)) {
+                    $totals['interest_fees'] += $group['net_outlay_cents'];
+                } elseif (in_array($key, ['needs_review', 'other'], true)) {
+                    $totals['unclassified_debits'] += $group['debits_cents'];
+                    $totals['unclassified_credits'] += $group['credits_cents'];
+                }
+            }
+        }
+
+        return ['from' => $from, 'through' => $report['through'], 'currency' => $space->currency, 'cards_with_activity' => $reported,
+            'card_count' => count($report['cards']), 'totals' => $reported ? $totals : null];
+    }
+
     /** Explicit owned-credit evidence. Cash-only and allocated evidence retain their own rules. */
     public function evidence(User $viewer, Space $space, int $accountId, ?array $ids = null, ?string $date = null): array
     {

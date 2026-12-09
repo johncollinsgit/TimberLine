@@ -7,6 +7,7 @@ use App\Models\Trajectory\Account;
 use App\Models\Trajectory\Event;
 use App\Models\Trajectory\Record;
 use App\Models\Trajectory\Space;
+use App\Services\Trajectory\CardActivityService;
 use App\Services\Trajectory\CategoryCashPlanner;
 use App\Services\Trajectory\FinanceAccess;
 use App\Services\Trajectory\LenderInterestYtdService;
@@ -32,11 +33,19 @@ class CategoryPlanController extends Controller
             Record::where('space_id', $space->id)->where('kind', 'lender_interest_ytd')->where('active', true)->get(),
             substr($history['today'], 0, 4).'-01-01', $history['today'], $request->user());
         $lenderRows = collect($lenders['years'][0]['rows'] ?? [])->whereNotNull('interest_charged_cents');
+        $cardYears = [];
+        if ($space->kind === 'household') {
+            $today = now($space->timezone);
+            $cards = Account::where('space_id', $space->id)->where('kind', 'credit')->get();
+            foreach ([$today->year, $today->year - 1] as $year) {
+                $cardYears[$year] = app(CardActivityService::class)->personalSummary($space, $cards, $year.'-01-01', $year.'-12-31', $request->user());
+            }
+        }
         $plan = $planner->project($history, $draft['growth'] ?? 0, $draft['shares'] ?? []);
         cache()->put('category-preview:'.$space->id.':'.$context, $history, now()->addMinutes(10));
         $canEdit = $space->kind === 'business' || $space->owner_user_id === $request->user()->id;
 
-        return response()->view('trajectory.category-cash-plan', compact('space', 'history', 'draft', 'context', 'canEdit', 'plan', 'lenderRows'))
+        return response()->view('trajectory.category-cash-plan', compact('space', 'history', 'draft', 'context', 'canEdit', 'plan', 'lenderRows', 'cardYears'))
             ->header('Cache-Control', 'private, no-store');
     }
 

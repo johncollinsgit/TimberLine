@@ -19,6 +19,29 @@ tfoot th,tfoot td,.year-total,#matrix td:last-child{background:#eef4ef;font-weig
 @if($history['interest_forecast'])
 <p><a href="#debt-activity">Expected interest expense over 12 months</a> <strong>{{ $history['currency'] }} {{ number_format(array_sum($history['interest_forecast'])/100,2) }}</strong>. Gross loan payments can already cover these charges.</p>
 @endif
+@if($cardYears)
+<section id="credit-card-year"><h2>Credit cards this year and last year</h2>
+<p>Posted activity on personal cards. Purchases include assets bought on credit. Payments are net of returned payments.</p>
+<div class="scroll"><table><thead><tr><th>Period ending</th><th>Put on cards</th><th>Purchase refunds</th><th>Paid to cards</th><th>Interest and fees</th><th>Net debt change*</th></tr></thead><tbody>
+@foreach($cardYears as $year => $cardYear)
+<tr><th scope="row">{{ $cardYear['through'] }}</th>
+@foreach(['charged','refunded','paid','interest_fees','balance_change'] as $metric)
+<td>{{ $cardYear['totals'] === null ? '—' : \Illuminate\Support\Number::currency($cardYear['totals'][$metric] / 100, in: $cardYear['currency']) }}</td>
+@endforeach
+</tr>
+@endforeach
+</tbody></table></div>
+@foreach($cardYears as $year => $cardYear)
+<small>{{ $year }} · {{ $cardYear['cards_with_activity'] }} of {{ $cardYear['card_count'] }} cards with posted activity.
+@if(($cardYear['totals']['unclassified_debits'] ?? 0) || ($cardYear['totals']['unclassified_credits'] ?? 0))
+Other or unclassified activity: {{ \Illuminate\Support\Number::currency($cardYear['totals']['unclassified_debits'] / 100, in: $cardYear['currency']) }} in debits and {{ \Illuminate\Support\Number::currency($cardYear['totals']['unclassified_credits'] / 100, in: $cardYear['currency']) }} in credits.
+@endif
+</small>
+@endforeach
+<p><small>*Posted charges less all card credits. A negative amount means recorded debt fell. Missing statement periods can affect the result.</small></p>
+<p><a href="{{ route('trajectory.index',['space'=>$space->id,'tab'=>'planning']) }}">See annual personal income and borrowed cash →</a></p>
+</section>
+@endif
 @if($history['categories'])
 <section><div class="controls"><h2>Spending by category</h2><label>Show <select id="period"><option value="">Monthly average</option>@foreach($history['months'] as $month)<option value="{{ $month }}">{{ \Carbon\CarbonImmutable::parse($month.'-01')->format('M Y') }}</option>@endforeach</select></label></div>
 <p class="muted">Your plan starts with suggested shares. Change a share to see how many dollars it provides. The other suggested shares adjust to fit the remaining income. Clear your entry to restore its suggestion.</p>

@@ -49,7 +49,7 @@ class CategoryCashPlanner
             }
             $activity[$month] = true;
             $amount = $entry['amount_cents'];
-            $flow = $entry['flow'];
+            $flow = ! empty($entry['company_credit_funded']) ? 'loan_draw' : $entry['flow'];
             $key = $entry['category'] ?: 'uncategorized';
             $cash = $account?->kind === 'cash';
             $ownerPay = in_array($flow, ['owner_wages', 'owner_distribution'], true);
