@@ -18,7 +18,10 @@ Route::middleware(['auth', 'verified', 'throttle:120,1'])->prefix('trajectory')-
     Route::post('/businesses', [Planning::class, 'addBusiness']);
     Route::post('/invites/accept', [Trajectory::class, 'acceptInvite'])->name('trajectory.acceptInvite');
     Route::prefix('/spaces/{space}')->whereNumber('space')->group(function (): void {
-        Route::get('/annual-plan', [\App\Http\Controllers\Trajectory\AnnualCashPlanController::class, 'page'])->name('trajectory.annual-plan');
+        Route::get('/annual-plan/accounts', [\App\Http\Controllers\Trajectory\AnnualCashPlanController::class, 'page'])->name('trajectory.annual-plan.accounts');
+        Route::post('/annual-plan/accounts', [\App\Http\Controllers\Trajectory\AnnualCashPlanController::class, 'save']);
+        Route::get('/annual-plan', [\App\Http\Controllers\Trajectory\CategoryPlanController::class, 'page'])->name('trajectory.annual-plan');
+        Route::post('/annual-plan/categories', [\App\Http\Controllers\Trajectory\CategoryPlanController::class, 'save'])->name('trajectory.annual-plan.categories');
         Route::post('/annual-plan', [\App\Http\Controllers\Trajectory\AnnualCashPlanController::class, 'save']);
         Route::get('/cash-forecast', [CashForecastController::class, 'page'])->name('trajectory.cash-forecast');
         Route::post('/cash-forecast-profit-loss', [ProfitLossRefreshController::class, 'forecast'])->middleware('throttle:5,1,pnl-refresh');

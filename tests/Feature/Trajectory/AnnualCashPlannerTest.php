@@ -19,7 +19,7 @@ test('annual planner rolls forward on the local first and publishes only reviewe
     foreach ([['2025-12-01', 'income', 10000], ['2025-12-02', 'expense', -15000], ['2026-12-03', 'income', 4000]] as $i => [$date,$flow,$amount]) {
         Transaction::create(['space_id' => $space->id, 'account_id' => $account->id, 'source_key' => 'annual-'.$i, 'posted_on' => $date, 'merchant' => 'Fixture', 'amount_cents' => $amount, 'flow' => $flow, 'category' => 'supplies', 'reviewed' => true]);
     }
-    $url = "/trajectory/spaces/{$space->id}/annual-plan";
+    $url = "/trajectory/spaces/{$space->id}/annual-plan/accounts";
     $this->actingAs($owner);
     $page = $this->get($url)->assertOk()->assertSee('Annual cash planner');
     $sheet = $page->viewData('sheet');
@@ -37,4 +37,31 @@ test('annual planner rolls forward on the local first and publishes only reviewe
     $other = User::factory()->create(['is_active' => true, 'email_verified_at' => now()]);
     $this->actingAs($other)->get($url)->assertForbidden();
     $this->postJson($url, $request)->assertForbidden();
+});
+
+test('category plan combines purchase history across accounts, estimates missing months and publishes category shares', function () {
+    config(['trajectory.enabled' => true]);
+    $this->travelTo(CarbonImmutable::parse('2026-12-09 12:00 UTC'));
+    $owner = User::factory()->create(['is_active' => true, 'email_verified_at' => now()]);
+    [$space] = app(PilotService::class)->prepare($owner, null, true);
+    $bank = Account::create(['space_id' => $space->id, 'source_key' => 'bank', 'name' => 'Checking', 'kind' => 'cash', 'currency' => 'USD', 'balance_cents' => 10000]);
+    $card = Account::create(['space_id' => $space->id, 'source_key' => 'card', 'name' => 'Card', 'kind' => 'credit', 'currency' => 'USD']);
+    foreach ([[$bank, 'income', 10000], [$bank, 'expense', -3000], [$card, 'expense', -2000], [$bank, 'card_payment', -2000], [$card, 'refund', 500]] as $i => [$account,$flow,$amount]) {
+        $tx = Transaction::create(['space_id' => $space->id, 'account_id' => $account->id, 'source_key' => 'cat-'.$i, 'posted_on' => '2026-11-05', 'merchant' => 'Fixture', 'amount_cents' => $amount, 'flow' => $flow, 'category' => 'supplies']);
+        if ($i > 0) {
+            \App\Models\Trajectory\Allocation::create(['transaction_id' => $tx->id, 'space_id' => $space->id, 'amount_cents' => $amount]);
+        }
+    }
+    $url = '/trajectory/spaces/'.$space->id.'/annual-plan';
+    $page = $this->actingAs($owner)->get($url)->assertOk()->assertSee('Spending by category')->assertDontSee('Needs inputs');
+    $plan = $page->viewData('plan');
+    expect($plan['rows']['supplies']['average'])->toBe(4500)
+        ->and($plan['rows']['supplies']['funded']['2026-12'])->toBe(4500)
+        ->and($plan['accountFunding']['Card']['2026-12'])->toBe(1500)
+        ->and($plan['closing']['2026-12'])->toBe(15000);
+    $payload = ['action' => 'preview', 'shares' => ['supplies' => 3000], 'growth' => -1000, 'context' => $page->viewData('context')];
+    $this->postJson($url.'/categories', $payload)->assertOk()->assertJsonPath('targets.2026-12.supplies', 2700);
+    $this->postJson($url.'/categories', [...$payload, 'action' => 'publish'])->assertOk();
+    expect(Record::where('space_id', $space->id)->where('name', 'Annual cash budget 2026-12')->firstOrFail()->data['accounts'][0]['targets']['supplies'])->toBe(2700);
+    $this->postJson($url.'/categories', [...$payload, 'action' => 'publish'])->assertConflict();
 });

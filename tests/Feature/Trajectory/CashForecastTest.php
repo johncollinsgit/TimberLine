@@ -42,7 +42,7 @@ beforeEach(function (): void {
 });
 
 test('business annual cash plan reads the live account and refuses to publish unknown months', function (): void {
-    $url = '/trajectory/spaces/'.$this->space->id.'/annual-plan';
+    $url = '/trajectory/spaces/'.$this->space->id.'/annual-plan/accounts';
     $page = $this->get($url)->assertOk()->assertSee('Operating');
     $sheet = $page->viewData('sheet');
     expect($sheet['accounts'][0]['balance'])->toBe(12345)->and($sheet['accounts'][0]['closing'][$sheet['months'][0]])->toBeNull();
