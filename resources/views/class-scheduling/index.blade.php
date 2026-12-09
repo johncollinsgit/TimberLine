@@ -25,7 +25,7 @@
             </div>
         </header>
 
-        <section class="mf-app-card overflow-hidden rounded-3xl">
+        <section class="fb-panel overflow-hidden rounded-3xl">
             <div class="flex items-center justify-between gap-4 border-b border-zinc-200 px-5 py-4">
                 <a href="{{ route('class-scheduling.index', ['month' => $previousMonth]) }}" class="rounded-full border border-zinc-200 px-3 py-1.5 text-sm font-semibold text-zinc-700">← Previous</a>
                 <h2 class="text-xl font-semibold text-zinc-950">{{ $month->format('F Y') }}</h2>
@@ -56,7 +56,7 @@
         </section>
 
         <div class="grid gap-6 xl:grid-cols-[1.05fr_0.95fr]">
-            <section class="mf-app-card rounded-3xl p-5 sm:p-6">
+            <section class="fb-panel rounded-3xl p-5 sm:p-6">
                 <h2 class="text-xl font-semibold text-zinc-950">{{ $isFrontYardFoods ? 'Add an event, class, or consultation' : 'Add a class' }}</h2>
                 <form method="POST" action="{{ route('class-scheduling.store') }}" class="mt-5 grid gap-4 sm:grid-cols-2">
                     @csrf
@@ -76,7 +76,7 @@
                 </form>
             </section>
 
-            <section id="class-settings" class="mf-app-card rounded-3xl p-5 sm:p-6">
+            <section id="class-settings" class="fb-panel rounded-3xl p-5 sm:p-6">
                 <h2 class="text-xl font-semibold text-zinc-950">Signup settings</h2>
                 <p class="mt-2 text-sm text-zinc-600">{{ $isFrontYardFoods ? 'These settings control the customer-facing events/classes signup preview. Shopify publishing remains disabled until connection is complete.' : 'These settings control the customer-facing class page.' }}</p>
                 <form method="POST" action="{{ route('class-scheduling.settings.update') }}" class="mt-5 space-y-4">

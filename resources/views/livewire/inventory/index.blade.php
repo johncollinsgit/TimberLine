@@ -248,7 +248,7 @@
               <div>{{ $row['item_name'] }}</div>
               <div class="text-[10px] uppercase tracking-[0.15em] text-zinc-500">{{ $row['item_type'] }}</div>
             </div>
-            <div class="col-span-2 text-right {{ (float) $row['grams_delta'] >= 0 ? 'text-emerald-200' : 'text-rose-200' }}">
+            <div class="col-span-2 text-right {{ (float) $row['grams_delta'] >= 0 ? 'text-emerald-800' : 'text-rose-800' }}">
               {{ (float) $row['grams_delta'] >= 0 ? '+' : '' }}{{ number_format((float) $row['grams_delta'], 2) }}
             </div>
             <div class="col-span-2 text-right">{{ number_format((float) $row['before_grams'], 2) }} → {{ number_format((float) $row['after_grams'], 2) }}</div>

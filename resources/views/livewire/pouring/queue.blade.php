@@ -141,10 +141,10 @@
                       </span>
                     @endif
                     @unless($isMapped)
-                      <span class="ml-2 text-[11px] uppercase tracking-[0.2em] text-amber-200/80">Unmapped</span>
+                      <span class="ml-2 text-[11px] uppercase tracking-[0.2em] text-amber-800">Unmapped</span>
                     @endunless
                     @if($splitRows->isNotEmpty())
-                      <div class="mt-2 text-[11px] text-cyan-100/80">
+                      <div class="mt-2 text-[11px] text-cyan-800">
                         Split production allocations:
                         @foreach($splitRows as $split)
                           <span class="mr-1 mb-1 inline-flex items-center rounded-full border border-cyan-300/30 bg-cyan-500/15 px-2 py-0.5 text-cyan-50">
@@ -172,7 +172,7 @@
                       </button>
                     @endif
                     <button type="button" wire:click="oops({{ $line->id }})"
-                      class="px-2 py-1 rounded-lg text-xs border border-red-400/20 bg-red-500/10 text-red-100">
+                      class="px-2 py-1 rounded-lg text-xs border border-red-400/20 bg-red-500/10 text-red-800">
                       Oops
                     </button>
                   </div>

@@ -62,5 +62,6 @@ test('the platform console keeps its own identity apart from an active tenant', 
         'tenancy.landlord.operator_emails' => [$this->actor->email],
     ]);
     $this->get(route('landlord.dashboard'))->assertOk()
+        ->assertSee('data-workspace-light', false)->assertSee('data-eb-workspace="showcase"', false)
         ->assertSee('data-eb-landlord="showcase"', false)->assertDontSee('data-workspace-palette=', false);
 });

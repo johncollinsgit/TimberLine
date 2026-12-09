@@ -98,7 +98,7 @@
           </div>
         </label>
       </div>
-      @error('intent') <div class="mt-2 text-xs text-red-300">{{ $message }}</div> @enderror
+      @error('intent') <div class="mt-2 text-xs text-red-800">{{ $message }}</div> @enderror
 
       <div class="mt-5">
         <label class="text-xs text-emerald-800">Search existing scents / aliases</label>
@@ -144,7 +144,7 @@
           <span>None</span>
         @endif
       </div>
-      @error('selectedExistingScentId') <div class="mt-2 text-xs text-red-300">{{ $message }}</div> @enderror
+      @error('selectedExistingScentId') <div class="mt-2 text-xs text-red-800">{{ $message }}</div> @enderror
 
       <div class="mt-5 flex items-center justify-end gap-2">
         <button
@@ -166,15 +166,15 @@
       <div class="mt-4 grid gap-4 lg:grid-cols-12">
         <div class="lg:col-span-4">
           <flux:input wire:model.defer="form.name" label="Name" />
-          @error('form.name') <div class="mt-1 text-xs text-red-300">{{ $message }}</div> @enderror
+          @error('form.name') <div class="mt-1 text-xs text-red-800">{{ $message }}</div> @enderror
         </div>
         <div class="lg:col-span-4">
           <flux:input wire:model.defer="form.display_name" label="Display Name" />
-          @error('form.display_name') <div class="mt-1 text-xs text-red-300">{{ $message }}</div> @enderror
+          @error('form.display_name') <div class="mt-1 text-xs text-red-800">{{ $message }}</div> @enderror
         </div>
         <div class="lg:col-span-2">
           <flux:input wire:model.defer="form.abbreviation" label="Abbrev" />
-          @error('form.abbreviation') <div class="mt-1 text-xs text-red-300">{{ $message }}</div> @enderror
+          @error('form.abbreviation') <div class="mt-1 text-xs text-red-800">{{ $message }}</div> @enderror
         </div>
         <div class="lg:col-span-2">
           <label class="text-xs text-emerald-800">Lifecycle default</label>
@@ -183,7 +183,7 @@
               <option value="{{ $status }}">{{ ucfirst($status) }}</option>
             @endforeach
           </select>
-          @error('form.lifecycle_status') <div class="mt-1 text-xs text-red-300">{{ $message }}</div> @enderror
+          @error('form.lifecycle_status') <div class="mt-1 text-xs text-red-800">{{ $message }}</div> @enderror
         </div>
 
         <div class="lg:col-span-6 rounded-xl border border-zinc-200 bg-zinc-50 p-3">
@@ -199,13 +199,13 @@
             </label>
           </div>
           <div class="mt-2 text-[11px] leading-relaxed text-emerald-800">Recipe components must use existing oils or blend templates.</div>
-          @error('form.recipe_type') <div class="mt-1 text-xs text-red-300">{{ $message }}</div> @enderror
+          @error('form.recipe_type') <div class="mt-1 text-xs text-red-800">{{ $message }}</div> @enderror
         </div>
 
         <div class="lg:col-span-6">
           <label class="text-xs text-emerald-800">Notes</label>
           <textarea wire:model.defer="form.notes" rows="3" class="mt-1 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 text-sm text-zinc-900"></textarea>
-          @error('form.notes') <div class="mt-1 text-xs text-red-300">{{ $message }}</div> @enderror
+          @error('form.notes') <div class="mt-1 text-xs text-red-800">{{ $message }}</div> @enderror
         </div>
 
         @if(($form['recipe_type'] ?? 'single_oil') === 'single_oil')
@@ -222,10 +222,10 @@
             </div>
             <div class="mt-2 text-[11px] text-zinc-600">
               No oil match?
-              <a href="{{ route('admin.index', ['tab' => 'master-data', 'resource' => 'base-oils']) }}" wire:navigate class="text-emerald-200 hover:text-emerald-900 underline decoration-dotted">Create missing oil in Master Data</a>.
+              <a href="{{ route('admin.index', ['tab' => 'master-data', 'resource' => 'base-oils']) }}" wire:navigate class="text-emerald-800 hover:text-emerald-900 underline decoration-dotted">Create missing oil in Master Data</a>.
             </div>
-            @error('form.base_oil_id') <div class="mt-1 text-xs text-red-300">{{ $message }}</div> @enderror
-            @error('form.oil_reference_name') <div class="mt-1 text-xs text-red-300">{{ $message }}</div> @enderror
+            @error('form.base_oil_id') <div class="mt-1 text-xs text-red-800">{{ $message }}</div> @enderror
+            @error('form.oil_reference_name') <div class="mt-1 text-xs text-red-800">{{ $message }}</div> @enderror
           </div>
         @else
           <div class="lg:col-span-12 rounded-xl border border-zinc-200 bg-zinc-50 p-3">
@@ -260,7 +260,7 @@
                           wire:key="wizard-blend-template-selector-{{ $index }}"
                         />
                       </div>
-                      @error("form.recipe_components.$index.blend_template_id") <div class="mt-1 text-xs text-red-300">{{ $message }}</div> @enderror
+                      @error("form.recipe_components.$index.blend_template_id") <div class="mt-1 text-xs text-red-800">{{ $message }}</div> @enderror
                     @else
                       <label class="text-[11px] text-emerald-800">Oil</label>
                       <div class="mt-1">
@@ -272,35 +272,35 @@
                           wire:key="wizard-recipe-oil-selector-{{ $index }}"
                         />
                       </div>
-                      @error("form.recipe_components.$index.base_oil_id") <div class="mt-1 text-xs text-red-300">{{ $message }}</div> @enderror
+                      @error("form.recipe_components.$index.base_oil_id") <div class="mt-1 text-xs text-red-800">{{ $message }}</div> @enderror
                     @endif
                   </div>
 
                   <div class="md:col-span-2">
                     <label class="text-[11px] text-emerald-800">Parts</label>
                     <input type="number" min="0.01" step="0.01" wire:model.defer="form.recipe_components.{{ $index }}.parts" class="mt-1 h-10 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 text-sm text-zinc-900" />
-                    @error("form.recipe_components.$index.parts") <div class="mt-1 text-xs text-red-300">{{ $message }}</div> @enderror
+                    @error("form.recipe_components.$index.parts") <div class="mt-1 text-xs text-red-800">{{ $message }}</div> @enderror
                   </div>
 
                   <div class="md:col-span-2">
                     <label class="text-[11px] text-emerald-800">% (optional)</label>
                     <input type="number" min="0.01" max="100" step="0.01" wire:model.defer="form.recipe_components.{{ $index }}.percentage" class="mt-1 h-10 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 text-sm text-zinc-900" />
                     <div class="mt-2 flex items-center justify-between">
-                      @error("form.recipe_components.$index.percentage") <div class="text-xs text-red-300">{{ $message }}</div> @enderror
-                      <button type="button" wire:click="removeRecipeComponent({{ $index }})" class="ml-auto rounded-full border border-red-300/30 bg-red-500/10 px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.1em] text-red-100 hover:bg-red-500/20">Remove</button>
+                      @error("form.recipe_components.$index.percentage") <div class="text-xs text-red-800">{{ $message }}</div> @enderror
+                      <button type="button" wire:click="removeRecipeComponent({{ $index }})" class="ml-auto rounded-full border border-red-300/30 bg-red-500/10 px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.1em] text-red-800 hover:bg-red-500/20">Remove</button>
                     </div>
                   </div>
                 </div>
               @endforeach
             </div>
 
-            @error('form.recipe_components') <div class="mt-2 text-xs text-red-300">{{ $message }}</div> @enderror
+            @error('form.recipe_components') <div class="mt-2 text-xs text-red-800">{{ $message }}</div> @enderror
 
             <div class="mt-2 text-[11px] text-zinc-600">
               Missing a source record?
-              <a href="{{ route('admin.index', ['tab' => 'master-data', 'resource' => 'base-oils']) }}" wire:navigate class="text-emerald-200 hover:text-emerald-900 underline decoration-dotted">Create oils in Master Data</a>
+              <a href="{{ route('admin.index', ['tab' => 'master-data', 'resource' => 'base-oils']) }}" wire:navigate class="text-emerald-800 hover:text-emerald-900 underline decoration-dotted">Create oils in Master Data</a>
               or
-              <a href="{{ route('admin.index', ['tab' => 'blends']) }}" wire:navigate class="text-emerald-200 hover:text-emerald-900 underline decoration-dotted">maintain blend templates</a>.
+              <a href="{{ route('admin.index', ['tab' => 'blends']) }}" wire:navigate class="text-emerald-800 hover:text-emerald-900 underline decoration-dotted">maintain blend templates</a>.
             </div>
           </div>
         @endif

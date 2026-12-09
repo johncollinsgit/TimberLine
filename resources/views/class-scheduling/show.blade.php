@@ -7,7 +7,7 @@
         @if(session('status'))<div class="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-900">{{ session('status') }}</div>@endif
         <a href="{{ route('class-scheduling.index', ['month' => $scheduledClass->starts_at->format('Y-m')]) }}" class="text-sm font-semibold text-emerald-800">← Back to {{ $isFrontYardFoods ? 'events & classes' : 'class' }} calendar</a>
 
-        <section class="mf-app-card overflow-hidden rounded-3xl">
+        <section class="fb-panel overflow-hidden rounded-3xl">
             @if($scheduledClass->image_url)<img src="{{ $scheduledClass->image_url }}" alt="{{ $scheduledClass->title }}" class="h-56 w-full object-cover">@endif
             <div class="grid gap-5 p-5 sm:p-7 lg:grid-cols-[1fr_auto]">
                 <div><div class="text-[11px] font-semibold uppercase tracking-[0.22em] text-emerald-800">{{ $scheduledClass->category ?: ($isFrontYardFoods ? 'Event or class' : 'Class') }}</div><h1 class="mt-2 text-3xl font-semibold text-zinc-950">{{ $scheduledClass->title }}</h1><p class="mt-3 max-w-3xl text-sm leading-6 text-zinc-600">{{ $scheduledClass->description }}</p>@if($isFrontYardFoods)<div class="mt-4 inline-flex rounded-full border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-900">Shopify publishing pending connection</div>@endif</div>
@@ -16,7 +16,7 @@
         </section>
 
         <div class="grid gap-6 xl:grid-cols-[1.15fr_0.85fr]">
-            <section class="mf-app-card rounded-3xl p-5 sm:p-6">
+            <section class="fb-panel rounded-3xl p-5 sm:p-6">
                 <div class="flex items-center justify-between gap-3"><div><h2 class="text-xl font-semibold text-zinc-950">Customers</h2><p class="mt-1 text-sm text-zinc-600">Open a customer record, message them, or schedule another reminder.</p></div><a href="{{ route('marketing.messages.send') }}" class="fb-btn fb-btn-secondary">Open message composer</a></div>
                 <div class="mt-5 divide-y divide-zinc-200">
                     @forelse($scheduledClass->enrollments as $enrollment)
@@ -39,7 +39,7 @@
                 </div>
             </section>
 
-            <section class="mf-app-card rounded-3xl p-5 sm:p-6">
+            <section class="fb-panel rounded-3xl p-5 sm:p-6">
                 <h2 class="text-xl font-semibold text-zinc-950">{{ $isFrontYardFoods ? 'Event/class settings' : 'Class settings' }}</h2>
                 <form method="POST" action="{{ route('class-scheduling.update', $scheduledClass) }}" class="mt-5 space-y-4">
                     @csrf @method('PUT')

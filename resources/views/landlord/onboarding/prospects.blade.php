@@ -28,16 +28,16 @@
     <style>[x-cloak] { display: none !important; }</style>
 
     <div x-data="{ composerId: {{ (int) session('open_composer_id', 0) }}, leadId: {{ (int) session('open_prospect_id', 0) }}, closeAll() { this.composerId = 0; this.leadId = 0; } }" class="space-y-5">
-        <section class="overflow-hidden rounded-3xl border border-zinc-200 bg-zinc-950 text-white shadow-sm">
+        <section class="fb-panel overflow-hidden">
             <div class="flex flex-col gap-5 p-6 sm:p-8 lg:flex-row lg:items-end lg:justify-between">
                 <div class="max-w-3xl">
-                    <p class="text-xs font-semibold uppercase tracking-[.2em] text-emerald-300">Evergrove launch partners</p>
+                    <p class="text-xs font-semibold uppercase tracking-[.2em] text-emerald-800">Evergrove launch partners</p>
                     <h2 class="mt-2 text-3xl font-semibold tracking-tight sm:text-4xl">One lead sheet. One clear next action.</h2>
-                    <p class="mt-3 text-sm leading-6 text-zinc-300">Replies and follow-ups stay on top. Start a new email, load a proven template, personalize it, and send it without leaving Everbranch.</p>
+                    <p class="mt-3 text-sm leading-6 text-zinc-600">Replies and follow-ups stay on top. Start a new email, load a proven template, personalize it, and send it without leaving Everbranch.</p>
                 </div>
                 <div class="flex shrink-0 flex-wrap gap-2">
-                    <a href="#prospects" class="rounded-xl bg-emerald-400 px-4 py-2.5 text-xs font-semibold text-zinc-950 hover:bg-emerald-300">Work priority leads</a>
-                    <a href="#finder" class="rounded-xl border border-white/20 px-4 py-2.5 text-xs font-semibold hover:bg-white/10">Find leads</a>
+                    <a href="#prospects" class="fb-btn fb-btn-primary">Work priority leads</a>
+                    <a href="#finder" class="fb-btn fb-btn-secondary">Find leads</a>
                 </div>
             </div>
         </section>

@@ -630,7 +630,7 @@
                       <td class="px-3 py-2 text-right text-zinc-700">{{ $fmt($row['order_count'] ?? 0) }}</td>
                       <td class="px-3 py-2 text-right">
                         @if(!empty($row['handoff_url']))
-                          <a href="{{ $row['handoff_url'] }}" wire:navigate class="inline-flex items-center rounded-full border border-cyan-300/30 bg-cyan-500/10 px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-cyan-100 hover:bg-cyan-500/20">Open</a>
+                          <a href="{{ $row['handoff_url'] }}" wire:navigate class="inline-flex items-center rounded-full border border-cyan-300/30 bg-cyan-500/10 px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-cyan-800 hover:bg-cyan-500/20">Open</a>
                         @else
                           <span class="text-zinc-500">—</span>
                         @endif

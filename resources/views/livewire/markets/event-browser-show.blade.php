@@ -66,17 +66,17 @@
           <label class="block">
             <span class="text-xs uppercase tracking-[0.18em] text-zinc-500">Market Name</span>
             <input type="text" wire:model.defer="market_name" class="mt-1 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 text-sm text-zinc-950 placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-white/15">
-            @error('market_name') <span class="mt-1 block text-xs text-rose-200">{{ $message }}</span> @enderror
+            @error('market_name') <span class="mt-1 block text-xs text-rose-800">{{ $message }}</span> @enderror
           </label>
           <label class="block">
             <span class="text-xs uppercase tracking-[0.18em] text-zinc-500">Event Name</span>
             <input type="text" wire:model.defer="event_name" class="mt-1 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 text-sm text-zinc-950 placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-white/15">
-            @error('event_name') <span class="mt-1 block text-xs text-rose-200">{{ $message }}</span> @enderror
+            @error('event_name') <span class="mt-1 block text-xs text-rose-800">{{ $message }}</span> @enderror
           </label>
           <label class="block md:col-span-2">
             <span class="text-xs uppercase tracking-[0.18em] text-zinc-500">Imported / Display Title</span>
             <input type="text" wire:model.defer="display_name" class="mt-1 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 text-sm text-zinc-950 placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-white/15">
-            @error('display_name') <span class="mt-1 block text-xs text-rose-200">{{ $message }}</span> @enderror
+            @error('display_name') <span class="mt-1 block text-xs text-rose-800">{{ $message }}</span> @enderror
           </label>
         </div>
 
@@ -84,17 +84,17 @@
           <label class="block">
             <span class="text-xs uppercase tracking-[0.18em] text-zinc-500">Year</span>
             <input type="number" wire:model.defer="year" min="2020" max="2100" class="mt-1 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 text-sm text-zinc-950 focus:outline-none focus:ring-2 focus:ring-white/15">
-            @error('year') <span class="mt-1 block text-xs text-rose-200">{{ $message }}</span> @enderror
+            @error('year') <span class="mt-1 block text-xs text-rose-800">{{ $message }}</span> @enderror
           </label>
           <label class="block">
             <span class="text-xs uppercase tracking-[0.18em] text-zinc-500">Start Date</span>
             <input type="date" wire:model.defer="starts_at" class="mt-1 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 text-sm text-zinc-950 focus:outline-none focus:ring-2 focus:ring-white/15">
-            @error('starts_at') <span class="mt-1 block text-xs text-rose-200">{{ $message }}</span> @enderror
+            @error('starts_at') <span class="mt-1 block text-xs text-rose-800">{{ $message }}</span> @enderror
           </label>
           <label class="block">
             <span class="text-xs uppercase tracking-[0.18em] text-zinc-500">End Date</span>
             <input type="date" wire:model.defer="ends_at" class="mt-1 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 text-sm text-zinc-950 focus:outline-none focus:ring-2 focus:ring-white/15">
-            @error('ends_at') <span class="mt-1 block text-xs text-rose-200">{{ $message }}</span> @enderror
+            @error('ends_at') <span class="mt-1 block text-xs text-rose-800">{{ $message }}</span> @enderror
           </label>
           <label class="block">
             <span class="text-xs uppercase tracking-[0.18em] text-zinc-500">Status</span>
@@ -104,7 +104,7 @@
               <option value="completed">completed</option>
               <option value="cancelled">cancelled</option>
             </select>
-            @error('status') <span class="mt-1 block text-xs text-rose-200">{{ $message }}</span> @enderror
+            @error('status') <span class="mt-1 block text-xs text-rose-800">{{ $message }}</span> @enderror
           </label>
         </div>
 
@@ -112,24 +112,24 @@
           <label class="block">
             <span class="text-xs uppercase tracking-[0.18em] text-zinc-500">City</span>
             <input type="text" wire:model.defer="city" class="mt-1 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 text-sm text-zinc-950 focus:outline-none focus:ring-2 focus:ring-white/15">
-            @error('city') <span class="mt-1 block text-xs text-rose-200">{{ $message }}</span> @enderror
+            @error('city') <span class="mt-1 block text-xs text-rose-800">{{ $message }}</span> @enderror
           </label>
           <label class="block">
             <span class="text-xs uppercase tracking-[0.18em] text-zinc-500">State</span>
             <input type="text" wire:model.defer="state" maxlength="2" class="mt-1 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 text-sm uppercase text-zinc-950 focus:outline-none focus:ring-2 focus:ring-white/15">
-            @error('state') <span class="mt-1 block text-xs text-rose-200">{{ $message }}</span> @enderror
+            @error('state') <span class="mt-1 block text-xs text-rose-800">{{ $message }}</span> @enderror
           </label>
           <label class="block">
             <span class="text-xs uppercase tracking-[0.18em] text-zinc-500">Venue</span>
             <input type="text" wire:model.defer="venue" class="mt-1 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 text-sm text-zinc-950 focus:outline-none focus:ring-2 focus:ring-white/15">
-            @error('venue') <span class="mt-1 block text-xs text-rose-200">{{ $message }}</span> @enderror
+            @error('venue') <span class="mt-1 block text-xs text-rose-800">{{ $message }}</span> @enderror
           </label>
         </div>
 
         <label class="block">
           <span class="text-xs uppercase tracking-[0.18em] text-zinc-500">Notes</span>
           <textarea wire:model.defer="notes" rows="4" class="mt-1 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 text-sm text-zinc-950 focus:outline-none focus:ring-2 focus:ring-white/15"></textarea>
-          @error('notes') <span class="mt-1 block text-xs text-rose-200">{{ $message }}</span> @enderror
+          @error('notes') <span class="mt-1 block text-xs text-rose-800">{{ $message }}</span> @enderror
         </label>
 
         <label class="inline-flex items-center gap-2 text-sm text-zinc-700">

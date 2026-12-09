@@ -43,7 +43,7 @@
 <div class="mx-auto w-full max-w-[1800px] px-3 pb-4 pt-2 sm:px-4 sm:pb-6 sm:pt-3 md:px-6 min-w-0">
     @include('onboarding.partials.guide-nav', ['active' => 'today'])
     @include('workspace-settings.home-entry')
-    <div class="space-y-4 min-w-0 {{ $showcaseWorkspace ? 'eb-dashboard-stack' : '' }}">
+    <div class="space-y-4 min-w-0 eb-dashboard-stack">
         <x-workspace-photo-header :tenant="$presentationTenant" :presentation="$workspacePresentation" class="eb-dashboard-header">
             <div>
                 @if($showcaseWorkspace)
@@ -122,12 +122,11 @@
         @endif
 
         @if($frontYardLaunch)
-            <section class="overflow-hidden rounded-[2.25rem] border border-emerald-100 bg-[#fbf6e6] shadow-sm">
-                <div class="relative bg-gradient-to-br from-[#f9f3dc] via-white to-[#d8efe0] p-5 sm:p-8">
-                    <div class="absolute right-8 top-8 hidden size-28 rounded-full bg-[#e6b84d]/20 blur-2xl sm:block"></div>
+            <section class="fb-panel overflow-hidden">
+                <div class="p-5 sm:p-6">
                     <div class="relative grid gap-6 xl:grid-cols-[1.05fr_0.95fr]">
                         <div>
-                            <div class="inline-flex items-center rounded-full border border-white/80 bg-white/75 px-3 py-1 text-xs font-semibold uppercase tracking-[0.22em] text-emerald-900 shadow-sm">{{ $frontYardLaunch['brand']['name'] ?? 'Front Yard Foods' }}</div>
+                            <div class="inline-flex items-center text-sm font-semibold text-emerald-900">{{ $frontYardLaunch['brand']['name'] ?? 'Front Yard Foods' }}</div>
                             <h1 class="mt-4 text-3xl font-semibold tracking-tight text-zinc-950 sm:text-5xl">{{ $frontYardLaunch['headline'] ?? 'Welcome' }}</h1>
                             <p class="mt-4 max-w-3xl text-sm leading-7 text-zinc-700 sm:text-base">{{ $frontYardLaunch['subheadline'] ?? '' }}</p>
                             <p class="mt-3 max-w-3xl text-sm leading-6 text-zinc-600">{{ $frontYardLaunch['explain'] ?? '' }}</p>
@@ -139,7 +138,7 @@
                         </div>
                         <div class="grid gap-3 sm:grid-cols-3 xl:grid-cols-1">
                             @foreach(($frontYardLaunch['statuses'] ?? []) as $status)
-                                <div class="rounded-[1.5rem] border border-white/70 bg-white/80 p-4 shadow-sm">
+                                <div class="rounded-lg border border-zinc-200 bg-zinc-50 p-4">
                                     <p class="text-[11px] font-semibold uppercase tracking-[0.18em] text-zinc-500">{{ $status['label'] ?? 'Status' }}</p>
                                     <p class="mt-2 text-lg font-semibold capitalize text-zinc-950">{{ $status['value'] ?? 'pending' }}</p>
                                 </div>
@@ -149,7 +148,7 @@
                 </div>
 
                 <div class="grid gap-4 bg-white/70 p-5 sm:p-6 xl:grid-cols-3">
-                    <div class="rounded-[1.5rem] border border-zinc-200 bg-white p-5 shadow-sm">
+                    <div class="rounded-lg border border-zinc-200 bg-white p-5 shadow-sm">
                         <h2 class="text-lg font-semibold text-zinc-950">What Evergrove is doing</h2>
                         <ul class="mt-4 space-y-3 text-sm leading-6 text-zinc-700">
                             @foreach(($frontYardLaunch['evergrove_doing'] ?? []) as $item)
@@ -157,7 +156,7 @@
                             @endforeach
                         </ul>
                     </div>
-                    <div class="rounded-[1.5rem] border border-zinc-200 bg-white p-5 shadow-sm">
+                    <div class="rounded-lg border border-zinc-200 bg-white p-5 shadow-sm">
                         <h2 class="text-lg font-semibold text-zinc-950">What I need from you</h2>
                         <ul class="mt-4 space-y-3 text-sm leading-6 text-zinc-700">
                             @foreach(($frontYardLaunch['client_needs'] ?? []) as $item)
@@ -165,7 +164,7 @@
                             @endforeach
                         </ul>
                     </div>
-                    <div class="rounded-[1.5rem] border border-emerald-100 bg-emerald-50 p-5 shadow-sm">
+                    <div class="rounded-lg border border-emerald-100 bg-emerald-50 p-5 shadow-sm">
                         <h2 class="text-lg font-semibold text-emerald-950">How your data is used</h2>
                         <ul class="mt-4 space-y-3 text-sm leading-6 text-emerald-950">
                             @foreach(($frontYardLaunch['data_assurance'] ?? []) as $item)
@@ -184,7 +183,7 @@
                 $calendarEnd = $calendarMonth->copy()->endOfMonth()->endOfWeek();
                 $classesByDate = collect($classCalendar['classes'])->groupBy(fn (array $class): string => \Illuminate\Support\Carbon::parse($class['starts_at'])->format('Y-m-d'));
             @endphp
-            <section class="mf-app-card overflow-hidden rounded-3xl">
+            <section class="fb-panel overflow-hidden">
                 <div class="flex items-center justify-between gap-4 border-b border-[var(--fb-border)] px-5 py-4 sm:px-6">
                     <div><div class="text-[11px] uppercase tracking-[0.22em] text-[var(--fb-muted)]">Class calendar</div><h2 class="mt-1 text-xl font-semibold text-[var(--fb-text)]">{{ $classCalendar['label'] }}</h2></div>
                     <a href="{{ $classCalendar['href'] }}" class="text-sm font-semibold text-[var(--fb-brand)]">Manage classes</a>
@@ -212,7 +211,7 @@
             </section>
         @endif
 
-        <section class="{{ $showcaseWorkspace ? 'eb-dashboard-summary' : 'eb-dashboard-panel' }}" @if($showcaseWorkspace) style="--eb-metric-columns: {{ max(1, min(4, count($summaryCards))) }}" @endif>
+        <section class="eb-dashboard-summary" style="--eb-metric-columns: {{ max(1, min(4, count($summaryCards))) }}">
             <div class="eb-dashboard-panel__header">
                 <div>
                     <h2>{{ $hero['label'] ?? 'Workspace readiness' }}</h2>

@@ -3,7 +3,7 @@
 @endphp
 
 <x-layouts::app.sidebar title="Plant Inventory">
-    <div class="min-h-screen bg-[#fbfaf7]">
+    <div class="min-h-screen">
         <div class="mx-auto w-full max-w-[1500px] space-y-6 px-4 py-6 sm:px-6">
             @if(session('status'))
                 <div class="rounded-3xl border border-emerald-200 bg-emerald-50 px-5 py-4 text-sm font-medium text-emerald-900 shadow-sm">{{ session('status') }}</div>
@@ -16,14 +16,14 @@
                 </div>
             @endif
 
-            <header class="overflow-hidden rounded-[2rem] border border-emerald-100 bg-gradient-to-br from-[#f8f3df] via-white to-[#d9efe3] p-6 shadow-sm sm:p-8">
+            <header class="fb-panel overflow-hidden p-6 shadow-sm sm:p-8">
                 <div class="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
                     <div>
                         <p class="text-[11px] font-semibold uppercase tracking-[0.28em] text-emerald-800">Front Yard Foods · inventory branch</p>
                         <h1 class="mt-3 text-3xl font-semibold tracking-tight text-zinc-950 sm:text-4xl">Plant Inventory</h1>
                         <p class="mt-3 max-w-3xl text-sm leading-6 text-zinc-700">Track plants and resale products here first. Square and Shopify IDs are ready to map once Laura grants access, but publishing and sync stay pending until those connections are approved and tested.</p>
                     </div>
-                    <div class="rounded-2xl border border-white/70 bg-white/80 px-4 py-3 text-sm text-zinc-700 shadow-sm">
+                    <div class="rounded-2xl border border-zinc-200 bg-zinc-50 px-4 py-3 text-sm text-zinc-700 shadow-sm">
                         <span class="font-semibold text-zinc-950">Next client need:</span> current inventory/product files and Square access.
                     </div>
                 </div>

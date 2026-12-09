@@ -1,4 +1,4 @@
-<section class="mf-app-card rounded-3xl border border-zinc-200 p-5">
+<section class="fb-panel rounded-3xl border border-zinc-200 p-5">
   <div class="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
     <div>
       <div class="text-lg font-semibold text-zinc-950">Scents</div>
@@ -123,9 +123,9 @@
                 @if($inlineSaving[$cellKey] ?? false)
                   <div class="mt-1 text-[11px] text-zinc-500">Saving...</div>
                 @elseif($cellError)
-                  <div class="mt-1 text-[11px] text-red-300">{{ $cellError }}</div>
+                  <div class="mt-1 text-[11px] text-red-700">{{ $cellError }}</div>
                 @elseif($inlineSaved[$cellKey] ?? false)
-                  <div class="mt-1 text-[11px] text-emerald-200/80">Saved</div>
+                  <div class="mt-1 text-[11px] text-emerald-800">Saved</div>
                 @endif
               </td>
 
@@ -162,9 +162,9 @@
                 @if($inlineSaving[$cellKey] ?? false)
                   <div class="mt-1 text-[11px] text-zinc-500">Saving...</div>
                 @elseif($cellError)
-                  <div class="mt-1 text-[11px] text-red-300">{{ $cellError }}</div>
+                  <div class="mt-1 text-[11px] text-red-700">{{ $cellError }}</div>
                 @elseif($inlineSaved[$cellKey] ?? false)
-                  <div class="mt-1 text-[11px] text-emerald-200/80">Saved</div>
+                  <div class="mt-1 text-[11px] text-emerald-800">Saved</div>
                 @endif
               </td>
 
@@ -201,9 +201,9 @@
                 @if($inlineSaving[$cellKey] ?? false)
                   <div class="mt-1 text-[11px] text-zinc-500">Saving...</div>
                 @elseif($cellError)
-                  <div class="mt-1 text-[11px] text-red-300">{{ $cellError }}</div>
+                  <div class="mt-1 text-[11px] text-red-700">{{ $cellError }}</div>
                 @elseif($inlineSaved[$cellKey] ?? false)
-                  <div class="mt-1 text-[11px] text-emerald-200/80">Saved</div>
+                  <div class="mt-1 text-[11px] text-emerald-800">Saved</div>
                 @endif
               </td>
 
@@ -242,9 +242,9 @@
                 @if($inlineSaving[$cellKey] ?? false)
                   <div class="mt-1 text-[11px] text-zinc-500">Saving...</div>
                 @elseif($cellError)
-                  <div class="mt-1 text-[11px] text-red-300">{{ $cellError }}</div>
+                  <div class="mt-1 text-[11px] text-red-700">{{ $cellError }}</div>
                 @elseif($inlineSaved[$cellKey] ?? false)
-                  <div class="mt-1 text-[11px] text-emerald-200/80">Saved</div>
+                  <div class="mt-1 text-[11px] text-emerald-800">Saved</div>
                 @endif
               </td>
 
@@ -284,9 +284,9 @@
                 @if($inlineSaving[$cellKey] ?? false)
                   <div class="mt-1 text-[11px] text-zinc-500">Saving...</div>
                 @elseif($cellError)
-                  <div class="mt-1 text-[11px] text-red-300">{{ $cellError }}</div>
+                  <div class="mt-1 text-[11px] text-red-700">{{ $cellError }}</div>
                 @elseif($inlineSaved[$cellKey] ?? false)
-                  <div class="mt-1 text-[11px] text-emerald-200/80">Saved</div>
+                  <div class="mt-1 text-[11px] text-emerald-800">Saved</div>
                 @endif
               </td>
 
@@ -328,9 +328,9 @@
                 @if($inlineSaving[$cellKey] ?? false)
                   <div class="mt-1 text-[11px] text-zinc-500">Saving...</div>
                 @elseif($cellError)
-                  <div class="mt-1 text-[11px] text-red-300">{{ $cellError }}</div>
+                  <div class="mt-1 text-[11px] text-red-700">{{ $cellError }}</div>
                 @elseif($inlineSaved[$cellKey] ?? false)
-                  <div class="mt-1 text-[11px] text-emerald-200/80">Saved</div>
+                  <div class="mt-1 text-[11px] text-emerald-800">Saved</div>
                 @endif
               </td>
 
@@ -373,9 +373,9 @@
                 @if($inlineSaving[$cellKey] ?? false)
                   <div class="mt-1 text-[11px] text-zinc-500">Saving...</div>
                 @elseif($cellError)
-                  <div class="mt-1 text-[11px] text-red-300">{{ $cellError }}</div>
+                  <div class="mt-1 text-[11px] text-red-700">{{ $cellError }}</div>
                 @elseif($inlineSaved[$cellKey] ?? false)
-                  <div class="mt-1 text-[11px] text-emerald-200/80">Saved</div>
+                  <div class="mt-1 text-[11px] text-emerald-800">Saved</div>
                 @endif
               </td>
 
@@ -415,9 +415,9 @@
                 @if($inlineSaving[$cellKey] ?? false)
                   <div class="mt-1 text-[11px] text-zinc-500">Saving...</div>
                 @elseif($cellError)
-                  <div class="mt-1 text-[11px] text-red-300">{{ $cellError }}</div>
+                  <div class="mt-1 text-[11px] text-red-700">{{ $cellError }}</div>
                 @elseif($inlineSaved[$cellKey] ?? false)
-                  <div class="mt-1 text-[11px] text-emerald-200/80">Saved</div>
+                  <div class="mt-1 text-[11px] text-emerald-800">Saved</div>
                 @endif
               </td>
 
@@ -456,9 +456,9 @@
                 @if($inlineSaving[$cellKey] ?? false)
                   <div class="mt-1 text-[11px] text-zinc-500">Saving...</div>
                 @elseif($cellError)
-                  <div class="mt-1 text-[11px] text-red-300">{{ $cellError }}</div>
+                  <div class="mt-1 text-[11px] text-red-700">{{ $cellError }}</div>
                 @elseif($inlineSaved[$cellKey] ?? false)
-                  <div class="mt-1 text-[11px] text-emerald-200/80">Saved</div>
+                  <div class="mt-1 text-[11px] text-emerald-800">Saved</div>
                 @endif
               </td>
 
@@ -499,16 +499,16 @@
                 @if($inlineSaving[$cellKey] ?? false)
                   <div class="mt-1 text-[11px] text-zinc-500">Saving...</div>
                 @elseif($cellError)
-                  <div class="mt-1 text-[11px] text-red-300">{{ $cellError }}</div>
+                  <div class="mt-1 text-[11px] text-red-700">{{ $cellError }}</div>
                 @elseif($inlineSaved[$cellKey] ?? false)
-                  <div class="mt-1 text-[11px] text-emerald-200/80">Saved</div>
+                  <div class="mt-1 text-[11px] text-emerald-800">Saved</div>
                 @endif
               </td>
 
               <td class="px-3 py-2 align-top text-right">
                 <div class="flex items-center justify-end gap-2 whitespace-nowrap">
                   <button type="button" wire:click="openEdit({{ $scent->id }})" class="inline-flex h-7 items-center rounded-full border border-emerald-400/30 bg-emerald-100 px-3 text-[11px] text-emerald-900">Advanced</button>
-                  <button type="button" wire:click="openDelete({{ $scent->id }})" class="inline-flex h-7 items-center rounded-full border border-red-400/30 bg-red-500/10 px-3 text-[11px] text-red-100">Delete</button>
+                  <button type="button" wire:click="openDelete({{ $scent->id }})" class="inline-flex h-7 items-center rounded-full border border-red-400/30 bg-red-500/10 px-3 text-[11px] text-red-800">Delete</button>
                 </div>
               </td>
             </tr>
@@ -527,7 +527,7 @@
       <div class="text-lg font-semibold text-zinc-950">Edit Scent</div>
 
       @if($editErrorBanner)
-        <div class="mt-3 rounded-xl border border-red-300/35 bg-red-950/30 px-3 py-2 text-xs text-red-100">
+        <div class="mt-3 rounded-xl border border-red-300/35 bg-red-50 px-3 py-2 text-xs text-red-800">
           {{ $editErrorBanner }}
         </div>
       @endif
@@ -535,15 +535,15 @@
       <div class="mt-4 grid gap-3 md:grid-cols-6">
         <div class="md:col-span-2">
           <flux:input wire:model.defer="edit.name" label="Name" />
-          @error('edit.name') <div class="mt-1 text-xs text-red-300">{{ $message }}</div> @enderror
+          @error('edit.name') <div class="mt-1 text-xs text-red-700">{{ $message }}</div> @enderror
         </div>
         <div class="md:col-span-2">
           <flux:input wire:model.defer="edit.display_name" label="Display Name" />
-          @error('edit.display_name') <div class="mt-1 text-xs text-red-300">{{ $message }}</div> @enderror
+          @error('edit.display_name') <div class="mt-1 text-xs text-red-700">{{ $message }}</div> @enderror
         </div>
         <div>
           <flux:input wire:model.defer="edit.abbreviation" label="Abbrev" />
-          @error('edit.abbreviation') <div class="mt-1 text-xs text-red-300">{{ $message }}</div> @enderror
+          @error('edit.abbreviation') <div class="mt-1 text-xs text-red-700">{{ $message }}</div> @enderror
         </div>
         <div>
           <label class="text-xs text-zinc-600">Oil Ref</label>
@@ -558,7 +558,7 @@
               <option value="{{ $oil->name }}">{{ $oil->name }}</option>
             @endforeach
           </datalist>
-          @error('edit.oil_reference_name') <div class="mt-1 text-xs text-red-300">{{ $message }}</div> @enderror
+          @error('edit.oil_reference_name') <div class="mt-1 text-xs text-red-700">{{ $message }}</div> @enderror
         </div>
 
         <div class="md:col-span-3">
@@ -577,7 +577,7 @@
               Suggested: map to {{ $editCanonicalSuggestionLabel }}
             </button>
           @endif
-          @error('edit.canonical_scent_id') <div class="mt-1 text-xs text-red-300">{{ $message }}</div> @enderror
+          @error('edit.canonical_scent_id') <div class="mt-1 text-xs text-red-700">{{ $message }}</div> @enderror
         </div>
 
         <div class="md:col-span-3">
@@ -602,7 +602,7 @@
               Apply
             </button>
           </div>
-          @error('edit.source_wholesale_custom_scent_id') <div class="mt-1 text-xs text-red-300">{{ $message }}</div> @enderror
+          @error('edit.source_wholesale_custom_scent_id') <div class="mt-1 text-xs text-red-700">{{ $message }}</div> @enderror
         </div>
 
         <div>
@@ -611,7 +611,7 @@
             <input type="checkbox" wire:model.defer="edit.is_blend" class="rounded border-zinc-300 bg-zinc-100" />
             <span class="text-sm text-zinc-700">Blend / multi-source recipe</span>
           </div>
-          @error('edit.is_blend') <div class="mt-1 text-xs text-red-300">{{ $message }}</div> @enderror
+          @error('edit.is_blend') <div class="mt-1 text-xs text-red-700">{{ $message }}</div> @enderror
         </div>
         <div class="flex items-center gap-2">
           <input type="checkbox" wire:model.defer="edit.is_active" class="rounded border-zinc-300 bg-zinc-100" />
@@ -631,11 +631,11 @@
                   <option value="{{ $blend->id }}">{{ $blend->name }}</option>
                 @endforeach
               </select>
-              @error('edit.oil_blend_id') <div class="mt-1 text-xs text-red-300">{{ $message }}</div> @enderror
+              @error('edit.oil_blend_id') <div class="mt-1 text-xs text-red-700">{{ $message }}</div> @enderror
             </div>
             <div>
               <flux:input wire:model.defer="edit.blend_oil_count" label="Oil count" type="number" min="1" />
-              @error('edit.blend_oil_count') <div class="mt-1 text-xs text-red-300">{{ $message }}</div> @enderror
+              @error('edit.blend_oil_count') <div class="mt-1 text-xs text-red-700">{{ $message }}</div> @enderror
             </div>
             <div class="md:col-span-2">
               <label class="text-xs text-zinc-600">Create new blend from sources</label>
@@ -643,12 +643,12 @@
                 <input type="checkbox" wire:model.defer="edit.create_inline_blend" class="rounded border-zinc-300 bg-zinc-100" />
                 <span class="text-sm text-zinc-700">Create inline</span>
               </div>
-              @error('edit.create_inline_blend') <div class="mt-1 text-xs text-red-300">{{ $message }}</div> @enderror
+              @error('edit.create_inline_blend') <div class="mt-1 text-xs text-red-700">{{ $message }}</div> @enderror
             </div>
             @if($edit['create_inline_blend'] ?? false)
               <div class="md:col-span-3">
                 <flux:input wire:model.defer="edit.inline_blend_name" label="New blend name" />
-                @error('edit.inline_blend_name') <div class="mt-1 text-xs text-red-300">{{ $message }}</div> @enderror
+                @error('edit.inline_blend_name') <div class="mt-1 text-xs text-red-700">{{ $message }}</div> @enderror
               </div>
             @endif
           </div>
@@ -679,14 +679,14 @@
                       @endforeach
                     @endif
                   </select>
-                  @error("edit.recipe_components.$index.id") <div class="mt-1 text-xs text-red-300">{{ $message }}</div> @enderror
+                  @error("edit.recipe_components.$index.id") <div class="mt-1 text-xs text-red-700">{{ $message }}</div> @enderror
                 </div>
                 <div>
                   <flux:input wire:model.defer="edit.recipe_components.{{ $index }}.ratio_weight" label="Weight" type="number" min="1" />
-                  @error("edit.recipe_components.$index.ratio_weight") <div class="mt-1 text-xs text-red-300">{{ $message }}</div> @enderror
+                  @error("edit.recipe_components.$index.ratio_weight") <div class="mt-1 text-xs text-red-700">{{ $message }}</div> @enderror
                 </div>
                 <div class="flex items-end">
-                  <button type="button" wire:click="removeRecipeComponent('edit', {{ $index }})" class="h-10 w-full rounded-xl border border-red-400/30 bg-red-500/10 px-3 text-[11px] font-semibold text-red-100">
+                  <button type="button" wire:click="removeRecipeComponent('edit', {{ $index }})" class="h-10 w-full rounded-xl border border-red-400/30 bg-red-500/10 px-3 text-[11px] font-semibold text-red-800">
                     Remove
                   </button>
                 </div>
@@ -695,7 +695,7 @@
             <button type="button" wire:click="addRecipeComponent('edit')" class="rounded-full border border-zinc-300 bg-emerald-100 px-3 py-1 text-[11px] font-semibold text-emerald-900">
               Add oil/blend source
             </button>
-            @error('edit.recipe_components') <div class="text-xs text-red-300">{{ $message }}</div> @enderror
+            @error('edit.recipe_components') <div class="text-xs text-red-700">{{ $message }}</div> @enderror
           </div>
         </div>
       @endif

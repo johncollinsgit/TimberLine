@@ -139,7 +139,7 @@
                         <div>
                             <label class="text-xs uppercase tracking-[0.2em] text-zinc-500">SMS Body</label>
                             <textarea name="sms_body" rows="6" class="mt-1 w-full rounded-2xl border border-zinc-200 bg-zinc-50 px-4 py-3 text-sm text-zinc-950" placeholder="Write the text message here...">{{ old('sms_body') }}</textarea>
-                            @error('sms_body')<div class="mt-2 text-sm text-rose-200">{{ $message }}</div>@enderror
+                            @error('sms_body')<div class="mt-2 text-sm text-rose-800">{{ $message }}</div>@enderror
                         </div>
 
                         <div>
@@ -169,12 +169,12 @@
                             <div>
                                 <label class="text-xs uppercase tracking-[0.2em] text-zinc-500">Email Subject</label>
                                 <input type="text" name="email_subject" value="{{ old('email_subject') }}" class="mt-1 w-full rounded-2xl border border-zinc-200 bg-zinc-50 px-4 py-3 text-sm text-zinc-950" placeholder="Write the email subject here...">
-                                @error('email_subject')<div class="mt-2 text-sm text-rose-200">{{ $message }}</div>@enderror
+                                @error('email_subject')<div class="mt-2 text-sm text-rose-800">{{ $message }}</div>@enderror
                             </div>
                             <div>
                                 <label class="text-xs uppercase tracking-[0.2em] text-zinc-500">Email Body</label>
                                 <textarea name="email_body" rows="8" class="mt-1 w-full rounded-2xl border border-zinc-200 bg-zinc-50 px-4 py-3 text-sm text-zinc-950" placeholder="Write the email body here...">{{ old('email_body') }}</textarea>
-                                @error('email_body')<div class="mt-2 text-sm text-rose-200">{{ $message }}</div>@enderror
+                                @error('email_body')<div class="mt-2 text-sm text-rose-800">{{ $message }}</div>@enderror
                             </div>
                         </div>
 
@@ -182,7 +182,7 @@
                             <label class="text-xs uppercase tracking-[0.2em] text-zinc-500">Optional Link</label>
                             <input type="url" name="cta_link" value="{{ old('cta_link') }}" class="mt-1 w-full rounded-2xl border border-zinc-200 bg-zinc-50 px-4 py-3 text-sm text-zinc-950" placeholder="https://...">
                             <div class="mt-2 text-xs text-zinc-500">If you add a link, it will be appended to the message body and routed through the normal tracking flow for supported sends.</div>
-                            @error('cta_link')<div class="mt-2 text-sm text-rose-200">{{ $message }}</div>@enderror
+                            @error('cta_link')<div class="mt-2 text-sm text-rose-800">{{ $message }}</div>@enderror
                         </div>
                     </div>
 
@@ -195,12 +195,12 @@
                             <div id="test-phone-wrap">
                                 <label class="text-xs uppercase tracking-[0.2em] text-zinc-500">Test SMS Phone</label>
                                 <input type="text" name="test_phone" value="{{ old('test_phone') }}" class="mt-1 w-full rounded-2xl border border-zinc-200 bg-zinc-50 px-4 py-3 text-sm text-zinc-950" placeholder="(555) 555-5555">
-                                @error('test_phone')<div class="mt-2 text-sm text-rose-200">{{ $message }}</div>@enderror
+                                @error('test_phone')<div class="mt-2 text-sm text-rose-800">{{ $message }}</div>@enderror
                             </div>
                             <div id="test-email-wrap">
                                 <label class="text-xs uppercase tracking-[0.2em] text-zinc-500">Test Email</label>
                                 <input type="email" name="test_email" value="{{ $defaultTestEmail }}" class="mt-1 w-full rounded-2xl border border-zinc-200 bg-zinc-50 px-4 py-3 text-sm text-zinc-950" placeholder="you@example.com">
-                                @error('test_email')<div class="mt-2 text-sm text-rose-200">{{ $message }}</div>@enderror
+                                @error('test_email')<div class="mt-2 text-sm text-rose-800">{{ $message }}</div>@enderror
                             </div>
                             <button type="submit" name="intent" value="test" class="inline-flex w-full items-center justify-center rounded-full border border-sky-300/30 bg-sky-100 px-4 py-2.5 text-sm font-semibold text-sky-900">
                                 Send Test
@@ -216,7 +216,7 @@
                                 <input type="checkbox" name="confirm_send" value="1" class="mt-1 rounded border-zinc-300 bg-zinc-50">
                                 <span>I want to send this to all opted-in recipients shown above.</span>
                             </label>
-                            @error('confirm_send')<div class="text-sm text-rose-200">{{ $message }}</div>@enderror
+                            @error('confirm_send')<div class="text-sm text-rose-800">{{ $message }}</div>@enderror
                             <button type="submit" name="intent" value="send" class="inline-flex w-full items-center justify-center rounded-full border border-amber-300/30 bg-amber-100 px-4 py-2.5 text-sm font-semibold text-amber-900">
                                 Send to All Opted-In Customers
                             </button>
