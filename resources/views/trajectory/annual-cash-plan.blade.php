@@ -3,16 +3,33 @@
 <meta name="robots" content="noindex,nofollow"><title>Annual cash planner · {{ $space->name }}</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f6f8f4;color:#163a34;font:16px/1.45 system-ui,sans-serif}main{max-width:1500px;margin:auto;padding:clamp(16px,3vw,44px)}header,section{margin-bottom:24px}a{color:#17654e}h1{font-size:clamp(30px,5vw,52px);line-height:1.1;margin:.4em 0}h2{font-size:21px;margin:0}p{max-width:85ch}nav,.actions{display:flex;flex-wrap:wrap;gap:12px;align-items:center}select,button,input{font:inherit}button,select{padding:8px 12px;border:1px solid #759388;border-radius:6px;background:white;color:inherit}button{cursor:pointer}button.primary{background:#175640;color:white}button:disabled{opacity:.55}section{background:white;border:1px solid #cddbd5;border-radius:10px;padding:16px}.scroll{overflow-x:auto}table{border-collapse:separate;border-spacing:0;font-size:14px;font-variant-numeric:tabular-nums}th,td{text-align:right;border-bottom:1px solid #dce5de;padding:7px;min-width:114px}th:first-child{position:sticky;left:0;background:white;text-align:left;min-width:150px;max-width:210px;z-index:1}thead th,tfoot th,tfoot td{background:#eef4ef}input{width:98px;text-align:right;border:1px solid #9fb4aa;border-radius:4px;padding:4px}.gap{color:#9c3324;font-weight:700}input.edited{background:#fff3ce}small{color:#4d625a}output{display:block;margin:10px 0;font-weight:600}.scroll:focus{outline:2px solid #175640}[hidden]{display:none!important}
+main{max-width:1600px}.overview{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:20px 0}.metric{padding:18px;border:1px solid #cbdbd2;border-radius:12px;background:#fff}.metric:first-child{background:#194e42;color:#fff}.metric strong,.metric span{display:block}.metric strong{font-size:clamp(20px,2.2vw,34px);letter-spacing:-.035em;margin:.24em 0}.metric span{font-size:14px}.metric a{color:inherit}.metric.short{background:#fff2e8;border-color:#e8c7ad}.toolbar{display:flex;gap:12px;align-items:end;flex-wrap:wrap;margin:14px 0}.toolbar label{display:grid;gap:3px;font-size:14px;font-weight:600}.account-title{display:flex;justify-content:space-between;align-items:center;gap:12px}.amount{font-variant-numeric:tabular-nums}.sheet-table{width:100%}input:focus,select:focus,button:focus-visible,a:focus-visible{outline:3px solid #3a8a74;outline-offset:2px}h2{margin:0 0 8px}.scenario{border-top:4px solid #27634e}.jump{display:flex;gap:18px;flex-wrap:wrap}button.primary{font-weight:700}.scroll table{width:100%}.scenario th{font-size:13px}.scope-title{margin-top:28px}.controls{padding:12px 0}.month-note{font-size:14px;color:#50675c}.alloc-sum{display:inline-block;margin:8px 0;color:#315647}
+@media(max-width:740px){main{padding:16px 12px}.overview{grid-template-columns:1fr 1fr;gap:8px}.metric{padding:12px}.metric:first-child{grid-column:1/-1}.metric:first-child strong{font-size:30px}.toolbar>*{flex:1}.toolbar select{width:100%;min-width:0}.scenario table,.scenario tbody,.scenario tr{display:block}.scenario thead{display:none}.scenario tr{border:1px solid #d6dfda;border-radius:8px;padding:9px;margin:8px 0}.scenario tr th,.scenario tr td{position:static;min-width:0;max-width:none;padding:4px}.scenario tr th{display:block;background:transparent}.scenario tr td{display:flex;align-items:center;justify-content:space-between;border:0}.scenario td::before{content:attr(data-label);font-size:13px;color:#506459}.scenario td input{margin-left:auto}.account-title{display:block}.actions{gap:8px}.sheet-table th:first-child{min-width:140px}.overview a{font-size:14px}}
 </style></head><body><main>
 <header><nav><a href="{{ route('trajectory.index',['space'=>$space->id,'tab'=>'budget']) }}">← Budget</a><strong>{{ $space->name }}</strong></nav>
-<h1>Annual cash planner</h1><p>{{ $sheet['months'][0] }} through {{ end($sheet['months']) }} · {{ $sheet['currency'] }}. Starts with each account’s latest synced balance. The window moves forward on the first of each month.</p></header>
+<h1>Annual cash planner</h1><p>{{ $sheet['months'][0] }} through {{ end($sheet['months']) }} · {{ $sheet['currency'] }}. Rolling 12 months, updated from synced bank balances.</p></header>
 @php($recommendations=$sheet['recommendation'])
 @php($unknown=collect($recommendations)->contains(fn($r)=>$r['incomplete']))
 @php($noIncome=collect($recommendations)->contains(fn($r)=>$r['no_receipts']))
 @php($requiredTotal=array_sum(array_column($recommendations,'required')))
 @php($scenario=$sheet['scenario'])
+@php($money=fn ($n)=>$n===null?'—':($sheet['currency']==='USD'?'$':$sheet['currency'].' ').number_format($n/100,2))
+@php($monthLabel=fn($m)=>\Carbon\CarbonImmutable::parse($m.'-01')->format('M Y'))
 @if($sheet['accounts'])
-<section><h2>Income and allocation percentages</h2>
+@php($balances=collect($sheet['accounts'])->pluck('balance'))
+@php($firstAtRisk=collect($sheet['accounts'])->filter(fn($a)=>$recommendations[$a['id']]['first_gap']!==null)->sortBy(fn($a)=>$recommendations[$a['id']]['first_gap'])->first())
+@php($lastMonth=$sheet['months'][11])
+<div class="overview" data-preview>
+<div class="metric"><span>In the bank now</span><strong class="amount">{{ $money($balances->containsStrict(null)?null:$balances->sum()) }}</strong><span>{{ count($sheet['accounts']) }} cash accounts in {{ $sheet['currency'] }}</span></div>
+<div class="metric {{ $firstAtRisk ? 'short' : '' }}"><span>First projected shortfall</span>
+@if($firstAtRisk)
+@php($riskMonth=$recommendations[$firstAtRisk['id']]['first_gap'])
+<strong>{{ $monthLabel($riskMonth) }}</strong><a href="#worksheet" data-gap-account="{{ $firstAtRisk['id'] }}" data-gap-month="{{ $riskMonth }}">{{ $firstAtRisk['name'] }} · {{ $money(-$firstAtRisk['closing'][$riskMonth]) }} short →</a>
+@else<strong>{{ $unknown ? 'Needs inputs' : 'Covered' }}</strong><span>{{ $unknown ? 'Review the blank estimates below.' : 'Every account stays above or at zero.' }}</span>@endif</div>
+<div class="metric"><span>Projected cash in {{ $monthLabel($lastMonth) }}</span><strong class="amount">{{ $money($sheet['summary']['closing'][$lastMonth]) }}</strong><span>After expected spending</span></div>
+</div>
+<nav class="jump"><a href="#allocation">Adjust percentages</a><a href="#worksheet">Monthly worksheet</a></nav>
+<section class="scenario scope-title" id="allocation"><h2>Income and account shares</h2>
 <p><label>Change future income by <input id="growth" type="number" min="-100" max="1000" step=".01" value="{{ $scenario['growth']/100 }}" @readonly(!$canEdit)> %</label></p>
 <p><label><input style="width:auto" id="split" type="checkbox" @checked($scenario['split']) @disabled(!$canEdit)> Allocate incoming cash by the percentages below</label></p>
 <small>With allocation on, these shares replace projected bank transfers. Any unassigned income stays in the account that receives it. The income change applies only to expected receipts still to come.</small>
@@ -32,21 +49,24 @@
 @endif</div>
 <p><small>¹ Compared with your monthly estimates at 0% income change and historical transfers.</small></p>
 </section>@endif
-<div class="actions"><label>Show <select id="mode"><option value="expected">Expected income and spending</option><option value="history">Same month last year</option><option value="budget">Recommended spending budget</option><option value="gap">Category shortfalls</option></select></label>
-@if($canEdit)<button id="zero">Set blank estimates to zero</button><button id="save">Save adjustments and recalculate</button><button id="publish" class="primary">Publish 12-month budget</button>@endif</div>
+<h2 id="worksheet" class="scope-title">Monthly worksheet</h2>
+<div class="toolbar"><label>Account <select id="account-filter"><option value="">All accounts</option>@foreach($sheet['accounts'] as $a)<option value="{{ $a['id'] }}">{{ $a['name'] }}</option>@endforeach</select></label>
+<label>Period <select id="month-filter"><option value="">Full year</option>@foreach($sheet['months'] as $month)<option value="{{ $month }}">{{ $monthLabel($month) }}</option>@endforeach</select></label>
+<label>Show <select id="mode"><option value="expected">Expected income and spending</option><option value="history">Same month last year</option><option value="budget">Recommended spending budget</option><option value="gap">Category shortfalls</option></select></label></div>
+<div class="actions controls">@if($canEdit)<button id="zero">Set blank estimates to zero</button><button id="save">Save adjustments and recalculate</button><button id="publish" class="primary">Publish 12-month budget</button>@endif</div>
 <p id="guide">Edit a monthly estimate or clear it to use history. Yellow cells are saved adjustments. The current month deducts reviewed activity already recorded.</p>
 <output id="status" role="status"></output>
 @if($sheet['excluded_currency'])<p>Accounts in another currency are excluded. Publication requires a single planning currency.</p>@endif
 @php($format = fn ($n) => $n === null ? '—' : number_format($n/100,2))
 @if($sheet['accounts'])
-<section data-preview><h2>Across your cash accounts</h2><div class="scroll" tabindex="0"><table><thead><tr><th>Monthly projection</th>@foreach($sheet['months'] as $month)<th>{{ $month }}</th>@endforeach</tr></thead><tbody>
+<section data-preview><h2>Across your cash accounts</h2><div class="scroll" tabindex="0"><table class="sheet-table"><thead><tr><th>Monthly projection</th>@foreach($sheet['months'] as $month)<th>{{ $monthLabel($month) }}</th>@endforeach</tr></thead><tbody>
 @foreach(['income'=>'Expected income','costs'=>'Expected outflows','closing'=>'Closing cash','gap'=>'Unfunded costs'] as $key=>$label)<tr><th scope="row">{{ $label }}</th>@foreach($sheet['summary'][$key] as $amount)<td @class(['gap'=>($key==='gap' && $amount>0)||($key==='closing' && $amount<0)])>{{ $format($amount) }}</td>@endforeach</tr>@endforeach
 </tbody></table></div></section>
 @endif
 @forelse($sheet['accounts'] as $account)
-<section><h2>{{ $account['name'] }} · {{ $format($account['balance']) }} {{ $sheet['currency'] }}</h2>
+<section data-account="{{ $account['id'] }}"><h2>{{ $account['name'] }} · {{ $format($account['balance']) }} {{ $sheet['currency'] }}</h2>
 <small>Balance observed {{ $account['observed'] ?? 'date unavailable' }}. * Partial historical coverage. Blank estimates need review.</small>
-<div class="scroll" tabindex="0" aria-label="{{ $account['name'] }} monthly worksheet"><table><thead><tr><th>Category</th>@foreach($sheet['months'] as $month)<th>{{ $month }}{{ $account['partial'][$month] ? '*' : '' }}</th>@endforeach</tr></thead>
+<div class="scroll" tabindex="0" aria-label="{{ $account['name'] }} monthly worksheet"><table class="sheet-table"><thead><tr><th>Category</th>@foreach($sheet['months'] as $month)<th>{{ $monthLabel($month) }}{{ $account['partial'][$month] ? '*' : '' }}</th>@endforeach</tr></thead>
 <tbody>@foreach($account['rows'] as $key => $cells)
 @php($label = match ($key) {'income'=>'Base income estimate','movement'=>'Other net cash movement','transfer'=>'Historical transfer plan',default=>ucfirst(str_replace('_',' ',substr($key,5)))})
 <tr data-cost="{{ str_starts_with($key,'cost/') ? '1' : '0' }}"><th scope="row">{{ $label }}</th>@foreach($cells as $month => $cell)<td>
@@ -60,6 +80,31 @@
 const mode=document.querySelector('#mode'), statusLine=document.querySelector('#status'), changes=new Map();
 const guides={expected:'Edit a monthly estimate or clear it to use history. Yellow cells are saved adjustments. The current month deducts reviewed activity already recorded.',history:'Reviewed activity for the same calendar month one year earlier.',budget:'Spending the account can fund, including spending already recorded this month.',gap:'Expected spending above the recommended budget. Amounts in red need more funding or lower spending.'};
 mode.onchange=()=>{document.querySelector('#guide').textContent=guides[mode.value];document.querySelectorAll('[data-mode]').forEach(el=>el.hidden=el.dataset.mode!==mode.value);document.querySelectorAll('[data-cost="0"]').forEach(el=>el.hidden=['budget','gap'].includes(mode.value))};
+const monthFilter=document.querySelector('#month-filter');
+const accountFilter=document.querySelector('#account-filter');
+function filterWorksheet(){
+ const monthColumn=monthFilter.selectedIndex;
+ document.querySelectorAll('.sheet-table tr').forEach(row=>{
+   Array.from(row.cells).forEach((cell,i)=>cell.hidden=monthColumn>0 && i>0 && i!==monthColumn);
+ });
+ document.querySelectorAll('[data-account]').forEach(section=>{
+   section.hidden=!!accountFilter.value && section.dataset.account!==accountFilter.value;
+ });
+}
+if(matchMedia('(max-width:740px)').matches)monthFilter.selectedIndex=1;
+monthFilter.onchange=accountFilter.onchange=filterWorksheet;
+document.addEventListener('click',event=>{
+ const link=event.target.closest('[data-gap-account]');
+ if(!link)return;
+ monthFilter.value=link.dataset.gapMonth;
+ accountFilter.value=link.dataset.gapAccount;
+ mode.value='gap';mode.onchange();filterWorksheet();
+});
+function labelShareTable(){
+ const headings=[...document.querySelectorAll('.scenario thead th')];
+ document.querySelectorAll('.scenario tbody td').forEach(cell=>cell.dataset.label=headings[cell.cellIndex].textContent);
+}
+labelShareTable();filterWorksheet();
 const publish=document.querySelector('#publish'),save=document.querySelector('#save');
 let dirty=false,revision=0,timer;
 const shareInputs=[...document.querySelectorAll('[data-share]')];
@@ -100,7 +145,7 @@ async function submit(action){
    const guidance=document.querySelector('#guidance');
    if(guidance)guidance.replaceWith(next.querySelector('#guidance'));
    shareInputs.forEach((el,i)=>el.dataset.required=next.querySelectorAll('[data-share]')[i].dataset.required);
-   mode.onchange();statusLine.textContent='Preview updated. Save to keep these assumptions.';return
+   mode.onchange();labelShareTable();filterWorksheet();statusLine.textContent='Preview updated. Save to keep these assumptions.';return
  }
  location.replace(location.pathname+(action==='publish'?'?published=1':'?saved=1'));
  }catch(error){if(action==='preview' && ticket!==revision)return;statusLine.textContent=error.message;save.disabled=false;publish.disabled=dirty}
