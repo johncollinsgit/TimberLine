@@ -6,6 +6,10 @@ Baseline audit opened December 1, 2026 against `bdddb8569`. The production readi
 
 Business forecast setup can preview one company-scoped monthly P&L, match the calendar months to the first forecast year and map expense accounts to funding accounts. Historical income is an optional receipts estimate. Booked COGS and cash purchases have separate inputs. Saving a scenario and applying its budget remain explicit actions.
 
+## Rolling annual cash planner
+
+Tested for Personal and Business in PR #771. The AnnualCashPlanner and AnnualCashProjection services build a rolling monthly worksheet from synced balances and reviewed bank history. The annual cash plan view previews income and allocation changes, identifies the first account shortfall, and publishes monthly cash targets from a saved plan. Eight focused tests passed with 99 assertions. Desktop and phone browser checks covered recalculation, filtering, and navigation from a shortfall to its account and month. Production release and live verification are pending.
+
 ## Task register
 
 Use Investigation, Not Started, In Progress, Implemented, Tested, Deployed and Verified. A local test result applies to the fixture and commit under test. Each row carries the requirement, acceptance, status, files, test evidence, open issue and release status. The production release section records the deployed commit, protected checks and live customer results. A deployment result applies to the shipped code. Each row records the acceptance evidence for its own workflow.
