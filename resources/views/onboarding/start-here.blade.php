@@ -56,9 +56,9 @@
             @include('onboarding.partials.guide-nav', ['active' => 'setup'])
             @if($showGuidedFirstLogin)
                 <section class="mb-6 grid gap-6 xl:grid-cols-[minmax(0,_0.82fr)_minmax(0,_1.18fr)]" data-first-login-welcome="true">
-                    <article class="overflow-hidden rounded-[32px] border border-zinc-200 bg-[radial-gradient(circle_at_top_left,_rgba(236,247,244,0.98),_rgba(255,255,255,1)_48%,_rgba(247,249,250,1))] p-6 shadow-[0_36px_80px_-54px_rgba(15,23,42,0.28)] md:p-8">
+                    <article class="fb-panel p-6 md:p-8">
                         <div class="flex items-center gap-4">
-                            <div class="flex size-14 shrink-0 items-center justify-center rounded-[20px] border border-emerald-200 bg-white shadow-[0_18px_42px_-28px_rgba(16,185,129,0.55)]">
+                            <div class="flex size-14 shrink-0 items-center justify-center rounded-lg border border-zinc-200 bg-white">
                                 <img src="{{ $brandMark }}" alt="" class="size-8" />
                             </div>
                             <div>
@@ -72,25 +72,25 @@
                         </p>
 
                         <div class="mt-6 grid gap-3 sm:grid-cols-3">
-                            <div class="rounded-2xl border border-zinc-200 bg-white/90 px-4 py-3">
+                            <div class="rounded-2xl border border-zinc-200 bg-white px-4 py-3">
                                 <div class="text-[11px] font-semibold uppercase tracking-[0.18em] text-zinc-500">Plan</div>
                                 <div class="mt-2 text-lg font-semibold text-zinc-950">{{ $plan['label'] ?? 'Unknown' }}</div>
                             </div>
-                            <div class="rounded-2xl border border-zinc-200 bg-white/90 px-4 py-3">
+                            <div class="rounded-2xl border border-zinc-200 bg-white px-4 py-3">
                                 <div class="text-[11px] font-semibold uppercase tracking-[0.18em] text-zinc-500">Setup next</div>
                                 <div class="mt-2 text-lg font-semibold text-zinc-950">{{ count($availableNext) }}</div>
                             </div>
-                            <div class="rounded-2xl border border-zinc-200 bg-white/90 px-4 py-3">
+                            <div class="rounded-2xl border border-zinc-200 bg-white px-4 py-3">
                                 <div class="text-[11px] font-semibold uppercase tracking-[0.18em] text-zinc-500">Access review</div>
                                 <div class="mt-2 text-lg font-semibold text-zinc-950">{{ $setupStatus['landlord_review_label'] ?? 'Pending review' }}</div>
                             </div>
                         </div>
 
                         <div class="mt-6 space-y-3 text-sm leading-6 text-zinc-600">
-                            <div class="rounded-2xl border border-zinc-200 bg-white/80 px-4 py-3">
+                            <div class="rounded-2xl border border-zinc-200 bg-zinc-50 px-4 py-3">
                                 Pick a starting template, keep only the safe modules you need now, and confirm how Everbranch should guide the workspace.
                             </div>
-                            <div class="rounded-2xl border border-zinc-200 bg-white/80 px-4 py-3">
+                            <div class="rounded-2xl border border-zinc-200 bg-zinc-50 px-4 py-3">
                                 Billing, paid unlocks, and connector automation still stay review-driven. This first-login flow only captures setup intent safely.
                             </div>
                         </div>

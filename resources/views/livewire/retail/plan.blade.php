@@ -245,7 +245,7 @@
                     </button>
                   </div>
                   <button type="button" wire:click="removeItem({{ $item->id }})"
-                    class="px-2.5 py-1 rounded-full text-xs border border-red-400/20 bg-red-500/10 text-red-100 hover:bg-red-500/20 transition">
+                    class="px-2.5 py-1 rounded-full text-xs border border-red-400/20 bg-red-500/10 text-red-800 hover:bg-red-500/20 transition">
                     Remove
                   </button>
                 </div>

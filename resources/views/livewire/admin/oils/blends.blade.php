@@ -15,7 +15,7 @@
     <div class="mt-4 grid gap-3 rounded-2xl border border-zinc-200 bg-zinc-50 p-4">
       <div>
         <flux:input wire:model.defer="create.name" label="Blend name" />
-        @error('create.name') <div class="mt-1 text-xs text-red-300">{{ $message }}</div> @enderror
+        @error('create.name') <div class="mt-1 text-xs text-red-800">{{ $message }}</div> @enderror
       </div>
 
       <div class="space-y-2">
@@ -29,14 +29,14 @@
                   <option value="{{ $oil->id }}">{{ $oil->name }}</option>
                 @endforeach
               </select>
-              @error("create.components.$index.base_oil_id") <div class="mt-1 text-xs text-red-300">{{ $message }}</div> @enderror
+              @error("create.components.$index.base_oil_id") <div class="mt-1 text-xs text-red-800">{{ $message }}</div> @enderror
             </div>
             <div class="md:col-span-1">
               <flux:input type="number" min="1" wire:model.defer="create.components.{{ $index }}.ratio_weight" label="Weight" />
-              @error("create.components.$index.ratio_weight") <div class="mt-1 text-xs text-red-300">{{ $message }}</div> @enderror
+              @error("create.components.$index.ratio_weight") <div class="mt-1 text-xs text-red-800">{{ $message }}</div> @enderror
             </div>
             <div class="md:col-span-1 flex items-center">
-              <button type="button" wire:click="removeComponent('create', {{ $index }})" class="rounded-full border border-red-400/30 bg-red-500/10 px-3 py-1 text-[11px] text-red-100">Remove</button>
+              <button type="button" wire:click="removeComponent('create', {{ $index }})" class="rounded-full border border-red-400/30 bg-red-500/10 px-3 py-1 text-[11px] text-red-800">Remove</button>
             </div>
           </div>
         @endforeach
@@ -72,7 +72,7 @@
           </div>
           <div class="flex items-center gap-2">
             <button type="button" wire:click="openEdit({{ $blend->id }})" class="rounded-full border border-emerald-400/30 bg-emerald-100 px-3 py-1 text-[11px] text-emerald-900">Edit</button>
-            <button type="button" wire:click="openDelete({{ $blend->id }})" class="rounded-full border border-red-400/30 bg-red-500/10 px-3 py-1 text-[11px] text-red-100">Delete</button>
+            <button type="button" wire:click="openDelete({{ $blend->id }})" class="rounded-full border border-red-400/30 bg-red-500/10 px-3 py-1 text-[11px] text-red-800">Delete</button>
           </div>
         </div>
         <div class="mt-3 grid gap-2 md:grid-cols-2">
@@ -99,7 +99,7 @@
       <div class="text-lg font-semibold text-zinc-950">Edit Blend</div>
       <div class="mt-4 grid gap-3">
         <flux:input wire:model.defer="edit.name" label="Blend name" />
-        @error('edit.name') <div class="mt-1 text-xs text-red-300">{{ $message }}</div> @enderror
+        @error('edit.name') <div class="mt-1 text-xs text-red-800">{{ $message }}</div> @enderror
 
         <div class="space-y-2">
           <div class="text-xs text-zinc-500 uppercase tracking-[0.2em]">Components</div>
@@ -112,14 +112,14 @@
                     <option value="{{ $oil->id }}">{{ $oil->name }}</option>
                   @endforeach
                 </select>
-                @error("edit.components.$index.base_oil_id") <div class="mt-1 text-xs text-red-300">{{ $message }}</div> @enderror
+                @error("edit.components.$index.base_oil_id") <div class="mt-1 text-xs text-red-800">{{ $message }}</div> @enderror
               </div>
               <div class="md:col-span-1">
                 <flux:input type="number" min="1" wire:model.defer="edit.components.{{ $index }}.ratio_weight" label="Weight" />
-                @error("edit.components.$index.ratio_weight") <div class="mt-1 text-xs text-red-300">{{ $message }}</div> @enderror
+                @error("edit.components.$index.ratio_weight") <div class="mt-1 text-xs text-red-800">{{ $message }}</div> @enderror
               </div>
               <div class="md:col-span-1 flex items-center">
-                <button type="button" wire:click="removeComponent('edit', {{ $index }})" class="rounded-full border border-red-400/30 bg-red-500/10 px-3 py-1 text-[11px] text-red-100">Remove</button>
+                <button type="button" wire:click="removeComponent('edit', {{ $index }})" class="rounded-full border border-red-400/30 bg-red-500/10 px-3 py-1 text-[11px] text-red-800">Remove</button>
               </div>
             </div>
           @endforeach

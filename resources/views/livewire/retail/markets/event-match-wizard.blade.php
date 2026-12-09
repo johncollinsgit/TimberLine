@@ -76,7 +76,7 @@
             </div>
 
             @if($isSelected)
-              <div class="mt-3 inline-flex items-center gap-2 text-xs text-emerald-200/90">
+              <div class="mt-3 inline-flex items-center gap-2 text-xs text-emerald-800">
                 <span class="h-2 w-2 rounded-full bg-emerald-400"></span>
                 Selected
               </div>
@@ -147,7 +147,7 @@
         @endif
 
         @if($uiError)
-          <div class="mt-4 rounded-xl border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-100">
+          <div class="mt-4 rounded-xl border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-800">
             {{ $uiError }}
           </div>
         @endif

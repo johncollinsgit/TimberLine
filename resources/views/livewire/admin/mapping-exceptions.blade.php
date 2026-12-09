@@ -222,7 +222,7 @@
                         </div>
                       @endif
                       @if(!empty($line['label_text']))
-                        <div class="mt-1 text-[10px] text-cyan-100/80">Label: {{ $line['label_text'] }}</div>
+                        <div class="mt-1 text-[10px] text-cyan-800">Label: {{ $line['label_text'] }}</div>
                       @endif
                       @if(!empty($line['account_name']))
                         <div class="text-[10px] text-zinc-600">Account: {{ $line['account_name'] }}</div>
@@ -337,7 +337,7 @@
                         </div>
                       @endif
                       @if(!empty($line['label_text']))
-                        <div class="mt-1 text-[10px] text-cyan-100/80">Label: {{ $line['label_text'] }}</div>
+                        <div class="mt-1 text-[10px] text-cyan-800">Label: {{ $line['label_text'] }}</div>
                       @endif
                       @if(!empty($line['account_name']))
                         <div class="text-[10px] text-zinc-600">Account: {{ $line['account_name'] }}</div>

@@ -235,7 +235,7 @@
                     ];
                 @endphp
 
-                <section class="mt-5 rounded-3xl border border-zinc-200 bg-gradient-to-b from-white/[0.12] via-white/[0.04] to-black/20 p-5 sm:p-6 space-y-5">
+                <section class="mt-5 fb-panel p-5 sm:p-6 space-y-5">
                     <div class="flex flex-wrap items-start justify-between gap-3">
                         <div>
                             <h3 class="text-sm font-semibold tracking-wide text-zinc-950">Delivery Diagnostics</h3>
@@ -409,7 +409,7 @@
                                                         · {{ $row['provider_readiness_status_label'] ?? 'Legacy / unavailable' }}
                                                     </div>
                                                     @if(($row['provider_using_fallback_config'] ?? false) === true)
-                                                        <div class="text-[0.65rem] text-amber-200">Using fallback config</div>
+                                                        <div class="text-[0.65rem] text-amber-800">Using fallback config</div>
                                                     @endif
                                                 </td>
                                                 <td class="px-3 py-2 text-[0.7rem] text-zinc-500">
@@ -442,7 +442,7 @@
                                                             <div>Last webhook event: {{ $row['last_webhook_event'] ? \Illuminate\Support\Str::headline((string) $row['last_webhook_event']) : 'none' }}</div>
                                                             <div>Engagement: delivered {{ $row['delivered'] ? 'yes' : 'no' }}, opened {{ $row['opened'] ? 'yes' : 'no' }}, clicked {{ $row['clicked'] ? 'yes' : 'no' }}</div>
                                                             @if($row['hint'])
-                                                                <div class="text-amber-200">{{ $row['hint'] }}</div>
+                                                                <div class="text-amber-800">{{ $row['hint'] }}</div>
                                                             @endif
                                                         </div>
                                                     </details>

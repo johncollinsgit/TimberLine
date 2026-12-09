@@ -285,21 +285,20 @@ body.mf-app-shell[data-eb-workspace], body.mf-app-shell[data-eb-landlord], body.
    from optional configuration and compact technical evidence. */
 [data-eb-landlord] .eb-landlord-console { background: transparent; border: 0; box-shadow: none; }
 [data-eb-landlord] .eb-landlord-header { background: transparent; border: 0; padding: 0 0 24px; }
-[data-eb-landlord] .eb-landlord-header__main { align-items: flex-start; gap: 24px; }
-[data-eb-landlord] .eb-landlord-header h2 { font-size: 30px; color: #172d23; }
-[data-eb-landlord] .eb-landlord-header p { font-size: 16px; color: #43584d; margin-top: 8px; }
+[data-eb-landlord] .eb-landlord-header__actions { flex-wrap: wrap; }
+[data-eb-landlord] .eb-landlord-header p { font-size: 16px; color: var(--eb-text-secondary); margin-top: 8px; }
 [data-eb-landlord] .eb-landlord-tabs { margin-top: 24px; border: 0; }
 [data-eb-landlord] :is(.eb-admin-button, .eb-admin-overflow > summary) { min-height: 44px; border-radius: 12px; font-size: 15px; padding: 10px 16px; }
-[data-eb-landlord] .eb-admin-button.eb-admin-button--primary { background: #214a36; border-color: #214a36; color: #fffef9; }
+[data-eb-landlord] .eb-admin-button.eb-admin-button--primary { background: var(--eb-brand); border-color: var(--eb-brand); color: var(--color-accent-foreground); }
 [data-eb-landlord] #app-main .eb-tenant-actions { align-items: center; gap: 8px; }
 [data-eb-landlord] #app-main .eb-tenant-actions > button,
 [data-eb-landlord] #app-main .eb-tenant-actions > .eb-admin-overflow > summary {
   align-items: center;
-  background: #fffef9;
-  border: 1px solid #d5ddd2;
+  background: var(--eb-surface);
+  border: 1px solid var(--eb-border);
   border-radius: 8px;
   box-sizing: border-box;
-  color: #274435;
+  color: var(--eb-text-primary);
   display: inline-flex;
   font-size: 13px;
   font-weight: 600;
@@ -312,13 +311,13 @@ body.mf-app-shell[data-eb-workspace], body.mf-app-shell[data-eb-landlord], body.
   white-space: nowrap;
   width: max-content;
 }
-[data-eb-landlord] #app-main .eb-tenant-actions > .eb-admin-overflow > summary { background: transparent; border-color: transparent; color: #526456; }
+[data-eb-landlord] #app-main .eb-tenant-actions > .eb-admin-overflow > summary { background: transparent; border-color: transparent; color: var(--eb-text-secondary); }
 [data-eb-landlord] #app-main .eb-tenant-actions > button:hover,
 [data-eb-landlord] #app-main .eb-tenant-actions > .eb-admin-overflow > summary:hover,
-[data-eb-landlord] #app-main .eb-tenant-actions > .eb-admin-overflow[open] > summary { background: #eef3e9; }
+[data-eb-landlord] #app-main .eb-tenant-actions > .eb-admin-overflow[open] > summary { background: var(--eb-surface-muted); }
 [data-eb-landlord] #app-main .eb-tenant-actions__menu {
-  background: #fffef9;
-  border: 1px solid #d5ddd2;
+  background: var(--eb-surface);
+  border: 1px solid var(--eb-border);
   border-radius: 10px;
   box-shadow: 0 8px 24px rgb(23 45 35 / 10%);
   display: grid;
@@ -331,11 +330,11 @@ body.mf-app-shell[data-eb-workspace], body.mf-app-shell[data-eb-landlord], body.
   z-index: 40;
 }
 [data-eb-landlord] #app-main .eb-tenant-actions__menu > button { background: transparent; border: 0; border-radius: 6px; font-size: 13px; font-weight: 500; line-height: 20px; padding: 10px 12px; text-align: left; }
-[data-eb-landlord] #app-main .eb-tenant-actions__menu > button:hover { background: #eef3e9; }
+[data-eb-landlord] #app-main .eb-tenant-actions__menu > button:hover { background: var(--eb-surface-muted); }
 [data-eb-landlord] .eb-landlord-console > .space-y-8 { padding: 0; }
-[data-eb-landlord] .eb-landlord-card { padding: 24px; border: 1px solid #d2dccf; border-radius: 16px; background: #fffef9; }
-[data-eb-landlord] #app-main :is(section, article).bg-white { background: #fffef9; box-shadow: 0 4px 16px rgb(23 45 35 / 4%); }
-[data-eb-landlord] #app-main :is(.bg-zinc-50, .bg-zinc-100) { background: #f6f8f0; }
+[data-eb-landlord] .eb-landlord-card { padding: 24px; border: 1px solid var(--eb-border); border-radius: 10px; background: var(--eb-surface); }
+[data-eb-landlord] #app-main :is(section, article).bg-white { background: var(--eb-surface); box-shadow: var(--eb-shadow-sm); }
+[data-eb-landlord] #app-main :is(.bg-zinc-50, .bg-zinc-100) { background: var(--eb-surface-subtle); }
 [data-eb-landlord] #app-main :is(.grid.gap-3, .grid.gap-4) { gap: 20px; }
 [data-eb-landlord] #app-main .rounded-full:not([role]) { border-radius: 12px; }
 [data-eb-landlord] #app-main a[class*='px-3'][class*='py-1'] { display: inline-flex; align-items: center; min-height: 44px; padding-block: 10px; }
@@ -347,7 +346,6 @@ body.mf-app-shell[data-eb-workspace], body.mf-app-shell[data-eb-landlord], body.
 @media (max-width: 640px) {
   [data-eb-landlord] .eb-landlord-card { padding: 18px; }
   [data-eb-landlord] #app-main .p-6 { padding: 18px; }
-  [data-eb-landlord] .eb-landlord-header__actions { flex-wrap: wrap; }
 }
 
 /* Shared guest sign-in, with a local photograph for each workspace. */

@@ -29,18 +29,18 @@
     </div>
   </div>
   @error('masterCsvUpload')
-    <div class="mt-3 rounded-xl border border-red-300/35 bg-red-950/25 px-3 py-2 text-xs text-red-100">{{ $message }}</div>
+    <div class="mt-3 rounded-xl border border-red-300/35 bg-red-50 px-3 py-2 text-xs text-red-800">{{ $message }}</div>
   @enderror
 
   @if($showCreate)
     <div class="mt-4 grid gap-3 rounded-2xl border border-zinc-200 bg-zinc-50 p-4 md:grid-cols-6">
       <div class="md:col-span-2">
         <flux:input wire:model.defer="create.account_name" label="Account name" />
-        @error('create.account_name') <div class="mt-1 text-xs text-red-300">{{ $message }}</div> @enderror
+        @error('create.account_name') <div class="mt-1 text-xs text-red-800">{{ $message }}</div> @enderror
       </div>
       <div class="md:col-span-2">
         <flux:input wire:model.defer="create.custom_scent_name" label="Custom scent name" />
-        @error('create.custom_scent_name') <div class="mt-1 text-xs text-red-300">{{ $message }}</div> @enderror
+        @error('create.custom_scent_name') <div class="mt-1 text-xs text-red-800">{{ $message }}</div> @enderror
       </div>
       <div class="md:col-span-2">
         <label class="text-xs text-zinc-600">Canonical scent (optional)</label>
@@ -53,7 +53,7 @@
             wire:key="wholesale-create-combo"
           />
         </div>
-        @error('create.canonical_scent_id') <div class="mt-1 text-xs text-red-300">{{ $message }}</div> @enderror
+        @error('create.canonical_scent_id') <div class="mt-1 text-xs text-red-800">{{ $message }}</div> @enderror
       </div>
       <div class="md:col-span-2">
         <flux:input wire:model.defer="create.oil_1" label="Oil #1" />
@@ -199,7 +199,7 @@
               <button
                 type="button"
                 wire:click.prevent.stop="openDelete({{ $record->id }})"
-                class="inline-flex h-8 items-center rounded-lg border border-red-400/35 bg-red-500/15 px-3 text-[11px] font-semibold text-red-100 hover:bg-red-500/25"
+                class="inline-flex h-8 items-center rounded-lg border border-red-400/35 bg-red-500/15 px-3 text-[11px] font-semibold text-red-800 hover:bg-red-500/25"
               >
                 Delete
               </button>
@@ -209,7 +209,7 @@
           @if((int)$editingId === (int)$record->id && $showEdit)
             <tr class="bg-emerald-50">
               <td colspan="11" class="px-4 py-4">
-                <div class="rounded-2xl border border-emerald-300/25 bg-emerald-950/20 p-4">
+                <div class="rounded-2xl border border-emerald-300/25 bg-emerald-50 p-4">
                   <div class="flex flex-wrap items-start justify-between gap-2 border-b border-zinc-200 pb-3">
                     <div>
                       <div class="text-[11px] uppercase tracking-[0.24em] text-emerald-800">Edit Mapping</div>
@@ -255,7 +255,7 @@
                         />
                       </div>
                       <div class="mt-1 text-[11px] text-emerald-800">Search and select canonical scent/blend.</div>
-                      @error('edit.canonical_scent_id') <div class="mt-1 text-xs text-red-300">{{ $message }}</div> @enderror
+                      @error('edit.canonical_scent_id') <div class="mt-1 text-xs text-red-800">{{ $message }}</div> @enderror
                     </div>
 
                     <flux:input wire:model.defer="edit.notes" label="Notes" />

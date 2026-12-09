@@ -27,7 +27,7 @@
         </div>
 
         @if((bool) data_get($workflowAutomationModule ?? [], 'enabled') && Route::has('workflows.index'))
-            <section class="rounded-[2rem] border border-emerald-200 bg-gradient-to-br from-[#fffaf0] via-white to-sky-50 p-5 shadow-sm sm:p-6">
+            <section class="fb-panel p-5 shadow-sm sm:p-6">
                 <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                     <div>
                         <p class="text-[11px] font-semibold uppercase tracking-[0.22em] text-emerald-800">Workflow automations moved</p>
@@ -79,7 +79,7 @@
                 $selectedCalendarId = (string) old('calendar_id', (string) data_get($workflowSetup, 'action.calendar_id', ''));
             @endphp
 
-            <section class="rounded-[2rem] border border-emerald-300/40 bg-[linear-gradient(135deg,rgba(236,253,245,0.95),rgba(240,249,255,0.96))] p-5 sm:p-6 space-y-5 shadow-[0_20px_60px_-45px_rgba(15,118,110,0.55)]">
+            <section class="fb-panel space-y-5 p-5 sm:p-6">
                 <div class="flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">
                     <div class="max-w-3xl space-y-3">
                         <div class="inline-flex w-fit rounded-full border border-emerald-300/40 bg-white/80 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.24em] text-emerald-900">

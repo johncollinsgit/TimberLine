@@ -15,7 +15,7 @@
     <form wire:submit.prevent="create" class="mt-4 grid gap-3 rounded-2xl border border-zinc-200 bg-zinc-50 p-4 md:grid-cols-6">
       <div class="md:col-span-2">
         <flux:input wire:model.defer="create.code" label="Code" />
-        @error('create.code') <div class="mt-1 text-xs text-red-300">{{ $message }}</div> @enderror
+        @error('create.code') <div class="mt-1 text-xs text-red-800">{{ $message }}</div> @enderror
       </div>
       <div class="md:col-span-2">
         <flux:input wire:model.defer="create.label" label="Label" />
@@ -79,7 +79,7 @@
             </td>
             <td class="px-4 py-3 text-right space-x-2">
               <button type="button" wire:click="openEdit({{ $size->id }})" class="rounded-full border border-emerald-400/30 bg-emerald-100 px-3 py-1 text-[11px] text-emerald-900">Edit</button>
-              <button type="button" wire:click="openDelete({{ $size->id }})" class="rounded-full border border-red-400/30 bg-red-500/10 px-3 py-1 text-[11px] text-red-100">Delete</button>
+              <button type="button" wire:click="openDelete({{ $size->id }})" class="rounded-full border border-red-400/30 bg-red-500/10 px-3 py-1 text-[11px] text-red-800">Delete</button>
             </td>
           </tr>
         @endforeach

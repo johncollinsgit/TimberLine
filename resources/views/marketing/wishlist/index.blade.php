@@ -193,7 +193,7 @@
                                             @endif
                                         </div>
                                         @if($queue->delivery_error)
-                                            <div class="mt-2 text-xs text-rose-200">{{ $queue->delivery_error }}</div>
+                                            <div class="mt-2 text-xs text-rose-800">{{ $queue->delivery_error }}</div>
                                         @endif
                                     </div>
                                     <div class="flex flex-wrap gap-2">

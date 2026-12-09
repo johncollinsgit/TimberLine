@@ -116,7 +116,7 @@
                 <div class="min-w-0">
                   <div class="truncate text-sm font-semibold text-zinc-950">{{ $row['scent_label'] ?? 'Unknown scent' }}</div>
                   @if($statusDirty)
-                    <div class="text-[10px] text-amber-200">Unsaved change</div>
+                    <div class="text-[10px] text-amber-800">Unsaved change</div>
                   @endif
                 </div>
 

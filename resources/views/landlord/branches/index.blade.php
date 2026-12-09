@@ -25,7 +25,7 @@
 
     <div class="space-y-6">
         <section class="overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-sm">
-            <div class="border-b border-zinc-200 bg-gradient-to-br from-emerald-50 via-white to-sky-50 px-6 py-6">
+            <div class="border-b border-zinc-200 bg-white px-6 py-6">
                 <div class="flex flex-col gap-5 xl:flex-row xl:items-end xl:justify-between">
                     <div>
                         <p class="text-xs font-semibold uppercase tracking-[0.22em] text-emerald-800">Customer preview</p>

@@ -1,4 +1,4 @@
-/* The signed-in tenant workspace uses the Lees-McRae campus palette.
+/* All signed-in workspace shells use the Lees-McRae campus palette.
    Account identity and navigation remain tenant-specific. */
 html[data-workspace-light] { color-scheme: light; }
 body.mf-app-shell[data-eb-workspace] {
@@ -34,7 +34,7 @@ body.mf-app-shell[data-eb-workspace] {
     backdrop-filter: none;
 }
 [data-eb-workspace] #app-main :is(.fb-panel, .eb-dashboard-panel, .eb-channel-chart, .eb-dashboard-metrics > a, .eb-dashboard-sales-details) { border-radius: 10px; }
-[data-eb-workspace] #app-main :is(.ws-header h1, .fb-workflow-header h1) { font-family: var(--eb-font-display); letter-spacing: -.025em; }
+[data-eb-workspace] #app-main :is(.ws-header h1, .fb-workflow-header h1, .eb-photo-header h1) { font-family: var(--eb-font-display); letter-spacing: -.025em; }
 [data-eb-workspace] #app-sidebar {
     --rail-background: var(--workspace-rail);
     --rail-border: var(--workspace-rail);
@@ -72,75 +72,6 @@ body.mf-app-shell[data-eb-workspace] {
     color: #fff;
 }
 
-.dark body.mf-app-shell[data-eb-landlord] {
-    --eb-page-background: var(--ws-page);
-    --eb-surface: var(--ws-surface);
-    --eb-surface-subtle: var(--ws-page);
-    --eb-surface-muted: color-mix(in srgb, var(--ws-accent) 10%, var(--ws-surface));
-    --eb-surface-strong: color-mix(in srgb, var(--ws-accent) 18%, var(--ws-surface));
-    --eb-border: color-mix(in srgb, var(--ws-secondary) 43%, var(--ws-surface));
-    --eb-text-primary: var(--ws-text);
-    --eb-text-secondary: var(--ws-secondary);
-    --eb-text-muted: var(--ws-secondary);
-    --eb-brand: var(--ws-accent);
-    --eb-accent: var(--ws-accent);
-    --eb-focus-ring: var(--ws-accent);
-    --fb-surface: var(--ws-surface);
-    --fb-text: var(--ws-text);
-    --fb-muted: var(--ws-secondary);
-    --fb-brand: var(--ws-accent);
-    --fb-accent: var(--ws-accent);
-    --color-accent: var(--ws-accent);
-    --color-accent-content: var(--ws-accent);
-    --color-accent-foreground: var(--ws-on-accent);
-    background: var(--ws-page);
-    color: var(--ws-text);
-
-    & :is(.mf-app-main, .ws-settings) { background: var(--ws-page); color: var(--ws-text); }
-    & .ws-settings { --ws-forest: var(--ws-accent); --ws-ink: var(--ws-text); --ws-muted: var(--ws-secondary); --ws-line: var(--eb-border); }
-    & :is(.mf-global-bar, .mf-global-search, .mf-global-bud, .mf-global-employee-preview, .ws-card, .ws-context, .ws-choice, .ws-setup-entry),
-    & #app-main :is(.fb-panel, .eb-dashboard-panel, .eb-dashboard-metrics > a, .eb-dashboard-sales-details, .bg-white) {
-        background: var(--ws-surface);
-        border-color: var(--eb-border);
-        color: var(--ws-text);
-    }
-    & .mf-sidebar-theme-shell { background: var(--ws-page) !important; border-color: var(--eb-border) !important; }
-    & :is(.mf-global-brand-link, .mf-global-context, .eb-mobile-context strong, .mf-nav-label, .mf-sidebar-brand-wordmark, .mf-user-menu-name) { color: var(--ws-text); }
-    & :is(.mf-admin-subnav-link, .mf-global-search-shortcut, .eb-mobile-context span, .mf-user-menu-email, .mf-admin-group-chevron, .mf-leaf-icon-badge) { color: var(--ws-secondary); }
-    & .mf-sidebar-group-balanced :is([data-flux-sidebar-group-heading], h2, h3, h4) { color: var(--ws-secondary) !important; }
-    & .mf-global-sidebar-toggle { color: var(--ws-accent) !important; }
-    & :is(.mf-sidebar-pin-btn, .ws-notice, .ws-state, .ws-nav a[aria-current="page"], .mf-admin-subnav-link-active, [data-flux-sidebar-item][data-current]) { background: var(--eb-surface-muted); color: var(--ws-text); }
-    & :is(.mf-sidebar-theme-shell [data-flux-sidebar-item], .mf-admin-group-summary, .mf-admin-subnav-link, .mf-user-menu-trigger, .ws-nav a, .eb-dashboard-rows > a):hover { background: var(--eb-surface-strong); color: var(--ws-text); }
-    & .ws-state.attention { background: #fff0c8; color: #583b03; }
-    & .ws-error { background: #fff0ef; color: #722f2f; }
-    & #app-main :is(.ws-button, .fb-btn-primary) { background: var(--ws-accent); color: var(--ws-on-accent) !important; border-color: var(--ws-accent); }
-    & #app-main :is(.ws-button.secondary, .fb-btn-secondary) { background: var(--ws-surface); color: var(--ws-accent) !important; border-color: var(--eb-border); }
-    & #app-main :is(input, select, textarea):not([type="radio"], [type="checkbox"], [type="hidden"]) { color: var(--ws-text); background-color: var(--ws-surface); border-color: var(--eb-border); }
-    & #app-main :is(input, textarea)::placeholder { color: var(--ws-secondary); }
-    & #app-main :is(input, textarea, select):disabled { background: var(--eb-surface-muted); color: var(--ws-secondary); }
-    & :is(a, button, input, textarea, select, summary):focus-visible { outline: 3px solid var(--ws-accent); outline-offset: 3px; }
-}
-
-.dark body[data-eb-landlord] .mf-global-brand-mark img { filter: brightness(0) invert(1); }
-.dark body[data-eb-landlord] #app-main select:not([multiple]):not([size]) { appearance: auto; background-image: none; }
-
-/* The owner console has its own neutral identity, including when its operator belongs to a branded workspace. */
-.dark body.mf-app-shell[data-eb-landlord] {
-    color-scheme: dark;
-    --ws-page: #191c20; --ws-surface: #25292f; --ws-text: #f2f4f7;
-    --ws-secondary: #bcc4cc; --ws-accent: #c2d4e4; --ws-on-accent: #1b2730;
-
-    & #app-main :is(.eb-landlord-header h2, .eb-landlord-tabs a[aria-current="page"]) { color: var(--ws-text); }
-    & #app-main :is(.eb-landlord-header p, .eb-landlord-tabs a) { color: var(--ws-secondary); }
-    & #app-main .eb-landlord-tabs a[aria-current="page"] { border-color: var(--ws-accent); }
-    & #app-main :is(.eb-landlord-card, :is(section, article).bg-white, .eb-admin-button, .eb-admin-overflow summary, .eb-admin-overflow nav, .eb-tenant-actions__menu, .eb-tenant-actions > button) {
-        background: var(--ws-surface); border-color: var(--eb-border); color: var(--ws-text);
-    }
-    & #app-main :is(.bg-zinc-50, .bg-zinc-100, .eb-admin-overflow nav a:hover) { background: var(--eb-surface-muted); }
-    & #app-main .eb-admin-overflow nav a { color: var(--ws-text); }
-    & #app-main .text-zinc-800 { color: var(--ws-text); }
-    & #app-main :is(.text-emerald-800, .text-emerald-900, .text-emerald-950) { color: #abdec7; }
-    & #app-main :is(.bg-emerald-50, .bg-emerald-100) { background: #203b31; border-color: #628571; }
-    & #app-main :is(.bg-amber-50, .bg-amber-100) { background: #392f20; border-color: #897349; }
-    & #app-main .eb-admin-button.eb-admin-button--primary { background: var(--ws-accent); color: var(--ws-on-accent); }
-}
+[data-eb-workspace] #mf-toast { background: var(--eb-surface-muted); color: var(--eb-text-primary); border-color: var(--eb-border); }
+[data-eb-workspace] #mf-toast[data-tone="error"] { background: #fff0ef; color: #722f2f; border-color: #e4beba; }
+[data-eb-workspace] #mf-toast[data-tone="warning"] { background: #fff0c8; color: #583b03; border-color: #d9c58b; }

@@ -2,16 +2,12 @@
     $guideRows = collect($onboardingGuideRows ?? []);
 @endphp
 <x-app-layout>
-    <x-slot name="header">
-        <h1 class="text-xl font-semibold text-zinc-900">{{ config('everbranch.landlord_portal_name', 'Everbranch Admin') }}</h1>
-    </x-slot>
-
     <div class="space-y-4">
         <section class="eb-landlord-console">
-            <header class="eb-landlord-header">
-                <div class="eb-landlord-header__main">
+            <div class="eb-landlord-header">
+                <x-workspace-photo-header photo="images/workspace-templates/shared-studio.webp">
                     <div>
-                        <h2>{{ config('everbranch.landlord_portal_name', 'Everbranch Admin') }}</h2>
+                        <h1>{{ config('everbranch.landlord_portal_name', 'Everbranch Admin') }}</h1>
                         <p>Workspace health, onboarding, support, and commercial operations.</p>
                     </div>
                     <div class="eb-landlord-header__actions">
@@ -31,7 +27,7 @@
                             </nav>
                         </details>
                     </div>
-                </div>
+                </x-workspace-photo-header>
                 <nav class="eb-landlord-tabs">
                     <ul>
                         <li><a href="#overview" aria-current="page">Overview</a></li>
@@ -40,14 +36,14 @@
                         <li><a href="#recent-tenants">Workspace switcher</a></li>
                     </ul>
                 </nav>
-            </header>
+            </div>
 
             <div class="space-y-8 p-6">
                 @if(session('status'))<div class="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">{{ session('status') }}</div>@endif
                 <section class="grid gap-4 md:grid-cols-3" aria-label="Needs attention">
-                    <a href="{{ route('landlord.tenants.index') }}" class="eb-landlord-card"><strong class="block text-lg">{{ $metrics['tenants_needing_attention'] ?? 0 }} client workspaces need attention</strong><span class="mt-2 block text-sm text-zinc-600">Review setup, access, and connection status →</span></a>
-                    <a href="{{ route('landlord.support-tickets.index') }}" class="eb-landlord-card"><strong class="block text-lg">{{ data_get($operatorSnapshot, 'open_tickets', 0) }} open support tickets</strong><span class="mt-2 block text-sm text-zinc-600">Open the conversations that need a reply →</span></a>
-                    <a href="{{ route('landlord.onboarding.intake') }}" class="eb-landlord-card"><strong class="block text-lg">Review access requests</strong><span class="mt-2 block text-sm text-zinc-600">Help the next client reach their workspace →</span></a>
+                    <a href="{{ route('landlord.tenants.index') }}" class="eb-landlord-card"><strong class="block text-lg">{{ trans_choice('{1} :count client workspace needs attention|[0,*] :count client workspaces need attention', $metrics['tenants_needing_attention'] ?? 0) }}</strong><span class="mt-2 block text-sm text-zinc-600">Review setup, access, and connection status</span></a>
+                    <a href="{{ route('landlord.support-tickets.index') }}" class="eb-landlord-card"><strong class="block text-lg">{{ trans_choice('{1} :count open support ticket|[0,*] :count open support tickets', data_get($operatorSnapshot, 'open_tickets', 0)) }}</strong><span class="mt-2 block text-sm text-zinc-600">Open the conversations that need a reply</span></a>
+                    <a href="{{ route('landlord.onboarding.intake') }}" class="eb-landlord-card"><strong class="block text-lg">Review access requests</strong><span class="mt-2 block text-sm text-zinc-600">Help the next client reach their workspace</span></a>
                 </section>
 
                 <section id="overview" class="space-y-4 scroll-mt-36">

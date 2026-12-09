@@ -103,3 +103,9 @@
     [data-eb-workspace] .eb-mobile-context.eb-mobile-home { column-gap: 5px; }
     .eb-mobile-home .eb-nav-photo { width: 29px; height: 29px; }
 }
+
+#app-main .eb-photo-header:has(.eb-admin-overflow[open]) { overflow: visible; }
+.eb-landlord-header .eb-photo-header__frame { border-radius: 0 1rem 1rem 0; }
+@media (max-width: 600px) {
+    .eb-landlord-header .eb-photo-header__frame { border-radius: 1rem 1rem 0 0; }
+}

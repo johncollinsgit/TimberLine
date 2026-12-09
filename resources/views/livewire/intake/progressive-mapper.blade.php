@@ -39,7 +39,7 @@
     </div>
   </div>
 
-  <div class="rounded-2xl border border-emerald-300/20 bg-emerald-950/35 p-4">
+  <div class="rounded-2xl border border-emerald-300/20 bg-emerald-50 p-4">
     <div class="text-xs uppercase tracking-[0.28em] text-emerald-800">Resolve Mapping</div>
     <div class="mt-2 text-lg font-semibold text-zinc-950">{{ $rawLabel !== '' ? $rawLabel : 'Unnamed incoming scent' }}</div>
     <div class="mt-1 text-sm text-zinc-600">{{ $rawVariant !== '' ? $rawVariant : 'No variant details provided' }}</div>
@@ -80,10 +80,10 @@
   </div>
 
   <div class="rounded-2xl border border-cyan-300/20 bg-cyan-500/10 p-4">
-    <div class="text-xs uppercase tracking-[0.24em] text-cyan-100/70">Product Form Context</div>
+    <div class="text-xs uppercase tracking-[0.24em] text-cyan-800">Product Form Context</div>
     <div class="mt-2 grid gap-3 md:grid-cols-[1fr_auto] md:items-end">
       <div>
-        <label class="text-xs text-cyan-100/70">Map this exception as</label>
+        <label class="text-xs text-cyan-800">Map this exception as</label>
         <select
           wire:model.live="productForm"
           class="mt-1 w-full rounded-xl border border-cyan-200/20 bg-zinc-50 px-3 py-2 text-sm text-zinc-900"
@@ -94,7 +94,7 @@
           <option value="wax_melt">Wax Melt</option>
         </select>
       </div>
-      <div class="text-[11px] text-cyan-100/75">
+      <div class="text-[11px] text-cyan-800">
         Governs downstream material math.
       </div>
     </div>
@@ -105,7 +105,7 @@
     @endif
   </div>
 
-  <div class="rounded-2xl border border-emerald-300/20 bg-emerald-950/35 p-4 space-y-3">
+  <div class="rounded-2xl border border-emerald-300/20 bg-emerald-50 p-4 space-y-3">
     <div>
       <label class="text-xs text-emerald-800">Search</label>
       <input
@@ -203,7 +203,7 @@
   </div>
 
   @if($sameCount > 0)
-    <div class="rounded-2xl border border-amber-300/30 bg-amber-950/25 p-4">
+    <div class="rounded-2xl border border-amber-300/30 bg-amber-50 p-4">
       <label class="flex items-start gap-2 text-sm text-amber-800">
         <input type="checkbox" wire:model.live="applySameName" class="mt-1 rounded border-amber-300/35 bg-zinc-50">
         <span>

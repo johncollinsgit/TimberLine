@@ -108,43 +108,39 @@
   }
 @endphp
 <!DOCTYPE html>
-<html lang="{{ str_replace('_', '-', app()->getLocale()) }}" @if($isTenantWorkspace) data-workspace-light @endif>
+<html lang="{{ str_replace('_', '-', app()->getLocale()) }}" data-workspace-light>
 <head>
   @include('partials.head')
 </head>
 <body
-  @if($isTenantWorkspace) data-eb-workspace="showcase" @endif
+  data-eb-workspace="showcase"
   @if($isLandlordShell) data-eb-landlord="showcase" @endif
   data-mf-theme="{{ ($isLandlordShell || $isNeutralTenantSurface) ? 'everbranch' : $tenantBrand['theme_key'] }}"
   data-tenant-theme="{{ ($isLandlordShell || $isNeutralTenantSurface) ? 'everbranch' : $tenantBrand['theme_key'] }}"
   class="min-h-screen antialiased mf-app-shell {{ $wideLayout ? 'mf-wide' : '' }} {{ $marketingDeskSurface ? 'mf-marketing-desk' : '' }} {{ $compactTables ? 'mf-compact' : '' }} {{ $isLandlordShell ? 'mf-landlord-shell' : '' }} {{ $isCollinsWorkspace ? 'mf-collins-full-canvas' : '' }}"
 >
 
-@if($isTenantWorkspace)
-  <a href="#app-main" class="eb-workspace-skip">Skip to workspace</a>
-@endif
+<a href="#app-main" class="eb-workspace-skip">Skip to workspace</a>
 
 <header class="mf-global-bar" data-app-shell-topbar>
   <div class="mf-global-brand">
     <flux:sidebar.toggle class="lg:hidden mf-global-sidebar-toggle" icon="bars-2" />
-    @if($isTenantWorkspace || $isLandlordShell)
-      @if($contextBackHref)
-        <a href="{{ $contextBackHref }}" wire:navigate class="eb-context-back" aria-label="Back to {{ request()->routeIs('field-service.jobs.show') ? 'jobs' : 'customers' }}">
-          <flux:icon.chevron-left class="size-5" aria-hidden="true" />
-        </a>
-      @endif
-      @if($workspaceNavPhoto)
-        <a class="eb-mobile-context eb-mobile-home" href="{{ $workspaceHome }}" wire:navigate aria-label="Open {{ $activeTenant->name }} workspace home">
-          <img class="eb-nav-photo" src="{{ $workspaceNavPhoto }}" width="44" height="36" alt="" decoding="async">
-          <strong>{{ $title ?? 'Workspace' }}</strong>
-          <span>{{ $activeTenant->name }}</span>
-        </a>
-      @else
-        <div class="eb-mobile-context">
-          <strong>{{ $title ?? 'Everbranch Admin' }}</strong>
-          <span>Owner console</span>
-        </div>
-      @endif
+    @if($contextBackHref)
+      <a href="{{ $contextBackHref }}" wire:navigate class="eb-context-back" aria-label="Back to {{ request()->routeIs('field-service.jobs.show') ? 'jobs' : 'customers' }}">
+        <flux:icon.chevron-left class="size-5" aria-hidden="true" />
+      </a>
+    @endif
+    @if($workspaceNavPhoto)
+      <a class="eb-mobile-context eb-mobile-home" href="{{ $workspaceHome }}" wire:navigate aria-label="Open {{ $activeTenant->name }} workspace home">
+        <img class="eb-nav-photo" src="{{ $workspaceNavPhoto }}" width="44" height="36" alt="" decoding="async">
+        <strong>{{ $title ?? 'Workspace' }}</strong>
+        <span>{{ $activeTenant->name }}</span>
+      </a>
+    @else
+      <div class="eb-mobile-context">
+        <strong>{{ $title ?? ($isLandlordShell ? 'Everbranch Admin' : 'Workspace') }}</strong>
+        <span>{{ $isLandlordShell ? 'Owner console' : 'Everbranch' }}</span>
+      </div>
     @endif
     <a href="{{ $hrefDashboard }}" wire:navigate class="mf-global-brand-link" aria-label="Open Everbranch home">
       <span class="mf-global-brand-mark" aria-hidden="true"><img src="{{ asset('brand/everbranch-mark.svg') }}" alt="" /></span>
@@ -413,7 +409,7 @@
       @endif
       <div class="mf-shell-content mx-auto text-[var(--fb-text)]"
            @if(request()->routeIs('workflows.*', 'workspace-settings.*', '*.settings', '*.settings.*', 'profile.edit', 'user-password.edit', 'two-factor.show', 'appearance.edit')) data-workspace-page @endif>
-        <div class="rounded-2xl {{ ($isTenantWorkspace || $isLandlordShell) ? 'eb-workspace-content' : 'mf-app-card mf-app-glow' }} p-5 md:p-7">
+        <div class="eb-workspace-content">
         @if(session('personal_setup_saved'))<p role="status" class="fb-state fb-state--success mb-4 px-4 py-3">{{ session('personal_setup_saved') }}</p>@endif
         {{ $slot }}
         </div>
@@ -444,17 +440,8 @@
         : detail;
       const message = payload && payload.message ? payload.message : 'Saved.';
       const style = payload && (payload.style || payload.type) ? (payload.style || payload.type) : 'success';
-      el.classList.remove('hidden', 'border-emerald-400/40', 'border-red-400/40', 'border-amber-300/40', 'bg-emerald-950/90', 'bg-red-950/90', 'bg-amber-950/90');
-      if (style === 'error') {
-        el.classList.add('border-red-400/40');
-        el.classList.add('bg-red-950/90');
-      } else if (style === 'warning') {
-        el.classList.add('border-amber-300/40');
-        el.classList.add('bg-amber-950/90');
-      } else {
-        el.classList.add('border-emerald-400/40');
-        el.classList.add('bg-emerald-950/90');
-      }
+      el.dataset.tone = style;
+      el.classList.remove('hidden');
       el.textContent = message;
       clearTimeout(timeoutId);
       timeoutId = setTimeout(() => el.classList.add('hidden'), 6000);

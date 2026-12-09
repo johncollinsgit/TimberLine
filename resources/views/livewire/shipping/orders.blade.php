@@ -1023,7 +1023,7 @@
                                       type="button"
                                       wire:click="deleteLine({{ $line->id }})"
                                       wire:loading.attr="disabled"
-                                      class="ml-2 h-9 w-9 rounded-xl border border-red-400/25 bg-red-500/10 hover:bg-red-500/15 text-red-100/90 transition"
+                                      class="ml-2 h-9 w-9 rounded-xl border border-red-400/25 bg-red-500/10 hover:bg-red-500/15 text-red-800 transition"
                                       title="Delete line item"
                                     >
                                       🗑
