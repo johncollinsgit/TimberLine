@@ -1,0 +1,40 @@
+<?php
+
+use App\Models\Trajectory\Account;
+use App\Models\Trajectory\Record;
+use App\Models\Trajectory\Transaction;
+use App\Models\User;
+use App\Services\Trajectory\PilotService;
+use Carbon\CarbonImmutable;
+
+test('annual planner rolls forward on the local first and publishes only reviewed versions', function () {
+    config(['trajectory.enabled' => true]);
+    $this->withoutVite();
+    $this->travelTo(CarbonImmutable::parse('2026-12-09 12:00 UTC'));
+    $owner = User::factory()->create(['is_active' => true, 'email_verified_at' => now()]);
+    [$space] = app(PilotService::class)->prepare($owner, null, true);
+    $space->refresh();
+    $account = Account::create(['space_id' => $space->id, 'source_key' => 'manual:annual', 'name' => 'Reserve', 'kind' => 'cash', 'currency' => 'USD',
+        'balance_cents' => 3000, 'history_start' => '2025-01-01', 'observed_at' => now()]);
+    foreach ([['2025-12-01', 'income', 10000], ['2025-12-02', 'expense', -15000], ['2026-12-03', 'income', 4000]] as $i => [$date,$flow,$amount]) {
+        Transaction::create(['space_id' => $space->id, 'account_id' => $account->id, 'source_key' => 'annual-'.$i, 'posted_on' => $date, 'merchant' => 'Fixture', 'amount_cents' => $amount, 'flow' => $flow, 'category' => 'supplies', 'reviewed' => true]);
+    }
+    $url = "/trajectory/spaces/{$space->id}/annual-plan";
+    $this->actingAs($owner);
+    $page = $this->get($url)->assertOk()->assertSee('Annual cash planner');
+    $sheet = $page->viewData('sheet');
+    expect($sheet['accounts'][0]['closing']['2026-12'])->toBe(-6000)
+        ->and($sheet['accounts'][0]['rows']['cost/supplies']['2026-12']['gap'])->toBe(6000);
+    $request = ['version' => 0, 'context' => $page->viewData('context'), 'action' => 'publish', 'changes' => []];
+    $this->postJson($url, $request)->assertOk();
+    expect(Record::where('space_id', $space->id)->where('kind', 'annual_cash_budget')->count())->toBe(12);
+    $this->postJson($url, $request)->assertConflict();
+    $page = $this->get($url)->assertOk();
+    $this->postJson($url, ['version' => 1, 'context' => $page->viewData('context'), 'action' => 'save', 'changes' => [['month' => '2027-01', 'field' => $account->id.'|income', 'value' => 7000]]])->assertOk();
+    $this->travelTo(CarbonImmutable::parse('2027-01-01 12:00 UTC'));
+    $sheet = $this->get($url)->assertOk()->viewData('sheet');
+    expect($sheet['months'][0])->toBe('2027-01')->and($sheet['accounts'][0]['rows']['income']['2027-01']['expected'])->toBe(7000);
+    $other = User::factory()->create(['is_active' => true, 'email_verified_at' => now()]);
+    $this->actingAs($other)->get($url)->assertForbidden();
+    $this->postJson($url, $request)->assertForbidden();
+});

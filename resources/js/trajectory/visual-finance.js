@@ -468,7 +468,15 @@ export function createVisualFinance({root, getContext, getSpaces = () => [], api
     if (view === 'home-bills') return homeBills();
     if (view === 'home-pies') return `<div class="vf-finance">${piesHtml(view)}${covered}</div>`;
     const comparisons = renderBudgetComparisons(envelopes,{esc,precise,expanded:view === 'budget'});
-    if (view === 'budget') return `<div class="vf-finance" aria-busy="${loading}">${budgetSummary()}${payoffReservation()}${seasonalSpending()}<div class="vf-section-heading vf-budget-tools">${programPicker()}<label>Budget month<input type="month" data-vf-input="budget-month" value="${esc(state.budgetMonth)}"></label>${button('Manage targets', 'legacy-budget')}${button('Add category / program', 'definitions')}</div>${cashFundingBudget(envelopes, {...getContext(), month:state.budgetMonth, program:state.program}, {esc,precise})}${envelopeCards()}${savingsGoals()}${comparisons}</div>`;
+    const annualPlanLink = () => {
+      const ctx = getContext();
+      if (!['personal','business'].includes(ctx.scope) || !Number.isSafeInteger(Number(ctx.space_id)) || Number(ctx.space_id) <= 0 || ctx.account_id || state.program) return '';
+      const published = Number(envelopes?.space_id) === Number(ctx.space_id) && envelopes?.month === state.budgetMonth && envelopes.annual_cash_budget;
+      const currency = published && new Intl.NumberFormat(undefined, {style:'currency', currency:published.currency});
+      const details = published ? Object.values(published.accounts).map(a => '<details><summary>'+esc(a.name)+'</summary><dl>'+Object.entries(a.targets).map(([key,value]) => '<dt>'+esc(key.replaceAll('_',' '))+'</dt><dd>'+esc(currency.format(value/100))+'</dd>').join('')+'</dl></details>').join('') : '';
+      return '<section class="vf-account-funding"><div class="vf-section-heading"><h2>'+ (published ? 'Published cash budget' : 'Annual cash planner')+'</h2><a class="vf-forecast-link" href="/trajectory/spaces/'+Number(ctx.space_id)+'/annual-plan">Open annual planner →</a></div>'+details+'</section>';
+    };
+    if (view === 'budget') return `<div class="vf-finance" aria-busy="${loading}">${annualPlanLink()}${budgetSummary()}${payoffReservation()}${seasonalSpending()}<div class="vf-section-heading vf-budget-tools">${programPicker()}<label>Budget month<input type="month" data-vf-input="budget-month" value="${esc(state.budgetMonth)}"></label>${button('Manage targets', 'legacy-budget')}${button('Add category / program', 'definitions')}</div>${cashFundingBudget(envelopes, {...getContext(), month:state.budgetMonth, program:state.program}, {esc,precise})}${envelopeCards()}${savingsGoals()}${comparisons}</div>`;
     const emptyToday = emptyRecordedPeriod();
     const latest = report.coverage?.latest_recorded_on;
     const latestNote = emptyToday ? latest && /^\d{4}-\d{2}-\d{2}$/.test(latest) ? `Bank activity through ${new Intl.DateTimeFormat('en-US',{month:'short',day:'numeric',timeZone:'UTC'}).format(new Date(latest+'T12:00:00Z'))}` : 'No bank activity yet' : null;

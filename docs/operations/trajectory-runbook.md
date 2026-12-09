@@ -7,6 +7,8 @@ no price, subscription, bank link, or message is created by deployment.
 
 ## Business cash forecast
 
+Personal and business spaces also offer **Budget → Open annual planner**. This rolling worksheet uses the latest synced cash balances and reviewed cash transactions. It reads the space's calendar month on each visit and refreshes an idle open worksheet. Saving replaces only the edited assumptions. Publishing freezes the recommended cash targets for the displayed months in the Budget view. Existing expense envelopes and bank instructions are separate from these cash targets.
+
 Open **Budget → Account funding → Open cash forecast** in a business space. The business setup guide links to the same wizard. Choose a start month, enter net customer receipts, map cash accounts, review opening balances and allocate 100% of eligible cash. Prior-year import previews reviewed, posted cash transactions by month and distinguishes incomplete coverage. The owner can edit seasonal amounts, historical cost assumptions, lender terms and one-time spending. Look up missing payment dates and revolving terms before treating an allowance as a bill.
 
 Runway charts show the source of each month's funding, savings transfers, unpaid amounts and closing cash. Cash already in the opening balance offsets only the first month's deposits. Account floors and protected accounts limit spendable cash. An optional annual distribution allocates available Savings before the selected month's deposits. Minimum-only, highest-interest-first and smallest-balance-first debt templates use the selected extra-payment budget after minimums.

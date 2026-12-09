@@ -1,3 +1,7 @@
+## Trajectory annual cash planner
+
+Personal and business Budget pages link to a rolling 12-month cash worksheet with historical receipts, adjustable spending, category shortfalls and month-specific published cash budgets.
+
 ## Markets & Makers event pickup
 
 Eligible product pages show event-local ordering deadlines, inventory-backed reservations and maker approval requests. Signed-in shoppers can review pickup terms and request another arrangement from their order. Makers and organizers each opt into an event; staff review handoffs, refunds and weekly organizer payouts in Pickup operations.
