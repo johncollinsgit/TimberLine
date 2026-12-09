@@ -16,6 +16,9 @@ tfoot th,tfoot td,.year-total,#matrix td:last-child{background:#eef4ef;font-weig
 <nav><a href="{{ route('trajectory.index',['space'=>$space->id,'tab'=>'budget']) }}">← Budget</a> · {{ $space->name }}</nav>
 <header><h1>Annual cash planner</h1><p>Plan the next twelve months by spending category.</p></header>
 <div class="cards"><div class="card">Cash in the bank<strong id="opening"></strong></div><div class="card">Expected monthly income<strong id="income"></strong></div><div class="card">Expected monthly spending<strong id="spending"></strong></div></div>
+@if($history['interest_forecast'])
+<p><a href="#debt-activity">Expected interest expense over 12 months</a> <strong>{{ $history['currency'] }} {{ number_format(array_sum($history['interest_forecast'])/100,2) }}</strong>. Gross loan payments can already cover these charges.</p>
+@endif
 @if($history['categories'])
 <section><div class="controls"><h2>Spending by category</h2><label>Show <select id="period"><option value="">Monthly average</option>@foreach($history['months'] as $month)<option value="{{ $month }}">{{ \Carbon\CarbonImmutable::parse($month.'-01')->format('M Y') }}</option>@endforeach</select></label></div>
 <p class="muted">Your plan starts with suggested shares. Change a share to see how many dollars it provides. The other suggested shares adjust to fit the remaining income. Clear your entry to restore its suggestion.</p>
@@ -31,6 +34,25 @@ tfoot th,tfoot td,.year-total,#matrix td:last-child{background:#eef4ef;font-weig
 <div class="scroll"><table><thead><tr><th>Category</th>@foreach($history['months'] as $month)<th>{{ \Carbon\CarbonImmutable::parse($month.'-01')->format('M y') }}</th>@endforeach<th scope="col">12-month total</th></tr></thead><tbody id="matrix"></tbody><tfoot id="matrix-total"></tfoot></table></div></details>
 <details><summary>Suggested funding by account</summary><p>Each category’s planned funding is divided among the accounts used for its spending, in proportion to recorded net purchases. Card amounts are money to set aside for payment.</p><table><thead><tr><th>Account</th><th id="account-period"></th></tr></thead><tbody id="accounts"></tbody></table></details>
 @else<section><h2>No spending categories yet</h2><p>Categories appear automatically when posted spending is available in this workspace.</p></section>@endif
+@if($history['debt_activity'] || $lenderRows->isNotEmpty())
+<section id="debt-activity"><h2>Recorded debt payments and interest</h2>
+<p>A draw can fund a payment on another credit line. Compare lender credits with new draws to trace a balance move. Cash and lender columns can show two sides of the same transfer.</p>
+@php($debtLabels = \App\Services\Trajectory\DebtActivityService::LABELS + ($history['booked_interest'] ? ['booked' => 'QuickBooks interest expense'] : []))
+@php($debtMetrics = array_filter($debtLabels, fn ($label,$key) => collect($history['debt_activity'])->contains(fn ($month) => array_key_exists($key, $month)), ARRAY_FILTER_USE_BOTH))
+<div class="scroll"><table><thead><tr><th>Recorded month</th>@foreach($debtMetrics as $label)<th>{{ $label }}</th>@endforeach</tr></thead><tbody>
+@foreach($history['debt_activity'] as $month => $figures)
+<tr><th scope="row">{{ $month }}{{ $month === $history['months'][0] ? ' to date' : '' }}</th>@foreach($debtMetrics as $key => $label)<td>{{ isset($figures[$key]) ? number_format($figures[$key]/100,2) : '—' }}</td>@endforeach</tr>
+@endforeach</tbody><tfoot><tr><th scope="row">Prior 12 months · {{ $history['currency'] }}</th>
+@foreach($debtMetrics as $key => $label)
+@php($recorded = collect($history['debt_activity'])->except($history['months'][0])->pluck($key)->filter(fn ($v) => $v !== null))
+<td>{{ $recorded->isEmpty() ? '—' : number_format($recorded->sum()/100,2) }}</td>
+@endforeach</tr></tfoot></table></div>
+@if($history['booked_interest'])<p>The interest outlook uses QuickBooks accrual expenses for matched months and recorded charges elsewhere. The spending budget funds gross loan payments and separately recorded cash or card interest. Adding the entire interest outlook to those payments could count interest twice.</p>@endif
+@if($lenderRows->isNotEmpty())
+<h3>Interest reported by card issuers this year</h3><table><thead><tr><th>Account</th><th>Statement through</th><th>Interest charged</th></tr></thead><tbody>
+@foreach($lenderRows as $row)<tr><th scope="row">{{ $row['account'] }}</th><td>{{ $row['reported_through'] }}</td><td>{{ number_format($row['interest_charged_cents']/100,2) }}</td></tr>@endforeach
+</tbody></table><p>Issuer totals cover January 1 through each statement date and may include charges missing from the transaction feed.</p>@endif
+</section>@endif
 <p class="muted">@if($history['count'])Estimates use {{ $history['count'] }} historical {{ Str::plural('month',$history['count']) }}. Each forecast month uses the same month last year when available, then the monthly average.@elseif($history['evidence'])The first estimates use activity recorded so far this month.@endif
 @if($history['applied']) Applied business budgets supply expected income for {{ count($history['applied']) }} months.@endif
 Category spending includes card purchases. Closing bank cash uses expected cash outflows, including card payments. Changing percentages changes the budget available to each category.</p>

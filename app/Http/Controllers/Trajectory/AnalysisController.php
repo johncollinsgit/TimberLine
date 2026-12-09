@@ -73,6 +73,12 @@ class AnalysisController extends Controller
         app(FinanceAccess::class)->authorize($request->user(), $space);
         $data = $request->validate(['month' => 'sometimes|date_format:Y-m|after_or_equal:1900-01|before:2200-01', 'comparisons' => 'sometimes|boolean', 'account_id' => 'sometimes|nullable|integer|min:1', 'program_id' => 'sometimes|nullable|integer|min:1']);
 
-        return response()->json($budgets->build($space, $data['month'] ?? now($space->timezone)->format('Y-m'), isset($data['program_id']) ? (int) $data['program_id'] : null, $request->boolean('comparisons'), isset($data['account_id']) ? (int) $data['account_id'] : null))->header('Cache-Control', 'private, no-store');
+        $budget = $budgets->build($space, $data['month'] ?? now($space->timezone)->format('Y-m'), isset($data['program_id']) ? (int) $data['program_id'] : null, $request->boolean('comparisons'), isset($data['account_id']) ? (int) $data['account_id'] : null);
+        if (empty($data['account_id']) && empty($data['program_id'])) {
+            $budget['debt_activity'] += app(\App\Services\Trajectory\PlannerInterestReport::class)->period(
+                $space, $request->user(), $budget['range']['from'], $budget['range']['through']);
+        }
+
+        return response()->json($budget)->header('Cache-Control', 'private, no-store');
     }
 }

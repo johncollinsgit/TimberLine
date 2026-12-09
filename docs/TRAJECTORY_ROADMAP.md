@@ -6,6 +6,10 @@ Baseline audit opened December 1, 2026 against `bdddb8569`. The production readi
 
 Business forecast setup can preview one company-scoped monthly P&L, match the calendar months to the first forecast year and map expense accounts to funding accounts. Historical income is an optional receipts estimate. Booked COGS and cash purchases have separate inputs. Saving a scenario and applying its budget remain explicit actions.
 
+## Debt and interest reporting
+
+Debt activity uses the signed cash-account side for loan and card payments and the lender side for separately labeled payment credits. Interest includes dated loan and card charges and reversals. Whole-business reports can compare matching full months to the connected QuickBooks accrual P&L. Card issuers’ cumulative totals retain their own statement cutoffs. Debt balances with unconfirmed payment terms remain visible. Coverage includes AnnualCashPlannerTest and AnnualCashProjectionTest.
+
 ## Category cash planner
 
 The default annual planner groups recorded purchases and refunds across accounts, including split allocations and card purchases. It estimates missing months from available history, suggests category shares, and publishes category funding into monthly budgets. The account worksheet remains available from the category view. Local coverage includes prior imports, allocated entries, refunds and card settlement treatment, changes to income and shares, monthly publication and stale writes. Production status follows the protected release.

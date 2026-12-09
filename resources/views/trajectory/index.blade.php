@@ -2,7 +2,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="csrf-token" content="{{ csrf_token() }}"><meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="#25766b"><title>Trajectory · Your money, in focus</title>@if(isset($trajectorySurface) && in_array($trajectorySurface, ['personal','business'], true))<link rel="manifest" href="/trajectory/{{ $trajectorySurface }}/manifest.webmanifest"><link rel="apple-touch-icon" href="/trajectory-brand/{{ $trajectorySurface }}-192.png"><meta name="apple-mobile-web-app-capable" content="yes">@endif</head><body class="trajectory-site">
     @vite('resources/js/trajectory/app.js')
-    @php($primaryTabs = ['overview'=>['⌂','Home'],'home-transactions'=>['⇄','Transactions'],'budget'=>['▦','Budget'],'planning'=>['↗','Plan']] + ($spaces->contains('kind','household') ? ['debt'=>['↘','Debt']] : []) + ['accounts'=>['▤','Accounts']])
+    @php($primaryTabs = ['overview'=>['⌂','Home'],'home-transactions'=>['⇄','Transactions'],'budget'=>['▦','Budget'],'planning'=>['↗','Plan']] + ['debt'=>['↘','Debt']] + ['accounts'=>['▤','Accounts']])
     <main id="trajectory" class="tr-app" data-viewer-id="{{ request()->user()->getAuthIdentifier() }}" data-spaces="{{ json_encode($spaces->map->only(['id','name','kind'])->values()) }}" data-invite="{{ request('invite','') }}" data-access-url="{{ route('platform.contact') }}" data-surface="{{ $trajectorySurface ?? '' }}">
         <div id="tr-mobile-overlay" class="tr-mobile-overlay" aria-hidden="true" hidden></div>
         <section id="tr-mobile-splash" class="tr-mobile-splash" aria-label="Loading Trajectory" hidden>

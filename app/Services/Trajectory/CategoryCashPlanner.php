@@ -10,18 +10,19 @@ use Illuminate\Support\Facades\DB;
 
 class CategoryCashPlanner
 {
-    public function history(Space $space): array
+    public function history(Space $space, array $bookedInterest = []): array
     {
         $today = CarbonImmutable::today($space->timezone);
         $first = $today->startOfMonth();
         $current = $first->format('Y-m');
         $accounts = Account::with('connection')->where('space_id', $space->id)->where('currency', $space->currency)
-            ->whereIn('kind', ['cash', 'credit'])->get()->keyBy('id');
+            ->whereIn('kind', ['cash', 'credit', 'loan', 'mortgage'])->get()->keyBy('id');
         $sources = app(CashBalanceSourceService::class);
         $replaced = $sources->excluded($space, $accounts);
         $start = $first->subYear()->toDateString();
         $through = $today->toDateString();
-        $cardPayments = $cardSources = [];
+        $cardPayments = $cardSources = $debtActivity = [];
+        $debt = app(DebtActivityService::class);
         $hasCardPurchases = false;
         $activity = $income = $outflows = $categories = $destinations = $observed = [];
         $periods = DB::table('trajectory_transactions')->where('space_id', $space->id)->whereIn('account_id', $accounts->keys())
@@ -36,6 +37,14 @@ class CategoryCashPlanner
             $account = $accounts->get($accountId);
             $month = substr($entry['date'], 0, 7);
             if (($accountId !== null && ! $account) || isset($observed[$replaced[$accountId] ?? -1][$month]) || $entry['flow'] === 'duplicate') {
+                continue;
+            }
+            if ($measure = $debt->measure($entry, $account?->kind)) {
+                [$metric, $value] = $measure;
+                $debtActivity[$month][$metric] = ($debtActivity[$month][$metric] ?? 0) + $value;
+            }
+            // Liability statements supply charges and lender-side evidence, never new cash receipts.
+            if (in_array($account?->kind, ['loan', 'mortgage'], true)) {
                 continue;
             }
             $activity[$month] = true;
@@ -76,6 +85,10 @@ class CategoryCashPlanner
             $destinations['card_payments_without_purchase_history'] = $cardSources;
         }
 
+        foreach ($bookedInterest as $month => $amount) {
+            $debtActivity[$month]['booked'] = $amount;
+        }
+        ksort($debtActivity);
         $months = [];
         $priorMonths = [];
         for ($i = 0; $i < 12; $i++) {
@@ -83,7 +96,7 @@ class CategoryCashPlanner
             $months[] = $date->format('Y-m');
             $prior = $date->subYear();
             $period = $prior->format('Y-m');
-            if (isset($activity[$period]) || $accounts->contains(fn ($a) => $a->history_start?->lte($prior) && $a->observed_at?->gte($prior->endOfMonth()->startOfDay()))) {
+            if (isset($activity[$period]) || $accounts->whereIn('kind', ['cash', 'credit'])->contains(fn ($a) => $a->history_start?->lte($prior) && $a->observed_at?->gte($prior->endOfMonth()->startOfDay()))) {
                 $priorMonths[$period] = true;
             }
         }
@@ -98,6 +111,19 @@ class CategoryCashPlanner
 
             return $monthly;
         };
+        $interestByMonth = [];
+        foreach ($debtActivity as $month => $figures) {
+            if (isset($figures['booked']) || isset($figures['interest'])) {
+                $interestByMonth[$month] = $figures['booked'] ?? $figures['interest'];
+            }
+        }
+        $interestForecast = $interestByMonth ? $forecast($interestByMonth) : [];
+        foreach ($months as $i => $month) {
+            $priorMonth = $first->addMonths($i)->subYear()->format('Y-m');
+            if (isset($interestByMonth[$priorMonth])) {
+                $interestForecast[$month] = $interestByMonth[$priorMonth];
+            }
+        }
         $catalog = collect(app(AnalysisCategoryService::class)->definitions($space))->keyBy('key');
         $rows = [];
         foreach ($categories as $key => $series) {
@@ -107,7 +133,7 @@ class CategoryCashPlanner
                 continue;
             }
             $weights = [];
-            foreach (array_intersect_key($destinations[$key], $sample) ?: $destinations[$key] as $group) {
+            foreach (array_intersect_key(($destinations[$key] ?? []), $sample) ?: ($destinations[$key] ?? []) as $group) {
                 foreach ($group as $name => $cents) {
                     $weights[$name] = ($weights[$name] ?? 0) + $cents;
                 }
@@ -130,8 +156,8 @@ class CategoryCashPlanner
         }
         $expected[$current] = max($expected[$current], $income[$current] ?? 0);
 
-        return ['months' => $months, 'categories' => $rows, 'income' => $expected, 'cash_cost' => $forecast($outflows),
-            'received' => $income[$current] ?? 0, 'paid' => $outflows[$current] ?? 0,
+        return ['today' => $through, 'months' => $months, 'categories' => $rows, 'income' => $expected, 'cash_cost' => $forecast($outflows),
+            'interest_forecast' => $interestForecast, 'debt_activity' => $debtActivity, 'booked_interest' => $bookedInterest, 'received' => $income[$current] ?? 0, 'paid' => $outflows[$current] ?? 0,
             'opening' => $sources->currentCash($space, $accounts), 'applied' => $applied, 'count' => count($priorMonths), 'evidence' => count($activity),
             'currency' => $space->currency];
     }
@@ -146,9 +172,11 @@ class CategoryCashPlanner
         // Earlier imports can predate workspace allocations. Never fall back to the gross amount on a split.
         $legacy = (clone $posted)->where('t.space_id', $space->id)->whereNotExists(fn ($q) => $q
             ->selectRaw('1')->from('trajectory_allocations as a')->whereColumn('a.transaction_id', 't.id'))
-            ->select('t.id', 't.posted_on as date', 't.account_id', 't.category', 't.flow', 't.amount_cents');
+            ->select('t.id', 't.posted_on as date', 't.account_id', 't.category', 't.flow', 't.amount_cents', 't.merchant', 'bank.kind as account_kind');
         foreach ($legacy->lazyById(500, 't.id', 'id') as $row) {
-            yield (array) $row;
+            $entry = (array) $row;
+            $entry['merchant'] = in_array($row->account_kind, ['loan', 'mortgage'], true) && $row->flow === 'transfer' && $row->amount_cents > 0 ? decrypt($row->merchant, false) : '';
+            yield $entry;
         }
         $ids = $posted->join('trajectory_allocations as a', 'a.transaction_id', '=', 't.id')
             ->where('a.space_id', $space->id)->select('t.id')->distinct()->lazyById(500, 't.id', 'id');

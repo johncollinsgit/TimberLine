@@ -334,6 +334,7 @@ class DashboardService
 
             return [...$context,
                 'projection' => 'plan_context',
+                'debt_activity' => app(DebtActivityService::class)->totals($selected, $accounts, $space->currency) + ($accountId === null ? app(PlannerInterestReport::class)->period($space, $viewer, $start->toDateString(), $end->toDateString()) : []),
                 'available' => [...$context['available'], 'planning'],
                 'range' => ['key' => $range, 'start' => $start->toDateString(), 'end' => $end->toDateString()],
                 'planning' => $planning,
@@ -379,7 +380,7 @@ class DashboardService
         })->values()->all();
         $interestStatements = $plans('interest_statement');
         $interestService = app(InterestService::class);
-        $interest = $economic->expenses($entries)->where('category', 'interest')->where('flow', 'expense');
+        $interest = $economic->expenses($entries)->where('category', 'interest')->whereIn('flow', ['expense', 'refund']);
         $debtRows = [];
         foreach ($debts as $debt) {
             $debtInterest = empty($debt['account_id']) ? collect() : $interest->where('account_id', $debt['account_id']);
@@ -447,6 +448,7 @@ class DashboardService
                 'cash_cents' => $end->lt($today) ? ($periodSnapshot?->data['imported_cash_cents'] ?? $periodSnapshot?->data['cash_cents'] ?? null) : $cash,
                 'net_worth_cents' => $end->lt($today) ? ($periodSnapshot?->data['net_worth_cents'] ?? null) : $netWorth,
             ],
+            'debt_activity' => app(DebtActivityService::class)->totals($selected, $accounts, $space->currency) + ($accountId === null ? app(PlannerInterestReport::class)->period($space, $viewer, $start->toDateString(), $end->toDateString()) : []),
             'unresolved_deposits' => ['amount_cents' => (int) $unresolvedDeposits->sum('amount_cents'), 'ids' => $unresolvedDeposits->pluck('id')->all()],
             'summary' => ['income_cents' => (int) $income, 'spending_cents' => $economic->total($selected), 'cash_cents' => $cash, 'net_worth_cents' => $netWorth, 'net_worth_complete' => $netComplete, 'assets_cents' => $assetTotal, 'other_assets_cents' => $otherAssets, 'liabilities_cents' => $liabilities, 'review_count' => $entries->where('reviewed', false)->count(), 'selected_interest_cents' => $interestService->total($interest, $interestStatements, $start->toDateString(), $end->toDateString()), 'ytd_interest_cents' => $interestService->total($interest, $interestStatements, $today->startOfYear()->toDateString(), $today->toDateString()), 'recorded_interest_cents' => $interestService->total($interest, $interestStatements), 'projected_interest_cents' => count($forecastDebts) > count($debts) || collect($debtRows)->contains(fn ($d) => $d['projection']['interest_cents'] === null) ? null : (int) collect($debtRows)->sum(fn ($d) => $d['projection']['interest_cents'])],
             'coverage' => ['history_days' => $days, 'provisional' => $days < 90 || count($blockers) > 0, 'blockers' => $blockers, 'history_start' => $historyStart?->toDateString()],

@@ -19,7 +19,7 @@ class InterestService
             }
             $total += $statement['interest_cents'];
         }
-        foreach ($entries->where('category', 'interest')->where('flow', 'expense') as $entry) {
+        foreach ($entries->where('category', 'interest')->whereIn('flow', ['expense', 'refund']) as $entry) {
             if (($start && $entry['date'] < $start) || ($end && $entry['date'] > $end)) {
                 continue;
             }

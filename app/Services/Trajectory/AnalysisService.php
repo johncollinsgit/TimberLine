@@ -149,7 +149,7 @@ class AnalysisService
         $selectedRows = [...$selected['expenses']->map(fn ($e) => [...$e, 'direction' => 'out'])->values()->all(),
             ...$selected['receipts']->map(fn ($e) => [...$e, 'direction' => 'in'])->values()->all()];
 
-        return ['range' => ['from' => $from, 'through' => $through, 'start' => $from, 'end' => $through],
+        return ['debt_activity' => app(DebtActivityService::class)->totals($selected['economic'], $scopeAccounts, $space->currency) + ($accountId === null && $programId === null ? app(PlannerInterestReport::class)->period($space, $viewer, $from, $through) : []), 'range' => ['from' => $from, 'through' => $through, 'start' => $from, 'end' => $through],
             'scope' => ['space_id' => $space->id, 'space_name' => $space->name, 'kind' => $space->kind, 'account_id' => $accountId, 'program_id' => $programId, 'basis' => $basis, 'calendar_range' => $calendarRange],
             'currency' => 'USD', 'today' => $today->toDateString(), 'year' => $year, 'grain' => $grain,
             'calendar_ranges' => $calendarRanges,
