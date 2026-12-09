@@ -41,6 +41,18 @@ beforeEach(function (): void {
     $this->actingAs($this->owner);
 });
 
+test('business annual cash plan reads the live account and refuses to publish unknown months', function (): void {
+    $url = '/trajectory/spaces/'.$this->space->id.'/annual-plan';
+    $page = $this->get($url)->assertOk()->assertSee('Operating');
+    $sheet = $page->viewData('sheet');
+    expect($sheet['accounts'][0]['balance'])->toBe(12345)->and($sheet['accounts'][0]['closing'][$sheet['months'][0]])->toBeNull();
+    $input = ['version' => 0, 'context' => $page->viewData('context'), 'action' => 'publish', 'changes' => []];
+    $this->postJson($url, $input)->assertUnprocessable();
+    $this->bank->update(['balance_cents' => 9999]);
+    $this->postJson($url, $input)->assertConflict();
+    $this->get($url)->assertOk()->assertSee('99.99');
+});
+
 test('scenarios round trip privately, detect stale edits, and apply monthly funding into the native budget', function (): void {
     $this->getJson($this->url)->assertOk()->assertJsonPath('currency', 'USD')->assertJsonPath('accounts.0.id', $this->bank->id);
     $created = $this->postJson($this->url, $this->case)->assertCreated()->assertJsonPath('scenario.version', 1)->json();

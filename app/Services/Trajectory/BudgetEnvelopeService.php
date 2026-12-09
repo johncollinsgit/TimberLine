@@ -304,6 +304,7 @@ class BudgetEnvelopeService
 
         return [...$identity, 'month' => $month, 'range' => ['from' => $start->toDateString(), 'through' => $end->toDateString()], 'program_id' => $programId,
             'as_of' => $today->toDateString(), 'actual_through' => $actualThrough, 'future' => $future,
+            'annual_cash_budget' => $accountId === null && $programId === null ? Record::where('space_id', $space->id)->where('kind', 'annual_cash_budget')->where('active', true)->where('name', 'Annual cash budget '.$month)->first()?->data : null,
             'debt_payoff_reservation' => $payoff,
             'cash_funding' => $programId === null ? app(CashForecastFunding::class)->selected($space, $records, $month) : null,
             'rows' => $rows, 'summary' => ['spent_cents' => $hasActuals && ! $cashReportsOverlap ? -(int) $current->sum('amount_cents') + $reportedCashTotal : null,
