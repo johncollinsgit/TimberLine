@@ -33,7 +33,10 @@ class AnnualCashPlanController extends Controller
     {
         app(WorkspaceService::class)->manage($request->user(), $space);
         $input = $request->validate(['version' => 'required|integer|min:0', 'context' => 'required|string|size:64',
-            'action' => 'required|in:save,publish', 'changes' => 'present|array|max:12000',
+            'action' => 'required|in:preview,save,publish', 'changes' => 'present|array|max:12000',
+            'scenario' => 'sometimes|array:growth,split,shares', 'scenario.growth' => 'required_with:scenario|integer|between:-10000,100000',
+            'scenario.split' => 'required_with:scenario|boolean', 'scenario.shares' => 'present_with:scenario|array',
+            'scenario.shares.*' => 'integer|between:0,10000',
             'changes.*' => 'array:month,field,value', 'changes.*.month' => 'required|date_format:Y-m',
             'changes.*.field' => 'required|string|max:255', 'changes.*.value' => 'present|nullable|integer|between:-99999999999,99999999999']);
 
@@ -44,6 +47,9 @@ class AnnualCashPlanController extends Controller
             $sheet = $planner->sheet($space, $draft['edits'] ?? []);
             abort_unless(($draft['version'] ?? 0) === (int) $input['version'] && hash_equals($this->context($sheet), $input['context']), 409, 'Balances or plan inputs changed. Reload and review the latest figures.');
             $edits = array_intersect_key($draft['edits'] ?? [], array_flip($sheet['months']));
+            $scenario = $input['scenario'] ?? $sheet['scenario'];
+            $accountIds = array_column($sheet['accounts'], 'id');
+            abort_if(array_diff(array_keys($scenario['shares']), $accountIds) || array_sum($scenario['shares']) > 10000, 422, 'Use shares for accounts in this plan totaling at most 100%.');
             foreach ($input['changes'] as $change) {
                 $month = $change['month'];
                 $field = $change['field'];
@@ -54,8 +60,16 @@ class AnnualCashPlanController extends Controller
                     $edits[$month][$field] = (int) $change['value'];
                 }
             }
+            if ($input['action'] === 'preview') {
+                $space->settings = [...($space->settings ?? []), 'annual_cash_plan' => ['scenario' => $scenario]];
+                $preview = $planner->sheet($space, $edits);
+
+                return response()->view('trajectory.annual-cash-plan', ['space' => $space, 'sheet' => $preview, 'version' => $draft['version'] ?? 0,
+                    'context' => $input['context'], 'canEdit' => true])->header('Cache-Control', 'private, no-store');
+            }
             if ($input['action'] === 'publish') {
                 abort_unless(empty($input['changes']), 422, 'Save and review before publishing.');
+                abort_unless($scenario == $sheet['scenario'], 422, 'Recalculate your percentages before publishing.');
                 abort_unless($sheet['accounts'] && ! $sheet['excluded_currency'], 422, 'Review account coverage before publishing.');
                 foreach ($sheet['accounts'] as $account) {
                     abort_if(in_array(null, $account['closing'], true), 422, 'Enter estimates for the blank cells and confirm opening balances before publishing.');
@@ -72,7 +86,7 @@ class AnnualCashPlanController extends Controller
                 }
                 Event::create(['space_id' => $space->id, 'actor_id' => $request->user()->id, 'action' => 'annual_cash_budget_published', 'after' => ['months' => $sheet['months']]]);
             }
-            $space->update(['settings' => [...($space->settings ?? []), 'annual_cash_plan' => ['version' => ($draft['version'] ?? 0) + 1, 'edits' => $edits]]]);
+            $space->update(['settings' => [...($space->settings ?? []), 'annual_cash_plan' => ['version' => ($draft['version'] ?? 0) + 1, 'edits' => $edits, 'scenario' => $scenario]]]);
 
             return response()->json(['saved' => true]);
         });

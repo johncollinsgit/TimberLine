@@ -50,12 +50,12 @@ class AnnualCashPlanner
                 in_array($flow, ['owner_wages', 'owner_distribution'], true) && $space->kind === 'household' && $amount > 0 => 'income',
                 in_array($flow, ['expense', 'refund'], true) => 'cost/'.($entry->category ?: 'uncategorized'),
                 in_array($flow, ['card_payment', 'debt_payment', 'sales_tax_remittance', 'owner_wages', 'owner_distribution'], true) && $amount < 0 => 'cost/'.$flow,
+                $flow === 'transfer' => 'transfer',
                 default => 'movement',
             };
             $values[$id][$key][$entry->period] = ($values[$id][$key][$entry->period] ?? 0) + ($this->cost($key) ? -$amount : $amount);
         }
         $sheets = [];
-        $published = [];
         $valid = [];
         foreach ($eligible as $account) {
             if (isset($excluded[$account->id])) {
@@ -70,69 +70,39 @@ class AnnualCashPlanner
                     }
                 }
             }
-            $keys = array_unique(['income', 'movement', ...array_keys($values[$id] ?? []), ...$savedKeys, 'cost/other']);
+            $keys = array_unique(['income', 'transfer', 'movement', ...array_keys($values[$id] ?? []), ...$savedKeys, 'cost/other']);
             sort($keys);
             $rows = [];
-            $closing = $account->balance_cents;
-            $budgetClosing = $closing;
-            $ends = [];
             $partial = [];
             foreach ($months as $i => $month) {
                 $prior = $first->addMonths($i)->subYear();
                 $source = $prior->format('Y-m');
                 $complete = empty($unreviewed[$id][$source]) && app(BudgetEnvelopeService::class)->historyCovers(collect([$account]), $prior, $prior->endOfMonth());
                 $partial[$month] = ! $complete;
-                $available = $closing;
-                $budgetAvailable = $budgetClosing;
-                $needs = [];
                 foreach ($keys as $key) {
                     $field = $id.'|'.$key;
                     $valid[$field] = true;
-                    $base = $values[$id][$key][$source] ?? ($complete || $key === 'movement' || $key === 'cost/other' ? 0 : null);
+                    $base = $values[$id][$key][$source] ?? ($complete || in_array($key, ['transfer', 'movement'], true) || $key === 'cost/other' ? 0 : null);
                     $actual = $i === 0 ? ($values[$id][$key][$month] ?? 0) : 0;
                     $expected = $edits[$month][$field] ?? $base;
                     // Net refunds can produce negative historical costs. Carry the signed evidence into the projection.
                     $remaining = $expected === null ? null : ($expected >= 0 ? max(0, $expected - $actual) : min(0, $expected - $actual));
                     $rows[$key][$month] = ['history' => $base, 'actual' => $actual, 'expected' => $expected, 'edited' => isset($edits[$month][$field])];
-                    if ($this->cost($key)) {
-                        $needs[$key] = $remaining;
-                    } else {
-                        $available = $available === null || $remaining === null ? null : $available + $remaining;
-                        $budgetAvailable = $budgetAvailable === null || $remaining === null ? null : $budgetAvailable + $remaining;
-                    }
-                }
-                $known = $available !== null && ! in_array(null, $needs, true);
-                $closing = $known ? $available - array_sum($needs) : null;
-                $ends[$month] = $closing;
-                $total = array_sum(array_map(fn ($n) => max(0, $n ?? 0), $needs));
-                $afterRefunds = $known ? $budgetAvailable + array_sum(array_map(fn ($n) => max(0, -$n), $needs)) : null;
-                $pool = $known ? min($total, max(0, $afterRefunds)) : null;
-                $budgetClosing = $known ? $afterRefunds - $pool : null;
-                $left = $total;
-                foreach ($needs as $key => $need) {
-                    $positive = max(0, $need ?? 0);
-                    $share = $known ? ($left > 0 ? (int) round($pool * ($positive / $left)) : 0) : null;
-                    if ($known) {
-                        $pool -= $share;
-                    }
-                    $left -= $positive;
-                    $rows[$key][$month]['gap'] = $known ? $positive - $share : null;
-                    $target = $known ? max(0, $share + ($i === 0 ? $rows[$key][$month]['actual'] : 0)) : null;
-                    $rows[$key][$month]['budget'] = $target;
-                    $published[$month][$id]['name'] = $account->name;
-                    $published[$month][$id]['targets'][substr($key, 5)] = $target;
+                    $rows[$key][$month]['remaining'] = $remaining;
                 }
             }
             $sheets[] = ['id' => $id, 'name' => $account->name, 'balance' => $account->balance_cents, 'observed' => $account->observed_at?->toIso8601String(),
-                'rows' => $rows, 'closing' => $ends, 'partial' => $partial];
+                'rows' => $rows, 'partial' => $partial];
         }
 
+        $projection = app(AnnualCashProjection::class)->calculate($sheets, $months, $space->settings['annual_cash_plan']['scenario'] ?? []);
+        $sheets = $projection['accounts'];
         $summary = [];
         foreach ($months as $month) {
             $totals = ['income' => [], 'costs' => [], 'closing' => [], 'gap' => []];
             foreach ($sheets as $account) {
                 $totals['closing'][] = $account['closing'][$month];
-                $totals['income'][] = $account['rows']['income'][$month]['expected'];
+                $totals['income'][] = $account['income'][$month];
                 foreach ($account['rows'] as $key => $cells) {
                     if ($this->cost($key)) {
                         $totals['costs'][] = $cells[$month]['expected'];
@@ -145,7 +115,7 @@ class AnnualCashPlanner
             }
         }
 
-        return ['months' => $months, 'accounts' => $sheets, 'summary' => $summary, 'targets' => $published, 'fields' => $valid,
+        return ['months' => $months, 'accounts' => $sheets, 'summary' => $summary, 'targets' => $projection['targets'], 'scenario' => $projection['scenario'], 'recommendation' => $projection['recommendation'], 'fields' => $valid,
             'currency' => $space->currency, 'excluded_currency' => $accounts->count() - $eligible->count(), 'today' => $today->toDateString()];
     }
 

@@ -7,6 +7,8 @@ no price, subscription, bank link, or message is created by deployment.
 
 ## Business cash forecast
 
+In the annual planner, changing future income scales remaining deposits. Turning on allocation splits those deposits across accounts and replaces historical transfers in this projection. Each suggested fixed share is the smallest percentage that covers the account through every projected month after using its opening balance. The worksheet reports the binding month, first shortfall and change from the base forecast. If the minimum shares exceed 100%, the plan cannot fund every account at the entered income and costs. Use the category shortfalls view to review spending before publishing.
+
 Personal and business spaces also offer **Budget → Open annual planner**. This rolling worksheet uses the latest synced cash balances and reviewed cash transactions. It reads the space's calendar month on each visit and refreshes an idle open worksheet. Saving replaces only the edited assumptions. Publishing freezes the recommended cash targets for the displayed months in the Budget view. Existing expense envelopes and bank instructions are separate from these cash targets.
 
 Open **Budget → Account funding → Open cash forecast** in a business space. The business setup guide links to the same wizard. Choose a start month, enter net customer receipts, map cash accounts, review opening balances and allocate 100% of eligible cash. Prior-year import previews reviewed, posted cash transactions by month and distinguishes incomplete coverage. The owner can edit seasonal amounts, historical cost assumptions, lender terms and one-time spending. Look up missing payment dates and revolving terms before treating an allowance as a bill.
