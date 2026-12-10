@@ -36,6 +36,7 @@ function welcome() {
     if (dismissed()) return;
 
     const dialog = template.content.querySelector('dialog').cloneNode(true);
+    dialog.querySelector('[data-community-preview]').addEventListener('click', remember);
     dialog.querySelector('form').addEventListener('submit', remember, { once: true });
     dialog.addEventListener('cancel', remember, { once: true });
     dialog.addEventListener('close', () => {

@@ -222,6 +222,8 @@ test('export marketplace management browser fixtures', function (): void {
         $this->markTestSkipped('Synthetic rendered fixtures are opt-in for isolated browser checks.');
     }
     $this->withVite();
+    config(['services.google.client_id' => 'fixture', 'services.google.client_secret' => 'fixture', 'services.google.redirect' => 'https://app.theeverbranch.test/auth/google/callback',
+        'marketplace.studio_meta.id' => 'fixture', 'marketplace.studio_meta.secret' => 'fixture']);
     $directory = storage_path('framework/testing/marketplace-console');
     if (! is_dir($directory)) {
         mkdir($directory, 0755, true);
@@ -237,11 +239,14 @@ test('export marketplace management browser fixtures', function (): void {
             $event->update(['cover_photo' => ['instagram' => ['handle' => 'fixturemarket', 'post' => 'fixtureMedia', 'type' => 'p', 'title' => 'Organizer gallery']]]);
         }
     }
-    foreach (['/', '/market-feed', '/markets', '/makers', '/watch', '/watch/live', '/sell', '/shop'] as $path) {
+    foreach (['/', '/market-feed', '/markets', '/makers', '/watch', '/watch/live', '/sell', '/shop', '/join', '/account', '/cart'] as $path) {
         $response = $this->get('https://marketsandmakers.test'.$path)->assertOk();
         $fixture = $path === '/' ? 'shopper' : 'public-'.str_replace('/', '-', ltrim($path, '/'));
         file_put_contents($directory.'/'.$fixture.'.html', $response->getContent());
     }
+    file_put_contents($directory.'/community-preview.html', $this->get('https://marketsandmakers.test/?preview=community')->assertOk()->getContent());
+    file_put_contents($directory.'/member-feed.html', $this->withSession(['marketplace_identity' => $f['identity']->id])->get('https://marketsandmakers.test/')->assertOk()->getContent());
+    $this->app['session']->forget('marketplace_identity');
     $order = marketTestSale($f);
     $ownerKey = Str::random(64);
     $checkout = Checkout::findOrFail($order->checkout_id);

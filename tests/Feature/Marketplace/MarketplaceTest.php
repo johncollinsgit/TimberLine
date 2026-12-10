@@ -95,7 +95,7 @@ test('the public welcome is available on guest discovery pages and leaves carts,
     $marker = 'market-welcome-template';
     $fixture = marketsFixture();
     foreach (['/', '/markets', '/makers', '/shop', '/watch', '/watch/live', '/market-feed'] as $path) {
-        $this->get($site.$path)->assertOk()->assertSee($marker)->assertSee("Markets and Makers is where you'll find real.", false);
+        $this->get($site.$path)->assertOk()->assertSee($marker)->assertSee('The social network for makers.');
     }
     foreach (['/cart', '/account', '/join', '/products/'.$fixture['listing']->slug, '/makers/'.$fixture['maker']->slug, '/?feed=following'] as $path) {
         $this->get($site.$path)->assertOk()->assertDontSee($marker);

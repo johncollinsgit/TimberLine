@@ -6,6 +6,29 @@ use Illuminate\Support\Facades\Schema;
 
 uses(Tests\TestCase::class);
 
+it('restores marketplace social account constraints without losing a confirmed login', function (): void {
+    (require database_path('migrations/2026_10_20_120000_create_marketplace_tables.php'))->up();
+    $migration = require database_path('migrations/2026_12_10_220000_create_marketplace_social_logins.php');
+    $migration->up();
+    $table = 'marketplace_social_logins';
+    $id = DB::table('marketplace_identities')->insertGetId(['email' => 'social-recovery@example.test', 'active' => true]);
+    try {
+        $subject = ['provider' => 'google', 'subject' => 'recovery-fixture'];
+        DB::table($table)->insert([...$subject, 'identity_id' => $id]);
+        Schema::table($table, fn (Blueprint $t) => $t->dropForeign('mm_social_login_identity'));
+        Schema::table($table, fn (Blueprint $t) => $t->dropUnique('mm_social_login_subject'));
+        $migration->up();
+        $migration->up();
+        $migration->down();
+        expect(Schema::hasIndex($table, 'mm_social_login_subject', 'unique'))->toBeTrue()
+            ->and(collect(Schema::getForeignKeys($table))->firstWhere('columns', ['identity_id'])['foreign_table'])->toBe('marketplace_identities')
+            ->and((int) DB::table($table)->where($subject)->value('identity_id'))->toBe($id);
+    } finally {
+        DB::table($table)->where('identity_id', $id)->delete();
+        DB::table('marketplace_identities')->where('id', $id)->delete();
+    }
+});
+
 it('restores return request indexes and preserves the original correspondence', function (): void {
     $migration = require database_path('migrations/2026_12_08_110000_create_marketplace_returns.php');
     $migration->up();
