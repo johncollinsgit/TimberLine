@@ -133,6 +133,7 @@ class AccountController extends Controller
                 'follow' => $this->requestedFollow($request, $token) ? 1 : null,
                 'security' => $request->boolean('security') ? 1 : null,
                 'provider' => $this->socialLogin($request, $link)['provider'] ?? null,
+                'claim_market' => $this->role($request) === 'market' && $request->integer('claim_market') > 0 ? $request->integer('claim_market') : null,
             ]);
         }
 

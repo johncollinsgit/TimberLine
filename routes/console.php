@@ -277,7 +277,7 @@ Schedule::call(fn (): int => app(WorkspaceAssetService::class)->pruneExpiredUplo
 
 // Give uploaded maker films a dedicated renderer even on scheduler-only installations.
 Schedule::command('queue:work', [
-    'connection' => 'maker_video', '--queue' => 'maker-video', '--stop-when-empty' => true,
+    'maker_video', '--queue' => 'maker-video', '--stop-when-empty',
     '--max-jobs' => 1, '--tries' => 2, '--sleep' => 1, '--timeout' => 7200,
 ])->name('marketplace:render-maker-video')->everyMinute()->withoutOverlapping(125)->runInBackground()
     ->when(function () {
