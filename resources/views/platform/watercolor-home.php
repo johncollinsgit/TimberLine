@@ -31,7 +31,7 @@
       setTimeout(() => document.documentElement.classList.remove('wash-boot'), 1900);
     }
   </script>
-  <link rel="stylesheet" href="/brand/watercolor-home/home.css?v=7bf4fb9b37e4">
+  <link rel="stylesheet" href="/brand/watercolor-home/home.css?v=087919400ddf">
 
 </head>
 <body>
@@ -114,7 +114,7 @@
           <a class="journey" href="#demo-camp">Open the camp demo</a>
         </div>
       </article>
-      <div class="banner-dots" role="img" aria-label="Banner 1 of 6"></div>
+      <div class="banner-dots" role="group" aria-label="Choose a slide"></div>
     </section>
     <section id="explore" class="home-story" aria-labelledby="story-title">
   <div class="story-prose">
@@ -243,23 +243,33 @@
 
   <main id="audiences" class="subpage" hidden aria-labelledby="aud-title-shops">
   <a class="audience-home" href="#opening">Back to home</a>
-  <article class="shops-panel" data-audience="shops" aria-labelledby="aud-title-shops">
-    <h1 id="aud-title-shops">Shops <em>&amp; makers</em></h1>
-    <div class="maker-pair">
-      <section class="maker-profile" aria-labelledby="maker-candles">
-        <img class="candle-collection" src="/brand/watercolor-home/collection.jpg" width="1254" height="1254" loading="lazy" alt="Modern Forestry candle jars stacked on a sunlit table, with each scent written on its lid.">
-        <h2 id="maker-candles">Modern Forestry</h2>
-        <p>A shopper comes back for the Gingersnap candle she found last Saturday. Ring up her second order, watch the shelf count drop by one, and see the Candle Cash she takes home.</p>
-        <a class="journey" href="#demo-makers">Try the candle sale demo</a>
-      </section>
-      <section class="maker-profile" aria-labelledby="maker-barrels">
-        <img src="/images/marketplace/channels/carolina-barrel-co-hrcgig-cover.webp" width="1280" height="720" loading="lazy" alt="A barrel-stave rocking chair and a barrel fire table on a porch overlooking the mountains at sunset.">
-        <h2 id="maker-barrels">Carolina Barrel Company</h2>
-        <p>A customer has a spot in mind for a Lift Barrel. They pick a finish and tell the workshop where it’s going. Those details arrive together in Everbranch so the maker can quote the build and delivery.</p>
-        <a class="journey" href="https://carolinabarrelcompany.com/products/lift-barrel">See the Lift Barrel at the showroom</a>
-      </section>
+  <article data-audience="shops" aria-labelledby="aud-title-shops">
+    <header class="audience-panel shops-opening">
+      <img class="audience-art candle-collection" src="/brand/watercolor-home/collection.jpg" width="1254" height="1254" loading="lazy" alt="Modern Forestry’s candle collection with each scent printed on its lid.">
+      <div class="audience-copy">
+        <p class="audience-name">Shops &amp; makers</p>
+        <h1 id="aud-title-shops">The scent she found <em>last Saturday.</em></h1>
+        <p>A shopper comes back for another Gingersnap. Ring up her candle at Modern Forestry, watch the shelf count change, and see the Candle Cash she earns on her second order.</p>
+        <a class="journey" href="#demo-makers">Open the Modern Forestry demo</a>
+      </div>
+    </header>
+    <div class="shops-panel">
+      <div class="maker-pair">
+        <section class="maker-profile" aria-labelledby="maker-candles">
+          <img class="candle-pour" src="/brand/watercolor-home/pour.jpg" width="1182" height="1166" loading="lazy" alt="A Modern Forestry candlemaker pours wax into rows of jars in the studio.">
+          <h2 id="maker-candles">Modern Forestry</h2>
+          <p>Saturday’s market and Monday’s wholesale order draw from the same shelf. Try a candle sale and see what the studio learns from the receipt, right down to the last jar of Gingersnap.</p>
+          <a class="journey" href="#demo-makers">Try the candle sale demo</a>
+        </section>
+        <section class="maker-profile" aria-labelledby="maker-barrels">
+          <img src="/images/marketplace/channels/carolina-barrel-co-hrcgig-cover.webp" width="1280" height="720" loading="lazy" alt="A barrel-stave rocking chair and a barrel fire table on a porch overlooking the mountains at sunset.">
+          <h2 id="maker-barrels">Carolina Barrel Company</h2>
+          <p>A customer has a spot in mind for a Lift Barrel. They pick a finish and tell the workshop where it’s going. Those details arrive together in Everbranch so the maker can quote the build and delivery.</p>
+          <a class="journey" href="https://carolinabarrelcompany.com/products/lift-barrel">See the Lift Barrel at the showroom</a>
+        </section>
+      </div>
+      <a class="story-link maker-directory" href="https://marketsandmakers.com/makers">Find both workshops on Markets &amp; Makers</a>
     </div>
-    <a class="story-link maker-directory" href="https://marketsandmakers.com/makers">Find both workshops on Markets &amp; Makers</a>
   </article>
   <article class="audience-panel" data-audience="field" aria-labelledby="aud-title-field" hidden>
     <img class="audience-art" src="/brand/watercolor-home/field-banner.webp" width="1672" height="941" loading="lazy" alt="A service crew reviews a job beside its van at a mountain home.">
@@ -707,7 +717,7 @@
     <a class="mast-identity" href="#opening" aria-label="Everbranch, back to top"><span class="leaf" aria-hidden="true"></span>Everbranch</a>
     <nav class="footer-links" aria-label="Footer navigation"><a href="/platform/start">Start free trial</a><a href="/platform/plans">Pricing</a><a href="/explore/modules">Branches</a><a href="/platform/contact">Contact</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/sms-terms">SMS terms</a><a href="https://theeverbranch.com/login">Log in</a><a class="studio-credit" href="https://evergrovesoftware.com/">Built by Evergrove Software</a></nav>
   </footer>
-  <script src="/brand/watercolor-home/home.js?v=3f92a92555d5"></script>
+  <script src="/brand/watercolor-home/home.js?v=f1d83c862448"></script>
 
 </body>
 </html>

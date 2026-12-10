@@ -391,3 +391,37 @@ body.mf-app-shell[data-eb-workspace], body.mf-app-shell[data-eb-landlord], body.
 @media (max-width: 900px) {
   .eb-signin-masthead a { max-width: 640px; padding: 6px 22px; }
 }
+
+.fb-auth-body[data-scenic-login] {
+  background: #657763 url('/trajectory-brand/photos/ridgeline.webp') 34% center / cover no-repeat;
+}
+.fb-auth-body[data-scenic-login] .eb-photo-shell {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  min-height: 100vh;
+  min-height: 100svh;
+  max-width: 94rem;
+  padding: clamp(2rem, 6vh, 5rem) clamp(2rem, 7vw, 7rem);
+}
+[data-scenic-login] .fb-auth-card-wrap { width: min(100%, 28rem); padding: 0; }
+[data-scenic-login] .fb-auth-card {
+  max-width: none;
+  padding: clamp(1.5rem, 3vw, 2.5rem);
+  border: 1px solid #f3efe3;
+  border-radius: 20px;
+  background: #fffdf7;
+  box-shadow: 0 12px 44px #21382d36;
+}
+.eb-login-wordmark { margin-bottom: 1.1rem; }
+.eb-login-wordmark a { display: inline-flex; align-items: center; min-height: 44px; }
+.eb-login-wordmark img { display: block; width: clamp(8rem, 11vw, 10rem); height: auto; }
+[data-scenic-login] .fb-auth-eyebrow { display: none; }
+body[data-scenic-login] .fb-auth-title { margin: 0; font: 500 clamp(2.2rem, 3.2vw, 2.9rem)/1.1 Fraunces, Georgia, serif; letter-spacing: -.045em; }
+@media (max-width: 760px) {
+  .fb-auth-body[data-scenic-login] { background-position: 27% center; }
+  .fb-auth-body[data-scenic-login] .eb-photo-shell {
+    justify-content: center;
+    padding: clamp(3.5rem, 11svh, 7rem) clamp(1rem, 5vw, 2rem) 2rem;
+  }
+}

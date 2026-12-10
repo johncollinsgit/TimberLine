@@ -276,11 +276,13 @@ footer{display:flex;gap:18px;align-items:center;justify-content:space-between;pa
 }
 
 .banner-home,.banner-product{position:absolute;inset:0;overflow:hidden;isolation:isolate}
-.banner-dots{position:absolute;z-index:6;inset-inline:0;bottom:max(25px,env(safe-area-inset-bottom));display:flex;justify-content:center;align-items:center;gap:14px;pointer-events:none;transition:opacity .45s ease}
-.banner-dots span{display:block;width:10px;height:10px;border:2px solid #fffdf5;border-radius:50%;box-shadow:0 0 0 1px #203e3480,0 1px 4px #18392cd9,inset 0 0 2px #243d3380;transition:background-color .3s ease}
-.banner-dots .is-current{background-color:#fffdf5}
-.wash-boot .banner-dots,.wash-opening .banner-dots{opacity:0}
-@media(max-width:760px){.banner-dots{bottom:max(18px,env(safe-area-inset-bottom));gap:12px}.banner-dots span{width:9px;height:9px}}
+.banner-dots { position: absolute; z-index: 6; inset-inline: 0; bottom: max(8px, env(safe-area-inset-bottom)); width: max-content; max-width: 100%; margin-inline: auto; display: flex; }
+.banner-dots button { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: transparent; cursor: pointer; touch-action: manipulation; }
+.banner-dots button::before { content: ''; width: 10px; height: 10px; box-sizing: border-box; border: 2px solid #fffdf5; border-radius: 50%; box-shadow: 0 0 0 1px #203e3480, 0 1px 4px #18392cd9, inset 0 0 2px #243d3380; transition: background-color .3s ease; }
+.banner-dots button[aria-current]::before { background-color: #fffdf5; }
+.banner-dots button:focus-visible { outline: 2px solid #234c37; outline-offset: -5px; box-shadow: inset 0 0 0 6px #fffdf5; }
+@media (hover: hover) { .banner-dots button:hover::before { box-shadow: 0 0 0 3px #294a3d, 0 0 0 4px #fffdf5; } }
+@media (max-width: 760px) { .banner-dots { bottom: max(2px, env(safe-area-inset-bottom)); } #opening.wash-opening .scene-controls { bottom: calc(48px + env(safe-area-inset-bottom)); } }
 .banner-product{isolation:isolate;background:#f9f3df}
 .product-art{position:absolute;inset:0;z-index:-2;width:100%;height:100%;object-fit:cover;object-position:55% 51%}
 .banner-product::before{content:'';position:absolute;z-index:-1;inset:0;pointer-events:none;background:linear-gradient(90deg,rgba(251,249,236,.84),rgba(251,249,236,.7) 26%,rgba(251,249,236,.46) 40%,transparent 65%)}
@@ -611,18 +613,16 @@ footer{display:flex;gap:18px;align-items:center;justify-content:space-between;pa
 .shops-panel {
   max-width: 100rem;
   margin-inline: auto;
-  padding: clamp(8.3rem, 16svh, 12rem) clamp(2.5rem, 7vw, 8rem) clamp(3rem, 6vw, 6rem);
+  padding: clamp(2.5rem, 5vw, 5rem) clamp(2.5rem, 7vw, 8rem);
 }
-.shops-panel h1 {
-  margin: 0 0 clamp(1.4rem, 2.8vw, 2.8rem);
-  font: 475 clamp(3rem, 5.1vw, 6rem)/1.04 Baskervville, Georgia, serif;
-  letter-spacing: -.055em;
+.shops-opening .candle-collection { left: auto; width: 62%; object-position: 50% 53%; }
+.shops-opening::before {
+  background: linear-gradient(90deg, #faf7eb 38%, rgba(250,247,235,.92) 42%, rgba(250,247,235,.45) 51%, transparent 64%);
 }
-.shops-panel h1 em { font-weight: inherit; }
 .maker-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(2rem, 4vw, 4.5rem); }
 .maker-profile { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; }
 .maker-profile img { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; }
-.maker-profile .candle-collection { object-position: 50% 58%; }
+.maker-profile .candle-pour { object-position: 50% 30%; }
 .maker-profile h2 { margin: 1.15rem 0 .45rem; font: 500 clamp(1.85rem, 2.8vw, 3rem)/1.1 Baskervville, Georgia, serif; letter-spacing: -.045em; }
 .maker-profile p { max-width: 34em; margin: 0 0 1.25rem; font-size: clamp(1.06rem, 1.25vw, 1.24rem); line-height: 1.5; color: #344b3d; }
 .maker-profile .journey { margin-top: auto; text-align: center; white-space: normal; }
@@ -668,7 +668,8 @@ footer{display:flex;gap:18px;align-items:center;justify-content:space-between;pa
   .audience-copy p:not(.audience-name) { margin-bottom: 1rem; }
   .audience-copy .journey { min-height: 54px; }
   .audience-home { top: 4.4rem; left: 7%; }
-  .shops-panel { padding: 8.2rem 7% 3rem; }
+  .shops-opening .candle-collection { width: 100%; object-position: center 48%; }
+  .shops-panel { padding: 2.5rem 7% 3rem; }
   .maker-pair { grid-template-columns: minmax(0, 1fr); gap: 2.4rem; }
 }
 
