@@ -56,7 +56,8 @@ test('public product login preserves flagship auth intent without borrowing its 
         return ($presentation['variant'] ?? null) === 'none'
             && ($presentation['tenant_label'] ?? null) === 'Everbranch';
     });
-    $response->assertSee('Powered by Everbranch', false)
+    $response->assertSee('data-scenic-login', false)
+        ->assertSeeText('Sign in to continue to your Everbranch workspace.')
         ->assertDontSee('Modern Forestry Everbranch', false)
         ->assertDontSee('Production, shipping, and wholesale in one place.', false);
 });

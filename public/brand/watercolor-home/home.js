@@ -1642,6 +1642,7 @@
     } catch { stop(); }
   }
   skip?.addEventListener('click',stop);
+  opening.addEventListener('slidechange',stop,{once:true});
   document.addEventListener('keydown',e=>{ if(e.key==='Escape'&&playing) stop(); });
   document.addEventListener('visibilitychange',()=>{
     if(document.hidden&&started) stop();
@@ -1667,8 +1668,7 @@
 (() => {
   const hero = document.getElementById('opening');
   const slides = [...hero.querySelectorAll('[aria-roledescription="slide"]')];
-  const indicator = hero.querySelector('.banner-dots');
-  const dots = slides.map(() => indicator.appendChild(document.createElement('span')));
+  const picker = hero.querySelector('.banner-dots');
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
   const cycleMs = 6000;
   const dissolveMs = 1600;
@@ -1676,27 +1676,45 @@
   let opening = hero.classList.contains('wash-opening');
   let current = 0;
   let timer;
+  let finishTransition;
 
-  function updateIndicator() {
-    dots.forEach((dot, index) => dot.classList.toggle('is-current', index === current));
-    indicator.setAttribute('aria-label', 'Banner ' + (current + 1) + ' of ' + slides.length + ', ' + slides[current].getAttribute('aria-label'));
-  }
-  updateIndicator();
+  const dots = slides.map((slide, index) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.setAttribute('aria-label', 'Show slide ' + (index + 1) + ' of ' + slides.length + ', ' + slide.getAttribute('aria-label'));
+    button.setAttribute('aria-controls', slide.id);
+    if (index === current) button.setAttribute('aria-current', 'true');
+    button.addEventListener('click', () => selectSlide(index));
+    return picker.appendChild(button);
+  });
 
-  function advance() {
+  function selectSlide(index) {
+    if (index === current) {
+      schedule();
+      return;
+    }
+    finishTransition?.();
+    hero.dispatchEvent(new Event('slidechange'));
     const previous = slides[current];
-    current = (current + 1) % slides.length;
+    dots[current].removeAttribute('aria-current');
+    current = index;
     const next = slides[current];
-    updateIndicator();
+    dots[current].setAttribute('aria-current', 'true');
     previous.inert = true;
     previous.setAttribute('aria-hidden', 'true');
     next.hidden = false;
     next.style.zIndex = '1';
+    const animations = [];
     function settle() {
+      for (const animation of animations) {
+        animation.onfinish = null;
+        animation.cancel();
+      }
       previous.hidden = true;
       previous.inert = false;
       previous.removeAttribute('aria-hidden');
       next.style.removeProperty('z-index');
+      finishTransition = null;
     }
     if (next.animate && !motion.matches) {
       const outgoingCopy = previous.querySelector('.hero-message, .product-copy');
@@ -1704,11 +1722,9 @@
       const outgoing = outgoingCopy.animate([{opacity: 1}, {opacity: 0}], {duration: 350, fill: 'forwards'});
       const incoming = incomingCopy.animate([{opacity: 0}, {opacity: 1}], {duration: 620, delay: 520, fill: 'both'});
       const dissolve = next.animate([{opacity: 0}, {opacity: 1}], {duration: dissolveMs, easing: 'ease-in-out'});
-      dissolve.onfinish = () => {
-        settle();
-        outgoing.cancel();
-        incoming.cancel();
-      };
+      animations.push(outgoing, incoming, dissolve);
+      finishTransition = settle;
+      dissolve.onfinish = settle;
     } else {
       settle();
     }
@@ -1718,7 +1734,7 @@
     clearTimeout(timer);
     if (opening || motion.matches || !inView || document.hidden ||
         hero.closest('[hidden]') || hero.querySelector('a:focus-visible, button:focus-visible')) return;
-    timer = setTimeout(advance, cycleMs);
+    timer = setTimeout(() => selectSlide((current + 1) % slides.length), cycleMs);
   }
   new MutationObserver(() => {
     const nowOpening = hero.classList.contains('wash-opening');
@@ -1734,7 +1750,10 @@
   }
   hero.addEventListener('focusin', schedule);
   hero.addEventListener('focusout', () => setTimeout(schedule, 0));
-  motion.addEventListener('change', schedule);
+  motion.addEventListener('change', () => {
+    if (motion.matches) finishTransition?.();
+    schedule();
+  });
   document.addEventListener('visibilitychange', schedule);
   window.addEventListener('pagehide', () => clearTimeout(timer));
   window.addEventListener('pageshow', schedule);
