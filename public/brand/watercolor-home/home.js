@@ -872,7 +872,7 @@
   };
   const stageNames = {request:'New request', quote:'Awaiting approval', approval:'Ready to schedule', visit:'Scheduled', finish:'Work completed', follow:'Follow-up sent'};
   const pages = {
-    overview:['Field service','Avery’s porch light flickers. Take the request, book the visit, and check in after dark.'],
+    overview:['Service overview','Avery’s porch light flickers. Take the request, book the visit, and check in after dark.'],
     requests:['Quote requests','Review the customer’s request and prepare a quote for approval.'],
     schedule:['Electrician schedule','Assign an approved job to an electrician and book the service visit.'],
     jobs:['Jobs & follow-up','Open a job to record the work, then check in with the customer.']
