@@ -112,7 +112,7 @@ class CategoryCashPlanner
                     $weights[$name] = ($weights[$name] ?? 0) + $cents;
                 }
             }
-            $rows[$key] = ['label' => $catalog->get($key)['label'] ?? ucfirst(str_replace('_', ' ', $key)),
+            $rows[$key] = ['label' => $key === 'debt_payment' ? 'Debt payments' : ($catalog->get($key)['label'] ?? ucfirst(str_replace('_', ' ', $key))),
                 'average' => $average($series), 'spend' => $estimates, 'accounts' => array_filter($weights, fn ($n) => $n > 0)];
         }
         uasort($rows, fn ($a, $b) => array_sum($b['spend']) <=> array_sum($a['spend']) ?: strcmp($a['label'], $b['label']));

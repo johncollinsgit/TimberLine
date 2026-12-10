@@ -3,7 +3,7 @@ import {budgetPhoto, seasonalCards} from './seasonal-cards.js';
 import {transferRow, transferButton, movementLabel} from './transfer-match.js';
 import {budgetIcon, merchantIcon, categoryIcon} from './transaction-icons.js';
 import {openSplitEditor} from './split-editor.js';
-import {transactionIdentityHtml, refundMatchLabel, reviewRowKey, saveTransactionCategory} from './transaction-review.js';
+import {transactionIdentityHtml, refundMatchLabel, reviewRowKey, saveTransactionCategory, transactionCategoryLabel} from './transaction-review.js';
 /** A single exploration path: period → source/category → purpose → merchant → editable ledger. */
 export const financeColors = ['#257c77', '#4c83c3', '#db8845', '#9170c4', '#ce668c', '#6e9e54', '#43a4b0', '#bb9a3d', '#6279a6', '#c16e52', '#829252', '#9e71a1'];
 export const financeColor = key => financeColors[[...String(key)].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 0) % financeColors.length];
@@ -286,8 +286,11 @@ export function createVisualFinance({root, getContext, getSpaces = () => [], api
     const focused = filtered.find(row => keyOf(row) === state.focusedEntry);
     const categoryControl = row => {
       if (transferRow(row)) return esc(movementLabel(row));
+      if (row.reviewed && row.flow === 'debt_payment' && row.category === 'uncategorized') {
+        return `<span>${esc(transactionCategoryLabel(row,categoryLabel))}</span>${row.editable ? button('Review', 'review-row', `data-entry="${esc(keyOf(row))}"`) : ''}`;
+      }
       if ((!row.editable && !row.attribution_editable) || row.category_editable === false || row.tax_purpose) {
-        return `<span>${esc(row.category_label ?? categoryLabel(row.category))}</span>${row.editable ? button('Review', 'review-row', `data-entry="${esc(keyOf(row))}"`) : '<small>Allocated · read only</small>'}`;
+        return `<span>${esc(transactionCategoryLabel(row,categoryLabel))}</span>${row.editable ? button('Review', 'review-row', `data-entry="${esc(keyOf(row))}"`) : '<small>Allocated · read only</small>'}`;
       }
       const pending = categorySaves.get(writeKey(row));
       const value = pending?.entry === keyOf(row) ? pending.category : row.category;

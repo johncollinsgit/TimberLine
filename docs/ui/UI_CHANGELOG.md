@@ -1,3 +1,7 @@
+## Trajectory debt payment labels
+
+Reviewed loan payments appear as Debt payments in transaction lists, even when the source category is blank. Existing card-payment rows keep their Card payment movement label. The annual category planner also labels debt payments explicitly. Unreviewed purchases continue to show the category prompt.
+
 ## Trajectory annual cash planner
 
 Personal and business Budget pages link to a rolling 12-month cash worksheet with historical receipts, adjustable spending, category shortfalls and month-specific published cash budgets.
