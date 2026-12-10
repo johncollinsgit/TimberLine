@@ -11,6 +11,12 @@
         ['Sell', '/sell', ['sell', 'seller-fees', 'advertising']],
         ['Your account', '/account', ['account', 'account/*']],
     ];
+    if ($guestAccount ?? false) {
+        $moreLinks = [
+            ['Market Feed', '/market-feed', ['market-feed']], ['Shop', '/shop', ['shop', 'shop/*']],
+            ['Markets', '/markets', ['markets', 'markets/*']], ...$moreLinks,
+        ];
+    }
     if (!session('marketplace_identity')) {
         $moreLinks[] = ['Join', '/join', ['join']];
     }

@@ -1,11 +1,13 @@
 @extends('marketplace.layout')
 @section('title', 'The maker feed')
 @push('head') @vite('resources/js/marketplace-videos.js') @endpush
-@section('content')
-<header class="painted-feed">
-    <img src="/images/marketplace/markets-makers-wordmark.png" alt="Markets &amp; Makers" width="800" height="194">
+@section('masthead-title', 'feed-title')
+@section('masthead')
+<div class="painted-feed">
     <h1 id="feed-title">The maker feed<span>.</span></h1>
-</header>
+</div>
+@endsection
+@section('content')
 <div class="craft-floor community-floor">
     <aside class="community-rail">
         <div class="desktop-shortcuts"><h2>Your market</h2>@include('marketplace.partials.community-shortcuts')</div>

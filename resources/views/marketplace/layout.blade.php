@@ -11,9 +11,11 @@
     @stack('head')
 </head>
 @php($marketRoot = app(\App\Services\Marketplace\MarketplaceAccess::class)->publicHost(request()->getHost()) ? '' : rtrim(route('marketplace.public.home'),'/'))
-<body class="{{ request()->routeIs('marketplace.operator.*', 'marketplace.workspace.*', 'marketplace.public.maker.*') ? 'workspace-screen' : '' }}">
+@php($guestAccount = request()->routeIs('marketplace.public.account', 'marketplace.public.join') && !isset($identity))
+<body class="{{ $guestAccount ? 'market-guest-account' : '' }} {{ request()->routeIs('marketplace.operator.*', 'marketplace.workspace.*', 'marketplace.public.maker.*') ? 'workspace-screen' : '' }}">
 <a class="skip-link" href="#main">Skip to content</a>
 @if(config('marketplace.demo') && app()->environment('local'))<div class="demo-notice">Local preview · Example makers, products, and markets · Checkout is off</div>@endif
+<div class="market-masthead{{ request()->routeIs('marketplace.public.sell') ? ' market-masthead-sell' : '' }}">
 <header class="site-header">
     <a class="wordmark" href="{{ $marketRoot }}/" aria-label="Markets and Makers home"><img class="market-wordmark" src="/images/marketplace/markets-makers-wordmark.png" width="800" height="194" alt="Markets &amp; Makers"></a>
     <nav aria-label="Main navigation">
@@ -28,17 +30,16 @@
     <div class="header-actions"><a href="{{ $marketRoot }}/shop" @if(request()->routeIs('marketplace.public.shop', 'marketplace.public.shop.category')) aria-current="page" @endif>Shop</a>@unless(session('marketplace_identity'))<a class="join-market" href="{{ $marketRoot }}/join">Join</a>@endunless@include('marketplace.partials.notification-bell')<a href="{{ $marketRoot }}/account" aria-label="Your account">@include('marketplace.partials.icon', ['name'=>'user'])<span>Account</span></a><a href="{{ $marketRoot }}/cart" class="bag-link" aria-label="Shopping bag">@include('marketplace.partials.icon', ['name'=>'bag'])<span class="bag-count">{{ array_sum(array_column(session('marketplace_cart', []), 'quantity')) }}</span></a></div>
 </header>
 @include('marketplace.partials.mobile-navigation')
-<main id="main">
-    @unless(request()->routeIs('marketplace.public.home', 'marketplace.public.sell', 'marketplace.public.account', 'marketplace.public.join'))
-        <div class="market-painted-edge" aria-hidden="true"></div>
-    @elseif(session('marketplace_identity') && request()->routeIs('marketplace.public.account', 'marketplace.public.join'))
-        <div class="market-painted-edge" aria-hidden="true"></div>
-    @endunless
+@yield('masthead')
+</div>
+<main id="main" @hasSection('masthead-title') aria-labelledby="@yield('masthead-title')" @endif>
     @if(session('status'))<div class="notice" role="status">{{ session('status') }}</div>@endif
     @if($errors->any())<div class="notice error" role="alert"><strong>Please check these details.</strong><ul>@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif
     @yield('content')
 </main>
+@unless($guestAccount)
 <footer class="site-footer"><div><a class="footer-brand" href="{{ $marketRoot }}/"><img class="market-wordmark reversed" src="/images/marketplace/markets-makers-wordmark.png" width="800" height="194" alt="Markets &amp; Makers"></a><a class="market-credit" href="https://evergrovesoftware.com/">by Evergrove Software</a><p>Independent makers and craft shows in Upstate South Carolina.</p></div><nav aria-label="Footer"><a href="{{ $marketRoot }}/makers">Meet the makers</a><a href="{{ $marketRoot }}/sell">Sell with us</a><a href="{{ $marketRoot }}/seller-fees">Selling fees</a><a href="{{ $marketRoot }}/advertising">Advertise</a><a href="{{ $marketRoot }}/policies/shipping">Shipping & pickup</a><a href="{{ $marketRoot }}/policies/return">Returns</a><a href="{{ $marketRoot }}/policies/privacy">Privacy</a><a href="{{ $marketRoot }}/account">Your orders</a></nav><div class="footer-bottom"><span>© {{ date('Y') }} Markets and Makers</span><span>Made with care. Connected by Everbranch.</span></div></footer>
+@endunless
 @stack('scripts')
 @if(request()->routeIs('marketplace.public.home', 'marketplace.public.market-feed', 'marketplace.public.markets', 'marketplace.public.makers', 'marketplace.public.shop', 'marketplace.public.watch', 'marketplace.public.watch.live')
     && ! request()->query() && ! session('marketplace_identity') && ! session('marketplace_cart') && ! session('marketplace_challenge'))

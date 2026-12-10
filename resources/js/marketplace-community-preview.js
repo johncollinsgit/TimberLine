@@ -12,6 +12,15 @@ if (prompt) {
         event.stopImmediatePropagation();
         const link = action.closest('a');
         join.href = link?.origin === location.origin && link.pathname === new URL(defaultJoin).pathname ? link.href : defaultJoin;
+        const intent = new URL(join.href).searchParams;
+        for (const option of prompt.querySelectorAll('.social-login a')) {
+            const url = new URL(option.href);
+            for (const key of ['role', 'maker', 'follow']) {
+                if (intent.has(key)) url.searchParams.set(key, intent.get(key));
+                else url.searchParams.delete(key);
+            }
+            option.href = url.href;
+        }
         if (typeof prompt.showModal !== 'function') location.assign(join.href);
         else if (!prompt.open) prompt.showModal();
     };

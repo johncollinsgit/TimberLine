@@ -22,12 +22,12 @@ body.mm-console { --forest:#183e32; --ink:#233a32; --muted:#61736a; --line:#e3e7
 .mm-sidebar-bottom a { display:block; padding:8px 0; text-decoration:none; }
 .mm-sidebar-bottom small { display:block; color:#b4cbbd; line-height:1.6; margin-top:10px; }
 .mm-workspace { min-width:0; }
-.mm-topbar { position:sticky; top:0; z-index:20; min-height:83px; padding:17px 32px; background:#fff; border-bottom:1px solid var(--line); display:flex; gap:16px; align-items:center; }
+.mm-topbar { position:sticky; top:0; z-index:20; min-height:52px; padding:4px 32px; background:#fff; border-bottom:1px solid var(--line); display:flex; gap:16px; align-items:center; }
 .mm-console .mm-workspace .mm-topbar { background: linear-gradient(90deg,#fffdf3 24%,#fffbedbd 67%,#fff9ed7a),url('/images/marketplace/welcome/blue-ridge.webp') center 57% / cover; }
 .mm-topbar strong { display:block; font-size:20px; letter-spacing:-.5px; line-height:1.4; font-weight:650; }
 .mm-breadcrumb { color:var(--muted); font-size:10px; }
 .mm-role-badge { margin-left:auto; font-size:10px; white-space:nowrap; color:var(--muted); border:1px solid var(--line); padding:5px 9px; border-radius:5px; }
-.mm-preview-banner { position:sticky; top:83px; z-index:20; display:flex; gap:10px 20px; justify-content:space-between; flex-wrap:wrap; padding:9px 32px; background:#f1f4e9; border-bottom:1px solid #e1e7d5; font-size:11px; color:#4f644b; }
+.mm-preview-banner { position:sticky; top:52px; z-index:20; display:flex; gap:10px 20px; justify-content:space-between; flex-wrap:wrap; padding:9px 32px; background:#f1f4e9; border-bottom:1px solid #e1e7d5; font-size:11px; color:#4f644b; }
 .mm-preview-banner strong { font-weight:600; }
 .mm-main { padding:28px 32px 55px; max-width:1550px; margin:auto; }
 .mm-main .page-shell { padding:0; min-height:0; max-width:none; }
@@ -112,9 +112,9 @@ body.mm-console { --forest:#183e32; --ink:#233a32; --muted:#61736a; --line:#e3e7
     .mm-drawer-close { display:block; background:#ffffff10; border:1px solid #ffffff30; color:white; padding:10px; border-radius:5px; min-height:44px; margin-top:10px; font:inherit; font-size:12px; }
     .mm-menu { display:block; min-height:44px; min-width:44px; background:#f6f8f2; border:1px solid var(--line); border-radius:6px; font:inherit; padding:8px; }
     .mm-menu span { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
-    .mm-topbar { padding:13px 18px; gap:12px; min-height:78px; }
+    .mm-topbar { padding:7px 18px; gap:12px; min-height:60px; }
     .mm-topbar strong { font-size:18px; }
-    .mm-preview-banner { top:78px; padding:9px 18px; gap:2px; flex-direction:column; font-size:10px; }
+    .mm-preview-banner { top:60px; padding:9px 18px; gap:2px; flex-direction:column; font-size:10px; }
     .mm-role-badge { font-size:9px; padding:4px 6px; }
     .mm-main { padding:22px 18px 40px; }
     .mm-main h1 { font-size:23px; }
