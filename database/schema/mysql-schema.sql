@@ -6739,9 +6739,9 @@ DROP TABLE IF EXISTS `marketplace_circle_members`;
 /*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `marketplace_circle_members` (
   `circle_id` bigint unsigned NOT NULL,
-  `actor_kind` varchar(12) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `actor_kind` varchar(12) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `actor_id` bigint unsigned NOT NULL,
-  `status` varchar(16) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `status` varchar(16) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `moderator` tinyint(1) NOT NULL DEFAULT '0',
   PRIMARY KEY (`circle_id`,`actor_kind`,`actor_id`),
   KEY `mm_circle_affiliation` (`actor_kind`,`actor_id`,`status`)
@@ -6764,8 +6764,8 @@ DROP TABLE IF EXISTS `marketplace_circles`;
 CREATE TABLE `marketplace_circles` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `founder_maker_id` bigint unsigned NOT NULL,
-  `name` varchar(100) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `introduction` varchar(500) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `name` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `introduction` varchar(500) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
   PRIMARY KEY (`id`)
@@ -6902,7 +6902,7 @@ DROP TABLE IF EXISTS `marketplace_friendships`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `marketplace_friendships` (
-  `actor_kind` varchar(12) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `actor_kind` varchar(12) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `low_id` bigint unsigned NOT NULL,
   `high_id` bigint unsigned NOT NULL,
   `requested_by` bigint unsigned DEFAULT NULL,
@@ -7458,12 +7458,28 @@ CREATE TABLE `marketplace_settings` (
   PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `marketplace_social_logins`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `marketplace_social_logins` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `identity_id` bigint unsigned NOT NULL,
+  `provider` varchar(16) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `subject` varchar(191) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `mm_social_login_subject` (`provider`,`subject`),
+  KEY `mm_social_login_identity` (`identity_id`),
+  CONSTRAINT `mm_social_login_identity` FOREIGN KEY (`identity_id`) REFERENCES `marketplace_identities` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `marketplace_social_people`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `marketplace_social_people` (
   `identity_id` bigint unsigned NOT NULL,
-  `public_name` varchar(100) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `public_name` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `discoverable` tinyint(1) NOT NULL DEFAULT '0',
   `recognition` tinyint(1) NOT NULL DEFAULT '0',
   `notify_friend` tinyint(1) NOT NULL DEFAULT '1',
@@ -7478,9 +7494,9 @@ DROP TABLE IF EXISTS `marketplace_social_reports`;
 CREATE TABLE `marketplace_social_reports` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `reporter_id` bigint unsigned NOT NULL,
-  `target_kind` varchar(12) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `target_kind` varchar(12) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `target_id` bigint unsigned NOT NULL,
-  `reason` varchar(320) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `reason` varchar(320) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `created_at` timestamp NOT NULL,
   `reviewed_at` timestamp NULL DEFAULT NULL,
   PRIMARY KEY (`id`)
@@ -15748,3 +15764,4 @@ INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (374,'2026_12_07_23
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (375,'2026_12_08_110000_create_marketplace_returns',75);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (376,'2026_12_08_010000_add_market_cover_and_redirect',76);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (377,'2026_12_08_140000_create_marketplace_social_communities',76);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (378,'2026_12_10_220000_create_marketplace_social_logins',77);

@@ -31,7 +31,6 @@
 .social-monogram.google { color: #3265aa; }
 .social-monogram.facebook { color: #2257a5; text-transform: lowercase; }
 .market-public-site .craft-auth .auth-print { background: url('/images/marketplace/welcome/blue-ridge.webp') 62% center / cover; }
-.mm-console .mm-workspace .mm-topbar { background: linear-gradient(90deg,#fffdf3 24%,#fffbedbd 67%,#fff9ed7a),url('/images/marketplace/welcome/blue-ridge.webp') center 57% / cover; }
 .community-prompt { position: fixed; inset: 0; width: min(25rem, calc(100% - 2rem)); padding: 0; margin: auto; overflow: auto; max-height: 90dvh; border: 1px solid #c0c9b8; border-radius: 1rem; background: var(--market-parchment); color: var(--market-pine); }
 .community-prompt::backdrop { background: #10251ccc; }
 .community-prompt .welcome-close { position: absolute; right: .65rem; top: .65rem; width: 44px; height: 44px; border-radius: 50%; border: 1px solid #b7c0aa; background: #fffdf1; color: var(--market-pine); font-size: 1.5rem; cursor: pointer; }
