@@ -1,5 +1,12 @@
 # Selected maker store products
 
+## Native Everbranch collection sharing
+
+From the maker dashboard, open the Everbranch connection and authorize the workspace as a current owner or administrator. The connected catalog lets that manager preview one active collection and share it. An existing Everbranch manager can also start from the website’s Collections screen. Replacing or removing a collection updates the maker shop on its next load. Pending applicants may prepare a selection before their maker page is approved.
+
+The public maker shop reads the selected collection from the published native website on each request. It follows the source’s product visibility, variant prices and stock, product photos, and current collection membership. The maker, tenant, site and collection must still match. Product links go to the source website. This discovery flow creates no marketplace checkout listing, stock allocation or fee. The registered Everbranch connected renderer can share its published catalog under its existing origin, version and access checks. Its product cards link to the original quote pages. Shopify-selected variants retain their own flow.
+
+
 A marketplace maker owner opens **Manage connected store products** to browse the linked Everbranch tenant’s installed USD retail Shopify catalog. Sharing one published variant authorizes its display on the maker page and the marketplace shop. Each selected variant keeps its source shop, product, inventory item and variant identities. The owner can revoke a selection immediately, including during a provider outage.
 
 Markets & Makers displays the selected source photo, variant, price and availability. Ordinary products open an internal preview and can be saved privately. A selected product can offer checkout after the maker installs the dedicated Markets & Makers channel, connects its publication and Storefront token, and accepts fee terms. The site checks the exact variant, quantity and price when creating a Shopify cart. The buyer continues to the maker’s Shopify checkout, where the maker collects payment and handles fulfillment and returns. Signed provider events and a matching order reread establish the receipt and marketplace fee. A saved product or a visit earns no commission. The Modern Forestry live acceptance test remains parked.

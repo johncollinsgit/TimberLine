@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Marketplace\Maker;
 use App\Models\Tenant;
 use App\Models\TenantSite;
 use App\Models\TenantSiteMedia;
@@ -210,7 +211,14 @@ class WebsiteCatalogController extends Controller
         $collections = WebsiteCollection::query()->forTenantId($site->tenant_id)->where('tenant_site_id', $site->id)->withCount('products')
             ->when($q, fn ($query) => $query->where('title', 'like', '%'.addcslashes($q, '%_\\').'%'))->orderBy('title')->paginate(30)->withQueryString();
 
-        return view('managed-website.catalog.collections', compact('site', 'collections', 'q'));
+        $marketplaceMakers = null;
+        $user = $request->user();
+        if (config('marketplace.enabled') && filled(config('marketplace.host')) && $user?->is_active && $user->email_verified_at
+            && $user->tenants()->whereKey($site->tenant_id)->wherePivot('membership_active', true)->wherePivotIn('role', ['owner', 'tenant_owner', 'admin'])->exists()) {
+            $marketplaceMakers = Maker::where('tenant_id', $site->tenant_id)->whereIn('status', ['pending', 'approved'])->orderBy('name')->get(['id', 'name']);
+        }
+
+        return view('managed-website.catalog.collections', compact('site', 'collections', 'q', 'marketplaceMakers'));
     }
 
     public function createCollection(Request $request, WebsiteCatalogService $catalog)

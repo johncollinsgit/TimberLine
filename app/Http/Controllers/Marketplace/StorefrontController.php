@@ -191,7 +191,9 @@ class StorefrontController extends Controller
         $channelVariants = ChannelVariant::publiclyVisible()->with('maker')->whereIn('maker_id', $makers)
             ->orderBy('title')->orderBy('id')->paginate(12, ['*'], 'store_page')->withQueryString();
 
-        return response()->view('marketplace.maker', [...compact('maker', 'identity', 'isFollowing', 'inTopEight', 'businesses', 'bio', 'markets', 'people', 'posts', 'videos', 'channelArt', 'listings', 'storeGoods', 'channelVariants', 'section'), 'shopIdentity' => $identity, 'savedReferralIds' => app(CustomerFavorites::class)->savedReferralIds($identity), 'referralSource' => 'profile', 'liveShows' => app(\App\Services\Marketplace\MakerLiveStream::class)->visible($maker->id)])->header('Cache-Control', 'private, no-store');
+        $everbranchCollection = $section === 'markets' ? null : app(\App\Services\Marketplace\EverbranchShopCollection::class)->shared($maker);
+
+        return response()->view('marketplace.maker', [...compact('everbranchCollection', 'maker', 'identity', 'isFollowing', 'inTopEight', 'businesses', 'bio', 'markets', 'people', 'posts', 'videos', 'channelArt', 'listings', 'storeGoods', 'channelVariants', 'section'), 'shopIdentity' => $identity, 'savedReferralIds' => app(CustomerFavorites::class)->savedReferralIds($identity), 'referralSource' => 'profile', 'liveShows' => app(\App\Services\Marketplace\MakerLiveStream::class)->visible($maker->id)])->header('Cache-Control', 'private, no-store');
     }
 
     public function follow(Request $request, string $slug, MarketplaceAccess $access)

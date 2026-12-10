@@ -8,6 +8,7 @@ use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\Membership;
 use App\Models\Marketplace\WorkspaceLink;
 use App\Models\WebsiteProductVariant;
+use App\Services\Marketplace\EverbranchShopCollection;
 use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\MarketplaceCatalog;
 use App\Services\Marketplace\MarketplaceShopify;
@@ -42,12 +43,47 @@ class WorkspaceController extends Controller
         return redirect('/marketplace/workspaces/'.$maker->id);
     }
 
-    public function catalog(Request $request, int $id, MarketplaceAccess $access)
+    public function catalog(Request $request, int $id, MarketplaceAccess $access, EverbranchShopCollection $shop)
     {
         $maker = Maker::query()->findOrFail($id);
         $tenant = $access->assertWorkspaceManager($request->user(), (int) $maker->tenant_id);
 
-        return view('marketplace.workspace-catalog', ['maker' => $maker, 'tenant' => $tenant, 'videoInvited' => $maker->status === 'approved' && \App\Models\Marketplace\MakerVideo::invited($maker->id), 'videoSelections' => \App\Models\Marketplace\VideoCatalogSource::where('maker_id', $maker->id)->where('provider', 'everbranch')->get()->pluck('selections', 'reference')->all(), 'variants' => WebsiteProductVariant::query()->where('tenant_id', $tenant->id)->whereHas('product', fn ($q) => $q->where('tenant_id', $tenant->id)->whereIn('product_type', ['physical', 'quote']))->with('product')->paginate(30), 'listings' => $maker->listings()->with('levels')->get()]);
+        $data = $request->validate(['collection' => 'sometimes|required|integer|min:1']);
+        $sourceSite = $shop->publicSite($tenant);
+        $collections = $sourceSite ? $shop->collections($sourceSite)->get(['id', 'title']) : collect();
+        $selection = $shop->selection($maker);
+        $selectedCollection = $sourceSite && ($selection['site_id'] ?? null) === $sourceSite->id
+            ? $collections->find($selection['collection_id']) : null;
+        $previewCollection = isset($data['collection']) ? $collections->firstWhere('id', (int) $data['collection']) : $selectedCollection;
+        abort_if(isset($data['collection']) && ! $previewCollection, 404);
+        $previewProducts = $previewCollection ? $shop->products($sourceSite, $previewCollection) : null;
+
+        return view('marketplace.workspace-catalog', [...compact('sourceSite', 'collections', 'selection', 'selectedCollection', 'previewCollection', 'previewProducts'), 'maker' => $maker, 'tenant' => $tenant, 'videoInvited' => $maker->status === 'approved' && \App\Models\Marketplace\MakerVideo::invited($maker->id), 'videoSelections' => \App\Models\Marketplace\VideoCatalogSource::where('maker_id', $maker->id)->where('provider', 'everbranch')->get()->pluck('selections', 'reference')->all(), 'variants' => WebsiteProductVariant::query()->where('tenant_id', $tenant->id)->whereHas('product', fn ($q) => $q->where('tenant_id', $tenant->id)->whereIn('product_type', ['physical', 'quote']))->with('product')->paginate(30), 'listings' => $maker->listings()->with('levels')->get()]);
+    }
+
+    public function collection(Request $request, int $id, MarketplaceAccess $access, EverbranchShopCollection $shop)
+    {
+        $remove = $request->isMethod('delete');
+        $data = $request->validate($remove ? [] : ['collection_id' => 'required|integer|min:1']);
+        DB::transaction(function () use ($request, $id, $access, $shop, $remove, $data) {
+            $maker = Maker::query()->lockForUpdate()->findOrFail($id);
+            $tenant = $access->assertWorkspaceManager($request->user(), (int) $maker->tenant_id);
+            $details = $maker->private_details ?? [];
+            if ($remove) {
+                unset($details['everbranch_shop_collection']);
+            } else {
+                $site = $shop->publicSite($tenant);
+                abort_unless($site, 409, 'Publish your Everbranch website before sharing a collection.');
+                $collection = $shop->collections($site)->findOrFail($data['collection_id']);
+                $details['everbranch_shop_collection'] = ['tenant_id' => (int) $tenant->id, 'site_id' => $site->id, 'collection_id' => $collection->id];
+            }
+            $maker->update(['private_details' => $details]);
+            Audit::create(['actor_user_id' => $request->user()->id, 'action' => $remove ? 'maker.collection_removed' : 'maker.collection_shared',
+                'subject_id' => $maker->id, 'details' => ['tenant_id' => $tenant->id, 'collection_id' => $data['collection_id'] ?? null]]);
+        });
+
+        return redirect()->to(route('marketplace.workspace.catalog', $id).'#shop-collection')
+            ->with('status', $remove ? 'Collection sharing stopped.' : 'Collection saved.');
     }
 
     public function import(Request $request, int $id, MarketplaceCatalog $catalog)

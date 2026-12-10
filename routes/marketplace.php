@@ -161,6 +161,8 @@ Route::middleware(['auth', MarketplaceAppHost::class])->prefix('marketplace')->n
     Route::post('/connect/{token}', [WorkspaceController::class, 'connect'])->name('connect.save');
     Route::get('/workspaces/{id}', [WorkspaceController::class, 'catalog'])->name('catalog');
     Route::post('/workspaces/{id}/video-variants', [\App\Http\Controllers\Marketplace\VideoCatalogController::class, 'shareNative'])->name('video-variants');
+    Route::post('/workspaces/{id}/collection', [WorkspaceController::class, 'collection'])->name('collection.share');
+    Route::delete('/workspaces/{id}/collection', [WorkspaceController::class, 'collection'])->name('collection.remove');
     Route::post('/workspaces/{id}/import', [WorkspaceController::class, 'import'])->name('import');
     Route::post('/workspaces/{id}/inventory', [WorkspaceController::class, 'allocate'])->name('inventory');
 });
