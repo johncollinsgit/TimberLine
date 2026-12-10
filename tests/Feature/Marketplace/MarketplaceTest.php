@@ -293,6 +293,7 @@ test('guest cart groups shipping and pickup while checkout remains disabled by d
 
 test('a guest can begin an idempotent server-priced Shopify cart without an account', function (): void {
     $f = marketsFixture();
+    $f['listing']->update(['lead_time' => 'Ships in 2 business days']);
     Http::fake(function ($request) use ($f) {
         if (str_contains($request['query'], 'MarketplaceInventory')) {
             return Http::response(['data' => ['inventoryItem' => ['inventoryLevels' => ['nodes' => [['location' => ['id' => $f['listing']->shipping_location_gid], 'quantities' => [['name' => 'available', 'quantity' => 10]]]], 'pageInfo' => ['hasNextPage' => false]]]]]);
@@ -307,6 +308,13 @@ test('a guest can begin an idempotent server-priced Shopify cart without an acco
     expect(Checkout::count())->toBe(1)->and(Checkout::first()->snapshot['lines'][0]['maker_total_cents'])->toBe(8985)->and(Order::count())->toBe(0);
     Http::assertSentCount(2);
     Http::assertSent(fn ($request) => str_contains($request['query'], 'MarketplaceCart') && $request['variables']['input']['lines'][0]['quantity'] === 2 && ! isset($request['variables']['input']['lines'][0]['price']));
+    $checkout = Checkout::sole();
+    expect($checkout->snapshot['lines'][0]['lead_time'])->toBe('Ships in 2 business days');
+    $f['listing']->update(['lead_time' => 'Ships in 3 weeks']);
+    $order = app(MarketplaceOrders::class)->sync($f['connection'], marketsProvider($checkout));
+    $buyer = Identity::create(['email' => 'buyer@example.test', 'active' => true]);
+    $this->withSession(['marketplace_identity' => $buyer->id])->get('https://marketsandmakers.test/account/orders/'.$order->id)
+        ->assertOk()->assertSee('Ships in 2 business days')->assertDontSee('Ships in 3 weeks');
 });
 
 test('rate precedence and acceptance preserve immutable old checkout earnings', function (): void {
@@ -383,6 +391,45 @@ test('material product changes return to approval and cannot cross maker boundar
     $f['listing']->update(['shopify_product_gid' => null]);
     app(MarketplaceCatalog::class)->save($f['maker'], ['title' => 'Changed mug', 'category' => 'Ceramics', 'description' => 'Updated story', 'images' => ['https://example.test/mug.jpg'], 'price_cents' => 5100, 'shipping' => true], $f['listing']);
     expect($f['listing']->fresh()->status)->toBe('pending')->and($f['listing']->fresh()->revision)->toBe(2);
+});
+
+test('missing listing photos reopen the submitted draft and existing photos survive unrelated edits', function () {
+    \Illuminate\Support\Facades\Storage::fake('public');
+    $f = marketsFixture();
+    $base = 'https://marketsandmakers.test/maker/'.$f['maker']->id;
+    $draft = ['title' => 'Pressed fern card', 'price' => '9.25', 'variant_label' => 'Green', 'category' => 'Art', 'description' => 'Made with ferns.',
+        'lead_time' => 'Two days', 'shipping' => '1'];
+    $this->withSession(['marketplace_identity' => $f['identity']->id])->post($base.'/listings', $draft)
+        ->assertRedirect($base.'#new-product')->assertSessionHasErrors(['photos'], errorBag: 'listing');
+    $response = $this->get($base)->assertOk()->assertSee('Add one to six product photos.')->assertSee('aria-invalid="true"', false);
+    $html = $response->getContent();
+    expect(substr_count($html, 'value="Pressed fern card"'))->toBe(1);
+    $response->assertSee('value="9.25"', false)->assertSee('value="Green"', false)->assertSee('Two days')->assertSee('Made with ferns.');
+    expect(Listing::count())->toBe(1);
+    $url = 'https://example.test/fern.jpg';
+    $photo = \Illuminate\Http\UploadedFile::fake()->createWithContent('fern.png', file_get_contents(public_path('images/marketplace/markets-makers-mark.png')));
+    $this->post($base.'/listings', [...$draft, 'image_urls' => $url, 'photos' => [$photo]])->assertSessionHasNoErrors()->assertRedirect();
+    $listing = Listing::where('title', $draft['title'])->sole();
+    $savedImages = $listing->images;
+    expect($savedImages)->toHaveCount(2)->and($savedImages[0])->toBe($url);
+    \Illuminate\Support\Facades\Storage::disk('public')->assertExists(Str::after($savedImages[1], '/storage/'));
+    $edit = [...$draft, 'listing_id' => $listing->id, 'title' => 'Edit only this card'];
+    $this->post($base.'/listings', [...$edit, 'image_urls' => 'http://example.test/invalid.jpg'])
+        ->assertRedirect($base.'?detail=product-'.$listing->id.'#edit-product-'.$listing->id)->assertSessionHasErrors(['image_urls'], errorBag: 'listing');
+    $html = $this->get($base)->assertOk()->assertSee('Enter a public HTTPS image URL')->getContent();
+    expect(substr_count($html, 'value="Edit only this card"'))->toBe(1)->and($html)->toContain('http://example.test/invalid.jpg');
+    $this->post($base.'/listings', $edit)->assertSessionHasNoErrors();
+    expect($listing->fresh()->images)->toBe($savedImages);
+});
+
+test('save-only listings give the shopper an available action without offering a checkout', function () {
+    $f = marketsFixture();
+    $f['listing']->update(['lead_time' => 'Ships in 2 business days']);
+    $url = 'https://marketsandmakers.test/products/'.$f['listing']->slug;
+    $this->get($url)->assertOk()->assertSee('Add to your bag')->assertSee('Your checkout shows');
+    config(['marketplace.checkout_enabled' => false]);
+    $this->get($url)->assertOk()->assertSee('Online ordering is unavailable')->assertSee('Ships in 2 business days')
+        ->assertSee('Sign in to like or save')->assertDontSee('Add to your bag')->assertDontSee('at checkout')->assertDontSee('Your checkout shows');
 });
 
 test('standalone makers can apply and use a portal without Everbranch subscriptions', function (): void {
@@ -503,7 +550,8 @@ test('email link GETs do not consume sign-ins and verified identities see only t
     $this->get('https://marketsandmakers.test/account/verify/'.$token)->assertOk()->assertSee('One more click.');
     expect($link->fresh()->consumed_at)->toBeNull();
     $this->post('https://marketsandmakers.test/account/verify/'.$token)->assertRedirect('/account');
-    $this->get('https://marketsandmakers.test/account/orders/'.$order->id)->assertOk()->assertSee('#MM1001');
+    $this->get('https://marketsandmakers.test/account/orders/'.$order->id)->assertOk()->assertSee('#MM1001')
+        ->assertSee('No preparation estimate was recorded at checkout.');
     $this->post('https://marketsandmakers.test/account/verify/'.$token)->assertNotFound();
     $this->get('https://marketsandmakers.test/account/verify/'.$token)->assertNotFound()->assertSee('Open your account');
     $this->withSession(['marketplace_identity' => $f['identity']->id])->get('https://marketsandmakers.test/account/orders/'.$order->id)->assertNotFound();
