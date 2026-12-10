@@ -393,6 +393,19 @@ test('standalone makers can apply and use a portal without Everbranch subscripti
     $this->get('https://marketsandmakers.test/maker/'.$maker->id)->assertOk()->assertSee('Your products')->assertSee('Accepted terms');
 });
 
+test('a customer can start a business workspace on the same account and an existing owner can return to their dashboard', function () {
+    $fixture = marketsFixture();
+    $site = 'https://marketsandmakers.test';
+    $customer = Identity::create(['email' => 'start-selling@example.test', 'active' => true]);
+    $this->withSession(['marketplace_identity' => $customer->id])->get($site.'/account')->assertOk()
+        ->assertSee('Switch workspace')->assertSee('Set up a maker shop')->assertSee('Set up a market');
+    $this->get($site.'/sell')->assertOk()->assertSee('Apply to become a maker');
+    $this->get($site.'/organizer')->assertRedirect(route('marketplace.public.organizer.setup'));
+    expect($customer->memberships()->count())->toBe(0);
+    $this->withSession(['marketplace_identity' => $fixture['identity']->id])->get($site.'/account')->assertOk()
+        ->assertSee('Maker workspace')->assertSee(route('marketplace.public.maker.dashboard', $fixture['maker']->id));
+});
+
 test('individual shoppers join by email and keep a private profile and followed makers without a seller membership', function (): void {
     $f = marketsFixture();
     $base = 'https://marketsandmakers.test';
@@ -400,7 +413,7 @@ test('individual shoppers join by email and keep a private profile and followed 
     $this->post($base.'/account/profile', ['name' => 'Guest'])->assertForbidden();
     $this->get($base.'/account/photo')->assertForbidden();
     \Illuminate\Support\Facades\Mail::fake();
-    $this->post($base.'/account/link', ['email' => 'collector@example.test'])->assertRedirect('/account');
+    $this->post($base.'/account/link', ['email' => 'collector@example.test', 'role' => 'customer'])->assertRedirect('/account');
     $mail = \Illuminate\Support\Facades\Mail::sent(\App\Mail\MarketplaceSignInMail::class)->first();
     $this->get($mail->signInUrl)->assertOk();
     expect(Identity::where('email', 'collector@example.test')->exists())->toBeFalse();
@@ -460,7 +473,7 @@ test('a shopper who signs in from a feed post returns to the approved maker befo
     \Illuminate\Support\Facades\Mail::fake();
     $base = 'https://marketsandmakers.test';
     $slug = $f['maker']->slug;
-    $this->post($base.'/account/link', ['email' => 'shopper@example.test', 'maker' => $slug])->assertRedirect();
+    $this->post($base.'/account/link', ['email' => 'shopper@example.test', 'role' => 'customer', 'maker' => $slug])->assertRedirect();
     $mail = \Illuminate\Support\Facades\Mail::sent(\App\Mail\MarketplaceSignInMail::class)->first();
     $this->get($mail->signInUrl)->assertOk()->assertSee('name="maker" value="'.$slug.'"', false);
     $this->post($base.parse_url($mail->signInUrl, PHP_URL_PATH), ['maker' => $slug])
@@ -470,7 +483,7 @@ test('a shopper who signs in from a feed post returns to the approved maker befo
 
 test('marketplace sign-in mail has a branded sender, accessible button and direct plain-text link', function (): void {
     \Illuminate\Support\Facades\Mail::fake();
-    $this->post('https://marketsandmakers.test/account/link', ['email' => 'reader@example.test'])->assertRedirect('/account');
+    $this->post('https://marketsandmakers.test/account/link', ['email' => 'reader@example.test', 'role' => 'customer'])->assertRedirect('/account');
     \Illuminate\Support\Facades\Mail::assertSent(\App\Mail\MarketplaceSignInMail::class, function ($mail): bool {
         expect($mail->envelope()->from->name)->toBe('Markets & Makers')
             ->and($mail->signInUrl)->toStartWith('https://marketsandmakers.test/account/verify/')

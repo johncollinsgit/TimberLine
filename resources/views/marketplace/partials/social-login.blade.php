@@ -1,10 +1,18 @@
-<div class="social-login" aria-label="Social sign-in">
+<div class="social-login" aria-label="{{ ($signup ?? false) ? 'Sign up with a provider' : 'Social sign-in' }}">
     @foreach(['google' => 'Google', 'facebook' => 'Facebook'] as $provider => $name)
-        @php($available = \App\Services\Marketplace\CommunityLogin::available($provider))
-        @if($available)
-            <a class="social-login-choice" href="{{ route('marketplace.public.oauth.start', ['provider' => $provider, ...request()->only('role', 'maker', 'follow')]) }}"><span class="social-monogram {{ $provider }}" aria-hidden="true">{{ $name[0] }}</span>Continue with {{ $name }}</a>
+        @continue(($onlyProvider ?? null) && $onlyProvider !== $provider)
+        @php($label = ($signup ?? false) ? 'Sign up with '.$name : 'Continue with '.$name)
+        @if(!\App\Services\Marketplace\CommunityLogin::available($provider))
+            <button class="social-login-choice" type="button" disabled>{{ $name }} <small>Coming soon</small></button>
+        @elseif($accountForm ?? false)
+            <button class="social-login-choice social-login-{{ $provider }}" type="submit" data-provider-signup
+                formaction="{{ route('marketplace.public.oauth.start', $provider) }}" @unless($onlyProvider ?? null) formnovalidate @endunless>
+                <img src="/images/marketplace/{{ $provider }}-signin.png" width="20" height="20" alt="">{{ $label }}
+            </button>
         @else
-            <button class="social-login-choice" type="button" disabled><span class="social-monogram {{ $provider }}" aria-hidden="true">{{ $name[0] }}</span>{{ $name }}<small>Coming soon</small></button>
+            <a class="social-login-choice social-login-{{ $provider }}" href="{{ route('marketplace.public.oauth.start', ['provider' => $provider, ...request()->only('role', 'maker', 'follow')]) }}">
+                <img src="/images/marketplace/{{ $provider }}-signin.png" width="20" height="20" alt="">{{ $label }}
+            </a>
         @endif
     @endforeach
 </div>

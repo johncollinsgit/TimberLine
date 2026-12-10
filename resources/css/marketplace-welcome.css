@@ -28,7 +28,6 @@
 .welcome-copy p { font-size: clamp(1.1rem, 1.7vw, 1.55rem); margin: 1.2rem 0 1.8rem; }
 .welcome-members { max-width: 27rem; }
 .welcome-members .social-login { margin: .8rem 0 .2rem; }
-.welcome-members .social-login-choice { background: #fffaf0ed; }
 .welcome-sign-in { display: block; width: fit-content; margin-top: .55rem; padding: .65rem 0; font-weight: 650; text-decoration: underline; text-underline-offset: .22em; }
 .welcome-copy .button { background: #214a36; color: white; padding: .95rem 1.65rem; }
 .welcome-close { position: absolute; z-index: 1; top: 1rem; right: 1rem; width: 44px; height: 44px; border-radius: 50%; border: 1px solid #a9ad94; background: #fffaf0; color: #214a36; font-size: 1.6rem; cursor: pointer; }

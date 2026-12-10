@@ -35,7 +35,7 @@ test('first-time visitors can enter the illustrated preview and join from a feed
     await expect(dialog).toBeVisible();
     await expect(dialog.getByRole('heading')).toBeFocused();
     await expect(dialog.getByText('The social network for makers.')).toBeVisible();
-    await expect.poll(() => dialog.locator('img').evaluate((image: HTMLImageElement) => image.complete && image.naturalWidth === 800)).toBe(true);
+    await expect.poll(() => dialog.getByRole('img', { name: 'Markets & Makers' }).evaluate((image: HTMLImageElement) => image.complete && image.naturalWidth === 800)).toBe(true);
     for (const width of [1440, 390, 320]) {
         await page.setViewportSize({ width, height: width === 320 ? 568 : 850 });
         await expect(dialog.getByRole('link', { name: 'Join the community' })).toBeInViewport({ ratio: 1 });
@@ -46,17 +46,40 @@ test('first-time visitors can enter the illustrated preview and join from a feed
     await page.locator('.craft-post img').first().click();
     const prompt = page.getByRole('dialog', { name: 'Join the community' });
     await expect(prompt).toBeVisible();
+    for (const provider of ['Google', 'Facebook']) {
+        await expect(prompt.getByRole('link', { name: 'Sign up with ' + provider })).toHaveAttribute('href', new RegExp('/account/auth/' + provider.toLowerCase() + '$'));
+    }
+    await page.setViewportSize({ width: 1920, height: 1080 });
+    const bounds = await prompt.boundingBox();
+    expect(bounds?.width).toBeGreaterThan(1200);
     await prompt.getByRole('button', { name: 'Back to preview' }).click();
     await page.getByRole('navigation', { name: 'Maker feed', exact: true }).getByRole('link', { name: 'Following' }).focus();
     await page.keyboard.press('Enter');
     await expect(prompt).toBeVisible();
-    await prompt.getByRole('link', { name: 'Create an account' }).click();
+    await prompt.getByRole('link', { name: 'Sign up with email' }).click();
     await expect(page).toHaveURL('/join');
     await expect(page.getByRole('button', { name: 'Email me a link to join' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Browse as a guest' })).toHaveAttribute('href', /preview=community/);
+    await expect(page.getByRole('contentinfo')).toHaveCount(0);
     await page.goto('/shop');
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await page.reload();
     await expect(page.getByRole('dialog')).toHaveCount(0);
+});
+
+test('signup explicitly collects a workspace before starting a social account', async ({ page }) => {
+    await loadPublicPages(page, false, '/join');
+    const choice = page.getByRole('group', { name: 'How will you use the market?' });
+    await expect(choice.locator('input:checked')).toHaveCount(0);
+    const google = page.getByRole('button', { name: 'Sign up with Google' });
+    await google.click();
+    await expect(page).toHaveURL('/join');
+    await expect(choice.getByRole('radio', { name: 'Customer', exact: true })).toBeFocused();
+    await choice.getByRole('radio', { name: 'Maker', exact: true }).check();
+    await page.route('**/account/auth/google', route => route.fulfill({ body: 'Provider handoff' }));
+    const request = page.waitForRequest(req => req.method() === 'POST' && new URL(req.url()).pathname === '/account/auth/google');
+    await google.click();
+    expect(new URLSearchParams((await request).postData() ?? '').get('role')).toBe('maker');
 });
 
 test('Escape and ordinary browsing work when cookies and local storage are disabled', async ({ page }) => {
@@ -134,7 +157,7 @@ test('visitors can navigate between every public destination and return to their
         await navigation.getByRole('link', { name: text, exact: true }).click();
         await expect(page).toHaveURL(path);
         await expect(current).toHaveText(text);
-        const heading = page.getByRole('main').getByRole('heading', { level: 1 });
+        const heading = page.getByRole('heading', { level: 1 });
         await expect(heading).toBeVisible();
         headings.add(await heading.innerText());
     }

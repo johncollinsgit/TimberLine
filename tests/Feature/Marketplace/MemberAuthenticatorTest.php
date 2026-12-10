@@ -140,11 +140,11 @@ test('pending proof expires, honors deactivation and is rate-limited by identity
     expect(IdentityFactor::findOrFail($this->member->id)->recovery_hashes)->toHaveCount(8);
 });
 
-test('joining from Follow remembers the exact maker and applies once after the second factor', function () {
+test('joining from Follow applies once after the second factor and honors the selected workspace', function (string $role, string $landing) {
     [, , $codes] = ($this->enable)();
     $this->post($this->host.'/account/logout');
     $maker = \App\Models\Marketplace\Maker::create(['slug' => 'clay-circle', 'name' => 'Clay Circle', 'city' => 'Greenville', 'story' => 'Handmade pottery.', 'status' => 'approved']);
-    $flow = ['maker' => $maker->slug, 'follow' => 1];
+    $flow = ['role' => $role, 'maker' => $maker->slug, 'follow' => 1];
     $this->get($this->host.'/join?'.http_build_query($flow))->assertOk()->assertSee('Follow Clay Circle');
     $this->post($this->host.'/account/link', ['email' => $this->member->email, ...$flow])->assertRedirect();
     $mail = Mail::sent(\App\Mail\MarketplaceSignInMail::class)->last();
@@ -152,6 +152,6 @@ test('joining from Follow remembers the exact maker and applies once after the s
     $this->get($mail->signInUrl)->assertOk()->assertSee('Sign in and follow');
     $this->post($this->host.parse_url($mail->signInUrl, PHP_URL_PATH), $destination)->assertRedirect($this->host.'/account/challenge');
     expect(DB::table('marketplace_maker_follows')->count())->toBe(0);
-    $this->post($this->host.'/account/challenge', ['authenticator_code' => $codes[0]])->assertRedirect($this->host.'/makers/clay-circle');
+    $this->post($this->host.'/account/challenge', ['authenticator_code' => $codes[0]])->assertRedirect($this->host.$landing);
     expect(DB::table('marketplace_maker_follows')->where(['maker_id' => $maker->id, 'identity_id' => $this->member->id])->count())->toBe(1);
-});
+})->with([['customer', '/makers/clay-circle'], ['maker', '/sell'], ['market', '/organizer']]);

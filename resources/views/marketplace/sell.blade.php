@@ -1,13 +1,16 @@
 @extends('marketplace.layout')
 @section('title', 'Become a maker')
-@section('content')
+@section('masthead-title', 'sell-title')
+@section('masthead')
 <section class="painted-sell">
     <div class="sell-invitation">
-        <h1 class="maker-invitation">{{ config('marketplace.maker_invitation') }}</h1>
+        <h1 id="sell-title" class="maker-invitation">{{ config('marketplace.maker_invitation') }}</h1>
             <p>Give customers a place to shop your goods and see how you make them. Open to independent makers in Upstate South Carolina.</p>
             <div class="creator-links"><a class="button" href="#creator-start">{{ $identity ? 'Your maker workspace' : 'Become a maker' }}</a><a class="text-link" href="{{ route('marketplace.public.watch') }}">Watch the makers</a></div>
     </div>
 </section>
+@endsection
+@section('content')
 <div class="page-shell sell-floor"><div class="sell-stories">
     <section class="website-offer" aria-labelledby="everbranch-websites"><h2 id="everbranch-websites">Give your business its own website</h2>
         <p>Explore an Everbranch storefront for your products. Verified Everbranch Retail members pay a 5% marketplace fee on eligible sales. Teams helps you organize the work and Trajectory helps you plan customer follow-up.</p>

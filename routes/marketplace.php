@@ -128,7 +128,7 @@ if (config('marketplace.host')) {
         Route::post('/account/profile', [\App\Http\Controllers\Marketplace\CustomerProfileController::class, 'save'])->middleware('throttle:30,1')->name('account.profile');
         Route::get('/account/photo', [\App\Http\Controllers\Marketplace\CustomerProfileController::class, 'photo'])->name('account.photo');
         Route::get('/account', [AccountController::class, 'index'])->name('account');
-        Route::get('/account/auth/{provider}', [CommunityLoginController::class, 'start'])->whereIn('provider', ['google', 'facebook'])->middleware('throttle:12,10,mm-social-start')->name('oauth.start');
+        Route::match(['get', 'post'], '/account/auth/{provider}', [CommunityLoginController::class, 'start'])->whereIn('provider', ['google', 'facebook'])->middleware('throttle:12,10,mm-social-start')->name('oauth.start');
         Route::get('/account/auth/{provider}/callback', [CommunityLoginController::class, 'callback'])->whereIn('provider', ['google', 'facebook'])->middleware('throttle:10,10,mm-social-return')->name('oauth.callback');
         require __DIR__.'/marketplace-authenticator.php';
         Route::post('/account/link', [AccountController::class, 'send'])->middleware('throttle:3,10')->name('account.link');

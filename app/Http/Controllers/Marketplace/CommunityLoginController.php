@@ -29,6 +29,9 @@ class CommunityLoginController extends Controller
     {
         $driver = $this->driver($provider);
         $intent = $request->validate(['role' => 'nullable|in:maker,market,customer', 'maker' => 'nullable|string|max:160', 'follow' => 'nullable|boolean']);
+        if (empty($intent['role'])) {
+            return redirect()->route('marketplace.public.join', ['provider' => $provider, ...$intent]);
+        }
         $request->session()->put('marketplace_oauth', ['provider' => $provider, 'expires' => now()->addMinutes(10)->timestamp, 'intent' => $intent]);
 
         return $driver->redirect();

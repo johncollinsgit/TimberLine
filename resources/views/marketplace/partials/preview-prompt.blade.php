@@ -4,7 +4,8 @@
     <div class="prompt-copy">
         <h2 id="community-prompt-title">Join the community</h2>
         <p>Follow the makers you love, save your finds, and shop their work.</p>
-        <a class="button" data-preview-join href="{{ route('marketplace.public.join') }}">Create an account</a>
+        @include('marketplace.partials.social-login', ['signup' => true])
+        <a class="button secondary" data-preview-join href="{{ route('marketplace.public.join') }}">Sign up with email</a>
         <a class="text-link" href="{{ route('marketplace.public.account') }}">Already a member? Sign in</a>
     </div>
 </dialog>
