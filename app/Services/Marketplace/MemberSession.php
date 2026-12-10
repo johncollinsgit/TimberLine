@@ -72,6 +72,7 @@ class MemberSession
             if (! empty($destination['claim_market'])) {
                 return redirect()->route('marketplace.public.organizer.setup', ['claim_market' => $destination['claim_market']]);
             }
+
             return redirect()->route('marketplace.public.organizer.dashboard');
         }
         if ($destination['role'] === 'maker') {

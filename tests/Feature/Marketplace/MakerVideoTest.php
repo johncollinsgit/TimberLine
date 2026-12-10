@@ -686,3 +686,36 @@ it('sends one Cloudflare input to the chosen maker pages and takes the player do
     $this->get($player)->assertNotFound();
     $this->get($this->published.'/watch/live')->assertDontSee('/watch/live/'.$session);
 });
+
+it('renders an invited maker upload on the dedicated worker and serves the reviewed film and poster', function () {
+    $finder = new \Symfony\Component\Process\ExecutableFinder;
+    $ffmpeg = config('marketplace.video_ffmpeg');
+    $ffprobe = config('marketplace.video_ffprobe');
+    if ((! is_file($ffmpeg) && ! $finder->find($ffmpeg)) || (! is_file($ffprobe) && ! $finder->find($ffprobe))) {
+        $this->markTestSkipped('Set MARKETPLACE_VIDEO_FFMPEG and MARKETPLACE_VIDEO_FFPROBE to exercise the real media tools.');
+    }
+    Queue::swap(Queue::getFacadeRoot()->queue);
+    config(['queue.connections.maker_video.after_commit' => false]);
+    $disk = Storage::disk('marketplace_video');
+    $source = $disk->path('studio-test.mp4');
+    (new \Symfony\Component\Process\Process([$ffmpeg, '-v', 'error', '-y', '-f', 'lavfi', '-i', 'color=c=blue:s=160x120:d=3', '-c:v', 'libx264', $source]))->mustRun();
+    mmEnableVideoMaker($this->maker);
+    $this->withSession(['marketplace_identity' => $this->identity->id])->post($this->studio, [
+        ...$this->draft, 'trim_start' => 0, 'trim_end' => 2,
+        'source' => new UploadedFile($source, 'studio.mp4', 'video/mp4', null, true),
+    ])->assertSessionHasNoErrors()->assertRedirect();
+
+    $video = MakerVideo::sole();
+    expect($video->status)->toBe('processing');
+    $this->artisan('queue:work', ['connection' => 'maker_video', '--queue' => 'maker-video', '--once' => true, '--tries' => 1])->assertExitCode(0);
+    expect($video->refresh()->status)->toBe('review')->and((float) $video->duration)->toBe(2.0);
+    $disk->assertExists([$video->render_path, $video->render_path.'.jpg']);
+    $watch = $this->published.'/watch/'.$video->id;
+    $this->get($watch.'/film')->assertNotFound();
+    $this->actingAs($this->operator)->post($this->reviews.'/'.$video->id, [
+        'revision' => 1, 'action' => 'approve', 'publish_at' => now()->subMinute()->timezone(config('marketplace.timezone'))->format('Y-m-d\TH:i'),
+    ])->assertSessionHasNoErrors()->assertRedirect();
+    $this->get($watch)->assertOk()->assertSee($video->title);
+    $this->get($watch.'/film')->assertOk()->assertHeader('Content-Type', 'video/mp4');
+    $this->get($watch.'/poster.jpg')->assertOk()->assertHeader('Content-Type', 'image/jpeg');
+});
