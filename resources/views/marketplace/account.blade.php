@@ -4,7 +4,7 @@
 @section('content')
 <div class="page-shell customer-account">
 @if(!$identity)
-    <div class="customer-welcome">
+    <div class="customer-welcome watercolor-account">
         <section><h1>{{ $joining ? 'Make yourself at home.' : 'Sign in to the market.' }}</h1>
             @if($followMaker)
                 <div class="join-follow-maker">@include('marketplace.partials.craft-avatar', ['maker' => $followMaker])<strong>Follow {{ $followMaker->name }}</strong></div>
@@ -15,6 +15,7 @@
                 @endforeach
             </nav>
             <p>{{ match($role) { 'maker' => 'Manage your shop, check sales and video stats, and plan advertising.', 'market' => 'Manage market dates, review maker applications and see who is coming.', default => 'Follow your favorite makers, choose your Top 8, join maker circles, and track orders and pickups.' } }}</p>
+            @include('marketplace.partials.social-login')
             <form action="{{ route('marketplace.public.account.link') }}" method="post" class="stack">@csrf
                 <input type="hidden" name="role" value="{{ $role }}">
                 @if(is_string(request('maker')))<input type="hidden" name="maker" value="{{ request('maker') }}">@endif
@@ -25,22 +26,19 @@
             </form>
             @if($joining)<a class="text-link" href="{{ route('marketplace.public.account', request()->only('maker', 'role', 'follow')) }}">Already a member? Sign in</a>
             @else<a class="text-link" href="{{ route('marketplace.public.join', request()->only('maker', 'role', 'follow')) }}">New here? Create an account</a>@endif
+            <a class="button secondary" href="{{ route('marketplace.public.home', ['preview' => 'community']) }}">Join the community</a>
             <p class="fine-print"><a class="text-link" href="{{ rtrim(config('app.url'), '/') }}/marketplace/operations">Everbranch team sign-in</a></p>
         </section>
-        @php
-            [$joinPhoto, $photoDescription] = match ($role) {
-                'maker' => ['/images/marketplace/modern-forestry/pouring-candles.webp', 'Sarah Collins hand-pouring Modern Forestry candles.'],
-                'market' => ['/images/marketplace/events/greenville-saturday-market.webp', 'Greenville Saturday Market, photographed by Denton Harryman in 2008.'],
-                default => ['/images/marketplace/categories/ceramics.jpg', 'Handmade ceramic mugs on a shop table.'],
-            };
-            if ($followMaker && ($makerPhoto = app(\App\Services\Marketplace\MakerProfile::class)->coverImage($followMaker))) {
-                $joinPhoto = $makerPhoto;
-                $photoDescription = $followMaker->name;
-            }
-        @endphp
-        <figure class="join-photograph"><img src="{{ $joinPhoto }}" alt="{{ $photoDescription }}" fetchpriority="high">
-            @if($role === 'market' && !$followMaker)<figcaption><a href="https://www.flickr.com/photos/120143184@N05/47951589872" rel="external">Greenville Saturday Market · Denton Harryman, 2008</a></figcaption>@endif
-        </figure>
+        @php($makerPhoto = $followMaker ? app(\App\Services\Marketplace\MakerProfile::class)->coverImage($followMaker) : null)
+        @if(!$makerPhoto)
+            <aside class="account-painting">
+                <img src="/images/marketplace/markets-makers-wordmark.png" width="800" height="194" alt="Markets &amp; Makers">
+                <p>Support local in the most fun way possible.</p>
+                <span>The social network for makers.</span>
+            </aside>
+        @else
+            <figure class="join-photograph"><img src="{{ $makerPhoto }}" alt="{{ $followMaker->name }}" fetchpriority="high"></figure>
+        @endif
     </div>
 @else
     <header class="customer-intro">

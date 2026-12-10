@@ -8,20 +8,24 @@ use App\Models\Marketplace\LoginLink;
 use App\Models\Marketplace\Maker;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class MemberSession
 {
     public function clear(Request $request): void
     {
         $request->session()->forget(['marketplace_identity', 'marketplace_factor_version', 'marketplace_authenticated_at',
-            'marketplace_challenge', 'marketplace_enrollment']);
+            'marketplace_challenge', 'marketplace_enrollment', 'marketplace_oauth', 'marketplace_link_provider']);
         $request->session()->regenerate(true);
     }
 
-    public function afterEmail(Request $request, Identity $identity, LoginLink $link, array $destination): RedirectResponse
+    public function afterPrimary(Request $request, Identity $identity, ?LoginLink $link, array $destination): RedirectResponse
     {
         $factor = IdentityFactor::find($identity->id);
         if ($factor?->getRawOriginal('secret') !== null) {
+            // The authenticator consumes this proof once, including for a returning social login.
+            $link ??= LoginLink::create(['email' => $identity->email, 'token_hash' => hash('sha256', random_bytes(32)),
+                'consumed_at' => now(), 'expires_at' => now()->addMinutes(10)]);
             $this->clear($request);
             $request->session()->put('marketplace_challenge', [
                 'identity_id' => $identity->id, 'version' => $factor->version,
@@ -37,6 +41,11 @@ class MemberSession
 
     public function signIn(Request $request, Identity $identity, int $version, array $destination): RedirectResponse
     {
+        if ($binding = $destination['social_login'] ?? null) {
+            $logins = DB::table('marketplace_social_logins');
+            $logins->insertOrIgnore([...$binding, 'identity_id' => $identity->id, 'created_at' => now(), 'updated_at' => now()]);
+            abort_unless((int) $logins->where($binding)->value('identity_id') === $identity->id, 409);
+        }
         $this->clear($request);
         $request->session()->put(['marketplace_identity' => $identity->id, 'marketplace_factor_version' => $version,
             'marketplace_authenticated_at' => now()->timestamp]);

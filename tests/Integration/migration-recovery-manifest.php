@@ -3,6 +3,10 @@
 declare(strict_types=1);
 
 return [
+    '2026_12_10_220000_create_marketplace_social_logins.php' => [
+        'test' => 'tests/Integration/MarketplaceMySqlRecoveryTest.php',
+        'scenarios' => ['Restore the provider subject uniqueness and identity relationship after partial DDL while retaining the original confirmed association.'],
+    ],
     '2026_12_08_010000_add_market_cover_and_redirect.php' => [
         'test' => 'tests/Integration/MarketplaceMySqlRecoveryTest.php',
         'scenarios' => ['Resume after an event cover was stored and before the superseded market link was created.'],

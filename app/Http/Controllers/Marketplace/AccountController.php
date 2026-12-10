@@ -40,6 +40,12 @@ class AccountController extends Controller
     public function send(Request $request)
     {
         $email = strtolower(trim($request->validate(['email' => 'required|email:rfc|max:254'])['email']));
+
+        return $this->sendLink($request, $email);
+    }
+
+    public function sendLink(Request $request, string $email, ?array $socialLogin = null)
+    {
         $token = Str::random(64);
         $link = LoginLink::query()->create(['email' => $email, 'token_hash' => hash('sha256', $token), 'expires_at' => now()->addMinutes(15)]);
         $url = 'https://'.config('marketplace.host').'/account/verify/'.$token;
@@ -62,6 +68,12 @@ class AccountController extends Controller
             return back()->withErrors(['email' => 'We could not send your link. Please try again shortly.']);
         }
 
+        if ($socialLogin) {
+            $request->session()->put('marketplace_link_provider', [...$socialLogin, 'hash' => $link->token_hash]);
+
+            return redirect('/account')->with('status', 'Check your email and open the link in this browser to connect '.ucfirst($socialLogin['provider']).'.');
+        }
+
         return redirect('/account')->with('status', 'Check your email for a sign-in link.');
     }
 
@@ -74,7 +86,7 @@ class AccountController extends Controller
 
         $followMaker = $this->requestedFollow($request, $token);
 
-        return view('marketplace.verify', ['token' => $token, 'followMaker' => $followMaker, 'returnMaker' => $this->returnMaker($request)?->slug, 'role' => $this->role($request), 'security' => $request->boolean('security')]);
+        return view('marketplace.verify', ['socialLogin' => $this->socialLogin($request, $link), 'token' => $token, 'followMaker' => $followMaker, 'returnMaker' => $this->returnMaker($request)?->slug, 'role' => $this->role($request), 'security' => $request->boolean('security')]);
     }
 
     public function consume(Request $request, string $token, MemberSession $sessions)
@@ -88,9 +100,18 @@ class AccountController extends Controller
             return [$identity, $link];
         });
 
-        return $sessions->afterEmail($request, $identity, $link, [
+        return $sessions->afterPrimary($request, $identity, $link, [
+            'social_login' => $this->socialLogin($request, $link),
             'role' => $this->role($request), 'maker' => $this->returnMaker($request)?->slug, 'follow_id' => $this->requestedFollow($request, $token)?->id, 'security' => $request->boolean('security'),
         ]);
+    }
+
+    private function socialLogin(Request $request, LoginLink $link): ?array
+    {
+        $pending = $request->session()->get('marketplace_link_provider');
+
+        return $pending && hash_equals($pending['hash'], $link->token_hash)
+            ? ['provider' => $pending['provider'], 'subject' => $pending['subject']] : null;
     }
 
     private function followKey(string $token, string $maker): string

@@ -23,6 +23,7 @@ body.mm-console { --forest:#183e32; --ink:#233a32; --muted:#61736a; --line:#e3e7
 .mm-sidebar-bottom small { display:block; color:#b4cbbd; line-height:1.6; margin-top:10px; }
 .mm-workspace { min-width:0; }
 .mm-topbar { position:sticky; top:0; z-index:20; min-height:83px; padding:17px 32px; background:#fff; border-bottom:1px solid var(--line); display:flex; gap:16px; align-items:center; }
+.mm-console .mm-workspace .mm-topbar { background: linear-gradient(90deg,#fffdf3 24%,#fffbedbd 67%,#fff9ed7a),url('/images/marketplace/welcome/blue-ridge.webp') center 57% / cover; }
 .mm-topbar strong { display:block; font-size:20px; letter-spacing:-.5px; line-height:1.4; font-weight:650; }
 .mm-breadcrumb { color:var(--muted); font-size:10px; }
 .mm-role-badge { margin-left:auto; font-size:10px; white-space:nowrap; color:var(--muted); border:1px solid var(--line); padding:5px 9px; border-radius:5px; }
