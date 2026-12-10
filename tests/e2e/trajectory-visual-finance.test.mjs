@@ -46,12 +46,13 @@ test('incoming refund receipts and economic refunds remain separate drilldown po
   const debt = {id: 12, entry_key: 'cash:12', direction: 'out', category: 'uncategorized', analysis_category: 'debt_cash', amount_cents: -5000};
   assert.deepEqual(financeSelectionRows({entries: [debt], categories: [{key: 'debt_cash', ids: [12]}]}, {direction: 'out', category: 'debt_cash'}).entries, [debt]);
 });
-test('the cash ledger displays a reviewed mortgage as debt rather than an uncategorized purchase', async () => {
+test('the cash ledger displays reviewed loan and card payments by purpose', async () => {
   const debt = {id: 12, entry_key: 'cash:12', date: '2028-02-05', merchant: 'Fictional Mortgage', direction: 'out', amount_cents: -81575,
     category: 'uncategorized', category_label: 'Needs a category', analysis_category: 'debt_cash', flow: 'debt_payment', reviewed: true, editable: true, version: 1};
   const updated = structuredClone(report);
-  updated.entries.push(debt);
-  updated.categories.push({key: 'debt_cash', label: 'Debt payments', amount_cents: 81575, ids: [12], entry_keys: ['cash:12'], children: []});
+  const card = {...debt, id: 13, entry_key: 'cash:13', merchant: 'Fictional Card', amount_cents: -5000, flow: 'card_payment'};
+  updated.entries.push(debt,card);
+  updated.categories.push({key: 'debt_cash', label: 'Debt payments', amount_cents: 86575, ids: [12,13], entry_keys: ['cash:12','cash:13'], children: []});
   updated.category_options.push('uncategorized');
   updated.category_definitions.push({key: 'uncategorized', label: 'Needs a category'});
   const {ui} = fixture(path => path.includes('budget-envelopes') ? {rows: []} : structuredClone(updated));
@@ -59,6 +60,7 @@ test('the cash ledger displays a reviewed mortgage as debt rather than an uncate
   await ui.handleClick({dataset: {action: 'vf-category', direction: 'out', key: 'debt_cash'}});
   const html = ui.render('analysis');
   assert.match(html, /Fictional Mortgage[\s\S]*?Debt payments/);
+  assert.match(html, /Fictional Card[\s\S]*?Card payment/);
   assert.doesNotMatch(html, /<option value="uncategorized"[^>]*selected/);
 });
 test('unknown budget allowance is not zero; real zero and overspending are retained', () => {

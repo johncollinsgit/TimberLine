@@ -5,10 +5,12 @@ const esc=value=>String(value??'').replaceAll('&','&amp;').replaceAll('<','&lt;'
 const flush=()=>new Promise(resolve=>setImmediate(resolve));
 const source={authorized_source:true,source_space_id:2,source_space_name:'Fictional Studio',account_id:9,account_name:'Operating account (…1527)',account_kind:'cash',card_last4:null,card_type:null,card_evidence_status:'not_recorded',paid_by_label:'Household purchase paid by Fictional Studio'};
 const row={id:41,source_transaction_id:41,source_space_id:7,version:3,merchant:'Fictional Book Store',date:'2028-02-12',amount_cents:-12000,category:'uncategorized',flow:'expense',reviewed:false,pending:false,editable:true,face_punched:true,bullshit_spending:false};
-test('a reviewed debt payment reads as debt while an unreviewed purchase still needs a category', () => {
-  const rows=[{...row,id:42,merchant:'Fictional Mortgage',flow:'debt_payment',reviewed:true},{...row,id:43,merchant:'Unknown purchase'}];
+test('reviewed loan and card payments show their purposes while a purchase still needs a category', () => {
+  const rows=[{...row,id:42,merchant:'Fictional Mortgage',flow:'debt_payment',reviewed:true},
+    {...row,id:44,merchant:'Fictional Card',flow:'card_payment',reviewed:true},{...row,id:43,merchant:'Unknown purchase'}];
   const html=renderLegacyTransactionLedger({rows,scope:'personal',active:7,filter:{},transactionReview:{renderUndo:()=>'',slot:()=>''},esc,title:x=>x==='uncategorized'?'Needs a category':x,date:x=>x,evidenceMoney:(_row,cents)=>String(cents),btn:()=>'',empty:()=>''});
   assert.match(html,/Fictional Mortgage[\s\S]*?Debt payments/);
+  assert.match(html,/Fictional Card[\s\S]*?Card payment/);
   assert.match(html,/Unknown purchase[\s\S]*?Needs a category/);
 });
 function fixture({preview,save,canRefine}={}){
