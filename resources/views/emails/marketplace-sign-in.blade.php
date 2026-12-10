@@ -17,8 +17,8 @@
         <tr><td class="mail-page" align="center" style="padding:32px 12px">
             <!--[if mso]><table role="presentation" width="574" cellpadding="0" cellspacing="0"><tr><td><![endif]-->
             <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;max-width:574px;border:1px solid #d6d9c9;background:#fffcf4">
-                <tr><td class="mail-inset" style="padding:22px 32px">
-                    <img src="{{ $message->embed(public_path('images/marketplace/markets-makers-wordmark.png')) }}" alt="Markets &amp; Makers" width="176" height="43" style="display:block;width:176px;max-width:100%;height:auto;border:0;color:#203e30;font:bold 16px Georgia,serif">
+                <tr><td align="center" bgcolor="#19382b" style="padding:0;background-color:#19382b">
+                    <img src="{{ $message->embed(public_path('images/marketplace/welcome/wordmark-email.png')) }}" alt="Markets &amp; Makers" width="572" height="100" style="display:block;width:100%;height:auto;border:0;color:#ffffff;font:bold 22px Georgia,serif">
                 </td></tr>
                 <tr><td style="padding:0;background:#e9ebdb;font-size:0;line-height:0">
                     <img src="{{ $message->embed(public_path('images/marketplace/welcome/blue-ridge-email.jpg')) }}" alt="" width="574" style="display:block;width:100%;height:auto;border:0">
