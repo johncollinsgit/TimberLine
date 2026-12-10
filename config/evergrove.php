@@ -46,7 +46,7 @@ return [
         'favicon_png' => 'favicon.png',
         'favicon_ico' => 'favicon.ico',
         'apple_touch_icon' => 'apple-touch-icon.png',
-        'og_image' => 'og-image.png',
+        'og_image' => 'brand/evergrove-share-watercolor-v1.png',
     ],
     'positioning' => [
         'eyebrow' => 'Custom software, websites, and automation',

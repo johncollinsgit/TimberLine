@@ -11,11 +11,24 @@ beforeEach(function (): void {
 
 test('evergrove public host renders the services site', function (): void {
     config()->set('evergrove.hosts', ['evergrovesoftware.com', 'www.evergrovesoftware.com']);
+    $shareImage = 'brand/evergrove-share-watercolor-v1.png';
+    $shareUrl = 'http://evergrovesoftware.com/'.$shareImage.'?v='.config('evergrove.brand_assets.cache_tag');
+    $imageSize = getimagesize(public_path($shareImage));
+
+    expect($imageSize)->not->toBeFalse()
+        ->and($imageSize[0])->toBe(1200)
+        ->and($imageSize[1])->toBe(630)
+        ->and(hash_file('sha256', public_path('og-image.png')))->toBe(hash_file('sha256', public_path($shareImage)));
 
     $this->get('http://evergrovesoftware.com/')
         ->assertOk()
         ->assertSeeText('Evergrove')
         ->assertSee('brand/evergrove-logo.png?v=eg3', false)
+        ->assertSee('<meta property="og:image" content="'.$shareUrl.'">', false)
+        ->assertSee('<meta name="twitter:image" content="'.$shareUrl.'">', false)
+        ->assertSee('<meta name="twitter:card" content="summary_large_image">', false)
+        ->assertSee('<meta property="og:image:width" content="1200">', false)
+        ->assertSee('<meta property="og:image:height" content="630">', false)
         ->assertSeeText('Start a Project')
         ->assertSeeText('Software built around the way your business actually works.')
         ->assertSeeText('What we build')
