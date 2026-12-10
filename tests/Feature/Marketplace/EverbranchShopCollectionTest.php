@@ -10,6 +10,7 @@ use App\Models\TenantModuleEntitlement;
 use App\Models\User;
 use App\Models\WebsiteCollection;
 use App\Models\WebsiteProduct;
+use App\Services\ManagedWebsite\ConnectedWebsiteService;
 use App\Services\ManagedWebsite\ManagedWebsiteService;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Route;
@@ -87,6 +88,25 @@ it('connects a maker, previews and shares a collection, and follows product edit
     $product->collections()->attach($this->collection->id, ['tenant_id' => $this->tenant->id]);
     $this->get($this->profile)->assertOk()->assertSeeText('Carved birch bowl');
     expect(Listing::count())->toBe(0);
+});
+
+it('shares the published connected renderer catalog with the source quote and visibility rules', function () {
+    $this->tenant->update(['slug' => ConnectedWebsiteService::SLUG]);
+    $this->maker->update(['tenant_id' => $this->tenant->id]);
+    $settings = ['connected_renderer' => ConnectedWebsiteService::RENDERER];
+    $this->site->update(['subdomain' => ConnectedWebsiteService::SLUG, 'settings' => $settings]);
+    $this->site->publishedSiteVersion->update(['settings' => $settings]);
+    $product = WebsiteProduct::create(['tenant_id' => $this->tenant->id, 'tenant_site_id' => $this->site->id,
+        'handle' => 'barrel-chair', 'title' => 'Oak barrel chair', 'status' => 'active', 'product_type' => 'quote', 'track_inventory' => false]);
+    $product->variants()->create(['tenant_id' => $this->tenant->id, 'title' => 'Oak', 'price_cents' => 29000, 'is_available' => true]);
+    $product->collections()->attach($this->collection->id, ['tenant_id' => $this->tenant->id]);
+    $this->actingAs($this->admin)->post($this->workspace.'/collection', ['collection_id' => $this->collection->id])->assertRedirect();
+    $this->get($this->profile)->assertOk()->assertSeeText('Oak barrel chair')->assertSeeText('Request a quote')
+        ->assertSee(ConnectedWebsiteService::ORIGIN.'/products/barrel-chair')->assertDontSeeText('$290.00');
+    $product->update(['title' => 'Walnut barrel chair']);
+    $this->get($this->profile)->assertOk()->assertSeeText('Walnut barrel chair')->assertDontSeeText('Oak barrel chair');
+    $this->site->publishedSiteVersion->update(['status' => 'draft']);
+    $this->get($this->profile)->assertOk()->assertDontSeeText('Winter work')->assertDontSeeText('Walnut barrel chair');
 });
 
 it('limits sharing to the linked workspace and honors withdrawal, publication and maker approval', function () {

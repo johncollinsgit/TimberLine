@@ -12,7 +12,6 @@ use App\Services\ManagedWebsite\ManagedWebsiteService;
 use App\Services\ManagedWebsite\WebsiteCommerceService;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Validation\ValidationException;
-use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 class MakerVideoCatalog
 {
@@ -148,15 +147,7 @@ class MakerVideoCatalog
         $url = 'https://'.$host.'/products/'.rawurlencode($product->handle).'?variant='.$variant->id;
         $connected = app(ConnectedWebsiteService::class);
         if ($connected->connected($site)) {
-            $version = $site->publishedSiteVersion;
-            if ('https://'.$host !== ConnectedWebsiteService::ORIGIN || $version?->status !== 'published'
-                || (int) $version->tenant_id !== (int) $site->tenant_id || (int) $version->tenant_site_id !== (int) $site->id
-                || data_get($version->settings, 'connected_renderer') !== ConnectedWebsiteService::RENDERER) {
-                return null;
-            }
-            try {
-                $connected->assertAvailable($site);
-            } catch (HttpExceptionInterface) {
+            if (! $connected->publicCatalogAvailable($site)) {
                 return null;
             }
 
