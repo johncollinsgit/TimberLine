@@ -10,6 +10,7 @@ use App\Models\Marketplace\OrderLine;
 use App\Models\User;
 use Illuminate\Routing\RouteCollection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
 
@@ -96,6 +97,29 @@ test('market access requires a verified request and a separate operator decision
     $this->post('https://app.theeverbranch.test/marketplace/operations/market-organizers/'.$again->id, ['decision' => 'approve', 'market_id' => $event->id])->assertRedirect();
     expect($claim->fresh()->status)->toBe('approved')->and($again->fresh()->status)->toBe('matched');
     $this->get($dashboard)->assertOk()->assertSeeText($event->name);
+});
+
+test('claiming a public occurrence carries its date through email verification without granting access', function (): void {
+    Mail::fake();
+    $event = organizerMarket('Neighborhood Market');
+    organizerMarket('Another date')->update(['name' => $event->name]);
+    $setup = $this->host.'/organizer/setup?claim_market='.$event->id;
+    $join = $this->host.'/join?role=market&claim_market='.$event->id;
+    $this->get($this->host.'/markets/'.$event->slug)->assertOk()->assertSee('Claim this market')->assertSee($setup);
+    $this->get($setup)->assertRedirect($join);
+    $this->get($join)->assertOk()->assertSee('name="claim_market" value="'.$event->id.'"', false);
+    $this->post(route('marketplace.public.account.link'), ['email' => 'claim@example.test', 'role' => 'market', 'claim_market' => $event->id])->assertRedirect();
+    $mail = Mail::sent(\App\Mail\MarketplaceSignInMail::class)->sole();
+    parse_str(parse_url($mail->signInUrl, PHP_URL_QUERY), $intent);
+    expect($intent)->toMatchArray(['role' => 'market', 'claim_market' => (string) $event->id]);
+    $this->app['session']->flush();
+    $this->get($mail->signInUrl)->assertOk()->assertSee('name="claim_market" value="'.$event->id.'"', false);
+    $this->post(strtok($mail->signInUrl, '?'), $intent)->assertRedirect($setup);
+    $this->get($setup)->assertOk()->assertSee('value="'.$event->id.'" selected', false);
+    $this->assertDatabaseCount('marketplace_market_organizers', 0);
+    $event->update(['status' => 'cancelled']);
+    $this->get($setup)->assertOk()->assertSeeText('This date is no longer available to claim.');
+    $this->post($this->host.'/organizer/setup', ['market_id' => $event->id, 'context' => 'I organize this date.'])->assertNotFound();
 });
 
 test('organizers manage only their own roster and see only their event’s live pickup counts', function (): void {

@@ -1,0 +1,1 @@
+<p>{{ \Illuminate\Support\Carbon::parse($event->starts_at)->timezone($event->timezone)->format('D, M j, Y · g:i a T') }}<br>{{ $event->address }}@if($event->booth)<br>Booth {{ $event->booth }}@endif</p>

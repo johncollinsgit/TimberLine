@@ -69,6 +69,10 @@ class MemberSession
             return redirect()->route('marketplace.public.maker', $destination['maker'])->with('status', 'You’re signed in. You can now follow this maker.');
         }
         if ($destination['role'] === 'market') {
+            if (! empty($destination['claim_market'])) {
+                return redirect()->route('marketplace.public.organizer.setup', ['claim_market' => $destination['claim_market']]);
+            }
+
             return redirect()->route('marketplace.public.organizer.dashboard');
         }
         if ($destination['role'] === 'maker') {

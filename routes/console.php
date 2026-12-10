@@ -275,6 +275,23 @@ Schedule::call(fn (): int => app(WorkspaceAssetService::class)->pruneExpiredUplo
     ->everyThirtyMinutes()
     ->withoutOverlapping(10);
 
+// Give uploaded maker films a dedicated renderer even on scheduler-only installations.
+Schedule::command('queue:work', [
+    'maker_video', '--queue' => 'maker-video', '--stop-when-empty',
+    '--max-jobs' => 1, '--tries' => 2, '--sleep' => 1, '--timeout' => 7200,
+])->name('marketplace:render-maker-video')->everyMinute()->withoutOverlapping(125)->runInBackground()
+    ->when(function () {
+        if (! config('marketplace.enabled')) {
+            return false;
+        }
+        $config = config('queue.connections.maker_video');
+        $jobs = \Illuminate\Support\Facades\DB::connection($config['connection'])->table($config['table'])->where('queue', $config['queue']);
+
+        return (clone $jobs)->where('available_at', '<=', now()->timestamp)
+            ->where(fn ($q) => $q->whereNull('reserved_at')->orWhere('reserved_at', '<=', now()->timestamp - $config['retry_after']))
+            ->exists();
+    });
+
 Schedule::call(fn (): int => app(\App\Services\Marketplace\MakerVideoUploads::class)->prune())
     ->name('marketplace:prune-staged-videos')
     ->everyThirtyMinutes()
@@ -345,6 +362,9 @@ Schedule::command('team:remind-operations')->everyMinute()->when(fn () => (bool)
 Schedule::command('ai-branch:prune --apply')->dailyAt('03:40')->withoutOverlapping(20);
 
 // Read-only provider reconciliation continues for accepted events while checkout is off.
+Schedule::call(fn () => app(\App\Services\Marketplace\MarketplaceEventAlerts::class)->run())
+    ->name('marketplace:event-alerts')->everyFifteenMinutes()->withoutOverlapping()->when(fn () => config('marketplace.enabled') && (config('marketplace_alerts.email_enabled') || config('marketplace_alerts.sms_enabled')));
+
 Schedule::command('marketplace:event-pickups')->everyFiveMinutes()->withoutOverlapping(15)->runInBackground();
 Schedule::command('marketplace:deliver-maker-orders')->everyFiveMinutes()->withoutOverlapping(10)->runInBackground();
 Schedule::command('marketplace:reconcile --limit=25')->everyFiveMinutes()->withoutOverlapping(10)->runInBackground();

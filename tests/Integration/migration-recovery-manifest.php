@@ -3,6 +3,10 @@
 declare(strict_types=1);
 
 return [
+    '2026_12_11_000000_create_marketplace_event_alerts.php' => [
+        'test' => 'tests/Integration/MarketplaceMySqlRecoveryTest.php',
+        'scenarios' => ['restore a missing alert foreign key and deduplication index after committed DDL while retaining an existing delivery'],
+    ],
     '2026_12_10_220000_create_marketplace_social_logins.php' => [
         'test' => 'tests/Integration/MarketplaceMySqlRecoveryTest.php',
         'scenarios' => ['Restore the provider subject uniqueness and identity relationship after partial DDL while retaining the original confirmed association.'],

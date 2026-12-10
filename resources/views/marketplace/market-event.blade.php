@@ -18,6 +18,7 @@
         $cover = $covers->display($market, 'hero');
         $post = $covers->instagram($market);
     @endphp
+    @include('marketplace.plus.save')
     @if($cover['scope'] === 'artwork' && $post)
         @php($permalink = 'https://www.instagram.com/'.($post['type'] ?? 'p').'/'.$post['post'].'/')
         <section class="event-inline-post" data-organizer-media aria-labelledby="event-organizer-post-title">
@@ -36,6 +37,9 @@
     @endif
     @if($market->description)<p class="preserve-lines">{{ $market->description }}</p>@endif
     <div class="inline-actions event-actions">
+        @if($market->ends_at->isFuture())
+            <a class="button compact secondary" href="{{ route('marketplace.public.organizer.setup', ['claim_market' => $market->id]) }}">Claim this market</a>
+        @endif
         <a class="text-link" href="{{ route('marketplace.public.community.index', ['market' => $market->slug]) }}">Organizer posts &amp; photos</a>
         <a class="button compact" href="https://www.google.com/maps/dir/?api=1&amp;destination={{ rawurlencode($market->address) }}">Get directions</a>
         @if($market->source)<a class="text-link" href="{{ $market->source->source_url }}">Official event information</a>@endif

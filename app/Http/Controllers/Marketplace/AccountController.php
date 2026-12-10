@@ -56,7 +56,8 @@ class AccountController extends Controller
             $url = $request->getSchemeAndHttpHost().'/account/verify/'.$token;
         }
         $maker = $this->returnMaker($request)?->slug;
-        $context = array_filter(['maker' => $maker, 'role' => $this->role($request) !== 'customer' ? $this->role($request) : null, 'security' => $request->boolean('security') ? 1 : null]);
+        $context = array_filter(['maker' => $maker, 'role' => $this->role($request) !== 'customer' ? $this->role($request) : null, 'security' => $request->boolean('security') ? 1 : null,
+            'claim_market' => $this->role($request) === 'market' ? $request->integer('claim_market') : null]);
         if ($maker && $request->boolean('follow')) {
             $context['follow_key'] = $this->followKey($token, $maker);
         }
@@ -68,9 +69,13 @@ class AccountController extends Controller
         } catch (\Throwable) {
             $link->delete();
 
-            return back()->withErrors(['email' => 'We could not send your link. Please try again shortly.']);
+            $retry = $socialLogin ? redirect()->route('marketplace.public.account') : back();
+
+            return $retry->withInput(['email' => $email, 'role' => $this->role($request)])
+                ->withErrors(['email' => 'We could not send your link. Please try again shortly.']);
         }
 
+        $request->session()->flashInput(['email' => $email, 'role' => $this->role($request)]);
         if ($socialLogin) {
             $request->session()->put('marketplace_link_provider', [...$socialLogin, 'hash' => $link->token_hash]);
 
@@ -82,20 +87,24 @@ class AccountController extends Controller
 
     public function verify(Request $request, string $token)
     {
-        $link = LoginLink::query()->where('token_hash', hash('sha256', $token))->whereNull('consumed_at')->where('expires_at', '>', now())->first();
-        if (! $link) {
-            return response()->view('marketplace.link-unavailable', [], 404);
+        $link = LoginLink::query()->where('token_hash', hash('sha256', $token))->first();
+        if (! $link?->available()) {
+            return $this->unavailable($request, $token, $link);
         }
 
         $followMaker = $this->requestedFollow($request, $token);
 
-        return view('marketplace.verify', ['socialLogin' => $this->socialLogin($request, $link), 'token' => $token, 'followMaker' => $followMaker, 'returnMaker' => $this->returnMaker($request)?->slug, 'role' => $this->role($request), 'security' => $request->boolean('security')]);
+        return response()->view('marketplace.verify', ['socialLogin' => $this->socialLogin($request, $link), 'token' => $token, 'followMaker' => $followMaker, 'returnMaker' => $this->returnMaker($request)?->slug, 'role' => $this->role($request), 'security' => $request->boolean('security')])
+            ->header('Cache-Control', 'private, no-store')->header('Referrer-Policy', 'no-referrer');
     }
 
     public function consume(Request $request, string $token, MemberSession $sessions)
     {
         [$identity, $link] = DB::transaction(function () use ($token) {
-            $link = LoginLink::query()->where('token_hash', hash('sha256', $token))->whereNull('consumed_at')->where('expires_at', '>', now())->lockForUpdate()->firstOrFail();
+            $link = LoginLink::query()->where('token_hash', hash('sha256', $token))->lockForUpdate()->first();
+            if (! $link?->available()) {
+                return [null, $link];
+            }
             $identity = Identity::query()->firstOrCreate(['email' => $link->email], ['active' => true]);
             abort_unless($identity->active, 403);
             $link->forceFill(['consumed_at' => now()])->save();
@@ -103,10 +112,39 @@ class AccountController extends Controller
             return [$identity, $link];
         });
 
+        if (! $identity) {
+            return $this->unavailable($request, $token, $link);
+        }
+
         return $sessions->afterPrimary($request, $identity, $link, [
             'social_login' => $this->socialLogin($request, $link),
+            'claim_market' => $request->integer('claim_market'),
             'role' => $this->role($request), 'maker' => $this->returnMaker($request)?->slug, 'follow_id' => $this->requestedFollow($request, $token)?->id, 'security' => $request->boolean('security'),
         ]);
+    }
+
+    private function unavailable(Request $request, string $token, ?LoginLink $link)
+    {
+        $context = [];
+        if ($link) {
+            $context = array_filter([
+                'role' => $this->role($request),
+                'maker' => $this->returnMaker($request)?->slug,
+                'follow' => $this->requestedFollow($request, $token) ? 1 : null,
+                'security' => $request->boolean('security') ? 1 : null,
+                'provider' => $this->socialLogin($request, $link)['provider'] ?? null,
+                'claim_market' => $this->role($request) === 'market' && $request->integer('claim_market') > 0 ? $request->integer('claim_market') : null,
+            ]);
+        }
+
+        return response()->view('marketplace.link-unavailable', [
+            'heading' => match (true) {
+                $link === null => 'This sign-in link is unavailable.',
+                $link->consumed_at !== null => 'This sign-in link was already used.',
+                default => 'Your sign-in link has expired.',
+            },
+            'retryUrl' => route(isset($context['provider']) ? 'marketplace.public.join' : 'marketplace.public.account', $context),
+        ], 404)->header('Cache-Control', 'private, no-store')->header('Referrer-Policy', 'no-referrer');
     }
 
     private function socialLogin(Request $request, LoginLink $link): ?array

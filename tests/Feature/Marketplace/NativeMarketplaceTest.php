@@ -118,6 +118,7 @@ test('the dedicated Everbranch merchant workspace owns management without granti
 
 test('native checkout reserves only allocated stock and pays the dedicated merchant without Shopify catalog requests', function (): void {
     $f = nativeMarketFixture();
+    $f['listing']->update(['lead_time' => 'Ready in five days']);
     $refunds = [];
     $state = 'complete';
     nativeMarketFake($f, $refunds, $state);
@@ -125,9 +126,14 @@ test('native checkout reserves only allocated stock and pays the dedicated merch
     expect($checkout->provider)->toBe('stripe')->and($checkout->connection_id)->toBeNull()->and(StockReservation::count())->toBe(1)->and(InventoryLevel::sum('quantity'))->toBe(4);
     Http::assertSent(fn ($r) => $r->method() === 'POST' && $r['line_items'][0]['price_data']['unit_amount'] === 4500 && ! isset($r['payment_intent_data']['transfer_data']));
     expect(Order::count())->toBe(0);
+    expect($checkout->snapshot['lines'][0]['lead_time'])->toBe('Ready in five days');
+    $f['listing']->update(['lead_time' => 'Ready in September']);
     $order = app(MarketplaceNativeCheckout::class)->reconcile($checkout);
     app(MarketplaceNativeCheckout::class)->reconcile($checkout->fresh());
     expect(Order::count())->toBe(1)->and($order->merchandise_cents)->toBe(5000)->and($order->discount_cents)->toBe(500)->and($order->lines()->first()->maker_unit_cents)->toBe(4480)->and($order->processing_cost_cents)->toBe(188)->and(StockReservation::first()->committed_at)->not->toBeNull()->and(InventoryLevel::sum('quantity'))->toBe(4)->and(LedgerEntry::whereNotNull('eligible_at')->count())->toBe(0);
+    $buyer = Identity::create(['email' => 'buyer@native.example.test', 'active' => true]);
+    $this->withSession(['marketplace_identity' => $buyer->id])->get('https://marketsandmakers.test/account/orders/'.$order->id)
+        ->assertOk()->assertSee('Ready in five days')->assertDontSee('Ready in September');
 });
 
 test('a maker return confirms the original refund once through the operator preview and buyer receipt', function (): void {

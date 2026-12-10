@@ -1,3 +1,7 @@
+## Markets & Makers sign-in email
+
+The sign-in email uses the Blue Ridge watercolor beneath a full-width evergreen header with the white wordmark, a cream reading area and one sign-in button. Members see a fresh-link option for an expired or previously used link. The retry form remembers their selected workspace.
+
 ## Maker shop collection onboarding
 
 Everbranch website managers can preview a collection, share it on their Markets & Makers maker page and open the public result. Both the maker dashboard and the Everbranch Collections screen lead to setup. Shared product cards follow edits on the source website.

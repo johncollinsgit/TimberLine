@@ -29,6 +29,12 @@ class SendGridWebhookController extends Controller
             $payload,
         ) : [];
 
+        foreach ($events as $event) {
+            if (is_array($event) && is_string($event['mm_plus_delivery'] ?? null)) {
+                app(\App\Services\Marketplace\MarketplaceEventAlerts::class)->receipt('email', $event['mm_plus_delivery'], (string) ($event['event'] ?? ''));
+            }
+        }
+
         $summary = $trackingService->handleSendGridEvents($events);
 
         return response()->json([

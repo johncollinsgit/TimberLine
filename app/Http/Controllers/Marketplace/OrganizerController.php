@@ -20,14 +20,15 @@ class OrganizerController extends Controller
     public function setup(Request $request, MarketplaceAccess $access)
     {
         $identity = $access->identity($request);
+        $selectedMarket = $request->integer('claim_market') ?: null;
         if (! $identity) {
-            return redirect()->route('marketplace.public.join', ['role' => 'market']);
+            return redirect()->route('marketplace.public.join', array_filter(['role' => 'market', 'claim_market' => $selectedMarket]));
         }
-        $claims = MarketOrganizer::where('identity_id', $identity->id)->latest('id')->paginate(10);
-        $markets = Market::where('status', 'published')->where('ends_at', '>=', now())
+        $claims = MarketOrganizer::with('market:id,starts_at,ends_at,timezone')->where('identity_id', $identity->id)->latest('id')->paginate(10);
+        $markets = Market::where('status', 'published')->whereNull('superseded_by_market_id')->where('ends_at', '>=', now())
             ->orderBy('starts_at')->get(['id', 'name', 'starts_at', 'timezone']);
 
-        return view('marketplace.organizer-setup', compact('identity', 'claims', 'markets'));
+        return view('marketplace.organizer-setup', compact('identity', 'claims', 'markets', 'selectedMarket'));
     }
 
     public function claim(Request $request, MarketplaceAccess $access)
@@ -42,7 +43,7 @@ class OrganizerController extends Controller
         DB::transaction(function () use ($identity, $data): void {
             Identity::where('active', true)->lockForUpdate()->findOrFail($identity->id);
             $market = empty($data['market_id']) ? null : Market::where('status', 'published')
-                ->where('ends_at', '>=', now())->findOrFail($data['market_id']);
+                ->whereNull('superseded_by_market_id')->where('ends_at', '>=', now())->findOrFail($data['market_id']);
             $claim = MarketOrganizer::where('identity_id', $identity->id)->where('market_id', $market?->id)
                 ->when(! $market, fn ($q) => $q->where('requested_name', $data['requested_name']))
                 ->lockForUpdate()->first();
@@ -106,6 +107,8 @@ class OrganizerController extends Controller
         $filters = $request->validate(['when' => 'nullable|in:upcoming,past', 'search' => 'nullable|string|max:160']);
         $past = ($filters['when'] ?? '') === 'past';
         $markets = Market::whereIn('id', $owned->select('market_id'))->where('ends_at', $past ? '<' : '>=', now())
+            ->with(['pickupLocation:id,active', 'pickupProgram', 'organizers' => fn ($q) => $q->where('status', 'approved')
+                ->whereHas('identity', fn ($identity) => $identity->where('active', true))->select('id', 'market_id', 'identity_id')])
             ->orderBy('starts_at', $past ? 'desc' : 'asc')->orderBy('id')->paginate(10)->withQueryString();
         $rosters = DB::table('marketplace_market_makers as participation')->join('marketplace_makers as maker', 'maker.id', '=', 'participation.maker_id')
             ->whereIn('participation.market_id', $markets->pluck('id'))->where('maker.status', 'approved')
@@ -132,7 +135,7 @@ class OrganizerController extends Controller
         $statements = \App\Models\Marketplace\OrganizerPickupStatement::where('identity_id', $identity->id)->latest('week_ending')->limit(10)->get();
         $unsettled = (int) DB::table('marketplace_pickup_organizer_entries')->where('identity_id', $identity->id)->whereNull('statement_id')->sum('amount_cents');
 
-        return view('marketplace.organizer-dashboard', compact('statements', 'unsettled', 'markets', 'past', 'rosters', 'pickups', 'pickupIds', 'search', 'candidates', 'support'));
+        return view('marketplace.organizer-dashboard', compact('identity', 'statements', 'unsettled', 'markets', 'past', 'rosters', 'pickups', 'pickupIds', 'search', 'candidates', 'support'));
     }
 
     public function participant(Request $request, int $marketId, MarketplaceAccess $access, MarketplaceMarkets $service)

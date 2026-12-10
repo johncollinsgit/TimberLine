@@ -31,12 +31,15 @@ class EventPickupController extends Controller
                 ->whereHas('identity', fn ($q) => $q->where('active', true))->lockForUpdate()->get();
             $claim = $organizers->firstWhere('identity_id', $viewer->id);
             abort_unless($claim, 403);
+            if ($data['enabled']) {
+                abort_unless($event->pickupLocation?->active && $this->offers->cutoff($event)->isFuture(), 409, 'This date is no longer available for new reservations.');
+            }
             $program = PickupProgram::find($market);
             abort_unless($program ? $program->organizer_assignment_id === $claim->id : $organizers->count() === 1, 409, 'The marketplace operator must designate the organizer for this event.');
             PickupProgram::updateOrCreate(['market_id' => $market], ['organizer_assignment_id' => $claim->id, 'active' => (bool) $data['enabled']]);
         });
 
-        return back()->with('status', 'Event pickup participation saved.');
+        return back()->with('status', $data['enabled'] ? 'New pickup reservations are open.' : 'New pickup reservations are closed. Existing orders keep their pickup arrangements.');
     }
 
     public function maker(Request $request, int $makerId)

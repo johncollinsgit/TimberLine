@@ -1,5 +1,7 @@
 # Marketplace image provenance
 
+`welcome/blue-ridge-email.jpg` is a panoramic JPEG crop of the existing `welcome/blue-ridge.webp` landscape for email clients.
+
 The category directory uses licensed photographs as editorial illustrations. Published product cards use their maker's actual listing photos. The four category photographs are cropped for small screens under the [Pexels License](https://www.pexels.com/license/).
 
 - Art & Prints — [Linocut printmaking by sury Onaly](https://www.pexels.com/photo/hands-creating-vibrant-linocut-art-prints-outdoors-31092838/).
@@ -8,6 +10,8 @@ The category directory uses licensed photographs as editorial illustrations. Pub
 - Candles — [Candle making by Yan Krukau](https://www.pexels.com/photo/person-making-candle-in-glass-cup-7234429/).
 
 The first-visit welcome dialog uses the original Markets & Makers watercolor of white market tents, kept in `welcome/market.webp`.
+
+The opaque `welcome/wordmark-email.png` renders the original wordmark in white on evergreen for email clients that recolor HTML backgrounds.
 
 `markets-makers-wordmark.png` and `markets-makers-mark.png` come from an original generated Markets & Makers design showing two hands presenting a ceramic bowl. The full wordmark appears in site navigation and sign-in mail. The compact symbol is used for app and browser icons.
 

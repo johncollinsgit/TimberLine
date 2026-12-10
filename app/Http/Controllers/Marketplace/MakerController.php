@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Marketplace;
 
 use App\Http\Controllers\Controller;
+use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\OrderLine;
 use App\Models\Marketplace\PickupLocation;
 use App\Models\Marketplace\RateAgreement;
@@ -16,6 +17,7 @@ use App\Services\Marketplace\MarketplaceRates;
 use App\Services\Marketplace\MarketplaceShopify;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 class MakerController extends Controller
 {
@@ -51,6 +53,20 @@ class MakerController extends Controller
     public function save(Request $request, int $id, MarketplaceAccess $access, MarketplaceCatalog $catalog)
     {
         $maker = $access->maker($request, $id);
+        try {
+            $this->saveListing($request, $maker, $catalog);
+        } catch (ValidationException $error) {
+            $editing = $request->integer('listing_id');
+            $target = route('marketplace.public.maker.dashboard', array_filter(['id' => $id, 'detail' => $editing ? 'product-'.$editing : null]));
+
+            throw $error->errorBag('listing')->redirectTo($target.($editing ? '#edit-product-'.$editing : '#new-product'));
+        }
+
+        return back()->with('status', 'Listing saved for review.');
+    }
+
+    private function saveListing(Request $request, Maker $maker, MarketplaceCatalog $catalog): void
+    {
         $data = $request->validate([
             'listing_id' => 'nullable|integer', 'title' => 'required|string|max:160', 'variant_label' => 'nullable|string|max:160',
             'category' => 'required|string|max:80', 'description' => 'required|string|max:10000', 'price' => ['required', 'regex:/^[0-9]{1,5}(\.[0-9]{1,2})?$/'],
@@ -59,20 +75,26 @@ class MakerController extends Controller
         ]);
         $listing = empty($data['listing_id']) ? null : $maker->listings()->findOrFail($data['listing_id']);
         $data['price_cents'] = MarketplaceShopify::cents($data['price']);
-        abort_unless($data['price_cents'] > 0, 422, 'Enter a price above zero.');
+        if ($data['price_cents'] <= 0) {
+            throw ValidationException::withMessages(['price' => 'Enter a price above zero.']);
+        }
         $images = array_values(array_filter(array_map('trim', preg_split('/\r?\n/', $data['image_urls'] ?? ''))));
         foreach ($images as $url) {
-            abort_unless(filter_var($url, FILTER_VALIDATE_URL) && parse_url($url, PHP_URL_SCHEME) === 'https', 422, 'Use public HTTPS image URLs.');
+            if (! filter_var($url, FILTER_VALIDATE_URL) || parse_url($url, PHP_URL_SCHEME) !== 'https') {
+                throw ValidationException::withMessages(['image_urls' => 'Enter a public HTTPS image URL on each line.']);
+            }
         }
-        foreach ($request->file('photos', []) as $photo) {
+        $photos = $request->file('photos', []);
+        $count = (count($images) + count($photos)) ?: count($listing?->images ?? []);
+        if ($count > 6 || $count < 1) {
+            throw ValidationException::withMessages(['photos' => 'Add one to six product photos. Upload a photo or enter a public HTTPS image URL.']);
+        }
+        foreach ($photos as $photo) {
             $images[] = '/storage/'.$photo->store('marketplace/'.$maker->id, 'public');
         }
         $data['images'] = $images ?: ($listing?->images ?? []);
-        abort_unless(count($data['images']) > 0 && count($data['images']) <= 6, 422, 'Add one to six product photos.');
         $data['shipping'] = $request->boolean('shipping');
         $catalog->save($maker, $data, $listing);
-
-        return back()->with('status', 'Listing saved for review.');
     }
 
     public function pause(Request $request, int $id, int $listingId, MarketplaceAccess $access, MarketplaceShopify $shopify)

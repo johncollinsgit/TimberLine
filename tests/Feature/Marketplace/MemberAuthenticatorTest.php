@@ -123,9 +123,10 @@ test('settings changes require fresh sign-in and proof and revoke prior codes, s
 
 test('pending proof expires, honors deactivation and is rate-limited by identity across fresh email links', function () {
     [, , $codes] = ($this->enable)();
-    ($this->emailSignIn)();
+    ($this->emailSignIn)(['role' => 'maker']);
     $this->travel(11)->minutes();
     $this->post($this->host.'/account/challenge', ['authenticator_code' => $codes[0]])->assertRedirect($this->host.'/account')
+        ->assertSessionHas('_old_input.role', 'maker')
         ->assertSessionMissing('marketplace_identity')->assertSessionMissing('marketplace_challenge');
     ($this->emailSignIn)();
     $this->member->update(['active' => false]);

@@ -86,7 +86,10 @@ test('supporter recognition respects opted in names, refund removal, test mode a
     expect($supporters->forMaker($this->maker))->toBeEmpty();
     DB::table('marketplace_social_people')->insert(['identity_id' => $this->fan->id, 'public_name' => 'Peach friend', 'recognition' => true]);
     $url = $this->network.'/profiles/maker/'.$this->maker->id;
-    $this->get($url)->assertOk()->assertSee('Peach friend')->assertDontSee($this->fan->email)->assertDontSee('1500');
+    $this->get($url)->assertOk()->assertSee('Peach friend')->assertDontSee($this->fan->email)->assertDontSee('1500')
+        ->assertSee('Sign in to manage recognition')->assertDontSee('#preferences');
+    $this->withSession(['marketplace_identity' => $this->fan->id])->get($url)
+        ->assertOk()->assertSee('Manage recognition')->assertSee('#preferences');
     $order->update(['test_mode' => true]);
     expect($supporters->forMaker($this->maker))->toBeEmpty();
     $order->update(['test_mode' => false]);

@@ -14,8 +14,11 @@ class MarketplaceSignInMail extends Mailable
 
     public function envelope(): Envelope
     {
+        $marketplaceAddress = config('marketplace-mail.signin_from_address');
+
         return new Envelope(
-            from: new Address(config('mail.from.address'), 'Markets & Makers'),
+            from: new Address($marketplaceAddress ?: config('mail.from.address'), 'Markets & Makers'),
+            replyTo: $marketplaceAddress ? [new Address($marketplaceAddress, 'Markets & Makers')] : [],
             subject: 'Your Markets & Makers sign-in link',
         );
     }

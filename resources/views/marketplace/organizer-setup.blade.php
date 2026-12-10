@@ -9,6 +9,7 @@
         <section class="panel"><h2>Your requests</h2>
             @foreach($claims as $claim)
                 <div class="heading-row"><strong>{{ $claim->requested_name }}</strong><span class="badge">{{ match ($claim->status) { 'requested' => 'Awaiting review', 'matched' => 'Matched to existing event', default => ucfirst($claim->status) } }}</span></div>
+                @if($claim->market)<p>{{ $claim->market->dateLabel() }}</p>@endif
                 @if($claim->status === 'approved')<a class="text-link" href="{{ route('marketplace.public.organizer.dashboard') }}">Open market dashboard</a>@endif
             @endforeach
             {{ $claims->links('marketplace.partials.pagination') }}
@@ -16,11 +17,14 @@
     @endif
     <form class="panel stack" method="post" action="{{ route('marketplace.public.organizer.claim') }}">@csrf
         <h2>Request organizer access</h2>
+        @if($selectedMarket && ! $markets->contains('id', $selectedMarket))
+            <p role="status">This date is no longer available to claim. Choose another date or enter an unlisted event.</p>
+        @endif
         @if($markets->isNotEmpty())
             <label>Listed event<select name="market_id">
                 <option value="">My event is not listed</option>
                 @foreach($markets as $market)
-                    <option value="{{ $market->id }}" @selected((int) old('market_id') === $market->id)>{{ $market->name }} · {{ $market->starts_at->timezone($market->timezone)->format('M j, Y') }}</option>
+                    <option value="{{ $market->id }}" @selected((int) old('market_id', $selectedMarket) === $market->id)>{{ $market->name }} · {{ $market->starts_at->timezone($market->timezone)->format('M j, Y · g:i a T') }}</option>
                 @endforeach
             </select></label>
         @endif

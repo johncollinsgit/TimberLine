@@ -41,6 +41,8 @@ There is no working video, chat, stream schedule or live-session checkout.
 
 ## Event pickup reservations
 
+Each checkout line records the maker’s preparation estimate when the buyer starts checkout. The buyer’s order displays that original wording for native and Shopify checkout. When an older checkout has no estimate, the order says so. Market pickup instructions and the confirmed collection window appear separately.
+
 A verified organizer opens pickup for a published event with an active pickup location. If several approved organizers share the event, an operator designates the participating organizer under **Pickup operations**. A maker on the approved roster enables a product at that location, opts into the event, selects its item type and allocates inventory. Buyers see the earlier of the event cutoff and 5 p.m. event-local time the day before the event. Native payment sessions expire by that cutoff. Card checkout requires enough time for Stripe’s minimum session duration. Unsubmitted PayPal and Shop Pay holds release their stock when their sessions expire. Previously issued Shopify-hosted checkout links are controlled by Shopify. A payment recorded after the cutoff goes to operator review before fulfillment. [Stripe Checkout session expiration](https://docs.stripe.com/payments/checkout/managing-limited-inventory)
 
 A private request never charges or creates a paid order. With no allocated units the product offers **Ask maker first**. Perishable and personalized products require item-specific collection and no-show terms and a maker-approved request for that buyer and quantity. The buyer accepts the displayed item terms before adding an event pickup to the bag. Checkout verifies the original terms, entitlement and stock again. Existing paid orders keep their original agreement.
@@ -52,6 +54,10 @@ For a shipping alternative the buyer supplies an address in their private order 
 Collection earns the verified organizer 2% of net merchandise, capped at the available platform commission after discounts. Confirmed handoffs accrue once. Refunded quantities reverse the corresponding share, with rounding reconciled when the final unit is returned. Test orders, shipped alternatives and unconfirmed handoffs have no organizer earnings. Operators approve a completed Sunday-ending weekly statement and refresh it against intervening returns before paying. The recorded amount and external payment reference must match the reviewed statement. A fully reversed balance closes without a transfer. Under **Event pickup**, the maker inspects refunded no-show units and enters how many can be sold again. Zero keeps them off sale. Each decision is recorded once. Native stock returns to the original pickup allocation. Shopify inventory uses its original listing, merchant and location and the existing inventory synchronization.
 
 ## Workspace, domain, and access
+
+Sign-in email embeds the marketplace wordmark and a JPEG crop of the Blue Ridge watercolor. The sign-in button, expiry notice and plain-text link work independently of the images. A mail scanner opening the link does not use it. The member confirms on the marketplace, and links expire after 15 minutes. Used or expired links return a private retry screen. A replacement request keeps the selected workspace, including when the link expires on the confirmation screen.
+
+The sign-in sender defaults to the existing verified application address. After the owner approves the rendered email, authenticates the marketplace sending domain, and verifies the forwarding inbox, set `MARKETPLACE_SIGNIN_FROM_ADDRESS=signin@marketsandmakers.com` in the deployment environment. Only marketplace sign-in mail uses that From and Reply-To address. Remove the setting to restore the existing sender and reply behavior. Open and click tracking stay disabled.
 
 Marketplace members can turn on authenticator-app sign-in at `/account/security`. Setup pairs a locally generated QR code or manual key with the member's app and displays eight single-use recovery codes. Customers, makers and organizers confirm their email link, then enter an app code or saved recovery code to open their workspace. The email link and the pending challenge each work once.
 
@@ -412,3 +418,11 @@ long-film post and withdraws “Pricing a first candle batch” in one transacti
 `--restore` restores the old post and withdraws the film. Each post retains its
 own views, media and original history. The film plays through YouTube’s official
 embeddable player. The direct YouTube link remains available if the player is blocked.
+
+### Maker Plus founding pilot
+
+Operators can grant an approved maker one 30-day trial on their operator profile. The trial begins when granted, requires no card and expires without billing. In **Promote your shop → Upcoming markets**, the owner can feature their confirmed, published appearances and review aggregate saves and delivery counts. Shoppers can opt into individual makers’ weekly emails, save an occurrence on its public page, and manage consent in **Account → Event alerts**. Saving an event does not change an order or reserve a pickup.
+
+The existing marketplace identity owns each preference. A follow, purchase, pickup or phone number supplied for an order does not enroll the customer. Monday digests group appearances into one email per participating shopper. Texts require a shopper to confirm from their own number and opt in for the individual occurrence. The scheduler rechecks event date, cancellation, roster and consent before sending. STOP disconnects the number. Contact details are private to the platform.
+
+The email and SMS switches default off. Set MARKETPLACE_EVENT_EMAIL_ENABLED only after verifying the sender domain and delivery receipt webhook. For texts, set MARKETPLACE_EVENT_MESSAGING_SERVICE_SID and MARKETPLACE_EVENT_SMS_ENABLED after verifying the support number is an approved sender in that Twilio service and confirming inbound and status webhooks. Granting a trial does not switch on either channel. Run the existing application scheduler for delivery and video processing. It checks the dedicated maker-video queue, starts a bounded worker when work is ready, and can coexist with the supervised worker.

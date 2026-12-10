@@ -1,6 +1,8 @@
 Markets & Makers
 
-Sign in to your account by opening this link and confirming on Markets & Makers.
+Your sign-in link
+
+Open the link below, then confirm your sign-in on Markets & Makers.
 
 {!! $signInUrl !!}
 

@@ -166,7 +166,7 @@ class MarketplaceCheckout
                 $location = $group === 'shipping' ? $listing->shipping_location_gid : PickupLocation::query()->findOrFail((int) substr($group, 7))->shopify_location_gid;
                 abort_unless(($levels[$location] ?? 0) >= $entry['quantity'], 422, 'An item no longer has enough stock for this delivery option.');
                 $policy = app(EventPickupOffers::class)->termsFor($listing, $group, $entry['quantity'], $this->access->identity($request), $entry);
-                $lines[] = [...$entry, ...$policy, ...$this->rates->checkoutAmounts($listing, $rate), 'maker_id' => $listing->maker_id, 'title' => $listing->title, 'variant_gid' => $listing->shopify_variant_gid, 'location_gid' => $location];
+                $lines[] = [...$entry, ...$policy, ...$this->rates->checkoutAmounts($listing, $rate), 'maker_id' => $listing->maker_id, 'title' => $listing->title, 'lead_time' => $listing->lead_time, 'variant_gid' => $listing->shopify_variant_gid, 'location_gid' => $location];
             }
 
             $new = Checkout::query()->create(['uuid' => $uuid, 'session_hash' => $owner, 'identity_id' => $this->access->identity($request)?->id, 'connection_id' => $connection->id, 'group_key' => $group, 'status' => 'creating', 'snapshot' => ['fingerprint' => $fingerprint, 'lines' => $this->rates->allocateOrderFees($lines), 'currency' => 'USD', 'subsidy_limit_cents' => (int) ($this->access->settings()->readiness['promotion_subsidy_limit_cents'] ?? 0)], 'expires_at' => now()->addDays(10)]);
