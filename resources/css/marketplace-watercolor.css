@@ -35,8 +35,13 @@
 .account-entry { width: min(100%, 26rem); color: #19382c; }
 .account-entry h1 { margin: 0; font: 500 clamp(2.65rem, 3.9vw, 4.75rem)/1 Georgia, serif; letter-spacing: -.055em; text-wrap: balance; }
 .account-entry .account-entry-note { margin: .8rem 0 1.15rem; line-height: 1.45; color: #314737; }
-.account-entry .role-picker { margin: 0 0 1rem; gap: .4rem; }
-.account-entry .role-picker a { font-size: .92rem; }
+.workspace-choice { min-width: 0; margin: 0 0 .45rem; padding: 0; border: 0; }
+.workspace-choice legend { margin-bottom: .45rem; font-weight: 650; }
+.workspace-choice > div { display: flex; flex-wrap: wrap; gap: .45rem; }
+.account-entry .workspace-choice label { display: inline-flex; flex-direction: row; align-items: center; gap: .45rem; min-height: 44px; padding: .45rem .72rem; border: 1px solid #929d8e; border-radius: .5rem; background: #fffdf7; font-size: .92rem; cursor: pointer; }
+.account-entry .workspace-choice input[type="radio"] { appearance: auto; width: 1rem; height: 1rem; min-height: 0; margin: 0; accent-color: var(--market-pine); }
+.workspace-choice label:has(:checked) { outline: 2px solid var(--market-pine); outline-offset: -2px; }
+.workspace-choice label:focus-within { outline: 3px solid #97531f; outline-offset: 2px; }
 .account-entry .stack { gap: .65rem; margin: 0; }
 .account-entry .stack label { color: #203729; font-weight: 600; }
 .account-entry .stack input, .account-entry .stack .button { min-height: 48px; }
@@ -54,7 +59,8 @@
 }
 .social-login .social-login-choice img { position: absolute; left: .95rem; width: 20px; height: 20px; object-fit: contain; }
 .social-login .social-login-facebook { color: #fff; background: #0866ff; border-color: #0866ff; }
-.social-login a:hover { box-shadow: 0 2px 5px #192e3326; }
+.social-login button:not(:disabled) { cursor: pointer; }
+.social-login :is(a,button:not(:disabled)):hover { box-shadow: 0 2px 5px #192e3326; }
 .social-login-choice:disabled { opacity: .65; cursor: default; gap: .45rem; }
 .market-public-site .craft-auth .auth-print { background: url('/images/marketplace/welcome/blue-ridge.webp') 62% center / cover; }
 .community-prompt { position: fixed; inset: 0; width: min(25rem, calc(100% - 2rem)); padding: 0; margin: auto; overflow: auto; max-height: 90dvh; border: 1px solid #c0c9b8; border-radius: 1rem; background: var(--market-parchment); color: var(--market-pine); }
@@ -118,5 +124,4 @@
     .market-guest-account .market-phone-menu > summary { min-height: 44px; padding: 2px; }
     .market-guest-account .market-phone-menu-links { inset: calc(100% + .5rem) 0 auto auto; width: min(20rem, 92vw); }
 
-    .account-entry .role-picker a { min-height: 44px; }
 }

@@ -67,6 +67,21 @@ test('first-time visitors can enter the illustrated preview and join from a feed
     await expect(page.getByRole('dialog')).toHaveCount(0);
 });
 
+test('signup explicitly collects a workspace before starting a social account', async ({ page }) => {
+    await loadPublicPages(page, false, '/join');
+    const choice = page.getByRole('group', { name: 'How will you use the market?' });
+    await expect(choice.locator('input:checked')).toHaveCount(0);
+    const google = page.getByRole('button', { name: 'Sign up with Google' });
+    await google.click();
+    await expect(page).toHaveURL('/join');
+    await expect(choice.getByRole('radio', { name: 'Customer', exact: true })).toBeFocused();
+    await choice.getByRole('radio', { name: 'Maker', exact: true }).check();
+    await page.route('**/account/auth/google', route => route.fulfill({ body: 'Provider handoff' }));
+    const request = page.waitForRequest(req => req.method() === 'POST' && new URL(req.url()).pathname === '/account/auth/google');
+    await google.click();
+    expect(new URLSearchParams((await request).postData() ?? '').get('role')).toBe('maker');
+});
+
 test('Escape and ordinary browsing work when cookies and local storage are disabled', async ({ page }) => {
     await page.addInitScript(() => {
         Object.defineProperty(window, 'localStorage', { get() { throw new DOMException('Disabled', 'SecurityError'); } });

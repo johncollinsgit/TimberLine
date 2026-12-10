@@ -58,12 +58,14 @@ class MemberSession
             if ($maker) {
                 app(MakerFollows::class)->follow($identity, $maker);
 
-                return redirect()->route('marketplace.public.maker', $maker->slug)->with('status', 'You are following '.$maker->name.'.');
+                if ($destination['role'] === 'customer') {
+                    return redirect()->route('marketplace.public.maker', $maker->slug)->with('status', 'You are following '.$maker->name.'.');
+                }
+            } elseif ($destination['role'] === 'customer') {
+                return redirect()->route('marketplace.public.makers');
             }
-
-            return redirect()->route('marketplace.public.makers');
         }
-        if ($destination['maker']) {
+        if ($destination['role'] === 'customer' && $destination['maker']) {
             return redirect()->route('marketplace.public.maker', $destination['maker'])->with('status', 'You’re signed in. You can now follow this maker.');
         }
         if ($destination['role'] === 'market') {

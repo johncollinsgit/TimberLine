@@ -23,7 +23,8 @@ class AccountController extends Controller
         $identity = $access->identity($request);
 
         $joining = $request->routeIs('marketplace.public.join');
-        $role = $this->role($request);
+        $role = in_array($request->query('role'), ['customer', 'maker', 'market'], true) ? $request->query('role') : null;
+        $pendingProvider = in_array($request->query('provider'), ['google', 'facebook'], true) ? $request->query('provider') : null;
         $followMaker = ! $identity && $request->boolean('follow') ? $this->returnMaker($request) : null;
         $shops = $identity?->memberships()->where('active', true)->where('role', 'owner')->with('maker')->get() ?? collect();
         $organizes = $identity && MarketOrganizer::where('identity_id', $identity->id)->where('status', 'approved')->exists();
@@ -34,12 +35,14 @@ class AccountController extends Controller
             ->orderBy('name')->paginate(12, ['*'], 'makers')->withQueryString()->fragment('following') : null;
         $orders = $identity ? Order::where('email_hash', hash('sha256', $identity->email))->latest('id')->paginate(15)->withQueryString()->fragment('orders') : null;
 
-        return response()->view('marketplace.account', compact('identity', 'joining', 'role', 'shops', 'organizes', 'profile', 'followed', 'orders', 'followMaker'))->header('Cache-Control', 'private, no-store');
+        return response()->view('marketplace.account', compact('identity', 'joining', 'role', 'shops', 'organizes', 'profile', 'followed', 'orders', 'followMaker', 'pendingProvider'))->header('Cache-Control', 'private, no-store');
     }
 
     public function send(Request $request)
     {
-        $email = strtolower(trim($request->validate(['email' => 'required|email:rfc|max:254'])['email']));
+        $email = strtolower(trim($request->validate([
+            'email' => 'required|email:rfc|max:254', 'role' => 'required|in:customer,maker,market',
+        ], ['role.required' => 'Choose Customer, Maker, or Market organizer to continue.'])['email']));
 
         return $this->sendLink($request, $email);
     }

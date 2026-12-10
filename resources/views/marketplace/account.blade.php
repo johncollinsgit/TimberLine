@@ -4,27 +4,34 @@
 @section('content')
 @if(!$identity)
     <section class="account-entry" aria-labelledby="account-entry-title">
-        <h1 id="account-entry-title">{{ $joining ? 'Create your account' : 'Sign in to the market' }}</h1>
-        <p class="account-entry-note">{{ $joining ? 'Choose how you’d like to join.' : 'New here? Your first sign-in creates your account.' }}</p>
+        <h1 id="account-entry-title">{{ $joining ? 'Create your account' : 'Sign in or join' }}</h1>
+        <p class="account-entry-note">{{ $pendingProvider ? 'Choose your workspace to continue with '.ucfirst($pendingProvider).'.' : 'You can switch workspaces later with this same account.' }}</p>
         @if($followMaker)
             <div class="join-follow-maker">@include('marketplace.partials.craft-avatar', ['maker' => $followMaker])<strong>Follow {{ $followMaker->name }}</strong></div>
         @endif
-        <nav class="role-picker" aria-label="Choose your workspace">
-            @foreach(['customer' => 'Customer', 'maker' => 'Maker', 'market' => 'Market organizer'] as $key => $label)
-                <a href="{{ route($joining ? 'marketplace.public.join' : 'marketplace.public.account', ['role' => $key, ...request()->only('maker', 'follow')]) }}" @if($role === $key) aria-current="page" @endif>{{ $label }}</a>
-            @endforeach
-        </nav>
-        @include('marketplace.partials.social-login', ['signup' => $joining])
-        <div class="email-divider"><span>or use email</span></div>
-        <form action="{{ route('marketplace.public.account.link') }}" method="post" class="stack">@csrf
-            <input type="hidden" name="role" value="{{ $role }}">
+        <form id="community-access" action="{{ route('marketplace.public.account.link') }}" method="post" class="stack">@csrf
             @if(is_string(request('maker')))<input type="hidden" name="maker" value="{{ request('maker') }}">@endif
             @if($followMaker)<input type="hidden" name="follow" value="1">@endif
-            <label>Email address<input type="email" name="email" value="{{ old('email') }}" autocomplete="email" required placeholder="you@example.com"></label>
-            <button class="button">{{ $joining ? 'Email me a link to join' : 'Email me a sign-in link' }}</button>
-            <p class="fine-print">Your link works once and expires in 15 minutes.</p>
+            <fieldset class="workspace-choice">
+                <legend>How will you use the market?</legend>
+                <div>
+                    @foreach(['customer' => 'Customer', 'maker' => 'Maker', 'market' => 'Market organizer'] as $key => $label)
+                        <label><input type="radio" name="role" value="{{ $key }}" required @checked(old('role', $role) === $key)><span>{{ $label }}</span></label>
+                    @endforeach
+                </div>
+            </fieldset>
+            {{-- Make Enter in the email field submit to email before the provider-specific submit buttons. --}}
+            @unless($pendingProvider)<button type="submit" hidden tabindex="-1">Continue with email</button>@endunless
+            @include('marketplace.partials.social-login', ['signup' => $joining, 'accountForm' => true, 'onlyProvider' => $pendingProvider])
+            @unless($pendingProvider)
+                <div class="email-divider"><span>or use email</span></div>
+                <label>Email address<input type="email" name="email" value="{{ old('email') }}" autocomplete="email" required placeholder="you@example.com"></label>
+                <button class="button">{{ $joining ? 'Email me a link to join' : 'Email me a sign-in link' }}</button>
+                <p class="fine-print">Your link works once and expires in 15 minutes.</p>
+            @endunless
         </form>
         <nav class="account-entry-links" aria-label="More ways to visit">
+            @if($pendingProvider)<a href="{{ route('marketplace.public.join', request()->only('maker', 'follow', 'role')) }}">Other sign-up options</a>@endif
             <a href="{{ route('marketplace.public.home', ['preview' => 'community']) }}">Browse as a guest</a>
             <a href="{{ rtrim(config('app.url'), '/') }}/marketplace/operations">Everbranch team sign-in</a>
         </nav>
@@ -36,6 +43,12 @@
         @else<span class="customer-avatar craft-initial" aria-hidden="true">{{ mb_strtoupper(mb_substr($identity->name ?: $identity->email, 0, 1)) }}</span>@endif
         <div><p class="craft-kicker">Customer profile</p><h1>{{ $identity->name ?: 'Your profile' }}</h1>@if($profile?->town)<p>{{ $profile->town }}</p>@endif</div>
     </header>
+    <h2 id="workspace-switch">Switch workspace</h2>
+    <nav class="role-picker" aria-labelledby="workspace-switch">
+        <a href="{{ route('marketplace.public.account') }}" aria-current="page">Customer account</a>
+        <a href="{{ $shops->count() === 1 ? route('marketplace.public.maker.dashboard', $shops->first()->maker_id) : route('marketplace.public.sell') }}">{{ $shops->isEmpty() ? 'Set up a maker shop' : 'Maker workspace' }}</a>
+        <a href="{{ route($organizes ? 'marketplace.public.organizer.dashboard' : 'marketplace.public.organizer.setup') }}">{{ $organizes ? 'Organizer workspace' : 'Set up a market' }}</a>
+    </nav>
     @if($profile?->bio)<p class="customer-bio">{{ $profile->bio }}</p>@endif
     <p><a class="text-link" href="{{ route('marketplace.public.pickup.asks') }}">Your pickup requests</a></p>
     <section aria-label="Your workspaces" class="hub-cards">

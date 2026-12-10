@@ -45,7 +45,7 @@ test('community providers reuse the registered callback and link a confirmed inb
     Socialite::shouldReceive('buildProvider')->andReturnUsing(fn ($class, $config) => (new $class(request(), $config['client_id'], $config['client_secret'], $config['redirect']))->setHttpClient($http));
     $this->get($this->site.'/account')->assertSee('Continue with Google')->assertSee('Continue with Facebook');
     $visit = function () use ($provider) {
-        $start = $this->get($this->site.'/account/auth/'.$provider.'?role=maker')->assertRedirect();
+        $start = $this->post($this->site.'/account/auth/'.$provider, ['role' => 'maker'])->assertRedirect();
         parse_str(parse_url($start->headers->get('Location'), PHP_URL_QUERY), $query);
         $registered = $provider === 'google' ? $this->googleReturn : $this->site.'/studio-auth/meta/callback';
         expect($query['redirect_uri'])->toBe($registered);
@@ -74,10 +74,23 @@ test('community providers reuse the registered callback and link a confirmed inb
     Mail::assertSentCount(1);
 })->with(['google', 'facebook']);
 
+test('new members choose a workspace for email and either social provider before credentials are issued', function () {
+    $this->get($this->site.'/join')->assertOk()->assertSee('How will you use the market?')->assertDontSee('required checked', false);
+    $this->post($this->site.'/account/link', ['email' => 'undecided@example.test'])->assertSessionHasErrors('role');
+    foreach (['google', 'facebook'] as $provider) {
+        $choice = $this->site.'/join?'.http_build_query(['provider' => $provider, 'maker' => 'example-maker', 'follow' => '1']);
+        $this->get($this->site.'/account/auth/'.$provider.'?maker=example-maker&follow=1')
+            ->assertRedirect($choice)->assertSessionMissing('marketplace_oauth');
+        $this->get($choice)->assertOk()->assertSee('Choose your workspace to continue with '.ucfirst($provider))
+            ->assertSee('Sign up with '.ucfirst($provider))->assertDontSee('Email me a link to join');
+    }
+    Mail::assertNothingSent();
+});
+
 test('expired or mismatched social state never opens a marketplace session', function () {
-    $this->get($this->site.'/account/auth/google');
+    $this->get($this->site.'/account/auth/google?role=customer');
     $this->get($this->site.'/account/auth/google/callback?state=different&code=unused')->assertRedirect($this->site.'/account')->assertSessionMissing('marketplace_identity');
-    $this->get($this->site.'/account/auth/facebook');
+    $this->get($this->site.'/account/auth/facebook?role=customer');
     $this->travel(11)->minutes();
     $this->get($this->site.'/account/auth/facebook/callback?state=unused&code=unused')->assertRedirect($this->site.'/account')->assertSessionMissing('marketplace_identity');
     Mail::assertNothingSent();

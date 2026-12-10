@@ -8,7 +8,7 @@
     @if(!$recent)
         <p>Confirm your email again to change your security settings.</p>
         <form method="post" action="{{ route('marketplace.public.account.link') }}">@csrf
-            <input type="hidden" name="security" value="1"><input type="hidden" name="email" value="{{ $identity->email }}">
+            <input type="hidden" name="role" value="customer"><input type="hidden" name="security" value="1"><input type="hidden" name="email" value="{{ $identity->email }}">
             <button class="button">Email me a confirmation link</button>
         </form>
     @elseif($enabled)
