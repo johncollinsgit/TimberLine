@@ -337,18 +337,19 @@ footer{display:flex;gap:18px;align-items:center;justify-content:space-between;pa
 .story-art img { position: absolute; width: 100%; height: 100%; object-fit: cover; object-position: 53% 50%; }
 .story-art::after { content: ''; pointer-events: none; position: absolute; inset: -1px; background: linear-gradient(90deg, #f6f5e9 0%, rgba(246,245,233,.48) 8%, transparent 27%); }
 #companies { background: #eff1e8; border-block: 1px solid #c9d1c1; padding: clamp(2.7rem, 5.2vw, 5.1rem) clamp(1.4rem, 5.4vw, 6rem); }
-#companies h2 { margin: 0 0 clamp(1.5rem, 2.9vw, 3rem); text-align: center; font: 475 clamp(2rem, 3vw, 3.3rem)/1.2 Baskervville, Georgia, serif; letter-spacing: -.047em; }
-.company-marks { padding: 0; margin: auto; max-width: 88rem; list-style: none; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); align-items: center; gap: clamp(1rem, 2.2vw, 2.5rem); }
-.company-marks li { min-height: 88px; display: grid; place-items: center; }
+#companies h2 { margin: 0 0 clamp(1.5rem, 2.9vw, 3rem); text-align: center; text-wrap: balance; font: 475 clamp(2rem, 3vw, 3.3rem)/1.2 Baskervville, Georgia, serif; letter-spacing: -.047em; }
+.company-marks { padding: 0; margin: auto; max-width: 88rem; list-style: none; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: clamp(1rem, 2.2vw, 2.5rem); }
+.company-marks a { display: grid; height: 100%; grid-template-rows: 86px auto; justify-items: center; align-items: center; align-content: start; gap: .55rem; padding: .4rem .2rem; border-radius: .35rem; text-align: center; text-decoration: none; }
+.company-destination { align-self: start; font-size: .94rem; line-height: 1.3; color: #3c5947; text-decoration: underline; text-decoration-color: #8c9c87; text-underline-offset: .22em; }
+.company-marks a:is(:hover, :focus-visible) { background: #e4e9dc; }
+.company-marks a:is(:hover, :focus-visible) .company-destination { text-decoration-color: currentColor; }
 .company-marks img { display: block; width: 100%; height: auto; max-height: 86px; object-fit: contain; }
 .company-marks .barrel-mark { max-width: 192px; filter: brightness(0) saturate(100%) invert(20%) sepia(14%) saturate(1165%) hue-rotate(96deg) brightness(92%); }
 .company-marks .makers-mark { max-width: 221px; }
 .company-marks .collins-mark { max-width: 245px; }
 .company-marks .dance-mark { max-width: 202px; }
-.camp-demo-link { display: grid; align-items: center; min-height: 44px; max-width: 100%; }
-.camp-demo-link:focus-visible { outline: 3px solid #765468; outline-offset: 5px; }
 .company-marks .forestry-mark { max-width: 145px; filter: brightness(0) saturate(100%) invert(20%) sepia(14%) saturate(1165%) hue-rotate(96deg) brightness(92%); }
-.company-name { font: 540 clamp(1.25rem, 2vw, 2rem)/1.18 Baskervville, Georgia, serif; letter-spacing: -.025em; white-space: nowrap; }
+.company-name { font: 540 clamp(1.25rem, 2vw, 2rem)/1.18 Baskervville, Georgia, serif; letter-spacing: -.025em; }
 @media (max-width: 1000px) {
   .company-marks { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .topbar { min-height: 60px; padding-block: 8px; }
@@ -371,7 +372,7 @@ footer{display:flex;gap:18px;align-items:center;justify-content:space-between;pa
   .story-art::after { background: linear-gradient(180deg, #f6f5e9 0%, rgba(246,245,233,.25) 21%, transparent 41%); }
   .story-prose h2 { max-width: 13em; }
   .company-marks { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.3rem 1.55rem; }
-  .company-marks li { min-height: 60px; }
+  .company-marks a { grid-template-rows: 66px auto; }
   .company-marks img { max-height: 66px; }
   .company-marks .forestry-mark { max-width: 104px; }
 }
@@ -566,11 +567,6 @@ footer{display:flex;gap:18px;align-items:center;justify-content:space-between;pa
   object-position: 65% center;
   z-index: -2;
 }
-.audience-art.aud-product {
-  left: auto;
-  width: 62%;
-  object-position: 50% 53%;
-}
 .audience-panel::before {
   content: '';
   position: absolute;
@@ -578,9 +574,6 @@ footer{display:flex;gap:18px;align-items:center;justify-content:space-between;pa
   z-index: -1;
   pointer-events: none;
   background: linear-gradient(90deg, #faf7eb 2%, rgba(250,247,235,.95) 25%, rgba(250,247,235,.8) 40%, rgba(250,247,235,.3) 52%, transparent 65%);
-}
-.audience-panel[data-audience="shops"]::before {
-  background: linear-gradient(90deg, #faf7eb 38%, rgba(250,247,235,.92) 42%, rgba(250,247,235,.45) 51%, transparent 64%);
 }
 .audience-copy {
   width: min(54%, 54rem);
@@ -604,7 +597,7 @@ footer{display:flex;gap:18px;align-items:center;justify-content:space-between;pa
   font: 425 clamp(1.06rem, 1.34vw, 1.35rem)/1.5 'Source Sans 3', Arial, sans-serif;
   color: #344b3d;
 }
-.audience-copy .journey {
+.audience-copy .journey, .maker-profile .journey {
   min-height: 54px;
   max-width: 100%;
   justify-content: center;
@@ -614,7 +607,26 @@ footer{display:flex;gap:18px;align-items:center;justify-content:space-between;pa
   background: #204937;
   border-radius: 32px;
 }
-.audience-copy .journey:hover { background: #103728; }
+.audience-copy .journey:hover, .maker-profile .journey:hover { background: #103728; }
+.shops-panel {
+  max-width: 100rem;
+  margin-inline: auto;
+  padding: clamp(8.3rem, 16svh, 12rem) clamp(2.5rem, 7vw, 8rem) clamp(3rem, 6vw, 6rem);
+}
+.shops-panel h1 {
+  margin: 0 0 clamp(1.4rem, 2.8vw, 2.8rem);
+  font: 475 clamp(3rem, 5.1vw, 6rem)/1.04 Baskervville, Georgia, serif;
+  letter-spacing: -.055em;
+}
+.shops-panel h1 em { font-weight: inherit; }
+.maker-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(2rem, 4vw, 4.5rem); }
+.maker-profile { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; }
+.maker-profile img { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; }
+.maker-profile .candle-collection { object-position: 50% 58%; }
+.maker-profile h2 { margin: 1.15rem 0 .45rem; font: 500 clamp(1.85rem, 2.8vw, 3rem)/1.1 Baskervville, Georgia, serif; letter-spacing: -.045em; }
+.maker-profile p { max-width: 34em; margin: 0 0 1.25rem; font-size: clamp(1.06rem, 1.25vw, 1.24rem); line-height: 1.5; color: #344b3d; }
+.maker-profile .journey { margin-top: auto; text-align: center; white-space: normal; }
+.maker-directory { margin-top: clamp(1.5rem, 3.1vw, 3rem); }
 #audiences :focus-visible { outline: 3px solid #a56c34; outline-offset: 4px; }
 .audience-home {
   position: absolute;
@@ -635,7 +647,7 @@ footer{display:flex;gap:18px;align-items:center;justify-content:space-between;pa
     align-content: start;
     min-height: 94svh;
   }
-  .audience-art, .audience-art.aud-product {
+  .audience-art {
     position: relative;
     grid-column: 1;
     grid-row: 2;
@@ -645,7 +657,6 @@ footer{display:flex;gap:18px;align-items:center;justify-content:space-between;pa
     object-position: 73% 59%;
     mask-image: linear-gradient(to bottom, transparent 0%, #000 17%);
   }
-  .audience-art.aud-product { object-position: center 48%; }
   .audience-panel::before { display: none; }
   .audience-copy {
     grid-row: 1;
@@ -657,6 +668,8 @@ footer{display:flex;gap:18px;align-items:center;justify-content:space-between;pa
   .audience-copy p:not(.audience-name) { margin-bottom: 1rem; }
   .audience-copy .journey { min-height: 54px; }
   .audience-home { top: 4.4rem; left: 7%; }
+  .shops-panel { padding: 8.2rem 7% 3rem; }
+  .maker-pair { grid-template-columns: minmax(0, 1fr); gap: 2.4rem; }
 }
 
 #founder {

@@ -31,7 +31,7 @@
       setTimeout(() => document.documentElement.classList.remove('wash-boot'), 1900);
     }
   </script>
-  <link rel="stylesheet" href="/brand/watercolor-home/home.css?v=dfb573f929d9">
+  <link rel="stylesheet" href="/brand/watercolor-home/home.css?v=7bf4fb9b37e4">
 
 </head>
 <body>
@@ -40,7 +40,7 @@
     <a class="mast-identity" href="#opening" aria-label="Everbranch home"><span class="leaf" aria-hidden="true"></span><span>Everbranch</span></a>
     <nav class="primary-links" id="primary-links" aria-label="Main navigation">
       <a href="#audiences-shops">Shops &amp; makers</a>
-      <a href="#audiences-field">Field</a>
+      <a href="#audiences-field">Service businesses</a>
       <a href="#audiences-properties">Properties</a>
       <a href="#audiences-teams">Teams</a>
       <a href="#audiences-cafe">Coffee shops</a>
@@ -69,13 +69,13 @@
         <button id="skip-opening" type="button">Skip intro</button>
       </div>
       </div>
-      <article class="banner-product" id="banner-field" role="group" aria-roledescription="slide" aria-label="Everbranch Field" hidden>
+      <article class="banner-product" id="banner-field" role="group" aria-roledescription="slide" aria-label="Everbranch Service" hidden>
         <img class="product-art" src="/brand/watercolor-home/field-banner.webp" width="1672" height="941" alt="A service crew checks the day’s work beside their van at a mountain home.">
         <div class="product-copy">
-          <p class="product-name">Everbranch Field</p>
+          <p class="product-name">Everbranch Service</p>
           <h2>From the first quote <em>to the follow-up.</em></h2>
           <p>The office and the crew can follow the same job.</p>
-          <a class="journey" href="#demo-field">Open the Field demo</a>
+          <a class="journey" href="#demo-field">Try the service call demo</a>
         </div>
       </article>
       <article class="banner-product" id="banner-properties" role="group" aria-roledescription="slide" aria-label="Everbranch Properties" hidden>
@@ -174,14 +174,32 @@
 </section>
 
     <section id="companies" aria-labelledby="companies-title">
-  <h2 id="companies-title">Businesses using Everbranch</h2>
+  <h2 id="companies-title">Some of the businesses using Everbranch</h2>
   <ul class="company-marks" role="list">
-    <li><img class="barrel-mark" src="/brand/watercolor-home/carolina-barrel-wordmark.png" width="617" height="190" loading="lazy" alt="Carolina Barrel Company"></li>
-    <li><img class="makers-mark" src="/brand/watercolor-home/markets-makers-logo.png" width="799" height="192" loading="lazy" alt="Markets and Makers"></li>
-    <li><img class="collins-mark" src="/brand/watercolor-home/collins-electric.svg" width="900" height="310" loading="lazy" alt="Collins Upstate Electric"></li>
-    <li><img class="forestry-mark" src="/brand/watercolor-home/modern-forestry-logo.png" width="1024" height="650" loading="lazy" alt="Modern Forestry"></li>
-    <li><span class="company-name">R+D Properties</span></li>
-    <li><a class="camp-demo-link" href="#demo-camp" aria-label="Open Tina Collins’s Dance &amp; Sign Camp demo"><img class="dance-mark" src="/brand/watercolor-home/dance-sign-camp.webp" width="800" height="258" loading="lazy" alt="Tina Collins, Dance &amp; Sign Camp"></a></li>
+    <li><a href="https://carolinabarrelcompany.com/">
+      <img class="barrel-mark" src="/brand/watercolor-home/carolina-barrel-wordmark.png" width="617" height="190" loading="lazy" alt="Carolina Barrel Company">
+      <span class="company-destination">Visit the showroom</span>
+    </a></li>
+    <li><a href="https://marketsandmakers.com/makers">
+      <img class="makers-mark" src="/brand/watercolor-home/markets-makers-logo.png" width="799" height="192" loading="lazy" alt="Markets &amp; Makers">
+      <span class="company-destination">Browse the makers</span>
+    </a></li>
+    <li><a href="#demo-field">
+      <img class="collins-mark" src="/brand/watercolor-home/collins-electric.svg" width="900" height="310" loading="lazy" alt="Collins Upstate Electric">
+      <span class="company-destination">Try the service demo</span>
+    </a></li>
+    <li><a href="https://theforestrystudio.com/">
+      <img class="forestry-mark" src="/brand/watercolor-home/modern-forestry-logo.png" width="1024" height="650" loading="lazy" alt="Modern Forestry">
+      <span class="company-destination">Visit the candle shop</span>
+    </a></li>
+    <li><a href="https://teams-demo.theeverbranch.com/#property">
+      <span class="company-name">R+D Properties</span>
+      <span class="company-destination">Try the property demo</span>
+    </a></li>
+    <li><a href="https://danceandsigncamp.theeverbranch.com/">
+      <img class="dance-mark" src="/brand/watercolor-home/dance-sign-camp.webp" width="800" height="258" loading="lazy" alt="Tina Collins Dance &amp; Sign Camp">
+      <span class="company-destination">Visit the camp</span>
+    </a></li>
   </ul>
 </section>
 
@@ -225,22 +243,31 @@
 
   <main id="audiences" class="subpage" hidden aria-labelledby="aud-title-shops">
   <a class="audience-home" href="#opening">Back to home</a>
-  <article class="audience-panel" data-audience="shops" aria-labelledby="aud-title-shops">
-    <img class="audience-art aud-product" src="/brand/watercolor-home/collection.jpg" width="1254" height="1254" loading="lazy" alt="Modern Forestry’s candle collection with each scent printed on its lid.">
-    <div class="audience-copy">
-      <p class="audience-name">Shops &amp; makers</p>
-      <h1 id="aud-title-shops">The scent she found <em>last Saturday.</em></h1>
-      <p>A shopper comes back for another Gingersnap. Ring up her candle at Modern Forestry, watch the shelf count change, and see the Candle Cash she earns on her second order.</p>
-      <a class="journey" href="#demo-makers">Open the Modern Forestry demo</a>
+  <article class="shops-panel" data-audience="shops" aria-labelledby="aud-title-shops">
+    <h1 id="aud-title-shops">Shops <em>&amp; makers</em></h1>
+    <div class="maker-pair">
+      <section class="maker-profile" aria-labelledby="maker-candles">
+        <img class="candle-collection" src="/brand/watercolor-home/collection.jpg" width="1254" height="1254" loading="lazy" alt="Modern Forestry candle jars stacked on a sunlit table, with each scent written on its lid.">
+        <h2 id="maker-candles">Modern Forestry</h2>
+        <p>A shopper comes back for the Gingersnap candle she found last Saturday. Ring up her second order, watch the shelf count drop by one, and see the Candle Cash she takes home.</p>
+        <a class="journey" href="#demo-makers">Try the candle sale demo</a>
+      </section>
+      <section class="maker-profile" aria-labelledby="maker-barrels">
+        <img src="/images/marketplace/channels/carolina-barrel-co-hrcgig-cover.webp" width="1280" height="720" loading="lazy" alt="A barrel-stave rocking chair and a barrel fire table on a porch overlooking the mountains at sunset.">
+        <h2 id="maker-barrels">Carolina Barrel Company</h2>
+        <p>A customer has a spot in mind for a Lift Barrel. They pick a finish and tell the workshop where it’s going. Those details arrive together in Everbranch so the maker can quote the build and delivery.</p>
+        <a class="journey" href="https://carolinabarrelcompany.com/products/lift-barrel">See the Lift Barrel at the showroom</a>
+      </section>
     </div>
+    <a class="story-link maker-directory" href="https://marketsandmakers.com/makers">Find both workshops on Markets &amp; Makers</a>
   </article>
   <article class="audience-panel" data-audience="field" aria-labelledby="aud-title-field" hidden>
     <img class="audience-art" src="/brand/watercolor-home/field-banner.webp" width="1672" height="941" loading="lazy" alt="A service crew reviews a job beside its van at a mountain home.">
     <div class="audience-copy">
-      <p class="audience-name">Everbranch Field</p>
+      <p class="audience-name">Everbranch Service</p>
       <h1 id="aud-title-field">The job at the end <em>of the lane.</em></h1>
       <p>A homeowner needs a new porch light. At Collins Upstate Electric, the note about the side gate travels with the quote, the electrician’s appointment, and the follow-up after the light is on.</p>
-      <a class="journey" href="#demo-field">Open the Field demo</a>
+      <a class="journey" href="#demo-field">Try the service call demo</a>
     </div>
   </article>
   <article class="audience-panel" data-audience="properties" aria-labelledby="aud-title-properties" hidden>
@@ -290,7 +317,7 @@
         <button type="button" class="eb-close" data-eb-close aria-label="Close workspace menu">×</button>
       </div>
       <div class="eb-account"><span>SM</span><div><strong>Saturday makers’ market</strong><small>Fictional workspace</small></div></div>
-      <label class="eb-picker eb-workspace-picker"><span>Switch workspace</span><select data-eb-workspace><option value="https://teams-demo.theeverbranch.com/#property">Property management</option><option value="#demo-field">Field</option><option value="#demo-makers">Shops &amp; makers</option><option value="#demo-teams" selected>Teams</option><option value="#demo-cafe">Coffee shops</option><option value="#demo-camp">Classes &amp; camps</option></select></label>
+      <label class="eb-picker eb-workspace-picker"><span>Switch workspace</span><select data-eb-workspace><option value="https://teams-demo.theeverbranch.com/#property">Property management</option><option value="#demo-field">Service businesses</option><option value="#demo-makers">Shops &amp; makers</option><option value="#demo-teams" selected>Teams</option><option value="#demo-cafe">Coffee shops</option><option value="#demo-camp">Classes &amp; camps</option></select></label>
       <label class="eb-picker"><span>Task</span><select aria-label="Task" data-eb-picker>
         <option value="#demo-teams/tasks">All tasks</option><option value="#demo-teams/tasks/map">Booth map</option><option value="#demo-teams/tasks/crates">Display crates</option><option value="#demo-teams/tasks/unloading">Unloading spot</option>
       </select></label>
@@ -301,8 +328,8 @@
     </aside><div class="eb-app-frame"><header class="eb-mast">
     <div class="eb-title-row"><button type="button" class="eb-menu" data-eb-open aria-controls="demo-teams-rail" aria-expanded="false" aria-label="Open workspace navigation">☰</button>
       <strong class="eb-product">Everbranch Teams</strong><span class="eb-demo-label">Interactive demo</span>
-      <label class="eb-compact-switch"><span aria-hidden="true">Switch workspace</span><select data-eb-workspace aria-label="Switch workspace"><option value="https://teams-demo.theeverbranch.com/#property">Property management</option><option value="#demo-field">Field</option><option value="#demo-makers">Shops &amp; makers</option><option value="#demo-teams" selected>Teams</option><option value="#demo-cafe">Coffee shops</option><option value="#demo-camp">Classes &amp; camps</option></select></label></div>
-    <nav class="eb-tiles" aria-label="Demo workspaces"><a class="eb-tile" href="https://teams-demo.theeverbranch.com/#property"><img src="/brand/watercolor-home/properties-banner.webp" width="1672" height="941" alt="" loading="lazy"><span>Property management</span></a><a class="eb-tile" href="#demo-field"><img src="/brand/watercolor-home/field-banner.webp" width="1672" height="941" alt="" loading="lazy"><span>Field</span></a><a class="eb-tile" href="#demo-makers"><img src="/brand/watercolor-home/collection.jpg" width="1672" height="941" alt="" loading="lazy"><span>Shops &amp; makers</span></a><a class="eb-tile" href="#demo-teams" aria-current="location"><img src="/brand/watercolor-home/teams-banner.webp" width="1672" height="941" alt="" loading="lazy"><span>Teams <b aria-hidden="true">✓</b></span></a><a class="eb-tile" href="#demo-cafe"><img src="/brand/watercolor-home/coffee-shop.webp" width="1672" height="941" alt="" loading="lazy"><span>Coffee shops</span></a><a class="eb-tile" href="#demo-camp"><img src="/brand/watercolor-home/camp-banner.webp" width="1672" height="941" alt="" loading="lazy"><span>Classes &amp; camps</span></a></nav>
+      <label class="eb-compact-switch"><span aria-hidden="true">Switch workspace</span><select data-eb-workspace aria-label="Switch workspace"><option value="https://teams-demo.theeverbranch.com/#property">Property management</option><option value="#demo-field">Service businesses</option><option value="#demo-makers">Shops &amp; makers</option><option value="#demo-teams" selected>Teams</option><option value="#demo-cafe">Coffee shops</option><option value="#demo-camp">Classes &amp; camps</option></select></label></div>
+    <nav class="eb-tiles" aria-label="Demo workspaces"><a class="eb-tile" href="https://teams-demo.theeverbranch.com/#property"><img src="/brand/watercolor-home/properties-banner.webp" width="1672" height="941" alt="" loading="lazy"><span>Property management</span></a><a class="eb-tile" href="#demo-field"><img src="/brand/watercolor-home/field-banner.webp" width="1672" height="941" alt="" loading="lazy"><span>Service businesses</span></a><a class="eb-tile" href="#demo-makers"><img src="/brand/watercolor-home/collection.jpg" width="1672" height="941" alt="" loading="lazy"><span>Shops &amp; makers</span></a><a class="eb-tile" href="#demo-teams" aria-current="location"><img src="/brand/watercolor-home/teams-banner.webp" width="1672" height="941" alt="" loading="lazy"><span>Teams <b aria-hidden="true">✓</b></span></a><a class="eb-tile" href="#demo-cafe"><img src="/brand/watercolor-home/coffee-shop.webp" width="1672" height="941" alt="" loading="lazy"><span>Coffee shops</span></a><a class="eb-tile" href="#demo-camp"><img src="/brand/watercolor-home/camp-banner.webp" width="1672" height="941" alt="" loading="lazy"><span>Classes &amp; camps</span></a></nav>
   </header><div class="eb-stage">
   <div class="eb-workarea">
     <header class="td-pagehead">
@@ -350,7 +377,7 @@
         <button type="button" class="eb-close" data-eb-close aria-label="Close workspace menu">×</button>
       </div>
       <div class="eb-account"><span>LC</span><div><strong>Laurel Creek Coffee</strong><small>Fictional workspace</small></div></div>
-      <label class="eb-picker eb-workspace-picker"><span>Switch workspace</span><select data-eb-workspace><option value="https://teams-demo.theeverbranch.com/#property">Property management</option><option value="#demo-field">Field</option><option value="#demo-makers">Shops &amp; makers</option><option value="#demo-teams">Teams</option><option value="#demo-cafe" selected>Coffee shops</option><option value="#demo-camp">Classes &amp; camps</option></select></label>
+      <label class="eb-picker eb-workspace-picker"><span>Switch workspace</span><select data-eb-workspace><option value="https://teams-demo.theeverbranch.com/#property">Property management</option><option value="#demo-field">Service businesses</option><option value="#demo-makers">Shops &amp; makers</option><option value="#demo-teams">Teams</option><option value="#demo-cafe" selected>Coffee shops</option><option value="#demo-camp">Classes &amp; camps</option></select></label>
       <label class="eb-picker"><span>Pickup</span><select aria-label="Pickup" data-eb-picker>
         <option value="#demo-cafe/pickups">All pickups</option><option value="#demo-cafe/pickups/boxes">Meeting coffee</option><option value="#demo-cafe/pickups/trail">Trail walkers</option><option value="#demo-cafe/pickups/bakery">Bakery pickup</option>
       </select></label>
@@ -361,8 +388,8 @@
     </aside><div class="eb-app-frame"><header class="eb-mast">
     <div class="eb-title-row"><button type="button" class="eb-menu" data-eb-open aria-controls="demo-cafe-rail" aria-expanded="false" aria-label="Open workspace navigation">☰</button>
       <strong class="eb-product">Everbranch Coffee Shops</strong><span class="eb-demo-label">Interactive demo</span>
-      <label class="eb-compact-switch"><span aria-hidden="true">Switch workspace</span><select data-eb-workspace aria-label="Switch workspace"><option value="https://teams-demo.theeverbranch.com/#property">Property management</option><option value="#demo-field">Field</option><option value="#demo-makers">Shops &amp; makers</option><option value="#demo-teams">Teams</option><option value="#demo-cafe" selected>Coffee shops</option><option value="#demo-camp">Classes &amp; camps</option></select></label></div>
-    <nav class="eb-tiles" aria-label="Demo workspaces"><a class="eb-tile" href="https://teams-demo.theeverbranch.com/#property"><img src="/brand/watercolor-home/properties-banner.webp" width="1672" height="941" alt="" loading="lazy"><span>Property management</span></a><a class="eb-tile" href="#demo-field"><img src="/brand/watercolor-home/field-banner.webp" width="1672" height="941" alt="" loading="lazy"><span>Field</span></a><a class="eb-tile" href="#demo-makers"><img src="/brand/watercolor-home/collection.jpg" width="1672" height="941" alt="" loading="lazy"><span>Shops &amp; makers</span></a><a class="eb-tile" href="#demo-teams"><img src="/brand/watercolor-home/teams-banner.webp" width="1672" height="941" alt="" loading="lazy"><span>Teams</span></a><a class="eb-tile" href="#demo-cafe" aria-current="location"><img src="/brand/watercolor-home/coffee-shop.webp" width="1672" height="941" alt="" loading="lazy"><span>Coffee shops <b aria-hidden="true">✓</b></span></a><a class="eb-tile" href="#demo-camp"><img src="/brand/watercolor-home/camp-banner.webp" width="1672" height="941" alt="" loading="lazy"><span>Classes &amp; camps</span></a></nav>
+      <label class="eb-compact-switch"><span aria-hidden="true">Switch workspace</span><select data-eb-workspace aria-label="Switch workspace"><option value="https://teams-demo.theeverbranch.com/#property">Property management</option><option value="#demo-field">Service businesses</option><option value="#demo-makers">Shops &amp; makers</option><option value="#demo-teams">Teams</option><option value="#demo-cafe" selected>Coffee shops</option><option value="#demo-camp">Classes &amp; camps</option></select></label></div>
+    <nav class="eb-tiles" aria-label="Demo workspaces"><a class="eb-tile" href="https://teams-demo.theeverbranch.com/#property"><img src="/brand/watercolor-home/properties-banner.webp" width="1672" height="941" alt="" loading="lazy"><span>Property management</span></a><a class="eb-tile" href="#demo-field"><img src="/brand/watercolor-home/field-banner.webp" width="1672" height="941" alt="" loading="lazy"><span>Service businesses</span></a><a class="eb-tile" href="#demo-makers"><img src="/brand/watercolor-home/collection.jpg" width="1672" height="941" alt="" loading="lazy"><span>Shops &amp; makers</span></a><a class="eb-tile" href="#demo-teams"><img src="/brand/watercolor-home/teams-banner.webp" width="1672" height="941" alt="" loading="lazy"><span>Teams</span></a><a class="eb-tile" href="#demo-cafe" aria-current="location"><img src="/brand/watercolor-home/coffee-shop.webp" width="1672" height="941" alt="" loading="lazy"><span>Coffee shops <b aria-hidden="true">✓</b></span></a><a class="eb-tile" href="#demo-camp"><img src="/brand/watercolor-home/camp-banner.webp" width="1672" height="941" alt="" loading="lazy"><span>Classes &amp; camps</span></a></nav>
   </header><div class="eb-stage">
   <div class="eb-workarea">
     <div class="cf-content">
@@ -431,7 +458,7 @@
         <button type="button" class="eb-close" data-eb-close aria-label="Close workspace menu">×</button>
       </div>
       <div class="eb-account"><span>MF</span><div><strong>Modern Forestry</strong><small>Sample workspace</small></div></div>
-      <label class="eb-picker eb-workspace-picker"><span>Switch workspace</span><select data-eb-workspace><option value="https://teams-demo.theeverbranch.com/#property">Property management</option><option value="#demo-field">Field</option><option value="#demo-makers" selected>Shops &amp; makers</option><option value="#demo-teams">Teams</option><option value="#demo-cafe">Coffee shops</option><option value="#demo-camp">Classes &amp; camps</option></select></label>
+      <label class="eb-picker eb-workspace-picker"><span>Switch workspace</span><select data-eb-workspace><option value="https://teams-demo.theeverbranch.com/#property">Property management</option><option value="#demo-field">Service businesses</option><option value="#demo-makers" selected>Shops &amp; makers</option><option value="#demo-teams">Teams</option><option value="#demo-cafe">Coffee shops</option><option value="#demo-camp">Classes &amp; camps</option></select></label>
       <label class="eb-picker"><span>Candle</span><select aria-label="Candle" data-eb-picker>
         <option value="#demo-makers/inventory">All candles</option><option value="#demo-makers/inventory/gingersnap">Gingersnap</option><option value="#demo-makers/inventory/orange-pomander">Orange Pomander</option><option value="#demo-makers/inventory/christmas-garland">Christmas Garland</option>
       </select></label>
@@ -442,8 +469,8 @@
     </aside><div class="eb-app-frame"><header class="eb-mast">
     <div class="eb-title-row"><button type="button" class="eb-menu" data-eb-open aria-controls="demo-makers-rail" aria-expanded="false" aria-label="Open workspace navigation">☰</button>
       <strong class="eb-product">Everbranch Shops &amp; Makers</strong><span class="eb-demo-label">Interactive demo</span>
-      <label class="eb-compact-switch"><span aria-hidden="true">Switch workspace</span><select data-eb-workspace aria-label="Switch workspace"><option value="https://teams-demo.theeverbranch.com/#property">Property management</option><option value="#demo-field">Field</option><option value="#demo-makers" selected>Shops &amp; makers</option><option value="#demo-teams">Teams</option><option value="#demo-cafe">Coffee shops</option><option value="#demo-camp">Classes &amp; camps</option></select></label></div>
-    <nav class="eb-tiles" aria-label="Demo workspaces"><a class="eb-tile" href="https://teams-demo.theeverbranch.com/#property"><img src="/brand/watercolor-home/properties-banner.webp" width="1672" height="941" alt="" loading="lazy"><span>Property management</span></a><a class="eb-tile" href="#demo-field"><img src="/brand/watercolor-home/field-banner.webp" width="1672" height="941" alt="" loading="lazy"><span>Field</span></a><a class="eb-tile" href="#demo-makers" aria-current="location"><img src="/brand/watercolor-home/collection.jpg" width="1672" height="941" alt="" loading="lazy"><span>Shops &amp; makers <b aria-hidden="true">✓</b></span></a><a class="eb-tile" href="#demo-teams"><img src="/brand/watercolor-home/teams-banner.webp" width="1672" height="941" alt="" loading="lazy"><span>Teams</span></a><a class="eb-tile" href="#demo-cafe"><img src="/brand/watercolor-home/coffee-shop.webp" width="1672" height="941" alt="" loading="lazy"><span>Coffee shops</span></a><a class="eb-tile" href="#demo-camp"><img src="/brand/watercolor-home/camp-banner.webp" width="1672" height="941" alt="" loading="lazy"><span>Classes &amp; camps</span></a></nav>
+      <label class="eb-compact-switch"><span aria-hidden="true">Switch workspace</span><select data-eb-workspace aria-label="Switch workspace"><option value="https://teams-demo.theeverbranch.com/#property">Property management</option><option value="#demo-field">Service businesses</option><option value="#demo-makers" selected>Shops &amp; makers</option><option value="#demo-teams">Teams</option><option value="#demo-cafe">Coffee shops</option><option value="#demo-camp">Classes &amp; camps</option></select></label></div>
+    <nav class="eb-tiles" aria-label="Demo workspaces"><a class="eb-tile" href="https://teams-demo.theeverbranch.com/#property"><img src="/brand/watercolor-home/properties-banner.webp" width="1672" height="941" alt="" loading="lazy"><span>Property management</span></a><a class="eb-tile" href="#demo-field"><img src="/brand/watercolor-home/field-banner.webp" width="1672" height="941" alt="" loading="lazy"><span>Service businesses</span></a><a class="eb-tile" href="#demo-makers" aria-current="location"><img src="/brand/watercolor-home/collection.jpg" width="1672" height="941" alt="" loading="lazy"><span>Shops &amp; makers <b aria-hidden="true">✓</b></span></a><a class="eb-tile" href="#demo-teams"><img src="/brand/watercolor-home/teams-banner.webp" width="1672" height="941" alt="" loading="lazy"><span>Teams</span></a><a class="eb-tile" href="#demo-cafe"><img src="/brand/watercolor-home/coffee-shop.webp" width="1672" height="941" alt="" loading="lazy"><span>Coffee shops</span></a><a class="eb-tile" href="#demo-camp"><img src="/brand/watercolor-home/camp-banner.webp" width="1672" height="941" alt="" loading="lazy"><span>Classes &amp; camps</span></a></nav>
   </header><div class="eb-stage">
   <div class="eb-workarea">
     <div class="mk-content">
@@ -529,27 +556,27 @@
     <button class="eb-scrim" type="button" data-eb-close aria-label="Close workspace menu" tabindex="-1" hidden></button>
     <aside id="demo-field-rail" class="eb-rail" aria-label="Workspace navigation">
       <div class="eb-brand"><img src="/brand/watercolor-home/mark.png" width="25" height="32" alt="">
-        <div><strong>everbranch</strong><small>FIELD</small></div>
+        <div><strong>everbranch</strong><small>SERVICE</small></div>
         <button type="button" class="eb-close" data-eb-close aria-label="Close workspace menu">×</button>
       </div>
       <div class="eb-account"><span><img width="32" height="32" src="/brand/watercolor-home/collins-icon.svg" alt=""></span><div><strong>Collins Upstate Electric</strong><small>Sample workspace</small></div></div>
-      <label class="eb-picker eb-workspace-picker"><span>Switch workspace</span><select data-eb-workspace><option value="https://teams-demo.theeverbranch.com/#property">Property management</option><option value="#demo-field" selected>Field</option><option value="#demo-makers">Shops &amp; makers</option><option value="#demo-teams">Teams</option><option value="#demo-cafe">Coffee shops</option><option value="#demo-camp">Classes &amp; camps</option></select></label>
+      <label class="eb-picker eb-workspace-picker"><span>Switch workspace</span><select data-eb-workspace><option value="https://teams-demo.theeverbranch.com/#property">Property management</option><option value="#demo-field" selected>Service businesses</option><option value="#demo-makers">Shops &amp; makers</option><option value="#demo-teams">Teams</option><option value="#demo-cafe">Coffee shops</option><option value="#demo-camp">Classes &amp; camps</option></select></label>
       <label class="eb-picker"><span>Job</span><select aria-label="Job" data-eb-picker>
         <option value="#demo-field/jobs">All jobs</option><option value="#demo-field/jobs/porch-light">Porch light replacement</option>
       </select></label>
       <nav class="eb-navigation" aria-label="Workspace sections"><a class="eb-link" data-workspace-view="" href="#demo-field"><b aria-hidden="true">▦</b>Overview</a><a class="eb-link" data-workspace-view="requests" href="#demo-field/requests"><b aria-hidden="true">☷</b>Quote requests</a><a class="eb-link" data-workspace-view="schedule" href="#demo-field/schedule"><b aria-hidden="true">▤</b>Schedule</a><a class="eb-link" data-workspace-view="jobs" href="#demo-field/jobs"><b aria-hidden="true">✓</b>Jobs &amp; follow-up</a>
         <p class="eb-side-label">Service jobs</p><a class="eb-link eb-record" data-workspace-record="porch-light" href="#demo-field/jobs/porch-light"><i aria-hidden="true"></i>Porch light replacement</a>
       </nav>
-      <div class="eb-rail-foot"><a href="#audiences-field">Back to Everbranch Field</a><br>Fictional demo workspace.</div>
+      <div class="eb-rail-foot"><a href="#audiences-field">Back to Everbranch Service</a><br>Fictional demo workspace.</div>
     </aside><div class="eb-app-frame"><header class="eb-mast">
     <div class="eb-title-row"><button type="button" class="eb-menu" data-eb-open aria-controls="demo-field-rail" aria-expanded="false" aria-label="Open workspace navigation">☰</button>
-      <strong class="eb-product">Everbranch Field</strong><span class="eb-demo-label">Interactive demo</span>
-      <label class="eb-compact-switch"><span aria-hidden="true">Switch workspace</span><select data-eb-workspace aria-label="Switch workspace"><option value="https://teams-demo.theeverbranch.com/#property">Property management</option><option value="#demo-field" selected>Field</option><option value="#demo-makers">Shops &amp; makers</option><option value="#demo-teams">Teams</option><option value="#demo-cafe">Coffee shops</option><option value="#demo-camp">Classes &amp; camps</option></select></label></div>
-    <nav class="eb-tiles" aria-label="Demo workspaces"><a class="eb-tile" href="https://teams-demo.theeverbranch.com/#property"><img src="/brand/watercolor-home/properties-banner.webp" width="1672" height="941" alt="" loading="lazy"><span>Property management</span></a><a class="eb-tile" href="#demo-field" aria-current="location"><img src="/brand/watercolor-home/field-banner.webp" width="1672" height="941" alt="" loading="lazy"><span>Field <b aria-hidden="true">✓</b></span></a><a class="eb-tile" href="#demo-makers"><img src="/brand/watercolor-home/collection.jpg" width="1672" height="941" alt="" loading="lazy"><span>Shops &amp; makers</span></a><a class="eb-tile" href="#demo-teams"><img src="/brand/watercolor-home/teams-banner.webp" width="1672" height="941" alt="" loading="lazy"><span>Teams</span></a><a class="eb-tile" href="#demo-cafe"><img src="/brand/watercolor-home/coffee-shop.webp" width="1672" height="941" alt="" loading="lazy"><span>Coffee shops</span></a><a class="eb-tile" href="#demo-camp"><img src="/brand/watercolor-home/camp-banner.webp" width="1672" height="941" alt="" loading="lazy"><span>Classes &amp; camps</span></a></nav>
+      <strong class="eb-product">Everbranch Service</strong><span class="eb-demo-label">Interactive demo</span>
+      <label class="eb-compact-switch"><span aria-hidden="true">Switch workspace</span><select data-eb-workspace aria-label="Switch workspace"><option value="https://teams-demo.theeverbranch.com/#property">Property management</option><option value="#demo-field" selected>Service businesses</option><option value="#demo-makers">Shops &amp; makers</option><option value="#demo-teams">Teams</option><option value="#demo-cafe">Coffee shops</option><option value="#demo-camp">Classes &amp; camps</option></select></label></div>
+    <nav class="eb-tiles" aria-label="Demo workspaces"><a class="eb-tile" href="https://teams-demo.theeverbranch.com/#property"><img src="/brand/watercolor-home/properties-banner.webp" width="1672" height="941" alt="" loading="lazy"><span>Property management</span></a><a class="eb-tile" href="#demo-field" aria-current="location"><img src="/brand/watercolor-home/field-banner.webp" width="1672" height="941" alt="" loading="lazy"><span>Service businesses <b aria-hidden="true">✓</b></span></a><a class="eb-tile" href="#demo-makers"><img src="/brand/watercolor-home/collection.jpg" width="1672" height="941" alt="" loading="lazy"><span>Shops &amp; makers</span></a><a class="eb-tile" href="#demo-teams"><img src="/brand/watercolor-home/teams-banner.webp" width="1672" height="941" alt="" loading="lazy"><span>Teams</span></a><a class="eb-tile" href="#demo-cafe"><img src="/brand/watercolor-home/coffee-shop.webp" width="1672" height="941" alt="" loading="lazy"><span>Coffee shops</span></a><a class="eb-tile" href="#demo-camp"><img src="/brand/watercolor-home/camp-banner.webp" width="1672" height="941" alt="" loading="lazy"><span>Classes &amp; camps</span></a></nav>
   </header><div class="eb-stage">
   <div class="eb-workarea"><div class="fd-content">
-    <header class="fd-pagehead"><div><h1 id="field-workspace-title">Field service</h1><p id="fd-subtitle" class="fd-context">Avery’s porch light flickers. Take the request, book the visit, and check in after dark.</p></div><button type="button" class="fd-secondary" id="fd-reset">Reset demo</button></header>
-    <section id="fd-overview" aria-label="Field service overview">
+    <header class="fd-pagehead"><div><h1 id="field-workspace-title">Service overview</h1><p id="fd-subtitle" class="fd-context">Avery’s porch light flickers. Take the request, book the visit, and check in after dark.</p></div><button type="button" class="fd-secondary" id="fd-reset">Reset demo</button></header>
+    <section id="fd-overview" aria-label="Service overview">
       <div class="fd-metrics"><div><strong id="fd-open-count">1</strong><span>Open quotes</span></div><div><strong id="fd-visit-count">0</strong><span>Scheduled visits</span></div><div><strong id="fd-followed-count">0</strong><span>Follow-ups sent</span></div></div>
       <div class="fd-card-grid">
         <a href="#demo-field/requests" class="fd-photo-card"><img src="/brand/watercolor-home/desk-field-request.webp" width="677" height="381" alt="" loading="lazy"><div><small>Office inbox</small><h2>Quote requests</h2><p>Read what the customer needs, price the work, and record their approval.</p><span class="fd-action">Open requests</span></div></a>
@@ -606,7 +633,7 @@
         <button type="button" class="eb-close" data-eb-close aria-label="Close workspace menu">×</button>
       </div>
       <div class="eb-account"><span>TC</span><div><strong>Tina Collins</strong><small>Sample workspace</small></div></div>
-      <label class="eb-picker eb-workspace-picker"><span>Switch workspace</span><select data-eb-workspace><option value="https://teams-demo.theeverbranch.com/#property">Property management</option><option value="#demo-field">Field</option><option value="#demo-makers">Shops &amp; makers</option><option value="#demo-teams">Teams</option><option value="#demo-cafe">Coffee shops</option><option value="#demo-camp" selected>Classes &amp; camps</option></select></label>
+      <label class="eb-picker eb-workspace-picker"><span>Switch workspace</span><select data-eb-workspace><option value="https://teams-demo.theeverbranch.com/#property">Property management</option><option value="#demo-field">Service businesses</option><option value="#demo-makers">Shops &amp; makers</option><option value="#demo-teams">Teams</option><option value="#demo-cafe">Coffee shops</option><option value="#demo-camp" selected>Classes &amp; camps</option></select></label>
       <label class="eb-picker"><span>Session</span><select aria-label="Session" data-eb-picker>
         <option value="#demo-camp/sessions">All sessions</option><option value="#demo-camp/sessions/summer-movement">Summer Movement</option><option value="#demo-camp/sessions/hands-in-motion">Hands in Motion</option><option value="#demo-camp/sessions/rhythm-circle">Rhythm Circle</option>
       </select></label>
@@ -617,8 +644,8 @@
     </aside><div class="eb-app-frame"><header class="eb-mast">
     <div class="eb-title-row"><button type="button" class="eb-menu" data-eb-open aria-controls="demo-camp-rail" aria-expanded="false" aria-label="Open workspace navigation">☰</button>
       <strong class="eb-product">Dance &amp; Sign Camp</strong><span class="eb-demo-label">Interactive demo</span>
-      <label class="eb-compact-switch"><span aria-hidden="true">Switch workspace</span><select data-eb-workspace aria-label="Switch workspace"><option value="https://teams-demo.theeverbranch.com/#property">Property management</option><option value="#demo-field">Field</option><option value="#demo-makers">Shops &amp; makers</option><option value="#demo-teams">Teams</option><option value="#demo-cafe">Coffee shops</option><option value="#demo-camp" selected>Classes &amp; camps</option></select></label></div>
-    <nav class="eb-tiles" aria-label="Demo workspaces"><a class="eb-tile" href="https://teams-demo.theeverbranch.com/#property"><img src="/brand/watercolor-home/properties-banner.webp" width="1672" height="941" alt="" loading="lazy"><span>Property management</span></a><a class="eb-tile" href="#demo-field"><img src="/brand/watercolor-home/field-banner.webp" width="1672" height="941" alt="" loading="lazy"><span>Field</span></a><a class="eb-tile" href="#demo-makers"><img src="/brand/watercolor-home/collection.jpg" width="1672" height="941" alt="" loading="lazy"><span>Shops &amp; makers</span></a><a class="eb-tile" href="#demo-teams"><img src="/brand/watercolor-home/teams-banner.webp" width="1672" height="941" alt="" loading="lazy"><span>Teams</span></a><a class="eb-tile" href="#demo-cafe"><img src="/brand/watercolor-home/coffee-shop.webp" width="1672" height="941" alt="" loading="lazy"><span>Coffee shops</span></a><a class="eb-tile" href="#demo-camp" aria-current="location"><img src="/brand/watercolor-home/camp-banner.webp" width="1672" height="941" alt="" loading="lazy"><span>Classes &amp; camps <b aria-hidden="true">✓</b></span></a></nav>
+      <label class="eb-compact-switch"><span aria-hidden="true">Switch workspace</span><select data-eb-workspace aria-label="Switch workspace"><option value="https://teams-demo.theeverbranch.com/#property">Property management</option><option value="#demo-field">Service businesses</option><option value="#demo-makers">Shops &amp; makers</option><option value="#demo-teams">Teams</option><option value="#demo-cafe">Coffee shops</option><option value="#demo-camp" selected>Classes &amp; camps</option></select></label></div>
+    <nav class="eb-tiles" aria-label="Demo workspaces"><a class="eb-tile" href="https://teams-demo.theeverbranch.com/#property"><img src="/brand/watercolor-home/properties-banner.webp" width="1672" height="941" alt="" loading="lazy"><span>Property management</span></a><a class="eb-tile" href="#demo-field"><img src="/brand/watercolor-home/field-banner.webp" width="1672" height="941" alt="" loading="lazy"><span>Service businesses</span></a><a class="eb-tile" href="#demo-makers"><img src="/brand/watercolor-home/collection.jpg" width="1672" height="941" alt="" loading="lazy"><span>Shops &amp; makers</span></a><a class="eb-tile" href="#demo-teams"><img src="/brand/watercolor-home/teams-banner.webp" width="1672" height="941" alt="" loading="lazy"><span>Teams</span></a><a class="eb-tile" href="#demo-cafe"><img src="/brand/watercolor-home/coffee-shop.webp" width="1672" height="941" alt="" loading="lazy"><span>Coffee shops</span></a><a class="eb-tile" href="#demo-camp" aria-current="location"><img src="/brand/watercolor-home/camp-banner.webp" width="1672" height="941" alt="" loading="lazy"><span>Classes &amp; camps <b aria-hidden="true">✓</b></span></a></nav>
   </header><div class="eb-stage">
   <div class="eb-workarea"><div class="dc-content">
     <header class="dc-top"><div><a id="dc-back" href="#demo-camp" hidden>Camp overview</a><h1 id="camp-workspace-title">Camp overview</h1><p id="dc-context">A family asks for a spot. Tina reviews the request. A dancer joins the circle.</p></div><button id="dc-reset" class="dc-secondary" type="button">Reset demo</button></header>
@@ -663,10 +690,13 @@
     <div class="founder-bio">
       <p class="founder-role">Founder of Everbranch</p>
       <h1 id="founder-title">John <em>Collins</em></h1>
-      <p>In 2015, John and Sarah Collins founded Modern Forestry. Sarah had started making soy candles for their home. When friends encouraged her to sell them, a small business took shape in the Blue Ridge foothills of South Carolina.</p>
-      <p>A wholesale order, an online sale, and a box of candles for Saturday’s market all lead back to the same pouring room. John brought that experience to Everbranch. He wanted the person making the candle and the person answering the customer’s call to have what they needed to do their work.</p>
+      <p>Sarah started pouring soy candles for our home in the South Carolina foothills. Friends wanted some for their homes, too. In 2015, we started Modern Forestry together.</p>
+      <p>At a Saturday market, I wanted to be able to tell a customer when we’d pour her favorite scent again. We had the pieces of the answer spread across our inventory and the Shopify add-ons we used for Candle Cash, texts, and email. I started building Everbranch to bring them together. A sale at the table could help us plan the next pour and remember who was waiting for it.</p>
+      <p>When I took that work beyond our shop, the starting point changed. At Collins Upstate Electric, it’s a homeowner asking for help. The electrician needs the notes from the first call. Once the light is working, the office needs to know it’s time to follow up. That’s the job I built Everbranch Service to do.</p>
+      <p>At Tina’s Dance &amp; Sign Camp, a promise means saving a dancer a spot and letting the family know. For a property team, it means getting a resident’s repair into the hands of the person with the keys. I want whoever picks up the phone next to know what was promised and have what they need to keep it.</p>
       <div class="founder-links">
-        <a href="#inside">Back to Modern Forestry</a>
+        <a href="#inside">Inside Modern Forestry</a>
+        <a href="#demo-field">Follow a service call</a>
         <a href="https://theforestrystudio.com/pages/blog">Read the studio’s story</a>
       </div>
     </div>
@@ -677,7 +707,7 @@
     <a class="mast-identity" href="#opening" aria-label="Everbranch, back to top"><span class="leaf" aria-hidden="true"></span>Everbranch</a>
     <nav class="footer-links" aria-label="Footer navigation"><a href="/platform/start">Start free trial</a><a href="/platform/plans">Pricing</a><a href="/explore/modules">Branches</a><a href="/platform/contact">Contact</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/sms-terms">SMS terms</a><a href="https://theeverbranch.com/login">Log in</a><a class="studio-credit" href="https://evergrovesoftware.com/">Built by Evergrove Software</a></nav>
   </footer>
-  <script src="/brand/watercolor-home/home.js?v=7bfa3b9d5b95"></script>
+  <script src="/brand/watercolor-home/home.js?v=3f92a92555d5"></script>
 
 </body>
 </html>
