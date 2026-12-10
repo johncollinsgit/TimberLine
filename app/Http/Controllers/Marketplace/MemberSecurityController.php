@@ -55,6 +55,9 @@ class MemberSecurityController extends Controller
     {
         $pending = $request->session()->get('marketplace_challenge');
         if (! $pending || $pending['expires'] <= now()->timestamp) {
+            if (isset($pending['destination']['role'])) {
+                $request->session()->flashInput(['role' => $pending['destination']['role']]);
+            }
             $request->session()->forget('marketplace_challenge');
 
             return null;

@@ -1,17 +1,42 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sign in to Markets &amp; Makers</title>
-<style>
-@font-face{font-family:Barlow;src:url('{{ asset('fonts/marketplace/barlow-regular.woff2') }}') format('woff2');font-weight:400}
-@font-face{font-family:'Barlow Semi Condensed';src:url('{{ asset('fonts/marketplace/barlow-semi-condensed-bold.woff2') }}') format('woff2');font-weight:700}
-</style></head>
-<body style="background:#f2f5ee;margin:0;padding:24px 12px;color:#17231c;font-family:Barlow,Arial,sans-serif">
-<div style="display:none;max-height:0;overflow:hidden;opacity:0">Your one-time sign-in button is ready. It expires in 15 minutes.</div>
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#ffffff;border:1px solid #d6dfd0;border-top:3px solid #223a28">
-<tr><td style="padding:26px 30px 22px;border-bottom:1px solid #d9dfd4;color:#223a28;font: bold 26px 'Barlow Semi Condensed','Arial Narrow',Arial,sans-serif"><img src="{{ $message->embed(public_path('images/marketplace/markets-makers-wordmark.png')) }}" width="176" height="43" alt="Markets &amp; Makers" style="display:block;width:176px;max-width:100%;height:auto;border:0"></td></tr>
-<tr><td style="padding:30px"><h1 style="margin:0 0 14px;font: bold 34px 'Barlow Semi Condensed','Arial Narrow',Arial,sans-serif">Sign in to your account.</h1>
-<p style="font-size:16px;line-height:1.6;margin:0 0 24px">Use the button below, then confirm your sign-in on Markets &amp; Makers.</p>
-<table role="presentation" cellpadding="0" cellspacing="0"><tr><td bgcolor="#223a28" style="border-radius:5px;mso-padding-alt:16px 24px"><a clicktracking="off" href="{{ $signInUrl }}" style="display:inline-block;padding:16px 24px;color:#ffffff;font:bold 16px Barlow,Arial,sans-serif;text-decoration:none">Sign in to Markets &amp; Makers</a></td></tr></table>
-<p style="margin:20px 0 0;color:#53644f;font-size:14px;line-height:1.55">This link works once and expires in 15 minutes. If you didn’t request it, you can ignore this email.</p></td></tr>
-<tr><td style="padding:17px 30px;background:#eff2e9;color:#4c5d49;font-size:13px">Markets &amp; Makers &nbsp;·&nbsp; marketsandmakers.com</td></tr></table>
-</td></tr></table></body></html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Your Markets &amp; Makers sign-in link</title>
+    <style>
+        @media (max-width: 480px) {
+            .mail-page { padding: 16px 8px !important; }
+            .mail-inset { padding-left: 24px !important; padding-right: 24px !important; }
+        }
+    </style>
+</head>
+<body style="margin:0;padding:0;background:#f2f2e9;color:#203e30;font-family:Arial,Helvetica,sans-serif">
+    <div style="display:none;max-height:0;overflow:hidden;opacity:0;mso-hide:all">Confirm your sign-in to Markets &amp; Makers. Your link works once and expires in 15 minutes.</div>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f2f2e9">
+        <tr><td class="mail-page" align="center" style="padding:32px 12px">
+            <!--[if mso]><table role="presentation" width="574" cellpadding="0" cellspacing="0"><tr><td><![endif]-->
+            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;max-width:574px;border:1px solid #d6d9c9;background:#fffcf4">
+                <tr><td class="mail-inset" style="padding:22px 32px">
+                    <img src="{{ $message->embed(public_path('images/marketplace/markets-makers-wordmark.png')) }}" alt="Markets &amp; Makers" width="176" height="43" style="display:block;width:176px;max-width:100%;height:auto;border:0;color:#203e30;font:bold 16px Georgia,serif">
+                </td></tr>
+                <tr><td style="padding:0;background:#e9ebdb;font-size:0;line-height:0">
+                    <img src="{{ $message->embed(public_path('images/marketplace/welcome/blue-ridge-email.jpg')) }}" alt="" width="574" style="display:block;width:100%;height:auto;border:0">
+                </td></tr>
+                <tr><td class="mail-inset" style="padding:29px 32px 28px">
+                    <h1 style="margin:0 0 12px;color:#203e30;font:normal 36px/1.12 Georgia,'Times New Roman',serif">Your sign-in link</h1>
+                    <p style="margin:0 0 22px;color:#293f31;font:16px/1.55 Arial,Helvetica,sans-serif">Open the link below, then confirm your sign-in on Markets &amp; Makers.</p>
+                    <table role="presentation" cellpadding="0" cellspacing="0">
+                        <tr><td bgcolor="#234332" style="border-radius:5px;mso-padding-alt:15px 22px">
+                            <a clicktracking="off" href="{{ $signInUrl }}" style="display:inline-block;padding:15px 22px;border-radius:5px;background:#234332;color:#ffffff;font:bold 16px/20px Arial,Helvetica,sans-serif;text-decoration:none">Sign in to Markets &amp; Makers</a>
+                        </td></tr>
+                    </table>
+                    <p style="margin:19px 0 0;color:#475b48;font:14px/1.55 Arial,Helvetica,sans-serif">This link works once and expires in 15 minutes. If you didn’t request it, you can ignore this email.</p>
+                </td></tr>
+                <tr><td class="mail-inset" style="padding:15px 32px;background:#eaf0e4;color:#3f5343;font:13px/1.5 Arial,Helvetica,sans-serif">Markets &amp; Makers &nbsp;·&nbsp; marketsandmakers.com</td></tr>
+            </table>
+            <!--[if mso]></td></tr></table><![endif]-->
+        </td></tr>
+    </table>
+</body>
+</html>

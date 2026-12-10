@@ -10,6 +10,11 @@ class LoginLink extends Model
 
     protected $guarded = [];
 
+    public function available(): bool
+    {
+        return $this->consumed_at === null && $this->expires_at->isFuture();
+    }
+
     protected function casts(): array
     {
         return ['expires_at' => 'datetime', 'consumed_at' => 'datetime'];

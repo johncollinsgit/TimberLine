@@ -12,6 +12,7 @@
         <form id="community-access" action="{{ route('marketplace.public.account.link') }}" method="post" class="stack">@csrf
             @if(is_string(request('maker')))<input type="hidden" name="maker" value="{{ request('maker') }}">@endif
             @if($followMaker)<input type="hidden" name="follow" value="1">@endif
+            @if(request()->boolean('security'))<input type="hidden" name="security" value="1">@endif
             <fieldset class="workspace-choice">
                 <legend>How will you use the market?</legend>
                 <div>

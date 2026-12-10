@@ -41,17 +41,17 @@ class CommunityLoginController extends Controller
     {
         $attempt = $request->session()->pull('marketplace_oauth');
         if (! $attempt || $attempt['provider'] !== $provider || $attempt['expires'] <= now()->timestamp || $request->has('error')) {
-            return $this->retry();
+            return $this->retry($attempt);
         }
 
         try {
             $user = $this->driver($provider)->user();
         } catch (\Exception) {
-            return $this->retry();
+            return $this->retry($attempt);
         }
         $subject = (string) $user->getId();
         if ($subject === '' || strlen($subject) > 191) {
-            return $this->retry();
+            return $this->retry($attempt);
         }
         $identityId = DB::table('marketplace_social_logins')->where(['provider' => $provider, 'subject' => $subject])->value('identity_id');
         $intent = $attempt['intent'];
@@ -75,8 +75,10 @@ class CommunityLoginController extends Controller
         return $accounts->sendLink($request, $email, ['provider' => $provider, 'subject' => $subject]);
     }
 
-    private function retry(): RedirectResponse
+    private function retry(?array $attempt): RedirectResponse
     {
-        return redirect()->route('marketplace.public.account')->with('status', 'Social sign-in did not finish. Try again or use an email link.');
+        return redirect()->route('marketplace.public.account')
+            ->withInput(['role' => $attempt['intent']['role'] ?? null])
+            ->with('status', 'Social sign-in did not finish. Try again or use an email link.');
     }
 }

@@ -505,7 +505,7 @@ test('email link GETs do not consume sign-ins and verified identities see only t
     $this->post('https://marketsandmakers.test/account/verify/'.$token)->assertRedirect('/account');
     $this->get('https://marketsandmakers.test/account/orders/'.$order->id)->assertOk()->assertSee('#MM1001');
     $this->post('https://marketsandmakers.test/account/verify/'.$token)->assertNotFound();
-    $this->get('https://marketsandmakers.test/account/verify/'.$token)->assertNotFound()->assertSee('Get a new link');
+    $this->get('https://marketsandmakers.test/account/verify/'.$token)->assertNotFound()->assertSee('Open your account');
     $this->withSession(['marketplace_identity' => $f['identity']->id])->get('https://marketsandmakers.test/account/orders/'.$order->id)->assertNotFound();
 });
 

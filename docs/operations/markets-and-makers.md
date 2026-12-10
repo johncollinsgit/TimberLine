@@ -53,6 +53,10 @@ Collection earns the verified organizer 2% of net merchandise, capped at the ava
 
 ## Workspace, domain, and access
 
+Sign-in email embeds the marketplace wordmark and a JPEG crop of the Blue Ridge watercolor. The sign-in button, expiry notice and plain-text link work independently of the images. A mail scanner opening the link does not use it. The member confirms on the marketplace, and links expire after 15 minutes. Used or expired links return a private retry screen. A replacement request keeps the selected workspace, including when the link expires on the confirmation screen.
+
+The sign-in sender defaults to the existing verified application address. After the owner approves the rendered email, authenticates the marketplace sending domain, and verifies the forwarding inbox, set `MARKETPLACE_SIGNIN_FROM_ADDRESS=signin@marketsandmakers.com` in the deployment environment. Only marketplace sign-in mail uses that From and Reply-To address. Remove the setting to restore the existing sender and reply behavior. Open and click tracking stay disabled.
+
 Marketplace members can turn on authenticator-app sign-in at `/account/security`. Setup pairs a locally generated QR code or manual key with the member's app and displays eight single-use recovery codes. Customers, makers and organizers confirm their email link, then enter an app code or saved recovery code to open their workspace. The email link and the pending challenge each work once.
 
 Settings changes require sign-in within the last ten minutes. Replacing recovery codes or disabling the authenticator also requires a current app code or an unused recovery code. Each change signs other marketplace sessions out. Staff manage their separate Everbranch authenticator at `/settings/two-factor`.

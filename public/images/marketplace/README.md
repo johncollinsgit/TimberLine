@@ -1,5 +1,7 @@
 # Marketplace image provenance
 
+`welcome/blue-ridge-email.jpg` is a panoramic JPEG crop of the existing `welcome/blue-ridge.webp` landscape for email clients.
+
 The category directory uses licensed photographs as editorial illustrations. Published product cards use their maker's actual listing photos. The four category photographs are cropped for small screens under the [Pexels License](https://www.pexels.com/license/).
 
 - Art & Prints — [Linocut printmaking by sury Onaly](https://www.pexels.com/photo/hands-creating-vibrant-linocut-art-prints-outdoors-31092838/).
