@@ -10,6 +10,8 @@ Business forecast setup can preview one company-scoped monthly P&L, match the ca
 
 The default annual planner groups recorded purchases and refunds across accounts, including split allocations and card purchases. It estimates missing months from available history, suggests category shares, and publishes category funding into monthly budgets. The account worksheet remains available from the category view. Local coverage includes prior imports, allocated entries, refunds and card settlement treatment, changes to income and shares, monthly publication and stale writes. Production status follows the protected release.
 
+Reviewed cash loan payments with an unchanged source category of `uncategorized` display as **Debt payments** in both transaction ledgers and the category planner; unreviewed purchases still request a category. This presentation change touches `transaction-review.js`, `visual-finance.js`, and `CategoryCashPlanner.php`. The two focused Node suites passed (53 tests), PHP syntax and diff checks passed. Protected CI, deployment and live customer verification remain pending.
+
 ## Rolling annual cash planner
 
 Tested for Personal and Business in PR #771. The AnnualCashPlanner and AnnualCashProjection services build a rolling monthly worksheet from synced balances and reviewed bank history. The annual cash plan view previews income and allocation changes, identifies the first account shortfall, and publishes monthly cash targets from a saved plan. Eight focused tests passed with 99 assertions. Desktop and phone browser checks covered recalculation, filtering, and navigation from a shortfall to its account and month. Production release and live verification are pending.
