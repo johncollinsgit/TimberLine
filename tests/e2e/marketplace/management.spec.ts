@@ -158,6 +158,35 @@ test('maker form redirects retain the selected section without changing the comm
     expect(writes).toEqual(['/maker/1/details']);expect(errors).toEqual([]);
 });
 
+test('maker market and fulfillment forms submit the selected action to their declared endpoint', async ({page}) => {
+    const html = fs.readFileSync('storage/framework/testing/marketplace-console/maker-commands.html', 'utf8')
+        .replaceAll('https://marketsandmakers.test', 'http://127.0.0.1:4178');
+    await page.route('http://127.0.0.1:4178/build/assets/*', route =>
+        route.fulfill({path: 'public' + new URL(route.request().url()).pathname}));
+    await page.route('**/maker/1', route => route.fulfill({contentType: 'text/html', body: html}));
+    await page.route('**/*', route => route.request().method() === 'POST' ? route.fulfill({status: 204}) : route.fallback());
+    for (const [label, action, pane] of [
+        ['Apply to join', 'apply', 'markets'], ['Withdraw participation', 'withdraw', 'markets'],
+        ['Confirm shipped', 'shipped', 'orders'], ['Mark ready for pickup', 'ready', 'orders'], ['Confirm collected', 'collected', 'orders'],
+    ]) {
+        await page.goto('/maker/1#' + pane);
+        await expect(page.locator('body')).toHaveAttribute('data-mm-ready', 'true');
+        const form = page.locator('#' + pane + ' form').filter({has: page.locator('input[name="action"][value="' + action + '"]')}).first();
+        if (pane === 'orders') {
+            await form.locator('xpath=ancestor::details[1]/summary').click();
+            if (action === 'shipped') await form.getByLabel('Tracking number').fill('QA-TRACK');
+            if (action === 'collected') await form.getByLabel('Customer’s pickup code').fill('123456');
+        }
+        const destination = new URL((await form.getAttribute('action'))!, page.url());
+        const command = page.waitForRequest(request => request.method() === 'POST');
+        await form.getByRole('button', {name: label, exact: true}).click();
+        const request = await command;
+        expect(new URL(request.url()).pathname).toBe(destination.pathname);
+        expect(new URLSearchParams(request.postData()!).get('action')).toBe(action);
+        expect(new URL((await form.getAttribute('action'))!).hash).toBe('#' + pane);
+    }
+});
+
 for(const width of [390,1024,1440]){
     test('focused maker profile keeps useful section links in one row at '+width+'px',async({page},info)=>{
         await page.setViewportSize({width,height:1000});const {errors,writes}=await fixture(page,'operator');

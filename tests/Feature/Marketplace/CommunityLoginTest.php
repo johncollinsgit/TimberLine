@@ -37,15 +37,15 @@ test('community providers reuse the registered callback and link a confirmed inb
     $email = 'local-maker@example.test';
     $subject = '302941';
     $responses = [];
-    foreach ([1, 2, 3] as $visit) {
+    foreach ([1, 2, 3, 4] as $visit) {
         $responses[] = new Response(200, [], json_encode(['access_token' => 'fixture-access']));
         $responses[] = new Response(200, [], json_encode(['id' => $subject, 'sub' => $subject, 'name' => 'Maker', 'email' => $email]));
     }
     $http = new Client(['handler' => HandlerStack::create(new MockHandler($responses))]);
     Socialite::shouldReceive('buildProvider')->andReturnUsing(fn ($class, $config) => (new $class(request(), $config['client_id'], $config['client_secret'], $config['redirect']))->setHttpClient($http));
     $this->get($this->site.'/account')->assertSee('Continue with Google')->assertSee('Continue with Facebook');
-    $visit = function () use ($provider) {
-        $start = $this->post($this->site.'/account/auth/'.$provider, ['role' => 'maker'])->assertRedirect();
+    $visit = function (array $intent = ['role' => 'maker']) use ($provider) {
+        $start = $this->post($this->site.'/account/auth/'.$provider, $intent)->assertRedirect();
         parse_str(parse_url($start->headers->get('Location'), PHP_URL_QUERY), $query);
         $registered = $provider === 'google' ? $this->googleReturn : $this->site.'/studio-auth/meta/callback';
         expect($query['redirect_uri'])->toBe($registered);
@@ -67,10 +67,14 @@ test('community providers reuse the registered callback and link a confirmed inb
     $identity = Identity::where('email', $email)->firstOrFail();
     $this->assertDatabaseHas('marketplace_social_logins', ['provider' => $provider, 'subject' => $subject, 'identity_id' => $identity->id]);
     $this->post($this->site.'/account/logout');
+    $claimIntent = ['role' => 'market', 'claim_market' => 42];
     $visit()->assertRedirect($this->site.'/sell')->assertSessionHas('marketplace_identity', $identity->id);
     $this->post($this->site.'/account/logout');
+    $visit($claimIntent)->assertRedirect($this->site.'/organizer/setup?claim_market=42')->assertSessionHas('marketplace_identity', $identity->id);
+    $this->post($this->site.'/account/logout');
     IdentityFactor::create(['identity_id' => $identity->id, 'secret' => 'fixture-secret', 'version' => 1]);
-    $visit()->assertRedirect($this->site.'/account/challenge')->assertSessionMissing('marketplace_identity');
+    $visit($claimIntent)->assertRedirect($this->site.'/account/challenge')->assertSessionMissing('marketplace_identity')
+        ->assertSessionHas('marketplace_challenge.destination.claim_market', 42);
     Mail::assertSentCount(1);
 })->with(['google', 'facebook']);
 

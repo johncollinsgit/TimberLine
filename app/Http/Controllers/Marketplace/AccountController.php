@@ -56,7 +56,8 @@ class AccountController extends Controller
             $url = $request->getSchemeAndHttpHost().'/account/verify/'.$token;
         }
         $maker = $this->returnMaker($request)?->slug;
-        $context = array_filter(['maker' => $maker, 'role' => $this->role($request) !== 'customer' ? $this->role($request) : null, 'security' => $request->boolean('security') ? 1 : null]);
+        $context = array_filter(['maker' => $maker, 'role' => $this->role($request) !== 'customer' ? $this->role($request) : null, 'security' => $request->boolean('security') ? 1 : null,
+            'claim_market' => $this->role($request) === 'market' ? $request->integer('claim_market') : null]);
         if ($maker && $request->boolean('follow')) {
             $context['follow_key'] = $this->followKey($token, $maker);
         }
@@ -117,6 +118,7 @@ class AccountController extends Controller
 
         return $sessions->afterPrimary($request, $identity, $link, [
             'social_login' => $this->socialLogin($request, $link),
+            'claim_market' => $request->integer('claim_market'),
             'role' => $this->role($request), 'maker' => $this->returnMaker($request)?->slug, 'follow_id' => $this->requestedFollow($request, $token)?->id, 'security' => $request->boolean('security'),
         ]);
     }

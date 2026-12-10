@@ -28,7 +28,7 @@ class CommunityLoginController extends Controller
     public function start(Request $request, string $provider): RedirectResponse
     {
         $driver = $this->driver($provider);
-        $intent = $request->validate(['role' => 'nullable|in:maker,market,customer', 'maker' => 'nullable|string|max:160', 'follow' => 'nullable|boolean']);
+        $intent = $request->validate(['role' => 'nullable|in:maker,market,customer', 'maker' => 'nullable|string|max:160', 'follow' => 'nullable|boolean', 'claim_market' => 'nullable|integer|min:1']);
         if (empty($intent['role'])) {
             return redirect()->route('marketplace.public.join', ['provider' => $provider, ...$intent]);
         }
@@ -61,6 +61,7 @@ class CommunityLoginController extends Controller
 
             return $sessions->afterPrimary($request, $identity, null, [
                 'role' => $intent['role'] ?? 'customer', 'maker' => $maker?->slug,
+                'claim_market' => $intent['claim_market'] ?? null,
                 'follow_id' => ! empty($intent['follow']) ? $maker?->id : null, 'security' => false,
             ]);
         }

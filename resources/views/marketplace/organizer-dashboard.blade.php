@@ -23,18 +23,18 @@
             $roster = $rosters->get($market->id, collect());
             $editable = ! $past && in_array($market->status, ['draft','published'], true);
             $pickup = $pickups->get('pickup:'.$market->pickup_location_id);
+            $cutoff = app(\App\Services\Marketplace\EventPickupOffers::class)->cutoff($market)->timezone($market->timezone);
+            $available = $market->status === 'published' && $market->pickupLocation?->active && $cutoff->isFuture();
+            $program = $market->pickupProgram;
+            $designated = $program ? $market->organizers->firstWhere('id', $program->organizer_assignment_id) : null;
+            $open = $available && $program?->active && $designated;
+            $manager = $program ? $designated : ($market->organizers->count() === 1 ? $market->organizers->first() : null);
         @endphp
         <article class="panel">
             <header class="heading-row"><h2>{{ $market->name }}</h2><span class="badge">{{ ucfirst($market->status) }}</span></header>
             <p><time datetime="{{ $start->toIso8601String() }}">{{ $start->format('D, M j, Y · g:i a') }}</time>–<time datetime="{{ $end->toIso8601String() }}">{{ $end->format($start->isSameDay($end) ? 'g:i a T' : 'D, M j, Y · g:i a T') }}</time><br>{{ $market->address }}</p>
             @if($editable || $market->cover_photo)
                 @include('marketplace.partials.event-cover-form')
-            @endif
-            @if($editable && $market->pickup_location_id)
-                <form class="inline-actions" method="post" action="{{ route('marketplace.public.pickup.program', $market->id) }}">@csrf
-                    <button class="text-button" name="enabled" value="1">Open event pickup reservations</button>
-                    <button class="text-button" name="enabled" value="0">Close new reservations</button>
-                </form>
             @endif
             @foreach(['applied' => 'Maker requests', 'approved' => 'Approved roster', 'invited' => 'Open invitations'] as $status => $heading)
                 <section class="section-box"><h3>{{ $heading }} ({{ $roster->where('status', $status)->count() }})</h3>
@@ -69,6 +69,17 @@
                 @endif
             @endif
             <section class="section-box"><h3>Pickup activity</h3>
+                @if($market->pickup_location_id)
+                    <p><strong>New reservations {{ $open ? 'open' : 'closed' }}</strong><br>Reservation cutoff <time datetime="{{ $cutoff->toIso8601String() }}">{{ $cutoff->format('M j, Y · g:i a T') }}</time></p>
+                    @if($available && (int) $manager?->identity_id === (int) $identity->id)
+                        <form method="post" action="{{ route('marketplace.public.pickup.program', $market->id) }}">@csrf
+                            <button class="button compact secondary" name="enabled" value="{{ $open ? '0' : '1' }}">{{ $open ? 'Close new reservations' : 'Open event pickup reservations' }}</button>
+                        </form>
+                        <p class="fine-print">Closing reservations keeps existing pickup orders in place.</p>
+                    @elseif($available)
+                        <p>{{ $manager ? 'The designated organizer manages reservations for this date.' : 'Ask the marketplace team to designate a pickup organizer for this date.' }}</p>
+                    @endif
+                @endif
                 @if($pickupIds->contains($market->pickup_location_id))
                     <dl class="inline-actions">
                         <div><dt>To prepare</dt><dd>{{ (int) $pickup?->waiting }}</dd></div>
@@ -81,7 +92,7 @@
                         </p>
                     @endif
                 @elseif($market->pickup_location_id)<p>The marketplace team manages pickup counts for this shared location.</p>
-                @else<p>Pickup is not set up for this event.</p>@endif
+                @else<p>Pickup is not set up for this event. @if($support)<a class="text-link" href="mailto:{{ $support }}?subject={{ rawurlencode('Set up pickup for '.$market->name.' · '.$start->toDateString()) }}">Ask the marketplace team to set up pickup</a>.@else Ask the marketplace team to add a pickup location and collection instructions for this date.@endif</p>@endif
             </section>
         </article>
     @empty

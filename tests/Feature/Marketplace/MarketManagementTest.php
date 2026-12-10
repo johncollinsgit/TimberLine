@@ -268,6 +268,7 @@ test('export marketplace management browser fixtures', function (): void {
     file_put_contents($directory.'/operator-maker.html', $response->getContent());
     $response = $this->withSession(['marketplace_identity' => $f['identity']->id])->get('https://marketsandmakers.test/maker/'.$f['maker']->id)->assertOk();
     file_put_contents($directory.'/maker.html', $response->getContent());
+    Market::where('slug', 'fixture-market-2')->firstOrFail()->makers()->attach($f['maker']->id, ['status' => 'applied']);
     // Distinct >20-line fixtures exercise the existing authorized paginator.
     for ($i = 0; $i < 20; $i++) {
         $sale = marketTestSale($f);
@@ -281,6 +282,14 @@ test('export marketplace management browser fixtures', function (): void {
         $response = $this->get('https://marketsandmakers.test/maker/'.$f['maker']->id.'/stats?days='.$days)->assertOk();
         file_put_contents($directory.'/maker-stats-'.$days.'.html', $response->getContent());
     }
+    // The fulfillment and participation forms use real customer-facing markup.
+    foreach (['shipped', 'ready', 'collected'] as $action) {
+        $sale = marketTestSale($f);
+        $sale->update(['group_key' => $action === 'shipped' ? 'shipping' : 'pickup:1']);
+        $sale->lines()->update(['fulfillment_status' => $action === 'collected' ? 'ready' : 'unfulfilled']);
+    }
+    $commands = $this->withSession(['marketplace_identity' => $f['identity']->id])->get('https://marketsandmakers.test/maker/'.$f['maker']->id)->assertOk();
+    file_put_contents($directory.'/maker-commands.html', $commands->getContent());
     config(['marketplace.account_preview_user_ids' => [$f['owner']->id], 'marketplace.enabled' => false, 'marketplace.checkout_enabled' => false, 'marketplace.host' => '']);
     foreach (array_keys(array_merge(...array_values(\App\Services\Marketplace\MarketplaceManagementPresentation::groups()))) as $tab) {
         $response = $this->get('https://app.theeverbranch.test/marketplace/preview?tab='.$tab)->assertOk();

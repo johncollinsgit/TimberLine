@@ -36,6 +36,16 @@ class Market extends Model
         return $this->belongsTo(PickupLocation::class);
     }
 
+    public function pickupProgram()
+    {
+        return $this->hasOne(PickupProgram::class, 'market_id');
+    }
+
+    public function organizers()
+    {
+        return $this->hasMany(MarketOrganizer::class);
+    }
+
     public function source()
     {
         return $this->hasOne(MarketSource::class);

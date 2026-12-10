@@ -82,6 +82,24 @@ function paidPickup($test, PickupOffer $offer, bool $mode = false): EventPickupL
     return EventPickupLine::findOrFail($line->id);
 }
 
+test('the organizer sees one reservation action and its cutoff while paid pickups retain their terms', function () {
+    $dashboard = $this->base.'/organizer';
+    $this->withSession(['marketplace_identity' => $this->host->id])->get($dashboard)
+        ->assertOk()->assertSeeText('New reservations closed')->assertSeeText('Dec 11, 2026 · 5:00 pm EST')
+        ->assertSeeText('Open event pickup reservations')->assertDontSeeText('Close new reservations');
+    $pickup = paidPickup($this, enrolledPickup($this));
+    $terms = $pickup->getRawOriginal();
+    $this->withSession(['marketplace_identity' => $this->host->id])->get($dashboard)
+        ->assertOk()->assertSeeText('New reservations open')->assertSeeText('Close new reservations')->assertDontSeeText('Open event pickup reservations');
+    $this->post($this->enable, ['enabled' => 0])->assertRedirect();
+    $this->get($dashboard)->assertOk()->assertSeeText('New reservations closed')->assertSeeText('Open event pickup reservations');
+    expect($pickup->fresh()->getRawOriginal())->toBe($terms);
+    expect($pickup->line->order->review_required)->toBeFalse();
+    $this->travelTo(Carbon::parse('2026-12-11 22:01:00', 'UTC'));
+    $this->get($dashboard)->assertOk()->assertSeeText('New reservations closed')->assertDontSeeText('Open event pickup reservations');
+    $this->post($this->enable, ['enabled' => 1])->assertConflict();
+});
+
 test('event and maker opt in separately, stock gates payment, and approvals belong to one buyer and expire without an order', function () {
     $this->withSession(['marketplace_identity' => $this->shopper->id])->post($this->enable, ['enabled' => 1])->assertForbidden();
     $offer = enrolledPickup($this, 'personalized');
