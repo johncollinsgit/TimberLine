@@ -18,6 +18,7 @@
         $cover = $covers->display($market, 'hero');
         $post = $covers->instagram($market);
     @endphp
+    @include('marketplace.plus.save')
     @if($cover['scope'] === 'artwork' && $post)
         @php($permalink = 'https://www.instagram.com/'.($post['type'] ?? 'p').'/'.$post['post'].'/')
         <section class="event-inline-post" data-organizer-media aria-labelledby="event-organizer-post-title">

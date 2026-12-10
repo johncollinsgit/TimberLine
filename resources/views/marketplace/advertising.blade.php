@@ -15,6 +15,7 @@
     </section>
     <section id="ad-inquiry"><h2>Request a placement</h2>
     @if($maker)
+        <p><a class="button secondary" href="{{ route('marketplace.public.plus.workspace',$maker->id) }}">Upcoming markets · Maker Plus</a></p>
         <form class="stack panel" method="post" action="{{ route('marketplace.public.maker.advertising', $maker->id) }}">@csrf
             <strong>{{ $maker->name }}</strong>
             <label>Campaign name<input name="title" required maxlength="120" value="{{ old('title') }}"></label>

@@ -6,6 +6,29 @@ use Illuminate\Support\Facades\Schema;
 
 uses(Tests\TestCase::class);
 
+it('restores alert delivery constraints without dropping a previous delivery', function () {
+    (require database_path('migrations/2026_10_20_120000_create_marketplace_tables.php'))->up();
+    (require database_path('migrations/2026_10_20_140000_add_marketplace_markets_and_reporting.php'))->up();
+    $migration = require database_path('migrations/2026_12_11_000000_create_marketplace_event_alerts.php');
+    $migration->up();
+    $table = 'marketplace_alert_deliveries';
+    $member = DB::table('marketplace_identities')->insertGetId(['email' => 'alert-recovery@example.test', 'active' => true]);
+    try {
+        $row = DB::table($table)->insertGetId(['identity_id' => $member, 'channel' => 'email', 'state' => 'accepted',
+            'delivery_key' => 'recovery', 'delivery_ref' => (string) \Illuminate\Support\Str::uuid(), 'maker_ids' => '[]']);
+        Schema::table($table, fn (Blueprint $t) => $t->dropForeign('marketplace_alert_deliveries_identity_id_fk'));
+        Schema::table($table, fn (Blueprint $t) => $t->dropUnique('mm_alert_send_uq'));
+        $migration->up();
+        $migration->up();
+        expect(Schema::hasIndex($table, 'mm_alert_send_uq', 'unique'))->toBeTrue()
+            ->and(collect(Schema::getForeignKeys($table))->firstWhere('columns', ['identity_id'])['foreign_table'])->toBe('marketplace_identities')
+            ->and(DB::table($table)->where('id', $row)->value('state'))->toBe('accepted');
+    } finally {
+        DB::table($table)->where('identity_id', $member)->delete();
+        DB::table('marketplace_identities')->where('id', $member)->delete();
+    }
+});
+
 it('restores marketplace social account constraints without losing a confirmed login', function (): void {
     (require database_path('migrations/2026_10_20_120000_create_marketplace_tables.php'))->up();
     $migration = require database_path('migrations/2026_12_10_220000_create_marketplace_social_logins.php');

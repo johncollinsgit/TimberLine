@@ -412,3 +412,11 @@ long-film post and withdraws “Pricing a first candle batch” in one transacti
 `--restore` restores the old post and withdraws the film. Each post retains its
 own views, media and original history. The film plays through YouTube’s official
 embeddable player. The direct YouTube link remains available if the player is blocked.
+
+### Maker Plus founding pilot
+
+Operators can grant an approved maker one 30-day trial on their operator profile. The trial begins when granted, requires no card and expires without billing. In **Promote your shop → Upcoming markets**, the owner can feature their confirmed, published appearances and review aggregate saves and delivery counts. Shoppers can opt into individual makers’ weekly emails, save an occurrence on its public page, and manage consent in **Account → Event alerts**. Saving an event does not change an order or reserve a pickup.
+
+The existing marketplace identity owns each preference. A follow, purchase, pickup or phone number supplied for an order does not enroll the customer. Monday digests group appearances into one email per participating shopper. Texts require a shopper to confirm from their own number and opt in for the individual occurrence. The scheduler rechecks event date, cancellation, roster and consent before sending. STOP disconnects the number. Contact details are private to the platform.
+
+The email and SMS switches default off. Set MARKETPLACE_EVENT_EMAIL_ENABLED only after verifying the sender domain and delivery receipt webhook. For texts, set MARKETPLACE_EVENT_MESSAGING_SERVICE_SID and MARKETPLACE_EVENT_SMS_ENABLED after verifying the support number is an approved sender in that Twilio service and confirming inbound and status webhooks. Granting a trial does not switch on either channel. Run the existing application scheduler for delivery and video processing. It checks the dedicated maker-video queue, starts a bounded worker when work is ready, and can coexist with the supervised worker.
