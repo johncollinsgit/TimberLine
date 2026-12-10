@@ -29,6 +29,11 @@
 </header>
 @include('marketplace.partials.mobile-navigation')
 <main id="main">
+    @unless(request()->routeIs('marketplace.public.home', 'marketplace.public.sell', 'marketplace.public.account', 'marketplace.public.join'))
+        <div class="market-painted-edge" aria-hidden="true"></div>
+    @elseif(session('marketplace_identity') && request()->routeIs('marketplace.public.account', 'marketplace.public.join'))
+        <div class="market-painted-edge" aria-hidden="true"></div>
+    @endunless
     @if(session('status'))<div class="notice" role="status">{{ session('status') }}</div>@endif
     @if($errors->any())<div class="notice error" role="alert"><strong>Please check these details.</strong><ul>@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif
     @yield('content')

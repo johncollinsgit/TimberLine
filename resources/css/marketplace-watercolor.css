@@ -1,0 +1,70 @@
+:root { --market-gutter: clamp(1.25rem, 4vw, 5rem); --market-pine: #214a36; --market-parchment: #fffcf4; }
+.market-public-site body { background-color: #f8f7ef; }
+.market-public-site .site-header { background: #fffdf6; }
+.market-public-site :where(a, button, summary):focus-visible { outline: 3px solid #97531f; outline-offset: 3px; }
+.market-painted-edge { height: clamp(2.4rem, 5vw, 5rem); background: #c9d8cb url('/images/marketplace/welcome/blue-ridge.webp') center 61% / cover; }
+.painted-feed, .painted-sell, .account-painting { color: #193e33; background-color: #f6efdf; background-repeat: no-repeat; background-size: cover; }
+.painted-feed { padding: clamp(1.4rem, 3vw, 3.4rem) var(--market-gutter); background-image: linear-gradient(90deg, #fff8e9eb, #fff6df8a 36%, transparent 70%), url('/images/marketplace/welcome/blue-ridge.webp'); background-position: center 55%; }
+.painted-feed img { display: block; width: clamp(8rem, 13vw, 13rem); height: auto; margin-bottom: .8rem; }
+.market-public-site .painted-feed h1 { font: 500 clamp(2.5rem, 4.8vw, 5.1rem)/1 Georgia, serif; letter-spacing: -.055em; margin: 0; }
+.painted-feed h1 span { color: #ac602e; }
+.painted-sell { display: grid; align-items: center; min-height: clamp(24rem, 32vw, 38rem); padding: clamp(2rem, 4vw, 5rem) var(--market-gutter); background-image: linear-gradient(90deg, #fff8ebf0, #fff7e7d4 26%, transparent 64%), url('/images/marketplace/welcome/makers-meadow.webp'); background-position: center 58%; }
+.sell-invitation { width: min(46%, 44rem); }
+.market-public-site .painted-sell .maker-invitation { font: 500 clamp(2.35rem, 3.7vw, 4.8rem)/1.03 Georgia, serif; letter-spacing: -.047em; text-wrap: balance; margin: 0; color: #193e33; }
+.sell-invitation > p { max-width: 44ch; line-height: 1.5; margin: 1.1rem 0; }
+.market-public-site .page-shell.sell-floor { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: clamp(2rem, 5vw, 6rem); align-items: start; }
+.sell-stories, .sell-start { min-width: 0; }
+.sell-stories .website-offer, .sell-start > h2 { margin-top: 0; }
+.sell-start { scroll-margin-top: 1rem; }
+.market-public-site .watercolor-account { align-items: stretch; gap: 0; overflow: hidden; border: 1px solid #d5d6c8; border-radius: 1.3rem; background: var(--market-parchment); }
+.watercolor-account > section { padding: clamp(1.25rem, 3.1vw, 4rem); }
+.watercolor-account .text-link, .watercolor-account .button.secondary { display: inline-flex; margin: .4rem .65rem .2rem 0; }
+.account-painting { padding: clamp(2rem, 3.5vw, 4rem); min-height: 24rem; background-image: linear-gradient(180deg,#fff8ecf2, #fff8eccc 30%, transparent 65%),url('/images/marketplace/welcome/blue-ridge.webp'); background-position: 64% center; }
+.account-painting img { display: block; width: min(75%, 18rem); height: auto; }
+.account-painting p { max-width: 14ch; font: 500 clamp(2.4rem, 3.7vw, 4.5rem)/1 Georgia,serif; letter-spacing: -.05em; margin: 1.4rem 0 .7rem; }
+.account-painting span { font-size: 1.15rem; }
+.social-login { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); gap: .6rem; margin: 1.15rem 0; }
+.social-login-choice { display: flex; align-items: center; justify-content: center; gap: .5rem; min-height: 46px; padding: .65rem; border: 1px solid #bbc6b9; border-radius: .6rem; background: #fff; color: #203e30; font: 600 .95rem var(--sans); text-decoration: none; }
+.social-login-choice:disabled { color: #525d54; background: #f4f4eb; cursor: default; }
+.social-login-choice small { font-size: .75rem; font-weight: 450; }
+.social-monogram { font: bold 1.15rem Arial,sans-serif; }
+.social-monogram.google { color: #3265aa; }
+.social-monogram.facebook { color: #2257a5; text-transform: lowercase; }
+.market-public-site .craft-auth .auth-print { background: url('/images/marketplace/welcome/blue-ridge.webp') 62% center / cover; }
+.mm-console .mm-workspace .mm-topbar { background: linear-gradient(90deg,#fffdf3 24%,#fffbedbd 67%,#fff9ed7a),url('/images/marketplace/welcome/blue-ridge.webp') center 57% / cover; }
+.community-prompt { position: fixed; inset: 0; width: min(25rem, calc(100% - 2rem)); padding: 0; margin: auto; overflow: auto; max-height: 90dvh; border: 1px solid #c0c9b8; border-radius: 1rem; background: var(--market-parchment); color: var(--market-pine); }
+.community-prompt::backdrop { background: #10251ccc; }
+.community-prompt .welcome-close { position: absolute; right: .65rem; top: .65rem; width: 44px; height: 44px; border-radius: 50%; border: 1px solid #b7c0aa; background: #fffdf1; color: var(--market-pine); font-size: 1.5rem; cursor: pointer; }
+.prompt-art { height: 8rem; background: url('/images/marketplace/welcome/makers-meadow.webp') center 70% / cover; }
+.prompt-copy { display: grid; justify-items: start; gap: 1rem; padding: 1.5rem; }
+.prompt-copy h2, .prompt-copy p { margin: 0; }
+.prompt-copy h2 { font: 500 2rem/1.1 Georgia,serif; letter-spacing: -.045em; }
+.preview-fallback { position: fixed; inset: 0; z-index: 99; display: grid; align-content: end; justify-items: center; padding: 2rem; }
+@media (min-width: 701px) {
+    .market-public-site .site-header { display: flex; flex-wrap: wrap; gap: .5rem 1.2rem; padding: .65rem var(--market-gutter); }
+    .market-public-site .site-header nav { display: flex; flex: 1 1 auto; flex-wrap: wrap; width: auto; align-items: center; justify-content: center; gap: .15rem; margin: 0; padding: 0; order: 0; border: 0; }
+    .market-public-site .site-header nav a, .market-public-site .header-actions > a, .market-public-site .feed-tabs a, .market-public-site .role-picker a { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; padding-inline: clamp(.6rem, .8vw, 1rem); border-radius: .5rem; }
+    .market-public-site .site-header nav a { font-size: 1rem; white-space: nowrap; }
+    .market-public-site .site-header nav a:is(:hover,[aria-current="page"]) { background: #e7eddd; color: #1f442c; }
+    .market-public-site .header-actions { gap: .25rem; margin-left: auto; flex: 0 0 auto; }
+    .market-public-site .craft-floor.community-floor, .market-public-site .market-shop { width: calc(100% - var(--market-gutter) * 2); max-width: none; }
+    .market-public-site .page-shell:not(.narrow):not(.craft-auth) { max-width: none; padding-inline: var(--market-gutter); }
+    .market-public-site .page-shell.narrow { max-width: 64rem; }
+    .market-public-site .page-shell.market-social-feed > :is(.community-entry,article,form,nav,details) { max-width: 68rem; }
+}
+@media (min-width: 701px) and (max-width: 1220px) {
+    .market-public-site .site-header nav { order: 3; flex-basis: 100%; justify-content: flex-start; border-top: 1px solid #dce0d3; }
+}
+@media (max-width: 850px) {
+    .sell-invitation { width: min(74%, 36rem); }
+    .market-public-site .page-shell.sell-floor { grid-template-columns: 1fr; }
+    .sell-start { grid-row: 1; }
+}
+@media (max-width: 700px) {
+    .painted-sell { min-height: 0; padding-bottom: 8rem; background-position: 63% center; background-image: linear-gradient(180deg,#fff9edf7,#fff7e4ec 48%,transparent 94%),url('/images/marketplace/welcome/makers-meadow.webp'); }
+    .sell-invitation { width: 100%; }
+    .watercolor-account .account-painting { grid-row: 1; min-height: 12rem; padding: 1.4rem; background-position: center 56%; }
+    .account-painting img { width: 9rem; }
+    .account-painting p { font-size: 1.9rem; max-width: 20ch; margin: .65rem 0 .3rem; }
+    .account-painting span { font-size: .98rem; }
+}
