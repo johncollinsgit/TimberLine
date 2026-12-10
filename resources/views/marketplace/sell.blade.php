@@ -20,7 +20,7 @@
         </div>
     </section>
     <div class="narrow" id="creator-start"><h2>Start your maker page</h2>
-    <p>Apply with your business name, town, and story. You can add a personal profile later if you’d like shoppers to meet you. Once approved, you can request video access in Maker Studio. Upload a short or a long video and submit it for review.</p>
+    <p>Apply with your business name, town, and story. You can add a personal profile later if you’d like shoppers to meet you. Connect your Everbranch website to share a collection and keep your shop updated automatically. Once approved, you can request video access in Maker Studio. Upload a short or a long video and submit it for review.</p>
     <section aria-labelledby="seller-terms">
         <h3 id="seller-terms">Free to list. Fees when you sell.</h3>
         <p>List your goods for $0. Standard marketplace checkout fees are 6.5% of merchandise sales, plus 3% + 25¢ per order for payment processing and 20¢ per unit sold. Verified Everbranch Retail makers qualify for a 5% marketplace fee.</p>

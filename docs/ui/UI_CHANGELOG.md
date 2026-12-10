@@ -1,3 +1,7 @@
+## Maker shop collection onboarding
+
+Everbranch website managers can preview a collection, share it on their Markets & Makers maker page and open the public result. Both the maker dashboard and the Everbranch Collections screen lead to setup. Shared product cards follow edits on the source website.
+
 ## Evergrove Software link previews
 
 Evergrove’s homepage share card uses the watercolor landscape from its video opening with the line “Software built around your work.” The homepage advertises the new image URL, and the previous image address serves the same artwork.

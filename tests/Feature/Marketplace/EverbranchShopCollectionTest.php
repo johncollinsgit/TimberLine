@@ -1,0 +1,121 @@
+<?php
+
+use App\Models\Marketplace\Identity;
+use App\Models\Marketplace\Listing;
+use App\Models\Marketplace\Maker;
+use App\Models\Marketplace\Membership;
+use App\Models\Marketplace\Store;
+use App\Models\Tenant;
+use App\Models\TenantModuleEntitlement;
+use App\Models\User;
+use App\Models\WebsiteCollection;
+use App\Models\WebsiteProduct;
+use App\Services\ManagedWebsite\ManagedWebsiteService;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Route;
+
+beforeEach(function () {
+    $this->withoutVite();
+    Http::preventStrayRequests();
+    $this->tenant = Tenant::create(['name' => 'Fir Studio', 'slug' => 'fir-studio']);
+    $this->admin = User::factory()->tenantAdmin()->create(['is_active' => true, 'email_verified_at' => now(), 'approved_at' => now()]);
+    $this->admin->tenants()->attach($this->tenant->id, ['role' => 'admin', 'membership_active' => true]);
+    config(['marketplace.host' => 'marketsandmakers.test', 'marketplace.enabled' => true, 'marketplace.checkout_provider' => 'everbranch',
+        'app.url' => 'https://app.theeverbranch.test', 'managed_website.editor_enabled' => true, 'managed_website.publishing_enabled' => true,
+        'managed_website.public_render_enabled' => true, 'managed_website.editor_tenant_ids' => [$this->tenant->id]]);
+    Route::middleware('web')->group(base_path('routes/marketplace.php'));
+    $routes = new Illuminate\Routing\RouteCollection;
+    foreach (collect(Route::getRoutes()->getRoutes())->sortBy(fn ($route) => str_starts_with((string) $route->getName(), 'marketplace.public.') ? 0 : 1) as $route) {
+        $routes->add($route);
+    }
+    Route::setRoutes($routes);
+    Store::create(['tenant_id' => Tenant::create(['name' => 'Marketplace', 'slug' => 'market-store'])->id,
+        'host' => 'marketsandmakers.test', 'name' => 'Markets', 'verified_at' => now()]);
+    $this->maker = Maker::create(['name' => 'Fir Studio', 'slug' => 'fir-studio', 'status' => 'approved', 'city' => 'Easley', 'story' => 'Small batches']);
+    $this->owner = Identity::create(['email' => 'maker@example.test', 'active' => true]);
+    Membership::create(['maker_id' => $this->maker->id, 'identity_id' => $this->owner->id, 'role' => 'owner', 'active' => true]);
+    TenantModuleEntitlement::create(['tenant_id' => $this->tenant->id, 'module_key' => 'managed_website', 'availability_status' => 'available',
+        'enabled_status' => 'enabled', 'billing_status' => 'add_on_comped', 'entitlement_source' => 'test', 'price_source' => 'catalog']);
+    $websites = app(ManagedWebsiteService::class);
+    $this->site = $websites->createSite($this->tenant, $this->admin);
+    $websites->publish($this->site->fresh(), $this->admin);
+    $this->site->refresh();
+    $this->collection = WebsiteCollection::create(['tenant_id' => $this->tenant->id, 'tenant_site_id' => $this->site->id,
+        'title' => 'Winter work', 'handle' => 'winter-work', 'status' => 'active']);
+    $this->dashboard = 'https://marketsandmakers.test/maker/'.$this->maker->id;
+    $this->workspace = 'https://app.theeverbranch.test/marketplace/workspaces/'.$this->maker->id;
+    $this->profile = 'https://marketsandmakers.test/makers/'.$this->maker->slug.'?section=products';
+});
+
+it('connects a maker, previews and shares a collection, and follows product editor changes on the public shop', function () {
+    $this->withSession(['marketplace_identity' => $this->owner->id])->get($this->dashboard)->assertOk()->assertSeeText('Connect your Everbranch shop');
+    $handoff = $this->post($this->dashboard.'/connect')->assertRedirect()->headers->get('Location');
+    $this->actingAs($this->admin)->withSession(['active_tenant_id' => $this->tenant->id]);
+    $this->get($handoff)->assertOk()->assertSeeText('Fir Studio');
+    $this->post($handoff, ['tenant_id' => $this->tenant->id, 'consent' => 1])->assertRedirect();
+    $this->get('https://app.theeverbranch.test'.route('managed-website.collections.index', ['tenant' => $this->tenant->slug], false))
+        ->assertOk()->assertSeeText('Choose a collection for Fir Studio')->assertSee($this->workspace.'#shop-collection');
+    $this->get($this->workspace)->assertOk()->assertSeeText('Choose a collection')->assertSeeText('Winter work');
+    $this->get(route('managed-website.products.index', ['tenant' => $this->tenant->slug]))->assertOk();
+    $data = ['catalog_form' => 1, 'title' => 'Birch bowl', 'handle' => 'birch-bowl', 'description' => 'Turned by hand',
+        'status' => 'active', 'product_type' => 'physical', 'track_inventory' => true, 'collection_ids' => [$this->collection->id],
+        'retained_media' => [], 'image_urls' => 'https://images.example.test/bowl.jpg',
+        'variants' => [['title' => 'Natural', 'sku' => 'BOWL', 'price' => '30.00', 'inventory_quantity' => 2, 'is_available' => true]]];
+    $this->postJson(route('managed-website.products.store'), $data)->assertRedirect();
+    $product = WebsiteProduct::where('handle', 'birch-bowl')->firstOrFail();
+    $this->get($this->workspace.'?collection='.$this->collection->id)->assertOk()->assertSeeText('Birch bowl')->assertSeeText('Share this collection');
+    $this->get($this->profile)->assertOk()->assertDontSeeText('Birch bowl');
+    $this->post($this->workspace.'/collection', ['collection_id' => $this->collection->id])->assertRedirect();
+    $this->get($this->workspace)->assertOk()->assertSeeText('View my shop');
+    $this->get($this->profile)->assertOk()->assertSeeText('Winter work')->assertSeeText('Birch bowl')->assertSeeText('$30.00')
+        ->assertSee('https://fir-studio.theeverbranch.com/products/birch-bowl')->assertSee('https://images.example.test/bowl.jpg');
+    $data['revision'] = 1;
+    $data['variants'][0] = [...$data['variants'][0], 'id' => $product->variants()->firstOrFail()->id, 'price' => '34.00', 'inventory_quantity' => 0];
+    $data['title'] = 'Carved birch bowl';
+    $data['image_urls'] = 'https://images.example.test/carved.jpg';
+    $this->putJson('https://app.theeverbranch.test'.route('managed-website.products.update', ['product' => $product, 'tenant' => $this->tenant->slug], false), $data)->assertRedirect();
+    $this->flushSession();
+    auth()->forgetGuards();
+    $this->get($this->profile)->assertOk()->assertSeeText('Carved birch bowl')->assertSeeText('$34.00')->assertSeeText('Currently unavailable')
+        ->assertSee('https://images.example.test/carved.jpg')->assertDontSee('https://images.example.test/bowl.jpg')->assertDontSeeText('$30.00');
+    $this->get('https://fir-studio.theeverbranch.com/products/birch-bowl')->assertOk()->assertSeeText('Carved birch bowl');
+    $product->update(['status' => 'draft']);
+    $this->get($this->profile)->assertOk()->assertDontSeeText('Carved birch bowl');
+    $product->update(['status' => 'active']);
+    $product->collections()->detach();
+    $this->get($this->profile)->assertOk()->assertDontSeeText('Carved birch bowl');
+    $product->collections()->attach($this->collection->id, ['tenant_id' => $this->tenant->id]);
+    $this->get($this->profile)->assertOk()->assertSeeText('Carved birch bowl');
+    expect(Listing::count())->toBe(0);
+});
+
+it('limits sharing to the linked workspace and honors withdrawal, publication and maker approval', function () {
+    $this->maker->update(['tenant_id' => $this->tenant->id]);
+    $this->actingAs($this->admin);
+    $other = Tenant::create(['name' => 'Other store', 'slug' => 'other-store']);
+    $otherSite = app(ManagedWebsiteService::class)->createSite($other, null);
+    $private = WebsiteCollection::create(['tenant_id' => $other->id, 'tenant_site_id' => $otherSite->id,
+        'title' => 'Private collection', 'handle' => 'private', 'status' => 'active']);
+    $this->get($this->workspace)->assertOk()->assertDontSeeText('Private collection');
+    $this->get($this->workspace.'?collection='.$private->id)->assertNotFound();
+    $this->post($this->workspace.'/collection', ['collection_id' => $private->id])->assertNotFound();
+    $this->post($this->workspace.'/collection', ['collection_id' => $this->collection->id])->assertRedirect();
+    $this->maker->update(['status' => 'pending']);
+    $this->get($this->profile)->assertNotFound();
+    $this->maker->update(['status' => 'approved']);
+    $this->get($this->profile)->assertOk()->assertSeeText('Winter work');
+    $this->site->update(['public_enabled' => false]);
+    $this->get($this->profile)->assertOk()->assertDontSeeText('Winter work');
+    $this->site->update(['public_enabled' => true]);
+    $this->collection->update(['status' => 'draft']);
+    $this->get($this->profile)->assertOk()->assertDontSeeText('Winter work');
+    $this->collection->update(['status' => 'active']);
+    $this->maker->update(['tenant_id' => $other->id]);
+    $this->get($this->profile)->assertOk()->assertDontSeeText('Winter work');
+    $this->maker->update(['tenant_id' => $this->tenant->id]);
+    $this->admin->tenants()->updateExistingPivot($this->tenant->id, ['membership_active' => false]);
+    $this->delete($this->workspace.'/collection')->assertNotFound();
+    $this->admin->tenants()->updateExistingPivot($this->tenant->id, ['membership_active' => true]);
+    $this->delete($this->workspace.'/collection')->assertRedirect();
+    $this->get($this->profile)->assertOk()->assertDontSeeText('Winter work');
+});
