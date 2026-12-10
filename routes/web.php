@@ -277,6 +277,10 @@ Route::get('/', function (
         return redirect()->route('login');
     }
 
+    if ($isPlatformPublicHost) {
+        return view('platform.watercolor-home');
+    }
+
     return $platformPagesController->promo($experienceService);
 })->name('home');
 

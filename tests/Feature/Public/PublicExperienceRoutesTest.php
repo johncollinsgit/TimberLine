@@ -2,10 +2,10 @@
 
 use App\Models\User;
 
-test('guest home route renders the marketing landing page by default', function (): void {
+test('the platform promo route retains its product tour and acquisition links', function (): void {
     $cacheTag = (string) config('everbranch.brand_assets.cache_tag');
 
-    $this->get('http://theeverbranch.com/')
+    $this->get('http://theeverbranch.com/platform/promo')
         ->assertOk()
         ->assertSee('class="fb-public-body eb-studio-body"', false)
         ->assertSeeText('Pricing')
@@ -97,11 +97,34 @@ test('authenticated users are still redirected away from the public home route',
         ->assertRedirect(route('workspace.first-login', absolute: false));
 });
 
-test('public home route keeps field-service examples available', function (): void {
-    $this->get('http://theeverbranch.com/')
+test('guests can explore camp and business demos and open their login from the public home', function (): void {
+    $this->get('https://theeverbranch.com/')
         ->assertOk()
-        ->assertSeeText('Field & service teams')
-        ->assertSeeText('Give office and field teams one living record for every job.');
+        ->assertViewIs('platform.watercolor-home')
+        ->assertSeeText('A companion for your business')
+        ->assertSeeText('Businesses using Everbranch')
+        ->assertSee('href="#demo-field"', false)
+        ->assertSee('href="#demo-makers"', false)
+        ->assertSee('href="#demo-camp"', false)
+        ->assertSee('href="https://theeverbranch.com/login"', false)
+        ->assertSee('href="/platform/plans"', false)
+        ->assertSee('href="/platform/contact"', false)
+        ->assertSee('href="/privacy"', false)
+        ->assertSee('href="/terms"', false);
+});
+
+test('the public homepage link preview uses the companion title and landscape image', function (): void {
+    $image = '/brand/watercolor-home/everbranch-share-companion.jpg';
+    $this->get('https://theeverbranch.com/')
+        ->assertOk()
+        ->assertSee('<meta property="og:title" content="The perfect companion for your business">', false)
+        ->assertSee('<meta name="twitter:title" content="The perfect companion for your business">', false)
+        ->assertSee('<meta property="og:image" content="https://theeverbranch.com'.$image.'">', false)
+        ->assertSee('<meta name="twitter:image" content="https://theeverbranch.com'.$image.'">', false);
+
+    $dimensions = getimagesize(public_path(ltrim($image, '/')));
+    expect($dimensions)->not->toBeFalse()
+        ->and([$dimensions[0], $dimensions[1]])->toBe([1200, 630]);
 });
 
 test('public industry example pages remain isolated from tenant and Shopify surfaces', function (): void {
