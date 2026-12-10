@@ -30,7 +30,11 @@
         'title' => 'Evergrove Software | Custom software, websites, and automation',
         'description' => $positioning['summary'] ?? 'Evergrove builds custom websites, internal apps, portals, automation, and proven software products for owner-led businesses.',
         'brand_assets' => $brandAssets,
+        'twitter_card' => 'summary_large_image',
     ])
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:alt" content="Evergrove Software. Software built around your work. A watercolor of autumn leaves over a wooded valley.">
 </head>
 <body class="eg-public-body eg-public-body--launch" data-premium-motion="public">
     @include('platform.partials.premium-motion')
