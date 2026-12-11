@@ -24,8 +24,9 @@ class DanceSiteController extends Controller
             'group' => 'Watershed co-op',
         ],
         'camps' => [
-            'title' => 'Dance & sign camps', 'label' => 'Summer & Christmas', 'image' => 'studio-class-portrait',
-            'alt' => 'The class and its two instructors pose together in the studio.',
+            'title' => 'Dance & sign camps', 'label' => 'Summer & Christmas', 'image' => 'teaching-lift',
+            'alt' => 'A teacher supports a student in a lift, her arms outstretched as the other dancers watch.',
+            'cardPhoto' => ['image' => 'studio-class-portrait', 'alt' => 'The class and its two instructors pose together in the studio.'],
             'description' => 'Explore dance and sign language in seasonal camp groups for ages 4–9 and 9 and up.',
             'group' => 'Seasonal camps',
         ],
