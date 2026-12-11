@@ -36,6 +36,34 @@ it('recovers message indexes and relationships without losing privacy choices or
     }
 });
 
+it('resumes saved-event watch columns and the outbox index while retaining existing consent', function () {
+    (require database_path('migrations/2026_10_20_120000_create_marketplace_tables.php'))->up();
+    (require database_path('migrations/2026_10_20_140000_add_marketplace_markets_and_reporting.php'))->up();
+    (require database_path('migrations/2026_12_11_000000_create_marketplace_event_alerts.php'))->up();
+    $migration = require database_path('migrations/2026_12_11_030000_add_saved_event_change_alert_preferences.php');
+    $saves = 'marketplace_saved_events';
+    $deliveries = 'marketplace_alert_deliveries';
+    $migration->up();
+    Schema::table($saves, fn (Blueprint $t) => $t->dropColumn('sms_change_watch'));
+    Schema::table($deliveries, fn (Blueprint $t) => $t->dropIndex('mm_alert_queued'));
+    $member = DB::table('marketplace_identities')->insertGetId(['email' => 'qa-change-recovery@example.test']);
+    $event = DB::table('marketplace_markets')->insertGetId(['slug' => 'qa-change-recovery', 'name' => 'Fixture', 'address' => 'Fixture',
+        'starts_at' => now(), 'ends_at' => now()->addHour(), 'created_by' => 1]);
+    $key = ['identity_id' => $member, 'market_id' => $event];
+    try {
+        DB::table($saves)->insert([...$key, 'saved_at' => now(), 'maker_ids' => '[]', 'email_change_watch' => 'existing-consent']);
+        $migration->up();
+        $migration->up();
+        expect(DB::table($saves)->where($key)->value('email_change_watch'))->toBe('existing-consent')
+            ->and(DB::table($saves)->where($key)->value('sms_change_watch'))->toBeNull()
+            ->and(Schema::hasIndex($deliveries, 'mm_alert_queued'))->toBeTrue();
+    } finally {
+        DB::table($saves)->where($key)->delete();
+        DB::table('marketplace_markets')->where('id', $event)->delete();
+        DB::table('marketplace_identities')->where('id', $member)->delete();
+    }
+});
+
 it('recovers a partially installed direct Shopify catalog without losing retail or channel rows', function () {
     $name = 'marketplace_channel_variants';
     (require database_path('migrations/2026_12_07_234000_create_marketplace_channel_variants_table.php'))->up();
