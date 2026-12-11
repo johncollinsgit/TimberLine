@@ -189,6 +189,10 @@ test('shop filters and saved searches open the dedicated shop with approved good
         ->assertSee($visible['listing']->title)->assertDontSee('Hidden ceramic mug');
     $this->get($base.'/shop?delivery=pickup')
         ->assertOk()->assertDontSee($visible['listing']->title)->assertSee('Explore all goods');
+    config(['marketplace.checkout_enabled' => false]);
+    $this->get($base.'/makers/'.$visible['maker']->slug.'?section=products')
+        ->assertOk()->assertSee('Preview and save')->assertDontSee('class="product-tag">Ships to you', false);
+    $this->get($base.'/products/'.$visible['listing']->slug)->assertOk()->assertSee('Online ordering is unavailable');
 });
 
 test('the empty native shop offers real maker products and respects price, category and fulfillment filters', function (): void {

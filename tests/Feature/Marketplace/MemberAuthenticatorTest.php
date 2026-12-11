@@ -47,6 +47,24 @@ beforeEach(function (): void {
     };
 });
 
+test('ordinary account activity leaves the separate three-link sign-in allowance intact', function () {
+    $url = $this->host.'/account/link';
+    $data = ['role' => 'maker', 'email' => $this->member->email];
+    $this->post($url, $data)->assertRedirect();
+    ($this->emailSignIn)();
+    $this->post($this->host.'/account/profile', ['name' => 'Returning maker'])->assertRedirect();
+    $this->post($this->host.'/account/logout')->assertRedirect();
+    $this->post($url, $data)->assertRedirect();
+    $this->post($url, $data)->assertRedirect();
+    $count = LoginLink::count();
+    $limited = $this->post($url, $data)->assertStatus(429)->assertHeader('Retry-After')
+        ->assertSee('try again in 10 minutes')->assertSee('role=maker');
+    expect(LoginLink::count())->toBe($count);
+    $this->travel((int) $limited->headers->get('Retry-After') + 1)->seconds();
+    $this->post($url, $data)->assertRedirect();
+    expect(LoginLink::count())->toBe($count + 1);
+});
+
 test('recent email sign-in and a code from the locally rendered authenticator are required for enrollment', function () {
     $this->get($this->host.'/account/security')->assertForbidden();
     $this->withSession(['marketplace_identity' => $this->member->id]);
