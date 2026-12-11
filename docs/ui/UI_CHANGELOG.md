@@ -1,3 +1,7 @@
+## Tina Collins Dance & Sign
+
+The studio logo shows the supported lift from a camp photograph. It appears beside the studio name in the header and footer and as the browser tab icon. The camps page features the original teaching moment.
+
 ## Markets & Makers sign-in email
 
 The sign-in email uses the Blue Ridge watercolor beneath a full-width evergreen header with the white wordmark, a cream reading area and one sign-in button. Members see a fresh-link option for an expired or previously used link. The retry form remembers their selected workspace.
