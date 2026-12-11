@@ -857,6 +857,30 @@ button {
     padding: 8px;
     color: var(--wine);
 }
+@media (max-width: 380px) {
+    .nav-row {
+        width: calc(100% - 20px);
+        gap: 4px;
+        white-space: nowrap;
+    }
+    .nav-row .brand {
+        gap: 4px;
+    }
+    .nav-row .brand-mark {
+        width: 40px;
+        height: 40px;
+    }
+    .nav-row .brand-text > span {
+        font-size: 24px;
+    }
+    .nav-actions {
+        gap: 2px;
+    }
+    .parent-link,
+    .mobile-menu summary {
+        padding-inline: 5px;
+    }
+}
 .mobile-menu nav {
     position: absolute;
     top: 100%;
