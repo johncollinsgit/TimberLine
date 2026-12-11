@@ -6694,12 +6694,12 @@ DROP TABLE IF EXISTS `marketplace_alert_deliveries`;
 CREATE TABLE `marketplace_alert_deliveries` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `identity_id` bigint unsigned NOT NULL,
-  `delivery_key` varchar(120) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `delivery_ref` char(36) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `channel` varchar(10) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `state` varchar(20) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `delivery_key` varchar(120) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `delivery_ref` char(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `channel` varchar(10) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `state` varchar(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `maker_ids` json NOT NULL,
-  `provider_id` varchar(160) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `provider_id` varchar(160) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
   PRIMARY KEY (`id`),
@@ -6713,9 +6713,9 @@ DROP TABLE IF EXISTS `marketplace_alert_phones`;
 /*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `marketplace_alert_phones` (
   `identity_id` bigint unsigned NOT NULL,
-  `phone` text COLLATE utf8mb4_unicode_ci,
-  `phone_hash` char(64) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  `challenge_hash` char(64) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `phone` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
+  `phone_hash` char(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `challenge_hash` char(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `challenge_expires_at` timestamp NULL DEFAULT NULL,
   `consented_at` timestamp NULL DEFAULT NULL,
   PRIMARY KEY (`identity_id`),
@@ -7122,13 +7122,46 @@ CREATE TABLE `marketplace_login_links` (
   UNIQUE KEY `mm_login_hash` (`token_hash`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `marketplace_maker_conversations`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `marketplace_maker_conversations` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `maker_id` bigint unsigned NOT NULL,
+  `identity_id` bigint unsigned NOT NULL,
+  `stopped_at` timestamp NULL DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `mm_chat_pair` (`maker_id`,`identity_id`),
+  KEY `mm_chat_shopper` (`identity_id`),
+  CONSTRAINT `mm_chat_maker` FOREIGN KEY (`maker_id`) REFERENCES `marketplace_makers` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `mm_chat_shopper` FOREIGN KEY (`identity_id`) REFERENCES `marketplace_identities` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `marketplace_maker_follows`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `marketplace_maker_follows` (
   `identity_id` bigint unsigned NOT NULL,
   `maker_id` bigint unsigned NOT NULL,
+  `share_name` tinyint(1) NOT NULL DEFAULT '0',
   PRIMARY KEY (`identity_id`,`maker_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `marketplace_maker_messages`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `marketplace_maker_messages` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `conversation_id` bigint unsigned NOT NULL,
+  `request_id` char(36) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `from_maker` tinyint(1) NOT NULL,
+  `body` text COLLATE utf8mb4_unicode_ci NOT NULL,
+  `created_at` timestamp NOT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `mm_chat_submission` (`conversation_id`,`from_maker`,`request_id`),
+  CONSTRAINT `mm_chat_history` FOREIGN KEY (`conversation_id`) REFERENCES `marketplace_maker_conversations` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `marketplace_makers`;
@@ -15856,3 +15889,4 @@ INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (377,'2026_12_08_14
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (378,'2026_12_10_220000_create_marketplace_social_logins',77);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (379,'2026_12_11_000000_create_marketplace_event_alerts',78);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (380,'2026_12_11_010000_add_direct_shopify_channel_to_variants',79);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (381,'2026_12_11_020000_create_marketplace_maker_conversations',80);

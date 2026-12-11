@@ -26,6 +26,7 @@
         <nav aria-label="{{ $makerMode ? 'Maker workspace' : 'Marketplace operations' }}">
             @if($makerMode)
                 <div class="mm-nav-group"><p>Maker page</p>
+                    <a href="{{ route('marketplace.public.maker.audience', $maker->id) }}" @if($activeTab === 'audience') aria-current="page" @endif><span class="mm-nav-dot" aria-hidden="true"></span>Followers &amp; messages</a>
                     <a href="{{ route('marketplace.public.maker.profile.edit', $maker->id) }}" @if($activeTab === 'profile') aria-current="page" @endif><span class="mm-nav-dot" aria-hidden="true"></span>Public profile</a>
                 </div>
                 <div class="mm-nav-group"><p>Reporting</p>

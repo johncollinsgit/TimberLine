@@ -17,12 +17,23 @@ class MakerPhotoController extends Controller
     public function show(string $slug, string $photo, MakerProfile $profile)
     {
         $maker = Maker::where(['slug' => $slug, 'status' => 'approved'])->firstOrFail();
+
+        return $this->image($maker, $photo, $profile, 'no-cache');
+    }
+
+    public function preview(Request $request, int $id, string $photo, MarketplaceAccess $access, MakerProfile $profile)
+    {
+        return $this->image($access->maker($request, $id), $photo, $profile, 'private, no-store');
+    }
+
+    private function image(Maker $maker, string $photo, MakerProfile $profile, string $cache)
+    {
         abort_unless(isset($profile->photos($maker)[$photo]), 404);
         $disk = Storage::disk('local');
         $path = $this->path($maker->id, $photo);
         abort_unless($disk->exists($path), 404);
 
-        return $disk->response($path, null, ['Content-Type' => 'image/jpeg', 'Cache-Control' => 'no-cache', 'X-Content-Type-Options' => 'nosniff']);
+        return $disk->response($path, null, ['Content-Type' => 'image/jpeg', 'Cache-Control' => $cache, 'X-Content-Type-Options' => 'nosniff']);
     }
 
     public function store(Request $request, int $id, MarketplaceAccess $access)

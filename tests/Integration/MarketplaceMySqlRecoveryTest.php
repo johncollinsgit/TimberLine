@@ -6,6 +6,36 @@ use Illuminate\Support\Facades\Schema;
 
 uses(Tests\TestCase::class);
 
+it('recovers message indexes and relationships without losing privacy choices or message history', function () {
+    (require database_path('migrations/2026_10_20_120000_create_marketplace_tables.php'))->up();
+    (require database_path('migrations/2026_12_07_045000_create_marketplace_maker_follows.php'))->up();
+    $migration = require database_path('migrations/2026_12_11_020000_create_marketplace_maker_conversations.php');
+    $migration->up();
+    $member = DB::table('marketplace_identities')->insertGetId(['email' => 'chat-recovery@example.test', 'active' => true]);
+    $maker = DB::table('marketplace_makers')->insertGetId(['name' => 'QA Paper', 'slug' => 'recovery-paper', 'city' => 'Greenville', 'story' => 'Fixture', 'status' => 'approved']);
+    $pair = ['identity_id' => $member, 'maker_id' => $maker];
+    try {
+        DB::table('marketplace_maker_follows')->insert($pair);
+        $room = DB::table('marketplace_maker_conversations')->insertGetId([...$pair, 'stopped_at' => now()]);
+        $messages = 'marketplace_maker_messages';
+        $row = DB::table($messages)->insertGetId(['conversation_id' => $room, 'request_id' => (string) \Illuminate\Support\Str::uuid(), 'body' => 'fixture-ciphertext', 'from_maker' => false, 'created_at' => now()]);
+        Schema::table($messages, fn (Blueprint $t) => $t->dropForeign('mm_chat_history'));
+        Schema::table($messages, fn (Blueprint $t) => $t->dropUnique('mm_chat_submission'));
+        $migration->up();
+        $migration->up();
+        $migration->down();
+        expect(Schema::hasIndex($messages, 'mm_chat_submission', 'unique'))->toBeTrue()
+            ->and(collect(Schema::getForeignKeys($messages))->firstWhere('columns', ['conversation_id'])['foreign_table'])->toBe('marketplace_maker_conversations')
+            ->and(DB::table($messages)->where('id', $row)->value('body'))->toBe('fixture-ciphertext')
+            ->and(DB::table('marketplace_maker_conversations')->where('id', $room)->value('stopped_at'))->not->toBeNull()
+            ->and((bool) DB::table('marketplace_maker_follows')->where($pair)->value('share_name'))->toBeFalse();
+    } finally {
+        DB::table('marketplace_maker_follows')->where($pair)->delete();
+        DB::table('marketplace_identities')->where('id', $member)->delete();
+        DB::table('marketplace_makers')->where('id', $maker)->delete();
+    }
+});
+
 it('recovers a partially installed direct Shopify catalog without losing retail or channel rows', function () {
     $name = 'marketplace_channel_variants';
     (require database_path('migrations/2026_12_07_234000_create_marketplace_channel_variants_table.php'))->up();
