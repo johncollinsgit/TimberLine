@@ -19,9 +19,12 @@ use App\Services\Onboarding\Rails\OnboardingRailAdapterRegistry;
 use App\Services\Onboarding\Rails\ShopifyOnboardingRailAdapter;
 use App\Support\Tenancy\TenantContext;
 use Carbon\CarbonImmutable;
+use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
 
@@ -72,6 +75,18 @@ class AppServiceProvider extends ServiceProvider
         \App\Models\Trajectory\Transaction::observe(\App\Observers\TrajectoryExpenseObserver::class);
         \App\Models\TeamOperationRecord::observe(\App\Observers\TeamSearchObserver::class);
         \Illuminate\Support\Facades\RateLimiter::for('team-search', fn ($request) => \Illuminate\Cache\RateLimiting\Limit::perMinute(240)->by((string) $request->user()?->id.':'.(string) $request->attributes->get('current_tenant')?->id));
+        RateLimiter::for('marketplace-sign-in-links', function (Request $request) {
+            return Limit::perMinutes(10, 3)->by($request->ip())->response(function (Request $request, array $headers) {
+                $minutes = max(1, (int) ceil($headers['Retry-After'] / 60));
+                $context = $request->only(['role', 'maker', 'follow', 'claim_market', 'security']);
+
+                return response()->view('marketplace.link-unavailable', [
+                    'heading' => 'Please wait before requesting another link.',
+                    'message' => 'Check your inbox for your latest sign-in link, or try again in '.$minutes.' '.str('minute')->plural($minutes).'.',
+                    'retryUrl' => route('marketplace.public.account', $context),
+                ], 429, $headers)->header('Cache-Control', 'private, no-store');
+            });
+        });
         MarketingReviewHistory::observe(MarketingReviewHistoryObserver::class);
         MarketingProfile::observe(MarketingProfileWorkflowObserver::class);
         \App\Models\MessagingConversationMessage::observe(\App\Observers\MarketingDeskObserver::class);
