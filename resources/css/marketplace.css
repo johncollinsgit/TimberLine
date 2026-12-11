@@ -275,3 +275,20 @@ button, input, select, textarea { font-family: var(--sans); }
 .store-product-options > div { display: flex; flex-wrap: wrap; gap: .35rem; }
 .store-product-options a { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; padding: .25rem .6rem; border: 1px solid var(--line); border-radius: .4rem; text-decoration: none; }
 .store-product-options a[aria-current="true"] { color: white; background: var(--leaf); border-color: var(--leaf); }
+
+.page-shell.organizer-setup { width: min(100%, 94rem); margin-inline: auto; }
+.organizer-setup-grid { display: grid; align-items: start; gap: 1.25rem; }
+.organizer-setup-grid > * { min-width: 0; }
+.organizer-setup-grid .panel { margin-top: 0; }
+.organizer-setup-grid aside:empty { display: none; }
+@media (min-width: 56rem) {
+    .organizer-setup-grid { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
+}
+@media (max-width: 40rem) {
+    .page-shell.organizer-setup { padding-top: 1rem; }
+    .organizer-setup h1 { font-size: 2rem; margin-block: .5rem .75rem; }
+    .organizer-setup .feed-tabs { margin-block: .5rem .75rem; }
+    .organizer-setup .stack { gap: .75rem; }
+    .organizer-setup .panel { padding: 1rem; }
+    .organizer-setup h2 { font-size: 1.5rem; margin-bottom: .5rem; }
+}

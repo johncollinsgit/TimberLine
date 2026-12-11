@@ -212,6 +212,9 @@ Route::middleware(['auth', MarketplaceAppHost::class.':operator'])->prefix('mark
     Route::get('/makers/{id}', [OperatorController::class, 'makerDetail'])->name('maker.detail');
     Route::post('/makers/{id}/retail-benefit', [\App\Http\Controllers\Marketplace\RetailBenefitController::class, 'update'])->whereNumber('id')->name('maker.retail-benefit');
     Route::post('/markets', [\App\Http\Controllers\Marketplace\MarketController::class, 'save'])->name('markets.save');
+    Route::get('/date-requests', [\App\Http\Controllers\Marketplace\OrganizerDatesController::class, 'inbox'])->name('markets.date-requests');
+    Route::get('/date-requests/{id}', [\App\Http\Controllers\Marketplace\OrganizerDatesController::class, 'show'])->whereNumber('id')->name('markets.date-request');
+    Route::post('/date-requests/{id}/decline', [\App\Http\Controllers\Marketplace\OrganizerDatesController::class, 'decline'])->whereNumber('id')->name('markets.date-request.decline');
     Route::post('/markets/{id}/makers', [\App\Http\Controllers\Marketplace\MarketController::class, 'participant'])->name('markets.makers');
     Route::get('/returns', [\App\Http\Controllers\Marketplace\MakerReturnController::class, 'operations'])->name('returns');
     Route::post('/settings', [OperatorController::class, 'settings'])->name('settings');

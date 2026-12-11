@@ -6,6 +6,7 @@
             @php($start = $market->starts_at->timezone($market->timezone))
             @php($end = $market->ends_at->timezone($market->timezone))
             <p>{{ $start->format('D, M j, Y · g:i a') }}–{{ $end->format($start->isSameDay($end) ? 'g:i a T' : 'D, M j, Y · g:i a T') }} · {{ $market->address }}@if($participation?->booth)<br>Your booth: {{ $participation->booth }}@endif</p>
+            @include('marketplace.partials.event-pickup-details')
             <form method="post" action="/maker/{{ $maker->id }}/markets">@csrf
                 <input type="hidden" name="market_id" value="{{ $market->id }}">
                 @if($participation?->status === 'invited')
