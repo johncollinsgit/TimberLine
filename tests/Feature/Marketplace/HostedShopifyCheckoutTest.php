@@ -91,6 +91,22 @@ beforeEach(function () {
     };
 });
 
+it('continues from the selected store option to its own authorized Shopify cart', function () {
+    $this->row->update(['variant_id' => '87', 'snapshot' => ['option' => 'Small', 'price_cents' => 1800, 'available' => true]]);
+    $large = $this->row->replicate();
+    $large->fill(['variant_id' => '88', 'snapshot' => ['option' => 'Large', 'photo' => null, 'price_cents' => 2000, 'available' => true]])->save();
+    $this->mock(\App\Services\Marketplace\ShopifySelectedCatalog::class)->shouldReceive('refresh')->twice()->with($large->id);
+
+    $card = $this->get($this->base.'/shop?q=Blue&store_variant='.$large->id)->assertOk()->assertSee('Large')->assertSee('$20.00');
+    $preview = $this->base.'/shop/store/'.$large->id;
+    $card->assertSee($preview.'"', false)->assertDontSee($this->base.'/shop/store/'.$this->row->id.'"', false);
+    $this->get($preview)->assertOk()->assertSee('save it to your favorites')->assertDontSee('Continue to Shopify checkout');
+    $this->withSession(['marketplace_identity' => $this->owner->id])->post($this->base.'/maker/'.$this->maker->id.'/selected-catalog/'.$large->id.'/fulfillment', ['accept' => 1])->assertRedirect();
+    $this->withSession(['marketplace_identity' => $this->buyer->id])->get($preview)->assertOk()->assertSee($preview.'/checkout', false);
+    $this->post($preview.'/checkout', ['key' => $this->key, 'quantity' => 2])->assertRedirect('https://connected-channel.myshopify.com/checkout/fixture');
+    expect($this->state->carts)->toBe(1); // The provider fixture verifies merchandiseId is variant 88.
+});
+
 it('takes an attributed Shopify checkout only with maker terms and recognizes one verified sale, refunds and merchant commission', function () {
     $url = $this->base.'/shop/store/'.$this->row->id.'/checkout';
     $input = ['quantity' => 2, 'key' => $this->key];

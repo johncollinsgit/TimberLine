@@ -269,3 +269,9 @@ button, input, select, textarea { font-family: var(--sans); }
 @media (max-width: 620px) { .directory-cards { grid-template-columns: 1fr; } }
 
 .market-public-site :is(.join-photograph,.mm-profile-cover,.directory-art,.seller-photo) img[src$="/modern-forestry/pouring-candles.webp"] { object-position: 50% 8%; }
+
+.store-product-options { border: 0; margin: .75rem 0; padding: 0; min-inline-size: 0; }
+.store-product-options legend { margin-bottom: .35rem; font-weight: 600; }
+.store-product-options > div { display: flex; flex-wrap: wrap; gap: .35rem; }
+.store-product-options a { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; padding: .25rem .6rem; border: 1px solid var(--line); border-radius: .4rem; text-decoration: none; }
+.store-product-options a[aria-current="true"] { color: white; background: var(--leaf); border-color: var(--leaf); }

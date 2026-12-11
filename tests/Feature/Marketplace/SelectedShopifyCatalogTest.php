@@ -79,6 +79,50 @@ beforeEach(function (): void {
     });
 });
 
+test('shop and maker cards keep source products together and select the exact visible option', function (): void {
+    $add = function (string $product, int $id, string $label, int $price, bool $available = true, string $title = 'Summer shirt') {
+        return ChannelVariant::create(['maker_id' => $this->maker->id, 'shopify_store_id' => $this->shop->id,
+            'shop_domain' => $this->shop->shop_domain, 'product_id' => $product, 'variant_id' => (string) $id,
+            'inventory_item_id' => (string) ($id + 1000), 'visible' => true, 'checked_at' => now(), 'title' => $title,
+            'snapshot' => ['option' => $label, 'photo' => 'https://cdn.shopify.com/'.$id.'.jpg',
+                'price_cents' => $price, 'available' => $available, 'stock' => $available ? 3 : 0]]);
+    };
+    $sold = $add('210', 11, 'Small', 1800, false);
+    $medium = $add('210', 12, 'Medium', 2000);
+    $large = $add('210', 13, 'Large', 2600);
+    $add('210', 14, 'Hidden size', 2200)->update(['visible' => false]);
+    $add('210', 15, 'Stale size', 2200)->update(['checked_at' => now()->subHours(2)]);
+    $add('211', 16, 'Unisex', 1500); // Same title, different source product.
+    for ($n = 1; $n <= 11; $n++) {
+        $add((string) (300 + $n), 30 + $n, 'Default Title', 1200, true, sprintf('Z shirt %02d', $n));
+    }
+
+    foreach (['/shop?q=shirt', '/makers/selected-goods?section=products'] as $path) {
+        $page = $this->get($this->host.$path)->assertOk()->assertSee('Medium')->assertSee('Small · Sold out')
+            ->assertSee('Showing 1 to 12 of 13 results')->assertDontSee('Z shirt 11')
+            ->assertDontSee('Hidden size')->assertDontSee('Stale size')->assertDontSee('No matching goods today.')
+            ->assertDontSee('No products listed yet.')->assertSee('/shop/store/'.$medium->id, false);
+        expect(substr_count($page->getContent(), '<h3>Summer shirt</h3>'))->toBe(2);
+        $this->get($this->host.$path.'&store_variant='.$large->id)->assertOk()
+            ->assertSee('$26.00')->assertSee($large->snapshot['photo'])->assertSee('/shop/store/'.$large->id, false)
+            ->assertDontSee('/shop/store/'.$medium->id.'"', false);
+        $this->get($this->host.$path.'&store_variant='.$sold->id)->assertOk()
+            ->assertSee('$18.00')->assertSee('Sold out at the maker')->assertDontSee('/shop/store/'.$sold->id.'"', false);
+        $this->get($this->host.$path.'&store_page=2')->assertOk()->assertSee('Showing 13 to 13 of 13 results')
+            ->assertSee('Z shirt 11')->assertDontSee('Summer shirt');
+    }
+    $this->get($this->host.'/shop?q=Summer&budget=25&store_variant='.$large->id)->assertOk()->assertDontSee('$26.00')->assertDontSee('>Large</a>', false);
+    $this->post($this->host.'/shop/store/'.$large->id.'/checkout', ['key' => (string) Str::uuid(), 'quantity' => 1])->assertStatus(423);
+
+    $otherInstall = Operation::create(['uuid' => (string) Str::uuid(), 'subject_id' => $this->maker->id,
+        'kind' => 'mm_direct_store_install', 'status' => 'connected', 'payload' => []]);
+    $otherStore = $sold->replicate();
+    $otherStore->fill(['shop_domain' => 'second-store.myshopify.com', 'shopify_store_id' => null,
+        'channel_installation_id' => $otherInstall->id, 'snapshot' => [...$sold->snapshot, 'option' => 'Other store size']])->save();
+    $split = $this->get($this->host.'/makers/selected-goods?section=products')->assertOk()->assertSee('Other store size');
+    expect(substr_count($split->getContent(), '<h3>Summer shirt</h3>'))->toBe(3);
+});
+
 function catalogSignal(object $case, string $event, string $topic, array $payload, string $secret = 'signed-fixture')
 {
     $raw = json_encode($payload, JSON_THROW_ON_ERROR);

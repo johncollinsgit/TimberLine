@@ -13,6 +13,8 @@ Markets & Makers displays the selected source photo, variant, price and availabi
 
 ## Source synchronization
 
+The public shop and maker page paginate connected products in groups of 12. Each product has one card per maker and source shop. Choosing a published option updates its photo, price, stock and preview link. The selected variant’s existing checkout eligibility still controls purchase.
+
 The app uses Shopify Admin GraphQL 2026-10 and the retail installation’s product and inventory permissions. It reads the current online store URL, status, variant-specific photo or fallback product photo, USD price and sellable online units. Untracked inventory has no quantity. A tracked variant may remain available for preorder when the source allows continued selling. The storefront omits unpublished or deleted variants, stale reads older than one hour and revoked or reassigned tenant/store associations.
 
 After sharing a variant, its owner can choose **Enable or verify updates**. This checks the installed retail store and registers missing product update/deletion and inventory level update/connect/disconnect subscriptions for the HTTPS landlord callback. Only resource IDs and update times are requested. A retry reads existing subscriptions before resuming. No wholesale subscription is created. Confirm a signed delivery for the intended shop before treating live synchronization as verified.
