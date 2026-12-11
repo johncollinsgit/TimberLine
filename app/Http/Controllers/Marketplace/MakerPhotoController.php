@@ -17,6 +17,7 @@ class MakerPhotoController extends Controller
     public function show(string $slug, string $photo, MakerProfile $profile)
     {
         $maker = Maker::where(['slug' => $slug, 'status' => 'approved'])->firstOrFail();
+
         return $this->image($maker, $photo, $profile, 'no-cache');
     }
 
