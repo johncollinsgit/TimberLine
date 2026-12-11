@@ -174,6 +174,18 @@ class MarketController extends Controller
             $request->validate(['tax_address.line1' => 'required|string|max:200', 'tax_address.city' => 'required|string|max:100', 'tax_address.state' => 'required|regex:/^[A-Z]{2}$/', 'tax_address.postal_code' => 'required|regex:/^[0-9]{5}(-[0-9]{4})?$/', 'tax_address.country' => 'required|in:US']);
         }
         DB::transaction(function () use ($data, $request): void {
+            $proposal = null;
+            if ($request->filled('proposal_id')) {
+                $id = $request->validate(['proposal_id' => 'required|integer|min:1'])['proposal_id'];
+                $proposal = \App\Models\Marketplace\Operation::where('kind', OrganizerDatesController::KIND)->lockForUpdate()->findOrFail($id);
+                abort_unless((int) ($proposal->payload['market_id'] ?? 0) === (int) ($data['market_id'] ?? 0), 409);
+                if ($proposal->status === 'applied') {
+                    return;
+                }
+                abort_unless($proposal->status === 'requested', 409, 'This proposal has already been reviewed.');
+                abort_if($proposal->payload['market_id'] && ! \App\Models\Marketplace\MarketOrganizer::where('identity_id', $proposal->subject_id)
+                    ->where('market_id', $proposal->payload['market_id'])->where('status', 'approved')->exists(), 409, 'This organizer no longer manages the requested date.');
+            }
             $market = empty($data['market_id']) ? new Market(['slug' => Str::slug($data['name']).'-'.Str::lower(Str::random(6)), 'created_by' => $request->user()->id]) : Market::whereNull('superseded_by_market_id')->lockForUpdate()->findOrFail($data['market_id']);
             foreach (['starts_at', 'ends_at', 'pickup_cutoff_at'] as $key) {
                 $data[$key] = empty($data[$key]) ? null : CarbonImmutable::parse($data[$key], $data['timezone'])->utc();
@@ -188,6 +200,13 @@ class MarketController extends Controller
                 PickupLocation::whereKey($market->pickup_location_id)->update(['active' => false]);
             }
             $audit = Audit::create(['actor_user_id' => $request->user()->id, 'action' => 'market.saved', 'subject_id' => $market->id, 'details' => ['status' => $market->status]]);
+            if ($proposal) {
+                $proposal->update(['status' => 'applied', 'actor_user_id' => $request->user()->id, 'result' => ['market_id' => $market->id, 'audit_id' => $audit->id]]);
+                if (! $proposal->payload['market_id']) {
+                    \App\Models\Marketplace\MarketOrganizer::firstOrCreate(['identity_id' => $proposal->subject_id, 'market_id' => $market->id],
+                        ['requested_name' => $market->name, 'context' => $proposal->payload['context'], 'status' => 'requested']);
+                }
+            }
             if ($before && $market->pickup_location_id && $before != $market->only(['starts_at', 'ends_at', 'address', 'status'])) {
                 $openLine = fn ($q) => $q->whereNull('fulfilled_at')->whereColumn('refunded_quantity', '<', 'quantity');
                 Order::where('group_key', 'pickup:'.$market->pickup_location_id)->where('review_required', false)
@@ -207,6 +226,10 @@ class MarketController extends Controller
                 }
             }
         });
+
+        if ($request->filled('proposal_id')) {
+            return redirect()->route('marketplace.operator.markets.date-requests')->with('status', 'Date proposal saved.');
+        }
 
         return back()->with('status', 'Market saved.');
     }

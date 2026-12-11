@@ -1,5 +1,6 @@
 <section class="panel" id="organizer-access">
     <h2>Organizer access</h2>
+    <a class="text-link" href="{{ route('marketplace.operator.markets.date-requests') }}">Review event date proposals</a>
     <p>Verify each organizer’s connection to the event before granting access to its maker roster and pickup counts.</p>
     @forelse($organizerRequests as $claim)
         <details class="section-box">

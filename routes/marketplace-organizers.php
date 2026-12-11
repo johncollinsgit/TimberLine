@@ -15,6 +15,7 @@ Route::prefix('organizer')->name('organizer.')->group(function (): void {
     Route::get('/', [OrganizerController::class, 'dashboard'])->name('dashboard');
     Route::get('/setup', [OrganizerController::class, 'setup'])->name('setup');
     Route::post('/setup', [OrganizerController::class, 'claim'])->middleware('throttle:8,60')->name('claim');
+    Route::post('/date-requests', [\App\Http\Controllers\Marketplace\OrganizerDatesController::class, 'store'])->middleware('throttle:8,60')->name('dates.store');
     Route::post('/markets/{marketId}/makers', [OrganizerController::class, 'participant'])
         ->whereNumber('marketId')->middleware('throttle:60,1')->name('participants');
 });
