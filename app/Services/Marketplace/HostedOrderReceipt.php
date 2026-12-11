@@ -11,7 +11,7 @@ use Ramsey\Uuid\Uuid;
 
 class HostedOrderReceipt
 {
-    public const ORDER = 'query HostedOrder($id:ID!) { shop { myshopifyDomain } order(id:$id) { id name updatedAt app { id } test taxesIncluded cancelledAt displayFinancialStatus displayFulfillmentStatus customAttributes { key value } subtotalPriceSet { shopMoney { amount currencyCode } } currentSubtotalPriceSet { shopMoney { amount currencyCode } } totalPriceSet { shopMoney { amount currencyCode } } totalRefundedSet { shopMoney { amount currencyCode } } lineItems(first:2) { nodes { quantity currentQuantity variant { id } } pageInfo { hasNextPage } } } }';
+    public const ORDER = 'query HostedOrder($id:ID!) { shop { myshopifyDomain } order(id:$id) { id name updatedAt app { id } test taxesIncluded cancelledAt displayFinancialStatus displayFulfillmentStatus customAttributes { key value } subtotalPriceSet { shopMoney { amount currencyCode } } currentSubtotalPriceSet { shopMoney { amount currencyCode } } totalPriceSet { shopMoney { amount currencyCode } } totalRefundedSet { shopMoney { amount currencyCode } } lineItems(first:41) { nodes { quantity currentQuantity variant { id } } pageInfo { hasNextPage } } } }';
 
     public function reconcile(string $domain, string $gid): void
     {
@@ -63,16 +63,31 @@ class HostedOrderReceipt
             $gross = $money('totalPriceSet');
             $refunded = $money('totalRefundedSet');
             $items = data_get($order, 'lineItems.nodes', []);
-            $lineMatches = data_get($order, 'lineItems.pageInfo.hasNextPage') === false && count($items) === 1 && data_get($items, '0.variant.id') === $snap['variant']
-                && data_get($items, '0.quantity') === $snap['quantity'] && is_int(data_get($items, '0.currentQuantity'));
-            $units = $payment === 'REFUNDED' ? 0 : (int) data_get($items, '0.currentQuantity');
+            $expected = collect($snap['lines'] ?? [$snap])->keyBy('variant');
+            $lineMatches = data_get($order, 'lineItems.pageInfo.hasNextPage') === false && count($items) === $expected->count();
+            $units = 0;
+            $seen = [];
+            foreach ($items as $item) {
+                $variant = data_get($item, 'variant.id', '');
+                $original = $expected->get($variant);
+                $current = $item['currentQuantity'] ?? null;
+                if (! $original || isset($seen[$variant]) || ($item['quantity'] ?? null) !== $original['quantity']
+                    || ! is_int($current) || $current < 0 || $current > $original['quantity']) {
+                    $lineMatches = false;
+                    continue;
+                }
+                $seen[$variant] = true;
+                $units += $current;
+            }
+            $units = $payment === 'REFUNDED' ? 0 : $units;
+            $originalTotal = $expected->sum(fn ($line) => $line['unit_cents'] * $line['quantity']);
             // Unallocated refunds and tax-inclusive prices require an explicit merchandise allocation before billing.
             $review = ! $lineMatches || $units < 0 || $units > $snap['quantity'] || $order['taxesIncluded'] || ($order['cancelledAt'] && $payment !== 'REFUNDED')
-                || $subtotal > $snap['unit_cents'] * $snap['quantity'] || $refunded > $gross
+                || $subtotal > $originalTotal || $refunded > $gross
                 || ($payment === 'PARTIALLY_REFUNDED' && $money('subtotalPriceSet') - $subtotal !== $refunded);
             $result = ['provider_updated_at' => $updated->toISOString(), 'number' => $order['name'], 'gross_cents' => $gross, 'refund_cents' => $refunded,
                 'merchandise_cents' => $subtotal, 'original_merchandise_cents' => $money('subtotalPriceSet'), 'units' => $units,
-                'gross_merchandise_cents' => $snap['unit_cents'] * $snap['quantity'], 'original_units' => $snap['quantity'], 'video_tag_id' => $snap['video_tag_id'] ?? null, 'commission_bps' => $snap['commission_bps'], 'unit_fee' => $snap['unit_fee'],
+                'gross_merchandise_cents' => $originalTotal, 'original_units' => $snap['quantity'], 'video_tag_id' => $snap['video_tag_id'] ?? null, 'commission_bps' => $snap['commission_bps'], 'unit_fee' => $snap['unit_fee'],
                 'fee_cents' => $review ? null : intdiv($subtotal * $snap['commission_bps'] + 5000, 10000) + $units * $snap['unit_fee'],
                 'fulfillment' => $order['displayFulfillmentStatus'], 'payment' => $payment, 'test' => $order['test']];
             $receipt->update(['status' => $review ? 'review' : ($payment === 'REFUNDED' ? 'reversed' : ($order['test'] ? 'test' : 'receivable')), 'result' => $result]);

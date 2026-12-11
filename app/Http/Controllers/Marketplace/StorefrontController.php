@@ -223,7 +223,7 @@ class StorefrontController extends Controller
 
     public function cart(Request $request, MarketplaceCheckout $checkout)
     {
-        return view('marketplace.cart', ['groups' => $checkout->groups($request), 'shopPayReady' => config('marketplace.checkout_provider') === 'everbranch' && app(\App\Services\Marketplace\MarketplaceWallet::class)->ready(), 'checkoutReady' => $checkout->blockers() === []]);
+        return view('marketplace.cart', ['groups' => $checkout->groups($request), 'shopGroups' => app(\App\Services\Marketplace\HostedShopBag::class)->groups($request), 'shopPayReady' => config('marketplace.checkout_provider') === 'everbranch' && app(\App\Services\Marketplace\MarketplaceWallet::class)->ready(), 'checkoutReady' => $checkout->blockers() === []]);
     }
 
     public function add(Request $request, MarketplaceCheckout $checkout)

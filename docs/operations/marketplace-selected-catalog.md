@@ -31,3 +31,9 @@ The maker workspace accepts a public storefront address from either provider. Li
 
 - **Wix** needs a merchant-authorized app instance and installed Wix Stores. Resolve the site's V1 or V3 catalog version before reading its selected product and variant IDs. Verify the corresponding version’s product and stock events. A separately authorized and replay-tested Wix eCommerce order operation is needed for paid-order handoff. [Catalog versions](https://dev.wix.com/docs/api-reference/business-solutions/stores/catalog-versioning/introduction) · [Wix inventory](https://dev.wix.com/docs/api-reference/business-solutions/stores/catalog-v3/inventory-items-v3/introduction)
 - **Squarespace** needs a merchant grant for that site’s Commerce products and inventory. Confirm visibility, variant IDs, price and current inventory through the provider. Use periodic catalog reconciliation with the documented order and uninstall event coverage. Verify Orders access and any external order import separately before offering handoff. [Squarespace Commerce APIs](https://developers.squarespace.com/commerce-apis/products)
+
+### Buyer bag and separate shop receipts
+
+An eligible variant can be added to the bag or checked out directly. Items from the same maker and connected store use one Shopify checkout. Each store sets its shipping, taxes, delivery and returns at checkout. Native marketplace shipping and pickup continue through their own fulfillment groups. A change in one store's stock or price leaves the other stores' checkouts intact.
+
+Once a store checkout opens, use its existing receipt to continue. Shoppers can move that attempt to Store receipts and start a new bag. A verified store payment clears only the matching shop group. The copied item prices, approved commission terms, fulfillment, discounts and refunds remain associated with the original checkout.

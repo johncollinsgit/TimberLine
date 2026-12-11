@@ -66,7 +66,7 @@ class MarketplaceCheckout
     {
         $done = $request->session()->get('marketplace_cleared_checkouts', []);
         $cart = $request->session()->get('marketplace_cart', []);
-        foreach (Checkout::query()->where('session_hash', $this->owner($request))->where('status', 'paid')->whereNotIn('id', $done)->get() as $checkout) {
+        foreach (Checkout::query()->where('session_hash', $this->owner($request))->where('status', 'paid')->where(fn ($q) => $q->whereNull('provider')->orWhere('provider', '!=', MarketplaceHostedShopify::PROVIDER))->whereNotIn('id', $done)->get() as $checkout) {
             foreach ($checkout->snapshot['lines'] as $line) {
                 $key = $line['cart_key'];
                 if (isset($cart[$key])) {
