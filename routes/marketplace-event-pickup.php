@@ -15,3 +15,4 @@ Route::post('/event-pickup/{offerId}/ask', [EventPickupController::class, 'ask']
 Route::post('/account/event-pickup/{line}/options', [EventPickupResolutionController::class, 'choose'])->whereNumber('line')->name('pickup.options');
 Route::post('/account/event-pickup/{line}/confirm', [EventPickupResolutionController::class, 'accept'])->whereNumber('line')->middleware('throttle:20,1')->name('pickup.confirm');
 Route::post('/maker/{makerId}/event-pickup/{line}/alternative', [EventPickupResolutionController::class, 'propose'])->whereNumber(['makerId', 'line'])->name('pickup.alternative');
+Route::post('/maker/{makerId}/event-pickup/{line}/remedy', [EventPickupResolutionController::class, 'remedy'])->whereNumber(['makerId', 'line'])->name('pickup.remedy');

@@ -21,6 +21,15 @@ class PickupAsk extends Model
         return $this->belongsTo(PickupOffer::class, 'offer_id');
     }
 
+    public function approvalHash(PickupOffer $offer, string $agreement): string
+    {
+        if (! $offer->requiresReadinessConfirmation()) {
+            return $agreement;
+        }
+
+        return hash('sha256', json_encode(['ready-by', $this->id, $this->quantity, $agreement, $offer->listing->lead_time], JSON_THROW_ON_ERROR));
+    }
+
     public function identity(): BelongsTo
     {
         return $this->belongsTo(Identity::class, 'identity_id');

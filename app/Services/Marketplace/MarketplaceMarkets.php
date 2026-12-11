@@ -2,8 +2,10 @@
 
 namespace App\Services\Marketplace;
 
+use App\Models\Marketplace\EventPickupLine;
 use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\Market;
+use App\Models\Marketplace\Order;
 use App\Models\Marketplace\PickupLocation;
 use Illuminate\Support\Facades\DB;
 
@@ -25,7 +27,8 @@ class MarketplaceMarkets
 
     public function reviewPaidPickup(\App\Models\Marketplace\Order $order): void
     {
-        if ($order->group_key === 'shipping' || ! empty($order->fulfillment_details['pickup']) || ! $order->lines()->whereNull('fulfilled_at')->whereColumn('refunded_quantity', '<', 'quantity')->exists()) {
+        if ($order->group_key === 'shipping' || ! empty($order->fulfillment_details['pickup']) || ! $order->lines()->whereNull('fulfilled_at')->whereColumn('refunded_quantity', '<', 'quantity')
+            ->whereDoesntHave('eventPickup', fn ($record) => $record->whereIn('status', EventPickupLine::PAID_SHIPPING_STATUSES))->exists()) {
             return;
         }
         $frozen = $order->checkout->snapshot['pickup'] ?? null;
@@ -36,7 +39,8 @@ class MarketplaceMarkets
         $market = Market::where('pickup_location_id', $frozen['id'])->first();
         $departure = $market && $order->lines()->whereNull('fulfilled_at')->whereColumn('refunded_quantity', '<', 'quantity')->get()->contains(fn ($line) => ! DB::table('marketplace_market_makers')->where('market_id', $market->id)->where('maker_id', $line->maker_id)->where('status', 'approved')->exists());
         if ($departure || ! $pickup || ! $pickup->active || ($market && $market->status !== 'published') || $pickup->name !== $frozen['name'] || $pickup->address !== $frozen['address'] || $pickup->instructions !== $frozen['instructions']) {
-            $order->forceFill(['review_required' => true, 'review_reason' => 'The market pickup schedule or location changed. Contact the customer and record a reschedule or refund before fulfillment.'])->save();
+            Order::whereKey($order->id)->where('review_required', false)->update(['review_required' => true, 'review_reason' => Order::PICKUP_CHANGED]);
+            $order->refresh();
         }
     }
 
@@ -45,6 +49,6 @@ class MarketplaceMarkets
         if (! $market->pickup_location_id) {
             return;
         }
-        \App\Models\Marketplace\Order::where('group_key', 'pickup:'.$market->pickup_location_id)->whereHas('lines', fn ($q) => $q->where('maker_id', $maker->id)->whereNull('fulfilled_at')->whereColumn('refunded_quantity', '<', 'quantity'))->update(['review_required' => true, 'review_reason' => 'A maker withdrew from this market. Contact the customer and record a pickup alternative or refund before fulfillment.']);
+        Order::where('group_key', 'pickup:'.$market->pickup_location_id)->where('review_required', false)->whereHas('lines', fn ($q) => $q->where('maker_id', $maker->id)->whereNull('fulfilled_at')->whereColumn('refunded_quantity', '<', 'quantity'))->update(['review_required' => true, 'review_reason' => 'A maker withdrew from this market. Contact the customer and record a pickup alternative or refund before fulfillment.']);
     }
 }

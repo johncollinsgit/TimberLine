@@ -28,7 +28,15 @@
     @forelse($asks as $ask)
         <article class="panel"><strong>{{ $ask->quantity }} × {{ $ask->offer->listing->title }}</strong><p>{{ $ask->offer->market->name }} · Respond by {{ $ask->expires_at->timezone($ask->offer->market->timezone)->format('M j, g:i a T') }}.</p>
             <form method="post" class="inline-actions" action="{{ route('marketplace.public.pickup.decide', [$maker->id, $ask->id]) }}">@csrf
-                <button class="button" name="decision" value="approved">Approve request</button><button class="text-button" name="decision" value="declined">Decline</button>
+                @if($ask->offer->requiresReadinessConfirmation())
+                    <div>
+                        <p><strong>Production estimate</strong> · {{ $ask->offer->listing->lead_time }}</p>
+                        <label class="check"><input type="checkbox" name="ready_confirmation" value="{{ $ask->approvalHash($ask->offer, $ask->terms_hash) }}" required>
+                            I can have all {{ $ask->quantity }} ready at {{ $ask->offer->market->name }} by {{ $ask->offer->market->starts_at->timezone($ask->offer->market->timezone)->format('M j, Y · g:i a T') }}.
+                        </label>
+                    </div>
+                @endif
+                <button class="button" name="decision" value="approved">Approve request</button><button class="text-button" name="decision" value="declined" formnovalidate>Decline</button>
             </form>
         </article>
     @empty<p>No requests are waiting.</p>@endforelse
@@ -48,16 +56,31 @@
         @endforeach
         {{ $returns->links('marketplace.partials.pagination') }}
     @endif
-    <h2>Pickup arrangements</h2>
+    <h2 id="arrangements">Pickup arrangements</h2>
     @forelse($resolutions as $record)
-        <article class="panel"><h3>{{ $record->line->title }}</h3><p>{{ $record->terms['market'] }} · {{ str_replace('_', ' ', $record->status) }}</p>
-            @if($record->status === 'alternative_requested')
-                <p class="preserve-lines">{{ $record->private_details['customer_request'] }}</p>
+        <article class="panel"><h3>{{ $record->line->title }}</h3><p>{{ $record->line->order->number }} · {{ $record->terms['market'] }} · {{ str_replace('_', ' ', $record->status) }}</p>
+            @if($record->line->order->review_required && ! $record->line->order->heldForPickupChange())
+                <p>The marketplace team is reviewing this order. Fulfillment is paused.</p>
+            @elseif($record->makerCanOffer())
+                @if($record->line->order->heldForPickupChange())<p>This paid pickup needs a new arrangement. Choose how to handle your item.</p>@endif
+                @if(in_array($record->status, ['shipping_requested','alternative_requested'], true))<p class="preserve-lines">Customer request: {{ $record->private_details['customer_request'] }}</p>@endif
                 <form class="stack" method="post" action="{{ route('marketplace.public.pickup.alternative', [$maker->id,$record->order_line_id]) }}">@csrf
                     <label>Pickup time ({{ $record->terms['timezone'] }})<input type="datetime-local" name="collect_at" required></label>
                     <label>Place and instructions<textarea name="details" required maxlength="1000"></textarea></label><button class="button">Propose another pickup</button>
                 </form>
-            @elseif($record->status === 'shipping_paid')
+                @if($record->line->order->heldForPickupChange())
+                    <form method="post" class="inline-actions" action="{{ route('marketplace.public.pickup.remedy', [$maker->id,$record->order_line_id]) }}">@csrf
+                        <input type="hidden" name="previous_status" value="{{ $record->status }}">
+                        @if(! in_array($record->status, ['shipping_suggested','shipping_requested'], true))<button class="button" name="choice" value="shipping">Offer a shipping quote</button>@endif
+                        <button class="text-button" name="choice" value="refund">Request refund review</button>
+                    </form>
+                    @if($record->status === 'shipping_suggested')<p>Waiting for the customer to request a quote with their shipping address.</p>@endif
+                @endif
+            @elseif($record->status === 'shipping_requested')<p>Your customer requested a shipping quote. The marketplace team will verify the invoice before the customer can pay.</p>
+            @elseif($record->status === 'refund_review')<p>The marketplace team will review the original payment for this item.</p>
+            @elseif($record->status === 'alternative_offered')<p>Your customer can review the proposed time and collection instructions on their order.</p>
+            @elseif($record->status === 'alternative_confirmed')<p>The customer confirmed the new pickup. The marketplace team must clear the hold before handoff.</p>
+            @elseif($record->status === 'shipping_paid' && ! $record->line->order->review_required)
                 <p class="preserve-lines">Ship to {{ $record->private_details['customer_request'] }}</p>
                 <form method="post" class="stack" action="{{ route('marketplace.public.maker.fulfill', [$maker->id,$record->order_line_id]) }}">@csrf
                     <input type="hidden" name="uuid" value="{{ (string) Str::uuid() }}"><input type="hidden" name="action" value="shipped">
@@ -68,5 +91,6 @@
             @else<p class="preserve-lines">Use the item’s agreed terms to resolve this pickup with the marketplace team. {{ $record->terms['terms'] }}</p>@endif
         </article>
     @empty<p>No other arrangements require your attention.</p>@endforelse
+    {{ $resolutions->links('marketplace.partials.pagination') }}
 </div>
 @endsection

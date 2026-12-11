@@ -5,13 +5,16 @@ namespace App\Http\Controllers\Marketplace;
 use App\Http\Controllers\Controller;
 use App\Models\Marketplace\Audit;
 use App\Models\Marketplace\CommunityEntry;
+use App\Models\Marketplace\EventPickupLine;
 use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\Market;
+use App\Models\Marketplace\Order;
 use App\Models\Marketplace\PickupLocation;
 use App\Models\Marketplace\StoreLink;
 use App\Services\Marketplace\CommunityAuthors;
 use App\Services\Marketplace\MarketCovers;
 use App\Services\Marketplace\MarketplaceAccess;
+use App\Services\Marketplace\MarketplaceNotifications;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -184,10 +187,25 @@ class MarketController extends Controller
             } elseif ($market->pickup_location_id) {
                 PickupLocation::whereKey($market->pickup_location_id)->update(['active' => false]);
             }
+            $audit = Audit::create(['actor_user_id' => $request->user()->id, 'action' => 'market.saved', 'subject_id' => $market->id, 'details' => ['status' => $market->status]]);
             if ($before && $market->pickup_location_id && $before != $market->only(['starts_at', 'ends_at', 'address', 'status'])) {
-                \App\Models\Marketplace\Order::where('group_key', 'pickup:'.$market->pickup_location_id)->whereHas('lines', fn ($q) => $q->whereNull('fulfilled_at')->whereColumn('refunded_quantity', '<', 'quantity'))->update(['review_required' => true, 'review_reason' => 'The market pickup schedule or location changed. Contact the customer and record a reschedule or refund before fulfillment.']);
+                $openLine = fn ($q) => $q->whereNull('fulfilled_at')->whereColumn('refunded_quantity', '<', 'quantity');
+                Order::where('group_key', 'pickup:'.$market->pickup_location_id)->where('review_required', false)
+                    ->whereHas('lines', fn ($q) => $openLine($q)->where(fn ($line) => $line->whereDoesntHave('eventPickup')
+                        ->orWhereHas('eventPickup', fn ($record) => $record->where('market_id', $market->id)->whereNotIn('status', EventPickupLine::PAID_SHIPPING_STATUSES))))
+                    ->update(['review_required' => true, 'review_reason' => Order::PICKUP_CHANGED]);
+                $message = $market->status === 'cancelled' ? 'This pickup market was cancelled.' : 'The details of your pickup market changed.';
+                $notifications = app(MarketplaceNotifications::class);
+                $records = EventPickupLine::with('line.order', 'line.maker')->where('market_id', $market->id)->whereNotIn('status', EventPickupLine::PAID_SHIPPING_STATUSES)->whereHas('line', $openLine)
+                    ->whereHas('line.order', fn ($order) => $order->where('group_key', 'pickup:'.$market->pickup_location_id));
+                foreach ($records->lazyById(100, 'order_line_id') as $record) {
+                    $notifications->pickupOrderNotice($record->line, 'pickup_option', 'market-change:'.$audit->id.':'.$record->order_line_id,
+                        $market->name.' · '.$message.' Open your order to review the pickup.');
+                    if ($record->line->order->heldForPickupChange()) {
+                        $notifications->makerPickupArrangement($record->line, 'market-change:'.$audit->id, $message.' Review the paid pickup in your orders.');
+                    }
+                }
             }
-            Audit::create(['actor_user_id' => $request->user()->id, 'action' => 'market.saved', 'subject_id' => $market->id, 'details' => ['status' => $market->status]]);
         });
 
         return back()->with('status', 'Market saved.');
@@ -219,21 +237,37 @@ class MarketController extends Controller
     public function apply(Request $request, int $id, MarketplaceAccess $access)
     {
         $maker = $access->maker($request, $id);
-        $data = $request->validate(['market_id' => 'required|integer', 'action' => 'required|in:apply,withdraw']);
-        $market = Market::where('status', 'published')->where('ends_at', '>', now())->findOrFail($data['market_id']);
-        DB::transaction(function () use ($maker, $market, $data): void {
-            $market = Market::query()->lockForUpdate()->findOrFail($market->id);
-            $old = DB::table('marketplace_market_makers')->where('market_id', $market->id)->where('maker_id', $maker->id)->first();
-            if ($data['action'] === 'apply' && $old && in_array($old->status, ['approved', 'applied'], true)) {
+        $data = $request->validate(['market_id' => 'required|integer', 'action' => 'required|in:apply,withdraw,accept,decline']);
+        DB::transaction(function () use ($maker, $data): void {
+            $market = Market::whereNull('superseded_by_market_id')->where('status', 'published')->where('ends_at', '>', now())->lockForUpdate()->findOrFail($data['market_id']);
+            $key = ['market_id' => $market->id, 'maker_id' => $maker->id];
+            $table = DB::table('marketplace_market_makers');
+            $old = (clone $table)->where($key)->lockForUpdate()->first();
+            $status = match ($data['action']) {
+                'accept' => 'approved', 'decline' => 'declined', 'apply' => 'applied', 'withdraw' => 'withdrawn',
+            };
+            if ($old?->status === $status || ($data['action'] === 'apply' && $old?->status === 'approved')) {
                 return;
-            }DB::table('marketplace_market_makers')->updateOrInsert(['market_id' => $market->id, 'maker_id' => $maker->id], ['status' => $data['action'] === 'apply' ? 'applied' : 'withdrawn', 'updated_at' => now(), 'created_at' => $old->created_at ?? now()]);
+            }
+            if (in_array($data['action'], ['accept', 'decline'], true)) {
+                abort_unless($old?->status === 'invited', 409, 'This shop has no open invitation for this date.');
+                abort_if($data['action'] === 'accept' && $maker->status !== 'approved', 409, 'Shop approval is required to accept this invitation.');
+            } elseif ($data['action'] === 'withdraw') {
+                abort_unless(in_array($old?->status, ['applied', 'approved'], true), 409, 'There is no participation to withdraw.');
+            } else {
+                abort_if($old?->status === 'invited', 409, 'Respond to the current invitation.');
+            }
+            $table->updateOrInsert($key, ['status' => $status, 'updated_at' => now(), 'created_at' => $old->created_at ?? now()]);
+            if ($status === 'withdrawn' && $old?->status === 'approved') {
+                app(\App\Services\Marketplace\MarketplaceMarkets::class)->reviewMakerDeparture($market, $maker);
+            }
         });
 
-        if ($data['action'] === 'withdraw') {
-            app(\App\Services\Marketplace\MarketplaceMarkets::class)->reviewMakerDeparture($market, $maker);
-        }
-
-        return back()->with('status', 'Market participation request saved.');
+        return back()->with('status', match ($data['action']) {
+            'accept' => 'Invitation accepted. Your shop is on the market roster.',
+            'decline' => 'Invitation declined.',
+            default => 'Market participation request saved.',
+        });
     }
 
     public function link(Request $request, int $id, MarketplaceAccess $access)

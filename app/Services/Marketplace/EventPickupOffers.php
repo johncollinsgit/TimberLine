@@ -77,7 +77,7 @@ class EventPickupOffers
                 continue;
             }
             $agreement = $this->agreement($offer);
-            $ask = $asks->get($offer->id)?->firstWhere('terms_hash', $agreement);
+            $ask = $asks->get($offer->id)?->first(fn ($request) => hash_equals($request->terms_hash, $request->approvalHash($offer, $agreement)));
             $max = min(99, $this->availableUnits($offer), $ask?->quantity ?? 99);
             $choices[] = ['offer' => $offer, 'ask' => $ask, 'cutoff' => $this->cutoff($offer->market), 'agreement' => $agreement,
                 'terms' => $this->snapshot($offer)['terms'], 'max' => $max, 'ready' => $max > 0 && ($offer->kind === 'resellable' || $ask)];
@@ -105,7 +105,7 @@ class EventPickupOffers
         if ($offer->kind !== 'resellable' || $askId) {
             $ask = $viewer ? PickupAsk::where('identity_id', $viewer->id)->where('offer_id', $offer->id)->find($askId) : null;
             abort_unless($ask && $ask->status === 'approved' && $ask->expires_at->isFuture() && $quantity <= $ask->quantity
-                && hash_equals($hash, $ask->terms_hash), 422, 'Ask the maker first and wait for their approval of these terms and quantity.');
+                && hash_equals($ask->approvalHash($offer, $hash), $ask->terms_hash), 422, 'Ask the maker first and wait for their approval of these terms and quantity.');
         }
 
         return ['pickup_terms' => [...$terms, 'agreement' => $hash, 'ask_id' => $askId ?: null]];

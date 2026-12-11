@@ -30,6 +30,8 @@
                         <a class="text-link" href="{{ route('marketplace.public.returns.maker', $item->maker_id) }}">Review returns</a>
                     @elseif($item->kind === 'pickup_ask_received')
                         <a class="text-link" href="{{ route('marketplace.public.pickup.maker', $item->maker_id) }}">Review pickup requests</a>
+                    @elseif($item->kind === 'maker_pickup_arrangement')
+                        <a class="text-link" href="{{ route('marketplace.public.pickup.maker', $item->maker_id) }}#arrangements">Review pickup arrangements</a>
                     @elseif($item->kind === 'pickup_ask')
                         <a class="text-link" href="{{ route('marketplace.public.pickup.asks') }}">View pickup requests</a>
                     @elseif(in_array($item->kind, ['community_like', 'community_reply'], true))

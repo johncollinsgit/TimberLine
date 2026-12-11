@@ -21,7 +21,16 @@ class EventPickupResolutionController extends Controller
         $viewer = $this->access->identity($request);
         abort_unless($viewer, 403);
 
-        return EventPickupLine::whereHas('line.order', fn ($q) => $q->where('email_hash', hash('sha256', $viewer->email)))->lockForUpdate()->findOrFail($line);
+        $record = EventPickupLine::whereHas('line.order', fn ($q) => $q->where('email_hash', hash('sha256', $viewer->email)))->lockForUpdate()->findOrFail($line);
+
+        return $this->lockOrder($record);
+    }
+
+    private function lockOrder(EventPickupLine $record): EventPickupLine
+    {
+        $record->line->setRelation('order', $record->line->order()->lockForUpdate()->firstOrFail());
+
+        return $record;
     }
 
     public function choose(Request $request, int $line)
@@ -29,12 +38,18 @@ class EventPickupResolutionController extends Controller
         $data = $request->validate(['choice' => 'required|in:shipping,alternative', 'details' => 'required|string|max:1000']);
         DB::transaction(function () use ($request, $line, $data): void {
             $record = $this->owned($request, $line);
-            abort_unless(in_array($record->status, ['reserved', 'alternative_confirmed'], true) && $record->resolve_at->isFuture() && ! $record->line->order->review_required, 409);
+            abort_unless($record->canArrange(), 409, 'This order needs marketplace review.');
+            if ($record->status === $data['choice'].'_requested' && ($record->private_details['customer_request'] ?? null) === $data['details']) {
+                return;
+            }
+            abort_unless($record->buyerCanRequest(), 409, 'Review the current arrangement.');
             $record->update(['status' => $data['choice'].'_requested', 'private_details' => [...($record->private_details ?? []),
                 'customer_request' => $data['details'], 'shipping_accepted_at' => null, 'shipping_key' => 'mm-pickup-'.$line.'-'.Str::random(12)]]);
-        });
+            app(MarketplaceNotifications::class)->makerPickupArrangement($record->line, $record->private_details['shipping_key'],
+                $data['choice'] === 'shipping' ? 'The buyer requested a shipping quote.' : 'The buyer requested another pickup.');
+        }, 3);
 
-        return back()->with('status', 'Your request was sent. Your original pickup deadline applies until an alternative is confirmed.');
+        return back()->with('status', 'Your request was sent. Check this order for the proposed arrangement.');
     }
 
     public function propose(Request $request, int $makerId, int $line)
@@ -42,27 +57,53 @@ class EventPickupResolutionController extends Controller
         $maker = $this->access->maker($request, $makerId);
         $data = $request->validate(['details' => 'required|string|max:1000', 'collect_at' => 'required|date_format:Y-m-d\TH:i']);
         DB::transaction(function () use ($maker, $line, $data): void {
-            $record = EventPickupLine::whereHas('line', fn ($q) => $q->where('maker_id', $maker->id))->lockForUpdate()->findOrFail($line);
+            $record = $this->lockOrder(EventPickupLine::whereHas('line', fn ($q) => $q->where('maker_id', $maker->id))->lockForUpdate()->findOrFail($line));
             $date = Carbon::createFromFormat('!Y-m-d\TH:i', $data['collect_at'], $record->terms['timezone']);
-            abort_unless($record->status === 'alternative_requested' && $record->resolve_at->isFuture() && $date->isFuture(), 409);
-            $record->update(['status' => 'alternative_offered', 'private_details' => [...$record->private_details,
+            abort_unless($record->canArrange(), 409, 'This order needs marketplace review.');
+            if ($record->status === 'alternative_offered' && $record->private_details['alternative_at'] === $date->copy()->utc()->toIso8601String() && $record->private_details['alternative_terms'] === $data['details']) {
+                return;
+            }
+            abort_unless($record->makerCanOffer() && $date->isFuture(), 409, 'Refresh the current pickup before proposing a future time.');
+            $record->update(['status' => 'alternative_offered', 'private_details' => [...($record->private_details ?? []),
                 'alternative_terms' => $data['details'], 'alternative_at' => $date->utc()->toIso8601String()]]);
             $this->notice($record, 'A new pickup arrangement is ready for you to review.');
-        });
+        }, 3);
 
         return back()->with('status', 'Alternative sent to the customer for confirmation.');
+    }
+
+    public function remedy(Request $request, int $makerId, int $line)
+    {
+        $maker = $this->access->maker($request, $makerId);
+        $data = $request->validate(['choice' => 'required|in:shipping,refund', 'previous_status' => 'required|string|max:40']);
+        DB::transaction(function () use ($maker, $line, $data): void {
+            $record = $this->lockOrder(EventPickupLine::whereHas('line', fn ($q) => $q->where('maker_id', $maker->id))->lockForUpdate()->findOrFail($line));
+            abort_unless($record->line->order->heldForPickupChange() && $record->canArrange(), 409);
+            $shipping = $data['choice'] === 'shipping';
+            $status = $shipping ? 'shipping_suggested' : 'refund_review';
+            if ($record->status === $status) {
+                return;
+            }
+            abort_unless($record->makerCanOffer() && $record->status === $data['previous_status'] && (! $shipping || $record->status !== 'shipping_requested'), 409, 'Review the latest customer request.');
+            $record->update(['status' => $status]);
+            $this->notice($record, $shipping ? 'Your maker offered shipping. Open your order to request a quote.' : 'Your maker requested a refund review for this item. The marketplace team will review the original payment.');
+        }, 3);
+
+        return back()->with('status', $data['choice'] === 'shipping' ? 'The customer can now request a shipping quote.' : 'Refund review requested for this item.');
     }
 
     public function invoice(Request $request, int $line, EventPickupShipping $shipping)
     {
         $data = $request->validate(['invoice_id' => 'required|string|max:110']);
         $record = EventPickupLine::where('status', 'shipping_requested')->findOrFail($line);
+        abort_unless($record->canArrange(), 409);
         $invoice = $shipping->invoice($record, $data['invoice_id']);
         abort_if($invoice['paid'], 409, 'Use a new unpaid invoice for the customer to review.');
         DB::transaction(function () use ($record, $invoice): void {
-            $current = EventPickupLine::lockForUpdate()->findOrFail($record->order_line_id);
-            abort_unless($current->status === 'shipping_requested' && $current->resolve_at->isFuture() && $current->private_details['shipping_key'] === $record->private_details['shipping_key'], 409);
-            $current->update(['status' => 'shipping_offered', 'private_details' => [...$current->private_details, 'invoice' => $invoice]]);
+            $current = $this->lockOrder(EventPickupLine::lockForUpdate()->findOrFail($record->order_line_id));
+            abort_unless($current->status === 'shipping_requested' && $current->canArrange() && $current->private_details['shipping_key'] === $record->private_details['shipping_key'], 409);
+            $current->update(['status' => 'shipping_offered', 'resolve_at' => $current->line->order->heldForPickupChange()
+                ? $current->resolve_at->max(now()->addHours(48)) : $current->resolve_at, 'private_details' => [...$current->private_details, 'invoice' => $invoice]]);
             $this->notice($current, 'A paid shipping quote is ready for you to review.');
         });
 
@@ -75,8 +116,11 @@ class EventPickupResolutionController extends Controller
         $link = DB::transaction(function () use ($request, $line, $shipping) {
             $record = $this->owned($request, $line);
             $details = $record->private_details;
-            abort_unless($record->resolve_at->isFuture() && ! $record->line->order->review_required
+            abort_unless($record->canArrange()
                 && hash_equals($record->quoteKey(), $request->input('quote')), 409, 'Review the current arrangement.');
+            if ($record->status === 'alternative_confirmed') {
+                return null;
+            }
             if ($record->status === 'alternative_offered') {
                 $date = Carbon::parse($details['alternative_at']);
                 abort_unless($date->isFuture(), 409);
@@ -85,7 +129,7 @@ class EventPickupResolutionController extends Controller
 
                 return null;
             }
-            abort_unless(in_array($record->status, ['shipping_offered', 'shipping_accepted'], true), 409);
+            abort_unless(! $record->line->order->review_required && $record->resolve_at->isFuture() && in_array($record->status, ['shipping_offered', 'shipping_accepted'], true), 409, 'The team must clear the order for shipping before payment.');
             $invoice = $shipping->invoice($record, $details['invoice']['id']);
             abort_unless($invoice['cents'] === $details['invoice']['cents'], 409, 'The shipping price changed. Request a new quote.');
             if ($record->status === 'shipping_offered') {

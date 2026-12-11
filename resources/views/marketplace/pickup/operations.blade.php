@@ -9,19 +9,25 @@
 <div><button class="button" name="enabled" value="1">Enable reservations</button><button class="text-button" name="enabled" value="0">Close new reservations</button></div></form>
 @else<p>No eligible verified event assignments.</p>@endif
 </section>
-<section class="panel"><h2>Order resolutions</h2>
+<section class="panel" id="resolutions"><h2>Order resolutions</h2>
 @forelse($reviews as $review)<p><a class="text-link" href="{{ route('marketplace.operator.index', ['tab'=>'orders','order'=>$review->line->order_id]) }}">{{ $review->line->order->number }} · {{ $review->line->title }}</a> · {{ str_replace('_',' ',$review->status) }}</p>
-@if($review->status === 'shipping_requested')
+@if($review->status === 'refund_review')
+    <p>The maker requested a refund for this item. Review the original order and use its refund workflow to reconcile the payment.</p>
+@elseif($review->status === 'shipping_requested' && $review->canArrange())
+    @if($review->line->order->heldForPickupChange())<p>Confirm the shipping change with this maker and their customer. Review the order hold before inviting the customer to pay the quote.</p>@endif
     <p class="preserve-lines">Requested shipping address: {{ $review->private_details['customer_request'] }}</p>
     <p>Create a customer-paid shipping invoice in this order’s original merchant account, including applicable taxes. Record <strong>{{ $review->private_details['shipping_key'] }}</strong> in the Stripe or Shopify <code>mm_pickup_reference</code> field or PayPal invoice reference. Wait for the customer to accept through their order.</p>
     <form class="inline-actions" method="post" action="{{ route('marketplace.operator.pickup.quote', $review->order_line_id) }}">@csrf
     <label>Provider invoice ID<input name="invoice_id" required maxlength="110"></label><button class="button">Verify and share quote</button></form>
+@elseif(in_array($review->status, ['alternative_confirmed','shipping_offered'], true))
+    <p>Review each item on the paid order before clearing the pickup hold. Record the agreed pickup details or the change to shipping in the order.</p>
 @elseif($review->status === 'shipping_invoice_review')
     <p>Review shipping invoice {{ $review->private_details['invoice']['id'] }} with the original provider. Void the unused invoice there. Its confirmed cancellation releases the original no-show refund.</p>
 @elseif($review->status === 'shipping_payment_review')
     <p>A shipping payment arrived before customer confirmation. Reconcile it with the buyer before closing their original pickup.</p>
 @endif
 @empty<p>No pickup resolutions are waiting.</p>@endforelse
+{{ $reviews->links('marketplace.partials.pagination') }}
 </section>
 <section class="panel"><h2>Recent verified handoffs</h2>
 @forelse($handoffs as $handoff)<p>{{ $handoff->line->order->number }} · {{ $handoff->line->title }} · collected by {{ $handoff->private_details['collector'] }} on {{ $handoff->collected_at->timezone($handoff->terms['timezone'])->format('M j, g:i a T') }}.</p>@empty<p>No code-verified event pickups have been collected yet.</p>@endforelse
