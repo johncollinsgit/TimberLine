@@ -1,5 +1,9 @@
 ## Markets & Makers sign-in email
 
+## Markets & Makers member sign-in
+
+Returning members use email and password, Google, Facebook, or a one-time email link. Joining asks for a workspace. Password setup and recovery require email confirmation and any enrolled authenticator. Facebook members confirm their address directly with Markets & Makers. Staff use the existing Everbranch operations URL.
+
 The sign-in email uses the Blue Ridge watercolor beneath a full-width evergreen header with the white wordmark, a cream reading area and one sign-in button. Members see a fresh-link option for an expired or previously used link. The retry form remembers their selected workspace.
 
 ## Maker shop collection onboarding

@@ -4,38 +4,60 @@
 @section('content')
 @if(!$identity)
     <section class="account-entry" aria-labelledby="account-entry-title">
-        <h1 id="account-entry-title">{{ $joining ? 'Create your account' : 'Sign in or join' }}</h1>
-        <p class="account-entry-note">{{ $pendingProvider ? 'Choose your workspace to continue with '.ucfirst($pendingProvider).'.' : 'You can switch workspaces later with this same account.' }}</p>
+        @php($accessMode = in_array(request('access'), ['reset', 'email'], true) ? request('access') : null)
+        @php($context = request()->only('role', 'maker', 'follow', 'claim_market', 'security'))
+        <h1 id="account-entry-title">{{ $joining ? 'Create your account' : match ($accessMode) { 'reset' => 'Set or reset your password', 'email' => 'Sign in with an email link', default => 'Sign in to Markets & Makers' } }}</h1>
         @if($followMaker)
             <div class="join-follow-maker">@include('marketplace.partials.craft-avatar', ['maker' => $followMaker])<strong>Follow {{ $followMaker->name }}</strong></div>
         @endif
-        <form id="community-access" action="{{ route('marketplace.public.account.link') }}" method="post" class="stack">@csrf
-            @if(request()->integer('claim_market') > 0)<input type="hidden" name="claim_market" value="{{ request()->integer('claim_market') }}">@endif
-            @if(is_string(request('maker')))<input type="hidden" name="maker" value="{{ request('maker') }}">@endif
-            @if($followMaker)<input type="hidden" name="follow" value="1">@endif
-            @if(request()->boolean('security'))<input type="hidden" name="security" value="1">@endif
-            <fieldset class="workspace-choice">
-                <legend>How will you use the market?</legend>
-                <div>
+        @if($joining)
+            <p class="account-entry-note">{{ $pendingProvider ? 'Choose your workspace to continue with '.ucfirst($pendingProvider).'.' : 'You can switch workspaces later with this same account.' }}</p>
+            <form id="community-access" action="{{ route('marketplace.public.account.link') }}" method="post" class="stack">@csrf
+                <input type="hidden" name="entry" value="signup">
+                @foreach(Arr::except($context, 'role') as $key => $value)@if(is_scalar($value))<input type="hidden" name="{{ $key }}" value="{{ $value }}">@endif @endforeach
+                <fieldset class="workspace-choice">
+                    <legend>How will you use the market?</legend><div>
                     @foreach(['customer' => 'Customer', 'maker' => 'Maker', 'market' => 'Market organizer'] as $key => $label)
                         <label><input type="radio" name="role" value="{{ $key }}" required @checked(old('role', $role) === $key)><span>{{ $label }}</span></label>
                     @endforeach
-                </div>
-            </fieldset>
-            {{-- Make Enter in the email field submit to email before the provider-specific submit buttons. --}}
-            @unless($pendingProvider)<button type="submit" hidden tabindex="-1">Continue with email</button>@endunless
-            @include('marketplace.partials.social-login', ['signup' => $joining, 'accountForm' => true, 'onlyProvider' => $pendingProvider])
-            @unless($pendingProvider)
-                <div class="email-divider"><span>or use email</span></div>
-                <label>Email address<input type="email" name="email" value="{{ old('email') }}" autocomplete="email" required placeholder="you@example.com"></label>
-                <button class="button">{{ $joining ? 'Email me a link to join' : 'Email me a sign-in link' }}</button>
-                <p class="fine-print">Your link works once and expires in 15 minutes.</p>
-            @endunless
-        </form>
+                    </div>
+                </fieldset>
+                @unless($pendingProvider)
+                    <label>Email address<input type="email" name="email" value="{{ old('email') }}" autocomplete="email" required></label>
+                    <button class="button">Email me a link to join</button>
+                    <small>Confirm your email, then choose a password.</small>
+                    <div class="email-divider"><span>or</span></div>
+                @endunless
+                @include('marketplace.partials.social-login', ['signup' => true, 'accountForm' => true, 'onlyProvider' => $pendingProvider])
+            </form>
+        @elseif($accessMode)
+            <p>{{ $accessMode === 'reset' ? 'We’ll email you a link to choose a password for your market account.' : 'Your link works once and expires in 15 minutes.' }}</p>
+            <form method="post" class="stack" action="{{ route('marketplace.public.account.link') }}">@csrf
+                @foreach($context as $key => $value)@if(is_scalar($value))<input type="hidden" name="{{ $key }}" value="{{ $value }}">@endif @endforeach
+                <input type="hidden" name="entry" value="signin">
+                @if($accessMode === 'reset')<input type="hidden" name="password_setup" value="1">@endif
+                <label>Email address<input type="email" name="email" value="{{ old('email') }}" autocomplete="email" required></label>
+                <button class="button">{{ $accessMode === 'reset' ? 'Email me a password link' : 'Email me a sign-in link' }}</button>
+            </form>
+        @else
+            <form method="post" class="stack" action="{{ route('marketplace.public.password.login') }}">@csrf
+                @foreach($context as $key => $value)@if(is_scalar($value))<input type="hidden" name="{{ $key }}" value="{{ $value }}">@endif @endforeach
+                <label>Email address<input type="email" name="email" value="{{ old('email') }}" autocomplete="username" required></label>
+                <label>Password<input type="password" name="password" autocomplete="current-password" required></label>
+                <a class="text-link" href="{{ route('marketplace.public.account', [...$context, 'access' => 'reset']) }}">Forgot password?</a>
+                <button class="button">Sign in</button>
+            </form>
+            <div class="email-divider"><span>or</span></div>
+            @include('marketplace.partials.social-login', ['signIn' => true])
+        @endif
         <nav class="account-entry-links" aria-label="More ways to visit">
+            @if($joining || $accessMode)<a href="{{ route('marketplace.public.account', $context) }}">Back to sign in</a>@endif
+            @unless($joining)
+                @unless($accessMode)<a href="{{ route('marketplace.public.account', [...$context, 'access' => 'email']) }}">Email me a sign-in link</a>@endunless
+                <a href="{{ route('marketplace.public.join', $context) }}">New here? Create an account</a>
+            @endunless
             @if($pendingProvider)<a href="{{ route('marketplace.public.join', request()->only('maker', 'follow', 'role', 'claim_market')) }}">Other sign-up options</a>@endif
             <a href="{{ route('marketplace.public.home', ['preview' => 'community']) }}">Browse as a guest</a>
-            <a href="{{ rtrim(config('app.url'), '/') }}/marketplace/operations">Everbranch team sign-in</a>
         </nav>
     </section>
 @else

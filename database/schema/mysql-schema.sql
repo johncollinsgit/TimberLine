@@ -7014,6 +7014,7 @@ CREATE TABLE `marketplace_identity_factors` (
   `recovery_hashes` json DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
+  `password_hash` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   PRIMARY KEY (`identity_id`),
   CONSTRAINT `mm_factor_identity_fk` FOREIGN KEY (`identity_id`) REFERENCES `marketplace_identities` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -15856,3 +15857,4 @@ INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (377,'2026_12_08_14
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (378,'2026_12_10_220000_create_marketplace_social_logins',77);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (379,'2026_12_11_000000_create_marketplace_event_alerts',78);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (380,'2026_12_11_010000_add_direct_shopify_channel_to_variants',79);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (381,'2026_12_12_010000_add_marketplace_password_hash',80);

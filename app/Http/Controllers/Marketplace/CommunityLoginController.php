@@ -22,14 +22,15 @@ class CommunityLoginController extends Controller
         abort_unless(CommunityLogin::available($provider), 404);
         $driver = Socialite::buildProvider($provider === 'google' ? CommunityGoogleProvider::class : FacebookProvider::class, CommunityLogin::config($provider));
 
-        return $provider === 'facebook' ? $driver->usingGraphVersion('v27.0')->fields(['id', 'email'])->setScopes(['email']) : $driver->enablePKCE()->setScopes(['openid', 'email']);
+        return $provider === 'facebook' ? $driver->usingGraphVersion('v27.0')->fields(['id'])->setScopes([]) : $driver->enablePKCE()->setScopes(['openid', 'email']);
     }
 
     public function start(Request $request, string $provider): RedirectResponse
     {
+        $request->session()->forget('marketplace_facebook_email');
         $driver = $this->driver($provider);
-        $intent = $request->validate(['role' => 'nullable|in:maker,market,customer', 'maker' => 'nullable|string|max:160', 'follow' => 'nullable|boolean', 'claim_market' => 'nullable|integer|min:1']);
-        if (empty($intent['role'])) {
+        $intent = $request->validate(['role' => 'nullable|in:maker,market,customer', 'entry' => 'nullable|in:signin,signup', 'maker' => 'nullable|string|max:160', 'follow' => 'nullable|boolean', 'claim_market' => 'nullable|integer|min:1']);
+        if (empty($intent['role']) && ($intent['entry'] ?? null) !== 'signin') {
             return redirect()->route('marketplace.public.join', ['provider' => $provider, ...$intent]);
         }
         $request->session()->put('marketplace_oauth', ['provider' => $provider, 'expires' => now()->addMinutes(10)->timestamp, 'intent' => $intent]);
@@ -60,10 +61,21 @@ class CommunityLoginController extends Controller
             $maker = isset($intent['maker']) ? Maker::where('status', 'approved')->where('slug', $intent['maker'])->first() : null;
 
             return $sessions->afterPrimary($request, $identity, null, [
-                'role' => $intent['role'] ?? 'customer', 'maker' => $maker?->slug,
+                'role' => $intent['role'] ?? $identity->returningRole(), 'maker' => $maker?->slug,
                 'claim_market' => $intent['claim_market'] ?? null,
                 'follow_id' => ! empty($intent['follow']) ? $maker?->id : null, 'security' => false,
             ]);
+        }
+
+        if (empty($intent['role'])) {
+            return redirect()->route('marketplace.public.join', ['provider' => $provider, ...array_intersect_key($intent, array_flip(['maker', 'follow', 'claim_market']))])
+                ->with('status', 'Choose a workspace to connect this provider to your market account.');
+        }
+
+        if ($provider === 'facebook') {
+            $request->session()->put('marketplace_facebook_email', ['subject' => $subject, 'intent' => $intent, 'expires' => now()->addMinutes(10)->timestamp]);
+
+            return redirect()->route('marketplace.public.facebook.email');
         }
 
         $email = strtolower(trim((string) $user->getEmail()));
@@ -71,9 +83,29 @@ class CommunityLoginController extends Controller
             return redirect()->route('marketplace.public.account', $intent)->with('status', 'Your provider did not share an email address. Use an email link to join.');
         }
 
-        $request->replace($intent);
+        $request->replace(array_diff_key($intent, ['entry' => true]));
 
         return $accounts->sendLink($request, $email, ['provider' => $provider, 'subject' => $subject]);
+    }
+
+    public function facebookEmail(Request $request, AccountController $accounts)
+    {
+        $pending = $request->session()->get('marketplace_facebook_email');
+        if (! $pending || $pending['expires'] <= now()->timestamp) {
+            $request->session()->forget('marketplace_facebook_email');
+
+            return $this->retry($pending);
+        }
+
+        if ($request->isMethod('get')) {
+            return response()->view('marketplace.facebook-email')->header('Cache-Control', 'private, no-store');
+        }
+
+        $email = strtolower(trim($request->validate(['email' => 'required|email:rfc|max:254'])['email']));
+        $request->session()->forget('marketplace_facebook_email');
+        $request->replace(array_diff_key($pending['intent'], ['entry' => true]));
+
+        return $accounts->sendLink($request, $email, ['provider' => 'facebook', 'subject' => $pending['subject']]);
     }
 
     private function retry(?array $attempt): RedirectResponse

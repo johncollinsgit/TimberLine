@@ -75,6 +75,10 @@ class AppServiceProvider extends ServiceProvider
         \App\Models\Trajectory\Transaction::observe(\App\Observers\TrajectoryExpenseObserver::class);
         \App\Models\TeamOperationRecord::observe(\App\Observers\TeamSearchObserver::class);
         \Illuminate\Support\Facades\RateLimiter::for('team-search', fn ($request) => \Illuminate\Cache\RateLimiting\Limit::perMinute(240)->by((string) $request->user()?->id.':'.(string) $request->attributes->get('current_tenant')?->id));
+        RateLimiter::for('marketplace-password', fn (Request $request) => [
+            Limit::perMinute(20)->by('ip:'.$request->ip()),
+            Limit::perMinutes(10, 10)->by('email:'.hash('sha256', strtolower(trim(is_string($request->input('email')) ? $request->input('email') : '')))),
+        ]);
         RateLimiter::for('marketplace-sign-in-links', function (Request $request) {
             return Limit::perMinutes(10, 3)->by($request->ip())->response(function (Request $request, array $headers) {
                 $minutes = max(1, (int) ceil($headers['Retry-After'] / 60));

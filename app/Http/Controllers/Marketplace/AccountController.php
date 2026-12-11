@@ -41,8 +41,12 @@ class AccountController extends Controller
     public function send(Request $request)
     {
         $email = strtolower(trim($request->validate([
-            'email' => 'required|email:rfc|max:254', 'role' => 'required|in:customer,maker,market',
+            'email' => 'required|email:rfc|max:254', 'role' => 'required_unless:entry,signin|nullable|in:customer,maker,market', 'entry' => 'nullable|in:signin,signup',
         ], ['role.required' => 'Choose Customer, Maker, or Market organizer to continue.'])['email']));
+
+        if ($request->input('entry') === 'signin' && ! Identity::where('email', $email)->where('active', true)->exists()) {
+            return redirect('/account')->with('status', 'If you have a market account, check your email for your link.');
+        }
 
         return $this->sendLink($request, $email);
     }
@@ -56,7 +60,7 @@ class AccountController extends Controller
             $url = $request->getSchemeAndHttpHost().'/account/verify/'.$token;
         }
         $maker = $this->returnMaker($request)?->slug;
-        $context = array_filter(['maker' => $maker, 'role' => $this->role($request) !== 'customer' ? $this->role($request) : null, 'security' => $request->boolean('security') ? 1 : null,
+        $context = array_filter(['returning' => $request->input('entry') === 'signin' && ! $request->filled('role') ? 1 : null, 'password_setup' => $request->boolean('password_setup') || $request->input('entry') === 'signup' ? 1 : null, 'maker' => $maker, 'role' => $this->role($request) !== 'customer' ? $this->role($request) : null, 'security' => $request->boolean('security') ? 1 : null,
             'claim_market' => $this->role($request) === 'market' ? $request->integer('claim_market') : null]);
         if ($maker && $request->boolean('follow')) {
             $context['follow_key'] = $this->followKey($token, $maker);
@@ -65,7 +69,7 @@ class AccountController extends Controller
             $url .= '?'.http_build_query($context);
         }
         try {
-            Mail::to($email)->send(new MarketplaceSignInMail($url));
+            Mail::to($email)->send(new MarketplaceSignInMail($url, isset($context['password_setup'])));
         } catch (\Throwable) {
             $link->delete();
 
@@ -82,7 +86,7 @@ class AccountController extends Controller
             return redirect('/account')->with('status', 'Check your email and open the link in this browser to connect '.ucfirst($socialLogin['provider']).'.');
         }
 
-        return redirect('/account')->with('status', 'Check your email for a sign-in link.');
+        return redirect('/account')->with('status', $request->input('entry') === 'signin' ? 'If you have a market account, check your email for your link.' : 'Check your email for a sign-in link.');
     }
 
     public function verify(Request $request, string $token)
@@ -117,9 +121,10 @@ class AccountController extends Controller
         }
 
         return $sessions->afterPrimary($request, $identity, $link, [
+            'password_setup' => $request->boolean('password_setup'),
             'social_login' => $this->socialLogin($request, $link),
             'claim_market' => $request->integer('claim_market'),
-            'role' => $this->role($request), 'maker' => $this->returnMaker($request)?->slug, 'follow_id' => $this->requestedFollow($request, $token)?->id, 'security' => $request->boolean('security'),
+            'role' => $request->boolean('returning') ? $identity->returningRole() : $this->role($request), 'maker' => $this->returnMaker($request)?->slug, 'follow_id' => $this->requestedFollow($request, $token)?->id, 'security' => $request->boolean('security'),
         ]);
     }
 
@@ -128,7 +133,8 @@ class AccountController extends Controller
         $context = [];
         if ($link) {
             $context = array_filter([
-                'role' => $this->role($request),
+                'role' => $request->boolean('returning') ? null : $this->role($request),
+                'access' => $request->boolean('password_setup') ? 'reset' : null,
                 'maker' => $this->returnMaker($request)?->slug,
                 'follow' => $this->requestedFollow($request, $token) ? 1 : null,
                 'security' => $request->boolean('security') ? 1 : null,
