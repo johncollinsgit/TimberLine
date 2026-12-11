@@ -2,7 +2,7 @@
 @section('title', 'Support message')
 @section('content')
 <a class="text-link" href="{{ route('marketplace.operator.support') }}">Support inbox</a>
-<h1>{{ $message->kind === 'voicemail' ? 'Voicemail' : 'Text message' }}</h1>
+<h1>{{ match ($message->kind) { 'web' => 'Support request MM-'. $message->id, 'voicemail' => 'Voicemail', default => 'Text message' } }}</h1>
 <article class="panel">
     <h2>From {{ $message->sender }}</h2>
     <p><time datetime="{{ $message->created_at->toIso8601String() }}">{{ $message->created_at->timezone(config('marketplace.timezone'))->format('l, F j, Y · g:i a T') }}</time></p>

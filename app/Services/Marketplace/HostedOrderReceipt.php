@@ -76,6 +76,11 @@ class HostedOrderReceipt
                 'fee_cents' => $review ? null : intdiv($subtotal * $snap['commission_bps'] + 5000, 10000) + $units * $snap['unit_fee'],
                 'fulfillment' => $order['displayFulfillmentStatus'], 'payment' => $payment, 'test' => $order['test']];
             $receipt->update(['status' => $review ? 'review' : ($payment === 'REFUNDED' ? 'reversed' : ($order['test'] ? 'test' : 'receivable')), 'result' => $result]);
+            if (($snap['commission_shop_gid'] ?? null) && ! $order['test'] && ! $review) {
+                $bill = Operation::firstOrCreate(['uuid' => Uuid::uuid5(Uuid::NAMESPACE_URL, 'mm:commission:'.$key)->toString()],
+                    ['kind' => 'mm_direct_commission', 'subject_id' => $receipt->id, 'status' => 'pending', 'payload' => ['shop_id' => $snap['commission_shop_gid']]]);
+                $bill->update(['status' => 'pending']);
+            }
             $checkout->update(['status' => $payment === 'REFUNDED' ? 'refunded' : ($payment === 'PARTIALLY_REFUNDED' ? 'partially_refunded' : 'paid'),
                 'provider_order_gid' => $gid, 'paid_at' => $checkout->paid_at ?? now(), 'provider_cart' => [...($checkout->provider_cart ?? []), 'receipt' => $result]]);
         });

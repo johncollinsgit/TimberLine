@@ -35,6 +35,10 @@ class MakerController extends Controller
         $data = $request->validate(['name' => 'required|string|max:160', 'city' => 'required|string|max:100', 'story' => 'required|string|max:5000']);
         $maker = $catalog->apply($identity, $data);
 
+        if ($handle = $request->session()->get('mm_shopify_link')) {
+            return redirect()->route('marketplace.public.channel.link', $handle);
+        }
+
         return redirect('/maker/'.$maker->id)->with('status', 'Application received. You can prepare your listings while we review it.');
     }
 

@@ -1,0 +1,53 @@
+<?php
+
+use App\Models\Marketplace\Operation;
+use App\Services\Marketplace\MarketplaceHostedShopify;
+use App\Services\Marketplace\ShopifyChannelCommission;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
+
+test('usage retries keep one idempotency key and a partial or full refund only reverses the difference', function () {
+    Http::preventStrayRequests();
+    $events = [];
+    Http::fake(function ($request) use (&$events) {
+        if ($request->url() === 'https://api.shopify.com/auth/access_token') {
+            return Http::response(['access_token' => 'fixture-app-events']);
+        }
+        expect($request->url())->toBe('https://api.shopify.com/app/unstable/events');
+        $events[] = $request->data();
+
+        return Http::response([], count($events) === 1 ? 503 : 202);
+    });
+    $receipt = Operation::create(['uuid' => Str::uuid(), 'kind' => MarketplaceHostedShopify::FEE, 'subject_id' => 1, 'status' => 'receivable',
+        'payload' => [], 'result' => ['test' => false, 'fee_cents' => 215, 'provider_updated_at' => now()->toISOString()]]);
+    $bill = Operation::create(['uuid' => Str::uuid(), 'kind' => 'mm_direct_commission', 'subject_id' => $receipt->id, 'status' => 'pending', 'payload' => ['shop_id' => 'gid://shopify/Shop/1']]);
+    $run = fn () => app(ShopifyChannelCommission::class)->reconcile($bill->id);
+    expect($run)->toThrow(\Illuminate\Http\Client\RequestException::class);
+    $run();
+    $run();
+    expect($events[0])->toBe($events[1])->and($bill->fresh()->result['submitted_cents'])->toBe(215);
+    $receipt->update(['result' => [...$receipt->result, 'fee_cents' => 150]]);
+    $run();
+    $receipt->update(['status' => 'reversed', 'result' => [...$receipt->result, 'fee_cents' => 0]]);
+    $run();
+    $run();
+    expect(array_column(array_column($events, 'attributes'), 'value'))->toBe([215, 215, -65, -150])
+        ->and($bill->fresh()->result['submitted_cents'])->toBe(0)->and($bill->fresh()->status)->toBe('submitted');
+});
+
+test('the paid switch needs an active shop-specific commission meter before allowing checkout', function () {
+    Http::preventStrayRequests();
+    $service = app(ShopifyChannelCommission::class);
+    $settings = ['shop_gid' => 'gid://shopify/Shop/17', 'app_id' => 'gid://shopify/App/19'];
+    $domain = 'free-range-fixture.myshopify.com';
+    expect($service->ready($domain, $settings))->toBeFalse();
+    Http::assertNothingSent();
+    config(['evergrove_channel.paid_enabled' => true, 'evergrove_channel.partner_id' => '111', 'evergrove_channel.partner_token' => 'test-only']);
+    $plan = ['shop' => ['id' => $settings['shop_gid'], 'myshopifyDomain' => $domain], 'currentBillingCycle' => ['endTime' => now()->addMonth()->toISOString()],
+        'items' => [['handle' => ShopifyChannelCommission::METER, 'discount' => null, 'price' => ['currency' => 'USD', 'active' => true,
+            'tiers' => [['upTo' => null, 'amount' => '0', 'amountPerUnit' => '0.01']]]]]];
+    Http::fake(['partners.shopify.com/*' => Http::sequence()->push(['data' => ['activeSubscription' => null]])
+        ->push(['data' => ['activeSubscription' => $plan]])->push(['data' => ['activeSubscription' => $plan]])]);
+    expect($service->ready($domain, $settings))->toBeFalse()->and($service->ready('other.myshopify.com', $settings))->toBeFalse()
+        ->and($service->ready($domain, $settings))->toBeTrue();
+});

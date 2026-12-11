@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Marketplace\AccountController;
 use App\Http\Controllers\Marketplace\CommunityLoginController;
+use App\Http\Controllers\Marketplace\EvergroveChannelController;
 use App\Http\Controllers\Marketplace\MakerController;
 use App\Http\Controllers\Marketplace\MakerVideoController;
 use App\Http\Controllers\Marketplace\MakerVideoUploadController;
@@ -24,6 +25,8 @@ if (config('marketplace.host')) {
         Route::get('/', [StorefrontController::class, 'index'])->name('home');
         Route::get('/market-feed', [\App\Http\Controllers\Marketplace\MarketController::class, 'feed'])->name('market-feed');
         Route::get('/makers', [StorefrontController::class, 'makers'])->name('makers');
+        Route::get('/help', [\App\Http\Controllers\Marketplace\HelpController::class, 'show'])->name('help');
+        Route::post('/help', [\App\Http\Controllers\Marketplace\HelpController::class, 'store'])->middleware('throttle:4,10,mm-help')->name('help.send');
         Route::get('/shop', [StorefrontController::class, 'shop'])->name('shop');
         Route::get('/shop/goods/{makerSlug}/{productSlug}', [StorefrontController::class, 'editorialProduct'])->name('shop.good');
         Route::get('/shop/store/{selection}', [\App\Http\Controllers\Marketplace\SelectedCatalogController::class, 'visit'])->whereNumber('selection')->middleware('throttle:40,1')->name('selected-catalog.visit');
@@ -126,6 +129,10 @@ if (config('marketplace.host')) {
         Route::post('/checkout/{uuid}/shop-pay', [\App\Http\Controllers\Marketplace\WalletController::class, 'event'])->middleware('throttle:60,1')->name('wallet.event');
         Route::post('/checkout/{uuid}/shop-pay/cancel', [\App\Http\Controllers\Marketplace\WalletController::class, 'cancel'])->name('wallet.cancel');
         Route::get('/checkout/{uuid}', [StorefrontController::class, 'progress'])->name('checkout.status');
+        Route::controller(EvergroveChannelController::class)->middleware('throttle:30,1,mm-direct-link')->group(function (): void {
+            Route::get('/shopify/connect/{handle}', 'link')->where('handle', '[A-Za-z0-9]{56}')->name('channel.link');
+            Route::post('/shopify/connect/{handle}', 'authorizeLink')->where('handle', '[A-Za-z0-9]{56}')->name('channel.authorize');
+        });
         Route::get('/join', [AccountController::class, 'index'])->name('join');
         Route::post('/account/profile', [\App\Http\Controllers\Marketplace\CustomerProfileController::class, 'save'])->middleware('throttle:30,1')->name('account.profile');
         Route::get('/account/photo', [\App\Http\Controllers\Marketplace\CustomerProfileController::class, 'photo'])->name('account.photo');

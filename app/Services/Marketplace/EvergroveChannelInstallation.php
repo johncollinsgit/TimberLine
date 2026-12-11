@@ -9,6 +9,7 @@ use Firebase\JWT\JWT;
 use Firebase\JWT\Key;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
 use Ramsey\Uuid\Uuid;
 
 class EvergroveChannelInstallation
@@ -38,6 +39,11 @@ class EvergroveChannelInstallation
 
     public function signedShop(string $token): string
     {
+        return $this->sessionClaims($token)->shop;
+    }
+
+    private function sessionClaims(string $token): object
+    {
         abort_unless($this->enabled() && $token !== '' && strlen($token) <= 12000, 401);
         try {
             $claims = JWT::decode($token, new Key(config('evergrove_channel.client_secret'), 'HS256'));
@@ -50,7 +56,7 @@ class EvergroveChannelInstallation
             && (int) $claims->iat <= now()->timestamp + 5 && (int) $claims->iat >= now()->timestamp - 120
             && (int) $claims->exp > now()->timestamp && (int) $claims->exp <= (int) $claims->iat + 120, 401);
 
-        return $match[1];
+        return (object) ['shop' => $match[1], 'staff' => (string) $claims->sub];
     }
 
     private function key(string $domain): string
@@ -60,12 +66,60 @@ class EvergroveChannelInstallation
 
     private function installation(string $domain)
     {
-        return Operation::where('kind', 'mm_hosted_store_install')->where('uuid', $this->key($domain));
+        return Operation::whereIn('kind', ['mm_hosted_store_install', 'mm_direct_store_install'])->where('uuid', $this->key($domain));
     }
 
     public function state(string $domain): ?string
     {
         return $this->installation($domain)->value('status');
+    }
+
+    public function catalogChanged(string $domain): void
+    {
+        $id = $this->installation($domain)->where('kind', 'mm_direct_store_install')->where('status', 'connected')->value('id');
+        if ($id) {
+            \App\Jobs\SyncDirectShopifyCatalog::dispatch($id);
+        }
+    }
+
+    public function startFromShopify(string $sessionToken): string
+    {
+        $claims = $this->sessionClaims($sessionToken);
+        $handle = Str::random(56);
+        cache()->put('mm-shopify-handoff:'.hash('sha256', $handle), ['domain' => $claims->shop, 'staff' => $claims->staff], now()->addMinutes(30));
+
+        return $handle;
+    }
+
+    public function handoff(string $handle): array
+    {
+        $intent = cache()->get('mm-shopify-handoff:'.hash('sha256', $handle));
+        abort_unless(is_array($intent), 410, 'This connection link expired. Open Markets & Makers in Shopify to start again.');
+
+        return $intent;
+    }
+
+    public function prepareDirect(string $handle, Maker $maker, int $owner): string
+    {
+        $intent = $this->handoff($handle);
+        $domain = $intent['domain'];
+        DB::transaction(function () use ($domain, $intent, $maker, $owner): void {
+            $maker = Maker::lockForUpdate()->findOrFail($maker->id);
+            abort_unless($maker->status === 'approved' && $maker->memberships()->where('identity_id', $owner)->where('active', true)->where('role', 'owner')->exists(), 403);
+            Operation::firstOrCreate(['uuid' => $this->key($domain)], ['subject_id' => $maker->id, 'kind' => 'mm_direct_store_install', 'status' => 'prepared', 'payload' => []]);
+            $row = $this->installation($domain)->lockForUpdate()->firstOrFail();
+            abort_unless($row->kind === 'mm_direct_store_install', 409, 'This Shopify store already uses a workspace connection.');
+            $data = $row->payload ?? [];
+            if ($row->status === 'revoked' || ($row->status === 'prepared' && ($data['confirm_by'] ?? 0) < now()->timestamp)) {
+                $data = [];
+            }
+            abort_if(isset($data['maker_id']) && (int) $data['maker_id'] !== (int) $maker->id, 409, 'This store is already connected to a different maker.');
+            $row->update(['subject_id' => $maker->id, 'status' => $row->status === 'connected' ? 'connected' : 'prepared',
+                'payload' => [...$data, 'maker_id' => $maker->id, 'owner_id' => $owner, 'domain' => $domain, 'staff' => $intent['staff'], 'confirm_by' => now()->addMinutes(30)->timestamp]]);
+        });
+        cache()->forget('mm-shopify-handoff:'.hash('sha256', $handle));
+
+        return 'https://admin.shopify.com/store/'.strstr($domain, '.', true).'/apps/'.rawurlencode(config('evergrove_channel.client_id'));
     }
 
     public function prepare(Maker $maker, int $identityId): string
@@ -76,6 +130,7 @@ class EvergroveChannelInstallation
         DB::transaction(function () use ($maker, $identityId, $store, $domain): void {
             Operation::firstOrCreate(['uuid' => $this->key($domain)], ['subject_id' => $store->id, 'kind' => 'mm_hosted_store_install', 'status' => 'prepared', 'payload' => []]);
             $row = $this->installation($domain)->lockForUpdate()->firstOrFail();
+            abort_unless($row->kind === 'mm_hosted_store_install', 409, 'Manage this connection from Shopify.');
             $data = $row->payload ?? [];
             $expiredIntent = $row->status === 'prepared' && ($data['confirm_by'] ?? 0) < now()->timestamp;
             if ($row->status === 'revoked' || $expiredIntent) {
@@ -126,9 +181,15 @@ class EvergroveChannelInstallation
             $row = $this->installation($domain)->lockForUpdate()->first();
             abort_unless($row && ($row->status === 'connected' || ($row->status === 'prepared' && ($row->payload['confirm_by'] ?? 0) >= now()->timestamp)),
                 403, 'Start the connection from your Markets & Makers workspace.');
-            $maker = Maker::where('status', 'approved')->where('tenant_id', $row->payload['tenant_id'])->findOrFail($row->payload['maker_id']);
-            $store = app(ShopifySelectedCatalog::class)->store($maker);
-            abort_unless($store->shop_domain === $domain && (int) $row->subject_id === (int) $store->id, 403);
+            if ($row->kind === 'mm_direct_store_install') {
+                $maker = Maker::where('status', 'approved')->findOrFail($row->subject_id);
+                abort_unless($maker->id === (int) $row->payload['maker_id'] && $maker->memberships()->where('identity_id', $row->payload['owner_id'])->where('active', true)->where('role', 'owner')->exists()
+                    && ($row->status === 'connected' || hash_equals($row->payload['staff'], $this->sessionClaims($sessionToken)->staff)), 403);
+            } else {
+                $maker = Maker::where('status', 'approved')->where('tenant_id', $row->payload['tenant_id'])->findOrFail($row->payload['maker_id']);
+                $store = app(ShopifySelectedCatalog::class)->store($maker);
+                abort_unless($store->shop_domain === $domain && (int) $row->subject_id === (int) $store->id, 403);
+            }
             $tokens = $this->exchange($domain, ['grant_type' => 'urn:ietf:params:oauth:grant-type:token-exchange', 'subject_token' => $sessionToken,
                 'subject_token_type' => 'urn:ietf:params:oauth:token-type:id_token', 'requested_token_type' => 'urn:shopify:params:oauth:token-type:offline-access-token', 'expiring' => 1]);
             $token = $tokens['access_token'];
@@ -151,6 +212,9 @@ class EvergroveChannelInstallation
             $row->update(['status' => 'connected', 'payload' => [...$row->payload, ...$tokens, 'installed_at' => now()->timestamp,
                 'storefront_token' => $storefront, 'shop_gid' => $shop['id'], 'publication_gid' => $publication, 'channel_gid' => $channel['id'],
                 'mode' => $shop['plan']['partnerDevelopment'] ? 'test' : 'live']]);
+            if ($row->kind === 'mm_direct_store_install') {
+                \App\Jobs\SyncDirectShopifyCatalog::dispatch($row->id)->afterCommit();
+            }
         });
     }
 
@@ -226,9 +290,11 @@ class EvergroveChannelInstallation
             if ($data['domain'] !== $domain) {
                 return null;
             }
-            $bound = ShopifyStore::forTenantId($data['tenant_id'])->whereKey($row->subject_id)->where('store_role', 'retail')
-                ->where('shop_domain', $domain)->whereNotNull('installed_at')->exists()
-                && Maker::where('tenant_id', $data['tenant_id'])->where('status', 'approved')->whereKey($data['maker_id'])->exists();
+            $bound = $row->kind === 'mm_direct_store_install'
+                ? (int) $row->subject_id === (int) $data['maker_id'] && Maker::whereKey($data['maker_id'])->where('status', 'approved')->exists()
+                : ShopifyStore::forTenantId($data['tenant_id'])->whereKey($row->subject_id)->where('store_role', 'retail')
+                    ->where('shop_domain', $domain)->whereNotNull('installed_at')->exists()
+                    && Maker::where('tenant_id', $data['tenant_id'])->where('status', 'approved')->whereKey($data['maker_id'])->exists();
             if ($data['expires_at'] <= now()->timestamp + 60) {
                 if ($data['refresh_expires_at'] <= now()->timestamp) {
                     $row->update(['status' => 'renewal_required', 'payload' => $this->withoutTokens($data)]);
@@ -244,7 +310,7 @@ class EvergroveChannelInstallation
                 $row->update(['payload' => $data = [...$data, ...$next]]);
             }
 
-            return ['enabled' => $bound, 'maker_id' => $data['maker_id'], 'app_id' => config('evergrove_channel.app_id'), 'mode' => $data['mode'],
+            return ['enabled' => $bound, 'direct' => $row->kind === 'mm_direct_store_install', 'installation_id' => $row->id, 'maker_id' => $data['maker_id'], 'app_id' => config('evergrove_channel.app_id'), 'mode' => $data['mode'],
                 'admin_token' => $data['access_token'], 'storefront_token' => $data['storefront_token'], 'shop_gid' => $data['shop_gid'],
                 'publication_gid' => $data['publication_gid'], 'channel_gid' => $data['channel_gid'], 'webhook_secret' => config('evergrove_channel.client_secret')];
         });

@@ -21,6 +21,37 @@ class EvergroveChannelController extends Controller
         return redirect()->away($install->prepare($maker, $identity->id));
     }
 
+    public function start(Request $request, EvergroveChannelInstallation $install)
+    {
+        abort_unless($request->getHost() === parse_url((string) config('app.url'), PHP_URL_HOST), 404);
+        $handle = $install->startFromShopify((string) $request->bearerToken());
+
+        return response()->json(['url' => route('marketplace.public.channel.link', $handle)])->header('Cache-Control', 'private, no-store');
+    }
+
+    public function link(Request $request, string $handle, EvergroveChannelInstallation $install, MarketplaceAccess $access)
+    {
+        $domain = $install->handoff($handle)['domain'];
+        $request->session()->put('mm_shopify_link', $handle);
+        $identity = $access->identity($request);
+        $shops = $identity?->memberships()->where('active', true)->where('role', 'owner')->with('maker')->get()->pluck('maker')->filter() ?? collect();
+
+        return response()->view('marketplace.shopify-link', compact('domain', 'identity', 'shops', 'handle'))
+            ->header('Cache-Control', 'private, no-store')->header('Referrer-Policy', 'no-referrer');
+    }
+
+    public function authorizeLink(Request $request, string $handle, EvergroveChannelInstallation $install, MarketplaceAccess $access)
+    {
+        $data = $request->validate(['maker_id' => 'required|integer|min:1', 'accept' => 'accepted']);
+        $maker = $access->maker($request, $data['maker_id']);
+        $identity = $access->identity($request);
+        abort_unless($identity, 403);
+        $destination = $install->prepareDirect($handle, $maker, $identity->id);
+        $request->session()->forget('mm_shopify_link');
+
+        return redirect()->away($destination);
+    }
+
     public function home(Request $request, EvergroveChannelInstallation $install, ShopifyHmacVerifier $hmac)
     {
         abort_unless($install->enabled() && $request->getHost() === parse_url((string) config('app.url'), PHP_URL_HOST), 404);
@@ -47,8 +78,13 @@ class EvergroveChannelController extends Controller
         $raw = $request->getContent();
         abort_unless($raw !== '' && strlen($raw) <= 2000000 && hash_equals(base64_encode(hash_hmac('sha256', $raw, config('evergrove_channel.client_secret'), true)), (string) $request->header('X-Shopify-Hmac-Sha256')), 401);
         $topic = (string) $request->header('X-Shopify-Topic');
-        abort_unless(in_array($topic, ['customers/data_request', 'customers/redact', 'shop/redact', 'app/uninstalled'], true), 400);
         $domain = (string) $request->header('X-Shopify-Shop-Domain');
+        if (in_array($topic, ['products/update', 'products/delete', 'product_listings/add', 'product_listings/update', 'product_listings/remove'], true)) {
+            $install->catalogChanged($domain);
+
+            return response()->noContent();
+        }
+        abort_unless(in_array($topic, ['customers/data_request', 'customers/redact', 'shop/redact', 'app/uninstalled'], true), 400);
         $data = json_decode($raw, true, 128, JSON_BIGINT_AS_STRING);
         abort_unless(is_array($data) && ($data[$topic === 'app/uninstalled' ? 'myshopify_domain' : 'shop_domain'] ?? null) === $domain, 400);
         abort_if($topic === 'shop/redact' && isset($data['customer']), 400);

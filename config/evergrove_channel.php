@@ -5,5 +5,8 @@ return [
     'app_id' => '457023356929',
     'specification' => 'markets-and-makers-us',
     'client_secret' => env('EVERGROVE_MARKET_CHANNEL_CLIENT_SECRET'),
+    'paid_enabled' => env('MARKETPLACE_SHOPIFY_PAID_ENABLED', false),
+    'partner_id' => env('MARKETPLACE_SHOPIFY_PARTNER_ID'),
+    'partner_token' => env('MARKETPLACE_SHOPIFY_PARTNER_TOKEN'),
     'attribution' => 'markets-and-makers',
 ];

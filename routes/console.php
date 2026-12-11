@@ -366,11 +366,33 @@ Schedule::call(fn () => app(\App\Services\Marketplace\MarketplaceEventAlerts::cl
     ->name('marketplace:event-alerts')->everyFifteenMinutes()->withoutOverlapping()->when(fn () => config('marketplace.enabled') && (config('marketplace_alerts.email_enabled') || config('marketplace_alerts.sms_enabled')));
 
 Schedule::command('marketplace:event-pickups')->everyFiveMinutes()->withoutOverlapping(15)->runInBackground();
+Schedule::call(function (): void {
+    \App\Models\Marketplace\Operation::where('kind', 'mm_support_alert')->where('status', 'pending')->orderBy('id')->limit(50)->pluck('id')
+        ->each(fn ($id) => \App\Jobs\NotifyMarketplaceSupport::dispatch($id));
+})->name('marketplace:notify-support')->everyFiveMinutes()->withoutOverlapping();
+
+Schedule::call(function (): void {
+    \App\Models\Marketplace\Operation::where('kind', 'mm_direct_commission')->where('status', 'pending')->chunkById(100, function ($rows): void {
+        foreach ($rows as $notice) {
+            try {
+                app(\App\Services\Marketplace\ShopifyChannelCommission::class)->reconcile($notice->id);
+            } catch (\Throwable $exception) {
+                report($exception);
+            }
+        }
+    });
+})->name('marketplace:shopify-commissions')->everyFiveMinutes()->withoutOverlapping();
+
 Schedule::command('marketplace:deliver-maker-orders')->everyFiveMinutes()->withoutOverlapping(10)->runInBackground();
 Schedule::command('marketplace:reconcile --limit=25')->everyFiveMinutes()->withoutOverlapping(10)->runInBackground();
 
 Schedule::call(function (): void {
-    \App\Models\Marketplace\ChannelVariant::where(fn ($query) => $query->whereNull('checked_at')->orWhere('checked_at', '<', now()->subMinutes(20)))
+    \App\Models\Marketplace\Operation::where('kind', 'mm_direct_store_install')->where('status', 'connected')->select('id')->chunkById(100, function ($rows): void {
+        foreach ($rows as $row) {
+            \App\Jobs\SyncDirectShopifyCatalog::dispatch($row->id);
+        }
+    });
+    \App\Models\Marketplace\ChannelVariant::whereNull('channel_installation_id')->where(fn ($query) => $query->whereNull('checked_at')->orWhere('checked_at', '<', now()->subMinutes(20)))
         ->select('id')->chunkById(150, function ($rows): void {
             foreach ($rows as $row) {
                 \App\Jobs\RefreshMarketplaceChannelVariant::dispatch($row->id);

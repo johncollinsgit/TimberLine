@@ -8,13 +8,26 @@
     <p>Choose retail variants to show in the shop and on your maker page. Customers can preview and save your products. Enable Shopify checkout to receive paid orders in your connected store.</p>
     @if(session('status'))<p role="status" class="notice">{{ session('status') }}</p>@endif
     @if($errors->any())<p role="alert">{{ $errors->first() }}</p>@endif
-    @if(app(\App\Services\Marketplace\EvergroveChannelInstallation::class)->enabled())
+    @foreach($direct as $connection)
+    <section class="panel"><h2>Shopify sales channel</h2>
+        <p>{{ $connection->payload['domain'] }} is connected. Publish or remove products in Shopify. Product details and availability update automatically.</p>
+        <a class="button" href="https://admin.shopify.com/store/{{ Str::before($connection->payload['domain'], '.') }}/products">Manage products in Shopify</a>
+        <a class="text-link" href="{{ route('marketplace.public.maker', ['slug' => $maker->slug, 'section' => 'products']) }}">View my maker shop</a>
+        @if(config('evergrove_channel.paid_enabled'))
+            <a class="text-link" href="https://admin.shopify.com/store/{{ Str::before($connection->payload['domain'], '.') }}/charges/markets-makers/pricing_plans">Review marketplace billing in Shopify</a>
+        @else
+            <p>Shoppers can discover your products. Paid checkout opens after marketplace commission billing is verified.</p>
+        @endif
+    </section>
+    @endforeach
+    @if($direct->isEmpty() && app(\App\Services\Marketplace\EvergroveChannelInstallation::class)->enabled())
         <section class="panel"><h2>Shopify sales channel</h2>
             <p>Connect the Markets &amp; Makers channel to receive orders in Shopify. You choose which products customers can buy.</p>
+            @if(!$maker->tenant_id)<p>Open Markets &amp; Makers under Sales channels in your Shopify admin and choose Connect my maker profile.</p>@else
             <form method="post" action="{{ route('marketplace.public.channel.prepare', $maker->id) }}">@csrf
                 <label class="check"><input type="checkbox" name="connect" value="1" required> Connect this maker profile to my retail Shopify store.</label>
                 <button class="button">Connect Shopify</button>
-            </form>
+            </form>@endif
         </section>
     @endif
     <section class="panel"><h2>Shared variants</h2>
@@ -22,9 +35,9 @@
             <form method="post" action="{{ route('marketplace.public.selected-catalog.remove', [$maker->id, $item->id]) }}">@csrf @method('DELETE')
                 <p><strong>{{ $item->title ?: 'Variant '.$item->variant_id }}</strong> {{ $item->snapshot['option'] ?? '' }}
                     · {{ $item->visible && $item->checked_at?->greaterThanOrEqualTo(now()->subHour()) ? 'Shared' : 'Awaiting source confirmation' }}</p>
-                <button class="button compact secondary">Remove variant</button>
+                @if(!$item->channel_installation_id)<button class="button compact secondary">Remove variant</button>@endif
             </form>
-            @if(in_array($item->shop_domain, $enabledShops, true) && $item->visible && $item->checked_at?->greaterThanOrEqualTo(now()->subHour()))
+            @if((!$item->channel_installation_id || config('evergrove_channel.paid_enabled')) && in_array($item->shop_domain, $enabledShops, true) && $item->visible && $item->checked_at?->greaterThanOrEqualTo(now()->subHour()))
                 <form method="post" action="{{ route('marketplace.public.selected-catalog.fulfillment', [$maker->id, $item->id]) }}">@csrf
                     <label class="check"><input type="checkbox" name="accept" value="1" required>Accept the Shopify checkout terms for this variant. Shopify pays my store and charges its payment processing fees. I owe Markets &amp; Makers 6.5% of net merchandise (5% with a verified Retail benefit) plus $0.20 per unit sold. Refunded merchandise reduces the commission. No additional marketplace processing charge applies.</label>
                     <button class="button secondary">Enable Shopify checkout</button>
@@ -33,14 +46,14 @@
         @empty <p>You haven’t shared any store variants.</p>
         @endforelse
         {{ $selected->links() }}
-        @if($selected->total())
+        @if($selected->total() && $direct->isEmpty())
             <form method="post" action="{{ route('marketplace.public.selected-catalog.updates', $maker->id) }}">@csrf
                 <label class="check"><input type="checkbox" name="updates" value="1" required>Allow this Shopify store to notify Markets &amp; Makers when product or stock details change.</label>
                 <button class="button compact secondary">Enable or verify updates</button>
             </form>
         @endif
     </section>
-    <section class="panel"><h2>Choose from Shopify</h2>
+    @if($direct->isEmpty() || $page)<section class="panel"><h2>Choose from Shopify</h2>
         @if($state)<p>{{ $state }}</p>@endif
         @if($page)
             @forelse($page['variants'] as $variant)
@@ -53,6 +66,6 @@
             @endforelse
             @if($page['next'])<a class="text-link" href="{{ route('marketplace.public.selected-catalog', ['id'=>$maker->id, 'after'=>$page['next']]) }}">Next variants</a>@endif
         @endif
-    </section>
+    </section>@endif
 </div>
 @endsection

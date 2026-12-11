@@ -11,6 +11,7 @@ return [
         'login_config' => env('STUDIO_META_LOGIN_CONFIG_ID'),
     ],
     'enabled' => (bool) env('MARKETPLACE_ENABLED', false),
+    'support_alert_to' => env('MARKETPLACE_SUPPORT_ALERT_TO'),
     'support_phone' => env('MARKETPLACE_SUPPORT_PHONE', '+18646892446'),
     // Private example-data preview only. This never grants merchant, tenant or payment access.
     'account_preview_user_ids' => array_values(array_map('intval', array_filter(
