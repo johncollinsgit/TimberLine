@@ -103,6 +103,11 @@ class MarketplaceNotifications
         $this->notifyOwners($maker, 'return_requested', (string) $caseId, 'A customer requested a return. Review the item and reply with your instructions.');
     }
 
+    public function makerPickupArrangement(OrderLine $line, string $event, string $message): void
+    {
+        $this->notifyOwners($line->maker, 'maker_pickup_arrangement', $line->id.':'.$event, $line->title.' · '.$message);
+    }
+
     public function pickupAskRequested(\App\Models\Marketplace\PickupAsk $ask): void
     {
         $this->notifyOwners($ask->offer->maker, 'pickup_ask_received', (string) $ask->id, 'A buyer requested event pickup for '.$ask->offer->listing->title.'.');

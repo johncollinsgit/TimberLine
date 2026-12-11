@@ -1,4 +1,25 @@
-<section data-mm-pane class="panel subsection" id="markets"><h2>Markets and shows.</h2><p>Apply to join an upcoming market. Pickup stock can be allocated after Markets and Makers approves your participation. Withdrawal stops new pickup orders and sends existing uncollected orders to the team for review.</p>@forelse($markets as $market)@php($participation=$market->makers->first()?->pivot)<div class="section-box"><div class="heading-row"><h3>{{ $market->name }}</h3>@if($participation)<span class="badge">{{ $participation->status }}</span>@endif</div><p>{{ $market->starts_at->setTimezone($market->timezone)->format('D, M j · g:i a') }} · {{ $market->address }}@if($participation?->booth)<br>Your booth: {{ $participation->booth }}@endif</p><form method="post" action="/maker/{{ $maker->id }}/markets">@csrf<input type="hidden" name="market_id" value="{{ $market->id }}"><input type="hidden" name="action" value="{{ $participation && in_array($participation->status,['applied','approved','invited']) ? 'withdraw' : 'apply' }}"><button class="button compact secondary">{{ $participation && in_array($participation->status,['applied','approved','invited']) ? 'Withdraw participation' : 'Apply to join' }}</button></form></div>@empty<p>Upcoming market opportunities will appear here.</p>@endforelse</section>
+<section data-mm-pane class="panel subsection" id="markets"><h2>Markets and shows.</h2>
+    <p>Apply for a date or accept an invitation to join the roster. Withdrawing from an approved date sends outstanding pickups to the team for review.</p>
+    @forelse($markets as $market)
+        @php($participation = $market->makers->first()?->pivot)
+        <div class="section-box"><div class="heading-row"><h3>{{ $market->name }}</h3>@if($participation)<span class="badge">{{ $participation->status }}</span>@endif</div>
+            @php($start = $market->starts_at->timezone($market->timezone))
+            @php($end = $market->ends_at->timezone($market->timezone))
+            <p>{{ $start->format('D, M j, Y · g:i a') }}–{{ $end->format($start->isSameDay($end) ? 'g:i a T' : 'D, M j, Y · g:i a T') }} · {{ $market->address }}@if($participation?->booth)<br>Your booth: {{ $participation->booth }}@endif</p>
+            <form method="post" action="/maker/{{ $maker->id }}/markets">@csrf
+                <input type="hidden" name="market_id" value="{{ $market->id }}">
+                @if($participation?->status === 'invited')
+                    @if($maker->status === 'approved')<button class="button compact" name="action" value="accept">Accept invitation</button>
+                    @else<p>Your shop needs approval before you can accept.</p>@endif
+                    <button class="button compact secondary" name="action" value="decline">Decline invitation</button>
+                @else
+                    <input type="hidden" name="action" value="{{ in_array($participation?->status, ['applied','approved'], true) ? 'withdraw' : 'apply' }}">
+                    <button class="button compact secondary">{{ in_array($participation?->status, ['applied','approved'], true) ? 'Withdraw participation' : 'Apply to join' }}</button>
+                @endif
+            </form>
+        </div>
+    @empty<p>Upcoming market opportunities will appear here.</p>@endforelse
+</section>
 <section data-mm-pane class="panel subsection" id="business-details"><h2>Your business details.</h2><p>Shared privately with Markets and Makers for supplier support. These details are not shown on your public maker profile.</p><form method="post" action="/maker/{{ $maker->id }}/details" class="form-grid">@csrf @foreach(['legal_business_name'=>'Legal business name','contact_name'=>'Contact name','phone'=>'Phone','business_address'=>'Business address'] as $field=>$label)<label>{{ $label }}<input name="{{ $field }}" value="{{ $maker->private_details[$field] ?? '' }}" maxlength="{{ $field==='business_address' ? 2000 : 160 }}"></label>@endforeach<label class="full">Supplier or support notes<textarea name="notes">{{ $maker->private_details['notes'] ?? '' }}</textarea></label><button class="button compact">Save business details</button></form></section>
 <section data-mm-pane class="panel subsection" id="storefronts"><h2>Your other storefronts.</h2><p>Share a storefront address for the Markets &amp; Makers team. Wix and Squarespace orders currently go through your own checkout. Catalog and order permissions require a separate provider connection.</p>
 @if($maker->status === 'approved' && $maker->tenant_id)

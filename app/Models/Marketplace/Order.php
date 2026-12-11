@@ -6,6 +6,8 @@ use Illuminate\Database\Eloquent\Model;
 
 class Order extends Model
 {
+    public const PICKUP_CHANGED = 'The market pickup schedule or location changed. Contact the customer and record a reschedule or refund before fulfillment.';
+
     protected $table = 'marketplace_orders';
 
     protected $guarded = [];
@@ -18,6 +20,11 @@ class Order extends Model
     public function lines(): \Illuminate\Database\Eloquent\Relations\HasMany
     {
         return $this->hasMany(OrderLine::class, 'order_id');
+    }
+
+    public function heldForPickupChange(): bool
+    {
+        return $this->review_required && str_starts_with($this->group_key, 'pickup:') && $this->review_reason === self::PICKUP_CHANGED;
     }
 
     public function checkout(): \Illuminate\Database\Eloquent\Relations\BelongsTo

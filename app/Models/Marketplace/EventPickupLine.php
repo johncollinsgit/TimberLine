@@ -7,6 +7,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class EventPickupLine extends Model
 {
+    public const PAID_SHIPPING_STATUSES = ['shipping_paid', 'shipped'];
+
     protected $table = 'marketplace_event_pickup_lines';
 
     protected $guarded = [];
@@ -26,6 +28,26 @@ class EventPickupLine extends Model
 
         return hash('sha256', json_encode([$this->order_line_id, $details['shipping_key'] ?? null, $details['alternative_at'] ?? null,
             $details['alternative_terms'] ?? null, $details['invoice']['id'] ?? null, $details['invoice']['cents'] ?? null], JSON_THROW_ON_ERROR));
+    }
+
+    public function canArrange(): bool
+    {
+        $line = $this->line;
+
+        return ! $line->fulfilled_at && $line->refunded_quantity < $line->quantity &&
+            ($line->order->heldForPickupChange() || (! $line->order->review_required && $this->resolve_at->isFuture()));
+    }
+
+    public function makerCanOffer(): bool
+    {
+        return $this->canArrange() && ($this->status === 'alternative_requested' ||
+            ($this->line->order->heldForPickupChange() && in_array($this->status, ['reserved', 'shipping_requested', 'shipping_suggested'], true)));
+    }
+
+    public function buyerCanRequest(): bool
+    {
+        return $this->canArrange() && (in_array($this->status, ['reserved', 'alternative_confirmed', 'shipping_suggested'], true)
+            || ($this->status === 'alternative_offered' && ! \Illuminate\Support\Carbon::parse($this->private_details['alternative_at'])->isFuture()));
     }
 
     public function line(): BelongsTo

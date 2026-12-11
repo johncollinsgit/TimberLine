@@ -198,6 +198,10 @@ class AccountController extends Controller
         $identity = $access->identity($request);
         abort_unless($identity, 403);
         $order = Order::query()->where('email_hash', hash('sha256', $identity->email))->with('lines.maker', 'lines.eventPickup', 'lines.returns')->findOrFail($id);
+        foreach ($order->lines as $line) {
+            $line->setRelation('order', $order);
+            $line->eventPickup?->setRelation('line', $line);
+        }
 
         return view('marketplace.order', compact('order'));
     }
