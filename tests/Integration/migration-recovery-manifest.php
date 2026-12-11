@@ -3,6 +3,10 @@
 declare(strict_types=1);
 
 return [
+    '2026_12_11_020000_create_marketplace_maker_conversations.php' => [
+        'test' => 'tests/Integration/MarketplaceMySqlRecoveryTest.php',
+        'scenarios' => ['Restore a missing message relationship and deduplication index while preserving conversations and follower opt-outs on replay.'],
+    ],
     '2026_12_11_010000_add_direct_shopify_channel_to_variants.php' => [
         'test' => 'tests/Integration/MarketplaceMySqlRecoveryTest.php',
         'scenarios' => ['retained installation column before nullable legacy fields and unique index; preserve legacy and standalone rows on rerun'],

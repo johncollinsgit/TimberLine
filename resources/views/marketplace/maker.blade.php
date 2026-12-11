@@ -23,6 +23,7 @@
                         <input type="hidden" name="following" value="{{ $isFollowing ? 0 : 1 }}">
                         <button class="button {{ $isFollowing ? 'secondary' : '' }}">{{ $isFollowing ? 'Unfollow maker' : 'Follow maker' }}</button>
                     </form>
+                    @if($isFollowing)<a class="button secondary" href="{{ route('marketplace.public.account.maker-messages', $maker->id) }}">Message maker</a>@endif
                 @else
                     <a class="button" href="{{ route('marketplace.public.join', ['maker' => $maker->slug, 'follow' => 1]) }}" aria-label="Sign in to follow {{ $maker->name }}">Follow maker</a>
                 @endif
