@@ -45,3 +45,23 @@ test('a signed in member creates one private ticket and one operator notificatio
         && ! str_contains($r['Body'], $data['message']) && ! str_contains($r['Body'], $member->email));
     expect($notice->fresh()->status)->toBe('accepted');
 });
+
+
+test('the dedicated Evergrove sender checks an encrypted carrier receipt without dispatching another text', function () {
+    $sid = 'AC'.str_repeat('1', 32);
+    $message = 'SM'.str_repeat('2', 32);
+    config(['marketplace.support_twilio_account' => $sid, 'marketplace.support_twilio_token' => 'test-token',
+        'marketplace.support_alert_to' => '+12025550101', 'marketplace.support_alert_from' => '+12025550102']);
+    $notice = Operation::create(['uuid' => (string) Str::uuid(), 'subject_id' => 1, 'kind' => 'mm_support_alert', 'status' => 'accepted', 'payload' => [],
+        'result' => ['provider_id' => $message]]);
+    Http::fake(['api.twilio.com/*' => Http::response(['account_sid' => $sid, 'sid' => $message, 'from' => '+12025550102', 'to' => '+12025550101',
+        'status' => 'undelivered', 'error_code' => 30034])]);
+    $support = app(\App\Services\Marketplace\MarketplaceSupportSms::class);
+    $support->refreshReceipt($notice);
+    expect($notice->fresh()->result['error_code'])->toBe(30034)->and($notice->fresh()->status)->toBe('undelivered');
+    (new NotifyMarketplaceSupport($notice->id))->handle();
+    Http::assertSentCount(1);
+    Http::assertSent(fn ($r) => $r->method() === 'GET' && str_contains($r->url(), $sid));
+    config(['marketplace.support_twilio_token' => null, 'marketing.twilio.auth_token' => 'unrelated-token']);
+    expect($support->connection())->toBeNull();
+});

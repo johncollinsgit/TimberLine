@@ -40,6 +40,7 @@
                 </div>
             @endforeach
             @if(!$makerMode && !$previewMode)
+                <div class="mm-nav-group"><p>Launch</p><a href="{{ route('marketplace.operator.launch') }}" @if($activeTab === 'launch') aria-current="page" @endif>Launch controls</a></div>
                 <div class="mm-nav-group"><p>Referrals</p><a href="{{ route('marketplace.operator.referrals') }}" @if($activeTab === 'referrals') aria-current="page" @endif>Carolina Barrel Co.</a></div>
                 <div class="mm-nav-group"><p>Customer service</p><a href="{{ route('marketplace.operator.support') }}" @if($activeTab === 'support') aria-current="page" @endif>Support inbox</a></div>
             @endif

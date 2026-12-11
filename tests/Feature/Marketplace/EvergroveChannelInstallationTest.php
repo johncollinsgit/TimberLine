@@ -209,7 +209,25 @@ test('an independent shop connects from Shopify and only its published variants 
     $this->state->published[0]['featuredMedia']['image']['url'] = 'https://cdn.shopify.com/new.jpg';
     $run();
     expect($row->fresh()->snapshot)->toMatchArray(['price_cents' => 3200, 'photo' => 'https://cdn.shopify.com/new.jpg']);
-    expect(app(\App\Services\Marketplace\StoreOrderChannels::class)->ready($row))->toBeFalse();
+    $orders = app(\App\Services\Marketplace\StoreOrderChannels::class);
+    $launch = app(\App\Services\Marketplace\MarketplaceLaunch::class);
+    $switch = app(\App\Services\Marketplace\MarketplaceAccess::class)->settings();
+    $actor = \App\Models\User::factory()->create();
+    config(['evergrove_channel.paid_enabled' => true, 'evergrove_channel.partner_id' => '123', 'evergrove_channel.partner_token' => 'fixture']);
+    $plan = (object) ['active' => true];
+    $this->mock(\App\Services\Marketplace\ShopifyChannelCommission::class)->shouldReceive('ready')->andReturnUsing(fn () => $plan->active);
+    $channel = 'shopify:'.$settings['installation_id'];
+    expect($launch->options()[$channel]['blockers'])->not->toBeEmpty();
+    Operation::create(['uuid' => $orders->receiptKey($row), 'subject_id' => $row->maker_id, 'kind' => 'hosted_store_terms', 'status' => 'accepted',
+        'payload' => ['selection' => $row->id, 'terms' => $orders::TERMS, 'domain' => $row->shop_domain, 'app_id' => 'gid://shopify/App/'.config('evergrove_channel.app_id')]]);
+    expect($orders->ready($row))->toBeFalse()->and($launch->options()[$channel]['blockers'])->toBe([]);
+    $launch->apply([$channel], $launch->revision($switch), $actor->id);
+    expect($orders->ready($row))->toBeTrue()->and($switch->fresh()->checkout_enabled)->toBeFalse();
+    $plan->active = false;
+    expect($orders->ready($row))->toBeFalse();
+    $plan->active = true;
+    $launch->apply([], $launch->revision($switch->fresh()), $actor->id);
+    expect($orders->ready($row))->toBeFalse();
     $this->state->published = [];
     $run();
     expect(\App\Models\Marketplace\ChannelVariant::publiclyVisible()->count())->toBe(0);

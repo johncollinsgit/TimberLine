@@ -18,15 +18,15 @@ class MarketplaceCheckout
 {
     public function __construct(private MarketplaceAccess $access, private MarketplaceRates $rates, private MarketplaceShopify $shopify) {}
 
-    public function blockers(?Connection $connection = null): array
+    public function blockers(?Connection $connection = null, bool $beforeLaunch = false): array
     {
         if (config('marketplace.checkout_provider') === 'everbranch') {
-            return app(MarketplaceNativeCheckout::class)->blockers();
+            return app(MarketplaceNativeCheckout::class)->blockers($beforeLaunch);
         }
         $settings = $this->access->settings();
         $connection ??= Connection::query()->find($settings->connection_id);
         $reasons = [];
-        if (! config('marketplace.enabled') || ! config('marketplace.checkout_enabled') || ! $settings->checkout_enabled) {
+        if (! config('marketplace.enabled') || ! config('marketplace.checkout_enabled') || (! $beforeLaunch && ! $settings->checkout_enabled)) {
             $reasons[] = 'Checkout is not enabled for the launch yet.';
         }
         if (! $connection?->verified_at) {

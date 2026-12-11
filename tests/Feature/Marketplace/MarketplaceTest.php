@@ -976,3 +976,34 @@ test('a stale maker statement reopens with its exact eligible live ledger total 
     $service->recordPayment($statement, 1, 'FIXTURE', $correct);
     expect($statement->fresh()->status)->toBe('paid');
 });
+
+
+test('an operator rehearses launch and pause with one click, guarded by current readiness and a version', function () {
+    $f = marketsFixture();
+    $user = User::factory()->create(['is_active' => true, 'email_verified_at' => now()]);
+    $url = 'https://app.theeverbranch.test/marketplace/operations/launch';
+    $settings = app(MarketplaceAccess::class)->settings();
+    $settings->update(['checkout_enabled' => false]);
+    $launch = app(\App\Services\Marketplace\MarketplaceLaunch::class);
+    $before = $launch->revision($settings);
+    $post = ['channels' => ['marketplace'], 'revision' => $before];
+    $this->actingAs($user)->get($url)->assertForbidden();
+    $this->post($url, $post)->assertForbidden();
+    config(['marketplace.operator_user_ids' => [$user->id]]);
+    $this->get($url)->assertOk()->assertSee('Rehearse launch')->assertSee('Paid checkout is paused')->assertSee('Manage market pickups');
+    expect($settings->fresh()->checkout_enabled)->toBeFalse();
+    $this->post($url, ['channels' => ['shopify:99999'], 'revision' => $before])->assertSessionHasErrors('channels');
+    $this->post($url, $post)->assertRedirect();
+    $this->post($url, $post)->assertRedirect();
+    expect(app(MarketplaceCheckout::class)->blockers())->toBe([])
+        ->and(\App\Models\Marketplace\Audit::where('action', 'launch.activated')->count())->toBe(1);
+    $checkout = marketsCheckout($f);
+    $this->post($url.'/pause', ['revision' => $before])->assertStatus(409);
+    $this->post($url.'/pause', ['revision' => $launch->revision($settings->fresh())])->assertRedirect();
+    expect($settings->fresh()->checkout_enabled)->toBeFalse()->and($checkout->fresh()->status)->toBe($checkout->status);
+    $this->post($url, $post)->assertStatus(409);
+    $settings->update(['shipping_policy' => '']);
+    $this->post($url, ['channels' => ['marketplace'], 'revision' => $launch->revision($settings->fresh())])->assertSessionHasErrors('channels');
+    $this->post(str_replace('/launch', '/settings', $url), ['promotion_subsidy_limit' => '0', 'checkout_enabled' => '1'])->assertRedirect();
+    expect($settings->fresh()->checkout_enabled)->toBeFalse();
+});
