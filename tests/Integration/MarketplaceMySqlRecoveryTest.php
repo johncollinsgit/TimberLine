@@ -6,6 +6,31 @@ use Illuminate\Support\Facades\Schema;
 
 uses(Tests\TestCase::class);
 
+it('recovers a partially installed direct Shopify catalog without losing retail or channel rows', function () {
+    $name = 'marketplace_channel_variants';
+    (require database_path('migrations/2026_12_07_234000_create_marketplace_channel_variants_table.php'))->up();
+    $migration = require database_path('migrations/2026_12_11_010000_add_direct_shopify_channel_to_variants.php');
+    $row = ['shop_domain' => 'direct-recovery.myshopify.com', 'maker_id' => 1, 'variant_id' => '31', 'product_id' => '30'];
+    $retail = DB::table($name)->insertGetId([...$row, 'shopify_store_id' => 91, 'inventory_item_id' => '32']);
+    if (! Schema::hasColumn($name, 'channel_installation_id')) {
+        Schema::table($name, fn (Blueprint $table) => $table->unsignedBigInteger('channel_installation_id')->nullable());
+    }
+    if (Schema::hasIndex($name, 'mm_cv_install_variant_uq')) {
+        Schema::table($name, fn (Blueprint $table) => $table->dropUnique('mm_cv_install_variant_uq'));
+    }
+    try {
+        $migration->up();
+        $direct = DB::table($name)->insertGetId([...$row, 'channel_installation_id' => 77]);
+        $migration->up();
+        expect(Schema::hasIndex($name, 'mm_cv_install_variant_uq', 'unique'))->toBeTrue()
+            ->and((int) DB::table($name)->where('id', $retail)->value('shopify_store_id'))->toBe(91)
+            ->and((int) DB::table($name)->where('id', $direct)->value('channel_installation_id'))->toBe(77)
+            ->and(DB::table($name)->where('id', $direct)->value('shopify_store_id'))->toBeNull();
+    } finally {
+        DB::table($name)->where('shop_domain', 'direct-recovery.myshopify.com')->delete();
+    }
+});
+
 it('restores alert delivery constraints without dropping a previous delivery', function () {
     (require database_path('migrations/2026_10_20_120000_create_marketplace_tables.php'))->up();
     (require database_path('migrations/2026_10_20_140000_add_marketplace_markets_and_reporting.php'))->up();

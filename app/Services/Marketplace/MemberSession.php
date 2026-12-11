@@ -53,6 +53,9 @@ class MemberSession
         if ($destination['security']) {
             return redirect()->route('marketplace.public.account.security');
         }
+        if (($handle = $request->session()->pull('mm_shopify_link')) && cache()->has('mm-shopify-handoff:'.hash('sha256', $handle))) {
+            return redirect()->route('marketplace.public.channel.link', $handle);
+        }
         if (! empty($destination['follow_id'])) {
             $maker = Maker::where('status', 'approved')->find($destination['follow_id']);
             if ($maker) {

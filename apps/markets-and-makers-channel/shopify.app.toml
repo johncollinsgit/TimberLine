@@ -27,3 +27,7 @@ uri = "https://app.theeverbranch.com/integrations/markets-and-makers/channel/web
 [[webhooks.subscriptions]]
 topics = ["orders/paid", "orders/updated", "orders/cancelled", "refunds/create"]
 uri = "https://app.theeverbranch.com/webhooks/marketplace/channel-orders/shopify"
+
+[[webhooks.subscriptions]]
+topics = ["products/update", "products/delete", "product_listings/add", "product_listings/update", "product_listings/remove"]
+uri = "https://app.theeverbranch.com/integrations/markets-and-makers/channel/webhooks"

@@ -90,7 +90,7 @@
                     @endforeach
                 @endif
             </div>
-        @elseif(! $channelVariants->total())
+        @elseif(! $storeProducts->total())
             <div class="shop-no-matches">
                 <img src="/images/marketplace/markets-makers-mark.png" alt="" width="48" height="48">
                 <div><h3>{{ $category && ! $otherFilters ? 'No products here yet.' : 'No matching goods today.' }}</h3>
@@ -100,7 +100,7 @@
                 </div>
             </div>
         @endif
-        @if(! $hasGoods && ! $channelVariants->total() && $relatedGoods->isNotEmpty())
+        @if(! $hasGoods && ! $storeProducts->total() && $relatedGoods->isNotEmpty())
             <h2 class="shop-related-heading">More to explore</h2>
             <div class="market-product-grid">
                 @foreach($relatedGoods as $item)

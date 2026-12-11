@@ -134,6 +134,12 @@ class ShopifySelectedCatalog
 
     public function refresh(int $id): void
     {
+        $selection = ChannelVariant::find($id);
+        if ($selection?->channel_installation_id) {
+            app(DirectShopifyCatalog::class)->refresh($selection);
+
+            return;
+        }
         // Serialize provider reads for this selection. An older webhook cannot overwrite a newer read.
         DB::transaction(function () use ($id): void {
             $row = ChannelVariant::with(['maker', 'shop'])->lockForUpdate()->find($id);

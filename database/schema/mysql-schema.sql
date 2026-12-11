@@ -6758,19 +6758,21 @@ DROP TABLE IF EXISTS `marketplace_channel_variants`;
 CREATE TABLE `marketplace_channel_variants` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `maker_id` bigint unsigned NOT NULL,
-  `shopify_store_id` bigint unsigned NOT NULL,
+  `shopify_store_id` bigint unsigned DEFAULT NULL,
   `shop_domain` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `variant_id` varchar(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `product_id` varchar(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
-  `inventory_item_id` varchar(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `inventory_item_id` varchar(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `visible` tinyint(1) NOT NULL DEFAULT '0',
   `title` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `snapshot` json DEFAULT NULL,
   `checked_at` timestamp NULL DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
+  `channel_installation_id` bigint unsigned DEFAULT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `mm_cv_store_variant_uq` (`shopify_store_id`,`variant_id`),
+  UNIQUE KEY `mm_cv_install_variant_uq` (`channel_installation_id`,`variant_id`),
   KEY `mm_cv_store_product_ix` (`shopify_store_id`,`product_id`),
   KEY `mm_cv_store_item_ix` (`shopify_store_id`,`inventory_item_id`),
   KEY `mm_cv_public_ix` (`visible`,`checked_at`),
@@ -15853,3 +15855,4 @@ INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (376,'2026_12_08_01
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (377,'2026_12_08_140000_create_marketplace_social_communities',76);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (378,'2026_12_10_220000_create_marketplace_social_logins',77);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (379,'2026_12_11_000000_create_marketplace_event_alerts',78);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (380,'2026_12_11_010000_add_direct_shopify_channel_to_variants',79);

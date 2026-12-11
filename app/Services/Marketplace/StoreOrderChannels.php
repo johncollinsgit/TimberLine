@@ -22,9 +22,6 @@ class StoreOrderChannels
                 return route('marketplace.public.product', $listing->slug);
             }
         }
-        if (! $maker->tenant_id) {
-            return null;
-        }
         $row = ChannelVariant::publiclyVisible()->where('maker_id', $maker->id)->where('snapshot->url', $item['product_url'])->first();
 
         return $row && $this->ready($row) ? route('marketplace.public.selected-catalog.visit', $row->id) : null;
@@ -52,6 +49,9 @@ class StoreOrderChannels
         }
         try {
             $settings = app(MarketplaceHostedShopify::class)->settings($row->shop_domain);
+            if ($row->channel_installation_id && ! app(ShopifyChannelCommission::class)->ready($row->shop_domain, $settings)) {
+                return false;
+            }
         } catch (\Illuminate\Http\Client\ConnectionException|\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface) {
             return false;
         }

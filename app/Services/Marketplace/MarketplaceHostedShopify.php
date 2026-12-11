@@ -72,7 +72,7 @@ class MarketplaceHostedShopify
             'snapshot' => ['selection_id' => $row->id, 'maker_id' => $row->maker_id, 'maker' => $row->maker->name, 'domain' => $row->shop_domain,
                 'app_id' => $settings['app_id'], 'variant' => 'gid://shopify/ProductVariant/'.$row->variant_id,
                 'mode' => $settings['mode'], 'title' => $row->title, 'unit_cents' => $row->snapshot['price_cents'], 'quantity' => $quantity,
-                'nonce' => Str::random(40), 'commission_bps' => $row->maker->hasRetailFeeBenefit() ? 500 : 650, 'unit_fee' => 20,
+                'nonce' => Str::random(40), 'commission_bps' => $row->maker->hasRetailFeeBenefit() ? 500 : 650, 'unit_fee' => 20, 'commission_shop_gid' => $row->channel_installation_id ? $settings['shop_gid'] : null,
                 'terms' => StoreOrderChannels::TERMS, 'video_tag_id' => (($attribution['expires'] ?? 0) > now()->timestamp ? $attribution['tag'] : null)]]);
 
         return DB::transaction(function () use ($checkout, $request, $owner, $row, $quantity, $settings) {

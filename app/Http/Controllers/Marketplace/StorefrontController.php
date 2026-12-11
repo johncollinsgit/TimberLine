@@ -18,6 +18,7 @@ use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\MarketplaceCheckout;
 use App\Services\Marketplace\MarketplaceFeed;
 use App\Services\Marketplace\MarketplaceShopCategories;
+use App\Services\Marketplace\StoreProductCards;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -102,6 +103,11 @@ class StorefrontController extends Controller
         })->values();
 
         $shopIdentity = app(MarketplaceAccess::class)->identity($request);
+        $visibleVariants = ChannelVariant::publiclyVisible()
+            ->when($budget, fn ($q) => $q->where('snapshot->price_cents', '<=', (int) $budget * 100))
+            ->when($search, fn ($q) => $q->where(fn ($sub) => $sub->where('title', 'like', '%'.$search.'%')->orWhereHas('maker', fn ($m) => $m->where('name', 'like', '%'.$search.'%'))))
+            ->when($city, fn ($q) => $q->whereHas('maker', fn ($m) => $m->where('city', $city)))
+            ->when(filled($filters['category'] ?? null) || filled($filters['delivery'] ?? null), fn ($q) => $q->whereRaw('1 = 0'));
 
         return view('marketplace.shop', [
             'shopIdentity' => $shopIdentity,
@@ -109,12 +115,7 @@ class StorefrontController extends Controller
             'storeGoods' => $storeGoods,
             'relatedGoods' => $relatedGoods,
             'listings' => $query->latest('id')->paginate(12)->appends($filters),
-            'channelVariants' => ChannelVariant::publiclyVisible()->with('maker')
-                ->when($budget, fn ($q) => $q->where('snapshot->price_cents', '<=', (int) $budget * 100))
-                ->when($search, fn ($q) => $q->where(fn ($sub) => $sub->where('title', 'like', '%'.$search.'%')->orWhereHas('maker', fn ($m) => $m->where('name', 'like', '%'.$search.'%'))))
-                ->when($city, fn ($q) => $q->whereHas('maker', fn ($m) => $m->where('city', $city)))
-                ->when(filled($filters['category'] ?? null) || filled($filters['delivery'] ?? null), fn ($q) => $q->whereRaw('1 = 0'))
-                ->orderBy('title')->orderBy('id')->paginate(12, ['*'], 'store_page')->withQueryString(),
+            'storeProducts' => app(StoreProductCards::class)->paginate($visibleVariants, $request->integer('store_variant')),
             'categories' => $categories,
             'category' => $category,
             'cities' => Maker::query()->where('status', 'approved')->distinct()->orderBy('city')->pluck('city'),
@@ -188,12 +189,13 @@ class StorefrontController extends Controller
         $isFollowing = $identity && DB::table('marketplace_maker_follows')->where(['maker_id' => $maker->id, 'identity_id' => $identity->id])->exists();
         $inTopEight = $identity && in_array($maker->id, CustomerTopEight::find($identity->id)?->maker_ids ?? [], true);
 
-        $channelVariants = ChannelVariant::publiclyVisible()->with('maker')->whereIn('maker_id', $makers)
-            ->orderBy('title')->orderBy('id')->paginate(12, ['*'], 'store_page')->withQueryString();
+        $storeProducts = app(StoreProductCards::class)->paginate(
+            ChannelVariant::publiclyVisible()->whereIn('maker_id', $makers), $request->integer('store_variant')
+        );
 
         $everbranchCollection = $section === 'markets' ? null : app(\App\Services\Marketplace\EverbranchShopCollection::class)->shared($maker);
 
-        return response()->view('marketplace.maker', [...compact('everbranchCollection', 'maker', 'identity', 'isFollowing', 'inTopEight', 'businesses', 'bio', 'markets', 'people', 'posts', 'videos', 'channelArt', 'listings', 'storeGoods', 'channelVariants', 'section'), 'shopIdentity' => $identity, 'savedReferralIds' => app(CustomerFavorites::class)->savedReferralIds($identity), 'referralSource' => 'profile', 'liveShows' => app(\App\Services\Marketplace\MakerLiveStream::class)->visible($maker->id)])->header('Cache-Control', 'private, no-store');
+        return response()->view('marketplace.maker', [...compact('everbranchCollection', 'maker', 'identity', 'isFollowing', 'inTopEight', 'businesses', 'bio', 'markets', 'people', 'posts', 'videos', 'channelArt', 'listings', 'storeGoods', 'storeProducts', 'section'), 'shopIdentity' => $identity, 'savedReferralIds' => app(CustomerFavorites::class)->savedReferralIds($identity), 'referralSource' => 'profile', 'liveShows' => app(\App\Services\Marketplace\MakerLiveStream::class)->visible($maker->id)])->header('Cache-Control', 'private, no-store');
     }
 
     public function follow(Request $request, string $slug, MarketplaceAccess $access)

@@ -35,7 +35,7 @@
                 @else
                     <a class="text-link" href="{{ route('marketplace.public.join',['maker'=>$maker->slug,'role'=>'customer']) }}">Sign in for event alerts</a>
                 @endif
-                @if($listings->total() || $storeGoods->isNotEmpty() || $channelVariants->total() || ! empty($everbranchCollection))
+                @if($listings->total() || $storeGoods->isNotEmpty() || $storeProducts->total() || ! empty($everbranchCollection))
                     <a class="button secondary" href="{{ route('marketplace.public.maker', ['slug' => $maker->slug, 'section' => 'products']) }}">Shop products</a>
                 @endif
                 <details class="mm-profile-more mm-profile-share" data-share-post><summary>Share profile</summary><div><label>Profile link<input readonly type="url" value="{{ route('marketplace.public.maker', $maker->slug) }}"></label>
@@ -86,7 +86,7 @@
                         @foreach(($section === 'products' ? $storeGoods : $storeGoods->take(max(0, 3 - $listings->count()))) as $item)@include('marketplace.partials.editorial-shop-card')@endforeach
                     </div>
                     @if($section === 'products'){{ $listings->links('marketplace.partials.pagination') }}@endif
-                @elseif(! $channelVariants->total() && empty($everbranchCollection))
+                @elseif(! $storeProducts->total() && empty($everbranchCollection))
                     <p>No products listed yet. <a class="text-link" href="{{ route('marketplace.public.shop') }}">Browse the shop</a></p>
                 @endif
             @if(! empty($everbranchCollection))
