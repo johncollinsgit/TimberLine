@@ -3,6 +3,10 @@
 declare(strict_types=1);
 
 return [
+    '2026_12_11_030000_add_saved_event_change_alert_preferences.php' => [
+        'test' => 'tests/Integration/MarketplaceMySqlRecoveryTest.php',
+        'scenarios' => ['retain existing per-event email consent while repairing a missing SMS column and outbox index'],
+    ],
     '2026_12_11_010000_add_direct_shopify_channel_to_variants.php' => [
         'test' => 'tests/Integration/MarketplaceMySqlRecoveryTest.php',
         'scenarios' => ['retained installation column before nullable legacy fields and unique index; preserve legacy and standalone rows on rerun'],

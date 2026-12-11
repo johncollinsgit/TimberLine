@@ -6694,17 +6694,18 @@ DROP TABLE IF EXISTS `marketplace_alert_deliveries`;
 CREATE TABLE `marketplace_alert_deliveries` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `identity_id` bigint unsigned NOT NULL,
-  `delivery_key` varchar(120) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `delivery_ref` char(36) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `channel` varchar(10) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `state` varchar(20) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `delivery_key` varchar(120) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `delivery_ref` char(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `channel` varchar(10) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `state` varchar(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `maker_ids` json NOT NULL,
-  `provider_id` varchar(160) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `provider_id` varchar(160) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `mm_alert_send_uq` (`identity_id`,`delivery_key`),
   UNIQUE KEY `mm_alert_ref_uq` (`delivery_ref`),
+  KEY `mm_alert_queued` (`state`,`id`),
   CONSTRAINT `marketplace_alert_deliveries_identity_id_fk` FOREIGN KEY (`identity_id`) REFERENCES `marketplace_identities` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
@@ -6713,9 +6714,9 @@ DROP TABLE IF EXISTS `marketplace_alert_phones`;
 /*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `marketplace_alert_phones` (
   `identity_id` bigint unsigned NOT NULL,
-  `phone` text COLLATE utf8mb4_unicode_ci,
-  `phone_hash` char(64) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  `challenge_hash` char(64) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `phone` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
+  `phone_hash` char(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `challenge_hash` char(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `challenge_expires_at` timestamp NULL DEFAULT NULL,
   `consented_at` timestamp NULL DEFAULT NULL,
   PRIMARY KEY (`identity_id`),
@@ -7524,6 +7525,8 @@ CREATE TABLE `marketplace_saved_events` (
   `text_reminder` tinyint(1) NOT NULL DEFAULT '0',
   `saved_at` timestamp NOT NULL,
   `maker_ids` json NOT NULL,
+  `email_change_watch` varchar(90) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `sms_change_watch` varchar(90) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   PRIMARY KEY (`identity_id`,`market_id`),
   KEY `marketplace_saved_events_market_id_fk` (`market_id`),
   CONSTRAINT `marketplace_saved_events_identity_id_fk` FOREIGN KEY (`identity_id`) REFERENCES `marketplace_identities` (`id`) ON DELETE CASCADE,
@@ -15856,3 +15859,4 @@ INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (377,'2026_12_08_14
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (378,'2026_12_10_220000_create_marketplace_social_logins',77);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (379,'2026_12_11_000000_create_marketplace_event_alerts',78);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (380,'2026_12_11_010000_add_direct_shopify_channel_to_variants',79);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (381,'2026_12_11_030000_add_saved_event_change_alert_preferences',80);
