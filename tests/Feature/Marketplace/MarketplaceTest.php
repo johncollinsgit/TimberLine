@@ -977,7 +977,6 @@ test('a stale maker statement reopens with its exact eligible live ledger total 
     expect($statement->fresh()->status)->toBe('paid');
 });
 
-
 test('an operator rehearses launch and pause with one click, guarded by current readiness and a version', function () {
     $f = marketsFixture();
     $user = User::factory()->create(['is_active' => true, 'email_verified_at' => now()]);

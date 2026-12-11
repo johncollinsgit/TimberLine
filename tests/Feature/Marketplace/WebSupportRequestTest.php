@@ -46,7 +46,6 @@ test('a signed in member creates one private ticket and one operator notificatio
     expect($notice->fresh()->status)->toBe('accepted');
 });
 
-
 test('the dedicated Evergrove sender checks an encrypted carrier receipt without dispatching another text', function () {
     $sid = 'AC'.str_repeat('1', 32);
     $message = 'SM'.str_repeat('2', 32);
