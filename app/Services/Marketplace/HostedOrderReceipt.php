@@ -74,6 +74,7 @@ class HostedOrderReceipt
                 if (! $original || isset($seen[$variant]) || ($item['quantity'] ?? null) !== $original['quantity']
                     || ! is_int($current) || $current < 0 || $current > $original['quantity']) {
                     $lineMatches = false;
+
                     continue;
                 }
                 $seen[$variant] = true;
