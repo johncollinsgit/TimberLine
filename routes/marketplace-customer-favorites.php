@@ -21,6 +21,10 @@ Route::post('/account/top-eight/sharing', [CustomerFavoritesController::class, '
     ->middleware('throttle:30,1')->name('account.top-eight.share');
 Route::get('/top-eight/{key}', [CustomerFavoritesController::class, 'shared'])->whereUuid('key')->name('top-eight.shared');
 
+Route::post('/shop/store/{selection}/bag', [\App\Http\Controllers\Marketplace\ChannelCheckoutController::class, 'addToBag'])->whereNumber('selection')->middleware('throttle:90,1')->name('channel.bag.add');
+Route::post('/cart/store/remove', [\App\Http\Controllers\Marketplace\ChannelCheckoutController::class, 'removeFromBag'])->name('channel.bag.remove');
+Route::post('/cart/store/move-to-receipts', [\App\Http\Controllers\Marketplace\ChannelCheckoutController::class, 'moveToReceipts'])->name('channel.bag.move');
+Route::post('/cart/store/checkout', [\App\Http\Controllers\Marketplace\ChannelCheckoutController::class, 'checkoutBag'])->middleware('throttle:20,1')->name('channel.bag.checkout');
 Route::post('/shop/store/{selection}/checkout', [\App\Http\Controllers\Marketplace\ChannelCheckoutController::class, 'checkout'])->whereNumber('selection')->middleware('throttle:20,1')->name('channel.checkout');
 Route::get('/account/shop-orders/{uuid}', [\App\Http\Controllers\Marketplace\ChannelCheckoutController::class, 'receipt'])->whereUuid('uuid')->name('channel.receipt');
 
