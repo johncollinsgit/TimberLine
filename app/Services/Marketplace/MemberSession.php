@@ -50,6 +50,10 @@ class MemberSession
         $request->session()->put(['marketplace_identity' => $identity->id, 'marketplace_factor_version' => $version,
             'marketplace_authenticated_at' => now()->timestamp]);
 
+        if (! empty($destination['remember_workspace']) && $identity->preferred_workspace === null) {
+            Identity::whereKey($identity->id)->whereNull('preferred_workspace')->update(['preferred_workspace' => $destination['role']]);
+        }
+
         $next = $this->destination($request, $identity, $destination);
         if (! empty($destination['password_setup'])) {
             $request->session()->put('marketplace_password_setup', ['id' => $identity->id, 'next' => $next->getTargetUrl(), 'expires' => now()->addMinutes(10)->timestamp]);

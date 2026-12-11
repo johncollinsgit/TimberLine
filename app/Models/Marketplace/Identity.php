@@ -17,6 +17,10 @@ class Identity extends Model
 
     public function returningRole(): string
     {
+        if (in_array($this->preferred_workspace, ['maker', 'market', 'customer'], true)) {
+            return $this->preferred_workspace;
+        }
+
         $maker = $this->memberships()->where('active', true)->where('role', 'owner')->exists();
         $organizer = MarketOrganizer::where('identity_id', $this->id)->where('status', 'approved')->exists();
 

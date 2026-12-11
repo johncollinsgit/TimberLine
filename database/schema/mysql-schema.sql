@@ -6999,6 +6999,7 @@ CREATE TABLE `marketplace_identities` (
   `active` tinyint(1) NOT NULL DEFAULT '1',
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
+  `preferred_workspace` varchar(16) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `mm_identity_email` (`email`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -15858,3 +15859,4 @@ INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (378,'2026_12_10_22
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (379,'2026_12_11_000000_create_marketplace_event_alerts',78);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (380,'2026_12_11_010000_add_direct_shopify_channel_to_variants',79);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (381,'2026_12_12_010000_add_marketplace_password_hash',80);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (382,'2026_12_12_010100_remember_marketplace_workspace',81);

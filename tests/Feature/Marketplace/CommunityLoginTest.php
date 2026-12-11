@@ -206,6 +206,9 @@ test('email enrollment verifies ownership before setting a market password and p
     $this->post($this->site.'/account/logout');
     $this->post($this->site.'/account/password', ['email' => $email, 'password' => 'wrong'])->assertSessionHasErrors('email')->assertSessionMissing('marketplace_identity');
     $member = Identity::where('email', $email)->sole();
+    expect($member->returningRole())->toBe('maker');
+    $this->post($this->site.'/account/password', ['email' => $email, 'password' => $password])->assertRedirect($this->site.'/sell');
+    $this->post($this->site.'/account/logout');
     $maker = \App\Models\Marketplace\Maker::create(['slug' => 'fixture-clay', 'name' => 'Fixture Clay', 'city' => 'Greenville', 'story' => 'Pottery', 'status' => 'approved']);
     $member->memberships()->create(['maker_id' => $maker->id, 'role' => 'owner', 'active' => true]);
     $this->post($this->site.'/account/password', ['email' => strtoupper($email), 'password' => $password])->assertRedirect($this->site.'/maker/'.$maker->id);

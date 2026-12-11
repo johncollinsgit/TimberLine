@@ -61,7 +61,7 @@ class CommunityLoginController extends Controller
             $maker = isset($intent['maker']) ? Maker::where('status', 'approved')->where('slug', $intent['maker'])->first() : null;
 
             return $sessions->afterPrimary($request, $identity, null, [
-                'role' => $intent['role'] ?? $identity->returningRole(), 'maker' => $maker?->slug,
+                'role' => $intent['role'] ?? $identity->returningRole(), 'remember_workspace' => ($intent['entry'] ?? '') === 'signup', 'maker' => $maker?->slug,
                 'claim_market' => $intent['claim_market'] ?? null,
                 'follow_id' => ! empty($intent['follow']) ? $maker?->id : null, 'security' => false,
             ]);
@@ -83,7 +83,7 @@ class CommunityLoginController extends Controller
             return redirect()->route('marketplace.public.account', $intent)->with('status', 'Your provider did not share an email address. Use an email link to join.');
         }
 
-        $request->replace(array_diff_key($intent, ['entry' => true]));
+        $request->replace($intent);
 
         return $accounts->sendLink($request, $email, ['provider' => $provider, 'subject' => $subject]);
     }
@@ -103,7 +103,7 @@ class CommunityLoginController extends Controller
 
         $email = strtolower(trim($request->validate(['email' => 'required|email:rfc|max:254'])['email']));
         $request->session()->forget('marketplace_facebook_email');
-        $request->replace(array_diff_key($pending['intent'], ['entry' => true]));
+        $request->replace($pending['intent']);
 
         return $accounts->sendLink($request, $email, ['provider' => 'facebook', 'subject' => $pending['subject']]);
     }

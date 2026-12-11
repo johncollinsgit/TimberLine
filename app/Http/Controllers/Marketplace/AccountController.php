@@ -45,7 +45,8 @@ class AccountController extends Controller
         ], ['role.required' => 'Choose Customer, Maker, or Market organizer to continue.'])['email']));
 
         if ($request->input('entry') === 'signin' && ! Identity::where('email', $email)->where('active', true)->exists()) {
-            return redirect('/account')->with('status', 'If you have a market account, check your email for your link.');
+            return redirect('/account')->withInput(['email' => $email, 'role' => $this->role($request)])
+                ->with('status', 'If you have a market account, check your email for your link.');
         }
 
         return $this->sendLink($request, $email);
@@ -60,8 +61,15 @@ class AccountController extends Controller
             $url = $request->getSchemeAndHttpHost().'/account/verify/'.$token;
         }
         $maker = $this->returnMaker($request)?->slug;
-        $context = array_filter(['returning' => $request->input('entry') === 'signin' && ! $request->filled('role') ? 1 : null, 'password_setup' => $request->boolean('password_setup') || $request->input('entry') === 'signup' ? 1 : null, 'maker' => $maker, 'role' => $this->role($request) !== 'customer' ? $this->role($request) : null, 'security' => $request->boolean('security') ? 1 : null,
-            'claim_market' => $this->role($request) === 'market' ? $request->integer('claim_market') : null]);
+        $context = array_filter([
+            'remember_workspace' => $request->input('entry') === 'signup' ? 1 : null,
+            'returning' => $request->input('entry') === 'signin' && ! $request->filled('role') ? 1 : null,
+            'password_setup' => $request->boolean('password_setup') || (! $socialLogin && $request->input('entry') === 'signup') ? 1 : null,
+            'maker' => $maker,
+            'role' => $this->role($request) !== 'customer' ? $this->role($request) : null,
+            'security' => $request->boolean('security') ? 1 : null,
+            'claim_market' => $this->role($request) === 'market' ? $request->integer('claim_market') : null,
+        ]);
         if ($maker && $request->boolean('follow')) {
             $context['follow_key'] = $this->followKey($token, $maker);
         }
@@ -121,7 +129,7 @@ class AccountController extends Controller
         }
 
         return $sessions->afterPrimary($request, $identity, $link, [
-            'password_setup' => $request->boolean('password_setup'),
+            'password_setup' => $request->boolean('password_setup'), 'remember_workspace' => $request->boolean('remember_workspace'),
             'social_login' => $this->socialLogin($request, $link),
             'claim_market' => $request->integer('claim_market'),
             'role' => $request->boolean('returning') ? $identity->returningRole() : $this->role($request), 'maker' => $this->returnMaker($request)?->slug, 'follow_id' => $this->requestedFollow($request, $token)?->id, 'security' => $request->boolean('security'),
