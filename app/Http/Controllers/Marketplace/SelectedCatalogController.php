@@ -52,10 +52,13 @@ class SelectedCatalogController extends Controller
         $maker = $access->maker($request, $id);
         $cursor = $request->validate(['after' => 'nullable|string|max:2000'])['after'] ?? null;
         $selected = ChannelVariant::where('maker_id', $maker->id)->orderBy('title')->paginate(24, ['*'], 'selected');
+        $direct = \App\Models\Marketplace\Operation::where('kind', 'mm_direct_store_install')->where('subject_id', $maker->id)->where('status', 'connected')->get();
         $page = null;
         $state = null;
         try {
-            $page = $catalog->browse($catalog->store($maker), $cursor);
+            if ($direct->isEmpty() || $maker->tenant_id) {
+                $page = $catalog->browse($catalog->store($maker), $cursor);
+            }
         } catch (ConnectionException|HttpExceptionInterface $e) {
             $state = 'Connect an installed USD retail Shopify store with product and inventory read access to browse variants.';
         }
@@ -72,7 +75,7 @@ class SelectedCatalogController extends Controller
             }
         }
 
-        return response()->view('marketplace.selected-catalog', compact('maker', 'page', 'state', 'selected', 'enabledShops'))
+        return response()->view('marketplace.selected-catalog', compact('maker', 'page', 'state', 'selected', 'enabledShops', 'direct'))
             ->header('Cache-Control', 'private, no-store');
     }
 
@@ -88,7 +91,7 @@ class SelectedCatalogController extends Controller
     public function remove(Request $request, int $id, int $selection, MarketplaceAccess $access)
     {
         $maker = $access->maker($request, $id);
-        ChannelVariant::where('maker_id', $maker->id)->findOrFail($selection)->delete();
+        ChannelVariant::where('maker_id', $maker->id)->whereNull('channel_installation_id')->findOrFail($selection)->delete();
 
         return redirect()->route('marketplace.public.selected-catalog', $id)->with('status', 'Variant removed from Markets & Makers.');
     }

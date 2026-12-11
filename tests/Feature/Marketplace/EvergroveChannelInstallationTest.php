@@ -43,6 +43,9 @@ beforeEach(function () {
             $this->state->created++;
         }
         $data = match ($request['query']) {
+            \App\Services\Marketplace\DirectShopifyCatalog::PAGE => [
+                'shop' => ['myshopifyDomain' => $this->shop, 'currencyCode' => 'USD'],
+                'publication' => ['id' => $request['variables']['pub'], 'products' => ['nodes' => $this->state->published, 'pageInfo' => ['hasNextPage' => false]]]],
             EvergroveChannelInstallation::IDENTITY => ['shop' => ['id' => 'gid://shopify/Shop/1111', 'myshopifyDomain' => $this->shop, 'plan' => ['partnerDevelopment' => true]],
                 'currentAppInstallation' => ['app' => ['apiKey' => config('evergrove_channel.client_id'), 'id' => 'gid://shopify/App/'.config('evergrove_channel.app_id')],
                     'accessScopes' => array_map(fn ($s) => ['handle' => $s], $this->state->scopes)]],
@@ -176,4 +179,38 @@ test('an abandoned setup expires without reserving the shop for the wrong maker'
     $this->travel(31)->minutes();
     $install->prepare($second, 18);
     expect(Operation::where('kind', 'mm_hosted_store_install')->sole()->payload['maker_id'])->toBe($second->id);
+});
+
+test('an independent shop connects from Shopify and only its published variants follow the source', function () {
+    \Illuminate\Support\Facades\Queue::fake();
+    $this->maker->update(['tenant_id' => null]);
+    $this->store->delete();
+    $owner = \App\Models\Marketplace\Identity::create(['email' => 'independent@example.test', 'active' => true]);
+    \App\Models\Marketplace\Membership::create(['identity_id' => $owner->id, 'maker_id' => $this->maker->id, 'active' => true, 'role' => 'owner']);
+    $token = mmHostedSession($this->shop);
+    $handle = $this->install->startFromShopify($token);
+    $this->install->prepareDirect($handle, $this->maker, $owner->id);
+    $this->postJson($this->url.'/connect', [], ['Authorization' => 'Bearer '.mmHostedSession($this->shop, ['sub' => '999'])])->assertForbidden();
+    $this->postJson($this->url.'/connect', [], ['Authorization' => 'Bearer '.$token])->assertOk();
+    $settings = $this->install->settings($this->shop);
+    expect($settings)->toMatchArray(['enabled' => true, 'direct' => true, 'maker_id' => $this->maker->id]);
+    expect(ShopifyStore::count())->toBe(0);
+    $variant = ['legacyResourceId' => '11', 'title' => 'Medium', 'price' => '30.00', 'availableForSale' => true];
+    $shirt = ['id' => 'gid://shopify/Product/10', 'legacyResourceId' => '10', 'title' => 'Yeti tee', 'status' => 'ACTIVE', 'publishedOnPublication' => true,
+        'featuredMedia' => ['image' => ['url' => 'https://cdn.shopify.com/shirt.jpg']], 'variants' => ['nodes' => [$variant], 'pageInfo' => ['hasNextPage' => false]]];
+    $candle = [...$shirt, 'title' => 'Private candle', 'publishedOnPublication' => false];
+    $this->state->published = [$shirt, $candle];
+    $catalog = app(\App\Services\Marketplace\DirectShopifyCatalog::class);
+    $run = fn () => $catalog->sync($settings['installation_id']);
+    $run();
+    $row = \App\Models\Marketplace\ChannelVariant::publiclyVisible()->sole();
+    expect($row->title)->toBe('Yeti tee')->and($row->snapshot['price_cents'])->toBe(3000)->and($row->shopify_store_id)->toBeNull();
+    $this->state->published[0]['variants']['nodes'][0]['price'] = '32.00';
+    $this->state->published[0]['featuredMedia']['image']['url'] = 'https://cdn.shopify.com/new.jpg';
+    $run();
+    expect($row->fresh()->snapshot)->toMatchArray(['price_cents' => 3200, 'photo' => 'https://cdn.shopify.com/new.jpg']);
+    expect(app(\App\Services\Marketplace\StoreOrderChannels::class)->ready($row))->toBeFalse();
+    $this->state->published = [];
+    $run();
+    expect(\App\Models\Marketplace\ChannelVariant::publiclyVisible()->count())->toBe(0);
 });

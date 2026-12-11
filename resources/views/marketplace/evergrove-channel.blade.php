@@ -21,11 +21,15 @@
         <img src="/images/marketplace/markets-makers-wordmark.png" alt="Markets &amp; Makers" width="166">
         <h1>Connect your shop</h1>
         @if($state === 'connected')
-            <p>This Shopify store is connected. Choose the products you want to share and activate checkout for each one in your maker workspace.</p>
+            <p>Your shop is connected. In Shopify Products, use Publishing to choose the products you want to share with Markets &amp; Makers.</p>
         @elseif($state === 'prepared')
             <p>Confirm the connection you started in your maker workspace. Customers can check out through Shopify, and your store handles fulfillment.</p>
         @else
-            <p>Sign in to your Markets &amp; Makers maker workspace. Under Connected store products, choose Connect Shopify, then return here to confirm.</p>
+            <p>Connect your Markets &amp; Makers maker profile or create one to share products from Shopify.</p>
+        @endif
+        @if(!in_array($state, ['prepared', 'connected'], true))
+            <button id="start" type="button">Connect my maker profile</button>
+            <p><a id="continue" hidden target="_blank" rel="noopener noreferrer">Continue to Markets &amp; Makers</a></p>
         @endif
         @if(in_array($state, ['prepared', 'connected'], true))
             <button id="connect" type="button">{{ $state === 'connected' ? 'Renew connection' : 'Confirm connection' }}</button>
@@ -38,6 +42,23 @@
     <script>
         const button = document.getElementById('connect');
         const message = document.getElementById('result');
+        const start = document.getElementById('start');
+        start?.addEventListener('click', async () => {
+            start.disabled = true;
+            try {
+                const response = await fetch(@js(route('evergrove-market-channel.start', [], false)), {
+                    method: 'POST', headers: {Authorization: 'Bearer ' + await shopify.idToken(), Accept: 'application/json'}
+                });
+                if (!response.ok) throw new Error();
+                const link = document.getElementById('continue');
+                link.href = (await response.json()).url;
+                link.hidden = false;
+                link.focus();
+            } catch {
+                message.textContent = 'Reopen Markets & Makers in Shopify and try again.';
+                start.disabled = false;
+            }
+        });
         button?.addEventListener('click', async () => {
             button.disabled = true;
             try {
@@ -45,7 +66,7 @@
                 const response = await fetch(@js(route('evergrove-market-channel.connect', [], false)), {
                     method: 'POST', headers: {Authorization: 'Bearer ' + token, Accept: 'application/json'}
                 });
-                message.textContent = response.ok ? 'Your shop is connected. Open your maker workspace to continue.' : 'Start the connection in your maker workspace, then approve the channel permissions in Shopify.';
+                message.textContent = response.ok ? 'Your shop is connected. Open Products in Shopify and publish an item to Markets & Makers.' : 'Start the connection in your maker workspace, then approve the channel permissions in Shopify.';
             } catch {
                 message.textContent = 'Open the channel in your Shopify admin and try again.';
             } finally {

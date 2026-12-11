@@ -3,6 +3,10 @@
 declare(strict_types=1);
 
 return [
+    '2026_12_11_010000_add_direct_shopify_channel_to_variants.php' => [
+        'test' => 'tests/Integration/MarketplaceMySqlRecoveryTest.php',
+        'scenarios' => ['retained installation column before nullable legacy fields and unique index; preserve legacy and standalone rows on rerun'],
+    ],
     '2026_12_11_000000_create_marketplace_event_alerts.php' => [
         'test' => 'tests/Integration/MarketplaceMySqlRecoveryTest.php',
         'scenarios' => ['restore a missing alert foreign key and deduplication index after committed DDL while retaining an existing delivery'],
