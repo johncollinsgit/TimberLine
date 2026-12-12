@@ -5,6 +5,11 @@
     <a class="back-link" href="{{ route('marketplace.public.channel.receipts') }}">Your store receipts</a>
     <h1>{{ $checkout->snapshot['title'] }}</h1>
     <p>{{ $checkout->snapshot['maker'] }} · Quantity {{ $checkout->snapshot['quantity'] }}</p>
+    @if(count($checkout->snapshot['lines'] ?? []) > 1)
+        <ul>@foreach($checkout->snapshot['lines'] as $item)
+            <li>{{ $item['title'] }} @if(filled($item['option'] ?? null) && $item['option'] !== 'Default Title') · {{ $item['option'] }} @endif · Qty {{ $item['quantity'] }}</li>
+        @endforeach</ul>
+    @endif
     @if($receipt = $checkout->provider_cart['receipt'] ?? null)
         <h2>Order {{ $receipt['number'] }}</h2>
         <p>{{ str($receipt['payment'])->replace('_', ' ')->lower()->ucfirst() }} · {{ str($receipt['fulfillment'])->replace('_', ' ')->lower()->ucfirst() }}</p>

@@ -9,6 +9,8 @@ class EventPickupLine extends Model
 {
     public const PAID_SHIPPING_STATUSES = ['shipping_paid', 'shipped'];
 
+    public const HANDOFF_STATUSES = ['reserved', 'alternative_requested', 'alternative_offered', 'shipping_requested', 'alternative_confirmed'];
+
     protected $table = 'marketplace_event_pickup_lines';
 
     protected $guarded = [];
@@ -48,6 +50,17 @@ class EventPickupLine extends Model
     {
         return $this->canArrange() && (in_array($this->status, ['reserved', 'alternative_confirmed', 'shipping_suggested'], true)
             || ($this->status === 'alternative_offered' && ! \Illuminate\Support\Carbon::parse($this->private_details['alternative_at'])->isFuture()));
+    }
+
+    public function allows(string $choice): bool
+    {
+        // A cancellation or maker withdrawal is not a buyer no-show. Preserve all remedies.
+        return $this->line->order->heldForPickupChange() || ($this->terms['policy'][$choice] ?? true);
+    }
+
+    public function resolutionHours(): int
+    {
+        return $this->terms['policy']['hours'] ?? 48;
     }
 
     public function line(): BelongsTo

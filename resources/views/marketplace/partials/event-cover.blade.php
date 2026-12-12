@@ -4,7 +4,11 @@
     $post = $market ? $covers->instagram($market) : null;
 @endphp
 <figure class="event-photo event-photo-{{ $size }} event-photo-{{ $cover['scope'] }}">
-    <img class="market-cover" src="{{ $cover['src'] }}" alt="{{ $cover['alt'] }}" width="{{ $size === 'hero' ? 1280 : 680 }}" height="{{ $size === 'hero' ? 600 : 425 }}" loading="lazy">
+    @if($cover['scope'] === 'artwork' && $market)
+        @include('marketplace.partials.event-bill')
+    @else
+    <img class="market-cover" src="{{ $cover['src'] }}" alt="{{ $cover['alt'] }}" width="{{ $size === 'hero' ? 1280 : 680 }}" height="{{ $size === 'hero' ? 600 : 425 }}" loading="{{ $size === 'hero' ? 'eager' : 'lazy' }}">
+    @endif
     @if(isset($cover['credit']) || $post)
         <figcaption>
             @if(isset($cover['credit']))
@@ -13,7 +17,7 @@
             @if($post)
                 <div class="event-organizer-post">
                     <span>{{ $post['title'] }}</span>
-                    <a href="https://www.instagram.com/{{ $post['type'] ?? 'p' }}/{{ $post['post'] }}/" data-event-instagram="{{ $post['post'] }}" data-instagram-type="{{ $post['type'] ?? 'p' }}" data-post-title="{{ $post['title'] }}">View {{ '@'.$post['handle'] }} on Instagram</a>
+                    <a href="https://www.instagram.com/{{ $post['type'] ?? 'p' }}/{{ $post['post'] }}/" rel="external">@if($size === 'hero')Original post from {{ '@'.$post['handle'] }}@else View {{ '@'.$post['handle'] }} on Instagram @endif</a>
                 </div>
             @endif
         </figcaption>

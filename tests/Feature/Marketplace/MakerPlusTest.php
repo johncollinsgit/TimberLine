@@ -39,6 +39,94 @@ beforeEach(function () {
 
 afterEach(fn () => Carbon::setTestNow());
 
+test('event changes notify just opted-in members and channels once per change including cancellation', function () {
+    \Illuminate\Support\Facades\Queue::fake();
+    $path = $this->base.'/account/saved-events/'.$this->event->id;
+    $mail = ['channel' => 'email', 'enabled' => 1];
+    $sms = ['channel' => 'sms', 'enabled' => 1];
+    $this->post($path.'/updates', $mail)->assertNotFound();
+    $this->post($path)->assertRedirect();
+    $another = Identity::create(['email' => 'another@example.test', 'active' => true]);
+    $this->plus->saveEvent($another, $this->event, false);
+    $this->event->update(['address' => 'First hall']);
+    $this->alerts->run();
+    Http::assertNothingSent();
+    $this->post($path.'/updates', $sms)->assertUnprocessable();
+    $this->plus->incoming('+18645550123', 'MARKETS JOIN '.$this->plus->phoneCode($this->shopper->id), '');
+    foreach ([$mail, $sms, $mail] as $choice) {
+        $this->post($path.'/updates', $choice)->assertRedirect();
+    }
+    $this->get($this->base.'/account/event-alerts')->assertOk()->assertSee('Turn off email updates for this event')->assertSee('Turn off text updates for this event');
+    $this->alerts->run();
+    Http::assertNothingSent();
+    $this->event->update(['address' => 'New QA hall']);
+    \Illuminate\Support\Facades\Queue::assertPushed(\App\Jobs\NotifySavedMarketChange::class, fn ($job) => $job->marketId === $this->event->id);
+    $this->alerts->run();
+    $this->alerts->run();
+    Http::assertSentCount(2);
+    Http::assertSent(fn ($r) => str_contains($r->url(), 'sendgrid') && $r['personalizations'][0]['to'][0]['email'] === 'shopper@example.test'
+        && str_contains($r['content'][0]['value'], 'New QA hall') && str_contains($r['content'][0]['value'], 'signature='));
+    Http::assertSent(fn ($r) => str_contains($r->url(), 'twilio') && $r['To'] === '+18645550123' && str_contains($r['Body'], 'New QA hall'));
+    $this->event->update(['status' => 'cancelled']);
+    $this->alerts->run();
+    $this->alerts->run();
+    Http::assertSentCount(4);
+    Http::assertSent(fn ($r) => str_contains($r->url(), 'twilio') && str_contains($r['Body'], 'Paper Market was cancelled'));
+    foreach (DB::table('marketplace_alert_deliveries')->get() as $delivery) {
+        expect($delivery->state)->toBe('accepted')->and($delivery->identity_id)->toBe($this->shopper->id);
+        $this->alerts->receipt($delivery->channel, $delivery->delivery_ref, 'delivered');
+    }
+    expect(DB::table('marketplace_alert_deliveries')->where('state', 'delivered')->count())->toBe(4);
+});
+
+test('a date corrected into the past still alerts and an ambiguous acknowledgement is not replayed', function () {
+    \Illuminate\Support\Facades\Queue::fake();
+    Http::swap(new \Illuminate\Http\Client\Factory);
+    Http::preventStrayRequests();
+    Http::fake(['api.sendgrid.com/*' => Http::response([], 503)]);
+    $path = $this->base.'/account/saved-events/'.$this->event->id;
+    $this->post($path)->assertRedirect();
+    $this->post($path.'/updates', ['channel' => 'email', 'enabled' => 1])->assertRedirect();
+    $this->event->update(['starts_at' => now()->subDays(3), 'ends_at' => now()->subDays(3)->addHours(3)]);
+    $this->alerts->run();
+    $this->alerts->run();
+    Http::assertSentCount(1);
+    expect(DB::table('marketplace_alert_deliveries')->value('state'))->toBe('unknown');
+});
+
+test('an unsubscribe or STOP clears change consent and queued sends cannot survive re-enrollment', function () {
+    \Illuminate\Support\Facades\Queue::fake();
+    Http::swap(new \Illuminate\Http\Client\Factory);
+    Http::preventStrayRequests();
+    Http::fake(['api.sendgrid.com/*' => Http::response([], 429), 'api.twilio.com/*' => Http::response([], 429)]);
+    $path = $this->base.'/account/saved-events/'.$this->event->id;
+    $this->post($path)->assertRedirect();
+    $this->plus->incoming('+18645550123', 'MARKETS JOIN '.$this->plus->phoneCode($this->shopper->id), '');
+    foreach (['email', 'sms'] as $channel) {
+        $this->post($path.'/updates', ['channel' => $channel, 'enabled' => 1])->assertRedirect();
+    }
+    $this->event->update(['address' => 'Moved hall']);
+    $this->alerts->run();
+    expect(DB::table('marketplace_alert_deliveries')->where('state', 'queued')->count())->toBe(2);
+    $this->plus->incoming('+18645550123', 'STOP', 'STOP');
+    $url = \Illuminate\Support\Facades\URL::signedRoute('marketplace.public.plus.unsubscribe', ['member' => $this->shopper->id]);
+    $this->get($url)->assertOk();
+    expect(DB::table('marketplace_saved_events')->value('email_change_watch'))->not->toBeNull();
+    $this->post($url)->assertOk();
+    expect(DB::table('marketplace_saved_events')->value('email_change_watch'))->toBeNull()
+        ->and(DB::table('marketplace_saved_events')->value('sms_change_watch'))->toBeNull();
+    $this->post($path.'/updates', ['channel' => 'email', 'enabled' => 1])->assertRedirect();
+    $this->alerts->run();
+    expect(DB::table('marketplace_alert_deliveries')->where('state', 'cancelled')->count())->toBe(2);
+    Http::assertSentCount(2);
+    config(['marketplace_alerts.email_enabled' => false]);
+    $this->event->update(['address' => 'Another venue']);
+    $this->alerts->run();
+    Http::assertSentCount(2);
+    $this->post($path.'/updates', ['channel' => 'email', 'enabled' => 0])->assertRedirect();
+    $this->post($path.'/updates', ['channel' => 'email', 'enabled' => 1])->assertUnprocessable();
+});
+
 test('a founding trial is idempotent and a weekly digest groups confirmed shops in the same event', function () {
     $second = Maker::create(['name' => 'Pottery Studio', 'slug' => 'pottery-studio', 'city' => 'Easley', 'story' => 'Ceramics', 'status' => 'approved']);
     $this->event->makers()->attach($second, ['status' => 'approved', 'booth' => 'D-2']);

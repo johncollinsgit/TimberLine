@@ -1,4 +1,7 @@
 import {mountShare} from './marketplace-feed.js';
+import {shareWatchLink} from './marketplace-share.js';
+import {attachPlayer} from './marketplace-player.js';
+import {mountTranscript} from './marketplace-transcript.js';
 import {shortsPlayback} from './marketplace-shorts-playback.js';
 import {shortsPager} from './marketplace-shorts-scroll.js';
 
@@ -9,6 +12,7 @@ export function mountShorts(root, recordPlay) {
 
     const previous = root.querySelector('[data-short-prev]');
     const next = root.querySelector('[data-short-next]');
+    const library = root.querySelector('[data-short-library]');
     const more = root.querySelector('[data-shorts-page]');
     const status = root.querySelector('[data-short-status]');
     const narrow = matchMedia('(max-width: 720px) and (orientation: portrait)');
@@ -46,10 +50,10 @@ export function mountShorts(root, recordPlay) {
         const products = item.querySelectorAll('[data-tag-start]');
         players.set(item, {video, stage, original: stage.cloneNode(true)});
         video.addEventListener('play', () => {
-            if (item !== active || document.hidden) video.pause();
+            if (item !== active || document.hidden || players.get(item)?.video !== video) video.pause();
         });
         video.addEventListener('playing', () => {
-            if (item !== active || document.hidden || video.paused || counted.has(item)) return;
+            if (item !== active || document.hidden || video.paused || players.get(item)?.video !== video || counted.has(item)) return;
             counted.add(item);
             recordPlay(stage.dataset.playUrl);
         });
@@ -58,11 +62,13 @@ export function mountShorts(root, recordPlay) {
             playback.rememberSound(video);
             syncSound(item);
         });
-        video.addEventListener('loadedmetadata', () => {
+        const updateRatio = () => {
             if (video.videoWidth && video.videoHeight) {
                 stage.style.setProperty('--short-ratio', String(video.videoWidth / video.videoHeight));
             }
-        });
+        };
+        video.addEventListener('loadedmetadata', updateRatio);
+        video.addEventListener('resize', updateRatio);
         video.addEventListener('timeupdate', () => {
             for (const product of products) {
                 const {tagStart, tagEnd} = product.dataset;
@@ -71,17 +77,33 @@ export function mountShorts(root, recordPlay) {
                 product.classList.toggle('watch-in-scene', Boolean(visible));
             }
         });
+        video.preload = 'auto';
         stage.append(video);
-        cover.hidden = true;
-        video.controls = true;
+        video.load();
         playback.apply(video);
-        video.addEventListener('error', () => {
-            video.hidden = true;
-            cover.hidden = false;
-            cover.dataset.fallback = 'true';
-            cover.setAttribute('aria-label', 'Open original video');
-            cover.querySelector('.film-play').textContent = 'Open';
-        });
+        cover.hidden = true;
+        try {
+            // The feed owns navigation. Keep the shared quality, caption and seek controls.
+            attachPlayer(stage, video, null);
+            const help = stage.querySelector('.mm-settings details p');
+            if (help) {
+                help.textContent = 'Up and down or Page Up and Page Down change shorts. M toggles sound. '
+                    + 'With the player focused, Space or K plays and pauses. Left and right seek. J and L skip 10 seconds. '
+                    + '0–9 jumps through the video. C toggles captions. F opens full screen, where up and down adjust volume. '
+                    + 'P opens picture in picture. Shift + < or > changes speed. Comma and period step while paused.';
+            }
+        } catch {
+            video.controls = true;
+            stage.classList.remove('mm-ready');
+            stage.querySelector('.mm-controls')?.remove();
+            video.addEventListener('error', () => {
+                video.hidden = true;
+                cover.hidden = false;
+                cover.dataset.fallback = 'true';
+                cover.setAttribute('aria-label', 'Open original video');
+                cover.querySelector('.film-play').textContent = 'Open';
+            });
+        }
         return video;
     }
 
@@ -108,7 +130,7 @@ export function mountShorts(root, recordPlay) {
         if (!video || video.hidden) return;
         playback.toggle(video);
         syncSound(item);
-        if (!video.muted && video.paused) play(item);
+        if (!playback.isMuted(video) && video.paused) play(item);
     }
 
     function setDetails(item, expanded) {
@@ -116,6 +138,24 @@ export function mountShorts(root, recordPlay) {
         button.hidden = !narrow.matches;
         button.setAttribute('aria-expanded', String(expanded));
         item.querySelector('[data-short-details]').hidden = narrow.matches && !expanded;
+    }
+
+    async function shareVideo(item, button) {
+        const {title, shareUrl: url} = button.dataset;
+        const result = await shareWatchLink(title, url);
+        if (result === 'copied') {
+            const notice = item.querySelector('.short-share-status');
+            notice.textContent = 'Link copied';
+            setTimeout(() => { notice.textContent = ''; }, 2200);
+        } else if (result === 'blocked') {
+            setDetails(item, true);
+            const group = item.querySelector('[data-share-post]');
+            group.open = true;
+            const link = group.querySelector('input');
+            link.focus();
+            link.select();
+            group.querySelector('[role="status"]').textContent = 'Select and copy this link';
+        }
     }
 
     function updateNavigation() {
@@ -167,9 +207,16 @@ export function mountShorts(root, recordPlay) {
     function register(item, appended = false) {
         ids.add(item.dataset.shortItem);
         items.push(item);
-        setDetails(item, false);
+        setDetails(item, item.hasAttribute('data-short-comments-open'));
+        const share = item.querySelector('[data-short-share]');
+        if (share) share.hidden = false;
+        mountTranscript(item);
         if (appended) item.querySelectorAll('[data-share-post]').forEach(mountShare);
         for (const button of item.querySelectorAll('[data-seek]')) button.hidden = false;
+        item.addEventListener('mm:seek', event => {
+            setDetails(item, false);
+            play(item, event.detail?.seconds);
+        });
         observer.observe(item);
     }
 
@@ -192,6 +239,7 @@ export function mountShorts(root, recordPlay) {
                 added.push(item);
             }
             track.append(...added);
+            root.dispatchEvent(new CustomEvent('mm:watch-cards', {detail: {items: added}}));
             const href = page.querySelector('[data-shorts-page]')?.getAttribute('href');
             const nextPage = href && new URL(href, url);
             if (nextPage && nextPage.origin === location.origin && nextPage.href !== url) more.href = nextPage.href;
@@ -224,9 +272,13 @@ export function mountShorts(root, recordPlay) {
             event.preventDefault();
             activate(item);
             play(item);
-            players.get(item)?.video.focus({preventScroll: true});
+            const player = players.get(item);
+            const target = player.stage.classList.contains('mm-ready') ? player.stage : player.video;
+            target.focus({preventScroll: true});
         }
         if (event.target.closest('[data-short-sound]')) toggleSound(item);
+        const share = event.target.closest('[data-short-share]');
+        if (share) shareVideo(item, share);
         const expand = event.target.closest('[data-short-expand]');
         if (expand) setDetails(item, expand.getAttribute('aria-expanded') !== 'true');
         const stamp = event.target.closest('[data-seek]');
@@ -241,17 +293,19 @@ export function mountShorts(root, recordPlay) {
         const target = event.target;
         if (target !== document.body && !root.contains(target)) return;
         if (event.key === 'Escape') {
+            library.open = false;
             setDetails(active, false);
             return;
         }
-        if (target.closest('input,textarea,select,[contenteditable]')) return;
+        if (library.open || target.closest('input,textarea,select,[contenteditable]')) return;
         if (event.key.toLowerCase() === 'm') {
+            // Capture before the shared player's own shortcut to avoid muting twice.
             event.preventDefault();
             event.stopPropagation();
             if (!event.repeat) toggleSound(active);
             return;
         }
-        if (event.shiftKey || target.closest('[data-short-details]')) return;
+        if (event.shiftKey || target.closest('.mm-settings,[data-short-details]')) return;
         if (['ArrowUp', 'PageUp', 'ArrowDown', 'PageDown'].includes(event.key)) {
             event.preventDefault();
             event.stopPropagation();
@@ -272,6 +326,9 @@ export function mountShorts(root, recordPlay) {
     document.addEventListener('visibilitychange', () => document.hidden ? suspend() : restore());
     window.addEventListener('pagehide', suspend);
     window.addEventListener('pageshow', restore);
+    document.addEventListener('click', event => {
+        if (!library.contains(event.target)) library.open = false;
+    });
     narrow.addEventListener('change', () => items.forEach(item => setDetails(item, false)));
     previous.addEventListener('click', () => step(-1));
     next.addEventListener('click', () => step(1));

@@ -12,10 +12,24 @@ use Illuminate\Support\Facades\DB;
 
 class MemberSession
 {
+    /** Carry only a public organizer destination through sign-in and retries. */
+    public static function organizerIntent(array $intent): array
+    {
+        if (($intent['role'] ?? null) !== 'market') {
+            return [];
+        }
+        $id = $intent['claim_market'] ?? null;
+        if ((is_int($id) || is_string($id)) && filter_var($id, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) !== false) {
+            return ['role' => 'market', 'claim_market' => (int) $id];
+        }
+
+        return ($intent['action'] ?? null) === 'propose' ? ['role' => 'market', 'action' => 'propose'] : [];
+    }
+
     public function clear(Request $request): void
     {
         $request->session()->forget(['marketplace_identity', 'marketplace_factor_version', 'marketplace_authenticated_at',
-            'marketplace_challenge', 'marketplace_enrollment', 'marketplace_oauth', 'marketplace_link_provider']);
+            'marketplace_challenge', 'marketplace_enrollment', 'marketplace_password_setup', 'marketplace_oauth', 'marketplace_facebook_email', 'marketplace_link_provider']);
         $request->session()->regenerate(true);
     }
 
@@ -50,6 +64,26 @@ class MemberSession
         $request->session()->put(['marketplace_identity' => $identity->id, 'marketplace_factor_version' => $version,
             'marketplace_authenticated_at' => now()->timestamp]);
 
+        if (! empty($destination['remember_workspace']) && $identity->preferred_workspace === null) {
+            Identity::whereKey($identity->id)->whereNull('preferred_workspace')->update(['preferred_workspace' => $destination['role']]);
+        }
+
+        if (($visit = $request->session()->pull('mm_invite_visit')) && $destination['role'] === 'maker') {
+            DB::table('marketplace_invite_visits')->where('visit', $visit)->whereNull('joined_at')->where('opened_at', '>=', now()->subDay())
+                ->update(['identity_id' => $identity->id, 'joined_at' => now()]);
+        }
+        $next = $this->destination($request, $identity, $destination);
+        if (! empty($destination['password_setup'])) {
+            $request->session()->put('marketplace_password_setup', ['id' => $identity->id, 'next' => $next->getTargetUrl(), 'expires' => now()->addMinutes(10)->timestamp]);
+
+            return redirect()->route('marketplace.public.password.setup');
+        }
+
+        return $next;
+    }
+
+    private function destination(Request $request, Identity $identity, array $destination): RedirectResponse
+    {
         if ($destination['security']) {
             return redirect()->route('marketplace.public.account.security');
         }
@@ -72,8 +106,10 @@ class MemberSession
             return redirect()->route('marketplace.public.maker', $destination['maker'])->with('status', 'You’re signed in. You can now follow this maker.');
         }
         if ($destination['role'] === 'market') {
-            if (! empty($destination['claim_market'])) {
-                return redirect()->route('marketplace.public.organizer.setup', ['claim_market' => $destination['claim_market']]);
+            $intent = self::organizerIntent($destination);
+            unset($intent['role']);
+            if ($intent) {
+                return redirect()->route('marketplace.public.organizer.setup', $intent);
             }
 
             return redirect()->route('marketplace.public.organizer.dashboard');

@@ -6,7 +6,10 @@ use App\Http\Controllers\Controller;
 use App\Models\Marketplace\Audit;
 use App\Models\Marketplace\CommunityEntry;
 use App\Models\Marketplace\CommunityPhoto;
+use App\Models\Marketplace\Maker;
+use App\Models\Marketplace\MakerVideo;
 use App\Services\Marketplace\CommunityAuthors;
+use App\Services\Marketplace\CommunityReports;
 use App\Services\Marketplace\MarketplaceNotifications;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -20,21 +23,29 @@ class CommunityReviewController extends Controller
             ->when($filter === 'reported', fn ($q) => $q->whereNotNull('reported_at')->where('status', 'published'), fn ($q) => $q->where('status', $filter))
             ->latest('id')->paginate(20)->withQueryString();
 
-        $reports = DB::table('marketplace_social_reports')->whereNull('reviewed_at')->orderBy('id')->paginate(12, ['*'], 'social_page');
+        $reports = DB::table('marketplace_social_reports')->whereNull('reviewed_at')->orderBy('id')
+            ->paginate(12, ['*'], 'social_page')->withQueryString();
+        $videos = MakerVideo::published()->whereIn('id', $reports->where('target_kind', 'video')->pluck('target_id'))
+            ->get(['id', 'title', 'revision'])->keyBy('id');
+        $businesses = Maker::whereIn('id', $reports->where('target_kind', 'maker')->pluck('target_id'))
+            ->get(['id', 'slug', 'name', 'status'])->keyBy('id');
 
-        return view('marketplace.community.review', compact('entries', 'filter', 'reports'));
+        $profiles = DB::table('marketplace_social_people')->where('discoverable', true)
+            ->whereIn('identity_id', $reports->where('target_kind', 'person')->pluck('target_id'))
+            ->pluck('profile_revision', 'identity_id');
+
+        return view('marketplace.community.review', compact('profiles', 'entries', 'filter', 'reports', 'videos', 'businesses'));
     }
 
-    public function resolveReport(Request $request, int $report)
+    public function resolveReport(Request $request, int $report, CommunityReports $reports)
     {
-        DB::transaction(function () use ($request, $report) {
-            $updated = DB::table('marketplace_social_reports')->where('id', $report)->whereNull('reviewed_at')->update(['reviewed_at' => now()]);
-            if ($updated) {
-                Audit::create(['actor_user_id' => $request->user()->id, 'action' => 'community.profile_report_reviewed', 'subject_id' => $report]);
-            }
-        });
+        $data = $request->validate([
+            'action' => 'nullable|in:review,dismiss,hide_video,hide_profile',
+            'note' => 'required_if:action,hide_video,hide_profile|nullable|string|max:1000',
+        ]);
+        $reports->resolve($report, $request->user()->id, $data['action'] ?? 'review', $data['note'] ?? null);
 
-        return back()->with('status', 'Report marked reviewed.');
+        return back()->with('status', 'Report reviewed.');
     }
 
     public function photo(int $entry)
@@ -52,6 +63,9 @@ class CommunityReviewController extends Controller
             if (in_array($action, ['approve', 'reject'], true)) {
                 abort_unless($item->status === 'pending', 409);
                 if ($action === 'approve') {
+                    if ($item->video_id !== null) {
+                        abort_unless($item->video()->published()->where('revision', $item->video_revision)->exists(), 409, 'This video edition is no longer public.');
+                    }
                     $owner = $item->identity()->where('active', true)->firstOrFail();
                     $key = match ($item->actor_kind) {
                         'customer' => 'customer', 'maker' => 'maker:'.$item->maker_id, 'market' => 'market:'.$item->market_id,

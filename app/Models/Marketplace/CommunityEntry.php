@@ -56,9 +56,17 @@ class CommunityEntry extends Model
         return $this->hasMany(CommunityLike::class, 'entry_id');
     }
 
-    public function scopePublished(Builder $query): Builder
+    public function video(): BelongsTo
     {
-        return $query->where('status', 'published')
+        return $this->belongsTo(MakerVideo::class);
+    }
+
+    public function scopePublished(Builder $query, ?int $videoId = null): Builder
+    {
+        // Video discussions only belong on the public edition viewers commented on.
+        return $query->where('status', 'published')->where('video_id', $videoId)
+            ->when($videoId !== null, fn ($q) => $q->whereHas('video', fn ($video) => $video->published()
+                ->whereColumn('marketplace_videos.revision', 'marketplace_community_entries.video_revision')))
             ->whereNotIn('id', DB::table('marketplace_circle_posts')->select('entry_id')
                 ->whereNotIn('circle_id', app(MakerCircles::class)->circles()->select('id')))
             ->whereHas('identity', fn ($identity) => $identity->where('active', true))

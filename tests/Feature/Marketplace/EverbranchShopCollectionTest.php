@@ -90,6 +90,37 @@ it('connects a maker, previews and shares a collection, and follows product edit
     expect(Listing::count())->toBe(0);
 });
 
+it('previews connected collections privately and keeps future options and unchosen prices off the maker page', function () {
+    $this->maker->update(['tenant_id' => $this->tenant->id, 'connected_by' => $this->admin->id]);
+    $product = WebsiteProduct::create(['tenant_id' => $this->tenant->id, 'tenant_site_id' => $this->site->id,
+        'handle' => 'ash-spoon', 'title' => 'Ash spoon', 'status' => 'active', 'product_type' => 'physical', 'track_inventory' => false]);
+    $product->collections()->attach($this->collection->id, ['tenant_id' => $this->tenant->id]);
+    $add = fn ($title, $price) => $product->variants()->create(['tenant_id' => $this->tenant->id, 'title' => $title, 'price_cents' => $price, 'is_available' => true]);
+    $add('Small', 1900);
+    $picked = $add('Large', 3100);
+    $url = $this->dashboard.'/bring';
+    $this->withSession(['marketplace_identity' => $this->owner->id])->get($url)->assertOk()->assertSeeText('Winter work');
+    $this->post($url.'/preview', ['source' => 'everbranch', 'collection' => $this->collection->id])->assertRedirect()->assertSessionHasNoErrors();
+    $this->get($url)->assertOk()->assertSeeText('Ash spoon')->assertSeeText('Small')->assertSeeText('Large')->assertSeeText('0 chosen');
+    $this->get($this->profile)->assertOk()->assertDontSeeText('Ash spoon');
+    $draft = fn () => \App\Models\Marketplace\Operation::where('kind', 'mm_bring_draft')->sole();
+    $this->post($url.'/save', ['revision' => $draft()->result['revision'], 'selected' => [(string) $picked->id]])->assertRedirect();
+    $this->post($url.'/confirm', ['revision' => $draft()->result['revision'], 'confirm' => 1])->assertRedirect()->assertSessionHasNoErrors();
+    $add('Medium', 2000);
+    $this->get($this->profile)->assertOk()->assertSeeText('Ash spoon')->assertSeeText('$31.00')->assertDontSeeText('$19.00')->assertDontSeeText('$20.00');
+    $picked->update(['price_cents' => 3300]);
+    $this->get($this->profile)->assertOk()->assertSeeText('$33.00');
+    $this->post($url.'/preview', ['source' => 'everbranch'])->assertRedirect();
+    $this->post($url.'/save', ['revision' => $draft()->result['revision'], 'selected' => [(string) $picked->id], 'future' => 1])->assertRedirect();
+    $this->post($url.'/confirm', ['revision' => $draft()->result['revision'], 'confirm' => 1])->assertRedirect()->assertSessionHasNoErrors();
+    $add('Rustic', 2100);
+    $this->get($this->profile)->assertOk()->assertSeeText('$21.00')->assertDontSeeText('$19.00');
+    $this->post($url.'/withdraw', ['withdraw' => 1, 'source' => 'everbranch'])->assertRedirect();
+    $this->get($this->profile)->assertOk()->assertDontSeeText('Ash spoon');
+    $this->admin->tenants()->updateExistingPivot($this->tenant->id, ['membership_active' => false]);
+    $this->post($url.'/preview', ['source' => 'everbranch'])->assertForbidden();
+});
+
 it('shares the published connected renderer catalog with the source quote and visibility rules', function () {
     $this->tenant->update(['slug' => ConnectedWebsiteService::SLUG]);
     $this->maker->update(['tenant_id' => $this->tenant->id]);

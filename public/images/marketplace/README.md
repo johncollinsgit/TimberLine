@@ -13,6 +13,8 @@ The first-visit welcome dialog uses the original Markets & Makers watercolor of 
 
 The Markets & Makers identity combines the original lettering with a white market tent drawn from the owner's booth references. The canopy and posts stay fixed while tied curtains reveal a single cloth-covered table and eight warm lights.
 
+`markets-makers-wordmark.png` and `markets-makers-mark.png` show the white tent from the owner’s booth references. The app uses the tent without lettering at 192 and 512 pixels. The offline invitation uses the fully lit wordmark.
+
 The header uses `tent-opening.webp` for one opening sequence. The lit `markets-makers-wordmark.png` is the fallback for reduced motion and static placements. The square `markets-makers-mark.png` is the compact icon. The opaque `welcome/wordmark-email.png` keeps the sign-in email readable when clients recolor the background.
 
 `pottery-workbench.webp` is an AI-generated watercolor illustration of a pottery workshop. It appears in market invitations and account graphics, separate from actual maker listings.
@@ -22,6 +24,14 @@ The three decorative welcome illustrations use original ImageGen watercolors. Th
 `events/pendleton-farmers-hall.webp` shows the Village Green, site of the Pendleton Christkindlmarkt, in 2012. [The Farmers Hall by Bennyvuk](https://commons.wikimedia.org/wiki/File:The_Farmers_Hall.jpg) is licensed under [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/). This resized WebP and its display crops are offered under the same license. Its public caption links the original and license and states the changes.
 
 `events/bridgeway-station.webp` shows BridgeWay Station in 2024. [BridgeWay Station by MiamiMogul](https://commons.wikimedia.org/wiki/File:BridgeWay_Station.jpg) is dedicated to the public domain under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). The photographer, year and source accompany the venue photo.
+
+The following historical venue photos match the street addresses in the Southeast calendar. Wikimedia Commons supplied the 960-pixel JPEG versions. The site crops them to fit the display, credits the photographer and links to the source and license. The photographs and their display crops retain the terms listed for each file.
+
+- `events/dahlonega-public-square.jpg` [Public Square North, Dahlonega, GA by Gwringle, 2014](https://commons.wikimedia.org/wiki/File:Public_Square_North,_Dahlonega,_GA.JPG) · [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/)
+- `events/mcalister-square.jpg` [McAlister Square Mall, Greenville, SC by Mike Kalasnik, 2014](https://commons.wikimedia.org/wiki/File:McAlister_Square_Mall_Greenville,_SC_(15590134026).jpg) · [CC BY-SA 2.0](https://creativecommons.org/licenses/by-sa/2.0/)
+- `events/asheville-civic-center.jpg` [Asheville Civic Center, Asheville, NC by Warren LeMay, 2023](https://commons.wikimedia.org/wiki/File:Asheville_Civic_Center,_Asheville,_NC.jpg) · [CC BY-SA 2.0](https://creativecommons.org/licenses/by-sa/2.0/)
+- `events/asheville-pack-square.jpg` [10 S Pack Square, Asheville by Stilfehler, 2019](https://commons.wikimedia.org/wiki/File:10_S_Pack_Square_Asheville.jpg) · [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)
+- `events/brevard-main-street.jpg` [Main Street, Brevard, NC by Warren LeMay, 2019](https://commons.wikimedia.org/wiki/File:Main_Street,_Brevard,_NC_(31728013437).jpg) · [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)
 
 `events/florida-strawberry-festival.webp` is a resized editorial photo of the festival midway supplied in the [Florida Strawberry Festival media gallery](https://flstrawberryfestival.com/media-2/general-photos/) for use with festival stories. The [original Ferris wheel photograph](https://flstrawberryfestival.com/wp-content/uploads/2022/03/Ferris-Wheel-1.jpg) is credited to Florida Strawberry Festival®. Use it only alongside coverage of the festival.
 

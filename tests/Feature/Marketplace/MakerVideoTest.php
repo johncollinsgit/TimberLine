@@ -79,7 +79,7 @@ beforeEach(function () {
     Route::setRoutes($sorted);
     $this->withoutVite();
     Http::preventStrayRequests();
-    Storage::fake('marketplace_video');
+    Storage::fake('marketplace_video')->put('render.mp4', 'studio fixture');
     Queue::fake();
     $tenant = Tenant::create(['name' => 'Markets and Makers', 'slug' => 'markets-and-makers']);
     Store::create(['tenant_id' => $tenant->id, 'name' => $tenant->name, 'host' => 'marketsandmakers.test', 'verified_at' => now()]);
@@ -115,7 +115,7 @@ it('publishes the verified Modern Forestry film as a separate reversible post wi
     expect($film->id)->not->toBe($old->id)->and($old->fresh()->status)->toBe('withdrawn')->and($old->fresh()->views)->toBe(3)
         ->and($film->views)->toBe(0)->and($film->duration)->toBe(1005.0)->and($film->source_post_url)->toBe('https://www.youtube.com/watch?v=HvqxBaLTTiY');
     $watch = $this->published.'/watch/'.$film->id;
-    $this->get($watch)->assertOk()->assertSee('Play film')->assertSee($film->source_post_url)->assertSee('data-youtube-film="HvqxBaLTTiY"', false)
+    $this->get($watch)->assertOk()->assertSee('Watch on YouTube')->assertSee($film->source_post_url)->assertDontSee('data-youtube-film=', false)->assertDontSee('<iframe', false)
         ->assertHeader('Referrer-Policy', 'strict-origin-when-cross-origin')->assertDontSee('<video ', false);
     $this->get($watch.'/film')->assertNotFound();
     $this->get($watch.'/poster.jpg')->assertOk()->assertHeader('Content-Type', 'image/webp');
@@ -124,13 +124,12 @@ it('publishes the verified Modern Forestry film as a separate reversible post wi
     }
     $this->get($this->published.'/watch/'.$old->id)->assertNotFound();
     $this->withCookie(config('session.cookie'), \Illuminate\Support\Str::random(40));
-    $this->post($watch.'/play')->assertNoContent();
-    $this->post($watch.'/play')->assertNoContent();
-    expect($film->fresh()->views)->toBe(1)->and($old->fresh()->views)->toBe(3);
+    $this->post($watch.'/play')->assertNotFound();
+    expect($film->fresh()->views)->toBe(0)->and($old->fresh()->views)->toBe(3);
     $this->artisan('marketplace:modern-forestry-film --restore')->assertSuccessful();
     $this->artisan('marketplace:modern-forestry-film --restore')->assertSuccessful();
     expect(MakerVideo::published()->sole()->id)->toBe($old->id)->and($old->fresh()->publish_at->equalTo($published))->toBeTrue()
-        ->and($film->fresh()->status)->toBe('withdrawn')->and($film->fresh()->views)->toBe(1);
+        ->and($film->fresh()->status)->toBe('withdrawn')->and($film->fresh()->views)->toBe(0);
 });
 
 it('keeps a film private when the provider denies embedding or the maker does not own its channel', function () {
@@ -172,6 +171,10 @@ it('exports the maker editor and shoppable player for the isolated browser fixtu
     $second = $video->replicate();
     $second->title = 'Second studio film';
     $second->save();
+    // The two-clip fixture uses the same IDs and product tags as the long player.
+    MakerVideo::whereKey([$video->id, $second->id])->update(['format' => 'short']);
+    file_put_contents($directory.'/video-clips.html', $this->get($this->published.'/watch/clips')->assertOk()->getContent());
+    MakerVideo::whereKey([$video->id, $second->id])->update(['format' => 'long']);
     file_put_contents($directory.'/video-inline.html', $this->get($this->published.'/watch')->assertOk()->getContent());
     foreach (range(1, 8) as $index) {
         $short = $video->replicate();
@@ -650,7 +653,7 @@ it('shows only independently verified public YouTube live video for its maker an
     $this->get($this->published.'/makers/'.$this->maker->slug)->assertSee('/watch/live/'.$session);
     $other = Maker::create(['slug' => 'unselected', 'name' => 'Unselected maker', 'city' => 'Easley', 'story' => 'Fixture', 'status' => 'approved']);
     $this->get($this->published.'/makers/'.$other->slug)->assertDontSee('/watch/live/'.$session);
-    $this->get($player)->assertRedirect('https://www.youtube-nocookie.com/embed/'.$video)->assertHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    $this->get($player)->assertRedirect('https://www.youtube.com/watch?v='.$video)->assertHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
     $this->get($player)->assertRedirect();
     Http::assertSentCount(1);
     $this->postJson($live.'/youtube', ['video' => 'OtherVid123'])->assertConflict();

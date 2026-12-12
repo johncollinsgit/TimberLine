@@ -88,5 +88,6 @@
         <p>Your accepted maker or listing agreement governs any negotiated fees. The calculator uses the published rates above.</p>
         <p>Advertising is optional and priced separately. <a class="text-link" href="{{ route('marketplace.public.advertising') }}">Explore advertising</a></p>
     </section>
+    @include('marketplace.partials.everbranch-deal')
 </div>
 @endsection

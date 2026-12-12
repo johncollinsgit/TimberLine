@@ -82,6 +82,53 @@ function paidPickup($test, PickupOffer $offer, bool $mode = false): EventPickupL
     return EventPickupLine::findOrFail($line->id);
 }
 
+test('a shop policy invalidates unsigned or stale choices and paid reservations keep their accepted options', function () {
+    $offer = enrolledPickup($this);
+    $offers = app(EventPickupOffers::class);
+    $previous = $offers->agreement($offer);
+    $policy = ['version' => 1, 'hours' => 72, 'alternative' => 1];
+    $this->withSession(['marketplace_identity' => $this->host->id])->post($this->sellerPage.'/policy', $policy)->assertForbidden();
+    $this->withSession(['marketplace_identity' => $this->seller->id])->post($this->sellerPage.'/policy', $policy)->assertSessionHasNoErrors();
+    $this->post($this->sellerPage.'/policy', $policy)->assertConflict();
+    $group = 'pickup:'.$this->location->id;
+    expect(fn () => $offers->termsFor($this->listing, $group, 1, $this->shopper, ['agreement' => $previous]))
+        ->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+    $offer->refresh();
+    $agreed = $offers->termsFor($this->listing, $group, 1, $this->shopper, ['agreement' => $offers->agreement($offer)])['pickup_terms'];
+    expect($agreed['policy'])->toBe(['version' => 2, 'hours' => 72, 'alternative' => true, 'shipping' => false])
+        ->and($agreed['agreed_by'])->toBe($this->shopper->id);
+    $record = paidPickup($this, $offer);
+    $this->post($this->sellerPage.'/policy', ['version' => 2, 'hours' => 24, 'shipping' => 1])->assertSessionHasNoErrors();
+    expect($record->fresh()->resolve_at->format('Y-m-d H:i'))->toBe('2026-12-15 21:00');
+    $this->get($this->sellerPage)->assertOk()->assertSee('Pack for pickup')->assertSee($record->line->order->number)->assertSee('Mark ready for collection');
+    $this->withSession(['marketplace_identity' => $this->shopper->id])->get($this->base.'/account/orders/'.$record->line->order_id)
+        ->assertOk()->assertSee('72 hours')->assertSee('Arrange another pickup')->assertDontSee('Get a paid shipping quote');
+    $url = $this->base.'/account/event-pickup/'.$record->order_line_id.'/options';
+    $this->post($url, ['choice' => 'shipping', 'details' => 'A street'])->assertConflict();
+    $this->post($url, ['choice' => 'alternative', 'details' => 'Come back on Saturday'])->assertRedirect();
+    Http::assertNothingSent();
+});
+
+test('maker packing reminders are private and idempotent and a maker withdrawal suspends no show rules', function () {
+    $offer = enrolledPickup($this);
+    $this->post($this->sellerPage.'/policy', ['version' => 1, 'hours' => 24])->assertSessionHasNoErrors();
+    $record = paidPickup($this, $offer->fresh());
+    $this->travelTo(Carbon::parse('2026-12-11 15:01:00', 'UTC'));
+    $this->artisan('marketplace:event-pickups')->assertSuccessful();
+    $this->artisan('marketplace:event-pickups')->assertSuccessful();
+    expect(DB::table('marketplace_customer_notifications')->where('kind', 'maker_packing')->sole()->identity_id)->toBe($this->seller->id);
+    $this->get($this->base.'/account/notifications')->assertSee('Pack 3 × Woodblock print')->assertSee('Open handoff list');
+    $this->post($this->base.'/maker/'.$this->maker->id.'/markets', ['market_id' => $this->market->id, 'action' => 'withdraw'])->assertRedirect();
+    expect($record->line->order->fresh()->heldForPickupChange())->toBeTrue();
+    $this->travelTo(Carbon::parse('2026-12-16 15:01:00', 'UTC'));
+    $this->artisan('marketplace:event-pickups')->assertSuccessful();
+    expect($record->fresh()->status)->toBe('reserved');
+    $this->get($this->sellerPage)->assertOk()->assertSee('Propose another pickup')->assertDontSee('Mark ready for collection');
+    $this->withSession(['marketplace_identity' => $this->shopper->id])->get($this->base.'/account/orders/'.$record->line->order_id)
+        ->assertSee('Missed collection rules are paused')->assertSee('Arrange another pickup')->assertDontSee('Pack 3 × Woodblock print');
+    Http::assertNothingSent();
+});
+
 test('only the invited shop can join an upcoming roster and repeated responses preserve booth and attendance', function () {
     $url = $this->base.'/maker/'.$this->maker->id.'/markets';
     $card = $this->base.'/maker/'.$this->maker->id;

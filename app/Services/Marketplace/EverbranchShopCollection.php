@@ -60,33 +60,80 @@ class EverbranchShopCollection
         if (! $site || $site->id !== $selection['site_id']) {
             return null;
         }
-        $collection = $this->collections($site)->find($selection['collection_id']);
+        $collection = $selection['collection_id'] ? $this->collections($site)->find($selection['collection_id']) : null;
+        if (! $collection && ($selection['collection_id'] || ! isset($selection['scope']))) {
+            return null;
+        }
 
-        return $collection ? ['title' => $collection->title, 'products' => $this->products($site, $collection)] : null;
+        return ['title' => $collection?->title ?? 'From the studio', 'products' => $this->products($site, $collection, $selection['scope'] ?? null)];
     }
 
-    public function products(TenantSite $site, WebsiteCollection $collection): LengthAwarePaginator
+    private function catalog(TenantSite $site, ?WebsiteCollection $collection, ?array $scope = null): Builder
     {
         $connected = $this->connected->connected($site);
         $quoteOnly = ! $connected && data_get($site->publishedSiteVersion?->settings ?? $site->settings, 'domain_choice') === 'everbranch_subdomain';
-        $origin = 'https://'.$this->host($site);
+        $variants = function ($query) use ($scope, $site) {
+            $query->where('tenant_id', $site->tenant_id);
+            if ($scope !== null) {
+                $scope['future'] ? $query->whereNotIn('id', $scope['exclude']) : $query->whereIn('id', $scope['include']);
+            }
+        };
 
-        return $collection->products()->wherePivot('tenant_id', $site->tenant_id)
+        return WebsiteProduct::query()->when($collection, fn ($q) => $q->whereHas('collections', fn ($inner) => $inner
+            ->where('website_collections.id', $collection->id)->where('website_collection_products.tenant_id', $site->tenant_id)))
             ->where('website_products.tenant_id', $site->tenant_id)->where('tenant_site_id', $site->id)
             ->where('website_products.status', 'active')->when($quoteOnly, fn ($q) => $q->where('product_type', 'quote'))
-            ->with(['variants' => fn ($q) => $q->where('tenant_id', $site->tenant_id)])
-            ->orderBy('website_products.id')->paginate(12, ['website_products.*'], 'collection_page')->withQueryString()
+            ->when($scope !== null, fn ($q) => $q->whereHas('variants', $variants))
+            ->with(['variants' => $variants])->orderBy('website_products.id');
+    }
+
+    private function photo(TenantSite $site, WebsiteProduct $product): ?string
+    {
+        $photo = collect($product->media ?? [])->map(fn ($url) => $this->media->forSite($site, $url))
+            ->first(fn ($url) => preg_match('#^/(?!/)|^https?://#i', $url) && ! str_contains($url, '\\'));
+
+        return $photo && str_starts_with($photo, '/') ? 'https://'.$this->host($site).$photo : $photo;
+    }
+
+    public function preview(TenantSite $site, ?WebsiteCollection $collection): array
+    {
+        $items = [];
+        $products = $this->catalog($site, $collection)->whereHas('variants', fn ($query) => $query->where('tenant_id', $site->tenant_id))
+            ->with(['collections' => fn ($query) => $query->where('website_collections.tenant_id', $site->tenant_id)
+                ->where('tenant_site_id', $site->id)->wherePivot('tenant_id', $site->tenant_id)->where('status', 'active')])
+            ->limit(ShopImportFile::LIMIT + 1)->get();
+        foreach ($products as $product) {
+            $photo = $this->photo($site, $product);
+            foreach ($product->variants as $variant) {
+                $items[] = ['key' => (string) $variant->id, 'product' => (string) $product->id, 'title' => $product->title,
+                    'option' => $variant->title, 'price' => $product->product_type === 'quote' ? null : $variant->price_cents,
+                    'photo' => $photo, 'category' => $collection?->title ?? $product->collections->first()?->title ?? 'Studio',
+                    'collections' => $product->collections->pluck('title')->all()];
+                if (count($items) > ShopImportFile::LIMIT) {
+                    app(ShopImportFile::class)->tooMany();
+                }
+            }
+        }
+
+        return ['type' => 'everbranch', 'label' => $collection?->title ?? 'Everbranch shop', 'site_id' => $site->id,
+            'tenant_id' => (int) $site->tenant_id, 'collection_id' => $collection?->id ?? 0, 'items' => $items];
+    }
+
+    public function products(TenantSite $site, ?WebsiteCollection $collection, ?array $scope = null): LengthAwarePaginator
+    {
+        $connected = $this->connected->connected($site);
+        $origin = 'https://'.$this->host($site);
+
+        return $this->catalog($site, $collection, $scope)->paginate(12, ['website_products.*'], 'collection_page')->withQueryString()
             ->through(function (WebsiteProduct $product) use ($site, $origin, $connected) {
                 $available = $product->variants->filter(fn ($variant) => $variant->is_available
                     && (! $product->track_inventory || (! $connected && $variant->inventory_quantity === null) || $variant->inventory_quantity > 0));
                 $prices = ($available->isEmpty() ? $product->variants : $available)->pluck('price_cents')->filter(fn ($price) => $price !== null);
-                $photo = collect($product->media ?? [])->map(fn ($url) => $this->media->forSite($site, $url))
-                    ->first(fn ($url) => preg_match('#^/(?!/)|^https?://#i', $url) && ! str_contains($url, '\\'));
 
                 return [
                     'title' => $product->title, 'description' => $product->description,
                     'url' => $origin.'/products/'.rawurlencode($product->handle),
-                    'photo' => $photo && str_starts_with($photo, '/') ? $origin.$photo : $photo,
+                    'photo' => $this->photo($site, $product),
                     'alt' => data_get($product->service_details, 'image_alt') ?: $product->title,
                     'quote' => $connected || $product->product_type === 'quote', 'available' => $available->isNotEmpty(),
                     'price' => $prices->min(), 'from' => $prices->unique()->count() > 1,

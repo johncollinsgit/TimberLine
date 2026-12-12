@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Marketplace\Identity;
 use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\MakerVideo;
 use App\Models\Marketplace\Market;
@@ -30,7 +31,7 @@ beforeEach(function () {
     $this->other = Maker::create(['name' => 'Paper Goods', 'slug' => 'paper-goods', 'status' => 'approved', 'city' => 'Clay', 'story' => 'Paper']);
 });
 
-function watchShortsFixture(Maker $maker, string $title, array $changes = []): MakerVideo
+function watchFixtureFilm(Maker $maker, string $title, array $changes = []): MakerVideo
 {
     $path = 'renders/'.hash('sha256', $title).'.mp4';
     Storage::disk('marketplace_video')->put($path, 'local fixture');
@@ -40,23 +41,51 @@ function watchShortsFixture(Maker $maker, string $title, array $changes = []): M
         'status' => 'approved', 'publish_at' => now()->subDay(), 'revision' => 4, ...$changes]);
 }
 
-it('offers relevant full-length recommendations without autoplay', function () {
-    $primary = watchShortsFixture($this->maker, 'Clay in motion', ['format' => 'long']);
-    watchShortsFixture($this->maker, 'From this studio', ['format' => 'long', 'theme' => 'maker-showcases']);
-    watchShortsFixture($this->other, 'Same subject', ['format' => 'long']);
-    watchShortsFixture($this->other, 'Another subject', ['format' => 'long', 'theme' => 'starting-a-business']);
-    watchShortsFixture($this->maker, 'Not published', ['format' => 'long', 'status' => 'withdrawn']);
-    watchShortsFixture($this->maker, 'No media', ['format' => 'long', 'render_path' => 'absent.mp4']);
-    watchShortsFixture($this->maker, 'Separate short feed');
+it('checks every queued ID against publication, maker and file availability without counting plays or exposing private paths', function () {
+    $first = watchFixtureFilm($this->maker, 'Clay in motion');
+    $second = watchFixtureFilm($this->maker, 'Handles');
+    $secret = watchFixtureFilm($this->maker, 'Private studio', ['status' => 'draft']);
+    $future = watchFixtureFilm($this->maker, 'Next week', ['publish_at' => now()->addDay()]);
+    $broken = watchFixtureFilm($this->maker, 'Missing', ['render_path' => 'missing.mp4']);
+    $this->get($this->host)->assertOk()->assertDontSeeText('Missing')->assertSeeText('Handles');
+    $this->get($this->host.'/'.$broken->id)->assertOk()->assertSeeText('This video is temporarily unavailable.')
+        ->assertDontSee('/watch/'.$broken->id.'/film')->assertSeeText('Handles');
+    $this->post($this->host.'/'.$broken->id.'/play')->assertNotFound();
+    $hidden = watchFixtureFilm($this->other, 'Suspended');
+    $this->other->update(['status' => 'suspended']);
+    $ids = [$second->id, $hidden->id, $first->id, $secret->id, $future->id, $broken->id, 1000];
+    $this->postJson($this->host.'/library', compact('ids'))->assertOk()->assertJsonCount(2, 'videos')
+        ->assertJsonPath('videos.0.title', 'Handles')->assertJsonPath('videos.1.revision', 4)
+        ->assertDontSee('source_path')->assertDontSee('private/raw.mp4')->assertDontSee('render_path')->assertDontSee('Private studio');
+    $this->postJson($this->host.'/library', ['ids' => range(1, 49)])->assertUnprocessable();
+    $this->postJson($this->host.'/library', ['ids' => [1, 1]])->assertUnprocessable();
+    $this->postJson($this->host.'/library', ['ids' => ['bad']])->assertUnprocessable();
+    $first->update(['status' => 'withdrawn']);
+    $this->postJson($this->host.'/library', compact('ids'))->assertJsonCount(1, 'videos');
+    expect((int) MakerVideo::sum('views'))->toBe(0);
+    Http::assertNothingSent();
+});
+
+it('offers relevant full-length recommendations and separate browser storage scopes without autoplay', function () {
+    $primary = watchFixtureFilm($this->maker, 'Clay in motion', ['format' => 'long']);
+    watchFixtureFilm($this->maker, 'From this studio', ['format' => 'long', 'theme' => 'maker-showcases']);
+    watchFixtureFilm($this->other, 'Same subject', ['format' => 'long']);
+    watchFixtureFilm($this->other, 'Another subject', ['format' => 'long', 'theme' => 'starting-a-business']);
+    watchFixtureFilm($this->maker, 'Not published', ['format' => 'long', 'status' => 'withdrawn']);
+    watchFixtureFilm($this->maker, 'No media', ['format' => 'long', 'render_path' => 'absent.mp4']);
+    watchFixtureFilm($this->maker, 'Separate short feed');
+    $this->get($this->host)->assertOk()->assertSee('Watch later')->assertSee('Remember my place')->assertSee('data-scope="guest"', false);
     $this->get($this->host.'/'.$primary->id)->assertOk()->assertSeeInOrder(['What to watch next', 'From this studio', 'Same subject', 'Another subject'])
         ->assertDontSee('Separate short feed')->assertDontSee('Not published')->assertDontSee('No media')->assertDontSee('autoplay')->assertDontSee('private/raw');
+    $viewer = Identity::create(['email' => 'private-watch@example.test', 'active' => true]);
+    $this->withSession(['marketplace_identity' => $viewer->id])->get($this->host)->assertOk()->assertDontSee('data-scope="guest"', false)->assertDontSee('private-watch@example.test');
     expect($primary->refresh()->views)->toBe(0);
 });
 
 it('starts every short muted with optional captions and sends grid viewers into the same feed', function () {
     $captions = "WEBVTT\n\n00:00.000 --> 00:01.500\nThe clay.";
-    $first = watchShortsFixture($this->maker, 'Close up', compact('captions'));
-    watchShortsFixture($this->other, 'At the wheel', compact('captions'));
+    $first = watchFixtureFilm($this->maker, 'Close up', compact('captions'));
+    watchFixtureFilm($this->other, 'At the wheel', compact('captions'));
     $this->get($this->host)->assertOk()->assertSee('Watch in Shorts')->assertDontSee('data-video-template');
     foreach ([$this->host.'?format=short', $this->host.'/'.$first->id] as $url) {
         $html = $this->get($url)->assertOk()->assertSee('data-shorts-track')->assertSee('data-short-sound')
@@ -69,13 +98,13 @@ it('starts every short muted with optional captions and sends grid viewers into 
 });
 
 it('keeps a shared short first and advances without repeating it or leaking another format', function () {
-    $first = watchShortsFixture($this->maker, 'Picked short');
+    $first = watchFixtureFilm($this->maker, 'Picked short');
     for ($i = 1; $i <= 9; $i++) {
-        watchShortsFixture($this->other, 'Other short '.$i);
+        watchFixtureFilm($this->other, 'Other short '.$i);
     }
-    watchShortsFixture($this->other, 'A private draft', ['status' => 'draft']);
-    watchShortsFixture($this->other, 'Premiere tomorrow', ['publish_at' => now()->addDay()]);
-    watchShortsFixture($this->maker, 'Separate feature', ['format' => 'long']);
+    watchFixtureFilm($this->other, 'A private draft', ['status' => 'draft']);
+    watchFixtureFilm($this->other, 'Premiere tomorrow', ['publish_at' => now()->addDay()]);
+    watchFixtureFilm($this->maker, 'Separate feature', ['format' => 'long']);
     $this->get($this->host)->assertOk()->assertSee('Watch in Shorts');
     $one = $this->get($this->host.'/'.$first->id)->assertOk()
         ->assertViewIs('marketplace.videos.shorts')->assertSee('data-shorts-feed', false)
@@ -88,12 +117,25 @@ it('keeps a shared short first and advances without repeating it or leaking anot
     expect($ids)->toHaveCount(10)->and($ids->unique())->toHaveCount(10)->and((int) MakerVideo::sum('views'))->toBe(0);
 });
 
+it('skips an entire batch of missing renders while keeping the selected short and its discussion', function () {
+    $first = watchFixtureFilm($this->maker, 'Picked short');
+    $second = watchFixtureFilm($this->maker, 'Available short');
+    foreach (range(1, 6) as $number) {
+        watchFixtureFilm($this->maker, 'Missing render '.$number, ['render_path' => 'missing.mp4']);
+    }
+    $this->get($this->host.'?format=short')->assertOk()->assertDontSee('Missing render')
+        ->assertSeeText('Available short')->assertSeeText('Picked short');
+    $feed = $this->get($this->host.'/'.$first->id)->assertOk()->assertDontSee('Missing render')
+        ->assertSee('id="video-comments-'.$first->id.'"', false)->assertSee('id="video-comments-'.$second->id.'"', false);
+    expect($feed->viewData('videos')->pluck('id')->all())->toBe([$first->id, $second->id]);
+});
+
 it('retains maker and theme filters across the next batch of shorts', function () {
     foreach (range(1, 9) as $number) {
-        watchShortsFixture($this->maker, 'Porcelain '.$number);
+        watchFixtureFilm($this->maker, 'Porcelain '.$number);
     }
-    watchShortsFixture($this->other, 'Unrelated maker');
-    watchShortsFixture($this->maker, 'Unrelated topic', ['theme' => 'starting-a-business']);
+    watchFixtureFilm($this->other, 'Unrelated maker');
+    watchFixtureFilm($this->maker, 'Unrelated topic', ['theme' => 'starting-a-business']);
     $one = $this->get($this->host.'?format=short&maker=white-stone&theme=behind-the-scenes')
         ->assertOk()->assertDontSee('Unrelated maker')->assertDontSee('Unrelated topic');
     $films = $one->viewData('videos');
@@ -118,8 +160,8 @@ it('checks uncached Shopify stock only when a shopper asks and keeps tags tied t
     $source = VideoCatalogSource::create(['maker_id' => $this->maker->id, 'provider' => 'shopify', 'reference' => 'white-stone.myshopify.com',
         'selections' => [871 => ['label' => 'Studio cup', 'variant' => '8 oz']]]);
     $key = 'shopify:'.$source->id.':871';
-    $one = watchShortsFixture($this->maker, 'First firing');
-    $other = watchShortsFixture($this->other, 'Papermaking');
+    $one = watchFixtureFilm($this->maker, 'First firing');
+    $other = watchFixtureFilm($this->other, 'Papermaking');
     $tag = $one->tags()->create(['product_key' => $key, 'label' => 'Cup']);
     $wrong = $other->tags()->create(['product_key' => $key, 'label' => 'Not their cup']);
     $this->get($this->host.'?format=short')->assertOk()->assertSee('Check availability')->assertSee('Currently unavailable')
@@ -140,9 +182,9 @@ it('shows only explicitly linked, published local markets alongside the correct 
     Market::create([...$fields, 'slug' => 'closed', 'name' => 'Hidden market', 'status' => 'draft']);
     Market::create([...$fields, 'slug' => 'not-featured', 'name' => 'Unrelated market', 'status' => 'published']);
     $description = "Come join us\nhttps://marketsandmakers.test/markets/river-fair?ref=watch\n/markets/river-fair\n/markets/closed\nhttps://example.org/markets/not-featured";
-    $long = watchShortsFixture($this->maker, 'Meet the potter', ['format' => 'long', 'description' => $description]);
-    $short = watchShortsFixture($this->maker, 'Throwing a mug', compact('description'));
-    $plain = watchShortsFixture($this->maker, 'A new kiln');
+    $long = watchFixtureFilm($this->maker, 'Meet the potter', ['format' => 'long', 'description' => $description]);
+    $short = watchFixtureFilm($this->maker, 'Throwing a mug', compact('description'));
+    $plain = watchFixtureFilm($this->maker, 'A new kiln');
     $feature = $this->get($this->host.'/'.$long->id)->assertOk()->assertSee('River Fair')
         ->assertSee('href="https://marketsandmakers.test/markets/river-fair"', false)
         ->assertDontSee('Hidden market')->assertDontSee('Unrelated market');

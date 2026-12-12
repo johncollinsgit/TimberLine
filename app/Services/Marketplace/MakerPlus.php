@@ -136,7 +136,7 @@ class MakerPlus
     {
         DB::transaction(function () use ($member) {
             DB::table('marketplace_alert_phones')->where('identity_id', $member)->delete();
-            DB::table('marketplace_saved_events')->where('identity_id', $member)->update(['text_reminder' => false]);
+            DB::table('marketplace_saved_events')->where('identity_id', $member)->update(['text_reminder' => false, 'sms_change_watch' => null]);
         });
     }
 

@@ -1,5 +1,10 @@
 import { test, expect, Page } from '@playwright/test';
 import fs from 'node:fs';
+
+// The management suite serves static HTML via page.route. It has neither an
+// install endpoint nor the public invitation cache used by the live app.
+test.use({ serviceWorkers: 'block' });
+
 const tabs = ['overview','makers','listings','orders','customers','discounts','markets','pickups','rates','statements','payments','connections','activity'];
 async function fixture(page: Page, role = 'preview', tab = 'overview', simulatedSave = false) {
     const errors: string[] = [], writes: string[] = [];
@@ -18,9 +23,9 @@ async function fixture(page: Page, role = 'preview', tab = 'overview', simulated
         if (url.pathname === '/qa/shopper') name='shopper';
         if (!name) return route.continue();
         const html=fs.readFileSync('storage/framework/testing/marketplace-console/'+name+'.html','utf8')
-            .replaceAll('https://app.theeverbranch.test','http://127.0.0.1:4178')
-            .replaceAll('https://marketsandmakers.test','http://127.0.0.1:4178')
-            .replaceAll('http://localhost','http://127.0.0.1:4178');
+            .replaceAll('https://app.theeverbranch.test',url.origin)
+            .replaceAll('https://marketsandmakers.test',url.origin)
+            .replaceAll('http://localhost',url.origin);
         return route.fulfill({contentType:'text/html',body:html});
     });
     const path=role==='maker' ? '/maker/1' : role==='shopper' ? '/qa/shopper' : '/marketplace/'+(role==='preview'?'preview':'operations')+'?tab='+tab;
@@ -29,7 +34,11 @@ async function fixture(page: Page, role = 'preview', tab = 'overview', simulated
     return {errors,writes};
 }
 async function openNav(page: Page) { if (await page.getByRole('button',{name:'Navigation',exact:true}).isVisible()) await page.getByRole('button',{name:'Navigation',exact:true}).click(); }
-async function noOverflow(page: Page) { expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true); }
+async function noOverflow(page: Page) {
+    // Resolve the locator after pending same-page navigation instead of evaluating
+    // against the outgoing document's execution context.
+    await expect.poll(() => page.locator('html').evaluate(el=>el.scrollWidth<=innerWidth+1)).toBe(true);
+}
 
 for (const width of [390,1024,1440]) {
     test('preview navigation and useful rows at '+width+'px',async({page},info)=>{
@@ -96,7 +105,10 @@ for (const width of [390,1024,1440]) {
         await page.goto('/maker/1#orders');await expect(page.locator('#orders')).toBeVisible();await expect(page.locator('#products')).toBeHidden();
         await page.locator('#orders .mm-record>summary').click();await expect(page.getByText('Please wait before fulfillment.',{exact:false})).toBeVisible();
         await expect(page.getByRole('button',{name:'Confirm shipped'})).toHaveCount(0);
-        await page.goto('/maker/1#business-details');await expect(page.getByLabel('Legal business name')).toHaveValue('Private Supplier LLC');
+        await page.goto('/maker/1#business-details');
+        await expect(page.locator('#business-details')).toBeVisible();
+        await expect(page.getByLabel('Legal business name')).toBeVisible();
+        await expect(page.getByLabel('Legal business name')).toHaveValue('Private Supplier LLC');
         await noOverflow(page);await page.screenshot({path:'storage/framework/testing/marketplace-console/maker-'+width+'-'+info.project.name+'.png',fullPage:true});
         expect(errors).toEqual([]);expect(writes).toEqual([]);
     });
@@ -134,7 +146,8 @@ test('all real operator sections and maker hash destinations remain usable',asyn
     await page.goto('/marketplace/operations?tab=payments');
     await page.getByText('Store shipping, promotions, policies & launch controls',{exact:true}).click();
     await expect(page.getByRole('button',{name:'Save store settings',exact:true})).toBeVisible();
-    await expect(page.locator('input[name=checkout_enabled]')).toBeVisible();
+    await expect(page.locator('input[name=checkout_enabled]')).toHaveCount(0);
+    await expect(page.locator('.mm-sidebar a[href$="/marketplace/operations/launch"]')).toBeVisible();
     await page.goto('/maker/1');await expect(page.locator('body')).toHaveAttribute('data-mm-ready','true');
     for(const id of ['products','orders','earnings','markets','agreements','business-details','storefronts','connection']){
         await page.locator('[data-mm-pane-link="'+id+'"]').click();await expect(page.locator('#'+id)).toBeVisible();
@@ -165,13 +178,19 @@ test('maker market and fulfillment forms submit the selected action to their dec
         route.fulfill({path: 'public' + new URL(route.request().url()).pathname}));
     await page.route('**/maker/1', route => route.fulfill({contentType: 'text/html', body: html}));
     await page.route('**/*', route => route.request().method() === 'POST' ? route.fulfill({status: 204}) : route.fallback());
+    await page.goto('/maker/1#markets');
+    const hosted = page.locator('#markets').getByRole('link', {name:'Apply as a maker'});
+    await expect(hosted).toHaveCount(1);
+    await expect(hosted).toHaveAttribute('href', /\/markets\/\d+\/apply\?maker=\d+/);
+    await expect(page.locator('#markets [name="action"][value="apply"]')).toHaveCount(0);
     for (const [label, action, pane] of [
-        ['Apply to join', 'apply', 'markets'], ['Withdraw participation', 'withdraw', 'markets'],
+        ['Accept invitation', 'accept', 'markets'], ['Decline invitation', 'decline', 'markets'],
+        ['Withdraw participation', 'withdraw', 'markets'],
         ['Confirm shipped', 'shipped', 'orders'], ['Mark ready for pickup', 'ready', 'orders'], ['Confirm collected', 'collected', 'orders'],
     ]) {
         await page.goto('/maker/1#' + pane);
         await expect(page.locator('body')).toHaveAttribute('data-mm-ready', 'true');
-        const form = page.locator('#' + pane + ' form').filter({has: page.locator('input[name="action"][value="' + action + '"]')}).first();
+        const form = page.locator('#' + pane + ' form').filter({has: page.locator('[name="action"][value="' + action + '"]')}).first();
         if (pane === 'orders') {
             await form.locator('xpath=ancestor::details[1]/summary').click();
             if (action === 'shipped') await form.getByLabel('Tracking number').fill('QA-TRACK');

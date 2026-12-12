@@ -37,7 +37,8 @@ class MarketCovers
             return false;
         }
 
-        return ($event->source->venue_slug && $event->source->venue_slug === $other->source->venue_slug)
+        return ($event->source->venue_slug && $event->source->venue_slug === $other->source->venue_slug
+                && Str::before($event->source->source_key, ':') === Str::before($other->source->source_key, ':'))
             || ($event->name === $other->name && $event->address === $other->address
                 && parse_url($event->source->source_url, PHP_URL_HOST) === parse_url($other->source->source_url, PHP_URL_HOST));
     }

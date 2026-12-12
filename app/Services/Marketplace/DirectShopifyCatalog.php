@@ -3,8 +3,10 @@
 namespace App\Services\Marketplace;
 
 use App\Models\Marketplace\ChannelVariant;
+use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\Operation;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 
 class DirectShopifyCatalog
 {
@@ -56,7 +58,7 @@ class DirectShopifyCatalog
                 $cursor = $this->next($page);
             } while ($cursor !== null);
             // Withdraw missing variants only after Shopify returned the complete publication.
-            ChannelVariant::where('channel_installation_id', $id)->where('visible', true)->select('id', 'variant_id')->chunkById(200, function ($rows) use ($seen): void {
+            ChannelVariant::where('channel_installation_id', $id)->whereNotNull('snapshot')->select('id', 'variant_id')->chunkById(200, function ($rows) use ($seen): void {
                 $removed = $rows->reject(fn ($row) => isset($seen[$row->variant_id]))->pluck('id');
                 ChannelVariant::whereKey($removed)->update(['visible' => false, 'snapshot' => null, 'checked_at' => now()]);
             });
@@ -100,12 +102,64 @@ class DirectShopifyCatalog
         if (parse_url((string) $image, PHP_URL_SCHEME) !== 'https' || ! in_array(parse_url((string) $image, PHP_URL_HOST), ['cdn.shopify.com', $domain], true)) {
             $image = null;
         }
-        ChannelVariant::updateOrCreate(['channel_installation_id' => $install->id, 'variant_id' => (string) $variant['legacyResourceId']], [
-            'shop_domain' => $domain, 'maker_id' => $install->subject_id, 'product_id' => (string) $product['legacyResourceId'],
-            'title' => $product['title'], 'visible' => true, 'checked_at' => now(), 'snapshot' => [
-                'option' => $variant['title'], 'price_cents' => MarketplaceShopify::cents($variant['price']),
-                'available' => (bool) $variant['availableForSale'], 'photo' => $image, 'stock' => null, 'url' => null,
-            ],
-        ]);
+        DB::transaction(function () use ($install, $domain, $variant, $product, $image) {
+            // Re-read consent after the provider request. Late responses must respect withdrawal and new exclusions.
+            $current = Operation::where('kind', 'mm_direct_store_install')->where('subject_id', $install->subject_id)
+                ->where('status', 'connected')->lockForUpdate()->find($install->id);
+            if (! $current || $current->payload['domain'] !== $domain || $current->payload['publication_gid'] !== $install->payload['publication_gid']
+                || ($current->payload['installed_at'] ?? null) !== ($install->payload['installed_at'] ?? null)) {
+                return;
+            }
+            $id = (string) $variant['legacyResourceId'];
+            $row = ChannelVariant::firstOrNew(['channel_installation_id' => $install->id, 'variant_id' => $id]);
+            $scope = $current->payload['catalog_scope'] ?? null;
+            // Preserve previously shared options from older installs, never auto-publish a new one.
+            $visible = $scope === null ? ($row->visible && (int) $row->maker_id === (int) $current->subject_id)
+                : ($scope['future'] ? ! in_array($id, $scope['exclude'], true) : in_array($id, $scope['include'], true));
+            $row->fill([
+                'shop_domain' => $domain, 'maker_id' => $install->subject_id, 'product_id' => (string) $product['legacyResourceId'],
+                'title' => $product['title'], 'visible' => $visible, 'checked_at' => now(), 'snapshot' => [
+                    'option' => $variant['title'], 'price_cents' => MarketplaceShopify::cents($variant['price']),
+                    'available' => (bool) $variant['availableForSale'], 'photo' => $image, 'stock' => null, 'url' => null,
+                ],
+            ])->save();
+        });
+    }
+
+    public function connections(Maker $maker)
+    {
+        return Operation::where('kind', 'mm_direct_store_install')->where('subject_id', $maker->id)->where('status', 'connected');
+    }
+
+    private function rows(Operation $install)
+    {
+        return ChannelVariant::where('channel_installation_id', $install->id)->whereNull('shopify_store_id')
+            ->where('maker_id', $install->subject_id)->where('shop_domain', $install->payload['domain']);
+    }
+
+    public function preview(Operation $install): array
+    {
+        $rows = $this->rows($install)->whereNotNull('snapshot')->where('checked_at', '>=', now()->subHour())
+            ->orderBy('product_id')->orderBy('variant_id')->limit(ShopImportFile::LIMIT + 1)->get();
+        if ($rows->count() > ShopImportFile::LIMIT) {
+            app(ShopImportFile::class)->tooMany();
+        }
+        $items = $rows->map(fn ($row) => [
+            'key' => (string) $row->variant_id, 'product' => (string) $row->product_id, 'title' => $row->title,
+            'option' => $row->snapshot['option'], 'price' => $row->snapshot['price_cents'],
+            'photo' => $row->snapshot['photo'] ?? null, 'category' => 'Shopify',
+        ])->all();
+
+        return ['type' => 'shopify', 'label' => $install->payload['domain'], 'install_id' => $install->id,
+            'installed_at' => $install->payload['installed_at'] ?? null, 'items' => $items];
+    }
+
+    /** Caller has locked the installation. No provider request is needed to unshare. */
+    public function share(Operation $install, array $scope): void
+    {
+        $install->update(['payload' => [...$install->payload, 'catalog_scope' => $scope]]);
+        $this->rows($install)->update(['visible' => false]);
+        $this->rows($install)->whereNotNull('snapshot')->where('checked_at', '>=', now()->subHour())
+            ->whereIn('variant_id', $scope['include'])->update(['visible' => true]);
     }
 }

@@ -3,18 +3,30 @@
     <h3>Event pickup agreement</h3>
     <p>{{ $pickupRecord->terms['market'] }} · {{ str_replace('_', ' ', ucfirst($pickupRecord->status)) }}</p>
     <p class="preserve-lines">{{ $pickupRecord->terms['terms'] }}</p>
+    @if($pickupRecord->terms['kind'] !== 'resellable' && isset($pickupRecord->terms['policy']))
+        <p>{{ \App\Services\Marketplace\EventPickupPolicy::options($pickupRecord->terms['policy']) }}</p>
+    @endif
+    <small>Pickup policy · version {{ $pickupRecord->terms['policy']['version'] ?? 1 }}</small>
+    @if($order->heldForPickupChange())
+        <p class="notice">{{ $order->review_reason === \App\Models\Marketplace\Order::MAKER_WITHDREW ? 'A maker can’t attend this market.' : 'The event or pickup details changed.' }} Your pickup is on hold while a new arrangement or refund is reviewed. Missed collection rules are paused.</p>
+    @endif
     @if($pickupRecord->buyerCanRequest())
         @if($pickupRecord->status === 'alternative_offered')<p>The proposed time has passed. Send your maker a new request below.</p>@endif
         @if($pickupRecord->status === 'alternative_confirmed')<p class="preserve-lines">{{ $pickupRecord->private_details['alternative_terms'] }} · {{ \Illuminate\Support\Carbon::parse($pickupRecord->private_details['alternative_at'])->timezone($pickupRecord->terms['timezone'])->format('M j, g:i a T') }}</p>@endif
         @if(! $order->review_required)<p>Resolve by {{ $pickupRecord->resolve_at->timezone($pickupRecord->terms['timezone'])->format('M j, g:i a T') }}.</p>@endif
         @if($pickupRecord->status === 'shipping_suggested')<p>Your maker can offer shipping. Send your address to request the price.</p>@endif
+        @if($pickupRecord->allows('alternative') || $pickupRecord->allows('shipping'))
         <details @if($pickupRecord->status === 'shipping_suggested') open @endif><summary>Request a different arrangement</summary>
             <form class="stack" method="post" action="{{ route('marketplace.public.pickup.options', $line->id) }}">@csrf
-                <label>Preferred option<select name="choice"><option value="alternative">Arrange another pickup</option><option value="shipping" @selected($pickupRecord->status === 'shipping_suggested')>Get a paid shipping quote</option></select></label>
+                <label>Preferred option<select name="choice">
+                    @if($pickupRecord->allows('alternative'))<option value="alternative">Arrange another pickup</option>@endif
+                    @if($pickupRecord->allows('shipping'))<option value="shipping" @selected($pickupRecord->status === 'shipping_suggested')>Get a paid shipping quote</option>@endif
+                </select></label>
                 <label>Preferred time and place, or your shipping address<textarea name="details" maxlength="1000" required></textarea></label>
                 <button class="button">Send request</button>
             </form>
         </details>
+        @endif
     @elseif(in_array($pickupRecord->status, ['shipping_offered','shipping_accepted','alternative_offered'], true) && $pickupRecord->canArrange())
         @if($pickupRecord->status === 'alternative_offered')
             <p class="preserve-lines">{{ $pickupRecord->private_details['alternative_terms'] }} · {{ \Illuminate\Support\Carbon::parse($pickupRecord->private_details['alternative_at'])->timezone($pickupRecord->terms['timezone'])->format('M j, g:i a T') }}</p>

@@ -21,6 +21,9 @@
             <a href="{{ route('marketplace.public.watch', ['format' => 'long']) }}">Long videos</a>
             <a href="{{ route('marketplace.public.community.index') }}">Community</a>
         </nav>
+        @if(!$identity && !request()->query() && !session('marketplace_cart') && !session('marketplace_shop_bag') && !session('marketplace_challenge'))
+            @include('marketplace.partials.welcome')
+        @endif
         @forelse($posts as $post)
             @if($post['kind'] === 'community')
                 @include('marketplace.community.entry', ['entry' => $post['record'], 'viewer' => $identity])
@@ -52,7 +55,4 @@
         <a class="calendar-link" href="{{ route('marketplace.public.markets') }}">Markets</a>
     </aside>
 </div>
-@if(!$identity && !session('marketplace_cart') && !session('marketplace_challenge'))
-    @include('marketplace.partials.preview-prompt')
-@endif
 @endsection

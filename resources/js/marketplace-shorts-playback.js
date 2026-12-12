@@ -29,7 +29,8 @@ export function shortsPlayback() {
     function remember(video) {
         rememberSound(video);
         const track = video.textTracks[0];
-        if (track) captions = track.mode === 'showing';
+        // The custom player draws cues for hidden tracks. Native players use showing.
+        if (track) captions = track.mode !== 'disabled';
     }
 
     function apply(video) {
@@ -38,7 +39,9 @@ export function shortsPlayback() {
         video.muted = muted;
         // Honor system caption preferences until the first captioned clip.
         const track = video.textTracks[0];
-        if (track && captions !== undefined) track.mode = captions ? 'showing' : 'disabled';
+        if (track && captions !== undefined && (track.mode !== 'disabled') !== captions) {
+            track.mode = captions ? 'showing' : 'disabled';
+        }
     }
 
     function toggle(video) {

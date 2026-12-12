@@ -10,7 +10,7 @@ use Illuminate\Mail\Mailables\Headers;
 
 class MarketplaceSignInMail extends Mailable
 {
-    public function __construct(public readonly string $signInUrl) {}
+    public function __construct(public readonly string $signInUrl, public readonly bool $passwordSetup = false) {}
 
     public function envelope(): Envelope
     {
@@ -19,7 +19,7 @@ class MarketplaceSignInMail extends Mailable
         return new Envelope(
             from: new Address($marketplaceAddress ?: config('mail.from.address'), 'Markets & Makers'),
             replyTo: $marketplaceAddress ? [new Address($marketplaceAddress, 'Markets & Makers')] : [],
-            subject: 'Your Markets & Makers sign-in link',
+            subject: $this->passwordSetup ? 'Set your Markets & Makers password' : 'Your Markets & Makers sign-in link',
         );
     }
 

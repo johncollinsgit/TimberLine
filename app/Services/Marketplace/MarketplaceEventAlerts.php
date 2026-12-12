@@ -9,16 +9,16 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
 
 class MarketplaceEventAlerts
 {
-    public function __construct(private MakerPlus $plus) {}
+    public function __construct(private MakerPlus $plus, private MarketplaceAlertTransport $transport) {}
 
     public function run(): void
     {
+        app(MarketChangeAlerts::class)->run();
         $local = now(config('marketplace.timezone'));
         if (config('marketplace_alerts.email_enabled') && $local->isMonday() && $local->hour >= 9 && $local->hour < 18) {
             DB::table('marketplace_alert_subscriptions')->select('identity_id')->distinct()->chunkById(100, function ($members) use ($local) {
@@ -63,13 +63,7 @@ class MarketplaceEventAlerts
             return $first->name.' · '.Carbon::parse($first->starts_at)->timezone($first->timezone)->format('D, M j, g:i a T')."\n".$first->address."\n".$rows->map(fn ($row) => $row->maker_name.($row->booth ? ' · Booth '.$row->booth : ''))->implode("\n")."\n".route('marketplace.public.markets.show', $first->slug);
         })->implode("\n\n")."\n\nUnsubscribe: ".$unsubscribe;
         $this->dispatch($member, 'week-'.$now->toDateString(), 'email', $items->pluck('maker_id'), function (string $ref) use ($email, $content, $plain) {
-            return Http::withToken(config('services.sendgrid.api_key'))->timeout(12)->post('https://api.sendgrid.com/v3/mail/send', [
-                'from' => ['email' => config('marketplace_alerts.from'), 'name' => 'Markets & Makers'],
-                'reply_to' => ['email' => config('marketplace_alerts.reply_to')],
-                'subject' => 'Market Monday · Your makers at market this week',
-                'personalizations' => [['to' => [['email' => $email]], 'custom_args' => ['mm_plus_delivery' => $ref]]],
-                'content' => [['type' => 'text/plain', 'value' => $plain], ['type' => 'text/html', 'value' => $content]],
-            ]);
+            return $this->transport->email($email, 'Market Monday · Your makers at market this week', $plain, $content, $ref);
         });
     }
 
@@ -93,14 +87,7 @@ class MarketplaceEventAlerts
         $start = $event->starts_at->copy()->timezone($event->timezone);
         $body = 'Markets & Makers: '.$event->name.' is tomorrow at '.$start->format('g:i a T').'. '.route('marketplace.public.markets.show', $event->slug).' Reply STOP to unsubscribe.';
         $this->dispatch($member, 'event-'.$id.'-'.$start->toDateString(), 'sms', $rows->pluck('maker_id'), function (string $ref) use ($phone, $body) {
-            $sid = config('marketing.twilio.account_sid');
-
-            return Http::asForm()->withBasicAuth($sid, config('marketing.twilio.auth_token'))->timeout(12)
-                ->post('https://api.twilio.com/2010-04-01/Accounts/'.$sid.'/Messages.json', [
-                    'To' => Crypt::decryptString($phone), 'From' => config('marketplace.support_phone'),
-                    'MessagingServiceSid' => config('marketplace_alerts.messaging_service'), 'Body' => $body,
-                    'StatusCallback' => route('marketplace.public.phone.alert-status', $ref),
-                ]);
+            return $this->transport->sms(Crypt::decryptString($phone), $body, $ref);
         });
     }
 

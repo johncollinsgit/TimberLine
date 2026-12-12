@@ -7,12 +7,14 @@ use App\Models\Marketplace\Audit;
 use App\Models\Marketplace\Connection;
 use App\Models\Marketplace\Listing;
 use App\Models\Marketplace\Maker;
+use App\Models\Marketplace\Market;
 use App\Models\Marketplace\MarketOrganizer;
 use App\Models\Marketplace\Operation;
 use App\Models\Marketplace\Order;
 use App\Models\Marketplace\OrderLine;
 use App\Models\Marketplace\PickupLocation;
 use App\Models\Marketplace\RateAgreement;
+use App\Models\Marketplace\Setting;
 use App\Models\Marketplace\Statement;
 use App\Models\Marketplace\WebhookEvent;
 use App\Services\Marketplace\MakerPlus;
@@ -24,6 +26,7 @@ use App\Services\Marketplace\MarketplaceOrders;
 use App\Services\Marketplace\MarketplaceRates;
 use App\Services\Marketplace\MarketplaceShopify;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 class OperatorController extends Controller
@@ -51,14 +54,22 @@ class OperatorController extends Controller
             ? ($merchantTenant->brandProfile?->display_name ?: app(\App\Services\Tenancy\TenantBrandProfileService::class)->defaultAttributes($merchantTenant)['display_name'])
             : 'Dedicated merchant';
 
+        $requests = $tab === 'markets' ? MarketOrganizer::whereIn('status', ['requested', 'approved'])
+            ->with('identity:id,email', 'market:id,name,slug,starts_at,ends_at,address,timezone,status,superseded_by_market_id', 'market.source')->orderByRaw("case when status = 'requested' then 0 else 1 end")
+            ->latest('id')->paginate(15, ['*'], 'organizers')->withQueryString()->fragment('organizer-access') : null;
+        // Only load the lightweight date list for a page with an unlisted request.
+        $needsDates = $requests?->getCollection()->contains(fn ($claim) => $claim->status === 'requested' && ! $claim->market_id)
+            && $access->canConfirmOrganizer($request->user());
+
         return view('marketplace.operator', [
             ...$report,
             'plusRequests' => $tab === 'makers' ? app(MakerPlus::class)->invitations()
                 ->orderBy('requested_at')->orderBy('shop.id')->paginate(15, ['*'], 'plus_requests')
                 ->withQueryString()->fragment('plus-requests') : null,
-            'organizerRequests' => $tab === 'markets' ? MarketOrganizer::whereIn('status', ['requested', 'approved'])
-                ->with('identity:id,email', 'market:id,name')->orderByRaw("case when status = 'requested' then 0 else 1 end")
-                ->latest('id')->paginate(15, ['*'], 'organizers')->withQueryString()->fragment('organizer-access') : null,
+            'organizerRequests' => $requests,
+            'claimDates' => $needsDates ? Market::whereIn('status', ['draft', 'published'])->whereNull('superseded_by_market_id')
+                ->where('ends_at', '>=', now())->orderBy('starts_at')->orderBy('name')
+                ->get(['id', 'name', 'address', 'starts_at', 'ends_at', 'timezone', 'status']) : collect(),
             'markets' => \App\Models\Marketplace\Market::with('makers', 'pickupLocation')->latest('starts_at')->limit(100)->get(),
             'tab' => $tab, 'settings' => $settings, 'connection' => Connection::query()->find($settings->connection_id), 'blockers' => $checkout->blockers(),
             'merchantStore' => $merchantStore, 'consoleBusinessName' => $brandName,
@@ -88,33 +99,36 @@ class OperatorController extends Controller
     public function settings(Request $request, MarketplaceAccess $access)
     {
         $data = $request->validate(['shipping_policy' => 'nullable|string|max:20000', 'return_policy' => 'nullable|string|max:20000', 'privacy_policy' => 'nullable|string|max:20000', 'support_email' => 'nullable|email:rfc|max:254', 'promotion_subsidy_limit' => ['required', 'regex:/^[0-9]{1,5}(\.[0-9]{1,2})?$/']]);
-        $settings = $access->settings();
-        $readiness = $settings->readiness ?? [];
-        foreach (['merchant_setup', 'shipping', 'tax', 'guest_checkout', 'policies'] as $key) {
-            $readiness[$key] = $request->boolean($key);
-        }
-        $readiness['promotion_subsidy_limit_cents'] = MarketplaceShopify::cents($data['promotion_subsidy_limit']);
-        if (config('marketplace.checkout_provider') === 'everbranch') {
-            $native = $request->validate(['shipping_per_maker' => ['required', 'regex:/^[0-9]{1,5}(\.[0-9]{1,2})?$/'], 'promotion_percent' => ['required', 'numeric', 'min:0', 'max:100']]);
-            $readiness['shipping_per_maker_cents'] = MarketplaceShopify::cents($native['shipping_per_maker']);
-            $readiness['promotion_bps'] = MarketplaceShopify::cents((string) $native['promotion_percent']);
-            $readiness['free_shipping_promotion'] = $request->boolean('free_shipping_promotion');
-            if ($readiness['free_shipping_promotion']) {
-                $request->validate(['free_shipping_credit' => ['required', 'regex:/^[0-9]{1,5}(\.[0-9]{1,2})?$/'], 'free_shipping_approved' => 'required|accepted']);
-                $readiness['free_shipping_credit_per_maker_cents'] = MarketplaceShopify::cents($request->input('free_shipping_credit'));
-                abort_unless($readiness['free_shipping_credit_per_maker_cents'] > 0, 422, 'Define a positive maker shipping credit.');
-                $readiness['free_shipping_approved_by'] = $request->user()->id;
-            }
-        }
-        $readiness['methods'] = [];
-        foreach (['shop_pay', 'apple_pay', 'google_pay', 'paypal', 'cards'] as $method) {
-            $readiness['methods'][$method] = $request->boolean('methods.'.$method);
-        }
-        unset($data['promotion_subsidy_limit']);
-        $settings->forceFill([...$data, 'readiness' => $readiness, 'checkout_enabled' => $request->boolean('checkout_enabled')])->save();
-        Audit::query()->create(['actor_user_id' => $request->user()->id, 'action' => 'settings.updated', 'subject_id' => 1, 'details' => ['checkout_enabled' => $settings->checkout_enabled, 'readiness' => $readiness]]);
 
-        return back()->with('status', 'Settings saved. Checkout still requires every launch check to pass.');
+        return DB::transaction(function () use ($request, $data, $access) {
+            $settings = Setting::lockForUpdate()->findOrFail($access->settings()->id);
+            $readiness = $settings->readiness ?? [];
+            foreach (['merchant_setup', 'shipping', 'tax', 'guest_checkout', 'policies'] as $key) {
+                $readiness[$key] = $request->boolean($key);
+            }
+            $readiness['promotion_subsidy_limit_cents'] = MarketplaceShopify::cents($data['promotion_subsidy_limit']);
+            if (config('marketplace.checkout_provider') === 'everbranch') {
+                $native = $request->validate(['shipping_per_maker' => ['required', 'regex:/^[0-9]{1,5}(\.[0-9]{1,2})?$/'], 'promotion_percent' => ['required', 'numeric', 'min:0', 'max:100']]);
+                $readiness['shipping_per_maker_cents'] = MarketplaceShopify::cents($native['shipping_per_maker']);
+                $readiness['promotion_bps'] = MarketplaceShopify::cents((string) $native['promotion_percent']);
+                $readiness['free_shipping_promotion'] = $request->boolean('free_shipping_promotion');
+                if ($readiness['free_shipping_promotion']) {
+                    $request->validate(['free_shipping_credit' => ['required', 'regex:/^[0-9]{1,5}(\.[0-9]{1,2})?$/'], 'free_shipping_approved' => 'required|accepted']);
+                    $readiness['free_shipping_credit_per_maker_cents'] = MarketplaceShopify::cents($request->input('free_shipping_credit'));
+                    abort_unless($readiness['free_shipping_credit_per_maker_cents'] > 0, 422, 'Define a positive maker shipping credit.');
+                    $readiness['free_shipping_approved_by'] = $request->user()->id;
+                }
+            }
+            $readiness['methods'] = [];
+            foreach (['shop_pay', 'apple_pay', 'google_pay', 'paypal', 'cards'] as $method) {
+                $readiness['methods'][$method] = $request->boolean('methods.'.$method);
+            }
+            unset($data['promotion_subsidy_limit']);
+            $settings->forceFill([...$data, 'readiness' => $readiness])->save();
+            Audit::query()->create(['actor_user_id' => $request->user()->id, 'action' => 'settings.updated', 'subject_id' => 1, 'details' => ['checkout_enabled' => $settings->checkout_enabled, 'readiness' => $readiness]]);
+
+            return back()->with('status', 'Settings saved. Review launch readiness to open checkout.');
+        });
     }
 
     public function connection(Request $request, MarketplaceShopify $shopify)

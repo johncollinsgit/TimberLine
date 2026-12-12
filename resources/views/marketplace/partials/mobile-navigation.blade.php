@@ -1,19 +1,22 @@
 @php
-    $feedCurrent = request()->is('market-feed');
+    $feedCurrent = request()->is('/');
+    $shortsCurrent = request()->is('watch/clips');
     $shopCurrent = request()->is('shop', 'shop/*', 'products/*', 'cart', 'checkout/*');
     $marketsCurrent = request()->is('markets', 'markets/*');
     $moreLinks = [
-        ['Maker Feed', '/', ['/']],
+        ['Market Feed', '/market-feed', ['market-feed']],
         ['Makers', '/makers', ['makers', 'makers/*']],
         ['Community', '/community/network', ['community', 'community/*']],
-        ['Watch', '/watch', request()->is('watch/live', 'watch/live/*') ? [] : ['watch', 'watch/*']],
+        ['Watch', '/watch', $shortsCurrent || request()->is('watch/live', 'watch/live/*') ? [] : ['watch', 'watch/*']],
         ['Watch Live', '/watch/live', ['watch/live', 'watch/live/*']],
+        ['Get the app', '/get-app', ['get-app']],
+        ['Invite a maker', '/invite', ['invite']],
         ['Sell', '/sell', ['sell', 'seller-fees', 'advertising']],
         ['Your account', '/account', ['account', 'account/*']],
     ];
     if ($guestAccount ?? false) {
         $moreLinks = [
-            ['Market Feed', '/market-feed', ['market-feed']], ['Shop', '/shop', ['shop', 'shop/*']],
+            ['Maker Feed', '/', ['/']], ['Shorts', '/watch/clips', ['watch/clips']], ['Shop', '/shop', ['shop', 'shop/*']],
             ['Markets', '/markets', ['markets', 'markets/*']], ...$moreLinks,
         ];
     }
@@ -23,7 +26,7 @@
     $inMenu = collect($moreLinks)->contains(fn ($link) => $link[2] && request()->is(...$link[2]));
 @endphp
 <nav class="market-phone-nav" aria-label="Mobile navigation">
-    <a href="{{ $marketRoot }}/market-feed" @if($feedCurrent) aria-current="page" @endif>
+    <a href="{{ $marketRoot }}/" @if($feedCurrent) aria-current="page" @endif>
         <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5Zm4 2v5h5V7H7Zm7 0v2h3V7h-3Zm0 4v2h3v-2h-3Zm-7 4v2h10v-2H7Z" fill-rule="evenodd"/></svg>
         <span>Feed</span>
     </a>
@@ -34,6 +37,10 @@
     <a href="{{ $marketRoot }}/markets" @if($marketsCurrent) aria-current="{{ request()->is('markets') ? 'page' : 'location' }}" @endif>
         <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m3 3-2 6v2a3 3 0 0 0 2 2.8V21h18v-7.2a3 3 0 0 0 2-2.8V9l-2-6H3Zm3 11c1 0 2-.5 2.6-1.3a4 4 0 0 0 6.8 0A3.4 3.4 0 0 0 18 14v4h-5v-3H9v3H6v-4Z" fill-rule="evenodd"/></svg>
         <span>Markets</span>
+    </a>
+    <a href="{{ $marketRoot }}/watch/clips" @if($shortsCurrent) aria-current="page" @endif>
+        <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M10 8v8l6-4z"/></svg>
+        <span>Shorts</span>
     </a>
     <details class="market-phone-menu" data-market-menu>
         <summary @class(['section-current' => $inMenu])>

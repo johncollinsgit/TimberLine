@@ -29,5 +29,5 @@ Route::prefix('/community/network')->name('social.')->controller(SocialControlle
     Route::post('/circles/{id}/moderation', 'moderate')->whereNumber('id')->middleware('throttle:30,1')->name('circle.moderate');
     Route::get('/profiles/{kind}/{target}', 'profile')->whereIn('kind', ['person', 'maker'])->whereNumber('target')->name('profile');
     Route::post('/profiles/{kind}/{target}/friend', 'friendship')->whereIn('kind', ['person', 'maker'])->whereNumber('target')->middleware('throttle:30,1')->name('friend');
-    Route::post('/reports/{kind}/{target}', 'report')->whereIn('kind', ['person', 'maker', 'circle'])->whereNumber('target')->middleware('throttle:6,60')->name('report');
+    Route::post('/reports/{kind}/{target}', 'report')->whereIn('kind', ['person', 'maker', 'circle', 'video'])->whereNumber('target')->middleware('throttle:6,60')->name('report');
 });

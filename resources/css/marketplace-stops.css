@@ -1,0 +1,34 @@
+.market-stops { margin: .25rem 0 1rem; border: 1px solid var(--line); background: var(--white); border-radius: .85rem; }
+.market-stops summary { display: flex; align-items: center; min-height: 48px; padding-inline: 1rem; gap: .7rem; font-weight: 700; color: var(--leaf); cursor: pointer; }
+.market-stops summary::-webkit-details-marker { display: none; }
+.market-stops summary::after { content: ''; width: .55rem; height: .55rem; border-right: 2px solid; border-bottom: 2px solid; transform: rotate(45deg); margin: 0 .2rem .25rem auto; }
+.market-stops details[open] summary::after { transform: rotate(225deg); margin-bottom: -.25rem; }
+.market-stops [data-stop-count] { color: var(--muted); font-size: .9rem; font-weight: 500; }
+.stop-book { padding: 0 1rem 1rem; overflow-wrap: anywhere; }
+.stop-book nav, .stop-tools { display: flex; flex-wrap: wrap; gap: .4rem 1rem; align-items: center; }
+.stop-book nav a, .stop-book li a { display: inline-flex; min-height: 44px; align-items: center; }
+.stop-book nav a[aria-current] { text-decoration-thickness: 3px; }
+.stop-book ol { margin: 0; padding: 0; list-style: none; }
+.stop-book li { display: grid; grid-template-columns: 2rem minmax(0,1fr) auto; align-items: start; gap: .8rem; padding-block: .85rem; border-top: 1px solid var(--line); }
+.stop-book li > span { display: grid; place-items: center; width: 2rem; height: 2rem; border-radius: 50%; background: #954629; color: white; font-weight: 700; }
+.stop-book li strong a { color: var(--leaf); line-height: 1.25; min-height: 2rem; }
+.stop-book li p { margin: .2rem 0; }
+.stop-book li .text-button { min-height: 44px; }
+.stop-book li .text-button:disabled { opacity: .5; cursor: default; }
+.stop-book label textarea { width: 100%; }
+.stop-book .fine-print { margin: .7rem 0 0; }
+.market-stops [data-stop-status] { margin: 0; color: var(--leaf); }
+.market-stops [data-stop-status]:not(:empty) { padding: 0 1rem .7rem; }
+.market-result .inline-actions { flex-wrap: wrap; }
+.market-result [data-add-stop][aria-pressed="true"] { background: #e6eedf; border-color: #a2b294; color: #24422e; }
+.market-stop-pin { display: grid; place-items: center; background: #954629; color: white; border-radius: 50%; border: 2px solid white; box-shadow: 0 2px 6px #182d1855; font: 700 .97rem/1 var(--sans); }
+.market-map-popup .stop-tools { gap: .5rem; }
+.market-map-popup .stop-tools button { min-height: 44px; padding: 0; }
+@media (max-width: 760px) {
+    .stop-book li { grid-template-columns: 2rem minmax(0,1fr); gap: .35rem .6rem; }
+    .stop-book li .stop-tools { grid-column: 2; }
+    .stop-book .stop-tools { gap: .35rem .8rem; }
+}
+@media (prefers-reduced-motion: no-preference) {
+    .market-stops summary::after { transition: transform .16s ease; }
+}

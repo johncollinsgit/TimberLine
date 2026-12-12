@@ -68,3 +68,105 @@
     .watch-featured { grid-template-columns: 1fr; gap: .65rem; padding: .7rem; }
     .watch-featured .watch-tile-info { padding-inline: .35rem; }
 }
+
+/* The individual watch page keeps the film in focus. */
+.watch-channel.watch-detail {
+    display: grid;
+    grid-template-columns: minmax(0,1fr);
+    align-items: start;
+    gap: 0 clamp(1.25rem,2.2vw,2rem);
+    padding: .25rem clamp(1rem,3vw,3rem) 6rem;
+    max-width: 94rem;
+    overflow-wrap: anywhere;
+}
+.watch-detail .watch-detail-nav { grid-column: 1/-1; position: relative; padding-bottom: .45rem; }
+.watch-detail-nav > a, .watch-detail-nav > details > summary {
+    display: flex; align-items: center; gap: .45rem; min-height: 44px;
+    color: var(--ink); font-size: .88rem; font-weight: 650; text-decoration: none;
+}
+.watch-detail-nav > a { position: absolute; top: 0; left: 0; }
+.watch-detail-nav > a span { font-size: 1.55rem; line-height: 1; }
+.watch-detail-nav > details, .watch-detail .film-links details { padding: 0; border: 0; }
+.watch-detail-nav > details > summary { margin-left: auto; width: fit-content; list-style: none; }
+.watch-detail-nav > details > summary::after, .watch-detail .watch-about > summary::after {
+    content: ""; width: .4rem; height: .4rem; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg);
+}
+.watch-detail-nav > details[open] > summary::after, .watch-detail .watch-about[open] > summary::after { transform: rotate(225deg); }
+.watch-detail-nav .watch-library { margin: .4rem 0 1rem; }
+.watch-detail .watch-feature { display: block; }
+.watch-detail h1, .watch-detail h2, .watch-detail h3 {
+    font-family: var(--sans); font-weight: 750; line-height: 1.28; letter-spacing: -.025em; text-align: left;
+}
+.watch-detail .watch-feature h1 { margin: .85rem 0 .6rem; font-size: clamp(1.125rem,1.6vw,1.375rem); }
+.watch-detail .film-links { gap: .5rem; padding: 0; align-items: center; justify-content: flex-start; }
+.watch-detail .film-links > small { font-size: .8rem; color: var(--muted); }
+.watch-detail .watch-artist { gap: .65rem; margin-right: auto; color: inherit; font-size: .97rem; text-decoration: none; }
+.watch-detail .watch-artist .craft-avatar { width: 40px; height: 40px; border-radius: 50%; flex: none; object-fit: cover; }
+.watch-detail .film-links > details { margin: 0; }
+.watch-detail .film-links > details[open] { flex-basis: 100%; }
+.watch-detail .film-links > details[open] > div { padding: .75rem; }
+.watch-detail .watch-actions { margin: 0; font-size: .84rem; gap: .5rem; }
+.watch-detail .watch-guide { border: 0; border-radius: .65rem; margin: .85rem 0 .45rem; background: transparent; }
+.watch-detail .watch-guide-choices { gap: .45rem; background: none; padding: 0; }
+.watch-detail .watch-guide-choices button, .watch-detail .watch-actions [data-watch-save], .watch-detail .film-links summary {
+    color: var(--ink); background: #e9eee9; border: 0; border-radius: 1.5rem; min-height: 38px; padding: .5rem .85rem;
+    display: inline-flex; align-items: center; justify-content: center; font-size: .82rem; line-height: 1.25; font-weight: 650; text-decoration: none;
+}
+.watch-detail .film-links summary { gap: .4rem; }
+.watch-detail .watch-guide-choices button[aria-expanded=true], .watch-detail .watch-actions button[aria-pressed=true] { background: var(--leaf); color: white; }
+.watch-detail .watch-guide > [id] { margin-top: .6rem; background: var(--white); border: 1px solid var(--line); border-radius: .65rem; }
+.watch-detail .watch-about { margin-top: .7rem; border: 0; padding: 0 .95rem; background: #eef1ed; border-radius: .7rem; }
+:is(.short-item,.watch-long) .watch-about { min-width: 0; margin: .6rem 0; padding: 0 .75rem; border: 0; border-radius: .7rem; background: #eef1ed; color: var(--ink); }
+:is(.short-item,.watch-long) .watch-about > summary { min-height: 44px; padding: .7rem 0; font-size: .92rem; font-weight: 650; cursor: pointer; }
+:is(.short-item,.watch-long) .film-comments { scroll-margin-top: 6rem; padding: .85rem; font-size: .95rem; }
+:is(.short-item,.watch-long,.watch-detail) .watch-about[open] { padding-bottom: .75rem; }
+.watch-detail .watch-about > summary { display: flex; align-items: center; justify-content: space-between; min-height: 44px; font-size: .85rem; font-weight: 650; list-style: none; }
+.watch-detail summary::-webkit-details-marker { display: none; }
+.watch-detail .watch-about p { font-size: .9rem; margin: .5rem 0 .9rem; }
+.watch-detail .watch-feature aside { display: grid; gap: .65rem; margin: 1.35rem 0; grid-template-columns: repeat(auto-fit,minmax(min(16rem,100%),1fr)); }
+.watch-detail .watch-feature aside > h2, .watch-detail .watch-suggestions > h2 { margin: 0 0 .25rem; font-size: 1.06rem; }
+.watch-detail .watch-feature aside > h2 { grid-column: 1/-1; }
+.watch-detail .watch-product { padding: .95rem; margin: 0; }
+.watch-detail .watch-product h3 { font-size: 1rem; margin: 0 0 .2rem; }
+.watch-detail .watch-product form, .watch-detail .watch-product p { margin: .45rem 0 0; }
+.watch-detail .watch-product .watch-time { font-size: .85rem; }
+.watch-detail .watch-suggestions { margin: 1.2rem 0; }
+.watch-detail .watch-suggestions .watch-grid { margin-top: .85rem; gap: 1.2rem; grid-template-columns: repeat(auto-fill,minmax(min(17rem,100%),1fr)); }
+.watch-detail .watch-suggestions .watch-tile { display: grid; grid-template-columns: minmax(0,1fr); align-content: start; }
+.watch-detail .watch-tile .market-film { display: contents; }
+.watch-detail .watch-tile .film-links { order: 3; gap: .75rem; }
+.watch-detail .watch-tile .film-links a, .watch-detail .watch-tile .film-links summary { padding: 0; font-size: .77rem; min-height: 36px; color: var(--muted); background: none; }
+.watch-detail .watch-tile .watch-tile-info { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 0 .35rem; padding: .55rem 0 0; }
+.watch-detail .watch-tile-info h2 { margin: 0; font-size: .98rem; letter-spacing: -.012em; }
+.watch-detail .watch-tile-info h2 a, .watch-detail .watch-byline { color: inherit; text-decoration: none; }
+.watch-detail .watch-tile-info > small, .watch-detail .watch-tile [data-watch-save] span {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
+}
+.watch-detail .watch-tile-info .watch-actions { grid-column: 2; grid-row: 1/3; align-self: start; flex-direction: column; max-width: 6rem; }
+.watch-detail .watch-tile [data-watch-save] { padding: 0; justify-content: center; width: 38px; }
+.watch-detail .watch-tile .watch-byline { grid-column: 1; font-size: .82rem; color: var(--muted); min-height: 35px; }
+.watch-detail .watch-tile .watch-byline .craft-avatar { width: 24px; height: 24px; }
+.watch-detail .watch-tile .film-cover img { object-fit: cover; }
+.watch-detail .watch-tile .film-play { width: 2.6rem; height: 2.6rem; font-size: 1rem; border: 0; }
+@media(min-width:1024px) {
+    .watch-detail:has(.watch-suggestions):not(:has(.mm-theater)) { grid-template-columns: minmax(0,1fr) clamp(18rem,25vw,24rem); }
+    .watch-detail:not(:has(.mm-theater)) .watch-suggestions { margin-top: 0; }
+    .watch-detail:not(:has(.mm-theater)) .watch-suggestions .watch-grid { grid-template-columns: minmax(0,1fr); }
+}
+@media(max-width:600px) {
+    .watch-detail .watch-feature .market-film:not(.mm-docked) .market-film-stage:not(:fullscreen) { margin-inline: -1rem; width: calc(100% + 2rem); border-radius: 0; }
+    .watch-detail .watch-artist { flex: 1 1 6rem; }
+    .watch-detail .watch-feature .film-links [data-watch-save] { width: 42px; height: 42px; padding: 0; }
+    .watch-detail .watch-feature .film-links [data-watch-save] span {
+        position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
+    }
+    .watch-detail .watch-guide-choices { gap: .32rem; }
+    .watch-detail .watch-guide-choices button { flex: 1 1 auto; font-size: .77rem; padding-inline: .52rem; }
+}
+@media(hover:hover) {
+    .watch-detail a:hover, .watch-detail .film-links summary:hover { text-decoration: underline; text-underline-offset: 3px; }
+    .watch-detail .watch-tile .film-cover:hover img { transform: scale(1.03); }
+}
+@media(prefers-reduced-motion:no-preference) {
+    .watch-detail .watch-tile .film-cover img { transition: transform .2s ease; }
+}

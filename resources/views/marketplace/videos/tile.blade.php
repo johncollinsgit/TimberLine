@@ -10,5 +10,6 @@
         <a class="watch-byline" href="{{ route('marketplace.public.maker', $video->maker->slug) }}">
             @include('marketplace.partials.craft-avatar', ['maker' => $video->maker])<strong>{{ $video->maker->name }}</strong>
         </a>
+        @include('marketplace.videos.save')
     </div>
 </article>

@@ -7,6 +7,7 @@ use App\Models\Marketplace\Checkout;
 use App\Models\Marketplace\Operation;
 use App\Models\Marketplace\PaymentEvent;
 use App\Services\Marketplace\HostedOrderReceipt;
+use App\Services\Marketplace\HostedShopBag;
 use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\MarketplaceCheckout;
 use App\Services\Marketplace\MarketplaceHostedShopify;
@@ -22,6 +23,38 @@ class ChannelCheckoutController extends Controller
         $checkout = $api->checkout($request, $selection, $data['key'], (int) $data['quantity']);
 
         return redirect()->away($checkout->provider_cart['url'], 303)->header('Cache-Control', 'private, no-store');
+    }
+
+    public function addToBag(Request $request, int $selection, HostedShopBag $bag)
+    {
+        $data = $request->validate(['quantity' => 'required|integer|min:1|max:99']);
+        $bag->add($request, $selection, (int) $data['quantity']);
+
+        return redirect('/cart')->with('status', 'Added to your bag.');
+    }
+
+    public function removeFromBag(Request $request, HostedShopBag $bag)
+    {
+        $data = $request->validate(['group' => 'required|string|max:60', 'selection' => 'required|integer|min:1']);
+        $bag->remove($request, $data['group'], (int) $data['selection']);
+
+        return redirect('/cart');
+    }
+
+    public function checkoutBag(Request $request, HostedShopBag $bag)
+    {
+        $data = $request->validate(['group' => 'required|string|max:60', 'key' => 'required|uuid']);
+        $checkout = $bag->checkout($request, $data['group'], $data['key']);
+
+        return redirect()->away($checkout->provider_cart['url'], 303)->header('Cache-Control', 'private, no-store');
+    }
+
+    public function moveToReceipts(Request $request, HostedShopBag $bag)
+    {
+        $data = $request->validate(['group' => 'required|string|max:60', 'key' => 'required|uuid']);
+        $bag->moveToReceipts($request, $data['group'], $data['key']);
+
+        return redirect('/cart')->with('status', 'The open checkout is in your store receipts.');
     }
 
     public function receipt(Request $request, string $uuid, MarketplaceAccess $access)

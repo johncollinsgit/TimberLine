@@ -3,11 +3,21 @@
     $watchUrl = route('marketplace.public.watch.show', $video->id);
     $posterUrl = route('marketplace.public.watch.poster', $video->id);
     $makerUrl = route('marketplace.public.maker', $video->maker->slug);
+    $commentsOpen = request()->integer('comments') === $video->id;
     $hasShop = $cards->contains(fn ($entry) => !empty($entry['card']['check_on_click']) || (!empty($entry['card']['available']) && !empty($entry['card']['href'])));
 @endphp
 <article class="short-item" data-short-item="{{ $video->id }}" data-film data-watch-card data-film-detail
+         @if($commentsOpen) data-short-comments-open @endif
          aria-labelledby="short-title-{{ $video->id }}">
     <div class="short-frame">
+        <div class="short-rail">
+            <button type="button" data-short-share hidden aria-label="Share video" title="Share video" data-share-url="{{ $watchUrl }}" data-title="{{ $video->title }}">
+                <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round">
+                    <path d="M14 9V4L22 12L14 20V15Q7 15 2 21Q2 10 14 9Z"/>
+                </svg>
+            </button>
+            <span class="short-share-status" role="status"></span>
+        </div>
         <div class="market-film-stage short-stage {{ $film ? 'watch-youtube' : '' }}" data-short-stage
              @unless($film) data-play-url="{{ route('marketplace.public.watch.play', $video->id) }}" @endunless>
             <a class="film-cover" href="{{ $film['url'] ?? route('marketplace.public.watch.file', $video->id) }}"
@@ -19,9 +29,10 @@
             </a>
             @unless($film)
                 <template data-video-template>
-                    {{-- The template stays inert until the viewer plays this card. --}}
+                    {{-- Only the active card mounts a player from this inert template. --}}
                     <video muted controls playsinline preload="auto" poster="{{ $posterUrl }}" aria-label="{{ $video->title }}" data-watch-player
-                           src="{{ route('marketplace.public.watch.file', $video->id) }}">
+                           src="{{ route('marketplace.public.watch.file', $video->id) }}"
+                           data-quality-options="{{ json_encode(\App\Services\Marketplace\MakerVideoQualities::options($video), JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR) }}">
                         @if($video->captions)<track kind="captions" label="English" srclang="en" src="{{ route('marketplace.public.watch.captions', $video->id) }}">@endif
                     </video>
                 </template>
@@ -50,8 +61,9 @@
         </div>
         <div class="short-details" id="short-details-{{ $video->id }}" data-short-details>
             <div class="short-actions">
+                @include('marketplace.videos.save')
                 <details data-share-post>
-                    <summary>Share video</summary>
+                    <summary>Video link</summary>
                     <div>
                         <label>Video link<input type="url" readonly value="{{ $watchUrl }}"></label>
                         <button type="button" class="button compact" hidden data-title="{{ $video->title }}">Share link</button>
@@ -59,6 +71,10 @@
                     </div>
                 </details>
             </div>
+            <details class="watch-about" @if($commentsOpen) open @endif>
+                <summary>Comments</summary>
+                @include('marketplace.videos.comments', ['video' => $video])
+            </details>
             @if($film)<p>Opens on YouTube</p>@endif
             @foreach($markets as $market)
                 <a class="short-market" href="{{ $market['href'] }}">
@@ -88,9 +104,15 @@
                     @endforeach
                 </section>
             @endif
+            @include('marketplace.videos.transcript', ['guidePrefix' => 'short-'.$video->id.'-'])
             @php($description = \App\Services\Marketplace\WatchMarkets::description($video->description, $markets))
             @if($description !== '')<p class="preserve-lines">{{ $description }}</p>@endif
             <a class="text-link" href="{{ $makerUrl }}">Explore this maker’s business</a>
+            @if($signedIn)
+                @include('marketplace.social.report', ['reportKind' => 'video', 'reportId' => $video->id])
+            @else
+                <a class="text-link" href="{{ route('marketplace.public.account') }}">Sign in to report this video</a>
+            @endif
         </div>
     </div>
 </article>

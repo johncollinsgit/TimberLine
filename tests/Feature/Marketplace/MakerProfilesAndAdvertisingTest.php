@@ -128,8 +128,13 @@ test('photo uploads generate a public gallery for approved makers and removal re
     $image = $this->host.'/makers/river/photos/'.$id;
     $this->get($this->host.'/makers/river')->assertSeeText('Trimming a new bowl')->assertSee($image);
     $this->get($image)->assertOk()->assertHeader('Content-Type', 'image/jpeg');
+    $preview = $endpoint.'/'.$id;
     $this->maker->update(['status' => 'paused']);
     $this->get($image)->assertNotFound();
+    $this->get($this->host.'/maker/'.$this->maker->id.'/profile')->assertSee($preview);
+    $this->get($preview)->assertOk()->assertHeader('Content-Type', 'image/jpeg');
+    $this->withSession(['marketplace_identity' => null])->get($preview)->assertForbidden();
+    $this->withSession(['marketplace_identity' => $this->owner->id]);
     $this->delete($endpoint.'/'.$id)->assertRedirect();
     $this->maker->update(['status' => 'approved']);
     $this->get($image)->assertNotFound();

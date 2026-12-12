@@ -7,24 +7,26 @@ if (PHP_SAPI !== 'cli-server' || getenv('APP_ENV') !== 'testing'
     exit;
 }
 $path = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
-// Use a real HTTP media response, including range seeks and HEAD. WebKit's
-// media process can request the bytes outside Playwright's routing layer.
-if (preg_match('~^/watch/[0-9]+/film(?:\.webm)?$~D', $path) && in_array($_SERVER['REQUEST_METHOD'], ['GET', 'HEAD'], true)) {
-    $format = str_ends_with($path, '.webm') ? 'webm' : 'mp4';
-    $file = dirname(__DIR__, 2).'/tests/Fixtures/marketplace-clock.'.$format;
-    $size = filesize($file);
+// The Shorts test uses a real stereo clock. The timeline fixtures have a
+// ten-second motion pattern. Native players issue their own byte ranges.
+if (in_array($path, ['/qa/motion.mp4', '/qa/motion.webm', '/qa/clock.mp4'], true)
+    && in_array($_SERVER['REQUEST_METHOD'], ['GET', 'HEAD'], true)) {
+    $file = $path === '/qa/clock.mp4'
+        ? dirname(__DIR__, 2).'/tests/Fixtures/marketplace-clock.mp4'
+        : dirname(__DIR__, 2).'/tests/e2e/marketplace/fixtures/'.basename($path);
+    $length = filesize($file);
     $start = 0;
-    $end = $size - 1;
-    header('Content-Type: video/'.$format);
+    $end = $length - 1;
     header('Accept-Ranges: bytes');
+    header('Content-Type: video/'.pathinfo($file, PATHINFO_EXTENSION));
     if (preg_match('/^bytes=(\d+)-(\d*)$/D', $_SERVER['HTTP_RANGE'] ?? '', $range)) {
         $start = (int) $range[1];
         $end = $range[2] === '' ? $end : min($end, (int) $range[2]);
-        if ($start > $end) {
-            header("Content-Range: bytes */$size", true, 416);
+        if ($end < $start) {
+            header('Content-Range: bytes */'.$length, true, 416);
             exit;
         }
-        header("Content-Range: bytes $start-$end/$size", true, 206);
+        header("Content-Range: bytes $start-$end/$length", true, 206);
     }
     header('Content-Length: '.($end - $start + 1));
     if ($_SERVER['REQUEST_METHOD'] === 'GET') {
@@ -32,7 +34,7 @@ if (preg_match('~^/watch/[0-9]+/film(?:\.webm)?$~D', $path) && in_array($_SERVER
     }
     exit;
 }
-if (preg_match('~^/watch/[0-9]+/play$~D', $path) && $_SERVER['REQUEST_METHOD'] === 'POST') {
+if (preg_match('#^/watch/\d+/play$#D', $path) && $_SERVER['REQUEST_METHOD'] === 'POST') {
     http_response_code(204);
     exit;
 }
@@ -47,14 +49,40 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'GET') {
     http_response_code(405);
     exit;
 }
-if (preg_match('~^/watch/[0-9]+/poster\.jpg$~D', $path)) {
-    header('Content-Type: image/jpeg');
-    readfile(dirname(__DIR__, 2).'/public/images/marketplace/studio.jpg');
+$fixture = $_SERVER['HTTP_X_MARKETPLACE_VIDEO'] ?? '';
+$moreShorts = $fixture === 'shorts' && $path === '/watch' && isset($_GET['cursor']);
+if ($path === '/qa/guide' || $path === '/qa/video' || $moreShorts) {
+    $name = match (true) {
+        $path === '/qa/guide' => isset($_GET['clips']) ? 'video-clips' : 'video-player',
+        $moreShorts => 'video-shorts-next',
+        in_array($fixture, ['editor', 'player', 'youtube', 'inline', 'shorts'], true) => 'video-'.$fixture,
+        default => null,
+    };
+    if (! $name) {
+        http_response_code(404);
+        exit;
+    }
+    $html = file_get_contents(dirname(__DIR__, 2).'/storage/framework/testing/marketplace-console/'.$name.'.html');
+    $html = str_replace(['https://marketsandmakers.test', 'https://app.theeverbranch.test', 'http://localhost'], 'http://127.0.0.1:4178', $html);
+    $format = ($_SERVER['HTTP_X_MARKETPLACE_CODEC'] ?? '') === 'webm' ? 'webm' : 'mp4';
+    $movie = $fixture === 'shorts' ? '/qa/clock.mp4' : '/qa/motion.'.$format;
+    $html = preg_replace('#/watch/\d+/film#', $movie, $html);
+    header("Content-Security-Policy: default-src 'self' data: blob:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; form-action 'none'");
+    header('Content-Type: text/html; charset=utf-8');
+    echo $html;
     exit;
 }
-if (preg_match('~^/watch/[0-9]+/captions\.vtt$~D', $path)) {
-    header('Content-Type: text/vtt');
-    echo "WEBVTT\n\n00:00.000 --> 00:04.000\nCenter the clay.\n";
+if (preg_match('#^/watch/\d+/(captions\.vtt|poster\.jpg|shop)$#D', $path, $match)) {
+    if ($match[1] === 'poster.jpg') {
+        header('Content-Type: image/jpeg');
+        readfile(dirname(__DIR__, 2).'/public/images/marketplace/studio.jpg');
+    } elseif ($match[1] === 'captions.vtt') {
+        header('Content-Type: text/vtt; charset=utf-8');
+        echo "WEBVTT\n\n00:00.000 --> 00:03.000\nClay &amp; water.\n\n00:00:06.250 --> 00:00:09.000\nShape the\n&lt;rim&gt;.\n";
+    } else {
+        header('Content-Type: application/json');
+        echo json_encode(['html' => '<div>Saturday booth</div>']);
+    }
     exit;
 }
 if ($path === '/qa/marketplace-health') {
@@ -76,9 +104,7 @@ $name = match (true) {
     (bool) preg_match('~^/maker/\d+$~', $path) => isset($_GET['page']) && in_array($_GET['page'], ['1', '2'], true) ? 'maker-orders-page-'.$_GET['page'] : 'maker',
     (bool) preg_match('~^/marketplace/operations/makers/\d+$~', $path) => 'operator-maker',
     $path === '/qa/shopper' => 'shopper',
-    $path === '/qa/video' => 'video-shorts',
-    $path === '/qa/inline' => 'video-inline',
-    $path === '/watch' && isset($_GET['cursor']) => 'video-shorts-next',
+    $path === '/qa/maker-invite' => 'maker-invite',
     default => null,
 };
 $file = dirname(__DIR__, 2).'/storage/framework/testing/marketplace-console/'.$name.'.html';
@@ -88,10 +114,4 @@ if (! $name || ! is_file($file)) {
 }
 header('Content-Type: text/html; charset=utf-8');
 header('Cache-Control: no-store');
-$html = file_get_contents($file);
-if (in_array($name, ['video-shorts', 'video-shorts-next', 'video-inline'], true)
-    && ($_SERVER['HTTP_X_MARKETPLACE_CLOCK'] ?? '') === 'webm') {
-    $html = preg_replace('~(/watch/[0-9]+/film)"~', '$1.webm"', $html);
-    $html = str_replace('type="video/mp4"', 'type="video/webm"', $html);
-}
-echo str_replace(['https://app.theeverbranch.test', 'https://marketsandmakers.test', 'http://localhost'], 'http://127.0.0.1:4178', $html);
+echo str_replace(['https://app.theeverbranch.test', 'https://marketsandmakers.test', 'http://localhost'], 'http://127.0.0.1:4178', file_get_contents($file));

@@ -1,8 +1,11 @@
 @extends('marketplace.layout')
 @section('title', $name.' · Community')
+@push('head') @vite('resources/js/marketplace-feed.js') @endpush
 @section('content')
 <div class="page-shell community-page social-network community-photo-page">
-    @if($cover)
+    @if($person)
+        @include('marketplace.social.showcase')
+    @elseif($cover)
         @include('marketplace.community.photo-heading', [
             'heading' => $name, 'description' => $maker->city, 'backUrl' => route('marketplace.public.social.hub'), 'backLabel' => 'Circles and friends',
             'actionUrl' => route('marketplace.public.maker', $maker->slug), 'actionLabel' => 'View maker profile',
@@ -13,6 +16,19 @@
             <div>@if($maker)@include('marketplace.partials.craft-avatar')@else<span class="craft-avatar craft-initial" aria-hidden="true">{{ mb_substr($name, 0, 1) }}</span>@endif<h1>{{ $name }}</h1></div>
             @if($maker)<a class="text-link" href="{{ route('marketplace.public.maker', $maker->slug) }}">View maker profile</a>@endif
         </header>
+    @endif
+    <details class="community-compose" data-share-post>
+        <summary>Share {{ $ownProfile && ! $preview ? 'my' : 'this' }} community profile</summary>
+        <div class="stack">
+            <label>Profile link<input type="url" readonly value="{{ route('marketplace.public.social.profile', [$kind, $target]) }}"></label>
+            <button class="button secondary compact" type="button" hidden data-title="{{ $name }} on Markets &amp; Makers">Share link</button>
+            <small role="status"></small>
+        </div>
+    </details>
+    @if($passport)
+        @include('marketplace.partials.market-passport')
+    @elseif($ownProfile && $kind === 'person' && ! $preview)
+        <a class="button secondary" href="{{ route('marketplace.public.account') }}#market-passport">View your private Market Passport</a>
     @endif
     @foreach($connections as $actorKey=>$connection)
         <div class="community-entry"><p>Connecting as {{ $connection['label'] }}</p>
@@ -49,8 +65,6 @@
             </aside>
         @endif
     @endif
-    @if($ownProfile && $kind === 'person')
-        <a class="button secondary" href="{{ route('marketplace.public.social.hub') }}#preferences">Edit my community profile</a>
-    @elseif($viewer && ! $ownProfile)@include('marketplace.social.report',['reportKind'=>$kind,'reportId'=>$target])@endif
+    @if($viewer && ! $ownProfile)@include('marketplace.social.report',['reportKind'=>$kind,'reportId'=>$target])@endif
 </div>
 @endsection

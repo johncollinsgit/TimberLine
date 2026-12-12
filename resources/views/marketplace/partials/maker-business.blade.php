@@ -1,22 +1,33 @@
 <section data-mm-pane class="panel subsection" id="markets"><h2>Markets and shows.</h2>
     <p>Apply for a date or accept an invitation to join the roster. Withdrawing from an approved date sends outstanding pickups to the team for review.</p>
+    @php
+        $calls = app(\App\Services\Marketplace\MarketApplications::class)->availableCalls(collect($markets)->pluck('id'));
+        $applicationStatuses = \App\Models\Marketplace\MakerApplication::where('maker_id', $maker->id)->whereIn('market_id', collect($markets)->pluck('id'))->pluck('status', 'market_id');
+    @endphp
     @forelse($markets as $market)
         @php($participation = $market->makers->first()?->pivot)
         <div class="section-box"><div class="heading-row"><h3>{{ $market->name }}</h3>@if($participation)<span class="badge">{{ $participation->status }}</span>@endif</div>
             @php($start = $market->starts_at->timezone($market->timezone))
             @php($end = $market->ends_at->timezone($market->timezone))
             <p>{{ $start->format('D, M j, Y · g:i a') }}–{{ $end->format($start->isSameDay($end) ? 'g:i a T' : 'D, M j, Y · g:i a T') }} · {{ $market->address }}@if($participation?->booth)<br>Your booth: {{ $participation->booth }}@endif</p>
+            @include('marketplace.partials.event-pickup-details')
             <form method="post" action="/maker/{{ $maker->id }}/markets">@csrf
                 <input type="hidden" name="market_id" value="{{ $market->id }}">
                 @if($participation?->status === 'invited')
                     @if($maker->status === 'approved')<button class="button compact" name="action" value="accept">Accept invitation</button>
                     @else<p>Your shop needs approval before you can accept.</p>@endif
                     <button class="button compact secondary" name="action" value="decline">Decline invitation</button>
-                @else
-                    <input type="hidden" name="action" value="{{ in_array($participation?->status, ['applied','approved'], true) ? 'withdraw' : 'apply' }}">
-                    <button class="button compact secondary">{{ in_array($participation?->status, ['applied','approved'], true) ? 'Withdraw participation' : 'Apply to join' }}</button>
+                @elseif(in_array($participation?->status, ['applied','approved'], true))
+                    <button class="button compact secondary" name="action" value="withdraw">Withdraw participation</button>
                 @endif
             </form>
+            @if($applicationStatuses->has($market->id))
+                <a class="text-link" href="{{ route('marketplace.public.applications.apply', ['marketId' => $market->id, 'maker' => $maker->id]) }}">
+                    View application · {{ \App\Models\Marketplace\MakerApplication::STATES[$applicationStatuses->get($market->id)] }}
+                </a>
+            @elseif(! in_array($participation?->status, ['invited','applied','approved'], true))
+                @include('marketplace.applications.invitation', ['marketCall' => $calls->get($market->id), 'applyingShop' => $maker, 'callsLoaded' => true])
+            @endif
         </div>
     @empty<p>Upcoming market opportunities will appear here.</p>@endforelse
 </section>
@@ -28,4 +39,4 @@
 @if($maker->status === 'approved' && $maker->tenant_id)
     <p><a class="button secondary" href="{{ route('marketplace.public.selected-catalog', $maker->id) }}">Manage connected store products</a> <a class="button secondary" href="{{ route('marketplace.public.external-orders', $maker->id) }}">Store order delivery</a></p>
 @endif
-@foreach($storeLinks as $link)<div class="section-box inline-actions"><a class="text-link" href="{{ $link->url }}" target="_blank" rel="noopener noreferrer">{{ ucfirst($link->platform) }} · {{ $link->label ?: parse_url($link->url,PHP_URL_HOST) }}</a><form method="post" action="/maker/{{ $maker->id }}/store-links/{{ $link->id }}">@csrf<button class="text-button">Remove shared link</button></form></div>@endforeach<form method="post" action="/maker/{{ $maker->id }}/store-links" class="form-grid section-box">@csrf<label>Store platform<select name="platform">@foreach(['shopify'=>'Shopify','wix'=>'Wix','square'=>'Square','etsy'=>'Etsy','woocommerce'=>'WooCommerce','other'=>'Other'] as $key=>$name)<option value="{{ $key }}">{{ $name }}</option>@endforeach</select></label><label>Store name<input name="label" maxlength="160"></label><label class="full">Public store URL<input name="url" type="url" placeholder="https://…" required maxlength="1000"></label><button class="button compact">Share storefront</button></form></section>
+@foreach($storeLinks as $link)<div class="section-box inline-actions"><a class="text-link" href="{{ $link->url }}" target="_blank" rel="noopener noreferrer">{{ \App\Models\Marketplace\StoreLink::PLATFORMS[$link->platform] ?? ucfirst($link->platform) }} · {{ $link->label ?: parse_url($link->url,PHP_URL_HOST) }}</a><form method="post" action="/maker/{{ $maker->id }}/store-links/{{ $link->id }}">@csrf<button class="text-button">Remove shared link</button></form></div>@endforeach<form method="post" action="/maker/{{ $maker->id }}/store-links" class="form-grid section-box">@csrf<label>Store platform<select name="platform">@foreach(\App\Models\Marketplace\StoreLink::PLATFORMS as $key=>$name)<option value="{{ $key }}">{{ $name }}</option>@endforeach</select></label><label>Store name<input name="label" maxlength="160"></label><label class="full">Public store URL<input name="url" type="url" placeholder="https://…" required maxlength="1000"></label><button class="button compact">Share storefront</button></form></section>

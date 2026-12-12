@@ -8,12 +8,16 @@ use App\Models\Marketplace\Identity;
 use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\Market;
 use App\Services\Marketplace\CommunityPhotography;
+use App\Services\Marketplace\CommunityReports;
 use App\Services\Marketplace\MakerCircles;
 use App\Services\Marketplace\MakerCommunity;
 use App\Services\Marketplace\MakerSupporters;
 use App\Services\Marketplace\MarketplaceAccess;
+use App\Services\Marketplace\MarketplacePortrait;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class SocialController extends Controller
 {
@@ -58,19 +62,69 @@ class SocialController extends Controller
         $founderPhotos = $founders->map(fn ($founder) => $photography->maker($founder));
         $discovery = $circles->isEmpty() ? $photography->discover() : collect();
 
-        return view('marketplace.social.hub', compact('cover', 'founderPhotos', 'discovery', 'founders', 'viewer', 'actors', 'actor', 'circles', 'people', 'edges', 'names', 'invitations', 'prefs', 'search'));
+        $covers = $this->covers($photography);
+        $highlights = $viewer ? $this->highlights($viewer->id)
+            ->orderByRaw('CASE WHEN id = ? THEN 0 ELSE 1 END', [$prefs?->spotlight_id ?? 0])
+            ->latest('published_at')->limit(30)->get(['id', 'body', 'published_at']) : collect();
+
+        return view('marketplace.social.hub', compact('covers', 'highlights', 'cover', 'founderPhotos', 'discovery', 'founders', 'viewer', 'actors', 'actor', 'circles', 'people', 'edges', 'names', 'invitations', 'prefs', 'search'));
+    }
+
+    private function highlights(int $id): Builder
+    {
+        return CommunityEntry::visible()->where('identity_id', $id)->where('actor_kind', 'customer')
+            ->whereNull('parent_id')->whereNull('maker_id')->whereNull('market_id')
+            ->whereNotIn('id', DB::table('marketplace_circle_posts')->select('entry_id'));
+    }
+
+    private function covers(CommunityPhotography $photos): array
+    {
+        return [
+            'ridge' => ['src' => asset('images/marketplace/welcome/blue-ridge.webp'), 'alt' => 'Blue Ridge mountains'],
+            'ceramics' => $photos->craft('ceramics'),
+            'art-prints' => $photos->craft('art-prints'),
+            'candles' => $photos->craft('candles'),
+        ];
     }
 
     public function settings(Request $request)
     {
         $viewer = $this->viewer($request);
         $data = $request->validate(['public_name' => 'nullable|required_if:recognition,1|required_if:discoverable,1|string|max:100',
-            'recognition' => 'sometimes|boolean', 'discoverable' => 'sometimes|boolean', 'notify_circle' => 'sometimes|boolean', 'notify_recommendation' => 'sometimes|boolean', 'notify_friend' => 'sometimes|boolean']);
-        $values = ['public_name' => $data['public_name'] ?? null];
+            'public_intro' => 'nullable|string|max:280',
+            'cover_subject' => 'nullable|in:ridge,ceramics,art-prints,candles',
+            'public_portrait' => 'nullable|file|mimes:jpeg,jpg,png,webp|max:4096|dimensions:max_width=6000,max_height=6000',
+            'remove_portrait' => 'sometimes|boolean',
+            'spotlight_id' => 'nullable|integer|min:1',
+            'recognition' => 'sometimes|boolean', 'discoverable' => 'sometimes|boolean', 'share_passport' => 'sometimes|boolean',
+            'notify_circle' => 'sometimes|boolean', 'notify_recommendation' => 'sometimes|boolean', 'notify_friend' => 'sometimes|boolean']);
+        $values = ['public_name' => $data['public_name'] ?? null, 'share_passport' => $request->boolean('discoverable') && $request->boolean('share_passport')];
         foreach (['recognition', 'discoverable', 'notify_circle', 'notify_recommendation', 'notify_friend'] as $flag) {
             $values[$flag] = $request->boolean($flag);
         }
-        DB::table('marketplace_social_people')->updateOrInsert(['identity_id' => $viewer->id], $values);
+        foreach (['public_intro', 'cover_subject', 'spotlight_id'] as $key) {
+            if (array_key_exists($key, $data)) {
+                $values[$key] = $data[$key];
+            }
+        }
+        if (isset($values['spotlight_id']) && ! $this->highlights($viewer->id)->whereKey($values['spotlight_id'])->exists()) {
+            throw ValidationException::withMessages(['spotlight_id' => 'Choose one of your published community posts.']);
+        }
+        if ($request->boolean('remove_portrait')) {
+            $values['public_portrait'] = null;
+        } elseif ($request->hasFile('public_portrait')) {
+            $values['public_portrait'] = app(MarketplacePortrait::class)->croppedJpeg($request->file('public_portrait'));
+        }
+        DB::transaction(function () use ($viewer, $values): void {
+            Identity::where('active', true)->lockForUpdate()->findOrFail($viewer->id);
+            $prefs = DB::table('marketplace_social_people')->where('identity_id', $viewer->id)->lockForUpdate()->first();
+            $values['profile_revision'] = ($prefs?->profile_revision ?? 0) + 1;
+            DB::table('marketplace_social_people')->updateOrInsert(['identity_id' => $viewer->id], $values);
+        });
+
+        if ($values['discoverable'] && $request->input('after') === 'preview') {
+            return redirect()->route('marketplace.public.social.profile', ['person', $viewer->id, 'visitor' => 1]);
+        }
 
         return redirect()->route('marketplace.public.social.hub')->with('status', 'Community preferences saved.');
     }
@@ -105,7 +159,21 @@ class SocialController extends Controller
         $discovery = $maker ? collect() : $photography->discover();
         $craft = $photography->craft('art-prints');
 
-        return view('marketplace.social.profile', compact('cover', 'discovery', 'craft', 'viewer', 'kind', 'target', 'name', 'maker', 'circles', 'markets', 'names', 'connections', 'ownProfile'));
+        $passport = $kind === 'person'
+            ? app(\App\Services\Marketplace\MarketPassport::class)->forMember(Identity::where('active', true)->findOrFail($target), true)
+            : null;
+
+        $person = $kind === 'person' ? $this->social->people()->where('p.identity_id', $target)->where('p.discoverable', true)
+            ->firstOrFail(['p.public_intro', 'p.cover_subject', 'p.public_portrait', 'p.spotlight_id']) : null;
+        $backdrop = $this->covers($photography)[$person?->cover_subject ?? 'ridge'] ?? $this->covers($photography)['ridge'];
+        $highlight = $person?->spotlight_id ? $this->highlights($target)->with('photo')->find($person->spotlight_id) : null;
+        $preview = $person && $ownProfile && $request->boolean('visitor');
+        if ($preview) {
+            $connections = collect();
+        }
+
+        return response()->view('marketplace.social.profile', compact('person', 'backdrop', 'highlight', 'preview', 'cover', 'discovery', 'craft', 'viewer', 'kind', 'target', 'name', 'maker', 'circles', 'markets', 'names', 'connections', 'ownProfile', 'passport'))
+            ->header('Cache-Control', 'private, no-store');
     }
 
     public function friendship(Request $request, string $kind, int $target)
@@ -117,16 +185,10 @@ class SocialController extends Controller
         return redirect()->route('marketplace.public.social.hub', ['as' => $data['actor']])->with('status', 'Friend settings updated.');
     }
 
-    public function report(Request $request, string $kind, int $target)
+    public function report(Request $request, string $kind, int $target, CommunityReports $reports)
     {
         $viewer = $this->viewer($request);
-        $data = $request->validate(['reason' => 'required|string|max:320']);
-        if ($kind === 'circle') {
-            $this->groups->circles()->where('id', $target)->firstOrFail();
-        } else {
-            abort_unless($this->social->names($kind, [$target])->has($target), 404);
-        }
-        DB::table('marketplace_social_reports')->insert(['reporter_id' => $viewer->id, 'target_kind' => $kind, 'target_id' => $target, 'reason' => $data['reason'], 'created_at' => now()]);
+        $reports->submit($viewer, $kind, $target, $reports->reason($request));
 
         return back()->with('status', 'Your report is with the marketplace team.');
     }

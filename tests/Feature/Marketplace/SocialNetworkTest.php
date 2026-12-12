@@ -200,3 +200,54 @@ test('circle covers use the approved founding maker gallery and person profiles 
     DB::table('marketplace_social_people')->where('identity_id', $this->fan->id)->update(['discoverable' => false]);
     $this->get($this->network.'/profiles/person/'.$this->fan->id)->assertNotFound();
 });
+
+test('public showcase never copies a private bio or portrait and follows an approved pinned story', function (): void {
+    $url = $this->network.'/profiles/person/'.$this->fan->id;
+    DB::table('marketplace_customer_profiles')->insert(['identity_id' => $this->fan->id, 'bio' => 'Private diary', 'photo' => 'PRIVATE_BASE64']);
+    $post = CommunityEntry::create(['identity_id' => $this->fan->id, 'request_key' => (string) Str::uuid(), 'actor_kind' => 'customer',
+        'public_name' => 'Pottery fan', 'body' => 'A weekend finding stoneware', 'status' => 'published', 'published_at' => now()]);
+    $data = ['public_name' => 'Pottery fan', 'public_intro' => 'Looking for espresso cups', 'cover_subject' => 'ceramics',
+        'spotlight_id' => $post->id, 'public_portrait' => UploadedFile::fake()->image('portrait.jpg', 340, 300)];
+    $this->withSession(['marketplace_identity' => $this->fan->id])->post($this->network.'/preferences', $data)->assertRedirect()->assertSessionHasNoErrors();
+    $this->get($url)->assertNotFound();
+    $this->get($this->network)->assertOk()->assertSee('Choose your cover')->assertSee('Looking for espresso cups');
+    unset($data['public_portrait']);
+    $this->post($this->network.'/preferences', $data + ['discoverable' => 1, 'after' => 'preview'])->assertRedirect($url.'?visitor=1');
+    if (getenv('MARKETPLACE_CONSOLE_FIXTURES')) {
+        $this->withVite();
+        $directory = storage_path('framework/testing/marketplace-console');
+        \Illuminate\Support\Facades\File::ensureDirectoryExists($directory);
+        file_put_contents($directory.'/social-settings.html', $this->get($this->network)->assertOk()->getContent());
+        file_put_contents($directory.'/social-profile.html', $this->get($url)->assertOk()->getContent());
+        $this->withoutVite();
+    }
+    $this->get($url.'?visitor=1')->assertOk()->assertSee('Public view of your profile')->assertDontSee('Edit my community profile');
+    $this->withSession(['marketplace_identity' => null])->get($url)->assertOk()->assertSee('A weekend finding stoneware')
+        ->assertSee('data:image/jpeg;base64,')->assertSee('Looking for espresso cups')->assertSee('ceramics.jpg')
+        ->assertDontSee('Private diary')->assertDontSee('PRIVATE_BASE64')->assertDontSee($this->fan->email);
+    $post->update(['status' => 'hidden']);
+    $this->get($url)->assertOk()->assertDontSee('A weekend finding stoneware');
+    $this->withSession(['marketplace_identity' => $this->fan->id])->post($this->network.'/preferences', $data)->assertSessionHasErrors('spotlight_id');
+    $post->update(['status' => 'published', 'identity_id' => $this->owner->id]);
+    $this->post($this->network.'/preferences', $data)->assertSessionHasErrors('spotlight_id');
+    $this->post($this->network.'/preferences', ['cover_subject' => 'https://bad.invalid'])->assertSessionHasErrors('cover_subject');
+    $this->post($this->network.'/preferences', ['public_name' => 'Pottery fan', 'discoverable' => 1, 'remove_portrait' => 1, 'spotlight_id' => null])->assertRedirect();
+    $this->get($url)->assertOk()->assertDontSee('data:image/jpeg;base64,');
+});
+
+test('operators can hide only the reported version of a community profile', function (): void {
+    $reports = app(\App\Services\Marketplace\CommunityReports::class);
+    $operator = \App\Models\User::factory()->create();
+    $prefs = ['discoverable' => 1, 'public_name' => 'Pottery fan', 'share_passport' => 1, 'recognition' => 1];
+    $this->withSession(['marketplace_identity' => $this->fan->id])->post($this->network.'/preferences', $prefs)->assertRedirect();
+    $reports->submit($this->owner, 'person', $this->fan->id, 'Please check the photo');
+    $reported = DB::table('marketplace_social_reports')->sole();
+    $this->post($this->network.'/preferences', $prefs + ['public_intro' => 'A new introduction'])->assertRedirect();
+    expect(fn () => $reports->resolve($reported->id, $operator->id, 'hide_profile', 'Old revision'))
+        ->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+    $reports->submit($this->owner, 'person', $this->fan->id, 'Review the new version');
+    $reports->resolve(DB::table('marketplace_social_reports')->max('id'), $operator->id, 'hide_profile', 'Repeated advertising');
+    $this->get($this->network.'/profiles/person/'.$this->fan->id)->assertNotFound();
+    $this->assertDatabaseHas('marketplace_social_people', ['identity_id' => $this->fan->id, 'discoverable' => 0, 'share_passport' => 0, 'recognition' => 0]);
+    $this->assertDatabaseHas('marketplace_audits', ['action' => 'community.profile_hidden', 'actor_user_id' => $operator->id]);
+});

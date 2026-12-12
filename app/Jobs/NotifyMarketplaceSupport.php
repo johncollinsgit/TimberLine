@@ -3,6 +3,7 @@
 namespace App\Jobs;
 
 use App\Models\Marketplace\Operation;
+use App\Services\Marketplace\MarketplaceSupportSms;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Http\Client\ConnectionException;
@@ -17,13 +18,11 @@ class NotifyMarketplaceSupport implements ShouldQueue
     public function handle(): void
     {
         $notice = Operation::where('kind', 'mm_support_alert')->findOrFail($this->noticeId);
-        $sid = config('marketing.twilio.account_sid');
-        $token = config('marketing.twilio.auth_token');
-        $to = config('marketplace.support_alert_to');
-        $from = config('marketplace.support_phone');
-        if (! $sid || ! $token || ! $from || ! preg_match('/^\+[1-9][0-9]{7,14}$/D', (string) $to)) {
+        $sender = app(MarketplaceSupportSms::class)->connection();
+        if (! $sender) {
             return;
         }
+        ['account' => $sid, 'token' => $token, 'from' => $from, 'to' => $to] = $sender;
         if (! Operation::whereKey($notice->id)->where('status', 'pending')->update(['status' => 'sending'])) {
             return;
         }

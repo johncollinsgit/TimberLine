@@ -1,5 +1,7 @@
 import './marketplace-feed.js';
+import {mountClips} from './marketplace-clips.js';
 import {mountFilm} from './marketplace-film.js';
+import {mountTranscript} from './marketplace-transcript.js';
 import {mountShorts} from './marketplace-shorts.js';
 import '../css/marketplace-videos.css';
 import {attachSocialImporter} from './marketplace-social-import.js';
@@ -15,8 +17,18 @@ for (const stage of document.querySelectorAll('[data-film-stage]')) {
     mountFilm(stage, () => recordPlay(stage.dataset.playUrl));
 }
 
+for (const detail of document.querySelectorAll('[data-film-detail]')) mountTranscript(detail);
+
 const shorts = document.querySelector('[data-shorts-feed]');
 if (shorts) mountShorts(shorts, recordPlay);
+
+const watchLibrary = document.querySelector('[data-watch-library]');
+if (watchLibrary) {
+    import('./marketplace-watch.js').then(({mountWatch}) => mountWatch(watchLibrary));
+}
+
+const clips = document.querySelector('[data-clips]');
+if (clips) mountClips(clips);
 
 const editor = document.querySelector('[data-video-editor]');
 if (editor) {
