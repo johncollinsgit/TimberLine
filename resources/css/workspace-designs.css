@@ -384,3 +384,27 @@ html[data-eb-design="workbench"] body.mf-app-shell[data-eb-workspace] {
 .eb-production-setup { color: var(--eb-text-secondary); font-size: .94rem; }
 .eb-production-setup summary { min-height: 44px; cursor: pointer; padding-block: .6rem; font-weight: 580; }
 .eb-production-setup summary:hover,.eb-production-links a:hover { text-decoration: underline; }
+
+#eb-bud-workspaces {
+  position: fixed;
+  inset: calc(var(--eb-bar, 56px) + 4px) 12px auto auto;
+  margin: 0;
+  width: min(330px, 100vw - 24px);
+  max-height: calc(100dvh - 100px);
+  overflow: auto;
+  border: 1px solid var(--eb-border, #d7e1dc);
+  border-radius: 16px;
+  padding: 16px;
+  color: #15392e;
+  background: #fff;
+  box-shadow: 0 12px 45px #0c292222, 0 3px 9px #0c292210;
+  text-align: left;
+  white-space: normal;
+  font: 500 15px/1.4 var(--eb-source);
+}
+#eb-bud-workspaces h2 { font-size: 18px; font-weight: 650; }
+#eb-bud-workspaces p { margin: 6px 0; font-size: 14px; color: #48635b; }
+#eb-bud-workspaces a { display: flex; gap: 10px; align-items: center; min-height: 44px; padding: 6px; border-radius: 10px; font-weight: 600; }
+#eb-bud-workspaces a:is(:hover,:focus-visible) { background: #edf4ec; }
+#eb-bud-workspaces img { width: 28px; height: 28px; border-radius: 6px; object-fit: cover; }
+#eb-bud-workspaces span { overflow-wrap: anywhere; }

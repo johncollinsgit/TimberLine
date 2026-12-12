@@ -77,9 +77,9 @@
   $workspaceNavPhoto = $isTenantWorkspace ? asset(app(\App\Services\Tenancy\WorkspacePresentationService::class)->headerPhoto($activeTenant, experience: $experienceProfile)) : null;
   $brandWordmark = $workspaceName ?? trim((string) $tenantBrand['display_name']);
   $brandHasFullLogo = $workspaceName === null && $brandHasFullLogo;
-  $assistantHref = $isLandlordShell
-      ? route('shopify.embedded.assistant', absolute: false)
-      : route('account-help.index', absolute: false);
+  $assistantHref = ($navigationShell['can_use_account_help'] ?? false) && $activeTenant
+      ? route('account-help.index', ['tenant' => $activeTenant->id], absolute: false)
+      : null;
   $footerUserName = trim((string) ($user?->name ?? '')) !== ''
       ? trim((string) $user?->name)
       : trim((string) ($user?->email ?? 'User'));
@@ -185,19 +185,35 @@
         <span>{{ $employeePreview ? 'Exit employee view' : 'Employee view' }}</span>
       </a>
     @endif
-    <a
-      href="{{ $assistantHref }}"
-      wire:navigate
-      class="mf-global-bud"
-      data-assistant-entry
-      aria-label="Open Bud assistant"
-      title="Open Bud assistant"
-    >
-      <flux:icon.sparkles class="size-4" aria-hidden="true" />
-      <span>Ask Bud</span>
-    </a>
-    @if($isTenantWorkspace && collect($navigationShell['items'] ?? [])->contains('key', 'account-help'))
-      <a class="eb-person-help" href="{{ route('account-help.index', ['tenant' => $activeTenant->slug]) }}#setup-support" aria-label="Talk to a person" title="Talk to a person">
+    @if($isLandlordShell)
+      <button type="button" class="mf-global-bud" data-assistant-entry popovertarget="eb-bud-workspaces" aria-label="Ask Bud" title="Ask Bud">
+        <flux:icon.sparkles class="size-4" aria-hidden="true" />
+        <span>Ask Bud</span>
+      </button>
+      <section popover id="eb-bud-workspaces" aria-labelledby="eb-bud-context">
+        <h2 id="eb-bud-context">Ask Bud</h2>
+        <p>Choose a workspace to get help with its setup, website or connections.</p>
+        @foreach($workspaceShortcuts->whereNotNull('help') as $option)
+          <a href="{{ $option['help'] }}">
+            <img src="{{ asset($option['photo']) }}" width="28" height="28" alt="">
+            <span>{{ $option['label'] }}</span>
+          </a>
+        @endforeach
+        @if($workspaceDirectory)
+          <a href="{{ $workspaceDirectory['href'] }}"><flux:icon.squares-2x2 class="size-5" /> Browse workspaces</a>
+          <p>Open any workspace you manage, then choose Ask Bud.</p>
+        @endif
+      </section>
+      <a class="eb-person-help" href="{{ route('landlord.support-tickets.index') }}" aria-label="Support inbox" title="Support inbox">
+        <flux:icon.inbox class="size-5" aria-hidden="true" />
+        <span>Support inbox</span>
+      </a>
+    @elseif($assistantHref)
+      <a href="{{ $assistantHref }}" class="mf-global-bud" data-assistant-entry aria-label="Ask Bud" title="Ask Bud">
+        <flux:icon.sparkles class="size-4" aria-hidden="true" />
+        <span>Ask Bud</span>
+      </a>
+      <a class="eb-person-help" href="{{ $assistantHref }}#setup-support" aria-label="Talk to a person" title="Talk to a person">
         <flux:icon.lifebuoy class="size-5" aria-hidden="true" />
         <span>Talk to a person</span>
       </a>
@@ -554,6 +570,8 @@
     function scrollTop() {
       const main = document.getElementById('app-main');
       const doScroll = () => {
+        // Preserve native anchor navigation, including the ticket form below Bud on phones.
+        if (window.location.hash && document.getElementById(window.location.hash.slice(1))) return;
         if (main) {
           main.scrollTop = 0;
         }

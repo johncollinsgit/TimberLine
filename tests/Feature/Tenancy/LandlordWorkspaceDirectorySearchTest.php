@@ -163,6 +163,11 @@ test('the directory shows my current shortcuts without stale memberships', funct
         'pinned' => [$saved->id, $old->id], 'recent' => [$last->id, $old->id, $saved->id],
     ]]])->save();
     $this->actingAs($this->operator);
+    $this->get($this->directory)->assertOk()
+        ->assertSee('popovertarget="eb-bud-workspaces"', false)
+        ->assertSee('href="/account-help?tenant='.$saved->id.'"', false)
+        ->assertDontSee('href="/account-help?tenant='.$old->id.'"', false)
+        ->assertSeeText('Support inbox')->assertDontSee('href="/assistant"', false);
     $this->get($this->directory.'?q=Saved&onboarding_filter=pinned')
         ->assertOk()->assertViewHas('directoryCounts', ['all' => 3, 'needs_attention' => 3, 'pinned' => 1])
         ->assertSee('aria-label="Unpin Saved Oak"', false)->assertSee('data-pinned', false);

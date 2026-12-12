@@ -33,6 +33,27 @@ function invitationFixture(string $global = 'admin', string $pivot = 'member', b
     return [$tenant, $user];
 }
 
+test('during setup the included guide can hand a question to a person without granting paid AI', function () {
+    [$tenant, $user] = invitationFixture('member');
+    $params = ['tenant' => $tenant->id];
+    $home = route('account-help.index', $params);
+    $ask = route('account-help.bud.ask', $params);
+    $this->actingAs($user)->get($home)->assertOk()
+        ->assertSee($ask, false)->assertSeeText('Ask Bud')->assertDontSeeText('Request Bud AI');
+    $question = 'What needs my attention?';
+    $this->from($home)->post($ask, ['question' => $question, 'workflow' => 'branches'])
+        ->assertRedirect($home)->assertSessionHas('bud_answer');
+    $this->get($home)->assertOk()->assertSeeText($question);
+    $this->assertDatabaseCount('tenant_support_tickets', 0);
+    $this->from($home)->post($ask, ['question' => $question, 'workflow' => 'branches', 'escalate' => 1])
+        ->assertRedirect($home)->assertSessionHas('bud_answer.ticket_id');
+    $this->assertDatabaseCount('tenant_support_tickets', 1);
+    $this->assertDatabaseHas('tenant_support_tickets', ['tenant_id' => $tenant->id]);
+    $this->post(route('account-help.bud.ai.request', $params))->assertRedirect();
+    expect($tenant->setupStatus->fresh()->landlord_review_status)->toBe('waiting_on_everbranch');
+    $this->assertDatabaseCount('tenant_module_entitlements', 0);
+});
+
 test('a staff account with ordinary workspace membership can skip from its tenant home and resume setup later', function () {
     [$tenant, $user] = invitationFixture();
     $params = ['tenant' => $tenant->slug];

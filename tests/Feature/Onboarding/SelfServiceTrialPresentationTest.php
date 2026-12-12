@@ -103,6 +103,8 @@ test('trial settings and setup guide route owners to admitted screens and preser
         $this->travelTo(\Carbon\CarbonImmutable::parse(app(SelfServiceTrialService::class)->status($this->tenant)['ends_at']));
     }
     $params = ['tenant' => $this->tenant->slug];
+    $this->get(route('account-help.index', ['tenant' => $this->tenant->id]))->assertOk()
+        ->assertSeeText('Ask Bud')->assertSeeText('Talk to a person')->assertDontSeeText('Request Bud AI');
     $this->get(route('workspace.guide', $params))->assertOk()
         ->assertSeeText('A Branch is a tool')
         ->assertSeeText('After activation')

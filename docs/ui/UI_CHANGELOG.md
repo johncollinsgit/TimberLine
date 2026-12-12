@@ -4,6 +4,10 @@ Open **Choose theme** in the top bar. Studio is the default with a mountain side
 
 In Workspaces, click the photo or name to enter an authorized workspace, or open client administration where no console membership exists. Use the star to pin, the three dots for client actions, and / to search this directory. Ask Bud opens the existing assistant. Talk to a person links to the support ticket form. The flagship production home puts pour lists and the pouring queue ahead of setup and field tools.
 
+Ask Bud in the organizer view shows eligible pinned or recent workspaces beside a separate Support inbox link. Inside a workspace, eligible users can ask the included guide or choose Talk to a person to open the ticket form. Setup can continue while a question is open. Restricted staff keep the separate setup request. Paid model access still requires approval.
+
+Product options keep a 44-pixel control height in WebKit.
+
 ## Maker setup, production navigation and workspace directory
 
 The public homepage links directly to the template picker, maker example, Branch directory and pricing. New owners can distinguish private setup from plan activation. The Website page separates preview, publication, checkout and shipping. Browse branches groups the available actions and preserves request status. Trial users see settings destinations available to their plan.
