@@ -101,12 +101,12 @@ body:has(.clip-enhanced) :is(.site-header,.site-footer,.mobile-dock){display:non
     .clip-tools svg{height:22px}
     .clip-room .clip-screen .mm-bottom{padding-bottom:max(4px,env(safe-area-inset-bottom))}
 }
-/* The viewer logo sits outside the footage and stays put during swipes. */
+/* On phones show the animated tent end of the wordmark. The viewer
+   floats above the film without taking any of its height. */
 @media(max-width:680px) and (orientation:portrait){
-    .clip-room{--top-bar:calc(48px + max(4px,env(safe-area-inset-top)))}
-    .clip-room .clip-screen{margin-top:var(--top-bar);height:calc(100dvh - var(--top-bar))}
-    .clip-room .clip-top{top:-48px;right:10px}
-    .clip-room .clip-tools{right:10px}
+    .clip-room .clip-back{left:6px;top:max(14px,env(safe-area-inset-top));width:44px;height:44px;place-items:center;border-radius:50%}
+    .clip-back .watch-tent{display:grid;align-items:center;overflow:hidden;border-radius:50%;width:42px;height:42px;background:#14352c;box-shadow:0 0 0 1px #ffffffac,0 2px 6px #0003}
+    .clip-back .watch-tent img{width:118px;max-width:none;margin-left:-3px;clip-path:inset(1px 0);filter:none}
 }
 @media(orientation:landscape) and (max-height:560px) and (min-width:520px){
     .clip-room .clip-back{width:min(110px,calc((100vw - var(--frame))/2 - 20px))}

@@ -20,7 +20,7 @@ async function openGuide(page: Page, retry = false, clips = false) {
     return {requests, errors, guide:page.locator('[data-mm-guide]'), shopLoads:()=>shopLoads};
 }
 
-test('clips open muted, swipe between films and load comments, saves and shopping in place', async ({page}) => {
+test('clips open muted, swipe between films and load comments, saves and shopping in place', async ({page, isMobile}) => {
     test.setTimeout(60_000);
     await page.addInitScript(() => {
         Object.defineProperty(navigator, 'share', {value:async ({url}: ShareData) => {
@@ -37,6 +37,12 @@ test('clips open muted, swipe between films and load comments, saves and shoppin
     await expect(active.locator('.clip-maker .craft-avatar')).toBeVisible();
     await expect(page.locator('.clip-back')).toHaveAccessibleName('Back to Watch');
     await expect(page.locator('.clip-back .watch-tent img')).toBeVisible();
+    if (isMobile) {
+        const bounds=await active.locator('.clip-screen').boundingBox();
+        expect(bounds!.y).toBeCloseTo(0,0);
+        expect(bounds!.height).toBeCloseTo(page.viewportSize()!.height,0);
+        expect((await page.locator('.clip-back').boundingBox())!.width).toBeLessThanOrEqual(46);
+    }
     await expect(active.locator('img[src*="markets-makers-wordmark"]')).toHaveCount(0);
     await expect(share).toBeInViewport();
     await expect(profile).toHaveAttribute('href', (await active.locator('.clip-maker').getAttribute('href'))!);
