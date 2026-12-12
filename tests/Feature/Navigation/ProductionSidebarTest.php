@@ -24,7 +24,10 @@ beforeEach(function () {
 });
 
 test('the production menu keeps each authorized sidebar destination once, including the customer and shipping tools', function () {
-    $response = $this->get('http://modern-forestry.theeverbranch.com/dashboard')->assertOk();
+    $response = $this->get('http://modern-forestry.theeverbranch.com/dashboard')->assertOk()
+        ->assertSeeText('Review pour lists')->assertSeeText('Pouring queue')
+        ->assertSeeText('Setup and additional tools')->assertDontSeeText('Field service workspace')
+        ->assertSee('data-eb-design="studio"', false)->assertSeeText('Ask Bud')->assertSeeText('Talk to a person');
     $document = new DOMDocument;
     @$document->loadHTML($response->getContent());
     $xpath = new DOMXPath($document);

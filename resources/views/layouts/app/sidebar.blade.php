@@ -60,7 +60,7 @@
   );
   $showDataTools = $canAccessOps && ! $isLandlordShell;
   $hrefDashboard = $isLandlordShell ? route('landlord.dashboard') : route('dashboard');
-  $workspaceLabel = (string) ($workspace['label'] ?? 'Unified workspace');
+  $workspaceLabel = $productionSidebar ? ($activeTenant?->name ?? 'Production') : (string) ($workspace['label'] ?? 'Workspace');
   $workspaceSubtitle = (string) ($workspace['subtitle'] ?? 'One product surface that adapts to the tenant in front of it.');
   $commandPlaceholder = (string) ($workspace['command_placeholder'] ?? 'Search or ask what you want to do...');
   $consoleSwitches = collect((array) ($navigationShell['console_switches'] ?? []))
@@ -104,17 +104,19 @@
       'administration' => $adminActive,
       'marketing' => $marketingActive,
   ];
-  $topbarContextPills = [];
-  if ($isLandlordShell) {
-      $topbarContextPills[] = 'Operator view';
-      $topbarContextPills[] = 'Safe controls';
-  } elseif (! empty($experienceProfile['tenant_name'] ?? null)) {
-      $topbarContextPills[] = $workspaceName ?? (string) $experienceProfile['tenant_name'];
-      $topbarContextPills[] = strtoupper((string) ($experienceProfile['channel_type'] ?? 'direct'));
+  $onDirectory = request()->routeIs('landlord.tenants.index');
+  $activeSection = $orderedSidebarItems->first(fn ($item) => !empty($item['current']) || collect($item['children'] ?? [])->contains('current', true));
+  $locationLabel = $onDirectory ? 'Clients' : ($activeSection['label'] ?? $title ?? ($isLandlordShell ? 'Admin' : 'Home'));
+  $railLinks = $orderedSidebarItems->filter(fn ($item) => filled($item['label'] ?? null))->values();
+  if ($workspaceDirectory && $isLandlordShell) {
+      $railLinks->splice(1, 0, [[
+          'key' => 'workspace-directory', 'label' => 'Workspaces', 'href' => $workspaceDirectory['href'],
+          'icon' => 'squares-2x2', 'current' => $onDirectory, 'standalone_app' => true,
+      ]]);
   }
 @endphp
 <!DOCTYPE html>
-<html lang="{{ str_replace('_', '-', app()->getLocale()) }}" data-workspace-light>
+<html lang="{{ str_replace('_', '-', app()->getLocale()) }}" data-workspace-light data-eb-design="{{ \App\Services\Tenancy\WorkspaceAppearance::theme($user) }}">
 <head>
   @include('partials.head')
 </head>
@@ -152,13 +154,19 @@
       <span class="mf-global-brand-mark" aria-hidden="true"><img src="{{ asset('brand/everbranch-mark.svg') }}" alt="" /></span>
       <span>Everbranch</span>
     </a>
+    <div class="eb-location">
+      <a href="{{ $workspaceHome }}" wire:navigate>{{ $isLandlordShell ? 'Organizer' : ($workspaceName ?: $activeTenant?->name ?: 'Workspace') }}</a>
+      <flux:icon.chevron-right class="size-3.5" aria-hidden="true" />
+      <strong>{{ $locationLabel }}</strong>
+    </div>
   </div>
+  @include('layouts.app.workspace-navigation')
 
   <button
     type="button"
     data-command-trigger
     class="mf-global-search"
-    aria-label="Search or ask what you want to do..."
+    aria-label="Search or ask what you want to do..." title="Search commands (⌘ K)"
   >
     <flux:icon.magnifying-glass class="size-4" aria-hidden="true" />
     <span class="mf-global-search-placeholder">Search</span>
@@ -170,9 +178,7 @@
       <flux:icon.microphone class="size-4" aria-hidden="true" />
       <span>Speak</span>
     </button>
-    @foreach($topbarContextPills as $pill)
-      <span class="mf-global-context">{{ $pill }}</span>
-    @endforeach
+    @include('partials.workspace-theme-picker')
     @if(! $isLandlordShell && $isAdmin)
       <a href="{{ $employeePreviewHref }}" wire:navigate class="mf-global-employee-preview" title="{{ $employeePreview ? 'Return to the administrator workspace' : 'Preview the employee workspace' }}">
         <flux:icon :icon="$employeePreview ? 'arrow-uturn-left' : 'eye'" class="size-4" aria-hidden="true" />
@@ -187,14 +193,21 @@
       aria-label="Open Bud assistant"
       title="Open Bud assistant"
     >
-      <img src="{{ $brandMarkSrc }}" alt="" aria-hidden="true" />
-      <span>Bud</span>
+      <flux:icon.sparkles class="size-4" aria-hidden="true" />
+      <span>Ask Bud</span>
     </a>
+    @if($isTenantWorkspace && collect($navigationShell['items'] ?? [])->contains('key', 'account-help'))
+      <a class="eb-person-help" href="{{ route('account-help.index', ['tenant' => $activeTenant->slug]) }}#setup-support" aria-label="Talk to a person" title="Talk to a person">
+        <flux:icon.lifebuoy class="size-5" aria-hidden="true" />
+        <span>Talk to a person</span>
+      </a>
+    @endif
   </div>
 </header>
 
 <div class="mf-global-layout flex">
 
+  <button class="eb-drawer-curtain" type="button" tabindex="-1" data-rail-dismiss aria-label="Close navigation"></button>
   {{-- Sidebar --}}
   <flux:sidebar
     id="app-sidebar"
@@ -349,6 +362,19 @@
         </flux:sidebar.group>
       </flux:sidebar.nav>
 
+      @if($workspaceDirectory && $workspaceShortcuts->isNotEmpty() && $isLandlordShell)
+        <nav class="eb-rail-shortcuts" aria-label="Workspace shortcuts">
+          @foreach($workspaceShortcuts->groupBy('group') as $group => $shortcuts)
+            <h3>{{ $group }}</h3>
+            @foreach($shortcuts as $shortcut)
+              <a href="{{ $shortcut['href'] }}">
+                <img width="26" height="26" alt="" loading="lazy" src="{{ asset($shortcut['photo']) }}">
+                <span>{{ $shortcut['label'] }}</span>
+              </a>
+            @endforeach
+          @endforeach
+        </nav>
+      @endif
       <flux:spacer />
 
       @auth

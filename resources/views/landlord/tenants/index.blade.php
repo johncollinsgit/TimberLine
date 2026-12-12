@@ -18,39 +18,59 @@
         @endif
 
         <section class="ws-directory">
-            <div class="flex flex-wrap items-center justify-between gap-3">
-                <h1 class="text-2xl font-semibold text-zinc-950">Workspaces</h1>
-                <a href="{{ route('landlord.tenants.create') }}" class="ws-directory-add">
-                    <flux:icon.plus class="size-4" aria-hidden="true" />
-                    Add workspace
+            <div class="ws-directory-heading">
+                <div>
+                    <span class="ws-directory-kicker">Everbranch Admin</span>
+                    <h1>Workspaces</h1>
+                    <p>{{ number_format($directoryCounts['all']) }} {{ Str::plural('workspace', $directoryCounts['all']) }} · {{ number_format($directoryCounts['needs_attention']) }} {{ $directoryCounts['needs_attention'] === 1 ? 'needs' : 'need' }} your attention</p>
+                </div>
+                <a href="{{ route('landlord.tenants.create') }}" class="ws-directory-add" aria-label="Add workspace">
+                    <flux:icon.plus class="size-5" aria-hidden="true" />
+                    <span>Add workspace</span>
                 </a>
             </div>
-
-            <form data-directory-filter method="GET" action="{{ route('landlord.tenants.index') }}" class="mt-4 flex flex-wrap items-end gap-3 text-sm">
-                <label class="ws-directory-query">
-                    Search by name
-                    <span class="ws-directory-search">
-                        <flux:icon.magnifying-glass class="size-5 shrink-0" aria-hidden="true" />
-                        <input type="search" name="q" value="{{ $search }}" maxlength="120" enterkeyhint="search"
-                            placeholder="Workspace name or slug" autocomplete="off" aria-controls="directory-results">
-                    </span>
-                </label>
-                <label class="ws-directory-filter">
-                    Status
-                    <select name="onboarding_filter" class="rounded-lg border border-zinc-300 px-2 py-1" onchange="this.form.requestSubmit()">
-                        @foreach ($onboardingFilterOptions as $value => $label)
-                            <option value="{{ $value }}" @selected($activeOnboardingFilter === $value)>{{ $label }}</option>
-                        @endforeach
-                    </select>
-                </label>
+            <div class="ws-directory-tools">
+                <nav class="ws-directory-tabs" aria-label="Workspace filters">
+                    @foreach (['all' => 'All', 'needs_attention' => 'Needs attention', 'pinned' => 'Pinned'] as $filter => $label)
+                        <a data-directory-tab href="{{ route('landlord.tenants.index', array_filter(['q' => $search, 'onboarding_filter' => $filter === 'all' ? '' : $filter], fn ($value) => $value !== '')) }}"
+                            @if($activeOnboardingFilter === $filter) aria-current="page" @endif>
+                            {{ $label }} <span>{{ number_format($directoryCounts[$filter]) }}</span>
+                        </a>
+                    @endforeach
+                    <label class="ws-directory-filter" title="More status filters">
+                        <span class="sr-only">Filter by status</span>
+                        <flux:icon.adjustments-horizontal class="size-5" />
+                        <select name="onboarding_filter" form="workspace-filter" onchange="this.form.requestSubmit()">
+                            @foreach ($onboardingFilterOptions as $value => $label)
+                                <option value="{{ $value }}" @selected($activeOnboardingFilter === $value)>{{ $label }}</option>
+                            @endforeach
+                        </select>
+                    </label>
+                </nav>
+                <div class="ws-directory-controls">
+                    <form id="workspace-filter" data-directory-filter method="GET" action="{{ route('landlord.tenants.index') }}">
+                        <label class="ws-directory-search">
+                            <flux:icon.magnifying-glass class="size-5" aria-hidden="true" />
+                            <span class="sr-only">Search by name or workspace slug</span>
+                            <input type="search" name="q" value="{{ $search }}" maxlength="120" enterkeyhint="search"
+                                placeholder="Search workspaces" autocomplete="off" aria-controls="directory-results">
+                            <kbd aria-hidden="true">/</kbd>
+                        </label>
+                        <noscript><button type="submit">Apply</button></noscript>
+                    </form>
+                    <fieldset class="ws-directory-view">
+                        <legend class="sr-only">Directory layout</legend>
+                        <label><input type="radio" name="directory-layout" value="grid" checked><span><flux:icon.squares-2x2 class="size-5" /><span class="sr-only">Grid</span></span></label>
+                        <label><input type="radio" name="directory-layout" value="list"><span><flux:icon.list-bullet class="size-5" /><span class="sr-only">List</span></span></label>
+                    </fieldset>
+                </div>
+            </div>
+            <div class="ws-directory-applied">
+                @if(!array_key_exists($activeOnboardingFilter, $directoryCounts))
+                    <span>{{ $onboardingFilterOptions[$activeOnboardingFilter] }}</span>
+                @endif
                 <a data-clear-filters href="{{ route('landlord.tenants.index') }}" @if($search === '' && $activeOnboardingFilter === 'all') hidden @endif>Clear filters</a>
-                <noscript><button type="submit">Apply</button></noscript>
-            </form>
-            <fieldset class="ws-directory-view">
-                <legend class="sr-only">Directory layout</legend>
-                <label><input type="radio" name="directory-layout" value="grid" checked><span>Grid</span></label>
-                <label><input type="radio" name="directory-layout" value="list"><span>List</span></label>
-            </fieldset>
+            </div>
             <div id="directory-results" data-directory-results>
                 @include('landlord.tenants.partials.directory-results')
             </div>

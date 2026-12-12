@@ -1,3 +1,9 @@
+## Four personal workspace designs
+
+Open **Choose theme** in the top bar. Studio is the default with a mountain sidebar and photo tiles. Evergreen pairs a dark header with a light sidebar. Field Guide has horizontal navigation and an All tools menu. Workbench has a compact rail and a dark directory. Dedicated editors and existing forms retain their own readable surfaces. The preference belongs to the signed-in person across workspaces. The picker reports when a choice could only be stored in that browser. Public websites, the campus demo, checkout and tenant permissions do not use this preference.
+
+In Workspaces, click the photo or name to enter an authorized workspace, or open client administration where no console membership exists. Use the star to pin, the three dots for client actions, and / to search this directory. Ask Bud opens the existing assistant. Talk to a person links to the support ticket form. The flagship production home puts pour lists and the pouring queue ahead of setup and field tools.
+
 ## Maker setup, production navigation and workspace directory
 
 The public homepage links directly to the template picker, maker example, Branch directory and pricing. New owners can distinguish private setup from plan activation. The Website page separates preview, publication, checkout and shipping. Browse branches groups the available actions and preserves request status. Trial users see settings destinations available to their plan.

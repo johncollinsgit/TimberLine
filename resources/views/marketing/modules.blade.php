@@ -326,7 +326,7 @@
                 <h1 class="text-xl font-semibold">Find a Branch to add</h1>
                 <p class="branch-directory__copy">Each Branch adds a tool to this workspace. Review its price and setup steps. Track requests in Setup.</p>
                 @unless($hostedBillingReady ?? false)
-                    <p class="branch-directory__copy">Guided setup is available here. Online checkout is unavailable.</p>
+                    <p class="branch-directory__copy">We can guide you through setup. Online checkout is not active here.</p>
                 @endunless
             </div>
             <h1 class="text-xl font-semibold" x-show="tab === 'branches'">Your Branches</h1>

@@ -107,6 +107,13 @@ class WorkspacePicker extends HTMLElement {
       document.querySelectorAll('workspace-picker input[name="q"]').forEach(input => {
         if (input !== (directoryInput ?? this.input)) input.value = (directoryInput ?? this.input).value;
       });
+      // Keep the filter links in step with the query even during a pending search.
+      for (const tab of filter.closest(".ws-directory").querySelectorAll("[data-directory-tab]")) {
+        const href = new URL(tab.href);
+        if (term) href.searchParams.set("q", term);
+        else href.searchParams.delete("q");
+        tab.href = href.href;
+      }
       const previousSearch = new URL(location.href).searchParams.get("q") || "";
       if (term !== previousSearch || directoryResults.getAttribute("aria-busy") === "true") {
         directoryResults.setAttribute("aria-busy", "true");
@@ -170,7 +177,10 @@ class WorkspacePicker extends HTMLElement {
         if (results) {
           results.removeAttribute("aria-busy");
           const status = results.querySelector('[role="status"]');
-          if (status) status.textContent = "Search unavailable. Press Enter to reload these results.";
+          if (status) {
+            status.classList.remove("sr-only");
+            status.textContent = "Search unavailable. Press Enter to reload these results.";
+          }
         } else {
           this.status.textContent = "Search unavailable. Open the directory to continue.";
         }
@@ -225,6 +235,15 @@ class WorkspacePicker extends HTMLElement {
 export function mountWorkspacePicker() {
   if (customElements.get("workspace-picker")) return;
   customElements.define("workspace-picker", WorkspacePicker);
+  document.addEventListener("keydown", event => {
+    if (event.key !== "/" || event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || event.isComposing) return;
+    if (event.target.closest('input:not([type="radio"], [type="checkbox"]), textarea, select, [contenteditable]') || document.querySelector("dialog[open], :popover-open")) return;
+    const field = document.querySelector('[data-directory-filter] input[name="q"]');
+    if (!field) return;
+    event.preventDefault();
+    field.focus();
+    field.select();
+  });
   // Reuse the same cancellable server search for the local field and the sidebar.
   document.addEventListener("input", event => {
     if (!event.target.matches('[data-directory-filter] input[name="q"]')) return;

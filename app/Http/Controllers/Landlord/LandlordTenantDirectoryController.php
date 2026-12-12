@@ -150,19 +150,8 @@ class LandlordTenantDirectoryController extends Controller
         if (in_array($onboardingFilter, ['pinned', 'recent'], true)) {
             $ids = $onboardingFilter === 'pinned' ? $pinnedIds : $preferences->recentIds($user);
             $query->whereKey($ids)->whereIn('id', $user->tenants()->wherePivot('membership_active', true)->select('tenants.id')->toBase());
-        } elseif ($onboardingFilter === 'needs_attention' && Schema::hasTable('tenant_access_profiles')) {
-            // Match the dashboard definition before pagination, including workspaces with no events.
-            $query->where(function (Builder $group): void {
-                $group->whereDoesntHave('users');
-                $group->orWhereDoesntHave('accessProfile')
-                    ->orWhere(function (Builder $shop): void {
-                        $shop->whereHas('accessProfile', fn (Builder $profile) => $profile->whereRaw("lower(trim(coalesce(operating_mode, 'shopify'))) = ?", ['shopify']))
-                            ->whereDoesntHave('shopifyStores', fn (Builder $stores) => $stores->whereNotNull('installed_at'));
-                    });
-                if (Schema::hasTable('integration_health_events')) {
-                    $group->orWhereHas('integrationHealthEvents', fn (Builder $events) => $events->where('status', 'open'));
-                }
-            });
+        } elseif ($onboardingFilter === 'needs_attention') {
+            $this->filterNeedsAttention($query);
         } elseif (! in_array($onboardingFilter, ['all', 'needs_attention'], true)) {
             $onboardingSummaries = $journeyDiagnostics->directorySummaries((clone $query)->select('id')->pluck('id')->all());
             $filteredSummaries = array_filter($onboardingSummaries, static fn (array $summary): bool => match ($onboardingFilter) {
@@ -204,8 +193,18 @@ class LandlordTenantDirectoryController extends Controller
             return response()->view('landlord.tenants.partials.directory-results', $results, 200, $headers);
         }
 
+        // The three tabs count the full directory, independent of search and pagination.
+        // Reuse the same conditions as the list, without fetching workspace records.
+        $attention = Tenant::query();
+        $this->filterNeedsAttention($attention);
+
         return response()->view('landlord.tenants.index', [
             ...$results,
+            'directoryCounts' => [
+                'all' => $search === '' && $onboardingFilter === 'all' ? $page->total() : Tenant::query()->count(),
+                'needs_attention' => $attention->count(),
+                'pinned' => $pinnedIds === [] ? 0 : $user->tenants()->wherePivot('membership_active', true)->whereIn('tenants.id', $pinnedIds)->count(),
+            ],
             'tenantRoleOptions' => $this->tenantRoleOptions(),
             'tenantTypeOptions' => $this->tenantTypeOptions(),
             'tenantStatusOptions' => $this->tenantStatusOptions(),
@@ -214,6 +213,23 @@ class LandlordTenantDirectoryController extends Controller
             'defaultTenantStatus' => 'active',
             'onboardingFilterOptions' => $onboardingFilterOptions,
         ], 200, $headers);
+    }
+
+    private function filterNeedsAttention(Builder $query): void
+    {
+        if (Schema::hasTable('tenant_access_profiles')) {
+            $query->where(function (Builder $group): void {
+                $group->whereDoesntHave('users');
+                $group->orWhereDoesntHave('accessProfile')
+                    ->orWhere(function (Builder $shop): void {
+                        $shop->whereHas('accessProfile', fn (Builder $profile) => $profile->whereRaw("lower(trim(coalesce(operating_mode, 'shopify'))) = ?", ['shopify']))
+                            ->whereDoesntHave('shopifyStores', fn (Builder $stores) => $stores->whereNotNull('installed_at'));
+                    });
+                if (Schema::hasTable('integration_health_events')) {
+                    $group->orWhereHas('integrationHealthEvents', fn (Builder $events) => $events->where('status', 'open'));
+                }
+            });
+        }
     }
 
     public function create(TenantBlueprintProfileService $blueprintService): View

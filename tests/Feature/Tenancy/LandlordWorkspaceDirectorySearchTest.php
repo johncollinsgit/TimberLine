@@ -135,6 +135,11 @@ test('directory photos and the dashboard attention filter preserve each workspac
     $this->actingAs($this->operator)->get($this->directory)
         ->assertOk()->assertSeeText('Search by name')
         ->assertSee('aria-controls="directory-results"', false)
+        ->assertViewHas('directoryCounts', ['all' => 3, 'needs_attention' => 2, 'pinned' => 0])
+        ->assertSee('aria-label="Manage Maple Studio"', false)
+        ->assertSee('popovertarget="workspace-details-'.$pending->id.'"', false)
+        ->assertSee('aria-labelledby="workspace-title-'.$pending->id.'"', false)
+        ->assertSee('form="workspace-filter"', false)
         ->assertSeeText('Add workspace')->assertSeeText('Review EasyPost connections')
         ->assertSee('name="directory-layout"', false)
         ->assertSee('brand/workspace-photos/modern-forestry.webp', false)
@@ -158,6 +163,9 @@ test('the directory shows my current shortcuts without stale memberships', funct
         'pinned' => [$saved->id, $old->id], 'recent' => [$last->id, $old->id, $saved->id],
     ]]])->save();
     $this->actingAs($this->operator);
+    $this->get($this->directory.'?q=Saved&onboarding_filter=pinned')
+        ->assertOk()->assertViewHas('directoryCounts', ['all' => 3, 'needs_attention' => 3, 'pinned' => 1])
+        ->assertSee('aria-label="Unpin Saved Oak"', false)->assertSee('data-pinned', false);
     foreach (['pinned' => $saved, 'recent' => $last] as $filter => $expected) {
         $this->get($this->directory.'?onboarding_filter='.$filter, ['X-Workspace-Results' => '1'])
             ->assertOk()->assertSeeText($expected->name)->assertDontSeeText('Old Fir')

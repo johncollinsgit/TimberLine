@@ -65,3 +65,32 @@ test('the platform console keeps its own identity apart from an active tenant', 
         ->assertSee('data-workspace-light', false)->assertSee('data-eb-workspace="showcase"', false)
         ->assertSee('data-eb-landlord="showcase"', false)->assertDontSee('data-workspace-palette=', false);
 });
+
+test('workspace designs follow one person across workspaces without changing other preferences', function (string $theme) {
+    $preferences = ['theme' => 'get-shit-done', 'sidebar_order' => ['orders'], 'wide_layout' => true];
+    $this->actor->forceFill(['ui_preferences' => $preferences])->save();
+    $other = User::factory()->create(['is_active' => true, 'role' => 'admin']);
+    $other->tenants()->attach($this->tenant, ['role' => 'owner', 'membership_active' => true]);
+    $second = Tenant::create(['name' => 'Second Workshop', 'slug' => 'second-workshop']);
+    $this->actor->tenants()->attach($second, ['role' => 'owner', 'membership_active' => true]);
+
+    $this->get($this->setupUrl)->assertOk()->assertSee('data-eb-design="studio"', false)
+        ->assertSee('aria-label="Choose theme"', false);
+    $this->postJson(route('ui.preferences.theme'), ['theme' => $theme, 'appearance_only' => true])
+        ->assertExactJson(['ok' => true, 'theme' => $theme]);
+    expect($this->actor->fresh()->ui_preferences)->toMatchArray([...$preferences, 'workspace_theme' => $theme]);
+    $this->actingAs($this->actor->refresh())->get(route('workspace-settings.setup', ['tenant' => $second->slug]))
+        ->assertOk()->assertSee('data-eb-design="'.$theme.'"', false)->assertSee('data-selected="'.$theme.'"', false);
+    $this->actingAs($other)->get($this->setupUrl)->assertOk()->assertSee('data-eb-design="studio"', false);
+})->with(['studio', 'evergreen', 'field-guide', 'workbench']);
+
+test('invalid designs fall back safely and legacy navigation cannot overwrite a personal design', function () {
+    $this->actor->forceFill(['ui_preferences' => ['workspace_theme' => 'unknown']])->save();
+    $this->get($this->setupUrl)->assertOk()->assertSee('data-eb-design="studio"', false);
+    $endpoint = route('ui.preferences.theme');
+    $this->postJson($endpoint, ['theme' => 'unknown', 'appearance_only' => true])->assertUnprocessable();
+    $this->postJson($endpoint, ['theme' => 'studio'])->assertUnprocessable();
+    $this->postJson($endpoint, ['theme' => 'workbench', 'appearance_only' => true])->assertOk();
+    $this->postJson($endpoint, ['theme' => 'forestry-green'])->assertOk();
+    expect($this->actor->fresh()->ui_preferences)->toMatchArray(['workspace_theme' => 'workbench', 'theme' => 'forestry-green']);
+});

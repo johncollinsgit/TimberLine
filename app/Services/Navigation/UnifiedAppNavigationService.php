@@ -752,6 +752,7 @@ class UnifiedAppNavigationService
                 'label' => trim((string) $tenant->name) !== '' ? trim((string) $tenant->name) : 'Workspace',
                 'descriptor' => 'Tenant console',
                 'group' => $group,
+                'photo' => \App\Support\Tenancy\WorkspacePhoto::path((string) $tenant->slug),
                 'manage' => $isOperator ? $consoleUrl->manage($tenant) : null,
                 'href' => $consoleUrl->forTenant($tenant),
                 'active' => $currentTenant && (int) $currentTenant->id === (int) $tenant->id,
