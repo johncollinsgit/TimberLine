@@ -1,3 +1,7 @@
+## Markets & Makers tent
+
+The site header opens the curtains and lights the tent once. Reduced motion displays the lit booth immediately. The welcome panel, workspace, footer, sign-in email and company directory share the same mark. A tent without lettering identifies the site at icon sizes.
+
 ## Tina Collins Dance & Sign
 
 The studio logo shows the supported lift from a camp photograph. It appears beside the studio name in the header and footer and as the browser tab icon. The camps page features the original teaching moment.
