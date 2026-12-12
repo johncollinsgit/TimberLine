@@ -153,7 +153,7 @@ class EnsureTenantAccess
             return false;
         }
 
-        if ($request->routeIs('app.start', 'app.setup-status.update', 'account-help.index', 'account-help.store', 'account-help.show', 'account-help.reply', 'onboarding.*', 'landlord.*', 'workspace-settings.*')) {
+        if ($request->routeIs('app.start', 'app.setup-status.update', 'account-help.index', 'account-help.bud.ask', 'account-help.store', 'account-help.show', 'account-help.reply', 'onboarding.*', 'landlord.*', 'workspace-settings.*')) {
             return false;
         }
 

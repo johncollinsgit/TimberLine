@@ -68,7 +68,7 @@
                         </div>
 
                         <p class="mt-6 max-w-xl text-base leading-7 text-zinc-600">
-                            Fresh login should lead with one guided setup flow, not two competing introductions. Finish the guided setup on the right, then use the full setup status below as your ongoing source of truth.
+                            Start with your business and the work you want to manage. You can return here to check your requests and see what still needs review.
                         </p>
 
                         <div class="mt-6 grid gap-3 sm:grid-cols-3">
@@ -88,10 +88,10 @@
 
                         <div class="mt-6 space-y-3 text-sm leading-6 text-zinc-600">
                             <div class="rounded-2xl border border-zinc-200 bg-zinc-50 px-4 py-3">
-                                Pick a starting template, keep only the safe modules you need now, and confirm how Everbranch should guide the workspace.
+                                Pick a template and choose your Branches. Each Branch is a tool for one job, like keeping customer records.
                             </div>
                             <div class="rounded-2xl border border-zinc-200 bg-zinc-50 px-4 py-3">
-                                Billing, paid unlocks, and connector automation still stay review-driven. This first-login flow only captures setup intent safely.
+                                We’ll save your choices for review. You won’t be charged or connected to another service during this step.
                             </div>
                         </div>
 
@@ -111,12 +111,13 @@
                     <h1 class="fb-title-xl">{{ $tenantName }}</h1>
                     <p class="fb-subtitle">
                         @if($showElectricianTutorial && $onboardingComplete)
-                            Your first-login setup is complete. Use this page to review status, current guidance, and the next reviewed steps for your workspace.
+                            Your workspace preferences are saved. Check requests and import plans below.
                         @else
-                            Use this page to track setup status, current guidance, and the next reviewed steps for your workspace.
+                            Check your import plan and requests here. For your business profile and first task, use the setup guide.
                         @endif
                     </p>
 
+                    <a href="{{ route('workspace-settings.setup', ['tenant' => $tenant->slug]) }}" class="fb-btn fb-btn-primary">Go to setup guide</a>
                     <div class="fb-metric-grid">
                         <div class="fb-metric">
                             <div class="fb-metric-label">Plan</div>
@@ -143,7 +144,7 @@
                     <div>
                         <div class="fb-panel-title">Setup status</div>
                         <div class="fb-panel-copy">
-                            This page explains where setup stands today. Shopify is the flagship integration path, but Square, CSV, manual setup, direct workspaces, features, and mobile interest are captured for planning and Everbranch review.
+                            Choose how to bring your records into Everbranch. Saving a preference requests review. Imports, paid tools and connections need separate setup.
                         </div>
                     </div>
                     <div class="fb-state text-xs">

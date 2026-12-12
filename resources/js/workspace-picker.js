@@ -92,27 +92,35 @@ class WorkspacePicker extends HTMLElement {
     this.panel.style.maxHeight = `${Math.max(80, (viewport ? viewport.height + viewport.offsetTop : innerHeight) - anchor.bottom - 12)}px`;
   }
 
-  update() {
+  update(directoryInput = null) {
     this.cancel();
-    const term = this.input.value.trim();
-    const url = new URL(this.form.action);
-    if (term) url.searchParams.set("q", term);
+    const term = (directoryInput ?? this.input).value.trim();
     const directoryResults = document.querySelector("[data-directory-results]");
     const filter = document.querySelector("[data-directory-filter]");
+    const url = new URL(filter?.action ?? this.form.action);
+    if (term) url.searchParams.set("q", term);
     if (directoryResults) {
       if (filter.elements.onboarding_filter.value !== "all") {
         url.searchParams.set("onboarding_filter", filter.elements.onboarding_filter.value);
       }
-      filter.elements.q.value = term;
+      if (!directoryInput) filter.elements.q.value = this.input.value;
       document.querySelectorAll('workspace-picker input[name="q"]').forEach(input => {
-        if (input !== this.input) input.value = this.input.value;
+        if (input !== (directoryInput ?? this.input)) input.value = (directoryInput ?? this.input).value;
       });
+      // Keep the filter links in step with the query even during a pending search.
+      for (const tab of filter.closest(".ws-directory").querySelectorAll("[data-directory-tab]")) {
+        const href = new URL(tab.href);
+        if (term) href.searchParams.set("q", term);
+        else href.searchParams.delete("q");
+        tab.href = href.href;
+      }
       const previousSearch = new URL(location.href).searchParams.get("q") || "";
       if (term !== previousSearch || directoryResults.getAttribute("aria-busy") === "true") {
         directoryResults.setAttribute("aria-busy", "true");
         this.schedule(signal => this.updateDirectory(url, directoryResults, signal));
       }
     }
+    if (directoryInput) return;
     this.directory.href = url.href;
     this.directory.textContent = term ? "See all matches" : "All workspaces";
     this.matches.replaceChildren();
@@ -169,7 +177,10 @@ class WorkspacePicker extends HTMLElement {
         if (results) {
           results.removeAttribute("aria-busy");
           const status = results.querySelector('[role="status"]');
-          if (status) status.textContent = "Search unavailable. Press Enter to reload these results.";
+          if (status) {
+            status.classList.remove("sr-only");
+            status.textContent = "Search unavailable. Press Enter to reload these results.";
+          }
         } else {
           this.status.textContent = "Search unavailable. Open the directory to continue.";
         }
@@ -191,7 +202,7 @@ class WorkspacePicker extends HTMLElement {
     const doc = new DOMParser().parseFromString(await response.text(), "text/html");
     const result = doc.querySelector("[data-workspace-results-fragment]");
     if (!result) throw new Error("Directory unavailable");
-    if (signal.aborted || !container.isConnected || document.querySelector("[data-directory-filter]").elements.q.value !== (url.searchParams.get("q") || "")) return;
+    if (signal.aborted || !container.isConnected || document.querySelector("[data-directory-filter]").elements.q.value.trim() !== (url.searchParams.get("q") || "")) return;
     container.replaceChildren(result);
     container.removeAttribute("aria-busy");
     document.querySelector("[data-clear-filters]").hidden = !url.search;
@@ -224,10 +235,26 @@ class WorkspacePicker extends HTMLElement {
 export function mountWorkspacePicker() {
   if (customElements.get("workspace-picker")) return;
   customElements.define("workspace-picker", WorkspacePicker);
+  document.addEventListener("keydown", event => {
+    if (event.key !== "/" || event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || event.isComposing) return;
+    if (event.target.closest('input:not([type="radio"], [type="checkbox"]), textarea, select, [contenteditable]') || document.querySelector("dialog[open], :popover-open")) return;
+    const field = document.querySelector('[data-directory-filter] input[name="q"]');
+    if (!field) return;
+    event.preventDefault();
+    field.focus();
+    field.select();
+  });
+  // Reuse the same cancellable server search for the local field and the sidebar.
+  document.addEventListener("input", event => {
+    if (!event.target.matches('[data-directory-filter] input[name="q"]')) return;
+    const pickers = [...document.querySelectorAll("workspace-picker")];
+    (pickers.find(picker => picker.getClientRects().length) ?? pickers[0])?.update(event.target);
+  });
   document.addEventListener("click", event => {
     const entry = event.target.closest("[data-focus-workspace-search]");
     if (!entry) return;
-    const field = [...document.querySelectorAll('workspace-picker input[type="search"]')].find(input => input.getClientRects().length);
+    const field = document.querySelector('[data-directory-filter] input[name="q"]')
+      ?? [...document.querySelectorAll('workspace-picker input[type="search"]')].find(input => input.getClientRects().length);
     if (!field) return;
     event.preventDefault();
     const sidebar = entry.closest("#app-sidebar");

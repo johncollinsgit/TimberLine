@@ -126,3 +126,23 @@ test('unknown software verification never becomes a not-owned or Open offer', as
     await expect(page.getByText('Software status could not be confirmed.', { exact: false })).toBeVisible();
     expect(posts).toEqual([]); expect(errors).toEqual([]);
 });
+
+test('branch discovery uses the current tab counts and recovers from empty search', async ({ page }) => {
+    const { errors, posts } = await fixture(page);
+    await page.getByRole('button', { name: 'Add a Branch', exact: true }).click();
+    await expect(page.getByRole('tab', { name: 'Add software' })).toBeFocused();
+    const count = page.getByRole('button', { name: /All Branches/ }).locator('small');
+    const rows = page.locator('[data-branch-card]:visible');
+    await expect.poll(() => rows.count()).toBeGreaterThan(0);
+    await expect(count).toHaveText(String(await rows.count()));
+    await expect(page.getByRole('button', { name: /Customer operations/ })).toHaveCount(1);
+    await page.getByRole('searchbox', { name: 'Find a Branch' }).fill('missing-example-tool');
+    await expect(rows).toHaveCount(0);
+    await page.getByRole('button', { name: 'Clear filters' }).click();
+    await expect.poll(() => rows.count()).toBeGreaterThan(0);
+    await page.getByRole('tab', { name: 'Setup', exact: true }).click();
+    const setupRows = page.locator('[data-branch-card][data-pending="1"], [data-branch-card][data-setup="1"]');
+    await expect(rows).toHaveCount(await setupRows.count());
+    await expect(count).toHaveText(String(await setupRows.count()));
+    expect(posts).toEqual([]); expect(errors).toEqual([]);
+});
