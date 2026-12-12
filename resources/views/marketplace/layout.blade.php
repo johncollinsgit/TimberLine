@@ -5,7 +5,7 @@
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <meta name="description" content="Meet independent makers, watch them work and shop at markets across Upstate South Carolina, western North Carolina and north Georgia.">
     <title>@yield('title', 'The maker market') — Markets & Makers</title>
-    <link rel="icon" type="image/png" href="/images/marketplace/markets-makers-mark.png">
+    <link rel="icon" type="image/png" href="/images/marketplace/markets-makers-mark.png?v=tent">
     <link rel="apple-touch-icon" href="/images/marketplace/app-192.png">
     <link rel="manifest" href="/images/marketplace/app.webmanifest">
     <meta name="theme-color" content="#153f31">
@@ -20,7 +20,12 @@
 @if(config('marketplace.demo') && app()->environment('local'))<div class="demo-notice">Local preview · Example makers, products, and markets · Checkout is off</div>@endif
 <div class="market-masthead{{ request()->routeIs('marketplace.public.sell') ? ' market-masthead-sell' : '' }}">
 <header class="site-header">
-    <a class="wordmark" href="{{ $marketRoot }}/" aria-label="Markets and Makers home"><img class="market-wordmark" src="/images/marketplace/markets-makers-wordmark.png" width="800" height="194" alt="Markets &amp; Makers"></a>
+    <a class="wordmark" href="{{ $marketRoot }}/" aria-label="Markets and Makers home">
+        <picture>
+            <source type="image/webp" media="(prefers-reduced-motion: no-preference)" srcset="/images/marketplace/tent-opening.webp">
+            <img class="market-wordmark" src="/images/marketplace/markets-makers-wordmark.png?v=tent" width="800" height="270" alt="Markets &amp; Makers">
+        </picture>
+    </a>
     <nav aria-label="Main navigation">
         <a href="{{ $marketRoot }}/market-feed" @if(request()->routeIs('marketplace.public.market-feed')) aria-current="page" @endif>Market Feed</a>
         <a href="{{ $marketRoot }}/" @if(request()->routeIs('marketplace.public.home')) aria-current="page" @endif>Maker Feed</a>
@@ -42,7 +47,7 @@
     @yield('content')
 </main>
 @unless($guestAccount)
-<footer class="site-footer"><div><a class="footer-brand" href="{{ $marketRoot }}/"><img class="market-wordmark reversed" src="/images/marketplace/markets-makers-wordmark.png" width="800" height="194" alt="Markets &amp; Makers"></a><a class="market-credit" href="https://evergrovesoftware.com/">by Evergrove Software</a><p>Independent makers in Upstate South Carolina, Western North Carolina and North Georgia.</p></div><nav aria-label="Footer"><a href="{{ $marketRoot }}/makers">Meet the makers</a><a href="{{ $marketRoot }}/sell">Sell with us</a><a href="{{ $marketRoot }}/invite">Invite a maker</a><a href="{{ $marketRoot }}/seller-fees">Selling fees</a><a href="{{ $marketRoot }}/advertising">Advertise</a><a href="{{ $marketRoot }}/policies/shipping">Shipping & pickup</a><a href="{{ $marketRoot }}/policies/return">Returns</a><a href="{{ $marketRoot }}/policies/privacy">Privacy</a><a href="{{ $marketRoot }}/account">Your orders</a><a href="{{ $marketRoot }}/help">Help &amp; Support</a></nav><div class="footer-bottom"><span>© {{ date('Y') }} Markets and Makers</span><span>Made with care. Connected by Everbranch.</span></div></footer>
+<footer class="site-footer"><div><a class="footer-brand" href="{{ $marketRoot }}/"><img class="market-wordmark" src="/images/marketplace/markets-makers-wordmark.png?v=tent" width="800" height="270" alt="Markets &amp; Makers"></a><a class="market-credit" href="https://evergrovesoftware.com/">by Evergrove Software</a><p>Independent makers in Upstate South Carolina, Western North Carolina and North Georgia.</p></div><nav aria-label="Footer"><a href="{{ $marketRoot }}/makers">Meet the makers</a><a href="{{ $marketRoot }}/sell">Sell with us</a><a href="{{ $marketRoot }}/invite">Invite a maker</a><a href="{{ $marketRoot }}/seller-fees">Selling fees</a><a href="{{ $marketRoot }}/advertising">Advertise</a><a href="{{ $marketRoot }}/policies/shipping">Shipping & pickup</a><a href="{{ $marketRoot }}/policies/return">Returns</a><a href="{{ $marketRoot }}/policies/privacy">Privacy</a><a href="{{ $marketRoot }}/account">Your orders</a><a href="{{ $marketRoot }}/help">Help &amp; Support</a></nav><div class="footer-bottom"><span>© {{ date('Y') }} Markets and Makers</span><span>Made with care. Connected by Everbranch.</span></div></footer>
 @endunless
 @stack('scripts')
 </body></html>

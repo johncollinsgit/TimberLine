@@ -18,7 +18,7 @@
 </head>
 <body>
     <main>
-        <img src="/images/marketplace/markets-makers-wordmark.png" alt="Markets &amp; Makers" width="166">
+        <img src="/images/marketplace/markets-makers-wordmark.png?v=tent" alt="Markets &amp; Makers" width="166" height="56">
         <h1>Connect your shop</h1>
         @if($state === 'connected')
             <p>Your shop is connected. In Shopify Products, use Publishing to choose products for Markets &amp; Makers. Open Bring your shop in your maker workspace to review which options appear on your page.</p>

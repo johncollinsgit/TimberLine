@@ -152,6 +152,19 @@ test('visitors can navigate between every public destination and return to their
     await expect(current).toHaveText('Sell');
 });
 
+test('the tent is lit immediately with reduced motion and opens once otherwise', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await loadPublicPages(page);
+    const mark = page.locator('header .market-wordmark');
+    const src = () => mark.evaluate((image: HTMLImageElement) => image.complete && image.naturalWidth ? image.currentSrc : '');
+    await expect.poll(src).toContain('/markets-makers-wordmark.png');
+    const bounds = await mark.boundingBox();
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await expect.poll(src).toContain('/tent-opening.webp');
+    expect(await mark.boundingBox()).toEqual(bounds);
+    await expect(page.locator('footer .market-wordmark')).toHaveCSS('filter', 'none');
+});
+
 test('header navigation fits narrow phones, tablets and desktop windows', async ({ page }) => {
     await loadPublicPages(page);
     const header = page.getByRole('banner');

@@ -1,3 +1,11 @@
+## Watching maker videos
+
+Clips and Shorts follow swipe speed and ease into place. Viewers can drag, scroll or use the arrow keys. Reduced motion switches clips immediately.
+
+## Markets & Makers tent
+
+The site header opens the curtains and lights the tent once. Reduced motion displays the lit booth immediately. The workspace, footer, sign-in email and company directory share the same mark. A tent without lettering identifies the site at icon sizes.
+
 ## Markets & Makers HQ and maker signup
 
 The Everbranch operator console links to HQ for earnings, unpaid commissions, content performance, moderation and outstanding work. The invitation page has a shareable signup QR and an installable offline card. Maker owners can acknowledge the community promise, preview a selected catalog under Bring your shop and print a private-workspace shortcut to their public booth sign. Shoppers can reconnect with sellers in private purchase history and submit individual receipts for maker review.

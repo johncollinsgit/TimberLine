@@ -11,9 +11,11 @@ The category directory uses licensed photographs as editorial illustrations. Pub
 
 The first-visit welcome dialog uses the original Markets & Makers watercolor of white market tents, kept in `welcome/market.webp`.
 
-The opaque `welcome/wordmark-email.png` renders the original wordmark in white on evergreen for email clients that recolor HTML backgrounds.
+The Markets & Makers identity combines the original lettering with a white market tent drawn from the owner's booth references. The canopy and posts stay fixed while tied curtains reveal a single cloth-covered table and eight warm lights.
 
 `markets-makers-wordmark.png` and `markets-makers-mark.png` show the white tent from the owner’s booth references. The app uses the tent without lettering at 192 and 512 pixels. The offline invitation uses the fully lit wordmark.
+
+The header uses `tent-opening.webp` for one opening sequence. The lit `markets-makers-wordmark.png` is the fallback for reduced motion and static placements. The square `markets-makers-mark.png` is the compact icon. The opaque `welcome/wordmark-email.png` keeps the sign-in email readable when clients recolor the background.
 
 `pottery-workbench.webp` is an AI-generated watercolor illustration of a pottery workshop. It appears in market invitations and account graphics, separate from actual maker listings.
 
