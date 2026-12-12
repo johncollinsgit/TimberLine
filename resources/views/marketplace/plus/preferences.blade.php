@@ -20,7 +20,7 @@
             <a class="button" href="sms:{{ config('marketplace.support_phone') }}?body={{ rawurlencode('MARKETS JOIN '.session('plus_code')) }}">Open text message</a>
         @else
             <form method="post" action="{{ route('marketplace.public.plus.phone') }}">@csrf
-                <label><input type="checkbox" name="consent" value="1" required> I agree to receive Markets &amp; Makers reminder texts for events I select. Up to one text per selected date. Message and data rates may apply. Reply STOP to opt out.</label>
+                <label><input type="checkbox" name="consent" value="1" required> Connect my phone for the event texts I choose. Each day-before reminder sends one text. Date, venue and cancellation updates are optional for each event. Message frequency varies. Message and data rates may apply. Reply STOP to opt out.</label>
                 <button class="button">Connect my phone</button>
             </form>
         @endif
@@ -37,6 +37,16 @@
                     </form>
                 @endif
             @else <p>{{ $market->status === 'cancelled' ? 'This event was cancelled.' : 'This listing is no longer current.' }}</p>@endif
+            @foreach(['email' => 'Email', 'sms' => 'Text'] as $channel => $label)
+                @php($enabled = (bool) $market->{$channel.'_change_watch'})
+                @if($enabled || ($market->status === 'published' && ! $market->superseded_by_market_id && $market->ends_at->isFuture() && config('marketplace_alerts.'.$channel.'_enabled') && ($channel !== 'sms' || ($connected && config('marketplace_alerts.messaging_service')))))
+                    <form method="post" action="{{ route('marketplace.public.plus.changes', $market->id) }}">@csrf
+                        <input type="hidden" name="channel" value="{{ $channel }}"><input type="hidden" name="enabled" value="{{ $enabled ? 0 : 1 }}">
+                        <button class="button secondary">{{ $enabled ? 'Turn off '.strtolower($label).' updates for this event' : $label.' me date, venue and cancellation updates' }}</button>
+                        @if($channel === 'sms' && ! $enabled)<p class="fine-print">Message frequency varies with changes. Message and data rates may apply. Reply STOP to opt out.</p>@endif
+                    </form>
+                @endif
+            @endforeach
             <form method="post" action="{{ route('marketplace.public.plus.event',$market->id) }}">@csrf @method('DELETE')<button class="text-button">Remove saved event</button></form>
         </article>
     @empty <p>Choose “Save this event” on a market page to find it here.</p>@endforelse

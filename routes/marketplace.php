@@ -4,6 +4,7 @@ use App\Http\Controllers\Marketplace\AccountController;
 use App\Http\Controllers\Marketplace\CommunityLoginController;
 use App\Http\Controllers\Marketplace\EvergroveChannelController;
 use App\Http\Controllers\Marketplace\MakerController;
+use App\Http\Controllers\Marketplace\MakerConversationController;
 use App\Http\Controllers\Marketplace\MakerVideoController;
 use App\Http\Controllers\Marketplace\MakerVideoUploadController;
 use App\Http\Controllers\Marketplace\OperatorController;
@@ -117,6 +118,14 @@ if (config('marketplace.host')) {
         Route::get('/products/{slug}', [StorefrontController::class, 'product'])->name('product');
         Route::post('/makers/{slug}/follow', [StorefrontController::class, 'follow'])->middleware('throttle:60,1')->name('maker.follow');
         Route::get('/makers/{slug}', [StorefrontController::class, 'maker'])->name('maker');
+        Route::controller(MakerConversationController::class)->group(function (): void {
+            Route::get('/account/messages', 'inbox')->name('account.messages');
+            Route::get('/account/makers/{id}/messages', 'shopperThread')->whereNumber('id')->name('account.maker-messages');
+            Route::post('/account/makers/{id}/messages', 'shopperAction')->whereNumber('id')->middleware('throttle:24,1,mm-shopper-chat')->name('account.maker-messages.send');
+            Route::get('/maker/{id}/audience', 'audience')->whereNumber('id')->name('maker.audience');
+            Route::get('/maker/{id}/messages/{threadId}', 'makerThread')->whereNumber(['id', 'threadId'])->name('maker.conversation');
+            Route::post('/maker/{id}/messages/{threadId}', 'makerAction')->whereNumber(['id', 'threadId'])->middleware('throttle:24,1,mm-maker-chat')->name('maker.conversation.send');
+        });
         Route::get('/makers/{slug}/photos/{photo}', [\App\Http\Controllers\Marketplace\MakerPhotoController::class, 'show'])->whereUuid('photo')->name('maker.photo');
         Route::get('/policies/{type}', [StorefrontController::class, 'policy'])->name('policy');
         Route::get('/cart', [StorefrontController::class, 'cart'])->name('cart');
@@ -154,6 +163,7 @@ if (config('marketplace.host')) {
         Route::get('/makers/{slug}/person/{key}/photo', [\App\Http\Controllers\Marketplace\MakerPersonController::class, 'photo'])->whereUuid('key')->name('person.photo');
         Route::post('/maker/{id}/profile', [\App\Http\Controllers\Marketplace\MakerProfileController::class, 'save'])->whereNumber('id')->name('maker.profile.save');
         Route::post('/maker/{id}/photos', [\App\Http\Controllers\Marketplace\MakerPhotoController::class, 'store'])->whereNumber('id')->middleware('throttle:16,1,mm-maker-photo')->name('maker.photos.store');
+        Route::get('/maker/{id}/photos/{photo}', [\App\Http\Controllers\Marketplace\MakerPhotoController::class, 'preview'])->whereNumber('id')->whereUuid('photo')->name('maker.photos.preview');
         Route::delete('/maker/{id}/photos/{photo}', [\App\Http\Controllers\Marketplace\MakerPhotoController::class, 'destroy'])->whereNumber('id')->whereUuid('photo')->name('maker.photos.destroy');
         Route::post('/maker/{id}/listings', [MakerController::class, 'save'])->name('maker.listings');
         Route::post('/maker/{id}/listings/{listingId}/pause', [MakerController::class, 'pause'])->name('maker.pause');
@@ -212,8 +222,15 @@ Route::middleware(['auth', MarketplaceAppHost::class.':operator'])->prefix('mark
     Route::get('/makers/{id}', [OperatorController::class, 'makerDetail'])->name('maker.detail');
     Route::post('/makers/{id}/retail-benefit', [\App\Http\Controllers\Marketplace\RetailBenefitController::class, 'update'])->whereNumber('id')->name('maker.retail-benefit');
     Route::post('/markets', [\App\Http\Controllers\Marketplace\MarketController::class, 'save'])->name('markets.save');
+    Route::get('/date-requests', [\App\Http\Controllers\Marketplace\OrganizerDatesController::class, 'inbox'])->name('markets.date-requests');
+    Route::get('/date-requests/{id}', [\App\Http\Controllers\Marketplace\OrganizerDatesController::class, 'show'])->whereNumber('id')->name('markets.date-request');
+    Route::post('/date-requests/{id}/decline', [\App\Http\Controllers\Marketplace\OrganizerDatesController::class, 'decline'])->whereNumber('id')->name('markets.date-request.decline');
     Route::post('/markets/{id}/makers', [\App\Http\Controllers\Marketplace\MarketController::class, 'participant'])->name('markets.makers');
     Route::get('/returns', [\App\Http\Controllers\Marketplace\MakerReturnController::class, 'operations'])->name('returns');
+    Route::get('/launch', [\App\Http\Controllers\Marketplace\LaunchController::class, 'show'])->name('launch');
+    Route::post('/launch', [\App\Http\Controllers\Marketplace\LaunchController::class, 'activate'])->name('launch.activate');
+    Route::post('/launch/receipt', [\App\Http\Controllers\Marketplace\LaunchController::class, 'receipt'])->name('launch.receipt');
+    Route::post('/launch/pause', [\App\Http\Controllers\Marketplace\LaunchController::class, 'pause'])->name('launch.pause');
     Route::post('/settings', [OperatorController::class, 'settings'])->name('settings');
     Route::post('/wallet', [\App\Http\Controllers\Marketplace\WalletController::class, 'connect'])->middleware('throttle:5,10')->name('wallet.connect');
     Route::post('/connection', [OperatorController::class, 'connection'])->middleware('throttle:5,10')->name('connection');

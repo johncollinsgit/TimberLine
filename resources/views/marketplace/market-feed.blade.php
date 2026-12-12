@@ -17,7 +17,7 @@
         <a href="{{ route('marketplace.public.markets') }}">Find markets on the map</a>
     </nav>
     @if($authors->isNotEmpty())
-        <details id="share" class="community-compose" @if($errors->any()) open @endif>
+        <details id="share" class="community-compose" @if($errors->any() || request('compose') === 'market') open @endif>
             <summary>Share a market photo or update</summary>
             @include('marketplace.community.form', ['replyTo' => null, 'preferredActor' => $authors->keys()->first(), 'photoFirst' => true])
         </details>

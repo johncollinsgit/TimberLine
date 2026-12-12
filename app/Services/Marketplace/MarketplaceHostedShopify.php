@@ -17,7 +17,7 @@ class MarketplaceHostedShopify
 
     public const GRANT = 'query HostedGrant { shop { myshopifyDomain currencyCode primaryDomain { host } } currentAppInstallation { app { id } accessScopes { handle } } }';
 
-    public const CART = 'mutation HostedCart($input: CartInput!, $channelId: ID) @inContext(channelId: $channelId) { cartCreate(input: $input) { cart { id checkoutUrl lines(first:2) { nodes { quantity merchandise { ... on ProductVariant { id price { amount currencyCode } } } } } } userErrors { field message } } }';
+    public const CART = 'mutation HostedCart($input: CartInput!, $channelId: ID) @inContext(channelId: $channelId) { cartCreate(input: $input) { cart { id checkoutUrl lines(first:41) { nodes { quantity merchandise { ... on ProductVariant { id price { amount currencyCode } } } } } } userErrors { field message } } }';
 
     public function settings(string $domain): array
     {
@@ -62,24 +62,49 @@ class MarketplaceHostedShopify
 
     public function checkout(Request $request, int $selection, string $key, int $quantity): Checkout
     {
+        return $this->checkoutItems($request, [$selection => $quantity], $key);
+    }
+
+    public function checkoutItems(Request $request, array $items, string $key, ?string $group = null): Checkout
+    {
+        abort_unless($items && count($items) <= HostedShopBag::MAX_LINES, 422);
+        ksort($items, SORT_NUMERIC);
+        $rows = ChannelVariant::publiclyVisible()->with('maker')->whereIntegerInRaw('id', array_keys($items))->get()->keyBy('id');
+        abort_unless($rows->count() === count($items), 409, 'An item has changed. Please review your bag.');
+        $row = $rows->get(array_key_first($items));
         $owner = app(MarketplaceCheckout::class)->owner($request);
-        $row = ChannelVariant::publiclyVisible()->with('maker')->findOrFail($selection);
-        abort_unless(app(StoreOrderChannels::class)->ready($row), 423, 'This product is available to preview and save.');
+        $lines = [];
+        foreach ($items as $id => $quantity) {
+            $item = $rows->get($id);
+            abort_unless($quantity >= 1 && $quantity <= 99 && $item->maker_id === $row->maker_id
+                && $item->shopify_store_id === $row->shopify_store_id && $item->channel_installation_id === $row->channel_installation_id
+                && $item->shop_domain === $row->shop_domain, 422);
+            abort_unless(app(StoreOrderChannels::class)->ready($item), 423, 'This product is available to preview and save.');
+            $lines[] = ['selection_id' => $item->id, 'title' => $item->title, 'option' => $item->snapshot['option'] ?? null, 'variant' => 'gid://shopify/ProductVariant/'.$item->variant_id,
+                'unit_cents' => (int) $item->snapshot['price_cents'], 'quantity' => $quantity];
+        }
+        abort_if($group !== null && $group !== app(HostedShopBag::class)->groupKey($row), 409);
         $settings = $this->settings($row->shop_domain);
-        $attribution = $request->session()->pull('marketplace.channel_video_tags.'.$row->id, []);
+        $first = $lines[0];
+        $attribution = count($lines) === 1 ? $request->session()->get('marketplace.channel_video_tags.'.$row->id, []) : [];
         $checkout = Checkout::firstOrCreate(['uuid' => $key], ['provider' => self::PROVIDER, 'group_key' => 'shop:'.$row->maker_id, 'session_hash' => $owner,
             'status' => 'creating', 'identity_id' => app(MarketplaceAccess::class)->identity($request)?->id, 'expires_at' => now()->addDay(),
-            'snapshot' => ['selection_id' => $row->id, 'maker_id' => $row->maker_id, 'maker' => $row->maker->name, 'domain' => $row->shop_domain,
-                'app_id' => $settings['app_id'], 'variant' => 'gid://shopify/ProductVariant/'.$row->variant_id,
-                'mode' => $settings['mode'], 'title' => $row->title, 'unit_cents' => $row->snapshot['price_cents'], 'quantity' => $quantity,
-                'nonce' => Str::random(40), 'commission_bps' => $row->maker->hasRetailFeeBenefit() ? 500 : 650, 'unit_fee' => 20, 'commission_shop_gid' => $row->channel_installation_id ? $settings['shop_gid'] : null,
-                'terms' => StoreOrderChannels::TERMS, 'video_tag_id' => (($attribution['expires'] ?? 0) > now()->timestamp ? $attribution['tag'] : null)]]);
+            'snapshot' => [...$first, 'lines' => $lines, 'title' => count($lines) === 1 ? $first['title'] : $row->maker->name.' shop order',
+                'quantity' => array_sum($items), 'maker_id' => $row->maker_id, 'maker' => $row->maker->name, 'domain' => $row->shop_domain,
+                'app_id' => $settings['app_id'], 'mode' => $settings['mode'], 'nonce' => Str::random(40), 'commission_bps' => $row->maker->hasRetailFeeBenefit() ? 500 : 650,
+                'unit_fee' => 20, 'commission_shop_gid' => $row->channel_installation_id ? $settings['shop_gid'] : null, 'terms' => StoreOrderChannels::TERMS, 'video_tag_id' => (($attribution['expires'] ?? 0) > now()->timestamp ? $attribution['tag'] : null)]]);
+        if ($checkout->wasRecentlyCreated && $attribution) {
+            $request->session()->forget('marketplace.channel_video_tags.'.$row->id);
+        }
 
-        return DB::transaction(function () use ($checkout, $request, $owner, $row, $quantity, $settings) {
+        return DB::transaction(function () use ($checkout, $request, $owner, $items, $settings, $row) {
             $checkout = Checkout::lockForUpdate()->findOrFail($checkout->id);
             $snap = $checkout->snapshot;
-            abort_unless($checkout->provider === self::PROVIDER && $checkout->session_hash === $owner && $snap['selection_id'] === $row->id
-                && $snap['quantity'] === $quantity && $checkout->expires_at->isFuture(), 409, 'Open this product again to start a new checkout.');
+            abort_unless($checkout->provider === self::PROVIDER && $checkout->session_hash === $owner && $checkout->expires_at->isFuture(), 409);
+            abort_unless($snap['domain'] === $row->shop_domain && (int) $snap['maker_id'] === (int) $row->maker_id
+                && $snap['app_id'] === $settings['app_id'] && $snap['mode'] === $settings['mode'], 409);
+            $lines = $snap['lines'] ?? [$snap];
+            abort_unless(array_column($lines, 'quantity', 'selection_id') === $items, 409, 'Your checkout items have changed.');
             if ($checkout->status === 'ready') {
                 return $checkout;
             }
@@ -88,18 +113,23 @@ class MarketplaceHostedShopify
             $verified = $this->verify($domain, $snap['maker_id']);
             abort_unless($verified['mode'] === $snap['mode'] && $verified['app_id'] === $snap['app_id'], 409);
             $result = $this->graph($domain, $settings, self::CART, ['channelId' => $settings['channel_gid'] ?? null, 'input' => [
-                'sourceName' => 'markets-and-makers', 'lines' => [['quantity' => $quantity, 'merchandiseId' => $snap['variant']]], 'attributes' => [
+                'sourceName' => 'markets-and-makers', 'lines' => array_map(fn ($line) => ['quantity' => $line['quantity'], 'merchandiseId' => $line['variant']], $lines),
+                'attributes' => [
                     ['key' => 'markets_makers_checkout', 'value' => $checkout->uuid], ['key' => 'markets_makers_reference', 'value' => $snap['nonce']],
                 ],
             ]], true, $request->ip());
             $cart = data_get($result, 'cartCreate.cart');
-            $line = data_get($cart, 'lines.nodes.0');
+            $returned = data_get($cart, 'lines.nodes', []);
+            $byVariant = collect($returned)->keyBy('merchandise.id');
             $url = parse_url((string) ($cart['checkoutUrl'] ?? ''));
-            abort_unless(empty(data_get($result, 'cartCreate.userErrors')) && count(data_get($cart, 'lines.nodes', [])) === 1
-                && data_get($line, 'merchandise.id') === $snap['variant'] && data_get($line, 'quantity') === $quantity
-                && data_get($line, 'merchandise.price.currencyCode') === 'USD' && MarketplaceShopify::cents(data_get($line, 'merchandise.price.amount')) === $snap['unit_cents']
+            abort_unless(empty(data_get($result, 'cartCreate.userErrors')) && count($returned) === count($lines)
                 && ($url['scheme'] ?? '') === 'https' && ! isset($url['user']) && ! isset($url['port'])
-                && in_array($url['host'] ?? '', [$domain, $verified['primary_host']], true) && filled($cart['id'] ?? null), 409, 'The maker’s price or availability changed. Open the product again.');
+                && in_array($url['host'] ?? '', [$domain, $verified['primary_host']], true) && filled($cart['id'] ?? null), 409, 'Review the items and try again.');
+            foreach ($lines as $expected) {
+                $actual = $byVariant->get($expected['variant']);
+                abort_unless(data_get($actual, 'quantity') === $expected['quantity'] && data_get($actual, 'merchandise.price.currencyCode') === 'USD'
+                    && MarketplaceShopify::cents(data_get($actual, 'merchandise.price.amount')) === $expected['unit_cents'], 409, 'The maker’s price or availability changed. Review your bag.');
+            }
             $checkout->update(['status' => 'ready', 'provider_cart' => ['id' => $cart['id'], 'url' => $cart['checkoutUrl']]]);
 
             return $checkout;

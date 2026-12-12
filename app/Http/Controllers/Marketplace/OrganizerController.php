@@ -28,7 +28,11 @@ class OrganizerController extends Controller
         $markets = Market::where('status', 'published')->whereNull('superseded_by_market_id')->where('ends_at', '>=', now())
             ->orderBy('starts_at')->get(['id', 'name', 'starts_at', 'timezone']);
 
-        return view('marketplace.organizer-setup', compact('identity', 'claims', 'markets', 'selectedMarket'));
+        $change = $request->integer('change_market') ? Market::whereHas('organizers', fn ($q) => $q->where('identity_id', $identity->id)->where('status', 'approved'))
+            ->whereNull('superseded_by_market_id')->whereIn('status', ['draft', 'published'])->where('ends_at', '>', now())->findOrFail($request->integer('change_market')) : null;
+        $proposals = \App\Models\Marketplace\Operation::where('kind', OrganizerDatesController::KIND)->where('subject_id', $identity->id)->latest('id')->paginate(10, ['*'], 'proposals');
+
+        return view('marketplace.organizer-setup', compact('identity', 'claims', 'markets', 'selectedMarket', 'change', 'proposals'));
     }
 
     public function claim(Request $request, MarketplaceAccess $access)

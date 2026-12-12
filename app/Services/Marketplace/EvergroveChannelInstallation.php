@@ -324,6 +324,7 @@ class EvergroveChannelInstallation
     public function revoke(string $domain, string $shopId, int $triggeredAt, bool $redact): void
     {
         DB::transaction(function () use ($domain, $shopId, $triggeredAt, $redact): void {
+            $launch = \App\Models\Marketplace\Setting::lockForUpdate()->find(1);
             $row = $this->installation($domain)->lockForUpdate()->first();
             if (! $row || ($row->payload['shop_gid'] ?? null) !== 'gid://shopify/Shop/'.$shopId || $row->payload['installed_at'] > $triggeredAt) {
                 return;
@@ -342,6 +343,12 @@ class EvergroveChannelInstallation
                 if ($token && $this->graph($domain, $token, self::IDENTITY, [], true) !== null) {
                     return;
                 }
+            }
+            $enabled = $launch?->readiness['live_shopify_installations'] ?? [];
+            if ($row->kind === 'mm_direct_store_install' && in_array((int) $row->id, $enabled, true)) {
+                $launch->update(['readiness' => [...$launch->readiness,
+                    'live_shopify_installations' => array_values(array_diff($enabled, [$row->id])),
+                    'launch_version' => 1 + ($launch->readiness['launch_version'] ?? 0)]]);
             }
             if ($redact) {
                 $row->delete();

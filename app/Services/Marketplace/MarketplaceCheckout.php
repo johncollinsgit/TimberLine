@@ -18,15 +18,15 @@ class MarketplaceCheckout
 {
     public function __construct(private MarketplaceAccess $access, private MarketplaceRates $rates, private MarketplaceShopify $shopify) {}
 
-    public function blockers(?Connection $connection = null): array
+    public function blockers(?Connection $connection = null, bool $beforeLaunch = false): array
     {
         if (config('marketplace.checkout_provider') === 'everbranch') {
-            return app(MarketplaceNativeCheckout::class)->blockers();
+            return app(MarketplaceNativeCheckout::class)->blockers($beforeLaunch);
         }
         $settings = $this->access->settings();
         $connection ??= Connection::query()->find($settings->connection_id);
         $reasons = [];
-        if (! config('marketplace.enabled') || ! config('marketplace.checkout_enabled') || ! $settings->checkout_enabled) {
+        if (! config('marketplace.enabled') || ! config('marketplace.checkout_enabled') || (! $beforeLaunch && ! $settings->checkout_enabled)) {
             $reasons[] = 'Checkout is not enabled for the launch yet.';
         }
         if (! $connection?->verified_at) {
@@ -66,7 +66,7 @@ class MarketplaceCheckout
     {
         $done = $request->session()->get('marketplace_cleared_checkouts', []);
         $cart = $request->session()->get('marketplace_cart', []);
-        foreach (Checkout::query()->where('session_hash', $this->owner($request))->where('status', 'paid')->whereNotIn('id', $done)->get() as $checkout) {
+        foreach (Checkout::query()->where('session_hash', $this->owner($request))->where('status', 'paid')->where(fn ($q) => $q->whereNull('provider')->orWhere('provider', '!=', MarketplaceHostedShopify::PROVIDER))->whereNotIn('id', $done)->get() as $checkout) {
             foreach ($checkout->snapshot['lines'] as $line) {
                 $key = $line['cart_key'];
                 if (isset($cart[$key])) {

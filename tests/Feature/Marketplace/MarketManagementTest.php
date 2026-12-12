@@ -176,6 +176,10 @@ test('makers can share storefronts and private business information without gran
     $f = marketAdminFixture();
     $this->withSession(['marketplace_identity' => $f['identity']->id])->post('https://marketsandmakers.test/maker/'.$f['maker']->id.'/store-links', ['platform' => 'wix', 'url' => 'https://example.test/my-store', 'label' => 'My existing store'])->assertRedirect();
     expect(StoreLink::first()->status)->toBe('shared');
+    $this->get('https://marketsandmakers.test/maker/'.$f['maker']->id)->assertSee('value="squarespace"', false);
+    $this->post('https://marketsandmakers.test/maker/'.$f['maker']->id.'/store-links', ['platform' => 'squarespace', 'url' => 'https://prints.example.test'])->assertRedirect();
+    $this->assertDatabaseHas('marketplace_store_links', ['maker_id' => $f['maker']->id, 'platform' => 'squarespace', 'url' => 'https://prints.example.test']);
+
     $other = Maker::create(['name' => 'Other maker', 'slug' => 'other-maker', 'city' => 'Greer', 'status' => 'approved', 'story' => 'Other maker test goods']);
     $this->post('https://marketsandmakers.test/maker/'.$other->id.'/details', ['phone' => 'stolen'])->assertForbidden();
     $this->post('https://marketsandmakers.test/maker/'.$f['maker']->id.'/details', ['contact_name' => 'Private Contact', 'phone' => '555-0102'])->assertRedirect();

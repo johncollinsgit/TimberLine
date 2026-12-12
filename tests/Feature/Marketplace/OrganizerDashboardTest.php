@@ -34,6 +34,41 @@ beforeEach(function (): void {
     $this->other = Identity::create(['email' => 'other-host@example.test', 'active' => true]);
 });
 
+test('an organizer proposes one private date and staff create a draft before granting access or publishing', function () {
+    $url = $this->host.'/organizer/date-requests';
+    $fields = ['request_id' => (string) Str::uuid(), 'name' => 'QA Saturday Paper Market', 'address' => '42 Paper Lane', 'timezone' => 'America/New_York',
+        'starts_at' => now()->addDays(8)->format('Y-m-d').'T10:00', 'ends_at' => now()->addDays(8)->format('Y-m-d').'T14:00', 'context' => 'I coordinate this fictional fair.'];
+    $this->post($url, $fields)->assertForbidden();
+    $this->withSession(['marketplace_identity' => $this->organizer->id])->post($url, $fields)->assertRedirect();
+    $this->post($url, $fields)->assertRedirect();
+    $this->post($url, [...$fields, 'address' => 'Conflicting replay'])->assertConflict();
+    $proposal = \App\Models\Marketplace\Operation::where('kind', 'market_date_request')->sole();
+    expect(Market::count())->toBe(0);
+    $this->get($this->host.'/organizer/setup')->assertOk()->assertSee('QA Saturday Paper Market')->assertSee('Awaiting review');
+    $this->withSession(['marketplace_identity' => $this->other->id])->get($this->host.'/organizer/setup')->assertDontSee('QA Saturday Paper Market');
+    $ops = 'https://app.theeverbranch.test/marketplace/operations';
+    $this->actingAs(User::factory()->create())->get($ops.'/date-requests/'.$proposal->id)->assertForbidden();
+    $this->actingAs($this->staff)->get($ops.'/date-requests')->assertOk()->assertSee('QA Saturday Paper Market');
+    $this->get($ops.'/date-requests/'.$proposal->id)->assertOk()->assertSee('42 Paper Lane');
+    $save = [...$fields, 'kind' => 'market', 'status' => 'draft', 'proposal_id' => $proposal->id];
+    $this->post($ops.'/markets', $save)->assertRedirect(route('marketplace.operator.markets.date-requests'));
+    $this->post($ops.'/markets', $save)->assertRedirect();
+    $draft = Market::sole();
+    expect($draft->status)->toBe('draft')->and($proposal->fresh()->status)->toBe('applied')
+        ->and(MarketOrganizer::sole()->status)->toBe('requested');
+    $this->get($this->host.'/markets/'.$draft->slug)->assertNotFound();
+    $this->post($ops.'/date-requests/'.$proposal->id.'/decline')->assertConflict();
+    $change = [...$fields, 'request_id' => (string) Str::uuid(), 'market_id' => $draft->id, 'address' => '84 Paper Lane'];
+    $this->post($url, $change)->assertForbidden();
+    $this->post($ops.'/market-organizers/'.MarketOrganizer::sole()->id, ['decision' => 'approve'])->assertRedirect();
+    $this->withSession(['marketplace_identity' => $this->organizer->id])->get($this->host.'/organizer/setup?change_market='.$draft->id)->assertOk()->assertSee('42 Paper Lane');
+    $this->post($url, $change)->assertRedirect();
+    $queued = \App\Models\Marketplace\Operation::where('kind', 'market_date_request')->where('status', 'requested')->sole();
+    $this->post($ops.'/markets', [...$save, 'proposal_id' => $queued->id])->assertConflict();
+    $this->post($ops.'/markets', [...$save, 'proposal_id' => $queued->id, 'market_id' => $draft->id, 'address' => '84 Paper Lane'])->assertRedirect();
+    expect($draft->fresh()->address)->toBe('84 Paper Lane');
+});
+
 function organizerMarket(string $name, string $status = 'published', ?int $pickup = null): Market
 {
     return Market::create(['name' => $name, 'slug' => Str::slug($name), 'status' => $status, 'address' => '12 Test Lane',
