@@ -172,7 +172,7 @@ class StorefrontController extends Controller
         $maker = Maker::query()->where('slug', $slug)->where('status', 'approved')->firstOrFail();
 
         $section = $request->validate(['section' => 'sometimes|in:overview,products,markets'])['section'] ?? 'overview';
-        $markets = $profile->markets($maker);
+        $markets = $profile->markets($maker, $section === 'markets');
         $people = $profile->linkedProfiles($maker);
         $businesses = $profile->businesses($maker);
         $makers = [$maker->id, ...$businesses->pluck('id')->all()];

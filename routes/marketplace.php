@@ -60,6 +60,7 @@ if (config('marketplace.host')) {
         require __DIR__.'/marketplace-bring.php';
         require __DIR__.'/marketplace-purchases.php';
         require __DIR__.'/marketplace-field.php';
+        require __DIR__.'/marketplace-appearance-tools.php';
         require __DIR__.'/marketplace-event-pickup.php';
         Route::post('/account/orders/{orderId}/lines/{lineId}/returns', [\App\Http\Controllers\Marketplace\MakerReturnController::class, 'requestReturn'])->whereNumber(['orderId', 'lineId'])->middleware('throttle:12,1')->name('returns.request');
         Route::get('/maker/{makerId}/returns', [\App\Http\Controllers\Marketplace\MakerReturnController::class, 'maker'])->whereNumber('makerId')->name('returns.maker');

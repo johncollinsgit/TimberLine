@@ -1,8 +1,8 @@
 import {expect, test} from '@playwright/test';
 import {readFileSync} from 'node:fs';
 
-test('maker profiles and follow actions stay readable from phones to ultrawide screens', async ({page}) => {
-    const origin = 'http://127.0.0.1:4178';
+test('maker profiles and follow actions stay readable from phones to ultrawide screens', async ({page, baseURL}) => {
+    const origin = new URL(baseURL!).origin;
     const html = readFileSync('storage/framework/testing/marketplace-console/maker-directory.html', 'utf8')
         .replaceAll('https://marketsandmakers.test', origin).replaceAll('http://localhost', origin);
     await page.route('**/qa/directory', route => route.fulfill({contentType: 'text/html', body: html}));

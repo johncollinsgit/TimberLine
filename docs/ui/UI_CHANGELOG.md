@@ -1,3 +1,9 @@
+## Maker pages and market dates
+
+Maker profiles lead with a wide banner, logo, location and Follow button. Open the bell for alerts, the share button for a link or the About section for the maker’s story. The phone navigation opens Shorts directly. Watch stays in the menu.
+
+The Markets tab shows dates, local hours, confirmed booth numbers and directions. Event and venue photography takes priority over maker or product photos. Save keeps a shortlist in this browser. Add to calendar downloads an event file. Past dates have no planning controls.
+
 ## Watching maker videos
 
 Clips and Shorts follow swipe speed and ease into place. Viewers can drag, scroll or use the arrow keys. Reduced motion switches clips immediately. Share stays at the top right. Phones show a back arrow in the opposite corner. The three dots reveal comments, saves, shopping and clip details. The top of the frame preserves the animation in each upload. The maker’s photo and name link to their profile at the bottom.
