@@ -4,13 +4,14 @@
 <div class="page-shell">
     <a class="back-link" href="{{ route('marketplace.public.maker.dashboard', $maker->id) }}">Maker workspace</a>
     <h1>Connected store products</h1>
+    <a class="button" href="{{ route('marketplace.public.bring', $maker->id) }}">Bring your shop</a>
     <a class="button secondary" href="{{ route('marketplace.public.channel.statement', $maker->id) }}">Shopify sales and commissions</a>
     <p>Choose retail variants to show in the shop and on your maker page. Customers can preview and save your products. Enable Shopify checkout to receive paid orders in your connected store.</p>
     @if(session('status'))<p role="status" class="notice">{{ session('status') }}</p>@endif
     @if($errors->any())<p role="alert">{{ $errors->first() }}</p>@endif
     @foreach($direct as $connection)
     <section class="panel"><h2>Shopify sales channel</h2>
-        <p>{{ $connection->payload['domain'] }} is connected. Publish or remove products in Shopify. Product details and availability update automatically.</p>
+        <p>{{ $connection->payload['domain'] }} is connected. Publish products to the channel in Shopify, then choose what to share in Bring your shop. Product details and availability update automatically.</p>
         <a class="button" href="https://admin.shopify.com/store/{{ Str::before($connection->payload['domain'], '.') }}/products">Manage products in Shopify</a>
         <a class="text-link" href="{{ route('marketplace.public.maker', ['slug' => $maker->slug, 'section' => 'products']) }}">View my maker shop</a>
         @if(config('evergrove_channel.paid_enabled'))
@@ -34,7 +35,7 @@
         @forelse($selected as $item)
             <form method="post" action="{{ route('marketplace.public.selected-catalog.remove', [$maker->id, $item->id]) }}">@csrf @method('DELETE')
                 <p><strong>{{ $item->title ?: 'Variant '.$item->variant_id }}</strong> {{ $item->snapshot['option'] ?? '' }}
-                    · {{ $item->visible && $item->checked_at?->greaterThanOrEqualTo(now()->subHour()) ? 'Shared' : 'Awaiting source confirmation' }}</p>
+                    · {{ $item->visible && $item->checked_at?->greaterThanOrEqualTo(now()->subHour()) ? 'Shared' : ($item->channel_installation_id && $item->snapshot && !$item->visible ? 'Private' : 'Awaiting source confirmation') }}</p>
                 @if(!$item->channel_installation_id)<button class="button compact secondary">Remove variant</button>@endif
             </form>
             @if((!$item->channel_installation_id || config('evergrove_channel.paid_enabled')) && in_array($item->shop_domain, $enabledShops, true) && $item->visible && $item->checked_at?->greaterThanOrEqualTo(now()->subHour()))

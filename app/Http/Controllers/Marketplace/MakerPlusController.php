@@ -31,7 +31,7 @@ class MakerPlusController
         }
         $subscriptions = Maker::whereIn('id', DB::table('marketplace_alert_subscriptions')->select('maker_id')->where('identity_id', $member->id))->orderBy('name')->get();
         $events = Market::join('marketplace_saved_events as saves', 'saves.market_id', '=', 'marketplace_markets.id')
-            ->where('saves.identity_id', $member->id)->select('marketplace_markets.*', 'saves.text_reminder')->orderByDesc('starts_at')->paginate(25);
+            ->where('saves.identity_id', $member->id)->select('marketplace_markets.*', 'saves.text_reminder', 'saves.email_change_watch', 'saves.sms_change_watch')->orderByDesc('starts_at')->paginate(25);
         $connected = DB::table('marketplace_alert_phones')->where('identity_id', $member->id)->whereNotNull('consented_at')->exists();
 
         return view('marketplace.plus.preferences', compact('events', 'subscriptions', 'connected'));
@@ -64,6 +64,14 @@ class MakerPlusController
         $this->plus->saveEvent($member, $event, $request->boolean('text_reminder'));
 
         return back()->with('status', $request->boolean('text_reminder') ? 'Event saved with a day-before text.' : 'Event saved. Text reminder is off.');
+    }
+
+    public function changes(Request $request, int $market, \App\Services\Marketplace\MarketChangeAlerts $alerts)
+    {
+        $data = $request->validate(['channel' => 'required|in:email,sms', 'enabled' => 'required|boolean']);
+        $alerts->preference($this->member($request), $market, $data['channel'], (bool) $data['enabled']);
+
+        return back()->with('status', 'Your event update preference was saved.');
     }
 
     public function phone(Request $request)
@@ -123,7 +131,10 @@ class MakerPlusController
     public function unsubscribe(Request $request, int $member)
     {
         if ($request->isMethod('post')) {
-            DB::table('marketplace_alert_subscriptions')->where('identity_id', $member)->delete();
+            DB::transaction(function () use ($member) {
+                DB::table('marketplace_alert_subscriptions')->where('identity_id', $member)->delete();
+                DB::table('marketplace_saved_events')->where('identity_id', $member)->update(['email_change_watch' => null]);
+            });
         }
 
         return response()->view('marketplace.plus.unsubscribe', ['done' => $request->isMethod('post')])->header('Cache-Control', 'private, no-store');

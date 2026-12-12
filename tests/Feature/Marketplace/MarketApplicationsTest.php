@@ -1,0 +1,335 @@
+<?php
+
+use App\Models\Marketplace\Identity;
+use App\Models\Marketplace\Maker;
+use App\Models\Marketplace\MakerApplication;
+use App\Models\Marketplace\Market;
+use App\Models\Marketplace\MarketCall;
+use App\Models\Marketplace\MarketOrganizer;
+use App\Models\Marketplace\Membership;
+use App\Models\User;
+use App\Services\Marketplace\MarketApplications;
+use Illuminate\Routing\RouteCollection;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Str;
+
+beforeEach(function (): void {
+    $this->withoutVite();
+    $staff = User::factory()->create();
+    config(['marketplace.enabled' => true, 'marketplace.checkout_provider' => 'shopify', 'marketplace.host' => 'marketsandmakers.test',
+        'app.url' => 'https://app.theeverbranch.test']);
+    Route::middleware('web')->group(base_path('routes/marketplace.php'));
+    $routes = new RouteCollection;
+    foreach ([true, false] as $public) {
+        foreach (Route::getRoutes() as $route) {
+            if (str_starts_with((string) $route->getName(), 'marketplace.public.') === $public) {
+                $routes->add($route);
+            }
+        }
+    }
+    Route::setRoutes($routes);
+    $this->organizer = Identity::create(['email' => 'fair@example.test', 'active' => true]);
+    $this->member = Identity::create(['email' => 'shop@example.test', 'active' => true]);
+    $this->market = Market::create(['name' => 'Paper fair', 'slug' => 'paper-fair', 'status' => 'published', 'address' => '12 Test Lane',
+        'starts_at' => now()->addWeek(), 'ends_at' => now()->addWeek()->addHours(4), 'created_by' => $staff->id, 'timezone' => 'America/New_York']);
+    MarketOrganizer::create(['market_id' => $this->market->id, 'identity_id' => $this->organizer->id,
+        'requested_name' => $this->market->name, 'status' => 'approved', 'reviewed_by' => $staff->id]);
+    $this->shop = Maker::create(['name' => 'Linwood Studio', 'slug' => 'linwood', 'city' => 'Easley', 'story' => 'Fibres', 'status' => 'approved']);
+    Membership::create(['maker_id' => $this->shop->id, 'identity_id' => $this->member->id, 'role' => 'owner', 'active' => true]);
+    $this->org = ['marketplace_identity' => $this->organizer->id];
+    $this->owner = ['marketplace_identity' => $this->member->id];
+    $this->host = 'https://marketsandmakers.test';
+    $this->manage = $this->host.'/organizer/markets/'.$this->market->id.'/applications';
+    $this->apply = $this->host.'/markets/'.$this->market->id.'/apply';
+    $this->submit = $this->apply.'/'.$this->shop->id;
+    $this->review = $this->manage.'/'.$this->shop->id.'/review';
+    $this->settings = ['revision' => 0, 'mode' => 'hosted', 'terms' => 'Handmade only', 'capacity' => 1, 'categories' => 'Paper, Fabric', 'question' => 'How do you print?'];
+    $this->form = ['action' => 'submit', 'revision' => 0, 'call_revision' => 1, 'category' => 'Paper', 'statement' => 'Letterpress stationery', 'answer' => 'Wood blocks', 'agree' => '1'];
+    $this->form['event_version'] = app(MarketApplications::class)->eventVersion($this->market);
+});
+
+test('only a date organizer can configure the hosted questionnaire and accepted form versions are checked', function () {
+    $questions = ['What will you demonstrate?', 'How do you source paper?', 'What tools do you bring?', 'How much time do you need?', 'How do you limit waste?'];
+    $settings = [...$this->settings, 'requirements' => ['biography' => 'required', 'stall' => 'off'], 'extra_questions' => $questions];
+    $url = $this->manage.'/settings';
+    $this->post($url, $settings)->assertForbidden();
+    $this->withSession($this->owner)->post($url, $settings)->assertNotFound();
+    $this->withSession($this->org)->postJson($url, [...$settings, 'requirements' => ['unknown' => 'optional']])
+        ->assertUnprocessable()->assertJsonValidationErrors('requirements');
+    $this->postJson($url, [...$settings, 'extra_questions' => [...$questions, 'One too many?']])
+        ->assertUnprocessable()->assertJsonValidationErrors('extra_questions');
+    $this->postJson($url, [...$settings, 'extra_questions' => ['  HOW DO YOU PRINT?  ']])
+        ->assertUnprocessable()->assertJsonValidationErrors('extra_questions');
+    expect(MarketCall::count())->toBe(0);
+    $this->post($url, $settings)->assertRedirect()->assertSessionHasNoErrors();
+    $this->get($this->manage)->assertOk()->assertSee('requirements[biography]')->assertSee($questions[4]);
+    $this->withSession($this->owner)->get($this->apply)->assertOk()->assertSee('answers[biography]')->assertSee('extra_answers[4]')
+        ->assertSee($questions[4])->assertDontSee('answers[stall]');
+    $this->withSession($this->org)->post($url, [...$settings, 'revision' => 1, 'extra_questions' => ['How do you mix ink?']])
+        ->assertRedirect()->assertSessionHasNoErrors();
+    $this->withSession($this->owner)->post($this->submit, [...$this->form, 'answers' => ['biography' => 'Printmaker'],
+        'extra_answers' => ['Woodcut prints', 'Local mills', 'Roller', 'One hour', 'Paper scraps']])->assertConflict();
+    expect(MakerApplication::count())->toBe(0);
+});
+
+test('private questionnaire drafts allow gaps but submit validates required, disabled and unknown responses', function () {
+    $settings = [...$this->settings, 'requirements' => ['biography' => 'required', 'price_range' => 'optional', 'contact' => 'optional', 'stall' => 'off'],
+        'extra_questions' => ['What will you demonstrate?']];
+    $this->withSession($this->org)->post($this->manage.'/settings', $settings)->assertRedirect()->assertSessionHasNoErrors();
+    $this->withSession($this->owner)->post($this->submit, [...$this->form, 'action' => 'draft', 'answers' => ['contact' => 'draft-inbox@example.test']])
+        ->assertRedirect()->assertSessionHasNoErrors();
+    $this->get($this->apply)->assertOk()->assertSee('draft-inbox@example.test')->assertSee('answers[price_range]')->assertSee('extra_answers[0]');
+    $this->withSession($this->org)->get($this->manage)->assertOk()->assertDontSee('draft-inbox@example.test');
+    $form = [...$this->form, 'revision' => 1, 'answers' => ['biography' => 'A decade at the press'], 'extra_answers' => ['Hand registration']];
+    $this->withSession($this->owner)->postJson($this->submit, [...$form, 'answers' => ['biography' => '  ']])
+        ->assertUnprocessable()->assertJsonValidationErrors('answers.biography');
+    $this->postJson($this->submit, [...$form, 'extra_answers' => []])->assertUnprocessable()->assertJsonValidationErrors('extra_answers.0');
+    foreach (['stall', 'invented_key'] as $field) {
+        $this->postJson($this->submit, [...$form, 'answers' => [...$form['answers'], $field => 'Unexpected answer']])
+            ->assertUnprocessable()->assertJsonValidationErrors('answers');
+    }
+    $this->postJson($this->submit, [...$form, 'extra_answers' => ['Hand registration', 'Unexpected answer']])
+        ->assertUnprocessable()->assertJsonValidationErrors('extra_answers');
+    $this->postJson($this->submit, [...$form, 'answers' => ['biography' => ['label' => 'Spoof', 'value' => 'Wrong type']]])->assertUnprocessable();
+    $draft = MakerApplication::sole();
+    expect($draft->revision)->toBe(1)->and($draft->status)->toBe('draft')->and($draft->submitted_at)->toBeNull()
+        ->and($draft->submission['responses']['contact']['value'])->toBe('draft-inbox@example.test');
+    $this->post($this->submit, $form)->assertRedirect()->assertSessionHasNoErrors();
+    expect(MakerApplication::sole()->status)->toBe('submitted');
+});
+
+test('the encrypted questionnaire snapshot keeps original prompts and answers private after the call changes', function () {
+    $question = 'What will you demonstrate?';
+    $settings = [...$this->settings, 'requirements' => ['biography' => 'required', 'price_range' => 'optional', 'contact' => 'optional', 'stall' => 'off'],
+        'extra_questions' => [$question]];
+    $this->withSession($this->org)->post($this->manage.'/settings', $settings)->assertRedirect()->assertSessionHasNoErrors();
+    $answers = ['biography' => 'I learned at the riverfront press.', 'price_range' => '$12 to $140', 'contact' => 'ink-room@example.test'];
+    $demo = 'Hand printing & registration';
+    $this->withSession($this->owner)->post($this->submit, [...$this->form, 'answers' => $answers, 'extra_answers' => [$demo]])
+        ->assertRedirect()->assertSessionHasNoErrors();
+    $entry = MakerApplication::sole();
+    $snapshot = $entry->submission;
+    expect($snapshot['responses']['biography']['label'])->toBeString()->not->toBeEmpty()
+        ->and($snapshot['responses']['biography']['required'])->toBeTrue()
+        ->and($snapshot['responses']['biography']['value'])->toBe($answers['biography'])
+        ->and($snapshot['responses']['contact']['required'])->toBeFalse()
+        ->and($snapshot['responses']['price_range']['value'])->toBe($answers['price_range'])
+        ->and($snapshot['responses'])->not->toHaveKey('stall')
+        ->and($snapshot['custom'][0])->toMatchArray(['label' => $question, 'value' => $demo])
+        ->and($entry->toArray())->not->toHaveKey('submission');
+    foreach ([$entry->getRawOriginal('submission'), DB::table('marketplace_customer_notifications')->pluck('message')->implode(' '),
+        DB::table('marketplace_audits')->pluck('details')->implode(' ')] as $stored) {
+        expect($stored)->not->toContain($answers['contact'])->not->toContain($answers['biography'])->not->toContain($demo);
+    }
+    $this->withSession($this->org)->post($this->manage.'/settings', [...$this->settings, 'revision' => 1,
+        'requirements' => ['biography' => 'off', 'contact' => 'off'], 'extra_questions' => ['What is your setup time?']])
+        ->assertRedirect()->assertSessionHasNoErrors();
+    expect($entry->fresh()->submission)->toBe($snapshot);
+    $this->get($this->manage)->assertOk()->assertSee($question)->assertSee($demo)->assertSee($answers['contact'])->assertSee($answers['price_range']);
+    $this->withSession($this->owner)->get($this->apply)->assertOk()->assertSee($question)->assertSee($demo)->assertSee($answers['biography']);
+    $outsider = Identity::create(['email' => 'other-visitor@example.test', 'active' => true]);
+    $this->withSession(['marketplace_identity' => $outsider->id])->get($this->apply)->assertOk()->assertDontSee($demo)->assertDontSee($answers['contact']);
+    $this->get($this->apply.'?maker='.$this->shop->id)->assertForbidden();
+    $this->get($this->manage)->assertNotFound();
+    $this->get($this->host.'/markets/'.$this->market->slug)->assertOk()->assertDontSee($demo)->assertDontSee($answers['contact']);
+});
+
+test('a new date offers only reusable answers requested from the same shop and submitting owner', function () {
+    $settings = [...$this->settings, 'requirements' => ['biography' => 'required', 'price_range' => 'optional', 'contact' => 'optional'],
+        'extra_questions' => ['What will you demonstrate?']];
+    $this->withSession($this->org)->post($this->manage.'/settings', $settings)->assertRedirect()->assertSessionHasNoErrors();
+    $this->withSession($this->owner)->post($this->submit, [...$this->form,
+        'answers' => ['biography' => 'Apprenticed in Easley', 'price_range' => 'Collector prices', 'contact' => 'day-contact@example.test'],
+        'extra_answers' => ['Market-specific demonstration']])->assertRedirect()->assertSessionHasNoErrors();
+    $source = MakerApplication::sole();
+    $this->get($this->apply)->assertViewHas('reuse', []);
+    $newDate = function () {
+        $date = $this->market->replicate();
+        $date->slug = 'paper-fair-'.Str::uuid();
+        $date->save();
+
+        return $date;
+    };
+    $second = $newDate();
+    $approval = MarketOrganizer::sole()->replicate();
+    $approval->market_id = $second->id;
+    $approval->save();
+    $this->withSession($this->org)->post($this->host.'/organizer/markets/'.$second->id.'/applications/settings',
+        [...$this->settings, 'requirements' => ['biography' => 'required', 'contact' => 'optional', 'price_range' => 'off']])
+        ->assertRedirect()->assertSessionHasNoErrors();
+    $coowner = Identity::create(['email' => 'coowner@example.test', 'active' => true]);
+    Membership::create(['maker_id' => $this->shop->id, 'identity_id' => $coowner->id, 'role' => 'owner', 'active' => true]);
+    $other = Maker::create(['name' => 'Second studio', 'slug' => 'second-studio', 'city' => 'Easley', 'story' => 'Wood', 'status' => 'approved']);
+    Membership::create(['maker_id' => $other->id, 'identity_id' => $this->member->id, 'role' => 'owner', 'active' => true]);
+    $target = $this->host.'/markets/'.$second->id.'/apply?maker=';
+    $this->withSession(['marketplace_identity' => $coowner->id])->get($target.$this->shop->id)->assertOk()
+        ->assertViewHas('reuse', [])->assertDontSee('Apprenticed in Easley');
+    $this->withSession($this->owner)->get($target.$other->id)->assertOk()->assertViewHas('reuse', [])->assertDontSee('Apprenticed in Easley');
+
+    // An active co-owner may submit a full page of newer applications.
+    for ($n = 0; $n < 15; $n++) {
+        $date = $newDate();
+        $snapshot = $source->submission;
+        $snapshot['identity_id'] = $coowner->id;
+        $snapshot['responses']['biography']['value'] = 'Co-owner biography';
+        $source->replicate()->fill(['id' => MakerApplication::keyFor($date->id, $this->shop->id), 'market_id' => $date->id,
+            'submitted_at' => now()->addMinute(), 'submission' => $snapshot])->save();
+    }
+    // Recent withdrawn or unsubmitted work must never replace the last eligible submission.
+    foreach (['withdrawn', 'draft'] as $state) {
+        $date = $newDate();
+        $copy = $source->replicate();
+        $snapshot = $source->submission;
+        $snapshot['responses']['biography']['value'] = 'Discarded biography';
+        $copy->fill(['id' => MakerApplication::keyFor($date->id, $this->shop->id), 'market_id' => $date->id, 'status' => $state,
+            'submitted_at' => $state === 'draft' ? null : now()->addMinute(), 'submission' => $snapshot])->save();
+    }
+    $this->get($target.$this->shop->id)->assertOk()->assertViewHas('reuse', ['biography' => 'Apprenticed in Easley'])
+        ->assertDontSee('Co-owner biography')->assertDontSee('Discarded biography')->assertDontSee('day-contact@example.test')
+        ->assertDontSee('Collector prices')->assertDontSee('Market-specific demonstration');
+    expect(MakerApplication::where('market_id', $second->id)->exists())->toBeFalse();
+});
+
+test('a required five photo jury set accepts distinct current gallery slots from this shop only', function () {
+    $slots = ['work_1', 'work_2', 'work_3', 'booth', 'process'];
+    $photos = [];
+    foreach ($slots as $slot) {
+        $photos[$slot] = (string) Str::uuid();
+    }
+    $foreign = (string) Str::uuid();
+    $this->shop->update(['private_details' => ['public_profile' => ['photos' => array_flip($photos)]]]);
+    Maker::create(['name' => 'Another shop', 'slug' => 'other', 'city' => 'Easley', 'story' => 'Ink', 'status' => 'approved',
+        'private_details' => ['public_profile' => ['photos' => [$foreign => 'Not my process']]]]);
+    $this->withSession($this->org)->post($this->manage.'/settings', [...$this->settings, 'requirements' => ['portfolio_set' => 'required']])
+        ->assertRedirect()->assertSessionHasNoErrors();
+    $form = $this->withSession($this->owner)->get($this->apply)->assertOk()->assertDontSee($foreign);
+    foreach ($slots as $slot) {
+        $form->assertSee('jury_photos['.$slot.']');
+    }
+    $this->postJson($this->submit, [...$this->form, 'photos' => array_values($photos)])
+        ->assertUnprocessable()->assertJsonValidationErrors('jury_photos');
+    $this->postJson($this->submit, [...$this->form, 'jury_photos' => array_slice($photos, 0, 4)])
+        ->assertUnprocessable()->assertJsonValidationErrors('jury_photos');
+    foreach ([$foreign, $photos['work_1']] as $invalid) {
+        $this->postJson($this->submit, [...$this->form, 'jury_photos' => [...$photos, 'process' => $invalid]])
+            ->assertUnprocessable()->assertJsonValidationErrors('jury_photos');
+    }
+    expect(MakerApplication::count())->toBe(0);
+    $this->post($this->submit, [...$this->form, 'jury_photos' => $photos])->assertRedirect()->assertSessionHasNoErrors();
+    $entry = MakerApplication::sole();
+    expect($entry->submission['jury_photos'])->toMatchArray($photos)
+        ->and($entry->submission['photos'])->toEqualCanonicalizing(array_values($photos))
+        ->and($entry->getRawOriginal('submission'))->not->toContain($photos['process']);
+    $jury = $this->withSession($this->org)->get($this->manage)->assertOk()->assertDontSee($foreign);
+    foreach ($photos as $uuid) {
+        $jury->assertSee($uuid);
+    }
+    $this->shop->update(['private_details' => ['public_profile' => ['photos' => array_flip(array_slice($photos, 0, 4))]]]);
+    $this->get($this->manage)->assertOk()->assertDontSee($photos['process'])->assertSee($photos['booth']);
+});
+
+test('a date is listing only by default, can direct makers elsewhere and cannot be bypassed through the old endpoint', function () {
+    $this->get($this->manage)->assertForbidden();
+    $this->withSession($this->owner)->get($this->manage)->assertNotFound();
+    $this->get($this->apply)->assertOk()->assertSee('isn’t taking new applications');
+    $this->post($this->submit, $this->form)->assertConflict();
+    $this->post($this->host.'/maker/'.$this->shop->id.'/markets', ['market_id' => $this->market->id, 'action' => 'apply'])->assertRedirect();
+    expect(DB::table('marketplace_market_makers')->count())->toBe(0);
+    $this->withSession($this->org)->get($this->manage)->assertOk()->assertSee('Listing only');
+    $this->post($this->manage.'/settings', ['mode' => 'external', 'revision' => 0, 'url' => 'https://person:password@external.test/apply'])->assertSessionHasErrors('url');
+    $this->post($this->manage.'/settings', ['mode' => 'external', 'revision' => 0, 'url' => 'https://external.test/apply'])->assertSessionHasNoErrors();
+    $this->get($this->apply)->assertOk()->assertSee('https://external.test/apply');
+    $this->post($this->manage.'/settings', $this->settings)->assertConflict();
+    $this->post($this->manage.'/settings', ['mode' => 'invite', 'revision' => 1])->assertSessionHasNoErrors();
+    $this->withSession($this->owner)->post($this->submit, $this->form)->assertConflict();
+    expect(MakerApplication::count())->toBe(0);
+});
+
+test('an encrypted draft, review, offer and separate maker confirmation produce one roster entry and one booth', function () {
+    $this->withSession($this->org)->post($this->manage.'/settings', $this->settings)->assertSessionHasNoErrors();
+    $this->get($this->apply)->assertOk()->assertSee('Handmade only');
+    $this->post($this->submit, $this->form)->assertForbidden();
+    $this->withSession($this->owner)->get($this->apply)->assertOk()->assertSee('Send application');
+    $this->post($this->submit, ['action' => 'draft', 'revision' => 0, 'call_revision' => 1, 'statement' => 'Early work', 'event_version' => $this->form['event_version']])->assertSessionHasNoErrors();
+    $this->withSession($this->org)->get($this->manage)->assertOk()->assertDontSee('Early work');
+    $this->withSession($this->owner)->post($this->submit, $this->form)->assertConflict();
+    $this->post($this->submit, [...$this->form, 'revision' => 1, 'category' => 'Food'])->assertSessionHasErrors('category');
+    $this->post($this->submit, [...$this->form, 'revision' => 1])->assertSessionHasNoErrors();
+    expect(DB::table('marketplace_maker_applications')->value('submission'))->not->toContain('Letterpress');
+    $this->withSession($this->org)->get($this->manage)->assertOk()->assertSee('Letterpress stationery');
+    $this->post($this->review, ['action' => 'score', 'revision' => 2, 'score' => 4, 'note' => 'Private juror note'])->assertSessionHasNoErrors();
+    $this->post($this->review, ['action' => 'waitlist', 'revision' => 3])->assertSessionHasNoErrors();
+    $this->post($this->review, ['action' => 'offer', 'revision' => 4, 'feedback' => 'Welcome to the fair'])->assertSessionHasNoErrors();
+    $this->post($this->review, ['action' => 'decline', 'revision' => 4])->assertConflict();
+    expect(DB::table('marketplace_market_makers')->count())->toBe(0);
+    $this->post($this->manage.'/settings', ['mode' => 'listing', 'revision' => 1])->assertSessionHasNoErrors();
+    $this->withSession($this->owner)->get($this->apply)->assertOk()->assertSee('Welcome to the fair')->assertDontSee('Private juror note');
+    $this->post($this->submit, ['action' => 'confirm', 'revision' => 5])->assertSessionHasNoErrors();
+    $this->post($this->submit, ['action' => 'confirm', 'revision' => 5])->assertConflict();
+    expect(DB::table('marketplace_market_makers')->sole()->status)->toBe('approved');
+    $booth = ['maker_id' => $this->shop->id, 'revision' => 2, 'booth' => 'A4'];
+    $this->post($this->manage.'/booths', $booth)->assertNotFound();
+    $this->withSession($this->org)->post($this->manage.'/booths', $booth)->assertSessionHasNoErrors();
+    $this->post($this->manage.'/booths', $booth)->assertConflict();
+    $this->get($this->manage)->assertOk()->assertSee('A4 · current')->assertSee('$2');
+    $this->withSession($this->owner)->get($this->apply)->assertOk()->assertSee('booth A4');
+    $this->post($this->host.'/maker/'.$this->shop->id.'/markets', ['market_id' => $this->market->id, 'action' => 'withdraw'])->assertRedirect();
+    expect(MakerApplication::sole()->status)->toBe('withdrawn');
+});
+
+test('a local deadline closes intake, preserves revision requests and prevents a stale offer after a venue change', function () {
+    $deadline = now()->addDay()->timezone($this->market->timezone)->format('Y-m-d\TH:i');
+    $this->withSession($this->org)->post($this->manage.'/settings', [...$this->settings, 'closes_at' => $deadline])->assertSessionHasNoErrors();
+    expect(MarketCall::sole()->closes_at->timestamp)->toBe(now()->addDay()->startOfMinute()->timestamp);
+    $this->withSession($this->owner)->post($this->submit, $this->form)->assertSessionHasNoErrors();
+    $this->market->update(['address' => 'A new street']);
+    $this->withSession($this->org)->post($this->review, ['action' => 'offer', 'revision' => 1])->assertConflict();
+    $this->post($this->review, ['action' => 'revision', 'feedback' => 'Check the new address', 'revision' => 1])->assertSessionHasNoErrors();
+    $this->travel(2)->days();
+    expect(MarketCall::sole()->accepting($this->market))->toBeFalse();
+    $this->withSession($this->owner)->post($this->submit, [...$this->form, 'revision' => 2])->assertConflict();
+    $this->form['event_version'] = app(MarketApplications::class)->eventVersion($this->market);
+    $this->post($this->submit, [...$this->form, 'revision' => 2, 'action' => 'draft'])->assertSessionHasNoErrors();
+    $this->get($this->apply)->assertOk()->assertSee('Check the new address')->assertSee('Send application');
+    $this->post($this->submit, [...$this->form, 'revision' => 3])->assertSessionHasNoErrors();
+    $this->withSession($this->org)->post($this->review, ['action' => 'offer', 'revision' => 4])->assertSessionHasNoErrors();
+    $other = Maker::create(['name' => 'The Press', 'slug' => 'the-press', 'city' => 'Easley', 'story' => 'Ink', 'status' => 'approved']);
+    $this->post($this->host.'/organizer/markets/'.$this->market->id.'/makers', ['maker_id' => $other->id, 'action' => 'invite'])->assertConflict();
+    $this->withSession($this->owner)->post($this->submit, ['action' => 'withdraw', 'revision' => 5])->assertSessionHasNoErrors();
+    $this->post($this->submit, [...$this->form, 'revision' => 6])->assertConflict();
+    expect(app(MarketApplications::class)->reserved($this->market->id))->toBe(0);
+});
+
+test('an organizer cannot review their own shop or assign the same booth through another roster form', function () {
+    $this->withSession($this->org)->post($this->manage.'/settings', $this->settings)->assertSessionHasNoErrors();
+    $this->withSession($this->owner)->post($this->submit, [...$this->form, 'agree' => '0'])->assertSessionHasErrors('agree');
+    $this->post($this->submit, $this->form)->assertSessionHasNoErrors();
+    Membership::create(['maker_id' => $this->shop->id, 'identity_id' => $this->organizer->id, 'role' => 'owner', 'active' => true]);
+    $this->withSession($this->org)->post($this->review, ['action' => 'offer', 'revision' => 1])->assertForbidden();
+    $this->get($this->manage)->assertDontSee('Letterpress stationery')->assertSee('Another organizer');
+    $this->post($this->manage.'/settings', [...$this->settings, 'revision' => 1, 'capacity' => 5])->assertSessionHasNoErrors();
+    $url = $this->host.'/organizer/markets/'.$this->market->id.'/makers';
+    $this->post($url, ['action' => 'invite', 'maker_id' => $this->shop->id])->assertConflict();
+    $a = Maker::create(['name' => 'One', 'slug' => 'one', 'status' => 'approved', 'city' => 'Easley', 'story' => 'Paper']);
+    $b = Maker::create(['name' => 'Two', 'slug' => 'two', 'status' => 'approved', 'city' => 'Easley', 'story' => 'Paper']);
+    $this->market->makers()->attach($a, ['status' => 'approved', 'booth' => 'A2']);
+    $this->market->makers()->attach($b, ['status' => 'approved']);
+    $this->post($url, ['action' => 'booth', 'maker_id' => $b->id, 'booth' => 'a2'])->assertConflict();
+    $this->post($this->manage.'/booths', ['maker_id' => $b->id, 'revision' => 2, 'booth' => 'A2'])->assertConflict();
+});
+
+test('only managed confirmed applications count towards the post pilot estimate with both caps', function () {
+    $this->withSession($this->org)->post($this->manage.'/settings', $this->settings)->assertSessionHasNoErrors();
+    $second = $this->market->replicate();
+    $second->slug = 'second-fair';
+    $second->save();
+    MarketCall::create(['market_id' => $second->id, 'owner_id' => $this->organizer->id, 'mode' => 'hosted', 'revision' => 1, 'details' => []]);
+    foreach ([$this->market, $second] as $market) {
+        foreach (range(1, 52) as $id) {
+            MakerApplication::create(['id' => MakerApplication::keyFor($market->id, $id), 'maker_id' => $id, 'market_id' => $market->id,
+                'status' => $id === 52 ? 'offered' : 'confirmed', 'submission' => [], 'revision' => 1]);
+        }
+    }
+    expect(app(MarketApplications::class)->estimate($this->market, MarketCall::find($this->market->id)))->toEqual(['count' => 51, 'event' => 99, 'month' => 149]);
+});

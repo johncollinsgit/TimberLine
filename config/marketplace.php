@@ -11,6 +11,9 @@ return [
         'login_config' => env('STUDIO_META_LOGIN_CONFIG_ID'),
     ],
     'enabled' => (bool) env('MARKETPLACE_ENABLED', false),
+    'support_twilio_account' => env('MARKETPLACE_SUPPORT_TWILIO_ACCOUNT_SID'),
+    'support_twilio_token' => env('MARKETPLACE_SUPPORT_TWILIO_AUTH_TOKEN'),
+    'support_alert_from' => env('MARKETPLACE_SUPPORT_ALERT_FROM'),
     'support_alert_to' => env('MARKETPLACE_SUPPORT_ALERT_TO'),
     'support_phone' => env('MARKETPLACE_SUPPORT_PHONE', '+18646892446'),
     // Private example-data preview only. This never grants merchant, tenant or payment access.

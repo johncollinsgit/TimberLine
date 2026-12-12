@@ -64,6 +64,46 @@ function marketTestSale(array $f, bool $testMode = false): Order
     return $order;
 }
 
+test('a private Market Passport counts real collections once and shares only opted-in milestones', function (): void {
+    $f = marketAdminFixture();
+    $member = $f['identity'];
+    $account = 'https://marketsandmakers.test/account';
+    $social = 'https://marketsandmakers.test/community/network';
+    $profile = $social.'/profiles/person/'.$member->id;
+    $prefs = ['public_name' => 'Local collector', 'discoverable' => 1];
+    $this->withSession(['marketplace_identity' => $member->id])->post($social.'/preferences', $prefs)->assertRedirect();
+    $sale = marketTestSale($f)->refresh();
+    $sale->update(['identity_id' => $member->id, 'group_key' => 'pickup:1']);
+    $this->get($account)->assertOk()->assertSeeText('Market Passport')->assertSeeText('0 verified pickups');
+    $sale->lines()->update(['fulfillment_status' => 'fulfilled', 'fulfilled_at' => now()]);
+    $copy = $sale->lines()->first()->replicate();
+    $copy->provider_line_gid = 'second-line';
+    $copy->save();
+    $favorites = app(\App\Services\Marketplace\CustomerFavorites::class);
+    $favorites->changeMaker($member, $f['maker'], 'add', null);
+    $favorites->setPreference($member, $f['listing'], 'saved', true);
+    $this->get($account)->assertSeeText('1 verified pickup')->assertSeeText('Maker fan')->assertSeeText('1 saved find');
+    $this->withSession(['marketplace_identity' => null])->get($profile)->assertOk()->assertDontSee('passport-stamps');
+    $this->withSession(['marketplace_identity' => $member->id])->post($social.'/preferences', [...$prefs, 'share_passport' => 1])->assertRedirect();
+    $this->withSession(['marketplace_identity' => null])->get($profile)->assertOk()->assertSee('passport-stamps')
+        ->assertSeeText('Market regular')->assertDontSeeText('Favorite makers')->assertDontSeeText('Next stamp')
+        ->assertDontSee($member->email)->assertDontSee($sale->number);
+    $favorites->share($member, true);
+    $this->get($profile)->assertSeeText('Favorite makers')->assertSeeText($f['maker']->name);
+    $favorites->share($member, false);
+    $this->get($profile)->assertDontSeeText('Favorite makers');
+    foreach (['test_mode' => true, 'review_required' => true, 'status' => 'cancelled', 'group_key' => 'shipping', 'identity_id' => null] as $field => $value) {
+        $original = $sale->{$field};
+        $sale->update([$field => $value]);
+        $this->get($profile)->assertOk()->assertDontSeeText('Market regular');
+        $sale->update([$field => $original]);
+    }
+    $sale->lines()->update(['refunded_quantity' => 2]);
+    $this->get($profile)->assertOk()->assertDontSeeText('Market regular');
+    $this->withSession(['marketplace_identity' => $member->id])->post($social.'/preferences', $prefs)->assertRedirect();
+    $this->withSession(['marketplace_identity' => null])->get($profile)->assertDontSee('passport-stamps');
+});
+
 test('maker stats use only owned reconciled merchandise and compare local reporting dates', function (): void {
     $this->travelTo(\Carbon\Carbon::parse('2026-11-04 15:00:00', 'UTC'));
     $f = marketAdminFixture();
@@ -176,6 +216,10 @@ test('makers can share storefronts and private business information without gran
     $f = marketAdminFixture();
     $this->withSession(['marketplace_identity' => $f['identity']->id])->post('https://marketsandmakers.test/maker/'.$f['maker']->id.'/store-links', ['platform' => 'wix', 'url' => 'https://example.test/my-store', 'label' => 'My existing store'])->assertRedirect();
     expect(StoreLink::first()->status)->toBe('shared');
+    $this->get('https://marketsandmakers.test/maker/'.$f['maker']->id)->assertSee('value="squarespace"', false);
+    $this->post('https://marketsandmakers.test/maker/'.$f['maker']->id.'/store-links', ['platform' => 'squarespace', 'url' => 'https://prints.example.test'])->assertRedirect();
+    $this->assertDatabaseHas('marketplace_store_links', ['maker_id' => $f['maker']->id, 'platform' => 'squarespace', 'url' => 'https://prints.example.test']);
+
     $other = Maker::create(['name' => 'Other maker', 'slug' => 'other-maker', 'city' => 'Greer', 'status' => 'approved', 'story' => 'Other maker test goods']);
     $this->post('https://marketsandmakers.test/maker/'.$other->id.'/details', ['phone' => 'stolen'])->assertForbidden();
     $this->post('https://marketsandmakers.test/maker/'.$f['maker']->id.'/details', ['contact_name' => 'Private Contact', 'phone' => '555-0102'])->assertRedirect();
@@ -239,13 +283,15 @@ test('export marketplace management browser fixtures', function (): void {
             $event->update(['cover_photo' => ['instagram' => ['handle' => 'fixturemarket', 'post' => 'fixtureMedia', 'type' => 'p', 'title' => 'Organizer gallery']]]);
         }
     }
-    foreach (['/', '/market-feed', '/markets', '/makers', '/watch', '/watch/live', '/sell', '/shop', '/join', '/account', '/cart'] as $path) {
+    foreach (['/', '/market-feed', '/markets', '/markets/fixture-market-3', '/makers', '/community/network', '/watch', '/watch/live', '/sell', '/shop', '/join', '/account', '/cart'] as $path) {
         $response = $this->get('https://marketsandmakers.test'.$path)->assertOk();
         $fixture = $path === '/' ? 'shopper' : 'public-'.str_replace('/', '-', ltrim($path, '/'));
         file_put_contents($directory.'/'.$fixture.'.html', $response->getContent());
     }
+    file_put_contents($directory.'/maker-invite.html', $this->get('https://marketsandmakers.test/join?role=maker&via=invite')->assertOk()->getContent());
     file_put_contents($directory.'/community-preview.html', $this->get('https://marketsandmakers.test/?preview=community')->assertOk()->getContent());
     file_put_contents($directory.'/member-feed.html', $this->withSession(['marketplace_identity' => $f['identity']->id])->get('https://marketsandmakers.test/')->assertOk()->getContent());
+    file_put_contents($directory.'/member-passport.html', $this->get('https://marketsandmakers.test/account')->assertOk()->getContent());
     $this->app['session']->forget('marketplace_identity');
     $order = marketTestSale($f);
     $ownerKey = Str::random(64);
@@ -288,6 +334,14 @@ test('export marketplace management browser fixtures', function (): void {
         $sale->update(['group_key' => $action === 'shipped' ? 'shipping' : 'pickup:1']);
         $sale->lines()->update(['fulfillment_status' => $action === 'collected' ? 'ready' : 'unfulfilled']);
     }
+    // Listing-only dates cannot accept one-click applications. Check each independent path.
+    $organizer = \App\Models\Marketplace\Identity::create(['email' => 'show-host@fixture.test', 'active' => true]);
+    $hosted = Market::where('slug', 'fixture-market-1')->firstOrFail();
+    \App\Models\Marketplace\MarketOrganizer::create(['market_id' => $hosted->id, 'identity_id' => $organizer->id,
+        'status' => 'approved', 'requested_name' => $hosted->name, 'reviewed_by' => $f['owner']->id]);
+    \App\Models\Marketplace\MarketCall::create(['market_id' => $hosted->id, 'owner_id' => $organizer->id,
+        'mode' => 'hosted', 'revision' => 1, 'details' => []]);
+    Market::where('slug', 'fixture-market-3')->firstOrFail()->makers()->attach($f['maker']->id, ['status' => 'invited']);
     $commands = $this->withSession(['marketplace_identity' => $f['identity']->id])->get('https://marketsandmakers.test/maker/'.$f['maker']->id)->assertOk();
     file_put_contents($directory.'/maker-commands.html', $commands->getContent());
     config(['marketplace.account_preview_user_ids' => [$f['owner']->id], 'marketplace.enabled' => false, 'marketplace.checkout_enabled' => false, 'marketplace.host' => '']);

@@ -69,6 +69,21 @@ class MarketplaceAccess
         return in_array((int) $user->id, array_map('intval', config('marketplace.operator_user_ids', [])), true);
     }
 
+    public function canConfirmOrganizer(?User $user): bool
+    {
+        if (! $this->operator($user)) {
+            return false;
+        }
+        // Legacy installations use their explicit operator allowlist. Everbranch requires the host store owner.
+        if (config('marketplace.checkout_provider') !== 'everbranch') {
+            return true;
+        }
+        $store = $this->store();
+
+        return $store && $user->tenants()->whereKey($store->tenant_id)->wherePivot('membership_active', true)
+            ->wherePivotIn('role', ['owner', 'tenant_owner'])->exists();
+    }
+
     public function store(): ?Store
     {
         return Store::query()->where('host', strtolower((string) config('marketplace.host')))->whereNotNull('verified_at')->with('tenant')->first();

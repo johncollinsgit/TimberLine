@@ -6,6 +6,7 @@ use App\Models\Marketplace\CommunityEntry;
 use App\Models\Marketplace\Identity;
 use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\Market;
+use App\Models\Marketplace\MarketOrganizer;
 use App\Models\Marketplace\Membership;
 use App\Models\Marketplace\Order;
 use App\Models\Marketplace\OrderLine;
@@ -18,6 +19,8 @@ class MarketplaceNotifications
     {
         return DB::table('marketplace_customer_notifications')
             ->where('identity_id', $identity->id)
+            ->where(fn ($q) => $q->where('kind', '!=', 'application_review')->orWhereIn('subject_id',
+                MarketOrganizer::select('market_id')->where('identity_id', $identity->id)->where('status', 'approved')))
             ->where(fn ($q) => $q->whereNull('maker_id')->orWhereIn('maker_id', Membership::select('maker_id')
                 ->where('identity_id', $identity->id)->where('role', 'owner')->where('active', true)))
             ->where(fn ($q) => $q->whereNotIn('kind', ['pickup_ready', 'pickup_collected', 'pickup_reminder', 'pickup_option', 'return_update'])->orWhereIn('subject_id',
@@ -69,6 +72,20 @@ class MarketplaceNotifications
         $this->notifyOwners($maker, 'invitation', (string) $auditId, 'Your shop was invited to '.$market->name.'.');
     }
 
+    public function applicationDecision(Maker $maker, Market $market, string $decision, int $auditId): void
+    {
+        foreach ($maker->memberships()->where('active', true)->where('role', 'owner')->pluck('identity_id') as $recipient) {
+            $this->record($recipient, 'application_result', (string) $auditId, $market->id, $maker->id, $market->name.' · '.$decision);
+        }
+    }
+
+    public function applicationChanged(Market $market, string $status, int $auditId): void
+    {
+        foreach ($market->organizers()->where('status', 'approved')->pluck('identity_id') as $recipient) {
+            $this->record($recipient, 'application_review', (string) $auditId, $market->id, null, $market->name.' · Maker application '.$status.'.');
+        }
+    }
+
     public function pickupMilestone(OrderLine $line, string $action): void
     {
         $order = $line->order;
@@ -101,6 +118,14 @@ class MarketplaceNotifications
     public function makerReturnRequested(Maker $maker, int $caseId): void
     {
         $this->notifyOwners($maker, 'return_requested', (string) $caseId, 'A customer requested a return. Review the item and reply with your instructions.');
+    }
+
+    public function makerPackingReminder(\App\Models\Marketplace\EventPickupLine $pickup, string $label): void
+    {
+        $line = $pickup->line;
+        $quantity = $line->quantity - $line->refunded_quantity;
+        $this->notifyOwners($line->maker, 'maker_packing', $line->id.':'.$pickup->reminder_at->getTimestamp(),
+            \Illuminate\Support\Str::limit('Pack '.$quantity.' × '.$line->title.' for '.$label.'. Check your handoff list.', 250));
     }
 
     public function makerPickupArrangement(OrderLine $line, string $event, string $message): void

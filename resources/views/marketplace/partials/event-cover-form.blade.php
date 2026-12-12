@@ -32,7 +32,7 @@
         <label>Post or reel URL<input type="url" name="permalink" required maxlength="1000" placeholder="https://www.instagram.com/p/…/" value="{{ $post ? 'https://www.instagram.com/'.($post['type'] ?? 'p').'/'.$post['post'].'/' : '' }}"></label>
         <label>Instagram account<input name="handle" required maxlength="31" placeholder="@yourmarket" value="{{ $post['handle'] ?? '' }}"></label>
         <label>Post title<input name="title" required maxlength="120" placeholder="Meet this weekend’s makers" value="{{ $post['title'] ?? '' }}"></label>
-        <label class="check"><input type="checkbox" name="official" value="1" required> This public post comes from our market’s account and we allow people to embed it.</label>
+        <label class="check"><input type="checkbox" name="official" value="1" required> This public post comes from our market’s account and we authorize a link to the original.</label>
         <button class="button compact">Save Instagram post</button>
     </form>
     @if($post)

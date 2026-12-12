@@ -1,5 +1,4 @@
 import './marketplace-event-crops.js';
-import './marketplace-community-preview.js';
 
 const menu = document.querySelector('[data-market-menu]');
 if (menu) {

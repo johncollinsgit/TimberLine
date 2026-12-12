@@ -39,11 +39,14 @@ class EventPickupOffers
     public function snapshot(PickupOffer $offer): array
     {
         $market = $offer->market;
+        $policy = EventPickupPolicy::forMaker($offer->maker);
 
         return ['version' => 1, 'offer_id' => $offer->id, 'market_id' => $market->id, 'market' => $market->name,
             'address' => $market->address, 'timezone' => $market->timezone, 'starts_at' => $market->starts_at->toIso8601String(),
             'ends_at' => $market->ends_at->toIso8601String(), 'cutoff_at' => $this->cutoff($market)->toIso8601String(),
-            'kind' => $offer->kind, 'terms' => $offer->kind === 'resellable' ? self::STANDARD_TERMS : $offer->terms,
+            'kind' => $offer->kind, 'terms' => $offer->kind === 'resellable' ? EventPickupPolicy::standardTerms($policy) : $offer->terms,
+            // Keep version-one signatures valid for pending requests until the maker changes the policy.
+            ...($policy['version'] > 1 ? ['policy' => $policy] : []),
             'price_cents' => $offer->listing->price_cents, 'organizer_assignment_id' => $offer->program->organizer_assignment_id,
             'organizer_identity_id' => $offer->program->organizer->identity_id];
     }
@@ -80,7 +83,8 @@ class EventPickupOffers
             $ask = $asks->get($offer->id)?->first(fn ($request) => hash_equals($request->terms_hash, $request->approvalHash($offer, $agreement)));
             $max = min(99, $this->availableUnits($offer), $ask?->quantity ?? 99);
             $choices[] = ['offer' => $offer, 'ask' => $ask, 'cutoff' => $this->cutoff($offer->market), 'agreement' => $agreement,
-                'terms' => $this->snapshot($offer)['terms'], 'max' => $max, 'ready' => $max > 0 && ($offer->kind === 'resellable' || $ask)];
+                'terms' => $this->snapshot($offer)['terms'], 'policy' => EventPickupPolicy::forMaker($offer->maker),
+                'max' => $max, 'ready' => $max > 0 && ($offer->kind === 'resellable' || $ask)];
         }
 
         return $choices;
@@ -108,7 +112,8 @@ class EventPickupOffers
                 && hash_equals($ask->approvalHash($offer, $hash), $ask->terms_hash), 422, 'Ask the maker first and wait for their approval of these terms and quantity.');
         }
 
-        return ['pickup_terms' => [...$terms, 'agreement' => $hash, 'ask_id' => $askId ?: null]];
+        return ['pickup_terms' => [...$terms, 'policy' => $terms['policy'] ?? EventPickupPolicy::DEFAULTS,
+            'agreement' => $hash, 'agreed_by' => $viewer->id, 'ask_id' => $askId ?: null]];
     }
 
     public function buyerEmail(Checkout $checkout, string $paymentEmail): string

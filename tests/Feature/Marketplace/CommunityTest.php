@@ -1,9 +1,11 @@
 <?php
 
+use App\Models\Marketplace\Audit;
 use App\Models\Marketplace\CommunityEntry;
 use App\Models\Marketplace\CommunityPhoto;
 use App\Models\Marketplace\Identity;
 use App\Models\Marketplace\Maker;
+use App\Models\Marketplace\MakerVideo;
 use App\Models\Marketplace\Membership;
 use App\Models\User;
 use Illuminate\Http\UploadedFile;
@@ -32,6 +34,63 @@ beforeEach(function (): void {
     $this->review = 'https://app.community.test/marketplace/operations/community';
     $this->shopper = Identity::create(['email' => 'secret@example.test', 'name' => 'Private profile name', 'active' => true]);
     $this->other = Identity::create(['email' => 'other@example.test', 'active' => true]);
+});
+
+test('members report public videos once per edit and staff can return an edit without exposing the reporter', function (): void {
+    $maker = Maker::create(['slug' => 'pottery', 'name' => 'Pottery studio', 'city' => 'Easley', 'story' => 'Local clay.', 'status' => 'approved']);
+    $video = MakerVideo::create(['maker_id' => $maker->id, 'title' => 'Wheel work', 'format' => 'short', 'source_path' => 'private/raw.mp4',
+        'source_type' => 'video/mp4', 'render_path' => 'render.mp4', 'status' => 'approved', 'publish_at' => now(), 'revision' => 2]);
+    $page = $this->market.'/watch/'.$video->id;
+    $report = $this->community.'/network/reports/video/'.$video->id;
+    $data = ['topic' => 'rights', 'reason' => 'Review the photo at the beginning.'];
+    $this->get($page)->assertOk()->assertSeeText('Sign in to report this video');
+    $this->post($report, $data)->assertForbidden();
+    $this->withSession(['marketplace_identity' => $this->shopper->id]);
+    $this->get($page)->assertOk()->assertSeeText('Report this video')->assertSee($report);
+    $this->post($report, ['topic' => 'invalid', 'reason' => 'Details'])->assertSessionHasErrors('topic');
+    $this->post($report, $data)->assertRedirect();
+    $this->post($report, $data)->assertRedirect();
+    $flag = DB::table('marketplace_social_reports')->sole();
+    $resolve = $this->review.'/social-reports/'.$flag->id;
+    $hide = ['action' => 'hide_video', 'note' => 'Please remove the image at the start.'];
+    $this->get($page)->assertOk()->assertDontSee($data['reason']);
+    $this->actingAs($this->operator)->get($this->review.'?filter=reported')->assertOk()
+        ->assertSeeText('Copied work or privacy concern')->assertSeeText('Watch reported video')->assertDontSee($this->shopper->email);
+    $this->post($resolve, ['action' => 'hide_video'])->assertSessionHasErrors('note');
+    $video->update(['revision' => 3]);
+    $this->post($resolve, $hide)->assertConflict();
+    $this->get($this->review.'?filter=reported')->assertSeeText('The reported edit is no longer public.');
+    $this->post($resolve, ['action' => 'dismiss'])->assertRedirect();
+    $this->post($report, $data)->assertRedirect();
+    $second = DB::table('marketplace_social_reports')->whereNull('reviewed_at')->sole();
+    $this->post($this->review.'/social-reports/'.$second->id, $hide)->assertRedirect();
+    $this->post($this->review.'/social-reports/'.$second->id, $hide)->assertRedirect();
+    $this->get($page)->assertNotFound();
+    $this->post($report, $data)->assertNotFound();
+    expect($video->fresh()->status)->toBe('changes')->and($video->fresh()->review_note)->toBe($hide['note'])
+        ->and($video->fresh()->publish_at)->toBeNull()->and(DB::table('marketplace_social_reports')->whereNull('reviewed_at')->count())->toBe(0);
+    $audit = Audit::where('action', 'community.video_hidden')->sole();
+    expect($audit->actor_user_id)->toEqual($this->operator->id)->and($audit->subject_id)->toEqual($second->id)
+        ->and($audit->details['target_id'])->toEqual($video->id)->and($audit->details['revision'])->toEqual(3);
+});
+
+test('business reports keep existing operator controls and never accept a video action for a shop', function (): void {
+    $maker = Maker::create(['slug' => 'weaver', 'name' => 'Weaver', 'city' => 'Easley', 'story' => 'Textiles.', 'status' => 'approved']);
+    $page = $this->market.'/makers/weaver';
+    $report = $this->community.'/network/reports/maker/'.$maker->id;
+    $this->withSession(['marketplace_identity' => $this->shopper->id]);
+    $this->get($page)->assertOk()->assertSeeText('Report this business')->assertSee($report);
+    $this->post($report, ['reason' => 'Please check the store name.'])->assertRedirect();
+    $flag = DB::table('marketplace_social_reports')->sole();
+    $resolve = $this->review.'/social-reports/'.$flag->id;
+    $this->actingAs($this->operator)->get($this->review.'?filter=reported')->assertOk()
+        ->assertSeeText('Review business')->assertSeeText('Suspend business')->assertDontSeeText('Hide this video');
+    $this->post($resolve, ['action' => 'hide_video', 'note' => 'Wrong action'])->assertUnprocessable();
+    expect($maker->fresh()->status)->toBe('approved');
+    $this->post($resolve, ['action' => 'review'])->assertRedirect();
+    expect(Audit::where('action', 'community.profile_report_reviewed')->sole()->details['target_kind'])->toBe('maker');
+    $maker->update(['status' => 'suspended']);
+    $this->post($report, ['reason' => 'A private shop.'])->assertNotFound();
 });
 
 test('a submitted customer photo is reviewed before publication and separately requires revocable owner permission to feature', function (): void {

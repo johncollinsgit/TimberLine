@@ -1,0 +1,67 @@
+<?php
+
+namespace App\Http\Controllers\Marketplace;
+
+use App\Http\Controllers\Controller;
+use App\Models\Marketplace\Maker;
+use App\Models\Marketplace\Market;
+use App\Services\Marketplace\MakerPromise;
+use App\Services\Marketplace\MarketplaceAccess;
+use BaconQrCode\Renderer\Image\SvgImageBackEnd;
+use BaconQrCode\Renderer\ImageRenderer;
+use BaconQrCode\Renderer\RendererStyle\RendererStyle;
+use BaconQrCode\Writer;
+use Illuminate\Http\Request;
+
+class FieldController extends Controller
+{
+    public function invite(Request $request)
+    {
+        $market = $request->filled('market') ? $this->events()->findOrFail($request->integer('market')) : null;
+        $url = route('marketplace.public.join', array_filter(['role' => 'maker', 'via' => 'invite', 'event' => $market?->id]));
+
+        return $this->card($url, $market?->name, false);
+    }
+
+    public function markets()
+    {
+        return response()->json($this->events()->orderBy('starts_at')->limit(150)->get()->map(fn (Market $event) => [
+            'id' => $event->id, 'label' => $event->name.' · '.$event->dateLabel(),
+        ]));
+    }
+
+    private function events()
+    {
+        return Market::where('status', 'published')->whereNull('superseded_by_market_id')->where('ends_at', '>=', now());
+    }
+
+    public function booth(int $id)
+    {
+        $maker = Maker::where('status', 'approved')->findOrFail($id);
+
+        return $this->card(route('marketplace.public.maker', $maker->slug), $maker->name, true);
+    }
+
+    private function card(string $url, ?string $label, bool $booth)
+    {
+        $writer = new Writer(new ImageRenderer(new RendererStyle(880, 4), new SvgImageBackEnd));
+        $image = 'data:image/svg+xml;base64,'.base64_encode($writer->writeString($url));
+
+        return response()->view('marketplace.invite', compact('image', 'label', 'url', 'booth'))
+            ->header('X-Marketplace-Card', $booth || $label ? 'personalized' : 'public');
+    }
+
+    public function worker()
+    {
+        return response()->file(resource_path('js/marketplace-worker.js'), ['Content-Type' => 'application/javascript']);
+    }
+
+    public function promise(Request $request, int $id, MarketplaceAccess $access, MakerPromise $promise)
+    {
+        $maker = $access->maker($request, $id);
+        $request->validate(['maker_promise' => 'required|accepted']);
+        $promise->sign($access->identity($request), $maker);
+
+        return back()->with('status', 'Thank you for supporting this community.');
+    }
+}

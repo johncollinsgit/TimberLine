@@ -3,6 +3,18 @@
 declare(strict_types=1);
 
 return [
+    '2026_12_12_110000_add_marketplace_video_comments.php' => [
+        'test' => 'tests/Integration/MarketplaceVideoMySqlRecoveryTest.php',
+        'scenarios' => ['Restore the missing video comment index after both columns exist and preserve the reviewed video edition and moderation history on replay.'],
+    ],
+    '2026_12_11_020000_create_marketplace_maker_conversations.php' => [
+        'test' => 'tests/Integration/MarketplaceMySqlRecoveryTest.php',
+        'scenarios' => ['Restore a missing message relationship and deduplication index while preserving conversations and follower opt-outs on replay.'],
+    ],
+    '2026_12_11_030000_add_saved_event_change_alert_preferences.php' => [
+        'test' => 'tests/Integration/MarketplaceMySqlRecoveryTest.php',
+        'scenarios' => ['retain existing per-event email consent while repairing a missing SMS column and outbox index'],
+    ],
     '2026_12_11_010000_add_direct_shopify_channel_to_variants.php' => [
         'test' => 'tests/Integration/MarketplaceMySqlRecoveryTest.php',
         'scenarios' => ['retained installation column before nullable legacy fields and unique index; preserve legacy and standalone rows on rerun'],

@@ -8,6 +8,10 @@ class Order extends Model
 {
     public const PICKUP_CHANGED = 'The market pickup schedule or location changed. Contact the customer and record a reschedule or refund before fulfillment.';
 
+    public const MAKER_WITHDREW = 'A maker withdrew from this market. Contact the customer and record a pickup alternative or refund before fulfillment.';
+
+    public const PICKUP_HOLDS = [self::PICKUP_CHANGED, self::MAKER_WITHDREW];
+
     protected $table = 'marketplace_orders';
 
     protected $guarded = [];
@@ -24,7 +28,7 @@ class Order extends Model
 
     public function heldForPickupChange(): bool
     {
-        return $this->review_required && str_starts_with($this->group_key, 'pickup:') && $this->review_reason === self::PICKUP_CHANGED;
+        return $this->review_required && str_starts_with($this->group_key, 'pickup:') && in_array($this->review_reason, self::PICKUP_HOLDS, true);
     }
 
     public function checkout(): \Illuminate\Database\Eloquent\Relations\BelongsTo

@@ -42,6 +42,15 @@ class StoreOrderChannels
 
     public function ready(ChannelVariant $row): bool
     {
+        if ($row->channel_installation_id && ! in_array((int) $row->channel_installation_id, app(MarketplaceAccess::class)->settings()->readiness['live_shopify_installations'] ?? [], true)) {
+            return false;
+        }
+
+        return $this->configured($row);
+    }
+
+    public function configured(ChannelVariant $row): bool
+    {
         $terms = Operation::where('kind', 'hosted_store_terms')->where('subject_id', $row->maker_id)->where('uuid', $this->receiptKey($row))->first()?->payload;
 
         if (($terms['terms'] ?? null) !== self::TERMS) {
@@ -49,7 +58,7 @@ class StoreOrderChannels
         }
         try {
             $settings = app(MarketplaceHostedShopify::class)->settings($row->shop_domain);
-            if ($row->channel_installation_id && ! app(ShopifyChannelCommission::class)->ready($row->shop_domain, $settings)) {
+            if ($row->channel_installation_id && ((int) ($settings['installation_id'] ?? 0) !== (int) $row->channel_installation_id || ! app(ShopifyChannelCommission::class)->ready($row->shop_domain, $settings))) {
                 return false;
             }
         } catch (\Illuminate\Http\Client\ConnectionException|\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface) {

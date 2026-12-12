@@ -4,6 +4,7 @@ namespace App\Jobs;
 
 use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\MakerVideo;
+use App\Services\Marketplace\MakerVideoQualities;
 use App\Services\Marketplace\MakerVideoRenderer;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -62,7 +63,7 @@ class RenderMarketplaceVideo implements ShouldQueue
             $current->update(['status' => 'changes', 'review_note' => collect($error->errors())->flatten()->first()]);
         } finally {
             if (! $retained) {
-                $disk->delete([$output, $output.'.jpg']);
+                $disk->delete(MakerVideoQualities::files($output, $this->revision));
             }
         }
     }

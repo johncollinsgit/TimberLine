@@ -49,6 +49,9 @@ class MarketplaceMarkets
         if (! $market->pickup_location_id) {
             return;
         }
-        Order::where('group_key', 'pickup:'.$market->pickup_location_id)->where('review_required', false)->whereHas('lines', fn ($q) => $q->where('maker_id', $maker->id)->whereNull('fulfilled_at')->whereColumn('refunded_quantity', '<', 'quantity'))->update(['review_required' => true, 'review_reason' => 'A maker withdrew from this market. Contact the customer and record a pickup alternative or refund before fulfillment.']);
+        Order::where('group_key', 'pickup:'.$market->pickup_location_id)->where('review_required', false)
+            ->whereHas('lines', fn ($q) => $q->where('maker_id', $maker->id)->whereNull('fulfilled_at')->whereColumn('refunded_quantity', '<', 'quantity')
+                ->whereDoesntHave('eventPickup', fn ($record) => $record->whereIn('status', EventPickupLine::PAID_SHIPPING_STATUSES)))
+            ->update(['review_required' => true, 'review_reason' => Order::MAKER_WITHDREW]);
     }
 }

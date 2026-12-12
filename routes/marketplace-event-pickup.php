@@ -6,6 +6,7 @@ use Illuminate\Support\Facades\Route;
 
 Route::post('/organizer/markets/{market}/pickup', [EventPickupController::class, 'program'])->whereNumber('market')->name('pickup.program');
 Route::get('/maker/{makerId}/event-pickup', [EventPickupController::class, 'maker'])->whereNumber('makerId')->name('pickup.maker');
+Route::post('/maker/{makerId}/event-pickup/policy', [EventPickupController::class, 'policy'])->whereNumber('makerId')->middleware('throttle:15,1')->name('pickup.policy');
 Route::post('/maker/{makerId}/event-pickup/offers', [EventPickupController::class, 'offer'])->whereNumber('makerId')->name('pickup.offer');
 Route::post('/maker/{makerId}/event-pickup/requests/{askId}', [EventPickupController::class, 'decide'])->whereNumber(['makerId', 'askId'])->name('pickup.decide');
 Route::post('/maker/{makerId}/event-pickup/{line}/return-stock', [EventPickupController::class, 'returnStock'])->whereNumber(['makerId', 'line'])->name('pickup.return-stock');

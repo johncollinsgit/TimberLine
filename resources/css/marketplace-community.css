@@ -1,3 +1,5 @@
+@import './marketplace-passport.css';
+
 .community-page { max-width: 880px; }
 .community-compose, .community-entry, .community-form { margin: 1rem 0; padding: 1rem; background: var(--white); border: 1px solid var(--line); border-radius: .6rem; }
 .community-compose > summary, .community-form summary { font-weight: 600; cursor: pointer; padding-block: .35rem; }
@@ -24,6 +26,12 @@
 .community-actions .text-button[aria-pressed="true"] { color: var(--leaf); font-weight: 700; }
 .community-actions details { flex: 1 1 auto; text-align: right; }
 .community-actions details form { text-align: left; }
+.community-compose.report-concern { max-width: 34rem; min-width: 0; overflow-wrap: anywhere; }
+.community-compose.report-concern:not([open]) { background: none; border: 0; padding: 0; margin: 0; font-size: .88rem; color: var(--muted); }
+.community-compose.report-concern > summary { min-height: 44px; align-content: center; }
+.community-compose.report-concern[open] { flex-basis: 100%; text-align: left; }
+.community-compose.report-concern :is(select, textarea) { max-width: 100%; width: 100%; min-width: 0; }
+.mm-profile > .report-concern { margin-inline: auto; }
 .community-reply { margin-inline-start: clamp(.35rem,2vw,1.25rem); background: #f8faf5; }
 .community-compose[open] > summary { border-bottom: 1px solid var(--line); }
 .market-social-feed { max-width: 900px; }

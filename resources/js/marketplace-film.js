@@ -1,29 +1,14 @@
-let stopCurrent = null;
-let youtubeReady;
+import {attachPlayer, clock} from './marketplace-player.js';
+import {receiveNext} from './marketplace-autoplay.js';
 
-function youtubeAPI() {
-    if (window.YT?.Player) return Promise.resolve(window.YT);
-    if (!youtubeReady) {
-        youtubeReady = new Promise(resolve => {
-            const previous = window.onYouTubeIframeAPIReady;
-            window.onYouTubeIframeAPIReady = () => {
-                previous?.();
-                resolve(window.YT);
-            };
-            const script = document.createElement('script');
-            script.src = 'https://www.youtube.com/iframe_api';
-            script.async = true;
-            document.head.append(script);
-        });
-    }
-    return youtubeReady;
-}
+let stopCurrent = null;
 
 export function mountFilm(stage, recordPlay) {
     const cover = stage.querySelector('[data-load-film]');
     const template = stage.querySelector('[data-video-template]');
     const detail = stage.closest('[data-film-detail]');
-    let video, frame;
+    if (!cover || !template) return;
+    let video;
     let counted = false;
 
     function played() {
@@ -35,11 +20,6 @@ export function mountFilm(stage, recordPlay) {
 
     function stop() {
         video?.pause();
-        if (frame) {
-            frame.remove();
-            frame = null;
-            cover.hidden = false;
-        }
     }
 
     function activate() {
@@ -47,7 +27,7 @@ export function mountFilm(stage, recordPlay) {
         stopCurrent = stop;
     }
 
-    function nativeVideo() {
+    function nativeVideo(visited = null) {
         if (video) return video;
         video = template.content.firstElementChild.cloneNode(true);
         video.addEventListener('play', activate);
@@ -63,8 +43,19 @@ export function mountFilm(stage, recordPlay) {
                 }
             });
         }
+        video.preload = 'auto';
         stage.append(video);
+        video.load();
         cover.hidden = true;
+        try {
+            attachPlayer(stage, video, detail, visited);
+            return video;
+        } catch {
+            // Keep accessible browser controls on devices without custom player support.
+            video.controls = true;
+            stage.classList.remove('mm-ready');
+            stage.querySelector('.mm-controls')?.remove();
+        }
         video.addEventListener('error', () => {
             cover.hidden = false;
             cover.setAttribute('aria-label', 'Open original video');
@@ -75,60 +66,67 @@ export function mountFilm(stage, recordPlay) {
         return video;
     }
 
-    function playYoutube() {
-        const embed = new URL('https://www.youtube-nocookie.com/embed/' + encodeURIComponent(stage.dataset.youtubeFilm));
-        embed.search = new URLSearchParams({autoplay: '1', playsinline: '1', enablejsapi: '1', origin: location.origin});
-        const current = document.createElement('iframe');
-        current.title = cover.getAttribute('aria-label');
-        current.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen';
-        current.allowFullscreen = true;
-        current.referrerPolicy = 'strict-origin-when-cross-origin';
-        current.src = embed.href;
-        frame = current;
-        cover.hidden = true;
-        stage.append(current);
-        current.focus();
-        youtubeAPI().then(YT => {
-            if (frame !== current) return;
-            new YT.Player(current, {events: {
-                onStateChange(event) {
-                    if (frame === current && event.data === YT.PlayerState.PLAYING) played();
-                },
-                onError() {
-                    if (frame !== current) return;
-                    stop();
-                    cover.dataset.fallback = 'true';
-                    cover.setAttribute('aria-label', 'Watch on YouTube');
-                    cover.querySelector('.film-play').textContent = 'YouTube';
-                    cover.focus();
-                },
-            }});
+    stage.addEventListener('mm:clip-play', event => {
+        const player = nativeVideo();
+        player.muted = event.detail.muted;
+        player.play().catch(() => {
+            if (player.paused) player.dispatchEvent(new Event('mm:blocked'));
         });
-    }
+    });
 
     cover.addEventListener('click', event => {
         if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0 || cover.dataset.fallback) return;
         event.preventDefault();
         activate();
-        if (stage.dataset.youtubeFilm) playYoutube();
-        else {
-            const player = nativeVideo();
-            player.focus();
-            player.play().catch(() => {});
-        }
+        const player = nativeVideo();
+        if (stage.classList.contains('mm-ready')) stage.focus({preventScroll: true});
+        else player.focus();
+        player.play().catch(() => {});
     });
 
     if (detail && template) {
+        function playMoment(seconds) {
+            if (!Number.isFinite(seconds) || seconds < 0) return;
+            activate();
+            const player = nativeVideo();
+            const seek = () => { player.currentTime = Math.min(seconds, Math.max(0, player.duration - .1)); };
+            if (player.readyState) seek();
+            else player.addEventListener('loadedmetadata', seek, {once: true});
+            player.play().catch(() => {});
+        }
+        const params = new URL(location.href).searchParams;
+        const at = params.get('t');
+        if (at && /^\d{1,6}$/.test(at)) {
+            const stamp = document.createElement('small');
+            stamp.className = 'mm-start';
+            stamp.textContent = 'Play from '+clock(Number(at));
+            cover.append(stamp);
+            cover.addEventListener('click', e => {
+                if (!e.defaultPrevented || !video || video.readyState) return;
+                video.addEventListener('loadedmetadata', () => {
+                    if (Number(at) < video.duration) video.currentTime = Number(at);
+                }, {once:true});
+            }, {once:true});
+        }
+        detail.addEventListener('mm:seek', event => playMoment(event.detail?.seconds));
+        if (params.get('play') === 'next') {
+            const url = new URL(location.href);
+            const scope = detail.closest('.watch-channel')?.querySelector('[data-watch-tools]')?.dataset.scope;
+            let visited;
+            try { visited = receiveNext(sessionStorage, scope, url, document.referrer); }
+            catch { /* Private browsing may block storage. Leave the cover available. */ }
+            url.searchParams.delete('play');
+            history.replaceState(history.state, '', url);
+            if (visited && !document.hidden) {
+                const player = nativeVideo(visited);
+                player.play().catch(() => {
+                    if (player.paused) player.dispatchEvent(new Event('mm:blocked'));
+                });
+            }
+        }
         for (const button of detail.querySelectorAll('[data-seek]')) {
             button.hidden = false;
-            button.addEventListener('click', () => {
-                activate();
-                const player = nativeVideo();
-                const seek = () => { player.currentTime = Number(button.dataset.seek); };
-                if (player.readyState) seek();
-                else player.addEventListener('loadedmetadata', seek, {once: true});
-                player.play().catch(() => {});
-            });
+            button.addEventListener('click', () => playMoment(Number(button.dataset.seek)));
         }
     }
 }

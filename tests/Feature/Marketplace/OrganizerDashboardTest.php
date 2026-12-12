@@ -34,6 +34,41 @@ beforeEach(function (): void {
     $this->other = Identity::create(['email' => 'other-host@example.test', 'active' => true]);
 });
 
+test('an organizer proposes one private date and staff create a draft before granting access or publishing', function () {
+    $url = $this->host.'/organizer/date-requests';
+    $fields = ['request_id' => (string) Str::uuid(), 'name' => 'QA Saturday Paper Market', 'address' => '42 Paper Lane', 'timezone' => 'America/New_York',
+        'starts_at' => now()->addDays(8)->format('Y-m-d').'T10:00', 'ends_at' => now()->addDays(8)->format('Y-m-d').'T14:00', 'context' => 'I coordinate this fictional fair.'];
+    $this->post($url, $fields)->assertForbidden();
+    $this->withSession(['marketplace_identity' => $this->organizer->id])->post($url, $fields)->assertRedirect();
+    $this->post($url, $fields)->assertRedirect();
+    $this->post($url, [...$fields, 'address' => 'Conflicting replay'])->assertConflict();
+    $proposal = \App\Models\Marketplace\Operation::where('kind', 'market_date_request')->sole();
+    expect(Market::count())->toBe(0);
+    $this->get($this->host.'/organizer/setup')->assertOk()->assertSee('QA Saturday Paper Market')->assertSee('Awaiting review');
+    $this->withSession(['marketplace_identity' => $this->other->id])->get($this->host.'/organizer/setup')->assertDontSee('QA Saturday Paper Market');
+    $ops = 'https://app.theeverbranch.test/marketplace/operations';
+    $this->actingAs(User::factory()->create())->get($ops.'/date-requests/'.$proposal->id)->assertForbidden();
+    $this->actingAs($this->staff)->get($ops.'/date-requests')->assertOk()->assertSee('QA Saturday Paper Market');
+    $this->get($ops.'/date-requests/'.$proposal->id)->assertOk()->assertSee('42 Paper Lane');
+    $save = [...$fields, 'kind' => 'market', 'status' => 'draft', 'proposal_id' => $proposal->id];
+    $this->post($ops.'/markets', $save)->assertRedirect(route('marketplace.operator.markets.date-requests'));
+    $this->post($ops.'/markets', $save)->assertRedirect();
+    $draft = Market::sole();
+    expect($draft->status)->toBe('draft')->and($proposal->fresh()->status)->toBe('applied')
+        ->and(MarketOrganizer::sole()->status)->toBe('requested');
+    $this->get($this->host.'/markets/'.$draft->slug)->assertNotFound();
+    $this->post($ops.'/date-requests/'.$proposal->id.'/decline')->assertConflict();
+    $change = [...$fields, 'request_id' => (string) Str::uuid(), 'market_id' => $draft->id, 'address' => '84 Paper Lane'];
+    $this->post($url, $change)->assertForbidden();
+    $this->post($ops.'/market-organizers/'.MarketOrganizer::sole()->id, ['decision' => 'approve'])->assertRedirect();
+    $this->withSession(['marketplace_identity' => $this->organizer->id])->get($this->host.'/organizer/setup?change_market='.$draft->id)->assertOk()->assertSee('42 Paper Lane');
+    $this->post($url, $change)->assertRedirect();
+    $queued = \App\Models\Marketplace\Operation::where('kind', 'market_date_request')->where('status', 'requested')->sole();
+    $this->post($ops.'/markets', [...$save, 'proposal_id' => $queued->id])->assertConflict();
+    $this->post($ops.'/markets', [...$save, 'proposal_id' => $queued->id, 'market_id' => $draft->id, 'address' => '84 Paper Lane'])->assertRedirect();
+    expect($draft->fresh()->address)->toBe('84 Paper Lane');
+});
+
 function organizerMarket(string $name, string $status = 'published', ?int $pickup = null): Market
 {
     return Market::create(['name' => $name, 'slug' => Str::slug($name), 'status' => $status, 'address' => '12 Test Lane',
@@ -59,6 +94,31 @@ function organizerPickupOrder(int $pickup, Maker $maker, int $quantity, bool $te
 
     return $order;
 }
+
+test('the hosting owner confirms organizer claims from HQ independently of workspace admins', function (): void {
+    config(['marketplace.checkout_provider' => 'everbranch']);
+    $tenant = \App\Models\Tenant::create(['name' => 'Markets and Makers', 'slug' => 'markets-and-makers']);
+    \App\Models\Marketplace\Store::create(['tenant_id' => $tenant->id, 'name' => 'Markets and Makers', 'host' => 'marketsandmakers.test', 'verified_at' => now()]);
+    $this->staff->tenants()->attach($tenant->id, ['role' => 'admin', 'membership_active' => true]);
+    $owner = User::factory()->create(['is_active' => true, 'email_verified_at' => now()]);
+    $owner->tenants()->attach($tenant->id, ['role' => 'tenant_owner', 'membership_active' => true]);
+    $event = organizerMarket('Town Summer Market');
+    $this->get($this->host.'/join?role=market')->assertOk()->assertSee('Market organizers can claim a listed date');
+    $this->withSession(['marketplace_identity' => $this->organizer->id])->get($this->host.'/organizer')->assertRedirect($this->host.'/organizer/setup');
+    $this->post($this->host.'/organizer/setup', ['market_id' => $event->id, 'context' => 'Our official site names me as coordinator.'])->assertRedirect();
+    $claim = MarketOrganizer::sole();
+    $base = 'https://app.theeverbranch.test/marketplace/operations';
+    $path = $base.'/market-organizers/'.$claim->id;
+    $this->actingAs($this->staff)->post($path, ['decision' => 'approve'])->assertForbidden();
+    expect($claim->fresh()->status)->toBe('requested');
+    $view = $this->actingAs($owner)->get($base.'/hq')->assertOk()->assertSee('Organizer claims awaiting owner approval')->assertSee('#organizer-access');
+    expect(collect($view->viewData('attention'))->firstWhere(0, 'Organizer claims awaiting owner approval')[1])->toBe(1);
+    $this->post($path, ['decision' => 'approve'])->assertRedirect();
+    expect($claim->fresh()->reviewed_by)->toBe($owner->id);
+    $this->get($this->host.'/organizer')->assertOk()->assertSeeText($event->name);
+    $this->post($path, ['decision' => 'revoke'])->assertRedirect();
+    $this->get($this->host.'/organizer')->assertRedirect($this->host.'/organizer/setup');
+});
 
 test('market access requires a verified request and a separate operator decision for the specified event', function (): void {
     $event = organizerMarket('Upcoming Spring Market');
@@ -99,6 +159,29 @@ test('market access requires a verified request and a separate operator decision
     $this->get($dashboard)->assertOk()->assertSeeText($event->name);
 });
 
+test('unlisted claims can be matched to the nearest date beyond the 100 newest rows and never to a past date', function (): void {
+    $soon = organizerMarket('Morning craft market', 'draft');
+    $past = organizerMarket('Earlier market');
+    $past->update(['starts_at' => now()->subDays(2), 'ends_at' => now()->subDay()]);
+    $later = [];
+    for ($i = 0; $i < 101; $i++) {
+        $later[] = ['name' => 'Later '.$i, 'slug' => 'later-'.$i, 'status' => 'published', 'address' => '13 Test Lane',
+            'starts_at' => now()->addDays(9 + $i), 'ends_at' => now()->addDays(9 + $i)->addHours(4), 'created_by' => 1];
+    }
+    Market::insert($later);
+    $this->withSession(['marketplace_identity' => $this->organizer->id])->post($this->host.'/organizer/setup',
+        ['requested_name' => 'Morning fair', 'context' => 'The town site lists my name.'])->assertRedirect();
+    $base = 'https://app.theeverbranch.test/marketplace/operations';
+    $path = $base.'/market-organizers/'.MarketOrganizer::sole()->id;
+    $view = $this->actingAs($this->staff)->get($base.'?tab=markets')->assertOk()->assertSeeText('Morning craft market');
+    $choices = $view->viewData('claimDates')->pluck('id');
+    expect($choices)->toHaveCount(102)->and($choices->first())->toBe($soon->id)->and($choices)->not->toContain($past->id);
+    $this->post($path, ['decision' => 'approve'])->assertUnprocessable();
+    $this->post($path, ['decision' => 'approve', 'market_id' => $past->id])->assertConflict();
+    $this->post($path, ['decision' => 'approve', 'market_id' => $soon->id])->assertRedirect();
+    expect(MarketOrganizer::sole()->market_id)->toBe($soon->id);
+});
+
 test('claiming a public occurrence carries its date through email verification without granting access', function (): void {
     Mail::fake();
     $event = organizerMarket('Neighborhood Market');
@@ -115,7 +198,12 @@ test('claiming a public occurrence carries its date through email verification w
     $this->app['session']->flush();
     $this->get($mail->signInUrl)->assertOk()->assertSee('name="claim_market" value="'.$event->id.'"', false);
     $this->post(strtok($mail->signInUrl, '?'), $intent)->assertRedirect($setup);
-    $this->get($setup)->assertOk()->assertSee('value="'.$event->id.'" selected', false);
+    $html = $this->get($setup)->assertOk()->getContent();
+    $document = new DOMDocument;
+    $document->loadHTML($html, LIBXML_NOERROR | LIBXML_NOWARNING | LIBXML_NONET);
+    $selected = (new DOMXPath($document))->query('//select[@name="market_id"]/option[@selected]');
+    expect($selected->length)->toBe(1)
+        ->and($selected->item(0)->getAttribute('value'))->toBe((string) $event->id);
     $this->assertDatabaseCount('marketplace_market_organizers', 0);
     $event->update(['status' => 'cancelled']);
     $this->get($setup)->assertOk()->assertSeeText('This date is no longer available to claim.');

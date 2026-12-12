@@ -22,12 +22,12 @@ use Throwable;
 /** Everbranch is the merchant platform and inventory/order source of truth. */
 class MarketplaceNativeCheckout
 {
-    public function blockers(): array
+    public function blockers(bool $beforeLaunch = false): array
     {
         $settings = app(MarketplaceAccess::class)->settings();
         $store = app(MarketplaceAccess::class)->store();
         $reasons = [];
-        if (! config('marketplace.enabled') || ! config('marketplace.checkout_enabled') || ! $settings->checkout_enabled) {
+        if (! config('marketplace.enabled') || ! config('marketplace.checkout_enabled') || (! $beforeLaunch && ! $settings->checkout_enabled)) {
             $reasons[] = 'Checkout is not enabled for the launch yet.';
         }
         if (! $store) {

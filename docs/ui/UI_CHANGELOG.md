@@ -1,6 +1,20 @@
+## Watching maker videos
+
+Clips and Shorts follow swipe speed and ease into place. Viewers can drag, scroll or use the arrow keys. Reduced motion switches clips immediately. Share stays at the top right. Phones show a back arrow in the opposite corner. The three dots reveal comments, saves, shopping and clip details. The top of the frame preserves the animation in each upload. The maker’s photo and name link to their profile at the bottom.
+
 ## Markets & Makers tent
 
-The site header opens the curtains and lights the tent once. Reduced motion displays the lit booth immediately. The welcome panel, workspace, footer, sign-in email and company directory share the same mark. A tent without lettering identifies the site at icon sizes.
+The site header opens the curtains and lights the tent once. Reduced motion displays the lit booth immediately. The workspace, footer, sign-in email and company directory share the same mark. A tent without lettering identifies the site at icon sizes.
+
+## Markets & Makers HQ and maker signup
+
+The Everbranch operator console links to HQ for earnings, unpaid commissions, content performance, moderation and outstanding work. The invitation page has a shareable signup QR and an installable offline card. Maker owners can acknowledge the community promise, preview a selected catalog under Bring your shop and print a private-workspace shortcut to their public booth sign. Shoppers can reconnect with sellers in private purchase history and submit individual receipts for maker review.
+
+## Markets & Makers visits and reporting
+
+Guests can browse immediately and dismiss the optional introduction. The phone bar links directly to the maker feed, shop, markets and watch pages. Public community profiles have a share link. Account holders see their own Market Passport and can opt into sharing earned stamps. Provider video links open at the source. Uploaded videos keep the local player.
+
+Market listings show a credited photo or a date and time panel. Instagram credits link to the source. The directory supports visit dates and map highlighting. Event pages bring directions, calendar links, organizer claims and application options together. Signed-in members can flag posts, comments, shops and videos. Staff can review public edits and take action from community moderation.
 
 ## Four personal workspace designs
 
@@ -27,6 +41,10 @@ The organizer directory shares the existing local login photos, offers searchabl
 The studio logo shows the supported lift from a camp photograph. It appears beside the studio name in the header and footer and as the browser tab icon. The camps page features the original teaching moment.
 
 ## Markets & Makers sign-in email
+
+## Markets & Makers member sign-in
+
+Returning members use email and password, Google, Facebook, or a one-time email link. Joining asks for a workspace. Password setup and recovery require email confirmation and any enrolled authenticator. Facebook members confirm their address directly with Markets & Makers. Staff use the existing Everbranch operations URL.
 
 The sign-in email uses the Blue Ridge watercolor beneath a full-width evergreen header with the white wordmark, a cream reading area and one sign-in button. Members see a fresh-link option for an expired or previously used link. The retry form remembers their selected workspace.
 

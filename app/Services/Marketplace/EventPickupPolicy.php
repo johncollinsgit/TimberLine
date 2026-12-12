@@ -1,0 +1,55 @@
+<?php
+
+namespace App\Services\Marketplace;
+
+use App\Models\Marketplace\Audit;
+use App\Models\Marketplace\Identity;
+use App\Models\Marketplace\Maker;
+use App\Models\Marketplace\Membership;
+use Illuminate\Support\Facades\DB;
+
+class EventPickupPolicy
+{
+    public const HOURS = [24, 48, 72, 96, 120, 144, 168];
+
+    public const DEFAULTS = ['version' => 1, 'hours' => 48, 'alternative' => true, 'shipping' => true];
+
+    public static function forMaker(Maker $maker): array
+    {
+        return $maker->private_details['event_pickup_policy'] ?? self::DEFAULTS;
+    }
+
+    public function update(Maker $maker, Identity $identity, array $data): void
+    {
+        DB::transaction(function () use ($maker, $identity, $data) {
+            $shop = Maker::where('status', 'approved')->lockForUpdate()->findOrFail($maker->id);
+            abort_unless(Membership::where('identity_id', $identity->id)->where('maker_id', $shop->id)
+                ->where('active', true)->where('role', 'owner')->lockForUpdate()->first(), 403);
+            $current = self::forMaker($shop);
+            abort_unless($current['version'] === (int) $data['version'], 409, 'Your pickup terms changed. Reload to review the new version.');
+            $policy = ['version' => $current['version'], 'hours' => (int) $data['hours'],
+                'alternative' => (bool) ($data['alternative'] ?? false), 'shipping' => (bool) ($data['shipping'] ?? false)];
+            if ($policy === $current) {
+                return;
+            }
+            $policy['version']++;
+            $shop->update(['private_details' => [...($shop->private_details ?? []), 'event_pickup_policy' => $policy]]);
+            Audit::create(['identity_id' => $identity->id, 'action' => 'pickup.policy_updated', 'subject_id' => $shop->id, 'details' => $policy]);
+        }, 3);
+    }
+
+    public static function options(array $policy): string
+    {
+        $choices = array_filter([$policy['alternative'] ? 'another pickup' : null, $policy['shipping'] ? 'a paid shipping quote' : null]);
+        $options = $choices ? 'You can request '.implode(' or ', $choices).'.' : 'No replacement pickup or shipping is offered for missed collections.';
+
+        return 'Collect during the event. If you miss it, you have '.$policy['hours'].' hours after closing to resolve your order. '.$options
+            .($policy['shipping'] ? ' Shipping requires your approval and a separate payment.' : '');
+    }
+
+    public static function standardTerms(array $policy): string
+    {
+        return $policy === self::DEFAULTS ? EventPickupOffers::STANDARD_TERMS
+            : self::options($policy).' Uncollected resellable goods are refunded to the original payment method.';
+    }
+}

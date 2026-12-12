@@ -3,6 +3,7 @@
 namespace App\Services\Marketplace;
 
 use App\Models\Marketplace\MakerVideo;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use RuntimeException;
@@ -12,6 +13,7 @@ class MakerVideoRenderer
 {
     public function render(MakerVideo $video, string $destination): float
     {
+        $started = hrtime(true);
         $disk = Storage::disk('marketplace_video');
         $input = $disk->path($video->source_path);
         $probe = new Process([config('marketplace.video_ffprobe'), '-v', 'error', '-protocol_whitelist', 'file', '-format_whitelist', 'mov,matroska,webm',
@@ -58,6 +60,52 @@ class MakerVideoRenderer
             '-i', $disk->path($destination), '-frames:v', '1', '-vf', 'scale=min(720\,iw):-2', '-q:v', '3', $disk->path($destination.'.jpg')]))
             ->setTimeout(60)->mustRun();
 
+        // Work from the exact trimmed master. Optional encodes must leave time for the 7200s job to commit or clean up.
+        if (min($width, $height) > 360 && (hrtime(true) - $started) / 1e9 < 7000) {
+            $this->alternates($video, $destination, $started);
+        }
+
         return $length;
+    }
+
+    private function alternates(MakerVideo $video, string $render, int $started): void
+    {
+        $disk = Storage::disk('marketplace_video');
+        $master = $disk->path($render);
+        try {
+            // Rotation and the master's 1920-pixel cap can change the source dimensions.
+            $probe = new Process([config('marketplace.video_ffprobe'), '-v', 'error', '-protocol_whitelist', 'file',
+                '-select_streams', 'v:0', '-show_entries', 'stream=width,height', '-of', 'json', $master]);
+            $info = json_decode($probe->setTimeout(20)->mustRun()->getOutput(), true, flags: JSON_THROW_ON_ERROR);
+            $width = (int) ($info['streams'][0]['width'] ?? 0);
+            $height = (int) ($info['streams'][0]['height'] ?? 0);
+            foreach (MakerVideoQualities::BITRATES as $size => $rate) {
+                $remaining = 7080 - (hrtime(true) - $started) / 1e9;
+                if (min($width, $height) < $size * 1.2 || $remaining < 30) {
+                    break;
+                }
+                $alternate = MakerVideoQualities::path($render, (int) $video->revision, $size);
+                $path = $disk->path($alternate);
+                $keep = false;
+                try {
+                    $scale = $width >= $height ? '-2:'.$size : $size.':-2';
+                    (new Process([config('marketplace.video_ffmpeg'), '-nostdin', '-v', 'error', '-y', '-threads', '2',
+                        '-protocol_whitelist', 'file', '-format_whitelist', 'mov', '-i', $master,
+                        '-map', '0:v:0', '-map', '0:a:0?', '-map_metadata', '-1', '-map_chapters', '-1',
+                        '-vf', 'scale='.$scale.',setsar=1', '-c:v', 'libx264', '-threads', '2', '-preset', 'veryfast',
+                        '-crf', '26', '-maxrate', $rate.'k', '-bufsize', ($rate * 2).'k', '-pix_fmt', 'yuv420p',
+                        '-c:a', 'aac', '-b:a', '96k', '-movflags', '+faststart', $path]))
+                        ->setTimeout($remaining)->mustRun();
+                    // A lower resolution with little or no bandwidth saving is not a useful choice.
+                    $keep = is_file($path) && filesize($path) > 0 && filesize($path) < filesize($master) * 0.9;
+                } finally {
+                    if (! $keep) {
+                        $disk->delete($alternate);
+                    }
+                }
+            }
+        } catch (\Throwable $error) {
+            Log::warning('Optional video quality unavailable', ['video_id' => $video->id, 'revision' => $video->revision, 'error' => $error::class]);
+        }
     }
 }

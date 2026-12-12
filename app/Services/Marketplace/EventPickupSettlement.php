@@ -23,7 +23,7 @@ class EventPickupSettlement
         EventPickupLine::firstOrCreate(['order_line_id' => $line->id], [
             'market_id' => $terms['market_id'], 'organizer_assignment_id' => $terms['organizer_assignment_id'],
             'organizer_identity_id' => $terms['organizer_identity_id'], 'status' => 'reserved', 'terms' => [...$terms, 'organizer_total_cents' => $organizer],
-            'reminder_at' => Carbon::parse($terms['starts_at'])->subDay(), 'resolve_at' => Carbon::parse($terms['ends_at'])->addHours(48),
+            'reminder_at' => Carbon::parse($terms['starts_at'])->subDay(), 'resolve_at' => Carbon::parse($terms['ends_at'])->addHours($terms['policy']['hours'] ?? 48),
         ]);
     }
 
@@ -38,7 +38,7 @@ class EventPickupSettlement
             if ($record->status === 'collecting' && ($details['handoff_key'] ?? null) === $uuid) {
                 return;
             }
-            abort_unless(in_array($record->status, ['reserved', 'alternative_requested', 'alternative_offered', 'shipping_requested', 'alternative_confirmed'], true) && $record->resolve_at->isFuture(), 409, 'This pickup is being resolved. Check its current instructions.');
+            abort_unless(in_array($record->status, EventPickupLine::HANDOFF_STATUSES, true) && $record->resolve_at->isFuture(), 409, 'This pickup is being resolved. Check its current instructions.');
             $collector = trim((string) ($data['collector_name'] ?? ''));
             abort_unless($collector !== '' && mb_strlen($collector) <= 120 && ! empty($data['maker_identity_id']), 422, 'Record the name of the person presenting the pickup code.');
             $record->update(['status' => 'collecting', 'collected_by' => $data['maker_identity_id'],

@@ -38,6 +38,7 @@
         </form>
         @foreach(app(\App\Services\Marketplace\MakerProfile::class)->photos($maker) as $photo => $caption)
             <form method="post" action="{{ route('marketplace.public.maker.photos.destroy', [$maker->id, $photo]) }}" class="inline-actions">@csrf @method('delete')
+                <img class="maker-photo-preview" src="{{ route('marketplace.public.maker.photos.preview', [$maker->id, $photo]) }}" alt="{{ $caption }}" width="112" height="84" loading="lazy">
                 <span>{{ $caption }}</span><button class="text-button" aria-label="Remove {{ $caption }}">Remove photo</button>
             </form>
         @endforeach

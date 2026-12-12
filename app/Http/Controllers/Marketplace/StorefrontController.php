@@ -204,11 +204,10 @@ class StorefrontController extends Controller
         $identity = $access->identity($request);
         abort_unless($identity, 403);
         $context = $request->validate(['following' => 'required|boolean', 'feed' => 'sometimes|in:all,following', 'posts' => 'sometimes|integer|min:1', 'post_anchor' => ['sometimes', 'regex:/^post-(maker|video|listing)-[0-9]+$/D']]);
-        $pair = ['identity_id' => $identity->id, 'maker_id' => $maker->id];
         if ($request->boolean('following')) {
             app(MakerFollows::class)->follow($identity, $maker);
         } else {
-            DB::table('marketplace_maker_follows')->where($pair)->delete();
+            app(MakerFollows::class)->unfollow($identity, $maker);
         }
 
         if (isset($context['feed'])) {
@@ -223,7 +222,7 @@ class StorefrontController extends Controller
 
     public function cart(Request $request, MarketplaceCheckout $checkout)
     {
-        return view('marketplace.cart', ['groups' => $checkout->groups($request), 'shopPayReady' => config('marketplace.checkout_provider') === 'everbranch' && app(\App\Services\Marketplace\MarketplaceWallet::class)->ready(), 'checkoutReady' => $checkout->blockers() === []]);
+        return view('marketplace.cart', ['groups' => $checkout->groups($request), 'shopGroups' => app(\App\Services\Marketplace\HostedShopBag::class)->groups($request), 'shopPayReady' => config('marketplace.checkout_provider') === 'everbranch' && app(\App\Services\Marketplace\MarketplaceWallet::class)->ready(), 'checkoutReady' => $checkout->blockers() === []]);
     }
 
     public function add(Request $request, MarketplaceCheckout $checkout)

@@ -30,9 +30,7 @@
             <a class="text-link" href="{{ route('marketplace.public.community.show', $entry->id) }}#comments">{{ $entry->replies_count }} {{ Str::plural('comment', $entry->replies_count) }}</a>
         @endunless
         @if($viewer && $viewer->id !== $entry->identity_id)
-            <details><summary>Report</summary><form class="stack" method="post" action="{{ route('marketplace.public.community.report', $entry->id) }}">
-                @csrf<label>Reason for review<input name="reason" required maxlength="320"></label><button class="text-button">Send report</button>
-            </form></details>
+            @include('marketplace.social.report', ['reportKind' => 'entry', 'reportId' => $entry->id, 'commentReport' => (bool) $entry->parent_id])
         @endif
     </div>
 </article>

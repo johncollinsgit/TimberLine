@@ -2758,9 +2758,10 @@ Route::prefix('shopify')->middleware(['web', 'shopify.embedded.surface'])->group
     Route::get('/callback/{store}', [ShopifyAuthController::class, 'callback'])->name('shopify.callback');
 });
 
-Route::middleware(['guest', 'auth.tenant.context'])->prefix('auth/google')->name('auth.google.')->group(function () {
-    Route::get('/redirect', [GoogleAuthController::class, 'redirect'])->name('redirect');
-    Route::get('/callback', [GoogleAuthController::class, 'callback'])->name('callback');
+Route::prefix('auth/google')->name('auth.google.')->group(function () {
+    Route::get('/redirect', [GoogleAuthController::class, 'redirect'])->middleware(['guest', 'auth.tenant.context'])->name('redirect');
+    Route::get('/callback', [GoogleAuthController::class, 'callback'])
+        ->middleware([\App\Http\Middleware\GoogleCallbackGuest::class, 'auth.tenant.context'])->name('callback');
 });
 
 Route::middleware(['auth', 'verified'])->group(function () {

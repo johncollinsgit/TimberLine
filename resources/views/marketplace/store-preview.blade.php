@@ -10,7 +10,8 @@
         <form method="post" action="{{ route('marketplace.public.channel.checkout', $row->id) }}">@csrf
             <input type="hidden" name="key" value="{{ (string) Str::uuid() }}">
             <label>Quantity<input type="number" min="1" max="99" name="quantity" value="1" required></label>
-            <button class="button">Continue to Shopify checkout</button>
+            <button class="button" formaction="{{ route('marketplace.public.channel.bag.add', $row->id) }}">Add to bag</button>
+            <button class="button secondary">Continue to Shopify checkout</button>
             <p class="fine-print">{{ $row->maker->name }} receives your order, fulfills it, and handles returns. Shop Pay appears when available.</p>
         </form>
     @else<p>Preview this find and save it to your favorites.</p>@endif

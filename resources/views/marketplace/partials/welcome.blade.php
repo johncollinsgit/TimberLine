@@ -1,18 +1,10 @@
-<template id="market-welcome-template">
-    <dialog class="market-welcome" aria-label="Welcome to Markets &amp; Makers">
-        <div class="welcome-card">
-            <form method="dialog"><button class="welcome-close" aria-label="Close welcome">×</button></form>
-            <div class="welcome-copy">
-                <img class="welcome-wordmark" src="/images/marketplace/markets-makers-wordmark.png?v=tent" width="800" height="270" alt="Markets &amp; Makers">
-                <h2 tabindex="-1" autofocus>Support local in the most fun way possible.</h2>
-                <p>The social network for makers.</p>
-                <a class="button" data-community-preview href="{{ route('marketplace.public.home', ['preview' => 'community']) }}">Join the community</a>
-                <div class="welcome-members">
-                    @include('marketplace.partials.social-login')
-                </div>
-                <a class="welcome-sign-in" href="{{ route('marketplace.public.account') }}">Already a member? Sign in</a>
-            </div>
-        </div>
-    </dialog>
-</template>
+<aside class="market-intro" data-market-intro aria-label="About Markets and Makers">
+    <button class="market-intro-dismiss" type="button" aria-label="Hide introduction" hidden>×</button>
+    <h2>Made near you</h2>
+    <p>See how a piece was made, ask the maker a question or find their next market.</p>
+    <div class="inline-actions">
+        <a class="button compact" href="{{ route('marketplace.public.join') }}">Join the community</a>
+        <a class="text-link" href="{{ route('marketplace.public.markets') }}">Find a market</a>
+    </div>
+</aside>
 @vite('resources/js/marketplace-welcome.js')

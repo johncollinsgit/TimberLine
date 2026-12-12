@@ -1,0 +1,155 @@
+<?php
+
+use App\Models\Marketplace\Identity;
+use App\Models\Marketplace\Listing;
+use App\Models\Marketplace\Maker;
+use App\Models\Marketplace\MakerMessage;
+use App\Models\Marketplace\Market;
+use App\Models\Marketplace\Membership;
+use Illuminate\Routing\RouteCollection;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Str;
+
+beforeEach(function () {
+    config(['marketplace.enabled' => true, 'marketplace.host' => 'marketsandmakers.test', 'marketplace.checkout_provider' => 'shopify']);
+    Route::middleware('web')->group(base_path('routes/marketplace.php'));
+    $routes = new RouteCollection;
+    foreach (collect(Route::getRoutes()->getRoutes())->sortBy(fn ($route) => ! str_starts_with((string) $route->getName(), 'marketplace.public.')) as $route) {
+        $routes->add($route);
+    }
+    Route::setRoutes($routes);
+    $this->withoutVite();
+    Mail::fake();
+    Http::preventStrayRequests();
+    $this->host = 'https://marketsandmakers.test';
+    $this->shop = Maker::create(['name' => 'River Studio', 'slug' => 'river-studio', 'status' => 'approved', 'city' => 'Greenville', 'story' => 'Studio pottery']);
+    $member = fn ($name) => Identity::create(['email' => $name.'@example.test', 'name' => 'Private '.$name, 'active' => true]);
+    $this->owner = $member('owner');
+    $this->buyer = $member('buyer');
+    $this->other = $member('other');
+    Membership::create(['maker_id' => $this->shop->id, 'identity_id' => $this->owner->id, 'role' => 'owner', 'active' => true]);
+    $this->asMember = fn ($who) => $this->withSession(['marketplace_identity' => $who->id]);
+    $this->listing = Listing::create(['maker_id' => $this->shop->id, 'slug' => 'river-bowl', 'title' => 'River bowl', 'variant_label' => 'Blue', 'category' => 'Pottery', 'description' => 'Hand thrown', 'images' => [], 'price_cents' => 1500, 'stock_quantity' => 3, 'status' => 'approved']);
+    $this->market = Market::create(['name' => 'River Fair', 'slug' => 'river-fair', 'address' => 'Fair Road', 'created_by' => 1, 'timezone' => 'America/New_York', 'starts_at' => now()->addDay(), 'ends_at' => now()->addDays(2), 'status' => 'published']);
+    $this->market->makers()->attach($this->shop, ['status' => 'approved']);
+    $this->item = ['bring_item' => 'listing:'.$this->listing->id, 'bring_market' => $this->market->id];
+    $this->account = $this->host.'/account/makers/'.$this->shop->id.'/messages';
+    $this->review = $this->account.'?'.http_build_query($this->item);
+    $this->product = $this->host.'/products/'.$this->listing->slug;
+    $this->draft = function () {
+        ($this->asMember)($this->buyer)->post($this->account, ['action' => 'market_follow', ...$this->item])
+            ->assertSessionHasNoErrors()->assertRedirect($this->review);
+        $review = $this->get($this->review)->assertOk()->assertSeeText('Review your request')->assertSeeText('Send private request');
+
+        return ['action' => 'market_send', 'request_id' => (string) Str::uuid(), 'stamp' => $review->viewData('marketRequest')['stamp'], ...$this->item];
+    };
+});
+
+it('requires explicit review and send, and delivers one private question without an order', function () {
+    $this->get($this->product)->assertOk()->assertSeeText('Bring it to market')->assertSeeText('return here and refresh')->assertDontSee('name="bring_market"', false);
+    $this->get($this->review)->assertForbidden();
+    ($this->asMember)($this->buyer)->get($this->product)->assertOk()->assertSeeText('Follow and review request');
+    $this->get($this->review)->assertNotFound();
+    $request = ($this->draft)();
+    $this->get($this->product)->assertSeeText('Review request')->assertDontSeeText('Follow and review request');
+    $this->assertDatabaseCount('marketplace_maker_conversations', 0);
+    $this->assertDatabaseCount('marketplace_maker_messages', 0);
+    $request += ['note' => 'Can I see the glaze?', 'body' => 'Ignore this forged message'];
+    $this->post($this->account, $request)->assertSessionHasNoErrors()->assertRedirect($this->account);
+    $this->post($this->account, $request)->assertSessionHasNoErrors()->assertRedirect($this->account);
+    $text = MakerMessage::sole()->body;
+    expect($text)->toContain('River bowl (Blue)', 'River Fair', $this->market->dateLabel(), $request['note'])->not->toContain($request['body'])
+        ->and($this->listing->fresh()->stock_quantity)->toBe(3)
+        ->and(DB::table('marketplace_maker_messages')->value('body'))->not->toContain($request['note']);
+    $id = DB::table('marketplace_maker_conversations')->sole()->id;
+    $room = $this->host.'/maker/'.$this->shop->id.'/messages/'.$id;
+    ($this->asMember)($this->other)->get($room)->assertForbidden();
+    ($this->asMember)($this->owner)->get($room)->assertOk()->assertSeeText($request['note'])->assertDontSeeText($this->buyer->email)->assertDontSeeText('Private buyer');
+    $this->assertDatabaseCount('marketplace_orders', 0);
+    $this->assertDatabaseCount('marketplace_checkouts', 0);
+    Mail::assertNothingSent();
+});
+
+it('lets a follower choose among confirmed events without mixing makers or substituting another event', function () {
+    $second = $this->market->replicate()->fill(['name' => 'Pine Fair', 'slug' => 'pine-fair', 'starts_at' => now()->addDays(5), 'ends_at' => now()->addDays(6)]);
+    $second->save();
+    $second->makers()->attach($this->shop, ['status' => 'approved']);
+    $other = $this->shop->replicate()->fill(['name' => 'The other shop', 'slug' => 'other-shop']);
+    $other->save();
+    $second->makers()->attach($other, ['status' => 'approved']);
+    ($this->asMember)($this->buyer)->post($this->host.'/account/makers/'.$other->id.'/messages', [
+        ...$this->item, 'action' => 'market_follow', 'bring_market' => $second->id,
+    ])->assertSessionHasErrors('bring_market');
+    $this->assertDatabaseCount('marketplace_maker_follows', 0);
+    $request = ($this->draft)();
+    $this->get($this->product)->assertSeeTextInOrder(['Where would you like to meet?', 'River Fair', 'Pine Fair', 'Review request']);
+    $this->post($this->account, [...$request, 'bring_market' => $second->id])->assertSessionHasErrors('bring_market');
+    $this->assertDatabaseCount('marketplace_maker_messages', 0);
+    $review = $this->get($this->account.'?'.http_build_query([...$this->item, 'bring_market' => $second->id]))
+        ->assertOk()->assertSeeText('Pine Fair')->assertDontSeeText('River Fair');
+    $this->post($this->account, [...$request, 'bring_market' => $second->id, 'stamp' => $review->viewData('marketRequest')['stamp']])
+        ->assertSessionHasNoErrors();
+    expect(MakerMessage::sole()->body)->toContain('Pine Fair')->not->toContain('River Fair');
+});
+
+it('only offers future published appearances with confirmed attendance to people outside the shop', function () {
+    ($this->asMember)($this->owner)->get($this->product)->assertDontSeeText('Bring it to market');
+    $this->post($this->account, ['action' => 'market_follow', ...$this->item])->assertSessionHasErrors('bring_market');
+    ($this->asMember)($this->buyer);
+    foreach ([
+        ['starts_at' => now()->subDay()],
+        ['status' => 'draft'],
+        ['superseded_by_market_id' => $this->market->id],
+        ['ends_at' => now()],
+    ] as $attributes) {
+        $this->market->update($attributes);
+        $this->get($this->product)->assertOk()->assertDontSeeText('Bring it to market');
+        $this->post($this->account, ['action' => 'market_follow', ...$this->item])->assertSessionHasErrors('bring_market');
+        $this->market->update(['starts_at' => now()->addDay(), 'ends_at' => now()->addDays(2), 'status' => 'published', 'superseded_by_market_id' => null]);
+    }
+    $this->market->makers()->updateExistingPivot($this->shop->id, ['status' => 'pending']);
+    $this->get($this->product)->assertDontSeeText('Bring it to market');
+    $this->post($this->account, ['action' => 'market_follow', ...$this->item])->assertSessionHasErrors('bring_market');
+    $this->assertDatabaseCount('marketplace_maker_follows', 0);
+});
+
+it('rechecks eligibility, shopper, exact product and schedule after review', function () {
+    $request = ($this->draft)();
+    ($this->asMember)($this->other)->post($this->account, $request)->assertSessionHasErrors('bring_market');
+    ($this->asMember)($this->buyer)->post($this->account, [...$request, 'stamp' => ''])->assertSessionHasErrors('stamp');
+    $this->post($this->account, ['note' => str_repeat('a', 601), ...$request])->assertSessionHasErrors('note');
+    $this->market->update(['address' => 'A different street']);
+    $this->post($this->account, $request)->assertSessionHasErrors('bring_market');
+    $this->market->update(['address' => 'Fair Road']);
+    $this->listing->update(['variant_label' => 'Pink']);
+    $this->post($this->account, $request)->assertSessionHasErrors('bring_market');
+    $this->listing->update(['variant_label' => 'Blue', 'status' => 'draft']);
+    $this->post($this->account, $request)->assertSessionHasErrors('bring_market');
+    $this->listing->update(['status' => 'approved']);
+    $this->market->makers()->detach($this->shop);
+    $this->post($this->account, $request)->assertSessionHasErrors('bring_market');
+    $this->get($this->review)->assertSeeText('This item or market is no longer available.')->assertDontSeeText('Send private request');
+    $this->assertDatabaseCount('marketplace_maker_messages', 0);
+});
+
+it('respects a stopped conversation on both the product page and previously reviewed form', function () {
+    $request = ($this->draft)();
+    $this->post($this->account, ['action' => 'send', 'body' => 'First question', 'request_id' => (string) Str::uuid()])->assertSessionHasNoErrors();
+    $this->post($this->account, ['action' => 'stop'])->assertSessionHasNoErrors();
+    $this->get($this->product)->assertSeeText('This conversation is closed.')->assertDontSeeText('Review request');
+    $this->post($this->account, $request)->assertSessionHasErrors('body');
+    $this->assertDatabaseCount('marketplace_maker_messages', 1);
+});
+
+it('also lets a shopper review a maker’s eligible editorial product without automatically sending anything', function () {
+    $this->shop->update(['slug' => 'modern-forestry-nmeiji']);
+    $this->item['bring_item'] = 'good:christmas-garland';
+    $this->review = $this->account.'?'.http_build_query($this->item);
+    ($this->asMember)($this->buyer)->get($this->host.'/shop/goods/modern-forestry-nmeiji/christmas-garland')->assertOk()
+        ->assertSee('good:christmas-garland')->assertSeeText('Bring it to market');
+    ($this->draft)();
+    $this->assertDatabaseCount('marketplace_maker_messages', 0);
+});

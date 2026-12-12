@@ -4,6 +4,7 @@
 <div class="page-shell narrow">
     <a class="back-link" href="{{ route('marketplace.public.maker.dashboard', $maker->id) }}">{{ $maker->name }}</a>
     <h1>Event pickup</h1>
+    @include('marketplace.pickup.packing')
     @if($markets->isNotEmpty() && $listings->isNotEmpty())
         <form class="panel stack" method="post" action="{{ route('marketplace.public.pickup.offer', $maker->id) }}">
             @csrf<input type="hidden" name="enabled" value="1"><h2>Offer an item for pickup</h2>
@@ -11,7 +12,7 @@
             <label>Product<select name="listing_id" required>@foreach($listings as $listing)<option value="{{ $listing->id }}">{{ $listing->title }}</option>@endforeach</select></label>
             <label>Item type<select name="kind"><option value="resellable">Resellable</option><option value="perishable">Perishable</option><option value="personalized">Personalized</option></select></label>
             <label>Collection and no-show terms for perishable or personalized goods<textarea name="terms" maxlength="1500"></textarea></label>
-            <p class="fine-print">{{ \App\Services\Marketplace\EventPickupOffers::STANDARD_TERMS }} Perishable and personalized items require your approval before payment. Allocate stock to this event in your stock workspace.</p>
+            <p class="fine-print">{{ \App\Services\Marketplace\EventPickupPolicy::standardTerms($policy) }} Perishable and personalized items require your approval before payment. Allocate stock to this event in your stock workspace.</p>
             <button class="button">Opt in and save terms</button>
         </form>
     @endif

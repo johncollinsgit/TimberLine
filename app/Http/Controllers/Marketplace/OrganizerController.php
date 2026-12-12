@@ -10,6 +10,7 @@ use App\Models\Marketplace\Market;
 use App\Models\Marketplace\MarketOrganizer;
 use App\Models\Marketplace\OrderLine;
 use App\Models\Marketplace\Setting;
+use App\Services\Marketplace\MarketApplications;
 use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\MarketplaceMarkets;
 use Illuminate\Http\Request;
@@ -22,13 +23,21 @@ class OrganizerController extends Controller
         $identity = $access->identity($request);
         $selectedMarket = $request->integer('claim_market') ?: null;
         if (! $identity) {
-            return redirect()->route('marketplace.public.join', array_filter(['role' => 'market', 'claim_market' => $selectedMarket]));
+            $intent = \App\Services\Marketplace\MemberSession::organizerIntent([
+                'role' => 'market', 'claim_market' => $request->query('claim_market'), 'action' => $request->query('action'),
+            ]);
+
+            return redirect()->route('marketplace.public.join', $intent ?: ['role' => 'market']);
         }
         $claims = MarketOrganizer::with('market:id,starts_at,ends_at,timezone')->where('identity_id', $identity->id)->latest('id')->paginate(10);
         $markets = Market::where('status', 'published')->whereNull('superseded_by_market_id')->where('ends_at', '>=', now())
-            ->orderBy('starts_at')->get(['id', 'name', 'starts_at', 'timezone']);
+            ->orderBy('starts_at')->get(['id', 'name', 'starts_at', 'ends_at', 'timezone', 'address']);
 
-        return view('marketplace.organizer-setup', compact('identity', 'claims', 'markets', 'selectedMarket'));
+        $change = $request->integer('change_market') ? Market::whereHas('organizers', fn ($q) => $q->where('identity_id', $identity->id)->where('status', 'approved'))
+            ->whereNull('superseded_by_market_id')->whereIn('status', ['draft', 'published'])->where('ends_at', '>', now())->findOrFail($request->integer('change_market')) : null;
+        $proposals = \App\Models\Marketplace\Operation::where('kind', OrganizerDatesController::KIND)->where('subject_id', $identity->id)->latest('id')->paginate(10, ['*'], 'proposals');
+
+        return view('marketplace.organizer-setup', compact('identity', 'claims', 'markets', 'selectedMarket', 'change', 'proposals'));
     }
 
     public function claim(Request $request, MarketplaceAccess $access)
@@ -56,11 +65,12 @@ class OrganizerController extends Controller
             Audit::create(['identity_id' => $identity->id, 'action' => 'market.organizer_requested', 'subject_id' => $claim->id]);
         });
 
-        return redirect()->route('marketplace.public.organizer.setup')->with('status', 'Your organizer request is on file.');
+        return redirect()->route('marketplace.public.organizer.setup')->with('status', 'Your organizer request is on file. The Markets & Makers owner will review it before you can manage this date.');
     }
 
     public function review(Request $request, int $assignmentId)
     {
+        abort_unless(app(MarketplaceAccess::class)->canConfirmOrganizer($request->user()), 403);
         $data = $request->validate(['decision' => 'required|in:approve,decline,revoke', 'market_id' => 'nullable|integer|min:1']);
         DB::transaction(function () use ($assignmentId, $data, $request): void {
             $claim = MarketOrganizer::lockForUpdate()->findOrFail($assignmentId);
@@ -69,7 +79,9 @@ class OrganizerController extends Controller
             if ($decision === 'approve') {
                 abort_unless($claim->identity()->where('active', true)->exists(), 422, 'This marketplace account is inactive.');
                 abort_if($claim->market_id && isset($data['market_id']) && (int) $claim->market_id !== (int) $data['market_id'], 422);
-                $market = Market::lockForUpdate()->findOrFail($claim->market_id ?? $data['market_id'] ?? 0);
+                abort_unless($claim->market_id || isset($data['market_id']), 422, 'Choose the event to approve.');
+                $market = Market::lockForUpdate()->findOrFail($claim->market_id ?? $data['market_id']);
+                abort_if($market->superseded_by_market_id || $market->ends_at->lt(now()) || ! in_array($market->status, ['draft', 'published'], true), 409, 'Review the current event before granting access.');
                 $existing = MarketOrganizer::where('identity_id', $claim->identity_id)->where('market_id', $market->id)
                     ->where('id', '!=', $claim->id)->lockForUpdate()->first();
                 if ($existing) {
@@ -161,6 +173,7 @@ class OrganizerController extends Controller
                 'invite' => 'invited', 'approve', 'booth' => 'approved', 'decline' => 'declined',
             };
             $fields = ['status' => $status, 'updated_at' => now()];
+            app(MarketApplications::class)->changingRoster($market, $maker, $status, $data['booth'] ?? null);
             if ($action !== 'booth') {
                 $fields['approved_by'] = null;
             }
