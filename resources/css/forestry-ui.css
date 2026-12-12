@@ -6683,6 +6683,10 @@ select:not([multiple]):not([size])::-ms-expand {
   transition: background-color 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
 }
 
+.app-topbar-brand-link:has(.app-topbar-brand-copy img) {
+  background: #fffdf7;
+}
+
 .app-topbar-brand-link:hover,
 .app-topbar-brand-link:focus-visible {
   background: #ffffff;

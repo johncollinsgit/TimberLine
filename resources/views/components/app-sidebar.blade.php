@@ -19,20 +19,21 @@
     );
     $productName = (string) $brandPresentation['display_name'];
     $brandMarkUrl = (string) $brandPresentation['icon_url'];
+    $showWordmark = ! $brandPresentation['themed'] && $productName === 'Everbranch';
 @endphp
 
 <nav class="app-sidebar app-sidebar-panel" aria-label="App navigation">
     <a href="{{ $brandHref }}" class="app-sidebar-brand app-sidebar-brand-link">
         <img
             src="{{ $brandMarkUrl }}"
-            alt="{{ $productName }}"
+            alt="{{ $showWordmark ? '' : $productName }}"
             class="app-sidebar-brand-mark"
             loading="eager"
             decoding="async"
         />
         <div class="app-sidebar-brand-copy">
             <strong>
-                @if (! $brandPresentation['themed'] && $productName === 'Everbranch')
+                @if ($showWordmark)
                     <x-brand.wordmark />
                 @else
                     {{ $productName }}
