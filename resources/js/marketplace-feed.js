@@ -1,4 +1,4 @@
-for (const group of document.querySelectorAll('[data-share-post]')) {
+export function mountShare(group) {
     const button = group.querySelector('button');
     const link = group.querySelector('input');
     const feedback = group.querySelector('[role="status"]');
@@ -19,3 +19,5 @@ for (const group of document.querySelectorAll('[data-share-post]')) {
         }
     });
 }
+
+for (const group of document.querySelectorAll('[data-share-post]')) mountShare(group);

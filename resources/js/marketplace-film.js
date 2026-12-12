@@ -23,8 +23,22 @@ export function mountFilm(stage, recordPlay) {
     const cover = stage.querySelector('[data-load-film]');
     const template = stage.querySelector('[data-video-template]');
     const detail = stage.closest('[data-film-detail]');
+    const longForm = Boolean(stage.closest('.watch-long'));
+    const timestamp = new URL(location.href).searchParams.get('t');
+    const start = longForm && /^\d{1,6}$/.test(timestamp) ? Number(timestamp) : 0;
     let video, frame;
     let counted = false;
+
+    if (longForm && template) {
+        const poster = cover.querySelector('img');
+        const fit = () => {
+            if (!video?.videoWidth && poster.naturalWidth && poster.naturalHeight) {
+                stage.style.setProperty('--film-ratio', String(poster.naturalWidth / poster.naturalHeight));
+            }
+        };
+        if (poster?.complete) fit();
+        else poster?.addEventListener('load', fit, {once: true});
+    }
 
     function played() {
         if (!counted) {
@@ -52,6 +66,14 @@ export function mountFilm(stage, recordPlay) {
         video = template.content.firstElementChild.cloneNode(true);
         video.addEventListener('play', activate);
         video.addEventListener('playing', played);
+        if (longForm) {
+            video.addEventListener('loadedmetadata', () => {
+                if (video.videoWidth && video.videoHeight) {
+                    stage.style.setProperty('--film-ratio', String(video.videoWidth / video.videoHeight));
+                }
+                if (start && start < video.duration) video.currentTime = start;
+            }, {once: true});
+        }
         if (detail) {
             const products = [...detail.querySelectorAll('[data-tag-start]')];
             video.addEventListener('timeupdate', () => {
@@ -78,6 +100,7 @@ export function mountFilm(stage, recordPlay) {
     function playYoutube() {
         const embed = new URL('https://www.youtube-nocookie.com/embed/' + encodeURIComponent(stage.dataset.youtubeFilm));
         embed.search = new URLSearchParams({autoplay: '1', playsinline: '1', enablejsapi: '1', origin: location.origin});
+        if (start) embed.searchParams.set('start', String(start));
         const current = document.createElement('iframe');
         current.title = cover.getAttribute('aria-label');
         current.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen';

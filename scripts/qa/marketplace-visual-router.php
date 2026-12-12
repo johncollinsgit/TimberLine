@@ -23,6 +23,7 @@ if ($path === '/qa/marketplace-health') {
     exit;
 }
 if (str_starts_with($path, '/build/') || str_starts_with($path, '/images/') || str_starts_with($path, '/brand/')
+    || $path === '/media/green-shield-fleet-demo.mp4'
     || preg_match('~^/fonts/marketplace/[a-z0-9-]+\.woff2$~D', $path)) {
     return false;
 }

@@ -1,3 +1,6 @@
+@import './marketplace-watch-long.css';
+@import './marketplace-shorts.css';
+
 .watch-channel h1, .watch-editor h1 { overflow-wrap: anywhere; }
 .watch-filters, .watch-product form { margin: 1rem 0; }
 .watch-filters { display: flex; gap: 1.2rem; flex-wrap: wrap; }
