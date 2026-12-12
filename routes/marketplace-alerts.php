@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Marketplace\MakerPlusController;
 use App\Http\Controllers\Marketplace\MakerPlusFilmController;
+use App\Http\Controllers\Marketplace\MakerPlusOrganizerInviteController;
 use Illuminate\Support\Facades\Route;
 
 require __DIR__.'/marketplace-booth-kit.php';
@@ -9,6 +10,8 @@ require __DIR__.'/marketplace-booth-kit.php';
 Route::get('/maker-plus/films', MakerPlusFilmController::class)->name('plus.films');
 Route::get('/maker-plus/films/{film}/{asset}', MakerPlusFilmController::class)
     ->whereNumber('film')->whereIn('asset', ['video', 'poster', 'captions'])->name('plus.asset');
+Route::post('/organizer/maker-plus-invite', MakerPlusOrganizerInviteController::class)
+    ->middleware('throttle:15,1,mm-organizer-plus')->name('plus.organizer-invite');
 
 Route::controller(MakerPlusController::class)->middleware('throttle:50,1,mm-event-alerts')->name('plus.')->group(function () {
     Route::post('/maker/{id}/plus-invitation', 'invite')->whereNumber('id')->name('invite');

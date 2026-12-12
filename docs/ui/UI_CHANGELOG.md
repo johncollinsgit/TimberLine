@@ -1,3 +1,7 @@
+## Maker Plus on the dashboards
+
+The maker workspace and market dashboard show one private Short at a time. Select **Discover Maker Plus** to open the full collection at that Short. **Request an invite** submits a shop or market request for review. Organizers with several dates can choose the market. A request never starts a trial.
+
 ## Markets & Makers · Maker Plus and Market Monday
 
 Approved shop owners and organizers of current published markets can browse the private Maker Plus films when the complete collection is available. Owners can request an invitation beside the films or under **Promote your shop → Upcoming markets**. Operators review requests in **Makers**. The free 30 days begin only after Market Monday email is ready and an operator grants the trial.
