@@ -7,8 +7,9 @@ body:has(.clip-enhanced) :is(.site-header,.site-footer,.mobile-dock){display:non
 .clip-room *{box-sizing:border-box}
 .clip-room [hidden],.clip-room .film-links{display:none!important}
 .clip-room button{font-family:inherit;cursor:pointer}
-.clip-brand{position:absolute;left:clamp(20px,3vw,64px);top:26px;width:152px;z-index:8}
-.clip-brand img{display:block;width:100%;height:auto}
+.clip-room .clip-back{position:absolute;left:clamp(12px,3vw,64px);top:max(14px,env(safe-area-inset-top));width:44px;height:44px;border-radius:50%;display:grid;place-items:center;color:white;background:#10121199;z-index:8}
+.clip-back:is(:hover,:focus-visible){outline:2px solid white;outline-offset:2px}
+.clip-room .clip-maker .craft-avatar{display:grid;place-items:center;width:36px;height:36px;object-fit:cover;flex:none;border-radius:50%;border:1.5px solid #fff;background:white;color:#153c30}
 .clip-stack{position:relative;outline-offset:-3px}
 .clip-enhanced .clip-stack{width:100%;height:100%;overflow:auto hidden;overflow-x:hidden;overflow-y:auto;scrollbar-width:none;overscroll-behavior:contain;scroll-behavior:auto;overflow-anchor:none}
 .clip-stack::-webkit-scrollbar{display:none}
@@ -22,7 +23,10 @@ body:has(.clip-enhanced) :is(.site-header,.site-footer,.mobile-dock){display:non
 .clip-screen .film-cover img{position:absolute;inset:0}
 .clip-screen .film-play{position:relative;display:grid;place-items:center;background:#19191999;border-radius:50%;color:white;width:64px;height:64px;padding-left:4px;font-size:23px;border:none}
 .clip-screen .film-duration{display:none}
-.clip-room .clip-screen :is(.mm-portrait-film,.is-vertical):not(:fullscreen) video[data-watch-player]{object-fit:cover}
+/* Preserve logos embedded in the film on unusually tall or wide screens. */
+@media(min-aspect-ratio:23/50) and (max-aspect-ratio:9/16) and (min-width:360px){
+    .clip-room .clip-screen :is(.mm-portrait-film,.is-vertical):not(:fullscreen) video[data-watch-player]{object-fit:cover}
+}
 .clip-screen .mm-ready.mm-sleep:not(:fullscreen):after{content:"";position:absolute;left:0;right:0;bottom:0;height:3px;background:linear-gradient(to right,#f6af54 var(--played,0%),#ffffff30 var(--played,0%));pointer-events:none;z-index:6}
 .clip-screen .market-film-stage.mm-ready:not(:fullscreen,.mm-docked) video[data-watch-player]{touch-action:pan-y}
 .clip-screen .mm-ready:not(:fullscreen) .mm-captions{bottom:26%}
@@ -80,7 +84,6 @@ body:has(.clip-enhanced) :is(.site-header,.site-footer,.mobile-dock){display:non
     .clip-sheet::backdrop{background:#0003}
 }
 @media(max-width:840px){
-    .clip-brand{width:106px;top:18px;left:18px;filter:drop-shadow(0 2px 4px #0006)}
     .clip-nav{right:12px}
     .clip-picks button{width:38px}
 }
@@ -90,7 +93,7 @@ body:has(.clip-enhanced) :is(.site-header,.site-footer,.mobile-dock){display:non
     .clip-room .clip-screen :is(button.clip-round,button[data-watch-save]){backdrop-filter:none;background-color:#10121199}
     .clip-room .clip-screen{height:100dvh;border-radius:0}
     .clip-nav{display:none}
-    .clip-brand{top:max(15px,env(safe-area-inset-top));width:100px}
+    .clip-room .clip-back{left:6px}
     .clip-screen:has(.mm-sleep) .clip-label{padding-bottom:max(23px,env(safe-area-inset-bottom))}
     .clip-room .clip-tools,.clip-top{--gap:5px;gap:5px;right:6px}
     .clip-room .clip-label{padding-left:14px;padding-right:60px}

@@ -4,8 +4,8 @@
 @section('content')
 @if($clips->isNotEmpty())
 <div class="watch-channel clip-room" data-clips data-watch-library>
-    <a class="clip-brand" href="{{ route('marketplace.public.watch') }}" aria-label="Back to Watch">
-        <img src="/images/marketplace/markets-makers-wordmark.png" alt="Markets &amp; Makers">
+    <a class="clip-back" href="{{ route('marketplace.public.watch') }}" aria-label="Back to Watch" title="Back to Watch">
+        <svg viewBox="0 0 24 24" aria-hidden="true" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m10 5-7 7 7 7M3 12h18"/></svg>
     </a>
     <dialog class="clip-sheet" aria-label="Video library" data-clip-library>
         <form method="dialog"><button class="clip-close" aria-label="Close">×</button></form>
@@ -22,7 +22,7 @@
                         <a class="clip-profile" href="{{ $makerUrl }}" aria-label="Visit {{ $video->maker->name }}" title="{{ $video->maker->name }}">@include('marketplace.partials.craft-avatar', ['maker' => $video->maker])</a>
                     </div>
                     <div class="clip-label">
-                        <a class="clip-maker" href="{{ $makerUrl }}"><strong>{{ $video->maker->name }}</strong></a>
+                        <a class="clip-maker" href="{{ $makerUrl }}">@include('marketplace.partials.craft-avatar', ['maker' => $video->maker])<strong>{{ $video->maker->name }}</strong></a>
                         <button class="clip-name" data-clip-open>{{ $video->title }}</button>
                     </div>
                     <div class="clip-tools">@include('marketplace.videos.save')</div>

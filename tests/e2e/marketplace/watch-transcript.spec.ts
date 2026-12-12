@@ -34,6 +34,9 @@ test('clips open muted, swipe between films and load comments, saves and shoppin
     await expect(active.locator('.clip-name')).toHaveText('Second studio film');
     const share=active.getByRole('button', {name:'Share video',exact:true});
     const profile=active.locator('.clip-top .clip-profile');
+    await expect(active.locator('.clip-maker .craft-avatar')).toBeVisible();
+    await expect(page.locator('.clip-back')).toHaveAccessibleName('Back to Watch');
+    await expect(page.locator('[data-clips] img[src*="markets-makers-wordmark"]')).toHaveCount(0);
     await expect(share).toBeInViewport();
     await expect(profile).toHaveAttribute('href', (await active.locator('.clip-maker').getAttribute('href'))!);
     expect((await profile.boundingBox())!.y).toBeGreaterThan((await share.boundingBox())!.y);

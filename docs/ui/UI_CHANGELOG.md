@@ -1,6 +1,6 @@
 ## Watching maker videos
 
-Clips and Shorts follow swipe speed and ease into place. Viewers can drag, scroll or use the arrow keys. Reduced motion switches clips immediately. Share and the maker’s profile stay at the top. The three dots reveal comments, saves, shopping and clip details.
+Clips and Shorts follow swipe speed and ease into place. Viewers can drag, scroll or use the arrow keys. Reduced motion switches clips immediately. Share and the maker’s profile stay at the top. The three dots reveal comments, saves, shopping and clip details. The top of the frame preserves the animation in each upload. The maker’s own profile image appears beside their name.
 
 ## Markets & Makers tent
 

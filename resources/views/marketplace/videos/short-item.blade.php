@@ -44,6 +44,7 @@
     <div class="short-info">
         <div class="short-identity">
             <a class="short-maker" href="{{ $makerUrl }}">
+                @include('marketplace.partials.craft-avatar', ['maker' => $video->maker])
                 <strong>{{ $video->maker->name }}</strong>
             </a>
             <h2 id="short-title-{{ $video->id }}"><a href="{{ route('marketplace.public.watch.show', [$video->id, ...array_diff_key($filters, ['format' => true])]) }}">{{ $video->title }}</a></h2>

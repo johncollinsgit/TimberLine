@@ -86,6 +86,7 @@
     display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: .4rem;
 }
 .short-maker { min-width: 0; min-height: 44px; }
+.short-maker .craft-avatar { width: 34px; height: 34px; border-radius: 50%; object-fit: cover; flex: none; }
 .short-maker strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .short-sound { grid-column: 2; grid-row: 1; }
 .short-expand { grid-column: 3; grid-row: 1; background: var(--leaf); color: white; font-size: .86rem; font-weight: 600; padding-inline: .8rem; }

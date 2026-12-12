@@ -108,6 +108,7 @@ test('shorts scroll through a single feed and keep just the visible movie playin
     const share = active.getByRole('button', {name:'Share video', exact:true});
     await expect(share).toBeInViewport();
     const profile = active.locator('.short-rail a');
+    await expect(active.locator('.short-maker .craft-avatar')).toBeVisible();
     await expect(profile).toHaveAttribute('href', (await active.locator('.short-maker').getAttribute('href'))!);
     expect((await profile.boundingBox())!.y).toBeGreaterThan((await share.boundingBox())!.y);
     await share.click();
