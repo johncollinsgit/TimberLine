@@ -19,7 +19,11 @@ return [
         'why' => 'To explore how independent work can leave room for the life you want to live.',
     ],
     'modern-forestry-nmeiji' => [
-        'cover_image' => '/images/marketplace/modern-forestry/pouring-candles.webp',
+        'cover_image' => '/images/marketplace/modern-forestry-story-cover.webp',
+        'gallery' => [
+            ['src' => '/images/marketplace/modern-forestry/pouring-candles.webp', 'alt' => 'Sarah at the candle bench at Modern Forestry'],
+            ['src' => '/images/marketplace/modern-forestry/founders.webp', 'alt' => 'John and Sarah of Modern Forestry'],
+        ],
         'story_image' => ['src' => '/images/marketplace/modern-forestry/founders.webp', 'caption' => 'John and Sarah Collins, founders of Modern Forestry.'],
         'location' => 'Powdersville, South Carolina',
         'experience' => 'Founded in 2015',

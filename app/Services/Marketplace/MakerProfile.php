@@ -30,12 +30,21 @@ class MakerProfile
             ->orderBy('name')->get();
     }
 
-    public function markets(Maker $maker): Collection
+    public function markets(Maker $maker, bool $full = false): Collection
     {
-        $events = Market::where('status', 'published')->whereNull('superseded_by_market_id')->where('ends_at', '>=', now())->with('source')
+        $now = now();
+        $confirmed = Market::where('status', 'published')->whereNull('superseded_by_market_id')->with('source')
+            ->addSelect(['appearance_booth' => \Illuminate\Support\Facades\DB::table('marketplace_market_makers')
+                ->select('booth')->whereColumn('market_id', 'marketplace_markets.id')
+                ->where('maker_id', $maker->id)->where('status', 'approved')->limit(1)])
             ->whereHas('makers', fn ($query) => $query->where('marketplace_makers.id', $maker->id)
-                ->where('marketplace_market_makers.status', 'approved'))
-            ->orderBy('starts_at')->orderBy('id')->limit(6)->get();
+                ->where('marketplace_market_makers.status', 'approved'));
+        $events = (clone $confirmed)->where('ends_at', '>', $now)
+            ->orderBy('starts_at')->orderBy('id')->limit($full ? 36 : 6)->get();
+        if ($full) {
+            $events = $events->merge($confirmed->where('ends_at', '<=', $now)
+                ->orderByDesc('ends_at')->orderByDesc('id')->limit(6)->get());
+        }
         app(MarketCovers::class)->attach($events);
 
         return $events;
