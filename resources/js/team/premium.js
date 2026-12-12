@@ -1,3 +1,4 @@
+import { installDeadlines } from './deadlines.js';
 import { installAsana } from './asana.js';
 import { renderPlanning } from './planning.js';
 import { taskCard } from './task-card.js';
@@ -20,6 +21,7 @@ export function installPremium(root) {
   const node = (tag, text = '', className = '') => { const item = document.createElement(tag); item.textContent = text; item.className = className; return item; };
   const api = { get context() { return context; }, node, icon, get favorites() { return favorites; } };
   const asana = root.dataset.asanaEnabled === '1' ? installAsana(root, api) : null;
+  const deadlines = installDeadlines($('daily'));
   const secondaryTools = $('view-tools'), compactTools = matchMedia('(max-width: 600px)');
   const compactContext = node('div', '', 'teams-compact-context'), compactActions = node('div', '', 'teams-compact-actions');
   secondaryTools.querySelector('summary').after(compactContext, compactActions);
@@ -266,7 +268,7 @@ export function installPremium(root) {
   function ctxCreate() { if (context?.data.can_create_task || window.TeamOperations?.isEventSurface?.()) context.createTask(); }
   return {
     get context() { return context; },
-    beforeLoad() { window.TeamOperations?.unmountEventCalendar(); },
+    beforeLoad() { deadlines.reset(); window.TeamOperations?.unmountEventCalendar(); },
     changeEventLayout(layout) {
       if (!context?.ready() || !window.TeamOperations?.isEventSurface?.() || $('source-filter').value !== 'all' || !['list', 'board', 'calendar'].includes(layout)
         || (layout === 'list' && $('mode').value !== 'home')) return false;
@@ -275,7 +277,7 @@ export function installPremium(root) {
     },
     closeMenu() { setMenu(false); },
     navigate() { closeControls(); asana?.clearProject(); $('source-filter').value = 'all'; setMenu(false); },
-    reset() { window.TeamOperations?.unmountEventCalendar(); closeControls(); asana?.reset(); for (const id of ['teams-project-list', 'teams-favorite-list']) document.getElementById(id)?.replaceChildren(); $('selection-bar')?.remove(); selectedIds.clear(); selectionMode = false; $('page-title').textContent = 'Verify your work access'; favorites.clear(); views = []; $('saved-views').replaceChildren(new Option('Saved views', '')); $('view-name').value = ''; $('view-dialog').close(); loadedPreferences = false; context = null; },
+    reset() { deadlines.reset(); window.TeamOperations?.unmountEventCalendar(); closeControls(); asana?.reset(); for (const id of ['teams-project-list', 'teams-favorite-list']) document.getElementById(id)?.replaceChildren(); $('selection-bar')?.remove(); selectedIds.clear(); selectionMode = false; $('page-title').textContent = 'Verify your work access'; favorites.clear(); views = []; $('saved-views').replaceChildren(new Option('Saved views', '')); $('view-name').value = ''; $('view-dialog').close(); loadedPreferences = false; context = null; },
     render(ctx) {
       context = ctx; if (!loadedPreferences) { loadedPreferences = true; preferences(); }
       $('more-views').value = ['timeline', 'workload', 'dashboard'].includes(ctx.layout) ? ctx.layout : '';
@@ -290,6 +292,8 @@ export function installPremium(root) {
       const explicitArea = new URL(location.href).searchParams.has('area') || document.getElementById('team-operations')?.classList.contains('tops-active');
       const eventSurface = !explicitArea && $('source-filter').value === 'all' && !ctx.selectedProject && !asana?.selectedProject
         && (['board', 'calendar'].includes(ctx.layout) || ($('mode').value === 'home' && ctx.layout === 'list')) && $('mode').value !== 'inbox';
+      if (eventSurface && $('mode').value === 'home') deadlines.render(ctx.data.home);
+      else deadlines.reset();
       if (eventSurface && window.TeamOperations?.mountEventSurface) {
         $('home').hidden = true; $('list-heading').hidden = true; $('count').hidden = true; $('prev').hidden = $('next').hidden = true;
         $('list').hidden = false; $('list').className = '';

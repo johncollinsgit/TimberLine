@@ -1,8 +1,8 @@
 {
   "product": "Everbranch Teams",
   "version": "1.0.0",
-  "source": "a677945c4f22b538935b02ab625c40cd474e8965",
-  "html_sha256": "f43dd97bb81ddc1ec22136bbd9b7f54db6e1c49d815f19f71ac5aa2840ed1820",
+  "source": "c6dbbb0dec0f13168f904ae63da866f978285626",
+  "html_sha256": "f2544de0d382ab83f5949136f78a868299e2d774359bb7d77d313e5c7b2b8bcb",
   "source_dirty": false,
   "target": "web"
 }

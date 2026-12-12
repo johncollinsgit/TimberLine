@@ -63,6 +63,7 @@ export function installOperations(nativeRoot) {
     try { data = await response.json(); } catch { retireCollection(); throw new Error('The server did not return a valid response. Your draft remains available.'); }
     if (!response.ok || data.collection_access_incomplete || data.source_access_incomplete) retireCollection();
     if ([401, 419].includes(response.status) || data.error === 'page_identity_changed' || (response.ok && (response.headers.get('X-Team-Viewer') !== root.dataset.user || response.headers.get('X-Team-Workspace') !== nativeRoot.dataset.workspaceId))) {
+      document.dispatchEvent(new Event('team:deadlines-clear'));
       admittedEventWindows.clear(); identityLost = true; serial++; personalTicket++; keepDraft(); retireDetail(true); $('content').replaceChildren(); $('personal').replaceChildren(); $('personal').hidden = true; $('detail-body').replaceChildren(); $('detail').close(); $('editor').close();
       $('content').inert = false; $('content').removeAttribute('aria-busy'); $('content').removeAttribute('data-background-refresh');
       $('content').append(button('Verify original account', async () => { await api('/areas', { verify: true }); identityLost = false; await load(); }));
@@ -178,6 +179,13 @@ export function installOperations(nativeRoot) {
     isEventSurface,
     createFromMain: () => { if (!isEventSurface() || !area.capabilities?.write) return false; edit(); return true; },
     unmountEventCalendar: () => { if (!root.classList.contains('tops-inline-calendar')) { inlineEpoch++; return; } restoreInline(); $('panel').hidden = true; },
+    async assignedDeadlines(signal) {
+      await areasReady;
+      if (signal.aborted || identityLost) throw new Error('Work area is unavailable.');
+      const events = areas.find(item => item.profile === 'events');
+      if (!events) return { items: [] };
+      return api('/events/my-tasks', { query: { area: events.id }, signal });
+    },
     settingsAreas: () => identityLost ? [] : areas.map(item => ({ id: item.id, name: item.name })),
     openSettingsArea: async (areaId, settingsView) => {
       if (identityLost) throw new Error('Verify the original account before opening area settings.');

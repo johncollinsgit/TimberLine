@@ -10,6 +10,17 @@ import '../../css/team-assistant.css';
 
 void installTeamsAssistant(document.querySelector('[data-team-standalone]'));
 
+// Retain legible product text if the local outline artwork is unavailable.
+const lockup = document.querySelector('[data-teams-carved]');
+if (lockup) {
+  const image = new Image();
+  image.onload = () => {
+    lockup.style.setProperty('--teams-carved', 'url("' + image.src + '")');
+    lockup.classList.add('has-carved');
+  };
+  image.src = lockup.dataset.teamsCarved;
+}
+
 const root = document.getElementById('team-work-app');
 if (root) {
   document.body.classList.add('teams-premium');

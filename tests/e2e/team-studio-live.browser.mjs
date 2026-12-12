@@ -105,7 +105,7 @@ try {
     page.on("pageerror", (error) => errors.push(error.message));
     await page.goto(origin + "/teams/studio?tenant=" + fixture.tenant);
     await page
-        .getByRole("heading", { name: "Your team. Your next event." })
+        .getByRole("heading", { name: "Event calendar" })
         .waitFor();
     const manifestHref = await page.locator('link[rel="manifest"]').getAttribute("href");
     assert.ok(manifestHref, "Authenticated studio has a tenant-bound manifest");
@@ -131,7 +131,7 @@ try {
             assert.ok((await context.request.get(href)).ok(), `Teams browser icon ${href} loads`);
         }
     }
-    await page.getByRole("button", { name: "＋ Create event" }).click();
+    await page.getByRole("button", { name: "New event" }).click();
     await page
         .getByLabel("Event name", { exact: true })
         .fill("Fictional HTTP browser event");
@@ -175,9 +175,11 @@ try {
     );
     assert.equal((await records.json()).items.length, 1);
     await page
-        .getByRole("navigation", { name: "Teams navigation" })
+        .getByRole("navigation", { name: "Phone navigation" })
         .getByRole("button", { name: "My Work", exact: true })
         .click();
+    await page.getByRole("button", { name: "New task", exact: true }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Today", exact: true }).click();
     await page
         .getByLabel("New task", { exact: true })
         .fill("Fictional HTTP native task");
@@ -198,6 +200,23 @@ try {
         .locator("pre")
         .filter({ hasText: "Fictional canonical comment" })
         .waitFor();
+    const home = page.getByRole("navigation", { name: "Phone navigation" }).getByRole("button", { name: "Home", exact: true });
+    await home.click();
+    const today = page.locator(".work-totals button").filter({ hasText: "Today" });
+    await today.getByText("1", { exact: true }).waitFor();
+    await today.click();
+    await page.getByRole("button", { name: "Complete Fictional HTTP native task", exact: true }).waitFor();
+    await page.goto(origin + "/teams?tenant=" + fixture.tenant);
+    const daily = page.locator('#tw-daily [data-deadline="today"]');
+    await daily.getByText("1", { exact: true }).waitFor();
+    await page.locator(".eb-teams-product-lockup.has-carved").waitFor();
+    await daily.click();
+    assert.equal(new URL(page.url()).searchParams.get("tenant"), fixture.tenant);
+    await page.locator('.work-dates button[aria-pressed="true"]').filter({ hasText: "Today" }).waitFor();
+    await page.getByRole("button", { name: "Complete Fictional HTTP native task", exact: true }).click();
+    await page.getByText("Task completed.", { exact: true }).waitFor();
+    await home.click();
+    await today.getByText("0", { exact: true }).waitFor();
     const fence = await context.request.get(
         `${origin}/team/studio?tenant=${fixture.tenant}&area=${fixture.area_id}`,
         {
@@ -219,6 +238,7 @@ try {
                     "server cost preview and wizard creation",
                     "lost creation response creates one canonical event",
                     "native task and comment persist through shared commands",
+                    "Home count opens due work and reflects completion",
                     "stale viewer fence refuses access",
                     "no runtime errors",
                 ],
