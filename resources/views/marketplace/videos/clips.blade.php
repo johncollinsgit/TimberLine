@@ -5,7 +5,7 @@
 @if($clips->isNotEmpty())
 <div class="watch-channel clip-room" data-clips data-watch-library>
     <a class="clip-back" href="{{ route('marketplace.public.watch') }}" aria-label="Back to Watch" title="Back to Watch">
-        <svg viewBox="0 0 24 24" aria-hidden="true" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m10 5-7 7 7 7M3 12h18"/></svg>
+        @include('marketplace.videos.viewer-logo')
     </a>
     <dialog class="clip-sheet" aria-label="Video library" data-clip-library>
         <form method="dialog"><button class="clip-close" aria-label="Close">×</button></form>

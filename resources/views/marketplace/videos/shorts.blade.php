@@ -9,8 +9,9 @@
 @endphp
 <div class="shorts-feed" data-shorts-feed data-watch-library>
     <div class="shorts-bar">
-        <a class="shorts-back" href="{{ $allVideos }}">
-            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m14 5-7 7 7 7"/></svg>Watch
+        <a class="shorts-back" href="{{ $allVideos }}" aria-label="Back to Watch">
+            @include('marketplace.videos.viewer-logo')
+            <span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m14 5-7 7 7 7"/></svg>Watch</span>
         </a>
         <h1>Shorts @if($maker)<span class="sr-only">by {{ $maker->name }}</span>@endif</h1>
         <details class="shorts-library" data-short-library>

@@ -8,7 +8,9 @@
 .shorts-back, .shorts-library > summary, .short-actions > details > summary {
     min-height: 44px; line-height: 44px; font-size: .95rem; font-weight: 600; color: var(--leaf); cursor: pointer;
 }
-.shorts-back { gap: .2rem; }
+.shorts-back > span { display: inline-flex; align-items: center; gap: .2rem; }
+.shorts-back .watch-tent { display: none; }
+.shorts-back .watch-tent img { display: block; width: clamp(82px, 25vw, 116px); height: auto; }
 .shorts-arrows { gap: .3rem; }
 .shorts-arrows button, .short-sound, .short-expand {
     display: grid; place-items: center; padding: 0; min-width: 44px; min-height: 44px;
@@ -120,6 +122,8 @@
     .market-public-site:has(.shorts-feed[data-mounted]) { --phone-nav-space: env(safe-area-inset-bottom, 0px); }
     body:has(.shorts-feed[data-mounted]) .market-masthead { display: none; }
     .shorts-bar { padding-top: max(.25rem, env(safe-area-inset-top, 0px)); }
+    .shorts-back > span { display: none; }
+    .shorts-back .watch-tent { display: block; }
 }
 
 @media (max-width: 720px) and (orientation: portrait) {
