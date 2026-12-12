@@ -1,4 +1,5 @@
 import {mountShare} from './marketplace-feed.js';
+import {shareWatchLink} from './marketplace-share.js';
 import {attachPlayer} from './marketplace-player.js';
 import {mountTranscript} from './marketplace-transcript.js';
 import {shortsPager} from './marketplace-shorts-scroll.js';
@@ -149,6 +150,24 @@ export function mountShorts(root, recordPlay) {
         item.querySelector('[data-short-details]').hidden = narrow.matches && !expanded;
     }
 
+    async function shareVideo(item, button) {
+        const {title, shareUrl: url} = button.dataset;
+        const result = await shareWatchLink(title, url);
+        if (result === 'copied') {
+            const notice = item.querySelector('.short-share-status');
+            notice.textContent = 'Link copied';
+            setTimeout(() => { notice.textContent = ''; }, 2200);
+        } else if (result === 'blocked') {
+            setDetails(item, true);
+            const group = item.querySelector('[data-share-post]');
+            group.open = true;
+            const link = group.querySelector('input');
+            link.focus();
+            link.select();
+            group.querySelector('[role="status"]').textContent = 'Select and copy this link';
+        }
+    }
+
     function updateNavigation() {
         const index = items.indexOf(active);
         previous.disabled = index <= 0;
@@ -196,6 +215,8 @@ export function mountShorts(root, recordPlay) {
         ids.add(item.dataset.shortItem);
         items.push(item);
         setDetails(item, item.hasAttribute('data-short-comments-open'));
+        const share = item.querySelector('[data-short-share]');
+        if (share) share.hidden = false;
         mountTranscript(item);
         if (appended) mountShare(item.querySelector('[data-share-post]'));
         for (const button of item.querySelectorAll('[data-seek]')) button.hidden = false;
@@ -262,6 +283,8 @@ export function mountShorts(root, recordPlay) {
             target.focus({preventScroll: true});
         }
         if (event.target.closest('[data-short-sound]')) toggleSound(item);
+        const share = event.target.closest('[data-short-share]');
+        if (share) shareVideo(item, share);
         const expand = event.target.closest('[data-short-expand]');
         if (expand) setDetails(item, expand.getAttribute('aria-expanded') !== 'true');
         const stamp = event.target.closest('[data-seek]');

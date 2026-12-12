@@ -94,7 +94,9 @@ export function attachPlayer(stage, video, detail, visited = null) {
     const textTracks = [...video.textTracks].filter(t=>['subtitles','captions'].includes(t.kind));
     const title = video.getAttribute('aria-label') || 'Maker video';
     const feature = detail?.closest('.watch-channel');
-    const address = host?.querySelector('[data-share-post] input[type="url"]')?.value || location.href;
+    const clip = stage.closest('[data-clip]');
+    const address = clip?.dataset.shareUrl || host?.querySelector('[data-share-post] input[type="url"]')?.value || location.href;
+    if (clip && !clip.dataset.shareUrl) action('share').hidden = true;
     const next = (automatic = false) => {
         if (!feature) return null;
         const queue = feature.querySelector('[data-watch-next]');
@@ -284,6 +286,7 @@ export function attachPlayer(stage, video, detail, visited = null) {
     }
     function undock(){host.classList.remove('mm-docked');floating=null;action('mini').setAttribute('aria-pressed','false');}
     async function share(){
+        if (clip && !clip.dataset.shareUrl) return;
         const url=new URL(address, location.href);
         url.searchParams.set('t',Math.floor(video.currentTime));
         try{if(navigator.share)await navigator.share({title,url:url.href});else{await navigator.clipboard.writeText(url.href);flash('Link copied at '+clock(video.currentTime));}}

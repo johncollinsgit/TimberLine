@@ -10,6 +10,17 @@
          @if($commentsOpen) data-short-comments-open @endif
          aria-labelledby="short-title-{{ $video->id }}">
     <div class="short-frame">
+        <div class="short-rail">
+            <button type="button" data-short-share hidden aria-label="Share video" title="Share video" data-share-url="{{ $watchUrl }}" data-title="{{ $video->title }}">
+                <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round">
+                    <path d="M14 9V4L22 12L14 20V15Q7 15 2 21Q2 10 14 9Z"/>
+                </svg>
+            </button>
+            <a href="{{ $makerUrl }}" aria-label="Visit {{ $video->maker->name }}" title="{{ $video->maker->name }}">
+                @include('marketplace.partials.craft-avatar', ['maker' => $video->maker])
+            </a>
+            <span class="short-share-status" role="status"></span>
+        </div>
         <div class="market-film-stage short-stage {{ $film ? 'watch-youtube' : '' }}" data-short-stage
              @unless($film) data-play-url="{{ route('marketplace.public.watch.play', $video->id) }}" @endunless>
             <a class="film-cover" href="{{ $film['url'] ?? route('marketplace.public.watch.file', $video->id) }}"
@@ -33,7 +44,6 @@
     <div class="short-info">
         <div class="short-identity">
             <a class="short-maker" href="{{ $makerUrl }}">
-                @include('marketplace.partials.craft-avatar', ['maker' => $video->maker])
                 <strong>{{ $video->maker->name }}</strong>
             </a>
             <h2 id="short-title-{{ $video->id }}"><a href="{{ route('marketplace.public.watch.show', [$video->id, ...array_diff_key($filters, ['format' => true])]) }}">{{ $video->title }}</a></h2>
@@ -54,7 +64,7 @@
             <div class="short-actions">
                 @include('marketplace.videos.save')
                 <details data-share-post>
-                    <summary>Share video</summary>
+                    <summary>Video link</summary>
                     <div>
                         <label>Video link<input type="url" readonly value="{{ $watchUrl }}"></label>
                         <button type="button" class="button compact" hidden data-title="{{ $video->title }}">Share link</button>

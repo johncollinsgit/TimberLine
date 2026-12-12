@@ -69,6 +69,11 @@ test('shopper can find a timed product and see when its variant is unavailable',
 });
 
 test('shorts scroll through a single feed and keep just the visible movie playing', async ({page}) => {
+    await page.addInitScript(() => {
+        Object.defineProperty(navigator, 'share', {value: async ({url}: ShareData) => {
+            document.body.dataset.sharedShort = url ?? '';
+        }});
+    });
     const errors = await loadVideoFixture(page, 'shorts');
     const cards = page.locator('[data-short-item]');
     const active = page.locator('[data-short-active]');
@@ -100,12 +105,19 @@ test('shorts scroll through a single feed and keep just the visible movie playin
     await expect(next).toBeDisabled();
     await expect(cards).toHaveCount(8);
     expect(await page.locator('video').count()).toBeLessThanOrEqual(3);
+    const share = active.getByRole('button', {name:'Share video', exact:true});
+    await expect(share).toBeInViewport();
+    const profile = active.locator('.short-rail a');
+    await expect(profile).toHaveAttribute('href', (await active.locator('.short-maker').getAttribute('href'))!);
+    expect((await profile.boundingBox())!.y).toBeGreaterThan((await share.boundingBox())!.y);
+    await share.click();
+    const url = new URL((await active.locator('h2 a').getAttribute('href'))!);
+    await expect(page.locator('body')).toHaveAttribute('data-shared-short', url.origin + url.pathname);
     const details = active.locator('[data-short-expand]');
     if (await details.isVisible()) await details.click();
     await expect(active.getByRole('link', {name:/River Fair/})).toBeVisible();
-    await active.getByText('Share video', {exact:true}).click();
-    const url = await active.locator('h2 a').getAttribute('href');
-    await expect(active.getByRole('textbox', {name:'Video link'})).toHaveValue(url!);
+    await active.locator('[data-share-post] summary').click();
+    await expect(active.getByRole('textbox', {name:'Video link'})).toHaveValue(url.origin + url.pathname);
     await expect(page).toHaveURL(/\/qa\/video$/);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
     expect(errors).toEqual([]);

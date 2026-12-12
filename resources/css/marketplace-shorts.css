@@ -43,7 +43,25 @@
     display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr);
     gap: clamp(.8rem, 3vw, 2rem); padding-bottom: .4rem;
 }
-.short-frame { display: grid; place-items: center; min-width: 0; min-height: 0; container-type: size; }
+.short-frame { position: relative; display: grid; place-items: center; min-width: 0; min-height: 0; container-type: size; }
+.short-rail {
+    position: absolute; top: .65rem; right: .65rem; z-index: 5;
+    display: grid; justify-items: end; gap: .55rem;
+}
+.short-rail :is(button,a) {
+    display: grid; place-items: center; width: 44px; height: 44px; padding: 0; margin: 0;
+    color: white; background: rgb(16 20 18 / 72%); cursor: pointer; border-radius: 50%;
+    border: 1px solid #fff6; box-shadow: 0 2px 8px #0003; backdrop-filter: blur(8px);
+}
+.short-rail a { border: 2px solid white; overflow: hidden; }
+.short-rail .craft-avatar { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
+.short-rail :is(button,a):focus-visible { outline: 3px solid #ffd88f; outline-offset: 2px; }
+.short-rail button:hover { background: #12291f; }
+.short-share-status:not(:empty) {
+    position: absolute; top: .4rem; right: 3.25rem; white-space: nowrap; font-size: .85rem;
+    padding: .45rem .7rem; border-radius: 2rem; color: white; background: #142119e8;
+}
+.short-frame:has(.mm-settings:not([hidden])) .short-rail { visibility: hidden; }
 /* Fit the complete source to the available rectangle. The uploaded dimensions replace the poster ratio. */
 .shorts-feed .short-frame .short-stage:not(:fullscreen) {
     width: min(100cqw, calc(100cqh * var(--short-ratio, .5625))); max-height: 100%;
@@ -115,7 +133,6 @@
     .short-identity { gap: .1rem .35rem; }
     .short-identity h2 { font-size: 1.15rem; margin: 0; -webkit-line-clamp: 1; }
     .short-maker { gap: .4rem; font-size: .9rem; }
-    .short-maker .craft-avatar { width: 34px; height: 34px; font-size: 1.2rem; }
     .shorts-feed[data-mounted] .short-details {
         position: absolute; inset: auto 0 calc(100% + .3rem); z-index: 8; min-width: 0;
         margin: 0; padding: 1rem; background: var(--white); border: 1px solid var(--line);

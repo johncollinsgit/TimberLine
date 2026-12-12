@@ -22,12 +22,33 @@ async function openGuide(page: Page, retry = false, clips = false) {
 
 test('clips open muted, swipe between films and load comments, saves and shopping in place', async ({page}) => {
     test.setTimeout(60_000);
+    await page.addInitScript(() => {
+        Object.defineProperty(navigator, 'share', {value:async ({url}: ShareData) => {
+            document.body.dataset.sharedClip=url;
+        }});
+    });
     const {errors,shopLoads} = await openGuide(page,false,true);
     const active = page.locator('[data-clip][data-current]');
     const current = active.locator('[data-watch-player]');
     await expect(current).toHaveJSProperty('muted', true);
     await expect(active.locator('.clip-name')).toHaveText('Second studio film');
-    await active.locator('button.clip-comment').click();
+    const share=active.getByRole('button', {name:'Share video',exact:true});
+    const profile=active.locator('.clip-top .clip-profile');
+    await expect(share).toBeInViewport();
+    await expect(profile).toHaveAttribute('href', (await active.locator('.clip-maker').getAttribute('href'))!);
+    expect((await profile.boundingBox())!.y).toBeGreaterThan((await share.boundingBox())!.y);
+    await share.click();
+    await expect(page.locator('body')).toHaveAttribute('data-shared-clip', (await active.getAttribute('data-share-url'))!);
+    const toggle=active.locator('button.clip-more');
+    const comment=active.locator('button.clip-comment');
+    await expect(comment).toBeHidden();
+    await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-expanded','true');
+    await expect(comment).toBeVisible();
+    await toggle.click();
+    await expect(comment).toBeHidden();
+    await toggle.click();
+    await comment.click();
     await expect(active.locator('[data-sheet="comment"] .film-comments')).toBeVisible();
     await page.keyboard.press('Escape');
     expect(shopLoads()).toBe(0);
@@ -39,7 +60,11 @@ test('clips open muted, swipe between films and load comments, saves and shoppin
     await page.keyboard.press('ArrowDown');
     await expect(active.locator('.clip-name')).toHaveText('Throwing a cup');
     await expect(page.locator('[data-clip]').first().locator('[data-watch-player]')).toHaveJSProperty('paused',true);
-    await active.locator('button.clip-more').click();
+    await expect(comment).toBeHidden();
+    await share.click();
+    await expect(page.locator('body')).toHaveAttribute('data-shared-clip', (await active.getAttribute('data-share-url'))!);
+    await toggle.click();
+    await active.locator('button.clip-info').click();
     await expect(active.locator('[data-mm-view="chapters"]')).toBeVisible();
     await page.keyboard.press('Escape');
     await page.keyboard.press('ArrowUp');

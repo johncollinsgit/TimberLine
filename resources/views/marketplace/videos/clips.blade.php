@@ -18,8 +18,11 @@
             <article class="clip-frame" id="clip-{{ $video->id }}" data-film-detail data-clip data-clip-id="{{ $video->id }}" data-share-url="{{ $watchUrl }}" aria-label="{{ $video->title }}">
                 <div class="clip-screen" data-watch-card>
                     @include('marketplace.videos.media', ['detail' => true])
+                    <div class="clip-top">
+                        <a class="clip-profile" href="{{ $makerUrl }}" aria-label="Visit {{ $video->maker->name }}" title="{{ $video->maker->name }}">@include('marketplace.partials.craft-avatar', ['maker' => $video->maker])</a>
+                    </div>
                     <div class="clip-label">
-                        <a class="clip-maker" href="{{ $makerUrl }}">@include('marketplace.partials.craft-avatar', ['maker' => $video->maker])<strong>{{ $video->maker->name }}</strong></a>
+                        <a class="clip-maker" href="{{ $makerUrl }}"><strong>{{ $video->maker->name }}</strong></a>
                         <button class="clip-name" data-clip-open>{{ $video->title }}</button>
                     </div>
                     <div class="clip-tools">@include('marketplace.videos.save')</div>

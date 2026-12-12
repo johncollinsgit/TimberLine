@@ -1,10 +1,13 @@
 import '../css/marketplace-clips.css';
+import {shareWatchLink} from './marketplace-share.js';
 import {shortsPager} from './marketplace-shorts-scroll.js';
 
 const icons = {
+    share:'M14 9V4L22 12L14 20V15Q7 15 2 21Q2 10 14 9Z',
     save:'M6 4q0-1 1-1h10q1 0 1 1v17l-6-4-6 4Z',
     comment:'M21 11.5a9 8.5 0 1 1-17 4L3 21l5.5-1.8A9 8.5 0 1 1 21 11.5ZM8 10h8m-8 4h5',
     shop:'M4 8h16l1 13H3L4 8Zm4 1V6a4 4 0 0 1 8 0v3',
+    info:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM12 11v6m0-10v.5',
     more:'M5 11a1 1 0 1 1 0 2a1 1 0 1 1 0-2Zm7 0a1 1 0 1 1 0 2a1 1 0 1 1 0-2Zm7 0a1 1 0 1 1 0 2a1 1 0 1 1 0-2Z',
     prev:'m5 15 7-7 7 7', next:'m5 9 7 7 7-7',
 };
@@ -23,6 +26,7 @@ export function mountClips(root) {
     const notice=root.querySelector('.clip-note');
     const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
     let muted=true, current=-1, timer, scrollTimer;
+    let collapseActions;
     const announce = text => {
         clearTimeout(timer); notice.textContent=text;
         timer=setTimeout(()=>notice.textContent='',1650);
@@ -40,6 +44,7 @@ export function mountClips(root) {
     const initial=frameByHash<0?0:frameByHash;
     function activate(n,manual=false){
         if (n===current) return;
+        collapseActions?.();
         current=n;
         previous.disabled=n<=0;
         next.disabled=n>=list.children.length-1;
@@ -84,13 +89,48 @@ export function mountClips(root) {
             panel.showModal();
             panel.dispatchEvent(new Event('clip:open'));
         };
+        const actions=document.createElement('div');
+        actions.id='clip-actions-'+frame.dataset.clipId;
+        actions.className='clip-actions';
+        actions.setAttribute('role','group');
+        actions.setAttribute('aria-label','Clip actions');
+        actions.inert=true;
+        actions.append(...card.children);
+        const toggle=button('more','Show actions');
+        toggle.setAttribute('aria-expanded','false');
+        toggle.setAttribute('aria-controls',actions.id);
+        card.append(toggle,actions);
+        function setExpanded(expanded) {
+            if (!expanded && actions.contains(document.activeElement)) toggle.focus({preventScroll:true});
+            toggle.setAttribute('aria-expanded',String(expanded));
+            toggle.title=expanded?'Hide actions':'Show actions';
+            toggle.setAttribute('aria-label',toggle.title);
+            // Keep the buttons stationary while the playback controls auto-hide.
+            card.style.bottom=expanded?getComputedStyle(card).bottom:'';
+            actions.inert=!expanded;
+            collapseActions=expanded?()=>setExpanded(false):undefined;
+        }
+        toggle.onclick=()=>setExpanded(actions.inert);
         for(const [which,title] of [['comment','Comments'],['shop','Shop and market dates'],['more','Video details']]){
             if(!frame.querySelector('[data-sheet="'+which+'"]')) continue;
-            const action=button(which,title);
+            const action=button(which==='more'?'info':which,title);
             action.onclick=()=>open(which);
-            if(which==='comment')card.prepend(action);
-            else card.append(action);
+            if(which==='comment')actions.prepend(action);
+            else actions.append(action);
         }
+        for (const [index,item] of [...actions.children].entries()) {
+            item.style.setProperty('--step',actions.children.length-index);
+        }
+        const share=button('share','Share video');
+        frame.querySelector('.clip-top').prepend(share);
+        share.onclick=async()=>{
+            if (frame.querySelector('[data-sheet="share"]')) return open('share');
+            const url=frame.dataset.shareUrl;
+            if (!url) return;
+            const result=await shareWatchLink(picker.title,url);
+            if (result==='copied') announce('Link copied');
+            if (result==='blocked') window.prompt('Copy video link',url);
+        };
         frame.querySelector('[data-clip-open]').onclick=()=>open('more');
         const openLibrary=frame.querySelector('[data-open-library]');
         if(openLibrary)openLibrary.onclick=()=>{
@@ -121,7 +161,7 @@ export function mountClips(root) {
             if(e.target.matches('[data-watch-player]'))frame.classList.remove('clip-playing');
         },true);
         frame.addEventListener('ended',e=>{
-            if(!e.target.matches('[data-watch-player]') || i!==current || reduced || list.hasAttribute('data-scrolling') || document.hidden || root.querySelector('dialog[open]'))return;
+            if(!e.target.matches('[data-watch-player]') || i!==current || reduced || collapseActions || list.hasAttribute('data-scrolling') || document.hidden || root.querySelector('dialog[open]'))return;
             if(i+1<frames.length)move(i+1);
         },true);
         frame.addEventListener('click',event=>{
@@ -141,8 +181,12 @@ export function mountClips(root) {
             if(e.clientX<box.left||e.clientX>box.right||e.clientY<box.top||e.clientY>box.bottom)dialog.close();
         });
     }
+    root.addEventListener('click',event=>{
+        if(!event.target.closest('.clip-tools,dialog')) collapseActions?.();
+    });
     document.addEventListener('keydown',e=>{
         if (e.defaultPrevented || e.ctrlKey || e.altKey || e.metaKey || root.querySelector('dialog[open]') || document.fullscreenElement || e.target.closest('input,textarea,select,.mm-settings'))return;
+        if(e.key==='Escape' && collapseActions){e.preventDefault();collapseActions();return;}
         if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();page(e.key==='ArrowDown'?1:-1);}
         if(e.target.matches('button,a,summary')||e.target.closest('.mm-ready'))return;
         if(e.code==='Space'||e.key.toLowerCase()==='k'){
@@ -159,7 +203,9 @@ export function mountClips(root) {
         scrollTimer=setTimeout(()=>{
             if (list.hasAttribute('data-scrolling')) return;
             const n=Math.round(list.scrollTop/list.clientHeight);
-            if(n>=0 && n<list.children.length)activate(n,true);
+            if(n<0 || n>=list.children.length) return;
+            if(Math.abs(list.scrollTop-list.children[n].offsetTop)>1) move(n);
+            else activate(n,true);
         },75);
     },{passive:true});
     document.addEventListener('visibilitychange',()=>{
