@@ -29,6 +29,18 @@
 .plus-tape article { width: 100%; height: 100%; scroll-snap-align: start; scroll-snap-stop: always; }
 .plus-tape video { display: block; width: 100%; height: 100%; object-fit: cover; }
 .plus-companion { padding-block: 15px; overflow-wrap: anywhere; }
+.plus-sound {
+    margin-top: 10px;
+    min-height: 44px;
+    min-width: 112px;
+    border: 1px solid var(--leaf);
+    border-radius: 24px;
+    background: var(--white);
+    color: var(--leaf);
+    font: 600 16px var(--sans);
+    cursor: pointer;
+}
+.plus-sound[aria-pressed="true"] { color: white; background: var(--leaf); }
 .plus-companion h1 { margin: 7px 0 14px; font-size: clamp(40px, 5vw, 76px); }
 .plus-companion h2 { font-size: clamp(25px, 2.5vw, 34px); margin: 12px 0 4px; }
 .plus-companion p { margin: 8px 0 12px; line-height: 1.5; }

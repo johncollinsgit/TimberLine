@@ -1,4 +1,5 @@
 import '../css/marketplace-plus-films.css';
+import {shortsPlayback} from './marketplace-shorts-playback.js';
 
 const feed = document.querySelector('[data-plus-feed]');
 if (feed) {
@@ -9,12 +10,32 @@ if (feed) {
     const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
     let selected = -1;
     let onScreen = false;
-    let muted = true;
-    let captions;
+    const playback = shortsPlayback();
+    const sound = document.querySelector('[data-plus-sound]');
+
+    function syncSound() {
+        const silent = playback.isMuted(videos[selected]);
+        sound.textContent = silent ? 'Sound off' : 'Sound on';
+        sound.setAttribute('aria-pressed', String(!silent));
+        sound.hidden = false;
+    }
+
+    function play(video) {
+        playback.play(video, () => videos[selected] === video && onScreen && !document.hidden)
+            .then(syncSound);
+    }
+
+    sound.addEventListener('click', () => {
+        const video = videos[selected];
+        if (!video) return;
+        playback.toggle(video);
+        syncSound();
+        if (!playback.isMuted(video) && video.paused) play(video);
+    });
 
     function playSelected() {
         if (onScreen && selected >= 0 && !reducedMotion.matches && !navigator.connection?.saveData && !document.hidden) {
-            videos[selected].play().catch(() => {}); // Native controls remain available when autoplay is blocked.
+            play(videos[selected]);
         }
     }
 
@@ -22,8 +43,7 @@ if (feed) {
         if (index === selected) return;
         if (selected >= 0) {
             const previous = videos[selected];
-            muted = previous.muted;
-            captions = previous.textTracks[0]?.mode === 'showing';
+            playback.remember(previous);
             previous.pause();
             copies[selected].hidden = true;
         }
@@ -33,8 +53,8 @@ if (feed) {
         steps[0].disabled = index === 0;
         steps[1].disabled = index === videos.length - 1;
         const video = videos[index];
-        video.muted = muted;
-        if (video.textTracks[0] && captions !== undefined) video.textTracks[0].mode = captions ? 'showing' : 'disabled';
+        playback.apply(video);
+        syncSound();
         playSelected();
     }
 
@@ -44,7 +64,14 @@ if (feed) {
             else if (entry.intersectionRatio < 0.4) entry.target.pause();
         }
     }, { root: feed, threshold: [0.4, 0.56] });
-    videos.forEach(video => observer.observe(video));
+    videos.forEach(video => {
+        video.addEventListener('volumechange', () => {
+            if (video !== videos[selected]) return;
+            playback.rememberSound(video);
+            syncSound();
+        });
+        observer.observe(video);
+    });
     new IntersectionObserver(([entry]) => {
         onScreen = entry.intersectionRatio >= 0.5;
         if (onScreen) playSelected();

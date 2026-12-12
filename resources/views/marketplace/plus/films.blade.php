@@ -28,6 +28,7 @@
             <span data-plus-count aria-live="polite">1 of {{ count($films) }}</span>
             <button type="button" data-plus-step="1" aria-label="Next film">↓</button>
         </div>
+        <button class="plus-sound" type="button" data-plus-sound aria-pressed="false" aria-label="Sound" hidden>Sound off</button>
         @foreach($films as $film)
             <div data-plus-copy @if(!$loop->first) hidden @endif>
                 <h2>{{ $film['title'] }}</h2>
