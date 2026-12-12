@@ -83,6 +83,16 @@ test('new owner resumes a saved questionnaire and only saves an account draft', 
     await expect(page.getByRole('button', { name: 'Skip for now', exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Skip for now', exact: true }).click();
     await expect(page.locator('[data-step="5"]')).toBeVisible();
+    await page.locator('[data-tool="website"]').click();
+    await expect(page.locator('[data-tool="website"]')).toHaveAttribute('aria-pressed', 'true');
+    await page.getByRole('button', { name: 'Continue', exact: true }).click();
+    await page.locator('[data-help-email]').fill('fictional@example.test');
+    await page.locator('[data-pick-help="self"]').click();
+    await expect(page.locator('[data-help-contact]')).toBeHidden();
+    await expect(page.locator('input[name="appointment_email"]')).toBeDisabled();
+    await page.getByRole('button', { name: 'Continue', exact: true }).click();
+    await expect(page.locator('[data-review-tools]')).toHaveText('Website');
+    await expect(page.locator('[data-review-help]')).toHaveText('Explore first');
     expect(writes.every(row => row.url === '/workspace/create/draft' && row.body.fields.workspace_name === 'Fictional Artisan Studio')).toBe(true);
     expect(errors).toEqual([]);
 });

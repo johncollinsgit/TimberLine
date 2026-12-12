@@ -11,6 +11,9 @@
     $ownerReporting = is_array($dashboard['owner_reporting'] ?? null) ? $dashboard['owner_reporting'] : null;
     $classCalendar = is_array($dashboard['class_calendar'] ?? null) ? $dashboard['class_calendar'] : null;
     $presentationTenant = request()->attributes->get('current_tenant');
+    $productionHome = $presentationTenant instanceof \App\Models\Tenant
+        && $presentationTenant->slug === config('tenancy.auth.flagship_tenant_slug')
+        && (auth()->user()?->isAdmin() || auth()->user()?->isManager());
     $showcaseWorkspace = $presentationTenant instanceof \App\Models\Tenant
         && (string) $presentationTenant->slug !== (string) config('tenancy.auth.flagship_tenant_slug');
     $fieldWorkspace = $showcaseWorkspace && ($experience['use_case_profile'] ?? '') === 'field_service'
@@ -42,7 +45,9 @@
 
 <div class="mx-auto w-full max-w-[1800px] px-3 pb-4 pt-2 sm:px-4 sm:pb-6 sm:pt-3 md:px-6 min-w-0">
     @include('onboarding.partials.guide-nav', ['active' => 'today'])
-    @include('workspace-settings.home-entry')
+    @unless($productionHome)
+        @include('workspace-settings.home-entry')
+    @endunless
     <div class="space-y-4 min-w-0 eb-dashboard-stack">
         <x-workspace-photo-header :tenant="$presentationTenant" :presentation="$workspacePresentation" class="eb-dashboard-header">
             <div>
@@ -52,14 +57,31 @@
                         <span class="eb-photo-header__brand"><img src="{{ asset('brand/everbranch-mark.svg') }}" alt="" width="15" height="16"> everbranch</span>
                     </div>
                 @endif
-                <h1>{{ $showcaseWorkspace ? ($experience['tenant_name'] ?? 'Home') : 'Home' }}</h1>
-                @if(filled($workspace['label'] ?? null))
-                    <p>{{ filled($workspacePresentation['summary'] ?? null) ? $workspacePresentation['summary'] : $workspace['label'] }}</p>
+                @if($productionHome)
+                    <h1>{{ $presentationTenant->name }}</h1>
+                    <p>Review the pour list, then open the queue to see what’s in production.</p>
+                    <nav aria-label="Candle production" class="eb-production-links">
+                        <a href="{{ route('retail.plan', ['tenant' => $presentationTenant->slug]) }}">Review pour lists</a>
+                        <a href="{{ route('pouring.index', ['tenant' => $presentationTenant->slug]) }}">Pouring queue</a>
+                    </nav>
+                @else
+                    <h1>{{ $showcaseWorkspace ? ($experience['tenant_name'] ?? 'Home') : 'Home' }}</h1>
+                    @if(filled($workspace['label'] ?? null))
+                        <p>{{ filled($workspacePresentation['summary'] ?? null) ? $workspacePresentation['summary'] : $workspace['label'] }}</p>
+                    @endif
                 @endif
             </div>
         </x-workspace-photo-header>
 
-        @if(filled($dashboard['field_app_href'] ?? null))
+        @if($productionHome)
+            <details class="eb-production-setup">
+                <summary>Setup and additional tools</summary>
+                @include('workspace-settings.home-entry')
+                @if(filled($dashboard['field_app_href'] ?? null))
+                    <a href="{{ $dashboard['field_app_href'] }}" class="inline-flex min-h-11 items-center font-semibold underline">Open Everbranch Field</a>
+                @endif
+            </details>
+        @elseif(filled($dashboard['field_app_href'] ?? null))
             <nav class="grid gap-2" aria-label="Field work app">
                 <a href="{{ $dashboard['field_app_href'] }}" class="flex min-h-20 items-center justify-between gap-4 rounded-2xl border border-emerald-200 bg-emerald-50 px-5 py-4 text-emerald-950 shadow-sm transition hover:border-emerald-400 hover:bg-emerald-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700">
                     <span class="flex items-center gap-4">

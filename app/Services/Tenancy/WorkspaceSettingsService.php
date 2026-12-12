@@ -2,6 +2,7 @@
 
 namespace App\Services\Tenancy;
 
+use App\Http\Middleware\EnforceSelfServiceTrial;
 use App\Models\Tenant;
 use App\Models\TenantSite;
 use App\Models\User;
@@ -11,6 +12,7 @@ use App\Services\ManagedWebsite\ConnectedWebsiteService;
 use App\Services\ManagedWebsite\ManagedWebsiteDomainService;
 use App\Services\ManagedWebsite\ManagedWebsiteService;
 use App\Services\ManagedWebsite\WebsiteEasyPostService;
+use App\Services\Onboarding\SelfServiceTrialService;
 use Illuminate\Support\Facades\Route;
 use Laravel\Fortify\Features;
 
@@ -41,13 +43,24 @@ class WorkspaceSettingsService
         $marketing = $user->canAccessMarketing() && app(CollinsClientAccessService::class)->allows($user, $tenant);
         $modules = app(TenantModuleAccessResolver::class);
         $enabled = fn (string $key): bool => $modules->canAccess($tenant->id, $key);
+        $privateTrial = app(SelfServiceTrialService::class)->unpaidTrialForTenant($tenant);
         $rows = [];
-        $add = function (string $id, string $category, string $label, string $description, string $keywords, string $route, array $params = [], string $scope = 'Organization') use (&$rows, $tenant): void {
+        $add = function (string $id, string $category, string $label, string $description, string $keywords, string $route, array $params = [], string $scope = 'Organization') use (&$rows, $tenant, $privateTrial): void {
+            if ($privateTrial && ! EnforceSelfServiceTrial::allowsReadRoute($route)) {
+                return;
+            }
             if (Route::has($route)) {
                 $rows[] = compact('id', 'category', 'label', 'description', 'keywords', 'scope')
                     + ['url' => route($route, ['tenant' => $tenant->slug, ...$params], false)];
             }
         };
+        if ($privateTrial) {
+            $add('trial_preferences', 'account', 'My setup preferences', 'Set table spacing and reminders for this workspace.', 'layout appearance', 'workspace-settings.personal', [], 'Personal');
+            $add('trial_branches', 'branches', 'Your Branches', 'Open available tools and see what needs activation.', 'modules tools capabilities', 'workspace.guide', [], 'Branch');
+            if ($owner) {
+                $add('trial_plan', 'billing', 'Your plan', 'Review pricing and activation options.', 'trial subscription cost', 'self-service.purchase');
+            }
+        }
         $add('personal', 'account', 'Personal profile', 'Your name and sign-in email.', 'name email identity', 'profile.edit', [], 'Personal');
         $add('password', 'account', 'Password', 'Change the password you use to sign in.', 'security login sign in', 'user-password.edit', [], 'Personal');
         $add('appearance', 'account', 'Workspace layout', 'Adjust dashboard width and table spacing.', 'appearance display density compact wide', 'appearance.edit', [], 'Personal');

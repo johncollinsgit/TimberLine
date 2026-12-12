@@ -47,6 +47,11 @@ class UnifiedAppNavigationService
         $tenant = $shell['tenant'];
         $isOperator = $user && app(LandlordOperatorAccess::class)->allows($user);
 
+        $shell['can_use_account_help'] = ! $isLandlordShell && $tenant && $user && $this->canUseAccountHelp($tenant, $user);
+        if (! $shell['can_use_account_help']) {
+            $shell['items'] = array_values(array_filter($shell['items'], fn (array $item): bool => $item['key'] !== 'account-help'));
+        }
+
         // Some focused workspaces have their own tenant navigation and no account switcher.
         if (! $isOperator && ! isset($shell['console_switches'])) {
             $shell['console_switches'] = $this->consoleSwitches($user, $tenant, $isLandlordShell, false);
@@ -61,6 +66,27 @@ class UnifiedAppNavigationService
         }
 
         return $shell;
+    }
+
+    private function canUseAccountHelp(Tenant $tenant, User $user): bool
+    {
+        if ($user->is_active === false || ! Route::has('account-help.index')) {
+            return false;
+        }
+
+        // The context resolver normally supplies the membership on the tenant.
+        $membership = $tenant->pivot ?? $user->tenants()->whereKey($tenant->id)->first()?->pivot;
+        if (! $membership?->membership_active) {
+            return false;
+        }
+
+        // Match the account-help routes and EnsureUserRole's owner aliases,
+        // legacy blank role and numeric tenant membership fallback.
+        $allowed = ['admin', 'owner', 'tenant_owner', 'manager', 'marketing_manager', 'member'];
+        $role = strtolower(trim((string) $user->role));
+
+        return $role === '' || in_array($role, $allowed, true)
+            || in_array(strtolower(trim((string) $membership->role)), $allowed, true);
     }
 
     protected function buildTenantShell(Request $request, ?User $user): array
@@ -376,7 +402,7 @@ class UnifiedAppNavigationService
         }
 
         if ($tenantId !== null && Route::has('account-help.index')) {
-            $items[] = ['key' => 'account-help', 'icon' => 'lifebuoy', 'href' => route('account-help.index'), 'label' => 'Account Help', 'current' => request()->routeIs('account-help.*')];
+            $items[] = ['key' => 'account-help', 'icon' => 'lifebuoy', 'href' => route('account-help.index', ['tenant' => $tenantId], absolute: false), 'label' => 'Account Help', 'current' => request()->routeIs('account-help.*')];
         }
 
         if ($user && app(\App\Services\AiBranch\AiBranchAccess::class)->visible($tenant, $user)) {
@@ -531,7 +557,7 @@ class UnifiedAppNavigationService
         if (app(\App\Services\ManagedWebsite\ShopPayWalletConnectionService::class)->setupVisibleFor($tenant, $user)) {
             $add('shop-pay', 'Shop Pay', 'tenant-payments.shop-pay.index', 'credit-card');
         }
-        $add('account-help', 'Account Help', 'account-help.index', 'lifebuoy');
+        $items[] = ['key' => 'account-help', 'icon' => 'lifebuoy', 'href' => route('account-help.index', ['tenant' => $tenant->id], absolute: false), 'label' => 'Account Help', 'current' => $request->routeIs('account-help.*')];
         $add('workspace-settings', 'Settings', 'workspace-settings.index', 'cog-6-tooth');
         $quickActions = array_map(fn (array $item): array => [
             'label' => $item['label'], 'description' => 'Open '.$item['label'].'.', 'href' => $item['href'],
@@ -752,7 +778,10 @@ class UnifiedAppNavigationService
                 'label' => trim((string) $tenant->name) !== '' ? trim((string) $tenant->name) : 'Workspace',
                 'descriptor' => 'Tenant console',
                 'group' => $group,
+                'photo' => \App\Support\Tenancy\WorkspacePhoto::path((string) $tenant->slug),
                 'manage' => $isOperator ? $consoleUrl->manage($tenant) : null,
+                'help' => $isOperator && $this->canUseAccountHelp($tenant, $user)
+                    ? route('account-help.index', ['tenant' => $tenant->id], absolute: false) : null,
                 'href' => $consoleUrl->forTenant($tenant),
                 'active' => $currentTenant && (int) $currentTenant->id === (int) $tenant->id,
             ];

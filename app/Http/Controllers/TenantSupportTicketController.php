@@ -6,6 +6,8 @@ use App\Models\Tenant;
 use App\Models\TenantBudSetting;
 use App\Services\Bud\TenantBudService;
 use App\Services\Mobile\TenantMobileSupportService;
+use App\Services\Onboarding\SelfServiceTrialService;
+use App\Services\Onboarding\TenantOnboardingCompletionService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -22,6 +24,8 @@ class TenantSupportTicketController extends Controller
             'tickets' => $this->support->index($tenant->id)['tickets'],
             'budSetting' => TenantBudSetting::query()->firstOrCreate(['tenant_id' => $tenant->id], ['status' => 'disabled']),
             'budCoreEnabled' => (bool) config('bud.core_enabled', true),
+            'canRequestBudAi' => ! app(SelfServiceTrialService::class)->unpaidTrialForTenant($tenant)
+                && app(TenantOnboardingCompletionService::class)->isComplete($tenant),
         ]);
     }
 
@@ -66,7 +70,11 @@ class TenantSupportTicketController extends Controller
         }
         $answer = $this->bud->respond($this->tenant($request), $request->user(), $question, [], $data['workflow'] ?? null);
 
-        return back()->with('bud_answer', $answer);
+        return back()->with('bud_answer', $answer)->with('bud_context', [
+            'tenant_id' => $this->tenant($request)->id,
+            'question' => empty($answer['ticket_id']) ? ($data['question'] ?? '') : '',
+            'workflow' => $data['workflow'] ?? 'setup',
+        ]);
     }
 
     public function requestBudAi(Request $request): RedirectResponse
