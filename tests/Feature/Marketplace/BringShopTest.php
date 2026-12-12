@@ -62,6 +62,51 @@ it('takes a maker straight to private shop setup after explicit agreement', func
     expect(app(MakerPromise::class)->signed($this->owner, $maker))->toBeTrue();
 });
 
+it('fills a private application from a collection while preserving edits and staging zero selected options', function () {
+    $website = new class(app(ShopImportFile::class)) extends ShopImportWebsite
+    {
+        protected function read(string $url): string
+        {
+            return '<html><head><script type="application/ld+json">{"@graph":[{"@type":"LocalBusiness","name":"Fir Works","description":"Hand thrown","address":{"addressLocality":"Old Town"},"logo":{"url":"/logo.jpg"},"category":"Pottery"},{"@type":"CollectionPage","name":"Winter kitchen","mainEntity":{"@type":"ItemList","itemListElement":[{"@type":"ListItem","item":{"@type":"Product","name":"Clay pitcher","offers":{"priceCurrency":"USD","price":45}}}]}},{"@type":"Product","name":"Cup","offers":{"priceCurrency":"USD","price":25}}]}</script></head></html>';
+        }
+    };
+    app()->instance(ShopImportWebsite::class, $website);
+    $apply = 'https://marketsandmakers.test/sell';
+    $url = 'fir.example.test/work';
+    $this->post($apply.'/website', ['website' => $url])->assertSessionHasErrors('permission');
+    $this->post($apply.'/website', ['website' => $url, 'city' => 'Asheville', 'permission' => 1])->assertRedirect($apply.'#maker-intake');
+    $token = session()->getOldInput('shop_preview');
+    $this->get($apply)->assertOk()->assertSee('Fir Works')->assertSee('Asheville')->assertDontSee('Old Town')
+        ->assertSee('https://fir.example.test/logo.jpg')->assertSeeText('Hand thrown')->assertSee('Pottery')->assertSee('2 product options');
+    $other = Identity::create(['email' => 'otherpreview@shop.test', 'active' => true]);
+    $intake = app(\App\Services\Marketplace\ShopIntake::class);
+    expect($intake->read($other, $token))->toBeNull()->and(Maker::count())->toBe(1);
+    $this->post($apply, ['website' => $url, 'category' => 'Ceramics', 'shop_preview' => $token, 'name' => 'Fir Works', 'city' => 'Asheville', 'story' => 'Made here', 'maker_promise' => 1])->assertSessionHasNoErrors()->assertRedirect();
+    $maker = Maker::where('name', 'Fir Works')->sole();
+    $draft = ($this->draft)();
+    expect($draft->result['selected'])->toBe([])->and($draft->payload['items'][0]['category'])->toBe('Winter kitchen')
+        ->and($draft->payload['items'][1]['category'])->toBe('Ceramics')->and($intake->read($this->owner, $token))->toBeNull()
+        ->and($maker->image_url)->toBeNull()->and(Listing::count())->toBe(0);
+    $this->get(route('marketplace.public.bring', $maker->id))->assertOk()->assertSeeText('Winter kitchen')->assertSeeText('Clay pitcher')->assertSeeText('0 chosen');
+});
+
+it('allows a private website-only application draft with no products and expires preview access', function () {
+    $website = new class(app(ShopImportFile::class)) extends ShopImportWebsite
+    {
+        protected function read(string $url): string
+        {
+            return '<html><head><meta property="og:site_name" content="Blue Studio"><meta property="og:image" content="javascript:alert(1)"><meta name="description" content="Blue bowls"></head></html>';
+        }
+    };
+    $source = $website->preview('blue.example.test', true);
+    expect($source['items'])->toBe([])->and($source['profile'])->toMatchArray(['name' => 'Blue Studio', 'story' => 'Blue bowls', 'logo' => null]);
+    $intake = app(\App\Services\Marketplace\ShopIntake::class);
+    $token = $intake->preview($this->owner, $source);
+    expect($intake->read($this->owner, $token))->toBe($source);
+    $this->travel(21)->minutes();
+    expect($intake->read($this->owner, $token))->toBeNull();
+});
+
 it('starts blank, resumes private options, rejects stale and foreign picks, and makes idempotent drafts', function () {
     $url = $this->url;
     if (getenv('MARKETPLACE_BRING_FIXTURES')) {
@@ -69,7 +114,7 @@ it('starts blank, resumes private options, rejects stale and foreign picks, and 
         \Illuminate\Support\Facades\File::ensureDirectoryExists($directory);
         file_put_contents($directory.'/source.html', $this->get($url)->assertOk()->getContent());
     }
-    $this->get($url)->assertOk()->assertSeeText('Bring your shop')->assertSeeText('Upload a product CSV');
+    $this->get($url)->assertOk()->assertSeeText('Bring your shop')->assertSeeText('Upload a product CSV')->assertSeeText('Export your store inventory');
     $this->get($url.'/template.csv')->assertOk()->assertSee('Title,Variant,Price');
     $this->post($url.'/preview', ($this->upload)())->assertSessionHasNoErrors()->assertRedirect($url);
     $draft = ($this->draft)();

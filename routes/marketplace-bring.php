@@ -3,6 +3,9 @@
 use App\Http\Controllers\Marketplace\BringShopController;
 use Illuminate\Support\Facades\Route;
 
+Route::post('/sell/website', [\App\Http\Controllers\Marketplace\MakerController::class, 'website'])
+    ->middleware('throttle:8,1,mm-website-preview')->name('sell.website');
+
 Route::controller(BringShopController::class)->prefix('/maker/{id}/bring')->whereNumber('id')->group(function (): void {
     Route::get('/', 'show')->name('bring');
     Route::get('/template.csv', 'template')->name('bring.template');

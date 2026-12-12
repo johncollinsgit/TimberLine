@@ -13,13 +13,13 @@ use App\Services\Marketplace\EverbranchShopCollection;
 use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\ShopImportFile;
 use App\Services\Marketplace\ShopImportWebsite;
+use App\Services\Marketplace\ShopIntake;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
-use Ramsey\Uuid\Uuid;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 class BringShopController extends Controller
@@ -30,6 +30,7 @@ class BringShopController extends Controller
         private DirectShopifyCatalog $shopify,
         private ShopImportWebsite $web,
         private ShopImportFile $files,
+        private ShopIntake $intake,
     ) {}
 
     private function owner(Request $request, int $id, bool $lock = false): Maker
@@ -46,8 +47,7 @@ class BringShopController extends Controller
 
     private function draft(Maker $maker): Operation
     {
-        return Operation::firstOrNew(['uuid' => (string) Uuid::uuid5(Uuid::NAMESPACE_URL, 'markets-and-makers/bring/'.$maker->id),
-            'subject_id' => $maker->id, 'kind' => 'mm_bring_draft']);
+        return $this->intake->draft($maker);
     }
 
     private function current(Request $request, Maker $maker): Operation
@@ -138,9 +138,7 @@ class BringShopController extends Controller
             if ($draft->exists) {
                 $request->validate(['replace' => 'required|accepted']);
             }
-            $draft->fill(['status' => 'draft', 'payload' => $source, 'result' => [
-                'revision' => (string) Str::uuid(), 'selected' => [], 'future' => false,
-            ]])->save();
+            $this->intake->stage($draft, $source, $maker);
         });
 
         return redirect()->route('marketplace.public.bring', $id);

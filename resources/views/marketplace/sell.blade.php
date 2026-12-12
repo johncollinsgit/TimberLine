@@ -13,10 +13,7 @@
 @section('content')
 <div class="page-shell sell-floor"><div class="sell-stories">
     @include('marketplace.partials.everbranch-deal')
-    <section class="website-offer" aria-labelledby="everbranch-websites"><h2 id="everbranch-websites">Give your business its own website</h2>
-        <p>Explore an Everbranch storefront for your products. Verified Everbranch Retail members pay a 5% marketplace fee on eligible sales. Teams helps you organize the work and Trajectory helps you plan customer follow-up.</p>
-        <div class="creator-links"><a class="text-link" href="https://theeverbranch.com/platform/promo">Explore Everbranch websites</a><a class="text-link" href="https://theeverbranch.com/platform/plans">Compare plans</a></div>
-    </section>
+    <p><a class="text-link" href="https://theeverbranch.com/platform/promo">See how an Everbranch storefront works</a></p>
     <section aria-labelledby="creator-video-title"><h2 id="creator-video-title">Share what you make</h2>
         <div class="creator-formats">
             <a href="{{ route('marketplace.public.watch', ['format' => 'short']) }}"><img src="/images/marketplace/retail.jpg" alt="" loading="lazy"><strong>Watch shorts</strong><span>A quick look at a product, process, or market day.</span></a>
@@ -41,13 +38,26 @@
     <a class="text-link" href="{{ route('marketplace.public.bring', $membership->maker_id) }}">Bring your shop to {{ $membership->maker->name }}</a>
 @endif
 @endforeach
-<section class="panel"><h2>Tell us what you make.</h2>
+<section class="panel" id="maker-intake"><h2>Tell us what you make.</h2>
     <form action="/sell" method="post" class="stack">@csrf
+        <label>Shop website (optional)<input name="website" value="{{ old('website') }}" inputmode="url" autocomplete="url" autocapitalize="none" maxlength="1800" placeholder="yourshop.com"></label>
+        <small>Start with a homepage or collection link. By previewing this page you confirm you manage the shop and can use its content.</small>
+        <button type="submit" class="button secondary" formaction="{{ route('marketplace.public.sell.website') }}" formnovalidate name="permission" value="1">Fill from my website</button>
+        @if(!empty($preview))
+            <input type="hidden" name="shop_preview" value="{{ old('shop_preview') }}">
+            <div class="notice" role="status">
+                @if($preview['profile']['logo'])<img alt="" src="{{ $preview['profile']['logo'] }}" width="72" height="72" referrerpolicy="no-referrer" style="border-radius:8px;object-fit:contain;margin-bottom:.6rem">@endif
+                <strong>{{ $preview['profile']['name'] ?: $preview['label'] }}</strong> · {{ $preview['platform'] }}
+                <p>Check the suggested details below. Your image and website address stay private.
+                @if(count($preview['items']))You can choose from {{ count($preview['items']) }} product options after you apply. We’ll keep this preview for 20 minutes.
+                @else Add products after you apply using a product link or a CSV file.@endif</p>
+            </div>
+        @endif
         <label>Business or maker name<input name="name" value="{{ old('name') }}" required maxlength="160" autocomplete="organization"></label>
         <label>Your town or city<input name="city" value="{{ old('city') }}" required maxlength="100" placeholder="Easley, Greenville, Asheville…" autocomplete="address-level2"></label>
         <label>The story behind your goods<textarea name="story" required maxlength="5000" placeholder="A sentence about your work is enough.">{{ old('story') }}</textarea></label>
-        <label>Shop website (optional)<input name="website" value="{{ old('website') }}" inputmode="url" autocomplete="url" autocapitalize="none" maxlength="1800" placeholder="yourshop.com"></label>
-        <small>We’ll keep the address private. You decide which products to bring.</small>
+        <label>Default product category (optional)<input name="category" value="{{ old('category') }}" maxlength="80" placeholder="Pottery, jewelry, woodwork…"></label>
+        <small>We’ll use this only for website and CSV products missing a category. You decide what to bring.</small>
         @include('marketplace.partials.maker-promise')
         <button class="button">Apply to become a maker</button>
         <p class="fine-print">We review makers and initial listings before they go live. You can prepare products while your application is being reviewed.</p>

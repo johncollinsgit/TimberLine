@@ -54,43 +54,72 @@ class ShopImportWebsite
         };
     }
 
-    public function preview(string $input): array
+    public function preview(string $input, bool $intake = false): array
     {
         $url = self::address($input);
         $html = $this->read($url);
         $platform = $this->platform($url, $html);
         $label = parse_url($url, PHP_URL_HOST);
         $items = [];
+        $profile = [];
         if ($html !== '') {
             $doc = new DOMDocument;
             if (@$doc->loadHTML('<?xml encoding="UTF-8">'.$html, LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING | LIBXML_COMPACT)) {
                 $xpath = new DOMXPath($doc);
+                $meta = static fn (string $property) => $xpath->evaluate('string(//meta[@property="'.$property.'" or @name="'.$property.'"]/@content)');
                 foreach ($xpath->query('//script[@type="application/ld+json"]') as $script) {
                     $node = json_decode($script->textContent, true, 24);
                     if (is_array($node)) {
-                        $this->products($node, $label, $items);
+                        $this->products($node, $label, $items, $profile);
                     }
                 }
                 if (! $items) {
-                    $meta = static fn (string $property) => $xpath->evaluate('string(//meta[@property="'.$property.'"]/@content)');
                     $this->products([
                         '@type' => 'Product', 'name' => $meta('og:title'), 'description' => $meta('og:description'), 'image' => $meta('og:image'),
+                        'category' => $meta('product:category'),
                         'offers' => ['price' => $meta('product:price:amount'), 'priceCurrency' => $meta('product:price:currency')],
-                    ], $label, $items);
+                    ], $label, $items, $profile);
                 }
+                $logo = $profile['logo'] ?? $meta('og:image');
+                $logo = str_starts_with($logo, '//') ? 'https:'.$logo : (str_starts_with($logo, '/') ? 'https://'.$label.$logo : $logo);
+                $profile = [
+                    'name' => $this->plain(($profile['name'] ?? '') ?: ($meta('og:site_name') ?: $xpath->evaluate('string(//title)')), 160),
+                    'story' => $this->plain(($profile['story'] ?? '') ?: ($meta('description') ?: $meta('og:description')), 1000),
+                    'city' => $this->plain($profile['city'] ?? '', 100),
+                    'category' => $this->plain(($profile['category'] ?? '') ?: ($meta('product:category') ?: (collect($items)->pluck('category')->reject(fn ($category) => $category === 'Locally made')->first() ?? '')), 80),
+                    'logo' => self::url($logo, true),
+                ];
             }
         }
-        if (! $items) {
+        if (! $items && (! $intake || ! array_filter($profile))) {
             $message = $html === '' ? 'We couldn’t open that page.' : 'We couldn’t find products with USD prices on that page.';
             throw ValidationException::withMessages(['website' => $message.' Try a single product link or upload your '.$platform.' product CSV below.']);
         }
 
-        return ['type' => 'website', 'url' => $url, 'label' => $label, 'platform' => $platform, 'items' => array_values($items)];
+        return ['type' => 'website', 'url' => $url, 'label' => $label, 'platform' => $platform, 'profile' => $profile, 'items' => array_values($items)];
     }
 
-    private function products(array $node, string $host, array &$items): void
+    private function plain(mixed $value, int $length): string
     {
-        if (in_array('Product', (array) ($node['@type'] ?? []), true)) {
+        return is_string($value) ? mb_substr(trim(strip_tags(mb_scrub($value))), 0, $length) : '';
+    }
+
+    private function products(array $node, string $host, array &$items, array &$profile, string $collection = ''): void
+    {
+        $types = array_filter((array) ($node['@type'] ?? []), 'is_string');
+        if (array_intersect(['Organization', 'LocalBusiness', 'Store', 'OnlineStore', 'Brand', 'ArtGallery'], $types)) {
+            $profile = array_filter([
+                'name' => $this->plain($node['name'] ?? '', 160),
+                'story' => $this->plain($node['description'] ?? '', 1000),
+                'city' => $this->plain(data_get($node, 'address.addressLocality'), 100),
+                'category' => $this->plain($node['category'] ?? '', 80),
+                'logo' => $this->plain(data_get($node, 'logo.url') ?? ($node['logo'] ?? ''), 1800),
+            ]) + $profile;
+        }
+        if (array_intersect(['CollectionPage', 'ItemList', 'ProductGroup'], $types)) {
+            $collection = $this->plain($node['name'] ?? '', 80) ?: $collection;
+        }
+        if (in_array('Product', $types, true)) {
             $text = static fn ($value) => is_scalar($value) ? (string) $value : '';
             $image = $node['image'] ?? '';
             $image = is_array($image) ? ($image[0] ?? $image) : $image;
@@ -106,8 +135,11 @@ class ShopImportWebsite
                     continue;
                 }
                 $item = $this->file->item($text($node['name'] ?? null), $text($offer['name'] ?? null), $text($offer['price'] ?? null),
-                    $text($node['category'] ?? null), $text($node['description'] ?? null), $image, $text($offer['sku'] ?? $node['sku'] ?? null));
+                    $text($node['category'] ?? null) ?: $collection, $text($node['description'] ?? null), $image, $text($offer['sku'] ?? $node['sku'] ?? null));
                 if ($item) {
+                    if ($collection !== '') {
+                        $item['collections'] = array_values(array_unique([$collection, $item['category'], ...($items[$item['key']]['collections'] ?? [])]));
+                    }
                     $items[$item['key']] = $item;
                     if (count($items) > ShopImportFile::LIMIT) {
                         $this->file->tooMany();
@@ -117,7 +149,7 @@ class ShopImportWebsite
         }
         foreach ($node as $key => $child) {
             if (is_array($child) && (is_int($key) || in_array($key, ['@graph', 'mainEntity', 'hasVariant', 'itemListElement', 'item'], true))) {
-                $this->products($child, $host, $items);
+                $this->products($child, $host, $items, $profile, $collection);
             }
         }
     }

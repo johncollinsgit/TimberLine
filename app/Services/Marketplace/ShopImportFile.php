@@ -57,7 +57,7 @@ class ShopImportFile
                 $base = $id !== '' ? ($products[$id] ?? []) : [];
                 $category = $read('collection', 'collections', 'categories', 'category', 'productcategory', 'categoryname');
                 $description = $read('description', 'bodyhtml', 'descriptionhtml', 'itemdescription', 'shortdescription');
-                $image = $read('variantimage', 'variantimageurl', 'imagesrc', 'imageurl', 'productimageurl', 'productimageurl1', 'productimage', 'image', 'images', 'hostedimageurls', 'media');
+                $image = $read('variantimage', 'variantimageurl', 'imagesrc', 'imageurl', 'productimageurl', 'productimageurl1', 'productimage', 'image', 'image1', 'images', 'hostedimageurls', 'media');
                 $image = preg_split('/[,;\s]+(?=https:\/\/)/i', $image, 2)[0];
                 if (isset($columns['productimageurl']) && preg_match('/^[a-zA-Z0-9_~-]+\.(?:jpg|jpeg|png|webp)$/iD', $image)) {
                     $image = 'https://static.wixstatic.com/media/'.$image;

@@ -12,11 +12,23 @@
                 <input type="hidden" name="revision" value="{{ $revision }}">
                 <input type="hidden" name="source" value="{{ Str::before($source,'-') }}">
                 @if($source === 'website')
-                    <p>We’ll look for public product details on one page. A product link works best.</p>
+                    <p>Paste a product or collection link. We’ll look for product names, prices and photos on that page.</p>
                     <label>{{ $platform === 'Website' ? 'Shop' : $platform }} address<input type="text" name="website" required inputmode="url" autocapitalize="none" autocomplete="url" maxlength="1800" placeholder="yourshop.com/products" value="{{ old('website', $url) }}"></label>
                     <label class="check"><input type="checkbox" name="permission" value="1" required>I manage this shop and can use its content.</label>
                 @elseif($source === 'csv')
                     <p>Try your Shopify, Squarespace, Wix, Square, WooCommerce or Etsy product export. Use retail prices in US dollars.</p>
+                    <details class="bring-manage">
+                        <summary>How do I get my product file?</summary>
+                        <dl>
+                            <dt><strong>Shopify</strong></dt><dd>Export products from your store admin. Keep the handle, variant prices, options and image links.</dd>
+                            <dt><strong>Wix</strong></dt><dd>Export the store’s product list. Keep product and variant rows together, including the handle ID.</dd>
+                            <dt><strong>Squarespace</strong></dt><dd>Export your store inventory. Keep the product ID, price, options and hosted image URLs.</dd>
+                            <dt><strong>WooCommerce</strong></dt><dd>Export products with variations. Include the name, regular price, attributes and images.</dd>
+                            <dt><strong>Square</strong></dt><dd>Export the item library as a CSV. Keep item name, variation name, price and category.</dd>
+                            <dt><strong>Etsy</strong></dt><dd>Download your listings CSV. Include the title, price, description and first image. Add one row per option if needed.</dd>
+                        </dl>
+                        <p>If your file has different headings, copy the product details into the blank template. Keep order records and customer details out of the file.</p>
+                    </details>
                     <label>Products only · 4 MB or less<input type="file" name="file" accept=".csv,text/csv" required></label>
                     <a class="text-link" href="{{ $base }}/template.csv">Download a blank template</a>
                     <small>Include a title and price for each option. Add a collection, photo URL and SKU when available. Up to 800 options per file.</small>

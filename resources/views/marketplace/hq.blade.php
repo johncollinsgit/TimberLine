@@ -34,10 +34,10 @@
             <strong class="total">{{ $usd($earnings['contribution']) }}</strong>
             <p>Estimated contribution from direct orders after known costs, before overhead.</p>
             <div class="facts"><span><b>{{ $usd($earnings['sales']) }}</b>Net merchandise</span><span><b>{{ $earnings['orders'] }}</b>Live orders</span><span><b>{{ $earnings['refunds'] }}</b>Units refunded</span></div>
-            @if($earnings['unknown'] || $earnings['held'])<p>{{ $earnings['unknown'] }} missing processing costs · {{ $earnings['held'] }} orders excluded for review.</p>@endif
+            @if($earnings['unknown'] || $earnings['held'])<p><a href="{{ route('marketplace.operator.index',['tab'=>'orders','from'=>$from->toDateString(),'to'=>$to->toDateString()]) }}">{{ $earnings['unknown'] }} missing processing costs · {{ $earnings['held'] }} orders excluded for review →</a></p>@endif
             <details open><summary>How this adds up</summary>
                 @foreach(['supplier'=>'Maker share','gross'=>'Retained before costs','processor'=>'Known payment costs','organizer'=>'Organizer share','shipping'=>'Shipping subsidies and refund costs'] as $key=>$label)
-                    <div class="row"><span>{{ $label }}</span><b>{{ $usd($earnings[$key]) }}</b></div>
+                    <div class="row"><span>{{ $label }}</span><b>{{ $key==='processor' && $earnings['orders']>0 && $earnings['orders']===$earnings['unknown'] ? 'Unavailable' : $usd($earnings[$key]) }}</b></div>
                 @endforeach
                 <p class="muted">Net merchandise excludes tax and shipping and reflects discounts and refunded units. Figures use order date and exclude tests. Subscription and advertising income are outside this total.</p>
             </details>
@@ -49,6 +49,23 @@
             <p class="muted"><a href="{{ route('marketplace.operator.launch') }}">Checkout readiness</a> · <a href="{{ route('marketplace.operator.support') }}">Support inbox</a> · <a href="{{ route('marketplace.operator.videos') }}">Video review</a></p>
         </section>
     </div>
+    @if($earnings['orders'])
+    @php($ceiling=max(1,max(array_column($earnings['trend'],'net'))))
+    <section class="box" style="margin-bottom:18px">
+        <div class="heading-row"><h2>Direct sales over time</h2><span>Net merchandise · {{ $earnings['bucket'] === 1 ? 'Daily' : $earnings['bucket'].'-day periods' }}</span></div>
+        <div style="height:104px;display:flex;align-items:end;gap:4px;margin-top:14px" aria-hidden="true">
+        @foreach($earnings['trend'] as $period)
+            <div style="flex:1;background:{{ $period['net']>0 ? '#356d54' : '#dce5da' }};height:{{ max(3,round($period['net']*100/$ceiling)) }}%;border-radius:3px 3px 0 0" title="{{ $period['start'] }} · {{ $usd($period['net']) }}"></div>
+        @endforeach
+        </div>
+        <div class="heading-row"><small>{{ $from->format('M j') }}</small><small>{{ $to->format('M j') }}</small></div>
+        <details><summary>Sales and contribution by period</summary>
+        @foreach($earnings['trend'] as $period)
+            @if($period['orders'])<div class="row"><span>{{ $period['start'] }} · {{ $period['orders'] }} orders</span><span>{{ $usd($period['net']) }} sales · {{ $usd($period['kept']) }} kept</span></div>@endif
+        @endforeach
+        </details>
+    </section>
+    @endif
     <section class="box">
         <div class="heading-row"><h2>From a scan to a storefront</h2><a href="{{ route('marketplace.public.invite') }}">Show the invite code ↗</a></div>
         <div class="facts">@foreach($funnel as $key=>$n)<span><b>{{ $n }}</b>{{ $key }}</span>@endforeach</div>

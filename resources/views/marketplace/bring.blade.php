@@ -62,6 +62,7 @@
 @endphp
 <div class="bring">
     <div class="bring-line">
+        @if(!empty($maker->private_details['bring_logo']))<img src="{{ $maker->private_details['bring_logo'] }}" width="48" height="48" alt="" style="border-radius:8px;object-fit:contain" referrerpolicy="no-referrer">@endif
         <a class="text-link" href="/maker/{{ $maker->id }}">Back to {{ $maker->name }}</a>
         <a class="text-link" href="{{ route('marketplace.public.maker.profile.edit', $maker->id) }}">Edit your maker page</a>
     </div>

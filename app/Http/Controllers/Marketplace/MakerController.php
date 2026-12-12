@@ -17,6 +17,7 @@ use App\Services\Marketplace\MarketplaceOrders;
 use App\Services\Marketplace\MarketplaceRates;
 use App\Services\Marketplace\MarketplaceShopify;
 use App\Services\Marketplace\ShopImportWebsite;
+use App\Services\Marketplace\ShopIntake;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -24,29 +25,62 @@ use Illuminate\Validation\ValidationException;
 
 class MakerController extends Controller
 {
-    public function index(Request $request, MarketplaceAccess $access)
+    public function index(Request $request, MarketplaceAccess $access, ShopIntake $intake)
     {
         $identity = $access->identity($request);
 
-        return view('marketplace.sell', ['identity' => $identity, 'memberships' => $identity?->memberships()->where('active', true)->with('maker')->get() ?? collect()]);
+        $preview = $identity ? $intake->read($identity, old('shop_preview')) : null;
+
+        return view('marketplace.sell', ['identity' => $identity, 'preview' => $preview, 'memberships' => $identity?->memberships()->where('active', true)->with('maker')->get() ?? collect()]);
     }
 
-    public function apply(Request $request, MarketplaceAccess $access, MarketplaceCatalog $catalog)
+    public function website(Request $request, MarketplaceAccess $access, ShopImportWebsite $web, ShopIntake $intake)
+    {
+        $identity = $access->identity($request);
+        abort_unless($identity, 403);
+        $data = $request->validate(['website' => 'required|string|max:1800', 'permission' => 'required|accepted',
+            'name' => 'nullable|string|max:160', 'city' => 'nullable|string|max:100', 'story' => 'nullable|string|max:5000', 'category' => 'nullable|string|max:80']);
+        $source = $web->preview($data['website'], true);
+        $fields = ['website' => $source['url'], 'shop_preview' => $intake->preview($identity, $source)];
+        foreach (['name', 'city', 'story', 'category'] as $key) {
+            $fields[$key] = ($data[$key] ?? '') ?: $source['profile'][$key];
+        }
+
+        return redirect('/sell#maker-intake')->withInput($fields);
+    }
+
+    public function apply(Request $request, MarketplaceAccess $access, MarketplaceCatalog $catalog, ShopIntake $intake)
     {
         $identity = $access->identity($request);
         abort_unless($identity, 403);
         $data = $request->validate(['name' => 'required|string|max:160', 'city' => 'required|string|max:100', 'story' => 'required|string|max:5000',
-            'website' => 'nullable|string|max:1800', 'maker_promise' => 'required|accepted']);
+            'website' => 'nullable|string|max:1800', 'category' => 'nullable|string|max:80', 'shop_preview' => 'nullable|uuid', 'maker_promise' => 'required|accepted']);
+        $preview = $intake->read($identity, $data['shop_preview'] ?? null);
         if ($request->filled('website')) {
             $data['private_details'] = ['bring_website' => ShopImportWebsite::address($data['website'])];
         }
-        unset($data['website'], $data['maker_promise']);
-        $maker = DB::transaction(function () use ($catalog, $identity, $data) {
+        if ($request->filled('category')) {
+            $data['private_details']['bring_category'] = $data['category'];
+        }
+        if ($preview && $preview['url'] !== ($data['private_details']['bring_website'] ?? null)) {
+            $preview = null;
+        }
+        if (! empty($preview['profile']['logo'])) {
+            $data['private_details']['bring_logo'] = $preview['profile']['logo'];
+        }
+        unset($data['website'], $data['category'], $data['shop_preview'], $data['maker_promise']);
+        $maker = DB::transaction(function () use ($catalog, $identity, $data, $intake, $preview) {
             $maker = $catalog->apply($identity, $data);
             app(MakerPromise::class)->sign($identity, $maker);
+            if (! empty($preview['items'])) {
+                $intake->stage($intake->draft($maker), $preview, $maker);
+            }
 
             return $maker;
         });
+        if ($preview) {
+            $intake->forget($identity, $request->input('shop_preview'));
+        }
 
         if ($handle = $request->session()->get('mm_shopify_link')) {
             return redirect()->route('marketplace.public.channel.link', $handle);

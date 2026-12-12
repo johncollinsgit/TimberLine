@@ -16,14 +16,28 @@ class MarketplaceHq
     {
         $sales = $supplier = $processor = $shipping = $organizer = $unknown = $held = $orders = $refunds = 0;
         $products = [];
+        $trend = [];
+        $zone = config('marketplace.timezone', 'America/New_York');
+        $day = $from->setTimezone($zone)->startOfDay();
+        $duration = (int) $day->diffInDays($to->setTimezone($zone)->startOfDay()) + 1;
+        $bucket = $duration > 100 ? 30 : ($duration > 31 ? 7 : 1);
+        for ($i = 0; $i < $duration; $i += $bucket) {
+            $trend[] = ['start' => $day->addDays($i)->format('M j'), 'net' => 0, 'orders' => 0, 'kept' => 0];
+        }
         $clips = [];
+        $settlement = app(MarketplaceOrders::class);
         $live = Order::where('test_mode', false)->whereBetween('created_at', [$from, $to]);
         foreach ($live->with('lines.eventPickup')->lazyById(150) as $order) {
-            if ($order->review_required || ! in_array($order->status, ['paid', 'partially_refunded', 'refunded'], true) || $order->currency !== 'USD' || ! $order->lines->count()) {
+            // Use the same financial holds that gate maker payouts and organizer accruals.
+            if ($order->review_required || ! in_array($order->status, ['paid', 'partially_refunded', 'refunded'], true)
+                || $order->currency !== 'USD' || $order->lines->isEmpty() || $settlement->financialReviewPending($order)) {
                 $held++;
 
                 continue;
             }
+            $index = intdiv((int) $day->diffInDays($order->created_at->toImmutable()->setTimezone($zone)->startOfDay()), $bucket);
+            $before = $sales - $supplier - $processor - $shipping - $organizer;
+            $beforeSales = $sales;
             $orders++;
             $unknown += (int) ($order->processing_cost_cents === null);
             $processor += (int) $order->processing_cost_cents;
@@ -45,6 +59,9 @@ class MarketplaceHq
                     $clips[$line->video_tag_id] = ($clips[$line->video_tag_id] ?? 0) + $net;
                 }
             }
+            $trend[$index]['net'] += $sales - $beforeSales;
+            $trend[$index]['kept'] += ($sales - $supplier - $processor - $shipping - $organizer) - $before;
+            $trend[$index]['orders']++;
         }
         $hosted = 0;
         $hostedSales = 0;
@@ -63,7 +80,7 @@ class MarketplaceHq
         $gross = $sales - $supplier;
         $contribution = $gross - $processor - $shipping - $organizer;
 
-        return compact('orders', 'sales', 'supplier', 'gross', 'processor', 'shipping', 'organizer', 'unknown', 'held', 'refunds', 'contribution', 'products', 'clips', 'hosted', 'hostedSales');
+        return compact('orders', 'sales', 'supplier', 'gross', 'processor', 'shipping', 'organizer', 'unknown', 'held', 'refunds', 'contribution', 'products', 'clips', 'hosted', 'hostedSales', 'trend', 'bucket');
     }
 
     public function dashboard(int $days): array
