@@ -35,7 +35,7 @@ class MakerVideoCatalog
         return $cards;
     }
 
-    public function resolve(Maker $maker, string $key): ?array
+    public function resolve(Maker $maker, string $key, bool $deferShopify = false): ?array
     {
         if (preg_match('/^marketplace:([1-9][0-9]{0,18})$/D', $key, $parts)) {
             $listing = $maker->listings()->where('status', 'approved')->find($parts[1]);
@@ -54,13 +54,19 @@ class MakerVideoCatalog
         if ($provider === 'everbranch') {
             return $this->nativeCard($maker, $source, (int) $id);
         }
-        $live = Cache::remember('mm-video-variant:'.$source->id.':'.$id, 45, function () use ($source, $id) {
+        $cacheKey = 'mm-video-variant:'.$source->id.':'.$id;
+        // A page of shorts can contain dozens of different tags. On a cold
+        // cache, let the normal shop action check this variant on demand.
+        $live = $deferShopify ? Cache::get($cacheKey) : Cache::remember($cacheKey, 45, function () use ($source, $id) {
             try {
                 return app(MakerVideoShopify::class)->variants($source, id: $id)['variants'][$id] ?? [];
             } catch (ValidationException) {
                 return [];
             }
         });
+        if ($deferShopify && $live === null) {
+            return ['check_on_click' => true, 'available' => false, 'href' => null];
+        }
         if (! $live) {
             return null;
         }

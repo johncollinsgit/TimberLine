@@ -7,22 +7,59 @@ use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\MakerVideo;
 use App\Services\Marketplace\MakerLiveStream;
 use App\Services\Marketplace\MakerVideoCatalog;
+use App\Services\Marketplace\WatchMarkets;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Storage;
 
 class WatchController extends Controller
 {
-    public function index(Request $request)
+    public function index(Request $request, MakerVideoCatalog $catalog)
     {
         $filters = $request->validate(['format' => 'nullable|in:short,long', 'theme' => ['nullable', \Illuminate\Validation\Rule::in(array_keys(MakerVideo::THEMES))], 'maker' => 'nullable|string|max:160']);
         $maker = isset($filters['maker']) ? Maker::where('status', 'approved')->where('slug', $filters['maker'])->firstOrFail() : null;
+        if (($filters['format'] ?? '') === 'short') {
+            return $this->shorts($catalog, $filters, $maker);
+        }
         $videos = MakerVideo::published()->with('maker')->when($filters['format'] ?? null, fn ($q, $format) => $q->where('format', $format))
             ->when($filters['theme'] ?? null, fn ($q, $theme) => $q->where('theme', $theme))
             ->when($maker, fn ($q) => $q->where('maker_id', $maker->id))
             ->orderByDesc('publish_at')->orderByDesc('id')->paginate(12)->withQueryString();
 
-        return view('marketplace.videos.watch', compact('videos', 'filters', 'maker'));
+        return response()->view('marketplace.videos.watch', compact('videos', 'filters', 'maker'))
+            ->header('Cache-Control', 'private, no-store');
+    }
+
+    private function shorts(MakerVideoCatalog $catalog, array $filters, ?Maker $maker = null, ?MakerVideo $first = null)
+    {
+        $query = MakerVideo::published()->where('format', 'short')
+            ->when($first, fn ($q) => $q->whereKeyNot($first->id))
+            ->when($maker, fn ($q) => $q->where('maker_id', $maker->id))
+            ->when($filters['theme'] ?? null, fn ($q, $theme) => $q->where('theme', $theme))
+            ->orderByDesc('publish_at')->orderByDesc('id');
+        $videos = $query->cursorPaginate(6)->appends($filters);
+        $items = $videos->getCollection();
+        // Preserve the selected short as a deep link, but never replay it on the next page.
+        if ($first && ! $videos->cursor()) {
+            $items->prepend($first);
+        }
+        $items->loadMissing(['maker', 'tags' => fn ($q) => $q->where('active', true)->orderBy('start_seconds')->orderBy('id')]);
+        $resolved = [];
+        $cardsByVideo = [];
+        foreach ($items as $item) {
+            $cardsByVideo[$item->id] = $item->tags->map(function ($tag) use ($catalog, $item, &$resolved) {
+                $key = $item->maker_id.':'.$tag->product_key;
+                if (! array_key_exists($key, $resolved)) {
+                    $resolved[$key] = $catalog->resolve($item->maker, $tag->product_key, deferShopify: true);
+                }
+
+                return ['tag' => $tag, 'card' => $resolved[$key]];
+            });
+        }
+        $marketsByVideo = WatchMarkets::forVideos($items);
+
+        return response()->view('marketplace.videos.shorts', compact('videos', 'cardsByVideo', 'marketsByVideo', 'filters', 'maker'))
+            ->header('Cache-Control', 'private, no-store');
     }
 
     public function live(MakerLiveStream $stream)
@@ -33,13 +70,36 @@ class WatchController extends Controller
         return view('marketplace.videos.watch-live', compact('liveShows', 'recording'));
     }
 
-    public function show(int $videoId, MakerVideoCatalog $catalog)
+    public function show(Request $request, int $videoId, MakerVideoCatalog $catalog)
     {
         $video = MakerVideo::published()->with('maker')->findOrFail($videoId);
+        if ($video->format === 'short') {
+            // Keep a filtered grid's scope without letting a mismatched query
+            // silently insert another maker's film into that maker's feed.
+            $filters = ['format' => 'short'];
+            $maker = null;
+            if ($request->query('maker') === $video->maker->slug) {
+                $maker = $video->maker;
+                $filters['maker'] = $maker->slug;
+            }
+            if ($video->theme && $request->query('theme') === $video->theme) {
+                $filters['theme'] = $video->theme;
+            }
+
+            return $this->shorts($catalog, $filters, $maker, $video);
+        }
+        $featuredMarkets = WatchMarkets::forVideos(collect([$video]))->get($video->id);
         $cards = $video->tags()->where('active', true)->orderBy('start_seconds')->orderBy('id')->get()
             ->map(fn ($tag) => ['tag' => $tag, 'card' => $catalog->resolve($video->maker, $tag->product_key)]);
 
-        $response = response()->view('marketplace.videos.player', compact('video', 'cards'));
+        $next = MakerVideo::published()->where('format', 'long')->with('maker')->whereKeyNot($videoId)
+            ->orderByRaw('case when maker_id = ? then 0 when theme = ? then 1 else 2 end', [$video->maker_id, $video->theme])
+            ->orderByDesc('publish_at')->orderByDesc('id')->limit(18)->get()
+            ->filter(fn ($item) => $item->source_type === MakerVideo::YOUTUBE
+                ? $item->youtubeFilm() !== null
+                : Storage::disk('marketplace_video')->exists($item->render_path))->take(4)->values();
+        $response = response()->view('marketplace.videos.player', compact('video', 'cards', 'next', 'featuredMarkets'))
+            ->header('Cache-Control', 'private, no-store');
         if ($video->source_type === MakerVideo::YOUTUBE) {
             $response->headers->set('Referrer-Policy', 'strict-origin-when-cross-origin');
         }
