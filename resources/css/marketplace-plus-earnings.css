@@ -81,7 +81,7 @@
 .plus-plan .plan-setup button { color: #724123; }
 .plus-plan .plan-settings p { color: #496056; font-size: .96rem; line-height: 1.4; }
 .plan-row { margin: .8rem 0 1.1rem; }
-.plus-plan .plan-row label { font-weight: 600; margin: 0 0 .35rem; }
+.plus-plan .plan-row label { font-weight: 600; flex-direction: row; margin: 0 0 .35rem; }
 .plus-plan .plan-row label span { color: #81441f; }
 .plan-row > div { gap: .35rem; grid-template-columns: .83fr repeat(4, 1fr) .83fr; }
 .plus-plan .plan-row button {
