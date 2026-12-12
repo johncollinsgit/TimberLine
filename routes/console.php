@@ -344,6 +344,9 @@ Schedule::command('subscriptions:replacement-process --tax-preflight')->everyMin
 Schedule::command('payments:health')->everyFifteenMinutes()->withoutOverlapping(10)->runInBackground();
 Schedule::command('website:reconcile-shipments')->everyFiveMinutes()->withoutOverlapping(10)->runInBackground();
 Schedule::command('website:dispatch-order-notifications')->everyMinute()->withoutOverlapping(10)->runInBackground();
+Schedule::command('website:dispatch-dropship-drafts')->everyMinute()
+    ->when(fn () => config('website_dropshipping.shopify_drafts_enabled') === true)
+    ->withoutOverlapping(10)->runInBackground();
 
 Artisan::command('bud:send-ended-transcripts', function (): void {
     app(\App\Services\Bud\PublicBudTranscriptNotifications::class)->sendDue();
