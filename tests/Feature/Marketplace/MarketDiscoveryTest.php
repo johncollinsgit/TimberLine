@@ -33,6 +33,22 @@ beforeEach(function (): void {
     $this->apply = ['--apply' => true, '--operator' => $this->staff->id];
 });
 
+test('public calendar notes use a single date per location and retire when that date is claimed', function (): void {
+    $this->travelTo(Carbon::parse('2026-12-11 16:00:00 UTC'));
+    $this->artisan('marketplace:import-market-events', $this->apply + ['--file' => resource_path('data/marketplace/southeast-2026-12.json')])->assertSuccessful();
+    $market = Market::where('name', 'Neely Farm Market')->sole();
+    $path = $this->base.'/market-feed?q=Neely';
+    $view = $this->get($path)->assertOk()->assertSeeText('From the Markets & Makers calendar')
+        ->assertSee($market->description)->assertSee($market->source->source_url)->assertSee('claim_market='.$market->id)
+        ->assertDontSee('<iframe', false)->assertDontSeeText('No market posts here yet');
+    expect($view->viewData('bulletins'))->toHaveCount(1);
+    $owner = Identity::create(['email' => 'host@example.test', 'active' => true]);
+    MarketOrganizer::create(['identity_id' => $owner->id, 'market_id' => $market->id, 'requested_name' => $market->name, 'status' => 'approved', 'reviewed_by' => $this->staff->id]);
+    $this->get($path)->assertOk()->assertDontSeeText('From the Markets & Makers calendar')->assertDontSee('claim_market='.$market->id);
+    $this->get($this->base.'/markets/'.$market->slug)->assertOk()->assertDontSeeText('Claim this market');
+    expect(CommunityEntry::count())->toBe(0);
+});
+
 test('the Southeast calendar previews and replays alongside existing dates without implying maker attendance', function (): void {
     $this->travelTo(Carbon::parse('2026-12-11 16:00:00 UTC'));
     $command = 'marketplace:import-market-events';

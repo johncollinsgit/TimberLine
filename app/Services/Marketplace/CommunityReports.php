@@ -38,6 +38,9 @@ class CommunityReports
             $revision = null;
             if ($kind === 'video') {
                 $revision = MakerVideo::published()->lockForUpdate()->findOrFail($target)->revision;
+            } elseif ($kind === 'person') {
+                $revision = app(MakerCommunity::class)->people()->where('p.identity_id', $target)
+                    ->where('p.discoverable', true)->lockForUpdate()->firstOrFail(['p.profile_revision'])->profile_revision;
             } elseif ($kind === 'circle') {
                 app(MakerCircles::class)->circles()->where('id', $target)->firstOrFail();
             } else {
@@ -57,6 +60,17 @@ class CommunityReports
             if ($report->reviewed_at) {
                 return;
             }
+            if ($action === 'hide_profile') {
+                abort_unless($report->target_kind === 'person' && filled($note), 422);
+                $profile = DB::table('marketplace_social_people')->where('identity_id', $report->target_id)
+                    ->where('discoverable', true)->lockForUpdate()->first();
+                abort_unless($profile && $report->target_revision !== null && (int) $profile->profile_revision === (int) $report->target_revision,
+                    409, 'This public profile has changed. Review the current version before taking action.');
+                DB::table('marketplace_social_people')->where('identity_id', $report->target_id)->update([
+                    'discoverable' => false, 'share_passport' => false, 'recognition' => false,
+                    'profile_revision' => $profile->profile_revision + 1,
+                ]);
+            }
             if ($action === 'hide_video') {
                 abort_unless($report->target_kind === 'video' && filled($note), 422);
                 $video = MakerVideo::published()->lockForUpdate()->find($report->target_id);
@@ -69,11 +83,13 @@ class CommunityReports
                 'actor_user_id' => $operator,
                 'action' => match ($action) {
                     'hide_video' => 'community.video_hidden',
+                    'hide_profile' => 'community.profile_hidden',
                     'dismiss' => 'community.report_dismissed',
                     default => 'community.profile_report_reviewed',
                 },
                 'subject_id' => $id,
-                'details' => ['target_kind' => $report->target_kind, 'target_id' => (int) $report->target_id, 'revision' => $report->target_revision],
+                'details' => ['target_kind' => $report->target_kind, 'target_id' => (int) $report->target_id, 'revision' => $report->target_revision,
+                    ...($action === 'hide_profile' ? ['note' => $note] : [])],
             ]);
         }, 3);
     }

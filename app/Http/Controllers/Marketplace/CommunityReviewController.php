@@ -30,14 +30,18 @@ class CommunityReviewController extends Controller
         $businesses = Maker::whereIn('id', $reports->where('target_kind', 'maker')->pluck('target_id'))
             ->get(['id', 'slug', 'name', 'status'])->keyBy('id');
 
-        return view('marketplace.community.review', compact('entries', 'filter', 'reports', 'videos', 'businesses'));
+        $profiles = DB::table('marketplace_social_people')->where('discoverable', true)
+            ->whereIn('identity_id', $reports->where('target_kind', 'person')->pluck('target_id'))
+            ->pluck('profile_revision', 'identity_id');
+
+        return view('marketplace.community.review', compact('profiles', 'entries', 'filter', 'reports', 'videos', 'businesses'));
     }
 
     public function resolveReport(Request $request, int $report, CommunityReports $reports)
     {
         $data = $request->validate([
-            'action' => 'nullable|in:review,dismiss,hide_video',
-            'note' => 'required_if:action,hide_video|nullable|string|max:1000',
+            'action' => 'nullable|in:review,dismiss,hide_video,hide_profile',
+            'note' => 'required_if:action,hide_video,hide_profile|nullable|string|max:1000',
         ]);
         $reports->resolve($report, $request->user()->id, $data['action'] ?? 'review', $data['note'] ?? null);
 

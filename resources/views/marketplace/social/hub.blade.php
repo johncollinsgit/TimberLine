@@ -56,8 +56,9 @@
             @else<p>Choose a public name and turn on your community profile below to find friends.</p>@endif
         </section>
         <section id="preferences" class="community-entry"><h2>Community preferences</h2>
-            <form method="post" class="stack community-form" action="{{ route('marketplace.public.social.settings') }}">@csrf
+            <form method="post" class="stack community-form" enctype="multipart/form-data" action="{{ route('marketplace.public.social.settings') }}">@csrf
                 <label>Public name<input name="public_name" maxlength="100" value="{{ old('public_name',$prefs?->public_name) }}"></label>
+                @include('marketplace.social.style-profile')
                 <label class="check"><input type="checkbox" name="discoverable" value="1" @checked($prefs?->discoverable)> Show my community profile so people can find and friend me.</label>
                 <label class="check"><input type="checkbox" name="share_passport" value="1" @checked($prefs?->share_passport)> Show earned Market Passport stamps on my public profile, including pickup milestones and any Top 8 I’ve chosen to share.</label>
                 <small>Order details, dates, locations and saved products stay private. You can turn off sharing at any time.</small>
@@ -67,6 +68,7 @@
                     <label class="check"><input type="checkbox" name="{{ $field }}" value="1" @checked($prefs?->$field ?? true)> {{ $label }}</label>
                 @endforeach</fieldset>
                 <button class="button">Save preferences</button>
+                <button class="button secondary" name="after" value="preview">Save and view public profile if visible</button>
             </form>
         </section>
     @endif

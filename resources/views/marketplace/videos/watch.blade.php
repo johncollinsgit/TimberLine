@@ -2,8 +2,9 @@
 @section('title', 'Watch the makers')
 @push('head') @vite('resources/js/marketplace-videos.js') @endpush
 @section('content')
-<div class="page-shell watch-channel">
+<div class="page-shell watch-channel" data-watch-library>
     <h1>{{ $maker ? 'Watch '.$maker->name : 'Watch the makers' }}</h1>
+    @include('marketplace.videos.library')
     @php($lead = !$filters && $videos->onFirstPage() ? $videos->first() : null)
     @if($lead)
         @include('marketplace.videos.tile', ['video' => $lead, 'featured' => true])

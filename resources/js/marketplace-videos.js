@@ -14,6 +14,11 @@ for (const stage of document.querySelectorAll('[data-film-stage]')) {
     mountFilm(stage, () => recordPlay(stage.dataset.playUrl));
 }
 
+const watchLibrary = document.querySelector('[data-watch-library]');
+if (watchLibrary) {
+    import('./marketplace-watch.js').then(({mountWatch}) => mountWatch(watchLibrary));
+}
+
 const editor = document.querySelector('[data-video-editor]');
 if (editor) {
     attachStudioImporter(editor);

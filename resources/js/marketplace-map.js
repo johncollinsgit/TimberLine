@@ -1,4 +1,5 @@
 import L from 'leaflet';
+import {attachMarketStops} from './marketplace-stops.js';
 import { MarkerClusterGroup } from 'leaflet.markercluster';
 import 'leaflet/dist/leaflet.css';
 import '../css/marketplace-map.css';
@@ -115,6 +116,7 @@ function initializeDirectory(root) {
         mapButton.setAttribute('aria-pressed', String(showMap));
         map.invalidateSize();
     }
+    const planner = attachMarketStops(root, L, map, () => changeView(true));
     const fit = root.querySelector('[data-fit-events]');
     fit.hidden = !cards.length;
     fit.addEventListener('click', () => {
@@ -181,11 +183,13 @@ function initializeDirectory(root) {
                 card.scrollIntoView({ block: 'center' });
             });
             popup.append(showCard);
+            planner?.popup(card, popup);
         }
         marker.bindPopup(popup, {maxHeight: 280});
         marker.on('click', () => selectCard(first));
     }
     root.classList.add('map-ready');
+    planner?.ready();
     root.querySelector('.map-switch').hidden = false;
     listButton.addEventListener('click', () => changeView(false));
     mapButton.addEventListener('click', () => changeView(true));

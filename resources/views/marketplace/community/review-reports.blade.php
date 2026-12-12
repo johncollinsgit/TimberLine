@@ -46,6 +46,16 @@
                             </form>
                         </details>
                     @endif
+                @elseif($report->target_kind === 'person' && $report->target_revision !== null && (int) $profiles->get($report->target_id) === (int) $report->target_revision)
+                    <a class="text-link" href="{{ route('marketplace.public.social.profile', ['person', $report->target_id]) }}">Review public profile</a>
+                    <details class="community-compose">
+                        <summary>Make this profile private</summary>
+                        <p>Removes this version from discovery, recognition and public passport sharing. Members can edit and republish their profile.</p>
+                        <form method="post" action="{{ $resolve }}">@csrf
+                            <label>Reason for hiding this profile<textarea name="note" maxlength="1000" required></textarea></label>
+                            <button class="button secondary" name="action" value="hide_profile">Make private</button>
+                        </form>
+                    </details>
                 @elseif(in_array($report->target_kind, ['circle', 'person'], true))
                     <a class="text-link" href="{{ $report->target_kind === 'circle' ? route('marketplace.public.social.circle', $report->target_id) : route('marketplace.public.social.profile', ['person', $report->target_id]) }}">Review {{ $report->target_kind }}</a>
                 @endif

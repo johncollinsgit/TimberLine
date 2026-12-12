@@ -27,11 +27,14 @@
         @endif
     </div>
     <nav class="map-switch" aria-label="Market display" hidden><button type="button" data-list-view aria-pressed="true">List</button><button type="button" data-map-view aria-pressed="false">Map</button></nav>
+    @include('marketplace.partials.market-stops')
     <div class="market-explorer">
         <section class="market-results" aria-label="Upcoming market dates" data-market-list>
             @forelse($markets as $market)
                 @php($start = $market->starts_at->timezone($market->timezone))
                 <article class="market-result" id="market-{{ $market->id }}" data-market-card
+                    data-event-end="{{ $market->ends_at->timezone($market->timezone)->toIso8601String() }}"
+                    data-visit-hours="{{ $start->format('D, M j, Y · g:i a') }}–{{ $market->ends_at->timezone($market->timezone)->format('g:i a T') }}"
                     @unless($start->isSameDay($market->ends_at->timezone($market->timezone))) data-range="{{ $market->dateLabel() }}" @endunless
                     @if($market->source?->latitude !== null && $market->source?->longitude !== null)
                         data-lat="{{ $market->source->latitude }}" data-lng="{{ $market->source->longitude }}"
@@ -39,11 +42,13 @@
                     @include('marketplace.partials.event-cover', ['size' => 'card'])
                     <time class="eyebrow" datetime="{{ $start->toIso8601String() }}" data-date>{{ $market->dateLabel() }}</time>
                     <h2><a data-event-link href="{{ route('marketplace.public.markets.show', $market->slug) }}">{{ $market->name }}</a></h2>
-                    <p>{{ $market->address }}</p>
+                    <p data-event-address>{{ $market->address }}</p>
                     @if($market->makers->isNotEmpty())
                         <p>Meet @foreach($market->makers as $maker)<a class="text-link" href="{{ route('marketplace.public.maker', $maker->slug) }}">{{ $maker->name }}</a>{{ $loop->last ? '.' : ', ' }}@endforeach</p>
                     @endif
                     <div class="inline-actions"><a class="button compact secondary" href="{{ route('marketplace.public.markets.show', $market->slug) }}">Event details</a>
+                        <button type="button" class="button compact secondary" data-add-stop hidden>Add stop</button>
+                        <button type="button" class="text-button" data-open-stops hidden>View plan</button>
                         @if($market->source?->latitude !== null && $market->source?->longitude !== null)<button type="button" class="text-button" data-locate hidden>Show on map</button>@endif
                     </div>
                 </article>

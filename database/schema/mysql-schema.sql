@@ -7663,6 +7663,11 @@ CREATE TABLE `marketplace_social_people` (
   `notify_circle` tinyint(1) NOT NULL DEFAULT '1',
   `notify_recommendation` tinyint(1) NOT NULL DEFAULT '1',
   `share_passport` tinyint(1) NOT NULL DEFAULT '0',
+  `public_intro` varchar(280) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `public_portrait` mediumtext CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
+  `cover_subject` varchar(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `spotlight_id` bigint unsigned DEFAULT NULL,
+  `profile_revision` int unsigned NOT NULL DEFAULT '1',
   PRIMARY KEY (`identity_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
@@ -15956,3 +15961,4 @@ INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (386,'2026_12_12_05
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (387,'2026_12_12_060000_create_marketplace_invite_visits',84);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (388,'2026_12_12_094000_add_revision_to_marketplace_social_reports',84);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (389,'2026_12_12_094100_add_market_passport_sharing',85);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (390,'2026_12_12_100000_add_marketplace_profile_showcase',86);

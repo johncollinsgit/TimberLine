@@ -100,11 +100,24 @@ class MarketController extends Controller
         }
 
         $organizerPosts = collect();
+        $bulletins = (new Market)->newCollection();
         $organizerPage = max(1, (int) ($request->validate(['organizer_page' => 'nullable|integer|min:1|max:1000'])['organizer_page'] ?? 1));
         $moreOrganizerPosts = false;
         if ($posts->currentPage() === 1) {
             $sourceKeys = collect(config('marketplace_event_instagram', []))->pluck('events')->flatten()->unique();
             $covers = app(MarketCovers::class);
+            // These are calendar notes written by Markets & Makers, never posts attributed to an organizer.
+            // Resolve the current listing on each request so a claim, withdrawal or date change takes effect immediately.
+            if ($organizerPage === 1) {
+                $dates = $this->discoveryMarkets($filters)->with('source')
+                    ->whereHas('source', fn ($query) => $query->whereNotNull('source_url'))
+                    ->whereDoesntHave('organizers', fn ($query) => $query->where('status', 'approved'))
+                    ->whereNotNull('description')->orderBy('starts_at')->orderBy('id')->limit(120)->get()
+                    ->filter(fn (Market $market) => filled($market->description) && ! $covers->instagram($market))
+                    ->unique(fn (Market $market) => $market->name.'|'.$market->address)->take(6);
+                $bulletins = (new Market)->newCollection($dates->all());
+                $covers->attach($bulletins);
+            }
             $organizerPosts = $this->discoveryMarkets($filters)->with('source')
                 ->where(fn ($query) => $query->whereNotNull('cover_photo->instagram->post')
                     ->orWhereHas('source', fn ($source) => $source->whereIn('source_key', $sourceKeys)))
@@ -122,7 +135,7 @@ class MarketController extends Controller
             })->sortByDesc(fn ($item) => (bool) $item['photo'])->values();
         }
 
-        return view('marketplace.market-feed', compact('posts', 'viewer', 'authors', 'filters', 'nearby', 'organizerPosts', 'organizerPage', 'moreOrganizerPosts'));
+        return view('marketplace.market-feed', compact('posts', 'viewer', 'authors', 'filters', 'nearby', 'bulletins', 'organizerPosts', 'organizerPage', 'moreOrganizerPosts'));
     }
 
     private function discoveryFilters(Request $request): array

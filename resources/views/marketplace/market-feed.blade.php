@@ -26,12 +26,34 @@
         @forelse($posts as $entry)
             @include('marketplace.community.entry')
         @empty
-            @if($organizerPosts->isEmpty())<div class="craft-empty"><h2>No market posts here yet</h2>
+            @if($organizerPosts->isEmpty() && $bulletins->isEmpty())<div class="craft-empty"><h2>No market posts here yet</h2>
                 <p>Organizers can share photos and stories from their markets. Explore upcoming dates while the feed grows.</p>
                 <a class="button" href="{{ route('marketplace.public.markets') }}">Explore markets</a>
             </div>@endif
         @endforelse
     </div>
+    @if($bulletins->isNotEmpty())
+        <section class="organizer-dispatches" aria-labelledby="calendar-note-title">
+            <div class="organizer-dispatch-heading"><h2 id="calendar-note-title">From the Markets &amp; Makers calendar</h2></div>
+            <p>We collected these dates from public announcements. Organizers can claim a date to manage it and post updates.</p>
+            <div class="organizer-post-grid">
+                @foreach($bulletins as $market)
+                    <article class="organizer-card">
+                        <header><span>{{ $market->dateLabel() }}</span>
+                            <h3><a href="{{ route('marketplace.public.markets.show', $market->slug) }}">{{ $market->name }}</a></h3>
+                        </header>
+                        @include('marketplace.partials.event-cover', ['size' => 'card'])
+                        <p>{{ $market->description }}</p>
+                        <p><small>{{ $market->address }} · <a class="text-link" href="{{ $market->source->source_url }}" rel="external">Source</a></small></p>
+                        <footer>
+                            <a class="organizer-event" href="{{ route('marketplace.public.markets.show', $market->slug) }}">See details and save</a>
+                            <a class="organizer-source" href="{{ route('marketplace.public.organizer.setup', ['claim_market' => $market->id]) }}">Claim this date</a>
+                        </footer>
+                    </article>
+                @endforeach
+            </div>
+        </section>
+    @endif
     @if($organizerPosts->isNotEmpty())
         <section class="organizer-dispatches" aria-labelledby="organizer-post-title">
             <div class="organizer-dispatch-heading">

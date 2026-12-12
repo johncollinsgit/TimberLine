@@ -61,7 +61,7 @@
             </section>
         </div>
     </div>
-    @if($market->ends_at->isFuture())
+    @if($market->ends_at->isFuture() && ! $market->organizers()->where('status', 'approved')->exists())
         <aside class="event-claim">
             <div>
                 <h2>Organizing this market?</h2>

@@ -2,12 +2,14 @@
 @section('title', $video->title)
 @push('head') @vite('resources/js/marketplace-videos.js') @endpush
 @section('content')
-<div class="page-shell watch-channel">
+<div class="page-shell watch-channel" data-watch-library data-current-film="{{ $video->id }}">
     <a class="back-link" href="{{ route('marketplace.public.watch') }}">Watch</a>
+    @include('marketplace.videos.library')
     <div class="watch-feature" data-film-detail>
-        <section>
+        <section data-watch-card>
             @include('marketplace.videos.media', ['detail' => true])
             <h1>{{ $video->title }}</h1>
+            @include('marketplace.videos.save')
             <p>By <a class="text-link" href="{{ route('marketplace.public.maker', $video->maker->slug) }}">{{ $video->maker->name }}</a> · <a href="{{ route('marketplace.public.watch', ['theme' => $video->theme]) }}">{{ \App\Models\Marketplace\MakerVideo::THEMES[$video->theme] }}</a></p>
             <p>Scouting for a market? <a class="text-link" href="{{ route('marketplace.public.maker', $video->maker->slug) }}">Explore this maker’s business</a></p>
             @if($video->description)<p class="preserve-lines">{{ $video->description }}</p>@endif
@@ -40,5 +42,19 @@
             </aside>
         @endif
     </div>
+    <div class="watch-next" hidden data-watch-next>
+        <span>Next in your queue</span>
+        <a class="text-link" data-watch-next-link></a>
+    </div>
+    @if($next->isNotEmpty())
+        <section class="watch-suggestions">
+            <h2>What to watch next</h2>
+            <div class="watch-grid">
+                @foreach($next as $suggestion)
+                    @include('marketplace.videos.tile', ['video' => $suggestion, 'recommendedFor' => $video])
+                @endforeach
+            </div>
+        </section>
+    @endif
 </div>
 @endsection

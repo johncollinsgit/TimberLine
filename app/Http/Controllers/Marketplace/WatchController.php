@@ -7,12 +7,43 @@ use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\MakerVideo;
 use App\Services\Marketplace\MakerLiveStream;
 use App\Services\Marketplace\MakerVideoCatalog;
+use App\Services\Marketplace\MarketplaceAccess;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Storage;
 
 class WatchController extends Controller
 {
+    private function scope(Request $request): string
+    {
+        $identity = app(MarketplaceAccess::class)->identity($request);
+
+        return $identity ? hash_hmac('sha256', 'watch:'.$identity->id, config('app.key')) : 'guest';
+    }
+
+    private function playable(MakerVideo $video): bool
+    {
+        return $video->source_type === MakerVideo::YOUTUBE
+            ? $video->youtubeFilm() !== null
+            : Storage::disk('marketplace_video')->exists($video->render_path);
+    }
+
+    // Only public metadata is returned. The browser never sends playback positions.
+    public function library(Request $request)
+    {
+        $data = $request->validate(['ids' => 'required|array|list|min:1|max:48', 'ids.*' => 'required|integer|distinct|min:1']);
+        $videos = MakerVideo::published()->with('maker')->whereIn('id', $data['ids'])->get()
+            ->filter(fn ($video) => $this->playable($video))->keyBy('id');
+        $items = collect($data['ids'])->map(fn ($id) => $videos->get((int) $id))->filter()
+            ->map(fn ($video) => [
+                'id' => $video->id, 'revision' => $video->revision, 'title' => $video->title, 'maker' => $video->maker->name,
+                'external' => $video->source_type === MakerVideo::YOUTUBE,
+                'url' => route('marketplace.public.watch.show', $video->id), 'poster' => route('marketplace.public.watch.poster', $video->id),
+            ])->values();
+
+        return response()->json(['videos' => $items])->header('Cache-Control', 'private, no-store');
+    }
+
     public function index(Request $request)
     {
         $filters = $request->validate(['format' => 'nullable|in:short,long', 'theme' => ['nullable', \Illuminate\Validation\Rule::in(array_keys(MakerVideo::THEMES))], 'maker' => 'nullable|string|max:160']);
@@ -22,7 +53,10 @@ class WatchController extends Controller
             ->when($maker, fn ($q) => $q->where('maker_id', $maker->id))
             ->orderByDesc('publish_at')->orderByDesc('id')->paginate(12)->withQueryString();
 
-        return view('marketplace.videos.watch', compact('videos', 'filters', 'maker'));
+        $scope = $this->scope($request);
+
+        return response()->view('marketplace.videos.watch', compact('videos', 'filters', 'maker', 'scope'))
+            ->header('Cache-Control', 'private, no-store');
     }
 
     public function live(MakerLiveStream $stream)
@@ -33,13 +67,19 @@ class WatchController extends Controller
         return view('marketplace.videos.watch-live', compact('liveShows', 'recording'));
     }
 
-    public function show(int $videoId, MakerVideoCatalog $catalog)
+    public function show(Request $request, int $videoId, MakerVideoCatalog $catalog)
     {
         $video = MakerVideo::published()->with('maker')->findOrFail($videoId);
         $cards = $video->tags()->where('active', true)->orderBy('start_seconds')->orderBy('id')->get()
             ->map(fn ($tag) => ['tag' => $tag, 'card' => $catalog->resolve($video->maker, $tag->product_key)]);
 
-        $response = response()->view('marketplace.videos.player', compact('video', 'cards'));
+        $scope = $this->scope($request);
+        $next = MakerVideo::published()->with('maker')->whereKeyNot($videoId)
+            ->orderByRaw('case when maker_id = ? then 0 when theme = ? then 1 else 2 end', [$video->maker_id, $video->theme])
+            ->orderByDesc('publish_at')->orderByDesc('id')->limit(18)->get()
+            ->filter(fn ($item) => $this->playable($item))->take(4)->values();
+        $response = response()->view('marketplace.videos.player', compact('video', 'cards', 'next', 'scope'))
+            ->header('Cache-Control', 'private, no-store');
         if ($video->source_type === MakerVideo::YOUTUBE) {
             $response->headers->set('Referrer-Policy', 'strict-origin-when-cross-origin');
         }

@@ -8,6 +8,7 @@ use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\MakerMessage;
 use App\Services\Marketplace\MakerCommunity;
 use App\Services\Marketplace\MakerConversations;
+use App\Services\Marketplace\MarketDayRequests;
 use App\Services\Marketplace\MarketplaceAccess;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -49,12 +50,36 @@ class MakerConversationController extends Controller
         $follow = $this->conversations->follow($shopper->id, $id)->first();
         abort_unless($thread || ($follow && $maker->status === 'approved'), 404);
 
-        return $this->thread($maker, $shopper->id, $thread, false, $follow);
+        $marketRequest = null;
+        if ($request->has('bring_item') && $follow && ! $thread?->stopped_at) {
+            $key = $request->query('bring_item');
+            $market = $request->query('bring_market');
+            abort_unless(is_string($key) && mb_strlen($key) <= 200 && is_string($market) && preg_match('/^[1-9][0-9]{0,18}$/D', $market), 404);
+            $marketRequest = app(MarketDayRequests::class)->preview($shopper, $id, $key, $request->integer('bring_market')) ?? [];
+        }
+
+        return $this->thread($maker, $shopper->id, $thread, false, $follow, $marketRequest);
     }
 
     public function shopperAction(Request $request, int $id)
     {
         $shopper = $this->shopper($request);
+        if (in_array($request->input('action'), ['market_follow', 'market_send'], true)) {
+            $data = $request->validate([
+                'action' => 'required|in:market_follow,market_send', 'bring_item' => 'required|string|max:200',
+                'bring_market' => 'required|integer|min:1', 'note' => 'nullable|string|max:600',
+                'request_id' => 'required_if:action,market_send|uuid', 'stamp' => 'required_if:action,market_send|string|size:64',
+            ]);
+            app(MarketDayRequests::class)->act($shopper, $id, $data);
+            if ($data['action'] === 'market_follow') {
+                return redirect()->route('marketplace.public.account.maker-messages', [
+                    'id' => $id, 'bring_item' => $data['bring_item'], 'bring_market' => $data['bring_market'],
+                ])->with('status', 'You’re following this maker. Review your question below. Your request hasn’t been sent.');
+            }
+
+            return redirect()->route('marketplace.public.account.maker-messages', $id)
+                ->with('status', 'Request sent. Check this conversation for a reply. No item was reserved.');
+        }
         if ($request->input('action') === 'privacy') {
             $show = $request->validate(['share_name' => 'required|boolean'])['share_name'];
             DB::transaction(function () use ($id, $shopper, $show): void {
@@ -104,7 +129,7 @@ class MakerConversationController extends Controller
         $this->conversations->send($shopper, $maker, $fromMaker, $data);
     }
 
-    private function thread(Maker $maker, int $shopper, ?object $thread, bool $fromMaker, ?object $follow)
+    private function thread(Maker $maker, int $shopper, ?object $thread, bool $fromMaker, ?object $follow, ?array $marketRequest = null)
     {
         $messages = $thread ? MakerMessage::where('conversation_id', $thread->id)->orderByDesc('id')->simplePaginate(30) : null;
         $name = app(MakerCommunity::class)->names('person', [$shopper])->get($shopper);
@@ -112,7 +137,7 @@ class MakerConversationController extends Controller
         $canSend = ! $thread?->stopped_at && $maker->status === 'approved' && $follow
             && Identity::whereKey($shopper)->where('active', true)->exists();
 
-        return $this->page('maker-conversation', compact('maker', 'thread', 'fromMaker', 'follow', 'messages', 'name', 'displayName', 'canSend'));
+        return $this->page('maker-conversation', compact('maker', 'thread', 'fromMaker', 'follow', 'messages', 'name', 'displayName', 'canSend', 'marketRequest'));
     }
 
     private function ownedThread(int $id, int $threadId): object

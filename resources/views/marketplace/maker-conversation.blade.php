@@ -5,6 +5,9 @@
 <div class="page-shell narrow">
     <a class="back-link" href="{{ $fromMaker ? route('marketplace.public.maker.audience', $maker->id) : route('marketplace.public.account.messages') }}">Back to messages</a>
     <h1>{{ $fromMaker ? $displayName : $maker->name }}</h1>
+    @if($canSend && $marketRequest !== null)
+        @include('marketplace.partials.market-request-review')
+    @endif
     @if(!$fromMaker && $follow)
         <details class="panel">
             <summary>Follower privacy</summary>
@@ -25,7 +28,7 @@
             @foreach($messages->getCollection()->reverse() as $message)
                 <li class="panel"><strong>{{ $message->from_maker ? $maker->name : ($fromMaker ? $displayName : 'You') }}</strong>
                     <time datetime="{{ $message->created_at->toIso8601String() }}">{{ $message->created_at->utc()->format('M j, Y · H:i').' UTC' }}</time>
-                    <p>{{ $message->body }}</p>
+                    <p class="preserve-lines">{{ $message->body }}</p>
                 </li>
             @endforeach
         </ol>
@@ -34,7 +37,7 @@
             @if($messages->previousPageUrl())<a class="text-link" href="{{ $messages->previousPageUrl() }}">Newer messages</a>@endif
         </nav>
     @endif
-    @if($canSend)
+    @if($canSend && $marketRequest === null)
         @unless($thread)<p>Send a private message to let this shop reply. Either of you can close the conversation.</p>@endunless
         <form method="post" action="{{ $endpoint }}" class="stack panel">@csrf
             <input type="hidden" name="action" value="send">
@@ -42,7 +45,7 @@
             <label>Your message<textarea name="body" rows="3" required maxlength="2000">{{ old('body') }}</textarea></label>
             <button class="button">Send message</button>
         </form>
-    @else
+    @elseif(!$canSend)
         <p class="notice" role="status">This conversation is closed.</p>
     @endif
     @if($thread && !$thread->stopped_at)

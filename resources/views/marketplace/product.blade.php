@@ -12,6 +12,7 @@
 @elseif(empty($eventChoices))
     <p>Online ordering is unavailable for this product. You can save it to your favorites.</p>
 @endif
+@include('marketplace.partials.bring-to-market', ['requestMaker'=>$listing->maker, 'requestShopper'=>$identity, 'requestItem'=>'listing:'.$listing->id])
 </div></div></div>
 @if($people->isNotEmpty())<div class="page-shell">@include('marketplace.partials.maker-people')</div>@endif
 <div class="page-shell">@include('marketplace.partials.product-market-map', ['maker' => $listing->maker])</div>
