@@ -10,6 +10,7 @@
         <a href="#settings">{{ \App\Models\Marketplace\MarketCall::MODES[$call->mode] }}</a>
         <a href="#review">Applications ({{ $entries->count() }})</a>
         <a href="#booths">Booths ({{ $reserved }} reserved{{ $call->capacity ? ' of '.$call->capacity : '' }})</a>
+        <a href="{{ route('marketplace.public.organizer.vendors', $market->id) }}">Vendor desk</a>
     </nav>
     @if($editable)
         @php
@@ -33,7 +34,7 @@
                 <label data-mode="hosted">Apply by ({{ $market->timezone }})<input type="datetime-local" name="closes_at" value="{{ old('closes_at', $call->closes_at?->timezone($market->timezone)->format('Y-m-d\TH:i')) }}"><small>Leave blank to close at opening time.</small></label>
                 <label data-mode="hosted" class="full">Categories, separated by commas<input name="categories" maxlength="500" placeholder="Pottery, Textiles, Jewelry" value="{{ old('categories', $details['categories'] ?? '') }}"><small>Leave blank to let makers describe their category.</small></label>
                 @include('marketplace.applications.question-builder')
-                <label data-mode="hosted" class="full">Booth fees (optional)<input name="fee" maxlength="180" placeholder="For example, $45 for a 10 × 10 space" value="{{ old('fee', $details['fee'] ?? '') }}"><small>Show the cost up front. You collect any fees separately.</small></label>
+                <label data-mode="hosted" class="full">Booth fees (optional)<input name="fee" maxlength="180" placeholder="For example, $45 for a 10 × 10 space" value="{{ old('fee', $details['fee'] ?? '') }}"><small>Show the cost up front. Set each offer’s amount in the vendor desk.</small></label>
                 <label data-mode="hosted" class="full">Terms and setup instructions<textarea name="terms" rows="4" maxlength="4000">{{ old('terms', $details['terms'] ?? '') }}</textarea></label>
                 <label>Rows of booths<input type="number" name="rows" min="1" max="26" value="{{ old('rows', $details['rows'] ?? 4) }}"></label>
                 <label>Booths in each row<input type="number" name="columns" min="1" max="30" value="{{ old('columns', $details['columns'] ?? 6) }}"></label>
@@ -102,9 +103,11 @@
     </section>
     @include('marketplace.applications.booths')
     <section class="paper">
-        <h2>Free during the pilot</h2>
-        <p>Nothing is billed. At the proposed rate, {{ $estimate['count'] }} confirmed application{{ $estimate['count'] === 1 ? '' : 's' }} would cost <strong>{{ '$'.$estimate['event'] }}</strong> for this date. The {{ $market->starts_at->timezone($market->timezone)->format('F') }} estimate across this organizer’s dates is <strong>{{ '$'.$estimate['month'] }}</strong>.</p>
-        <small>$2 per confirmed hosted booth, capped at $99 per event and $149 per calendar month. Listings, external signups, direct invitations, pending offers and waitlists stay free.</small>
+        <h2>Optional organizer pilot</h2>
+        <p>{{ $estimate['paid'] }} fully paid, confirmed {{ $estimate['paid'] === 1 ? 'booth' : 'booths' }} ·
+            <strong>{{ '$'.number_format($estimate['cents'] / 100, 2) }}</strong> estimated for this date.
+            {{ $estimate['free'] ? 'Your first enrolled event is free.' : 'The maximum for this date is $'.number_format($estimate['cap'] / 100, 2).'.' }}</p>
+        <a class="text-link" href="{{ route('marketplace.public.organizer.payments', $market->id) }}">Review pricing &amp; booth payments</a>
     </section>
 </div>
 @endsection

@@ -365,6 +365,10 @@ Schedule::command('ai-branch:prune --apply')->dailyAt('03:40')->withoutOverlappi
 Schedule::call(fn () => app(\App\Services\Marketplace\MarketplaceEventAlerts::class)->run())
     ->name('marketplace:event-alerts')->everyFifteenMinutes()->withoutOverlapping()->when(fn () => config('marketplace.enabled') && (config('marketplace_alerts.email_enabled') || config('marketplace_alerts.sms_enabled')));
 
+Schedule::command('marketplace:market-mondays')->hourlyAt(5)->mondays()->between('08:00', '17:59')->timezone('America/New_York')->withoutOverlapping(60)->when(fn () => config('marketplace.enabled') && config('marketplace.monday_delivery'));
+Schedule::command('marketplace:booth-reconcile')->everyFiveMinutes()->withoutOverlapping(20)->when(fn () => config('marketplace.enabled') && config('marketplace.booth_invoices'));
+Schedule::command('marketplace:vendor-reminders')->everyFifteenMinutes()->withoutOverlapping()->when(fn () => config('marketplace.enabled'));
+
 Schedule::command('marketplace:event-pickups')->everyFiveMinutes()->withoutOverlapping(15)->runInBackground();
 Schedule::call(function (): void {
     \App\Models\Marketplace\Operation::where('kind', 'mm_support_alert')->where('status', 'pending')->orderBy('id')->limit(50)->pluck('id')

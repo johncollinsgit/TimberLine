@@ -66,10 +66,13 @@
         </details>
     </section>
     @endif
+    @include('marketplace.partials.program-hq')
+    @include('marketplace.partials.local-campaigns')
     <section class="box">
-        <div class="heading-row"><h2>From a scan to a storefront</h2><a href="{{ route('marketplace.public.invite') }}">Show the invite code ↗</a></div>
+        <div class="heading-row"><h2>From a scan to a storefront</h2><a href="{{ route('marketplace.public.invite') }}">Maker QR ↗</a><a href="{{ route('marketplace.public.invite.organizer') }}">Organizer QR ↗</a></div>
         <div class="facts">@foreach($funnel as $key=>$n)<span><b>{{ $n }}</b>{{ $key }}</span>@endforeach</div>
-        <p class="muted">Tagged invitation visits only. Sign-ins must finish in the same session. One owner may open multiple shops.</p>
+        <div class="facts">@foreach($organizerFunnel as $key=>$n)<span><b>{{ $n }}</b>{{ $key }}</span>@endforeach</div>
+        <p class="muted">Tagged invitation visits only. Sign-ins must finish in the same session within 24 hours. An organizer sign-in does not confirm an approved market. One owner may open multiple shops.</p>
         @foreach($sources as $source)<div class="row"><span>{{ $source->name ?? 'General invitation' }}</span><b>{{ $source->conversions }} of {{ $source->visits }} signed in</b></div>@endforeach
     </section>
     <div class="panes">

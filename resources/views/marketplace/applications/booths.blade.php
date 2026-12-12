@@ -1,12 +1,13 @@
 @php
     $occupied = $roster->filter(fn ($shop) => filled($shop->pivot->booth))->keyBy(fn ($shop) => strtoupper(trim($shop->pivot->booth)));
+    $occupied = $occupied->union($held->keyBy(fn ($vendor) => strtoupper(trim($vendor->booth))));
     $confirmed = $roster->filter(fn ($shop) => $shop->pivot->status === 'approved' && $shop->status === 'approved');
     $spaces = $call->booths();
     $available = array_diff($spaces, $occupied->keys()->all());
 @endphp
 <section id="booths" class="paper">
     <h2>Booth map</h2>
-    <p>{{ $confirmed->count() }} confirmed · {{ count($available) }} unassigned spaces on this map. Invitations can hold a space. Set your maker capacity separately above.</p>
+    <p>{{ $confirmed->count() }} confirmed shops · {{ count($available) }} unassigned spaces. Invitations can hold a space. Set capacity above or <a class="text-link" href="{{ route('marketplace.public.organizer.vendors', $market->id) }}">manage private reservations</a>.</p>
     <div class="floor" role="region" aria-label="Booth layout" tabindex="0">
         <div class="floor-grid" style="--cols:{{ (int) ($call->details['columns'] ?? 6) }}">
             @foreach($spaces as $space)

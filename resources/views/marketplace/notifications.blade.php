@@ -20,6 +20,8 @@
                 <div class="inline-actions">
                     @if(in_array($item->kind, ['pickup_ready', 'pickup_collected', 'pickup_reminder', 'pickup_option', 'return_update'], true))
                         <a class="text-link" href="{{ route('marketplace.public.account.order', $item->subject_id) }}">View order</a>
+                    @elseif($item->kind === 'vendor_reminder')
+                        <a class="text-link" href="{{ route('marketplace.public.vendor.show', $item->subject_id) }}">Review booth details</a>
                     @elseif($item->kind === 'application_result')
                         <a class="text-link" href="{{ route('marketplace.public.applications.apply', ['marketId' => $item->subject_id, 'maker' => $item->maker_id]) }}">View application</a>
                     @elseif($item->kind === 'application_review')

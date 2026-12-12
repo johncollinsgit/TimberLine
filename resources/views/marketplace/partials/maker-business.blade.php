@@ -2,6 +2,7 @@
     <p>Apply for a date or accept an invitation to join the roster. Withdrawing from an approved date sends outstanding pickups to the team for review.</p>
     @php
         $calls = app(\App\Services\Marketplace\MarketApplications::class)->availableCalls(collect($markets)->pluck('id'));
+        $vendorDates = \App\Models\Marketplace\VendorAccount::where('maker_id', $maker->id)->whereIn('market_id', collect($markets)->pluck('id'))->whereIn('status', ['invited','confirmed'])->get()->keyBy('market_id');
         $applicationStatuses = \App\Models\Marketplace\MakerApplication::where('maker_id', $maker->id)->whereIn('market_id', collect($markets)->pluck('id'))->pluck('status', 'market_id');
     @endphp
     @forelse($markets as $market)
@@ -11,9 +12,12 @@
             @php($end = $market->ends_at->timezone($market->timezone))
             <p>{{ $start->format('D, M j, Y · g:i a') }}–{{ $end->format($start->isSameDay($end) ? 'g:i a T' : 'D, M j, Y · g:i a T') }} · {{ $market->address }}@if($participation?->booth)<br>Your booth: {{ $participation->booth }}@endif</p>
             @include('marketplace.partials.event-pickup-details')
+            @if($vendorDates->has($market->id))
+                <a class="button compact" href="{{ $vendorDates->get($market->id)->privateUrl() }}">Booth offer &amp; forms · {{ $vendorDates->get($market->id)->rosterStatus() }}</a>
+            @endif
             <form method="post" action="/maker/{{ $maker->id }}/markets">@csrf
                 <input type="hidden" name="market_id" value="{{ $market->id }}">
-                @if($participation?->status === 'invited')
+                @if($participation?->status === 'invited' && ! $vendorDates->has($market->id))
                     @if($maker->status === 'approved')<button class="button compact" name="action" value="accept">Accept invitation</button>
                     @else<p>Your shop needs approval before you can accept.</p>@endif
                     <button class="button compact secondary" name="action" value="decline">Decline invitation</button>

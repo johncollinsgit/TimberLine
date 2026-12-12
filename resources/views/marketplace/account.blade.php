@@ -10,6 +10,13 @@
         @if($joining && $role === 'maker')
             <p class="account-entry-note">Start your free maker page. Choose a few favorites from your shop, or come back to add products later.</p>
         @endif
+        @if($joining && !$pendingProvider)
+            <nav class="sample-shops" aria-label="Try a demo before signing up">
+                <a class="text-link" href="{{ route('marketplace.public.demo.soap') }}">Explore a demo soap shop</a>
+                <a class="text-link" href="{{ route('marketplace.public.demo.market') }}">Try a market dashboard</a>
+            </nav>
+            @push('head')<style>.sample-shops{display:flex;flex-wrap:wrap;gap:.35rem 1rem;margin:.6rem 0}.sample-shops a{font-size:.94rem;padding:.35rem 0}</style>@endpush
+        @endif
         @if($followMaker)
             <div class="join-follow-maker">@include('marketplace.partials.craft-avatar', ['maker' => $followMaker])<strong>Follow {{ $followMaker->name }}</strong></div>
         @endif
@@ -83,6 +90,7 @@
     <p><a class="text-link" href="{{ route('marketplace.public.plus.preferences') }}">Event alerts and saved markets</a></p>
     <p><a class="text-link" href="{{ route('marketplace.public.pickup.asks') }}">Your pickup requests</a></p>
     <section aria-label="Your workspaces" class="hub-cards">
+        <a href="{{ route('marketplace.public.market-life') }}"><h2>My Markets</h2><p>Saved dates, private perks and your Market Mondays emails.</p></a>
         <a href="{{ route('marketplace.public.social.hub') }}"><h2>Your community</h2><p>Friends, maker circles and invitations.</p></a>
         <a href="{{ route('marketplace.public.account.favorites') }}"><h2>Favorites &amp; Top 8</h2><p>Saved products, likes, and the makers you want to feature.</p></a>
         <a href="{{ route('marketplace.public.purchases') }}"><h2>Makers I’ve bought from</h2><p>Revisit a shop or add a purchase from a booth or another website.</p></a>

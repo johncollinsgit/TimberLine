@@ -11,6 +11,12 @@ return [
         'login_config' => env('STUDIO_META_LOGIN_CONFIG_ID'),
     ],
     'enabled' => (bool) env('MARKETPLACE_ENABLED', false),
+    // Separate from in-person Pay, storefront checkout and customer marketing.
+    'booth_invoices' => (bool) env('MARKETPLACE_BOOTH_INVOICES', false),
+    'booth_live_verified' => (bool) env('MARKETPLACE_BOOTH_LIVE_VERIFIED', false),
+    'booth_signature_key' => env('MARKETPLACE_BOOTH_SIGNATURE_KEY'),
+    'booth_deposits' => (bool) env('MARKETPLACE_BOOTH_DEPOSITS', false),
+    'monday_delivery' => (bool) env('MARKETPLACE_MONDAY_DELIVERY', false),
     'support_twilio_account' => env('MARKETPLACE_SUPPORT_TWILIO_ACCOUNT_SID'),
     'support_twilio_token' => env('MARKETPLACE_SUPPORT_TWILIO_AUTH_TOKEN'),
     'support_alert_from' => env('MARKETPLACE_SUPPORT_ALERT_FROM'),

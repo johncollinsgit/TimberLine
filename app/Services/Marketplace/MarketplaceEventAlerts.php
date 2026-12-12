@@ -91,6 +91,11 @@ class MarketplaceEventAlerts
         });
     }
 
+    public function mondayRoundup(int $member, string $week, string $email, string $plain, string $html): void
+    {
+        $this->dispatch($member, 'mondays-'.$week, 'email', collect(), fn (string $ref) => $this->transport->email($email, 'Market Mondays · Local markets this week', $plain, $html, $ref));
+    }
+
     private function dispatch(int $member, string $key, string $channel, Collection $makerIds, callable $send): void
     {
         $ref = (string) Str::uuid();

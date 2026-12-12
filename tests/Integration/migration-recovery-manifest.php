@@ -3,6 +3,14 @@
 declare(strict_types=1);
 
 return [
+    '2026_12_12_153000_create_marketplace_market_programs.php' => [
+        'test' => 'tests/Integration/MarketProgramsMySqlRecoveryTest.php',
+        'scenarios' => ['Repair interrupted booth invoice and market preference indexes on replay without losing prior choices.'],
+    ],
+    '2026_12_12_150000_create_marketplace_vendor_accounts.php' => [
+        'test' => 'tests/Integration/MarketplaceVendorMySqlRecoveryTest.php',
+        'scenarios' => ['Repair missing event-scoped maker, contact and overdue hold keys after creating the vendor table and preserve recorded payments and agreements.'],
+    ],
     '2026_12_12_110000_add_marketplace_video_comments.php' => [
         'test' => 'tests/Integration/MarketplaceVideoMySqlRecoveryTest.php',
         'scenarios' => ['Restore the missing video comment index after both columns exist and preserve the reviewed video edition and moderation history on replay.'],

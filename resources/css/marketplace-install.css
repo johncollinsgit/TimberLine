@@ -27,6 +27,12 @@ a span { font-family: system-ui, sans-serif; font-size: 20px; line-height: 1; }
 nav { display: flex; justify-content: center; gap: clamp(18px, 7vw, 42px); margin: 7px 0 12px; }
 nav a, .join, .signin { min-height: 44px; display: inline-flex; align-items: center; gap: 5px; }
 nav a:hover, .join:hover, .signin strong { text-decoration: underline; text-underline-offset: 3px; }
+.role-tag { display:block; margin: 4px 0 8px; font-weight:600; color:#8a451e; }
+.organizers .meadow { background:#fbf2de; }
+.organizers .meadow img { object-position:50% 50%; mix-blend-mode:multiply; }
+.organizers .maker { margin-top:22px; }
+.demo-link { display:inline-flex; gap:8px; align-items:center; margin:-4px auto 10px; min-height:40px; font-size:16px; color:#73461d; }
+.demo-link:hover { text-decoration:underline; }
 .maker { border-top: 1px solid #dbd9c5; padding-top: 11px; }
 .join { font-size: 20px; color: #90461e; gap: 8px; }
 .maker p { max-width: 30ch; margin: 0 auto; text-wrap: balance; color: #435849; }

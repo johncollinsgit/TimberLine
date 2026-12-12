@@ -6753,6 +6753,33 @@ CREATE TABLE `marketplace_audits` (
   PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `marketplace_booth_invoices`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `marketplace_booth_invoices` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `intent` char(36) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `vendor_id` bigint unsigned NOT NULL,
+  `open_vendor` bigint unsigned DEFAULT NULL,
+  `market_id` bigint unsigned NOT NULL,
+  `tenant_id` bigint unsigned NOT NULL,
+  `state` varchar(24) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `amount_cents` bigint unsigned NOT NULL,
+  `received_cents` bigint unsigned NOT NULL DEFAULT '0',
+  `refunded_cents` bigint unsigned NOT NULL DEFAULT '0',
+  `provider_invoice` varchar(120) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `details` longtext COLLATE utf8mb4_unicode_ci NOT NULL,
+  `checked_at` datetime DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `mm_booth_intent` (`intent`),
+  UNIQUE KEY `mm_booth_source` (`provider_invoice`),
+  UNIQUE KEY `mm_booth_open` (`open_vendor`),
+  KEY `mm_booth_vendor` (`vendor_id`),
+  KEY `mm_booth_poll` (`state`,`checked_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `marketplace_channel_variants`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
@@ -7128,6 +7155,33 @@ CREATE TABLE `marketplace_listings` (
   KEY `mm_listing_maker` (`maker_id`,`status`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `marketplace_local_campaigns`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `marketplace_local_campaigns` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `kind` varchar(16) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `market_id` bigint unsigned NOT NULL,
+  `actor_id` bigint unsigned NOT NULL,
+  `title` varchar(120) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `sponsor` varchar(100) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `description` varchar(500) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `funded_cents` bigint unsigned NOT NULL DEFAULT '0',
+  `cost_cents` int unsigned NOT NULL DEFAULT '0',
+  `threshold` int unsigned NOT NULL DEFAULT '1',
+  `placement_cents` int unsigned NOT NULL DEFAULT '0',
+  `funding_reference` text COLLATE utf8mb4_unicode_ci,
+  `reference_hash` char(64) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `starts_at` datetime NOT NULL,
+  `ends_at` datetime NOT NULL,
+  `paused_at` datetime DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `mm_campaign_ref` (`reference_hash`),
+  KEY `mm_campaign_dates` (`kind`,`ends_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `marketplace_login_links`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
@@ -7277,6 +7331,22 @@ CREATE TABLE `marketplace_market_organizers` (
   KEY `mm_organizer_status` (`status`,`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `marketplace_market_preferences`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `marketplace_market_preferences` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `identity_id` bigint unsigned NOT NULL,
+  `area` varchar(12) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `mondays_at` datetime DEFAULT NULL,
+  `sponsors_at` datetime DEFAULT NULL,
+  `passport_at` datetime DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `mm_local_member` (`identity_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `marketplace_market_sources`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
@@ -7424,6 +7494,25 @@ CREATE TABLE `marketplace_orders` (
   KEY `mm_order_email` (`email_hash`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `marketplace_passport_stamps`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `marketplace_passport_stamps` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `identity_id` bigint unsigned NOT NULL,
+  `market_id` bigint unsigned NOT NULL,
+  `maker_id` bigint unsigned NOT NULL,
+  `source_kind` varchar(20) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `source_hash` char(64) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `source` text COLLATE utf8mb4_unicode_ci NOT NULL,
+  `voided_at` timestamp NULL DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `mm_stamp_source` (`source_hash`),
+  KEY `mm_stamp_member` (`identity_id`,`market_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `marketplace_payment_events`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
@@ -7441,6 +7530,24 @@ CREATE TABLE `marketplace_payment_events` (
   `updated_at` timestamp NULL DEFAULT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `mm_payment_event` (`provider`,`merchant_key`,`event_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `marketplace_perk_claims`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `marketplace_perk_claims` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `campaign_id` bigint unsigned NOT NULL,
+  `identity_id` bigint unsigned NOT NULL,
+  `cost_cents` int unsigned NOT NULL,
+  `code` varchar(32) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `redeemed_at` datetime DEFAULT NULL,
+  `redeemed_by` bigint unsigned DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `mm_perk_member` (`campaign_id`,`identity_id`),
+  UNIQUE KEY `mm_perk_code` (`code`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `marketplace_pickup_asks`;
@@ -7800,6 +7907,37 @@ CREATE TABLE `marketplace_support_messages` (
   UNIQUE KEY `mm_support_provider` (`tenant_id`,`kind`,`provider_id`),
   KEY `mm_support_received` (`tenant_id`,`id`),
   CONSTRAINT `mm_support_tenant_fk` FOREIGN KEY (`tenant_id`) REFERENCES `tenants` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `marketplace_vendor_accounts`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `marketplace_vendor_accounts` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `market_id` bigint unsigned NOT NULL,
+  `maker_id` bigint unsigned DEFAULT NULL,
+  `name` varchar(180) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `contact_email` text COLLATE utf8mb4_unicode_ci,
+  `contact_name` text COLLATE utf8mb4_unicode_ci,
+  `contact_hash` char(64) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `invite_token` text COLLATE utf8mb4_unicode_ci,
+  `status` varchar(20) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'invited',
+  `booth` varchar(100) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `fee_cents` bigint unsigned DEFAULT NULL,
+  `paid_cents` bigint unsigned NOT NULL DEFAULT '0',
+  `due_on` date DEFAULT NULL,
+  `accepted_at` datetime DEFAULT NULL,
+  `hold_until` datetime DEFAULT NULL,
+  `last_notice_at` datetime DEFAULT NULL,
+  `details` longtext COLLATE utf8mb4_unicode_ci,
+  `ledger` longtext COLLATE utf8mb4_unicode_ci,
+  `revision` int unsigned NOT NULL DEFAULT '1',
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `mm_vendor_maker` (`market_id`,`maker_id`),
+  UNIQUE KEY `mm_vendor_contact` (`market_id`,`contact_hash`),
+  KEY `mm_vendor_holds` (`status`,`hold_until`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `marketplace_video_catalog_sources`;
@@ -15966,3 +16104,5 @@ INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (388,'2026_12_12_09
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (389,'2026_12_12_094100_add_market_passport_sharing',85);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (390,'2026_12_12_100000_add_marketplace_profile_showcase',86);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (391,'2026_12_12_110000_add_marketplace_video_comments',87);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (392,'2026_12_12_150000_create_marketplace_vendor_accounts',87);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (393,'2026_12_12_153000_create_marketplace_market_programs',87);
