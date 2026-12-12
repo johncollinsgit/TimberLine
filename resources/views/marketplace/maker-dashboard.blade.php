@@ -3,6 +3,9 @@
 @section('content')
 @php($rateService=app(\App\Services\Marketplace\MarketplaceRates::class))
 <div class="page-shell"><span class="eyebrow">YOUR MAKER WORKSPACE</span><div class="heading-row"><h1>{{ $maker->name }}</h1><span class="badge">{{ ucfirst($maker->status) }}</span></div><p>Products, orders, and earnings. Everything you need to sell your goods.</p>
+@if($plusFeature)
+    @include('marketplace.plus.feature', $plusFeature)
+@endif
 @if(in_array($maker->status,['pending','approved'],true))
 @php($owner = app(\App\Services\Marketplace\MarketplaceAccess::class)->identity(request()))
 @if($owner && !app(\App\Services\Marketplace\MakerPromise::class)->signed($owner,$maker))

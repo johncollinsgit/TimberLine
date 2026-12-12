@@ -10,7 +10,7 @@ use App\Models\Marketplace\Market;
 use App\Models\Marketplace\MarketOrganizer;
 use App\Models\Marketplace\OrderLine;
 use App\Models\Marketplace\Setting;
-use App\Services\Marketplace\MakerPlusFilms;
+use App\Services\Marketplace\MakerPlusDashboard;
 use App\Services\Marketplace\MarketApplications;
 use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\MarketplaceMarkets;
@@ -107,7 +107,7 @@ class OrganizerController extends Controller
         return back()->with('status', 'Organizer access updated.');
     }
 
-    public function dashboard(Request $request, MarketplaceAccess $access, MakerPlusFilms $library)
+    public function dashboard(Request $request, MarketplaceAccess $access, MakerPlusDashboard $plus)
     {
         $identity = $access->identity($request);
         if (! $identity) {
@@ -148,9 +148,9 @@ class OrganizerController extends Controller
         $statements = \App\Models\Marketplace\OrganizerPickupStatement::where('identity_id', $identity->id)->latest('week_ending')->limit(10)->get();
         $unsettled = (int) DB::table('marketplace_pickup_organizer_entries')->where('identity_id', $identity->id)->whereNull('statement_id')->sum('amount_cents');
 
-        $hasFilms = $library->organizes($identity) && $library->catalog();
+        $plusFeature = $plus->organizer($identity);
 
-        return view('marketplace.organizer-dashboard', compact('identity', 'statements', 'unsettled', 'markets', 'past', 'rosters', 'pickups', 'pickupIds', 'search', 'candidates', 'support', 'hasFilms'));
+        return view('marketplace.organizer-dashboard', compact('identity', 'statements', 'unsettled', 'markets', 'past', 'rosters', 'pickups', 'pickupIds', 'search', 'candidates', 'support', 'plusFeature'));
     }
 
     public function participant(Request $request, int $marketId, MarketplaceAccess $access, MarketplaceMarkets $service)

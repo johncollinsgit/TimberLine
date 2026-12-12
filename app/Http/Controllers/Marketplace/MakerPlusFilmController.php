@@ -40,6 +40,12 @@ class MakerPlusFilmController
             return response()->file($library->path($film.'.'.$extension), self::HEADERS + ['Content-Type' => $type])->setPrivate();
         }
 
+        // Dashboard links start on the selected film without skipping the rest.
+        $start = array_search($request->integer('start'), array_keys($films), true);
+        if ($start !== false && $start > 0) {
+            $films = [...array_slice($films, $start), ...array_slice($films, 0, $start)];
+        }
+
         return response()->view('marketplace.plus.films', [
             'digestReady' => $plus->digestReady(),
             'films' => array_values($films), 'shops' => $shops, 'organizes' => $organizes,

@@ -93,9 +93,11 @@ class MakerPlusController
     {
         $status = $this->plus->requestInvitation($this->member($request), $id);
 
-        return ($request->input('source') === 'films'
-            ? redirect()->route('marketplace.public.plus.films')
-            : redirect()->route('marketplace.public.plus.workspace', $id))->with('status', $status);
+        return (match ($request->input('source')) {
+            'dashboard' => redirect()->route('marketplace.public.maker.dashboard', $id),
+            'films' => redirect()->route('marketplace.public.plus.films'),
+            default => redirect()->route('marketplace.public.plus.workspace', $id),
+        })->with('status', $status);
     }
 
     public function workspace(Request $request, int $id, MakerPlusFilms $library)

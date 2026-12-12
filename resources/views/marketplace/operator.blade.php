@@ -23,9 +23,18 @@
     @forelse($plusRequests as $shop)
         <p><a class="text-link" href="{{ route('marketplace.operator.maker.detail',$shop->id) }}#maker-plus">{{ $shop->name }}</a>
             · Requested {{ \Illuminate\Support\Carbon::parse($shop->requested_at)->format('M j, Y') }}</p>
-    @empty <p>No pending requests.</p>
+    @empty <p>No pending shop requests.</p>
     @endforelse
     {{ $plusRequests->links() }}
+    @if($plusOrganizerRequests->total())
+        <h3 id="plus-organizers">Organizer requests</h3>
+        <p>These organizers asked about Maker Plus for their markets. Each shop owner requests their own trial.</p>
+        @foreach($plusOrganizerRequests as $event)
+            <p><strong>{{ $event->name }}</strong> · {{ $event->dateLabel() }}<br>
+                {{ $event->requester }} · Requested {{ $event->requested_at->format('M j, Y') }}</p>
+        @endforeach
+        {{ $plusOrganizerRequests->links() }}
+    @endif
 </section>
 @include('marketplace.partials.management-search', ['searchLabel'=>'makers', 'searchScope'=>'Latest 100 authorized makers; search filters the loaded directory.', 'searchStatuses'=>['pending'=>'Pending','approved'=>'Approved','suspended'=>'Suspended']])
 

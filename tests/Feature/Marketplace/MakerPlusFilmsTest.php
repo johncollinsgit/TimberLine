@@ -38,6 +38,7 @@ beforeEach(function () {
     $this->claim = MarketOrganizer::create(['market_id' => $this->event->id, 'identity_id' => $this->profile->id,
         'requested_name' => $this->event->name, 'status' => 'requested']);
     $this->sessionId = ['marketplace_identity' => $this->profile->id];
+    $this->dashboard = $this->marketHost.'/maker/'.$this->shop->id;
     $this->invite = $this->marketHost.'/maker/'.$this->shop->id.'/plus-invitation';
     $this->workspace = $this->marketHost.'/maker/'.$this->shop->id.'/upcoming-markets';
     $this->media = Storage::fake('marketplace_video');
@@ -49,6 +50,104 @@ beforeEach(function () {
         $this->media->put("maker-plus/$id.vtt", "WEBVTT\n\n");
     }
     $this->media->put('maker-plus/catalog.json', json_encode($manifest));
+});
+
+test('each dashboard offers one muted player and the invite action for the current role', function () {
+    $this->claim->update(['status' => 'approved', 'reviewed_by' => $this->staff->id]);
+    if (getenv('MARKETPLACE_CONSOLE_FIXTURES')) {
+        $this->withVite();
+        $directory = storage_path('framework/testing/marketplace-console');
+        \Illuminate\Support\Facades\File::ensureDirectoryExists($directory);
+    }
+    $this->withSession($this->sessionId);
+    $organizerInvite = $this->marketHost.route('marketplace.public.plus.organizer-invite', [], false);
+    foreach (['maker' => $this->dashboard, 'organizer' => $this->marketHost.'/organizer'] as $role => $url) {
+        $page = $this->get($url)->assertOk()->assertSee('data-plus-feature')
+            ->assertSee('Private lesson 91')->assertSee('Private lesson 110')
+            ->assertSee('Discover Maker Plus')->assertSee('href="'.$this->films.'?start=', false)
+            ->assertSee('Request an invite')->assertDontSee('catalog.json')->assertDontSee('maker-plus/91.mp4');
+        if ($role === 'maker') {
+            $page->assertSee('action="'.$this->invite.'"', false)->assertSee('name="source" value="dashboard"', false)
+                ->assertDontSee($organizerInvite);
+        } else {
+            $page->assertSee('action="'.$organizerInvite.'"', false)->assertSee('name="market_id"', false)
+                ->assertDontSee($this->invite);
+        }
+        $html = $page->getContent();
+        expect(preg_match_all('/<video\b[^>]*>/', $html, $players))->toBe(1);
+        expect($players[0][0])->toContain('muted', 'playsinline');
+        expect($html)->not->toMatch('/<track\b[^>]*\sdefault\b/');
+        if (isset($directory)) {
+            file_put_contents($directory.'/plus-'.$role.'.html', $html);
+        }
+    }
+    $this->assertDatabaseCount('marketplace_audits', 0);
+    $this->assertDatabaseCount('maker_plus_trials', 0);
+    $this->assertDatabaseCount('marketplace_alert_subscriptions', 0);
+    Http::assertNothingSent();
+});
+
+test('discover opens the selected private short first without duplicating or losing the other films', function () {
+    $this->withSession($this->sessionId);
+    foreach ([94 => 94, 110 => 110, 0 => 91, 111 => 91] as $start => $first) {
+        $films = $this->get($this->films.'?start='.$start)->assertOk()->viewData('films');
+        expect($films[0]['id'])->toBe($first)
+            ->and(collect($films)->pluck('id')->sort()->values()->all())->toBe(range(91, 110));
+    }
+});
+
+test('the maker dashboard only promotes an approved shop to its active owner', function () {
+    $this->get($this->dashboard)->assertForbidden();
+    $this->member->update(['role' => 'staff']);
+    $this->withSession($this->sessionId)->get($this->dashboard)->assertForbidden();
+    $this->member->update(['role' => 'owner']);
+    $this->shop->update(['status' => 'pending']);
+    $this->get($this->dashboard)->assertOk()->assertDontSee('data-plus-feature')->assertDontSee('Private lesson')
+        ->assertDontSee('/maker-plus/films')->assertDontSee($this->invite);
+    $this->member->update(['active' => false]);
+    $this->get($this->dashboard)->assertForbidden();
+});
+
+test('organizers can select a market and distinguish an existing invitation from a new one', function () {
+    $this->member->delete();
+    $this->claim->update(['status' => 'approved', 'reviewed_by' => $this->staff->id]);
+    $other = $this->event->replicate()->fill(['name' => 'Second Market', 'slug' => 'second-market',
+        'starts_at' => now()->addWeeks(2), 'ends_at' => now()->addWeeks(2)->addHours(3)]);
+    $other->save();
+    $this->claim->replicate()->fill(['market_id' => $other->id, 'requested_name' => $other->name])->save();
+    $dashboard = $this->marketHost.'/organizer';
+    $invite = $this->marketHost.'/organizer/maker-plus-invite';
+    $this->withSession($this->sessionId)->get($dashboard)->assertOk()
+        ->assertSee('select name="market_id"', false)->assertSee('Request an invite');
+    if (getenv('MARKETPLACE_CONSOLE_FIXTURES')) {
+        $this->withVite();
+        $directory = storage_path('framework/testing/marketplace-console');
+        \Illuminate\Support\Facades\File::ensureDirectoryExists($directory);
+        file_put_contents($directory.'/plus-multi.html', $this->get($dashboard)->assertOk()->getContent());
+    }
+    $this->post($invite, ['market_id' => $this->event->id])->assertRedirect($dashboard);
+    $html = $this->get($dashboard)->assertOk()->assertSee('Request an invite')->getContent();
+    expect($html)->toMatch('/<option value="'.$this->event->id.'"[^>]*disabled[^>]*>[^<]+Requested/')
+        ->toMatch('/<option value="'.$other->id.'"[^>]*selected[^>]*>Second Market/');
+    $this->post($invite, ['market_id' => $other->id])->assertRedirect($dashboard);
+    $this->get($dashboard)->assertOk()->assertSee('Invitation requested')->assertDontSee('Request an invite')
+        ->assertSee('Discover Maker Plus')->assertDontSee('action="'.$invite.'"', false);
+    $this->assertDatabaseCount('marketplace_audits', 2);
+    $this->assertDatabaseCount('maker_plus_trials', 0);
+    Http::assertNothingSent();
+});
+
+test('a dashboard invite returns to the same shop and avoids a second invitation or trial', function () {
+    $this->withSession($this->sessionId)->post($this->invite, ['source' => 'dashboard'])->assertRedirect($this->dashboard);
+    $this->get($this->dashboard)->assertOk()->assertSee('Invitation requested')->assertDontSee('Request an invite')
+        ->assertDontSee($this->invite)->assertSee('Discover Maker Plus');
+    $this->assertDatabaseCount('marketplace_audits', 1);
+    $this->assertDatabaseCount('maker_plus_trials', 0);
+    DB::table('maker_plus_trials')->insert(['maker_id' => $this->shop->id, 'started_at' => now(), 'ends_at' => now()->addDays(30)]);
+    $this->get($this->dashboard)->assertOk()->assertDontSee('Request an invite')->assertDontSee($this->invite);
+    $this->travel(31)->days();
+    $this->get($this->dashboard)->assertOk()->assertDontSee('Request an invite')->assertDontSee($this->invite);
+    Http::assertNothingSent();
 });
 
 test('guests, shoppers, non-owners, unapproved shops and pending organizers cannot fetch films or byte ranges', function () {
@@ -129,6 +228,10 @@ test('incomplete or malformed film collections do not advertise or expose media'
     $this->media->delete('maker-plus/105.vtt');
     $this->withSession($this->sessionId)->get($this->films)->assertNotFound();
     $this->get($this->workspace)->assertOk()->assertDontSee('/maker-plus/films')->assertSee('Request an invite');
+    $this->claim->update(['status' => 'approved', 'reviewed_by' => $this->staff->id]);
+    foreach ([$this->dashboard, $this->marketHost.'/organizer'] as $url) {
+        $this->get($url)->assertOk()->assertDontSee('data-plus-feature')->assertDontSee('Private lesson')->assertDontSee('/maker-plus/films');
+    }
     $this->media->put('maker-plus/105.vtt', 'WEBVTT');
     $rows = json_decode($this->media->get('maker-plus/catalog.json'), true);
     $rows[1]['id'] = $rows[0]['id'];
