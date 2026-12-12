@@ -75,10 +75,12 @@ test('guests, shoppers, non-owners, unapproved shops and pending organizers cann
 test('an approved owner can play, seek and read captions, but stale links and revoked access fail closed', function () {
     $this->withSession($this->sessionId)->get($this->marketHost.'/advertising')->assertOk()->assertSee('/maker-plus/films');
     $this->get($this->workspace)->assertOk()->assertSee('/maker-plus/films')->assertSee('Request an invite');
-    $this->get($this->films)->assertOk()->assertSee('Private lesson 91')->assertSee('Private lesson 110')
+    $gallery = $this->get($this->films)->assertOk()->assertSee('Private lesson 91')->assertSee('Private lesson 110')
         ->assertSee('Request an invite')->assertDontSee('catalog.json')->assertDontSee('/storage/')
         ->assertSee('Market Monday')->assertSee('printable QR sign')->assertSee('break-even calculator')
         ->assertHeader('Cache-Control', 'max-age=0, must-revalidate, no-cache, no-store, private')->assertHeader('X-Robots-Tag', 'noindex, nofollow, noarchive');
+    expect(preg_match_all('/<track\b[^>]*kind="captions"[^>]*>/', $gallery->getContent()))->toBe(20);
+    expect($gallery->getContent())->not->toMatch('/<track\b[^>]*\sdefault\b/');
     foreach (['poster' => 'image/jpeg', 'captions' => 'text/vtt; charset=utf-8', 'video' => 'video/mp4'] as $file => $type) {
         $this->get($this->films.'/91/'.$file)->assertOk()->assertHeader('Content-Type', $type)
             ->assertHeader('Cache-Control', 'max-age=0, must-revalidate, no-cache, no-store, private')->assertHeader('Cross-Origin-Resource-Policy', 'same-origin');

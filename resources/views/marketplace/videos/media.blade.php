@@ -16,7 +16,7 @@
         @unless($film)
             <template data-video-template><video controls playsinline preload="none" poster="{{ $posterUrl }}" aria-label="{{ $video->title }}" data-watch-player>
                 <source src="{{ route('marketplace.public.watch.file', $video->id) }}" type="video/mp4">
-                @if($video->captions)<track kind="captions" label="English" srclang="en" src="{{ route('marketplace.public.watch.captions', $video->id) }}" default>@endif
+                @if($video->captions)<track kind="captions" label="English" srclang="en" src="{{ route('marketplace.public.watch.captions', $video->id) }}" @if($video->format === 'long') default @endif>@endif
             </video></template>
         @endunless
     </div>

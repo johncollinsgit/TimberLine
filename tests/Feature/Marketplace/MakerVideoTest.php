@@ -178,6 +178,24 @@ it('exports the maker editor and shoppable player for the isolated browser fixtu
     file_put_contents($directory.'/maker-directory.html', $this->get($this->published.'/makers')->assertOk()->getContent());
 });
 
+it('keeps English CC selectable in Watch and review but only defaults it on for long films', function (string $format) {
+    $video = MakerVideo::create([
+        'maker_id' => $this->maker->id, 'title' => 'Captioned video', 'theme' => 'maker-showcases', 'format' => $format,
+        'source_path' => 'private/raw.mp4', 'source_type' => 'video/mp4', 'render_path' => 'render.mp4',
+        'duration' => 12, 'status' => 'approved', 'publish_at' => now(), 'captions' => $this->draft['captions'],
+    ]);
+    $pages = [
+        $this->get($this->published.'/watch/'.$video->id),
+        $this->actingAs($this->operator)->get($this->reviews.'/'.$video->id),
+    ];
+    foreach ($pages as $page) {
+        $html = $page->assertOk()->getContent();
+        expect(preg_match('/<track\b[^>]*kind="captions"[^>]*>/', $html, $track))->toBe(1);
+        expect($track[0])->toContain('srclang="en"', 'src="');
+        expect((bool) preg_match('/\sdefault\b/', $track[0]))->toBe($format === 'long');
+    }
+})->with(['short', 'long']);
+
 it('lets customers and organizers discover business ideas and featured makers while only invited approved maker owners may publish', function () {
     $maker = $this->maker;
     $create = fn ($title, $theme, $format) => MakerVideo::create(['maker_id' => $maker->id, 'title' => $title, 'theme' => $theme, 'format' => $format, 'source_path' => 'private/raw.mp4', 'source_type' => 'video/mp4', 'render_path' => 'render.mp4', 'duration' => 12, 'status' => 'approved', 'publish_at' => now()]);
