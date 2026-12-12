@@ -1,0 +1,70 @@
+.plus-library {
+    --screen-width: min(43svh, 42vw, 460px);
+    display: grid;
+    grid-template-columns: var(--screen-width) minmax(0, 410px);
+    justify-content: center;
+    align-items: start;
+    gap: clamp(24px, 5vw, 84px);
+    padding: clamp(18px, 3vw, 48px) 5vw 64px;
+    background: linear-gradient(130deg, #e1e9d9, #faf8ef 62%);
+}
+.plus-screen {
+    position: sticky;
+    top: 10svh;
+    width: var(--screen-width);
+    aspect-ratio: 9 / 16;
+    border-radius: 22px;
+    overflow: hidden;
+    background: var(--leaf);
+    box-shadow: 0 15px 44px #16352726;
+}
+.plus-tape {
+    position: absolute;
+    inset: 0;
+    overflow-y: auto;
+    scroll-snap-type: y mandatory;
+    scrollbar-width: none;
+}
+.plus-tape:focus-visible { outline: 3px solid #eed39e; outline-offset: -4px; }
+.plus-tape article { width: 100%; height: 100%; scroll-snap-align: start; scroll-snap-stop: always; }
+.plus-tape video { display: block; width: 100%; height: 100%; object-fit: cover; }
+.plus-companion { padding-block: 15px; overflow-wrap: anywhere; }
+.plus-companion h1 { margin: 7px 0 14px; font-size: clamp(40px, 5vw, 76px); }
+.plus-companion h2 { font-size: clamp(25px, 2.5vw, 34px); margin: 12px 0 4px; }
+.plus-companion p { margin: 8px 0 12px; line-height: 1.5; }
+.plus-companion summary { font-weight: 600; cursor: pointer; }
+.plus-companion details p { white-space: pre-line; }
+.plus-navigator { display: flex; align-items: center; gap: 16px; font-weight: 600; }
+.plus-navigator button {
+    width: 44px;
+    height: 44px;
+    border: 1px solid var(--leaf);
+    border-radius: 50%;
+    background: var(--leaf);
+    color: white;
+    font: 23px/1 var(--sans);
+    cursor: pointer;
+}
+.plus-navigator button:disabled { opacity: .36; cursor: default; }
+.plus-navigator span { min-width: 62px; text-align: center; font-variant-numeric: tabular-nums; }
+.plus-action { border-top: 1px solid #bac7b4; margin-top: 22px; padding-top: 8px; }
+.plus-length { color: var(--muted); font-size: 14px; }
+.plus-action .text-link { display: block; margin-block: 14px; }
+.plus-action .plus-invite { background: #fffef8; padding: 16px; border: 1px solid #d1dece; border-radius: 14px; }
+@media (max-width: 740px) {
+    .plus-library { --screen-width: min(35svh, 90vw); grid-template-columns: minmax(0, 460px); gap: 8px; padding-top: 12px; }
+    .plus-screen { position: relative; top: auto; margin-inline: auto; border-radius: 14px; }
+    .plus-companion { position: relative; padding: 0; }
+    .plus-companion h1 { font-size: clamp(25px, 6.5vw, 35px); margin-block: 0 15px; }
+    .plus-companion .craft-kicker { margin: 4px 0; font-size: 10px; }
+    .plus-navigator { position: absolute; top: 6px; right: 0; gap: 4px; font-size: 14px; }
+    .plus-navigator span { min-width: 49px; }
+}
+@media (max-width: 740px) and (max-height: 630px) {
+    .plus-library { --screen-width: min(32svh, 90vw); }
+}
+@media (max-width: 295px) {
+    .plus-navigator { position: static; justify-content: center; }
+    .plus-companion h1 { margin-bottom: 5px; }
+}
+@media (prefers-reduced-motion: no-preference) { .plus-tape { scroll-behavior: smooth; } }

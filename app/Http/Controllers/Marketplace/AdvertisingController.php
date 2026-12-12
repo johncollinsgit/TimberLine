@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Marketplace;
 
 use App\Http\Controllers\Controller;
 use App\Models\Marketplace\Audit;
+use App\Services\Marketplace\MakerPlusFilms;
 use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\MarketplaceAdvertising;
 use Illuminate\Http\Request;
@@ -12,7 +13,7 @@ use Illuminate\Validation\Rule;
 
 class AdvertisingController extends Controller
 {
-    public function index(Request $request, MarketplaceAccess $access)
+    public function index(Request $request, MarketplaceAccess $access, MakerPlusFilms $library)
     {
         $identity = $access->identity($request);
         $memberships = $identity?->memberships()->where('active', true)->where('role', 'owner')
@@ -24,6 +25,7 @@ class AdvertisingController extends Controller
 
         return response()->view('marketplace.advertising', [
             'memberships' => $memberships, 'maker' => $maker,
+            'hasFilms' => $memberships->isNotEmpty() && $library->catalog(),
             'campaigns' => $maker ? DB::table('marketplace_ad_requests')->where('maker_id', $maker->id)->latest('id')->paginate(10)->withQueryString() : null,
         ])->header('Cache-Control', 'private, no-store');
     }

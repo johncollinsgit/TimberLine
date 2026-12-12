@@ -30,7 +30,7 @@
                     @if(\Illuminate\Support\Facades\DB::table('marketplace_alert_subscriptions')->where(['maker_id'=>$maker->id,'identity_id'=>$identity->id])->exists())
                         <a class="text-link" href="{{ route('marketplace.public.plus.preferences') }}">Manage event alerts</a>
                     @else
-                        <form method="post" action="{{ route('marketplace.public.plus.subscribe',$maker->id) }}">@csrf<button class="button secondary">Get event alerts</button><small>Weekly email about upcoming markets</small></form>
+                        <form method="post" action="{{ route('marketplace.public.plus.subscribe',$maker->id) }}">@csrf<button class="button secondary">Get event alerts</button><small>Market Monday · Weekly email about upcoming markets{{ app(\App\Services\Marketplace\MakerPlus::class)->digestReady() ? '' : ' when the pilot opens' }}</small></form>
                     @endif
                 @else
                     <a class="text-link" href="{{ route('marketplace.public.join',['maker'=>$maker->slug,'role'=>'customer']) }}">Sign in for event alerts</a>

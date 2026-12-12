@@ -15,6 +15,7 @@ use App\Models\Marketplace\PickupLocation;
 use App\Models\Marketplace\RateAgreement;
 use App\Models\Marketplace\Statement;
 use App\Models\Marketplace\WebhookEvent;
+use App\Services\Marketplace\MakerPlus;
 use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\MarketplaceCatalog;
 use App\Services\Marketplace\MarketplaceCheckout;
@@ -52,6 +53,9 @@ class OperatorController extends Controller
 
         return view('marketplace.operator', [
             ...$report,
+            'plusRequests' => $tab === 'makers' ? app(MakerPlus::class)->invitations()
+                ->orderBy('requested_at')->orderBy('shop.id')->paginate(15, ['*'], 'plus_requests')
+                ->withQueryString()->fragment('plus-requests') : null,
             'organizerRequests' => $tab === 'markets' ? MarketOrganizer::whereIn('status', ['requested', 'approved'])
                 ->with('identity:id,email', 'market:id,name')->orderByRaw("case when status = 'requested' then 0 else 1 end")
                 ->latest('id')->paginate(15, ['*'], 'organizers')->withQueryString()->fragment('organizer-access') : null,

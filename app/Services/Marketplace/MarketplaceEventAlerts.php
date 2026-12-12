@@ -57,7 +57,7 @@ class MarketplaceEventAlerts
         $unsubscribe = URL::signedRoute('marketplace.public.plus.unsubscribe', ['member' => $member]);
         $groups = $items->groupBy('market_id');
         $content = view('emails.marketplace-event-digest', compact('groups', 'unsubscribe'))->render();
-        $plain = $groups->map(function ($rows) {
+        $plain = "Market Monday\nYour makers at market this week\n\n".$groups->map(function ($rows) {
             $first = $rows->first();
 
             return $first->name.' · '.Carbon::parse($first->starts_at)->timezone($first->timezone)->format('D, M j, g:i a T')."\n".$first->address."\n".$rows->map(fn ($row) => $row->maker_name.($row->booth ? ' · Booth '.$row->booth : ''))->implode("\n")."\n".route('marketplace.public.markets.show', $first->slug);
@@ -66,7 +66,7 @@ class MarketplaceEventAlerts
             return Http::withToken(config('services.sendgrid.api_key'))->timeout(12)->post('https://api.sendgrid.com/v3/mail/send', [
                 'from' => ['email' => config('marketplace_alerts.from'), 'name' => 'Markets & Makers'],
                 'reply_to' => ['email' => config('marketplace_alerts.reply_to')],
-                'subject' => 'Your makers at market this week',
+                'subject' => 'Market Monday · Your makers at market this week',
                 'personalizations' => [['to' => [['email' => $email]], 'custom_args' => ['mm_plus_delivery' => $ref]]],
                 'content' => [['type' => 'text/plain', 'value' => $plain], ['type' => 'text/html', 'value' => $content]],
             ]);

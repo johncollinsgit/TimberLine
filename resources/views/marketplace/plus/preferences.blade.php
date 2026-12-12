@@ -4,7 +4,8 @@
 <div class="page-shell narrow">
     <a class="text-link" href="/account">Your account</a>
     <h1>Event alerts</h1>
-    <h2>Weekly emails</h2>
+    <h2>Market Monday</h2>
+    <p>Weekly emails include featured appearances from the makers you choose. @unless(app(\App\Services\Marketplace\MakerPlus::class)->digestReady())Email delivery has not started yet.@endunless</p>
     @forelse($subscriptions as $shop)
         <form method="post" action="{{ route('marketplace.public.plus.subscribe',$shop->id) }}" class="panel">@csrf @method('DELETE')
             <strong>{{ $shop->name }}</strong> <button class="button secondary">Turn off emails</button>

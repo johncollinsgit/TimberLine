@@ -15,6 +15,16 @@
 <details class="mm-readiness"><summary>Live selling · Planned</summary><p>Future live sessions would connect approved makers, published products and optional market events to native orders. Video, chat, scheduling and live checkout are not implemented.</p></details>
 @break
 @case('makers')
+<section class="panel" id="plus-requests">
+    <h2>Maker Plus invitation requests</h2>
+    <p>Review the shop before starting a trial. Requesting an invitation never starts the 30 days.</p>
+    @forelse($plusRequests as $shop)
+        <p><a class="text-link" href="{{ route('marketplace.operator.maker.detail',$shop->id) }}#maker-plus">{{ $shop->name }}</a>
+            · Requested {{ \Illuminate\Support\Carbon::parse($shop->requested_at)->format('M j, Y') }}</p>
+    @empty <p>No pending requests.</p>
+    @endforelse
+    {{ $plusRequests->links() }}
+</section>
 @include('marketplace.partials.management-search', ['searchLabel'=>'makers', 'searchScope'=>'Latest 100 authorized makers; search filters the loaded directory.', 'searchStatuses'=>['pending'=>'Pending','approved'=>'Approved','suspended'=>'Suspended']])
 
 <h2>People behind the goods.</h2><div class="dashboard-list">@forelse($makers as $maker)<details class="mm-record" data-mm-row data-mm-status="{{ $maker->status }}" data-mm-detail="maker-{{ $maker->id }}"><summary><span class="mm-record-copy"><strong>{{ $maker->name }}</strong><small>@if(filled($maker->city)){{ $maker->city }} · @endif{{ $maker->tenant_id ? 'Everbranch connected' : 'Standalone maker' }}</small></span><span class="badge">{{ $maker->status }}</span></summary><div class="mm-record-body"><section class="panel"><div class="heading-row"><h3><a data-mm-profile-link href="{{ '/marketplace/operations/makers/'.$maker->id.'?'.http_build_query(request()->only(['q','status','from','to','maker','customer','include_test','detail'])) }}">{{ $maker->name }}</a></h3><span class="badge">{{ $maker->status }}</span></div><p>@if(filled($maker->city)){{ $maker->city }}, SC · @endif{{ $maker->tenant_id ? 'Everbranch connected' : 'Standalone maker' }}</p><p class="preserve-lines">{{ $maker->story }}</p><form action="/marketplace/operations/makers/{{ $maker->id }}" method="post" class="inline-actions">@csrf<label>Status<select name="status">@foreach(['pending','approved','suspended'] as $status)<option @selected($maker->status===$status)>{{ $status }}</option>@endforeach</select></label><button class="button compact">Update maker</button></form></section></div></details>@empty<p>Maker applications will appear here.</p>@endforelse</div>

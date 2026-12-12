@@ -1,3 +1,9 @@
+## Markets & Makers · Maker Plus and Market Monday
+
+Approved shop owners and organizers of current published markets can browse the private Maker Plus films when the complete collection is available. Owners can request an invitation beside the films or under **Promote your shop → Upcoming markets**. Operators review requests in **Makers**. The free 30 days begin only after Market Monday email is ready and an operator grants the trial.
+
+Active trial owners can compare two market budgets in memory, print a booth QR sign and make a Story for each confirmed date. Shoppers manage Market Monday subscriptions in **Event alerts**. Existing email and text choices stay unchanged.
+
 ## Four personal workspace designs
 
 Open **Choose theme** in the top bar. Studio is the default with a mountain sidebar and photo tiles. Evergreen pairs a dark header with a light sidebar. Field Guide has horizontal navigation and an All tools menu. Workbench has a compact rail and a dark directory. Dedicated editors and existing forms retain their own readable surfaces. The preference belongs to the signed-in person across workspaces. The picker reports when a choice could only be stored in that browser. Public websites, the campus demo, checkout and tenant permissions do not use this preference.

@@ -1,9 +1,17 @@
 <?php
 
 use App\Http\Controllers\Marketplace\MakerPlusController;
+use App\Http\Controllers\Marketplace\MakerPlusFilmController;
 use Illuminate\Support\Facades\Route;
 
+require __DIR__.'/marketplace-booth-kit.php';
+
+Route::get('/maker-plus/films', MakerPlusFilmController::class)->name('plus.films');
+Route::get('/maker-plus/films/{film}/{asset}', MakerPlusFilmController::class)
+    ->whereNumber('film')->whereIn('asset', ['video', 'poster', 'captions'])->name('plus.asset');
+
 Route::controller(MakerPlusController::class)->middleware('throttle:50,1,mm-event-alerts')->name('plus.')->group(function () {
+    Route::post('/maker/{id}/plus-invitation', 'invite')->whereNumber('id')->name('invite');
     Route::get('/account/event-alerts', 'preferences')->name('preferences');
     Route::match(['post', 'delete'], '/account/event-alerts/makers/{maker}', 'subscribe')->whereNumber('maker')->name('subscribe');
     Route::match(['post', 'delete'], '/account/saved-events/{market}', 'event')->whereNumber('market')->name('event');

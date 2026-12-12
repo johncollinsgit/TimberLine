@@ -14,6 +14,9 @@
         <p>Ordinary listings, maker follows, and customers’ Top 8 picks are independent of advertising. <a class="text-link" href="{{ route('marketplace.public.fees') }}">See selling fees</a></p>
     </section>
     <section id="ad-inquiry"><h2>Request a placement</h2>
+    @if($hasFilms)
+        <p><a class="text-link" href="{{ route('marketplace.public.plus.films') }}">Watch the private Maker Plus films</a></p>
+    @endif
     @if($maker)
         <p><a class="button secondary" href="{{ route('marketplace.public.plus.workspace',$maker->id) }}">Upcoming markets · Maker Plus</a></p>
         <form class="stack panel" method="post" action="{{ route('marketplace.public.maker.advertising', $maker->id) }}">@csrf
