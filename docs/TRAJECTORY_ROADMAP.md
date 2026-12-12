@@ -6,6 +6,10 @@ Baseline audit opened December 1, 2026 against `bdddb8569`. The production readi
 
 Business forecast setup can preview one company-scoped monthly P&L, match the calendar months to the first forecast year and map expense accounts to funding accounts. Historical income is an optional receipts estimate. Booked COGS and cash purchases have separate inputs. Saving a scenario and applying its budget remain explicit actions.
 
+## Debt and interest reporting
+
+Debt activity uses the signed cash-account side for loan and card payments and the lender side for separately labeled payment credits. Interest includes dated loan and card charges and reversals. Whole-business reports can compare matching full months to the connected QuickBooks accrual P&L. Card issuers’ cumulative totals retain their own statement cutoffs. Debt balances with unconfirmed payment terms remain visible. Coverage includes AnnualCashPlannerTest and AnnualCashProjectionTest.
+
 ## Category cash planner
 
 The default annual planner groups recorded purchases and refunds across accounts, including split allocations and card purchases. It estimates missing months from available history, suggests category shares, and publishes category funding into monthly budgets. The account worksheet remains available from the category view. Local coverage includes prior imports, allocated entries, refunds and card settlement treatment, changes to income and shares, monthly publication and stale writes. Production status follows the protected release.
@@ -76,3 +80,6 @@ The protected PR merged at 12:18 p.m. Eastern. All 19 checks passed on `52dd4c44
 | Dedicated pilot customer | Passed on both devices. The approved non-admin signed in through the regular login form and saw only its isolated, unbilled personal household. Both devices opened all five Home views, switched from December to November and back to the current month, and opened Add Account. The empty household displayed the guided setup entry point. |
 | Create a manual account and preserve its balance state | Passed on desktop. The QA customer created and renamed a fictional manual account. A fresh server read returned the saved name and an unknown balance. A separate read confirmed zero ledger rows and zero business memberships. |
 | Live bank data and outstanding source checks | Existing production Plaid ingestion and archived observations were audited read-only. A new credentialed Plaid Link flow, current institution balances and completeness of outstanding obligations remain open. The checked SimpleFIN connection used the official public demo with disposable application storage. |
+
+Personal Plan shows prior calendar year and current year cash income, direct loan deposits, loan-funded company receipts and deposits awaiting classification. Funding annotations are scoped to a posted household receipt and its reviewed version. The bank transfer or owner distribution retains its original purpose. PlanContextTest exercises the annual totals and changed-receipt handling.
+The personal annual planner and annual Home/Analysis periods show card purchases including assets, refunds, net repayments and interest/fees from posted issuer entries. The comparison identifies missing card coverage and separates unclassified activity.

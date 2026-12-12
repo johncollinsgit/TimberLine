@@ -13,6 +13,7 @@ class IncomeSourceService
             'company_support' => $this->row('Company support', 'Money paid from your company.', true),
             'other_income' => $this->row('Other classified income', 'Income not labeled as company support.', true),
             'metals_sales' => $this->row('Asset sales', 'Metals, resale or other asset-sale proceeds; excluded from earned income.', false),
+            'company_credit' => $this->row('Loan-funded company support', 'Company borrowing traced into household cash.', false),
             'loan_draws' => $this->row('Loan draws', 'Borrowed cash; excluded from earned income.', false),
             'transfers' => $this->row('Transfers', 'Money moved between accounts; excluded from earned income.', false),
             'unclassified_deposits' => $this->row('Deposits needing purpose', 'Cash received without enough evidence to call income.', false),
@@ -23,6 +24,7 @@ class IncomeSourceService
 
         foreach ($entries->filter(fn (array $entry): bool => $entry['amount_cents'] > 0 || $this->isCustomerRefund($entry)) as $entry) {
             $key = match (true) {
+                ($entry['company_credit_funded'] ?? false) => 'company_credit',
                 $this->isCustomerRefund($entry) => 'customer_refunds',
                 $entry['flow'] === EconomicActivityService::TAX_FLOW => ($entry['tax_purpose']['valid'] ?? false) ? 'sales_tax_returns' : 'unclassified_deposits',
                 $entry['flow'] === 'asset_sale' => 'metals_sales',
@@ -60,7 +62,7 @@ class IncomeSourceService
     /** Preserve positive receipt semantics; only reviewed income withdrawals are contra-revenue. */
     public function incomeEntries(Collection $entries): Collection
     {
-        return $entries->filter(fn ($entry) => in_array($entry['flow'], HistoryService::INCOME, true)
+        return $entries->filter(fn ($entry) => empty($entry['company_credit_funded']) && in_array($entry['flow'], HistoryService::INCOME, true)
             && ($entry['amount_cents'] > 0 || $this->isCustomerRefund($entry)));
     }
 

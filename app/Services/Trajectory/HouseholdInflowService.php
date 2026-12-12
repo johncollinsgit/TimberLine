@@ -48,6 +48,9 @@ class HouseholdInflowService
                 $preserve = false;
                 if ($kind === 'review') {
                     $review += $amount;
+                } elseif ($kind === 'borrowing' && $source->flow !== 'loan_draw') {
+                    [$key, $label, $typeLabel, $preserve] = ['loans', 'Loans', 'Loan-funded company support', true];
+                    $type = 'company_credit';
                 } elseif ($source->flow === 'loan_draw') {
                     [$key, $label, $typeLabel, $preserve] = ['loans', 'Loans', 'Borrowed cash', true];
                     $type = 'loans';

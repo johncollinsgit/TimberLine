@@ -143,7 +143,7 @@ class MoneyFlowService
                     $entry['merchant'] = 'Shared allocation';
                 }
                 $count++;
-                $flow = $entry['flow'] ?? '';
+                $flow = ! empty($entry['company_credit_funded']) ? 'loan_draw' : ($entry['flow'] ?? '');
                 if ($mode === 'spending' && $flow === EconomicActivityService::TAX_FLOW) {
                     $purpose = $entry['tax_purpose'] ?? [];
                     if (! ($purpose['valid'] ?? false) || ($purpose['components'] ?? null) === null) {

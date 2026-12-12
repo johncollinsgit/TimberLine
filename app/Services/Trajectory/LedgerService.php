@@ -296,6 +296,8 @@ class LedgerService
         $entries = app(PurchaseReturnService::class)->decorate($space, $entries);
         $entries = app(ReconciliationService::class)->decorate($space, $entries);
 
+        $entries = app(HouseholdFundingService::class)->decorate($space, $entries);
+
         return $viewer ? app(TransactionIdentityService::class)->decorate($viewer, $space, $entries) : $entries;
     }
 }
