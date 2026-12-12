@@ -13,7 +13,7 @@ The first-visit welcome dialog uses the original Markets & Makers watercolor of 
 
 The opaque `welcome/wordmark-email.png` renders the original wordmark in white on evergreen for email clients that recolor HTML backgrounds.
 
-`markets-makers-wordmark.png` and `markets-makers-mark.png` come from an original generated Markets & Makers design showing two hands presenting a ceramic bowl. The full wordmark appears in site navigation and sign-in mail. The compact symbol is used for app and browser icons.
+`markets-makers-wordmark.png` and `markets-makers-mark.png` show the white tent from the owner’s booth references. The app uses the tent without lettering at 192 and 512 pixels. The offline invitation uses the fully lit wordmark.
 
 `pottery-workbench.webp` is an AI-generated watercolor illustration of a pottery workshop. It appears in market invitations and account graphics, separate from actual maker listings.
 

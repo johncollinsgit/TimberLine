@@ -61,7 +61,8 @@
         </fieldset>
         <fieldset class="panel"><legend>Video details</legend>
             <label>Title<input name="title" maxlength="160" required value="{{ old('title', $video->title) }}"></label>
-            <label>Description<textarea name="description" rows="3" maxlength="5000" aria-describedby="watch-chapter-hint">{{ old('description', $video->description) }}</textarea></label>
+            <label>Description<textarea name="description" rows="3" maxlength="5000" aria-describedby="watch-chapter-hint watch-market-hint">{{ old('description', $video->description) }}</textarea></label>
+            <small id="watch-market-hint">Featuring a market? Paste its <a href="{{ route('marketplace.public.markets') }}" target="_blank" rel="noopener">Markets &amp; Makers link</a> on a line of its own. Viewers can open the published market from your video.</small>
             <small id="watch-chapter-hint">Add chapters with a time and title on separate lines, such as “0:00 Preparing the clay” and “1:25 Shaping the rim”. Use times from the finished edit.</small>
             <label>Watch theme<select name="theme" required>@foreach(\App\Models\Marketplace\MakerVideo::THEMES as $key => $label)<option value="{{ $key }}" @selected(old('theme', $video->theme) === $key)>{{ $label }}</option>@endforeach</select></label>
             <label>Format<select name="format">@foreach(['short' => 'Short video', 'long' => 'Long video'] as $key => $label)<option value="{{ $key }}" @selected(old('format', $video->format) === $key)>{{ $label }}</option>@endforeach</select></label>

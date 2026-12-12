@@ -1,10 +1,9 @@
 import {test, expect, type Page} from '@playwright/test';
 import {readFileSync} from 'node:fs';
+import {serveWatchMedia, watchMedia} from './watch-media';
 
 async function openGuide(page: Page, retry = false) {
     const requests = {captions: 0, film: 0};
-    // Windows WebKit loads the source directly, bypassing Playwright's media routes.
-    const film = '/images/public-site/everbranch-studio-hero-loop.mp4';
     const errors: string[] = [];
     page.on('pageerror', error => errors.push(error.message));
     await page.route('**/*', async route => {
@@ -13,7 +12,7 @@ async function openGuide(page: Page, retry = false) {
         if (url.pathname === '/qa/guide') {
             const html = readFileSync('storage/framework/testing/marketplace-console/video-player.html', 'utf8')
                 .replaceAll('https://marketsandmakers.test', url.origin).replaceAll('http://localhost', url.origin)
-                .replace(/\/watch\/\d+\/film/g, film);
+                .replace(/\/watch\/\d+\/film/g, watchMedia);
             return route.fulfill({contentType:'text/html', body: html});
         }
         if (url.pathname.endsWith('/captions.vtt')) {
@@ -22,17 +21,9 @@ async function openGuide(page: Page, retry = false) {
             const body = 'WEBVTT\n\n00:00.000 --> 00:03.000\nClay &amp; water.\n\n00:00:06.250 --> 00:00:09.000\nShape the\n&lt;rim&gt;.\n';
             return route.fulfill({contentType:'text/vtt', body});
         }
-        if (url.pathname === film) {
+        if (url.pathname === watchMedia) {
             requests.film++;
-            const bytes = readFileSync('public' + film);
-            const range = route.request().headers().range?.match(/^bytes=(\d+)-(\d*)$/);
-            if (!range) return route.fulfill({body:bytes, contentType:'video/mp4'});
-            const start = Number(range[1]);
-            const end = range[2] ? Math.min(bytes.length - 1, Number(range[2])) : bytes.length - 1;
-            return route.fulfill({
-                status:206, contentType:'video/mp4', body:bytes.subarray(start, end + 1),
-                headers:{'accept-ranges':'bytes', 'content-range':'bytes ' + start + '-' + end + '/' + bytes.length},
-            });
+            return serveWatchMedia(route);
         }
         if (url.pathname.endsWith('/poster.jpg')) return route.fulfill({path:'public/images/marketplace/studio.jpg', contentType:'image/jpeg'});
         if (url.pathname.endsWith('/play')) return route.fulfill({status:204, body:''});

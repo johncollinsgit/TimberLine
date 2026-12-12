@@ -54,7 +54,6 @@ button, input, select, textarea { font-family: var(--sans); }
 :focus-visible { outline: 3px solid #677b40; outline-offset: 3px; }
 .site-header { border-bottom: 1px solid var(--line); background: var(--white); gap: 24px; padding: 18px max(4%,calc((100vw - 1260px)/2)); }
 .market-wordmark { display: block; width: 174px; max-width: 100%; height: auto; }
-.market-wordmark.reversed { filter: brightness(0) invert(1); }
 .site-header .wordmark { flex: none; }
 .mm-brand .market-wordmark { width: 158px; }
 .site-header nav { justify-content: flex-start; gap: clamp(14px,1.8vw,28px); }
