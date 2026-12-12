@@ -196,7 +196,7 @@
       <span class="company-destination">Visit the showroom</span>
     </a></li>
     <li><a href="https://marketsandmakers.com/makers">
-      <img class="makers-mark" src="/brand/watercolor-home/markets-makers-logo.png" width="799" height="192" loading="lazy" alt="Markets &amp; Makers">
+      <img class="makers-mark" src="/brand/watercolor-home/markets-makers-logo.png?v=tent" width="800" height="270" loading="lazy" alt="Markets &amp; Makers">
       <span class="company-destination">Browse the makers</span>
     </a></li>
     <li><a href="#demo-field">

@@ -1,3 +1,7 @@
+## Markets & Makers tent
+
+The site header opens the curtains and lights the tent once. Reduced motion displays the lit booth immediately. The welcome panel, workspace, footer, sign-in email and company directory share the same mark. A tent without lettering identifies the site at icon sizes.
+
 ## Four personal workspace designs
 
 Open **Choose theme** in the top bar. Studio is the default with a mountain sidebar and photo tiles. Evergreen pairs a dark header with a light sidebar. Field Guide has horizontal navigation and an All tools menu. Workbench has a compact rail and a dark directory. Dedicated editors and existing forms retain their own readable surfaces. The preference belongs to the signed-in person across workspaces. The picker reports when a choice could only be stored in that browser. Public websites, the campus demo, checkout and tenant permissions do not use this preference.
