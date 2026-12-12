@@ -9,12 +9,13 @@ if (PHP_SAPI !== 'cli-server' || getenv('APP_ENV') !== 'testing'
 $path = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
 // Use a real HTTP media response, including range seeks and HEAD. WebKit's
 // media process can request the bytes outside Playwright's routing layer.
-if (preg_match('~^/watch/[0-9]+/film$~D', $path) && in_array($_SERVER['REQUEST_METHOD'], ['GET', 'HEAD'], true)) {
-    $file = dirname(__DIR__, 2).'/tests/Fixtures/marketplace-clock.mp4';
+if (preg_match('~^/watch/[0-9]+/film(?:\.webm)?$~D', $path) && in_array($_SERVER['REQUEST_METHOD'], ['GET', 'HEAD'], true)) {
+    $format = str_ends_with($path, '.webm') ? 'webm' : 'mp4';
+    $file = dirname(__DIR__, 2).'/tests/Fixtures/marketplace-clock.'.$format;
     $size = filesize($file);
     $start = 0;
     $end = $size - 1;
-    header('Content-Type: video/mp4');
+    header('Content-Type: video/'.$format);
     header('Accept-Ranges: bytes');
     if (preg_match('/^bytes=(\d+)-(\d*)$/D', $_SERVER['HTTP_RANGE'] ?? '', $range)) {
         $start = (int) $range[1];
@@ -87,4 +88,10 @@ if (! $name || ! is_file($file)) {
 }
 header('Content-Type: text/html; charset=utf-8');
 header('Cache-Control: no-store');
-echo str_replace(['https://app.theeverbranch.test', 'https://marketsandmakers.test', 'http://localhost'], 'http://127.0.0.1:4178', file_get_contents($file));
+$html = file_get_contents($file);
+if (in_array($name, ['video-shorts', 'video-shorts-next', 'video-inline'], true)
+    && ($_SERVER['HTTP_X_MARKETPLACE_CLOCK'] ?? '') === 'webm') {
+    $html = preg_replace('~(/watch/[0-9]+/film)"~', '$1.webm"', $html);
+    $html = str_replace('type="video/mp4"', 'type="video/webm"', $html);
+}
+echo str_replace(['https://app.theeverbranch.test', 'https://marketsandmakers.test', 'http://localhost'], 'http://127.0.0.1:4178', $html);

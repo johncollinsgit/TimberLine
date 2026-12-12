@@ -19,8 +19,9 @@
             </a>
             @unless($film)
                 <template data-video-template>
-                    <video muted controls playsinline preload="none" poster="{{ $posterUrl }}" aria-label="{{ $video->title }}" data-watch-player>
-                        <source src="{{ route('marketplace.public.watch.file', $video->id) }}" type="video/mp4">
+                    {{-- The template stays inert until the viewer plays this card. --}}
+                    <video muted controls playsinline preload="auto" poster="{{ $posterUrl }}" aria-label="{{ $video->title }}" data-watch-player
+                           src="{{ route('marketplace.public.watch.file', $video->id) }}">
                         @if($video->captions)<track kind="captions" label="English" srclang="en" src="{{ route('marketplace.public.watch.captions', $video->id) }}">@endif
                     </video>
                 </template>

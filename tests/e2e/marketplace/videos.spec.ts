@@ -3,11 +3,43 @@ import {readFileSync, mkdirSync, writeFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {join} from 'node:path';
 
+// Linux WebKit uses system codecs. Probe a plain player before loading any
+// Watch code. Never switch formats because a Watch assertion or request failed.
+let useWebM = false;
+test.beforeAll(async ({browser, browserName}, info) => {
+    if (browserName !== 'webkit' || process.platform !== 'linux') return;
+    const page = await browser.newPage({baseURL: info.project.use.baseURL});
+    try {
+        const header = await page.request.get('/watch/1/film', {headers:{Range:'bytes=0-31'}});
+        expect(header.status()).toBe(206);
+        expect((await header.body()).toString('ascii', 4, 8)).toBe('ftyp');
+        await page.goto('/qa/marketplace-health');
+        const probe = await page.evaluate(async () => {
+            const video = document.createElement('video');
+            video.muted = true;
+            video.playsInline = true;
+            video.src = '/watch/1/film';
+            document.body.append(video);
+            const result = await Promise.race([
+                video.play().then(() => 'playing', (e: DOMException) => e.name),
+                new Promise<string>(resolve => setTimeout(() => resolve('timeout'), 5000)),
+            ]);
+            return {result, state:video.readyState, error:video.error?.message, width:video.videoWidth};
+        });
+        console.log('Standalone MP4 on Linux WebKit', probe);
+        expect(['playing', 'NotSupportedError', 'timeout']).toContain(probe.result);
+        useWebM = probe.result !== 'playing';
+    } finally {
+        await page.close();
+    }
+});
+
 async function loadVideoFixture(page: Page, name: 'editor' | 'player' | 'youtube' | 'inline' | 'shorts') {
     const errors: string[] = [];
     page.on('pageerror', error => errors.push(error.message));
     // Let the browser's media process make real requests, including range seeks.
     if (name === 'shorts' || name === 'inline') {
+        if (useWebM) await page.setExtraHTTPHeaders({'X-Marketplace-Clock':'webm'});
         await page.goto(name === 'shorts' ? '/qa/video' : '/qa/inline');
         return errors;
     }
@@ -112,11 +144,11 @@ test('only the selected inline upload plays and sharing keeps its watch address'
     await expect(page.locator('video')).toHaveCount(0);
     await covers.nth(0).click();
     const first = page.locator('video').first();
-    await expect.poll(() => first.evaluate((v: HTMLVideoElement) => !v.paused)).toBe(true);
+    await expect.poll(() => first.evaluate((v: HTMLVideoElement) => !v.paused && v.currentTime > 0), {timeout:10000}).toBe(true);
     await covers.nth(1).click();
     await expect.poll(() => first.evaluate((v: HTMLVideoElement) => v.paused)).toBe(true);
     const current = page.locator('video').nth(1);
-    await expect.poll(() => current.evaluate((v: HTMLVideoElement) => !v.paused)).toBe(true);
+    await expect.poll(() => current.evaluate((v: HTMLVideoElement) => !v.paused && v.currentTime > 0), {timeout:10000}).toBe(true);
     await page.getByText('Share video', {exact:true}).nth(1).click();
     await expect(page.getByRole('textbox', {name:'Video link'}).nth(0)).toHaveValue(/\/watch\/\d+/);
 });
@@ -132,8 +164,13 @@ test('shorts scroll through a single feed and keep just the visible movie playin
     const first = active.locator('video');
     await expect.poll(() => first.evaluate((video: HTMLVideoElement) => ({
         muted: video.muted, playing: !video.paused, advancing: video.currentTime > 0,
-        loaded: video.readyState >= 2, error: video.error?.message ?? '',
-    })), {timeout: 10000}).toEqual({muted:true, playing:true, advancing:true, loaded:true, error:''});
+        loaded: video.readyState >= 2, hasFrame: video.videoWidth > 0 && video.videoHeight > 0,
+        error: video.error?.message ?? '',
+        source: new URL(video.currentSrc || location.href).pathname,
+    })), {timeout: 10000}).toEqual({
+        muted:true, playing:true, advancing:true, loaded:true, hasFrame:true, error:'',
+        source: expect.stringMatching(useWebM ? /^\/watch\/\d+\/film\.webm$/ : /^\/watch\/\d+\/film$/),
+    });
     const sound = active.locator('[data-short-sound]');
     await expect(sound).toHaveAttribute('aria-pressed', 'false');
     await expect(first.locator('track')).not.toHaveAttribute('default', '');
