@@ -24,7 +24,8 @@ class AccountController extends Controller
 
         $joining = $request->routeIs('marketplace.public.join');
         $role = in_array($request->query('role'), ['customer', 'maker', 'market'], true) ? $request->query('role') : null;
-        if ($joining && $role === 'maker' && ! $identity && $request->query('via') === 'invite' && ! $request->isMethod('HEAD') && ! $request->session()->has('mm_invite_visit')) {
+        $invitation = $joining && $role === 'maker' && $request->query('via') === 'invite';
+        if ($invitation && ! $identity && ! $request->isMethod('HEAD') && ! $request->session()->has('mm_invite_visit')) {
             $market = $request->integer('event');
             $visit = (string) Str::uuid();
             DB::table('marketplace_invite_visits')->insert([
@@ -35,6 +36,10 @@ class AccountController extends Controller
         }
         $pendingProvider = in_array($request->query('provider'), ['google', 'facebook'], true) ? $request->query('provider') : null;
         $followMaker = ! $identity && $request->boolean('follow') ? $this->returnMaker($request) : null;
+        if ($invitation && ! $pendingProvider && ! $followMaker && ! $request->session()->has('errors')) {
+            return response()->view('marketplace.get-app')->header('Cache-Control', 'private, no-store');
+        }
+
         $shops = $identity?->memberships()->where('active', true)->where('role', 'owner')->with('maker')->get() ?? collect();
         $organizes = $identity && MarketOrganizer::where('identity_id', $identity->id)->where('status', 'approved')->exists();
         $profile = $identity ? DB::table('marketplace_customer_profiles')->where('identity_id', $identity->id)

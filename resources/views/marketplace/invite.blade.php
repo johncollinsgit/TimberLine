@@ -24,17 +24,17 @@ body.large #big{position:fixed;inset:0;background:white;width:100%;height:100%;z
 <body><main>
 <a href="/" aria-label="Markets and Makers home"><img class="brand" src="/images/marketplace/markets-makers-wordmark.png" alt="Markets &amp; Makers"></a>
 <small>{{ $booth ? 'Meet the maker' : ($label ?? 'For independent makers') }}</small>
-<h1>{{ $booth ? $label : 'Scan to join for free' }}</h1>
+<h1>{{ $booth ? $label : 'Scan to explore the app' }}</h1>
 <button id="big" aria-label="Enlarge or close QR code" aria-pressed="false"><img id="code" width="880" height="880" src="{{ $image }}" alt="QR code for {{ $url }}"></button>
-<p class="sub">{{ $booth ? 'Scan to follow my work and find my next market.' : 'Share your work. Find your next market.' }}</p>
-<a href="{{ $url }}" id="target">{{ $booth ? 'Visit my maker page' : 'Join as a maker' }}</a>
+<p class="sub">{{ $booth ? 'Scan to follow my work and find my next market.' : 'Add it to your home screen or look around first.' }}</p>
+<a href="{{ $url }}" id="target">{{ $booth ? 'Visit my maker page' : 'Open Markets & Makers' }}</a>
 <div class="actions"><button id="share">Share link</button><button id="save">Save QR</button><button id="print">Print</button></div>
 <p role="status" id="feedback"></p>
-<details class="helper"><summary>{{ $booth ? 'How to use your sign' : 'Choose a market or install' }}</summary>
+<details class="helper"><summary>{{ $booth ? 'How to use your sign' : 'Choose a market or save this code' }}</summary>
 @if(!$booth)
 <label>Where are you meeting makers?<select id="event"><option value="">Any market</option></select></label>
 <p>Choosing a market only records where the invitation started. Makers apply for events separately.</p>
-<p>Add this page to your home screen using your browser’s share or install menu. The general QR works offline after the first visit. Signup needs a connection.</p>
+<p>Save this invitation to your home screen to show the code offline. Makers can scan it to explore the app, install it or join for free. They’ll need a connection.</p>
 <a href="/makers">Show a maker profile</a> · <a href="/markets">Browse markets</a>
 @else
 <p>Print this sign for your booth or tap the code to fill your screen. Visitors can browse before joining.</p>

@@ -3,6 +3,8 @@
 use App\Http\Controllers\Marketplace\FieldController;
 use Illuminate\Support\Facades\Route;
 
+Route::view('/get-app', 'marketplace.get-app')->name('get-app');
+
 Route::controller(FieldController::class)->group(function () {
     Route::get('/invite', 'invite')->name('invite');
     Route::get('/invite/markets', 'markets')->name('invite.markets');

@@ -8,6 +8,7 @@
         ['Makers', '/makers', ['makers', 'makers/*']],
         ['Community', '/community/network', ['community', 'community/*']],
         ['Watch Live', '/watch/live', ['watch/live', 'watch/live/*']],
+        ['Get the app', '/get-app', ['get-app']],
         ['Invite a maker', '/invite', ['invite']],
         ['Sell', '/sell', ['sell', 'seller-fees', 'advertising']],
         ['Your account', '/account', ['account', 'account/*']],

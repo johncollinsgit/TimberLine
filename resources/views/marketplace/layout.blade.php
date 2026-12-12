@@ -1,3 +1,4 @@
+@php($publicMarket = app(\App\Services\Marketplace\MarketplaceAccess::class)->publicHost(request()->getHost()))
 <!doctype html>
 <html lang="en" class="market-public-site">
 <head>
@@ -6,14 +7,13 @@
     <meta name="description" content="Meet independent makers, watch them work and shop at markets across Upstate South Carolina, western North Carolina and north Georgia.">
     <title>@yield('title', 'The maker market') — Markets & Makers</title>
     <link rel="icon" type="image/png" href="/images/marketplace/markets-makers-mark.png?v=tent">
-    <link rel="apple-touch-icon" href="/images/marketplace/app-192.png">
-    <link rel="manifest" href="/images/marketplace/app.webmanifest">
-    <meta name="theme-color" content="#153f31">
-    <script>if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('/mm-worker.js').catch(()=>{});</script>
+    @if($publicMarket)
+        @include('marketplace.partials.app-head')
+    @endif
     @vite(['resources/css/marketplace.css', 'resources/js/marketplace-mobile-menu.js'])
     @stack('head')
 </head>
-@php($marketRoot = app(\App\Services\Marketplace\MarketplaceAccess::class)->publicHost(request()->getHost()) ? '' : rtrim(route('marketplace.public.home'),'/'))
+@php($marketRoot = $publicMarket ? '' : rtrim(route('marketplace.public.home'),'/'))
 @php($guestAccount = request()->routeIs('marketplace.public.account', 'marketplace.public.join', 'marketplace.public.facebook.email', 'marketplace.public.password.setup') && !isset($identity))
 <body class="{{ $guestAccount ? 'market-guest-account' : '' }} {{ request()->routeIs('marketplace.operator.*', 'marketplace.workspace.*', 'marketplace.public.maker.*') ? 'workspace-screen' : '' }}">
 <a class="skip-link" href="#main">Skip to content</a>
@@ -47,7 +47,7 @@
     @yield('content')
 </main>
 @unless($guestAccount)
-<footer class="site-footer"><div><a class="footer-brand" href="{{ $marketRoot }}/"><img class="market-wordmark" src="/images/marketplace/markets-makers-wordmark.png?v=tent" width="800" height="270" alt="Markets &amp; Makers"></a><a class="market-credit" href="https://evergrovesoftware.com/">by Evergrove Software</a><p>Independent makers in Upstate South Carolina, Western North Carolina and North Georgia.</p></div><nav aria-label="Footer"><a href="{{ $marketRoot }}/makers">Meet the makers</a><a href="{{ $marketRoot }}/sell">Sell with us</a><a href="{{ $marketRoot }}/invite">Invite a maker</a><a href="{{ $marketRoot }}/seller-fees">Selling fees</a><a href="{{ $marketRoot }}/advertising">Advertise</a><a href="{{ $marketRoot }}/policies/shipping">Shipping & pickup</a><a href="{{ $marketRoot }}/policies/return">Returns</a><a href="{{ $marketRoot }}/policies/privacy">Privacy</a><a href="{{ $marketRoot }}/account">Your orders</a><a href="{{ $marketRoot }}/help">Help &amp; Support</a></nav><div class="footer-bottom"><span>© {{ date('Y') }} Markets and Makers</span><span>Made with care. Connected by Everbranch.</span></div></footer>
+<footer class="site-footer"><div><a class="footer-brand" href="{{ $marketRoot }}/"><img class="market-wordmark" src="/images/marketplace/markets-makers-wordmark.png?v=tent" width="800" height="270" alt="Markets &amp; Makers"></a><a class="market-credit" href="https://evergrovesoftware.com/">by Evergrove Software</a><p>Independent makers in Upstate South Carolina, Western North Carolina and North Georgia.</p></div><nav aria-label="Footer"><a href="{{ $marketRoot }}/makers">Meet the makers</a><a href="{{ $marketRoot }}/sell">Sell with us</a><a href="{{ $marketRoot }}/get-app">Get the app</a><a href="{{ $marketRoot }}/invite">Invite a maker</a><a href="{{ $marketRoot }}/seller-fees">Selling fees</a><a href="{{ $marketRoot }}/advertising">Advertise</a><a href="{{ $marketRoot }}/policies/shipping">Shipping & pickup</a><a href="{{ $marketRoot }}/policies/return">Returns</a><a href="{{ $marketRoot }}/policies/privacy">Privacy</a><a href="{{ $marketRoot }}/account">Your orders</a><a href="{{ $marketRoot }}/help">Help &amp; Support</a></nav><div class="footer-bottom"><span>© {{ date('Y') }} Markets and Makers</span><span>Made with care. Connected by Everbranch.</span></div></footer>
 @endunless
 @stack('scripts')
 </body></html>

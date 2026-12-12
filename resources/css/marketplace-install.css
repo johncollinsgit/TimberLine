@@ -1,0 +1,49 @@
+@font-face { font-family: Barlow; font-weight: 400; src: url('/fonts/marketplace/barlow-regular.woff2') format('woff2'); font-display: swap; }
+@font-face { font-family: Barlow; font-weight: 600 800; src: url('/fonts/marketplace/barlow-semibold.woff2') format('woff2'); font-display: swap; }
+* { box-sizing: border-box; }
+:root { color: #153e30; background: #fffbf1; font: 17px/1.4 Barlow, sans-serif; }
+body, p, h1 { margin: 0; }
+main { display: grid; min-height: 100vh; min-height: 100svh; grid-template-rows: minmax(clamp(145px, 30svh, 320px), 1fr) auto; }
+.meadow { position: relative; background: #f5e9cb; }
+.meadow img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 70% 65%; }
+section { position: relative; width: min(100%, 462px); margin: 0 auto; padding: 0 24px calc(14px + env(safe-area-inset-bottom)); text-align: center; }
+.app-icon { display: block; margin: -54px auto 14px; border-radius: 23%; box-shadow: 0 0 0 4px #fffbf1, 0 4px 16px #162e1938; }
+h1 { font: 400 clamp(29px, 8.9vw, 42px)/1.12 Georgia, serif; letter-spacing: -.035em; }
+.intro { margin: 10px auto 20px; color: #40574b; max-width: 33ch; text-wrap: balance; }
+a, summary { color: inherit; font-weight: 600; cursor: pointer; text-decoration: none; }
+a:focus-visible, summary:focus-visible { outline: 3px solid #b35425; outline-offset: 3px; }
+summary, .explore { display: flex; align-items: center; justify-content: center; gap: 10px; border-radius: 14px; min-height: 52px; padding: 10px; transition: background-color .16s; }
+summary { background: #163f31; color: #fffdf4; list-style: none; }
+summary::-webkit-details-marker { display: none; }
+summary:hover { background: #21593d; }
+#install:not([hidden]), #install-status:not(:empty) { margin-bottom: 10px; }
+#install-status { font-size: 16px; }
+.instructions { padding: 13px 4px 4px; font-size: 16px; text-align: left; }
+.instructions p + p:not([hidden]) { margin-top: 4px; }
+.explore { border: 1px solid #97aa94; }
+.explore:hover { background: #edf2e8; }
+#install[hidden] ~ .explore { background: #163f31; color: #fffdf4; }
+a span { font-family: system-ui, sans-serif; font-size: 20px; line-height: 1; }
+nav { display: flex; justify-content: center; gap: clamp(18px, 7vw, 42px); margin: 7px 0 12px; }
+nav a, .join, .signin { min-height: 44px; display: inline-flex; align-items: center; gap: 5px; }
+nav a:hover, .join:hover, .signin strong { text-decoration: underline; text-underline-offset: 3px; }
+.maker { border-top: 1px solid #dbd9c5; padding-top: 11px; }
+.join { font-size: 20px; color: #90461e; gap: 8px; }
+.maker p { max-width: 30ch; margin: 0 auto; text-wrap: balance; color: #435849; }
+.signin { font-size: 15px; font-weight: 400; margin-top: 10px; }
+@media (max-height: 740px) and (max-width: 859px) {
+    main { grid-template-rows: minmax(110px, 1fr) auto; }
+    .app-icon { width: 64px; height: 64px; margin: -40px auto 10px; }
+    .intro { margin: 8px auto 14px; }
+    nav { margin: 3px 0 6px; }
+    .maker { padding-top: 4px; }
+    .signin { margin-top: 4px; }
+}
+@media (min-width: 860px) {
+    main { grid-template-columns: minmax(0, 1fr) minmax(450px, 43vw); grid-template-rows: auto; }
+    .meadow img { object-position: 65% center; }
+    section { align-self: center; padding: 40px 42px; }
+    .app-icon { margin-top: 0; }
+    h1 { font-size: 40px; }
+}
+@media (display-mode: standalone) { #install { display: none; } }

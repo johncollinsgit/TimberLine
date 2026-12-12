@@ -47,8 +47,17 @@ it('serves a session-free invite, a distinct booth code and only records invitat
     $this->shop->update(['status' => 'pending']);
     $this->get($this->site.'/invite/booth/'.$this->shop->id)->assertNotFound();
     $this->get($this->site.'/invite?market=999')->assertNotFound();
+    $this->get($this->site.'/get-app')->assertOk()->assertSee('/images/marketplace/app.webmanifest')->assertDontSee('invite.webmanifest');
+    $this->assertDatabaseCount('marketplace_invite_visits', 0);
+    $this->get($this->site.'/join?role=maker&via=invite')->assertOk()
+        ->assertSee('Add to Home Screen')->assertSee('Explore first')->assertSee('/join?role=maker')
+        ->assertSee('Start my maker page')->assertDontSee('community-access');
     $this->get($this->site.'/join?role=maker&via=invite')->assertOk();
-    $this->get($this->site.'/join?role=maker&via=invite')->assertOk();
+    $this->get($this->site.'/join?role=maker')->assertOk()->assertSee('community-access')
+        ->assertSee('value="maker" required checked', false)->assertDontSee('Add to Home Screen');
+    $this->get($this->site.'/join?role=market&via=invite')->assertOk()->assertSee('community-access')->assertDontSee('Add to Home Screen');
+    $this->get($this->site.'/join?role=maker&via=invite&provider=google')->assertOk()->assertSee('community-access');
+    $this->get('https://app.theeverbranch.test/get-app')->assertNotFound();
     expect(DB::table('marketplace_invite_visits')->count())->toBe(1)
         ->and(DB::table('marketplace_memberships')->count())->toBe(0);
 });

@@ -2,6 +2,7 @@
   "id": "/",
   "name": "Markets & Makers",
   "short_name": "Markets",
+  "description": "Meet independent makers, watch them at work and find your next market.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

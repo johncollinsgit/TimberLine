@@ -99,8 +99,8 @@ test('an existing checkout opens directly to its order confirmation', async ({ p
     await page.route('**' + receipt, route => route.fulfill({
         contentType: 'text/html',
         body: readFileSync('storage/framework/testing/marketplace-console/checkout-confirmed.html', 'utf8')
-            .replaceAll('https://marketsandmakers.test', 'http://127.0.0.1:4178')
-            .replaceAll('http://localhost', 'http://127.0.0.1:4178'),
+            .replaceAll('https://marketsandmakers.test', new URL(route.request().url()).origin)
+            .replaceAll('http://localhost', new URL(route.request().url()).origin),
     }));
     await page.goto(receipt);
     await expect(page.getByRole('heading', { name: /confirmed/i })).toBeVisible();
@@ -182,8 +182,8 @@ test('the private passport fits narrow screens and keeps the collection links in
     await page.route('**/account', route => route.fulfill({
         contentType: 'text/html',
         body: readFileSync('storage/framework/testing/marketplace-console/member-passport.html', 'utf8')
-            .replaceAll('https://marketsandmakers.test', 'http://127.0.0.1:4178')
-            .replaceAll('http://localhost', 'http://127.0.0.1:4178'),
+            .replaceAll('https://marketsandmakers.test', new URL(route.request().url()).origin)
+            .replaceAll('http://localhost', new URL(route.request().url()).origin),
     }));
     await page.goto('/account');
     const passport = page.getByRole('region', {name: 'Market Passport'});

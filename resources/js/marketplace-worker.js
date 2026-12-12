@@ -1,5 +1,6 @@
-const version = 'mm-public-invite-v2';
-const assets = ['/images/marketplace/markets-makers-wordmark.png','/images/marketplace/welcome/blue-ridge.webp','/images/marketplace/app-192.png','/images/marketplace/app-512.png'];
+const version = 'mm-public-invite-v3';
+const offline = '/images/marketplace/offline.html';
+const assets = [offline, '/images/marketplace/markets-makers-wordmark.png','/images/marketplace/welcome/blue-ridge.webp','/images/marketplace/app-192.png','/images/marketplace/app-512.png'];
 self.addEventListener('install', event => event.waitUntil((async () => {
     const cache = await caches.open(version);
     const response = await fetch('/invite', { credentials:'omit', redirect:'error' });
@@ -17,6 +18,6 @@ self.addEventListener('fetch', event => {
     if(req.method!=='GET'||url.origin!==location.origin||url.search) return;
     if (assets.includes(url.pathname)) event.respondWith(caches.open(version).then(async c => (await c.match(req)) || fetch(req)));
     if(req.mode==='navigate' && ['/invite','/'].includes(url.pathname)){
-        event.respondWith(fetch(req).catch(async () => (await caches.open(version)).match('/invite')));
+        event.respondWith(fetch(req).catch(async () => (await caches.open(version)).match(url.pathname === '/invite' ? '/invite' : offline)));
     }
 });
