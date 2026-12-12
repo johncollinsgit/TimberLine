@@ -80,11 +80,19 @@
         @php
             $draft = $entry?->submission ?? [];
             $photos = app(\App\Services\Marketplace\MakerProfile::class)->photos($maker);
+            $requirements = $call->details['requirements'] ?? [];
+            $applicationScope = $market->id.'-'.$maker->id.'-'.$call->revision;
+            $retry = old('application_scope') === $applicationScope;
+            $answerFor = static function (string $field, $saved = '') use ($retry): string {
+                $value = $retry ? old($field, $saved) : $saved;
+                return is_string($value) ? $value : '';
+            };
         @endphp
         <section class="paper">
             <h2>Apply with {{ $maker->name }}</h2>
-            <form method="post" action="{{ route('marketplace.public.applications.submit', [$market->id, $maker->id]) }}" class="form-grid">
+            <form method="post" action="{{ route('marketplace.public.applications.submit', [$market->id, $maker->id]) }}" class="form-grid" id="maker-application">
                 @csrf
+                <input type="hidden" name="application_scope" value="{{ $applicationScope }}">
                 <input type="hidden" name="revision" value="{{ $entry?->revision ?? 0 }}">
                 <input type="hidden" name="call_revision" value="{{ $call->revision }}">
                 <input type="hidden" name="event_version" value="{{ app(\App\Services\Marketplace\MarketApplications::class)->eventVersion($market) }}">
@@ -92,27 +100,29 @@
                     @if($call->categories())
                         <select name="category" required>
                             <option value="">Choose a category</option>
-                            @foreach($call->categories() as $category)<option @selected(old('category', $draft['category'] ?? '') === $category)>{{ $category }}</option>@endforeach
+                            @foreach($call->categories() as $category)<option @selected($answerFor('category', $draft['category'] ?? '') === $category)>{{ $category }}</option>@endforeach
                         </select>
                     @else
-                        <input name="category" maxlength="120" required value="{{ old('category', $draft['category'] ?? '') }}" placeholder="Ceramics, fiber art, baked goods…">
+                        <input name="category" maxlength="120" required value="{{ $answerFor('category', $draft['category'] ?? '') }}" placeholder="Ceramics, fiber art, baked goods…">
                     @endif
                 </label>
-                <label>Portfolio link (optional)<input type="url" name="portfolio" maxlength="1000" placeholder="https://" value="{{ old('portfolio', $draft['portfolio'] ?? '') }}"></label>
-                <label class="full">What do you make, and how?<textarea name="statement" rows="5" maxlength="2500" required>{{ old('statement', $draft['statement'] ?? \Illuminate\Support\Str::limit($maker->story, 2500, '')) }}</textarea></label>
-                @if($photos)
+                <label>Portfolio link (optional)<input type="url" name="portfolio" maxlength="1000" placeholder="https://" value="{{ $answerFor('portfolio', $draft['portfolio'] ?? '') }}"></label>
+                <label class="full">What do you make, and how?<textarea name="statement" rows="5" maxlength="2500" required>{{ $answerFor('statement', $draft['statement'] ?? \Illuminate\Support\Str::limit($maker->story, 2500, '')) }}</textarea></label>
+                @if($photos && !isset($requirements['portfolio_set']))
+                    @php($samples = $retry ? (array) old('photos', []) : (empty($draft['jury_photos']) ? ($draft['photos'] ?? []) : []))
                     <fieldset class="full"><legend>Show up to five photos from your gallery</legend>
                         <div class="samples">
                             @foreach($photos as $photo => $caption)
-                                <label><input type="checkbox" name="photos[]" value="{{ $photo }}" @checked(in_array($photo, (array) old('photos', $draft['photos'] ?? []), true))>
-                                    <img src="{{ route('marketplace.public.maker.photo', [$maker->slug, $photo]) }}" alt="" loading="lazy">{{ $caption }}</label>
+                                <label><input type="checkbox" name="photos[]" value="{{ $photo }}" @checked(in_array($photo, $samples, true))>
+                                    <img src="{{ route('marketplace.public.maker.photos.preview', [$maker->id, $photo]) }}" alt="" loading="lazy">{{ $caption }}</label>
                             @endforeach
                         </div>
                     </fieldset>
                 @endif
-                <label class="full">Space, power or access needs (optional)<textarea name="booth_needs" maxlength="1000">{{ old('booth_needs', $draft['booth_needs'] ?? '') }}</textarea></label>
+                <label class="full">Space, power or access needs (optional)<textarea name="booth_needs" maxlength="1000">{{ $answerFor('booth_needs', $draft['booth_needs'] ?? '') }}</textarea></label>
+                @include('marketplace.applications.questions')
                 @if($call->details['question'] ?? null)
-                    <label class="full">{{ $call->details['question'] }}<textarea name="answer" maxlength="1500" required>{{ old('answer', ($draft['question'] ?? null) === $call->details['question'] ? ($draft['answer'] ?? '') : '') }}</textarea></label>
+                    <label class="full">{{ $call->details['question'] }}<textarea name="answer" maxlength="1500" required>{{ $answerFor('answer', ($draft['question'] ?? null) === $call->details['question'] ? ($draft['answer'] ?? '') : '') }}</textarea></label>
                 @endif
                 <label class="full check"><input type="checkbox" name="agree" value="1" required> I’ve reviewed this date, location and booth terms. I’ll confirm my attendance if I accept an offer.</label>
                 <div class="full inline-actions">

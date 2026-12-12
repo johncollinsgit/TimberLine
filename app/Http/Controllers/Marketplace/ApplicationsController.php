@@ -9,6 +9,7 @@ use App\Models\Marketplace\Market;
 use App\Models\Marketplace\MarketCall;
 use App\Services\Marketplace\MarketApplications;
 use App\Services\Marketplace\MarketplaceAccess;
+use App\Services\Marketplace\MarketQuestions;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
@@ -35,7 +36,9 @@ class ApplicationsController extends Controller
         $editable = $call && $market->starts_at->isFuture() && ! in_array($participation?->status, ['invited', 'applied', 'approved'], true)
             && ($entry?->status === 'revision' || ($call->accepting($market) && in_array($entry?->status, [null, 'draft', 'withdrawn'], true)));
 
-        return response()->view('marketplace.applications.apply', compact('market', 'call', 'identity', 'shops', 'maker', 'entry', 'participation', 'editable'))
+        $reuse = $editable && $maker && $identity ? MarketQuestions::previous($call, $maker->id, $identity->id) : [];
+
+        return response()->view('marketplace.applications.apply', compact('reuse', 'market', 'call', 'identity', 'shops', 'maker', 'entry', 'participation', 'editable'))
             ->header('Cache-Control', 'private, no-store');
     }
 
@@ -51,6 +54,10 @@ class ApplicationsController extends Controller
             'booth_needs' => 'nullable|string|max:1000', 'answer' => 'nullable|string|max:1500',
             'portfolio' => ['nullable', 'url:https', 'max:1000', $this->publicUrl(...)],
             'photos' => 'nullable|array|max:5', 'photos.*' => 'uuid|distinct',
+            'answers' => 'nullable|array|max:20', 'answers.*' => 'nullable|string|max:1500',
+            'extra_answers' => 'nullable|array|max:5', 'extra_answers.*' => 'nullable|string|max:1500',
+            'jury_photos' => 'nullable|array:'.implode(',', MarketQuestions::SLOTS),
+            'jury_photos.*' => 'nullable|uuid',
             'agree' => 'accepted_if:action,submit',
         ]);
         $entry = $this->applications->submit($marketId, $makerId, $identity, $data);
@@ -90,6 +97,10 @@ class ApplicationsController extends Controller
             'closes_at' => 'nullable|date_format:Y-m-d\TH:i',
             'capacity' => 'nullable|integer|min:1|max:10000',
             'terms' => 'nullable|string|max:4000', 'categories' => 'nullable|string|max:500',
+            'requirements' => 'nullable|array:'.implode(',', array_keys(MarketQuestions::fields())),
+            'requirements.*' => 'required|in:off,optional,required',
+            'extra_questions' => 'nullable|array|list|max:5',
+            'extra_questions.*' => 'nullable|string|max:500',
             'question' => 'nullable|string|max:500', 'fee' => 'nullable|string|max:180',
             'rows' => 'nullable|integer|min:1|max:26', 'columns' => 'nullable|integer|min:1|max:30',
         ]);

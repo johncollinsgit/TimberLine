@@ -57,7 +57,7 @@ class MarketApplications
             $call->fill(['mode' => $data['mode'], 'capacity' => $data['capacity'] ?? null,
                 'closes_at' => $close, 'revision' => $call->revision + 1,
                 'owner_id' => $call->owner_id ?? $identity->id,
-                'details' => array_intersect_key($data, array_flip(['url', 'terms', 'categories', 'question', 'rows', 'columns', 'fee']))]);
+                'details' => MarketQuestions::details($call, $data)]);
             $call->save();
             Audit::create(['identity_id' => $identity->id, 'action' => 'market.application_settings', 'subject_id' => $marketId,
                 'details' => ['mode' => $call->mode, 'revision' => $call->revision]]);
@@ -108,7 +108,7 @@ class MarketApplications
                         if ($call->categories() && ! in_array($data['category'], $call->categories(), true)) {
                             throw ValidationException::withMessages(['category' => 'Choose one of this event’s categories.']);
                         }
-                        if (! empty($call->details['question']) && empty($data['answer'])) {
+                        if (filled($call->details['question'] ?? null) && blank($data['answer'] ?? null)) {
                             throw ValidationException::withMessages(['answer' => 'Please answer the organizer’s question.']);
                         }
                     }
@@ -116,7 +116,7 @@ class MarketApplications
                         'terms' => $call->details['terms'] ?? null, 'fee' => $call->details['fee'] ?? null,
                         'question' => $call->details['question'] ?? null, 'call_revision' => $call->revision,
                         'event' => $this->eventDetails($market), 'identity_id' => $identity->id,
-                        'photos' => array_values($data['photos'] ?? []),
+                        ...MarketQuestions::snapshot($call, $data, $photos),
                         ...array_intersect_key($data, array_flip(['statement', 'category', 'portfolio', 'booth_needs', 'answer'])),
                     ];
                     // A private revision draft must remain eligible for resubmission after the public deadline.

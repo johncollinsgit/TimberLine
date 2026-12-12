@@ -32,7 +32,7 @@
                 <label>Maker capacity (optional)<input type="number" name="capacity" min="1" max="10000" value="{{ old('capacity', $call->capacity) }}"><small>Includes invitations, offers and confirmed shops.</small></label>
                 <label data-mode="hosted">Apply by ({{ $market->timezone }})<input type="datetime-local" name="closes_at" value="{{ old('closes_at', $call->closes_at?->timezone($market->timezone)->format('Y-m-d\TH:i')) }}"><small>Leave blank to close at opening time.</small></label>
                 <label data-mode="hosted" class="full">Categories, separated by commas<input name="categories" maxlength="500" placeholder="Pottery, Textiles, Jewelry" value="{{ old('categories', $details['categories'] ?? '') }}"><small>Leave blank to let makers describe their category.</small></label>
-                <label data-mode="hosted" class="full">One question for every maker (optional)<input name="question" maxlength="500" value="{{ old('question', $details['question'] ?? '') }}"></label>
+                @include('marketplace.applications.question-builder')
                 <label data-mode="hosted" class="full">Booth fees (optional)<input name="fee" maxlength="180" placeholder="For example, $45 for a 10 × 10 space" value="{{ old('fee', $details['fee'] ?? '') }}"><small>Show the cost up front. You collect any fees separately.</small></label>
                 <label data-mode="hosted" class="full">Terms and setup instructions<textarea name="terms" rows="4" maxlength="4000">{{ old('terms', $details['terms'] ?? '') }}</textarea></label>
                 <label>Rows of booths<input type="number" name="rows" min="1" max="26" value="{{ old('rows', $details['rows'] ?? 4) }}"></label>
@@ -115,9 +115,13 @@
     if (settings) {
         const update = () => {
             const mode = settings.querySelector('[name=mode]:checked')?.value;
-            settings.querySelectorAll('[data-mode]').forEach(label => label.hidden = label.dataset.mode !== mode);
+            settings.querySelectorAll('[data-mode]').forEach(group => {
+                group.hidden = group.dataset.mode !== mode;
+                if (group instanceof HTMLFieldSetElement) group.disabled = group.hidden;
+            });
         };
         settings.addEventListener('change', update);
+        window.addEventListener('pageshow', update);
         update();
     }
     const search = document.querySelector('#call-search');
