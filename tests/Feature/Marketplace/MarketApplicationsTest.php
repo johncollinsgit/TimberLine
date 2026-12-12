@@ -109,12 +109,14 @@ test('a local deadline closes intake, preserves revision requests and prevents a
     expect(MarketCall::sole()->accepting($this->market))->toBeFalse();
     $this->withSession($this->owner)->post($this->submit, [...$this->form, 'revision' => 2])->assertConflict();
     $this->form['event_version'] = app(MarketApplications::class)->eventVersion($this->market);
-    $this->post($this->submit, [...$this->form, 'revision' => 2])->assertSessionHasNoErrors();
-    $this->withSession($this->org)->post($this->review, ['action' => 'offer', 'revision' => 3])->assertSessionHasNoErrors();
+    $this->post($this->submit, [...$this->form, 'revision' => 2, 'action' => 'draft'])->assertSessionHasNoErrors();
+    $this->get($this->apply)->assertOk()->assertSee('Check the new address')->assertSee('Send application');
+    $this->post($this->submit, [...$this->form, 'revision' => 3])->assertSessionHasNoErrors();
+    $this->withSession($this->org)->post($this->review, ['action' => 'offer', 'revision' => 4])->assertSessionHasNoErrors();
     $other = Maker::create(['name' => 'The Press', 'slug' => 'the-press', 'city' => 'Easley', 'story' => 'Ink', 'status' => 'approved']);
     $this->post($this->host.'/organizer/markets/'.$this->market->id.'/makers', ['maker_id' => $other->id, 'action' => 'invite'])->assertConflict();
-    $this->withSession($this->owner)->post($this->submit, ['action' => 'withdraw', 'revision' => 4])->assertSessionHasNoErrors();
-    $this->post($this->submit, [...$this->form, 'revision' => 5])->assertConflict();
+    $this->withSession($this->owner)->post($this->submit, ['action' => 'withdraw', 'revision' => 5])->assertSessionHasNoErrors();
+    $this->post($this->submit, [...$this->form, 'revision' => 6])->assertConflict();
     expect(app(MarketApplications::class)->reserved($this->market->id))->toBe(0);
 });
 

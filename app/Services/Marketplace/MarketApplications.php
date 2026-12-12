@@ -119,9 +119,11 @@ class MarketApplications
                         'photos' => array_values($data['photos'] ?? []),
                         ...array_intersect_key($data, array_flip(['statement', 'category', 'portfolio', 'booth_needs', 'answer'])),
                     ];
-                    $entry->status = $action === 'draft' ? 'draft' : 'submitted';
+                    // A private revision draft must remain eligible for resubmission after the public deadline.
+                    $revisionDraft = $action === 'draft' && $entry->status === 'revision';
+                    $entry->status = $revisionDraft ? 'revision' : ($action === 'draft' ? 'draft' : 'submitted');
                     $entry->reviews = null;
-                    $entry->feedback = null;
+                    $entry->feedback = $revisionDraft ? $entry->feedback : null;
                     $entry->submitted_at = $action === 'draft' ? null : now();
                 }
             }

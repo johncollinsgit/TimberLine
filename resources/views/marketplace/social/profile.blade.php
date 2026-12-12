@@ -1,5 +1,6 @@
 @extends('marketplace.layout')
 @section('title', $name.' · Community')
+@push('head') @vite('resources/js/marketplace-feed.js') @endpush
 @section('content')
 <div class="page-shell community-page social-network community-photo-page">
     @if($cover)
@@ -14,6 +15,14 @@
             @if($maker)<a class="text-link" href="{{ route('marketplace.public.maker', $maker->slug) }}">View maker profile</a>@endif
         </header>
     @endif
+    <details class="community-compose" data-share-post>
+        <summary>Share {{ $ownProfile ? 'my' : 'this' }} community profile</summary>
+        <div class="stack">
+            <label>Profile link<input type="url" readonly value="{{ route('marketplace.public.social.profile', [$kind, $target]) }}"></label>
+            <button class="button secondary compact" type="button" hidden data-title="{{ $name }} on Markets &amp; Makers">Share link</button>
+            <small role="status"></small>
+        </div>
+    </details>
     @if($passport)
         @include('marketplace.partials.market-passport')
     @elseif($ownProfile && $kind === 'person')

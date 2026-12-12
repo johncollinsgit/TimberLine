@@ -53,6 +53,7 @@
     @endif
     @unless($passport['public'])
         <div class="passport-actions">
+            @if($passport['visible'])<a href="{{ route('marketplace.public.social.profile', ['person', $identity->id]) }}">View public profile</a>@endif
             <a href="{{ route('marketplace.public.markets') }}">Find a market</a>
             <a href="{{ route('marketplace.public.makers') }}">Choose favorite makers</a>
             <a href="{{ route('marketplace.public.shop') }}">Save a find</a>

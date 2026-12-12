@@ -424,8 +424,13 @@ On the deployed application host, `php artisan marketplace:modern-forestry-film`
 shows the verified source and current publication. `--publish` creates a separate
 long-film post and withdraws “Pricing a first candle batch” in one transaction.
 `--restore` restores the old post and withdraws the film. Each post retains its
-own views, media and original history. The film plays through YouTube’s official
-embeddable player. The direct YouTube link remains available if the player is blocked.
+own views, media and original history. Provider-only videos open at the official source.
+External visits do not count as local plays. Uploaded films retain inline playback,
+captions and timed products. The live link checks the current session before leaving the site.
+
+### Market Passport and profile privacy
+
+The account page calculates stamps from distinct paid pickup orders with a collected, positive-value line, approved favorites in Top 8 and saved items. Test orders, purchases under review, imported receipts and fully refunded pickups are excluded. Removing a save or favorite adjusts progress. The passport is private until the member opts into both a discoverable profile and sharing their passport in **Community preferences**. Only achieved milestones appear publicly. Favorite maker names also require the member to enable Top 8 sharing. Disabling either permission withdraws those names from the profile.
 
 ### Maker Plus founding pilot
 

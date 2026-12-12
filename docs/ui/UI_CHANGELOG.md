@@ -4,6 +4,8 @@ The Everbranch operator console links to HQ for earnings, unpaid commissions, co
 
 ## Markets & Makers visits and reporting
 
+Guests can browse immediately and dismiss the optional introduction. The phone bar links directly to the maker feed, shop, markets and watch pages. Public community profiles have a share link. Account holders see their own Market Passport and can opt into sharing earned stamps. Provider video links open at the source. Uploaded videos keep the local player.
+
 Market listings show a credited photo or a date and time panel. Instagram credits link to the source. The directory supports visit dates and map highlighting. Event pages bring directions, calendar links, organizer claims and application options together. Signed-in members can flag posts, comments, shops and videos. Staff can review public edits and take action from community moderation.
 
 ## Tina Collins Dance & Sign
