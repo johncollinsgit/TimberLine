@@ -1,4 +1,5 @@
 import './marketplace-feed.js';
+import {mountClips} from './marketplace-clips.js';
 import {mountFilm} from './marketplace-film.js';
 import {mountTranscript} from './marketplace-transcript.js';
 import '../css/marketplace-videos.css';
@@ -21,6 +22,9 @@ const watchLibrary = document.querySelector('[data-watch-library]');
 if (watchLibrary) {
     import('./marketplace-watch.js').then(({mountWatch}) => mountWatch(watchLibrary));
 }
+
+const clips = document.querySelector('[data-clips]');
+if (clips) mountClips(clips);
 
 const editor = document.querySelector('[data-video-editor]');
 if (editor) {

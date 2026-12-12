@@ -7,6 +7,7 @@ use App\Models\Marketplace\Audit;
 use App\Models\Marketplace\Connection;
 use App\Models\Marketplace\Listing;
 use App\Models\Marketplace\Maker;
+use App\Models\Marketplace\Market;
 use App\Models\Marketplace\MarketOrganizer;
 use App\Models\Marketplace\Operation;
 use App\Models\Marketplace\Order;
@@ -52,11 +53,19 @@ class OperatorController extends Controller
             ? ($merchantTenant->brandProfile?->display_name ?: app(\App\Services\Tenancy\TenantBrandProfileService::class)->defaultAttributes($merchantTenant)['display_name'])
             : 'Dedicated merchant';
 
+        $requests = $tab === 'markets' ? MarketOrganizer::whereIn('status', ['requested', 'approved'])
+            ->with('identity:id,email', 'market:id,name,slug,starts_at,ends_at,address,timezone,status,superseded_by_market_id', 'market.source')->orderByRaw("case when status = 'requested' then 0 else 1 end")
+            ->latest('id')->paginate(15, ['*'], 'organizers')->withQueryString()->fragment('organizer-access') : null;
+        // Only load the lightweight date list for a page with an unlisted request.
+        $needsDates = $requests?->getCollection()->contains(fn ($claim) => $claim->status === 'requested' && ! $claim->market_id)
+            && $access->canConfirmOrganizer($request->user());
+
         return view('marketplace.operator', [
             ...$report,
-            'organizerRequests' => $tab === 'markets' ? MarketOrganizer::whereIn('status', ['requested', 'approved'])
-                ->with('identity:id,email', 'market:id,name,slug,starts_at,ends_at,address,timezone,status', 'market.source')->orderByRaw("case when status = 'requested' then 0 else 1 end")
-                ->latest('id')->paginate(15, ['*'], 'organizers')->withQueryString()->fragment('organizer-access') : null,
+            'organizerRequests' => $requests,
+            'claimDates' => $needsDates ? Market::whereIn('status', ['draft', 'published'])->whereNull('superseded_by_market_id')
+                ->where('ends_at', '>=', now())->orderBy('starts_at')->orderBy('name')
+                ->get(['id', 'name', 'address', 'starts_at', 'ends_at', 'timezone', 'status']) : collect(),
             'markets' => \App\Models\Marketplace\Market::with('makers', 'pickupLocation')->latest('starts_at')->limit(100)->get(),
             'tab' => $tab, 'settings' => $settings, 'connection' => Connection::query()->find($settings->connection_id), 'blockers' => $checkout->blockers(),
             'merchantStore' => $merchantStore, 'consoleBusinessName' => $brandName,

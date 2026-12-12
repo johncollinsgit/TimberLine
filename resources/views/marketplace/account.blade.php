@@ -5,7 +5,7 @@
 @if(!$identity)
     <section class="account-entry" aria-labelledby="account-entry-title">
         @php($accessMode = in_array(request('access'), ['reset', 'email'], true) ? request('access') : null)
-        @php($context = request()->only('role', 'maker', 'follow', 'claim_market', 'security'))
+        @php($context = [...request()->only('role', 'maker', 'follow', 'security'), ...\App\Services\Marketplace\MemberSession::organizerIntent(request()->only('role', 'claim_market', 'action'))])
         <h1 id="account-entry-title">{{ $joining ? 'Create your account' : match ($accessMode) { 'reset' => 'Set or reset your password', 'email' => 'Sign in with an email link', default => 'Sign in to Markets & Makers' } }}</h1>
         @if($joining && $role === 'maker')
             <p class="account-entry-note">Start your free maker page. Choose a few favorites from your shop, or come back to add products later.</p>
@@ -61,7 +61,7 @@
                 @unless($accessMode)<a href="{{ route('marketplace.public.account', [...$context, 'access' => 'email']) }}">Email me a sign-in link</a>@endunless
                 <a href="{{ route('marketplace.public.join', $context) }}">New here? Create an account</a>
             @endunless
-            @if($pendingProvider)<a href="{{ route('marketplace.public.join', request()->only('maker', 'follow', 'role', 'claim_market')) }}">Other sign-up options</a>@endif
+            @if($pendingProvider)<a href="{{ route('marketplace.public.join', Arr::except($context, 'security')) }}">Other sign-up options</a>@endif
             <a href="{{ route('marketplace.public.home') }}">Browse as a guest</a>
         </nav>
     </section>

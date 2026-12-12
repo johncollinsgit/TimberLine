@@ -9,7 +9,9 @@
         @if(request()->boolean('password_setup'))<input type="hidden" name="password_setup" value="1">@endif
         @if(request()->boolean('remember_workspace'))<input type="hidden" name="remember_workspace" value="1">@endif
         @if(request()->boolean('returning'))<input type="hidden" name="returning" value="1">@endif
-        @if($role === 'market' && request()->integer('claim_market') > 0)<input type="hidden" name="claim_market" value="{{ request()->integer('claim_market') }}">@endif
+        @foreach(Arr::except(\App\Services\Marketplace\MemberSession::organizerIntent(request()->only('role', 'claim_market', 'action')), 'role') as $key => $value)
+            <input type="hidden" name="{{ $key }}" value="{{ $value }}">
+        @endforeach
         @if($returnMaker)<input type="hidden" name="maker" value="{{ $returnMaker }}">@endif @if($security)<input type="hidden" name="security" value="1">@endif@if($followMaker)<input type="hidden" name="follow_key" value="{{ request('follow_key') }}">@endif<button class="button">{{ $socialLogin ? 'Connect '.ucfirst($socialLogin['provider']).' and sign in' : ($followMaker ? 'Sign in and follow' : 'Confirm sign-in') }}</button></form>
 </section></div>
 @endsection

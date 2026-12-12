@@ -20,14 +20,21 @@
             @if($claim->context)<p class="preserve-lines">{{ $claim->context }}</p>@endif
             <form class="inline-actions" method="post" action="{{ route('marketplace.operator.markets.organizers', $claim->id) }}">@csrf
                 @if($claim->status === 'requested')
-                    @unless($claim->market_id)
-                        <label>Event to assign<select name="market_id">
+                    @php($available = $claim->market_id
+                        ? $claim->market && ! $claim->market->superseded_by_market_id && in_array($claim->market->status, ['draft', 'published'], true) && $claim->market->ends_at->gte(now())
+                        : $claimDates->isNotEmpty())
+                    @if(! $claim->market_id && $available)
+                        <label>Event to assign<select name="market_id" required>
                             <option value="">Choose the event to approve</option>
-                            @foreach($markets as $event)<option value="{{ $event->id }}">{{ $event->name }} · {{ $event->starts_at->timezone($event->timezone)->format('M j, Y') }}</option>@endforeach
+                            @foreach($claimDates as $event)<option value="{{ $event->id }}">{{ $event->name }} · {{ $event->dateLabel() }} · {{ $event->address }}{{ $event->status === 'draft' ? ' (draft)' : '' }}</option>@endforeach
                         </select></label>
-                    @endunless
-                    <button class="button compact" name="decision" value="approve">Grant organizer access</button>
-                    <button class="button compact secondary" name="decision" value="decline">Decline request</button>
+                    @endif
+                    @if($available)
+                        <button class="button compact" name="decision" value="approve">Grant organizer access</button>
+                    @else
+                        <p>{{ $claim->market_id ? 'This date is no longer available for approval.' : 'Add an upcoming market date before assigning this request.' }}</p>
+                    @endif
+                    <button class="button compact secondary" name="decision" value="decline" formnovalidate>Decline request</button>
                 @else
                     <button class="button compact secondary" name="decision" value="revoke">Revoke organizer access</button>
                 @endif

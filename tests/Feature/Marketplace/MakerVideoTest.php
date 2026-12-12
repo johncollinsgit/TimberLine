@@ -79,7 +79,7 @@ beforeEach(function () {
     Route::setRoutes($sorted);
     $this->withoutVite();
     Http::preventStrayRequests();
-    Storage::fake('marketplace_video');
+    Storage::fake('marketplace_video')->put('render.mp4', 'studio fixture');
     Queue::fake();
     $tenant = Tenant::create(['name' => 'Markets and Makers', 'slug' => 'markets-and-makers']);
     Store::create(['tenant_id' => $tenant->id, 'name' => $tenant->name, 'host' => 'marketsandmakers.test', 'verified_at' => now()]);
@@ -168,6 +168,7 @@ it('exports the maker editor and shoppable player for the isolated browser fixtu
     $second = $video->replicate();
     $second->title = 'Second studio film';
     $second->save();
+    file_put_contents($directory.'/video-clips.html', $this->get($this->published.'/watch/clips')->assertOk()->getContent());
     file_put_contents($directory.'/video-inline.html', $this->get($this->published.'/watch')->assertOk()->getContent());
     $this->maker->update(['slug' => 'modern-forestry-nmeiji']);
     $film = MakerVideo::create(['maker_id' => $this->maker->id, 'title' => 'Modern Forestry story fixture',

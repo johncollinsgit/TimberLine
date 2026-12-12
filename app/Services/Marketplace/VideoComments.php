@@ -1,0 +1,82 @@
+<?php
+
+namespace App\Services\Marketplace;
+
+use App\Models\Marketplace\CommunityEntry;
+use App\Models\Marketplace\Identity;
+use App\Models\Marketplace\MakerVideo;
+use Illuminate\Contracts\Encryption\DecryptException;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\DB;
+
+class VideoComments
+{
+    public function __construct(private MarketplaceAccess $access, private CommunityAuthors $authors) {}
+
+    public function panel(Request $request, MakerVideo $video): array
+    {
+        // A clip shelf can render several comment panels in the same request.
+        if (! $request->attributes->has('video_comment_actor')) {
+            $viewer = $this->access->identity($request);
+            $request->attributes->set('video_comment_actor', [$viewer, $viewer ? $this->authors->choices($viewer) : collect()]);
+        }
+        [$viewer, $authors] = $request->attributes->get('video_comment_actor');
+        $origin = null;
+        if ($request->routeIs('marketplace.public.watch.clips')) {
+            $origin = Crypt::encryptString(json_encode([$video->id, max(1, $request->integer('page', 1)), $request->filled('maker')], JSON_THROW_ON_ERROR));
+        }
+        $page = $request->integer('comments') === $video->id ? max(1, min(10000, $request->integer('comments_page'))) : 1;
+        $comments = CommunityEntry::published($video->id)->where('video_revision', $video->revision)
+            ->latest('published_at')->latest('id')->simplePaginate(10, ['id', 'body', 'identity_id', 'actor_kind', 'public_name', 'published_at'], 'comments_page', $page);
+        $comments->appends(['comments' => $video->id])->fragment('video-comments-'.$video->id);
+        if ($origin) {
+            $comments->appends(array_filter(['page' => $request->integer('page') > 1 ? $request->integer('page') : null,
+                'maker' => $request->filled('maker') ? $video->maker->slug : null]))->fragment('clip-'.$video->id);
+        }
+
+        return compact('viewer', 'authors', 'comments', 'origin');
+    }
+
+    public function submit(Identity $viewer, MakerVideo $video, array $data): void
+    {
+        DB::transaction(function () use ($viewer, $video, $data): void {
+            $viewer = Identity::where('active', true)->lockForUpdate()->findOrFail($viewer->id);
+            $current = MakerVideo::published()->lockForUpdate()->findOrFail($video->id);
+            abort_unless($current->revision === (int) $data['video_revision'], 409, 'The video has changed. Review the new edition before commenting.');
+            $actor = $this->authors->choices($viewer)->get($data['actor']);
+            abort_unless($actor, 403);
+            $entry = CommunityEntry::firstOrCreate(['identity_id' => $viewer->id, 'request_key' => $data['request_key']], [
+                'video_id' => $current->id, 'video_revision' => $current->revision,
+                'actor_kind' => $actor['kind'], 'maker_id' => $actor['maker_id'], 'market_id' => $actor['market_id'],
+                'public_name' => $actor['kind'] === 'customer' ? ($data['public_name'] ?? 'Market member') : $actor['name'],
+                'body' => $data['body'], 'status' => 'pending',
+            ]);
+            abort_unless($entry->video_id === $current->id && $entry->video_revision === $current->revision, 409);
+        }, 3);
+    }
+
+    public function returnUrl(Request $request, MakerVideo $video): string
+    {
+        $params = ['comments' => $video->id];
+        if ($request->integer('comments_page') > 1) {
+            $params['comments_page'] = min(10000, $request->integer('comments_page'));
+        }
+        $origin = $request->input('clip_origin');
+        if (is_string($origin) && strlen($origin) < 1000 && $video->format === 'short') {
+            try {
+                $context = json_decode(Crypt::decryptString($origin), true);
+                if (is_array($context) && ($context[0] ?? null) === $video->id && is_int($context[1] ?? null) && is_bool($context[2] ?? null)) {
+                    $params += array_filter(['page' => $context[1] > 1 ? $context[1] : null,
+                        'maker' => $context[2] ? $video->maker->slug : null]);
+
+                    return route('marketplace.public.watch.clips', $params).'#clip-'.$video->id;
+                }
+            } catch (DecryptException) {
+                // Untrusted or expired context always returns to this video.
+            }
+        }
+
+        return route('marketplace.public.watch.show', ['videoId' => $video->id, ...$params]).'#video-comments-'.$video->id;
+    }
+}

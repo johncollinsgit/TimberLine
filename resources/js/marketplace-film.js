@@ -1,4 +1,5 @@
 import {attachPlayer, clock} from './marketplace-player.js';
+import {receiveNext} from './marketplace-autoplay.js';
 
 let stopCurrent = null;
 
@@ -26,7 +27,7 @@ export function mountFilm(stage, recordPlay) {
         stopCurrent = stop;
     }
 
-    function nativeVideo() {
+    function nativeVideo(visited = null) {
         if (video) return video;
         video = template.content.firstElementChild.cloneNode(true);
         video.addEventListener('play', activate);
@@ -45,7 +46,7 @@ export function mountFilm(stage, recordPlay) {
         stage.append(video);
         cover.hidden = true;
         try {
-            attachPlayer(stage, video, detail);
+            attachPlayer(stage, video, detail, visited);
             return video;
         } catch {
             // Keep accessible browser controls on devices without custom player support.
@@ -62,6 +63,14 @@ export function mountFilm(stage, recordPlay) {
         });
         return video;
     }
+
+    stage.addEventListener('mm:clip-play', event => {
+        const player = nativeVideo();
+        player.muted = event.detail.muted;
+        player.play().catch(() => {
+            if (player.paused) player.dispatchEvent(new Event('mm:blocked'));
+        });
+    });
 
     cover.addEventListener('click', event => {
         if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0 || cover.dataset.fallback) return;
@@ -98,9 +107,20 @@ export function mountFilm(stage, recordPlay) {
             }, {once:true});
         }
         detail.addEventListener('mm:seek', event => playMoment(event.detail?.seconds));
-        if (params.get('play') === 'next' && document.referrer && new URL(document.referrer).origin === location.origin && !document.hidden) {
-            const player = nativeVideo();
-            player.play().catch(() => player.pause());
+        if (params.get('play') === 'next') {
+            const url = new URL(location.href);
+            const scope = detail.closest('.watch-channel')?.querySelector('[data-watch-tools]')?.dataset.scope;
+            let visited;
+            try { visited = receiveNext(sessionStorage, scope, url, document.referrer); }
+            catch { /* Private browsing may block storage. Leave the cover available. */ }
+            url.searchParams.delete('play');
+            history.replaceState(history.state, '', url);
+            if (visited && !document.hidden) {
+                const player = nativeVideo(visited);
+                player.play().catch(() => {
+                    if (player.paused) player.dispatchEvent(new Event('mm:blocked'));
+                });
+            }
         }
         for (const button of detail.querySelectorAll('[data-seek]')) {
             button.hidden = false;

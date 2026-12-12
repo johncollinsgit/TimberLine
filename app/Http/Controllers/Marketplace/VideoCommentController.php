@@ -1,0 +1,65 @@
+<?php
+
+namespace App\Http\Controllers\Marketplace;
+
+use App\Http\Controllers\Controller;
+use App\Models\Marketplace\CommunityEntry;
+use App\Models\Marketplace\MakerVideo;
+use App\Services\Marketplace\CommunityReports;
+use App\Services\Marketplace\MarketplaceAccess;
+use App\Services\Marketplace\VideoComments;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
+
+class VideoCommentController extends Controller
+{
+    public function __construct(private MarketplaceAccess $access, private VideoComments $comments) {}
+
+    public function store(Request $request, int $videoId): RedirectResponse
+    {
+        $viewer = $this->access->identity($request) ?? abort(403);
+        $video = MakerVideo::published()->findOrFail($videoId);
+        $destination = $this->comments->returnUrl($request, $video);
+        try {
+            $data = $request->validate([
+                'request_key' => 'required|uuid', 'video_revision' => 'required|integer|min:0',
+                'actor' => 'required|string|max:40', 'public_name' => 'nullable|string|max:100',
+                'body' => 'required|string|max:1500', 'promise' => 'required|accepted',
+            ], ['promise.accepted' => 'Please agree to keep this conversation welcoming.', 'body.required' => 'Write your comment first.']);
+        } catch (ValidationException $error) {
+            throw $error->errorBag('videoComment'.$videoId)->redirectTo($destination);
+        }
+        $this->comments->submit($viewer, $video, $data);
+
+        return redirect()->to($destination)->with('video_comment_'.$videoId, 'Thanks. Your comment is waiting for review.');
+    }
+
+    public function report(Request $request, int $videoId, int $entry, CommunityReports $reports): RedirectResponse
+    {
+        $viewer = $this->access->identity($request) ?? abort(403);
+        $video = MakerVideo::published()->findOrFail($videoId);
+        $destination = $this->comments->returnUrl($request, $video);
+        $comment = CommunityEntry::published($videoId)->where('identity_id', '!=', $viewer->id)->findOrFail($entry);
+        try {
+            $reason = $reports->reason($request);
+        } catch (ValidationException $error) {
+            throw $error->errorBag('videoReport'.$entry)->redirectTo($destination);
+        }
+        CommunityEntry::whereKey($comment->id)->where('status', 'published')->whereNull('reported_at')
+            ->update(['reported_at' => now(), 'report_reason' => $reason]);
+
+        return redirect()->to($destination)->with('video_comment_'.$videoId, 'Sent to the marketplace team for review.');
+    }
+
+    public function withdraw(Request $request, int $videoId, int $entry): RedirectResponse
+    {
+        $viewer = $this->access->identity($request) ?? abort(403);
+        $video = MakerVideo::published()->findOrFail($videoId);
+        $comment = CommunityEntry::where('identity_id', $viewer->id)->where('video_id', $videoId)
+            ->where('video_revision', $video->revision)->findOrFail($entry);
+        $comment->update(['status' => 'withdrawn']);
+
+        return redirect()->to($this->comments->returnUrl($request, $video))->with('video_comment_'.$videoId, 'Your comment was withdrawn.');
+    }
+}

@@ -4,6 +4,12 @@
 @section('content')
 <div class="page-shell watch-channel" data-watch-library>
     <h1>{{ $maker ? 'Watch '.$maker->name : 'Watch the makers' }}</h1>
+    @if($hasClips)
+        <a class="mm-open-clips" href="{{ route('marketplace.public.watch.clips', array_filter(['maker' => $maker?->slug])) }}">
+            <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20"><rect x="5" y="1" width="14" height="22" rx="4" stroke="currentColor" stroke-width="2" fill="none"/><path fill="currentColor" d="M10 8v8l6-4Z"/></svg>
+            Watch clips
+        </a>
+    @endif
     @include('marketplace.videos.library')
     @php($lead = !$filters && $videos->onFirstPage() ? $videos->first() : null)
     @if($lead)

@@ -139,6 +139,20 @@ test('settings changes require fresh sign-in and proof and revoke prior codes, s
     ($this->emailSignIn)()->assertRedirect($this->host.'/account')->assertSessionHas('marketplace_factor_version', 3);
 });
 
+test('expired organizer challenges preserve only a safe retry destination without granting access', function () {
+    ($this->enable)();
+    ($this->emailSignIn)(['role' => 'market', 'claim_market' => '42'])->assertRedirect($this->host.'/account/challenge');
+    $this->travel(11)->minutes();
+    $this->post($this->host.'/account/challenge', ['next' => 'https://unrelated.test', 'claim_market' => 7])
+        ->assertRedirect($this->host.'/account?role=market&claim_market=42')
+        ->assertSessionMissing('marketplace_identity')->assertSessionMissing('marketplace_challenge');
+    ($this->emailSignIn)(['role' => 'market', 'action' => 'propose'])->assertRedirect($this->host.'/account/challenge');
+    $this->travel(11)->minutes();
+    $this->get($this->host.'/account/challenge')->assertRedirect($this->host.'/account?role=market&action=propose')
+        ->assertSessionMissing('marketplace_identity')->assertSessionMissing('marketplace_challenge');
+    $this->assertDatabaseCount('marketplace_market_organizers', 0);
+});
+
 test('pending proof expires, honors deactivation and is rate-limited by identity across fresh email links', function () {
     [, , $codes] = ($this->enable)();
     ($this->emailSignIn)(['role' => 'maker']);

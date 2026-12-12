@@ -1,0 +1,116 @@
+@php
+    ['viewer' => $commentViewer, 'authors' => $commentAuthors, 'comments' => $filmComments, 'origin' => $clipOrigin] =
+        app(\App\Services\Marketplace\VideoComments::class)->panel(request(), $video);
+    $commentErrors = $errors->getBag('videoComment'.$video->id);
+    $commentRetry = $commentErrors->any();
+@endphp
+@once
+    @push('head')
+        <style>
+            .film-comments{color:#173b2e;background:#fffef9;padding:clamp(.75rem,2vw,1.2rem);border-radius:.75rem;overflow-wrap:anywhere;text-align:left;min-width:0;font-size:1rem;line-height:1.5}
+            .film-comments .film-answer{padding:1rem 0;border-top:1px solid #ded9c9}
+            .film-comments .film-answer p{white-space:pre-wrap;margin:.4rem 0}
+            .film-comments .film-answer small,.film-comments small{color:#516557;line-height:1.45;font-size:.87rem}
+            .film-comments form.stack{display:grid;gap:.65rem;min-width:0;margin:.65rem 0}
+            .film-comments label{display:grid;gap:.25rem;min-width:0;color:inherit;text-align:left}
+            .film-comments .film-agree{display:flex;gap:.6rem;align-items:flex-start;flex-direction:row;font-weight:400;font-size:.93rem}
+            .film-comments .film-agree input{accent-color:#214a36;width:1.15rem;height:1.15rem;min-height:0;margin:.2rem 0;flex:none}
+            .film-comments :is(input[type=text],textarea,select){width:100%;min-width:0;max-width:100%;font-size:1rem;color:#173b2e;background:#fff;padding:.58rem}
+            .film-comments :is(summary,.text-button){cursor:pointer;color:#235438;min-height:40px;padding:.45rem 0;font-size:.92rem}
+            .film-comments [role=alert]{color:#952e20}.film-comments [role=status]{padding:.75rem;background:#e7efdc}
+        </style>
+    @endpush
+@endonce
+<section class="film-comments" id="video-comments-{{ $video->id }}" aria-label="Comments on {{ $video->title }}">
+    @if(session('video_comment_'.$video->id))
+        <p role="status">{{ session('video_comment_'.$video->id) }}</p>
+    @endif
+    @if($commentViewer)
+        <form class="stack" method="post" action="{{ route('marketplace.public.watch.comments', $video->id) }}">
+            @csrf
+            <input type="hidden" name="request_key" value="{{ (string) Str::uuid() }}">
+            <input type="hidden" name="video_revision" value="{{ $video->revision }}">
+            @if($clipOrigin)<input type="hidden" name="clip_origin" value="{{ $clipOrigin }}">@endif
+            @foreach($commentErrors->all() as $error)<div role="alert">{{ $error }}</div>@endforeach
+            <label>Leave a comment
+                <textarea name="body" rows="2" required maxlength="1500" placeholder="What caught your eye?">{{ $commentRetry && is_string(old('body')) ? old('body') : '' }}</textarea>
+            </label>
+            @if($commentAuthors->count() > 1)
+                <label>Comment as
+                    <select name="actor">
+                        @foreach($commentAuthors as $key => $actor)
+                            <option value="{{ $key }}" @selected($commentRetry && old('actor') === $key)>{{ $actor['name'] }}</option>
+                        @endforeach
+                    </select>
+                </label>
+            @else
+                <input type="hidden" name="actor" value="customer">
+            @endif
+            <details @if($commentRetry && old('public_name')) open @endif>
+                <summary>Personal comments appear as Market member</summary>
+                <label>Use a public name instead (optional)
+                    <input type="text" name="public_name" maxlength="100" autocomplete="off" value="{{ $commentRetry && is_string(old('public_name')) ? old('public_name') : '' }}">
+                </label>
+            </details>
+            <label class="film-agree"><input name="promise" type="checkbox" value="1" required>
+                <span>I’ll keep this conversation welcoming and focused on creative work. No campaigning, harassment or spam.</span>
+            </label>
+            <small>Approved comments are public. Leave out contact details and order numbers.</small>
+            <div class="inline-actions">
+                <button class="button compact">Submit comment</button>
+                <a class="text-link" href="{{ route('marketplace.public.community.mine') }}">My contributions</a>
+            </div>
+        </form>
+    @else
+        <p><a class="text-link" href="{{ route('marketplace.public.account') }}">Sign in to comment</a> or report a concern.</p>
+    @endif
+    @forelse($filmComments as $comment)
+        <article class="film-answer">
+            <strong>{{ $comment->public_name }}</strong>
+            <small>{{ match ($comment->actor_kind) { 'maker' => 'Maker', 'market' => 'Organizer', default => 'Member' } }} · <time datetime="{{ $comment->published_at->toIso8601String() }}">{{ $comment->published_at->format('M j, Y') }}</time></small>
+            <p>{{ $comment->body }}</p>
+            @if($commentViewer?->id === $comment->identity_id)
+                <details>
+                    <summary>Withdraw comment</summary>
+                    <form method="post" action="{{ route('marketplace.public.watch.comments.withdraw', [$video->id, $comment->id]) }}">
+                        @csrf
+                        @if($clipOrigin)<input type="hidden" name="clip_origin" value="{{ $clipOrigin }}">@endif
+                        <button class="button compact secondary">Confirm withdrawal</button>
+                    </form>
+                </details>
+            @elseif($commentViewer)
+                @php($reportErrors = $errors->getBag('videoReport'.$comment->id))
+                <details @if($reportErrors->any()) open @endif>
+                    <summary>Report this comment</summary>
+                    <form class="stack" method="post" action="{{ route('marketplace.public.watch.comments.report', [$video->id, $comment->id]) }}">
+                        @csrf
+                        <input type="hidden" name="comments_page" value="{{ $filmComments->currentPage() }}">
+                        @if($clipOrigin)<input type="hidden" name="clip_origin" value="{{ $clipOrigin }}">@endif
+                        @foreach($reportErrors->all() as $error)<div role="alert">{{ $error }}</div>@endforeach
+                        <label>What’s the issue?
+                            <select name="topic">
+                                <option value="">Other concern</option>
+                                @foreach(\App\Services\Marketplace\CommunityReports::TOPICS as $key => $label)
+                                    <option value="{{ $key }}">{{ $label }}</option>
+                                @endforeach
+                            </select>
+                        </label>
+                        <label>What should we review?
+                            <textarea name="reason" required maxlength="250" rows="2">{{ $reportErrors->any() && is_string(old('reason')) ? old('reason') : '' }}</textarea>
+                        </label>
+                        <small>Only the moderation team receives this report.</small>
+                        <button class="button secondary compact">Send report</button>
+                    </form>
+                </details>
+            @endif
+        </article>
+    @empty
+        <p>No comments yet. What would you like to know about this maker’s work?</p>
+    @endforelse
+    @if($filmComments->hasPages())
+        <nav class="inline-actions" aria-label="Video comments">
+            @if($filmComments->previousPageUrl())<a class="text-link" href="{{ $filmComments->previousPageUrl() }}">Newer comments</a>@endif
+            @if($filmComments->nextPageUrl())<a class="text-link" href="{{ $filmComments->nextPageUrl() }}">Older comments</a>@endif
+        </nav>
+    @endif
+</section>

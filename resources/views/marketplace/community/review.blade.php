@@ -11,7 +11,10 @@
     @endif
     @forelse($entries as $entry)
         <article class="community-entry">
-            <header><strong>{{ $entry->public_name }}</strong><small>{{ $entry->parent_id ? 'Comment' : 'Post' }} · {{ $entry->actor_kind }} · {{ $entry->status }}</small></header>
+            <header><strong>{{ $entry->public_name }}</strong><small>{{ $entry->video_id ? 'Video comment' : ($entry->parent_id ? 'Comment' : 'Post') }} · {{ $entry->actor_kind }} · {{ $entry->status }}</small></header>
+            @if($entry->video_id)
+                <p><a class="text-link" href="{{ route('marketplace.public.watch.show', $entry->video_id) }}" target="_blank" rel="noopener">Watch video #{{ $entry->video_id }}</a> · Comment on revision {{ $entry->video_revision }}</p>
+            @endif
             @if($entry->parent_id)<p>Reply to post #{{ $entry->parent_id }}</p>@endif
             @if($entry->body)<p class="preserve-lines">{{ $entry->body }}</p>@endif
             @if($entry->photo)<img class="community-photo" src="{{ route('marketplace.operator.community.photo', $entry->id) }}" alt="{{ $entry->photo->alt }}" loading="lazy">@endif

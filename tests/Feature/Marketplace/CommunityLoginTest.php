@@ -182,6 +182,35 @@ test('marketplace entry hides staff login and a signed-in staff browser relays o
     $this->assertAuthenticatedAs($staff);
 });
 
+test('cancelled provider sign-in retries only the stored public organizer destination', function () {
+    $start = $this->site.'/account/auth/google';
+    $this->post($start, ['role' => 'market', 'claim_market' => '42', 'next' => 'https://unrelated.test'])->assertRedirect();
+    $retry = $this->site.'/account?role=market&claim_market=42';
+    $this->get($start.'/callback?error=access_denied&claim_market=7&action=propose')
+        ->assertRedirect($retry)->assertSessionMissing('marketplace_oauth')->assertSessionMissing('marketplace_identity');
+    $this->get($retry)->assertOk()->assertSee('name="claim_market" value="42"', false)->assertDontSee('unrelated.test');
+    $this->post($start, ['role' => 'market', 'action' => 'propose'])->assertRedirect();
+    $this->get($start.'/callback?error=access_denied')->assertRedirect($this->site.'/account?role=market&action=propose');
+    $this->post($start, ['role' => 'customer', 'claim_market' => 42, 'action' => 'propose'])->assertRedirect();
+    $this->get($start.'/callback?error=access_denied')->assertRedirect($this->site.'/account');
+    Mail::assertNothingSent();
+});
+
+test('a guest can return to proposing a date by email without receiving organizer access', function () {
+    $proposal = $this->site.'/organizer/setup?action=propose';
+    $join = $this->site.'/join?role=market&action=propose';
+    $this->get($proposal.'&next=https://unrelated.test')->assertRedirect($join);
+    $this->get($join)->assertOk()->assertSee('name="action" value="propose"', false);
+    $this->post($this->site.'/account/link', ['email' => 'organizer@example.test', 'role' => 'market', 'action' => 'propose'])->assertRedirect();
+    $url = Mail::sent(MarketplaceSignInMail::class)->sole()->signInUrl;
+    parse_str(parse_url($url, PHP_URL_QUERY), $intent);
+    $this->get($url)->assertOk()->assertSee('name="action" value="propose"', false);
+    $this->post(strtok($url, '?'), $intent)->assertRedirect($proposal);
+    $this->get($proposal)->assertOk()->assertSee('Propose a market date');
+    $this->assertDatabaseCount('marketplace_market_organizers', 0);
+    $this->assertDatabaseCount('marketplace_markets', 0);
+});
+
 test('an expired Facebook email step returns to the market without sending a link', function () {
     $this->withSession(['marketplace_facebook_email' => ['subject' => 'fixture', 'intent' => ['role' => 'maker'], 'expires' => now()->timestamp]]);
     $this->post($this->site.'/account/facebook/email', ['email' => 'maker@example.test'])

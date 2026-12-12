@@ -54,16 +54,35 @@ class WatchController extends Controller
             ->when($maker, fn ($q) => $q->where('maker_id', $maker->id))
             ->orderByDesc('publish_at')->orderByDesc('id')->paginate(12)->withQueryString();
 
+        $videos->setCollection($videos->getCollection()->filter(fn ($video) => $this->playable($video))->values());
+        $scope = $this->scope($request);
+        $hasClips = MakerVideo::published()->where('source_type', '!=', MakerVideo::YOUTUBE)->where('format', 'short')
+            ->when($maker, fn ($q) => $q->where('maker_id', $maker->id))->latest('publish_at')->limit(16)->get()
+            ->contains(fn ($video) => $this->playable($video));
+
+        return response()->view('marketplace.videos.watch', compact('videos', 'filters', 'maker', 'scope', 'hasClips'))
+            ->header('Cache-Control', 'private, no-store');
+    }
+
+    public function clips(Request $request)
+    {
+        $filters = $request->validate(['maker' => 'nullable|string|max:160']);
+        $maker = isset($filters['maker']) ? Maker::where('status', 'approved')->where('slug', $filters['maker'])->firstOrFail() : null;
+        $clips = MakerVideo::published()->with('maker')->where('source_type', '!=', MakerVideo::YOUTUBE)
+            ->where('format', 'short')->when($maker, fn ($q) => $q->where('maker_id', $maker->id))
+            ->latest('publish_at')->latest('id')->simplePaginate(12)->withQueryString();
+        $clips->setCollection($clips->getCollection()->filter(fn ($clip) => $this->playable($clip))->values());
         $scope = $this->scope($request);
 
-        return response()->view('marketplace.videos.watch', compact('videos', 'filters', 'maker', 'scope'))
+        return response()->view('marketplace.videos.clips', compact('clips', 'scope', 'maker'))
             ->header('Cache-Control', 'private, no-store');
     }
 
     public function live(MakerLiveStream $stream)
     {
         $liveShows = $stream->visible();
-        $recording = $liveShows->isEmpty() ? MakerVideo::published()->with('maker')->latest('publish_at')->latest('id')->first() : null;
+        $recording = $liveShows->isEmpty() ? MakerVideo::published()->with('maker')->latest('publish_at')->latest('id')
+            ->limit(12)->get()->first(fn ($video) => $this->playable($video)) : null;
 
         return view('marketplace.videos.watch-live', compact('liveShows', 'recording'));
     }
@@ -71,6 +90,7 @@ class WatchController extends Controller
     public function show(Request $request, int $videoId, MakerVideoCatalog $catalog)
     {
         $video = MakerVideo::published()->with('maker')->findOrFail($videoId);
+        $available = $this->playable($video);
         $cards = $video->tags()->where('active', true)->orderBy('start_seconds')->orderBy('id')->get()
             ->map(fn ($tag) => ['tag' => $tag, 'card' => $catalog->resolve($video->maker, $tag->product_key)]);
 
@@ -79,7 +99,7 @@ class WatchController extends Controller
             ->orderByRaw('case when maker_id = ? then 0 when theme = ? then 1 else 2 end', [$video->maker_id, $video->theme])
             ->orderByDesc('publish_at')->orderByDesc('id')->limit(18)->get()
             ->filter(fn ($item) => $this->playable($item))->take(4)->values();
-        $response = response()->view('marketplace.videos.player', compact('video', 'cards', 'next', 'scope'))
+        $response = response()->view('marketplace.videos.player', compact('video', 'cards', 'next', 'scope', 'available'))
             ->header('Cache-Control', 'private, no-store');
         if ($video->source_type === MakerVideo::YOUTUBE) {
             $response->headers->set('Referrer-Policy', 'strict-origin-when-cross-origin');
@@ -113,7 +133,10 @@ class WatchController extends Controller
             return response()->file(public_path($film['poster']), ['Content-Type' => 'image/webp']);
         }
 
-        return response()->file(Storage::disk('marketplace_video')->path($video->render_path.'.jpg'), ['Content-Type' => 'image/jpeg']);
+        $poster = Storage::disk('marketplace_video')->path($video->render_path.'.jpg');
+        abort_unless(is_file($poster), 404);
+
+        return response()->file($poster, ['Content-Type' => 'image/jpeg']);
     }
 
     public function captions(int $videoId)
@@ -126,6 +149,7 @@ class WatchController extends Controller
     public function viewed(Request $request, int $videoId)
     {
         $video = MakerVideo::published()->where('source_type', '!=', MakerVideo::YOUTUBE)->findOrFail($videoId);
+        abort_unless($this->playable($video), 404);
         $key = 'mm:video:play:'.$video->id.':'.hash('sha256', $request->session()->getId());
         if (Cache::add($key, true, now()->addDay())) {
             $video->increment('views');

@@ -46,7 +46,7 @@ export function moveInQueue(queue, id, offset) {
 }
 
 export function nextInQueue(queue, current) {
-    return queue[queue.indexOf(current) + 1] ?? queue.find(id => id !== current);
+    return queue[queue.indexOf(current) + 1];
 }
 
 function clock(seconds) {
@@ -175,10 +175,12 @@ export async function mountWatch(root) {
         if (resume.hidden && resume.getAttribute('aria-expanded') === 'true') open(null);
         const next = root.querySelector('[data-watch-next]');
         if (next) {
-            const video = videos.get(nextInQueue(lists.queue, current));
+            const video = videos.get(nextInQueue(state.queue, current));
+            next.dataset.queue = state.queue.length ? 'active' : 'empty';
             next.hidden = !video;
             if (video) {
                 const link = next.querySelector('a');
+                link.dataset.external = video.external ? '1' : '0';
                 link.href = video.url;
                 link.textContent = video.title + ' · ' + video.maker;
             }

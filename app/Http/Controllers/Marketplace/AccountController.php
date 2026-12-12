@@ -79,7 +79,7 @@ class AccountController extends Controller
             'maker' => $maker,
             'role' => $this->role($request) !== 'customer' ? $this->role($request) : null,
             'security' => $request->boolean('security') ? 1 : null,
-            'claim_market' => $this->role($request) === 'market' ? $request->integer('claim_market') : null,
+            ...MemberSession::organizerIntent($request->only('role', 'claim_market', 'action')),
         ]);
         if ($maker && $request->boolean('follow')) {
             $context['follow_key'] = $this->followKey($token, $maker);
@@ -142,7 +142,7 @@ class AccountController extends Controller
         return $sessions->afterPrimary($request, $identity, $link, [
             'password_setup' => $request->boolean('password_setup'), 'remember_workspace' => $request->boolean('remember_workspace'),
             'social_login' => $this->socialLogin($request, $link),
-            'claim_market' => $request->integer('claim_market'),
+            ...MemberSession::organizerIntent($request->only('role', 'claim_market', 'action')),
             'role' => $request->boolean('returning') ? $identity->returningRole() : $this->role($request), 'maker' => $this->returnMaker($request)?->slug, 'follow_id' => $this->requestedFollow($request, $token)?->id, 'security' => $request->boolean('security'),
         ]);
     }
@@ -158,7 +158,7 @@ class AccountController extends Controller
                 'follow' => $this->requestedFollow($request, $token) ? 1 : null,
                 'security' => $request->boolean('security') ? 1 : null,
                 'provider' => $this->socialLogin($request, $link)['provider'] ?? null,
-                'claim_market' => $this->role($request) === 'market' && $request->integer('claim_market') > 0 ? $request->integer('claim_market') : null,
+                ...MemberSession::organizerIntent($request->only('role', 'claim_market', 'action')),
             ]);
         }
 

@@ -9,6 +9,7 @@ use App\Models\Marketplace\LoginLink;
 use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\MemberAuthenticator;
 use App\Services\Marketplace\MemberSession;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Crypt;
 
@@ -22,8 +23,9 @@ class MemberSecurityController extends Controller
 
     public function challenge(Request $request)
     {
-        if (! $this->pending($request)) {
-            return redirect()->route('marketplace.public.account')->with('status', 'Request a fresh email link to sign in.');
+        $pending = $this->pending($request);
+        if ($pending instanceof RedirectResponse) {
+            return $pending;
         }
 
         return view('marketplace.member-challenge');
@@ -32,8 +34,8 @@ class MemberSecurityController extends Controller
     public function verify(Request $request)
     {
         $pending = $this->pending($request);
-        if (! $pending) {
-            return redirect()->route('marketplace.public.account')->with('status', 'Request a fresh email link to sign in.');
+        if ($pending instanceof RedirectResponse) {
+            return $pending;
         }
         $this->authenticator->attempt($pending['identity_id']);
         $code = $this->code($request);
@@ -51,7 +53,7 @@ class MemberSecurityController extends Controller
         return $this->sessions->signIn($request, $identity, $pending['version'], $pending['destination']);
     }
 
-    private function pending(Request $request): ?array
+    private function pending(Request $request): array|RedirectResponse
     {
         $pending = $request->session()->get('marketplace_challenge');
         if (! $pending || $pending['expires'] <= now()->timestamp) {
@@ -60,7 +62,8 @@ class MemberSecurityController extends Controller
             }
             $request->session()->forget('marketplace_challenge');
 
-            return null;
+            return redirect()->route('marketplace.public.account', MemberSession::organizerIntent($pending['destination'] ?? []))
+                ->with('status', 'Request a fresh email link to sign in.');
         }
 
         return $pending;

@@ -10,7 +10,7 @@
                 <img src="/images/marketplace/{{ $provider }}-signin.png" width="20" height="20" alt="">{{ $label }}
             </button>
         @else
-            <a class="social-login-choice social-login-{{ $provider }}" href="{{ route('marketplace.public.oauth.start', ['provider' => $provider, ...request()->only('role', 'maker', 'follow', 'claim_market'), ...(($signIn ?? false) ? ['entry' => 'signin'] : [])]) }}">
+            <a class="social-login-choice social-login-{{ $provider }}" href="{{ route('marketplace.public.oauth.start', ['provider' => $provider, ...Arr::except($context, 'security'), ...(($signIn ?? false) ? ['entry' => 'signin'] : [])]) }}">
                 <img src="/images/marketplace/{{ $provider }}-signin.png" width="20" height="20" alt="">{{ $label }}
             </a>
         @endif

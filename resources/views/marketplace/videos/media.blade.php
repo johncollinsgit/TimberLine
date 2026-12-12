@@ -20,9 +20,22 @@
             </video></template>
         @endunless
     </div>
+    @if($compactDetail ?? false)
+        <h1>{{ $video->title }}</h1>
+    @endif
     <div class="film-links">
+        @if($compactDetail ?? false)
+            <a class="watch-artist" href="{{ route('marketplace.public.maker', $video->maker->slug) }}">
+                @include('marketplace.partials.craft-avatar', ['maker' => $video->maker])
+                <strong>{{ $video->maker->name }}</strong>
+            </a>
+            @include('marketplace.videos.save')
+        @endif
         @if($film)<small>Opens on YouTube</small>@endif
         @unless($detail ?? false)<a class="text-link" href="{{ $watchUrl }}">Open video</a>@endunless
-        <details data-share-post><summary>Share video</summary><div><label>Video link<input type="url" readonly value="{{ $watchUrl }}"></label><button type="button" hidden data-title="{{ $video->title }}">Share link</button><small role="status"></small></div></details>
+        <details data-share-post>
+            <summary>@if($compactDetail ?? false)<svg aria-hidden="true" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3M7 8l5-5 5 5M5 12v8h14v-8"/></svg>@endif<span>Share video</span></summary>
+            <div><label>Video link<input type="url" readonly value="{{ $watchUrl }}"></label><button type="button" hidden data-title="{{ $video->title }}">Share link</button><small role="status"></small></div>
+        </details>
     </div>
 </div>

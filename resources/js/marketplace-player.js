@@ -1,4 +1,5 @@
 import '../css/marketplace-player.css';
+import {nextFilm, sendNext} from './marketplace-autoplay.js';
 
 export function clock(seconds) {
     const n = Number.isFinite(seconds) ? Math.max(0, Math.floor(seconds)) : 0;
@@ -7,40 +8,47 @@ export function clock(seconds) {
 }
 
 const shapes = {
-    toggle: 'M6 4L20 12L6 20Z', pause: 'M6 4H9V20H6ZM15 4H18V20H15Z',
-    back: 'M4 3V9H10M4 9A9 9 0 1 1 4 16', forward: 'M20 3V9H14M20 9A9 9 0 1 0 20 16',
-    mute: 'M3 9H7L12 5V19L7 15H3ZM16 8Q20 12 16 16M19 5Q26 12 19 19',
-    muted: 'M3 9H7L12 5V19L7 15H3ZM16 9L22 15M22 9L16 15',
-    captions: 'M2 5H22V19H2ZM10 10A2.7 2.7 0 1 0 10 14M18 10A2.7 2.7 0 1 0 18 14',
-    settings: 'M3 6H7M11 6H21M3 12H14M18 12H21M3 18H5M9 18H21M7 6a2 2 0 1 0 4 0a2 2 0 1 0 -4 0M14 12a2 2 0 1 0 4 0a2 2 0 1 0 -4 0M5 18a2 2 0 1 0 4 0a2 2 0 1 0 -4 0',
+    toggle:'M6 4.8Q6 3.1 7.6 4L20 11Q21.6 12 20 13L7.6 20Q6 20.9 6 19.2Z',
+    pause:'M5 5Q5 4 6 4H9Q10 4 10 5V19Q10 20 9 20H6Q5 20 5 19ZM14 5Q14 4 15 4H18Q19 4 19 5V19Q19 20 18 20H15Q14 20 14 19Z',
+    mute:'M3 9H6L11 5V19L6 15H3ZM15 8.5A5 5 0 0 1 15 15.5M18 5.5A9 9 0 0 1 18 18.5',
+    muted:'M3 9H6L11 5V19L6 15H3ZM15 9L21 15M21 9L15 15',
+    settings:'M10 2H14L14.7 4.3L16.9 5.6L19.4 5.1L21.5 8.6L19.8 10.5V13.5L21.5 15.4L19.4 18.9L16.9 18.4L14.7 19.7L14 22H10L9.3 19.7L7.1 18.4L4.6 18.9L2.5 15.4L4.2 13.5V10.5L2.5 8.6L4.6 5.1L7.1 5.6L9.3 4.3ZM15.8 12A3.8 3.8 0 1 0 8.2 12A3.8 3.8 0 1 0 15.8 12Z',
     fullscreen:'M3 9V4H9M15 4H21V9M21 15V20H15M9 20H3V15',
     exit:'M9 4V9H3M21 9H15V4M15 20V15H21M3 15H9V20',
-    pip:'M2 4H22V20H2ZM12 11H19V17H12Z', theater:'M2 5H22V19H2Z',
+    close:'M6 6L18 18M18 6L6 18',
+    back:'M4 4V9H9M4 9A8.5 8.5 0 1 1 4 15', forward:'M20 4V9H15M20 9A8.5 8.5 0 1 0 20 15',
+    next:'M5 5L16 12L5 19ZM18 5H20V19H18Z',
+    captions:'M4 5H20Q22 5 22 7V17Q22 19 20 19H4Q2 19 2 17V7Q2 5 4 5ZM10.4 10A2.6 2.6 0 1 0 10.4 14M18.4 10A2.6 2.6 0 1 0 18.4 14',
+    pip:'M4 4H20Q22 4 22 6V18Q22 20 20 20H4Q2 20 2 18V6Q2 4 4 4ZM12 11H19V17H12Z',
+    theater:'M3 6H21V18H3Z',
     mini:'M5 5L12 12M5 12H12V5M12 16H21V22H12Z',
     share:'M14 9V4L22 12L14 20V15Q7 15 2 21Q2 10 14 9Z',
-    next:'M5 5L16 12L5 19ZM19 5V19', close:'M5 5L19 19M19 5L5 19',
+    speed:'M18 5A9 9 0 1 0 21 12M12 12L21 5M11 12A1 1 0 1 0 13 12A1 1 0 1 0 11 12',
+    quality:'M3 5H21V17H3ZM8 21H16M12 17V21',
+    loop:'M4 11V9Q4 6 7 6H20L17 3M20 6L17 9M20 13V15Q20 18 17 18H4L7 21M4 18L7 15',
+    bag:'M5 8H19L20 21H4ZM9 10V6A3 3 0 0 1 15 6V10',
+    arrow:'M9 6L15 12L9 18',
+    more:'M5 11H5.1M12 11H12.1M19 11H19.1',
 };
 function icon(key) {
-    return '<svg viewBox="0 0 24 24" width="22" height="22" fill="'+(['toggle','pause'].includes(key)?'currentColor':'none')+'" stroke="currentColor" stroke-width="1.85" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="'+shapes[key]+'"/></svg>';
+    const filled = ['toggle','pause','settings','next'].includes(key);
+    return '<svg viewBox="0 0 24 24" width="24" height="24" fill-rule="evenodd" fill="'+(filled?'currentColor':'none')+'" stroke="currentColor" stroke-width="'+(filled?0:key==='more'?3:key==='fullscreen'||key==='exit'?2.3:1.85)+'" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="'+shapes[key]+'"/></svg>';
 }
-function button(key, label) {
-    return '<button type="button" data-mm-action="'+key+'" title="'+label+'" aria-label="'+label+'">'+icon(key)+'</button>';
+function button(key, label, text = '') {
+    return '<button type="button" data-mm-action="'+key+'" title="'+label+'" aria-label="'+label+'">'+icon(key)+text+'</button>';
 }
 const play = video => video.play().catch(() => {});
 const clamp = (n, low, high) => Math.max(low, Math.min(n, high));
 let floating = null;
 
-export function attachPlayer(stage, video, detail) {
+export function attachPlayer(stage, video, detail, visited = null) {
     const host = stage.closest('[data-film]');
     const bar = document.createElement('div');
     bar.className = 'mm-controls';
     bar.innerHTML = `
-        <div class="mm-top"><span class="mm-film-title"></span>
-            ${button('share', 'Share from this moment')}${button('mini','Mini player')}${button('close','Close mini player')}
-        </div>
+        <div class="mm-top">${button('close','Close mini player')}</div>
         <div class="mm-toast" role="status" hidden></div>
         <div class="mm-captions" aria-hidden="true" hidden></div>
-        <button type="button" class="mm-shop-now" hidden></button>
         <div class="mm-bottom">
             <div class="mm-line">
                 <div class="mm-track"><i></i><b></b></div>
@@ -48,22 +56,35 @@ export function attachPlayer(stage, video, detail) {
                 <div class="mm-tooltip" hidden><span></span></div>
             </div>
             <div class="mm-buttons">
-                ${button('toggle','Play (K)')}${button('back','Back 10 seconds (J)')}${button('forward','Forward 10 seconds (L)')}${button('next','Next video')}
-                ${button('mute','Mute (M)')}<input type="range" min="0" max="1" step="0.02" value="1" data-mm-volume aria-label="Volume">
-                <span class="mm-time"></span><span class="mm-label"></span>
-                ${button('captions','Captions (C)')}${button('settings','Playback settings')}
-                ${button('pip','Picture in picture (P)')}${button('theater','Theater mode (T)')}${button('fullscreen','Full screen (F)')}
+                ${button('toggle','Play (K)')}
+                <div class="mm-sound">
+                    ${button('mute','Mute (M)')}<input type="range" min="0" max="1" step="0.02" value="1" data-mm-volume aria-label="Volume">
+                </div>
+                <span class="mm-time"></span>
+                <button type="button" class="mm-shop-now" hidden>${icon('bag')}</button>
+                ${button('settings','Playback settings')}${button('fullscreen','Full screen (F)')}
             </div>
         </div>
         <div class="mm-settings" role="group" aria-label="Playback settings" hidden>
-            <label>Speed <select data-mm-rate>${[.25,.5,.75,1,1.25,1.5,1.75,2,2.5,3].map(rate=>'<option value="'+rate+'"'+(rate===1?' selected':'')+'>'+rate+'×</option>').join('')}</select></label>
-            <label>Quality <select data-mm-quality><option value="0">Original</option></select></label>
-            <label>Loop <input type="checkbox" data-mm-action="loop"></label>
-            <label class="mm-auto">Autoplay next <input type="checkbox" data-mm-action="autoplay"></label>
-            <label>Fit <select data-mm-fit><option value="contain">Fit video</option><option value="cover">Fill frame</option></select></label>
-            <label class="mm-sub-size">Caption size <select data-mm-sub><option value="1">Normal</option><option value="1.3">Large</option><option value="1.6">Larger</option></select></label>
-            <div class="mm-narrow"></div>
-            <details><summary>Keyboard controls</summary><p>Space or K to play and pause. J and L skip 10 seconds. Arrows seek or adjust volume. 0–9 jumps through the film. M mutes. C toggles captions. F opens full screen. T toggles theater mode. P opens picture in picture. Shift + &lt; or &gt; changes speed. Comma and period step while paused.</p></details>
+            <div class="mm-main-options">
+                ${button('captions','Captions (C)','Captions<span class="mm-switch"></span>')}
+                <label>${icon('speed')}Speed<select aria-label="Speed" data-mm-rate>${[.25,.5,.75,1,1.25,1.5,1.75,2,2.5,3].map(rate=>'<option value="'+rate+'"'+(rate===1?' selected':'')+'>'+(rate===1?'Normal':rate+'×')+'</option>').join('')}</select></label>
+                <label>${icon('quality')}Quality<select aria-label="Quality" data-mm-quality><option value="0">Original</option></select></label>
+                <label>${icon('loop')}Loop <input type="checkbox" data-mm-action="loop"></label>
+                <label class="mm-auto">${icon('next')}Autoplay next <input type="checkbox" data-mm-action="autoplay"></label>
+                ${button('share','Share from this moment','Share this moment')}
+                <button type="button" data-mm-more>${icon('more')}More options${icon('arrow')}</button>
+            </div>
+            <div class="mm-more-options" hidden>
+                <button type="button" data-mm-return>${icon('arrow')}Playback settings</button>
+                ${button('back','Back 10 seconds (J)','Back 10 seconds')}
+                ${button('forward','Forward 10 seconds (L)','Forward 10 seconds')}
+                ${button('next','Next video','Next video')}
+                ${button('mini','Mini player','Mini player')}${button('pip','Picture in picture (P)','Picture in picture')}${button('theater','Theater mode (T)','Theater mode')}
+                <label>Fit <select data-mm-fit><option value="contain">Fit video</option><option value="cover">Fill frame</option></select></label>
+                <label class="mm-sub-size">Caption size <select data-mm-sub><option value="1">Normal</option><option value="1.3">Large</option><option value="1.6">Larger</option></select></label>
+                <details><summary>Keyboard controls</summary><p>Space or K to play and pause. J and L skip 10 seconds. Arrows seek or adjust volume. 0–9 jumps through the film. M mutes. C toggles captions. F opens full screen. T toggles theater mode. P opens picture in picture. Shift + &lt; or &gt; changes speed. Comma and period step while paused.</p></details>
+            </div>
         </div>`;
     const find = s => bar.querySelector(s);
     const action = k => find('[data-mm-action="'+k+'"]');
@@ -74,12 +95,19 @@ export function attachPlayer(stage, video, detail) {
     const title = video.getAttribute('aria-label') || 'Maker video';
     const feature = detail?.closest('.watch-channel');
     const address = host?.querySelector('[data-share-post] input[type="url"]')?.value || location.href;
-    const next = () => {
-        const queue = feature?.querySelector('[data-watch-next]:not([hidden]) [data-watch-next-link][href]');
-        const more = feature?.querySelector('.watch-suggestions .film-links a[href]');
-        const target = queue || more;
-        if (!target || target.origin !== location.origin || !/^\/watch\/\d+\/?$/.test(target.pathname)) return null;
-        return target;
+    const next = (automatic = false) => {
+        if (!feature) return null;
+        const queue = feature.querySelector('[data-watch-next]');
+        if (queue && queue.dataset.queue !== 'empty') {
+            const link = !queue.hidden && queue.querySelector('[data-watch-next-link][href]');
+            return nextFilm(location, link, visited || [], automatic && link?.dataset?.external !== '0') ? link : null;
+        }
+        for (const link of feature.querySelectorAll('.watch-suggestions .film-links a[href]')) {
+            if (!nextFilm(location, link, visited || [])) continue;
+            const native = link.closest('[data-film]')?.querySelector('[data-video-template]');
+            return automatic && !native ? null : link;
+        }
+        return null;
     };
     const chapterList = [...(detail?.querySelectorAll('[data-mm-chapter]') || [])].map(el=>({time:Number(el.dataset.seconds),title:el.dataset.label})).filter(c=>Number.isFinite(c.time)&&c.time>=0).sort((a,b)=>a.time-b.time);
     const products = [...(detail?.querySelectorAll('[data-tag-start]') || [])].filter(el=>el.dataset.tagStart !== '' && el.querySelector('form'));
@@ -90,7 +118,6 @@ export function attachPlayer(stage, video, detail) {
         b.setAttribute('aria-label', name);
         b.innerHTML = icon(glyph);
     };
-    find('.mm-film-title').textContent = title;
     let timeout, messageTimer, waitingTimer, scrub = false, preview, previewTimer, currentProduct;
     const canPip = document.pictureInPictureEnabled && !!video.requestPictureInPicture;
     action('pip').hidden = !canPip;
@@ -99,9 +126,11 @@ export function attachPlayer(stage, video, detail) {
     action('captions').hidden = find('.mm-sub-size').hidden = !textTracks.length;
     action('mini').hidden = !detail;
     action('settings').setAttribute('aria-expanded','false');
+    action('autoplay').checked = Boolean(visited);
+    video.addEventListener('mm:blocked', () => { reveal(); flash('Press play to continue'); });
     const nextAvailable = () => {
         action('next').hidden = !next();
-        find('.mm-auto').hidden = !next();
+        find('.mm-auto').hidden = !next(true);
     };
     nextAvailable();
     if (feature?.querySelector('[data-watch-next]')) {
@@ -121,10 +150,19 @@ export function attachPlayer(stage, video, detail) {
             if (!video.paused && panel.hidden && !scrub && !bar.querySelector(':focus-visible')) stage.classList.add('mm-sleep');
         },2700);
     }
+    const primary = find('.mm-main-options'), more = find('.mm-more-options');
+    function menuPage(advanced, focus = true) {
+        primary.hidden = advanced;
+        more.hidden = !advanced;
+        if (focus) find(advanced ? '[data-mm-return]' : '[data-mm-more]').focus();
+        panel.scrollTop = advanced || !focus ? 0 : panel.scrollHeight;
+    }
+    find('[data-mm-more]').onclick = () => menuPage(true);
+    find('[data-mm-return]').onclick = () => menuPage(false);
     function settings(open) {
         panel.hidden = !open;
         action('settings').setAttribute('aria-expanded',String(open));
-        if (open) panel.scrollTop=0;
+        if (open) menuPage(false, false);
         reveal();
     }
     const duration = () => Number.isFinite(video.duration) ? video.duration : 0;
@@ -173,13 +211,6 @@ export function attachPlayer(stage, video, detail) {
         stage.style.setProperty('--mm-ratio',String(ratio));
         stage.classList.toggle('mm-portrait-film',ratio<1);
         stage.style.setProperty('--mm-cc-size',Math.max(15,Math.min(stage.clientWidth*.04,30))*Number(find('[data-mm-sub]').value)+'px');
-        const narrow = stage.clientWidth < 490;
-        for(const key of ['back','forward','next','captions','pip','theater']) {
-            const btn=action(key),row=narrow ? find('.mm-narrow') : find('.mm-buttons');
-            if(btn.parentElement===row)continue;
-            if(narrow)row.append(btn);
-            else row.insertBefore(btn,action(['back','forward','next'].includes(key)?'mute':key==='captions'?'settings':'fullscreen'));
-        }
     }
     function mark(){
         const track=find('.mm-track');
@@ -201,12 +232,15 @@ export function attachPlayer(stage, video, detail) {
         if (!scrub) timeline.value = now;
         time.textContent=clock(now)+' / '+clock(d);
         const label=chapter(now);
-        find('.mm-label').textContent=label;
         timeline.setAttribute('aria-valuetext',clock(now)+' of '+clock(d)+' '+label);
         line.style.setProperty('--played',(d ? now/d*100 : 0)+'%');
         currentProduct=products.find(el=>now>=Number(el.dataset.tagStart)&&now<(Number(el.dataset.tagEnd)||Number(el.dataset.tagStart)+9));
-        shop.hidden=!currentProduct || !panel.hidden;
-        if(currentProduct)shop.textContent='Shop · '+currentProduct.querySelector('h3').textContent;
+        shop.hidden = !currentProduct;
+        if (currentProduct) {
+            const productName = 'Shop ' + currentProduct.querySelector('h3').textContent;
+            shop.title = productName;
+            shop.setAttribute('aria-label', productName);
+        }
     }
     function updateBuffer() {
         let end=0;
@@ -256,14 +290,27 @@ export function attachPlayer(stage, video, detail) {
         catch(e){if(e.name!=='AbortError')window.prompt('Copy this moment',url.href);}
     }
     function goNext(automatic=false) {
-        const target=next();
+        const target=next(automatic);
         if(!target)return;
         const url=new URL(target.href);
-        if(automatic)url.searchParams.set('play','next');
+        if (action('autoplay').checked && target === next(true)) {
+            const scope = feature.querySelector('[data-watch-tools]')?.dataset.scope;
+            let sent = false;
+            try { sent = sendNext(sessionStorage, scope, location, url, visited || []); }
+            catch { /* Access to session storage may be restricted. */ }
+            if (!sent && automatic) { flash('Press Next to continue'); return; }
+        }
         location.assign(url.href);
     }
     const actions={toggle,back:()=>skip(-10),forward:()=>skip(10),next:()=>goNext(),mute:()=>{if(!video.volume){video.volume=1;video.muted=false;}else video.muted=!video.muted;},captions:toggleCaptions,settings:()=>settings(panel.hidden),pip,theater,fullscreen,share,mini:dock,close:()=>{video.pause();undock();}};
-    for(const [key,cmd] of Object.entries(actions))action(key).onclick=()=>{cmd();reveal();};
+    for (const [key,cmd] of Object.entries(actions)) action(key).onclick = () => {
+        if (!panel.hidden && !['settings','captions','back','forward'].includes(key)) {
+            settings(false);
+            if (panel.contains(action(key))) action('settings').focus({preventScroll:true});
+        }
+        cmd();
+        reveal();
+    };
     shop.onclick=async()=>{
         if(!currentProduct)return;
         video.pause();
@@ -313,7 +360,7 @@ export function attachPlayer(stage, video, detail) {
             versions.push(url.href);
         }
     }catch{/* An older upload can still play in original quality. */}
-    quality.disabled=versions.length===1;
+    quality.closest('label').hidden = quality.disabled = versions.length === 1;
     let switching, qualityGeneration=0;
     function changeQuality(to){
         qualityGeneration++;
@@ -394,7 +441,8 @@ export function attachPlayer(stage, video, detail) {
     stage.addEventListener('keydown',e=>{
         if(e.altKey||e.metaKey||e.ctrlKey)return;
         if(e.key==='Escape'){
-            if(!panel.hidden){settings(false);action('settings').focus();}
+            if(!panel.hidden && !more.hidden)menuPage(false);
+            else if(!panel.hidden){settings(false);action('settings').focus();}
             else if(floating===undock)undock();
             else if(detail?.classList.contains('mm-theater'))theater();
             return;

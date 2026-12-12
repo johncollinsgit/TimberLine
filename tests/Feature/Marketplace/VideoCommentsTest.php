@@ -1,0 +1,135 @@
+<?php
+
+use App\Models\Marketplace\CommunityEntry;
+use App\Models\Marketplace\Identity;
+use App\Models\Marketplace\Maker;
+use App\Models\Marketplace\MakerVideo;
+use App\Models\Marketplace\Membership;
+use App\Models\User;
+use Illuminate\Routing\RouteCollection;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+
+beforeEach(function () {
+    Http::preventStrayRequests();
+    Storage::fake('marketplace_video');
+    $this->operator = User::factory()->create(['is_active' => true, 'email_verified_at' => now()]);
+    config(['marketplace.enabled' => true, 'marketplace.host' => 'community-market.test', 'marketplace.checkout_provider' => 'shopify',
+        'app.url' => 'https://app.community.test', 'marketplace.operator_user_ids' => [$this->operator->id]]);
+    Route::middleware('web')->group(base_path('routes/marketplace.php'));
+    $routes = new RouteCollection;
+    foreach ([true, false] as $public) {
+        foreach (Route::getRoutes() as $route) {
+            if (str_starts_with((string) $route->getName(), 'marketplace.public.') === $public) {
+                $routes->add($route);
+            }
+        }
+    }
+    Route::setRoutes($routes);
+    $this->withoutVite();
+    $this->host = 'https://community-market.test';
+    $this->review = 'https://app.community.test/marketplace/operations/community';
+    $this->shopper = Identity::create(['email' => 'nonpublic@example.test', 'name' => 'Private personal name', 'active' => true]);
+    $this->other = Identity::create(['email' => 'reporter@example.test', 'active' => true]);
+    $this->asMember = fn ($who) => $this->withSession(['marketplace_identity' => $who->id]);
+    $this->maker = Maker::create(['slug' => 'clay', 'name' => 'Clay studio', 'city' => 'Easley', 'story' => 'Local clay.', 'status' => 'approved']);
+    Storage::disk('marketplace_video')->put('render.mp4', 'local fixture');
+    $this->film = MakerVideo::create(['maker_id' => $this->maker->id, 'title' => 'Pottery demo', 'format' => 'short', 'theme' => 'behind-the-scenes',
+        'source_path' => 'private/raw.mp4', 'source_type' => 'video/mp4', 'render_path' => 'render.mp4', 'status' => 'approved', 'publish_at' => now(), 'revision' => 2]);
+    $this->page = $this->host.'/watch/'.$this->film->id;
+    $this->postUrl = $this->page.'/comments';
+    $this->backToFilm = $this->page.'?comments='.$this->film->id.'#video-comments-'.$this->film->id;
+    $this->question = ['request_key' => (string) Str::uuid(), 'actor' => 'customer', 'body' => 'What clay did you use?', 'video_revision' => 2, 'promise' => '1'];
+});
+
+test('video comments need consent and review and stay out of unrelated posts and private identities', function () {
+    $this->get($this->page)->assertOk()->assertSeeText('Sign in to comment')->assertDontSee('name="body"', false);
+    $this->post($this->postUrl, $this->question)->assertForbidden();
+    ($this->asMember)($this->shopper)->get($this->page)->assertOk()->assertSeeText('Leave a comment')->assertSee($this->postUrl);
+    $this->post($this->postUrl, [...$this->question, 'actor' => 'maker:'.$this->maker->id])->assertForbidden();
+    $this->post($this->postUrl, [...$this->question, 'promise' => '0', 'body' => ' '])->assertRedirect($this->backToFilm)
+        ->assertSessionHasErrorsIn('videoComment'.$this->film->id, ['promise', 'body']);
+    $this->assertDatabaseCount('marketplace_community_entries', 0);
+    $this->post($this->postUrl, $this->question)->assertRedirect($this->backToFilm);
+    $this->get($this->page)->assertSeeText('Your comment is waiting for review.')->assertDontSeeText($this->question['body']);
+    $this->post($this->postUrl, $this->question)->assertRedirect();
+    $item = CommunityEntry::sole();
+    expect($item->status)->toBe('pending')->and($item->public_name)->toBe('Market member')->and($item->video_id)->toBe($this->film->id);
+    ($this->asMember)($this->other)->get($this->page)->assertDontSeeText($item->body);
+    $this->actingAs($this->operator)->get($this->review)->assertOk()->assertSeeText('Video comment')->assertSeeText($item->body);
+    $this->post($this->review.'/'.$item->id, ['action' => 'approve'])->assertRedirect();
+    $this->get($this->page)->assertSeeText($item->body)->assertDontSee($this->shopper->email)->assertDontSeeText($this->shopper->name);
+    $this->get($this->host.'/community')->assertOk()->assertDontSeeText($item->body);
+    $this->get($this->host.'/community/entries/'.$item->id)->assertNotFound();
+    $this->post($this->host.'/community/posts/'.$item->id.'/comments', [...$this->question, 'request_key' => (string) Str::uuid()])->assertNotFound();
+    $this->post($this->postUrl.'/'.$item->id.'/withdraw')->assertNotFound();
+    $report = $this->postUrl.'/'.$item->id.'/report';
+    $this->post($report, ['topic' => 'off_topic', 'reason' => 'A private concern'])->assertRedirect($this->backToFilm);
+    $this->post($report, ['topic' => 'spam', 'reason' => 'A second reason'])->assertRedirect();
+    $this->get($this->page)->assertDontSee('A private concern');
+    $this->get($this->review.'?filter=reported')->assertOk()->assertSeeText('A private concern')->assertDontSeeText('A second reason');
+    $this->post($this->review.'/'.$item->id, ['action' => 'hide'])->assertRedirect();
+    $this->get($this->page)->assertDontSeeText($item->body);
+    $this->post($report, ['reason' => 'Hidden'])->assertNotFound();
+});
+
+test('comments remain bound to the exact public edition even across moderation, replay, and withdrawal', function () {
+    $otherFilm = $this->film->replicate()->fill(['title' => 'A different piece']);
+    $otherFilm->save();
+    $otherPage = $this->host.'/watch/'.$otherFilm->id;
+    ($this->asMember)($this->shopper)->post($this->postUrl, $this->question)->assertRedirect();
+    $entry = CommunityEntry::sole();
+    $this->post($otherPage.'/comments', $this->question)->assertConflict();
+    $this->film->update(['revision' => 3]);
+    $this->post($this->postUrl, $this->question)->assertConflict();
+    $this->actingAs($this->operator)->post($this->review.'/'.$entry->id, ['action' => 'approve'])->assertConflict();
+    $this->film->update(['revision' => 2]);
+    $this->post($this->review.'/'.$entry->id, ['action' => 'approve'])->assertRedirect();
+    $this->get($this->page)->assertSeeText($entry->body);
+    $this->get($otherPage)->assertDontSeeText($entry->body);
+    $this->post($otherPage.'/comments/'.$entry->id.'/withdraw')->assertNotFound();
+    $this->film->update(['revision' => 3]);
+    $this->get($this->page)->assertDontSeeText($entry->body);
+    $this->film->update(['status' => 'draft']);
+    $this->post($this->postUrl, [...$this->question, 'video_revision' => 3])->assertNotFound();
+    $this->post($this->host.'/community/entries/'.$entry->id.'/withdraw')->assertRedirect();
+    expect($entry->fresh()->status)->toBe('withdrawn');
+});
+
+test('maker comments return to the correct clip with a signed context and escaped text', function () {
+    Membership::create(['maker_id' => $this->maker->id, 'identity_id' => $this->shopper->id, 'role' => 'owner', 'active' => true]);
+    $clips = $this->host.'/watch/clips?maker=clay';
+    $shelf = ($this->asMember)($this->shopper)->get($clips)->assertOk()->assertSee('name="clip_origin"', false);
+    preg_match('/name="clip_origin" value="([^"]+)"/', $shelf->getContent(), $matches);
+    $input = [...$this->question, 'actor' => 'maker:'.$this->maker->id, 'public_name' => 'Fake brand', 'clip_origin' => $matches[1], 'body' => 'Clay <script>alert(3)</script>'];
+    $this->post($this->postUrl, $input)->assertRedirect($this->host.'/watch/clips?comments='.$this->film->id.'&maker=clay#clip-'.$this->film->id);
+    $entry = CommunityEntry::sole();
+    expect($entry->public_name)->toBe('Clay studio');
+    $this->actingAs($this->operator)->post($this->review.'/'.$entry->id, ['action' => 'approve'])->assertRedirect();
+    $this->get($clips)->assertOk()->assertSee($input['body'])->assertDontSee($input['body'], false);
+    $this->post($this->postUrl.'/'.$entry->id.'/withdraw', ['clip_origin' => 'https://untrusted.invalid'])->assertRedirect($this->backToFilm);
+    $this->get($clips)->assertDontSee($input['body']);
+});
+
+test('older comments stay on their clip and invalid reports return privately to the same page', function () {
+    foreach (range(1, 11) as $index) {
+        $comment = CommunityEntry::create(['identity_id' => $this->shopper->id, 'actor_kind' => 'customer', 'public_name' => 'Market member',
+            'video_id' => $this->film->id, 'video_revision' => 2, 'request_key' => (string) Str::uuid(),
+            'status' => 'published', 'published_at' => now(), 'body' => 'Comment number '.$index.'.']);
+        $oldest ??= $comment->id;
+    }
+    $clips = $this->host.'/watch/clips?maker=clay';
+    $page = $this->host.'/watch/clips?comments='.$this->film->id.'&maker=clay&comments_page=2#clip-'.$this->film->id;
+    ($this->asMember)($this->other)->get($clips)->assertOk()->assertSee($page)->assertDontSeeText('Comment number 1.');
+    $second = $this->get($page)->assertOk()->assertSeeText('Comment number 1.')->assertDontSeeText('Comment number 11.');
+    preg_match('/name="clip_origin" value="([^"]+)"/', $second->getContent(), $matches);
+    $response = $this->post($this->postUrl.'/'.$oldest.'/report', ['topic' => 'invalid', 'reason' => 'Only for review',
+        'comments_page' => 2, 'clip_origin' => $matches[1]]);
+    $response->assertSessionHasErrorsIn('videoReport'.$oldest, ['topic'])->assertRedirect();
+    $this->get($response->headers->get('location'))->assertOk()->assertSee('Only for review');
+    ($this->asMember)($this->shopper)->get($page)->assertDontSee('Only for review');
+    $this->shopper->update(['active' => false]);
+    $this->get($this->page)->assertDontSeeText('Comment number');
+});

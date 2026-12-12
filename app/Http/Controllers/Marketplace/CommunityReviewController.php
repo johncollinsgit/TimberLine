@@ -63,6 +63,9 @@ class CommunityReviewController extends Controller
             if (in_array($action, ['approve', 'reject'], true)) {
                 abort_unless($item->status === 'pending', 409);
                 if ($action === 'approve') {
+                    if ($item->video_id !== null) {
+                        abort_unless($item->video()->published()->where('revision', $item->video_revision)->exists(), 409, 'This video edition is no longer public.');
+                    }
                     $owner = $item->identity()->where('active', true)->firstOrFail();
                     $key = match ($item->actor_kind) {
                         'customer' => 'customer', 'maker' => 'maker:'.$item->maker_id, 'market' => 'market:'.$item->market_id,

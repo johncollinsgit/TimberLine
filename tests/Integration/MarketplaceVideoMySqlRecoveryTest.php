@@ -6,6 +6,33 @@ use Illuminate\Support\Facades\Schema;
 
 uses(Tests\TestCase::class);
 
+it('repairs interrupted video comment indexing without losing edition or moderation history', function (): void {
+    if (DB::connection()->getDriverName() !== 'mysql' || ! preg_match('/(^|_)(ci|test|testing)(_|$)/i', DB::connection()->getDatabaseName())) {
+        $this->markTestSkipped('Requires a disposable MySQL test database.');
+    }
+    $migration = require database_path('migrations/2026_12_12_110000_add_marketplace_video_comments.php');
+    $migration->up();
+    $name = 'marketplace_community_entries';
+    $id = DB::table($name)->insertGetId([
+        'request_key' => (string) Illuminate\Support\Str::uuid(), 'identity_id' => 1, 'actor_kind' => 'customer',
+        'public_name' => 'Studio visitor', 'body' => 'How long does the clay dry?', 'status' => 'reported',
+        'reported_at' => now(), 'report_reason' => 'Fixture for review', 'video_id' => 23, 'video_revision' => 4,
+    ]);
+    try {
+        $before = (array) DB::table($name)->find($id);
+        Schema::table($name, fn (Blueprint $table) => $table->dropIndex('mm_video_comments'));
+        expect(Schema::hasIndex($name, 'mm_video_comments'))->toBeFalse();
+        $migration->up();
+        $migration->up();
+        $index = collect(Schema::getIndexes($name))->firstWhere('name', 'mm_video_comments');
+        expect(Schema::hasColumns($name, ['video_id', 'video_revision']))->toBeTrue()
+            ->and($index['columns'])->toBe(['video_id', 'video_revision', 'status', 'published_at', 'id'])
+            ->and((array) DB::table($name)->find($id))->toBe($before);
+    } finally {
+        DB::table($name)->where('id', $id)->delete();
+    }
+});
+
 it('recovers the live show maker relationship and discovery indexes without losing shows', function (): void {
     if (DB::connection()->getDriverName() !== 'mysql' || ! preg_match('/(^|_)(ci|test|testing)(_|$)/i', DB::connection()->getDatabaseName())) {
         $this->markTestSkipped('Requires a disposable MySQL test database.');

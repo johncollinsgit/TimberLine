@@ -12,6 +12,20 @@ use Illuminate\Support\Facades\DB;
 
 class MemberSession
 {
+    /** Carry only a public organizer destination through sign-in and retries. */
+    public static function organizerIntent(array $intent): array
+    {
+        if (($intent['role'] ?? null) !== 'market') {
+            return [];
+        }
+        $id = $intent['claim_market'] ?? null;
+        if ((is_int($id) || is_string($id)) && filter_var($id, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) !== false) {
+            return ['role' => 'market', 'claim_market' => (int) $id];
+        }
+
+        return ($intent['action'] ?? null) === 'propose' ? ['role' => 'market', 'action' => 'propose'] : [];
+    }
+
     public function clear(Request $request): void
     {
         $request->session()->forget(['marketplace_identity', 'marketplace_factor_version', 'marketplace_authenticated_at',
@@ -89,11 +103,13 @@ class MemberSession
             }
         }
         if ($destination['role'] === 'customer' && $destination['maker']) {
-            return redirect()->route('marketplace.public.maker', $destination['maker'])->with('status', 'YouÃ¢â‚¬â„¢re signed in. You can now follow this maker.');
+            return redirect()->route('marketplace.public.maker', $destination['maker'])->with('status', 'You’re signed in. You can now follow this maker.');
         }
         if ($destination['role'] === 'market') {
-            if (! empty($destination['claim_market'])) {
-                return redirect()->route('marketplace.public.organizer.setup', ['claim_market' => $destination['claim_market']]);
+            $intent = self::organizerIntent($destination);
+            unset($intent['role']);
+            if ($intent) {
+                return redirect()->route('marketplace.public.organizer.setup', $intent);
             }
 
             return redirect()->route('marketplace.public.organizer.dashboard');
@@ -106,7 +122,7 @@ class MemberSession
                 : redirect()->route('marketplace.public.sell');
         }
 
-        return redirect('/account')->with('status', 'YouÃ¢â‚¬â„¢re signed in.');
+        return redirect('/account')->with('status', 'You’re signed in.');
     }
 
     public function recent(Request $request): bool

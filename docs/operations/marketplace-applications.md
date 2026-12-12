@@ -1,8 +1,14 @@
 # Event applications and pickup
 
+## Claiming a date
+
+An organizer can start on a listing or choose Market organizer at signup. Choosing the workspace, proving email access or proposing a date never grants access. Everbranch HQ links to **Organizer access**. The host owner should check the applicant against a known public organizer contact, then match the exact date and location before approving. An unlisted request can be matched to a draft or published upcoming date. Revoke access from this same queue. Each occurrence needs its own decision.
+
 ## Opening a date
 
 An approved organizer opens **Applications & booths** on a market date. Existing dates default to listing only. A date may instead link to an external HTTPS form, show an invitation-only message, or collect applications here. The organizer can use direct invitations in any mode. Public enrollment requires a published, upcoming date with an active organizer. A deadline uses the venue time zone. Changing intake modes preserves existing submissions, open offers and requested revisions. Closing pickup reservations is independent.
+
+Choose only relevant questions in the hosted form. The 20 standard fields are off, optional or required. Presets suggest groups. Up to six written prompts can supplement them. A five-photo jury request asks for three pieces, a booth and a process image. No private document uploads are required. Ask about readiness and arrange confidential verification separately. For the same shop and signer, a previous submission can supply a biography, process, authorship, usual pricing or a public handle after the signer opts in. Site requirements and contact details are specific to the event.
 
 Shop owners can save a private draft. Sending requires an approved shop and explicit acceptance of the displayed event details. Gallery selections reference current public shop photos. Removing a gallery photo removes its availability to the jury. Submitted answers and review notes are encrypted at rest. A reviewer cannot score or decide their own application. Requests for changes must include feedback. A changed schedule or address requires the organizer to return a submission for revision before confirming it.
 

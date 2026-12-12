@@ -30,6 +30,9 @@ class CommunityLoginController extends Controller
         $request->session()->forget('marketplace_facebook_email');
         $driver = $this->driver($provider);
         $intent = $request->validate(['role' => 'nullable|in:maker,market,customer', 'entry' => 'nullable|in:signin,signup', 'maker' => 'nullable|string|max:160', 'follow' => 'nullable|boolean', 'claim_market' => 'nullable|integer|min:1']);
+        if (($intent['role'] ?? null) === 'market' && $request->input('action') === 'propose') {
+            $intent['action'] = 'propose';
+        }
         if (empty($intent['role']) && ($intent['entry'] ?? null) !== 'signin') {
             return redirect()->route('marketplace.public.join', ['provider' => $provider, ...$intent]);
         }
@@ -63,6 +66,7 @@ class CommunityLoginController extends Controller
             return $sessions->afterPrimary($request, $identity, null, [
                 'role' => $intent['role'] ?? $identity->returningRole(), 'remember_workspace' => ($intent['entry'] ?? '') === 'signup', 'maker' => $maker?->slug,
                 'claim_market' => $intent['claim_market'] ?? null,
+                'action' => $intent['action'] ?? null,
                 'follow_id' => ! empty($intent['follow']) ? $maker?->id : null, 'security' => false,
             ]);
         }
@@ -110,7 +114,7 @@ class CommunityLoginController extends Controller
 
     private function retry(?array $attempt): RedirectResponse
     {
-        return redirect()->route('marketplace.public.account')
+        return redirect()->route('marketplace.public.account', MemberSession::organizerIntent($attempt['intent'] ?? []))
             ->withInput(['role' => $attempt['intent']['role'] ?? null])
             ->with('status', 'Social sign-in did not finish. Try again or use an email link.');
     }

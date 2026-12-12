@@ -23,7 +23,11 @@ class OrganizerController extends Controller
         $identity = $access->identity($request);
         $selectedMarket = $request->integer('claim_market') ?: null;
         if (! $identity) {
-            return redirect()->route('marketplace.public.join', array_filter(['role' => 'market', 'claim_market' => $selectedMarket]));
+            $intent = \App\Services\Marketplace\MemberSession::organizerIntent([
+                'role' => 'market', 'claim_market' => $request->query('claim_market'), 'action' => $request->query('action'),
+            ]);
+
+            return redirect()->route('marketplace.public.join', $intent ?: ['role' => 'market']);
         }
         $claims = MarketOrganizer::with('market:id,starts_at,ends_at,timezone')->where('identity_id', $identity->id)->latest('id')->paginate(10);
         $markets = Market::where('status', 'published')->whereNull('superseded_by_market_id')->where('ends_at', '>=', now())
@@ -75,8 +79,9 @@ class OrganizerController extends Controller
             if ($decision === 'approve') {
                 abort_unless($claim->identity()->where('active', true)->exists(), 422, 'This marketplace account is inactive.');
                 abort_if($claim->market_id && isset($data['market_id']) && (int) $claim->market_id !== (int) $data['market_id'], 422);
-                $market = Market::lockForUpdate()->findOrFail($claim->market_id ?? $data['market_id'] ?? 0);
-                abort_if($market->superseded_by_market_id || ! in_array($market->status, ['draft', 'published'], true), 409, 'Review the current event before granting access.');
+                abort_unless($claim->market_id || isset($data['market_id']), 422, 'Choose the event to approve.');
+                $market = Market::lockForUpdate()->findOrFail($claim->market_id ?? $data['market_id']);
+                abort_if($market->superseded_by_market_id || $market->ends_at->lt(now()) || ! in_array($market->status, ['draft', 'published'], true), 409, 'Review the current event before granting access.');
                 $existing = MarketOrganizer::where('identity_id', $claim->identity_id)->where('market_id', $market->id)
                     ->where('id', '!=', $claim->id)->lockForUpdate()->first();
                 if ($existing) {

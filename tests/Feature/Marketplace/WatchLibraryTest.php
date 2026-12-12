@@ -45,6 +45,10 @@ it('checks every queued ID against publication, maker and file availability with
     $secret = watchFixtureFilm($this->maker, 'Private studio', ['status' => 'draft']);
     $future = watchFixtureFilm($this->maker, 'Next week', ['publish_at' => now()->addDay()]);
     $broken = watchFixtureFilm($this->maker, 'Missing', ['render_path' => 'missing.mp4']);
+    $this->get($this->host)->assertOk()->assertDontSeeText('Missing')->assertSeeText('Handles');
+    $this->get($this->host.'/'.$broken->id)->assertOk()->assertSeeText('This video is temporarily unavailable.')
+        ->assertDontSee('/watch/'.$broken->id.'/film')->assertSeeText('Handles');
+    $this->post($this->host.'/'.$broken->id.'/play')->assertNotFound();
     $hidden = watchFixtureFilm($this->other, 'Suspended');
     $this->other->update(['status' => 'suspended']);
     $ids = [$second->id, $hidden->id, $first->id, $secret->id, $future->id, $broken->id, 1000];

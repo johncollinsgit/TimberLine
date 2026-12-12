@@ -159,6 +159,29 @@ test('market access requires a verified request and a separate operator decision
     $this->get($dashboard)->assertOk()->assertSeeText($event->name);
 });
 
+test('unlisted claims can be matched to the nearest date beyond the 100 newest rows and never to a past date', function (): void {
+    $soon = organizerMarket('Morning craft market', 'draft');
+    $past = organizerMarket('Earlier market');
+    $past->update(['starts_at' => now()->subDays(2), 'ends_at' => now()->subDay()]);
+    $later = [];
+    for ($i = 0; $i < 101; $i++) {
+        $later[] = ['name' => 'Later '.$i, 'slug' => 'later-'.$i, 'status' => 'published', 'address' => '13 Test Lane',
+            'starts_at' => now()->addDays(9 + $i), 'ends_at' => now()->addDays(9 + $i)->addHours(4), 'created_by' => 1];
+    }
+    Market::insert($later);
+    $this->withSession(['marketplace_identity' => $this->organizer->id])->post($this->host.'/organizer/setup',
+        ['requested_name' => 'Morning fair', 'context' => 'The town site lists my name.'])->assertRedirect();
+    $base = 'https://app.theeverbranch.test/marketplace/operations';
+    $path = $base.'/market-organizers/'.MarketOrganizer::sole()->id;
+    $view = $this->actingAs($this->staff)->get($base.'?tab=markets')->assertOk()->assertSeeText('Morning craft market');
+    $choices = $view->viewData('claimDates')->pluck('id');
+    expect($choices)->toHaveCount(102)->and($choices->first())->toBe($soon->id)->and($choices)->not->toContain($past->id);
+    $this->post($path, ['decision' => 'approve'])->assertUnprocessable();
+    $this->post($path, ['decision' => 'approve', 'market_id' => $past->id])->assertConflict();
+    $this->post($path, ['decision' => 'approve', 'market_id' => $soon->id])->assertRedirect();
+    expect(MarketOrganizer::sole()->market_id)->toBe($soon->id);
+});
+
 test('claiming a public occurrence carries its date through email verification without granting access', function (): void {
     Mail::fake();
     $event = organizerMarket('Neighborhood Market');
@@ -175,7 +198,12 @@ test('claiming a public occurrence carries its date through email verification w
     $this->app['session']->flush();
     $this->get($mail->signInUrl)->assertOk()->assertSee('name="claim_market" value="'.$event->id.'"', false);
     $this->post(strtok($mail->signInUrl, '?'), $intent)->assertRedirect($setup);
-    $this->get($setup)->assertOk()->assertSee('value="'.$event->id.'" selected', false);
+    $html = $this->get($setup)->assertOk()->getContent();
+    $document = new DOMDocument;
+    $document->loadHTML($html, LIBXML_NOERROR | LIBXML_NOWARNING | LIBXML_NONET);
+    $selected = (new DOMXPath($document))->query('//select[@name="market_id"]/option[@selected]');
+    expect($selected->length)->toBe(1)
+        ->and($selected->item(0)->getAttribute('value'))->toBe((string) $event->id);
     $this->assertDatabaseCount('marketplace_market_organizers', 0);
     $event->update(['status' => 'cancelled']);
     $this->get($setup)->assertOk()->assertSeeText('This date is no longer available to claim.');

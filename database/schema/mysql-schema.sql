@@ -6866,9 +6866,12 @@ CREATE TABLE `marketplace_community_entries` (
   `report_reason` varchar(320) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
+  `video_id` bigint unsigned DEFAULT NULL,
+  `video_revision` int unsigned DEFAULT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `mm_community_request` (`identity_id`,`request_key`),
-  KEY `mm_community_feed` (`status`,`parent_id`,`published_at`)
+  KEY `mm_community_feed` (`status`,`parent_id`,`published_at`),
+  KEY `mm_video_comments` (`video_id`,`video_revision`,`status`,`published_at`,`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `marketplace_community_likes`;
@@ -7059,7 +7062,7 @@ DROP TABLE IF EXISTS `marketplace_invite_visits`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `marketplace_invite_visits` (
-  `visit` char(36) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `visit` char(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `market_id` bigint unsigned DEFAULT NULL,
   `identity_id` bigint unsigned DEFAULT NULL,
   `opened_at` timestamp NOT NULL,
@@ -7144,14 +7147,14 @@ DROP TABLE IF EXISTS `marketplace_maker_applications`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `marketplace_maker_applications` (
-  `id` varchar(41) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `id` varchar(41) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `market_id` bigint unsigned NOT NULL,
   `maker_id` bigint unsigned NOT NULL,
   `revision` int unsigned NOT NULL,
-  `status` varchar(24) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `submission` longtext COLLATE utf8mb4_unicode_ci NOT NULL,
-  `reviews` longtext COLLATE utf8mb4_unicode_ci,
-  `feedback` text COLLATE utf8mb4_unicode_ci,
+  `status` varchar(24) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `submission` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `reviews` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
+  `feedback` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
   `submitted_at` timestamp NULL DEFAULT NULL,
   `confirmed_at` timestamp NULL DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT NULL,
@@ -7230,7 +7233,7 @@ CREATE TABLE `marketplace_market_calls` (
   `market_id` bigint unsigned NOT NULL,
   `owner_id` bigint unsigned NOT NULL,
   `revision` int unsigned NOT NULL,
-  `mode` varchar(20) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `mode` varchar(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `closes_at` timestamp NULL DEFAULT NULL,
   `capacity` int unsigned DEFAULT NULL,
   `details` json NOT NULL,
@@ -15962,3 +15965,4 @@ INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (387,'2026_12_12_06
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (388,'2026_12_12_094000_add_revision_to_marketplace_social_reports',84);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (389,'2026_12_12_094100_add_market_passport_sharing',85);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (390,'2026_12_12_100000_add_marketplace_profile_showcase',86);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (391,'2026_12_12_110000_add_marketplace_video_comments',87);
