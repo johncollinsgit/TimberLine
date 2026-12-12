@@ -84,7 +84,7 @@ class WatchController extends Controller
             $cardsByVideo[$item->id] = $item->tags->map(function ($tag) use ($catalog, $item, &$resolved) {
                 $key = $item->maker_id.':'.$tag->product_key;
                 if (! array_key_exists($key, $resolved)) {
-                    $resolved[$key] = $catalog->resolve($item->maker, $tag->product_key);
+                    $resolved[$key] = $catalog->resolve($item->maker, $tag->product_key, deferShopify: true);
                 }
 
                 return ['tag' => $tag, 'card' => $resolved[$key]];
@@ -109,7 +109,19 @@ class WatchController extends Controller
     {
         $video = MakerVideo::published()->with('maker')->findOrFail($videoId);
         if ($video->format === 'short') {
-            return $this->shorts($request, $catalog, ['format' => 'short'], first: $video);
+            // Keep a filtered grid's scope without letting a mismatched query
+            // silently insert another maker's film into that maker's feed.
+            $filters = ['format' => 'short'];
+            $maker = null;
+            if ($request->query('maker') === $video->maker->slug) {
+                $maker = $video->maker;
+                $filters['maker'] = $maker->slug;
+            }
+            if ($video->theme && $request->query('theme') === $video->theme) {
+                $filters['theme'] = $video->theme;
+            }
+
+            return $this->shorts($request, $catalog, $filters, $maker, $video);
         }
         $featuredMarkets = WatchMarkets::forVideos(collect([$video]))->get($video->id);
         $cards = $video->tags()->where('active', true)->orderBy('start_seconds')->orderBy('id')->get()

@@ -4,6 +4,7 @@ use App\Models\Marketplace\Identity;
 use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\MakerVideo;
 use App\Models\Marketplace\Market;
+use App\Models\Marketplace\VideoCatalogSource;
 use Illuminate\Routing\RouteCollection;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Route;
@@ -110,6 +111,36 @@ it('retains maker and theme filters across the next batch of shorts', function (
     $next = $this->get($films->nextPageUrl())->assertOk()->assertDontSee('Unrelated maker')->assertDontSee('Unrelated topic');
     expect($next->viewData('videos'))->toHaveCount(3);
     $this->get($this->host.'?format=short&maker=paper-goods&theme=starting-a-business')->assertOk()->assertDontSee('Porcelain');
+
+    $first = $films->last();
+    $grid = $this->get($this->host.'?maker=white-stone&theme=behind-the-scenes')->assertOk();
+    $link = route('marketplace.public.watch.show', [$first->id, ...$grid->viewData('filters')]);
+    $grid->assertSee('href="'.e($link).'"', false);
+    $feed = $this->get($link)->assertOk()->assertDontSee('Unrelated maker')->assertDontSee('Unrelated topic')
+        ->assertSee('value="'.$this->host.'/'.$first->id.'"', false);
+    expect($feed->viewData('videos')->first()->id)->toBe($first->id);
+    $this->get($feed->viewData('videos')->nextPageUrl())->assertOk()->assertDontSee('Unrelated maker')->assertDontSee('Unrelated topic');
+    $mismatch = $this->get($this->host.'/'.$first->id.'?maker=paper-goods&theme=starting-a-business')->assertOk();
+    expect($mismatch->viewData('filters'))->toBe(['format' => 'short']);
+});
+
+it('checks uncached Shopify stock only when a shopper asks and keeps tags tied to the maker', function () {
+    $source = VideoCatalogSource::create(['maker_id' => $this->maker->id, 'provider' => 'shopify', 'reference' => 'white-stone.myshopify.com',
+        'selections' => [871 => ['label' => 'Studio cup', 'variant' => '8 oz']]]);
+    $key = 'shopify:'.$source->id.':871';
+    $one = watchFixtureFilm($this->maker, 'First firing');
+    $other = watchFixtureFilm($this->other, 'Papermaking');
+    $tag = $one->tags()->create(['product_key' => $key, 'label' => 'Cup']);
+    $wrong = $other->tags()->create(['product_key' => $key, 'label' => 'Not their cup']);
+    $this->get($this->host.'?format=short')->assertOk()->assertSee('Check availability')->assertSee('Currently unavailable')
+        ->assertSee(route('marketplace.public.watch.shop', [$one->id, $tag->id]))
+        ->assertDontSee(route('marketplace.public.watch.shop', [$other->id, $wrong->id]))
+        ->assertDontSee($source->reference);
+    Http::assertNothingSent();
+    $source->delete();
+    $this->post(route('marketplace.public.watch.shop', [$one->id, $tag->id]))
+        ->assertRedirect($this->host.'/'.$one->id)->assertSessionHas('status', 'This product is currently unavailable.');
+    expect((int) $tag->fresh()->clicks)->toBe(0);
 });
 
 it('shows only explicitly linked, published local markets alongside the correct video', function () {

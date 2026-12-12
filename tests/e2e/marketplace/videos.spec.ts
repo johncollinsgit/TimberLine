@@ -19,6 +19,9 @@ async function loadVideoFixture(page: Page, name: 'editor' | 'player' | 'youtube
             return route.fulfill({contentType: 'text/html', body: html});
         }
         if (url.pathname === watchMedia) return serveWatchMedia(route);
+        if (url.pathname.endsWith('/captions.vtt')) {
+            return route.fulfill({contentType:'text/vtt', body:'WEBVTT\n\n00:00.000 --> 00:04.000\nCenter the clay.\n'});
+        }
         if (url.pathname.endsWith('/poster.jpg') && name === 'youtube') return route.fulfill({path:'public/images/marketplace/modern-forestry-story-cover.webp', contentType:'image/webp'});
         if (url.pathname.endsWith('/poster.jpg')) return route.fulfill({path:'public/images/marketplace/studio.jpg', contentType:'image/jpeg'});
         if (url.pathname.endsWith('/play')) return route.fulfill({status:204, body:''});
@@ -98,8 +101,12 @@ test('shorts scroll through a single feed and keep just the visible movie playin
     await expect(active.locator('[data-short-sound]')).toHaveAttribute('aria-pressed', 'true');
     await page.keyboard.press('m');
     await expect(active.locator('[data-short-sound]')).toHaveAttribute('aria-pressed', 'false');
+    const cc = active.locator('[data-mm-action="captions"]');
+    await active.locator('[data-short-stage]').press('c');
+    await expect(cc).toHaveAttribute('aria-pressed', 'true');
     await next.click();
     await expect(active.locator('h2')).toHaveText('Making a cup 7');
+    await expect(cc).toHaveAttribute('aria-pressed', 'true');
     await expect.poll(() => cards.nth(0).locator('video').evaluate((video: HTMLVideoElement) => video.paused)).toBe(true);
     await expect.poll(() => active.locator('video').evaluate((video: HTMLVideoElement) => !video.paused)).toBe(true);
     await page.keyboard.press('ArrowUp');

@@ -21,6 +21,7 @@ export function mountShorts(root, recordPlay) {
     const ids = new Set();
     let active;
     let muted = true;
+    let showCaptions;
     let loading;
     let resume = false;
     const timestamp = new URL(location.href).searchParams.get('t');
@@ -104,6 +105,12 @@ export function mountShorts(root, recordPlay) {
         const video = playerFor(item);
         if (!video || video.hidden) return;
         video.muted = muted;
+        // Follow the browser's preference until the viewer changes captions.
+        // Keep that choice across swipes, including when returning to a clip.
+        const captions = video.textTracks[0];
+        if (captions && showCaptions !== undefined && (captions.mode !== 'disabled') !== showCaptions) {
+            captions.mode = showCaptions ? 'showing' : 'disabled';
+        }
         if (item === items[0]) {
             at ??= firstMoment;
             firstMoment = undefined;
@@ -150,7 +157,9 @@ export function mountShorts(root, recordPlay) {
         const prior = active;
         active = item;
         if (prior) {
-            players.get(prior)?.video.pause();
+            const priorPlayer = players.get(prior)?.video;
+            if (priorPlayer?.textTracks.length) showCaptions = priorPlayer.textTracks[0].mode !== 'disabled';
+            priorPlayer?.pause();
             if (prior.contains(document.activeElement)) track.focus({preventScroll: true});
             prior.removeAttribute('data-short-active');
             setDetails(prior, false);

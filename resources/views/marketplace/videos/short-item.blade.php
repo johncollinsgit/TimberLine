@@ -3,7 +3,7 @@
     $watchUrl = route('marketplace.public.watch.show', $video->id);
     $posterUrl = route('marketplace.public.watch.poster', $video->id);
     $makerUrl = route('marketplace.public.maker', $video->maker->slug);
-    $hasShop = $cards->contains(fn ($entry) => !empty($entry['card']['available']) && !empty($entry['card']['href']));
+    $hasShop = $cards->contains(fn ($entry) => !empty($entry['card']['check_on_click']) || (!empty($entry['card']['available']) && !empty($entry['card']['href'])));
 @endphp
 <article class="short-item" data-short-item="{{ $video->id }}" data-film data-watch-card data-film-detail
          aria-labelledby="short-title-{{ $video->id }}">
@@ -34,7 +34,7 @@
                 @include('marketplace.partials.craft-avatar', ['maker' => $video->maker])
                 <strong>{{ $video->maker->name }}</strong>
             </a>
-            <h2 id="short-title-{{ $video->id }}"><a href="{{ $watchUrl }}">{{ $video->title }}</a></h2>
+            <h2 id="short-title-{{ $video->id }}"><a href="{{ route('marketplace.public.watch.show', [$video->id, ...array_diff_key($filters, ['format' => true])]) }}">{{ $video->title }}</a></h2>
             @unless($film)
                 <button class="short-sound" type="button" data-short-sound hidden aria-label="Sound" aria-pressed="false" title="Turn sound on">
                     <svg aria-hidden="true" viewBox="0 0 24 24">
@@ -75,12 +75,12 @@
                             @if($tag->start_seconds !== null && !$film)
                                 <button type="button" class="watch-time" data-seek="{{ $tag->start_seconds }}" hidden>Shown at {{ gmdate($tag->start_seconds >= 3600 ? 'G:i:s' : 'i:s', $tag->start_seconds) }}</button>
                             @endif
-                            @if(!empty($card['available']) && !empty($card['href']))
+                            @if(!empty($card['check_on_click']) || (!empty($card['available']) && !empty($card['href'])))
                                 @if($card['affiliate'] ?? false)
                                     <p class="fine-print">Markets &amp; Makers may earn a commission on your purchase. Check that <strong>markets-and-makers</strong> appears in the referral field on your quote.</p>
                                 @endif
                                 <form action="{{ route('marketplace.public.watch.shop', [$video->id, $tag->id]) }}" method="post">@csrf
-                                    <button class="button compact">{{ match ($card['lane']) { 'maker_quote' => 'Request a quote', 'marketplace' => 'Shop on Markets & Makers', default => 'Preview product' } }}</button>
+                                    <button class="button compact">{{ !empty($card['check_on_click']) ? 'Check availability' : match ($card['lane']) { 'maker_quote' => 'Request a quote', 'marketplace' => 'Shop on Markets & Makers', default => 'Preview product' } }}</button>
                                 </form>
                             @else
                                 <p>Currently unavailable</p>
