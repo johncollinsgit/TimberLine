@@ -9,6 +9,20 @@ disclosure; search and the current source remain visible. Work areas have their
 own compact disclosure inside the original Operations scope. Existing control IDs,
 commands, tenant boundaries and source permissions are retained.
 
+The Home deadline links open My Work in the tenant’s paired Studio. The counts
+combine the current viewer’s complete open Teams totals with open assignments
+on the loaded Asana page. A plus and a coverage message identify partial counts.
+Date-only deadlines stay on their recorded day. Timed assignments use the
+viewer’s timezone. A linked assignment opens in Asana for completion and edits.
+Existing connections and pending save reviews are preserved. No account is
+connected or granted write access by this view.
+
+The shared Studio and installed Teams open on the event calendar. Today,
+Overdue and All open sit directly above it. The standalone browser workspace
+keeps its layout controls and initial board. The Carved product signature falls
+back to text if the asset cannot load. Test these paths with
+`node tests/e2e/team-studio-live.browser.mjs` after building the browser assets.
+
 The task Calendar shows task due dates in UTC. It is separate from the Events
 calendar, whose recorded setup/selling sessions and source date anchors have
 different meanings. An Event calendar shortcut is available only through a

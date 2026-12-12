@@ -9,6 +9,16 @@
         <button id="tw-status-resume" type="button" hidden>Resume status draft</button><button id="tw-templates">Templates</button><button id="tw-new-project">New project</button><button id="tw-new-task" class="primary">+ Create task</button>
     </div>
 </header>
+@if(config('team_operations.enabled'))
+    <section id="tw-daily" aria-label="My deadlines" hidden>
+        @foreach(['today' => 'Today', 'overdue' => 'Overdue', 'all' => 'All open'] as $deadline => $label)
+            <a href="{{ route('team.studio.app', ['tenant' => $tenant->slug, 'view' => 'mine', 'deadline' => $deadline]) }}" data-deadline="{{ $deadline }}">
+                <span>{{ $label }}</span><strong>…</strong>
+            </a>
+        @endforeach
+        <small role="status" hidden></small>
+    </section>
+@endif
 <section id="tw-home" class="card" aria-label="Personal work overview" hidden><div id="tw-home-counts" class="actions"></div><p id="tw-home-context" class="muted"></p></section>
 <section class="teams-work-toolbar" aria-label="Work controls">
 <div class="teams-work-viewbar">

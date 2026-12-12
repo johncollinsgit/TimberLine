@@ -121,3 +121,33 @@
  .teams-universal-search { grid-column: 1; grid-row: 2; }
  .teams-work-view-tools { grid-column: 1; grid-row: 3; }
 }
+
+.teams-premium #tw-daily:not([hidden]) {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 0 clamp(12px, 2vw, 32px) 14px;
+  border: 1px solid #d1dfd1;
+  border-radius: 14px;
+  overflow: hidden;
+  background: #fff;
+}
+.teams-premium #tw-daily a {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  padding: 10px 16px;
+  color: #183e32;
+  text-decoration: none;
+  font: 600 14px/1.3 Inter, system-ui, sans-serif;
+}
+.teams-premium #tw-daily a + a { border-left: 1px solid #d1dfd1; }
+.teams-premium #tw-daily a:first-child { background: #e7f1e4; }
+.teams-premium #tw-daily a:hover { background: #dcebd7; }
+.teams-premium #tw-daily a:focus-visible { outline: 3px solid #184936; outline-offset: -4px; }
+.teams-premium #tw-daily a.is-late { color: #a43d1d; }
+.teams-premium #tw-daily strong { font-size: 23px; font-variant-numeric: tabular-nums; }
+.teams-premium #tw-daily small { grid-column: 1 / -1; padding: 6px 12px; color: #405947; }
+@media (max-width: 700px) {
+  .teams-premium #tw-daily a { align-items: flex-start; flex-flow: column; gap: 2px; font-size: 13px; padding: 7px 9px; }
+}
