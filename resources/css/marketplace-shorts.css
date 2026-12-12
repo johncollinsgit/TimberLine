@@ -9,8 +9,7 @@
     min-height: 44px; line-height: 44px; font-size: .95rem; font-weight: 600; color: var(--leaf); cursor: pointer;
 }
 .shorts-back > span { display: inline-flex; align-items: center; gap: .2rem; }
-.shorts-back .watch-tent { display: none; }
-.shorts-back .watch-tent img { display: block; width: clamp(82px, 25vw, 116px); height: auto; }
+.shorts-back .watch-tent, .shorts-back > svg { display: none; }
 .shorts-arrows { gap: .3rem; }
 .shorts-arrows button, .short-sound, .short-expand {
     display: grid; place-items: center; padding: 0; min-width: 44px; min-height: 44px;
@@ -50,14 +49,12 @@
     position: absolute; top: .65rem; right: .65rem; z-index: 5;
     display: grid; justify-items: end; gap: .55rem;
 }
-.short-rail :is(button,a) {
+.short-rail button {
     display: grid; place-items: center; width: 44px; height: 44px; padding: 0; margin: 0;
     color: white; background: rgb(16 20 18 / 72%); cursor: pointer; border-radius: 50%;
     border: 1px solid #fff6; box-shadow: 0 2px 8px #0003; backdrop-filter: blur(8px);
 }
-.short-rail a { border: 2px solid white; overflow: hidden; }
-.short-rail .craft-avatar { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
-.short-rail :is(button,a):focus-visible { outline: 3px solid #ffd88f; outline-offset: 2px; }
+.short-rail button:focus-visible { outline: 3px solid #ffd88f; outline-offset: 2px; }
 .short-rail button:hover { background: #12291f; }
 .short-share-status:not(:empty) {
     position: absolute; top: .4rem; right: 3.25rem; white-space: nowrap; font-size: .85rem;
@@ -123,7 +120,8 @@
     body:has(.shorts-feed[data-mounted]) .market-masthead { display: none; }
     .shorts-bar { padding-top: max(.25rem, env(safe-area-inset-top, 0px)); }
     .shorts-back > span { display: none; }
-    .shorts-back .watch-tent { display: block; }
+    .shorts-back { width: 44px; justify-content: center; }
+    .shorts-back > svg { display: block; color: black; width: 24px; height: 24px; }
 }
 
 @media (max-width: 720px) and (orientation: portrait) {

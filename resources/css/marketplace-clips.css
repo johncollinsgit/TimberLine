@@ -8,6 +8,7 @@ body:has(.clip-enhanced) :is(.site-header,.site-footer,.mobile-dock){display:non
 .clip-room [hidden],.clip-room .film-links{display:none!important}
 .clip-room button{font-family:inherit;cursor:pointer}
 .clip-room .clip-back{position:absolute;left:clamp(12px,3vw,64px);top:max(22px,env(safe-area-inset-top));width:clamp(98px,12vw,154px);min-height:44px;border-radius:10px;display:grid;align-items:center;color:white;z-index:8}
+.clip-back>svg{display:none}
 .clip-back .watch-tent img{display:block;width:100%;height:auto;filter:drop-shadow(0 2px 5px #0004)}
 .clip-back:is(:hover,:focus-visible){outline:2px solid white;outline-offset:2px}
 .clip-room .clip-maker .craft-avatar{display:grid;place-items:center;width:36px;height:36px;object-fit:cover;flex:none;border-radius:50%;border:1.5px solid #fff;background:white;color:#153c30}
@@ -37,12 +38,9 @@ body:has(.clip-enhanced) :is(.site-header,.site-footer,.mobile-dock){display:non
 .clip-screen:has(.mm-sleep) .clip-label{padding-bottom:24px}
 .clip-room .clip-label .clip-maker{display:inline-flex;align-items:center;gap:9px;line-height:1.2;color:white;text-decoration:none;max-width:100%;font-size:15px;font-weight:650;text-shadow:0 1px 5px #0008}
 .clip-top{position:absolute;top:max(14px,env(safe-area-inset-top));right:10px;display:grid;gap:10px;z-index:2}
-.clip-top .clip-profile,.clip-top .clip-profile>*{display:grid;place-items:center;width:44px;height:44px;border-radius:50%;object-fit:cover}
-.clip-top .clip-profile{box-shadow:0 2px 8px #0005;text-decoration:none}
-.clip-top .clip-profile>*{border:2px solid white;background:#fff;color:#153c30;font-weight:700}
 .clip-top .clip-share svg{fill:currentColor;stroke-width:1.3}
-.clip-top :is(button,a):is(:hover,:focus-visible){outline:2px solid white;outline-offset:2px}
-.clip-top :is(button,a):active{transform:scale(.92)}
+.clip-top button:is(:hover,:focus-visible){outline:2px solid white;outline-offset:2px}
+.clip-top button:active{transform:scale(.92)}
 .clip-maker strong{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .clip-room button.clip-name{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;width:auto;max-width:100%;text-align:left;overflow:hidden;font:500 15px/1.35 "Segoe UI",system-ui,sans-serif;color:white;margin:5px 0 0;background:none;border:none;min-height:auto;padding:0;text-shadow:0 1px 5px #000b;overflow-wrap:anywhere}
 .clip-tools{--gap:10px;position:absolute;right:10px;bottom:91px;z-index:2;display:flex;flex-direction:column-reverse;align-items:flex-end;gap:var(--gap);pointer-events:none}
@@ -101,15 +99,12 @@ body:has(.clip-enhanced) :is(.site-header,.site-footer,.mobile-dock){display:non
     .clip-tools svg{height:22px}
     .clip-room .clip-screen .mm-bottom{padding-bottom:max(4px,env(safe-area-inset-bottom))}
 }
-/* On phones show the animated tent end of the wordmark. The viewer
-   floats above the film without taking any of its height. */
-@media(max-width:680px) and (orientation:portrait){
+@media(max-width:720px),(orientation:landscape) and (max-height:560px) and (max-width:960px){
     .clip-room .clip-back{left:6px;top:max(14px,env(safe-area-inset-top));width:44px;height:44px;place-items:center;border-radius:50%}
-    .clip-back .watch-tent{display:grid;align-items:center;overflow:hidden;border-radius:50%;width:42px;height:42px;background:#14352c;box-shadow:0 0 0 1px #ffffffac,0 2px 6px #0003}
-    .clip-back .watch-tent img{width:118px;max-width:none;margin-left:-3px;clip-path:inset(1px 0);filter:none}
+    .clip-back .watch-tent{display:none}
+    .clip-room .clip-back>svg{display:block;width:24px;height:24px;color:#000;stroke-width:2.5;filter:drop-shadow(0 0 1px #fff) drop-shadow(0 0 1px #fffb)}
 }
 @media(orientation:landscape) and (max-height:560px) and (min-width:520px){
-    .clip-room .clip-back{width:min(110px,calc((100vw - var(--frame))/2 - 20px))}
     .clip-top,.clip-room .clip-tools{right:-56px}
     .clip-room .clip-screen .clip-label{left:auto;right:100%;padding:0 12px 22px;width:min(220px,calc((100vw - var(--frame))/2));background:none}
     .clip-room .clip-screen .clip-maker{font-size:14px}

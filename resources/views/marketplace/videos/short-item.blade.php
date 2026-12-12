@@ -16,9 +16,6 @@
                     <path d="M14 9V4L22 12L14 20V15Q7 15 2 21Q2 10 14 9Z"/>
                 </svg>
             </button>
-            <a href="{{ $makerUrl }}" aria-label="Visit {{ $video->maker->name }}" title="{{ $video->maker->name }}">
-                @include('marketplace.partials.craft-avatar', ['maker' => $video->maker])
-            </a>
             <span class="short-share-status" role="status"></span>
         </div>
         <div class="market-film-stage short-stage {{ $film ? 'watch-youtube' : '' }}" data-short-stage
