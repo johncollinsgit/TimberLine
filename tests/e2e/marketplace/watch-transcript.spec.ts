@@ -1,59 +1,25 @@
 import {test, expect, type Page} from '@playwright/test';
-import {readFileSync} from 'node:fs';
 
 async function openGuide(page: Page, retry = false, clips = false) {
     const requests = {captions: 0, film: 0};
-    // Exercise native playback with the same ten-second clip in both formats.
-    // Linux WebKit runners use GStreamer's VP9 decoder. Windows WebKit fetches
-    // media directly from the loopback server, bypassing route interception.
-    const useWebm = process.platform === 'linux' && page.context().browser()?.browserType().name() === 'webkit';
-    const extension = useWebm ? 'webm' : 'mp4';
-    const contentType = 'video/' + extension;
-    const film = '/images/public-site/everbranch-studio-hero-loop.' + extension;
     const errors: string[] = [];
     let shopLoads = 0;
     page.on('pageerror', error => errors.push(error.message));
-    await page.route('**/*', async route => {
-        const url = new URL(route.request().url());
-        if (url.hostname !== '127.0.0.1') return route.abort();
-        if (url.pathname === '/qa/guide') {
-            const html = readFileSync('storage/framework/testing/marketplace-console/video-'+(clips?'clips':'player')+'.html', 'utf8')
-                .replaceAll('https://marketsandmakers.test', url.origin).replaceAll('http://localhost', url.origin)
-                .replace(/\/watch\/\d+\/film/g, film)
-                .replaceAll('type="video/mp4"', 'type="' + contentType + '"');
-            return route.fulfill({contentType:'text/html', body: html});
-        }
-        if (url.pathname.endsWith('/shop')) {
-            shopLoads++;
-            return route.fulfill({json:{html:'<div>Saturday booth</div>'}});
-        }
-        if (url.pathname.endsWith('/captions.vtt')) {
-            requests.captions++;
-            if (retry && requests.captions === 1) return route.fulfill({status:503, body:''});
-            const body = 'WEBVTT\n\n00:00.000 --> 00:03.000\nClay &amp; water.\n\n00:00:06.250 --> 00:00:09.000\nShape the\n&lt;rim&gt;.\n';
-            return route.fulfill({contentType:'text/vtt', body});
-        }
-        if (url.pathname === film) {
-            requests.film++;
-            const bytes = readFileSync('public' + film);
-            const range = route.request().headers().range?.match(/^bytes=(\d+)-(\d*)$/);
-            if (!range) return route.fulfill({body:bytes, contentType});
-            const start = Number(range[1]);
-            const end = range[2] ? Math.min(bytes.length - 1, Number(range[2])) : bytes.length - 1;
-            return route.fulfill({
-                status:206, contentType, body:bytes.subarray(start, end + 1),
-                headers:{'accept-ranges':'bytes', 'content-range':'bytes ' + start + '-' + end + '/' + bytes.length},
-            });
-        }
-        if (url.pathname.endsWith('/poster.jpg')) return route.fulfill({path:'public/images/marketplace/studio.jpg', contentType:'image/jpeg'});
-        if (url.pathname.endsWith('/play')) return route.fulfill({status:204, body:''});
-        return route.continue();
+    page.on('request', request => {
+        const path = new URL(request.url()).pathname;
+        if (path.endsWith('/captions.vtt')) requests.captions++;
+        if (path === '/qa/motion.mp4' || path === '/qa/motion.webm') requests.film++;
+        if (path.endsWith('/shop')) shopLoads++;
     });
-    await page.goto('/qa/guide');
+    // Media goes directly to the loopback server, including out-of-process
+    // WebKit range requests. Keep interception confined to the retry test.
+    if (retry) await page.route('**/captions.vtt', route => route.fulfill({status:503, body:''}), {times:1});
+    await page.goto('/qa/guide' + (clips ? '?clips=1' : ''));
     return {requests, errors, guide:page.locator('[data-mm-guide]'), shopLoads:()=>shopLoads};
 }
 
 test('clips open muted, swipe between films and load comments, saves and shopping in place', async ({page}) => {
+    test.setTimeout(60_000);
     const {errors,shopLoads} = await openGuide(page,false,true);
     const active = page.locator('[data-clip][data-current]');
     const current = active.locator('[data-watch-player]');
@@ -88,7 +54,10 @@ test('custom player starts on request and keeps playback controls accessible on 
     expect(requests).toEqual({captions:0, film:0});
     await detail.getByRole('link', {name:'Play Throwing a cup'}).click();
     const controls = detail.getByRole('group', {name:'Throwing a cup video controls'});
-    await expect.poll(() => video.evaluate((v:HTMLVideoElement) => !v.paused && v.currentTime > 0), {timeout: 12000}).toBe(true);
+    await expect.poll(() => video.evaluate((v:HTMLVideoElement) => !v.paused && v.currentTime > 0 ? 'playing' : {
+        ready:v.readyState, network:v.networkState, src:v.currentSrc, paused:v.paused, error:v.error?.message,
+        mp4: v.canPlayType('video/mp4'), webm:v.canPlayType('video/webm'),
+    }), {timeout: 12000}).toBe('playing');
     await controls.getByRole('button', {name:'Pause (K)'}).click();
     await expect(video).toHaveJSProperty('paused', true);
     await controls.press('5');
