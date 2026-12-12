@@ -1,0 +1,35 @@
+.market-passport { --passport-ink: #1b4638; margin-block: 1.6rem; overflow: hidden; border: 1px solid #c7c9ac; border-radius: 1rem; background: #fcf8ed; color: var(--passport-ink); font: 1rem/1.45 var(--sans); container-type: inline-size; }
+.market-passport > header { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: .4rem 1.5rem; background: var(--passport-ink); color: #fffae9; padding: 1.2rem 1.45rem; }
+.market-passport > header > div > p { margin: 0 0 .35rem; color: #e0d9b6; font: 650 .73rem/1.3 var(--sans); text-transform: uppercase; letter-spacing: .1em; }
+.market-passport > header h2 { margin: 0; color: inherit; font: 500 clamp(1.9rem,4vw,2.5rem)/1.08 Georgia, serif; }
+.market-passport a { display: inline-flex; align-items: center; min-height: 44px; color: inherit; text-decoration: underline; text-underline-offset: .22em; font-size: .91rem; }
+.market-passport a:hover { text-decoration-thickness: 2px; }
+.market-passport ul { list-style: none; margin: 0; padding: 0; }
+.market-passport .passport-stamps { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,11.5rem),1fr)); gap: 1.2rem; padding: 1.45rem; text-align: center; }
+.passport-stamp { --stamp-ink: #225641; min-width: 0; line-height: 1.3; }
+.passport-stamp.stamp-makers { --stamp-ink: #8d402b; }
+.passport-stamp.stamp-finds { --stamp-ink: #385576; }
+.passport-imprint { display: inline-grid; width: 5rem; height: 5rem; place-items: center; border: 2px dashed #858f84; border-radius: 50%; color: #647268; margin-bottom: .65rem; }
+.passport-imprint svg { width: 65%; height: 65%; }
+.stamp-earned .passport-imprint { color: var(--stamp-ink); border: 4px double currentColor; outline: 1px dashed currentColor; outline-offset: 2px; transform: rotate(-7deg); }
+.stamp-makers.stamp-earned .passport-imprint { transform: rotate(7deg); }
+.passport-stamp strong, .passport-stamp span:not(.passport-imprint) { display: block; }
+.passport-stamp strong { font: 600 1.17rem/1.25 Georgia, serif; margin-bottom: .2rem; }
+.passport-stamp div > span { font-size: .9rem; }
+.passport-stamp progress { display: block; height: .55rem; width: 85%; margin: .6rem auto 0; accent-color: var(--stamp-ink); }
+.market-passport h3 { margin: 0 1.45rem .5rem; font-size: 1.1rem; }
+.market-passport .passport-makers { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,11.5rem),1fr)); gap: .85rem; padding: .4rem 1.45rem 1.45rem; }
+.passport-makers a { gap: .65rem; overflow-wrap: anywhere; text-align: left; }
+.passport-makers .craft-avatar { flex-shrink: 0; }
+.passport-actions { display: flex; flex-wrap: wrap; column-gap: 1.25rem; border-top: 1px dashed #a9af93; padding: .5rem 1.45rem; }
+.market-passport > small { display: block; font-size: .8rem; padding: 0 1.45rem 1rem; }
+@container (max-width: 40rem) {
+    .market-passport .passport-stamps { grid-template-columns: 1fr; gap: .95rem; }
+    .passport-stamp { display: grid; align-items: center; gap: 1.4rem; grid-template-columns: 4.25rem 1fr; text-align: left; }
+    .passport-imprint { width: 4.25rem; height: 4.25rem; margin: 0; }
+    .passport-stamp progress { margin-inline: 0; }
+}
+@media (prefers-reduced-motion:no-preference) {
+    .stamp-earned .passport-imprint { animation: mm-stamp .35s ease-out; }
+    @keyframes mm-stamp { from { opacity: .15; scale: 1.25; } 75% { opacity: 1; scale: .96; } }
+}

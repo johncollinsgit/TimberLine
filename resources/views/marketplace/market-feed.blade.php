@@ -33,10 +33,9 @@
         @endforelse
     </div>
     @if($organizerPosts->isNotEmpty())
-        <section class="organizer-dispatches" aria-labelledby="organizer-post-title" data-organizer-media>
+        <section class="organizer-dispatches" aria-labelledby="organizer-post-title">
             <div class="organizer-dispatch-heading">
-                <h2 id="organizer-post-title">From the organizers on Instagram</h2>
-                @include('marketplace.partials.organizer-media-switch')
+                <h2 id="organizer-post-title">From the organizers</h2>
             </div>
             <div class="organizer-post-grid">
                 @foreach($organizerPosts as ['market' => $market, 'post' => $post, 'photo' => $photo])
@@ -49,11 +48,14 @@
                                 <figcaption>@include('marketplace.partials.event-credit', ['cover' => $photo])</figcaption>
                             </figure>
                         @else
-                            @include('marketplace.partials.organizer-inline-media')
+                            @include('marketplace.partials.event-bill')
+                        @endif
+                        @if($market->description)
+                            <p>{{ Str::limit($market->description, 175) }}</p>
                         @endif
                         <footer>
                             <a class="organizer-event" href="{{ route('marketplace.public.markets.show', $market->slug) }}"><strong>{{ $market->name }}</strong><span>{{ $market->dateLabel() }}</span></a>
-                            <a class="organizer-source" href="{{ $permalink }}" rel="external">Original post<span class="sr-only"> from {{ '@'.$post['handle'] }}</span></a>
+                            <a class="organizer-source" href="{{ $permalink }}" rel="external">Original post from {{ '@'.$post['handle'] }}</a>
                         </footer>
                     </article>
                 @endforeach

@@ -1,5 +1,23 @@
 # Selected maker store products
 
+## Bring your shop
+
+Owners of pending or approved makers can open **Bring your shop** from the maker dashboard. An optional website on the maker application takes the applicant here after the community promise. The website address stays in the encrypted maker record. No website request runs until the owner asks for a preview.
+
+* The website preview reads one public HTTPS page, with a pinned public IPv4 address, a six-second request deadline and a 1.5 MB response limit. It accepts structured USD products and Open Graph price metadata. It skips redirects and JavaScript. Use a direct product link or CSV if a storefront needs either. The page alone does not establish store ownership or authorize live synchronization.
+* Product exports support common columns from Shopify, Wix, Squarespace, Square, WooCommerce and Etsy. A plain CSV with Title, Variant, Price, Collection, Image URL, Description and SKU also works. Use up to 800 options and a 4 MB file. Retail prices must be USD. Export formats vary. Review skipped rows and confirm prices, descriptions and image rights before proceeding.
+* Each maker has one encrypted, resumable private preview. A new preview starts empty. Choose individual variants, tap a photo for its visible options, filter by collection or search, select or exclude all matches and undo the last change. A revision token prevents stale tabs from overwriting new choices. Changing sources requires explicit replacement.
+* Website and CSV selections create editable marketplace drafts, one per chosen option, with no stock or delivery enabled. Repeat imports of the same source and identifier preserve the existing listing. Maker approval, product approval, pricing acceptance, delivery and inventory remain separate.
+* A connected Everbranch website supplies the entire published catalog or a single active collection. A direct Shopify store supplies recent variants published to its channel. Confirming a selection replaces the corresponding connected display after maker approval. A changed source requires a new preview. Future additions stay private unless the owner explicitly opts in for that source. Exclusions survive synchronization. **Stop sharing** works locally without waiting for the provider. The older workspace collection action explicitly shares an entire collection, including future additions.
+
+Run the isolated feature tests in BringShopTest, EverbranchShopCollectionTest and EvergroveChannelInstallationTest. Set MARKETPLACE_BRING_FIXTURES=1 during BringShopTest to generate synthetic pages for node scripts/qa/marketplace-bring-browser.mjs. The browser check intercepts all requests and runs the photo picker at three widths in Chromium and WebKit.
+
+## Private shopper history
+
+**Makers I’ve bought from** groups active paid marketplace orders and signed-in Shopify channel receipts. Tests, fully refunded items and unresolved marketplace payments are excluded. An external receipt request requires the customer to select the approved maker, enter their receipt reference, product and date, and explicitly agree to share the account email and receipt details for matching. The maker checks a paid purchase against their own records before confirming. The marketplace discards the reference and email binding after review. Customers can cancel or remove their own requests.
+
+Maker-confirmed notes are private and are distinct from provider-verified receipts. They grant no badges, stamps, fulfillment access, advertising audiences, commissions or rewards. They never charge a card or create an order. PurchaseHistoryTest covers isolation, refunds, repeat requests, consent and deletion.
+
 ## Native Everbranch collection sharing
 
 From the maker dashboard, open the Everbranch connection and authorize the workspace as a current owner or administrator. The connected catalog lets that manager preview one active collection and share it. An existing Everbranch manager can also start from the website’s Collections screen. Replacing or removing a collection updates the maker shop on its next load. Pending applicants may prepare a selection before their maker page is approved.

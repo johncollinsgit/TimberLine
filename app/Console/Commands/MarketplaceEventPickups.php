@@ -19,7 +19,7 @@ class MarketplaceEventPickups extends Command
 {
     protected $signature = 'marketplace:event-pickups';
 
-    protected $description = 'Remind buyers, expire uncharged requests and reconcile opted-in pickup and shipping decisions';
+    protected $description = 'Remind buyers and makers, expire uncharged requests and reconcile opted-in pickup and shipping decisions';
 
     public function handle(MarketplaceNotifications $notifications, EventPickupSettlement $settlement, EventPickupShipping $shipping, MarketplaceFulfillment $fulfillment): int
     {
@@ -58,6 +58,9 @@ class MarketplaceEventPickups extends Command
                             return;
                         }
                         $label = $line->status === 'alternative_confirmed' ? 'your new pickup arrangement' : $line->terms['market'];
+                        if (in_array($line->status, EventPickupLine::HANDOFF_STATUSES, true)) {
+                            $notifications->makerPackingReminder($line, $label);
+                        }
                         if ($notifications->pickupOrderNotice($line->line, 'pickup_reminder', $line->order_line_id.':'.$line->reminder_at->getTimestamp(), 'Pickup reminder for '.$line->line->title.' at '.$label.'.')) {
                             $line->update(['reminded_at' => now()]);
                         }

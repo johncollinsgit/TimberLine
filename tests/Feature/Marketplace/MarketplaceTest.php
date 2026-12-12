@@ -90,12 +90,13 @@ test('public shopping guides respect each saved operator policy and leave checko
     $this->get($site.'unknown')->assertNotFound();
 });
 
-test('the public welcome is available on guest discovery pages and leaves carts, sign-in and product links open', function (): void {
+test('the guest introduction stays inline on the home feed and leaves discovery and checkout open', function (): void {
     $site = 'https://marketsandmakers.test';
-    $marker = 'market-welcome-template';
+    $marker = 'data-market-intro';
     $fixture = marketsFixture();
-    foreach (['/', '/markets', '/makers', '/shop', '/watch', '/watch/live', '/market-feed'] as $path) {
-        $this->get($site.$path)->assertOk()->assertSee($marker)->assertSee('The social network for makers.');
+    $this->get($site.'/')->assertOk()->assertSee($marker)->assertSeeText('Made near you')->assertDontSee('community-prompt');
+    foreach (['/markets', '/makers', '/shop', '/watch', '/watch/live', '/market-feed', '/?preview=community'] as $path) {
+        $this->get($site.$path)->assertOk()->assertDontSee($marker)->assertDontSee('community-prompt');
     }
     foreach (['/cart', '/account', '/join', '/products/'.$fixture['listing']->slug, '/makers/'.$fixture['maker']->slug, '/?feed=following'] as $path) {
         $this->get($site.$path)->assertOk()->assertDontSee($marker);
@@ -438,7 +439,7 @@ test('save-only listings give the shopper an available action without offering a
 
 test('standalone makers can apply and use a portal without Everbranch subscriptions', function (): void {
     $identity = Identity::create(['email' => 'standalone@example.test', 'active' => true]);
-    $this->withSession(['marketplace_identity' => $identity->id])->post('https://marketsandmakers.test/sell', ['name' => 'Fictional textile maker', 'city' => 'Easley', 'story' => 'I weave useful goods.'])->assertRedirect();
+    $this->withSession(['marketplace_identity' => $identity->id])->post('https://marketsandmakers.test/sell', ['name' => 'Fictional textile maker', 'city' => 'Easley', 'story' => 'I weave useful goods.', 'maker_promise' => 1])->assertRedirect();
     $maker = Maker::first();
     expect($maker->tenant_id)->toBeNull()->and($maker->status)->toBe('pending');
     $this->get('https://marketsandmakers.test/maker/'.$maker->id)->assertOk()->assertSee('Your products')->assertSee('Accepted terms');

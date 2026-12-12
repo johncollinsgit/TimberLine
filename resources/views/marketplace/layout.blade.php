@@ -3,10 +3,13 @@
 <head>
     <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
-    <meta name="description" content="Meet independent makers, follow their work, shop handmade goods and find craft shows in Upstate South Carolina.">
+    <meta name="description" content="Meet independent makers, watch them work and shop at markets across Upstate South Carolina, western North Carolina and north Georgia.">
     <title>@yield('title', 'The maker market') — Markets & Makers</title>
     <link rel="icon" type="image/png" href="/images/marketplace/markets-makers-mark.png">
-    <link rel="apple-touch-icon" href="/images/marketplace/markets-makers-mark.png">
+    <link rel="apple-touch-icon" href="/images/marketplace/app-192.png">
+    <link rel="manifest" href="/images/marketplace/app.webmanifest">
+    <meta name="theme-color" content="#153f31">
+    <script>if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('/mm-worker.js').catch(()=>{});</script>
     @vite(['resources/css/marketplace.css', 'resources/js/marketplace-mobile-menu.js'])
     @stack('head')
 </head>
@@ -23,7 +26,8 @@
         <a href="{{ $marketRoot }}/" @if(request()->routeIs('marketplace.public.home')) aria-current="page" @endif>Maker Feed</a>
         <a href="{{ $marketRoot }}/markets" @if(request()->routeIs('marketplace.public.markets')) aria-current="page" @elseif(request()->routeIs('marketplace.public.markets.*')) aria-current="location" @endif>Markets</a>
         <a href="{{ $marketRoot }}/makers" @if(request()->routeIs('marketplace.public.makers')) aria-current="page" @endif>Makers</a>
-        <a href="{{ $marketRoot }}/watch" @if(request()->routeIs('marketplace.public.watch')) aria-current="page" @endif>Watch</a>
+        <a href="{{ $marketRoot }}/community/network" @if(request()->routeIs('marketplace.public.social.*', 'marketplace.public.community.*')) aria-current="page" @endif>Community</a>
+        <a href="{{ $marketRoot }}/watch" @if(request()->routeIs('marketplace.public.watch')) aria-current="page" @elseif(request()->routeIs('marketplace.public.watch.show')) aria-current="location" @endif>Watch</a>
         <a href="{{ $marketRoot }}/watch/live" @if(request()->routeIs('marketplace.public.watch.live')) aria-current="page" @endif>Watch Live</a>
         <a href="{{ $marketRoot }}/sell" @if(request()->routeIs('marketplace.public.sell')) aria-current="page" @endif>Sell</a>
     </nav>
@@ -38,11 +42,7 @@
     @yield('content')
 </main>
 @unless($guestAccount)
-<footer class="site-footer"><div><a class="footer-brand" href="{{ $marketRoot }}/"><img class="market-wordmark reversed" src="/images/marketplace/markets-makers-wordmark.png" width="800" height="194" alt="Markets &amp; Makers"></a><a class="market-credit" href="https://evergrovesoftware.com/">by Evergrove Software</a><p>Independent makers and craft shows in Upstate South Carolina.</p></div><nav aria-label="Footer"><a href="{{ $marketRoot }}/makers">Meet the makers</a><a href="{{ $marketRoot }}/sell">Sell with us</a><a href="{{ $marketRoot }}/seller-fees">Selling fees</a><a href="{{ $marketRoot }}/advertising">Advertise</a><a href="{{ $marketRoot }}/policies/shipping">Shipping & pickup</a><a href="{{ $marketRoot }}/policies/return">Returns</a><a href="{{ $marketRoot }}/policies/privacy">Privacy</a><a href="{{ $marketRoot }}/account">Your orders</a><a href="{{ $marketRoot }}/help">Help &amp; Support</a></nav><div class="footer-bottom"><span>© {{ date('Y') }} Markets and Makers</span><span>Made with care. Connected by Everbranch.</span></div></footer>
+<footer class="site-footer"><div><a class="footer-brand" href="{{ $marketRoot }}/"><img class="market-wordmark reversed" src="/images/marketplace/markets-makers-wordmark.png" width="800" height="194" alt="Markets &amp; Makers"></a><a class="market-credit" href="https://evergrovesoftware.com/">by Evergrove Software</a><p>Independent makers in Upstate South Carolina, Western North Carolina and North Georgia.</p></div><nav aria-label="Footer"><a href="{{ $marketRoot }}/makers">Meet the makers</a><a href="{{ $marketRoot }}/sell">Sell with us</a><a href="{{ $marketRoot }}/invite">Invite a maker</a><a href="{{ $marketRoot }}/seller-fees">Selling fees</a><a href="{{ $marketRoot }}/advertising">Advertise</a><a href="{{ $marketRoot }}/policies/shipping">Shipping & pickup</a><a href="{{ $marketRoot }}/policies/return">Returns</a><a href="{{ $marketRoot }}/policies/privacy">Privacy</a><a href="{{ $marketRoot }}/account">Your orders</a><a href="{{ $marketRoot }}/help">Help &amp; Support</a></nav><div class="footer-bottom"><span>© {{ date('Y') }} Markets and Makers</span><span>Made with care. Connected by Everbranch.</span></div></footer>
 @endunless
 @stack('scripts')
-@if(request()->routeIs('marketplace.public.home', 'marketplace.public.market-feed', 'marketplace.public.markets', 'marketplace.public.makers', 'marketplace.public.shop', 'marketplace.public.watch', 'marketplace.public.watch.live')
-    && ! request()->query() && ! session('marketplace_identity') && ! session('marketplace_cart') && ! session('marketplace_shop_bag') && ! session('marketplace_challenge'))
-    @include('marketplace.partials.welcome')
-@endif
 </body></html>

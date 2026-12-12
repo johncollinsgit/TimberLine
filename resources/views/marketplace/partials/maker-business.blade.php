@@ -1,5 +1,9 @@
 <section data-mm-pane class="panel subsection" id="markets"><h2>Markets and shows.</h2>
     <p>Apply for a date or accept an invitation to join the roster. Withdrawing from an approved date sends outstanding pickups to the team for review.</p>
+    @php
+        $calls = app(\App\Services\Marketplace\MarketApplications::class)->availableCalls(collect($markets)->pluck('id'));
+        $applicationStatuses = \App\Models\Marketplace\MakerApplication::where('maker_id', $maker->id)->whereIn('market_id', collect($markets)->pluck('id'))->pluck('status', 'market_id');
+    @endphp
     @forelse($markets as $market)
         @php($participation = $market->makers->first()?->pivot)
         <div class="section-box"><div class="heading-row"><h3>{{ $market->name }}</h3>@if($participation)<span class="badge">{{ $participation->status }}</span>@endif</div>
@@ -13,11 +17,17 @@
                     @if($maker->status === 'approved')<button class="button compact" name="action" value="accept">Accept invitation</button>
                     @else<p>Your shop needs approval before you can accept.</p>@endif
                     <button class="button compact secondary" name="action" value="decline">Decline invitation</button>
-                @else
-                    <input type="hidden" name="action" value="{{ in_array($participation?->status, ['applied','approved'], true) ? 'withdraw' : 'apply' }}">
-                    <button class="button compact secondary">{{ in_array($participation?->status, ['applied','approved'], true) ? 'Withdraw participation' : 'Apply to join' }}</button>
+                @elseif(in_array($participation?->status, ['applied','approved'], true))
+                    <button class="button compact secondary" name="action" value="withdraw">Withdraw participation</button>
                 @endif
             </form>
+            @if($applicationStatuses->has($market->id))
+                <a class="text-link" href="{{ route('marketplace.public.applications.apply', ['marketId' => $market->id, 'maker' => $maker->id]) }}">
+                    View application · {{ \App\Models\Marketplace\MakerApplication::STATES[$applicationStatuses->get($market->id)] }}
+                </a>
+            @elseif(! in_array($participation?->status, ['invited','applied','approved'], true))
+                @include('marketplace.applications.invitation', ['marketCall' => $calls->get($market->id), 'applyingShop' => $maker, 'callsLoaded' => true])
+            @endif
         </div>
     @empty<p>Upcoming market opportunities will appear here.</p>@endforelse
 </section>

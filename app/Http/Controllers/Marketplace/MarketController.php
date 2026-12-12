@@ -12,6 +12,7 @@ use App\Models\Marketplace\Order;
 use App\Models\Marketplace\PickupLocation;
 use App\Models\Marketplace\StoreLink;
 use App\Services\Marketplace\CommunityAuthors;
+use App\Services\Marketplace\MarketApplications;
 use App\Services\Marketplace\MarketCovers;
 use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\MarketplaceNotifications;
@@ -25,7 +26,10 @@ class MarketController extends Controller
     public function index(Request $request)
     {
         $filters = $this->discoveryFilters($request);
+        $filters['day'] = $request->validate(['day' => 'nullable|date_format:Y-m-d'])['day'] ?? null;
+        $day = $filters['day'] ? CarbonImmutable::parse($filters['day'], 'America/New_York') : null;
         $markets = $this->discoveryMarkets($filters)
+            ->when($day, fn ($query) => $query->where('starts_at', '<', $day->addDay()->utc())->where('ends_at', '>', $day->utc()))
             ->with(['makers' => fn ($q) => $q->where('marketplace_market_makers.status', 'approved')->where('marketplace_makers.status', 'approved')])
             ->with('source')->orderBy('starts_at')->orderBy('id')->paginate(60)->withQueryString();
 
@@ -244,6 +248,7 @@ class MarketController extends Controller
             Market::whereNull('superseded_by_market_id')->whereKey($market->id)->lockForUpdate()->firstOrFail();
             $pair = ['market_id' => $market->id, 'maker_id' => $maker->id];
             $before = DB::table('marketplace_market_makers')->where($pair)->first();
+            app(MarketApplications::class)->changingRoster($market, $maker, $data['status'], $data['booth'] ?? null);
             DB::table('marketplace_market_makers')->updateOrInsert($pair, ['status' => $data['status'], 'booth' => $data['booth'] ?? null, 'notes' => $data['notes'] ?? null, 'approved_by' => $request->user()->id, 'created_at' => $before?->created_at ?? now(), 'updated_at' => now()]);
             if ($data['status'] !== 'approved') {
                 app(\App\Services\Marketplace\MarketplaceMarkets::class)->reviewMakerDeparture($market, $maker);
@@ -261,25 +266,27 @@ class MarketController extends Controller
     {
         $maker = $access->maker($request, $id);
         $data = $request->validate(['market_id' => 'required|integer', 'action' => 'required|in:apply,withdraw,accept,decline']);
+        if ($data['action'] === 'apply') {
+            return redirect()->route('marketplace.public.applications.apply', ['marketId' => $data['market_id'], 'maker' => $maker->id]);
+        }
         DB::transaction(function () use ($maker, $data): void {
             $market = Market::whereNull('superseded_by_market_id')->where('status', 'published')->where('ends_at', '>', now())->lockForUpdate()->findOrFail($data['market_id']);
             $key = ['market_id' => $market->id, 'maker_id' => $maker->id];
             $table = DB::table('marketplace_market_makers');
             $old = (clone $table)->where($key)->lockForUpdate()->first();
             $status = match ($data['action']) {
-                'accept' => 'approved', 'decline' => 'declined', 'apply' => 'applied', 'withdraw' => 'withdrawn',
+                'accept' => 'approved', 'decline' => 'declined', 'withdraw' => 'withdrawn',
             };
-            if ($old?->status === $status || ($data['action'] === 'apply' && $old?->status === 'approved')) {
+            if ($old?->status === $status) {
                 return;
             }
             if (in_array($data['action'], ['accept', 'decline'], true)) {
                 abort_unless($old?->status === 'invited', 409, 'This shop has no open invitation for this date.');
                 abort_if($data['action'] === 'accept' && $maker->status !== 'approved', 409, 'Shop approval is required to accept this invitation.');
-            } elseif ($data['action'] === 'withdraw') {
-                abort_unless(in_array($old?->status, ['applied', 'approved'], true), 409, 'There is no participation to withdraw.');
             } else {
-                abort_if($old?->status === 'invited', 409, 'Respond to the current invitation.');
+                abort_unless(in_array($old?->status, ['applied', 'approved'], true), 409, 'There is no participation to withdraw.');
             }
+            app(MarketApplications::class)->changingRoster($market, $maker, $status, $old?->booth);
             $table->updateOrInsert($key, ['status' => $status, 'updated_at' => now(), 'created_at' => $old->created_at ?? now()]);
             if ($status === 'withdrawn' && $old?->status === 'approved') {
                 app(\App\Services\Marketplace\MarketplaceMarkets::class)->reviewMakerDeparture($market, $maker);

@@ -29,6 +29,10 @@
     @else
     <form class="panel stack" method="post" action="{{ route('marketplace.public.organizer.claim') }}">@csrf
         <h2>Request organizer access</h2>
+        @if($claimDate = $markets->firstWhere('id', $selectedMarket))
+            <p class="event-claim-selection"><strong>{{ $claimDate->name }}</strong><br>{{ $claimDate->dateLabel() }}<br>{{ $claimDate->address }}</p>
+        @endif
+        <p>We’ll verify your role before giving you access. You can publish updates and keep using your own maker application process.</p>
         @if($selectedMarket && ! $markets->contains('id', $selectedMarket))
             <p role="status">This date is no longer available to claim. Choose another date or enter an unlisted event.</p>
         @endif

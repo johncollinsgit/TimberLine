@@ -24,6 +24,15 @@ class AccountController extends Controller
 
         $joining = $request->routeIs('marketplace.public.join');
         $role = in_array($request->query('role'), ['customer', 'maker', 'market'], true) ? $request->query('role') : null;
+        if ($joining && $role === 'maker' && ! $identity && $request->query('via') === 'invite' && ! $request->isMethod('HEAD') && ! $request->session()->has('mm_invite_visit')) {
+            $market = $request->integer('event');
+            $visit = (string) Str::uuid();
+            DB::table('marketplace_invite_visits')->insert([
+                'visit' => $visit, 'opened_at' => now(),
+                'market_id' => $market && DB::table('marketplace_markets')->where('id', $market)->where('status', 'published')->whereNull('superseded_by_market_id')->exists() ? $market : null,
+            ]);
+            $request->session()->put('mm_invite_visit', $visit);
+        }
         $pendingProvider = in_array($request->query('provider'), ['google', 'facebook'], true) ? $request->query('provider') : null;
         $followMaker = ! $identity && $request->boolean('follow') ? $this->returnMaker($request) : null;
         $shops = $identity?->memberships()->where('active', true)->where('role', 'owner')->with('maker')->get() ?? collect();
@@ -35,7 +44,9 @@ class AccountController extends Controller
             ->orderBy('name')->paginate(12, ['*'], 'makers')->withQueryString()->fragment('following') : null;
         $orders = $identity ? Order::where('email_hash', hash('sha256', $identity->email))->latest('id')->paginate(15)->withQueryString()->fragment('orders') : null;
 
-        return response()->view('marketplace.account', compact('identity', 'joining', 'role', 'shops', 'organizes', 'profile', 'followed', 'orders', 'followMaker', 'pendingProvider'))->header('Cache-Control', 'private, no-store');
+        $passport = $identity ? app(\App\Services\Marketplace\MarketPassport::class)->forMember($identity) : null;
+
+        return response()->view('marketplace.account', compact('identity', 'joining', 'role', 'shops', 'organizes', 'profile', 'followed', 'orders', 'followMaker', 'pendingProvider', 'passport'))->header('Cache-Control', 'private, no-store');
     }
 
     public function send(Request $request)

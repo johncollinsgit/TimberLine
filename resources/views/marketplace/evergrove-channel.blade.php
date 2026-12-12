@@ -21,7 +21,7 @@
         <img src="/images/marketplace/markets-makers-wordmark.png" alt="Markets &amp; Makers" width="166">
         <h1>Connect your shop</h1>
         @if($state === 'connected')
-            <p>Your shop is connected. In Shopify Products, use Publishing to choose the products you want to share with Markets &amp; Makers.</p>
+            <p>Your shop is connected. In Shopify Products, use Publishing to choose products for Markets &amp; Makers. Open Bring your shop in your maker workspace to review which options appear on your page.</p>
         @elseif($state === 'prepared')
             <p>Confirm the connection you started in your maker workspace. Customers can check out through Shopify, and your store handles fulfillment.</p>
         @else
@@ -66,7 +66,7 @@
                 const response = await fetch(@js(route('evergrove-market-channel.connect', [], false)), {
                     method: 'POST', headers: {Authorization: 'Bearer ' + token, Accept: 'application/json'}
                 });
-                message.textContent = response.ok ? 'Your shop is connected. Open Products in Shopify and publish an item to Markets & Makers.' : 'Start the connection in your maker workspace, then approve the channel permissions in Shopify.';
+                message.textContent = response.ok ? 'Your shop is connected. Publish items to Markets & Makers in Shopify, then review your selection in Bring your shop.' : 'Start the connection in your maker workspace, then approve the channel permissions in Shopify.';
             } catch {
                 message.textContent = 'Open the channel in your Shopify admin and try again.';
             } finally {

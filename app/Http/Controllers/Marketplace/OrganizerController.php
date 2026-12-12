@@ -10,6 +10,7 @@ use App\Models\Marketplace\Market;
 use App\Models\Marketplace\MarketOrganizer;
 use App\Models\Marketplace\OrderLine;
 use App\Models\Marketplace\Setting;
+use App\Services\Marketplace\MarketApplications;
 use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\MarketplaceMarkets;
 use Illuminate\Http\Request;
@@ -26,7 +27,7 @@ class OrganizerController extends Controller
         }
         $claims = MarketOrganizer::with('market:id,starts_at,ends_at,timezone')->where('identity_id', $identity->id)->latest('id')->paginate(10);
         $markets = Market::where('status', 'published')->whereNull('superseded_by_market_id')->where('ends_at', '>=', now())
-            ->orderBy('starts_at')->get(['id', 'name', 'starts_at', 'timezone']);
+            ->orderBy('starts_at')->get(['id', 'name', 'starts_at', 'ends_at', 'timezone', 'address']);
 
         $change = $request->integer('change_market') ? Market::whereHas('organizers', fn ($q) => $q->where('identity_id', $identity->id)->where('status', 'approved'))
             ->whereNull('superseded_by_market_id')->whereIn('status', ['draft', 'published'])->where('ends_at', '>', now())->findOrFail($request->integer('change_market')) : null;
@@ -165,6 +166,7 @@ class OrganizerController extends Controller
                 'invite' => 'invited', 'approve', 'booth' => 'approved', 'decline' => 'declined',
             };
             $fields = ['status' => $status, 'updated_at' => now()];
+            app(MarketApplications::class)->changingRoster($market, $maker, $status, $data['booth'] ?? null);
             if ($action !== 'booth') {
                 $fields['approved_by'] = null;
             }

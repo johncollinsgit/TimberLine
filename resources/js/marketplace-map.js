@@ -115,6 +115,15 @@ function initializeDirectory(root) {
         mapButton.setAttribute('aria-pressed', String(showMap));
         map.invalidateSize();
     }
+    const fit = root.querySelector('[data-fit-events]');
+    fit.hidden = !cards.length;
+    fit.addEventListener('click', () => {
+        map.closePopup();
+        map.fitBounds(L.latLngBounds(cards.map(card => [Number(card.dataset.lat), Number(card.dataset.lng)])), {
+            padding: [40, 56], maxZoom: 13, animate: !matchMedia('(prefers-reduced-motion: reduce)').matches,
+        });
+        status.textContent = groups.size + (groups.size === 1 ? ' location' : ' locations') + ' on this page. Select a pin to see its dates.';
+    });
     const locations = new MarkerClusterGroup({
         maxClusterRadius: 90,
         showCoverageOnHover: false,
@@ -145,6 +154,11 @@ function initializeDirectory(root) {
             link.href = source.href;
             link.textContent = source.textContent + ' · ' + card.querySelector('[data-date]').textContent;
             popup.append(link);
+            const highlight = enabled => locations.getVisibleParent(marker)?.getElement()?.classList.toggle('market-pin-active', enabled);
+            card.addEventListener('pointerenter', () => highlight(true));
+            card.addEventListener('pointerleave', () => highlight(false));
+            card.addEventListener('focusin', () => highlight(true));
+            card.addEventListener('focusout', () => highlight(false));
             const locate = card.querySelector('[data-locate]');
             locate.hidden = false;
             locate.addEventListener('click', () => {

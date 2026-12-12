@@ -56,6 +56,10 @@ if (config('marketplace.host')) {
         require __DIR__.'/marketplace-alerts.php';
         require __DIR__.'/marketplace-customer-favorites.php';
         require __DIR__.'/marketplace-organizers.php';
+        require __DIR__.'/marketplace-applications.php';
+        require __DIR__.'/marketplace-bring.php';
+        require __DIR__.'/marketplace-purchases.php';
+        require __DIR__.'/marketplace-field.php';
         require __DIR__.'/marketplace-event-pickup.php';
         Route::post('/account/orders/{orderId}/lines/{lineId}/returns', [\App\Http\Controllers\Marketplace\MakerReturnController::class, 'requestReturn'])->whereNumber(['orderId', 'lineId'])->middleware('throttle:12,1')->name('returns.request');
         Route::get('/maker/{makerId}/returns', [\App\Http\Controllers\Marketplace\MakerReturnController::class, 'maker'])->whereNumber('makerId')->name('returns.maker');
@@ -213,6 +217,7 @@ Route::middleware(['auth', MarketplaceAppHost::class.':operator'])->prefix('mark
     Route::post('/support/{messageId}/read', [\App\Http\Controllers\Marketplace\SupportInboxController::class, 'markRead'])->whereNumber('messageId')->name('support.read');
     Route::get('/support/{messageId}/media/{sid}', [\App\Http\Controllers\Marketplace\SupportMediaController::class, 'show'])->whereNumber('messageId')->where('sid', '(ME|RE)[a-fA-F0-9]{32}')->name('support.media');
     Route::get('/', [OperatorController::class, 'index'])->name('index');
+    Route::get('/hq', \App\Http\Controllers\Marketplace\HqController::class)->name('hq');
     Route::post('/stripe-sandbox', [OperatorController::class, 'stripeSandbox'])->middleware('throttle:6,1')->name('stripe-sandbox');
     Route::post('/market-organizers/{assignmentId}', [\App\Http\Controllers\Marketplace\OrganizerController::class, 'review'])->whereNumber('assignmentId')->name('markets.organizers');
     Route::get('/advertising', [\App\Http\Controllers\Marketplace\AdvertisingController::class, 'inbox'])->name('advertising');

@@ -2,6 +2,7 @@
 
 namespace App\Services\Marketplace;
 
+use App\Models\Marketplace\ChannelVariant;
 use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\Operation;
 use App\Models\ShopifyStore;
@@ -345,6 +346,10 @@ class EvergroveChannelInstallation
                 }
             }
             $enabled = $launch?->readiness['live_shopify_installations'] ?? [];
+            if ($row->kind === 'mm_direct_store_install') {
+                // Reinstalling a revoked shop must never reactivate the prior merchant's choices.
+                ChannelVariant::where('channel_installation_id', $row->id)->update(['visible' => false, 'snapshot' => null]);
+            }
             if ($row->kind === 'mm_direct_store_install' && in_array((int) $row->id, $enabled, true)) {
                 $launch->update(['readiness' => [...$launch->readiness,
                     'live_shopify_installations' => array_values(array_diff($enabled, [$row->id])),

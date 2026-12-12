@@ -6,6 +6,9 @@
     <nav class="feed-tabs" aria-label="Community moderation">
         @foreach(['pending', 'reported', 'published'] as $tab)<a href="{{ route('marketplace.operator.community', ['filter' => $tab]) }}" @if($tab === $filter) aria-current="page" @endif>{{ ucfirst($tab) }}</a>@endforeach
     </nav>
+    @if($reports->total())
+        <a class="text-link" href="#community-reports">{{ $reports->total() }} open video, business and community {{ Str::plural('report', $reports->total()) }}</a>
+    @endif
     @forelse($entries as $entry)
         <article class="community-entry">
             <header><strong>{{ $entry->public_name }}</strong><small>{{ $entry->parent_id ? 'Comment' : 'Post' }} · {{ $entry->actor_kind }} · {{ $entry->status }}</small></header>
@@ -29,16 +32,6 @@
         </article>
     @empty<p>No {{ $filter }} contributions.</p>@endforelse
     {{ $entries->links('marketplace.partials.pagination') }}
-    @if($reports->isNotEmpty())
-        <h2>Community profile and circle reports</h2>
-        @foreach($reports as $report)
-            <article class="community-entry">
-                <a class="text-link" href="{{ $report->target_kind === 'circle' ? route('marketplace.public.social.circle',$report->target_id) : route('marketplace.public.social.profile',[$report->target_kind,$report->target_id]) }}">Review {{ $report->target_kind }} #{{ $report->target_id }}</a>
-                <p>{{ $report->reason }}</p>
-                <form method="post" action="{{ route('marketplace.operator.community.social-report',$report->id) }}">@csrf<button class="button">Mark reviewed</button></form>
-            </article>
-        @endforeach
-        {{ $reports->links('marketplace.partials.pagination') }}
-    @endif
+    @include('marketplace.community.review-reports')
 </section>
 @endsection

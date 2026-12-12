@@ -11,6 +11,11 @@
             <p>By <a class="text-link" href="{{ route('marketplace.public.maker', $video->maker->slug) }}">{{ $video->maker->name }}</a> · <a href="{{ route('marketplace.public.watch', ['theme' => $video->theme]) }}">{{ \App\Models\Marketplace\MakerVideo::THEMES[$video->theme] }}</a></p>
             <p>Scouting for a market? <a class="text-link" href="{{ route('marketplace.public.maker', $video->maker->slug) }}">Explore this maker’s business</a></p>
             @if($video->description)<p class="preserve-lines">{{ $video->description }}</p>@endif
+            @if(app(\App\Services\Marketplace\MarketplaceAccess::class)->identity(request()))
+                @include('marketplace.social.report', ['reportKind' => 'video', 'reportId' => $video->id])
+            @else
+                <a class="text-link" href="{{ route('marketplace.public.account') }}">Sign in to report this video</a>
+            @endif
         </section>
         @if($cards->isNotEmpty())
             <aside aria-label="Featured products"><h2>Shop this video</h2>

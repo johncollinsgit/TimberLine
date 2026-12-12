@@ -32,6 +32,9 @@
         @endphp
         <article class="panel">
             <header class="heading-row"><h2>{{ $market->name }}</h2><span class="badge">{{ ucfirst($market->status) }}</span></header>
+            @if(! $market->superseded_by_market_id)
+                <a class="button compact secondary" href="{{ route('marketplace.public.applications.manage', $market->id) }}">Applications &amp; booths</a>
+            @endif
             <p><time datetime="{{ $start->toIso8601String() }}">{{ $start->format('D, M j, Y · g:i a') }}</time>–<time datetime="{{ $end->toIso8601String() }}">{{ $end->format($start->isSameDay($end) ? 'g:i a T' : 'D, M j, Y · g:i a T') }}</time><br>{{ $market->address }}</p>
             @if($editable || $market->cover_photo)
                 @include('marketplace.partials.event-cover-form')

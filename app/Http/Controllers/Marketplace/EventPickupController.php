@@ -12,6 +12,7 @@ use App\Models\Marketplace\PickupAsk;
 use App\Models\Marketplace\PickupOffer;
 use App\Models\Marketplace\PickupProgram;
 use App\Services\Marketplace\EventPickupOffers;
+use App\Services\Marketplace\EventPickupPolicy;
 use App\Services\Marketplace\MarketplaceAccess;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -57,14 +58,33 @@ class EventPickupController extends Controller
             ->whereNull('fulfilled_at')->whereColumn('refunded_quantity', '<', 'quantity'))
             ->where(fn ($q) => $q->whereIn('status', ['alternative_requested', 'shipping_requested', 'shipping_paid', 'maker_review', 'refund_review'])
                 ->orWhere(fn ($held) => $held->whereIn('status', ['reserved', 'shipping_suggested', 'shipping_offered', 'alternative_offered', 'alternative_confirmed'])
-                    ->whereHas('line.order', fn ($order) => $order->where('review_required', true)->where('review_reason', \App\Models\Marketplace\Order::PICKUP_CHANGED))))
+                    ->whereHas('line.order', fn ($order) => $order->where('review_required', true)->whereIn('review_reason', \App\Models\Marketplace\Order::PICKUP_HOLDS))))
             ->orderBy('resolve_at')->paginate(25, ['*'], 'arrangements')->fragment('arrangements');
 
         $returns = EventPickupLine::with('line')->whereHas('line', fn ($q) => $q->where('maker_id', $makerId))
             ->where('status', 'refunded')->whereNotNull('refund_key')->whereNotIn('order_line_id', Audit::select('subject_id')->where('action', 'pickup.stock_reviewed'))
             ->orderBy('resolve_at')->paginate(10, ['*'], 'returns');
 
-        return view('marketplace.pickup.maker', compact('maker', 'markets', 'listings', 'activeOffers', 'asks', 'resolutions', 'returns'));
+        $handoffs = EventPickupLine::with('line.order')->whereIn('status', EventPickupLine::HANDOFF_STATUSES)
+            ->where('resolve_at', '>', now())->whereHas('line', fn ($q) => $q->where('maker_id', $makerId)
+            ->whereNull('fulfilled_at')->whereColumn('refunded_quantity', '<', 'quantity')
+            ->whereHas('order', fn ($order) => $order->where('review_required', false)))
+            ->orderBy('reminder_at')->orderBy('order_line_id')->paginate(25, ['*'], 'pack')->fragment('packing');
+        $policy = EventPickupPolicy::forMaker($maker);
+
+        return view('marketplace.pickup.maker', compact('maker', 'markets', 'listings', 'activeOffers', 'asks', 'resolutions', 'returns', 'handoffs', 'policy'));
+    }
+
+    public function policy(Request $request, int $makerId, EventPickupPolicy $policy)
+    {
+        $maker = $this->access->maker($request, $makerId);
+        $identity = $this->access->identity($request);
+        abort_unless($identity, 403);
+        $data = $request->validate(['version' => 'required|integer|min:1', 'hours' => ['required', 'integer', \Illuminate\Validation\Rule::in(EventPickupPolicy::HOURS)],
+            'alternative' => 'boolean', 'shipping' => 'boolean']);
+        $policy->update($maker, $identity, $data);
+
+        return back()->with('status', 'Saved for new reservations. Paid pickups keep the terms the buyer accepted.');
     }
 
     public function returnStock(Request $request, int $makerId, int $line, \App\Services\Marketplace\EventPickupStock $stock)

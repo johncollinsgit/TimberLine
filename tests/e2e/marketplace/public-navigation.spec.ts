@@ -6,6 +6,7 @@ const destinations = [
     { label: 'Maker Feed', path: '/' },
     { label: 'Markets', path: '/markets' },
     { label: 'Makers', path: '/makers' },
+    { label: 'Community', path: '/community/network' },
     { label: 'Watch', path: '/watch' },
     { label: 'Watch Live', path: '/watch/live' },
     { label: 'Sell', path: '/sell' },
@@ -13,7 +14,7 @@ const destinations = [
 
 async function loadPublicPages(page: Page, seenWelcome = true, landing = '/') {
     if (seenWelcome) await page.addInitScript(() => localStorage.setItem('mm_welcome_seen', '1'));
-    const paths = new Set([...destinations.map(({ path }) => path), '/shop', '/join', '/account', '/cart']);
+    const paths = new Set([...destinations.map(({ path }) => path), '/shop', '/join', '/account', '/cart', '/markets/fixture-market-3']);
     await page.route('**/*', async route => {
         const request = route.request();
         const url = new URL(request.url());
@@ -29,41 +30,21 @@ async function loadPublicPages(page: Page, seenWelcome = true, landing = '/') {
     await page.goto(landing);
 }
 
-test('first-time visitors can enter the illustrated preview and join from a feed interaction', async ({ page }) => {
+test('first-time visitors can browse and join without a gate', async ({ page }) => {
     await loadPublicPages(page, false);
-    const dialog = page.getByRole('dialog', { name: 'Welcome to Markets & Makers' });
-    await expect(dialog).toBeVisible();
-    await expect(dialog.getByRole('heading')).toBeFocused();
-    await expect(dialog.getByText('The social network for makers.')).toBeVisible();
-    await expect.poll(() => dialog.getByRole('img', { name: 'Markets & Makers' }).evaluate((image: HTMLImageElement) => image.complete && image.naturalWidth === 800)).toBe(true);
-    for (const width of [1440, 390, 320]) {
-        await page.setViewportSize({ width, height: width === 320 ? 568 : 850 });
-        await expect(dialog.getByRole('link', { name: 'Join the community' })).toBeInViewport({ ratio: 1 });
-        expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
-    }
-    await dialog.getByRole('link', { name: 'Join the community' }).click();
-    await expect(page).toHaveURL('/?preview=community');
-    await page.locator('.craft-post img').first().click();
-    const prompt = page.getByRole('dialog', { name: 'Join the community' });
-    await expect(prompt).toBeVisible();
-    for (const provider of ['Google', 'Facebook']) {
-        await expect(prompt.getByRole('link', { name: 'Sign up with ' + provider })).toHaveAttribute('href', new RegExp('/account/auth/' + provider.toLowerCase() + '$'));
-    }
-    await page.setViewportSize({ width: 1920, height: 1080 });
-    const bounds = await prompt.boundingBox();
-    expect(bounds?.width).toBeGreaterThan(1200);
-    await prompt.getByRole('button', { name: 'Back to preview' }).click();
-    await page.getByRole('navigation', { name: 'Maker feed', exact: true }).getByRole('link', { name: 'Following' }).focus();
-    await page.keyboard.press('Enter');
-    await expect(prompt).toBeVisible();
-    await prompt.getByRole('link', { name: 'Sign up with email' }).click();
-    await expect(page).toHaveURL('/join');
-    await expect(page.getByRole('button', { name: 'Email me a link to join' })).toBeVisible();
-    await expect(page.getByRole('link', { name: 'Browse as a guest' })).toHaveAttribute('href', /preview=community/);
-    await expect(page.getByRole('contentinfo')).toHaveCount(0);
-    await page.goto('/shop');
+    const intro = page.getByRole('complementary', {name: 'About Markets and Makers'});
     await expect(page.getByRole('dialog')).toHaveCount(0);
-    await page.reload();
+    await expect(intro.getByRole('heading', {name: 'Made near you'})).toBeVisible();
+    for (const width of [1440, 390, 320]) {
+        await page.setViewportSize({width, height: 800});
+        expect(await intro.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+    }
+    await intro.getByRole('link', {name: 'Join the community'}).click();
+    await expect(page).toHaveURL('/join');
+    await page.getByRole('link', {name: 'Browse as a guest'}).click();
+    await expect(page).toHaveURL('/');
+    await intro.getByRole('link', {name: 'Find a market'}).click();
+    await expect(page).toHaveURL('/markets');
     await expect(page.getByRole('dialog')).toHaveCount(0);
 });
 
@@ -82,31 +63,25 @@ test('signup explicitly collects a workspace before starting a social account', 
     expect(new URLSearchParams((await request).postData() ?? '').get('role')).toBe('maker');
 });
 
-test('Escape and ordinary browsing work when cookies and local storage are disabled', async ({ page }) => {
+test('ordinary browsing works without cookies or local storage, including old preview links', async ({page}) => {
     await page.addInitScript(() => {
         Object.defineProperty(window, 'localStorage', { get() { throw new DOMException('Disabled', 'SecurityError'); } });
         Object.defineProperty(document, 'cookie', { get() { return ''; }, set() { throw new DOMException('Disabled', 'SecurityError'); } });
     });
-    await loadPublicPages(page, false);
-    const dialog = page.getByRole('dialog');
-    await expect(dialog).toBeVisible();
-    await page.keyboard.press('Escape');
-    await expect(dialog).toHaveCount(0);
-    await page.reload();
-    await expect(dialog).toHaveCount(0);
+    await loadPublicPages(page, false, '/?preview=community');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
     const phoneNavigation = page.getByRole('navigation', { name: 'Mobile navigation' });
     const navigation = await phoneNavigation.isVisible() ? phoneNavigation : page.getByRole('navigation', { name: 'Main navigation' });
     await navigation.getByRole('link', { name: 'Markets', exact: true }).click();
-    await expect(page.getByRole('dialog', { name: 'Join the community' })).toBeVisible();
+    await expect(page).toHaveURL('/markets');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
 });
 
-test('the close control remembers the preference with first-party cookies when local storage is unavailable', async ({ page }) => {
-    await page.addInitScript(() => Object.defineProperty(window, 'localStorage', { get() { throw new DOMException('Disabled', 'SecurityError'); } }));
-    await loadPublicPages(page, false, '/markets');
-    await page.getByRole('button', { name: 'Close welcome' }).click();
-    await expect(page.getByRole('dialog')).toHaveCount(0);
-    expect((await page.context().cookies()).some(cookie => cookie.name === 'mm_welcome_seen' && cookie.value === '1')).toBe(true);
-    await page.goto('/');
+test('visitors may hide the optional introduction', async ({ page }) => {
+    await loadPublicPages(page, false);
+    await page.getByRole('button', { name: 'Hide introduction' }).click();
+    await page.reload();
+    await expect(page.locator('[data-market-intro]')).toBeHidden();
     await expect(page.getByRole('dialog')).toHaveCount(0);
 });
 
@@ -141,7 +116,7 @@ test('visitors can navigate between every public destination and return to their
     const current = navigation.locator('a[aria-current="page"]');
     const menu = navigation.locator('summary');
     if (mobile) {
-        await expect(navigation.getByRole('link')).toHaveText(['Feed', 'Shop', 'Markets']);
+        await expect(navigation.getByRole('link')).toHaveText(['Feed', 'Shop', 'Markets', 'Watch']);
         await menu.click();
         await page.keyboard.press('Escape');
         await expect(menu).toBeFocused();
@@ -151,8 +126,8 @@ test('visitors can navigate between every public destination and return to their
 
     const headings = new Set<string>();
     for (const { label, path } of destinations) {
-        const inMenu = mobile && !['Market Feed', 'Markets'].includes(label);
-        const text = mobile && label === 'Market Feed' ? 'Feed' : label;
+        const inMenu = mobile && !['Maker Feed', 'Markets', 'Watch'].includes(label);
+        const text = mobile && label === 'Maker Feed' ? 'Feed' : label;
         if (inMenu) await menu.click();
         await navigation.getByRole('link', { name: text, exact: true }).click();
         await expect(page).toHaveURL(path);
@@ -190,38 +165,45 @@ test('header navigation fits narrow phones, tablets and desktop windows', async 
     }
 });
 
-test('the market feed shows inline organizer media by default and remembers when a visitor hides it', async ({ page }) => {
+test('the private passport fits narrow screens and keeps the collection links in reach', async ({ page }) => {
+    await page.route('**/account', route => route.fulfill({
+        contentType: 'text/html',
+        body: readFileSync('storage/framework/testing/marketplace-console/member-passport.html', 'utf8')
+            .replaceAll('https://marketsandmakers.test', 'http://127.0.0.1:4178')
+            .replaceAll('http://localhost', 'http://127.0.0.1:4178'),
+    }));
+    await page.goto('/account');
+    const passport = page.getByRole('region', {name: 'Market Passport'});
+    await expect(passport.locator('.passport-stamp')).toHaveCount(3);
+    await expect(passport.getByText('Only you can see this')).toBeVisible();
+    await expect(passport.getByRole('link', {name:'Choose what to share'})).toHaveAttribute('href', /community\/network#preferences$/);
+    for (const width of [320, 390, 768, 1440]) {
+        await page.setViewportSize({width, height: 960});
+        expect(await passport.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width + 1);
+    }
+});
+
+test('the market feed links organizer credits without loading Instagram frames', async ({ page }) => {
     await loadPublicPages(page, true, '/market-feed');
     const card = page.locator('[data-organizer-account="fixturemarket"]');
     await card.scrollIntoViewIfNeeded();
-    const photoSwitch = page.getByRole('switch', { name: 'Show Instagram photos' });
-    await expect(photoSwitch).toBeChecked();
-    await expect(card.locator('iframe')).toHaveAttribute('src', 'https://www.instagram.com/p/fixtureMedia/embed/');
-    await photoSwitch.uncheck();
     await expect(card.locator('iframe')).toHaveCount(0);
-    await page.reload();
-    await expect(photoSwitch).not.toBeChecked();
-    await expect(card.locator('iframe')).toHaveCount(0);
+    await expect(card.getByRole('heading', { name: 'Organizer gallery' })).toBeVisible();
     await expect(card.getByRole('link', { name: 'Original post from @fixturemarket' }))
         .toHaveAttribute('href', 'https://www.instagram.com/p/fixtureMedia/');
-    await photoSwitch.check();
-    await card.scrollIntoViewIfNeeded();
-    await expect(card.locator('iframe')).toHaveCount(1);
+    await card.locator('.organizer-event').click();
+    await expect(page.getByRole('heading', { name: 'Plan your visit' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Original post from @fixturemarket' }))
+        .toHaveAttribute('href', 'https://www.instagram.com/p/fixtureMedia/');
+    await expect(page.locator('iframe[src*="instagram.com"]')).toHaveCount(0);
 });
 
-test('nearby locations cluster and organizer media loads only after a visitor opens it', async ({ page, isMobile }) => {
+test('nearby locations cluster and visitors can see organizer credits without embeds', async ({ page, isMobile }) => {
     await loadPublicPages(page, true, '/markets');
     const post = page.getByRole('link', { name: 'View @fixturemarket on Instagram' });
     await expect(post).toHaveAttribute('href', 'https://www.instagram.com/p/fixtureMedia/');
     await expect(page.locator('iframe[src*="instagram.com"]')).toHaveCount(0);
-    await post.click();
-    const dialog = page.getByRole('dialog', { name: 'Organizer gallery' });
-    await expect(dialog).toBeVisible();
-    await expect(dialog.locator('iframe')).toHaveAttribute('src', 'https://www.instagram.com/p/fixtureMedia/embed/');
-    await expect(dialog.getByRole('link', { name: 'Open on Instagram' })).toHaveAttribute('href', await post.getAttribute('href') as string);
-    await dialog.getByRole('button', { name: 'Close' }).click();
-    await expect(dialog).toHaveCount(0);
-    await expect(post).toBeFocused();
     if (isMobile) await page.getByRole('button', { name: 'Map', exact: true }).click();
     const cluster = page.locator('.market-cluster').filter({ hasText: '2 locations' });
     await expect(cluster).toBeVisible();

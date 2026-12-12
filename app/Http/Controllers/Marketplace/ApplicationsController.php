@@ -1,0 +1,131 @@
+<?php
+
+namespace App\Http\Controllers\Marketplace;
+
+use App\Http\Controllers\Controller;
+use App\Models\Marketplace\Identity;
+use App\Models\Marketplace\MakerApplication;
+use App\Models\Marketplace\Market;
+use App\Models\Marketplace\MarketCall;
+use App\Services\Marketplace\MarketApplications;
+use App\Services\Marketplace\MarketplaceAccess;
+use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
+
+class ApplicationsController extends Controller
+{
+    public function __construct(private MarketplaceAccess $access, private MarketApplications $applications) {}
+
+    private function identity(Request $request): Identity
+    {
+        return $this->access->identity($request) ?? abort(403);
+    }
+
+    public function apply(Request $request, int $marketId)
+    {
+        $market = Market::where('status', 'published')->whereNull('superseded_by_market_id')->findOrFail($marketId);
+        $call = $this->applications->availableCalls(collect([$marketId]))->get($marketId);
+        $identity = $this->access->identity($request);
+        $shops = $identity?->memberships()->where('active', true)->where('role', 'owner')->with('maker')->get()->pluck('maker')->filter() ?? collect();
+        $makerId = $request->integer('maker');
+        $maker = $makerId && $identity ? $shops->firstWhere('id', $makerId) : ($shops->count() === 1 ? $shops->first() : null);
+        abort_if($identity && $makerId && ! $maker, 403);
+        $entry = $maker ? MakerApplication::find(MakerApplication::keyFor($marketId, $maker->id)) : null;
+        $participation = $maker ? $market->makers()->whereKey($maker->id)->first()?->pivot : null;
+        $editable = $call && $market->starts_at->isFuture() && ! in_array($participation?->status, ['invited', 'applied', 'approved'], true)
+            && ($entry?->status === 'revision' || ($call->accepting($market) && in_array($entry?->status, [null, 'draft', 'withdrawn'], true)));
+
+        return response()->view('marketplace.applications.apply', compact('market', 'call', 'identity', 'shops', 'maker', 'entry', 'participation', 'editable'))
+            ->header('Cache-Control', 'private, no-store');
+    }
+
+    public function submit(Request $request, int $marketId, int $makerId)
+    {
+        $identity = $this->identity($request);
+        $data = $request->validate([
+            'action' => 'required|in:draft,submit,withdraw,confirm', 'revision' => 'required|integer|min:0',
+            'call_revision' => 'required_if:action,draft,submit|integer|min:1',
+            'event_version' => 'required_if:action,draft,submit|string|size:64',
+            'category' => 'required_if:action,submit|nullable|string|max:120',
+            'statement' => 'required_if:action,submit|nullable|string|max:2500',
+            'booth_needs' => 'nullable|string|max:1000', 'answer' => 'nullable|string|max:1500',
+            'portfolio' => ['nullable', 'url:https', 'max:1000', $this->publicUrl(...)],
+            'photos' => 'nullable|array|max:5', 'photos.*' => 'uuid|distinct',
+            'agree' => 'accepted_if:action,submit',
+        ]);
+        $entry = $this->applications->submit($marketId, $makerId, $identity, $data);
+
+        return redirect()->route('marketplace.public.applications.apply', ['marketId' => $marketId, 'maker' => $makerId])
+            ->with('status', match ($entry->status) {
+                'submitted' => 'Sent to the organizer. Follow your application here.',
+                'confirmed' => 'You’re on the market roster.',
+                'withdrawn' => 'Your application has been withdrawn.',
+                default => 'Private draft saved.',
+            });
+    }
+
+    public function manage(Request $request, int $marketId)
+    {
+        $identity = $this->identity($request);
+        $market = $this->applications->managed($marketId, $identity);
+        $call = $this->applications->settings($marketId);
+        $entries = MakerApplication::where('market_id', $marketId)->whereNotNull('submitted_at')
+            ->with('maker')->oldest('submitted_at')->get()->sortByDesc(fn ($entry) => $entry->score() ?? 0);
+        $owned = $identity->memberships()->where('active', true)->pluck('maker_id');
+        $roster = $market->makers()->wherePivotIn('status', ['approved', 'invited'])->orderBy('name')->get();
+        $reserved = $this->applications->reserved($marketId);
+        $estimate = $this->applications->estimate($market, $call);
+        $editable = in_array($market->status, ['draft', 'published'], true) && $market->ends_at->isFuture();
+
+        return response()->view('marketplace.applications.manage', compact('market', 'identity', 'call', 'entries', 'owned', 'roster', 'reserved', 'estimate', 'editable'))
+            ->header('Cache-Control', 'private, no-store');
+    }
+
+    public function configure(Request $request, int $marketId)
+    {
+        $identity = $this->identity($request);
+        $data = $request->validate([
+            'revision' => 'required|integer|min:0', 'mode' => ['required', Rule::in(array_keys(MarketCall::MODES))],
+            'url' => ['required_if:mode,external', 'nullable', 'url:https', 'max:1000', $this->publicUrl(...)],
+            'closes_at' => 'nullable|date_format:Y-m-d\TH:i',
+            'capacity' => 'nullable|integer|min:1|max:10000',
+            'terms' => 'nullable|string|max:4000', 'categories' => 'nullable|string|max:500',
+            'question' => 'nullable|string|max:500', 'fee' => 'nullable|string|max:180',
+            'rows' => 'nullable|integer|min:1|max:26', 'columns' => 'nullable|integer|min:1|max:30',
+        ]);
+        $this->applications->configure($marketId, $identity, $data);
+
+        return back()->with('status', 'Saved for this date. Existing applications and offers are still available.');
+    }
+
+    public function review(Request $request, int $marketId, int $makerId)
+    {
+        $identity = $this->identity($request);
+        $data = $request->validate([
+            'revision' => 'required|integer|min:1', 'action' => 'required|in:score,offer,revision,waitlist,decline',
+            'score' => 'required_if:action,score|nullable|integer|min:1|max:5', 'note' => 'nullable|string|max:1200',
+            'feedback' => 'required_if:action,revision|nullable|string|max:1200',
+        ]);
+        $this->applications->review($marketId, $makerId, $identity, $data);
+
+        return redirect()->to(route('marketplace.public.applications.manage', $marketId).'#review')
+            ->with('status', $data['action'] === 'score' ? 'Private review saved.' : 'Decision saved. The maker has an update in their inbox.');
+    }
+
+    public function assign(Request $request, int $marketId)
+    {
+        $identity = $this->identity($request);
+        $data = $request->validate(['maker_id' => 'required|integer|min:1', 'revision' => 'required|integer|min:0',
+            'booth' => 'nullable|string|max:100', 'previous' => 'nullable|string|max:100']);
+        $this->applications->assign($marketId, $identity, $data);
+
+        return redirect()->to(route('marketplace.public.applications.manage', $marketId).'#booths')->with('status', 'Booth map updated.');
+    }
+
+    private function publicUrl(string $field, mixed $value, \Closure $fail): void
+    {
+        if (is_string($value) && (parse_url($value, PHP_URL_USER) !== null || parse_url($value, PHP_URL_PASS) !== null || str_contains($value, '\\'))) {
+            $fail('Use a public HTTPS link without login details.');
+        }
+    }
+}

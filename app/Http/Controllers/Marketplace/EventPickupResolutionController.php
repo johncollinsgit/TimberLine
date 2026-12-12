@@ -38,6 +38,7 @@ class EventPickupResolutionController extends Controller
         $data = $request->validate(['choice' => 'required|in:shipping,alternative', 'details' => 'required|string|max:1000']);
         DB::transaction(function () use ($request, $line, $data): void {
             $record = $this->owned($request, $line);
+            abort_unless($record->allows($data['choice']), 409, 'That option is not part of the pickup agreement.');
             abort_unless($record->canArrange(), 409, 'This order needs marketplace review.');
             if ($record->status === $data['choice'].'_requested' && ($record->private_details['customer_request'] ?? null) === $data['details']) {
                 return;
@@ -125,7 +126,7 @@ class EventPickupResolutionController extends Controller
                 $date = Carbon::parse($details['alternative_at']);
                 abort_unless($date->isFuture(), 409);
                 $record->update(['status' => 'alternative_confirmed', 'reminder_at' => $date->copy()->subDay(), 'reminded_at' => null,
-                    'resolve_at' => $date->copy()->addHours(48), 'private_details' => [...$details, 'accepted_at' => now()->toIso8601String()]]);
+                    'resolve_at' => $date->copy()->addHours($record->resolutionHours()), 'private_details' => [...$details, 'accepted_at' => now()->toIso8601String()]]);
 
                 return null;
             }

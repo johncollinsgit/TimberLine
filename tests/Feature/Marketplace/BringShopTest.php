@@ -1,0 +1,173 @@
+<?php
+
+use App\Models\Marketplace\ChannelVariant;
+use App\Models\Marketplace\Identity;
+use App\Models\Marketplace\Listing;
+use App\Models\Marketplace\Maker;
+use App\Models\Marketplace\Membership;
+use App\Models\Marketplace\Operation;
+use App\Models\Marketplace\Store;
+use App\Models\Tenant;
+use App\Services\Marketplace\MakerPromise;
+use App\Services\Marketplace\ShopImportFile;
+use App\Services\Marketplace\ShopImportWebsite;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Str;
+
+beforeEach(function () {
+    $this->withoutVite();
+    Http::preventStrayRequests();
+    config(['marketplace.host' => 'marketsandmakers.test', 'marketplace.enabled' => true,
+        'marketplace.checkout_provider' => 'everbranch', 'app.url' => 'https://app.theeverbranch.test']);
+    Route::middleware('web')->group(base_path('routes/marketplace.php'));
+    $routes = new Illuminate\Routing\RouteCollection;
+    foreach (collect(Route::getRoutes()->getRoutes())->sortBy(fn ($route) => str_starts_with((string) $route->getName(), 'marketplace.public.') ? 0 : 1) as $route) {
+        $routes->add($route);
+    }
+    Route::setRoutes($routes);
+    Store::create(['tenant_id' => Tenant::create(['name' => 'Marketplace', 'slug' => 'market-store'])->id,
+        'host' => 'marketsandmakers.test', 'name' => 'Markets', 'verified_at' => now()]);
+    $this->maker = Maker::create(['name' => 'Ash Studio', 'slug' => 'ash-studio', 'status' => 'pending', 'city' => 'Easley', 'story' => 'Small batches']);
+    $this->owner = Identity::create(['email' => 'maker@example.test', 'active' => true]);
+    Membership::create(['maker_id' => $this->maker->id, 'identity_id' => $this->owner->id, 'role' => 'owner', 'active' => true]);
+    $this->withSession(['marketplace_identity' => $this->owner->id]);
+    $this->url = 'https://marketsandmakers.test/maker/'.$this->maker->id.'/bring';
+    $this->draft = fn () => Operation::where('kind', 'mm_bring_draft')->sole();
+    $this->upload = fn () => [
+        'source' => 'csv', 'permission' => 1, 'file' => UploadedFile::fake()->createWithContent('shop.csv',
+            "Handle,Title,Option1 Value,Variant Price,Variant SKU,Collection,Body (HTML),Image Src,Status\n".
+            "bowl,Ash bowl,Blue,12.50,AB,Kitchen,<b>Handmade</b>,https://images.example.test/ash.jpg,active\n".
+            "bowl,,Green,15,AG,,,,\n".
+            "plate,Ash plate,Single,22,AP,Kitchen,,https://127.0.0.1/pic.jpg,active\n".
+            "vase,Private vase,Single,100,PV,Studio,,,draft\n".
+            "vase,,Double,125,PD,,,,\n".
+            "bowl,Ash bowl,Blue,12.50,AB,Kitchen,,,active\n"),
+    ];
+});
+
+it('takes a maker straight to private shop setup after explicit agreement', function () {
+    $apply = 'https://marketsandmakers.test/sell';
+    $data = ['name' => 'Woodland', 'city' => 'Asheville', 'story' => 'Woodwork', 'website' => 'woodland.myshopify.com/products?secret=test'];
+    $this->get($apply)->assertOk()->assertSee('name="maker_promise"', false)->assertSee('Shop website');
+    $this->post($apply, $data)->assertSessionHasErrors('maker_promise');
+    $this->post($apply, [...$data, 'maker_promise' => 1, 'website' => 'https://me:password@store.test'])->assertSessionHasErrors('website');
+    expect(Maker::count())->toBe(1);
+    $response = $this->post($apply, [...$data, 'maker_promise' => 1]);
+    $maker = Maker::where('name', 'Woodland')->sole();
+    $url = route('marketplace.public.bring', $maker->id);
+    $response->assertRedirect($url);
+    $this->get($url)->assertOk()->assertSeeText('Shopify address')->assertSee('https://woodland.myshopify.com/products')->assertDontSee('secret=test');
+    expect(app(MakerPromise::class)->signed($this->owner, $maker))->toBeTrue();
+});
+
+it('starts blank, resumes private options, rejects stale and foreign picks, and makes idempotent drafts', function () {
+    $url = $this->url;
+    if (getenv('MARKETPLACE_BRING_FIXTURES')) {
+        $directory = storage_path('framework/testing/marketplace-bring');
+        \Illuminate\Support\Facades\File::ensureDirectoryExists($directory);
+        file_put_contents($directory.'/source.html', $this->get($url)->assertOk()->getContent());
+    }
+    $this->get($url)->assertOk()->assertSeeText('Bring your shop')->assertSeeText('Upload a product CSV');
+    $this->get($url.'/template.csv')->assertOk()->assertSee('Title,Variant,Price');
+    $this->post($url.'/preview', ($this->upload)())->assertSessionHasNoErrors()->assertRedirect($url);
+    $draft = ($this->draft)();
+    $items = $draft->payload['items'];
+    expect($draft->result['selected'])->toBe([])->and($items)->toHaveCount(3)
+        ->and($items[1])->toMatchArray(['title' => 'Ash bowl', 'option' => 'Green', 'photo' => 'https://images.example.test/ash.jpg', 'description' => 'Handmade', 'category' => 'Kitchen', 'price' => 1500])
+        ->and($items[2]['photo'])->toBeNull();
+    $this->get($url)->assertOk()->assertSeeText('0 chosen')->assertSeeText('Blue')->assertSeeText('Green')->assertDontSee('Private vase');
+    if (isset($directory)) {
+        file_put_contents($directory.'/picker.html', $this->get($url)->assertOk()->getContent());
+    }
+    $rev = $draft->result['revision'];
+    $keys = [$items[1]['key']];
+    $this->postJson($url.'/save', ['revision' => $rev, 'selected' => ['wrong']])->assertUnprocessable();
+    $this->postJson($url.'/save', ['revision' => $rev, 'selected' => $keys, 'future' => true])->assertUnprocessable();
+    $next = $this->postJson($url.'/save', ['revision' => $rev, 'selected' => $keys])->assertOk()->json('revision');
+    $this->postJson($url.'/save', ['revision' => $rev, 'selected' => []])->assertConflict();
+    $this->post($url.'/preview', [...($this->upload)(), 'revision' => $next])->assertSessionHasErrors('replace');
+    $this->get($url)->assertOk()->assertSeeText('1 chosen')->assertViewHas('selected', $keys);
+    $this->get($url.'?review=1')->assertOk()->assertSeeText('Green')->assertDontSeeText('Blue')->assertDontSeeText('Ash plate');
+    if (isset($directory)) {
+        file_put_contents($directory.'/review.html', $this->get($url.'?review=1')->assertOk()->getContent());
+    }
+    $this->post($url.'/confirm', ['revision' => $next])->assertSessionHasErrors('confirm');
+    expect(Listing::count())->toBe(0);
+    $this->post($url.'/confirm', ['revision' => $next, 'confirm' => 1])->assertRedirect();
+    $this->post($url.'/confirm', ['revision' => $next, 'confirm' => 1])->assertConflict();
+    $listing = Listing::sole();
+    expect($listing->status)->toBe('pending')->and($listing->variant_label)->toBe('Green')->and($listing->shipping)->toBeFalse()
+        ->and($listing->images)->toBe(['https://images.example.test/ash.jpg'])->and(Listing::publiclyVisible()->count())->toBe(0);
+    $listing->update(['title' => 'Hand edited']);
+    $this->post($url.'/preview', ($this->upload)())->assertRedirect();
+    $this->post($url.'/save', ['revision' => ($this->draft)()->result['revision'], 'selected' => $keys, 'next' => 'review'])->assertRedirect($url.'?review=1');
+    $this->post($url.'/confirm', ['revision' => ($this->draft)()->result['revision'], 'confirm' => 1])->assertRedirect();
+    expect(Listing::sole()->title)->toBe('Hand edited')->and(Operation::where('kind', 'mm_bring_draft')->count())->toBe(0);
+});
+
+it('keeps personal data, invalid inputs and other owners out of a maker’s selection', function () {
+    $url = $this->url;
+    $this->post($url.'/preview', [...($this->upload)(), 'permission' => 0])->assertSessionHasErrors('permission');
+    $this->post($url.'/preview', ['source' => 'csv', 'permission' => 1, 'file' => UploadedFile::fake()->createWithContent('orders.csv', "Order ID,Title,Price\n419,Test,25")])->assertSessionHasErrors('file');
+    $this->post($url.'/preview', ['source' => 'website', 'permission' => 1, 'website' => 'https://127.0.0.1/path'])->assertSessionHasErrors('website');
+    $this->post($url.'/preview', ['source' => 'everbranch'])->assertForbidden();
+    $this->post($url.'/preview', ($this->upload)())->assertRedirect();
+    $draft = ($this->draft)();
+    $other = Identity::create(['email' => 'other@shop.test', 'active' => true]);
+    $this->withSession(['marketplace_identity' => $other->id])->get($url)->assertForbidden();
+    $this->post($url.'/preview', ($this->upload)())->assertForbidden();
+    $this->post($url.'/discard', ['revision' => $draft->result['revision'], 'discard' => 1])->assertForbidden();
+    $this->withSession(['marketplace_identity' => $this->owner->id])->post($url.'/discard', ['revision' => $draft->result['revision'], 'discard' => 1])->assertRedirect();
+    expect($draft->fresh())->toBeNull();
+});
+
+it('only reads structured product data from the supplied shop page', function () {
+    $website = new class(app(ShopImportFile::class)) extends ShopImportWebsite
+    {
+        protected function read(string $url): string
+        {
+            return '<html><head><script src="https://cdn.shopify.com/x.js"></script><script type="application/ld+json">{"@graph":[{"@type":"Product","name":"Studio cup","description":"<b>Glazed</b>","image":["/photo.png"],"offers":[{"priceCurrency":"USD","price":"18.00","name":"Natural"},{"priceCurrency":"EUR","price":"22"}]}]}</script></head></html>';
+        }
+    };
+    app()->instance(ShopImportWebsite::class, $website);
+    $this->post($this->url.'/preview', ['source' => 'website', 'permission' => 1, 'website' => 'studio.example.test/shop'])->assertSessionHasNoErrors()->assertRedirect();
+    $source = ($this->draft)()->payload;
+    expect($source['platform'])->toBe('Shopify')->and($source['items'])->toHaveCount(1)->and($source['items'][0])
+        ->toMatchArray(['title' => 'Studio cup', 'price' => 1800, 'description' => 'Glazed', 'option' => 'Natural', 'photo' => 'https://studio.example.test/photo.png']);
+    $this->get($this->url)->assertOk()->assertSeeText('Studio cup')->assertDontSee('cdn.shopify.com/x.js');
+});
+
+it('requires maker approval and private review before sharing or withdrawing Shopify variants', function () {
+    $url = $this->url;
+    $domain = 'ash-studio.myshopify.com';
+    $install = Operation::create(['kind' => 'mm_direct_store_install', 'subject_id' => $this->maker->id, 'status' => 'connected', 'uuid' => Str::uuid(),
+        'payload' => ['domain' => $domain, 'installed_at' => now()->timestamp]]);
+    foreach (['12', '13'] as $variant) {
+        ChannelVariant::create(['maker_id' => $this->maker->id, 'channel_installation_id' => $install->id, 'shop_domain' => $domain, 'variant_id' => $variant, 'product_id' => '10',
+            'title' => 'Ash bowl', 'visible' => false, 'checked_at' => now(), 'snapshot' => ['option' => 'Size '.$variant, 'price_cents' => 1000, 'photo' => null]]);
+    }
+    $this->post($url.'/preview', ['source' => 'shopify', 'store' => $install->id])->assertSessionHasNoErrors()->assertRedirect();
+    $this->post($url.'/save', ['revision' => ($this->draft)()->result['revision'], 'selected' => ['13']])->assertRedirect();
+    $this->get($url.'?review=1')->assertOk()->assertSeeText('Size 13')->assertDontSeeText('Size 12')->assertDontSeeText('Share selection');
+    $confirm = ['revision' => ($this->draft)()->result['revision'], 'confirm' => 1];
+    $this->post($url.'/confirm', $confirm)->assertForbidden();
+    $this->maker->update(['status' => 'approved']);
+    expect(ChannelVariant::publiclyVisible()->count())->toBe(0);
+    $this->post($url.'/confirm', $confirm)->assertRedirect()->assertSessionHasNoErrors();
+    expect(ChannelVariant::publiclyVisible()->sole()->variant_id)->toBe('13')
+        ->and($install->fresh()->payload['catalog_scope'])->toBe(['include' => ['13'], 'future' => false, 'exclude' => ['12']]);
+    $this->post($url.'/withdraw', ['withdraw' => 1, 'source' => 'shopify', 'store' => $install->id])->assertRedirect();
+    expect(ChannelVariant::publiclyVisible()->count())->toBe(0);
+});
+
+it('normalizes common product export headings', function ($csv, $expected) {
+    $file = UploadedFile::fake()->createWithContent('products.csv', $csv);
+    expect(app(ShopImportFile::class)->preview($file)['items'][0])->toMatchArray($expected);
+})->with([
+    'Wix' => ["handleId,fieldType,name,price,productOptionDescription1,surcharge\np1,Product,Cup,15,Red;Blue,\np1,Variant,,,Red,1.50", ['title' => 'Cup', 'option' => 'Red', 'price' => 1650]],
+    'Squarespace' => ["Product ID,Title,Price,Option Value 1,Hosted Image URLs\nA12,Hat,20,Small,https://img.example.test/hat.webp", ['title' => 'Hat', 'option' => 'Small', 'photo' => 'https://img.example.test/hat.webp']],
+    'WooCommerce' => ["Type,Name,Regular price,Categories,Images\nsimple,Tie,14,Clothes,https://img.example.test/tie.png", ['title' => 'Tie', 'price' => 1400, 'category' => 'Clothes']],
+    'Square' => ["Item Name,Variation Name,Price,Category\nTee,Small,20,Clothing", ['title' => 'Tee', 'option' => 'Small', 'price' => 2000]],
+]);

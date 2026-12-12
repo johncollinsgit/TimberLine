@@ -1,3 +1,11 @@
+## Markets & Makers HQ and maker signup
+
+The Everbranch operator console links to HQ for earnings, unpaid commissions, content performance, moderation and outstanding work. The invitation page has a shareable signup QR and an installable offline card. Maker owners can acknowledge the community promise, preview a selected catalog under Bring your shop and print a private-workspace shortcut to their public booth sign. Shoppers can reconnect with sellers in private purchase history and submit individual receipts for maker review.
+
+## Markets & Makers visits and reporting
+
+Market listings show a credited photo or a date and time panel. Instagram credits link to the source. The directory supports visit dates and map highlighting. Event pages bring directions, calendar links, organizer claims and application options together. Signed-in members can flag posts, comments, shops and videos. Staff can review public edits and take action from community moderation.
+
 ## Tina Collins Dance & Sign
 
 The studio logo shows the supported lift from a camp photograph. It appears beside the studio name in the header and footer and as the browser tab icon. The camps page features the original teaching moment.

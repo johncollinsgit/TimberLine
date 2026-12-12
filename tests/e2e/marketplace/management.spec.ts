@@ -134,7 +134,8 @@ test('all real operator sections and maker hash destinations remain usable',asyn
     await page.goto('/marketplace/operations?tab=payments');
     await page.getByText('Store shipping, promotions, policies & launch controls',{exact:true}).click();
     await expect(page.getByRole('button',{name:'Save store settings',exact:true})).toBeVisible();
-    await expect(page.locator('input[name=checkout_enabled]')).toBeVisible();
+    await expect(page.locator('input[name=checkout_enabled]')).toHaveCount(0);
+    await expect(page.locator('.mm-sidebar a[href$="/marketplace/operations/launch"]')).toBeVisible();
     await page.goto('/maker/1');await expect(page.locator('body')).toHaveAttribute('data-mm-ready','true');
     for(const id of ['products','orders','earnings','markets','agreements','business-details','storefronts','connection']){
         await page.locator('[data-mm-pane-link="'+id+'"]').click();await expect(page.locator('#'+id)).toBeVisible();

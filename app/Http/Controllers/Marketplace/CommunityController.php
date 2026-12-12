@@ -12,6 +12,7 @@ use App\Models\Marketplace\Membership;
 use App\Services\Marketplace\CommunityAuthors;
 use App\Services\Marketplace\CommunityPhotography;
 use App\Services\Marketplace\CommunityPhotos;
+use App\Services\Marketplace\CommunityReports;
 use App\Services\Marketplace\MarketCovers;
 use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\MarketplaceNotifications;
@@ -168,12 +169,12 @@ class CommunityController extends Controller
         return $this->returnToEntry($item);
     }
 
-    public function report(Request $request, int $entry)
+    public function report(Request $request, int $entry, CommunityReports $reports)
     {
         abort_unless($this->access->identity($request), 403);
-        $data = $request->validate(['reason' => 'required|string|max:320']);
+        $reason = $reports->reason($request);
         $item = CommunityEntry::visible()->findOrFail($entry);
-        CommunityEntry::whereKey($item->id)->whereNull('reported_at')->update(['reported_at' => now(), 'report_reason' => $data['reason']]);
+        CommunityEntry::whereKey($item->id)->where('status', 'published')->whereNull('reported_at')->update(['reported_at' => now(), 'report_reason' => $reason]);
 
         return $this->returnToEntry($item)->with('status', 'Sent to the marketplace team for review.');
     }

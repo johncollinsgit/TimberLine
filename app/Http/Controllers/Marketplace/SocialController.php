@@ -8,6 +8,7 @@ use App\Models\Marketplace\Identity;
 use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\Market;
 use App\Services\Marketplace\CommunityPhotography;
+use App\Services\Marketplace\CommunityReports;
 use App\Services\Marketplace\MakerCircles;
 use App\Services\Marketplace\MakerCommunity;
 use App\Services\Marketplace\MakerSupporters;
@@ -65,8 +66,9 @@ class SocialController extends Controller
     {
         $viewer = $this->viewer($request);
         $data = $request->validate(['public_name' => 'nullable|required_if:recognition,1|required_if:discoverable,1|string|max:100',
-            'recognition' => 'sometimes|boolean', 'discoverable' => 'sometimes|boolean', 'notify_circle' => 'sometimes|boolean', 'notify_recommendation' => 'sometimes|boolean', 'notify_friend' => 'sometimes|boolean']);
-        $values = ['public_name' => $data['public_name'] ?? null];
+            'recognition' => 'sometimes|boolean', 'discoverable' => 'sometimes|boolean', 'share_passport' => 'sometimes|boolean',
+            'notify_circle' => 'sometimes|boolean', 'notify_recommendation' => 'sometimes|boolean', 'notify_friend' => 'sometimes|boolean']);
+        $values = ['public_name' => $data['public_name'] ?? null, 'share_passport' => $request->boolean('discoverable') && $request->boolean('share_passport')];
         foreach (['recognition', 'discoverable', 'notify_circle', 'notify_recommendation', 'notify_friend'] as $flag) {
             $values[$flag] = $request->boolean($flag);
         }
@@ -105,7 +107,12 @@ class SocialController extends Controller
         $discovery = $maker ? collect() : $photography->discover();
         $craft = $photography->craft('art-prints');
 
-        return view('marketplace.social.profile', compact('cover', 'discovery', 'craft', 'viewer', 'kind', 'target', 'name', 'maker', 'circles', 'markets', 'names', 'connections', 'ownProfile'));
+        $passport = $kind === 'person'
+            ? app(\App\Services\Marketplace\MarketPassport::class)->forMember(Identity::where('active', true)->findOrFail($target), true)
+            : null;
+
+        return response()->view('marketplace.social.profile', compact('cover', 'discovery', 'craft', 'viewer', 'kind', 'target', 'name', 'maker', 'circles', 'markets', 'names', 'connections', 'ownProfile', 'passport'))
+            ->header('Cache-Control', 'private, no-store');
     }
 
     public function friendship(Request $request, string $kind, int $target)
@@ -117,16 +124,10 @@ class SocialController extends Controller
         return redirect()->route('marketplace.public.social.hub', ['as' => $data['actor']])->with('status', 'Friend settings updated.');
     }
 
-    public function report(Request $request, string $kind, int $target)
+    public function report(Request $request, string $kind, int $target, CommunityReports $reports)
     {
         $viewer = $this->viewer($request);
-        $data = $request->validate(['reason' => 'required|string|max:320']);
-        if ($kind === 'circle') {
-            $this->groups->circles()->where('id', $target)->firstOrFail();
-        } else {
-            abort_unless($this->social->names($kind, [$target])->has($target), 404);
-        }
-        DB::table('marketplace_social_reports')->insert(['reporter_id' => $viewer->id, 'target_kind' => $kind, 'target_id' => $target, 'reason' => $data['reason'], 'created_at' => now()]);
+        $reports->submit($viewer, $kind, $target, $reports->reason($request));
 
         return back()->with('status', 'Your report is with the marketplace team.');
     }

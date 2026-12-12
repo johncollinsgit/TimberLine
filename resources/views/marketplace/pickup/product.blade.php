@@ -4,6 +4,10 @@
         <p id="event-pickup-{{ $offer->id }}">{{ $offer->market->starts_at->timezone($offer->market->timezone)->format('M j, g:i a T') }} · {{ $offer->market->address }}</p>
         <p>Reserve by {{ $choice['cutoff']->timezone($offer->market->timezone)->format('M j, g:i a T') }}.</p>
         <p class="preserve-lines">{{ $choice['terms'] }}</p>
+        @if($offer->kind !== 'resellable')
+            <p>{{ \App\Services\Marketplace\EventPickupPolicy::options($choice['policy']) }} The maker reviews missed pickups under the item terms above.</p>
+        @endif
+        <p class="fine-print">Please collect during the event. Bring the code on your order. If the event changes or the maker can’t attend, your order goes to review separately.</p>
         @if($choice['ready'] && $identity)
             <form class="stack" action="{{ route('marketplace.public.cart.add') }}" method="post">
                 @csrf<input type="hidden" name="listing_id" value="{{ $listing->id }}"><input type="hidden" name="group" value="pickup:{{ $offer->market->pickup_location_id }}">

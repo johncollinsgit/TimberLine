@@ -23,6 +23,14 @@ The three decorative welcome illustrations use original ImageGen watercolors. Th
 
 `events/bridgeway-station.webp` shows BridgeWay Station in 2024. [BridgeWay Station by MiamiMogul](https://commons.wikimedia.org/wiki/File:BridgeWay_Station.jpg) is dedicated to the public domain under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). The photographer, year and source accompany the venue photo.
 
+The following historical venue photos match the street addresses in the Southeast calendar. Wikimedia Commons supplied the 960-pixel JPEG versions. The site crops them to fit the display, credits the photographer and links to the source and license. The photographs and their display crops retain the terms listed for each file.
+
+- `events/dahlonega-public-square.jpg` [Public Square North, Dahlonega, GA by Gwringle, 2014](https://commons.wikimedia.org/wiki/File:Public_Square_North,_Dahlonega,_GA.JPG) · [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/)
+- `events/mcalister-square.jpg` [McAlister Square Mall, Greenville, SC by Mike Kalasnik, 2014](https://commons.wikimedia.org/wiki/File:McAlister_Square_Mall_Greenville,_SC_(15590134026).jpg) · [CC BY-SA 2.0](https://creativecommons.org/licenses/by-sa/2.0/)
+- `events/asheville-civic-center.jpg` [Asheville Civic Center, Asheville, NC by Warren LeMay, 2023](https://commons.wikimedia.org/wiki/File:Asheville_Civic_Center,_Asheville,_NC.jpg) · [CC BY-SA 2.0](https://creativecommons.org/licenses/by-sa/2.0/)
+- `events/asheville-pack-square.jpg` [10 S Pack Square, Asheville by Stilfehler, 2019](https://commons.wikimedia.org/wiki/File:10_S_Pack_Square_Asheville.jpg) · [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)
+- `events/brevard-main-street.jpg` [Main Street, Brevard, NC by Warren LeMay, 2019](https://commons.wikimedia.org/wiki/File:Main_Street,_Brevard,_NC_(31728013437).jpg) · [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)
+
 `events/florida-strawberry-festival.webp` is a resized editorial photo of the festival midway supplied in the [Florida Strawberry Festival media gallery](https://flstrawberryfestival.com/media-2/general-photos/) for use with festival stories. The [original Ferris wheel photograph](https://flstrawberryfestival.com/wp-content/uploads/2022/03/Ferris-Wheel-1.jpg) is credited to Florida Strawberry Festival®. Use it only alongside coverage of the festival.
 
 `events/greenville-saturday-market.webp` is an archive photograph of the Greenville Saturday Market, taken by Denton Harryman in 2008. The [photographer’s page](https://www.flickr.com/photos/120143184@N05/47951589872) identifies the subject and dedicates the work under [CC0](https://creativecommons.org/publicdomain/zero/1.0/). The public caption carries the photographer and year.

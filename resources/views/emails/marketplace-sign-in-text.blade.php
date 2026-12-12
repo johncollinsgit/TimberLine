@@ -1,8 +1,8 @@
 Markets & Makers
 
-{{ $passwordSetup ? 'Set your password' : 'Your sign-in link' }}
+{{ ($passwordSetup ?? false) ? 'Set your password' : 'Your sign-in link' }}
 
-{{ $passwordSetup ? 'Confirm your email address to choose a new Markets & Makers password.' : 'Open the link below, then confirm your sign-in on Markets & Makers.' }}
+{{ ($passwordSetup ?? false) ? 'Confirm your email address to choose a new Markets & Makers password.' : 'Open the link below, then confirm your sign-in on Markets & Makers.' }}
 
 {!! $signInUrl !!}
 

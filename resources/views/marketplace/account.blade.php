@@ -7,6 +7,9 @@
         @php($accessMode = in_array(request('access'), ['reset', 'email'], true) ? request('access') : null)
         @php($context = request()->only('role', 'maker', 'follow', 'claim_market', 'security'))
         <h1 id="account-entry-title">{{ $joining ? 'Create your account' : match ($accessMode) { 'reset' => 'Set or reset your password', 'email' => 'Sign in with an email link', default => 'Sign in to Markets & Makers' } }}</h1>
+        @if($joining && $role === 'maker')
+            <p class="account-entry-note">Start your free maker page. Choose a few favorites from your shop, or come back to add products later.</p>
+        @endif
         @if($followMaker)
             <div class="join-follow-maker">@include('marketplace.partials.craft-avatar', ['maker' => $followMaker])<strong>Follow {{ $followMaker->name }}</strong></div>
         @endif
@@ -57,7 +60,7 @@
                 <a href="{{ route('marketplace.public.join', $context) }}">New here? Create an account</a>
             @endunless
             @if($pendingProvider)<a href="{{ route('marketplace.public.join', request()->only('maker', 'follow', 'role', 'claim_market')) }}">Other sign-up options</a>@endif
-            <a href="{{ route('marketplace.public.home', ['preview' => 'community']) }}">Browse as a guest</a>
+            <a href="{{ route('marketplace.public.home') }}">Browse as a guest</a>
         </nav>
     </section>
 @else
@@ -74,11 +77,13 @@
         <a href="{{ route($organizes ? 'marketplace.public.organizer.dashboard' : 'marketplace.public.organizer.setup') }}">{{ $organizes ? 'Organizer workspace' : 'Set up a market' }}</a>
     </nav>
     @if($profile?->bio)<p class="customer-bio">{{ $profile->bio }}</p>@endif
+    @include('marketplace.partials.market-passport')
     <p><a class="text-link" href="{{ route('marketplace.public.plus.preferences') }}">Event alerts and saved markets</a></p>
     <p><a class="text-link" href="{{ route('marketplace.public.pickup.asks') }}">Your pickup requests</a></p>
     <section aria-label="Your workspaces" class="hub-cards">
         <a href="{{ route('marketplace.public.social.hub') }}"><h2>Your community</h2><p>Friends, maker circles and invitations.</p></a>
         <a href="{{ route('marketplace.public.account.favorites') }}"><h2>Favorites &amp; Top 8</h2><p>Saved products, likes, and the makers you want to feature.</p></a>
+        <a href="{{ route('marketplace.public.purchases') }}"><h2>Makers I’ve bought from</h2><p>Revisit a shop or add a purchase from a booth or another website.</p></a>
         @foreach($shops as $membership)
             <article><h2>{{ $membership->maker->name }}</h2><div class="hub-actions"><a href="{{ route('marketplace.public.maker.dashboard', $membership->maker_id) }}">Maker dashboard</a><a href="{{ route('marketplace.public.maker.stats', $membership->maker_id) }}">Stats</a></div></article>
         @endforeach

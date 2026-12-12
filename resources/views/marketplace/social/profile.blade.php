@@ -14,6 +14,11 @@
             @if($maker)<a class="text-link" href="{{ route('marketplace.public.maker', $maker->slug) }}">View maker profile</a>@endif
         </header>
     @endif
+    @if($passport)
+        @include('marketplace.partials.market-passport')
+    @elseif($ownProfile && $kind === 'person')
+        <a class="button secondary" href="{{ route('marketplace.public.account') }}#market-passport">View your private Market Passport</a>
+    @endif
     @foreach($connections as $actorKey=>$connection)
         <div class="community-entry"><p>Connecting as {{ $connection['label'] }}</p>
         @include('marketplace.social.friend-form',['actorKey'=>$actorKey,'targetId'=>$target,'edge'=>$connection['edge']])

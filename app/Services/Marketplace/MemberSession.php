@@ -54,6 +54,10 @@ class MemberSession
             Identity::whereKey($identity->id)->whereNull('preferred_workspace')->update(['preferred_workspace' => $destination['role']]);
         }
 
+        if (($visit = $request->session()->pull('mm_invite_visit')) && $destination['role'] === 'maker') {
+            DB::table('marketplace_invite_visits')->where('visit', $visit)->whereNull('joined_at')->where('opened_at', '>=', now()->subDay())
+                ->update(['identity_id' => $identity->id, 'joined_at' => now()]);
+        }
         $next = $this->destination($request, $identity, $destination);
         if (! empty($destination['password_setup'])) {
             $request->session()->put('marketplace_password_setup', ['id' => $identity->id, 'next' => $next->getTargetUrl(), 'expires' => now()->addMinutes(10)->timestamp]);

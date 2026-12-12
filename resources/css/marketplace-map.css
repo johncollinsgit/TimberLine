@@ -70,3 +70,21 @@
     .map-switch button[aria-pressed="true"] { background: var(--leaf); color: white; }
     .market-map-canvas { min-height: 320px; height: 57dvh; }
 }
+.market-area-links, .market-map-tools { flex-wrap: wrap; row-gap: .3rem; }
+.market-map-tools { gap: .35rem; }
+.market-discovery-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; margin-bottom: .8rem; }
+.market-discovery-search { grid-template-columns: minmax(0,1fr) minmax(18rem,auto); column-gap: 1rem; max-width: 62rem; }
+.market-discovery-search > label { grid-row: 1; }
+.market-discovery-search > div { min-width: 0; }
+.market-pin.market-pin-active { outline: 3px solid var(--ink); outline-offset: 2px; }
+@media (max-width: 710px) {
+    .market-discovery-search { grid-template-columns: minmax(0,1fr); }
+    .market-discovery-search > label { grid-row: auto; }
+    .market-discovery-search > div { flex-wrap: wrap; }
+    .market-discovery-search input[type="date"] { min-width: 9rem; }
+    .market-map-tools { flex-direction: column; align-items: end; }
+}
+@media (prefers-reduced-motion: no-preference) {
+    .market-result { transition: background .18s ease; }
+    .market-pin { transition: outline-offset .16s ease; }
+}

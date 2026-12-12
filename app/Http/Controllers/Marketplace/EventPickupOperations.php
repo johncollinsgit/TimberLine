@@ -26,7 +26,7 @@ class EventPickupOperations extends Controller
             ->whereHas('market', fn ($q) => $q->where('status', 'published')->where('ends_at', '>', now())->whereNotNull('pickup_location_id'))->get();
         $reviews = EventPickupLine::with('line.order')->where(fn ($q) => $q->whereIn('status', ['refund_due', 'refund_review', 'maker_review', 'shipping_requested', 'shipping_invoice_review', 'shipping_payment_review', 'alternative_requested'])
             ->orWhere(fn ($held) => $held->whereIn('status', ['alternative_confirmed', 'shipping_offered'])
-                ->whereHas('line.order', fn ($order) => $order->where('review_required', true)->where('review_reason', \App\Models\Marketplace\Order::PICKUP_CHANGED))))
+                ->whereHas('line.order', fn ($order) => $order->where('review_required', true)->whereIn('review_reason', \App\Models\Marketplace\Order::PICKUP_HOLDS))))
             ->latest('updated_at')->orderBy('order_line_id')->paginate(50, ['*'], 'resolutions')->fragment('resolutions');
 
         $handoffs = EventPickupLine::with('line.order')->whereNotNull('collected_at')->orderByDesc('collected_at')->limit(20)->get();

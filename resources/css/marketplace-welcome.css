@@ -1,41 +1,6 @@
-.market-welcome {
-    position: fixed;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    max-width: none;
-    max-height: none;
-    padding: 0;
-    margin: 0;
-    border: 0;
-    color: #193a33;
-    background: #f7eee3 url('/images/marketplace/welcome/blue-ridge.webp') center / cover;
-}
-.market-welcome::backdrop { background: #f7eee3; }
-.welcome-card {
-    position: relative;
-    min-height: 100%;
-    display: grid;
-    align-items: center;
-    padding: clamp(2rem, 6vw, 7rem);
-    background: linear-gradient(90deg, rgb(255 249 237 / 94%), rgb(255 249 237 / 71%) 30%, transparent 66%);
-}
-.welcome-card > form { position: absolute; inset: 0 0 auto; }
-.welcome-copy { max-width: 40rem; padding-block: 1rem; }
-.welcome-wordmark { display: block; width: clamp(12rem, 22vw, 22rem); height: auto; margin-bottom: clamp(1.5rem, 4vh, 3.5rem); }
-.welcome-copy h2 { color: #193a33; font: 500 clamp(2.9rem, 5.6vw, 6.1rem)/.98 Georgia, serif; letter-spacing: -.055em; text-wrap: balance; margin: 0; }
-.welcome-copy h2:focus { outline: none; }
-.welcome-copy p { font-size: clamp(1.1rem, 1.7vw, 1.55rem); margin: 1.2rem 0 1.8rem; }
-.welcome-members { max-width: 27rem; }
-.welcome-members .social-login { margin: .8rem 0 .2rem; }
-.welcome-sign-in { display: block; width: fit-content; margin-top: .55rem; padding: .65rem 0; font-weight: 650; text-decoration: underline; text-underline-offset: .22em; }
-.welcome-copy .button { background: #214a36; color: white; padding: .95rem 1.65rem; }
-.welcome-close { position: absolute; z-index: 1; top: 1rem; right: 1rem; width: 44px; height: 44px; border-radius: 50%; border: 1px solid #a9ad94; background: #fffaf0; color: #214a36; font-size: 1.6rem; cursor: pointer; }
-@media (max-width: 700px) {
-    .market-welcome { background-position: 58% center; }
-    .welcome-card { align-items: start; padding: max(3.4rem, 10svh) 7vw 3rem; background: linear-gradient(180deg, #fffaefed, #fff7e5db 48%, transparent 83%); }
-    .welcome-copy { max-width: 30rem; }
-    .welcome-wordmark { width: min(69%, 17rem); margin-bottom: 1.6rem; }
-    .welcome-copy h2 { font-size: clamp(2.65rem, 11vw, 3.9rem); }
-    .welcome-copy p { margin: .85rem 0 1.1rem; }
-}
+.market-intro { position: relative; background: #f2eee0; border-left: .25rem solid #825539; padding: 1.2rem 2.8rem 1.2rem 1.2rem; border-radius: .15rem .75rem .75rem .15rem; margin: 1rem 0; }
+.market-intro h2 { font: 600 clamp(1.45rem,2.4vw,2.1rem)/1.1 Georgia,serif; margin: 0; color: #173f32; }
+.market-intro p { font-size: 1rem; line-height: 1.55; margin: .55rem 0 .85rem; }
+.market-intro .inline-actions { flex-wrap: wrap; row-gap: .4rem; }
+.market-intro .text-link { display: inline-flex; align-items: center; min-height: 44px; }
+.market-intro-dismiss { position: absolute; top: .3rem; right: .3rem; width: 44px; height: 44px; font-size: 1.5rem; border: none; background: transparent; color: #173f32; cursor: pointer; }

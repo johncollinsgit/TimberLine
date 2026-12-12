@@ -9,13 +9,16 @@ use App\Models\Marketplace\PickupLocation;
 use App\Models\Marketplace\RateAgreement;
 use App\Models\Marketplace\Statement;
 use App\Models\Marketplace\WorkspaceLink;
+use App\Services\Marketplace\MakerPromise;
 use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\MarketplaceCatalog;
 use App\Services\Marketplace\MarketplaceFulfillment;
 use App\Services\Marketplace\MarketplaceOrders;
 use App\Services\Marketplace\MarketplaceRates;
 use App\Services\Marketplace\MarketplaceShopify;
+use App\Services\Marketplace\ShopImportWebsite;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
@@ -32,11 +35,26 @@ class MakerController extends Controller
     {
         $identity = $access->identity($request);
         abort_unless($identity, 403);
-        $data = $request->validate(['name' => 'required|string|max:160', 'city' => 'required|string|max:100', 'story' => 'required|string|max:5000']);
-        $maker = $catalog->apply($identity, $data);
+        $data = $request->validate(['name' => 'required|string|max:160', 'city' => 'required|string|max:100', 'story' => 'required|string|max:5000',
+            'website' => 'nullable|string|max:1800', 'maker_promise' => 'required|accepted']);
+        if ($request->filled('website')) {
+            $data['private_details'] = ['bring_website' => ShopImportWebsite::address($data['website'])];
+        }
+        unset($data['website'], $data['maker_promise']);
+        $maker = DB::transaction(function () use ($catalog, $identity, $data) {
+            $maker = $catalog->apply($identity, $data);
+            app(MakerPromise::class)->sign($identity, $maker);
+
+            return $maker;
+        });
 
         if ($handle = $request->session()->get('mm_shopify_link')) {
             return redirect()->route('marketplace.public.channel.link', $handle);
+        }
+
+        if ($request->filled('website')) {
+            return redirect()->route('marketplace.public.bring', $maker->id)
+                ->with('status', 'Application received. Choose what to bring while we review it.');
         }
 
         return redirect('/maker/'.$maker->id)->with('status', 'Application received. You can prepare your listings while we review it.');

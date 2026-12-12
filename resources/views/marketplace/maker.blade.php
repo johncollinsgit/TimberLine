@@ -131,5 +131,10 @@
             @include('marketplace.partials.maker-appearances')
         </div>@endif
     </div>
+    @if($identity)
+        @include('marketplace.social.report', ['reportKind' => 'maker', 'reportId' => $maker->id])
+    @else
+        <a class="text-link" href="{{ route('marketplace.public.account') }}">Sign in to report this business</a>
+    @endif
 </article>
 @endsection

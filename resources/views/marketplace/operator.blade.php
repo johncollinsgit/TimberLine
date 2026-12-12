@@ -4,6 +4,7 @@
 <div class="page-shell">
 @switch($tab)
 @case('overview')
+<a class="button" href="{{ route('marketplace.operator.hq') }}">Markets &amp; Makers HQ · Earnings, trends &amp; reports</a>
 <span class="eyebrow">YOUR MARKETPLACE WORKSPACE</span><h1>Keep the good things moving.</h1>
 <p>Review the next application, product or order. Bring the makers and their markets together.</p>
 @php($nextTab = $makers->contains('status','pending') ? 'makers' : ($listings->contains('status','pending') ? 'listings' : 'orders'))

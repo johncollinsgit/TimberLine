@@ -73,7 +73,7 @@ class WatchController extends Controller
 
     public function viewed(Request $request, int $videoId)
     {
-        $video = MakerVideo::published()->findOrFail($videoId);
+        $video = MakerVideo::published()->where('source_type', '!=', MakerVideo::YOUTUBE)->findOrFail($videoId);
         $key = 'mm:video:play:'.$video->id.':'.hash('sha256', $request->session()->getId());
         if (Cache::add($key, true, now()->addDay())) {
             $video->increment('views');

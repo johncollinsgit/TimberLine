@@ -73,30 +73,18 @@ test('shopper can find a timed product and see when its variant is unavailable',
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
     expect(errors).toEqual([]);
 });
-test('official film starts from the cover, keeps an external fallback, and counts only provider-confirmed playback', async ({page}) => {
+test('provider films link out and never count a local play', async ({page}) => {
     const plays: string[] = [];
     page.on('request', request => { if (request.method() === 'POST' && request.url().endsWith('/play')) plays.push(request.url()); });
-    await page.addInitScript(() => {
-        const host = window as any;
-        host.YT = {PlayerState:{PLAYING:1}, Player: class {
-            constructor(_frame: HTMLIFrameElement, options: any) { host.testFilmState = options.events.onStateChange; }
-        }};
-    });
     await loadVideoFixture(page, 'youtube');
-    await expect(page.locator('.watch-youtube iframe')).toHaveCount(0);
-    const cover = page.getByRole('link', {name:'Play Modern Forestry story fixture'});
+    const cover = page.getByRole('link', {name:'Watch Modern Forestry story fixture on YouTube'});
     await expect(cover).toHaveAttribute('href', 'https://www.youtube.com/watch?v=HvqxBaLTTiY');
-    await cover.focus();
-    await page.keyboard.press('Enter');
-    const embed = page.locator('.watch-youtube iframe');
-    await expect(embed).toHaveAttribute('src', /^https:\/\/www\.youtube-nocookie\.com\/embed\/HvqxBaLTTiY\?/);
-    await expect(embed).toHaveAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
-    await expect(page.getByRole('link', {name:'Watch on YouTube'})).toBeVisible();
+    await expect(cover).toHaveAttribute('target', '_blank');
+    await expect(cover).toHaveAttribute('rel', /noopener/);
+    await expect(page.locator('.watch-youtube iframe, .watch-youtube [data-load-film]')).toHaveCount(0);
+    await expect(page.getByText('Opens on YouTube')).toBeVisible();
     expect(plays).toHaveLength(0);
-    await page.evaluate(() => { (window as any).testFilmState({data:1}); (window as any).testFilmState({data:1}); });
-    await expect.poll(() => plays.length).toBe(1);
 });
-
 
 test('only the selected inline upload plays and sharing keeps its watch address', async ({page}) => {
     await loadVideoFixture(page, 'inline');
