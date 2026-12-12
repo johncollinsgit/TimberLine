@@ -303,7 +303,22 @@ test('website publication stays distinct from checkout, shipping and a paused pu
     $this->get($url)->assertOk()->assertSeeText('Your homepage is published')->assertSeeText('View site')
         ->assertSeeText('Publishing pages does not switch checkout or shipping from another store.');
     config(['managed_website.public_render_enabled' => false]);
+    $this->get($url)->assertOk()->assertSeeText('Website saved · Public display off')
+        ->assertSeeText('Visitors cannot see this website while public display is off.')
+        ->assertDontSeeText('Public homepage unavailable')
+        ->assertDontSeeText('Site is live. Publish again to update saved changes.')
+        ->assertDontSeeText('View site')->assertDontSeeText('Open site');
+    expect(WebsiteOrder::count())->toBe(0);
+});
+
+test('a published site with no published homepage is unavailable even with public display on', function (): void {
+    $this->websites->publish($this->site->fresh(), $this->owner);
+    $home = $this->site->pages()->where('slug', '/')->firstOrFail();
+    $home->update(['published_version_id' => null]);
+    $url = route('managed-website.index', ['tenant' => $this->tenant->slug]);
     $this->get($url)->assertOk()->assertSeeText('Public homepage unavailable')
+        ->assertSeeText('Check the published homepage and address with your workspace administrator.')
+        ->assertDontSeeText('Website saved · Public display off')
         ->assertDontSeeText('Site is live. Publish again to update saved changes.')
         ->assertDontSeeText('View site')->assertDontSeeText('Open site');
     expect(WebsiteOrder::count())->toBe(0);
