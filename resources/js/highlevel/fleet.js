@@ -6,6 +6,7 @@ import {operationsView, bindOperations, jobContext, drawFallbackMap, panFallback
 
 const config = JSON.parse(document.getElementById('fleet-config').textContent);
 const root = document.getElementById('fleet-app');
+const fleetBrand = '<div class="brand"><img src="/brand/everbranch-lockup.svg" alt="Everbranch"> <span>Fleet</span></div>';
 const history = new RouteHistory();
 let leaflet = null;
 let demo = Boolean(config.demo), demoData=null;
@@ -33,7 +34,7 @@ function notice(message, error = false) {
     if (target) { target.textContent = message; target.className = error ? 'banner error' : 'banner'; }
 }
 function signInView(message = 'Checking your CRM account…', failed = false) {
-    root.innerHTML = `<main class="launch-card"><div class="brand">Everbranch <span>Fleet</span></div><h1>${failed ? 'Open Fleet from your CRM' : 'Signing in to Fleet'}</h1><p role="status">${escape(message)}</p><ol class="signin-steps"><li>Open the client account where Fleet is installed.</li><li>Select <strong>Everbranch</strong> in that account’s sidebar.</li><li>Your CRM signs you in automatically. No separate Fleet password is needed.</li></ol>${failed ? '<button class="primary" id="retry">Try CRM sign-in again</button><p>If access is denied, ask the agency administrator to check your access to this client account.</p>' : '<p>Keep this page open while your administrator access is verified.</p>'}<a href="/crm/fleet/guide" target="_blank" rel="noopener">Fleet setup guide</a></main>`;
+    root.innerHTML = `<main class="launch-card">${fleetBrand}<h1>${failed ? 'Open Fleet from your CRM' : 'Signing in to Fleet'}</h1><p role="status">${escape(message)}</p><ol class="signin-steps"><li>Open the client account where Fleet is installed.</li><li>Select <strong>Everbranch</strong> in that account’s sidebar.</li><li>Your CRM signs you in automatically. No separate Fleet password is needed.</li></ol>${failed ? '<button class="primary" id="retry">Try CRM sign-in again</button><p>If access is denied, ask the agency administrator to check your access to this client account.</p>' : '<p>Keep this page open while your administrator access is verified.</p>'}<a href="/crm/fleet/guide" target="_blank" rel="noopener">Fleet setup guide</a></main>`;
     const retry = document.getElementById('retry');
     if (retry) retry.onclick = start;
 }
@@ -111,7 +112,7 @@ function setupView() {
 function render() {
     if (!data) return;
     history.configure(data);
-    root.innerHTML = `<main class="shell"><header class="topbar"><div class="brand">Everbranch <span>Fleet</span></div><div class="account">${escape(data.workspace.name)} <button id="toggle-demo">${demo?'Exit demo':'Explore demo'}</button>${demo?'<button id="start-tour">Restart guided tour</button>':''}</div></header>
+    root.innerHTML = `<main class="shell"><header class="topbar">${fleetBrand}<div class="account">${escape(data.workspace.name)} <button id="toggle-demo">${demo?'Exit demo':'Explore demo'}</button>${demo?'<button id="start-tour">Restart guided tour</button>':''}</div></header>
         <div class="heading"><div><h1>${page === 'fleet' ? 'Your fleet, in view' : page === 'connection' ? 'Bouncie connection' : labels[page]}</h1></div><span id="vehicle-total" class="pill">${data.vehicles.length} / ${vehicleLimit()} vehicles</span></div>
         <nav class="tabs" aria-label="Fleet navigation">${Object.keys(labels).map(tab => `<button data-page="${tab}" class="${page===tab?'active':''}" ${page===tab?'aria-current="page"':''}>${labels[tab]}</button>`).join('')}</nav>
         ${tourView()}${demo?'<div class="banner demo-banner"><strong>DEMO · Fictional fleet data</strong><p>Explore every feature. Changes stay in this browser and do not affect a client account or connect Bouncie.</p></div>':''}<div id="status-banner">${demo?'':statusBanner()}</div><div id="setup-panel">${setupView()}</div><div id="notice" role="status"></div><section id="content">${page === 'fleet' ? fleetView() : page === 'connection' ? connectionView() : page === 'settings' ? settingsView() : operationsView(page,data)}</section>

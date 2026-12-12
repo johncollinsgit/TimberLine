@@ -6,6 +6,10 @@ require an audit of the whole repository or its release history.
 
 ## Scope and orientation
 
+- Use the [Carved serif logo](public/brand/README.md) for Everbranch. Keep
+  the leaf separate for motion or icons, and preserve merchant branding.
+  Regenerate packaged copies from the master SVG when changing the artwork.
+
 - For live questions, production SSH, GitHub and Shopify access, start with
   [the agent access runbook](docs/operations/agent-access.md). Check established
   connections before requesting another browser sign-in or new credentials.

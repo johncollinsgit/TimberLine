@@ -178,7 +178,13 @@
                 </div>
                 <div>
                     <p class="kicker">{{ config('everbranch.ecosystem_name', 'Evergrove') }}</p>
-                    <h1>{{ config('everbranch.product_name', 'Everbranch') }}</h1>
+                    <h1>
+                        @if (config('everbranch.product_name') === 'Everbranch')
+                            <x-brand.wordmark width="208" light />
+                        @else
+                            {{ config('everbranch.product_name') }}
+                        @endif
+                    </h1>
                 </div>
             </div>
 

@@ -251,9 +251,9 @@
                 <div class="w-full max-w-lg">
                     <div class="rounded-xl border border-[#d5dfd2] border-t-4 border-t-[#e7ba43] bg-white p-8">
                         <div class="flex items-center gap-3">
-                            <img src="{{ asset('brand/everbranch-mark.svg') }}" alt="Everbranch" class="size-12 rounded-2xl bg-white p-2">
+                            <img src="{{ asset('brand/everbranch-mark.svg') }}" alt="" class="size-12 rounded-2xl bg-white p-2">
                             <div>
-                                <p class="text-sm font-semibold text-[#235b4e]">Everbranch</p>
+                                <x-brand.wordmark />
                                 <p class="text-xs text-[#4a6156]">One operating home for the branches of your business.</p>
                             </div>
                         </div>

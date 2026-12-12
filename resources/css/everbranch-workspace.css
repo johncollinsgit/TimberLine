@@ -224,7 +224,7 @@ body.mf-app-shell[data-eb-workspace], body.mf-app-shell[data-eb-landlord], body.
   align-items: center; gap: 5px; padding: 8px 10px; border-radius: 10px;
   background: #172d23d9; color: #fffef9; font-size: 13px; font-weight: 650;
 }
-.eb-studio-body .eb-collection-lockup img { position: static; width: 16px; height: 19px; filter: brightness(0) invert(1); }
+.eb-studio-body .eb-collection-lockup img { position: static; width: 95px; height: auto; object-fit: contain; filter: brightness(0) invert(1); }
 .eb-studio-body .eb-collection-lockup small { color: #dce9b4; font-size: 12px; margin-left: 4px; }
 .eb-studio-body :is(.eb-studio-hero__note, .eb-studio-hero__lede) { color: #f0f5e7; }
 

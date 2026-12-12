@@ -24,7 +24,7 @@
     <header class="eb-explorer-nav">
         <a href="{{ route('platform.promo') }}" class="eb-explorer-brand" aria-label="Everbranch home">
             <img src="{{ asset((string) config('everbranch.brand_assets.mark', 'brand/everbranch-mark.svg')) }}" alt="" />
-            <span>Everbranch</span>
+            <span><x-brand.wordmark /></span>
         </a>
         <nav aria-label="Branch explorer navigation">
             <a href="{{ route('platform.modules.explore') }}" aria-current="page">Branches</a>

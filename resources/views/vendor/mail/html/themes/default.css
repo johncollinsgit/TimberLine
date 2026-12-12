@@ -109,25 +109,6 @@ img {
     text-decoration: none;
 }
 
-/* Brand wordmark next to the mark */
-
-.brand-name {
-    color: #0f1c1f;
-    font-size: 22px;
-    font-weight: 700;
-    letter-spacing: -0.01em;
-    margin-left: 10px;
-}
-
-/* Logo */
-
-.logo {
-    height: 42px;
-    max-height: 42px;
-    width: auto;
-    vertical-align: middle;
-}
-
 /* Body */
 
 .body {

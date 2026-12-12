@@ -1557,12 +1557,32 @@
   }
 
   let playing=false, started=false, dead=false, raf=0, waitTimer=0, motion;
+  let leafFlight;
+  function flyLeaf() {
+    const leaf = opening.querySelector('#identity .big-leaf');
+    if (!leaf?.animate || reduced.matches) return;
+    const bounds = leaf.getBoundingClientRect();
+    const dx = innerWidth - bounds.left;
+    const dy = Math.min(bounds.top * .7, bounds.height * 1.4);
+    // Turn as the leaf crosses the ridge, then settle beside the carved E.
+    const path = [
+      [0, 1.05, -.55, -102, .66], [.16, .78, -.86, -138, .56],
+      [.3, .57, -.90, -205, .64], [.44, .36, -.71, -150, .61],
+      [.56, .19, -.88, -98, .7], [.64, .075, -.69, -41, .79],
+      [.74, -.022, -.13, 13, .95], [.81, .013, .06, -6, 1.02],
+      [.89, -.003, -.015, 2, .996], [1, 0, 0, 0, 1],
+    ];
+    leafFlight = leaf.animate(path.map(([offset, x, y, rotation, size]) => ({
+      offset, transform: 'translate(' + x * dx + 'px,' + y * dy + 'px) rotate(' + rotation + 'deg) scale(' + size + ')'
+    })), { duration: 2210, easing: 'cubic-bezier(.22,.25,.32,.94)' });
+  }
   const set=(key,value) => opening.style.setProperty(key,value);
   function shot(x,y,zoom) {
     set('--shot-x',x.toFixed(2)+'px'); set('--shot-y',y.toFixed(2)+'px'); set('--shot-zoom',zoom.toFixed(5));
   }
   function stop() {
     dead=true; playing=false;
+    leafFlight?.cancel();
     clearTimeout(waitTimer); cancelAnimationFrame(raf);
     opening.classList.remove('wash-opening');
     unboot();
@@ -1616,6 +1636,7 @@
           set('--back-y',(-height*.013*(1-pull)).toFixed(2)+'px');
           set('--mist-amount',smooth(.42,.87,t).toFixed(3));
           const logo=smooth(.735,.925,t), line=smooth(.815,.986,t);
+          if (logo > 0 && !leafFlight) flyLeaf();
           set('--identity-visible',logo>0?'visible':'hidden'); set('--identity-amount',logo.toFixed(3));
           set('--identity-rise',((1-logo)*13).toFixed(2)+'px');
           set('--details-visible',line>0?'visible':'hidden'); set('--details-amount',line.toFixed(3));

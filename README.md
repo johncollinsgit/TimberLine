@@ -1,3 +1,19 @@
+![Everbranch](public/brand/everbranch-lockup.svg)
+
+## Everbranch logo
+
+The standard logo pairs the leaf with **Carved serif**, the hand-drawn
+Everbranch lettering. Use the [complete SVG](public/brand/everbranch-lockup.svg)
+on light backgrounds or the [ivory PNG](public/brand/everbranch-lockup-light.png)
+on dark backgrounds. The lettering is drawn as paths and needs no installed font.
+
+For small icons, use the [leaf alone](public/brand/everbranch-mark.svg).
+When the leaf moves independently, pair it with the
+[lettering alone](public/brand/everbranch-wordmark.svg). Keep body copy and
+product labels in their existing typefaces. A merchant's own logo stays in
+its workspace. See the [logo guide](public/brand/README.md) for email,
+video, animation and export instructions.
+
 ## Tina Collins Dance & Sign
 
 The public studio for tenant 23 runs on `danceandsigncamp.theeverbranch.com`. Parents sign in using a single-use, 20-minute email link. Opening the email link shows a confirmation screen. Confirming it opens a studio-only family session. Families can also use an existing active, verified Everbranch account with the same email. Only active studio workspace owners, admins and managers can access the roster at `/studio`.

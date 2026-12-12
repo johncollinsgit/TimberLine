@@ -3,7 +3,8 @@
 <body style="margin:0;background:#f4f7f6;color:#183537;font-family:Arial,sans-serif">
 <table role="presentation" width="100%"><tr><td align="center" style="padding:24px 12px">
 <table role="presentation" width="100%" style="width:100%;max-width:680px;table-layout:fixed;word-break:break-word;background:white;border-radius:12px"><tr><td style="padding:28px">
-<p style="font-size:12px;letter-spacing:2px;color:#477369">EVERBRANCH · WHOLESALE</p>
+@include('emails.partials.everbranch-logo')
+<p style="font-size:12px;letter-spacing:2px;color:#477369">WHOLESALE</p>
 <h1 style="font-family:Georgia,serif;font-size:30px">Your wholesale follow-ups</h1>
 <p>{{ $report['tenant']['name'] }} · Week of {{ $report['week'] }}</p>
 <p>Up to ten accounts to consider this week, based on reorder timing and recent wholesale value. Each button opens a branded email preview with the latest order details, product photos and wholesale links. Review, copy into Gmail and send when ready.</p>

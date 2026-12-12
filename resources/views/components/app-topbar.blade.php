@@ -61,6 +61,7 @@
     );
     $productName = (string) $brandPresentation['display_name'];
     $brandMarkUrl = (string) $brandPresentation['icon_url'];
+    $showWordmark = ! $brandPresentation['themed'] && $productName === 'Everbranch';
 @endphp
 
 @php
@@ -78,13 +79,19 @@
             >
                 <img
                     src="{{ $brandMarkUrl }}"
-                    alt="{{ $productName }}"
+                    alt="{{ $showWordmark ? '' : $productName }}"
                     class="app-topbar-brand-mark"
                     loading="eager"
                     decoding="async"
                 />
                 <div class="app-topbar-brand-copy">
-                    <strong>{{ $productName }}</strong>
+                    <strong>
+                        @if ($showWordmark)
+                            <x-brand.wordmark />
+                        @else
+                            {{ $productName }}
+                        @endif
+                    </strong>
                 </div>
             </a>
             <nav class="app-topbar-nav" aria-label="Primary navigation">

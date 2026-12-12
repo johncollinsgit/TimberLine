@@ -76,11 +76,37 @@ test('shared logo components use config backed Everbranch assets', function (): 
     $reviewEmail = (string) file_get_contents(resource_path('views/emails/product-review-submitted.blade.php'));
 
     expect($logo)->toContain('brand/everbranch-mark.svg?v='.$cacheTag)
-        ->and($logo)->toContain('Everbranch')
+        ->and($logo)->toContain('Everbranch', 'brand/everbranch-wordmark.svg?v='.$cacheTag)
         ->and($icon)->toContain('brand/everbranch-mark.svg?v='.$cacheTag)
         ->and($icon)->not->toContain('brand/forestry-backstage-mark.svg')
         ->and($reviewEmail)->toContain("config('everbranch.product_name', 'Everbranch')")
         ->and($reviewEmail)->not->toContain("'Forestry Backstage'");
+});
+
+test('the carved Everbranch artwork is shared across platforms and readable without a font', function (): void {
+    $source = file_get_contents(public_path(config('everbranch.brand_assets.lockup')));
+    expect($source)->toContain('id="leaf"', 'id="lettering"', 'aria-label="Everbranch"')
+        ->not->toContain('<text', 'font-family');
+    foreach ([
+        public_path(config('everbranch.brand_assets.auth')),
+        public_path('field/brand/everbranch-lockup.svg'),
+        base_path('native/studio-windows/editor-ui/everbranch-lockup.svg'),
+        base_path('remotion/public/brand/everbranch-lockup.svg'),
+    ] as $file) {
+        expect(file_get_contents($file))->toBe($source);
+    }
+    $letters = file_get_contents(public_path(config('everbranch.brand_assets.wordmark')));
+    preg_match_all('/ d="([^"]+)"/', $letters, $paths);
+    expect($paths[1])->toHaveCount(10);
+    foreach ($paths[1] as $path) {
+        expect($source)->toContain($path);
+    }
+    foreach (['lockup_png', 'lockup_light_png'] as $key) {
+        expect(array_slice(getimagesize(public_path(config('everbranch.brand_assets.'.$key))), 0, 2))->toBe([1180, 200]);
+    }
+    $page = $this->get('https://theeverbranch.com/')->assertOk()->getContent();
+    expect(substr_count($page, 'src="/brand/everbranch-wordmark.svg"'))->toBe(8);
+    $this->get(route('login'))->assertDontSee('#svgView', false);
 });
 
 test('Shopify app identity remains Modern Forestry Backstage during brand asset rollout', function (): void {

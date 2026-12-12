@@ -18,7 +18,7 @@
                 <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:760px;background:#fffdf7;border:1px solid #dce4d6;border-radius:24px;overflow:hidden;">
                     <tr>
                         <td style="padding:30px 32px;background:#193f30;color:#fffdf7;">
-                            <div style="color:#dfcd9e;font-size:13px;font-weight:bold;letter-spacing:2px;">EVERBRANCH</div>
+                            @include('emails.partials.everbranch-logo', ['lightLogo' => true])
                             <h1 style="margin:14px 0 0;font:normal 34px/1.15 Georgia,'Times New Roman',serif;">Bud conversation transcript</h1>
                         </td>
                     </tr>

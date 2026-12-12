@@ -62,7 +62,7 @@
                                 <img src="{{ $brandMark }}" alt="" class="size-8" />
                             </div>
                             <div>
-                                <div class="text-[11px] font-semibold uppercase tracking-[0.24em] text-emerald-800">Everbranch</div>
+                                <x-brand.wordmark />
                                 <h1 class="mt-1 text-3xl font-semibold tracking-[-0.04em] text-zinc-950 md:text-4xl">One clear first step.</h1>
                             </div>
                         </div>

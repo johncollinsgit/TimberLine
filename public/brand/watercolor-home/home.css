@@ -757,7 +757,11 @@ body.in-workspace > :is(.topbar, .skip-content, footer) { display: none; }
 .eb-rail { position: absolute; inset: 0 auto 0 0; width: var(--eb-rail-width); z-index: 20; overflow-y: auto; padding: 31px 22px; display: flex; flex-direction: column; background: #173f34; color: #edf2df; }
 .eb-brand { display: flex; align-items: center; gap: 10px; margin: 0 0 34px; }
 .eb-brand img { width: 25px; height: 32px; object-fit: contain; filter: brightness(0) invert(1); opacity: .85; }
-.eb-brand strong { font: 650 25px/1.15 'Segoe UI', Arial, sans-serif; letter-spacing: -.8px; }
+.eb-brand .carved-word { display: block; width: 122px; height: auto; opacity: 1; }
+.mast-identity .carved-word { width: 4.1em; height: auto; }
+#identity { min-height: 1.02em; }
+#identity .carved-word { width: min(4.6em, 82%); height: auto; }
+@media (max-width: 360px) { #identity { font-size: 12vw; } }
 .eb-brand small { display: block; font-size: 8px; letter-spacing: 3px; margin-top: 3px; color: #c8d7bc; }
 .eb-account { display: flex; align-items: center; gap: 10px; border: 1px solid #ffffff1c; border-radius: 9px; padding: 14px 10px; margin-bottom: 18px; }
 .eb-account > span { width: 36px; height: 36px; display: grid; place-items: center; flex: none; background: #dce6bf; color: #214939; border-radius: 8px; font-size: 15px; font-weight: 700; }

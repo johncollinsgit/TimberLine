@@ -35,7 +35,7 @@ function exportPosRegisterSurface(string $name, \Illuminate\Testing\TestResponse
         mkdir($directory, 0700, true);
     }
     $html = $response->getContent();
-    foreach (['brand/everbranch-mark.svg', 'images/pos/counter-illustration.webp'] as $asset) {
+    foreach (['brand/everbranch-mark.svg', 'brand/everbranch-wordmark.svg', 'images/pos/counter-illustration.webp'] as $asset) {
         $html = str_replace(asset($asset), 'file://'.public_path($asset), $html);
     }
     file_put_contents($directory.'/'.$name.'.html', $html);

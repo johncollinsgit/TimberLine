@@ -1,5 +1,15 @@
 # Everbranch Field installable web application
 
+## Carved serif logo, web.15
+
+Field web `2.3.30-web.15` (build `b3f6600b6916a1d3`) uses the
+[Everbranch logo](../../public/brand/README.md) at sign-in. The shared
+client comes from [mobile PR 70](https://github.com/johncollinsgit/everbranch-mobile/pull/70),
+source `d2d1555102e96cfcdb33466e54759d14e332b05e`. The offline shell includes
+the complete SVG. Earlier hashed assets and workers remain available for
+returning users. Tenant identities and native store versions are unchanged.
+Verify the deployment via `/ready` and `/field/version.json`.
+
 ## Paired tablet/native presentation, web.13 candidate
 
 Field web `2.3.30-web.13`, fingerprint `a6960ddfc1a3233d`, comes from mobile PR 64 source `59da1c2b9ca99237dba227b0dd970499792f0a3d`. It shares the native candidate's home hero, operation shortcuts, materials list, document preview layout and bottom navigation. Tablet sign-in is bounded and operation cards use compact rows; missing branding falls back to the tenant name. Browser session/install/update and native bridges retain their original transports. No API/provider settings or workspace rollout change.
@@ -22,7 +32,7 @@ The shared Field client is served at `https://app.theeverbranch.com/field/` by t
 
 The first build is `2.3.30-web.1`, based on the newest local Field Showcase release 2.3.29 plus the scoped crew assistant. Source is `johncollinsgit/everbranch-mobile`, branch `codex/collins-field-webapp-showcase-20261028`, commit `1ea26a4`. It remains the shared Field source; Collins branding and access come from its existing workspace. No native binary is submitted and no other workspace is migrated or activated.
 
-Sign in with the existing Everbranch email/password and 2FA when applicable. On iPhone open the verified URL in Safari and use Share → Add to Home Screen. On Android use Install app or the browser's Add to Home screen menu. Users need their existing active Collins membership; the public shell grants no workspace access. Existing jobs, tasks, photos, messages and hours stay in the same database.
+Sign in with the existing Everbranch email/password and 2FA when applicable. On iPhone open the verified URL in Safari and use Share â†’ Add to Home Screen. On Android use Install app or the browser's Add to Home screen menu. Users need their existing active Collins membership; the public shell grants no workspace access. Existing jobs, tasks, photos, messages and hours stay in the same database.
 
 `FieldWebSession` exchanges the existing mobile password response for an encrypted Secure/HttpOnly/SameSite=Strict cookie. JavaScript receives a noncredential marker. The same revocable mobile token, Sanctum abilities, tenant resolver and resource guards apply to every API call. Origin/fetch-site checks fence the cookie lane. Persistent token access, revocation, cross-origin refusal and streamed-photo handling are covered by tests.
 
@@ -48,7 +58,7 @@ After protected deployment, verify Nate's canonical bootstrap still contains Fle
 
 - Frontend: 72 tests and TypeScript/production web build.
 - Backend: focused Field web/cookie/photo/access/shared-budget tests plus existing message, employee clock, Collins employee-access and owner-AI contracts.
-- Browser: actual compiled bundle in Chromium and WebKit, 390×844 and reduced 390×490 viewports, fictional API fixtures; sign-in/greeting, fleet visibility, reorder/save/reload, multiline messages, gallery controls/gesture, composer, clock controls, three hours views and assistant UI.
+- Browser: actual compiled bundle in Chromium and WebKit, 390Ã—844 and reduced 390Ã—490 viewports, fictional API fixtures; sign-in/greeting, fleet visibility, reorder/save/reload, multiline messages, gallery controls/gesture, composer, clock controls, three hours views and assistant UI.
 - Chromium: manifest, service-worker public-shell cache, offline shell, absence of API data in the cache.
 - These are browser/viewport checks, not physical iPhone or Android installation, keyboards, camera permissions, GPS or push acceptance. Ask the recipient to install the verified deployed URL and confirm their own current jobs, clock and photos; do not report those device checks as already run.
 
@@ -56,7 +66,7 @@ After protected deployment, verify Nate's canonical bootstrap still contains Fle
 
 Field web.2 adds Sign in with Google through the existing stateful Google OAuth connection and the mobile S256 PKCE broker. The fixed HTTPS Field return and code exchange are bound to the original challenge; browser return parameters are scrubbed before exchange, and the existing HttpOnly cookie lane receives the token. Field Google login refuses unverified/unknown/inactive accounts and does not use the legacy stateless fallback or create memberships. Native callback behavior and existing non-Field Google flows remain unchanged. Source895b430. No new Google client, callback registration, Gmail inbox scope or credential is added.
 
-Share app invokes navigator.share from an explicit tap with only the public canonical app URL; unsupported browsers copy that URL. It does not claim to open Safari’s Add to Home Screen action. Android installation uses its existing browser prompt; iPhone installation still requires Apple’s system action.
+Share app invokes navigator.share from an explicit tap with only the public canonical app URL; unsupported browsers copy that URL. It does not claim to open Safariâ€™s Add to Home Screen action. Android installation uses its existing browser prompt; iPhone installation still requires Appleâ€™s system action.
 
 
 ## Field web.3 voice, navigation and phone layout
@@ -122,7 +132,7 @@ Source and paired web build: `2.3.30-web.8`. The backend adds a narrowly scoped 
 
 Long-pressing the dedicated job grip enters a visible Move mode. The dragged job remains in its original list position while the pointer is captured; the candidate drop card is outlined, and release applies and saves the order once. This avoids moving the keyed React subtree that owns pointer capture, which previously caused `lostpointercapture` to cancel the reorder before pointer-up. Releasing outside the job list, pointer cancellation, an early move before the hold, and workspace changes discard the gesture. Job cards remain ordinary buttons so a short tap still opens the job; the wider 40 by 48 pixel grip is the reorder target, with accessible Move up and Move down controls retained.
 
-Source `2.3.30-web.10`, build `1da8e0d92fbae058`. Chromium mobile touch emulation reproduced the old pointerdown → pointermove → lostpointercapture → pointerup failure and passed the updated release-to-drop flow. It also verified a single save, persistence after reload, no save on cancellation/outside/scope change/early movement, and normal tap-to-open. This is synthetic Chromium touch input, not a physical iPhone acceptance test. TypeScript and production Field web builds and 99 frontend tests pass locally. The normal exact-head protected release and live version/asset checks remain required.
+Source `2.3.30-web.10`, build `1da8e0d92fbae058`. Chromium mobile touch emulation reproduced the old pointerdown â†’ pointermove â†’ lostpointercapture â†’ pointerup failure and passed the updated release-to-drop flow. It also verified a single save, persistence after reload, no save on cancellation/outside/scope change/early movement, and normal tap-to-open. This is synthetic Chromium touch input, not a physical iPhone acceptance test. TypeScript and production Field web builds and 99 frontend tests pass locally. The normal exact-head protected release and live version/asset checks remain required.
 
 ## Field web.11 admin invoice preview and draft preparation
 
@@ -130,6 +140,6 @@ The owner/admin Field screen can build a branded invoice preview and use a typed
 
 Paired source PRs are Everbranch Mobile #62 and TimberLine #521. The installable Field bundle is `2.3.30-web.11`, fingerprint `14232cae43cab2af`, generated by `npm run build:web` from merged mobile main `0a9396c0f73c30442712ce2e2f2baab1c924c1ee`. Include `/field/` assets in the same protected backend release as the scoped API routes. GitHub's exact-head production run and `/ready`, then `/field/version.json` plus a safe authorized preview, are the release evidence. No physical voice acceptance is claimed by this bundle build or mocked session tests.
 
-## Keyboard dismissal — build .14
+## Keyboard dismissal â€” build .14
 
 Field web 2.3.30-web.14 comes from mobile source `04b5705817eaa4dfd4f3a156bfa4cc376936e7e8` (native candidate 2.3.30 build 47). Software keyboards have a down-arrow Hide keyboard control and downward page swipe. Drafts remain intact; text-field and horizontal/media gestures retain their behavior. Native iOS additionally uses interactive dismissal. The toolbar occupies the keyboard navigation area without covering message composers. Source, hosting and store acceptance remain separate.
