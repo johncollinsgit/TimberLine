@@ -102,6 +102,8 @@ test('guests can explore camp and business demos and open their login from the p
         ->assertOk()
         ->assertViewIs('platform.watercolor-home')
         ->assertSeeText('A companion for your business')
+        ->assertSee('href="/platform/start">Choose a template', false)
+        ->assertSeeText('Browse Branches')->assertSeeText('Try a sample candle sale')
         ->assertSeeText('Some of the businesses using Everbranch')
         ->assertSee('href="#audiences-field">Service businesses</a>', false)
         ->assertSeeText('Everbranch Service')

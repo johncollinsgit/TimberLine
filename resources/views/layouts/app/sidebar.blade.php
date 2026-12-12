@@ -33,6 +33,11 @@
           fn (array $item): bool => (string) ($item['key'] ?? '') === 'administration'
       )->values();
   }
+  $productionSidebar = ! $isLandlordShell && $orderedSidebarItems->contains('key', 'production');
+  if ($productionSidebar) {
+      $orderedSidebarItems = app(\App\Services\Navigation\ProductionSidebar::class)
+          ->arrange($orderedSidebarItems, $adminSubItems, $wikiSectionItems);
+  }
   $commandSearchEndpoint = $isLandlordShell ? route('landlord.search') : route('app.search');
   $commandSearchDescription = $isLandlordShell
       ? 'Search workspaces, setup, plans, modules, requests, and Everbranch Admin destinations.'
@@ -55,7 +60,7 @@
   );
   $showDataTools = $canAccessOps && ! $isLandlordShell;
   $hrefDashboard = $isLandlordShell ? route('landlord.dashboard') : route('dashboard');
-  $workspaceLabel = (string) ($workspace['label'] ?? 'Unified workspace');
+  $workspaceLabel = $productionSidebar ? ($activeTenant?->name ?? 'Production') : (string) ($workspace['label'] ?? 'Workspace');
   $workspaceSubtitle = (string) ($workspace['subtitle'] ?? 'One product surface that adapts to the tenant in front of it.');
   $commandPlaceholder = (string) ($workspace['command_placeholder'] ?? 'Search or ask what you want to do...');
   $consoleSwitches = collect((array) ($navigationShell['console_switches'] ?? []))
@@ -72,9 +77,9 @@
   $workspaceNavPhoto = $isTenantWorkspace ? asset(app(\App\Services\Tenancy\WorkspacePresentationService::class)->headerPhoto($activeTenant, experience: $experienceProfile)) : null;
   $brandWordmark = $workspaceName ?? trim((string) $tenantBrand['display_name']);
   $brandHasFullLogo = $workspaceName === null && $brandHasFullLogo;
-  $assistantHref = $isLandlordShell
-      ? route('shopify.embedded.assistant', absolute: false)
-      : route('account-help.index', absolute: false);
+  $assistantHref = ($navigationShell['can_use_account_help'] ?? false) && $activeTenant
+      ? route('account-help.index', ['tenant' => $activeTenant->id], absolute: false)
+      : null;
   $footerUserName = trim((string) ($user?->name ?? '')) !== ''
       ? trim((string) $user?->name)
       : trim((string) ($user?->email ?? 'User'));
@@ -92,23 +97,26 @@
       ],
       default => null,
   };
-  $marketingActive = request()->routeIs('marketing.*') || request()->is('marketing*');
+  $marketingActive = (request()->routeIs('marketing.*') || request()->is('marketing*'))
+      && ! request()->routeIs('marketing.modules*');
   $adminActive = request()->routeIs('admin.*', 'tenant.brand.*') || request()->is('admin*');
   $childMenuOpenState = [
       'administration' => $adminActive,
       'marketing' => $marketingActive,
   ];
-  $topbarContextPills = [];
-  if ($isLandlordShell) {
-      $topbarContextPills[] = 'Operator view';
-      $topbarContextPills[] = 'Safe controls';
-  } elseif (! empty($experienceProfile['tenant_name'] ?? null)) {
-      $topbarContextPills[] = $workspaceName ?? (string) $experienceProfile['tenant_name'];
-      $topbarContextPills[] = strtoupper((string) ($experienceProfile['channel_type'] ?? 'direct'));
+  $onDirectory = request()->routeIs('landlord.tenants.index');
+  $activeSection = $orderedSidebarItems->first(fn ($item) => !empty($item['current']) || collect($item['children'] ?? [])->contains('current', true));
+  $locationLabel = $onDirectory ? 'Clients' : ($activeSection['label'] ?? $title ?? ($isLandlordShell ? 'Admin' : 'Home'));
+  $railLinks = $orderedSidebarItems->filter(fn ($item) => filled($item['label'] ?? null))->values();
+  if ($workspaceDirectory && $isLandlordShell) {
+      $railLinks->splice(1, 0, [[
+          'key' => 'workspace-directory', 'label' => 'Workspaces', 'href' => $workspaceDirectory['href'],
+          'icon' => 'squares-2x2', 'current' => $onDirectory, 'standalone_app' => true,
+      ]]);
   }
 @endphp
 <!DOCTYPE html>
-<html lang="{{ str_replace('_', '-', app()->getLocale()) }}" data-workspace-light>
+<html lang="{{ str_replace('_', '-', app()->getLocale()) }}" data-workspace-light data-eb-design="{{ \App\Services\Tenancy\WorkspaceAppearance::theme($user) }}">
 <head>
   @include('partials.head')
 </head>
@@ -146,13 +154,19 @@
       <span class="mf-global-brand-mark" aria-hidden="true"><img src="{{ asset('brand/everbranch-mark.svg') }}" alt="" /></span>
       <span>Everbranch</span>
     </a>
+    <div class="eb-location">
+      <a href="{{ $workspaceHome }}" wire:navigate>{{ $isLandlordShell ? 'Organizer' : ($workspaceName ?: $activeTenant?->name ?: 'Workspace') }}</a>
+      <flux:icon.chevron-right class="size-3.5" aria-hidden="true" />
+      <strong>{{ $locationLabel }}</strong>
+    </div>
   </div>
+  @include('layouts.app.workspace-navigation')
 
   <button
     type="button"
     data-command-trigger
     class="mf-global-search"
-    aria-label="Search or ask what you want to do..."
+    aria-label="Search or ask what you want to do..." title="Search commands (⌘ K)"
   >
     <flux:icon.magnifying-glass class="size-4" aria-hidden="true" />
     <span class="mf-global-search-placeholder">Search</span>
@@ -164,31 +178,52 @@
       <flux:icon.microphone class="size-4" aria-hidden="true" />
       <span>Speak</span>
     </button>
-    @foreach($topbarContextPills as $pill)
-      <span class="mf-global-context">{{ $pill }}</span>
-    @endforeach
+    @include('partials.workspace-theme-picker')
     @if(! $isLandlordShell && $isAdmin)
       <a href="{{ $employeePreviewHref }}" wire:navigate class="mf-global-employee-preview" title="{{ $employeePreview ? 'Return to the administrator workspace' : 'Preview the employee workspace' }}">
         <flux:icon :icon="$employeePreview ? 'arrow-uturn-left' : 'eye'" class="size-4" aria-hidden="true" />
         <span>{{ $employeePreview ? 'Exit employee view' : 'Employee view' }}</span>
       </a>
     @endif
-    <a
-      href="{{ $assistantHref }}"
-      wire:navigate
-      class="mf-global-bud"
-      data-assistant-entry
-      aria-label="Open Bud assistant"
-      title="Open Bud assistant"
-    >
-      <img src="{{ $brandMarkSrc }}" alt="" aria-hidden="true" />
-      <span>Bud</span>
-    </a>
+    @if($isLandlordShell)
+      <button type="button" class="mf-global-bud" data-assistant-entry popovertarget="eb-bud-workspaces" aria-label="Ask Bud" title="Ask Bud">
+        <flux:icon.sparkles class="size-4" aria-hidden="true" />
+        <span>Ask Bud</span>
+      </button>
+      <section popover id="eb-bud-workspaces" aria-labelledby="eb-bud-context">
+        <h2 id="eb-bud-context">Ask Bud</h2>
+        <p>Choose a workspace to get help with its setup, website or connections.</p>
+        @foreach($workspaceShortcuts->whereNotNull('help') as $option)
+          <a href="{{ $option['help'] }}">
+            <img src="{{ asset($option['photo']) }}" width="28" height="28" alt="">
+            <span>{{ $option['label'] }}</span>
+          </a>
+        @endforeach
+        @if($workspaceDirectory)
+          <a href="{{ $workspaceDirectory['href'] }}"><flux:icon.squares-2x2 class="size-5" /> Browse workspaces</a>
+          <p>Open any workspace you manage, then choose Ask Bud.</p>
+        @endif
+      </section>
+      <a class="eb-person-help" href="{{ route('landlord.support-tickets.index') }}" aria-label="Support inbox" title="Support inbox">
+        <flux:icon.inbox class="size-5" aria-hidden="true" />
+        <span>Support inbox</span>
+      </a>
+    @elseif($assistantHref)
+      <a href="{{ $assistantHref }}" class="mf-global-bud" data-assistant-entry aria-label="Ask Bud" title="Ask Bud">
+        <flux:icon.sparkles class="size-4" aria-hidden="true" />
+        <span>Ask Bud</span>
+      </a>
+      <a class="eb-person-help" href="{{ $assistantHref }}#setup-support" aria-label="Talk to a person" title="Talk to a person">
+        <flux:icon.lifebuoy class="size-5" aria-hidden="true" />
+        <span>Talk to a person</span>
+      </a>
+    @endif
   </div>
 </header>
 
 <div class="mf-global-layout flex">
 
+  <button class="eb-drawer-curtain" type="button" tabindex="-1" data-rail-dismiss aria-label="Close navigation"></button>
   {{-- Sidebar --}}
   <flux:sidebar
     id="app-sidebar"
@@ -242,7 +277,7 @@
 
       <flux:sidebar.nav class="mf-sidebar-nav">
         <flux:sidebar.group :heading="$isLandlordShell ? 'Everbranch Admin' : 'Workspace'" class="grid mf-sidebar-group-balanced">
-          <div class="space-y-1 mf-sidebar-main-list">
+          <div class="space-y-1 mf-sidebar-main-list" @if($productionSidebar) data-production-sidebar @endif>
             @foreach($orderedSidebarItems as $item)
               <div
                 class="mf-sidebar-entry"
@@ -252,8 +287,10 @@
                   $itemKey = (string) ($item['key'] ?? '');
                   $children = collect((array) ($item['children'] ?? []))
                     ->filter(fn (mixed $child): bool => is_array($child))
-                    ->map(function (array $child): array {
-                        unset($child['children']);
+                    ->map(function (array $child) use ($productionSidebar, $itemKey): array {
+                        if (! $productionSidebar || $itemKey !== 'marketing') {
+                            unset($child['children']);
+                        }
 
                         return $child;
                     })
@@ -273,8 +310,8 @@
                 @endphp
 
                 @if($hasChildren)
-                  <details class="mf-admin-group" data-sidebar-group-key="{{ $itemKey }}" {{ $isGroupOpen ? 'open' : '' }}>
-                    <summary class="mf-admin-group-summary {{ $groupIsCurrent ? 'is-current-group' : '' }}">
+                  <details class="mf-admin-group" data-sidebar-group-key="{{ $itemKey }}" @if($productionSidebar) name="production-menu" @endif {{ $isGroupOpen ? 'open' : '' }}>
+                    <summary class="mf-admin-group-summary {{ $groupIsCurrent ? 'is-current-group' : '' }}" @if($productionSidebar) aria-label="{{ $item['label'] }}" title="{{ $item['label'] }}" @endif>
                       <span class="mf-admin-group-main">
                         <span class="mf-leaf-icon-badge" aria-hidden="true">
                           <flux:icon :icon="(string) ($item['icon'] ?? 'squares-2x2')" class="size-3.5" />
@@ -284,23 +321,13 @@
                       <flux:icon.chevron-right class="mf-admin-group-chevron size-3" />
                     </summary>
                     <div class="mf-admin-subnav">
-                      @foreach($children as $subItem)
-                        <a
-                          href="{{ $subItem['href'] ?? '#' }}"
-                          wire:navigate
-                          data-sidebar-child-key="{{ $subItem['key'] ?? 'section' }}"
-                          class="mf-admin-subnav-link {{ ! empty($subItem['current']) ? 'mf-admin-subnav-link-active' : '' }}"
-                          @if(! empty($subItem['current'])) aria-current="page" @endif
-                        >
-                          <flux:icon :icon="(string) ($subItem['icon'] ?? 'chevron-right')" class="mf-admin-subnav-icon size-3.5" aria-hidden="true" />
-                          <span>{{ $subItem['label'] ?? 'Section' }}</span>
-                        </a>
-                      @endforeach
+                      @include('layouts.app.sidebar-links', ['links' => $children])
                     </div>
                   </details>
                 @else
                   <a
                     href="{{ $item['href'] }}"
+                    @if($productionSidebar) aria-label="{{ $item['label'] }}" title="{{ $item['label'] }}" @endif
                     @if(empty($item['standalone_app'])) wire:navigate @endif
                     data-flux-sidebar-item
                     @if(! empty($item['current'])) data-current="data-current" aria-current="page" @endif
@@ -316,6 +343,7 @@
                 @endif
               </div>
             @endforeach
+            @unless($productionSidebar)
             <div class="mf-sidebar-entry" data-sidebar-key="wiki-sections">
               @if(! $isLandlordShell || $wikiSectionItems !== [])
               <details class="mf-admin-group" data-sidebar-group-key="wiki-sections" {{ $wikiSectionsActive ? 'open' : '' }}>
@@ -345,10 +373,24 @@
               </details>
               @endif
             </div>
+            @endunless
           </div>
         </flux:sidebar.group>
       </flux:sidebar.nav>
 
+      @if($workspaceDirectory && $workspaceShortcuts->isNotEmpty() && $isLandlordShell)
+        <nav class="eb-rail-shortcuts" aria-label="Workspace shortcuts">
+          @foreach($workspaceShortcuts->groupBy('group') as $group => $shortcuts)
+            <h3>{{ $group }}</h3>
+            @foreach($shortcuts as $shortcut)
+              <a href="{{ $shortcut['href'] }}">
+                <img width="26" height="26" alt="" loading="lazy" src="{{ asset($shortcut['photo']) }}">
+                <span>{{ $shortcut['label'] }}</span>
+              </a>
+            @endforeach
+          @endforeach
+        </nav>
+      @endif
       <flux:spacer />
 
       @auth
@@ -388,16 +430,16 @@
         <div class="mf-announcement mx-auto mb-4 max-w-[1180px] rounded-2xl border px-4 py-3 text-sm">
           <div class="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
             <div>
-              <span class="font-semibold">Import Attention:</span>
-              {{ $unresolvedExceptions }} unmapped line item{{ $unresolvedExceptions === 1 ? '' : 's' }} need review.
+              <span class="font-semibold">Import Attention</span> ·
+              {{ number_format($unresolvedExceptions) }} unmapped line {{ $unresolvedExceptions === 1 ? 'item needs' : 'items need' }} review across imports.
               @if($latestRun)
-                <span class="mf-announcement-subtle ml-2">Last run: #{{ $latestRun->id }} ({{ $latestRun->store_key ?? 'store' }})</span>
+                <span class="mf-announcement-subtle ml-2">Latest import #{{ $latestRun->id }} ({{ $latestRun->store_key ?? 'store' }})</span>
               @endif
             </div>
             <div class="flex items-center gap-2">
               <a href="{{ route('admin.mapping-exceptions') }}"
                  class="mf-announcement-btn inline-flex items-center rounded-full border px-3 py-1.5 text-xs font-semibold">
-                Fix Exceptions
+                Review unmapped items
               </a>
               <a href="{{ route('admin.import-runs') }}"
                  class="mf-announcement-btn mf-announcement-btn-muted inline-flex items-center rounded-full border px-3 py-1.5 text-xs font-semibold">
@@ -479,6 +521,24 @@
 
       syncSidebarToggle(toggle, sidebar);
 
+      const menu = sidebar.querySelector('[data-production-sidebar]');
+      if (menu && !menu.dataset.bound) {
+        menu.dataset.bound = '1';
+        const reveal = (row) => {
+          if (!row || !row.getClientRects().length) return;
+          const bounds = sidebar.getBoundingClientRect();
+          const target = row.getBoundingClientRect();
+          if (target.top < bounds.top || target.bottom > bounds.bottom) {
+            sidebar.scrollTop += target.top - bounds.top - sidebar.clientHeight / 3;
+          }
+        };
+        requestAnimationFrame(() => reveal(menu.querySelector('[aria-current="page"]')));
+        // Closing a long sibling can move the newly opened heading above the viewport.
+        menu.addEventListener('toggle', (event) => {
+          if (event.target.open) reveal(event.target.querySelector('summary'));
+        }, true);
+      }
+
       if (toggle) {
         if (toggle.dataset.mfBound !== '1') {
           toggle.dataset.mfBound = '1';
@@ -510,6 +570,8 @@
     function scrollTop() {
       const main = document.getElementById('app-main');
       const doScroll = () => {
+        // Preserve native anchor navigation, including the ticket form below Bud on phones.
+        if (window.location.hash && document.getElementById(window.location.hash.slice(1))) return;
         if (main) {
           main.scrollTop = 0;
         }

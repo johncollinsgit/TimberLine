@@ -237,7 +237,8 @@ test('platform admin attached to Modern Forestry can switch between operator and
 
     $this->get('http://app.theeverbranch.com/landlord/tenants?q=modern-forestry')
         ->assertOk()
-        ->assertSeeText('Open console')
+        ->assertSeeText('Open workspace')
+        ->assertSee('aria-label="Open workspace for Modern Forestry"', false)
         ->assertSee('href="'.$tenantUrl.'"', false);
 
     $this->actingAs($user)

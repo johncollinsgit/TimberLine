@@ -1344,3 +1344,27 @@ body.in-workspace > :is(.topbar, .skip-content, footer) { display: none; }
 
 footer .footer-links { flex-wrap: wrap; justify-content: flex-end; gap: 8px 18px; }
 @media (max-width: 700px) { body > footer { flex-direction: column; align-items: flex-start; } footer .footer-links { justify-content: flex-start; } }
+
+
+/* A direct start and a no-account path into the product. */
+.home-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .6rem; }
+#opening .home-actions .home-explore { background: #fffdf4e8; color: #173d31; border: 1px solid #618170; }
+#opening .home-actions .home-explore:hover { background: #fff; }
+.home-choices {
+  width: min(88%, 1180px); margin: 0 auto; padding-block: clamp(3rem, 7vw, 6.5rem);
+  display: grid; grid-template-columns: 1fr 1fr; gap: clamp(2rem, 8vw, 7rem);
+  align-items: center; color: #183f30; font-family: 'Source Sans 3', sans-serif;
+}
+.home-choices h2 { margin: .8rem 0 1rem; font: 500 clamp(2.15rem, 4.1vw, 4.2rem)/1.04 Baskervville, Georgia, serif; letter-spacing: -.055em; }
+.home-choices p:last-child { font-size: 1.2rem; line-height: 1.52; margin: 0; max-width: 45ch; }
+.home-choices a { display: flex; gap: 1rem; align-items: center; justify-content: space-between; text-decoration: none; font-size: 1.35rem; font-weight: 650; color: inherit; padding: 1.1rem .3rem; border-top: 1px solid #bac9b8; }
+.home-choices a:last-child { border-bottom: 1px solid #bac9b8; }
+.home-choices small { display: block; margin-top: .25rem; font-size: 1rem; font-weight: 400; color: #486252; }
+.home-choices a:hover { color: #356f52; background: #eaf0e380; }
+@media (max-width: 760px) {
+  .home-choices { grid-template-columns: 1fr; gap: 1.5rem; }
+  #opening .home-actions .journey { padding: .65rem .85rem; font-size: .96rem; min-height: 44px; }
+}
+@media (max-width: 360px) {
+  #opening .home-actions .journey { padding-inline: .6rem; font-size: .875rem; }
+}

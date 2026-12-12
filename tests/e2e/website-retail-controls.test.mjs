@@ -113,7 +113,13 @@ for (const [name, engine] of [['Chromium', chromium], ['WebKit', webkit]]) {
                     await select.selectOption('3'); await expect(page.locator('[data-variant-price]')).toHaveText('$3.00');
                     await expect(page.locator('[data-variant-add]')).toBeDisabled();
                     await expect(page.getByRole('status')).toHaveText('Currently unavailable');
-                    await select.focus(); await select.press('Home'); await select.press('ArrowDown');
+                    await select.focus();
+                    if (process.platform === 'darwin') {
+                        // Native macOS menus consume Home and the arrow key. Type through the two Natural options.
+                        await select.press('n'); await select.press('n');
+                    } else {
+                        await select.press('Home'); await select.press('ArrowDown');
+                    }
                     await expect(select).toHaveValue('2'); await expect(page.locator('[data-variant-price]')).toHaveText('$39.50');
                     await expect(page.locator('[data-variant-compare]')).toHaveText('$49.50');
                     await expect(page.locator('[data-variant-add]')).toBeEnabled();

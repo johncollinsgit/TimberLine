@@ -1,5 +1,11 @@
 @props(['directory', 'shortcuts', 'placement'])
 
+@if(request()->routeIs('landlord.tenants.index') && $placement === 'sidebar')
+    <a href="{{ $directory }}" class="ws-directory-current" data-focus-workspace-search aria-current="page">
+        <flux:icon.squares-2x2 class="size-4" aria-hidden="true" />
+        <span>Workspaces</span>
+    </a>
+@endif
 <workspace-picker class="ws-picker ws-picker--{{ $placement }}" data-sidebar-key="workspaces"
     data-endpoint="{{ route('ui.workspace-search', absolute: false) }}">
     <form method="GET" action="{{ $directory }}" role="search" aria-label="Find a workspace">

@@ -51,6 +51,9 @@ class ManagedWebsiteController extends Controller
             'trial' => $policy->trial($tenant),
             'isPublishingEnabled' => $websites->publishingEnabled(),
             'isPublicRenderEnabled' => $websites->publicRenderingEnabled(),
+            'publishedHomeAvailable' => $site?->status === 'published' && $site->public_enabled
+                && $websites->publicPage($tenant, '') !== null,
+            'shippingRollout' => $site && app(\App\Services\ManagedWebsite\WebsiteCommerceShippingService::class)->rolloutEnabledFor($tenant),
             'isSelfServiceWebsite' => app(\App\Services\ManagedWebsite\ManagedWebsiteSelfServicePolicy::class)->eligible($tenant),
             'themes' => $websites->themes($tenant),
             'recommendedThemeKey' => app(WebsiteStarterCatalog::class)->recommendedKey($tenant),

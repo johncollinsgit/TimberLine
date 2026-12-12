@@ -65,12 +65,19 @@ class UiPreferencesController extends Controller
         $appearanceOnly = $request->boolean('appearance_only');
         $keys = WorkspaceAppearance::LEGACY_KEYS;
         if ($appearanceOnly) {
-            $keys[] = WorkspaceAppearance::INHERIT;
+            $keys = [...$keys, WorkspaceAppearance::INHERIT, ...array_keys(WorkspaceAppearance::THEMES)];
         }
         $validated = $request->validate([
             'theme' => ['required', 'string', Rule::in($keys)],
             'appearance_only' => ['sometimes', 'boolean'],
         ]);
+        if ($appearanceOnly && isset(WorkspaceAppearance::THEMES[$validated['theme']])) {
+            WorkspaceAppearance::saveTheme($user, $validated['theme']);
+
+            return $request->expectsJson()
+                ? response()->json(['ok' => true, 'theme' => $validated['theme']])
+                : back()->with('status', 'Your workspace theme was saved.');
+        }
         if ($appearanceOnly) {
             return $request->expectsJson()
                 ? response()->json(['ok' => true, 'theme' => 'everbranch'])
