@@ -48,6 +48,7 @@
                 <p>{{ $row['subdomain'] }} · {{ $row['tenant_type_label'] }} · {{ $row['tenant_role_label'] }} · {{ $row['tenant_status_label'] }}</p>
                 @if($row['primary_contact_email'] ?? null)<p>{{ $row['primary_contact_email'] }}</p>@endif
                 <p>{{ $row['user_count'] }} users · {{ $row['connected_shopify_stores_count'] }} connected stores · {{ $row['status_label'] }} · {{ $row['open_integration_health_events_count'] }} open issues</p>
+                <h3 class="mt-4 mb-1 text-sm font-semibold">Onboarding</h3>
                 <p>{{ data_get($row, 'onboarding.status_sentence') ?: 'No onboarding telemetry yet' }}</p>
                 @if($phase = data_get($row, 'onboarding.latest_phase'))
                     <p>Phase · {{ str_replace('_', ' ', $phase) }}</p>
