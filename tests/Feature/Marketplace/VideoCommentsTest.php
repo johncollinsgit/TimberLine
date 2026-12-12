@@ -88,7 +88,10 @@ test('comments remain bound to the exact public edition even across moderation, 
     $this->film->update(['revision' => 2]);
     $this->post($this->review.'/'.$entry->id, ['action' => 'approve'])->assertRedirect();
     $this->get($this->page)->assertSeeText($entry->body);
-    $this->get($otherPage)->assertDontSeeText($entry->body);
+    // The same feed can also contain the original short. Only its own panel may show this comment.
+    $otherFeed = $this->get($otherPage)->assertOk();
+    $panel = Str::before(Str::after($otherFeed->getContent(), 'id="video-comments-'.$otherFilm->id.'"'), '</section>');
+    expect($panel)->toContain('Leave a comment')->not->toContain($entry->body);
     $this->post($otherPage.'/comments/'.$entry->id.'/withdraw')->assertNotFound();
     $this->film->update(['revision' => 3]);
     $this->get($this->page)->assertDontSeeText($entry->body);

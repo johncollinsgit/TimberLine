@@ -1,4 +1,5 @@
 import {test, expect, type Page} from '@playwright/test';
+import {configureWatchFixture, expectPlayback} from './watch-media';
 
 async function openGuide(page: Page, retry = false, clips = false) {
     const requests = {captions: 0, film: 0};
@@ -13,6 +14,7 @@ async function openGuide(page: Page, retry = false, clips = false) {
     });
     // Media goes directly to the loopback server, including out-of-process
     // WebKit range requests. Keep interception confined to the retry test.
+    await configureWatchFixture(page, 'player');
     if (retry) await page.route('**/captions.vtt', route => route.fulfill({status:503, body:''}), {times:1});
     await page.goto('/qa/guide' + (clips ? '?clips=1' : ''));
     return {requests, errors, guide:page.locator('[data-mm-guide]'), shopLoads:()=>shopLoads};
@@ -54,10 +56,7 @@ test('custom player starts on request and keeps playback controls accessible on 
     expect(requests).toEqual({captions:0, film:0});
     await detail.getByRole('link', {name:'Play Throwing a cup'}).click();
     const controls = detail.getByRole('group', {name:'Throwing a cup video controls'});
-    await expect.poll(() => video.evaluate((v:HTMLVideoElement) => !v.paused && v.currentTime > 0 ? 'playing' : {
-        ready:v.readyState, network:v.networkState, src:v.currentSrc, paused:v.paused, error:v.error?.message,
-        mp4: v.canPlayType('video/mp4'), webm:v.canPlayType('video/webm'),
-    }), {timeout: 12000}).toBe('playing');
+    await expectPlayback(video);
     await controls.getByRole('button', {name:'Pause (K)'}).click();
     await expect(video).toHaveJSProperty('paused', true);
     await controls.press('5');
@@ -81,6 +80,26 @@ test('custom player starts on request and keeps playback controls accessible on 
     expect(await fits()).toBe(true);
     await controls.press('Escape');
     await expect(detail).not.toHaveClass(/mm-theater/);
+    expect(errors).toEqual([]);
+});
+
+test('the paused player timeline, chapter title and transcript follow exact native seek positions', async ({page}) => {
+    const {guide, errors} = await openGuide(page);
+    const detail = page.locator('[data-film-detail]');
+    const video = detail.locator('[data-watch-player]');
+    const seek = detail.getByRole('slider', {name:'Seek', exact:true});
+    await guide.getByRole('button', {name:'Transcript'}).click();
+    await expect(guide.getByText('Clay & water.')).toBeVisible();
+    await detail.getByRole('link', {name:'Play Throwing a cup'}).click();
+    await expectPlayback(video);
+    await detail.getByRole('button', {name:'Pause (K)'}).click();
+    for (const [seconds, chapter, cue] of [[7, 'Shaping the rim', '6.25'], [1, 'Preparing the clay', '0']] as const) {
+        await video.evaluate((v: HTMLVideoElement, time) => { v.currentTime = time; }, seconds);
+        await expect.poll(() => video.evaluate((v: HTMLVideoElement) => !v.seeking && v.paused)).toBe(true);
+        await expect(seek).toHaveValue(String(seconds));
+        await expect(seek).toHaveAttribute('aria-valuetext', new RegExp(chapter));
+        await expect(guide.locator('[data-mm-cues] [aria-current="time"]')).toHaveAttribute('data-seconds', cue);
+    }
     expect(errors).toEqual([]);
 });
 

@@ -2,6 +2,7 @@ import './marketplace-feed.js';
 import {mountClips} from './marketplace-clips.js';
 import {mountFilm} from './marketplace-film.js';
 import {mountTranscript} from './marketplace-transcript.js';
+import {mountShorts} from './marketplace-shorts.js';
 import '../css/marketplace-videos.css';
 import {attachSocialImporter} from './marketplace-social-import.js';
 import {attachStudioImporter} from './marketplace-studio-package.js';
@@ -17,6 +18,9 @@ for (const stage of document.querySelectorAll('[data-film-stage]')) {
 }
 
 for (const detail of document.querySelectorAll('[data-film-detail]')) mountTranscript(detail);
+
+const shorts = document.querySelector('[data-shorts-feed]');
+if (shorts) mountShorts(shorts, recordPlay);
 
 const watchLibrary = document.querySelector('[data-watch-library]');
 if (watchLibrary) {

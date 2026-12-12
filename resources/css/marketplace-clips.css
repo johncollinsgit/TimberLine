@@ -8,9 +8,10 @@ body:has(.clip-enhanced) :is(.site-header,.site-footer,.mobile-dock){display:non
 .clip-room [hidden],.clip-room .film-links{display:none!important}
 .clip-room button{font-family:inherit;cursor:pointer}
 .clip-brand{position:absolute;left:clamp(20px,3vw,64px);top:26px;width:152px;z-index:8}
-.clip-brand img{display:block;width:100%;filter:brightness(0) invert(1)}
+.clip-brand img{display:block;width:100%;height:auto}
 .clip-stack{position:relative;outline-offset:-3px}
 .clip-enhanced .clip-stack{width:100%;height:100%;overflow:auto hidden;overflow-x:hidden;overflow-y:auto;scrollbar-width:none;overscroll-behavior:contain;scroll-snap-type:y mandatory}
+.clip-enhanced .clip-stack[data-scrolling]{scroll-snap-type:none;scroll-behavior:auto;overflow-anchor:none}
 .clip-stack::-webkit-scrollbar{display:none}
 .clip-frame,.clip-stack>.clip-more{scroll-snap-align:start;scroll-snap-stop:always;height:100%;position:relative;display:grid;place-items:center;margin:0;padding:0;background:transparent;border:0}
 .clip-more a{color:#fff;font-size:18px}

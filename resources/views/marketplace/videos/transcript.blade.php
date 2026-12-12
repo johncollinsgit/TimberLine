@@ -24,17 +24,17 @@
                  @if($hasTranscript) data-captions-url="{{ route('marketplace.public.watch.captions', $video->id) }}" @endif>
             <div class="watch-guide-choices" role="group" aria-label="Jump to a moment">
                 @if($chapters)
-                    <button type="button" data-mm-view="chapters" aria-expanded="false" aria-controls="watch-chapters{{ $clipSuffix ?? '' }}">Chapters <span>{{ count($chapters) }}</span></button>
+                    <button type="button" data-mm-view="chapters" aria-expanded="false" aria-controls="{{ $guidePrefix ?? '' }}watch-chapters{{ $clipSuffix ?? '' }}">Chapters <span>{{ count($chapters) }}</span></button>
                 @endif
                 @if($hasTranscript)
-                    <button type="button" data-mm-view="transcript" aria-expanded="false" aria-controls="watch-transcript{{ $clipSuffix ?? '' }}">Transcript</button>
+                    <button type="button" data-mm-view="transcript" aria-expanded="false" aria-controls="{{ $guidePrefix ?? '' }}watch-transcript{{ $clipSuffix ?? '' }}">Transcript</button>
                 @endif
                 @if($moments->isNotEmpty())
-                    <button type="button" data-mm-view="moments" aria-expanded="false" aria-controls="watch-moments{{ $clipSuffix ?? '' }}">Shop moments <span>{{ $moments->count() }}</span></button>
+                    <button type="button" data-mm-view="moments" aria-expanded="false" aria-controls="{{ $guidePrefix ?? '' }}watch-moments{{ $clipSuffix ?? '' }}">Shop moments <span>{{ $moments->count() }}</span></button>
                 @endif
             </div>
             @if($chapters)
-                <div class="watch-guide-scroll" id="watch-chapters{{ $clipSuffix ?? '' }}" hidden>
+                <div class="watch-guide-scroll" id="{{ $guidePrefix ?? '' }}watch-chapters{{ $clipSuffix ?? '' }}" hidden>
                     @foreach($chapters as $offset => $label)
                         <button type="button" class="watch-guide-jump" data-mm-chapter data-seconds="{{ $offset }}" data-label="{{ $label }}">
                             <span>{{ $stamp($offset) }}</span><span>{{ $label }}</span>
@@ -43,7 +43,7 @@
                 </div>
             @endif
             @if($hasTranscript)
-                <div id="watch-transcript{{ $clipSuffix ?? '' }}" hidden>
+                <div id="{{ $guidePrefix ?? '' }}watch-transcript{{ $clipSuffix ?? '' }}" hidden>
                     <div class="watch-guide-tools">
                         <label><span class="sr-only">Search transcript</span><input type="search" autocomplete="off" placeholder="Search transcript" data-mm-query></label>
                         <label><input type="checkbox" data-mm-follow checked> Follow playback</label>
@@ -58,7 +58,7 @@
                 </div>
             @endif
             @if($moments->isNotEmpty())
-                <div class="watch-guide-scroll" id="watch-moments{{ $clipSuffix ?? '' }}" hidden>
+                <div class="watch-guide-scroll" id="{{ $guidePrefix ?? '' }}watch-moments{{ $clipSuffix ?? '' }}" hidden>
                     @foreach($moments as ['tag' => $moment, 'card' => $product])
                         <div class="watch-guide-product">
                             <button type="button" class="watch-guide-jump" data-mm-moment data-seconds="{{ $moment->start_seconds }}" data-end="{{ $moment->end_seconds }}">

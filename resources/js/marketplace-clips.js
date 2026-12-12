@@ -1,4 +1,5 @@
 import '../css/marketplace-clips.css';
+import {shortsPager} from './marketplace-shorts-scroll.js';
 
 const icons = {
     save:'M6 4q0-1 1-1h10q1 0 1 1v17l-6-4-6 4Z',
@@ -27,12 +28,10 @@ export function mountClips(root) {
         timer=setTimeout(()=>notice.textContent='',1650);
     };
     const previous=button('prev','Previous clip'), next=button('next','Next clip');
-    const move = n => {
-        const target=list.children[n];
-        if (target) list.scrollTo({top:target.offsetTop,behavior:reduced?'instant':'smooth'});
-    };
-    previous.onclick=()=>move(current-1);
-    next.onclick=()=>move(current+1);
+    const page=shortsPager(list,list.children,matchMedia('(prefers-reduced-motion: reduce)'));
+    const move = n => { if (list.children[n]) page(0,n); };
+    previous.onclick=()=>page(-1);
+    next.onclick=()=>page(1);
     const pictures=document.createElement('div');
     pictures.className='clip-picks';
     nav.append(previous,pictures,next);
@@ -122,7 +121,7 @@ export function mountClips(root) {
             if(e.target.matches('[data-watch-player]'))frame.classList.remove('clip-playing');
         },true);
         frame.addEventListener('ended',e=>{
-            if(!e.target.matches('[data-watch-player]') || i!==current || reduced || document.hidden || root.querySelector('dialog[open]'))return;
+            if(!e.target.matches('[data-watch-player]') || i!==current || reduced || list.hasAttribute('data-scrolling') || document.hidden || root.querySelector('dialog[open]'))return;
             if(i+1<frames.length)move(i+1);
         },true);
         frame.addEventListener('click',event=>{
@@ -131,7 +130,7 @@ export function mountClips(root) {
         });
         stage.addEventListener('keydown', e=>{
             if(['ArrowDown','ArrowUp'].includes(e.key) && e.target===stage) {
-                e.preventDefault();e.stopImmediatePropagation();move(i+(e.key==='ArrowUp'?-1:1));
+                e.preventDefault();e.stopImmediatePropagation();page(e.key==='ArrowUp'?-1:1);
             }
         },true);
     }
@@ -144,7 +143,7 @@ export function mountClips(root) {
     }
     document.addEventListener('keydown',e=>{
         if (e.defaultPrevented || e.ctrlKey || e.altKey || e.metaKey || root.querySelector('dialog[open]') || document.fullscreenElement || e.target.closest('input,textarea,select,.mm-settings'))return;
-        if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();move(current+(e.key==='ArrowDown'?1:-1));}
+        if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();page(e.key==='ArrowDown'?1:-1);}
         if(e.target.matches('button,a,summary')||e.target.closest('.mm-ready'))return;
         if(e.code==='Space'||e.key.toLowerCase()==='k'){
             e.preventDefault();
@@ -153,9 +152,12 @@ export function mountClips(root) {
         }
         if(e.key.toLowerCase()==='m')frames[current]?.querySelector('[data-mm-action=mute]')?.click();
     });
+    list.addEventListener('mm:settled',event=>activate(event.detail,true));
     list.addEventListener('scroll',()=>{
         clearTimeout(scrollTimer);
+        if (list.hasAttribute('data-scrolling')) return;
         scrollTimer=setTimeout(()=>{
+            if (list.hasAttribute('data-scrolling')) return;
             const n=Math.round(list.scrollTop/list.clientHeight);
             if(n>=0 && n<list.children.length)activate(n,true);
         },75);

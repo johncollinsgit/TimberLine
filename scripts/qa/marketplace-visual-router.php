@@ -47,14 +47,28 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'GET') {
     http_response_code(405);
     exit;
 }
-if ($path === '/qa/guide') {
-    $name = isset($_GET['clips']) ? 'video-clips' : 'video-player';
+$fixture = $_SERVER['HTTP_X_MARKETPLACE_VIDEO'] ?? '';
+$moreShorts = $fixture === 'shorts' && $path === '/watch' && isset($_GET['cursor']);
+if ($path === '/qa/guide' || $path === '/qa/video' || $moreShorts) {
+    $name = match (true) {
+        $path === '/qa/guide' => isset($_GET['clips']) ? 'video-clips' : 'video-player',
+        $moreShorts => 'video-shorts-next',
+        in_array($fixture, ['editor', 'player', 'youtube', 'inline', 'shorts'], true) => 'video-'.$fixture,
+        default => null,
+    };
+    if (! $name) {
+        http_response_code(404);
+        exit;
+    }
     $html = file_get_contents(dirname(__DIR__, 2).'/storage/framework/testing/marketplace-console/'.$name.'.html');
     $html = str_replace(['https://marketsandmakers.test', 'https://app.theeverbranch.test', 'http://localhost'], 'http://127.0.0.1:4178', $html);
     $html = preg_replace('#/watch/\d+/film#', '/qa/motion.mp4', $html);
     header("Content-Security-Policy: default-src 'self' data: blob:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; form-action 'none'");
     header('Content-Type: text/html; charset=utf-8');
-    echo str_replace('<source src="/qa/motion.mp4" type="video/mp4">', '<source src="/qa/motion.mp4" type="video/mp4"><source src="/qa/motion.webm" type="video/webm">', $html);
+    $mp4 = '<source src="/qa/motion.mp4" type="video/mp4">';
+    $webm = '<source src="/qa/motion.webm" type="video/webm">';
+    $sources = ($_SERVER['HTTP_X_MARKETPLACE_CODEC'] ?? '') === 'webm' ? $webm.$mp4 : $mp4.$webm;
+    echo str_replace($mp4, $sources, $html);
     exit;
 }
 if (preg_match('#^/watch/\d+/(captions\.vtt|poster\.jpg|shop)$#D', $path, $match)) {

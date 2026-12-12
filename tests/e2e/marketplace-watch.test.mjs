@@ -1,7 +1,48 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {nextFilm, receiveNext, sendNext} from '../../resources/js/marketplace-autoplay.js';
+import {clipGlide, snapProgress, swipeDirection} from '../../resources/js/marketplace-shorts-scroll.js';
 import {moveInQueue, nextInQueue, readLibrary, reconcileLibrary, recordPosition} from '../../resources/js/marketplace-watch.js';
+
+test('each snap decelerates to rest without overshooting, including a fast release', () => {
+    for (const speed of [-2, 0, .5, 1.7, 3, 12]) {
+        const steps = Array.from({length:101}, (_, i) => snapProgress(i / 100, speed));
+        assert.equal(steps[0], 0);
+        assert.equal(steps[100], 1);
+        assert.ok(steps.every((n, i) => !i || n >= steps[i - 1]));
+        assert.ok(steps[100] - steps[99] < .0004);
+    }
+});
+
+test('glide carries the measured release speed, then brakes smoothly in either direction', () => {
+    for (const direction of [-1, 1]) {
+        const delta = direction * 540;
+        const slow = clipGlide(delta, direction * .32, 760);
+        const fast = clipGlide(delta, direction * 2.4, 760);
+        assert.ok(slow.duration > fast.duration * 7);
+        for (const [motion, speed] of [[slow, .32], [fast, 2.4]]) {
+            assert.ok(Math.abs(motion.position(30) - direction * speed * 30) < .01);
+            let lastSpeed = speed;
+            for (let i = 1; i <= 100; i++) {
+                const dt = motion.duration / 100;
+                const v = direction * (motion.position(i * dt) - motion.position((i - 1) * dt)) / dt;
+                assert.ok(v >= 0 && v <= lastSpeed + 1e-8);
+                if (i <= 70) assert.ok(Math.abs(v - speed) < 1e-8);
+                lastSpeed = v;
+            }
+            assert.ok(lastSpeed < .005);
+            assert.equal(motion.position(motion.duration + 1), delta);
+        }
+    }
+});
+
+test('a short drag returns to the current film and a flick moves exactly one film', () => {
+    assert.equal(swipeDirection(45, 0, 680), 0);
+    assert.equal(swipeDirection(25, 1.3, 680), 1);
+    assert.equal(swipeDirection(-28, -1.5, 680), -1);
+    assert.equal(swipeDirection(330, .05, 680), 1);
+    assert.equal(swipeDirection(65, -.45, 680), 0);
+});
 
 test('only explicit consent enables resume, and positions clear on completion, expiry or revision change', () => {
     const state = readLibrary(null);

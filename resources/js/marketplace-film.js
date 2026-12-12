@@ -43,7 +43,9 @@ export function mountFilm(stage, recordPlay) {
                 }
             });
         }
+        video.preload = 'auto';
         stage.append(video);
+        video.load();
         cover.hidden = true;
         try {
             attachPlayer(stage, video, detail, visited);

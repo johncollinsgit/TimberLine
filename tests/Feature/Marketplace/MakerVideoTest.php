@@ -155,9 +155,12 @@ it('exports the maker editor and shoppable player for the isolated browser fixtu
     \Illuminate\Support\Facades\File::ensureDirectoryExists($directory);
     mmEnableVideoMaker($this->maker);
     $listing = Listing::create(['maker_id' => $this->maker->id, 'slug' => 'studio-test-cup', 'title' => 'Studio test cup', 'variant_label' => '8 oz', 'category' => 'Ceramics', 'description' => 'Cup', 'price_cents' => 2000, 'images' => [], 'status' => 'approved']);
-    $video = MakerVideo::create(['maker_id' => $this->maker->id, 'title' => 'Throwing a cup', 'format' => 'short', 'source_path' => 'private/raw.mp4', 'source_type' => 'video/mp4', 'render_path' => 'render.mp4', 'duration' => 12, 'status' => 'approved', 'publish_at' => now()]);
+    $video = MakerVideo::create(['maker_id' => $this->maker->id, 'title' => 'Throwing a cup', 'format' => 'long', 'source_path' => 'private/raw.mp4', 'source_type' => 'video/mp4', 'render_path' => 'render.mp4', 'duration' => 12, 'status' => 'approved', 'publish_at' => now()]);
+    \App\Models\Marketplace\Market::create(['name' => 'River Fair', 'slug' => 'river-fair', 'status' => 'published',
+        'address' => 'Market Street', 'timezone' => 'America/New_York', 'starts_at' => now()->addDay(),
+        'ends_at' => now()->addDays(2), 'created_by' => \App\Models\User::factory()->create()->id]);
     $video->update([
-        'description' => "0:00 Preparing the clay\n0:06 Shaping the rim",
+        'description' => "0:00 Preparing the clay\n0:06 Shaping the rim\nhttps://marketsandmakers.test/markets/river-fair",
         'captions' => "WEBVTT\n\n00:00.000 --> 00:03.000\nCenter the clay.\n\n00:06.000 --> 00:09.000\nShape the rim.\n",
     ]);
     $video->tags()->create(['product_key' => 'marketplace:'.$listing->id, 'label' => 'Cup', 'start_seconds' => 2, 'end_seconds' => 4]);
@@ -168,8 +171,20 @@ it('exports the maker editor and shoppable player for the isolated browser fixtu
     $second = $video->replicate();
     $second->title = 'Second studio film';
     $second->save();
+    // The two-clip fixture uses the same IDs and product tags as the long player.
+    MakerVideo::whereKey([$video->id, $second->id])->update(['format' => 'short']);
     file_put_contents($directory.'/video-clips.html', $this->get($this->published.'/watch/clips')->assertOk()->getContent());
+    MakerVideo::whereKey([$video->id, $second->id])->update(['format' => 'long']);
     file_put_contents($directory.'/video-inline.html', $this->get($this->published.'/watch')->assertOk()->getContent());
+    foreach (range(1, 8) as $index) {
+        $short = $video->replicate();
+        $short->format = 'short';
+        $short->title = 'Making a cup '.$index;
+        $short->save();
+    }
+    $shorts = $this->get($this->published.'/watch?format=short')->assertOk();
+    file_put_contents($directory.'/video-shorts.html', $shorts->getContent());
+    file_put_contents($directory.'/video-shorts-next.html', $this->get($shorts->viewData('videos')->nextPageUrl())->assertOk()->getContent());
     $this->maker->update(['slug' => 'modern-forestry-nmeiji']);
     $film = MakerVideo::create(['maker_id' => $this->maker->id, 'title' => 'Modern Forestry story fixture',
         'format' => 'long', 'theme' => 'starting-a-business', 'source_type' => MakerVideo::YOUTUBE,
