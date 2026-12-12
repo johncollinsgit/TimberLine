@@ -10,6 +10,8 @@
         ['Watch', '/watch', $shortsCurrent || request()->is('watch/live', 'watch/live/*') ? [] : ['watch', 'watch/*']],
         ['Watch Live', '/watch/live', ['watch/live', 'watch/live/*']],
         ['Get the app', '/get-app', ['get-app']],
+        ['Organizer app', '/organizer/app', ['organizer/app']],
+        ['Market Mondays', '/mondays', ['mondays']],
         ['Invite a maker', '/invite', ['invite']],
         ['Sell', '/sell', ['sell', 'seller-fees', 'advertising']],
         ['Your account', '/account', ['account', 'account/*']],

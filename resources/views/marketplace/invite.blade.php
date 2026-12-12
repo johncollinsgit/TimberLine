@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#fcfaf2">
-<title>{{ $booth ? $label : 'Invite a maker' }} · Markets &amp; Makers</title>
+<title>{{ $booth ? $label : ($organizer ? 'Invite an organizer' : 'Invite a maker') }} · Markets &amp; Makers</title>
 <link rel="manifest" href="/images/marketplace/invite.webmanifest">
 <link rel="apple-touch-icon" href="/images/marketplace/app-192.png">
 <style>
@@ -18,20 +18,23 @@ button,a,summary{color:inherit;cursor:pointer}button,.actions a{background:#fffe
 #share{color:white;background:#173f31;border-color:#173f31}.sub{font:italic clamp(18px,4.3vw,23px)/1.3 Georgia,serif;margin:16px auto}.helper{background:#fcfaf2ed;padding:10px;border-radius:8px;font-size:14px;text-align:left}
 summary{text-align:center;font-weight:600;min-height:28px;line-height:28px}select{font:inherit;padding:10px;max-width:100%;width:100%}#feedback{margin:0;color:#153d30;background:#fcfaf2;font-weight:bold}
 body.large #big{position:fixed;inset:0;background:white;width:100%;height:100%;z-index:1;display:grid;place-items:center;cursor:zoom-out}body.large #code{width:min(98vw,96svh);box-shadow:none}
-@media print{.actions,.helper,#feedback{display:none}#code{width:5in}body:before{display:none}body{min-height:auto}}
+@media print{.actions,.helper,#feedback,.switch{display:none}#code{width:5in}body:before{display:none}body{min-height:auto}}
 </style>
 </head>
 <body><main>
 <a href="/" aria-label="Markets and Makers home"><img class="brand" src="/images/marketplace/markets-makers-wordmark.png" alt="Markets &amp; Makers"></a>
-<small>{{ $booth ? 'Meet the maker' : ($label ?? 'For independent makers') }}</small>
-<h1>{{ $booth ? $label : 'Scan to explore the app' }}</h1>
+<small>{{ $booth ? 'Meet the maker' : ($organizer ? 'For market organizers' : ($label ?? 'For independent makers')) }}</small>
+<h1>{{ $booth ? $label : ($organizer ? 'Plan your next market' : 'Scan to explore the app') }}</h1>
 <button id="big" aria-label="Enlarge or close QR code" aria-pressed="false"><img id="code" width="880" height="880" src="{{ $image }}" alt="QR code for {{ $url }}"></button>
-<p class="sub">{{ $booth ? 'Scan to follow my work and find my next market.' : 'Add it to your home screen or look around first.' }}</p>
-<a href="{{ $url }}" id="target">{{ $booth ? 'Visit my maker page' : 'Open Markets & Makers' }}</a>
+<p class="sub">{{ $booth ? 'Scan to follow my work and find my next market.' : ($organizer ? 'Manage booth spaces, fees and paperwork.' : 'Add it to your home screen or look around first.') }}</p>
+<a href="{{ $url }}" id="target">{{ $booth ? 'Visit my maker page' : ($organizer ? 'Open the organizer app' : 'Open Markets & Makers') }}</a>
+@unless($booth)<p class="switch"><a href="{{ $organizer ? '/invite' : '/invite/market' }}">{{ $organizer ? 'Show the maker QR instead' : 'Show the organizer QR instead' }}</a></p>@endunless
 <div class="actions"><button id="share">Share link</button><button id="save">Save QR</button><button id="print">Print</button></div>
 <p role="status" id="feedback"></p>
-<details class="helper"><summary>{{ $booth ? 'How to use your sign' : 'Choose a market or save this code' }}</summary>
-@if(!$booth)
+<details class="helper"><summary>{{ $booth ? 'How to use your sign' : ($organizer ? 'Save the organizer code' : 'Choose a market or save this code') }}</summary>
+@if($organizer)
+<p>Add this invitation to your home screen to keep the code handy. Scanning it opens the organizer app. Claiming a market requires owner review.</p>
+@elseif(!$booth)
 <label>Where are you meeting makers?<select id="event"><option value="">Any market</option></select></label>
 <p>Choosing a market only records where the invitation started. Makers apply for events separately.</p>
 <p>Save this invitation to your home screen to show the code offline. Makers can scan it to explore the app, install it or join for free. They’ll need a connection.</p>
@@ -58,7 +61,7 @@ byId('save').onclick=async()=>{
     c.fillStyle='#163f31';c.textAlign='center';c.font='bold 58px Georgia';c.fillText('Markets & Makers',500,108);
     c.drawImage(byId('code'),40,140,920,920);c.font='48px Georgia';c.fillText(document.querySelector('h1').textContent,500,1120,940);
     const blob=await new Promise(resolve=>canvas.toBlob(resolve));
-    const files=[new File([blob],'markets-and-makers.png',{type:'image/png'})];
+    const files=[new File([blob],location.pathname==='/invite/market'?'invite-a-market.png':'markets-and-makers.png',{type:'image/png'})];
     if(navigator.canShare?.({files})){try {await navigator.share({files});return;}catch(e){if(e.name==='AbortError')return;}}
     const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=files[0].name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000);
 };

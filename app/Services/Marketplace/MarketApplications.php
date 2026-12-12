@@ -10,6 +10,7 @@ use App\Models\Marketplace\Market;
 use App\Models\Marketplace\MarketCall;
 use App\Models\Marketplace\MarketOrganizer;
 use App\Models\Marketplace\Membership;
+use App\Models\Marketplace\VendorAccount;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -78,6 +79,7 @@ class MarketApplications
             $pair = ['market_id' => $marketId, 'maker_id' => $makerId];
             $roster = DB::table('marketplace_market_makers')->where($pair)->lockForUpdate()->first();
             abort_if($market->starts_at->isPast(), 409, 'This market has already started.');
+            app(VendorRoster::class)->applicationChange($market, $entry, $action);
             if ($action === 'withdraw') {
                 abort_unless($entry->exists && in_array($entry->status, ['draft', 'submitted', 'revision', 'waitlisted', 'offered'], true), 409);
                 $entry->status = 'withdrawn';
@@ -159,6 +161,7 @@ class MarketApplications
                     $this->checkEvent($entry, $market);
                     $this->checkRoom($this->settings($marketId), $makerId);
                 }
+                app(VendorRoster::class)->applicationChange($market, $entry, $action);
                 $entry->status = match ($action) {
                     'offer' => 'offered', 'waitlist' => 'waitlisted', 'decline' => 'declined', 'revision' => 'revision',
                 };
@@ -204,14 +207,10 @@ class MarketApplications
                 409, 'Review this maker in Applications & booths first.');
             if ($status !== 'applied') {
                 $this->checkRoom($this->settings($market->id), $maker->id);
-                if (filled($booth)) {
-                    $taken = DB::table('marketplace_market_makers')->where('market_id', $market->id)
-                        ->where('maker_id', '!=', $maker->id)->whereIn('status', ['approved', 'invited'])
-                        ->whereRaw('LOWER(TRIM(booth)) = ?', [mb_strtolower(trim($booth))])->exists();
-                    abort_if($taken, 409, 'That booth is already reserved. Choose another space.');
-                }
+                app(VendorRoster::class)->checkBooth($market, $maker->id, $booth);
             }
         }
+        app(VendorRoster::class)->legacyChange($market, $maker, $status, $booth);
         if ($entry?->status === 'confirmed' && $status !== 'approved') {
             $entry->update(['status' => $status === 'withdrawn' ? 'withdrawn' : 'declined',
                 'revision' => $entry->revision + 1, 'confirmed_at' => null, 'feedback' => null]);
@@ -225,7 +224,9 @@ class MarketApplications
         $offered = MakerApplication::where('market_id', $marketId)->where('status', 'offered')
             ->when($except, fn ($q) => $q->where('maker_id', '!=', $except))->count();
 
-        return $roster + $offered;
+        $outside = VendorAccount::where('market_id', $marketId)->whereNull('maker_id')->whereIn('status', VendorAccount::ACTIVE)->count();
+
+        return $roster + $offered + $outside;
     }
 
     private function checkRoom(MarketCall $call, int $makerId): void
@@ -249,7 +250,7 @@ class MarketApplications
         return [$market->starts_at->timestamp, $market->ends_at->timestamp, $market->timezone, $market->address];
     }
 
-    private function checkEvent(MakerApplication $entry, Market $market): void
+    public function checkEvent(MakerApplication $entry, Market $market): void
     {
         abort_unless($entry->submission['event'] === $this->eventDetails($market), 409,
             'The event details changed. Ask for a revision so the maker can agree to the new date or location.');
@@ -259,19 +260,5 @@ class MarketApplications
     {
         return Audit::create(['identity_id' => $identity->id, 'action' => 'market.application_'.$action, 'subject_id' => $entry->market_id,
             'details' => ['maker_id' => $entry->maker_id, 'revision' => $entry->revision, 'status' => $entry->status]]);
-    }
-
-    public function estimate(Market $market, MarketCall $call): array
-    {
-        $month = $market->starts_at->timezone($market->timezone);
-        $dates = Market::query()->whereIn('id', MarketCall::select('market_id')->where('owner_id', $call->owner_id))
-            ->where('status', 'published')->whereNull('superseded_by_market_id')
-            ->whereBetween('starts_at', [$month->copy()->startOfMonth()->subDay()->utc(), $month->copy()->endOfMonth()->addDay()->utc()])
-            ->get()->filter(fn ($date) => $date->starts_at->timezone($date->timezone)->format('Y-m') === $month->format('Y-m'));
-        $counts = MakerApplication::whereIn('market_id', $dates->pluck('id'))->where('status', 'confirmed')
-            ->selectRaw('market_id, count(*) as booths')->groupBy('market_id')->pluck('booths', 'market_id');
-        $prices = $counts->map(fn ($count) => min(99, 2 * $count));
-
-        return ['count' => $counts->get($market->id, 0), 'event' => $prices->get($market->id, 0), 'month' => min(149, $prices->sum())];
     }
 }

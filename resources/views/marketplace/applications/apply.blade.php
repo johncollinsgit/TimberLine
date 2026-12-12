@@ -16,7 +16,9 @@
         <section class="paper">
             <h2>{{ \App\Models\Marketplace\MakerApplication::STATES[$entry->status] }}</h2>
             @if($entry->feedback)<p class="call-note">{{ $entry->feedback }}</p>@endif
-            @if($entry->status === 'offered')
+            @if($vendor)
+                <a class="button compact" href="{{ $vendor->privateUrl() }}">Review booth offer &amp; forms · {{ $vendor->rosterStatus() }}</a>
+            @elseif($entry->status === 'offered')
                 <p>Confirm only if you can attend this date and agree to the terms below. Your shop will then appear on the public roster.</p>
             @elseif($entry->status === 'confirmed')
                 <p>You’re on the roster. {{ $participation?->booth ? 'Find your space at booth '.$participation->booth.'.' : 'Your booth assignment will appear here.' }}</p>
@@ -30,6 +32,7 @@
                 </details>
             @endif
             @if($market->starts_at->isFuture() && in_array($entry->status, ['draft','submitted','revision','waitlisted','offered'], true))
+                @unless($vendor && $entry->status === 'offered')
                 <form class="inline-actions" method="post" action="{{ route('marketplace.public.applications.submit', [$market->id, $maker->id]) }}">
                     @csrf
                     <input type="hidden" name="revision" value="{{ $entry->revision }}">
@@ -40,6 +43,7 @@
                         <button class="button compact secondary" name="action" value="withdraw">Confirm withdrawal</button>
                     </details>
                 </form>
+                @endunless
             @endif
         </section>
     @endif

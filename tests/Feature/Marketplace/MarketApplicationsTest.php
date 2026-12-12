@@ -7,8 +7,10 @@ use App\Models\Marketplace\Market;
 use App\Models\Marketplace\MarketCall;
 use App\Models\Marketplace\MarketOrganizer;
 use App\Models\Marketplace\Membership;
+use App\Models\Marketplace\VendorAccount;
 use App\Models\User;
 use App\Services\Marketplace\MarketApplications;
+use App\Services\Marketplace\MarketPlan;
 use Illuminate\Routing\RouteCollection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
@@ -272,7 +274,7 @@ test('an encrypted draft, review, offer and separate maker confirmation produce 
     $this->post($this->manage.'/booths', $booth)->assertNotFound();
     $this->withSession($this->org)->post($this->manage.'/booths', $booth)->assertSessionHasNoErrors();
     $this->post($this->manage.'/booths', $booth)->assertConflict();
-    $this->get($this->manage)->assertOk()->assertSee('A4 · current')->assertSee('$2');
+    $this->get($this->manage)->assertOk()->assertSee('A4 · current')->assertSee('0 fully paid, confirmed booths')->assertSee('$0.00');
     $this->withSession($this->owner)->get($this->apply)->assertOk()->assertSee('booth A4');
     $this->post($this->host.'/maker/'.$this->shop->id.'/markets', ['market_id' => $this->market->id, 'action' => 'withdraw'])->assertRedirect();
     expect(MakerApplication::sole()->status)->toBe('withdrawn');
@@ -319,17 +321,24 @@ test('an organizer cannot review their own shop or assign the same booth through
     $this->post($this->manage.'/booths', ['maker_id' => $b->id, 'revision' => 2, 'booth' => 'A2'])->assertConflict();
 });
 
-test('only managed confirmed applications count towards the post pilot estimate with both caps', function () {
+test('only fully paid confirmed booths enter the opt-in event estimate with the applicable cap', function () {
     $this->withSession($this->org)->post($this->manage.'/settings', $this->settings)->assertSessionHasNoErrors();
+    $plan = app(MarketPlan::class);
+    $this->get($this->manage)->assertOk()->assertSee('Your first enrolled event is free.')->assertDontSee('$149');
+    $plan->enroll($this->market->id, $this->organizer, 0);
     $second = $this->market->replicate();
     $second->slug = 'second-fair';
     $second->save();
-    MarketCall::create(['market_id' => $second->id, 'owner_id' => $this->organizer->id, 'mode' => 'hosted', 'revision' => 1, 'details' => []]);
-    foreach ([$this->market, $second] as $market) {
-        foreach (range(1, 52) as $id) {
-            MakerApplication::create(['id' => MakerApplication::keyFor($market->id, $id), 'maker_id' => $id, 'market_id' => $market->id,
-                'status' => $id === 52 ? 'offered' : 'confirmed', 'submission' => [], 'revision' => 1]);
-        }
+    MarketOrganizer::create(['market_id' => $second->id, 'identity_id' => $this->organizer->id, 'status' => 'approved', 'requested_name' => 'Second fair']);
+    foreach ([['confirmed', 0, 0], ['confirmed', 1000, 500], ['invited', 1000, 1000]] as [$status,$fee,$paid]) {
+        VendorAccount::create(['market_id' => $second->id, 'name' => 'Pending', 'status' => $status, 'fee_cents' => $fee, 'paid_cents' => $paid]);
     }
-    expect(app(MarketApplications::class)->estimate($this->market, MarketCall::find($this->market->id)))->toEqual(['count' => 51, 'event' => 99, 'month' => 149]);
+    expect($plan->quote($second->id, $this->organizer->id)['paid'])->toBe(0);
+    foreach (range(1, 52) as $id) {
+        VendorAccount::create(['market_id' => $second->id, 'name' => 'Shop '.$id, 'status' => 'confirmed', 'fee_cents' => 1000, 'paid_cents' => 1000]);
+    }
+    $quote = $plan->quote($second->id, $this->organizer->id);
+    expect($quote['paid'])->toBe(52)->and($quote['cents'])->toBe(4000)->and($quote['cap'])->toBe(4000)
+        ->and(MarketPlan::price(52, true, false))->toBe(3000)->and(MarketPlan::price(2, true, false))->toBe(150);
+    $this->get($this->host.'/organizer/markets/'.$second->id.'/applications')->assertOk()->assertSee('$40.00');
 });
