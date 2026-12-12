@@ -1,5 +1,6 @@
 import './marketplace-feed.js';
 import {mountFilm} from './marketplace-film.js';
+import {mountShorts} from './marketplace-shorts.js';
 import '../css/marketplace-videos.css';
 import {attachSocialImporter} from './marketplace-social-import.js';
 import {attachStudioImporter} from './marketplace-studio-package.js';
@@ -13,6 +14,9 @@ function recordPlay(url) {
 for (const stage of document.querySelectorAll('[data-film-stage]')) {
     mountFilm(stage, () => recordPlay(stage.dataset.playUrl));
 }
+
+const shorts = document.querySelector('[data-shorts-feed]');
+if (shorts) mountShorts(shorts, recordPlay);
 
 const editor = document.querySelector('[data-video-editor]');
 if (editor) {
