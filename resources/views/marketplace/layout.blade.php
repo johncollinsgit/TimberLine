@@ -11,7 +11,7 @@
     @stack('head')
 </head>
 @php($marketRoot = app(\App\Services\Marketplace\MarketplaceAccess::class)->publicHost(request()->getHost()) ? '' : rtrim(route('marketplace.public.home'),'/'))
-@php($guestAccount = request()->routeIs('marketplace.public.account', 'marketplace.public.join') && !isset($identity))
+@php($guestAccount = request()->routeIs('marketplace.public.account', 'marketplace.public.join', 'marketplace.public.facebook.email', 'marketplace.public.password.setup') && !isset($identity))
 <body class="{{ $guestAccount ? 'market-guest-account' : '' }} {{ request()->routeIs('marketplace.operator.*', 'marketplace.workspace.*', 'marketplace.public.maker.*') ? 'workspace-screen' : '' }}">
 <a class="skip-link" href="#main">Skip to content</a>
 @if(config('marketplace.demo') && app()->environment('local'))<div class="demo-notice">Local preview · Example makers, products, and markets · Checkout is off</div>@endif

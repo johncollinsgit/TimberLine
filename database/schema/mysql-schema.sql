@@ -7000,6 +7000,7 @@ CREATE TABLE `marketplace_identities` (
   `active` tinyint(1) NOT NULL DEFAULT '1',
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
+  `preferred_workspace` varchar(16) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `mm_identity_email` (`email`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -7015,6 +7016,7 @@ CREATE TABLE `marketplace_identity_factors` (
   `recovery_hashes` json DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
+  `password_hash` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   PRIMARY KEY (`identity_id`),
   CONSTRAINT `mm_factor_identity_fk` FOREIGN KEY (`identity_id`) REFERENCES `marketplace_identities` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -15894,3 +15896,5 @@ INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (379,'2026_12_11_00
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (380,'2026_12_11_010000_add_direct_shopify_channel_to_variants',79);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (381,'2026_12_11_020000_create_marketplace_maker_conversations',80);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (382,'2026_12_11_030000_add_saved_event_change_alert_preferences',81);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (383,'2026_12_12_010000_add_marketplace_password_hash',82);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (384,'2026_12_12_010100_remember_marketplace_workspace',83);

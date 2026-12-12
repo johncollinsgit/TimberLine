@@ -3,8 +3,6 @@
 namespace App\Http\Controllers;
 
 use App\Models\User;
-use App\Services\Marketplace\CommunityGoogleProvider;
-use App\Services\Marketplace\CommunityLogin;
 use App\Support\Auth\GoogleOAuthFailureClassifier;
 use App\Support\Auth\PostLoginRedirectResolver;
 use App\Support\Tenancy\TenantHostBuilder;
@@ -49,11 +47,6 @@ class GoogleAuthController extends Controller
 
     public function callback(PostLoginRedirectResolver $postLoginRedirectResolver): RedirectResponse
     {
-        $state = request()->query('state');
-        if (is_string($state) && str_starts_with($state, CommunityGoogleProvider::STATE_PREFIX)) {
-            return CommunityLogin::forward(request(), 'google');
-        }
-
         if (! $this->ensureGoogleLoginReady('callback')) {
             return $this->redirectWithGoogleUnavailable();
         }

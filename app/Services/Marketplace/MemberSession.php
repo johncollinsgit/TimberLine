@@ -15,7 +15,7 @@ class MemberSession
     public function clear(Request $request): void
     {
         $request->session()->forget(['marketplace_identity', 'marketplace_factor_version', 'marketplace_authenticated_at',
-            'marketplace_challenge', 'marketplace_enrollment', 'marketplace_oauth', 'marketplace_link_provider']);
+            'marketplace_challenge', 'marketplace_enrollment', 'marketplace_password_setup', 'marketplace_oauth', 'marketplace_facebook_email', 'marketplace_link_provider']);
         $request->session()->regenerate(true);
     }
 
@@ -50,6 +50,22 @@ class MemberSession
         $request->session()->put(['marketplace_identity' => $identity->id, 'marketplace_factor_version' => $version,
             'marketplace_authenticated_at' => now()->timestamp]);
 
+        if (! empty($destination['remember_workspace']) && $identity->preferred_workspace === null) {
+            Identity::whereKey($identity->id)->whereNull('preferred_workspace')->update(['preferred_workspace' => $destination['role']]);
+        }
+
+        $next = $this->destination($request, $identity, $destination);
+        if (! empty($destination['password_setup'])) {
+            $request->session()->put('marketplace_password_setup', ['id' => $identity->id, 'next' => $next->getTargetUrl(), 'expires' => now()->addMinutes(10)->timestamp]);
+
+            return redirect()->route('marketplace.public.password.setup');
+        }
+
+        return $next;
+    }
+
+    private function destination(Request $request, Identity $identity, array $destination): RedirectResponse
+    {
         if ($destination['security']) {
             return redirect()->route('marketplace.public.account.security');
         }
@@ -69,7 +85,7 @@ class MemberSession
             }
         }
         if ($destination['role'] === 'customer' && $destination['maker']) {
-            return redirect()->route('marketplace.public.maker', $destination['maker'])->with('status', 'You’re signed in. You can now follow this maker.');
+            return redirect()->route('marketplace.public.maker', $destination['maker'])->with('status', 'YouÃ¢â‚¬â„¢re signed in. You can now follow this maker.');
         }
         if ($destination['role'] === 'market') {
             if (! empty($destination['claim_market'])) {
@@ -86,7 +102,7 @@ class MemberSession
                 : redirect()->route('marketplace.public.sell');
         }
 
-        return redirect('/account')->with('status', 'You’re signed in.');
+        return redirect('/account')->with('status', 'YouÃ¢â‚¬â„¢re signed in.');
     }
 
     public function recent(Request $request): bool
