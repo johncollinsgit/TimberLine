@@ -3,6 +3,7 @@
 use App\Models\Marketplace\Identity;
 use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\MakerVideo;
+use App\Models\Marketplace\Market;
 use Illuminate\Routing\RouteCollection;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Route;
@@ -60,17 +61,72 @@ it('checks every queued ID against publication, maker and file availability with
     Http::assertNothingSent();
 });
 
-it('offers relevant playable recommendations and separate browser storage scopes without autoplay', function () {
-    $primary = watchFixtureFilm($this->maker, 'Clay in motion');
-    watchFixtureFilm($this->maker, 'From this studio', ['theme' => 'maker-showcases']);
-    watchFixtureFilm($this->other, 'Same subject');
-    watchFixtureFilm($this->other, 'Another subject', ['theme' => 'starting-a-business']);
-    watchFixtureFilm($this->maker, 'Not published', ['status' => 'withdrawn']);
-    watchFixtureFilm($this->maker, 'No media', ['render_path' => 'absent.mp4']);
+it('offers relevant full-length recommendations and separate browser storage scopes without autoplay', function () {
+    $primary = watchFixtureFilm($this->maker, 'Clay in motion', ['format' => 'long']);
+    watchFixtureFilm($this->maker, 'From this studio', ['format' => 'long', 'theme' => 'maker-showcases']);
+    watchFixtureFilm($this->other, 'Same subject', ['format' => 'long']);
+    watchFixtureFilm($this->other, 'Another subject', ['format' => 'long', 'theme' => 'starting-a-business']);
+    watchFixtureFilm($this->maker, 'Not published', ['format' => 'long', 'status' => 'withdrawn']);
+    watchFixtureFilm($this->maker, 'No media', ['format' => 'long', 'render_path' => 'absent.mp4']);
+    watchFixtureFilm($this->maker, 'Separate short feed');
     $this->get($this->host)->assertOk()->assertSee('Watch later')->assertSee('Remember my place')->assertSee('data-scope="guest"', false);
     $this->get($this->host.'/'.$primary->id)->assertOk()->assertSeeInOrder(['What to watch next', 'From this studio', 'Same subject', 'Another subject'])
-        ->assertDontSee('Not published')->assertDontSee('No media')->assertDontSee('autoplay')->assertDontSee('private/raw');
+        ->assertDontSee('Separate short feed')->assertDontSee('Not published')->assertDontSee('No media')->assertDontSee('autoplay')->assertDontSee('private/raw');
     $viewer = Identity::create(['email' => 'private-watch@example.test', 'active' => true]);
     $this->withSession(['marketplace_identity' => $viewer->id])->get($this->host)->assertOk()->assertDontSee('data-scope="guest"', false)->assertDontSee('private-watch@example.test');
     expect($primary->refresh()->views)->toBe(0);
+});
+
+it('keeps a shared short first and advances without repeating it or leaking another format', function () {
+    $first = watchFixtureFilm($this->maker, 'Picked short');
+    for ($i = 1; $i <= 9; $i++) {
+        watchFixtureFilm($this->other, 'Other short '.$i);
+    }
+    watchFixtureFilm($this->other, 'A private draft', ['status' => 'draft']);
+    watchFixtureFilm($this->other, 'Premiere tomorrow', ['publish_at' => now()->addDay()]);
+    watchFixtureFilm($this->maker, 'Separate feature', ['format' => 'long']);
+    $this->get($this->host)->assertOk()->assertSee('Watch in Shorts');
+    $one = $this->get($this->host.'/'.$first->id)->assertOk()
+        ->assertViewIs('marketplace.videos.shorts')->assertSee('data-shorts-feed', false)
+        ->assertSee('Picked short')->assertDontSee('A private draft')->assertDontSee('Premiere tomorrow')
+        ->assertDontSee('Separate feature')->assertDontSee('private/raw.mp4');
+    $films = $one->viewData('videos');
+    expect($films->first()->id)->toBe($first->id);
+    $two = $this->get($films->nextPageUrl())->assertOk()->assertDontSee('Picked short');
+    $ids = $films->pluck('id')->concat($two->viewData('videos')->pluck('id'));
+    expect($ids)->toHaveCount(10)->and($ids->unique())->toHaveCount(10)->and((int) MakerVideo::sum('views'))->toBe(0);
+});
+
+it('retains maker and theme filters across the next batch of shorts', function () {
+    foreach (range(1, 9) as $number) {
+        watchFixtureFilm($this->maker, 'Porcelain '.$number);
+    }
+    watchFixtureFilm($this->other, 'Unrelated maker');
+    watchFixtureFilm($this->maker, 'Unrelated topic', ['theme' => 'starting-a-business']);
+    $one = $this->get($this->host.'?format=short&maker=white-stone&theme=behind-the-scenes')
+        ->assertOk()->assertDontSee('Unrelated maker')->assertDontSee('Unrelated topic');
+    $films = $one->viewData('videos');
+    expect($films)->toHaveCount(6);
+    $next = $this->get($films->nextPageUrl())->assertOk()->assertDontSee('Unrelated maker')->assertDontSee('Unrelated topic');
+    expect($next->viewData('videos'))->toHaveCount(3);
+    $this->get($this->host.'?format=short&maker=paper-goods&theme=starting-a-business')->assertOk()->assertDontSee('Porcelain');
+});
+
+it('shows only explicitly linked, published local markets alongside the correct video', function () {
+    $fields = ['address' => 'Market Street', 'timezone' => 'America/New_York', 'starts_at' => now()->addDay(),
+        'ends_at' => now()->addDays(2), 'created_by' => \App\Models\User::factory()->create()->id];
+    Market::create([...$fields, 'slug' => 'river-fair', 'name' => 'River Fair', 'status' => 'published']);
+    Market::create([...$fields, 'slug' => 'closed', 'name' => 'Hidden market', 'status' => 'draft']);
+    Market::create([...$fields, 'slug' => 'not-featured', 'name' => 'Unrelated market', 'status' => 'published']);
+    $description = "Come join us\nhttps://marketsandmakers.test/markets/river-fair?ref=watch\n/markets/river-fair\n/markets/closed\nhttps://example.org/markets/not-featured";
+    $long = watchFixtureFilm($this->maker, 'Meet the potter', ['format' => 'long', 'description' => $description]);
+    $short = watchFixtureFilm($this->maker, 'Throwing a mug', compact('description'));
+    $plain = watchFixtureFilm($this->maker, 'A new kiln');
+    $feature = $this->get($this->host.'/'.$long->id)->assertOk()->assertSee('River Fair')
+        ->assertSee('href="https://marketsandmakers.test/markets/river-fair"', false)
+        ->assertDontSee('Hidden market')->assertDontSee('Unrelated market');
+    expect($feature->viewData('featuredMarkets'))->toHaveCount(1);
+    $feed = $this->get($this->host.'?format=short')->assertOk()->assertSee('River Fair');
+    $groups = $feed->viewData('marketsByVideo');
+    expect($groups->get($short->id))->toHaveCount(1)->and($groups->get($plain->id))->toBeEmpty();
 });

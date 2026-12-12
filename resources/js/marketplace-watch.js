@@ -63,7 +63,6 @@ export async function mountWatch(root) {
     const consent = tools.querySelector('[data-watch-consent]');
     const message = tools.querySelector('[data-watch-status]');
     const current = Number(root.dataset.currentFilm);
-    const cards = [...root.querySelectorAll('[data-watch-actions]')];
     const videos = new Map();
     const actions = new Map();
     const notice = text => { message.textContent = text; };
@@ -72,10 +71,12 @@ export async function mountWatch(root) {
     try { state = readLibrary(localStorage.getItem(key)); }
     catch { state = readLibrary(null); announceStorageFailure(); }
 
-    for (const card of cards) {
+    function register(card) {
         const {id, revision, title, maker, url, poster, external} = card.dataset;
+        if (actions.has(Number(id))) return;
         videos.set(Number(id), {id: Number(id), revision: Number(revision), title, maker, url, poster, external: external === '1'});
         actions.set(Number(id), card);
+        bindActions(Number(id), card);
     }
     const progress = id => state.positions.find(row => row.id === id);
     const visible = ids => ids.filter(id => videos.has(id));
@@ -228,7 +229,7 @@ export async function mountWatch(root) {
         persist();
         render();
     });
-    for (const [id, card] of actions) {
+    function bindActions(id, card) {
         card.querySelector('[data-watch-save]').addEventListener('click', () => {
             if (state.queue.includes(id)) {
                 state.queue = state.queue.filter(key => key !== id);
@@ -253,6 +254,11 @@ export async function mountWatch(root) {
             card.querySelector('[data-watch-save]').focus();
         });
     }
+    for (const card of root.querySelectorAll('[data-watch-actions]')) register(card);
+    root.addEventListener('mm:watch-cards', event => {
+        for (const item of event.detail.items) register(item.querySelector('[data-watch-actions]'));
+        render();
+    });
     const selectedVideo = player => videos.get(Number(player.closest('[data-watch-card]')?.querySelector('[data-watch-actions]')?.dataset.id));
     root.addEventListener('loadedmetadata', event => {
         const player = event.target;
