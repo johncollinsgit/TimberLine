@@ -212,6 +212,8 @@ export function attachPlayer(stage, video, detail, visited = null) {
         const ratio=video.videoWidth && video.videoHeight ? video.videoWidth/video.videoHeight : 16/9;
         stage.style.setProperty('--mm-ratio',String(ratio));
         stage.classList.toggle('mm-portrait-film',ratio<1);
+        // The frame can switch between a portrait crop and a full image on rotation.
+        find('[data-mm-fit]').value = getComputedStyle(video).objectFit === 'cover' ? 'cover' : 'contain';
         stage.style.setProperty('--mm-cc-size',Math.max(15,Math.min(stage.clientWidth*.04,30))*Number(find('[data-mm-sub]').value)+'px');
     }
     function mark(){
@@ -435,6 +437,7 @@ export function attachPlayer(stage, video, detail, visited = null) {
     video.addEventListener('timeupdate',paint);
     video.addEventListener('progress',updateBuffer);
     video.addEventListener('durationchange',mark);
+    video.addEventListener('resize',resizeFrame);
     video.textTracks.addEventListener('change',subtitles);
     stage.addEventListener('fullscreenchange',()=>{
         const full=document.fullscreenElement===stage;

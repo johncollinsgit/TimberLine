@@ -40,10 +40,17 @@ test('clips open muted, swipe between films and load comments, saves and shoppin
     await expect(page.locator(isMobile ? '.clip-back > svg' : '.clip-back .watch-tent img')).toBeVisible();
     if (isMobile) {
         await expect(page.locator('.clip-back .watch-tent')).toBeHidden();
-        await expect(page.locator('.clip-back > svg')).toHaveCSS('color','rgb(0, 0, 0)');
+        const back = page.locator('.clip-back');
+        await expect(back.locator(':scope > svg')).toHaveCSS('color','rgb(255, 255, 255)');
+        await expect(back).toHaveCSS('background-color',await share.evaluate(el=>getComputedStyle(el).backgroundColor));
+        await expect(back).toHaveCSS('border-radius','50%');
+        await expect(back).toHaveCSS('width','44px');
+        await expect(back).toHaveCSS('height','44px');
         const bounds=await active.locator('.clip-screen').boundingBox();
         expect(bounds!.y).toBeCloseTo(0,0);
         expect(bounds!.height).toBeCloseTo(page.viewportSize()!.height,0);
+        expect(bounds!.x).toBeCloseTo(0,0);
+        expect(bounds!.width).toBeCloseTo(page.viewportSize()!.width,0);
         expect((await page.locator('.clip-back').boundingBox())!.width).toBeLessThanOrEqual(46);
     }
     await expect(active.locator('img[src*="markets-makers-wordmark"]')).toHaveCount(0);
@@ -72,6 +79,14 @@ test('clips open muted, swipe between films and load comments, saves and shoppin
     await expect(active.locator('[data-watch-save]')).toHaveAttribute('aria-pressed','true');
     await page.keyboard.press('ArrowDown');
     await expect(active.locator('.clip-name')).toHaveText('Throwing a cup');
+    if (isMobile) {
+        for (const size of [{width:360,height:800},{width:390,height:664}]) {
+            await page.setViewportSize(size);
+            await expect.poll(async()=>Math.round((await active.locator('.clip-screen').boundingBox())!.y)).toBe(0);
+            await expect(active.locator('.clip-name')).toHaveText('Throwing a cup');
+            expect((await active.locator('.clip-screen').boundingBox())!.width).toBeCloseTo(size.width,0);
+        }
+    }
     await expect(page.locator('[data-clip]').first().locator('[data-watch-player]')).toHaveJSProperty('paused',true);
     await expect(comment).toBeHidden();
     await share.click();

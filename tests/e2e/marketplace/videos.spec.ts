@@ -83,6 +83,19 @@ test('shorts scroll through a single feed and keep just the visible movie playin
     await expect(page.locator('video')).toHaveCount(1);
     const first = active.locator('video');
     await expectPlayback(first);
+    if (await page.evaluate(() => matchMedia('(max-width:720px) and (orientation:portrait)').matches)) {
+        const back = page.locator('.shorts-back');
+        const arrow = back.locator(':scope > svg');
+        await expect(arrow).toHaveCSS('width', '24px');
+        await expect(arrow).toHaveCSS('height', '24px');
+        await expect(arrow).toHaveCSS('color', 'rgb(255, 255, 255)');
+        await expect(back).toHaveCSS('background-color', await active.locator('[data-short-share]').evaluate(el => getComputedStyle(el).backgroundColor));
+        await expect(back.locator('.watch-tent')).toBeHidden();
+        const frame = await active.locator('[data-short-stage]').boundingBox();
+        expect(frame!.x).toBeCloseTo(0, 0);
+        expect(frame!.width).toBeCloseTo(page.viewportSize()!.width, 0);
+        await expect(active.locator('[data-mm-fit]')).toHaveValue(await first.evaluate(el => getComputedStyle(el).objectFit));
+    }
     await expect(first).toHaveJSProperty('muted', true);
     await page.keyboard.press('m');
     await expect(active.locator('[data-short-sound]')).toHaveAttribute('aria-pressed', 'true');

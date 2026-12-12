@@ -8,8 +8,8 @@
 .shorts-back, .shorts-library > summary, .short-actions > details > summary {
     min-height: 44px; line-height: 44px; font-size: .95rem; font-weight: 600; color: var(--leaf); cursor: pointer;
 }
-.shorts-back > span { display: inline-flex; align-items: center; gap: .2rem; }
-.shorts-back .watch-tent, .shorts-back > svg { display: none; }
+.shorts-back > span, .shorts-back > svg { display: none; }
+.shorts-back .watch-tent img { display: block; width: clamp(98px, 12vw, 154px); height: auto; }
 .shorts-arrows { gap: .3rem; }
 .shorts-arrows button, .short-sound, .short-expand {
     display: grid; place-items: center; padding: 0; min-width: 44px; min-height: 44px;
@@ -119,20 +119,25 @@
     .market-public-site:has(.shorts-feed[data-mounted]) { --phone-nav-space: env(safe-area-inset-bottom, 0px); }
     body:has(.shorts-feed[data-mounted]) .market-masthead { display: none; }
     .shorts-bar { padding-top: max(.25rem, env(safe-area-inset-top, 0px)); }
-    .shorts-back > span { display: none; }
-    .shorts-back { width: 44px; justify-content: center; }
-    .shorts-back > svg { display: block; color: black; width: 24px; height: 24px; }
+    .shorts-back .watch-tent { display: none; }
+    .shorts-back { width: 44px; min-width: 44px; height: 44px; justify-content: center; color: white; border-radius: 50%;
+        background: rgb(16 20 18 / 72%); border: 1px solid #fff6; box-shadow: 0 2px 8px #0003; backdrop-filter: blur(8px); }
+    .shorts-back > svg { display: block; color: white; width: 24px; height: 24px; stroke-width: 2.5; }
 }
 
 @media (max-width: 720px) and (orientation: portrait) {
-    .shorts-bar { padding-bottom: .25rem; gap: .45rem; }
+    .shorts-feed { width: 100%; }
+    .shorts-bar { padding: max(.25rem, env(safe-area-inset-top, 0px)) 3% .25rem; gap: .45rem; }
     .shorts-bar h1 { font-size: 1.4rem; }
     .shorts-back, .shorts-library > summary { font-size: .84rem; }
     .shorts-back { gap: 0; }
-    .shorts-back svg { width: 16px; }
     .shorts-popover { top: 3.1rem; }
     .short-item { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; gap: .25rem; padding-bottom: 0; }
-    .short-info { padding: 0; border: none; background: transparent; max-height: 34dvh; }
+    .shorts-feed .short-frame .short-stage:not(:fullscreen) {
+        width: 100%; height: 100%; aspect-ratio: auto; border-radius: 0;
+    }
+    .shorts-feed .short-frame .short-stage.mm-portrait-film:not(:fullscreen) video[data-watch-player] { object-fit: cover; }
+    .short-info { padding: 0 3%; border: none; background: transparent; max-height: 34dvh; }
     .short-identity { gap: .1rem .35rem; }
     .short-identity h2 { font-size: 1.15rem; margin: 0; -webkit-line-clamp: 1; }
     .short-maker { gap: .4rem; font-size: .9rem; }

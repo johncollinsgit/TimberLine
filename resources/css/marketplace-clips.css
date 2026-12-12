@@ -25,10 +25,9 @@ body:has(.clip-enhanced) :is(.site-header,.site-footer,.mobile-dock){display:non
 .clip-screen .film-cover img{position:absolute;inset:0}
 .clip-screen .film-play{position:relative;display:grid;place-items:center;background:#19191999;border-radius:50%;color:white;width:64px;height:64px;padding-left:4px;font-size:23px;border:none}
 .clip-screen .film-duration{display:none}
-/* Preserve logos embedded in the film on unusually tall or wide screens. */
-@media(min-aspect-ratio:23/50) and (max-aspect-ratio:9/16) and (min-width:360px){
-    .clip-room .clip-screen :is(.mm-portrait-film,.is-vertical):not(:fullscreen) video[data-watch-player]{object-fit:cover}
-}
+/* Fill portrait screens without stretching the film. The viewer's Fit
+   control can still switch to the complete frame when preferred. */
+.clip-room .clip-screen :is(.mm-portrait-film,.is-vertical):not(:fullscreen) :is(video[data-watch-player],.film-cover img){object-fit:cover}
 .clip-screen .mm-ready.mm-sleep:not(:fullscreen):after{content:"";position:absolute;left:0;right:0;bottom:0;height:3px;background:linear-gradient(to right,#f6af54 var(--played,0%),#ffffff30 var(--played,0%));pointer-events:none;z-index:6}
 .clip-screen .market-film-stage.mm-ready:not(:fullscreen,.mm-docked) video[data-watch-player]{touch-action:pan-y}
 .clip-screen .mm-ready:not(:fullscreen) .mm-captions{bottom:26%}
@@ -86,8 +85,8 @@ body:has(.clip-enhanced) :is(.site-header,.site-footer,.mobile-dock){display:non
     .clip-nav{right:12px}
     .clip-picks button{width:38px}
 }
-@media(max-width:680px),(max-height:560px){
-    .clip-room{--frame:min(100vw,67dvh)}
+@media(max-width:720px),(max-height:560px){
+    .clip-room{--frame:100vw}
     .clip-enhanced:before{background:#101411;filter:none}
     .clip-room .clip-screen :is(button.clip-round,button[data-watch-save]){backdrop-filter:none;background-color:#10121199}
     .clip-room .clip-screen{height:100dvh;border-radius:0}
@@ -102,9 +101,11 @@ body:has(.clip-enhanced) :is(.site-header,.site-footer,.mobile-dock){display:non
 @media(max-width:720px),(orientation:landscape) and (max-height:560px) and (max-width:960px){
     .clip-room .clip-back{left:6px;top:max(14px,env(safe-area-inset-top));width:44px;height:44px;place-items:center;border-radius:50%}
     .clip-back .watch-tent{display:none}
-    .clip-room .clip-back>svg{display:block;width:24px;height:24px;color:#000;stroke-width:2.5;filter:drop-shadow(0 0 1px #fff) drop-shadow(0 0 1px #fffb)}
+    .clip-room .clip-back,.clip-room .clip-screen button.clip-share{background-color:#10121199;color:#fff;backdrop-filter:none}
+    .clip-room .clip-back>svg{display:block;width:24px;height:24px;stroke-width:2.5}
 }
 @media(orientation:landscape) and (max-height:560px) and (min-width:520px){
+    .clip-room{--frame:56.25dvh}
     .clip-top,.clip-room .clip-tools{right:-56px}
     .clip-room .clip-screen .clip-label{left:auto;right:100%;padding:0 12px 22px;width:min(220px,calc((100vw - var(--frame))/2));background:none}
     .clip-room .clip-screen .clip-maker{font-size:14px}

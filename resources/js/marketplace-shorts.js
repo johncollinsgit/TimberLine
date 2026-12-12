@@ -62,11 +62,13 @@ export function mountShorts(root, recordPlay) {
             muted = video.muted || video.volume === 0;
             syncSound(item);
         });
-        video.addEventListener('loadedmetadata', () => {
+        const updateRatio = () => {
             if (video.videoWidth && video.videoHeight) {
                 stage.style.setProperty('--short-ratio', String(video.videoWidth / video.videoHeight));
             }
-        });
+        };
+        video.addEventListener('loadedmetadata', updateRatio);
+        video.addEventListener('resize', updateRatio);
         video.addEventListener('timeupdate', () => {
             for (const product of products) {
                 const {tagStart, tagEnd} = product.dataset;

@@ -197,6 +197,14 @@ export function mountClips(root) {
         if(e.key.toLowerCase()==='m')frames[current]?.querySelector('[data-mm-action=mute]')?.click();
     });
     list.addEventListener('mm:settled',event=>activate(event.detail,true));
+    // Keep the same clip aligned when the address bar, viewport, or orientation changes.
+    const sizeObserver=new ResizeObserver(()=>{
+        const item=list.children[current];
+        if (!item || list.hasAttribute('data-scrolling')) return;
+        clearTimeout(scrollTimer);
+        list.scrollTop=item.offsetTop;
+    });
+    sizeObserver.observe(list);
     list.addEventListener('scroll',()=>{
         clearTimeout(scrollTimer);
         if (list.hasAttribute('data-scrolling')) return;
