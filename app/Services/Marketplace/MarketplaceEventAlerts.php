@@ -57,13 +57,13 @@ class MarketplaceEventAlerts
         $unsubscribe = URL::signedRoute('marketplace.public.plus.unsubscribe', ['member' => $member]);
         $groups = $items->groupBy('market_id');
         $content = view('emails.marketplace-event-digest', compact('groups', 'unsubscribe'))->render();
-        $plain = $groups->map(function ($rows) {
+        $plain = "Market Monday\nYour makers at market this week\n\n".$groups->map(function ($rows) {
             $first = $rows->first();
 
             return $first->name.' · '.Carbon::parse($first->starts_at)->timezone($first->timezone)->format('D, M j, g:i a T')."\n".$first->address."\n".$rows->map(fn ($row) => $row->maker_name.($row->booth ? ' · Booth '.$row->booth : ''))->implode("\n")."\n".route('marketplace.public.markets.show', $first->slug);
         })->implode("\n\n")."\n\nUnsubscribe: ".$unsubscribe;
         $this->dispatch($member, 'week-'.$now->toDateString(), 'email', $items->pluck('maker_id'), function (string $ref) use ($email, $content, $plain) {
-            return $this->transport->email($email, 'Your makers at market this week', $plain, $content, $ref);
+            return $this->transport->email($email, 'Market Monday · Your makers at market this week', $plain, $content, $ref);
         });
     }
 

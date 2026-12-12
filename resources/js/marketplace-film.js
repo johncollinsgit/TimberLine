@@ -30,8 +30,9 @@ export function mountFilm(stage, recordPlay) {
     function nativeVideo(visited = null) {
         if (video) return video;
         video = template.content.firstElementChild.cloneNode(true);
-        video.addEventListener('play', activate);
-        video.addEventListener('playing', played);
+        // A previous click can still have media events queued after it was paused.
+        video.addEventListener('play', () => { if (!video.paused) activate(); });
+        video.addEventListener('playing', () => { if (!video.paused && stopCurrent === stop) played(); });
         if (detail) {
             const products = [...detail.querySelectorAll('[data-tag-start]')];
             video.addEventListener('timeupdate', () => {

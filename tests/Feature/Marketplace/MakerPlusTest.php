@@ -139,6 +139,9 @@ test('a founding trial is idempotent and a weekly digest groups confirmed shops 
     $this->alerts->run();
     Http::assertSentCount(1);
     Http::assertSent(fn ($r) => $r['personalizations'][0]['to'][0]['email'] === 'shopper@example.test'
+        && str_contains($r['subject'], 'Market Monday')
+        && str_contains($r['content'][0]['value'], 'Market Monday')
+        && str_contains($r['content'][1]['value'], 'Market Monday')
         && str_contains($r['content'][1]['value'], 'C-6') && str_contains($r['content'][1]['value'], 'D-2')
         && substr_count($r['content'][1]['value'], '<h2>Paper Market</h2>') === 1 && str_contains($r['content'][0]['value'], 'signature='));
     $record = DB::table('marketplace_alert_deliveries')->first();

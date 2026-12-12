@@ -14,10 +14,10 @@
             @if($length > 0)<small class="film-duration">{{ gmdate($length >= 3600 ? 'G:i:s' : 'i:s', $length) }}</small>@endif
         </a>
         @unless($film || $openFeed)
-            <template data-video-template><video controls playsinline preload="none" poster="{{ $posterUrl }}" aria-label="{{ $video->title }}" data-watch-player
+            <template data-video-template><video controls playsinline preload="auto" poster="{{ $posterUrl }}" aria-label="{{ $video->title }}" data-watch-player
+                src="{{ route('marketplace.public.watch.file', $video->id) }}"
                 data-quality-options="{{ json_encode(\App\Services\Marketplace\MakerVideoQualities::options($video), JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR) }}">
-                <source src="{{ route('marketplace.public.watch.file', $video->id) }}" type="video/mp4">
-                @if($video->captions)<track kind="captions" label="English" srclang="en" src="{{ route('marketplace.public.watch.captions', $video->id) }}" default>@endif
+                @if($video->captions)<track kind="captions" label="English" srclang="en" src="{{ route('marketplace.public.watch.captions', $video->id) }}" @if($video->format === 'long') default @endif>@endif
             </video></template>
         @endunless
     </div>

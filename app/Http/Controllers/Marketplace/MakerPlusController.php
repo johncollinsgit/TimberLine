@@ -7,6 +7,7 @@ use App\Models\Marketplace\Identity;
 use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\Market;
 use App\Services\Marketplace\MakerPlus;
+use App\Services\Marketplace\MakerPlusFilms;
 use App\Services\Marketplace\MarketplaceAccess;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -44,12 +45,12 @@ class MakerPlusController
         if ($request->isMethod('delete')) {
             DB::table('marketplace_alert_subscriptions')->where($key)->delete();
 
-            return back()->with('status', 'Weekly emails for this maker are off.');
+            return back()->with('status', 'Market Monday emails for this maker are off.');
         }
         Maker::where('status', 'approved')->findOrFail($maker);
         DB::table('marketplace_alert_subscriptions')->insertOrIgnore([...$key, 'subscribed_at' => now()]);
 
-        return back()->with('status', config('marketplace_alerts.email_enabled') ? 'You’ll receive a weekly email when this maker has a featured market coming up.' : 'Preference saved. Weekly emails will start when the pilot opens.');
+        return back()->with('status', $this->plus->digestReady() ? 'You’ll get Market Monday when this maker has a featured market coming up.' : 'Preference saved. Market Monday emails will start when the pilot opens.');
     }
 
     public function event(Request $request, int $market)
@@ -88,44 +89,64 @@ class MakerPlusController
         return back()->with('plus_code', $this->plus->phoneCode($member->id));
     }
 
-    public function workspace(Request $request, int $id)
+    public function invite(Request $request, int $id)
     {
-        $maker = $this->access->maker($request, $id);
+        $status = $this->plus->requestInvitation($this->member($request), $id);
+
+        return ($request->input('source') === 'films'
+            ? redirect()->route('marketplace.public.plus.films')
+            : redirect()->route('marketplace.public.plus.workspace', $id))->with('status', $status);
+    }
+
+    public function workspace(Request $request, int $id, MakerPlusFilms $library)
+    {
+        $maker = $this->plus->ownedShops($this->member($request))->findOrFail($id);
         $trial = DB::table('maker_plus_trials')->where('maker_id', $id)->first();
         $events = $this->plus->appearances()->where('maker.id', $id)->get();
         $featured = DB::table('maker_plus_appearances')->where('maker_id', $id)->pluck('market_id');
         $saves = DB::table('marketplace_saved_events')->whereIn('market_id', $events->pluck('market_id'))->groupBy('market_id')->selectRaw('market_id, count(*) as total')->pluck('total', 'market_id');
         $counts = DB::table('marketplace_alert_deliveries')->whereJsonContains('maker_ids', $id)->groupBy('state')->selectRaw('state, count(*) as total')->pluck('total', 'state');
 
-        return view('marketplace.plus.workspace', compact('maker', 'trial', 'events', 'featured', 'saves', 'counts'));
+        return view('marketplace.plus.workspace', [
+            ...compact('maker', 'trial', 'events', 'featured', 'saves', 'counts'),
+            'activeTrial' => $trial && now()->gte($trial->started_at) && now()->lt($trial->ends_at),
+            'hasFilms' => (bool) $library->catalog(),
+            'requested' => $this->plus->invitations()->where('shop.id', $id)->exists(),
+        ]);
     }
 
     public function feature(Request $request, int $id, int $market)
     {
-        $this->access->maker($request, $id);
+        abort_unless($this->plus->ownedShops($this->member($request))->whereKey($id)->exists(), 403);
         $key = ['maker_id' => $id, 'market_id' => $market];
         if ($request->isMethod('delete')) {
             DB::table('maker_plus_appearances')->where($key)->delete();
 
-            return back()->with('status', 'Appearance removed from upcoming digests.');
+            return back()->with('status', 'Appearance removed from Market Monday.');
         }
-        abort_unless(DB::table('maker_plus_trials')->where('maker_id', $id)->where('ends_at', '>', now())->exists(), 403);
+        abort_unless(DB::table('maker_plus_trials')->where('maker_id', $id)
+            ->where('started_at', '<=', now())->where('ends_at', '>', now())->exists(), 403);
         abort_unless($this->plus->appearances()->where('maker.id', $id)->where('event.id', $market)->exists(), 404);
         DB::table('maker_plus_appearances')->insertOrIgnore($key);
 
-        return back()->with('status', 'Appearance selected for the next eligible weekly digest.');
+        return back()->with('status', 'Appearance selected for the next eligible Market Monday email.');
     }
 
     public function grant(Request $request, int $id)
     {
-        Maker::where('status', 'approved')->findOrFail($id);
-        DB::transaction(function () use ($request, $id) {
+        $request->validate(['digest_confirmed' => 'accepted']);
+        $started = DB::transaction(function () use ($request, $id) {
+            Maker::where('status', 'approved')->lockForUpdate()->findOrFail($id);
             if ($this->plus->grant($id)) {
                 Audit::create(['actor_user_id' => $request->user()->id, 'action' => 'maker_plus.trial_started', 'subject_id' => $id, 'details' => ['days' => 30, 'charge' => 0]]);
+
+                return true;
             }
+
+            return false;
         });
 
-        return back()->with('status', 'Founding trial recorded. No card or automatic charge.');
+        return back()->with('status', $started ? 'Founding trial started. No card or automatic charge.' : 'This shop has already received its one trial.');
     }
 
     public function unsubscribe(Request $request, int $member)

@@ -9,7 +9,7 @@
     @if($video->description)<p class="preserve-lines">{{ $video->description }}</p>@endif
     @if($video->render_path)
         <video class="watch-preview" controls playsinline preload="metadata" src="{{ route('marketplace.operator.videos.preview', [$video->id, 'film']) }}">
-            @if($video->captions)<track kind="captions" label="English" srclang="en" src="{{ route('marketplace.operator.videos.preview', [$video->id, 'captions']) }}" default>@endif
+            @if($video->captions)<track kind="captions" label="English" srclang="en" src="{{ route('marketplace.operator.videos.preview', [$video->id, 'captions']) }}" @if($video->format === 'long') default @endif>@endif
         </video>
     @endif
     @if($cards->isNotEmpty())<h2>Featured products</h2><ul>

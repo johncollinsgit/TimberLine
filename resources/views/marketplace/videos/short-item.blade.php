@@ -29,9 +29,10 @@
             </a>
             @unless($film)
                 <template data-video-template>
-                    <video muted controls playsinline preload="none" poster="{{ $posterUrl }}" aria-label="{{ $video->title }}" data-watch-player
+                    {{-- Only the active card mounts a player from this inert template. --}}
+                    <video muted controls playsinline preload="auto" poster="{{ $posterUrl }}" aria-label="{{ $video->title }}" data-watch-player
+                           src="{{ route('marketplace.public.watch.file', $video->id) }}"
                            data-quality-options="{{ json_encode(\App\Services\Marketplace\MakerVideoQualities::options($video), JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR) }}">
-                        <source src="{{ route('marketplace.public.watch.file', $video->id) }}" type="video/mp4">
                         @if($video->captions)<track kind="captions" label="English" srclang="en" src="{{ route('marketplace.public.watch.captions', $video->id) }}">@endif
                     </video>
                 </template>

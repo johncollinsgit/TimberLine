@@ -48,7 +48,7 @@
                         <a href="{{ route('marketplace.public.plus.preferences') }}">Manage event alerts</a>
                     @else
                         <form method="post" action="{{ route('marketplace.public.plus.subscribe',$maker->id) }}">@csrf
-                            <small>Weekly email about {{ $maker->name }}’s upcoming markets</small>
+                            <small>Market Monday · Weekly email about {{ $maker->name }}’s upcoming markets{{ app(\App\Services\Marketplace\MakerPlus::class)->digestReady() ? '' : ' when the pilot opens' }}</small>
                             <button>Get event alerts</button>
                         </form>
                     @endif

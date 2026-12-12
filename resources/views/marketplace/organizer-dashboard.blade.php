@@ -3,6 +3,9 @@
 @section('content')
 <div class="page-shell">
     <a class="text-link" href="{{ route('marketplace.public.account') }}">Your account</a>
+    @if($hasFilms)
+        <a class="text-link" href="{{ route('marketplace.public.plus.films') }}">Watch the private Maker Plus films</a>
+    @endif
     <div class="heading-row"><h1>Market dashboard</h1><div class="inline-actions"><a class="text-link" href="{{ route('marketplace.public.market-feed', ['compose' => 'market']) }}#share">Share a market post</a><a class="text-link" href="{{ route('marketplace.public.organizer.setup', ['action' => 'propose']) }}">Propose a new market date</a></div></div>
     <nav class="feed-tabs" aria-label="Your market dates">
         <a href="{{ route('marketplace.public.organizer.dashboard') }}" @unless($past) aria-current="page" @endunless>Upcoming dates</a>

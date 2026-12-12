@@ -2,6 +2,7 @@ import {mountShare} from './marketplace-feed.js';
 import {shareWatchLink} from './marketplace-share.js';
 import {attachPlayer} from './marketplace-player.js';
 import {mountTranscript} from './marketplace-transcript.js';
+import {shortsPlayback} from './marketplace-shorts-playback.js';
 import {shortsPager} from './marketplace-shorts-scroll.js';
 
 export function mountShorts(root, recordPlay) {
@@ -21,9 +22,8 @@ export function mountShorts(root, recordPlay) {
     const counted = new WeakSet();
     const items = [];
     const ids = new Set();
+    const playback = shortsPlayback();
     let active;
-    let muted = true;
-    let showCaptions;
     let loading;
     let resume = false;
     const timestamp = new URL(location.href).searchParams.get('t');
@@ -34,6 +34,7 @@ export function mountShorts(root, recordPlay) {
     function syncSound(item) {
         const button = sound(item);
         if (!button) return;
+        const muted = playback.isMuted(players.get(item)?.video);
         button.hidden = false;
         button.setAttribute('aria-pressed', String(!muted));
         button.title = muted ? 'Turn sound on' : 'Mute sound';
@@ -48,18 +49,17 @@ export function mountShorts(root, recordPlay) {
         const cover = stage.querySelector('[data-load-film]');
         const products = item.querySelectorAll('[data-tag-start]');
         players.set(item, {video, stage, original: stage.cloneNode(true)});
-        video.muted = muted;
         video.addEventListener('play', () => {
-            if (item !== active || document.hidden) video.pause();
+            if (item !== active || document.hidden || players.get(item)?.video !== video) video.pause();
         });
         video.addEventListener('playing', () => {
-            if (item !== active || document.hidden || video.paused || counted.has(item)) return;
+            if (item !== active || document.hidden || video.paused || players.get(item)?.video !== video || counted.has(item)) return;
             counted.add(item);
             recordPlay(stage.dataset.playUrl);
         });
         video.addEventListener('volumechange', () => {
-            if (item !== active) return;
-            muted = video.muted || video.volume === 0;
+            if (item !== active || players.get(item)?.video !== video) return;
+            playback.rememberSound(video);
             syncSound(item);
         });
         const updateRatio = () => {
@@ -80,6 +80,7 @@ export function mountShorts(root, recordPlay) {
         video.preload = 'auto';
         stage.append(video);
         video.load();
+        playback.apply(video);
         cover.hidden = true;
         try {
             // The feed owns navigation. Keep the shared quality, caption and seek controls.
@@ -110,13 +111,6 @@ export function mountShorts(root, recordPlay) {
         if (document.hidden || active !== item) return;
         const video = playerFor(item);
         if (!video || video.hidden) return;
-        video.muted = muted;
-        // Follow the browser's preference until the viewer changes captions.
-        // Keep that choice across swipes, including when returning to a clip.
-        const captions = video.textTracks[0];
-        if (captions && showCaptions !== undefined && (captions.mode !== 'disabled') !== showCaptions) {
-            captions.mode = showCaptions ? 'showing' : 'disabled';
-        }
         if (item === items[0]) {
             at ??= firstMoment;
             firstMoment = undefined;
@@ -126,23 +120,17 @@ export function mountShorts(root, recordPlay) {
             if (video.readyState) seek();
             else video.addEventListener('loadedmetadata', seek, {once: true});
         }
-        video.play().catch(error => {
-            // A swipe is not always permission to play the next film with sound.
-            if (error.name !== 'NotAllowedError' || item !== active || video.muted) return;
-            video.muted = true;
-            video.play().catch(() => {});
-        });
+        playback.play(video, () => active === item && !document.hidden && players.get(item)?.video === video)
+            .then(() => { if (item === active) syncSound(item); });
     }
 
     function toggleSound(item) {
         if (item !== active) return;
         const video = playerFor(item);
         if (!video || video.hidden) return;
-        muted = !muted;
-        if (!muted && video.volume === 0) video.volume = 1;
-        video.muted = muted;
+        playback.toggle(video);
         syncSound(item);
-        if (!muted && video.paused) play(item);
+        if (!playback.isMuted(video) && video.paused) play(item);
     }
 
     function setDetails(item, expanded) {
@@ -182,7 +170,7 @@ export function mountShorts(root, recordPlay) {
         active = item;
         if (prior) {
             const priorPlayer = players.get(prior)?.video;
-            if (priorPlayer?.textTracks.length) showCaptions = priorPlayer.textTracks[0].mode !== 'disabled';
+            if (priorPlayer) playback.remember(priorPlayer);
             priorPlayer?.pause();
             if (prior.contains(document.activeElement)) track.focus({preventScroll: true});
             prior.removeAttribute('data-short-active');
@@ -191,6 +179,7 @@ export function mountShorts(root, recordPlay) {
         updateNavigation();
         if (!item) return;
         item.setAttribute('data-short-active', '');
+        if (players.has(item)) playback.apply(players.get(item).video);
         syncSound(item);
         const index = items.indexOf(item);
         // Release decoders and network requests outside the current three-card window.
@@ -208,9 +197,11 @@ export function mountShorts(root, recordPlay) {
 
     // Use the viewport as root so scrolling to the site footer also stops playback.
     const observer = new IntersectionObserver(entries => {
-        const selected = entries.find(entry => entry.intersectionRatio >= .55);
+        // One fast swipe can queue both an entrance and exit for the same item.
+        const latest = new Map(entries.map(entry => [entry.target, entry]));
+        const selected = [...latest.values()].reverse().find(entry => entry.intersectionRatio >= .55);
         if (selected) activate(selected.target);
-        else if (entries.some(entry => entry.target === active && entry.intersectionRatio < .4)) activate(null);
+        else if (latest.get(active)?.intersectionRatio < .4) activate(null);
     }, {threshold: [.4, .55]});
 
     function register(item, appended = false) {
@@ -220,7 +211,7 @@ export function mountShorts(root, recordPlay) {
         const share = item.querySelector('[data-short-share]');
         if (share) share.hidden = false;
         mountTranscript(item);
-        if (appended) mountShare(item.querySelector('[data-share-post]'));
+        if (appended) item.querySelectorAll('[data-share-post]').forEach(mountShare);
         for (const button of item.querySelectorAll('[data-seek]')) button.hidden = false;
         item.addEventListener('mm:seek', event => {
             setDetails(item, false);
@@ -250,7 +241,8 @@ export function mountShorts(root, recordPlay) {
             track.append(...added);
             root.dispatchEvent(new CustomEvent('mm:watch-cards', {detail: {items: added}}));
             const href = page.querySelector('[data-shorts-page]')?.getAttribute('href');
-            if (href && href !== url) more.href = href;
+            const nextPage = href && new URL(href, url);
+            if (nextPage && nextPage.origin === location.origin && nextPage.href !== url) more.href = nextPage.href;
             else more.removeAttribute('href');
             more.hidden = !hasNextPage();
             status.textContent = '';

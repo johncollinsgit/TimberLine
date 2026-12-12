@@ -1,3 +1,9 @@
+## Markets & Makers · Maker Plus and Market Monday
+
+Approved shop owners and organizers of current published markets can browse the private Maker Plus films when the complete collection is available. Owners can request an invitation beside the films or under **Promote your shop → Upcoming markets**. Operators review requests in **Makers**. The free 30 days begin only after Market Monday email is ready and an operator grants the trial.
+
+Active trial owners can compare two market budgets in memory, print a booth QR sign and make a Story for each confirmed date. Shoppers manage Market Monday subscriptions in **Event alerts**. Existing email and text choices stay unchanged.
+
 ## Running a market
 
 Makers and organizers can open separate invitations and try a sample business before signing up. The organizer dashboard links to applications, the vendor list, payments and end-of-day counts. Customers can manage a private passport, their local roundup and sponsored offers in My Markets. HQ separates estimated pilot fees from money collected by vendors and organizers.
@@ -9,6 +15,8 @@ Maker profiles lead with a wide banner, logo, location and Follow button. Open t
 The Markets tab shows dates, local hours, confirmed booth numbers and directions. Event and venue photography takes priority over maker or product photos. Save keeps a shortlist in this browser. Add to calendar downloads an event file. Past dates have no planning controls.
 
 ## Watching maker videos
+
+Public Shorts and the private Maker Plus feed start muted. Tap the speaker to keep sound on as you swipe. Changing the volume or caption setting carries through to the next Short. Opening a fresh feed starts muted again.
 
 Clips and Shorts follow swipe speed and ease into place. Viewers can drag, scroll or use the arrow keys. Reduced motion switches clips immediately. Share stays at the top right. Phones show a back arrow in the opposite corner. The three dots reveal comments, saves, shopping and clip details. The top of the frame preserves the animation in each upload. The maker’s photo and name link to their profile at the bottom.
 

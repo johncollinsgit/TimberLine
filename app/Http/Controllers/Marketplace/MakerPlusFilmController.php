@@ -1,0 +1,49 @@
+<?php
+
+namespace App\Http\Controllers\Marketplace;
+
+use App\Services\Marketplace\MakerPlus;
+use App\Services\Marketplace\MakerPlusFilms;
+use App\Services\Marketplace\MarketplaceAccess;
+use Illuminate\Http\Request;
+use Symfony\Component\HttpFoundation\Response;
+
+class MakerPlusFilmController
+{
+    private const HEADERS = [
+        'Cache-Control' => 'private, no-store',
+        'X-Robots-Tag' => 'noindex, nofollow, noarchive',
+        'Cross-Origin-Resource-Policy' => 'same-origin',
+        'Referrer-Policy' => 'no-referrer',
+    ];
+
+    public function __invoke(Request $request, MarketplaceAccess $access, MakerPlus $plus, MakerPlusFilms $library, ?int $film = null, ?string $asset = null): Response
+    {
+        // A Studio key or application operator session alone never represents a marketplace member.
+        $member = $access->identity($request);
+        if (! $member) {
+            return response('', 404, self::HEADERS);
+        }
+        $shops = $plus->ownedShops($member)->orderBy('name')->get(['id', 'name']);
+        $organizes = $library->organizes($member);
+        if ($shops->isEmpty() && ! $organizes) {
+            return response('', 404, self::HEADERS);
+        }
+        $films = $library->catalog();
+        if (! $films || ($film !== null && (! isset($films[$film]) || ! isset(MakerPlusFilms::TYPES[$asset])))) {
+            return response('', 404, self::HEADERS);
+        }
+
+        if ($film !== null) {
+            [$extension, $type] = MakerPlusFilms::TYPES[$asset];
+
+            return response()->file($library->path($film.'.'.$extension), self::HEADERS + ['Content-Type' => $type])->setPrivate();
+        }
+
+        return response()->view('marketplace.plus.films', [
+            'digestReady' => $plus->digestReady(),
+            'films' => array_values($films), 'shops' => $shops, 'organizes' => $organizes,
+            ...$plus->invitationStatus($shops->modelKeys()),
+        ], 200, self::HEADERS);
+    }
+}

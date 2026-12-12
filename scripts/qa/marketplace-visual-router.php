@@ -7,11 +7,13 @@ if (PHP_SAPI !== 'cli-server' || getenv('APP_ENV') !== 'testing'
     exit;
 }
 $path = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
-// Two ten-second silent 192x108 test patterns with a moving square, encoded
-// as baseline H.264 and VP8. Native media processes issue their own ranges.
-if (in_array($path, ['/qa/motion.mp4', '/qa/motion.webm'], true)
+// The Shorts test uses a real stereo clock. The timeline fixtures have a
+// ten-second motion pattern. Native players issue their own byte ranges.
+if (in_array($path, ['/qa/motion.mp4', '/qa/motion.webm', '/qa/clock.mp4'], true)
     && in_array($_SERVER['REQUEST_METHOD'], ['GET', 'HEAD'], true)) {
-    $file = dirname(__DIR__, 2).'/tests/e2e/marketplace/fixtures/'.basename($path);
+    $file = $path === '/qa/clock.mp4'
+        ? dirname(__DIR__, 2).'/tests/Fixtures/marketplace-clock.mp4'
+        : dirname(__DIR__, 2).'/tests/e2e/marketplace/fixtures/'.basename($path);
     $length = filesize($file);
     $start = 0;
     $end = $length - 1;
@@ -62,13 +64,12 @@ if ($path === '/qa/guide' || $path === '/qa/video' || $moreShorts) {
     }
     $html = file_get_contents(dirname(__DIR__, 2).'/storage/framework/testing/marketplace-console/'.$name.'.html');
     $html = str_replace(['https://marketsandmakers.test', 'https://app.theeverbranch.test', 'http://localhost'], 'http://127.0.0.1:4178', $html);
-    $html = preg_replace('#/watch/\d+/film#', '/qa/motion.mp4', $html);
+    $format = ($_SERVER['HTTP_X_MARKETPLACE_CODEC'] ?? '') === 'webm' ? 'webm' : 'mp4';
+    $movie = $fixture === 'shorts' ? '/qa/clock.mp4' : '/qa/motion.'.$format;
+    $html = preg_replace('#/watch/\d+/film#', $movie, $html);
     header("Content-Security-Policy: default-src 'self' data: blob:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; form-action 'none'");
     header('Content-Type: text/html; charset=utf-8');
-    $mp4 = '<source src="/qa/motion.mp4" type="video/mp4">';
-    $webm = '<source src="/qa/motion.webm" type="video/webm">';
-    $sources = ($_SERVER['HTTP_X_MARKETPLACE_CODEC'] ?? '') === 'webm' ? $webm.$mp4 : $mp4.$webm;
-    echo str_replace($mp4, $sources, $html);
+    echo $html;
     exit;
 }
 if (preg_match('#^/watch/\d+/(captions\.vtt|poster\.jpg|shop)$#D', $path, $match)) {

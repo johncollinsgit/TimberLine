@@ -82,6 +82,21 @@ it('offers relevant full-length recommendations and separate browser storage sco
     expect($primary->refresh()->views)->toBe(0);
 });
 
+it('starts every short muted with optional captions and sends grid viewers into the same feed', function () {
+    $captions = "WEBVTT\n\n00:00.000 --> 00:01.500\nThe clay.";
+    $first = watchFixtureFilm($this->maker, 'Close up', compact('captions'));
+    watchFixtureFilm($this->other, 'At the wheel', compact('captions'));
+    $this->get($this->host)->assertOk()->assertSee('Watch in Shorts')->assertDontSee('data-video-template');
+    foreach ([$this->host.'?format=short', $this->host.'/'.$first->id] as $url) {
+        $html = $this->get($url)->assertOk()->assertSee('data-shorts-track')->assertSee('data-short-sound')
+            ->assertSee('aria-pressed="false"', false)->assertDontSee('data-film-stage')->getContent();
+        expect(preg_match_all('/<video\b[^>]*\smuted\b[^>]*\scontrols\b[^>]*\splaysinline\b/', $html))->toBe(2);
+        expect(preg_match_all('/<track\b[^>]*kind="captions"[^>]*>/', $html))->toBe(2);
+        expect($html)->not->toMatch('/<track\b[^>]*\sdefault\b/');
+    }
+    expect((int) MakerVideo::sum('views'))->toBe(0);
+});
+
 it('keeps a shared short first and advances without repeating it or leaking another format', function () {
     $first = watchFixtureFilm($this->maker, 'Picked short');
     for ($i = 1; $i <= 9; $i++) {

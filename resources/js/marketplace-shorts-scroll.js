@@ -29,12 +29,13 @@ export function swipeDirection(distance, velocity, height) {
 }
 
 export function shortsPager(track, items, reduced, loadPage = null, hasNextPage = () => false) {
-    let frame, target, drag, wheel, advance;
+    let frame, settle, target, drag, wheel, advance;
     let generation = 0;
     const nearest = () => clamp(Math.round(track.scrollTop / track.clientHeight), 0, items.length - 1);
     function interrupt() {
         generation++;
         cancelAnimationFrame(frame);
+        clearTimeout(settle);
         advance = undefined;
         target = undefined;
     }
@@ -62,6 +63,8 @@ export function shortsPager(track, items, reduced, loadPage = null, hasNextPage 
             frame = requestAnimationFrame(move);
         }
         frame = requestAnimationFrame(move);
+        // A media or visibility transition can suspend animation frames mid-swipe.
+        settle = setTimeout(() => finish(index), motion.duration + 100);
     }
     async function step(direction, from = target ?? nearest(), velocity = 0) {
         const index = from + direction;

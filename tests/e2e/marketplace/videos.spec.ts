@@ -83,6 +83,10 @@ test('shorts scroll through a single feed and keep just the visible movie playin
     await expect(page.locator('video')).toHaveCount(1);
     const first = active.locator('video');
     await expectPlayback(first);
+    await expect.poll(() => first.evaluate((v: HTMLVideoElement) =>
+        v.readyState >= 2 && v.videoWidth > 0 && v.videoHeight > 0 && !v.error
+        && new URL(v.currentSrc).pathname === '/qa/clock.mp4')).toBe(true);
+    await expect(first.locator('track')).not.toHaveAttribute('default', '');
     if (await page.evaluate(() => matchMedia('(max-width:720px) and (orientation:portrait)').matches)) {
         const back = page.locator('.shorts-back');
         const arrow = back.locator(':scope > svg');
@@ -101,6 +105,13 @@ test('shorts scroll through a single feed and keep just the visible movie playin
     await expect(active.locator('[data-short-sound]')).toHaveAttribute('aria-pressed', 'true');
     await page.keyboard.press('m');
     await expect(active.locator('[data-short-sound]')).toHaveAttribute('aria-pressed', 'false');
+    const sound = active.locator('[data-short-sound]');
+    await sound.click();
+    await expect(first).toHaveJSProperty('muted', false);
+    const level = await first.evaluate((v: HTMLVideoElement) => {
+        v.volume = 0.36;
+        return v.volume;
+    });
     const cc = active.locator('[data-mm-action="captions"]');
     await active.locator('[data-short-stage]').press('c');
     await expect(cc).toHaveAttribute('aria-pressed', 'true');
@@ -116,6 +127,12 @@ test('shorts scroll through a single feed and keep just the visible movie playin
         await expect(active.locator('h2')).toHaveText('Making a cup ' + index);
     }
     await expect(next).toBeDisabled();
+    await expect(sound).toHaveAttribute('aria-pressed', 'true');
+    await expect(first).toHaveJSProperty('muted', false);
+    await expect(first).toHaveJSProperty('volume', level);
+    await expectPlayback(first);
+    await expect.poll(() => page.locator('video').evaluateAll(videos =>
+        videos.filter(video => !(video as HTMLVideoElement).paused).length)).toBe(1);
     await expect(cards).toHaveCount(8);
     expect(await page.locator('video').count()).toBeLessThanOrEqual(3);
     const share = active.getByRole('button', {name:'Share video', exact:true});
@@ -220,4 +237,27 @@ test('only the selected inline upload plays and sharing keeps its watch address'
     await expectPlayback(current);
     await page.getByText('Share video', {exact:true}).nth(1).click();
     await expect(page.getByRole('textbox', {name:'Video link'}).nth(0)).toHaveValue(/\/watch\/\d+/);
+});
+
+test('sound follows native controls, can be muted again and starts muted on a fresh visit', async ({page}) => {
+    const errors = await loadVideoFixture(page, 'shorts');
+    const active = page.locator('[data-short-active]');
+    const player = active.locator('video');
+    const sound = active.locator('[data-short-sound]');
+    await expect(player).toHaveJSProperty('muted', true);
+    await sound.click();
+    await expect(player).toHaveJSProperty('muted', false);
+    await player.evaluate((v: HTMLVideoElement) => { v.muted = true; });
+    await expect(sound).toHaveAttribute('aria-pressed', 'false');
+    await page.getByRole('button', {name:'Next short'}).click();
+    await expect(active.locator('h2')).toHaveText('Making a cup 7');
+    await expect(player).toHaveJSProperty('muted', true);
+    await page.keyboard.press('m');
+    await expect(player).toHaveJSProperty('muted', false);
+    await page.keyboard.press('ArrowUp');
+    await expect(active.locator('h2')).toHaveText('Making a cup 8');
+    await expect(player).toHaveJSProperty('muted', false);
+    await page.reload();
+    await expect(player).toHaveJSProperty('muted', true);
+    expect(errors).toEqual([]);
 });
