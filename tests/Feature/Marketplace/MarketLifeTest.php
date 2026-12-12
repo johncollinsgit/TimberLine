@@ -1,0 +1,144 @@
+<?php
+
+use App\Models\Marketplace\Audit;
+use App\Models\Marketplace\Checkout;
+use App\Models\Marketplace\EventPickupLine;
+use App\Models\Marketplace\Identity;
+use App\Models\Marketplace\LocalCampaign;
+use App\Models\Marketplace\Maker;
+use App\Models\Marketplace\Market;
+use App\Models\Marketplace\MarketOrganizer;
+use App\Models\Marketplace\Order;
+use App\Models\User;
+use Illuminate\Routing\RouteCollection;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Str;
+
+beforeEach(function () {
+    Mail::fake();
+    Http::preventStrayRequests();
+    $this->withoutVite();
+    config(['marketplace.enabled' => true, 'marketplace.host' => 'marketsandmakers.test',
+        'marketplace.checkout_provider' => 'shopify', 'app.url' => 'https://app.theeverbranch.test',
+        'marketplace.monday_delivery' => false, 'marketplace_alerts.email_enabled' => false]);
+    Route::middleware('web')->group(base_path('routes/marketplace.php'));
+    $routes = new RouteCollection;
+    foreach (collect(Route::getRoutes()->getRoutes())->sortBy(fn ($route) => str_starts_with((string) $route->getName(), 'marketplace.public.') ? 0 : 1) as $route) {
+        $routes->add($route);
+    }
+    Route::setRoutes($routes);
+    $this->site = 'https://marketsandmakers.test';
+    $this->page = $this->site.'/account/my-markets';
+    $this->member = Identity::create(['active' => true, 'email' => 'shopper@example.test']);
+    $this->host = Identity::create(['active' => true, 'email' => 'host@example.test']);
+    $this->memberSession = ['marketplace_identity' => $this->member->id];
+    $actor = User::factory()->create()->id;
+    $this->maker = Maker::create(['name' => 'West Hill Cups', 'slug' => 'west-hill', 'status' => 'approved', 'city' => 'Easley', 'story' => 'Clay']);
+    $this->event = Market::create(['name' => 'Brushwood Market', 'slug' => 'brushwood', 'address' => 'Main Street, SC',
+        'kind' => 'market', 'starts_at' => now()->subHour(), 'ends_at' => now()->addHours(3), 'timezone' => 'America/New_York',
+        'status' => 'published', 'created_by' => $actor]);
+    $this->event->makers()->attach($this->maker->id, ['status' => 'approved']);
+    $this->grant = MarketOrganizer::create(['identity_id' => $this->host->id, 'market_id' => $this->event->id, 'requested_name' => 'Brushwood', 'status' => 'approved']);
+    $this->campaign = LocalCampaign::create(['market_id' => $this->event->id, 'actor_id' => $actor, 'kind' => 'perk', 'title' => 'One linen wrap',
+        'sponsor' => 'Linen House', 'description' => 'Visit the desk', 'funded_cents' => 200, 'cost_cents' => 100, 'threshold' => 1,
+        'funding_reference' => 'proof-123', 'reference_hash' => hash_hmac('sha256', 'perk:proof-123', config('app.key')),
+        'starts_at' => now()->subHour(), 'ends_at' => now()->addHour()]);
+    $this->checkout = Checkout::create(['uuid' => Str::uuid()->toString(), 'session_hash' => hash('sha256', 'my-market-bag'), 'connection_id' => 1,
+        'group_key' => 'pickup:7', 'status' => 'paid', 'snapshot' => ['lines' => []], 'expires_at' => now()->addDays(3)]);
+    $this->order = Order::create(['identity_id' => $this->member->id, 'checkout_id' => $this->checkout->id, 'provider' => 'stripe',
+        'provider_order_gid' => 'cs_123', 'number' => 'MM-33', 'customer' => ['email' => $this->member->email],
+        'email_hash' => hash('sha256', $this->member->email), 'group_key' => 'pickup:7', 'merchandise_cents' => 4500,
+        'total_cents' => 4500, 'currency' => 'USD', 'status' => 'paid', 'review_required' => false, 'test_mode' => false, 'shipping_allocated_at' => now()]);
+    $line = $this->order->lines()->create(['maker_id' => $this->maker->id, 'listing_id' => 1, 'provider_line_gid' => 'li_123', 'title' => 'Cup',
+        'quantity' => 1, 'unit_price_cents' => 4500, 'maker_unit_cents' => 3600, 'rate_id' => 1, 'fulfillment_status' => 'fulfilled', 'fulfilled_at' => now()]);
+    EventPickupLine::create(['order_line_id' => $line->id, 'market_id' => $this->event->id, 'organizer_assignment_id' => $this->grant->id,
+        'organizer_identity_id' => $this->host->id, 'status' => 'collected', 'terms' => ['market_id' => $this->event->id],
+        'collected_by' => $this->host->id, 'collected_at' => now(), 'reminder_at' => now()->subDay(), 'resolve_at' => now()->addDay()]);
+});
+
+afterEach(function () {
+    Mail::assertNothingSent();
+    Http::assertNothingSent();
+});
+
+it('separates roundup, sponsor and passport consents and records only the acting member’s choices', function () {
+    $path = $this->page.'/preferences';
+    $this->get($this->page)->assertRedirect();
+    $this->post($path, ['section' => 'passport', 'passport' => 1])->assertForbidden();
+    $this->withSession($this->memberSession)->get($this->page)->assertOk()->assertSee('Delivery is paused')
+        ->assertDontSee('value="1" checked', false)->assertDontSee('Collect stamp');
+    $this->assertDatabaseCount('marketplace_market_preferences', 0);
+    $this->post($path, ['section' => 'roundup', 'area' => 'TN'])->assertSessionHasErrors('area');
+    $this->post($path, ['section' => 'roundup', 'area' => 'GA', 'mondays' => 'yes'])->assertSessionHasErrors('mondays');
+    $this->post($path, ['section' => 'roundup', 'area' => 'NC', 'sponsors' => 1, 'passport' => 1, 'identity_id' => $this->host->id])->assertRedirect($this->page);
+    $prefs = DB::table('marketplace_market_preferences');
+    $saved = $prefs->sole();
+    expect($saved->identity_id)->toBe($this->member->id)->and($saved->mondays_at)->toBeNull()
+        ->and($saved->sponsors_at)->not->toBeNull()->and($saved->passport_at)->toBeNull();
+    $this->post($path, ['section' => 'passport', 'passport' => 1, 'mondays' => 1])->assertRedirect();
+    expect($prefs->sole()->sponsors_at)->toBe($saved->sponsors_at)->and($prefs->sole()->area)->toBe('NC')->and($prefs->sole()->mondays_at)->toBeNull();
+    $this->post($path, ['section' => 'roundup', 'mondays' => 1, 'area' => 'GA'])->assertRedirect();
+    expect($prefs->sole()->sponsors_at)->toBeNull()->and($prefs->sole()->mondays_at)->not->toBeNull()->and($prefs->sole()->passport_at)->not->toBeNull();
+    expect(Audit::where('action', 'market.preferences.roundup')->latest('id')->first()->details)->toBe(['area' => 'GA', 'mondays' => true, 'sponsors' => false]);
+    $this->post($path, ['section' => 'passport'])->assertRedirect();
+    expect($prefs->sole()->passport_at)->toBeNull()->and($prefs->sole()->mondays_at)->not->toBeNull();
+});
+
+it('keeps receipt actions private and saves without signing up or overriding event reminders', function () {
+    $receipt = $this->site.'/checkout/'.$this->checkout->uuid;
+    $this->withSession(['marketplace_cart_owner' => 'my-market-bag'])->get($receipt)->assertOk()->assertSee('My Markets')->assertDontSee('Follow maker');
+    $this->withSession(['marketplace_identity' => $this->host->id])->get($receipt)->assertOk()->assertDontSee('Save market');
+    $this->get($this->page)->assertOk()->assertDontSee('West Hill Cups');
+    $this->withSession($this->memberSession)->get($receipt)->assertOk()->assertSee('Follow maker')->assertSee('Save market');
+    $this->get($this->site.'/account')->assertOk()->assertSee($this->page);
+    $save = $this->page.'/save/'.$this->event->id;
+    $follow = $this->page.'/follow/'.$this->maker->id;
+    $this->post($save, ['text_reminder' => 1])->assertRedirect($this->page);
+    $saved = DB::table('marketplace_saved_events');
+    expect((bool) $saved->sole()->text_reminder)->toBeFalse();
+    (clone $saved)->update(['text_reminder' => true, 'email_change_watch' => 'v1']);
+    $this->post($save)->assertRedirect();
+    expect((bool) $saved->sole()->text_reminder)->toBeTrue()->and($saved->sole()->email_change_watch)->toBe('v1');
+    $this->post($follow)->assertRedirect();
+    $this->post($follow)->assertRedirect();
+    $this->assertDatabaseCount('marketplace_maker_follows', 1);
+    $this->assertDatabaseCount('marketplace_market_preferences', 0);
+    $this->assertDatabaseCount('marketplace_alert_subscriptions', 0);
+    $this->get($this->page)->assertOk()->assertSee('Following')->assertSee('Brushwood Market');
+    $this->event->update(['status' => 'cancelled']);
+    $this->maker->update(['status' => 'pending']);
+    $this->post($save)->assertNotFound();
+    $this->post($follow)->assertNotFound();
+    $this->get($this->page)->assertOk()->assertDontSee('West Hill Cups')->assertDontSee('Brushwood Market');
+});
+
+it('uses private verified receipts, keeps a reserved perk after opt out and lets only the assigned organizer redeem once', function () {
+    $this->withSession($this->memberSession)->post($this->page.'/preferences', ['section' => 'passport', 'passport' => 1])->assertRedirect();
+    $response = $this->get($this->page)->assertOk()->assertSee('Collect stamp')->assertDontSee('proof-123');
+    $receipt = $response->viewData('stamps')->sole()['receipt'];
+    $stamp = $this->page.'/stamp';
+    $this->post($stamp, ['receipt' => 'fake'])->assertForbidden();
+    $this->withSession(['marketplace_identity' => $this->host->id])->post($stamp, compact('receipt'))->assertForbidden();
+    $this->withSession($this->memberSession)->post($stamp, compact('receipt'))->assertRedirect($this->page.'#stamp-'.$this->event->id);
+    $this->post($stamp, compact('receipt'))->assertRedirect();
+    $this->assertDatabaseCount('marketplace_passport_stamps', 1);
+    $this->get($this->page)->assertOk()->assertSee('Reserve perk')->assertSee('Perk funded by Linen House');
+    $this->post($this->page.'/perks/'.$this->campaign->id)->assertRedirect($this->page.'#perk-'.$this->campaign->id);
+    $this->post($this->page.'/preferences', ['section' => 'passport'])->assertRedirect();
+    $code = DB::table('marketplace_perk_claims')->sole()->code;
+    $shown = implode(' ', str_split($code, 4));
+    $private = $this->get($this->page)->assertOk()->assertSee($shown)->assertDontSee('proof-123');
+    expect($private->headers->get('Cache-Control'))->toContain('no-store');
+    $desk = $this->site.'/organizer/markets/'.$this->event->id;
+    $redeem = $desk.'/perks/redeem';
+    $this->post($redeem, ['code' => $shown])->assertNotFound();
+    $this->withSession(['marketplace_identity' => $this->host->id])->get($this->page)->assertOk()->assertDontSee($shown);
+    $this->get($desk.'/payments')->assertOk()->assertSee('Redeem a customer perk')->assertDontSee($shown);
+    $this->post($redeem, ['code' => 'fake'])->assertSessionHasErrors('perk')->assertSessionMissing('_old_input.code');
+    $this->post($redeem, ['code' => $shown])->assertRedirect($desk.'/payments')->assertSessionHas('status', 'Redeemed. Give the customer One linen wrap.');
+    $this->post($redeem, ['code' => $shown])->assertSessionHasErrors('perk')->assertSessionMissing('_old_input.code');
+    $this->withSession($this->memberSession)->get($this->page)->assertOk()->assertSee('Redeemed')->assertDontSee($shown);
+});

@@ -14,6 +14,7 @@ use App\Models\Marketplace\Setting;
 use App\Services\Marketplace\CustomerFavorites;
 use App\Services\Marketplace\EditorialShopCatalog;
 use App\Services\Marketplace\MakerFollows;
+use App\Services\Marketplace\MarketConnections;
 use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\MarketplaceCheckout;
 use App\Services\Marketplace\MarketplaceFeed;
@@ -172,7 +173,7 @@ class StorefrontController extends Controller
         $maker = Maker::query()->where('slug', $slug)->where('status', 'approved')->firstOrFail();
 
         $section = $request->validate(['section' => 'sometimes|in:overview,products,markets'])['section'] ?? 'overview';
-        $markets = $profile->markets($maker);
+        $markets = $profile->markets($maker, $section === 'markets');
         $people = $profile->linkedProfiles($maker);
         $businesses = $profile->businesses($maker);
         $makers = [$maker->id, ...$businesses->pluck('id')->all()];
@@ -256,7 +257,13 @@ class StorefrontController extends Controller
         $attempt = Checkout::query()->where('uuid', $uuid)->where('session_hash', $checkout->owner($request))->with('order.lines')->firstOrFail();
         $checkout->cleanPaidGroups($request);
 
-        return view('marketplace.checkout-status', ['attempt' => $attempt]);
+        $choices = null;
+        if ($attempt->status === 'paid' && $attempt->order && ($member = app(MarketplaceAccess::class)->identity($request))
+            && $member->id === (int) $attempt->order->identity_id) {
+            $choices = app(MarketConnections::class)->choices($member, $attempt->order);
+        }
+
+        return response()->view('marketplace.checkout-status', compact('attempt', 'choices'))->header('Cache-Control', 'private, no-store');
     }
 
     public function policy(string $type)

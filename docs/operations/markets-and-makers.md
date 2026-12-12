@@ -8,6 +8,23 @@ Standalone makers do not need an Everbranch subscription. Native checkout is the
 default (`MARKETPLACE_CHECKOUT_PROVIDER=everbranch`). Shopify/Wix reseller
 publishing and dropshipping remain phase two.
 
+## Organizer pilot and shopper rewards
+
+- The maker invitation is at `/invite`. The organizer invitation is at `/invite/market`. Each opens an installable page with guest exploration and its own app manifest. The organizer app starts at `/organizer/app`. Only the two public codes and public assets are precached. The example soap company at `/demo/soap` and market at `/demo/market` use sample data.
+- A listing can remain public without hosted applications. Organizer status and claim review still control access. In the vendor list, an approved organizer can invite an existing maker or give an outside vendor a private offer. Share private links only with their intended recipient. The list tracks form and license status and links to the organizer’s portal. Keep documents in that portal.
+- Paid offers default to a 72-hour hold after acceptance, bounded by the start of the event. The organizer can change confirmation, duration and expiry handling. Manual review is the default. Open invoices and payments under review prevent automatic release. The reminder task runs every 15 minutes. Event schedules require explicit opt-in. Email delivery also requires the existing marketplace email configuration. Outgoing reminders recheck the missing items.
+- Optional pilot terms apply only after enrollment. The first event is free. Each later confirmed, fully paid booth with a positive fee adds $1 up to $40 per event, or $0.75 up to $30 for a qualifying paid Everbranch subscription. The enrollment stores the terms. HQ reports an estimate. The app does not charge the organizer for pilot enrollment.
+- Organizers receive booth payments in their own Square location. Customer card sales remain with the selling maker. Online orders retain the storefront checkout. Manual payments and waivers stay available separately. For closeout, compare counted cash to expected cash and reconcile direct EBT, market tokens and vendor reimbursements separately. Record totals only. Never enter card numbers, PINs or customer benefit account details.
+- The private `/account/my-markets` passport accepts verified Pay sales from reviewed links or eligible collected pickups. Sponsor reservations use the event budget. The organizer checks one-use codes and current transaction eligibility at redemption. Existing maker rewards are independent. Market Mondays and sponsored offers have separate opt-ins. The public roundup is at `/mondays`. HQ can review event links, placements, budgets and operational exceptions.
+
+### Activation and recovery
+
+Keep `MARKETPLACE_BOOTH_INVOICES`, `MARKETPLACE_BOOTH_LIVE_VERIFIED`, `MARKETPLACE_BOOTH_DEPOSITS` and `MARKETPLACE_MONDAY_DELIVERY` off until their respective workflows are ready. Never use live provider credentials in local tests. For invoicing, verify the consented organizer, merchant and location, invoice creation, payment, duplicate delivery, cancellation and refund in a local or testing Square sandbox. Verify event attribution and closeout with the seller’s device before offering it at a market.
+
+The Square webhook is `/webhooks/booth-invoices` on the configured public HTTPS host. Configure the exact public URL and a dedicated `MARKETPLACE_BOOTH_SIGNATURE_KEY` through the deployment secret store. Reauthorize only the participating organizer for invoice, order and customer scopes. Investigate a pending or ambiguous invoice in Square and reconcile it before issuing another request or releasing the space. The scheduled reconciler runs every five minutes when enabled. Keep existing obligations under review even if new billing is paused.
+
+Market Mondays uses the existing email configuration and checks consent at delivery. The Monday delivery window is 8 am to 6 pm Eastern. Review the audience selection and sponsorship disclosures with test recipients before enabling. To pause the roundup, disable `MARKETPLACE_MONDAY_DELIVERY`. To stop scheduled vendor requests for one event, disable that event’s schedule.
+
 ## Community publishing
 
 Shoppers sign in on the verified marketplace host to submit posts and replies at `/community`. Personal contributions use the public name entered for that submission, with “Market member” as the default. Active maker owners can represent an approved shop. Verified organizers can represent their assigned published market. The operator checks attribution again before publication.

@@ -7,8 +7,10 @@ use App\Models\Marketplace\Identity;
 use App\Models\Marketplace\MakerApplication;
 use App\Models\Marketplace\Market;
 use App\Models\Marketplace\MarketCall;
+use App\Models\Marketplace\VendorAccount;
 use App\Services\Marketplace\MarketApplications;
 use App\Services\Marketplace\MarketplaceAccess;
+use App\Services\Marketplace\MarketPlan;
 use App\Services\Marketplace\MarketQuestions;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -32,13 +34,14 @@ class ApplicationsController extends Controller
         $maker = $makerId && $identity ? $shops->firstWhere('id', $makerId) : ($shops->count() === 1 ? $shops->first() : null);
         abort_if($identity && $makerId && ! $maker, 403);
         $entry = $maker ? MakerApplication::find(MakerApplication::keyFor($marketId, $maker->id)) : null;
+        $vendor = $maker ? VendorAccount::where('market_id', $marketId)->where('maker_id', $maker->id)->whereIn('status', VendorAccount::ACTIVE)->first() : null;
         $participation = $maker ? $market->makers()->whereKey($maker->id)->first()?->pivot : null;
         $editable = $call && $market->starts_at->isFuture() && ! in_array($participation?->status, ['invited', 'applied', 'approved'], true)
             && ($entry?->status === 'revision' || ($call->accepting($market) && in_array($entry?->status, [null, 'draft', 'withdrawn'], true)));
 
         $reuse = $editable && $maker && $identity ? MarketQuestions::previous($call, $maker->id, $identity->id) : [];
 
-        return response()->view('marketplace.applications.apply', compact('reuse', 'market', 'call', 'identity', 'shops', 'maker', 'entry', 'participation', 'editable'))
+        return response()->view('marketplace.applications.apply', compact('vendor', 'reuse', 'market', 'call', 'identity', 'shops', 'maker', 'entry', 'participation', 'editable'))
             ->header('Cache-Control', 'private, no-store');
     }
 
@@ -80,11 +83,12 @@ class ApplicationsController extends Controller
             ->with('maker')->oldest('submitted_at')->get()->sortByDesc(fn ($entry) => $entry->score() ?? 0);
         $owned = $identity->memberships()->where('active', true)->pluck('maker_id');
         $roster = $market->makers()->wherePivotIn('status', ['approved', 'invited'])->orderBy('name')->get();
+        $held = VendorAccount::where('market_id', $marketId)->whereIn('status', VendorAccount::ACTIVE)->whereNotNull('booth')->get();
         $reserved = $this->applications->reserved($marketId);
-        $estimate = $this->applications->estimate($market, $call);
+        $estimate = app(MarketPlan::class)->quote($marketId, $identity->id);
         $editable = in_array($market->status, ['draft', 'published'], true) && $market->ends_at->isFuture();
 
-        return response()->view('marketplace.applications.manage', compact('market', 'identity', 'call', 'entries', 'owned', 'roster', 'reserved', 'estimate', 'editable'))
+        return response()->view('marketplace.applications.manage', compact('held', 'market', 'identity', 'call', 'entries', 'owned', 'roster', 'reserved', 'estimate', 'editable'))
             ->header('Cache-Control', 'private, no-store');
     }
 

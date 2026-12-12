@@ -4,6 +4,9 @@
 <div class="page-shell"><h1>Advertising inquiries</h1><p>Review requests and respond to makers. Record delivered results from verified campaign reports.</p>
 @forelse($requests as $ad)
 <details class="panel"><summary><strong>{{ $ad->title }}</strong> · {{ $ad->maker_name }} · {{ ucfirst($ad->status) }}</summary>
+    @if($ad->placement === 'mondays' && $ad->status === 'reviewing')
+        <a class="text-link" href="{{ route('marketplace.operator.campaigns', ['request_id' => $ad->id]) }}">Review Market Mondays placement</a>
+    @endif
     <p>{{ \App\Services\Marketplace\MarketplaceAdvertising::PLACEMENTS[$ad->placement] }} · Requested {{ $ad->desired_start }} · Budget ${{ number_format($ad->budget_cents/100, 2) }}</p><p>{{ $ad->brief }}</p>
     <form class="stack" method="post" action="{{ route('marketplace.operator.advertising.review', $ad->id) }}">@csrf
         <label>Review status<select name="status">@foreach(['reviewing','declined','closed'] as $status)<option @selected($ad->status === $status)>{{ $status }}</option>@endforeach</select></label>

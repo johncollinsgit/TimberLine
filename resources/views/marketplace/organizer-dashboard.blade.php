@@ -37,6 +37,11 @@
             <header class="heading-row"><h2>{{ $market->name }}</h2><span class="badge">{{ ucfirst($market->status) }}</span></header>
             @if(! $market->superseded_by_market_id)
                 <a class="button compact secondary" href="{{ route('marketplace.public.applications.manage', $market->id) }}">Applications &amp; booths</a>
+                <a class="button compact secondary" href="{{ route('marketplace.public.organizer.vendors', $market->id) }}">Vendor desk</a>
+                @if($market->status === 'published')
+                    <a class="button compact secondary" href="{{ route('marketplace.public.organizer.closeout', $market->id) }}">Cash box &amp; SNAP</a>
+                @endif
+                <a class="button compact secondary" href="{{ route('marketplace.public.organizer.payments', $market->id) }}">Booth payments</a>
             @endif
             <p><time datetime="{{ $start->toIso8601String() }}">{{ $start->format('D, M j, Y · g:i a') }}</time>–<time datetime="{{ $end->toIso8601String() }}">{{ $end->format($start->isSameDay($end) ? 'g:i a T' : 'D, M j, Y · g:i a T') }}</time><br>{{ $market->address }}</p>
             @if($editable || $market->cover_photo)

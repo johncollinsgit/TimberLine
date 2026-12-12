@@ -7,6 +7,7 @@ use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\Market;
 use App\Services\Marketplace\MakerPromise;
 use App\Services\Marketplace\MarketplaceAccess;
+use App\Services\Marketplace\OrganizerInvites;
 use BaconQrCode\Renderer\Image\SvgImageBackEnd;
 use BaconQrCode\Renderer\ImageRenderer;
 use BaconQrCode\Renderer\RendererStyle\RendererStyle;
@@ -21,6 +22,20 @@ class FieldController extends Controller
         $url = route('marketplace.public.join', array_filter(['role' => 'maker', 'via' => 'invite', 'event' => $market?->id]));
 
         return $this->card($url, $market?->name, false);
+    }
+
+    public function organizerCard()
+    {
+        return $this->card(route('marketplace.public.join', OrganizerInvites::LINK), null, false, true);
+    }
+
+    public function organizerApp(Request $request, MarketplaceAccess $access)
+    {
+        if ($access->identity($request)) {
+            return redirect()->route('marketplace.public.organizer.dashboard');
+        }
+
+        return view('marketplace.get-app', ['organizerApp' => true]);
     }
 
     public function markets()
@@ -42,12 +57,12 @@ class FieldController extends Controller
         return $this->card(route('marketplace.public.maker', $maker->slug), $maker->name, true);
     }
 
-    private function card(string $url, ?string $label, bool $booth)
+    private function card(string $url, ?string $label, bool $booth, bool $organizer = false)
     {
         $writer = new Writer(new ImageRenderer(new RendererStyle(880, 4), new SvgImageBackEnd));
         $image = 'data:image/svg+xml;base64,'.base64_encode($writer->writeString($url));
 
-        return response()->view('marketplace.invite', compact('image', 'label', 'url', 'booth'))
+        return response()->view('marketplace.invite', compact('image', 'label', 'url', 'booth', 'organizer'))
             ->header('X-Marketplace-Card', $booth || $label ? 'personalized' : 'public');
     }
 

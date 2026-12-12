@@ -11,6 +11,7 @@ use App\Models\Marketplace\MarketOrganizer;
 use App\Models\Marketplace\Order;
 use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\MemberSession;
+use App\Services\Marketplace\OrganizerInvites;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
@@ -36,8 +37,13 @@ class AccountController extends Controller
         }
         $pendingProvider = in_array($request->query('provider'), ['google', 'facebook'], true) ? $request->query('provider') : null;
         $followMaker = ! $identity && $request->boolean('follow') ? $this->returnMaker($request) : null;
-        if ($invitation && ! $pendingProvider && ! $followMaker && ! $request->session()->has('errors')) {
-            return response()->view('marketplace.get-app')->header('Cache-Control', 'private, no-store');
+        $organizerApp = $joining && $role === 'market' && in_array($request->query('via'), [OrganizerInvites::LINK['via'], 'organizer_invite'], true)
+            && ! $request->hasAny(['claim_market', 'action']);
+        if ($organizerApp && ! $identity) {
+            OrganizerInvites::opened($request);
+        }
+        if (($invitation || $organizerApp) && ! $pendingProvider && ! $followMaker && ! $request->session()->has('errors')) {
+            return response()->view('marketplace.get-app', compact('organizerApp'))->header('Cache-Control', 'private, no-store');
         }
 
         $shops = $identity?->memberships()->where('active', true)->where('role', 'owner')->with('maker')->get() ?? collect();

@@ -9,7 +9,7 @@
     @if($item['affiliate'] ?? false)<small>Affiliate link · We may earn a commission.</small>@endif
     @if(($item['purchase_mode'] ?? '') === 'quote')
         <a class="shop-maker-link" href="{{ $item['product_url'] }}" rel="sponsored external">Ask the maker for a quote</a>
-    @else
+    @elseif(($referralSource ?? null) !== 'profile' || !empty($item['checkout_url']))
         <a class="shop-maker-link" href="{{ $item['checkout_url'] ?? $detailUrl }}">{{ isset($item['checkout_url']) ? 'Shop this product' : 'Preview and save' }}</a>
     @endif
     @include('marketplace.partials.save-referral')

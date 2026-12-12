@@ -27,8 +27,13 @@ final class PosSquareSetupController extends Controller
             'actor_id' => $request->user()->id, 'runtime_id' => $this->store->runtime(), 'expires' => time() + 600,
             'environment' => config('pos_live.square_environment'), 'redirect' => $redirect]);
         $origin = config('pos_live.square_environment') === 'production' ? 'https://connect.squareup.com' : 'https://connect.squareupsandbox.com';
+        $scope = 'MERCHANT_PROFILE_READ PAYMENTS_READ PAYMENTS_WRITE PAYMENTS_WRITE_IN_PERSON PAYOUTS_READ';
+        if ($request->boolean('booth_invoices')) {
+            abort_unless(config('marketplace.enabled') && config('marketplace.booth_invoices') && ! config('enterprise.runtime'), 403);
+            $scope .= ' CUSTOMERS_READ CUSTOMERS_WRITE ORDERS_READ ORDERS_WRITE INVOICES_READ INVOICES_WRITE';
+        }
         $url = $origin.'/oauth2/authorize?'.http_build_query(['client_id' => config('pos_live.square_application_id'),
-            'scope' => 'MERCHANT_PROFILE_READ PAYMENTS_READ PAYMENTS_WRITE PAYMENTS_WRITE_IN_PERSON PAYOUTS_READ',
+            'scope' => $scope,
             'state' => $state, 'session' => 'false', 'redirect_uri' => $redirect]);
 
         return redirect()->away($url)->withHeaders(['Cache-Control' => 'private, no-store', 'Referrer-Policy' => 'no-referrer']);

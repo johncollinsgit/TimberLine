@@ -8,6 +8,7 @@
         <article><h3>Maker Feed spotlight</h3><p>Introduce your shop with a photo or short film about the work behind a collection.</p></article>
         <article><h3>Shop category feature</h3><p>Show a relevant product to people already browsing its category.</p></article>
         <article><h3>Market-day feature</h3><p>Help shoppers find your booth and eligible goods at a market you’re confirmed to attend.</p></article>
+        <article><h3>Market Mondays</h3><p>A reviewed, clearly labeled sponsorship costs $25–$75. Tell us which market you’re attending. Editorial picks are free.</p><a class="text-link" href="{{ route('marketplace.public.mondays') }}">See this week’s roundup</a></article>
     </div>
     <section class="panel"><h2>How the advertising pilot works</h2>
         <ol class="hub-steps"><li>Choose a placement, describe your creative, and set your maximum budget.</li><li>Review a proposal showing where your ad will appear, its dates, price, delivery commitment and what happens if it falls short. You approve the offer before booking. Submitting an inquiry is free.</li><li>Shoppers see <strong>Local Ad</strong> alongside the advertiser’s name. Your private Stats page shows verified views, clicks, spend and sales attributed to the campaign when those figures are available.</li></ol>

@@ -89,6 +89,14 @@ class MarketplaceHq
         $from = $to->startOfDay()->subDays($days - 1);
         $earnings = $this->earnings($from->utc(), $to->utc());
         $traffic = DB::table('marketplace_invite_visits')->whereBetween('opened_at', [$from->utc(), $to->utc()]);
+        $organizerVisits = DB::table('marketplace_audits')->where('action', OrganizerInvites::OPENED)
+            ->whereBetween('created_at', [$from->utc(), $to->utc()]);
+        $organizerFunnel = [
+            'Organizer link visits' => (clone $organizerVisits)->count(),
+            'Organizer sign-ins' => DB::table('marketplace_audits')->where('action', OrganizerInvites::JOINED)
+                ->whereIn('subject_id', $organizerVisits->select('id'))->where('created_at', '<=', $to->utc())
+                ->distinct()->count('subject_id'),
+        ];
         $owners = DB::table('marketplace_memberships as m')->joinSub((clone $traffic)->select('identity_id')->distinct(), 'v', 'm.identity_id', '=', 'v.identity_id')
             ->join('marketplace_makers as b', 'b.id', '=', 'm.maker_id')->where('m.role', 'owner')->where('m.active', true)->where('b.created_at', '>=', $from->utc());
         $funnel = [
@@ -132,6 +140,6 @@ class MarketplaceHq
         ];
         $unsigned = $unsigned->orderBy('name')->limit(30)->get(['id', 'name']);
 
-        return compact('days', 'from', 'to', 'attention', 'unsigned', 'earnings', 'names', 'makers', 'saved', 'posts', 'clips', 'events', 'sources', 'funnel');
+        return compact('days', 'from', 'to', 'attention', 'unsigned', 'earnings', 'names', 'makers', 'saved', 'posts', 'clips', 'events', 'sources', 'funnel', 'organizerFunnel');
     }
 }

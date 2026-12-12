@@ -144,14 +144,28 @@ class MarketplaceNotifications
             $ask->status === 'approved' ? 'Your event pickup request was approved. Review the terms and pay to reserve it.' : 'The maker declined your event pickup request.');
     }
 
-    private function notifyOwners(Maker $maker, string $kind, string $event, string $message, ?int $except = null): void
+    public function vendorReminder(Maker $maker, Market $market, int $vendorId, int $auditId, array $items, ?string $due): int
+    {
+        $name = \Illuminate\Support\Str::limit($market->name, 48);
+        $date = $market->starts_at->timezone($market->timezone)->format('M j, Y');
+        $message = $name.' ('.$date.') · '.($items ? 'Still needed · '.implode(', ', $items).'.' : 'Review your private booth details.');
+        if ($due) {
+            $message .= ' Due '.$due.'.';
+        }
+
+        return $this->notifyOwners($maker, 'vendor_reminder', (string) $auditId, \Illuminate\Support\Str::limit($message, 250), subject: $vendorId);
+    }
+
+    private function notifyOwners(Maker $maker, string $kind, string $event, string $message, ?int $except = null, ?int $subject = null): int
     {
         $owners = Membership::where('maker_id', $maker->id)->where('active', true)->where('role', 'owner')
             ->whereHas('identity', fn ($identity) => $identity->where('active', true))
             ->when($except, fn ($query) => $query->where('identity_id', '!=', $except))->distinct()->pluck('identity_id');
         foreach ($owners as $recipient) {
-            $this->record($recipient, $kind, $event, $maker->id, $maker->id, $message);
+            $this->record($recipient, $kind, $event, $subject ?? $maker->id, $maker->id, $message);
         }
+
+        return $owners->count();
     }
 
     private function deliveryKey(string $kind, string $event): string

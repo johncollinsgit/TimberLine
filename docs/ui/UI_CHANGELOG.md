@@ -4,6 +4,16 @@ Approved shop owners and organizers of current published markets can browse the 
 
 Active trial owners can compare two market budgets in memory, print a booth QR sign and make a Story for each confirmed date. Shoppers manage Market Monday subscriptions in **Event alerts**. Existing email and text choices stay unchanged.
 
+## Running a market
+
+Makers and organizers can open separate invitations and try a sample business before signing up. The organizer dashboard links to applications, the vendor list, payments and end-of-day counts. Customers can manage a private passport, their local roundup and sponsored offers in My Markets. HQ separates estimated pilot fees from money collected by vendors and organizers.
+
+## Maker pages and market dates
+
+Maker profiles lead with a wide banner, logo, location and Follow button. Open the bell for alerts, the share button for a link or the About section for the maker’s story. The phone navigation opens Shorts directly. Watch stays in the menu.
+
+The Markets tab shows dates, local hours, confirmed booth numbers and directions. Event and venue photography takes priority over maker or product photos. Save keeps a shortlist in this browser. Add to calendar downloads an event file. Past dates have no planning controls.
+
 ## Watching maker videos
 
 Public Shorts and the private Maker Plus feed start muted. Tap the speaker to keep sound on as you swipe. Changing the volume or caption setting carries through to the next Short. Opening a fresh feed starts muted again.

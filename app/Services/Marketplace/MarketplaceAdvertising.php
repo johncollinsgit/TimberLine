@@ -7,7 +7,7 @@ use Illuminate\Support\Facades\DB;
 
 class MarketplaceAdvertising
 {
-    public const PLACEMENTS = ['maker_feed' => 'Maker Feed spotlight', 'shop' => 'Shop category feature', 'market' => 'Market-day feature'];
+    public const PLACEMENTS = ['maker_feed' => 'Maker Feed spotlight', 'shop' => 'Shop category feature', 'market' => 'Market-day feature', 'mondays' => 'Market Mondays ($25–$75)'];
 
     public function summary(int $makerId, CarbonImmutable $from, CarbonImmutable $until): array
     {

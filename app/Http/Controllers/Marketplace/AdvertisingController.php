@@ -37,7 +37,8 @@ class AdvertisingController extends Controller
         $data = $request->validate([
             'placement' => ['required', Rule::in(array_keys(MarketplaceAdvertising::PLACEMENTS))],
             'title' => 'required|string|max:120', 'brief' => 'required|string|max:2000',
-            'budget' => 'required|integer|min:0|max:100000', 'desired_start' => 'required|date_format:Y-m-d|after_or_equal:today',
+            'budget' => $request->input('placement') === 'mondays' ? 'required|integer|between:25,75' : 'required|integer|min:0|max:100000',
+            'desired_start' => 'required|date_format:Y-m-d|after_or_equal:today',
         ]);
         DB::table('marketplace_ad_requests')->insert([
             'maker_id' => $id, 'title' => $data['title'], 'placement' => $data['placement'], 'brief' => $data['brief'],

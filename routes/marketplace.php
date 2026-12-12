@@ -60,6 +60,18 @@ if (config('marketplace.host')) {
         require __DIR__.'/marketplace-bring.php';
         require __DIR__.'/marketplace-purchases.php';
         require __DIR__.'/marketplace-field.php';
+        require __DIR__.'/marketplace-appearance-tools.php';
+        require __DIR__.'/marketplace-demo.php';
+        require __DIR__.'/marketplace-closeout.php';
+        require __DIR__.'/marketplace-mondays.php';
+        Route::get('/account/my-markets', [\App\Http\Controllers\Marketplace\MarketLifeController::class, 'index'])->name('market-life');
+        require __DIR__.'/marketplace-life.php';
+        Route::prefix('organizer/markets/{marketId}/payments')->whereNumber('marketId')->controller(\App\Http\Controllers\Marketplace\BoothPaymentController::class)->group(function () {
+            Route::get('/', 'index')->name('organizer.payments');
+            Route::post('/', 'update')->middleware('throttle:30,1,mm-booth-pay')->name('organizer.payments.update');
+        });
+        Route::post('/webhooks/booth-invoices', [\App\Http\Controllers\Marketplace\BoothPaymentController::class, 'webhook'])
+            ->withoutMiddleware([\Illuminate\Foundation\Http\Middleware\VerifyCsrfToken::class])->name('organizer.invoice.webhook');
         require __DIR__.'/marketplace-event-pickup.php';
         Route::post('/account/orders/{orderId}/lines/{lineId}/returns', [\App\Http\Controllers\Marketplace\MakerReturnController::class, 'requestReturn'])->whereNumber(['orderId', 'lineId'])->middleware('throttle:12,1')->name('returns.request');
         Route::get('/maker/{makerId}/returns', [\App\Http\Controllers\Marketplace\MakerReturnController::class, 'maker'])->whereNumber('makerId')->name('returns.maker');
@@ -193,6 +205,8 @@ if (config('marketplace.host')) {
 }
 
 Route::middleware(['auth', MarketplaceAppHost::class])->prefix('marketplace')->name('marketplace.workspace.')->group(function (): void {
+    Route::match(['get', 'post'], '/organizer-connect/{token}', [\App\Http\Controllers\Marketplace\BoothPaymentController::class, 'connect'])
+        ->where('token', '[A-Za-z0-9]{64}')->middleware('throttle:15,1')->name('organizer-connect');
     Route::get('/connect/{token}', [WorkspaceController::class, 'show'])->name('connect');
     Route::post('/connect/{token}', [WorkspaceController::class, 'connect'])->name('connect.save');
     Route::get('/workspaces/{id}', [WorkspaceController::class, 'catalog'])->name('catalog');
@@ -222,6 +236,8 @@ Route::middleware(['auth', MarketplaceAppHost::class.':operator'])->prefix('mark
     Route::post('/support/{messageId}/read', [\App\Http\Controllers\Marketplace\SupportInboxController::class, 'markRead'])->whereNumber('messageId')->name('support.read');
     Route::get('/support/{messageId}/media/{sid}', [\App\Http\Controllers\Marketplace\SupportMediaController::class, 'show'])->whereNumber('messageId')->where('sid', '(ME|RE)[a-fA-F0-9]{32}')->name('support.media');
     Route::get('/', [OperatorController::class, 'index'])->name('index');
+    require __DIR__.'/marketplace-campaigns.php';
+    require __DIR__.'/marketplace-program-hq.php';
     Route::get('/hq', \App\Http\Controllers\Marketplace\HqController::class)->name('hq');
     Route::post('/stripe-sandbox', [OperatorController::class, 'stripeSandbox'])->middleware('throttle:6,1')->name('stripe-sandbox');
     Route::post('/market-organizers/{assignmentId}', [\App\Http\Controllers\Marketplace\OrganizerController::class, 'review'])->whereNumber('assignmentId')->name('markets.organizers');
