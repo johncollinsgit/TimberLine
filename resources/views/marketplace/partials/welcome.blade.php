@@ -3,7 +3,7 @@
         <div class="welcome-card">
             <form method="dialog"><button class="welcome-close" aria-label="Close welcome">×</button></form>
             <div class="welcome-copy">
-                <img class="welcome-wordmark" src="/images/marketplace/markets-makers-wordmark.png" width="800" height="194" alt="Markets &amp; Makers">
+                <img class="welcome-wordmark" src="/images/marketplace/markets-makers-wordmark.png?v=tent" width="800" height="270" alt="Markets &amp; Makers">
                 <h2 tabindex="-1" autofocus>Support local in the most fun way possible.</h2>
                 <p>The social network for makers.</p>
                 <a class="button" data-community-preview href="{{ route('marketplace.public.home', ['preview' => 'community']) }}">Join the community</a>
