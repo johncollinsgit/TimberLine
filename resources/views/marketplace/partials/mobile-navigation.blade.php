@@ -1,12 +1,13 @@
 @php
     $feedCurrent = request()->is('/');
-    $watchCurrent = request()->is('watch', 'watch/*') && !request()->is('watch/live', 'watch/live/*');
+    $shortsCurrent = request()->is('watch/clips');
     $shopCurrent = request()->is('shop', 'shop/*', 'products/*', 'cart', 'checkout/*');
     $marketsCurrent = request()->is('markets', 'markets/*');
     $moreLinks = [
         ['Market Feed', '/market-feed', ['market-feed']],
         ['Makers', '/makers', ['makers', 'makers/*']],
         ['Community', '/community/network', ['community', 'community/*']],
+        ['Watch', '/watch', $shortsCurrent || request()->is('watch/live', 'watch/live/*') ? [] : ['watch', 'watch/*']],
         ['Watch Live', '/watch/live', ['watch/live', 'watch/live/*']],
         ['Get the app', '/get-app', ['get-app']],
         ['Invite a maker', '/invite', ['invite']],
@@ -15,7 +16,7 @@
     ];
     if ($guestAccount ?? false) {
         $moreLinks = [
-            ['Maker Feed', '/', ['/']], ['Watch', '/watch', ['watch']], ['Shop', '/shop', ['shop', 'shop/*']],
+            ['Maker Feed', '/', ['/']], ['Shorts', '/watch/clips', ['watch/clips']], ['Shop', '/shop', ['shop', 'shop/*']],
             ['Markets', '/markets', ['markets', 'markets/*']], ...$moreLinks,
         ];
     }
@@ -37,9 +38,9 @@
         <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m3 3-2 6v2a3 3 0 0 0 2 2.8V21h18v-7.2a3 3 0 0 0 2-2.8V9l-2-6H3Zm3 11c1 0 2-.5 2.6-1.3a4 4 0 0 0 6.8 0A3.4 3.4 0 0 0 18 14v4h-5v-3H9v3H6v-4Z" fill-rule="evenodd"/></svg>
         <span>Markets</span>
     </a>
-    <a href="{{ $marketRoot }}/watch" @if($watchCurrent) aria-current="{{ request()->is('watch') ? 'page' : 'location' }}" @endif>
-        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zm5 3v10l8-5z" fill-rule="evenodd"/></svg>
-        <span>Watch</span>
+    <a href="{{ $marketRoot }}/watch/clips" @if($shortsCurrent) aria-current="page" @endif>
+        <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M10 8v8l6-4z"/></svg>
+        <span>Shorts</span>
     </a>
     <details class="market-phone-menu" data-market-menu>
         <summary @class(['section-current' => $inMenu])>

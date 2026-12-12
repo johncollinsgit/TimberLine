@@ -116,7 +116,8 @@ test('visitors can navigate between every public destination and return to their
     const current = navigation.locator('a[aria-current="page"]');
     const menu = navigation.locator('summary');
     if (mobile) {
-        await expect(navigation.getByRole('link')).toHaveText(['Feed', 'Shop', 'Markets', 'Watch']);
+        await expect(navigation.getByRole('link')).toHaveText(['Feed', 'Shop', 'Markets', 'Shorts']);
+        await expect(navigation.getByRole('link', {name: 'Shorts'})).toHaveAttribute('href', /\/watch\/clips$/);
         await menu.click();
         await page.keyboard.press('Escape');
         await expect(menu).toBeFocused();
@@ -126,7 +127,7 @@ test('visitors can navigate between every public destination and return to their
 
     const headings = new Set<string>();
     for (const { label, path } of destinations) {
-        const inMenu = mobile && !['Maker Feed', 'Markets', 'Watch'].includes(label);
+        const inMenu = mobile && !['Maker Feed', 'Markets'].includes(label);
         const text = mobile && label === 'Maker Feed' ? 'Feed' : label;
         if (inMenu) await menu.click();
         await navigation.getByRole('link', { name: text, exact: true }).click();

@@ -1,5 +1,10 @@
 import { test, expect, Page } from '@playwright/test';
 import fs from 'node:fs';
+
+// The management suite serves static HTML via page.route. It has neither an
+// install endpoint nor the public invitation cache used by the live app.
+test.use({ serviceWorkers: 'block' });
+
 const tabs = ['overview','makers','listings','orders','customers','discounts','markets','pickups','rates','statements','payments','connections','activity'];
 async function fixture(page: Page, role = 'preview', tab = 'overview', simulatedSave = false) {
     const errors: string[] = [], writes: string[] = [];
@@ -18,9 +23,9 @@ async function fixture(page: Page, role = 'preview', tab = 'overview', simulated
         if (url.pathname === '/qa/shopper') name='shopper';
         if (!name) return route.continue();
         const html=fs.readFileSync('storage/framework/testing/marketplace-console/'+name+'.html','utf8')
-            .replaceAll('https://app.theeverbranch.test','http://127.0.0.1:4178')
-            .replaceAll('https://marketsandmakers.test','http://127.0.0.1:4178')
-            .replaceAll('http://localhost','http://127.0.0.1:4178');
+            .replaceAll('https://app.theeverbranch.test',url.origin)
+            .replaceAll('https://marketsandmakers.test',url.origin)
+            .replaceAll('http://localhost',url.origin);
         return route.fulfill({contentType:'text/html',body:html});
     });
     const path=role==='maker' ? '/maker/1' : role==='shopper' ? '/qa/shopper' : '/marketplace/'+(role==='preview'?'preview':'operations')+'?tab='+tab;
