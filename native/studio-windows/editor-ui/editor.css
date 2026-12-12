@@ -149,50 +149,21 @@ button.primary:hover {
 }
 .brand {
     display: flex;
-    align-items: baseline;
-    gap: 4px;
+    align-items: center;
+    gap: 7px;
     white-space: nowrap;
     font-size: 17px;
     letter-spacing: -0.65px;
 }
-.brand b {
-    font-weight: 720;
+.brand img {
+    display: block;
+    width: 7.2em;
+    height: auto;
+    filter: brightness(0) invert(1);
 }
 .brand > span:last-child {
     color: #b0b0b8;
     font-weight: 410;
-}
-.brandmark {
-    position: relative;
-    align-self: center;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 2px;
-    height: 27px;
-    width: 30px;
-    border-radius: 7px;
-    background: var(--orange);
-    transform: skew(-8deg);
-    margin-right: 6px;
-}
-.brandmark i {
-    background: #251911;
-    width: 3px;
-    border-radius: 2px;
-    transform: rotate(10deg);
-}
-.brandmark i:nth-child(1) {
-    height: 7px;
-}
-.brandmark i:nth-child(2) {
-    height: 14px;
-}
-.brandmark i:nth-child(3) {
-    height: 19px;
-}
-.brandmark i:nth-child(4) {
-    height: 10px;
 }
 .project-picker {
     border-left: 1px solid var(--line);

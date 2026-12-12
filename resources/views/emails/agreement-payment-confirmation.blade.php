@@ -9,7 +9,7 @@
 <div style="display:none;max-height:0;overflow:hidden;opacity:0;">Thank you, {{ $agreement->tenant->name }}. Your payment of {{ strtoupper($receipt->currency) }} {{ number_format($receipt->total_amount_cents / 100, 2) }} is confirmed.</div>
 <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f4f7f6;"><tr><td align="center" style="padding:40px 16px;">
 <table role="presentation" width="600" cellspacing="0" cellpadding="0" style="width:100%;max-width:600px;">
-<tr><td style="padding:0 0 28px;"><table role="presentation" cellspacing="0" cellpadding="0"><tr><td><img src="{{ asset('brand/everbranch-mark.png') }}" width="42" height="42" alt="" style="display:block;"></td><td style="padding-left:12px;font-size:25px;font-weight:700;letter-spacing:-1px;color:#123c43;">Everbranch</td></tr></table></td></tr>
+<tr><td style="padding:0 0 28px;">@include('emails.partials.everbranch-logo')</td></tr>
 <tr><td style="padding:36px 28px;background:#ffffff;border:1px solid #dbe4e3;border-top:4px solid #123c43;border-radius:12px;">
 <p style="margin:0 0 16px;font-size:11px;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:#1e5a63;">Payment confirmed</p>
 <h1 style="margin:0 0 16px;font-size:30px;line-height:1.2;letter-spacing:-1px;">Thank you for choosing Everbranch.</h1>

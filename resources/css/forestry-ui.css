@@ -13508,7 +13508,7 @@ body.eb-workflow-picker-open {
   text-decoration: none;
 }
 
-.eb-explorer-brand img {
+.eb-explorer-brand > img {
   height: 2rem;
   width: 2rem;
 }

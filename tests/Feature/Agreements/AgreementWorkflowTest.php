@@ -606,7 +606,7 @@ test('proposal invitation is branded and never includes the legacy access code',
     $sent = sentAgreement(agreementTenant('collins-electric'));
     $mail = new \App\Mail\AgreementProposalMail($sent['agreement'], $sent['url'], $sent['password']);
     $html = $mail->render();
-    expect($html)->toContain('brand/everbranch-mark.png', 'Review your agreement', 'No password needed', $sent['url'])
+    expect($html)->toContain('brand/everbranch-lockup.png', 'Review your agreement', 'No password needed', $sent['url'])
         ->not->toContain($sent['password'], 'Proposal password:', '🌿');
 });
 
@@ -659,7 +659,7 @@ test('paid agreements show the receipt without another acceptance or payment pro
     expect($mail->render())->toContain('Your payment is confirmed.', 'View your agreement')->not->toContain('continue to secure payment');
     $receipt = $order->receipts()->firstOrFail();
     $confirmation = new \App\Mail\AgreementPaymentConfirmationMail($agreement->fresh(), $receipt, $sent['url']);
-    expect($confirmation->render())->toContain('Amount paid', '$358.00', 'View your payment receipt', 'View your signed agreement')
+    expect($confirmation->render())->toContain('brand/everbranch-lockup.png', 'Amount paid', '$358.00', 'View your payment receipt', 'View your signed agreement')
         ->not->toContain('Continue to secure payment', 'Proposal password');
     $receipt->status = 'processing';
     expect(fn () => new \App\Mail\AgreementPaymentConfirmationMail($agreement, $receipt, $sent['url']))->toThrow(InvalidArgumentException::class);

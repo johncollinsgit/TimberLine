@@ -15,8 +15,19 @@ test('the password reset email renders Everbranch branding', function (): void {
 
     // Everbranch branding is present.
     expect($html)->toContain('Everbranch');                 // wordmark / salutation / footer
-    expect($html)->toContain('everbranch-mark.png');        // leaf logo image
+    expect($html)->toContain(asset('brand/everbranch-lockup.png').'?v='.config('everbranch.brand_assets.cache_tag'), 'alt="Everbranch"')
+        ->not->toContain('everbranch-mark.png', 'class="brand-name"');
     expect($html)->toContain('#123c43');                    // brand-green CTA button (inlined theme)
+});
+
+test('the dark Bud email header uses the light Everbranch logo with accessible fallback text', function (): void {
+    $html = view('emails.public-bud-visitor', [
+        'highlights' => [],
+        'actionUrl' => 'https://example.test/confirm',
+    ])->render();
+
+    expect($html)->toContain(asset('brand/everbranch-lockup-light.png').'?v='.config('everbranch.brand_assets.cache_tag'), 'alt="Everbranch"')
+        ->not->toContain('everbranch-lockup.png');
 });
 
 test('the password reset email drops the stock Laravel branding', function (): void {

@@ -109,7 +109,8 @@ html[data-eb-design="workbench"] body.mf-app-shell[data-eb-workspace] {
   letter-spacing: -.05em;
 }
 [data-eb-design] .mf-global-brand-link .mf-global-brand-mark { height: 2rem; width: 2rem; padding: 0; }
-[data-eb-design="evergreen"] .mf-global-brand .mf-global-brand-mark img,
+[data-eb-design="evergreen"] .mf-global-brand .mf-global-brand-link img,
+:is([data-eb-design="studio"],[data-eb-design="workbench"]) .mf-sidebar-brand-wordmark img,
 [data-eb-design="workbench"] .eb-quick-home img { filter: brightness(0) invert(1); }
 .eb-location { display: flex; min-width: 0; align-items: center; gap: .8rem; color: inherit; font-size: .95rem; }
 .eb-location a { opacity: .8; }

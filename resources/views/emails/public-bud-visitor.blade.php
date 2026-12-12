@@ -12,7 +12,7 @@
                 <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:640px;background:#fffdf7;border:1px solid #dce4d6;border-radius:20px;">
                     <tr>
                         <td style="padding:32px 28px 30px;background:#193f30;color:#fffdf7;border-radius:19px 19px 0 0;">
-                            <p style="margin:0 0 20px;color:#dfcd9e;font-size:13px;font-weight:bold;letter-spacing:2px;">EVERBRANCH</p>
+                            <div style="margin:0 0 20px;">@include('emails.partials.everbranch-logo', ['lightLogo' => true])</div>
                             <h1 style="margin:0;font:normal 36px/1.1 Georgia,'Times New Roman',serif;">{{ $highlights === [] ? 'Confirm your email' : 'Your conversation recap' }}</h1>
                         </td>
                     </tr>

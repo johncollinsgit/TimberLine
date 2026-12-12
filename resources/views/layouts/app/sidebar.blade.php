@@ -152,7 +152,7 @@
     @endif
     <a href="{{ $hrefDashboard }}" wire:navigate class="mf-global-brand-link" aria-label="Open Everbranch home">
       <span class="mf-global-brand-mark" aria-hidden="true"><img src="{{ asset('brand/everbranch-mark.svg') }}" alt="" /></span>
-      <span>Everbranch</span>
+      <span><x-brand.wordmark /></span>
     </a>
     <div class="eb-location">
       <a href="{{ $workspaceHome }}" wire:navigate>{{ $isLandlordShell ? 'Organizer' : ($workspaceName ?: $activeTenant?->name ?: 'Workspace') }}</a>
@@ -255,7 +255,13 @@
               @unless($workspaceNavPhoto)
                 <img src="{{ $brandMarkSrc }}" alt="" aria-hidden="true" class="mf-sidebar-brand-mark-image eb-rail-logo-tile" loading="eager" decoding="async" />
               @endunless
-              <span class="mf-sidebar-brand-wordmark">{{ $brandWordmark }}</span>
+              <span class="mf-sidebar-brand-wordmark">
+                @if (! $tenantBrand['themed'] && $brandWordmark === 'Everbranch')
+                  <x-brand.wordmark />
+                @else
+                  {{ $brandWordmark }}
+                @endif
+              </span>
             @endif
           </a>
           <button

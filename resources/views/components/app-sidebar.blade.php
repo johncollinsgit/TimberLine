@@ -31,7 +31,13 @@
             decoding="async"
         />
         <div class="app-sidebar-brand-copy">
-            <strong>{{ $productName }}</strong>
+            <strong>
+                @if (! $brandPresentation['themed'] && $productName === 'Everbranch')
+                    <x-brand.wordmark />
+                @else
+                    {{ $productName }}
+                @endif
+            </strong>
         </div>
     </a>
     <ul class="app-sidebar-list">

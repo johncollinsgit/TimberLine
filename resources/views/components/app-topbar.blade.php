@@ -84,7 +84,13 @@
                     decoding="async"
                 />
                 <div class="app-topbar-brand-copy">
-                    <strong>{{ $productName }}</strong>
+                    <strong>
+                        @if (! $brandPresentation['themed'] && $productName === 'Everbranch')
+                            <x-brand.wordmark />
+                        @else
+                            {{ $productName }}
+                        @endif
+                    </strong>
                 </div>
             </a>
             <nav class="app-topbar-nav" aria-label="Primary navigation">

@@ -48,6 +48,10 @@ try{
         await page.goto(origin+'/rentals');await page.getByRole('heading',{name:'Good to be home.'}).waitFor();
         assert.equal(await page.getByLabel('Demo role').count(),0);
         if(width<700)await page.getByRole('button',{name:'Open navigation'}).click();
+        const wordmark=page.locator('.sidebar .brand').getByRole('img',{name:'Everbranch',exact:true});
+        assert.equal(await wordmark.getAttribute('src'),'/brand/everbranch-wordmark.svg');
+        await wordmark.evaluate(image=>image.decode());
+        assert.equal(await page.locator('.sidebar .brand small').textContent(),'PROPERTY MANAGEMENT');
         await page.locator('.sidebar nav').getByRole('button',{name:'Calendar',exact:true}).click();
         const swaps=page.getByRole('heading',{name:'Swap requests',exact:true}).locator('../..');
         assert.match(await swaps.innerText(),new RegExp(`Dec 6, ${year}`));

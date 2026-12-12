@@ -31,13 +31,13 @@
       setTimeout(() => document.documentElement.classList.remove('wash-boot'), 1900);
     }
   </script>
-  <link rel="stylesheet" href="/brand/watercolor-home/home.css?v=c06abed237d2">
+  <link rel="stylesheet" href="/brand/watercolor-home/home.css?v=a494aabeb3c9">
 
 </head>
 <body>
   <a class="skip-content" href="#explore">Skip to the business stories</a>
   <header class="topbar">
-    <a class="mast-identity" href="#opening" aria-label="Everbranch home"><span class="leaf" aria-hidden="true"></span><span>Everbranch</span></a>
+    <a class="mast-identity" href="#opening" aria-label="Everbranch home"><span class="leaf" aria-hidden="true"></span><img class="carved-word" alt="Everbranch" width="666" height="111" src="/brand/everbranch-wordmark.svg"></a>
     <nav class="primary-links" id="primary-links" aria-label="Main navigation">
       <a href="#audiences-shops">Shops &amp; makers</a>
       <a href="#audiences-field">Service businesses</a>
@@ -61,7 +61,7 @@
       <img class="traveler" src="/brand/watercolor-home/trail-maker.webp" alt="A maker in a hiking jacket, flannel and boots, working on her laptop beside a daypack on a mountain overlook." width="1199" height="1268" fetchpriority="high">
       <div class="hero-message">
         <p class="companion-line">A companion for your business</p>
-        <h1 id="identity"><span class="leaf big-leaf" aria-hidden="true"></span><span>Everbranch</span></h1>
+        <h1 id="identity"><span class="leaf big-leaf" aria-hidden="true"></span><img class="carved-word" alt="Everbranch" width="666" height="111" src="/brand/everbranch-wordmark.svg"></h1>
         <p class="promise">Build your website, keep track of customers and give your team <em>one place to plan the work.</em></p>
         <div class="home-actions">
           <a class="journey" href="/platform/start">Choose a template</a>
@@ -338,7 +338,7 @@
     <button class="eb-scrim" type="button" data-eb-close aria-label="Close workspace menu" tabindex="-1" hidden></button>
     <aside id="demo-teams-rail" class="eb-rail" aria-label="Workspace navigation">
       <div class="eb-brand"><img src="/brand/watercolor-home/mark.png" width="25" height="32" alt="">
-        <div><strong>everbranch</strong><small>TEAMS</small></div>
+        <div><img class="carved-word" alt="Everbranch" width="666" height="111" src="/brand/everbranch-wordmark.svg"><small>TEAMS</small></div>
         <button type="button" class="eb-close" data-eb-close aria-label="Close workspace menu">×</button>
       </div>
       <div class="eb-account"><span>SM</span><div><strong>Saturday makers’ market</strong><small>Fictional workspace</small></div></div>
@@ -398,7 +398,7 @@
     <button class="eb-scrim" type="button" data-eb-close aria-label="Close workspace menu" tabindex="-1" hidden></button>
     <aside id="demo-cafe-rail" class="eb-rail" aria-label="Workspace navigation">
       <div class="eb-brand"><img src="/brand/watercolor-home/mark.png" width="25" height="32" alt="">
-        <div><strong>everbranch</strong><small>TEAMS</small></div>
+        <div><img class="carved-word" alt="Everbranch" width="666" height="111" src="/brand/everbranch-wordmark.svg"><small>TEAMS</small></div>
         <button type="button" class="eb-close" data-eb-close aria-label="Close workspace menu">×</button>
       </div>
       <div class="eb-account"><span>LC</span><div><strong>Laurel Creek Coffee</strong><small>Fictional workspace</small></div></div>
@@ -479,7 +479,7 @@
     <button class="eb-scrim" type="button" data-eb-close aria-label="Close workspace menu" tabindex="-1" hidden></button>
     <aside id="demo-makers-rail" class="eb-rail" aria-label="Workspace navigation">
       <div class="eb-brand"><img src="/brand/watercolor-home/mark.png" width="25" height="32" alt="">
-        <div><strong>everbranch</strong><small>RETAIL</small></div>
+        <div><img class="carved-word" alt="Everbranch" width="666" height="111" src="/brand/everbranch-wordmark.svg"><small>RETAIL</small></div>
         <button type="button" class="eb-close" data-eb-close aria-label="Close workspace menu">×</button>
       </div>
       <div class="eb-account"><span>MF</span><div><strong>Modern Forestry</strong><small>Sample workspace</small></div></div>
@@ -581,7 +581,7 @@
     <button class="eb-scrim" type="button" data-eb-close aria-label="Close workspace menu" tabindex="-1" hidden></button>
     <aside id="demo-field-rail" class="eb-rail" aria-label="Workspace navigation">
       <div class="eb-brand"><img src="/brand/watercolor-home/mark.png" width="25" height="32" alt="">
-        <div><strong>everbranch</strong><small>SERVICE</small></div>
+        <div><img class="carved-word" alt="Everbranch" width="666" height="111" src="/brand/everbranch-wordmark.svg"><small>SERVICE</small></div>
         <button type="button" class="eb-close" data-eb-close aria-label="Close workspace menu">×</button>
       </div>
       <div class="eb-account"><span><img width="32" height="32" src="/brand/watercolor-home/collins-icon.svg" alt=""></span><div><strong>Collins Upstate Electric</strong><small>Sample workspace</small></div></div>
@@ -654,7 +654,7 @@
     <button class="eb-scrim" type="button" data-eb-close aria-label="Close workspace menu" tabindex="-1" hidden></button>
     <aside id="demo-camp-rail" class="eb-rail" aria-label="Workspace navigation">
       <div class="eb-brand"><img src="/brand/watercolor-home/mark.png" width="25" height="32" alt="">
-        <div><strong>everbranch</strong><small>STUDIO</small></div>
+        <div><img class="carved-word" alt="Everbranch" width="666" height="111" src="/brand/everbranch-wordmark.svg"><small>STUDIO</small></div>
         <button type="button" class="eb-close" data-eb-close aria-label="Close workspace menu">×</button>
       </div>
       <div class="eb-account"><span>TC</span><div><strong>Tina Collins</strong><small>Sample workspace</small></div></div>
@@ -729,10 +729,10 @@
 </main>
 
   <footer>
-    <a class="mast-identity" href="#opening" aria-label="Everbranch, back to top"><span class="leaf" aria-hidden="true"></span>Everbranch</a>
+    <a class="mast-identity" href="#opening" aria-label="Everbranch, back to top"><span class="leaf" aria-hidden="true"></span><img class="carved-word" alt="Everbranch" width="666" height="111" src="/brand/everbranch-wordmark.svg"></a>
     <nav class="footer-links" aria-label="Footer navigation"><a href="/platform/start">Start free trial</a><a href="/platform/plans">Pricing</a><a href="/explore/modules">Branches</a><a href="/platform/contact">Contact</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/sms-terms">SMS terms</a><a href="https://theeverbranch.com/login">Log in</a><a class="studio-credit" href="https://evergrovesoftware.com/">Built by Evergrove Software</a></nav>
   </footer>
-  <script src="/brand/watercolor-home/home.js?v=f1d83c862448"></script>
+  <script src="/brand/watercolor-home/home.js?v=11086035d62c"></script>
 
 </body>
 </html>

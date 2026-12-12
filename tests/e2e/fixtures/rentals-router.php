@@ -6,7 +6,7 @@ if (getenv('APP_ENV') !== 'testing' || ! in_array($_SERVER['REMOTE_ADDR'] ?? '',
     exit;
 }
 $path = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
-if (str_starts_with($path, '/build/') || str_starts_with($path, '/images/rentals/') || $path === '/brand/everbranch-mark.svg') {
+if (str_starts_with($path, '/build/') || str_starts_with($path, '/images/rentals/') || in_array($path, ['/brand/everbranch-mark.svg', '/brand/everbranch-wordmark.svg'], true)) {
     return false;
 }
 if ($path !== '/rentals') {

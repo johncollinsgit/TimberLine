@@ -11,7 +11,11 @@
                     <span class="flex h-10 w-10 items-center justify-center rounded-md">
                         <x-app-logo-icon class="me-2 h-7 fill-current text-white" />
                     </span>
-                    {{ config('everbranch.product_name', 'Everbranch') }}
+                    @if (config('everbranch.product_name') === 'Everbranch')
+                        <x-brand.wordmark light width="116" />
+                    @else
+                        {{ config('everbranch.product_name') }}
+                    @endif
                 </a>
 
                 @php

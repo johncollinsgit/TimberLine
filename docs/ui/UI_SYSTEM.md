@@ -425,6 +425,11 @@ Use clear titles plus concise subheadlines that answer:
 - Row hover emphasis should be subtle and calm
 
 ## Logo Usage
+Use [Everbranch Carved serif](../../public/brand/README.md) in every Everbranch
+logo. Use its outlined lettering when a separate leaf is already present.
+For dark surfaces use the white treatment, or the ivory PNG in email.
+Preserve the independent identity of each tenant and product icon.
+
 Brand asset directory: `public/brand/`
 - `everbranch-lockup.svg`: public/product lockup
 - `everbranch-mark.svg`: primary mark for app shells, icons, and tab-sized uses

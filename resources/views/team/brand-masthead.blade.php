@@ -5,6 +5,9 @@
     .eb-teams-product-brand .eb-teams-product-lockup { display: flex; align-items: center; gap: 10px; min-height: 50px; padding: 10px 28px; background: #fff; }
     .eb-teams-product-brand .eb-teams-product-leaf { display: block; flex: 0 0 24px; width: 24px; height: 24px; background-repeat: no-repeat; background-position: center; background-size: contain; }
     .eb-teams-product-brand .eb-teams-product-lockup strong { color: inherit; font: inherit; font-weight: 650; letter-spacing: -.025em; overflow-wrap: anywhere; }
+    @supports (mask-image: url("")) {
+        .eb-teams-word { display: inline-block; width: 111px; height: 19px; vertical-align: -.16em; overflow: hidden; text-indent: -999px; background: currentColor; mask: url('data:image/svg+xml;base64,{{ base64_encode(file_get_contents(public_path(config('everbranch.brand_assets.wordmark')))) }}') center / contain no-repeat; }
+    }
     @media (max-width: 639px) {
         .eb-teams-product-brand .eb-teams-product-lockup { min-height: 48px; padding: 10px 16px; font-size: 17px; }
     }
@@ -27,6 +30,6 @@
     </div>
     <div class="eb-teams-product-lockup">
         <span class="eb-teams-product-leaf" aria-hidden="true" style="background-image: url('{{ asset('brand/everbranch-mark.svg') }}')"></span>
-        <strong>Everbranch Teams</strong>
+        <strong><span class="eb-teams-word">Everbranch</span> Teams</strong>
     </div>
 </div>

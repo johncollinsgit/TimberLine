@@ -20,7 +20,7 @@
 <div style="display:none;max-height:0;overflow:hidden;">Your customers, rewards and email activity for the past week.</div>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:28px 16px;">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;">
-<tr><td style="padding:8px 0 28px;color:#206556;font-size:32px;font-weight:bold;">Everbranch</td></tr>
+<tr><td style="padding:8px 0 28px;">@include('emails.partials.everbranch-logo')</td></tr>
 <tr><td style="background:#ffffff;border:1px solid #dce5e0;border-radius:16px;padding:28px;">
 <p style="margin:0 0 16px;font-size:13px;color:#566a64;">{{ data_get($report, 'tenant.name') }} · {{ data_get($report, 'window.label') }} · Eastern time</p>
 <h1 style="font-size:26px;line-height:1.3;margin:0 0 12px;">Your week at a glance.</h1>

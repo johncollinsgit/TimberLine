@@ -7,7 +7,7 @@
 </head>
 <body style="background:#f1f4ed;color:#193f30;font:16px/1.6 Arial,sans-serif;margin:0;padding:28px 18px;">
     <main style="max-width:540px;margin:6vh auto 0;padding:28px;background:#fffdf7;border:1px solid #dce4d6;border-radius:18px;">
-        <p style="margin:0;letter-spacing:2px;font-weight:bold;font-size:13px;">EVERBRANCH</p>
+        <x-brand.wordmark full width="142" />
         <h1 style="font-family:Georgia,serif;">{{ $confirmed ? 'Email confirmed' : 'Confirm your email' }}</h1>
         @if($confirmed)
             <p>Bud will email your recap after the conversation ends.</p>

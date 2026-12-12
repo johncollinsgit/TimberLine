@@ -20,7 +20,7 @@
 <body>
     <div class="canopy" aria-hidden="true"></div>
     <main>
-        <p class="brand">Everbranch Teams</p>
+        <p class="brand"><x-brand.wordmark full width="130" /> Teams</p>
         <h1>Teams isn’t ready to sign in yet</h1>
         <p>The app is installed, but Teams access hasn’t been enabled. Please try again once your company finishes setup.</p>
         <p class="return">Close this window to return to Everbranch Teams.</p>

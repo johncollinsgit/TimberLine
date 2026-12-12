@@ -1,5 +1,13 @@
 # Everbranch Studio for Windows
 
+![Everbranch](editor-ui/everbranch-lockup.svg)
+
+Studio uses the [Everbranch Carved serif logo](../../public/brand/README.md).
+The editor loads its own local copy for offline use. Run
+`node scripts/generate-everbranch-logos.js` at the repository root when the
+master changes, then include the regenerated SVG with the editor files.
+An exported film uses the identity of the brand it advertises.
+
 ## Open the editor on John's PC
 
 In File Explorer, open `G:\Everbranch\Studio` and double-click **start-studio.cmd**. The timeline opens in its own Edge window when Edge is installed. Choose **New episode** to start, or **Open episode** to select an existing `episode.json`. The project menu beside the Studio name lets you switch episodes. New projects are saved under `G:\Everbranch\Studio\projects`. Recordings, edits and exports stay in the episode folder.

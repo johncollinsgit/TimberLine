@@ -1,5 +1,6 @@
 import { AbsoluteFill, interpolate, useCurrentFrame } from "remotion";
 import { BusinessPhotoCards } from "../components/BusinessPhotoCards";
+import { EverbranchLogo } from "../components/EverbranchLogo";
 import { brand, type } from "../design/tokens";
 import { CameraMove, Reveal } from "../motion/primitives";
 
@@ -24,7 +25,7 @@ const FounderIntro = () => {
       <div style={{ position: "absolute", right: 160, bottom: 130, left: 160, textAlign: "center" }}>
         <Reveal at={65} duration={26} y={20}><h1 style={{ margin: 0, fontFamily: type.display, fontSize: 82, fontWeight: 500, letterSpacing: "-.055em" }}>Your commerce runs everywhere.</h1></Reveal>
         <Reveal at={108} duration={22} y={12}><p style={{ margin: "20px 0 0", color: "#f3c8aa", fontFamily: type.display, fontSize: 49, letterSpacing: "-.045em" }}>Your customer story shouldn’t.</p></Reveal>
-        <Reveal at={160} duration={24} y={10}><div style={{ marginTop: 55, display: "inline-flex", gap: 13, alignItems: "center", color: brand.white, fontFamily: type.sans, fontSize: 28, fontWeight: 800, letterSpacing: "-.04em" }}><span style={{ display: "grid", placeItems: "center", width: 43, height: 43, borderRadius: 12, background: "#f3c8aa", color: brand.deep, fontSize: 30 }}>e</span>everbranch</div></Reveal>
+        <Reveal at={160} duration={24} y={10}><div style={{ marginTop: 55, display: "inline-flex", alignItems: "center", height: 43 }}><EverbranchLogo width={253} onDark /></div></Reveal>
       </div>
     </CameraMove>
   </AbsoluteFill>;
@@ -43,7 +44,9 @@ export const Problem = ({ founderOnly = false }: { founderOnly?: boolean }) => {
       <Reveal at={112} duration={20} y={10}><div style={{ marginTop: 39, color: "#f3c8aa", fontFamily: type.sans, fontSize: 19, fontWeight: 800, letterSpacing: ".12em", textTransform: "uppercase" }}>Retail · wholesale · field service</div></Reveal>
     </div>
     <div style={{ position: "absolute", top: 247, left: 1000 }}><BusinessPhotoCards compact /></div>
-    <Reveal at={144} duration={22} y={10}><div style={{ position: "absolute", bottom: 113, left: 170, display: "inline-flex", gap: 13, alignItems: "center", color: brand.white, fontFamily: type.sans, fontSize: 28, fontWeight: 800, letterSpacing: "-.04em" }}><span style={{ display: "grid", placeItems: "center", width: 43, height: 43, borderRadius: 12, background: "#f3c8aa", color: brand.deep, fontSize: 30 }}>e</span>everbranch</div></Reveal>
+    <div style={{ position: "absolute", bottom: 113, left: 170 }}>
+      <Reveal at={144} duration={22} y={10}><EverbranchLogo width={253} onDark /></Reveal>
+    </div>
   </CameraMove>
   </AbsoluteFill>;
 };
