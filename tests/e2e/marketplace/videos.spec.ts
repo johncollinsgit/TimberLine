@@ -152,6 +152,38 @@ test('a shared moment starts the chosen short at that time only', async ({page})
     expect(errors).toEqual([]);
 });
 
+test('a swipe or wheel gesture settles on one film and rapid key presses reach the intended one', async ({page, isMobile}) => {
+    const errors = await loadVideoFixture(page, 'shorts');
+    const track = page.locator('[data-shorts-track]');
+    const active = page.locator('[data-short-active] h2');
+    await expect(active).toHaveText('Making a cup 8');
+    const frame = page.locator('[data-short-active] .short-frame');
+    if (isMobile) {
+        // WebKit has no Playwright swipe primitive. Exercise the same touch
+        // handlers with a drag and release on the active frame.
+        await frame.evaluate(el => {
+            for (const [type, y] of [['touchstart', 510], ['touchmove', 455], ['touchmove', 335], ['touchend', 335]] as const) {
+                const event = new Event(type, {bubbles:true, cancelable:true});
+                Object.defineProperty(event, 'touches', {value:type === 'touchend' ? [] : [{clientX:180, clientY:y}]});
+                el.dispatchEvent(event);
+            }
+        });
+    } else {
+        await frame.hover();
+        await page.mouse.wheel(0, 110);
+        await page.mouse.wheel(0, 58);
+        await page.mouse.wheel(0, 19);
+    }
+    await expect(active).toHaveText('Making a cup 7');
+    await expect(track).not.toHaveAttribute('data-scrolling', '');
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('ArrowDown');
+    await expect(active).toHaveText('Making a cup 5');
+    await expect(track).not.toHaveAttribute('data-scrolling', '');
+    await expect.poll(() => track.evaluate(el => Math.abs(el.scrollTop - (el.querySelector<HTMLElement>('[data-short-active]')?.offsetTop ?? -1)))).toBeLessThan(1);
+    expect(errors).toEqual([]);
+});
+
 test('provider films link out and never count a local play', async ({page}) => {
     const plays: string[] = [];
     page.on('request', request => { if (request.method() === 'POST' && request.url().endsWith('/play')) plays.push(request.url()); });

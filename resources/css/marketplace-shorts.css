@@ -36,6 +36,7 @@
     scroll-snap-type: y mandatory; scrollbar-width: none;
 }
 .shorts-track::-webkit-scrollbar { display: none; }
+.shorts-track[data-scrolling] { scroll-snap-type: none; }
 .shorts-track:focus-visible { outline: 2px solid var(--clay); outline-offset: 2px; }
 .short-item {
     position: relative; height: 100%; scroll-snap-align: start; scroll-snap-stop: always;

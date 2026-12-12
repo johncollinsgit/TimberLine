@@ -1,6 +1,7 @@
 import {mountShare} from './marketplace-feed.js';
 import {attachPlayer} from './marketplace-player.js';
 import {mountTranscript} from './marketplace-transcript.js';
+import {shortsPager} from './marketplace-shorts-scroll.js';
 
 export function mountShorts(root, recordPlay) {
     const track = root.querySelector('[data-shorts-track]');
@@ -186,8 +187,8 @@ export function mountShorts(root, recordPlay) {
     const observer = new IntersectionObserver(entries => {
         const selected = entries.find(entry => entry.intersectionRatio >= .55);
         if (selected) activate(selected.target);
-        else if (entries.some(entry => entry.target === active)) activate(null);
-    }, {threshold: .55});
+        else if (entries.some(entry => entry.target === active && entry.intersectionRatio < .4)) activate(null);
+    }, {threshold: [.4, .55]});
 
     function register(item, appended = false) {
         ids.add(item.dataset.shortItem);
@@ -244,15 +245,7 @@ export function mountShorts(root, recordPlay) {
         return loading;
     }
 
-    async function step(direction) {
-        const from = active;
-        const index = items.indexOf(from) + direction;
-        if (!items[index] && direction === 1) await loadPage();
-        if (active !== from || !items[index]) return;
-        const top = items[index].offsetTop;
-        track.scrollTo({top, behavior: reduced.matches ? 'instant' : 'smooth'});
-        if (from?.contains(document.activeElement)) track.focus({preventScroll: true});
-    }
+    const step = shortsPager(track, items, reduced, loadPage, hasNextPage);
 
     root.addEventListener('click', event => {
         const item = event.target.closest('[data-short-item]');
