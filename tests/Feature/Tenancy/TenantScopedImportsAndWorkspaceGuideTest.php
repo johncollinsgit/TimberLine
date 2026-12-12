@@ -62,8 +62,8 @@ test('shopify import attention and run history stay inside the active tenant', f
         ->get('/wiki')
         ->assertOk()
         ->assertSeeText('Import Attention')
-        ->assertSeeText('1 unmapped line item need review.')
-        ->assertSeeText('Last run: #'.$run->id.' (wholesale)');
+        ->assertSeeText('1 unmapped line item needs review across imports.')
+        ->assertSeeText('Latest import #'.$run->id.' (wholesale)');
 });
 
 test('each non-flagship tenant receives its own workspace guide instead of the Modern Forestry wiki', function () {

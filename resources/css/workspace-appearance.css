@@ -75,3 +75,28 @@ body.mf-app-shell[data-eb-workspace] {
 [data-eb-workspace] #mf-toast { background: var(--eb-surface-muted); color: var(--eb-text-primary); border-color: var(--eb-border); }
 [data-eb-workspace] #mf-toast[data-tone="error"] { background: #fff0ef; color: #722f2f; border-color: #e4beba; }
 [data-eb-workspace] #mf-toast[data-tone="warning"] { background: #fff0c8; color: #583b03; border-color: #d9c58b; }
+
+/* Flux positions the phone drawer at the top of the viewport. Keep its header
+   above the sticky command bar and leave room for one close control. */
+[data-eb-workspace]:has(#app-sidebar[data-flux-sidebar-on-mobile]:not([data-flux-sidebar-collapsed-mobile])) .mf-global-bar {
+    z-index: 19;
+}
+[data-eb-workspace] #app-sidebar[data-flux-sidebar-on-mobile] .mf-sidebar-pin-btn { display: none; }
+[data-eb-workspace] #app-sidebar[data-flux-sidebar-on-mobile] [data-flux-sidebar-collapse] button {
+    width: 44px;
+    height: 44px;
+    color: white;
+}
+[data-eb-workspace] #app-sidebar .eb-rail-home-photo + .mf-sidebar-brand-mark-image--full {
+    min-width: 0;
+    flex-shrink: 1;
+}
+
+/* The directory owns the visible search field. Keep its shared picker controller mounted. */
+[data-eb-landlord]:has([data-directory-filter]) .ws-picker { display: none; }
+[data-eb-landlord] #app-sidebar .ws-directory-current {
+  display: flex; gap: .65rem; align-items: center; min-height: 44px; padding: .55rem .85rem;
+  margin: 0 .2rem .5rem; background: #ffffff1c; color: #fff; font-size: .9rem;
+  border-radius: .55rem; font-weight: 600;
+}
+[data-eb-landlord] #app-sidebar[data-flux-sidebar-collapsed-desktop] .ws-directory-current span { display: none; }

@@ -33,6 +33,11 @@
           fn (array $item): bool => (string) ($item['key'] ?? '') === 'administration'
       )->values();
   }
+  $productionSidebar = ! $isLandlordShell && $orderedSidebarItems->contains('key', 'production');
+  if ($productionSidebar) {
+      $orderedSidebarItems = app(\App\Services\Navigation\ProductionSidebar::class)
+          ->arrange($orderedSidebarItems, $adminSubItems, $wikiSectionItems);
+  }
   $commandSearchEndpoint = $isLandlordShell ? route('landlord.search') : route('app.search');
   $commandSearchDescription = $isLandlordShell
       ? 'Search workspaces, setup, plans, modules, requests, and Everbranch Admin destinations.'
@@ -92,7 +97,8 @@
       ],
       default => null,
   };
-  $marketingActive = request()->routeIs('marketing.*') || request()->is('marketing*');
+  $marketingActive = (request()->routeIs('marketing.*') || request()->is('marketing*'))
+      && ! request()->routeIs('marketing.modules*');
   $adminActive = request()->routeIs('admin.*', 'tenant.brand.*') || request()->is('admin*');
   $childMenuOpenState = [
       'administration' => $adminActive,
@@ -242,7 +248,7 @@
 
       <flux:sidebar.nav class="mf-sidebar-nav">
         <flux:sidebar.group :heading="$isLandlordShell ? 'Everbranch Admin' : 'Workspace'" class="grid mf-sidebar-group-balanced">
-          <div class="space-y-1 mf-sidebar-main-list">
+          <div class="space-y-1 mf-sidebar-main-list" @if($productionSidebar) data-production-sidebar @endif>
             @foreach($orderedSidebarItems as $item)
               <div
                 class="mf-sidebar-entry"
@@ -252,8 +258,10 @@
                   $itemKey = (string) ($item['key'] ?? '');
                   $children = collect((array) ($item['children'] ?? []))
                     ->filter(fn (mixed $child): bool => is_array($child))
-                    ->map(function (array $child): array {
-                        unset($child['children']);
+                    ->map(function (array $child) use ($productionSidebar, $itemKey): array {
+                        if (! $productionSidebar || $itemKey !== 'marketing') {
+                            unset($child['children']);
+                        }
 
                         return $child;
                     })
@@ -273,8 +281,8 @@
                 @endphp
 
                 @if($hasChildren)
-                  <details class="mf-admin-group" data-sidebar-group-key="{{ $itemKey }}" {{ $isGroupOpen ? 'open' : '' }}>
-                    <summary class="mf-admin-group-summary {{ $groupIsCurrent ? 'is-current-group' : '' }}">
+                  <details class="mf-admin-group" data-sidebar-group-key="{{ $itemKey }}" @if($productionSidebar) name="production-menu" @endif {{ $isGroupOpen ? 'open' : '' }}>
+                    <summary class="mf-admin-group-summary {{ $groupIsCurrent ? 'is-current-group' : '' }}" @if($productionSidebar) aria-label="{{ $item['label'] }}" title="{{ $item['label'] }}" @endif>
                       <span class="mf-admin-group-main">
                         <span class="mf-leaf-icon-badge" aria-hidden="true">
                           <flux:icon :icon="(string) ($item['icon'] ?? 'squares-2x2')" class="size-3.5" />
@@ -284,23 +292,13 @@
                       <flux:icon.chevron-right class="mf-admin-group-chevron size-3" />
                     </summary>
                     <div class="mf-admin-subnav">
-                      @foreach($children as $subItem)
-                        <a
-                          href="{{ $subItem['href'] ?? '#' }}"
-                          wire:navigate
-                          data-sidebar-child-key="{{ $subItem['key'] ?? 'section' }}"
-                          class="mf-admin-subnav-link {{ ! empty($subItem['current']) ? 'mf-admin-subnav-link-active' : '' }}"
-                          @if(! empty($subItem['current'])) aria-current="page" @endif
-                        >
-                          <flux:icon :icon="(string) ($subItem['icon'] ?? 'chevron-right')" class="mf-admin-subnav-icon size-3.5" aria-hidden="true" />
-                          <span>{{ $subItem['label'] ?? 'Section' }}</span>
-                        </a>
-                      @endforeach
+                      @include('layouts.app.sidebar-links', ['links' => $children])
                     </div>
                   </details>
                 @else
                   <a
                     href="{{ $item['href'] }}"
+                    @if($productionSidebar) aria-label="{{ $item['label'] }}" title="{{ $item['label'] }}" @endif
                     @if(empty($item['standalone_app'])) wire:navigate @endif
                     data-flux-sidebar-item
                     @if(! empty($item['current'])) data-current="data-current" aria-current="page" @endif
@@ -316,6 +314,7 @@
                 @endif
               </div>
             @endforeach
+            @unless($productionSidebar)
             <div class="mf-sidebar-entry" data-sidebar-key="wiki-sections">
               @if(! $isLandlordShell || $wikiSectionItems !== [])
               <details class="mf-admin-group" data-sidebar-group-key="wiki-sections" {{ $wikiSectionsActive ? 'open' : '' }}>
@@ -345,6 +344,7 @@
               </details>
               @endif
             </div>
+            @endunless
           </div>
         </flux:sidebar.group>
       </flux:sidebar.nav>
@@ -388,16 +388,16 @@
         <div class="mf-announcement mx-auto mb-4 max-w-[1180px] rounded-2xl border px-4 py-3 text-sm">
           <div class="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
             <div>
-              <span class="font-semibold">Import Attention:</span>
-              {{ $unresolvedExceptions }} unmapped line item{{ $unresolvedExceptions === 1 ? '' : 's' }} need review.
+              <span class="font-semibold">Import Attention</span> ·
+              {{ number_format($unresolvedExceptions) }} unmapped line {{ $unresolvedExceptions === 1 ? 'item needs' : 'items need' }} review across imports.
               @if($latestRun)
-                <span class="mf-announcement-subtle ml-2">Last run: #{{ $latestRun->id }} ({{ $latestRun->store_key ?? 'store' }})</span>
+                <span class="mf-announcement-subtle ml-2">Latest import #{{ $latestRun->id }} ({{ $latestRun->store_key ?? 'store' }})</span>
               @endif
             </div>
             <div class="flex items-center gap-2">
               <a href="{{ route('admin.mapping-exceptions') }}"
                  class="mf-announcement-btn inline-flex items-center rounded-full border px-3 py-1.5 text-xs font-semibold">
-                Fix Exceptions
+                Review unmapped items
               </a>
               <a href="{{ route('admin.import-runs') }}"
                  class="mf-announcement-btn mf-announcement-btn-muted inline-flex items-center rounded-full border px-3 py-1.5 text-xs font-semibold">
@@ -478,6 +478,24 @@
       }
 
       syncSidebarToggle(toggle, sidebar);
+
+      const menu = sidebar.querySelector('[data-production-sidebar]');
+      if (menu && !menu.dataset.bound) {
+        menu.dataset.bound = '1';
+        const reveal = (row) => {
+          if (!row || !row.getClientRects().length) return;
+          const bounds = sidebar.getBoundingClientRect();
+          const target = row.getBoundingClientRect();
+          if (target.top < bounds.top || target.bottom > bounds.bottom) {
+            sidebar.scrollTop += target.top - bounds.top - sidebar.clientHeight / 3;
+          }
+        };
+        requestAnimationFrame(() => reveal(menu.querySelector('[aria-current="page"]')));
+        // Closing a long sibling can move the newly opened heading above the viewport.
+        menu.addEventListener('toggle', (event) => {
+          if (event.target.open) reveal(event.target.querySelector('summary'));
+        }, true);
+      }
 
       if (toggle) {
         if (toggle.dataset.mfBound !== '1') {

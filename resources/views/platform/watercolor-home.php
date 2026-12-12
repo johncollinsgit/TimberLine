@@ -31,7 +31,7 @@
       setTimeout(() => document.documentElement.classList.remove('wash-boot'), 1900);
     }
   </script>
-  <link rel="stylesheet" href="/brand/watercolor-home/home.css?v=087919400ddf">
+  <link rel="stylesheet" href="/brand/watercolor-home/home.css?v=c06abed237d2">
 
 </head>
 <body>
@@ -62,8 +62,11 @@
       <div class="hero-message">
         <p class="companion-line">A companion for your business</p>
         <h1 id="identity"><span class="leaf big-leaf" aria-hidden="true"></span><span>Everbranch</span></h1>
-        <p class="promise">In a world of outdated websites, your business deserves <em>tools that grow with you.</em></p>
-        <a class="journey" href="#explore">Explore Everbranch</a>
+        <p class="promise">Build your website, keep track of customers and give your team <em>one place to plan the work.</em></p>
+        <div class="home-actions">
+          <a class="journey" href="/platform/start">Choose a template</a>
+          <a class="journey home-explore" href="#explore">Explore Everbranch</a>
+        </div>
       </div>
       <div class="scene-controls" aria-label="Landscape animation controls">
         <button id="skip-opening" type="button">Skip intro</button>
@@ -116,7 +119,19 @@
       </article>
       <div class="banner-dots" role="group" aria-label="Choose a slide"></div>
     </section>
-    <section id="explore" class="home-story" aria-labelledby="story-title">
+    <section id="explore" class="home-choices" aria-labelledby="home-choices-title">
+      <div>
+        <p class="story-kicker">Getting started</p>
+        <h2 id="home-choices-title">Start with one job.</h2>
+        <p>Each tool in your workspace is a <strong>Branch</strong>. Start with Website to draft your homepage. Add Customers to remember who asked about a product, or Documents to keep their brief close by.</p>
+      </div>
+      <nav aria-label="Ways to explore Everbranch">
+        <a href="#demo-makers/sale"><span>Try a sample candle sale<small>See how a sale changes inventory and rewards.</small></span><span aria-hidden="true">→</span></a>
+        <a href="/explore/modules"><span>Browse Branches<small>Find the tools that fit your business.</small></span><span aria-hidden="true">→</span></a>
+        <a href="/platform/plans"><span>See pricing<small>Review setup, monthly costs and optional extras.</small></span><span aria-hidden="true">→</span></a>
+      </nav>
+    </section>
+    <section class="home-story" aria-labelledby="story-title">
   <div class="story-prose">
     <p class="story-kicker">The Everbranch story</p>
     <h2 id="story-title">“Could you have it <em>ready by Saturday?”</em></h2>

@@ -1,8 +1,4 @@
-<x-app-layout>
-    <x-slot name="header">
-        <h1 class="text-xl font-semibold text-zinc-900">Workspaces</h1>
-    </x-slot>
-
+<x-app-layout title="Workspaces">
     <div class="space-y-6">
         @if (session('status'))
             <section class="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
@@ -21,20 +17,26 @@
             </section>
         @endif
 
-        <section class="rounded-3xl border border-zinc-200 bg-white p-6 shadow-sm">
+        <section class="ws-directory">
             <div class="flex flex-wrap items-center justify-between gap-3">
-                <h2 class="text-2xl font-semibold text-zinc-950">Workspace directory</h2>
-                <div class="flex flex-wrap gap-x-4 gap-y-2 text-sm font-semibold text-emerald-800">
-                    <a href="{{ route('landlord.tenants.create') }}" class="underline underline-offset-4">Create tenant setup plan</a>
-                    <a href="{{ route('landlord.tenants.easypost') }}" class="underline underline-offset-4">Review EasyPost connections</a>
-                    <a href="{{ route('landlord.dashboard') }}" class="underline underline-offset-4">Back to dashboard</a>
-                </div>
+                <h1 class="text-2xl font-semibold text-zinc-950">Workspaces</h1>
+                <a href="{{ route('landlord.tenants.create') }}" class="ws-directory-add">
+                    <flux:icon.plus class="size-4" aria-hidden="true" />
+                    Add workspace
+                </a>
             </div>
 
-            <form data-directory-filter method="GET" action="{{ route('landlord.tenants.index') }}" class="mt-4 flex flex-wrap items-center gap-3 text-sm">
-                <input type="hidden" name="q" value="{{ $search }}">
-                <label class="flex items-center gap-2 text-zinc-700">
-                    Onboarding
+            <form data-directory-filter method="GET" action="{{ route('landlord.tenants.index') }}" class="mt-4 flex flex-wrap items-end gap-3 text-sm">
+                <label class="ws-directory-query">
+                    Search by name
+                    <span class="ws-directory-search">
+                        <flux:icon.magnifying-glass class="size-5 shrink-0" aria-hidden="true" />
+                        <input type="search" name="q" value="{{ $search }}" maxlength="120" enterkeyhint="search"
+                            placeholder="Workspace name or slug" autocomplete="off" aria-controls="directory-results">
+                    </span>
+                </label>
+                <label class="ws-directory-filter">
+                    Status
                     <select name="onboarding_filter" class="rounded-lg border border-zinc-300 px-2 py-1" onchange="this.form.requestSubmit()">
                         @foreach ($onboardingFilterOptions as $value => $label)
                             <option value="{{ $value }}" @selected($activeOnboardingFilter === $value)>{{ $label }}</option>
@@ -44,15 +46,24 @@
                 <a data-clear-filters href="{{ route('landlord.tenants.index') }}" @if($search === '' && $activeOnboardingFilter === 'all') hidden @endif>Clear filters</a>
                 <noscript><button type="submit">Apply</button></noscript>
             </form>
-            <div data-directory-results>
+            <fieldset class="ws-directory-view">
+                <legend class="sr-only">Directory layout</legend>
+                <label><input type="radio" name="directory-layout" value="grid" checked><span>Grid</span></label>
+                <label><input type="radio" name="directory-layout" value="list"><span>List</span></label>
+            </fieldset>
+            <div id="directory-results" data-directory-results>
                 @include('landlord.tenants.partials.directory-results')
             </div>
+            <footer class="ws-directory-footer">
+                <p>Health covers workspace access and reported connection issues. Check Website inside each workspace for publishing and checkout status.</p>
+                <a href="{{ route('landlord.tenants.easypost') }}">Review EasyPost connections</a>
+            </footer>
         </section>
 
         <details id="create-workspace" @if($errors->hasAny(['name', 'slug', 'primary_contact_email', 'tenant_type', 'role', 'status'])) open @endif class="rounded-3xl border border-zinc-200 bg-white p-6 shadow-sm">
-            <summary class="cursor-pointer text-base font-semibold text-zinc-900">Create workspace</summary>
+            <summary class="cursor-pointer text-base font-semibold text-zinc-900">Manual workspace setup</summary>
             <p class="mt-1 text-sm text-zinc-600">
-                Use the setup plan flow for Shopify, direct, CSV, manual, Square-pending, demo, sandbox, and unknown setup paths.
+                Use Add workspace for guided setup. This form creates a workspace directly.
             </p>
 
             <form method="POST" action="{{ route('landlord.tenants.store') }}" class="mt-4 space-y-3">

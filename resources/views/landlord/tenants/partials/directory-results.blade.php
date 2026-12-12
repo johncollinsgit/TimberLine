@@ -1,26 +1,37 @@
 <div data-workspace-results-fragment>
-<p class="mt-4 text-sm text-zinc-600" role="status">{{ number_format($page->total()) }} {{ Str::plural('workspace', $page->total()) }}</p>
+<p class="ws-directory-count" role="status">{{ number_format($page->total()) }} {{ Str::plural('workspace', $page->total()) }}</p>
 <ul class="ws-directory-list">
     @forelse ($tenants as $row)
-        <li>
+        @php($manageUrl = route('landlord.tenants.show', ['tenant' => $row['id'], 'tab' => 'overview']))
+        <li class="ws-directory-card">
             <div class="ws-directory-line">
-                <a class="ws-directory-name" href="{{ route('landlord.tenants.show', $row['id']) }}">{{ $row['name'] }}</a>
+                <a class="ws-directory-name" href="{{ $row['console_url'] ?: $manageUrl }}">
+                    <img src="{{ asset($row['photo']) }}" width="320" height="148" alt="" loading="lazy" decoding="async">
+                    <span>{{ $row['name'] }}</span>
+                </a>
+                <div class="ws-directory-state" @if($row['status'] !== 'healthy' || $row['tenant_status'] !== 'active') data-attention @endif>
+                    {{ $row['tenant_status'] === 'active' ? $row['status_label'] : $row['tenant_status_label'] }}
+                    @if($row['open_integration_health_events_count']) · {{ $row['open_integration_health_events_count'] }} open @endif
+                </div>
                 <div class="ws-directory-actions">
                     @if($row['console_url'])
-                        <a class="ws-directory-open" href="{{ $row['console_url'] }}" aria-label="Open console for {{ $row['name'] }}">Open console</a>
+                        <a class="ws-directory-open" href="{{ $row['console_url'] }}" aria-label="Open workspace for {{ $row['name'] }}">Open workspace</a>
                     @endif
-                    <a href="{{ route('landlord.tenants.show', ['tenant' => $row['id'], 'tab' => 'overview']) }}" aria-label="Manage {{ $row['name'] }}">Manage</a>
-                    @if($row['console_url'])
-                        <form method="POST" action="{{ route('landlord.tenants.pin', $row['id']) }}">
-                            @csrf
-                            @method($row['pinned'] ? 'DELETE' : 'PUT')
-                            <button type="submit" aria-label="{{ $row['pinned'] ? 'Unpin' : 'Pin' }} {{ $row['name'] }}">{{ $row['pinned'] ? 'Unpin' : 'Pin' }}</button>
-                        </form>
-                    @endif
+                    <a href="{{ $manageUrl }}" aria-label="Client admin for {{ $row['name'] }}">Client admin</a>
                 </div>
+                @if($row['console_url'])
+                    <form class="ws-directory-pin" method="POST" action="{{ route('landlord.tenants.pin', $row['id']) }}">
+                        @csrf
+                        @method($row['pinned'] ? 'DELETE' : 'PUT')
+                        <button type="submit" aria-label="{{ $row['pinned'] ? 'Unpin' : 'Pin' }} {{ $row['name'] }}"
+                            title="{{ $row['pinned'] ? 'Unpin workspace' : 'Pin workspace' }}" @if($row['pinned']) data-pinned @endif>
+                            <flux:icon.star :variant="$row['pinned'] ? 'solid' : 'outline'" class="size-5" />
+                        </button>
+                    </form>
+                @endif
             </div>
             <details class="ws-directory-details">
-                <summary>Details</summary>
+                <summary>Details<span class="sr-only"> for {{ $row['name'] }}</span></summary>
                 <p>{{ $row['subdomain'] }} · {{ $row['tenant_type_label'] }} · {{ $row['tenant_role_label'] }} · {{ $row['tenant_status_label'] }}</p>
                 @if($row['primary_contact_email'] ?? null)<p>{{ $row['primary_contact_email'] }}</p>@endif
                 <p>{{ $row['user_count'] }} users · {{ $row['connected_shopify_stores_count'] }} connected stores · {{ $row['status_label'] }} · {{ $row['open_integration_health_events_count'] }} open issues</p>
@@ -50,7 +61,7 @@
             </details>
         </li>
     @empty
-        <li class="py-4 text-sm text-zinc-600">
+        <li class="col-span-full py-4 text-sm text-zinc-600">
             @if ($search !== '' || $activeOnboardingFilter !== 'all')
                 No workspaces match your search or filters.
             @elseif ($page->total() > 0)

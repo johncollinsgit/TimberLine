@@ -1,3 +1,13 @@
+## Maker setup, production navigation and workspace directory
+
+The public homepage links directly to the template picker, maker example, Branch directory and pricing. New owners can distinguish private setup from plan activation. The Website page separates preview, publication, checkout and shipping. Browse branches groups the available actions and preserves request status. Trial users see settings destinations available to their plan.
+
+Production menus group work under Make & ship, Teams & events and Reports & money. Marketing has separate lists, loyalty and setup groups. User Agreements live under Administration. Account Help is in Help & guides. The phone drawer keeps the workspace identity and controls visible. Import attention distinguishes the full queue from the latest import.
+
+Trajectory’s setup guide opens the selected bills, review and financial views. Its Accounts page and guide surface stale balance warnings and explain the different Business and Personal account options.
+
+The organizer directory shares the existing local login photos, offers searchable grid and list layouts and filters the dashboard attention queue. See [workspace settings](../operations/workspace-settings-and-onboarding.md) and [website setup](../operations/website-templates-and-drafts.md).
+
 ## Tina Collins Dance & Sign
 
 The studio logo shows the supported lift from a camp photograph. It appears beside the studio name in the header and footer and as the browser tab icon. The camps page features the original teaching moment.

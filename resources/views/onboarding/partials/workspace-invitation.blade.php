@@ -22,7 +22,13 @@
     <div class="eb-invite-content">
         <p class="eb-invite-tenant">{{ $tenant->name }}</p>
         <h2 id="workspace-invitation-title">Set up your workspace</h2>
-        <p class="eb-invite-copy" id="workspace-invitation-copy">@if(app(\App\Services\Tenancy\WorkspaceSettingsService::class)->canManage($tenant, auth()->user()))Describe your organization and choose a first goal. You can return to setup from Settings anytime.@else Choose your table spacing and set a reminder for this workspace. You can change both in Settings anytime.@endif</p>
+        <p class="eb-invite-copy" id="workspace-invitation-copy">
+            @if(app(\App\Services\Tenancy\WorkspaceSettingsService::class)->canManage($tenant, auth()->user()))
+                Tell us about your business and choose a first task. You can skip these questions and explore now. Return anytime from Settings → Setup guide.
+            @else
+                Choose your table spacing and set a reminder for this workspace. You can change both in Settings anytime.
+            @endif
+        </p>
         <form class="eb-invite-actions" method="post" action="{{ route('workspace-settings.invitation', ['tenant' => $tenant->slug]) }}">
             @csrf
             <button type="submit" name="choice" value="start" autofocus>Set up workspace</button>

@@ -290,3 +290,21 @@ test('a neutral retail starter cannot acquire a quote-only policy flag from clie
     $this->post(route('managed-website.publish', ['tenant' => $this->tenant->slug]))->assertRedirect()->assertSessionHasNoErrors();
     expect($this->site->fresh()->publishedSiteVersion->settings)->not->toHaveKey('domain_choice');
 });
+
+test('website publication stays distinct from checkout, shipping and a paused public homepage', function (): void {
+    config(['managed_website.commerce_enabled' => false, 'managed_website.commerce_shipping_enabled' => false]);
+    $url = route('managed-website.index', ['tenant' => $this->tenant->slug]);
+    $this->get($url)->assertOk()->assertSeeText('Your draft is private')
+        ->assertSeeText('Preview saved draft')->assertSeeText('Website checkout')->assertSeeText('Website shipping')
+        ->assertSee('data-step-count', false)->assertSee('aria-label="Website setup progress"', false)
+        ->assertDontSeeText('Your homepage is published');
+
+    $this->websites->publish($this->site->fresh(), $this->owner);
+    $this->get($url)->assertOk()->assertSeeText('Your homepage is published')->assertSeeText('View site')
+        ->assertSeeText('Publishing pages does not switch checkout or shipping from another store.');
+    config(['managed_website.public_render_enabled' => false]);
+    $this->get($url)->assertOk()->assertSeeText('Public homepage unavailable')
+        ->assertDontSeeText('Site is live. Publish again to update saved changes.')
+        ->assertDontSeeText('View site')->assertDontSeeText('Open site');
+    expect(WebsiteOrder::count())->toBe(0);
+});

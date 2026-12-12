@@ -3,6 +3,14 @@
 This source candidate extends existing tenant and account systems. It is not a
 production release claim. Follow protected PR/CI/deployment and readiness checks.
 
+## First session and operator handoff
+
+For a new maker, choose a business template at `/platform/start`, verify the account and create the workspace. The template preview uses public catalog recommendations. After sign-in, available tools depend on the workspace, membership and trial. The trial guide points to a private Website draft when that action is available. Profile completion and the first business goal are separate. Trial settings use the existing trial read permissions. The service continues to enforce reads and writes independently.
+
+For a paid owner, use **Branches → Browse branches → Add software**. Choose a tool and review its setup, cost and availability. A request can be tracked in **Setup**. Opening a guide or requesting access does not grant an entitlement. Existing tools are in **Your branches**. The owner’s setup checklist is at `/workspace/setup`.
+
+For operators, **Open workspaces** opens the photo grid at `/landlord/tenants`. Search across pages by name or slug. Switch to List for compact rows. The dashboard’s attention count links to `?onboarding_filter=needs_attention`, covering missing profiles, missing users, pending Shopify connections and open integration issues. Healthy describes these checks only. Confirm payment, shipping and financial readiness separately. Manage opens administration for that workspace. Open console and Pin require console access. The grid and login use the same local photo with a landscape fallback.
+
 ## Existing source and entry points
 
 | Purpose | Existing authority | Customer entry |

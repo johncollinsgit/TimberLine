@@ -39,9 +39,9 @@
             <div>
                 <p class="eb-explorer-kicker">Branch Explorer</p>
                 <h1 id="explorer-title">Choose the branches that make your day easier.</h1>
+                <p>A Branch is a workspace tool for one job, like managing customers. Pick a template to get started. In an active workspace, open <strong>Branches → Add software</strong> to review setup and request access.</p>
                 <p>{{ config('product_surfaces.public_offer.premium_note') }}</p>
                 <p data-public-offer>{{ config('product_surfaces.public_offer.summary') }}</p>
-                <p>These core branches are included in the simple plan. Choose what you need; we will help with connections and setup.</p>
             </div>
             <div class="eb-explorer-hero-actions">
                 <a class="fb-btn fb-btn-primary" href="{{ route('platform.contact', ['intent' => 'walkthrough']) }}">Request a guided walkthrough</a>

@@ -1,7 +1,20 @@
 @php
     $labels = ['complete' => 'Complete', 'in_progress' => 'In progress', 'not_started' => 'Not started', 'unknown' => 'Unable to verify', 'verification_pending' => 'Verification pending', 'optional' => 'Optional'];
-    $required = collect($guide['steps'])->where('required', true);
-    $optional = collect($guide['steps'])->where('required', false);
+    $trial = app(\App\Services\Onboarding\SelfServiceTrialService::class)->status($tenant);
+    $privateTrial = $trial['registered_trial'] && $trial['state'] !== 'paid';
+    $steps = collect($guide['steps'])->map(function ($step) use ($privateTrial, $trial, $tenant) {
+        if ($privateTrial && $step['url']) {
+            $step['url'] = app(\App\Services\Navigation\UnifiedAppNavigationService::class)->trialReadHref($step['url'], $tenant, request());
+            if (!$trial['can_edit_private'] && $step['id'] !== 'business' && $step['state'] !== 'complete') {
+                $step['url'] = null;
+                $step['note'] = 'You can review saved work. Activate your plan to create new records.';
+            }
+        }
+
+        return $step;
+    });
+    $required = $steps->where('required', true);
+    $optional = $steps->where('required', false);
 @endphp
 <x-layouts::app title="Your setup guide">
 <div class="ws-settings">
@@ -9,6 +22,12 @@
     <p><a href="{{ route('workspace-settings.index', ['tenant' => $tenant->slug]) }}">← Settings</a></p>
     @if($guide['owner'])
         @include('workspace-settings.owner-setup-summary')
+        @if($guide['required_count'] > 0)
+            <div class="my-4 flex flex-wrap items-center gap-3">
+                <label for="setup-progress" class="text-sm font-medium">{{ $guide['required_complete'] }} of {{ $guide['required_count'] }} starting steps complete</label>
+                <progress class="h-2 w-40 accent-emerald-800" id="setup-progress" max="{{ $guide['required_count'] }}" value="{{ $guide['required_complete'] }}"></progress>
+            </div>
+        @endif
     @else
         <section class="ws-card">
             <h2>My setup preferences</h2><p class="ws-muted">Choose your table spacing and set a reminder for this workspace.</p>
@@ -33,7 +52,16 @@
             <div class="ws-actions"><button class="ws-button" type="submit">Save my guidance preferences</button></div>
         </form>
     </details>
-    <div class="ws-actions"><a class="ws-button secondary" href="{{ route('marketing.modules', ['tenant' => $tenant->slug, 'tab' => 'branches']) }}">Your branches</a><a href="{{ route('profile.edit', ['tenant' => $tenant->slug]) }}">My account</a></div>
+    <div class="ws-actions">
+        @if($privateTrial)
+            <a class="ws-button secondary" href="{{ route('workspace.guide', ['tenant' => $tenant->slug]) }}">Explore your Branches</a>
+            <a href="{{ route('workspace-settings.personal', ['tenant' => $tenant->slug]) }}">My setup preferences</a>
+        @else
+            <a class="ws-button secondary" href="{{ route('marketing.modules', ['tenant' => $tenant->slug, 'tab' => 'branches']) }}">Your branches</a>
+            <a href="{{ route('marketing.modules', ['tenant' => $tenant->slug, 'tab' => 'add']) }}">Browse more Branches</a>
+            <a href="{{ route('profile.edit', ['tenant' => $tenant->slug]) }}">My account</a>
+        @endif
+    </div>
 </div>
 @vite('resources/js/workspace-settings.js')
 </x-layouts::app>

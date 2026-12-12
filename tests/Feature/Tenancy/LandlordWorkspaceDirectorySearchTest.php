@@ -30,8 +30,11 @@ test('an operator can find a company beyond the first page by its name or slug',
         $this->get($this->directory.'?q='.$query)
             ->assertOk()
             ->assertSeeText('Zephyr & Finch')
-            ->assertSeeText('Open console')
-            ->assertSeeText('Manage')
+            ->assertSeeText('Open workspace')
+            ->assertSee('aria-label="Open workspace for Zephyr &amp; Finch"', false)
+            ->assertSee('aria-label="Pin Zephyr &amp; Finch"', false)
+            ->assertSee('class="ws-directory-name" href="https://west-coast-office.theeverbranch.com/dashboard?tenant=west-coast-office"', false)
+            ->assertSeeText('Client admin')
             ->assertSee('href="https://west-coast-office.theeverbranch.com/dashboard?tenant=west-coast-office"', false)
             ->assertDontSeeText('Acme 01');
     }
@@ -47,9 +50,10 @@ test('operators can manage a workspace without a console membership and cannot p
         $this->actingAs($this->operator)->get($this->directory.'?q='.$tenant->slug)
             ->assertOk()
             ->assertSeeText($tenant->name)
-            ->assertSeeText('Manage')
-            ->assertSee('/landlord/tenants/'.$tenant->id.'?tab=overview', false)
-            ->assertDontSeeText('Open console')
+            ->assertSeeText('Client admin')
+            ->assertSee('class="ws-directory-name" href="'.route('landlord.tenants.show', ['tenant' => $tenant->id, 'tab' => 'overview']).'"', false)
+            ->assertSee('aria-label="Client admin for '.$tenant->name.'"', false)
+            ->assertDontSeeText('Open workspace')
             ->assertDontSee('/landlord/tenants/'.$tenant->id.'/pin', false);
     }
 });
@@ -117,4 +121,46 @@ test('workspace lookup requires an operator and an authorized console host', fun
     $this->getJson('http://field-studio.theeverbranch.com/ui/workspace-search?q=field')->assertNotFound();
     $this->getJson('http://app.theeverbranch.com/ui/workspace-search?q=field')->assertOk()
         ->assertJsonPath('matches.0.console', 'https://app.theeverbranch.com/dashboard?tenant=field-studio');
+});
+
+test('directory photos and the dashboard attention filter preserve each workspace access decision', function (): void {
+    $ready = Tenant::create(['name' => 'Maple Workshop', 'slug' => 'maple-workshop']);
+    $pending = Tenant::create(['name' => 'Maple Studio', 'slug' => 'modern-forestry']);
+    $other = Tenant::create(['name' => 'Birch Lane', 'slug' => 'birch-lane']);
+    $this->operator->tenants()->attach([$ready->id, $other->id], ['role' => 'owner', 'membership_active' => true]);
+    foreach ([$ready, $pending, $other] as $tenant) {
+        \App\Models\TenantAccessProfile::create(['tenant_id' => $tenant->id, 'operating_mode' => $tenant->is($other) ? 'shopify' : 'direct', 'plan_key' => 'base', 'source' => 'test']);
+    }
+
+    $this->actingAs($this->operator)->get($this->directory)
+        ->assertOk()->assertSeeText('Search by name')
+        ->assertSee('aria-controls="directory-results"', false)
+        ->assertSeeText('Add workspace')->assertSeeText('Review EasyPost connections')
+        ->assertSee('name="directory-layout"', false)
+        ->assertSee('brand/workspace-photos/modern-forestry.webp', false)
+        ->assertDontSee('maple-workshop.webp', false);
+    $this->get($this->directory.'?onboarding_filter=needs_attention')
+        ->assertOk()->assertSeeText('Birch Lane')->assertSeeText('Maple Studio')
+        ->assertViewHas('tenants', fn ($rows) => $rows->count() === 2 && ! $rows->contains('id', $ready->id));
+    $this->get($this->directory.'?onboarding_filter=needs_attention&q=maple', ['X-Workspace-Results' => '1'])
+        ->assertOk()->assertSeeText('Maple Studio')->assertDontSeeText('Maple Workshop')->assertDontSeeText('Birch Lane')
+        ->assertDontSeeText('Open workspace')->assertDontSee('/landlord/tenants/'.$pending->id.'/pin', false);
+    expect(is_file(public_path(\App\Support\Tenancy\WorkspacePhoto::path('maple-workshop'))))->toBeTrue();
+});
+
+test('the directory shows my current shortcuts without stale memberships', function (): void {
+    $saved = Tenant::create(['name' => 'Saved Oak', 'slug' => 'saved-oak']);
+    $last = Tenant::create(['name' => 'Last Fern', 'slug' => 'last-fern']);
+    $old = Tenant::create(['name' => 'Old Fir', 'slug' => 'old-fir']);
+    $this->operator->tenants()->attach([$saved->id, $last->id], ['role' => 'owner', 'membership_active' => true]);
+    $this->operator->tenants()->attach($old->id, ['role' => 'owner', 'membership_active' => false]);
+    $this->operator->forceFill(['ui_preferences' => ['workspace_switcher' => [
+        'pinned' => [$saved->id, $old->id], 'recent' => [$last->id, $old->id, $saved->id],
+    ]]])->save();
+    $this->actingAs($this->operator);
+    foreach (['pinned' => $saved, 'recent' => $last] as $filter => $expected) {
+        $this->get($this->directory.'?onboarding_filter='.$filter, ['X-Workspace-Results' => '1'])
+            ->assertOk()->assertSeeText($expected->name)->assertDontSeeText('Old Fir')
+            ->assertViewHas('tenants', fn ($rows) => $rows->pluck('id')->all() === [$expected->id]);
+    }
 });
