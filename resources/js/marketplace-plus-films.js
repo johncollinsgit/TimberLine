@@ -10,6 +10,7 @@ if (feed) {
     const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
     let selected = -1;
     let onScreen = false;
+    let resume;
     const playback = shortsPlayback();
     const sound = document.querySelector('[data-plus-sound]');
 
@@ -65,6 +66,9 @@ if (feed) {
         }
     }, { root: feed, threshold: [0.4, 0.56] });
     videos.forEach(video => {
+        video.addEventListener('play', () => {
+            if (video !== videos[selected] || !onScreen || document.hidden) video.pause();
+        });
         video.addEventListener('volumechange', () => {
             if (video !== videos[selected]) return;
             playback.rememberSound(video);
@@ -89,7 +93,14 @@ if (feed) {
         move(event.key === 'ArrowDown' ? 1 : -1);
     });
     document.addEventListener('visibilitychange', () => {
-        if (document.hidden) videos.forEach(video => video.pause());
+        if (document.hidden) {
+            const video = videos[selected];
+            resume = video && !video.paused ? video : null;
+            videos.forEach(video => video.pause());
+        } else {
+            if (resume && resume === videos[selected] && onScreen) play(resume);
+            resume = null;
+        }
     });
     window.addEventListener('pagehide', () => videos.forEach(video => video.pause()));
     window.addEventListener('pageshow', event => { if (event.persisted) location.reload(); });

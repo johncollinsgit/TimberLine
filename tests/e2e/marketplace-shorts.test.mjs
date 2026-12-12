@@ -103,6 +103,24 @@ test('a browser policy block retries muted once without replacing the choice on 
     assert.equal(first.muted, false);
 });
 
+test('a late browser rejection cannot silence a newer sound choice', async () => {
+    for (const initiallyMuted of [true, false]) {
+        const feed = shortsPlayback();
+        const video = clip();
+        feed.apply(video);
+        if (!initiallyMuted) feed.toggle(video);
+        let rejectOld;
+        video.play = () => new Promise((_, reject) => { rejectOld = reject; });
+        const old = feed.play(video, () => true);
+        if (initiallyMuted) feed.toggle(video);
+        video.play = async () => {};
+        await feed.play(video, () => true);
+        rejectOld(new DOMException('Blocked', 'NotAllowedError'));
+        await old;
+        assert.equal(video.muted, false);
+    }
+});
+
 test('stale play requests, paused clips and playback errors do not trigger muted retries', async () => {
     for (const [error, current, muted] of [
         ['AbortError', true, false], ['NotAllowedError', false, false], ['NotAllowedError', true, true],

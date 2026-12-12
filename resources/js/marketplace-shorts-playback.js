@@ -5,6 +5,7 @@ export function shortsPlayback() {
     let lastAudible = 1;
     let captions;
     const browserMuted = new WeakSet();
+    const pending = new WeakMap();
 
     function isMuted(video) {
         return video ? video.muted || video.volume === 0 : muted || volume === 0;
@@ -41,6 +42,7 @@ export function shortsPlayback() {
     }
 
     function toggle(video) {
+        pending.delete(video);
         browserMuted.delete(video);
         muted = !isMuted(video);
         if (!muted && video.volume === 0) {
@@ -51,10 +53,13 @@ export function shortsPlayback() {
     }
 
     async function play(video, current) {
+        const attempt = Symbol();
+        const startedMuted = isMuted(video);
+        pending.set(video, attempt);
         try {
             await video.play();
         } catch (error) {
-            if (error.name !== 'NotAllowedError' || !current() || isMuted(video)) return;
+            if (error.name !== 'NotAllowedError' || startedMuted || pending.get(video) !== attempt || !current() || isMuted(video)) return;
             browserMuted.add(video);
             video.muted = true;
             // The browser may require a tap even when muted. Keep native controls visible.

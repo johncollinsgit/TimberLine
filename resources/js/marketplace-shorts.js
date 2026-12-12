@@ -157,9 +157,11 @@ export function mountShorts(root, recordPlay) {
 
     // Use the viewport as root so scrolling to the site footer also stops playback.
     const observer = new IntersectionObserver(entries => {
-        const selected = entries.find(entry => entry.intersectionRatio >= .55);
+        // One fast swipe can queue both an entrance and exit for the same item.
+        const latest = new Map(entries.map(entry => [entry.target, entry]));
+        const selected = [...latest.values()].reverse().find(entry => entry.intersectionRatio >= .55);
         if (selected) activate(selected.target);
-        else if (entries.some(entry => entry.target === active && entry.intersectionRatio < .4)) activate(null);
+        else if (latest.get(active)?.intersectionRatio < .4) activate(null);
     }, {threshold: [.4, .55]});
 
     function register(item, appended = false) {

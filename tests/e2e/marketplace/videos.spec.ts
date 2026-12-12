@@ -2,23 +2,23 @@ import {test, expect, type Page} from '@playwright/test';
 import {readFileSync, mkdirSync, writeFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {join} from 'node:path';
-import {serveWatchMedia, watchMedia} from './watch-media';
 
 async function loadVideoFixture(page: Page, name: 'editor' | 'player' | 'youtube' | 'inline' | 'shorts') {
     const errors: string[] = [];
     page.on('pageerror', error => errors.push(error.message));
+    // Let the browser's media process make real requests, including range seeks.
+    if (name === 'shorts' || name === 'inline') {
+        await page.goto(name === 'shorts' ? '/qa/video' : '/qa/inline');
+        return errors;
+    }
     await page.route('**/*', async route => {
         const url = new URL(route.request().url());
         if (url.hostname !== '127.0.0.1') return route.abort();
-        const more = name === 'shorts' && url.pathname === '/watch' && url.searchParams.has('cursor');
-        if (url.pathname === '/qa/video' || more) {
-            const fixture = more ? 'shorts-next' : name;
-            const html = readFileSync('storage/framework/testing/marketplace-console/video-' + fixture + '.html', 'utf8')
-                .replaceAll('https://marketsandmakers.test', url.origin).replaceAll('http://localhost', url.origin)
-                .replace(/\/watch\/\d+\/film/g, watchMedia);
+        if (url.pathname === '/qa/video') {
+            const html = readFileSync('storage/framework/testing/marketplace-console/video-' + name + '.html', 'utf8')
+                .replaceAll('https://marketsandmakers.test', url.origin).replaceAll('http://localhost', url.origin);
             return route.fulfill({contentType: 'text/html', body: html});
         }
-        if (url.pathname === watchMedia) return serveWatchMedia(route);
         if (url.pathname.endsWith('/captions.vtt')) {
             return route.fulfill({contentType:'text/vtt', body:'WEBVTT\n\n00:00.000 --> 00:04.000\nCenter the clay.\n'});
         }
@@ -130,7 +130,10 @@ test('shorts scroll through a single feed and keep just the visible movie playin
     await expect(active.locator('h2')).toHaveText('Making a cup 8');
     await expect(page.locator('video')).toHaveCount(1);
     const first = active.locator('video');
-    await expect.poll(() => first.evaluate((video: HTMLVideoElement) => !video.paused && video.muted && video.currentTime > 0)).toBe(true);
+    await expect.poll(() => first.evaluate((video: HTMLVideoElement) => ({
+        muted: video.muted, playing: !video.paused, advancing: video.currentTime > 0,
+        loaded: video.readyState >= 2, error: video.error?.message ?? '',
+    })), {timeout: 10000}).toEqual({muted:true, playing:true, advancing:true, loaded:true, error:''});
     const sound = active.locator('[data-short-sound]');
     await expect(sound).toHaveAttribute('aria-pressed', 'false');
     await expect(first.locator('track')).not.toHaveAttribute('default', '');
@@ -190,7 +193,7 @@ test('a shared moment starts the chosen short at that time only', async ({page})
     const errors = await loadVideoFixture(page, 'shorts');
     await page.goto('/qa/video?t=5');
     const video = page.locator('[data-short-active] video');
-    await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime), {timeout:3500}).toBeGreaterThanOrEqual(5);
+    await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime), {timeout:10000}).toBeGreaterThanOrEqual(5);
     await page.getByRole('button', {name:'Next short'}).click();
     await expect(page.locator('[data-short-active] h2')).toHaveText('Making a cup 7');
     await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime)).toBeGreaterThan(0);

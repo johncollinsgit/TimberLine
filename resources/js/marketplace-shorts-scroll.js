@@ -12,6 +12,7 @@ export function swipeDirection(distance, velocity, height) {
 
 export function shortsPager(track, items, reduced, loadPage, hasNextPage) {
     let frame;
+    let settle;
     let target;
     let touch;
     let generation = 0;
@@ -19,6 +20,7 @@ export function shortsPager(track, items, reduced, loadPage, hasNextPage) {
     function interrupt() {
         generation++;
         cancelAnimationFrame(frame);
+        clearTimeout(settle);
         target = undefined;
     }
     function finish(index) {
@@ -44,6 +46,9 @@ export function shortsPager(track, items, reduced, loadPage, hasNextPage) {
             frame = requestAnimationFrame(move);
         }
         frame = requestAnimationFrame(move);
+        // A media or visibility transition can suspend animation frames mid-swipe.
+        // Always return scrolling control to the browser at the end of the glide.
+        settle = setTimeout(() => finish(index), duration + 100);
     }
     async function step(direction, from = target ?? nearest(), velocity = 0) {
         const index = from + direction;
