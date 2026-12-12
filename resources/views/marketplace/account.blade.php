@@ -24,7 +24,9 @@
                         <label><input type="radio" name="role" value="{{ $key }}" required @checked(old('role', $role) === $key)><span>{{ $label }}</span></label>
                     @endforeach
                     </div>
+                    <small data-market-onboarding>Market organizers can claim a listed date or propose a new one after sign-up. The Markets &amp; Makers owner reviews access first.</small>
                 </fieldset>
+                @push('head')<style>.workspace-choice:not(:has(input[value="market"]:checked)) [data-market-onboarding]{display:none}</style>@endpush
                 @unless($pendingProvider)
                     <label>Email address<input type="email" name="email" value="{{ old('email') }}" autocomplete="email" required></label>
                     <button class="button">Email me a link to join</button>

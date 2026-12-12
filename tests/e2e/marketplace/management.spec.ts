@@ -166,13 +166,19 @@ test('maker market and fulfillment forms submit the selected action to their dec
         route.fulfill({path: 'public' + new URL(route.request().url()).pathname}));
     await page.route('**/maker/1', route => route.fulfill({contentType: 'text/html', body: html}));
     await page.route('**/*', route => route.request().method() === 'POST' ? route.fulfill({status: 204}) : route.fallback());
+    await page.goto('/maker/1#markets');
+    const hosted = page.locator('#markets').getByRole('link', {name:'Apply as a maker'});
+    await expect(hosted).toHaveCount(1);
+    await expect(hosted).toHaveAttribute('href', /\/markets\/\d+\/apply\?maker=\d+/);
+    await expect(page.locator('#markets [name="action"][value="apply"]')).toHaveCount(0);
     for (const [label, action, pane] of [
-        ['Apply to join', 'apply', 'markets'], ['Withdraw participation', 'withdraw', 'markets'],
+        ['Accept invitation', 'accept', 'markets'], ['Decline invitation', 'decline', 'markets'],
+        ['Withdraw participation', 'withdraw', 'markets'],
         ['Confirm shipped', 'shipped', 'orders'], ['Mark ready for pickup', 'ready', 'orders'], ['Confirm collected', 'collected', 'orders'],
     ]) {
         await page.goto('/maker/1#' + pane);
         await expect(page.locator('body')).toHaveAttribute('data-mm-ready', 'true');
-        const form = page.locator('#' + pane + ' form').filter({has: page.locator('input[name="action"][value="' + action + '"]')}).first();
+        const form = page.locator('#' + pane + ' form').filter({has: page.locator('[name="action"][value="' + action + '"]')}).first();
         if (pane === 'orders') {
             await form.locator('xpath=ancestor::details[1]/summary').click();
             if (action === 'shipped') await form.getByLabel('Tracking number').fill('QA-TRACK');

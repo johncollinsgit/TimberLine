@@ -11,6 +11,7 @@
             <h1>{{ $video->title }}</h1>
             @include('marketplace.videos.save')
             <p>By <a class="text-link" href="{{ route('marketplace.public.maker', $video->maker->slug) }}">{{ $video->maker->name }}</a> · <a href="{{ route('marketplace.public.watch', ['theme' => $video->theme]) }}">{{ \App\Models\Marketplace\MakerVideo::THEMES[$video->theme] }}</a></p>
+            @include('marketplace.videos.transcript')
             <p>Scouting for a market? <a class="text-link" href="{{ route('marketplace.public.maker', $video->maker->slug) }}">Explore this maker’s business</a></p>
             @if($video->description)<p class="preserve-lines">{{ $video->description }}</p>@endif
             @if(app(\App\Services\Marketplace\MarketplaceAccess::class)->identity(request()))
@@ -22,7 +23,7 @@
         @if($cards->isNotEmpty())
             <aside aria-label="Featured products"><h2>Shop this video</h2>
             @foreach($cards as ['tag' => $tag, 'card' => $card])
-                <article class="watch-product" data-tag-start="{{ $tag->start_seconds }}" data-tag-end="{{ $tag->end_seconds }}">
+                <article class="watch-product" id="watch-product-{{ $tag->id }}" tabindex="-1" data-tag-start="{{ $tag->start_seconds }}" data-tag-end="{{ $tag->end_seconds }}">
                     <small>{{ $video->maker->name }}</small>
                     <h3>{{ $card['label'] ?? $tag->label }}</h3>
                     @if(!empty($card['variant']))<p>{{ $card['variant'] }}</p>@endif

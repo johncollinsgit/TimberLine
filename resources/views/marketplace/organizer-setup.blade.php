@@ -32,20 +32,47 @@
         @if($claimDate = $markets->firstWhere('id', $selectedMarket))
             <p class="event-claim-selection"><strong>{{ $claimDate->name }}</strong><br>{{ $claimDate->dateLabel() }}<br>{{ $claimDate->address }}</p>
         @endif
-        <p>We’ll verify your role before giving you access. You can publish updates and keep using your own maker application process.</p>
+        <p>Choose the date you organize. The Markets &amp; Makers owner checks every request before granting access to a listing, its roster or pickup counts.</p>
+        <p>Once approved, you can publish updates, keep your current application form or run applications here.</p>
         @if($selectedMarket && ! $markets->contains('id', $selectedMarket))
             <p role="status">This date is no longer available to claim. Choose another date or enter an unlisted event.</p>
         @endif
         @if($markets->isNotEmpty())
-            <label>Listed event<select name="market_id">
+            <label hidden data-claims-filter>Find your market by name, town or venue<input type="search" autocomplete="off" placeholder="Market name or town"></label>
+            <label>Listed event<select name="market_id" data-claim-select>
                 <option value="">My event is not listed</option>
                 @foreach($markets as $market)
-                    <option value="{{ $market->id }}" @selected((int) old('market_id', $selectedMarket) === $market->id)>{{ $market->name }} · {{ $market->starts_at->timezone($market->timezone)->format('M j, Y · g:i a T') }}</option>
+                    <option value="{{ $market->id }}" data-address="{{ $market->address }}" @selected((int) old('market_id', $selectedMarket) === $market->id)>{{ $market->name }} · {{ $market->starts_at->timezone($market->timezone)->format('M j, Y · g:i a T') }}</option>
                 @endforeach
             </select></label>
+            <small data-claim-count role="status"></small>
+            @push('scripts')
+            <script>
+            (() => {
+                const filter = document.querySelector('[data-claims-filter]'), menu = document.querySelector('[data-claim-select]');
+                if (!filter || !menu) return;
+                const options = [...menu.options], entry = filter.querySelector('input');
+                const summary = document.querySelector('[data-claim-count]');
+                filter.hidden = false;
+                function display(){
+                    const choice = menu.selectedOptions[0], selected = document.querySelector('.event-claim-selection');
+                    if (selected) selected.hidden = true;
+                    summary.textContent = choice?.value ? choice.dataset.address : (menu.length > 1 ? (menu.length - 1)+' matching dates' : 'No dates found. Enter your event name below.');
+                }
+                entry.addEventListener('input', () => {
+                    const term = entry.value.toLowerCase().trim(), previous = menu.value;
+                    menu.replaceChildren(...options.filter(o => !o.value || (o.text+' '+o.dataset.address).toLowerCase().includes(term)));
+                    menu.value = [...menu.options].some(o => o.value === previous) ? previous : '';
+                    display();
+                });
+                menu.addEventListener('change',display);
+            })();
+            </script>
+            @endpush
         @endif
         <label>{{ $markets->isEmpty() ? 'Event name' : 'Event name if unlisted' }}<input name="requested_name" maxlength="160" value="{{ old('requested_name') }}" @required($markets->isEmpty())></label>
-        <label>How can we verify that you organize this event?<textarea name="context" rows="2" required maxlength="1500" placeholder="For example, share the event website and your role.">{{ old('context') }}</textarea></label>
+        <label>How can we verify that you organize this event?<textarea name="context" rows="2" required maxlength="1500" placeholder="Share your role, the official event website and where we can confirm that you manage it.">{{ old('context') }}</textarea></label>
+        <small>Only the review team sees your evidence. Leave out passwords, financial details and ID numbers.</small>
         <button class="button">Submit request</button>
     </form>
     @endif

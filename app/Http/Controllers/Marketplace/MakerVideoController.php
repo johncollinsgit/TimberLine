@@ -8,6 +8,7 @@ use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\MakerVideo;
 use App\Services\Marketplace\MakerVideoCaptions;
 use App\Services\Marketplace\MakerVideoCatalog;
+use App\Services\Marketplace\MakerVideoQualities;
 use App\Services\Marketplace\MakerVideoSales;
 use App\Services\Marketplace\MakerVideoUploads;
 use App\Services\Marketplace\MarketplaceAccess;
@@ -162,8 +163,7 @@ class MakerVideoController extends Controller
                     $video->source_post_url = $sourceUrl;
                 }
                 if ($video->render_path) {
-                    $obsolete[] = $video->render_path;
-                    $obsolete[] = $video->render_path.'.jpg';
+                    array_push($obsolete, ...MakerVideoQualities::files($video->render_path, (int) $video->revision));
                 }
                 $video->fill([
                     'title' => $data['title'], 'description' => $data['description'] ?? null, 'format' => $data['format'], 'theme' => $data['theme'],

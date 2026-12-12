@@ -156,6 +156,10 @@ it('exports the maker editor and shoppable player for the isolated browser fixtu
     mmEnableVideoMaker($this->maker);
     $listing = Listing::create(['maker_id' => $this->maker->id, 'slug' => 'studio-test-cup', 'title' => 'Studio test cup', 'variant_label' => '8 oz', 'category' => 'Ceramics', 'description' => 'Cup', 'price_cents' => 2000, 'images' => [], 'status' => 'approved']);
     $video = MakerVideo::create(['maker_id' => $this->maker->id, 'title' => 'Throwing a cup', 'format' => 'short', 'source_path' => 'private/raw.mp4', 'source_type' => 'video/mp4', 'render_path' => 'render.mp4', 'duration' => 12, 'status' => 'approved', 'publish_at' => now()]);
+    $video->update([
+        'description' => "0:00 Preparing the clay\n0:06 Shaping the rim",
+        'captions' => "WEBVTT\n\n00:00.000 --> 00:03.000\nCenter the clay.\n\n00:06.000 --> 00:09.000\nShape the rim.\n",
+    ]);
     $video->tags()->create(['product_key' => 'marketplace:'.$listing->id, 'label' => 'Cup', 'start_seconds' => 2, 'end_seconds' => 4]);
     $editor = $this->withSession(['marketplace_identity' => $this->identity->id])->get($this->studio.'/new')->assertOk();
     $player = $this->get($this->published.'/watch/'.$video->id)->assertOk();

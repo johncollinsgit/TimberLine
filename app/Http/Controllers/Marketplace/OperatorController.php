@@ -55,7 +55,7 @@ class OperatorController extends Controller
         return view('marketplace.operator', [
             ...$report,
             'organizerRequests' => $tab === 'markets' ? MarketOrganizer::whereIn('status', ['requested', 'approved'])
-                ->with('identity:id,email', 'market:id,name')->orderByRaw("case when status = 'requested' then 0 else 1 end")
+                ->with('identity:id,email', 'market:id,name,slug,starts_at,ends_at,address,timezone,status', 'market.source')->orderByRaw("case when status = 'requested' then 0 else 1 end")
                 ->latest('id')->paginate(15, ['*'], 'organizers')->withQueryString()->fragment('organizer-access') : null,
             'markets' => \App\Models\Marketplace\Market::with('makers', 'pickupLocation')->latest('starts_at')->limit(100)->get(),
             'tab' => $tab, 'settings' => $settings, 'connection' => Connection::query()->find($settings->connection_id), 'blockers' => $checkout->blockers(),

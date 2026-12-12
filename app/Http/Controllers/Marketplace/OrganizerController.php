@@ -61,11 +61,12 @@ class OrganizerController extends Controller
             Audit::create(['identity_id' => $identity->id, 'action' => 'market.organizer_requested', 'subject_id' => $claim->id]);
         });
 
-        return redirect()->route('marketplace.public.organizer.setup')->with('status', 'Your organizer request is on file.');
+        return redirect()->route('marketplace.public.organizer.setup')->with('status', 'Your organizer request is on file. The Markets & Makers owner will review it before you can manage this date.');
     }
 
     public function review(Request $request, int $assignmentId)
     {
+        abort_unless(app(MarketplaceAccess::class)->canConfirmOrganizer($request->user()), 403);
         $data = $request->validate(['decision' => 'required|in:approve,decline,revoke', 'market_id' => 'nullable|integer|min:1']);
         DB::transaction(function () use ($assignmentId, $data, $request): void {
             $claim = MarketOrganizer::lockForUpdate()->findOrFail($assignmentId);
@@ -75,6 +76,7 @@ class OrganizerController extends Controller
                 abort_unless($claim->identity()->where('active', true)->exists(), 422, 'This marketplace account is inactive.');
                 abort_if($claim->market_id && isset($data['market_id']) && (int) $claim->market_id !== (int) $data['market_id'], 422);
                 $market = Market::lockForUpdate()->findOrFail($claim->market_id ?? $data['market_id'] ?? 0);
+                abort_if($market->superseded_by_market_id || ! in_array($market->status, ['draft', 'published'], true), 409, 'Review the current event before granting access.');
                 $existing = MarketOrganizer::where('identity_id', $claim->identity_id)->where('market_id', $market->id)
                     ->where('id', '!=', $claim->id)->lockForUpdate()->first();
                 if ($existing) {

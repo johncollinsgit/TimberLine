@@ -7,6 +7,7 @@ use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\MakerVideo;
 use App\Services\Marketplace\MakerLiveStream;
 use App\Services\Marketplace\MakerVideoCatalog;
+use App\Services\Marketplace\MakerVideoQualities;
 use App\Services\Marketplace\MarketplaceAccess;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -87,11 +88,22 @@ class WatchController extends Controller
         return $response;
     }
 
-    public function file(int $videoId)
+    public function file(Request $request, int $videoId)
     {
         $video = MakerVideo::published()->whereNotNull('render_path')->where('source_type', '!=', MakerVideo::YOUTUBE)->findOrFail($videoId);
+        $path = $video->render_path;
+        if ($request->query->has('quality')) {
+            $query = $request->query();
+            $quality = $query['quality'];
+            abort_unless(is_string($quality) && isset(MakerVideoQualities::BITRATES[$quality])
+                && ($query['revision'] ?? null) === (string) $video->revision, 404);
+            $path = MakerVideoQualities::availablePath($video, (int) $quality);
+            abort_unless($path, 404);
+        }
+        $absolute = Storage::disk('marketplace_video')->path($path);
+        abort_unless(is_file($absolute), 404);
 
-        return response()->file(Storage::disk('marketplace_video')->path($video->render_path), ['Content-Type' => 'video/mp4']);
+        return response()->file($absolute, ['Content-Type' => 'video/mp4', 'Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff']);
     }
 
     public function poster(int $videoId)

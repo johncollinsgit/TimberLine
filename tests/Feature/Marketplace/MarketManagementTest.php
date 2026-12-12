@@ -333,6 +333,14 @@ test('export marketplace management browser fixtures', function (): void {
         $sale->update(['group_key' => $action === 'shipped' ? 'shipping' : 'pickup:1']);
         $sale->lines()->update(['fulfillment_status' => $action === 'collected' ? 'ready' : 'unfulfilled']);
     }
+    // Listing-only dates cannot accept one-click applications. Check each independent path.
+    $organizer = \App\Models\Marketplace\Identity::create(['email' => 'show-host@fixture.test', 'active' => true]);
+    $hosted = Market::where('slug', 'fixture-market-1')->firstOrFail();
+    \App\Models\Marketplace\MarketOrganizer::create(['market_id' => $hosted->id, 'identity_id' => $organizer->id,
+        'status' => 'approved', 'requested_name' => $hosted->name, 'reviewed_by' => $f['owner']->id]);
+    \App\Models\Marketplace\MarketCall::create(['market_id' => $hosted->id, 'owner_id' => $organizer->id,
+        'mode' => 'hosted', 'revision' => 1, 'details' => []]);
+    Market::where('slug', 'fixture-market-3')->firstOrFail()->makers()->attach($f['maker']->id, ['status' => 'invited']);
     $commands = $this->withSession(['marketplace_identity' => $f['identity']->id])->get('https://marketsandmakers.test/maker/'.$f['maker']->id)->assertOk();
     file_put_contents($directory.'/maker-commands.html', $commands->getContent());
     config(['marketplace.account_preview_user_ids' => [$f['owner']->id], 'marketplace.enabled' => false, 'marketplace.checkout_enabled' => false, 'marketplace.host' => '']);

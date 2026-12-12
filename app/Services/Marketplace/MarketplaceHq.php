@@ -120,6 +120,8 @@ class MarketplaceHq
         $attention = [
             ['Reported posts, people and videos', DB::table('marketplace_social_reports')->whereNull('reviewed_at')->count() + CommunityEntry::where('status', 'published')->whereNotNull('reported_at')->count(), route('marketplace.operator.community', ['filter' => 'reported'])],
             ['Orders needing review', Order::where('test_mode', false)->where('review_required', true)->count(), route('marketplace.operator.index', ['tab' => 'orders'])],
+            ['Organizer claims awaiting owner approval', DB::table('marketplace_market_organizers')->where('status', 'requested')->count(), route('marketplace.operator.index', ['tab' => 'markets']).'#organizer-access'],
+            ['Proposed dates and venue changes', Operation::where('kind', 'market_date_request')->where('status', 'requested')->count(), route('marketplace.operator.markets.date-requests')],
             ['New maker applications', Maker::where('status', 'pending')->count(), route('marketplace.operator.index', ['tab' => 'makers'])],
             ['Approved shops awaiting the promise', (clone $unsigned)->count(), '#promises'],
             ['Posts awaiting review', CommunityEntry::where('status', 'pending')->count(), route('marketplace.operator.community')],

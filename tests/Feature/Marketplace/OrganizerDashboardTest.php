@@ -95,6 +95,31 @@ function organizerPickupOrder(int $pickup, Maker $maker, int $quantity, bool $te
     return $order;
 }
 
+test('the hosting owner confirms organizer claims from HQ independently of workspace admins', function (): void {
+    config(['marketplace.checkout_provider' => 'everbranch']);
+    $tenant = \App\Models\Tenant::create(['name' => 'Markets and Makers', 'slug' => 'markets-and-makers']);
+    \App\Models\Marketplace\Store::create(['tenant_id' => $tenant->id, 'name' => 'Markets and Makers', 'host' => 'marketsandmakers.test', 'verified_at' => now()]);
+    $this->staff->tenants()->attach($tenant->id, ['role' => 'admin', 'membership_active' => true]);
+    $owner = User::factory()->create(['is_active' => true, 'email_verified_at' => now()]);
+    $owner->tenants()->attach($tenant->id, ['role' => 'tenant_owner', 'membership_active' => true]);
+    $event = organizerMarket('Town Summer Market');
+    $this->get($this->host.'/join?role=market')->assertOk()->assertSee('Market organizers can claim a listed date');
+    $this->withSession(['marketplace_identity' => $this->organizer->id])->get($this->host.'/organizer')->assertRedirect($this->host.'/organizer/setup');
+    $this->post($this->host.'/organizer/setup', ['market_id' => $event->id, 'context' => 'Our official site names me as coordinator.'])->assertRedirect();
+    $claim = MarketOrganizer::sole();
+    $base = 'https://app.theeverbranch.test/marketplace/operations';
+    $path = $base.'/market-organizers/'.$claim->id;
+    $this->actingAs($this->staff)->post($path, ['decision' => 'approve'])->assertForbidden();
+    expect($claim->fresh()->status)->toBe('requested');
+    $view = $this->actingAs($owner)->get($base.'/hq')->assertOk()->assertSee('Organizer claims awaiting owner approval')->assertSee('#organizer-access');
+    expect(collect($view->viewData('attention'))->firstWhere(0, 'Organizer claims awaiting owner approval')[1])->toBe(1);
+    $this->post($path, ['decision' => 'approve'])->assertRedirect();
+    expect($claim->fresh()->reviewed_by)->toBe($owner->id);
+    $this->get($this->host.'/organizer')->assertOk()->assertSeeText($event->name);
+    $this->post($path, ['decision' => 'revoke'])->assertRedirect();
+    $this->get($this->host.'/organizer')->assertRedirect($this->host.'/organizer/setup');
+});
+
 test('market access requires a verified request and a separate operator decision for the specified event', function (): void {
     $event = organizerMarket('Upcoming Spring Market');
     $draft = organizerMarket('Unpublished private event', 'draft');
