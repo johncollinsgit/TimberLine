@@ -26,7 +26,7 @@ class WorkspacePresentationService
         $saved = (array) data_get($tenant->accessProfile?->metadata, 'workspace_presentation', []);
         if ($fallback === 'auto' && ! isset($saved['template'])) {
             $experience ??= $tenant->exists ? app(TenantExperienceProfileService::class)->forTenant((int) $tenant->id, null, $tenant) : [];
-            $fallback = ($experience['workspace_focus'] ?? '') === 'website_sales'
+            $fallback = ($experience['workspace_focus'] ?? '') === 'website_sales' || ($experience['use_case_profile'] ?? '') === 'retail'
                 ? 'retail' : (($experience['use_case_profile'] ?? '') === 'field_service' ? 'field' : 'generic');
         }
         $key = (string) ($saved['template'] ?? $fallback);

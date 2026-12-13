@@ -27,6 +27,7 @@ beforeEach(function (): void {
 });
 
 test('operator and client see identical focused tools without consulting unrelated financial spaces', function (): void {
+    App\Models\TenantSite::create(['tenant_id' => $this->tenant->id, 'status' => 'draft', 'subdomain' => $this->tenant->slug]);
     $this->mock(App\Services\Trajectory\FinanceAccess::class)->shouldNotReceive('spaces');
     $menus = [];
     foreach ([$this->client, $this->operator] as $user) {
@@ -94,6 +95,7 @@ test('focus does not grant website access or affect another workspace', function
 });
 
 test('focused search excludes legacy operations and inactive members cannot open its dashboard', function (): void {
+    App\Models\TenantSite::create(['tenant_id' => $this->tenant->id, 'status' => 'draft', 'subdomain' => $this->tenant->slug]);
     App\Models\Order::create(['tenant_id' => $this->tenant->id, 'order_number' => 'legacy-only', 'status' => 'open']);
     $this->actingAs($this->operator)->get(route('dashboard', ['tenant' => $this->tenant->slug]))->assertOk();
     $context = ['tenant_id' => $this->tenant->id, 'user' => $this->operator, 'request' => request()];
@@ -102,4 +104,18 @@ test('focused search excludes legacy operations and inactive members cannot open
     expect(collect($search->search('Products', $context)['results'])->pluck('url')->all())->toContain(route('managed-website.products.index', ['tenant' => $this->tenant->slug]));
     $this->client->tenants()->updateExistingPivot($this->tenant->id, ['membership_active' => false]);
     $this->actingAs($this->client)->get(route('dashboard', ['tenant' => $this->tenant->slug]))->assertForbidden();
+});
+
+test('focused navigation offers website setup without links to unavailable lists', function (): void {
+    $this->actingAs($this->client)->get(route('dashboard', ['tenant' => $this->tenant->slug]))
+        ->assertOk()->assertSee('data-sidebar-key="website"', false)
+        ->assertDontSee('data-sidebar-key="website-products"', false)
+        ->assertDontSee('data-sidebar-key="website-collections"', false)
+        ->assertDontSee('data-sidebar-key="website-customers"', false)
+        ->assertDontSee('data-sidebar-key="website-orders"', false);
+    $nav = app(UnifiedAppNavigationService::class)->build(request(), $this->client);
+    expect(collect($nav['quick_actions'])->pluck('label')->all())->toContain('Website')->not->toContain('Products');
+    $context = ['tenant_id' => $this->tenant->id, 'user' => $this->client, 'request' => request()];
+    $results = app(App\Services\Search\GlobalSearchCoordinator::class)->search('Products', $context)['results'];
+    expect(collect($results)->pluck('url')->all())->not->toContain(route('managed-website.products.index', ['tenant' => $this->tenant->slug]));
 });

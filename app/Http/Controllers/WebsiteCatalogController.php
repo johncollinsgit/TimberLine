@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\OpensWebsiteSection;
 use App\Models\Marketplace\Maker;
 use App\Models\Tenant;
 use App\Models\TenantSite;
@@ -15,6 +16,7 @@ use App\Services\ManagedWebsite\WebsiteMediaUrls;
 use App\Services\ManagedWebsite\WebsiteShippingReadinessService;
 use App\Services\ManagedWebsite\WebsiteStarterCatalog;
 use App\Services\Shipping\ModernForestryVessel;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -23,6 +25,8 @@ use Illuminate\Validation\Rule;
 
 class WebsiteCatalogController extends Controller
 {
+    use OpensWebsiteSection;
+
     private function site(Request $request): TenantSite
     {
         $tenant = $request->attributes->get('current_tenant');
@@ -40,7 +44,10 @@ class WebsiteCatalogController extends Controller
 
     public function index(Request $request)
     {
-        $site = $this->site($request);
+        $site = $this->websiteSection($request, 'Products');
+        if ($site instanceof RedirectResponse) {
+            return $site;
+        }
         $filters = $request->validate(['q' => ['nullable', 'string', 'max:190'], 'status' => ['nullable', Rule::in(['active', 'draft', 'archived', 'all'])], 'collection' => ['nullable', 'integer'], 'sort' => ['nullable', Rule::in(['title', 'newest', 'updated'])], 'shipping' => ['nullable', Rule::in(['missing_weight'])]]);
         $query = WebsiteProduct::query()->forTenantId($site->tenant_id)->where('tenant_site_id', $site->id)->with('variants', 'collections');
         $status = $filters['status'] ?? 'active';
@@ -206,7 +213,10 @@ class WebsiteCatalogController extends Controller
 
     public function collections(Request $request)
     {
-        $site = $this->site($request);
+        $site = $this->websiteSection($request, 'Collections');
+        if ($site instanceof RedirectResponse) {
+            return $site;
+        }
         $q = $request->validate(['q' => ['nullable', 'string', 'max:190']])['q'] ?? '';
         $collections = WebsiteCollection::query()->forTenantId($site->tenant_id)->where('tenant_site_id', $site->id)->withCount('products')
             ->when($q, fn ($query) => $query->where('title', 'like', '%'.addcslashes($q, '%_\\').'%'))->orderBy('title')->paginate(30)->withQueryString();
