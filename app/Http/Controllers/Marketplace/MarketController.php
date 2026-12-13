@@ -27,10 +27,18 @@ class MarketController extends Controller
     public function index(Request $request)
     {
         $filters = $this->discoveryFilters($request);
-        $filters['day'] = $request->validate(['day' => 'nullable|date_format:Y-m-d'])['day'] ?? null;
+        $extra = $request->validate([
+            'day' => 'nullable|date_format:Y-m-d',
+            'near' => 'nullable|required_with:distance|in:1',
+            'distance' => 'nullable|integer|in:'.implode(',', MarketLocation::RADII),
+            'south' => 'required_with:distance',
+        ]);
+        $filters['day'] = $extra['day'] ?? null;
+        $filters['distance'] = $extra['distance'] ?? null;
         $day = $filters['day'] ? CarbonImmutable::parse($filters['day'], 'America/New_York') : null;
         $markets = $this->discoveryMarkets($filters)
             ->when($day, fn ($query) => $query->where('starts_at', '<', $day->addDay()->utc())->where('ends_at', '>', $day->utc()))
+            ->when($filters['distance'], fn ($query) => MarketLocation::withinDistance($query, $filters))
             ->with(['makers' => fn ($q) => $q->where('marketplace_market_makers.status', 'approved')->where('marketplace_makers.status', 'approved')])
             ->with('source')->orderBy('starts_at')->orderBy('id')->paginate(60)->withQueryString();
 

@@ -7,17 +7,24 @@
         <a class="button compact secondary" href="{{ route('marketplace.public.organizer.setup') }}">List or claim a market</a>
     </header>
     <form class="market-discovery-search" method="get" action="{{ route('marketplace.public.markets') }}" role="search">
-        @foreach(request()->only(['maker', 'south', 'north', 'west', 'east', 'area']) as $field => $value)
+        @foreach(request()->only(['maker', 'south', 'north', 'west', 'east', 'area', 'near', 'distance']) as $field => $value)
             <input type="hidden" name="{{ $field }}" value="{{ $value }}">
         @endforeach
-        <label for="market-search">Find a market or place</label>
+        <label for="market-search">Find a market</label>
         <div><input id="market-search" type="search" name="q" maxlength="160" value="{{ request('q') }}" placeholder="Market name, maker or town"></div>
         <label for="market-day">Visit on</label>
         <div><input type="date" id="market-day" name="day" min="{{ now('America/New_York')->toDateString() }}" value="{{ $filters['day'] ?? '' }}"><button class="button compact">Search markets</button></div>
     </form>
     <div class="market-nearby" data-nearby hidden>
+        <select aria-label="Search radius" data-radius hidden>
+            @foreach(\App\Services\Marketplace\MarketLocation::RADII as $radius)
+                <option value="{{ $radius }}" @selected(($filters['distance'] ?? 25) == $radius)>{{ $radius }} mi</option>
+            @endforeach
+        </select>
         <button type="button" class="text-link" data-near-me hidden>Near me</button>
-        <button type="button" class="text-link" data-near-place hidden>Search near this address</button>
+        <button type="button" class="text-link" data-near-place hidden>Near this address</button>
+        <button type="button" class="text-link" data-start-places hidden>Find a place</button>
+        <div data-place-search hidden></div>
         <span role="status" data-near-status></span>
     </div>
     <nav class="market-area-links" aria-label="Market area">
@@ -26,7 +33,7 @@
         <a href="{{ route('marketplace.public.markets.venue', 'travelers-rest-farmers-market') }}">Travelers Rest Farmers Market</a>
     </nav>
     <div class="market-discovery-summary">
-        <strong>{{ $markets->total() }} {{ Str::plural('date', $markets->total()) }}@if(!empty($filters['day'])) on {{ \Illuminate\Support\Carbon::parse($filters['day'])->format('M j, Y') }}@endif</strong>
+        <strong>{{ $markets->total() }} {{ Str::plural('date', $markets->total()) }}{{ !empty($filters['distance']) ? ' within '.$filters['distance'].' mi' : '' }}@if(!empty($filters['day'])) on {{ \Illuminate\Support\Carbon::parse($filters['day'])->format('M j, Y') }}@endif</strong>
         @if(request()->hasAny(['q', 'area', 'maker', 'south', 'market', 'day']))
             <a class="text-link" href="{{ route('marketplace.public.markets') }}">Clear filters</a>
         @endif

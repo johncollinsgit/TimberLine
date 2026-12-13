@@ -175,6 +175,10 @@ async function googleMap(canvas, maps, mapId, cluster) {
     layer.setMap(map);
     return {
         canvas,fit,
+        async places() {
+            const {PlaceAutocompleteElement} = await maps.importLibrary('places');
+            return new PlaceAutocompleteElement({includedRegionCodes:['us']});
+        },
         async geocode(address) {
             const {results} = await new maps.Geocoder().geocode({address,region:'US'});
             const result = results[0];
@@ -247,11 +251,11 @@ export async function createMarketMap(root, canvas, status=null, cluster=false) 
     return fallback(canvas,status,cluster);
 }
 
-export function searchArea(bounds, near=false) {
+export function searchArea(bounds, distance=null, preserveQuery=false) {
     const url = new URL(location.href);
-    for (const key of ['page','market','area','near']) url.searchParams.delete(key);
-    if (near) {
-        url.searchParams.delete('q');
+    for (const key of ['page','market','area','near','distance']) url.searchParams.delete(key);
+    if (distance) {
+        if (!preserveQuery) url.searchParams.delete('q');
         url.searchParams.set('near','1');
         const day = document.querySelector('#market-day')?.value;
         if (day) url.searchParams.set('day',day);
@@ -262,6 +266,7 @@ export function searchArea(bounds, near=false) {
         const limit = i<2?90:180;
         url.searchParams.set(key,Math.min(limit,Math.max(-limit,bounds[i])).toFixed(6));
     });
+    if (distance) url.searchParams.set('distance',String(distance));
     location.assign(url.href);
 }
 
@@ -276,15 +281,80 @@ function onLocate(button, status, success) {
     });
 }
 
+// Keep regular search and manual venue text local. Only a separate, explicitly
+// opened Places field requests predictions, and only a selection fetches details.
+function placePicker(root,map,status,onSelect,revision = () => 0) {
+    const start = root.querySelector('[data-start-places]');
+    const panel = root.querySelector('[data-place-search]');
+    if (!start || !panel || !map.places || !root.hasAttribute('data-places-enabled')) return;
+    const geocode = root.querySelector('[data-near-place]');
+    const fallback = () => {
+        panel.hidden = true;
+        panel.replaceChildren();
+        start.hidden = true;
+        if (geocode) geocode.hidden = false;
+        status.textContent = 'Suggestions unavailable. Enter an address manually.';
+    };
+    if (geocode) geocode.hidden = true;
+    start.hidden = false;
+    start.setAttribute('aria-expanded','false');
+    let selection = 0;
+    function close() {
+        selection++;
+        panel.hidden = true;
+        start.setAttribute('aria-expanded','false');
+        start.textContent = 'Find a place';
+    }
+    start.addEventListener('click',async () => {
+        if (!panel.hidden) { close(); return; }
+        panel.hidden = false;
+        start.setAttribute('aria-expanded','true');
+        start.textContent = 'Close search';
+        status.textContent = '';
+        if (!panel.firstElementChild) {
+            start.disabled = true;
+            try {
+                const widget = await map.places();
+                widget.placeholder = 'Venue, address or town';
+                widget.setAttribute('aria-label','Venue, address or town');
+                widget.addEventListener('gmp-error',fallback);
+                widget.addEventListener('gmp-select',async event => {
+                    const id = ++selection, version = revision();
+                    try {
+                        const place = event.placePrediction.toPlace();
+                        await place.fetchFields({fields:['location','formattedAddress']});
+                        if (id !== selection || version !== revision() || panel.hidden) return;
+                        if (!place.location || !place.formattedAddress) throw new Error();
+                        close();
+                        onSelect(position(place.location),place.formattedAddress);
+                    } catch {
+                        if (id === selection) fallback();
+                    }
+                });
+                panel.append(widget);
+            } catch {
+                fallback();
+            } finally {
+                start.disabled = false;
+            }
+        }
+        panel.firstElementChild?.focus();
+    });
+}
+
 export function nearby(root,map) {
     const tools = root.querySelector('[data-nearby]');
     const status = tools.querySelector('[data-near-status]');
     const params = new URLSearchParams(location.search);
-    const around = ([lat,lng]) => {
+    const radius = tools.querySelector('[data-radius]');
+    const around = ([lat,lng],preserveQuery=false) => {
         // Only a coarse search area goes into the directory URL.
         const y = Math.round(lat*100)/100, x = Math.round(lng*100)/100;
-        const span = .36/Math.max(.2,Math.cos(y*Math.PI/180));
-        searchArea([y-.36,y+.36,x-span,x+span],true);
+        const miles = Number(radius.value);
+        // Slightly overestimate the box. The server applies the true radius.
+        const height = miles/69;
+        const width = height/Math.max(.01,Math.cos((Math.abs(y)+height)*Math.PI/180));
+        searchArea([y-height,y+height,x-width,x+width],miles,preserveQuery);
     };
     tools.hidden = false;
     onLocate(tools.querySelector('[data-near-me]'),status,around);
@@ -298,9 +368,13 @@ export function nearby(root,map) {
             catch { status.textContent = 'No location found. Try a town and state.'; }
         });
     }
-    if (params.get('near') !== '1' || !params.has('south')) return;
+    const centered = params.get('near') === '1' && params.has('south');
+    radius.hidden = !(centered || navigator.geolocation || map.geocode);
+    placePicker(root,map,status,point => around(point));
+    if (!centered) return;
     const y = (+params.get('north') + +params.get('south'))/2;
     const x = (+params.get('east') + +params.get('west'))/2;
+    radius.addEventListener('change',() => around([y,x],true));
     const rad = Math.PI/180;
     for (const el of root.querySelectorAll('[data-market-card][data-lat]')) {
         const dy = (el.dataset.lat-y)*rad, dx = (el.dataset.lng-x)*rad;
@@ -337,6 +411,11 @@ export async function venueEditor(root) {
     for (const input of [lat,lng]) input.addEventListener('change',refresh);
     status.textContent = 'Tap the map or drag the pin to mark the public entrance.';
     onLocate(root.querySelector('[data-find-position]'),status,set);
+    placePicker(root,map,status,(point,label) => {
+        address.value = label;
+        set(point);
+        address.focus();
+    },() => revision);
     const find = root.querySelector('[data-find-address]');
     if (map.geocode) {
         find.hidden = false;

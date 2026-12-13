@@ -110,3 +110,7 @@
 .google-market-pin.market-stop-pin { width:36px; padding:0; z-index:2; }
 .google-market-pin:focus-visible { box-shadow:0 0 0 3px white,0 0 0 6px var(--leaf); }
 .gm-style .market-map-popup { min-width:150px; max-height:245px; overflow:auto; }
+
+.market-nearby [data-radius] { width:auto; min-height:40px; padding:0 10px; border:1px solid var(--line); border-radius:9px; color:var(--ink); background:white; font:inherit; }
+[data-place-search] { min-width:0; width:100%; max-width:32rem; flex-basis:100%; }
+[data-place-search] gmp-place-autocomplete { width:100%; color-scheme:light; }

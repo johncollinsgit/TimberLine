@@ -7,10 +7,36 @@ use App\Models\Marketplace\MakerApplication;
 use App\Models\Marketplace\Market;
 use App\Models\Marketplace\MarketSource;
 use App\Models\Marketplace\VendorAccount;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 
 final class MarketLocation
 {
+    public const RADII = [5, 10, 25, 50, 100];
+
+    // The map bounds already select a small set. Exclude its corners before
+    // pagination. SQLite installations do not always include trig functions.
+    public static function withinDistance(Builder $markets, array $filters): Builder
+    {
+        $latitude = deg2rad(($filters['north'] + $filters['south']) / 2);
+        $longitude = deg2rad(($filters['east'] + $filters['west']) / 2);
+        $limit = sin($filters['distance'] / (2 * 3959)) ** 2;
+        $pins = MarketSource::whereIn('market_id', (clone $markets)->select('marketplace_markets.id'))
+            ->select(['market_id', 'latitude', 'longitude'])->toBase()->cursor();
+        $ids = [];
+        foreach ($pins as $pin) {
+            $lat = deg2rad($pin->latitude);
+            $lng = deg2rad($pin->longitude);
+            $haversine = sin(($lat - $latitude) / 2) ** 2
+                + cos($latitude) * cos($lat) * sin(($lng - $longitude) / 2) ** 2;
+            if ($haversine <= $limit) {
+                $ids[] = $pin->market_id;
+            }
+        }
+
+        return $markets->whereIntegerInRaw('marketplace_markets.id', $ids);
+    }
+
     public const RULES = [
         'latitude' => ['nullable', 'required_with:longitude', 'numeric', 'between:-85,85'],
         'longitude' => ['nullable', 'required_with:latitude', 'numeric', 'between:-180,180'],
