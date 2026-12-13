@@ -31,7 +31,7 @@
                 @include('marketplace.partials.craft-avatar', ['maker' => $video->maker])
                 <span>
                     <strong>{{ $video->maker->name }}</strong>
-                    <span>Explore this maker’s business</span>
+                    <span>@if($original = $video->youtubePublishedAt())@include('marketplace.videos.youtube-date')@else Explore this maker’s business @endif</span>
                 </span>
                 <svg width="18" height="18" viewBox="0 0 20 20" stroke="currentColor" stroke-width="1.7" fill="none" aria-hidden="true"><path d="M3 10h14M11 4l6 6-6 6"/></svg>
             </a>

@@ -10,7 +10,13 @@
     <div class="cinema-meta">
         <a href="{{ $profile }}" class="cinema-maker">
             @include('marketplace.partials.craft-avatar', ['maker' => $creator])
-            <span>{{ $creator->name }}@if($spotlight && $location)<small>{{ $location }}</small>@endif</span>
+            <span>{{ $creator->name }}
+                @if($original = $video->youtubePublishedAt())
+                    <small>@include('marketplace.videos.youtube-date')</small>
+                @elseif($spotlight && $location)
+                    <small>{{ $location }}</small>
+                @endif
+            </span>
         </a>
         <div class="cinema-tools">
             <a class="cinema-pill" href="{{ $profile }}?section=products" aria-label="Shop {{ $creator->name }}">

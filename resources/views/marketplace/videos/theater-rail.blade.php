@@ -9,7 +9,7 @@
     </div>
     <div class="cinema-rail" tabindex="0" role="group" aria-label="{{ $label }} videos">
         @foreach($items as $clip)
-            <a class="cinema-clip" href="{{ route('marketplace.public.watch.show', [$clip->id, ...$context]) }}">
+            <a class="cinema-clip" aria-label="Watch in Shorts · {{ $clip->title }} · {{ $clip->maker->name }}@if($clip->duration > 0) · {{ gmdate('i:s', (int) $clip->duration) }}@endif" href="{{ route('marketplace.public.watch.show', [$clip->id, ...$context]) }}">
                 <span class="cinema-frame">
                     <img src="{{ route('marketplace.public.watch.poster', $clip->id) }}" width="270" height="480" alt="" loading="lazy">
                     @if($clip->duration > 0)<span>{{ gmdate('i:s', (int) $clip->duration) }}</span>@endif

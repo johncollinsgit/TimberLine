@@ -62,7 +62,15 @@
                 </div>
                 <div>
                     <h2>@if($link)<a href="{{ $link }}">{{ $video->title }}</a>@else{{ $video->title }}@endif</h2>
-                    <small>{{ $video->format === 'long' ? 'Video' : 'Short' }} · {{ number_format($video->views) }} views · {{ ($scheduled ? $video->publish_at : $video->updated_at)?->timezone(config('marketplace.timezone'))->format($scheduled ? 'M j, Y g:i a T' : 'M j, Y') }}</small>
+                    <small>{{ $video->format === 'long' ? 'Video' : 'Short' }} · {{ number_format($video->views) }} views ·
+                        @if($scheduled)
+                            {{ $video->publish_at->timezone(config('marketplace.timezone'))->format('M j, Y g:i a T') }}
+                        @elseif($original = $video->youtubePublishedAt())
+                            @include('marketplace.videos.youtube-date')
+                        @else
+                            {{ ($public ? $video->publish_at : $video->updated_at)?->timezone(config('marketplace.timezone'))->format('M j, Y') }}
+                        @endif
+                    </small>
                 </div>
                 <span class="studio-state {{ $public ? 'is-live' : '' }}">{{ $label }}</span>
                 @if($link)<a href="{{ $link }}" class="studio-open" aria-label="{{ $edit ? 'Edit' : 'View' }} {{ $video->title }}">→</a>@endif

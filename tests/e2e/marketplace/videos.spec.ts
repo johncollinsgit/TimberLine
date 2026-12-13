@@ -270,6 +270,9 @@ test('the theater leads with the film and keeps browsing and preferences out of 
     const rail = page.locator('.cinema-rail').first();
     expect(await rail.evaluate(e => e.scrollWidth > e.clientWidth)).toBe(true);
     await expect(rail.locator('a').first()).toHaveAttribute('href', /\/watch\/\d+/);
+    await expect(rail.locator('a').first()).toHaveAccessibleName(/Watch in Shorts/);
+    await expect(hero.locator('time')).toHaveAttribute('datetime', '2022-06-01');
+    await expect(hero.locator('time')).toBeVisible();
     await expect(hero.getByRole('link', {name:'Shop Pilot maker'})).toHaveAttribute('href', /section=products/);
     const remember = page.getByLabel('Remember my place on this browser');
     await expect(remember).toBeHidden();

@@ -4,6 +4,7 @@ namespace App\Services\Marketplace;
 
 use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\MakerVideo;
+use Carbon\CarbonImmutable;
 use DateInterval;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -47,6 +48,14 @@ class MakerYouTubeLibrary
                     || blank($info['title'] ?? null)) {
                     continue;
                 }
+                $published = $info['publishedAt'] ?? '';
+                if (! is_string($published) || ! preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$/D', $published)) {
+                    continue;
+                }
+                $instant = CarbonImmutable::parse($published);
+                if ($instant->isFuture() || $instant->format('Y-m-d\TH:i:s') !== substr($published, 0, 19)) {
+                    continue;
+                }
                 $span = new DateInterval($item['contentDetails']['duration']);
                 $seconds = (($span->d * 24 + $span->h) * 60 + $span->i) * 60 + $span->s;
                 if ($seconds < 1 || $seconds > 14400) {
@@ -54,7 +63,8 @@ class MakerYouTubeLibrary
                 }
                 $films[$id] = ['title' => mb_substr(trim($info['title']), 0, 160),
                     'description' => mb_substr(trim($info['description'] ?? ''), 0, 5000),
-                    'duration' => $seconds, 'date' => substr($info['publishedAt'] ?? '', 0, 10)];
+                    'duration' => $seconds, 'published_at' => $instant->toIso8601ZuluString(),
+                    'date' => $instant->setTimezone('America/Los_Angeles')->toDateString()];
             }
         } catch (Throwable) {
             throw ValidationException::withMessages(['films' => 'Could not verify the public channel. Try again later.']);
@@ -93,6 +103,7 @@ class MakerYouTubeLibrary
                     'maker_id' => $maker->id, 'title' => $film['title'], 'description' => $film['description'],
                     'duration' => $film['duration'], 'theme' => 'maker-showcases', 'format' => $film['duration'] > 60 ? 'long' : 'short',
                     'source_type' => MakerVideo::YOUTUBE, 'source_path' => $id,
+                    'studio_options' => ['youtube_published_at' => $film['published_at']],
                     'source_post_url' => 'https://www.youtube.com/watch?v='.$id, 'status' => 'draft',
                 ]);
             }

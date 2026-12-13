@@ -1,6 +1,6 @@
 ## Markets & Makers Watch theater
 
-Watch opens with the film and a compact search, Library and account bar. On phones the picture runs edge to edge immediately below the 52-pixel bar. Shop, Share and Save sit with the maker, and a sideways Shorts shelf opens the selected film in the swipe feed. The native player shows the actual dimensions of the master as a quality label when alternate versions exist.
+Watch opens with the film and a compact search, Library and account bar. On phones the picture runs edge to edge immediately below the 52-pixel bar. Shop, Share and Save sit with the maker, and a sideways Shorts shelf opens the selected film in the swipe feed. Watch cards, film pages and Studio show the original YouTube date for verified imports. Scheduled releases retain their upcoming local time. The native player shows the actual dimensions of the master as a quality label when alternate versions exist.
 
 ## Markets & Makers video studio
 

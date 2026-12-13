@@ -31,7 +31,7 @@ class MakerVideoController extends Controller
         $all = MakerVideo::where('maker_id', $id);
         $counts = (clone $all)->selectRaw("COUNT(*) as total, SUM(CASE WHEN status = 'draft' THEN 1 ELSE 0 END) as drafts, SUM(views) as views")->first();
         $kind = $filters['kind'] ?? null;
-        $videos = $all->when($filters['q'] ?? null, fn ($q, $term) => $q->where(fn ($search) => $search->where('title', 'like', '%'.$term.'%')
+        $videos = $all->with('maker')->when($filters['q'] ?? null, fn ($q, $term) => $q->where(fn ($search) => $search->where('title', 'like', '%'.$term.'%')
             ->orWhere('studio_options->keywords', 'like', '%'.$term.'%')->orWhere('studio_options->playlist', 'like', '%'.$term.'%')))
             ->when($kind, fn ($q) => match ($kind) {
                 'short', 'long' => $q->where('format', $kind),
@@ -200,6 +200,7 @@ class MakerVideoController extends Controller
                 if ($import && ($submit || $video->status !== 'draft') && ! $path) {
                     throw ValidationException::withMessages(['source' => 'Attach the original video before submitting this YouTube draft.']);
                 }
+                $original = $video->youtubePublishedAt();
                 $priorCover = $video->studio_options['cover'] ?? null;
                 if ($cover || $removeCover) {
                     $obsolete[] = $priorCover;
@@ -212,8 +213,16 @@ class MakerVideoController extends Controller
                     $video->source_path = $path;
                     $video->source_type = $file->getMimeType();
                 }
-                if (! $import && ($path || array_key_exists('source_post_url', $data))) {
+                // Attaching the native file keeps the verified channel date. A
+                // different source must never inherit it from the previous film.
+                if (! $import && (array_key_exists('source_post_url', $data) || ($path && ! $original))) {
+                    if ($video->source_post_url !== $sourceUrl) {
+                        $original = null;
+                    }
                     $video->source_post_url = $sourceUrl;
+                }
+                if ($original) {
+                    $options['youtube_published_at'] = $original->utc()->toIso8601ZuluString();
                 }
                 if ($video->render_path) {
                     array_push($obsolete, ...MakerVideoQualities::files($video->render_path, (int) $video->revision));

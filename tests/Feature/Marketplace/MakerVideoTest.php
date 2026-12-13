@@ -27,7 +27,7 @@ it('imports selected public channel metadata once and requires native footage to
     mmEnableVideoMaker($this->maker);
     $channel = 'UCbzQ9XZQutOW1ufaeD0tPFg';
     config(['marketplace.youtube_read_key' => 'test', 'marketplace.maker_youtube_channels' => [$this->maker->slug => $channel]]);
-    $row = ['id' => 'acmevideo01', 'snippet' => ['channelId' => $channel, 'title' => 'A studio tour', 'liveBroadcastContent' => 'none'],
+    $row = ['id' => 'acmevideo01', 'snippet' => ['channelId' => $channel, 'title' => 'A studio tour', 'liveBroadcastContent' => 'none', 'publishedAt' => '2022-06-02T04:06:15Z'],
         'contentDetails' => ['duration' => 'PT23M8S'], 'status' => ['privacyStatus' => 'public', 'uploadStatus' => 'processed']];
     $other = $row;
     $other['id'] = 'acmevideo02';
@@ -40,12 +40,12 @@ it('imports selected public channel metadata once and requires native footage to
     Http::fake(['*/playlistItems*' => Http::response(['items' => array_map(fn ($id) => ['contentDetails' => ['videoId' => $id]], $ids)]),
         '*/videos*' => Http::response(['items' => [$row, $other, $private]])]);
     $this->post($this->studio.'/youtube', ['films' => $ids])->assertForbidden();
-    $this->withSession(['marketplace_identity' => $this->identity->id])->get($this->studio.'/youtube')->assertOk()->assertSee('A studio tour')->assertDontSee('Another maker');
+    $this->withSession(['marketplace_identity' => $this->identity->id])->get($this->studio.'/youtube')->assertOk()->assertSee('A studio tour')->assertSee('2022-06-01')->assertDontSee('Another maker');
     $this->post($this->studio.'/youtube', ['films' => $ids])->assertSessionHasNoErrors();
     $this->post($this->studio.'/youtube', ['films' => $ids])->assertSessionHasNoErrors();
     $film = MakerVideo::sole();
     expect($film->status)->toBe('draft')->and($film->duration)->toBe(1388.0)->and($film->format)->toBe('long');
-    $this->get($this->studio.'?kind=draft&q=tour')->assertOk()->assertSee('Needs video file');
+    $this->get($this->studio.'?kind=draft&q=tour')->assertOk()->assertSee('Needs video file')->assertSee('Jun 1, 2022');
     $this->get($this->studio.'?kind=short')->assertDontSee('A studio tour');
     $url = $this->studio.'/'.$film->id;
     $this->get($url)->assertOk()->assertSee('YouTube Studio');
@@ -55,7 +55,38 @@ it('imports selected public channel metadata once and requires native footage to
     $this->post($url, [...$this->draft, 'revision' => 1, 'source' => UploadedFile::fake()->create('tour.mp4', 12, 'video/mp4')])->assertSessionHasNoErrors();
     expect($film->refresh()->source_type)->toBe('video/mp4')->and($film->source_post_url)->toBe('https://www.youtube.com/watch?v=acmevideo01');
     $this->post($this->studio.'/youtube', ['films' => $ids])->assertSessionHasNoErrors();
-    expect(MakerVideo::sole()->status)->toBe('processing');
+    expect(MakerVideo::sole()->status)->toBe('processing')
+        ->and($film->youtubePublishedAt()->toDateString())->toBe('2022-06-01')
+        ->and($film->publish_at)->toBeNull();
+    $film->update(['format' => 'long', 'status' => 'approved', 'render_path' => 'render.mp4', 'publish_at' => now()->addDay()]);
+    $this->get($this->published.'/watch/'.$film->id)->assertNotFound();
+    $this->get($this->studio)->assertSee('Scheduled')->assertDontSee('Jun 1, 2022');
+    $film->update(['publish_at' => now()->subMinute()]);
+    foreach ([$this->studio, $this->published.'/watch', $this->published.'/watch/'.$film->id] as $page) {
+        $this->get($page)->assertOk()->assertSee('datetime="2022-06-01"', false)->assertSee('Jun 1, 2022');
+    }
+    $this->post($url, [...$this->draft, 'revision' => $film->revision, 'action' => 'draft',
+        'source_post_url' => 'https://www.youtube.com/watch?v=acmevideo77', 'youtube_published_at' => '1999-01-01T12:00:00Z',
+    ])->assertSessionHasNoErrors();
+    expect($film->refresh()->youtubePublishedAt())->toBeNull();
+});
+
+it('displays the original date of a verified archive film and keeps it during replacement', function () {
+    $this->maker->update(['slug' => 'modern-forestry-nmeiji']);
+    mmEnableVideoMaker($this->maker);
+    $film = MakerVideo::create(['maker_id' => $this->maker->id, 'format' => 'long', 'title' => 'The market',
+        'source_type' => 'video/mp4', 'source_path' => 'private/raw.mp4', 'render_path' => 'render.mp4',
+        'source_post_url' => 'https://www.youtube.com/watch?v=GntVIlHJFPE',
+        'status' => 'approved', 'publish_at' => '2022-06-25 01:57:40']);
+    $this->withSession(['marketplace_identity' => $this->identity->id]);
+    foreach ([$this->studio, $this->published.'/watch', $this->published.'/watch/'.$film->id] as $page) {
+        $this->get($page)->assertOk()->assertSee('datetime="2022-06-24"', false)->assertSee('Jun 24, 2022');
+    }
+    $this->post($this->studio.'/'.$film->id, [...$this->draft, 'revision' => 1, 'action' => 'draft',
+        'source' => UploadedFile::fake()->create('better.mp4', 12, 'video/mp4'),
+    ])->assertSessionHasNoErrors();
+    expect($film->refresh()->studio_options['youtube_published_at'])->toBe('2022-06-25T01:57:40Z')
+        ->and($film->publish_at)->toBeNull()->and($film->youtubePublishedAt()->toDateString())->toBe('2022-06-24');
 });
 
 it('keeps an approved linked film live until a real replacement is supplied and carries its identity forward', function () {
@@ -302,6 +333,8 @@ it('exports the maker editor and shoppable player for the isolated browser fixtu
         $short->title = 'Making a cup '.$index;
         $short->save();
     }
+    $second->update(['source_post_url' => 'https://www.youtube.com/watch?v=acmevideo01',
+        'studio_options' => ['youtube_published_at' => '2022-06-02T04:06:15Z']]);
     file_put_contents($directory.'/video-inline.html', $this->get($this->published.'/watch')->assertOk()->getContent());
     $shorts = $this->get($this->published.'/watch?format=short')->assertOk();
     file_put_contents($directory.'/video-shorts.html', $shorts->getContent());
