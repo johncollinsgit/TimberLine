@@ -12,12 +12,28 @@ class MakerStats
 {
     public function report(Maker $maker, int $days, CarbonImmutable $asOf): array
     {
+        $sales = $this->sales($maker, $days, $asOf, compare: true);
+        $videos = MakerVideo::where('maker_id', $maker->id);
+        $plays = (int) (clone $videos)->sum('views');
+        $clicks = (int) MakerVideoTag::whereIn('video_id', $videos->select('id'))->sum('clicks');
+
+        return [...$sales, 'video_plays' => $plays, 'video_clicks' => $clicks];
+    }
+
+    /** Use the same refund and hosted-sale accounting without comparisons or lifetime video reads. */
+    public function weeklySummary(Maker $maker, CarbonImmutable $asOf): array
+    {
+        return $this->sales($maker, 7, $asOf, compare: false);
+    }
+
+    private function sales(Maker $maker, int $days, CarbonImmutable $asOf, bool $compare): array
+    {
         $asOf = $asOf->setTimezone(config('marketplace.timezone'));
         $start = $asOf->startOfDay()->subDays($days - 1);
-        $previousStart = $start->subDays($days);
+        $previousStart = $compare ? $start->subDays($days) : $start;
         $bucketDays = $days === 90 ? 7 : 1;
         $trend = [];
-        for ($day = $start; $day <= $asOf; $day = $day->addDays($bucketDays)) {
+        for ($day = $start; $compare && $day <= $asOf; $day = $day->addDays($bucketDays)) {
             $trend[$day->toDateString()] = [
                 'from' => $day, 'through' => $day->addDays($bucketDays - 1)->min($asOf),
                 'net_cents' => 0,
@@ -34,7 +50,7 @@ class MakerStats
             ->where('marketplace_order_lines.maker_id', $maker->id)->where('orders.status', 'paid')
             ->where('orders.test_mode', false)->where('orders.review_required', false)
             ->whereBetween('orders.created_at', [$previousStart->utc(), $asOf->utc()])
-            ->select('marketplace_order_lines.*', 'orders.created_at as ordered_at')
+            ->select('order_id', 'quantity', 'refunded_quantity', 'unit_price_cents', 'marketplace_order_lines.discount_cents', 'video_tag_id', 'orders.created_at as ordered_at')
             ->orderBy('order_id')->cursor();
         $lastOrder = $lastVideoOrder = null;
         foreach ($lines as $line) {
@@ -55,7 +71,7 @@ class MakerStats
                 $periods[$period]['video_sales_cents'] += $net;
                 $lastVideoOrder = $line->order_id;
             }
-            if ($period === 'current') {
+            if ($compare && $period === 'current') {
                 $offset = (int) $start->diffInDays($date);
                 $bucket = $start->addDays($offset - $offset % $bucketDays);
                 $trend[$bucket->toDateString()]['net_cents'] += $net;
@@ -63,7 +79,8 @@ class MakerStats
         }
 
         $sales = \App\Models\Marketplace\Operation::where('kind', MarketplaceHostedShopify::FEE)->where('subject_id', $maker->id)
-            ->whereIn('status', ['receivable', 'reversed'])->whereBetween('created_at', [$previousStart->utc(), $asOf->utc()])->cursor();
+            ->whereIn('status', ['receivable', 'reversed'])->whereBetween('created_at', [$previousStart->utc(), $asOf->utc()])
+            ->select('result', 'created_at')->cursor();
         foreach ($sales as $sale) {
             $receipt = $sale->result;
             if ($receipt['test'] || ! isset($receipt['original_units'])) {
@@ -82,17 +99,16 @@ class MakerStats
                 $periods[$period]['video_orders']++;
                 $periods[$period]['video_sales_cents'] += $receipt['merchandise_cents'];
             }
-            if ($period === 'current') {
+            if ($compare && $period === 'current') {
                 $offset = (int) $start->diffInDays($date);
                 $trend[$start->addDays($offset - $offset % $bucketDays)->toDateString()]['net_cents'] += $receipt['merchandise_cents'];
             }
         }
 
-        $videos = MakerVideo::where('maker_id', $maker->id);
-        $plays = (int) (clone $videos)->sum('views');
-        $clicks = (int) MakerVideoTag::whereIn('video_id', $videos->select('id'))->sum('clicks');
+        if (! $compare) {
+            return ['current' => $periods['current'], 'from' => $start, 'as_of' => $asOf];
+        }
 
-        return [...$periods, 'from' => $start, 'as_of' => $asOf, 'previous_from' => $previousStart,
-            'trend' => $trend, 'video_plays' => $plays, 'video_clicks' => $clicks];
+        return [...$periods, 'from' => $start, 'as_of' => $asOf, 'previous_from' => $previousStart, 'trend' => $trend];
     }
 }

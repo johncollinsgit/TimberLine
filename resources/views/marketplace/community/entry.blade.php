@@ -9,7 +9,7 @@
         @endif
         <div>
         @if($entry->maker)
-            <a class="community-author" href="{{ route('marketplace.public.maker', $entry->maker->slug) }}">{{ $entry->public_name }}</a>
+            <a class="community-author" href="{{ route('marketplace.public.maker', ['slug'=>$entry->maker->slug, ...(($visitor ?? false) ? ['visitor'=>1] : [])]) }}">{{ $entry->public_name }}</a>
         @elseif($entry->market)
             <a class="community-author" href="{{ route('marketplace.public.markets.show', $entry->market->slug) }}">{{ $entry->public_name }}</a>
         @else<strong>{{ $entry->public_name }}</strong>@endif
@@ -18,7 +18,15 @@
         </small>
         </div>
     </header>
-    @if($entry->body)<p class="preserve-lines">{{ $entry->body }}</p>@endif
+    @if($entry->body)
+        @php
+            [$body, $link, $label] = $entry->maker_id && !$entry->parent_id
+                ? \App\Services\Marketplace\MakerUpdates::linkedBody($entry->body)
+                : [$entry->body, null, null];
+        @endphp
+        @if($body)<p class="preserve-lines">{{ $body }}</p>@endif
+        @if($link)<a class="text-link" href="{{ $link }}">{{ $label }}</a>@endif
+    @endif
     @if($entry->photo)<img class="community-photo" src="{{ route('marketplace.public.community.photo', $entry->id) }}" alt="{{ $entry->photo->alt }}" loading="lazy">@endif
     <div class="inline-actions community-actions">
         @if($viewer)<form method="post" action="{{ route('marketplace.public.community.like', $entry->id) }}">

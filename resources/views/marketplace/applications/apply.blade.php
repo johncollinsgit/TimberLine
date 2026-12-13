@@ -8,7 +8,7 @@
     <p>{{ $market->dateLabel() }} · {{ $market->address }}</p>
     @if($maker)
         <div class="inline-actions">
-            <a class="text-link" href="{{ route('marketplace.public.maker.dashboard', $maker->id) }}#markets">{{ $maker->name }} · All market dates</a>
+            <a class="text-link" href="{{ route('marketplace.public.maker.dashboard', $maker->id) }}?tab=markets">{{ $maker->name }} · All market dates</a>
             @if($shops->count() > 1)<a class="text-link" href="{{ route('marketplace.public.applications.apply', $market->id) }}">Change shop</a>@endif
         </div>
     @endif

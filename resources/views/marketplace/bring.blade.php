@@ -77,7 +77,7 @@
                 <h1>Bring your shop</h1>
                 <p>Use a shop address, a product file or a connected store. Choose by photo, down to a single color or size. You’ll get a private preview first.</p>
                 @if($maker->status === 'pending')<p class="notice">Your application is in review. You can save products now and finish setting up your page later.</p>@endif
-                <a class="text-link" href="/maker/{{ $maker->id }}#new-product">Add a product by hand</a>
+                <a class="text-link" href="/maker/{{ $maker->id }}?tab=products#new-product">Add a product by hand</a>
             </div>
             <img src="/images/marketplace/pottery-workbench.webp" alt="">
         </div>

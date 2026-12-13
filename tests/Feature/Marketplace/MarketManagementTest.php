@@ -216,7 +216,7 @@ test('makers can share storefronts and private business information without gran
     $f = marketAdminFixture();
     $this->withSession(['marketplace_identity' => $f['identity']->id])->post('https://marketsandmakers.test/maker/'.$f['maker']->id.'/store-links', ['platform' => 'wix', 'url' => 'https://example.test/my-store', 'label' => 'My existing store'])->assertRedirect();
     expect(StoreLink::first()->status)->toBe('shared');
-    $this->get('https://marketsandmakers.test/maker/'.$f['maker']->id)->assertSee('value="squarespace"', false);
+    $this->get('https://marketsandmakers.test/maker/'.$f['maker']->id.'?tab=storefronts')->assertSee('value="squarespace"', false);
     $this->post('https://marketsandmakers.test/maker/'.$f['maker']->id.'/store-links', ['platform' => 'squarespace', 'url' => 'https://prints.example.test'])->assertRedirect();
     $this->assertDatabaseHas('marketplace_store_links', ['maker_id' => $f['maker']->id, 'platform' => 'squarespace', 'url' => 'https://prints.example.test']);
 
@@ -256,7 +256,8 @@ test('all operator destinations preserve filters and the maker console remains s
     foreach (array_keys(array_merge(...array_values(\App\Services\Marketplace\MarketplaceManagementPresentation::groups()))) as $tab) {
         $this->actingAs($f['owner'])->get('https://app.theeverbranch.test/marketplace/operations?tab='.$tab.'&from=2026-10-01&to=2026-10-31')->assertOk()->assertSee('mm-sidebar', false)->assertSee('from=2026-10-01', false);
     }
-    $this->withSession(['marketplace_identity' => $f['identity']->id])->get('https://marketsandmakers.test/maker/'.$f['maker']->id)->assertOk()->assertSeeText('No Everbranch subscription required')->assertSeeText('Your products')->assertDontSeeText('Account & security');
+    $this->withSession(['marketplace_identity' => $f['identity']->id])->get('https://marketsandmakers.test/maker/'.$f['maker']->id)->assertOk()->assertSeeText('Your products')->assertDontSeeText('Account & security');
+    $this->get('https://marketsandmakers.test/maker/'.$f['maker']->id.'?tab=more')->assertOk()->assertSeeText('No Everbranch subscription required');
     $this->assertDatabaseCount('tenant_user', 1);
     Http::assertNothingSent();
 });
@@ -314,6 +315,10 @@ test('export marketplace management browser fixtures', function (): void {
     file_put_contents($directory.'/operator-maker.html', $response->getContent());
     $response = $this->withSession(['marketplace_identity' => $f['identity']->id])->get('https://marketsandmakers.test/maker/'.$f['maker']->id)->assertOk();
     file_put_contents($directory.'/maker.html', $response->getContent());
+    foreach (['more', 'products', 'markets', 'orders', 'agreements', 'connection', 'business-details', 'storefronts', 'earnings'] as $tab) {
+        $page = $this->get('https://marketsandmakers.test/maker/'.$f['maker']->id.'?tab='.$tab)->assertOk();
+        file_put_contents($directory.'/maker-'.$tab.'.html', $page->getContent());
+    }
     Market::where('slug', 'fixture-market-2')->firstOrFail()->makers()->attach($f['maker']->id, ['status' => 'applied']);
     // Distinct >20-line fixtures exercise the existing authorized paginator.
     for ($i = 0; $i < 20; $i++) {
@@ -342,8 +347,10 @@ test('export marketplace management browser fixtures', function (): void {
     \App\Models\Marketplace\MarketCall::create(['market_id' => $hosted->id, 'owner_id' => $organizer->id,
         'mode' => 'hosted', 'revision' => 1, 'details' => []]);
     Market::where('slug', 'fixture-market-3')->firstOrFail()->makers()->attach($f['maker']->id, ['status' => 'invited']);
-    $commands = $this->withSession(['marketplace_identity' => $f['identity']->id])->get('https://marketsandmakers.test/maker/'.$f['maker']->id)->assertOk();
-    file_put_contents($directory.'/maker-commands.html', $commands->getContent());
+    foreach (['markets', 'orders'] as $tab) {
+        $commands = $this->get('https://marketsandmakers.test/maker/'.$f['maker']->id.'?tab='.$tab)->assertOk();
+        file_put_contents($directory.'/maker-commands-'.$tab.'.html', $commands->getContent());
+    }
     config(['marketplace.account_preview_user_ids' => [$f['owner']->id], 'marketplace.enabled' => false, 'marketplace.checkout_enabled' => false, 'marketplace.host' => '']);
     foreach (array_keys(array_merge(...array_values(\App\Services\Marketplace\MarketplaceManagementPresentation::groups()))) as $tab) {
         $response = $this->get('https://app.theeverbranch.test/marketplace/preview?tab='.$tab)->assertOk();
@@ -374,7 +381,7 @@ test('maker fulfillment pagination retains the orders section across more than t
     }
     $this->withSession(['marketplace_identity' => $f['identity']->id]);
     $url = 'https://marketsandmakers.test/maker/'.$f['maker']->id;
-    $first = $this->get($url)->assertOk()->assertSee('page=2#orders', false)->assertSee('rel="next">Next</a>', false)->assertSeeText('Fictional owned item 21');
+    $first = $this->get($url.'?tab=orders')->assertOk()->assertSee('page=2#orders', false)->assertSee('rel="next">Next</a>', false)->assertSeeText('Fictional owned item 21');
     expect($first->viewData('lines')->count())->toBe(20)->and($first->viewData('lines')->pluck('title')->all())->not->toContain('Fictional owned item 1');
     $response = $this->get($url.'?page=2')->assertOk()->assertSee('page=1#orders', false)->assertSee('rel="prev">Previous</a>', false)->assertSeeText('Fictional owned item 1')->assertDontSeeText('Fictional owned item 21');
     expect($response->viewData('lines')->total())->toBe(21)->and($response->viewData('lines')->count())->toBe(1);

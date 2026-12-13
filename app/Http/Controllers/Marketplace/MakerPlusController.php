@@ -94,7 +94,7 @@ class MakerPlusController
         $status = $this->plus->requestInvitation($this->member($request), $id);
 
         return (match ($request->input('source')) {
-            'dashboard' => redirect()->route('marketplace.public.maker.dashboard', $id),
+            'dashboard' => redirect()->route('marketplace.public.maker.dashboard', ['id' => $id, 'tab' => 'more']),
             'films' => redirect()->route('marketplace.public.plus.films'),
             default => redirect()->route('marketplace.public.plus.workspace', $id),
         })->with('status', $status);

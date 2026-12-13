@@ -9,6 +9,7 @@ use App\Models\Marketplace\PickupLocation;
 use App\Models\Marketplace\RateAgreement;
 use App\Models\Marketplace\Statement;
 use App\Models\Marketplace\WorkspaceLink;
+use App\Services\Marketplace\MakerHome;
 use App\Services\Marketplace\MakerPlusDashboard;
 use App\Services\Marketplace\MakerPromise;
 use App\Services\Marketplace\MarketplaceAccess;
@@ -29,10 +30,11 @@ class MakerController extends Controller
     public function index(Request $request, MarketplaceAccess $access, ShopIntake $intake)
     {
         $identity = $access->identity($request);
-
         $preview = $identity ? $intake->read($identity, old('shop_preview')) : null;
+        $hasShops = $identity && $identity->memberships()->where('active', true)->where('role', 'owner')->exists();
 
-        return view('marketplace.sell', ['identity' => $identity, 'preview' => $preview, 'memberships' => $identity?->memberships()->where('active', true)->with('maker')->get() ?? collect()]);
+        return response()->view('marketplace.sell', compact('identity', 'preview', 'hasShops'))
+            ->header('Cache-Control', 'private, no-store');
     }
 
     public function website(Request $request, MarketplaceAccess $access, ShopImportWebsite $web, ShopIntake $intake)
@@ -92,21 +94,59 @@ class MakerController extends Controller
                 ->with('status', 'Application received. Choose what to bring while we review it.');
         }
 
-        return redirect('/maker/'.$maker->id)->with('status', 'Application received. You can prepare your listings while we review it.');
+        return redirect('/maker/'.$maker->id)->with('status', 'Your page is in review. You can add photos and update your story now.');
     }
 
-    public function dashboard(Request $request, int $id, MarketplaceAccess $access, MarketplaceRates $rates, MarketplaceOrders $orders, MakerPlusDashboard $plus)
+    public function dashboard(Request $request, int $id, MarketplaceAccess $access, MarketplaceRates $rates, MarketplaceOrders $orders, MakerPlusDashboard $plus, MakerHome $daily)
     {
         $maker = $access->maker($request, $id);
-        $listings = $maker->listings()->latest('id')->get();
-        $agreements = collect([$rates->global(), ...$listings->map(fn ($listing) => $rates->resolve($listing))->all()]);
-        if ($override = RateAgreement::query()->where('scope_key', 'maker:'.$maker->id)->latest('version')->first()) {
-            $agreements->push($override);
+        $sections = array_merge(...array_values(\App\Services\Marketplace\MarketplaceManagementPresentation::groups('maker')));
+        $detail = $request->string('detail');
+        $default = match (true) {
+            $detail->startsWith('product-') => 'products',
+            $request->has('page'), $detail->startsWith('line-') => 'orders',
+            default => 'home',
+        };
+        $tab = $request->query('tab', $default);
+        if (! is_string($tab) || ! in_array($tab, ['home', 'more', ...array_keys($sections)], true)) {
+            $tab = 'home';
         }
 
-        $plusFeature = $plus->maker($access->identity($request), $maker);
+        // The daily view never loads listing forms, rate schedules or order history.
+        $data = match ($tab) {
+            'home' => ['home' => $daily->forMaker($maker)],
+            'products' => [
+                'listings' => $maker->listings()->latest('id')->get(),
+                'locations' => PickupLocation::query()->where('active', true)->get()
+                    ->filter(fn ($location) => app(\App\Services\Marketplace\MarketplaceMarkets::class)->pickupAvailable($maker, $location->id)),
+            ],
+            'orders' => ['lines' => (match (true) {
+                $request->integer('pack') > 0 => $daily->packingLines($maker, $request->integer('pack')),
+                $request->boolean('open') => $daily->actionableLines($maker),
+                default => OrderLine::query()->where('maker_id', $maker->id),
+            })->with(['order.checkout', 'eventPickup'])->latest('id')->paginate(20)
+                ->appends(array_filter(['tab' => 'orders', 'pack' => $request->integer('pack'), 'open' => $request->boolean('open')]))],
+            'markets' => ['markets' => \App\Models\Marketplace\Market::where('status', 'published')->whereNull('superseded_by_market_id')->where('ends_at', '>=', now())
+                ->with(['pickupLocation', 'makers' => fn ($q) => $q->where('marketplace_makers.id', $maker->id)])->orderBy('starts_at')->get()],
+            'storefronts' => ['storeLinks' => \App\Models\Marketplace\StoreLink::where('maker_id', $maker->id)->where('status', 'shared')->get()],
+            'earnings' => [
+                'statements' => Statement::query()->where('maker_id', $maker->id)->latest('id')->limit(30)->get(),
+                'balance' => $orders->unassignedEarnings($maker->id),
+            ],
+            'more' => ['plusFeature' => $plus->maker($access->identity($request), $maker)],
+            default => [],
+        };
+        if ($tab === 'agreements') {
+            $agreements = $maker->listings()->latest('id')->get()->map(fn ($listing) => $rates->resolve($listing));
+            $agreements->prepend($rates->global());
+            if ($override = RateAgreement::query()->where('scope_key', 'maker:'.$maker->id)->latest('version')->first()) {
+                $agreements->push($override);
+            }
+            $data['agreements'] = $agreements->unique('id');
+        }
 
-        return view('marketplace.maker-dashboard', ['plusFeature' => $plusFeature, 'markets' => \App\Models\Marketplace\Market::where('status', 'published')->where('ends_at', '>=', now())->with(['pickupLocation', 'makers' => fn ($q) => $q->where('marketplace_makers.id', $maker->id)])->orderBy('starts_at')->get(), 'storeLinks' => \App\Models\Marketplace\StoreLink::where('maker_id', $maker->id)->where('status', 'shared')->get(), 'maker' => $maker, 'listings' => $listings, 'agreements' => $agreements->unique('id'), 'locations' => PickupLocation::query()->where('active', true)->get()->filter(fn ($location) => app(\App\Services\Marketplace\MarketplaceMarkets::class)->pickupAvailable($maker, $location->id)), 'lines' => OrderLine::query()->where('maker_id', $maker->id)->with('order.checkout')->latest('id')->paginate(20), 'statements' => Statement::query()->where('maker_id', $maker->id)->latest('id')->limit(30)->get(), 'balance' => $orders->unassignedEarnings($maker->id)]);
+        return response()->view('marketplace.maker-dashboard', compact('maker', 'tab') + $data)
+            ->header('Cache-Control', 'private, no-store');
     }
 
     public function save(Request $request, int $id, MarketplaceAccess $access, MarketplaceCatalog $catalog)
@@ -116,7 +156,7 @@ class MakerController extends Controller
             $this->saveListing($request, $maker, $catalog);
         } catch (ValidationException $error) {
             $editing = $request->integer('listing_id');
-            $target = route('marketplace.public.maker.dashboard', array_filter(['id' => $id, 'detail' => $editing ? 'product-'.$editing : null]));
+            $target = route('marketplace.public.maker.dashboard', array_filter(['id' => $id, 'tab' => 'products', 'detail' => $editing ? 'product-'.$editing : null]));
 
             throw $error->errorBag('listing')->redirectTo($target.($editing ? '#edit-product-'.$editing : '#new-product'));
         }

@@ -6,9 +6,11 @@ use App\Models\Marketplace\IdentityFactor;
 use App\Models\Marketplace\Maker;
 use Illuminate\Routing\RouteCollection;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Str;
 
 beforeEach(function () {
     Http::preventStrayRequests();
@@ -47,7 +49,7 @@ it('installs a separate maker app with working public links and private tools fo
     foreach ([$guest, $owner] as $response) {
         expect($response->headers->get('Cache-Control'))->toContain('no-store', 'private');
     }
-    foreach (['#orders', '/event-pickup', '/stats', '/studio', '/upcoming-markets', '/closeout'] as $path) {
+    foreach (['?tab=orders', '/event-pickup', '/stats', '/studio', '/upcoming-markets', '/closeout'] as $path) {
         $owner->assertSee('/maker/'.$this->shop->id.$path);
     }
     if (getenv('MARKETPLACE_CONSOLE_FIXTURES')) {
@@ -77,14 +79,14 @@ it('opens the shortcuts in the marketplace and checks ownership at each workspac
             ->assertSee('name="maker" value="'.$this->shop->slug.'"', false)->assertSee('name="role" value="maker"', false);
     }
     $desk = $site.'/maker/'.$this->shop->id;
-    $tools = ['', '/event-pickup', '/stats', '/studio', '/upcoming-markets', '/closeout'];
+    $tools = ['', '?tab=more', '/event-pickup', '/stats', '/studio', '/upcoming-markets', '/closeout'];
     foreach ($tools as $path) {
         $this->get($desk.$path)->assertForbidden();
     }
     $this->withSession(['marketplace_identity' => $this->member->id]);
     foreach ($tools as $path) {
         $response = $this->get($desk.$path)->assertOk();
-        if ($path === '') {
+        if ($path === '' || $path === '?tab=more') {
             $response->assertSee($this->url);
         }
     }
@@ -118,7 +120,7 @@ it('keeps the requested shop for verified email, password setup and returning mu
     $this->post($account.'/password', [...$input, 'password' => $password])->assertRedirect($workspace);
     $this->post($account.'/logout');
     $this->membership->update(['active' => false]);
-    $this->post($account.'/password', [...$input, 'password' => $password])->assertRedirect($site.'/sell');
+    $this->post($account.'/password', [...$input, 'password' => $password])->assertRedirect($site.'/maker/switch');
     $this->get($workspace)->assertForbidden();
 });
 
@@ -148,4 +150,75 @@ it('keeps workspace links private for visitors, other shops, revoked owners and 
         ->assertOk()->assertSee('Maker sign in')->assertDontSee('Maker dashboard')->assertSessionMissing('marketplace_identity');
     $this->shop->update(['status' => 'pending']);
     $this->get($this->url)->assertNotFound();
+});
+
+it('opens a private photo picker once, remembers the visited shop and forgets revoked access', function () {
+    if (getenv('MARKETPLACE_CONSOLE_FIXTURES')) {
+        $this->withVite();
+    }
+    $site = 'https://marketsandmakers.test';
+    $account = $site.'/account';
+    $switch = $site.'/maker/switch';
+    $forestry = $site.'/maker/'.$this->shop->id;
+    $credentials = ['email' => $this->member->email, 'password' => 'fixture password'];
+    IdentityFactor::create(['identity_id' => $this->member->id, 'password_hash' => Hash::make($credentials['password']), 'version' => 1]);
+
+    $this->get($switch)->assertForbidden();
+    foreach (['Valley Soap', 'Cedar Barn', 'Other Owner'] as $name) {
+        $shop = Maker::create(['name' => $name, 'slug' => Str::slug($name), 'city' => 'Easley', 'status' => 'approved', 'story' => 'Handmade']);
+        $memberships[$name] = $this->member->memberships()->create([
+            'maker_id' => $shop->id, 'role' => $name === 'Other Owner' ? 'staff' : 'owner', 'active' => true,
+        ]);
+    }
+
+    $this->post($account.'/password', $credentials)->assertRedirect($switch);
+    $this->get($account)->assertOk()->assertSee($switch)->assertSee('Switch shops');
+    $picker = $this->get($switch)->assertOk()->assertSee('Choose your shop')
+        ->assertSee('/modern-forestry-story-cover.webp')->assertSee($forestry)
+        ->assertSeeText('Valley Soap')->assertSeeText('Cedar Barn')->assertDontSeeText('Other Owner')
+        ->assertDontSee('Last opened')->assertDontSee($this->member->email);
+    expect($picker->headers->get('Cache-Control'))->toContain('no-store', 'private');
+
+    if (getenv('MARKETPLACE_CONSOLE_FIXTURES')) {
+        $output = storage_path('framework/testing/marketplace-console');
+        File::ensureDirectoryExists($output);
+        file_put_contents($output.'/maker-switch.html', $picker->getContent());
+        file_put_contents($output.'/maker-signup.html', $this->get($site.'/sell')->assertOk()->getContent());
+    }
+
+    $valley = $site.'/maker/'.$memberships['Valley Soap']->maker_id;
+    $this->get($valley)->assertOk();
+    $this->get($forestry, ['Sec-Purpose' => 'prefetch'])->assertOk();
+    $this->get($site.'/maker/'.$memberships['Other Owner']->maker_id)->assertForbidden();
+    $this->get($switch)->assertSeeInOrder(['Last opened', 'Valley Soap']);
+    $this->get($account)->assertSee($valley);
+    $this->post($account.'/logout');
+    $this->post($account.'/password', $credentials)->assertRedirect($valley);
+    $this->post($account.'/logout');
+    $this->post($account.'/password', [...$credentials, 'role' => 'maker', 'maker' => $this->shop->slug])->assertRedirect($forestry);
+    $this->get($forestry)->assertOk();
+    $this->post($account.'/logout');
+    $this->membership->update(['active' => false]);
+    $this->post($account.'/password', $credentials)->assertRedirect($switch);
+    $this->get($switch)->assertDontSeeText('Modern Forestry')->assertDontSee('Last opened');
+    $this->membership->update(['active' => true]);
+    $this->get($switch)->assertDontSee('Last opened');
+});
+
+it('keeps the maker page free of price schedules and accepts a profile with no catalog', function () {
+    $site = 'https://marketsandmakers.test';
+    $this->get($site.'/sell')->assertOk()->assertSee('Start a free maker page')
+        ->assertSee('/seller-fees')->assertDontSee('6.5%')->assertDontSee('data-eb-volume');
+    $new = Identity::create(['email' => 'new@example.test', 'active' => true]);
+    $this->withSession(['marketplace_identity' => $new->id])->get($site.'/maker/switch')->assertRedirect($site.'/sell');
+    $this->get($site.'/sell')->assertOk()->assertSee('Products are optional')
+        ->assertSee('Fill from my website')->assertSee('Our community promise')
+        ->assertDontSee('6.5%')->assertDontSee('data-eb-volume')->assertDontSee('Watch shorts');
+    $data = ['name' => 'Blue Glass', 'city' => 'Easley', 'story' => 'Fused glass magnets.'];
+    $this->post($site.'/sell', $data)->assertSessionHasErrors('maker_promise');
+    $response = $this->post($site.'/sell', [...$data, 'maker_promise' => 1]);
+    $shop = $new->memberships()->sole()->maker;
+    $response->assertRedirect($site.'/maker/'.$shop->id);
+    expect($shop->status)->toBe('pending')->and($shop->listings()->count())->toBe(0);
+    $this->get($site.'/maker/switch')->assertOk()->assertSeeText('Blue Glass')->assertSeeText('In review')->assertDontSeeText('Modern Forestry');
 });

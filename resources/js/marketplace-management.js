@@ -1,4 +1,5 @@
 import '../css/marketplace-management.css';
+import '../css/marketplace-maker-home.css';
 
 // Presentation only: no network, local storage, tenant selection or mutations.
 const sidebar = document.getElementById('mm-navigation');
@@ -29,8 +30,10 @@ function setNav(open, restore = true) {
 menu?.addEventListener('click', () => setNav(true));
 backdrop?.addEventListener('click', () => setNav(false));
 sidebar?.querySelector('[data-mm-close-nav]').addEventListener('click', () => setNav(false));
-mobile.addEventListener('change', () => setNav(false));
-if (sidebar) setNav(false, false);
+if (sidebar) {
+    mobile.addEventListener('change', () => setNav(false));
+    setNav(false, false);
+}
 document.addEventListener('keydown', event => {
     if (!document.body.classList.contains('mm-nav-open')) return;
     if (event.key === 'Escape') { event.preventDefault(); setNav(false); }
@@ -43,7 +46,7 @@ document.addEventListener('keydown', event => {
 });
 
 const search = document.querySelector('[data-mm-search]');
-const status = document.querySelector('[data-mm-status]');
+const status = document.querySelector('select[data-mm-status]');
 const rows = [...document.querySelectorAll('[data-mm-row]')];
 const count = document.querySelector('[data-mm-count]');
 const empty = document.querySelector('[data-mm-empty]');
@@ -117,26 +120,26 @@ function restoreState() {
 addEventListener('popstate', restoreState);
 restoreState();
 
-// Maker hash destinations stay useful without JS; enhance to one focused pane.
-const paneLinks = [...document.querySelectorAll('[data-mm-pane-link]')];
-const panes = [...document.querySelectorAll('[data-mm-pane]')];
-function showPane() {
-    if (!panes.length) return;
+// Old bookmarks, notifications and redirects can still point to a fragment.
+const currentSection = document.querySelector('[data-maker-section]')?.dataset.makerSection;
+function openMakerSection() {
     const id = location.hash.slice(1);
-    if (id === 'new-product') document.getElementById('new-product').open = true;
-    const selected = panes.find(pane => pane.id === id) || panes.find(pane => pane.id === 'products');
-    panes.forEach(pane => { pane.hidden = pane !== selected && !(selected.id === 'products' && pane.id === 'new-product'); });
-    paneLinks.forEach(link => link.toggleAttribute('aria-current', false));
-    const active = paneLinks.find(link => link.dataset.mmPaneLink === (selected.id === 'new-product' ? 'products' : selected.id));
-    active?.setAttribute('aria-current', 'page');
-    const title = document.querySelector('[data-mm-page-title]');
-    if (title && active) title.textContent = active.textContent.trim();
+    const section = id === 'new-product' || /^edit-product-\d+$/.test(id) ? 'products' : id;
+    const sections = ['products', 'orders', 'markets', 'connection', 'business-details', 'storefronts', 'earnings', 'agreements'];
+    if (sections.includes(section) && section !== currentSection) {
+        const destination = new URL(location.href);
+        destination.searchParams.set('tab', section);
+        location.replace(destination);
+    } else if (id === 'new-product' && currentSection === 'products') {
+        const form = document.getElementById(id);
+        form.open = true;
+        form.scrollIntoView({ block: 'start' });
+    }
 }
-paneLinks.forEach(link => link.addEventListener('click', () => {
-    if (mobile.matches) setNav(false);
-}));
-addEventListener('hashchange', showPane);
-showPane();
+if (currentSection) {
+    addEventListener('hashchange', openMakerSection);
+    openMakerSection();
+}
 if (document.body.dataset.mmRole === 'maker') {
     document.querySelectorAll('form').forEach(form => form.addEventListener('submit', () => {
         const pane = form.closest('[data-mm-pane]');

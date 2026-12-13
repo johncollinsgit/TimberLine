@@ -38,7 +38,7 @@ beforeEach(function () {
     $this->claim = MarketOrganizer::create(['market_id' => $this->event->id, 'identity_id' => $this->profile->id,
         'requested_name' => $this->event->name, 'status' => 'requested']);
     $this->sessionId = ['marketplace_identity' => $this->profile->id];
-    $this->dashboard = $this->marketHost.'/maker/'.$this->shop->id;
+    $this->dashboard = $this->marketHost.'/maker/'.$this->shop->id.'?tab=more';
     $this->invite = $this->marketHost.'/maker/'.$this->shop->id.'/plus-invitation';
     $this->workspace = $this->marketHost.'/maker/'.$this->shop->id.'/upcoming-markets';
     $this->media = Storage::fake('marketplace_video');

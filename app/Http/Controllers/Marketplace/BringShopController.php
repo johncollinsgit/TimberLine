@@ -225,7 +225,7 @@ class BringShopController extends Controller
             return $message;
         });
 
-        return redirect()->to(route('marketplace.public.maker.dashboard', $id).'#products')->with('status', $message);
+        return redirect()->route('marketplace.public.maker.dashboard', ['id' => $id, 'tab' => 'products'])->with('status', $message);
     }
 
     private function preserveExclusions(array $scope, array $previous): array

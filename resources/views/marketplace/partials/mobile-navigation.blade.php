@@ -22,7 +22,7 @@
             ['Markets', '/markets', ['markets', 'markets/*']], ...$moreLinks,
         ];
     }
-    if (!session('marketplace_identity')) {
+    if (($visitor ?? false) || !session('marketplace_identity')) {
         $moreLinks[] = ['Join', '/join', ['join']];
     }
     $inMenu = collect($moreLinks)->contains(fn ($link) => $link[2] && request()->is(...$link[2]));

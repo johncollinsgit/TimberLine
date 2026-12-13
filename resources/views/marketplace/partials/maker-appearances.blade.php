@@ -1,5 +1,5 @@
 <section id="maker-appearances" class="maker-appearances">
-    <div class="heading-row"><h2>Markets</h2><a class="text-link" href="{{ route('marketplace.public.maker', ['slug' => $maker->slug, 'section' => 'markets']) }}">All dates</a></div>
+    <div class="heading-row"><h2>Markets</h2><a class="text-link" href="{{ route('marketplace.public.maker', ['slug' => $maker->slug, 'section' => 'markets', ...(($visitor ?? false) ? ['visitor'=>1] : [])]) }}">All dates</a></div>
     @if($markets->isNotEmpty())
         <ul>@foreach($markets->take(3) as $market)
             @php($cover = app(\App\Services\Marketplace\MarketCovers::class)->display($market, 'card'))

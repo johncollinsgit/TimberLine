@@ -1,0 +1,44 @@
+@php
+    $base = route('marketplace.public.maker.dashboard', $maker->id);
+    $approved = $maker->status === 'approved';
+    $groups = [
+        'Your shop' => [
+            'Products' => $base.'?tab=products',
+            'Public profile' => route('marketplace.public.maker.profile.edit', $maker->id),
+            'Bring your shop' => in_array($maker->status, ['pending','approved'], true) ? route('marketplace.public.bring', $maker->id) : null,
+            'Maker Studio' => route('marketplace.public.maker.videos', $maker->id),
+            'My booth QR sign' => $approved ? route('marketplace.public.booth', $maker->id) : null,
+            'Open Modern Forestry app' => $approved && $maker->slug === 'modern-forestry-nmeiji' ? route('marketplace.public.modern-forestry.app') : null,
+        ],
+        'Sales & earnings' => [
+            'Maker stats' => route('marketplace.public.maker.stats', $maker->id),
+            'Earnings & statements' => $base.'?tab=earnings',
+            'Cash box & SNAP closeout' => $approved ? route('marketplace.public.maker.closeout', $maker->id) : null,
+            'Accepted terms' => $base.'?tab=agreements',
+            'Selling fees' => route('marketplace.public.fees'),
+        ],
+        'Settings' => [
+            'Business details' => $base.'?tab=business-details',
+            'Shared storefronts' => $base.'?tab=storefronts',
+            'Everbranch connection' => $base.'?tab=connection',
+            'Switch shop' => route('marketplace.public.maker.switch'),
+            'Maker account' => '/account',
+            'Sign-in security' => route('marketplace.public.account.security'),
+        ],
+    ];
+@endphp
+<h1>More</h1>
+<div class="mh-more">
+    @foreach($groups as $title => $items)
+        <section>
+            <h2>{{ $title }}</h2>
+            @foreach(array_filter($items) as $label => $url)
+                <a href="{{ $url }}">{{ $label }} @include('marketplace.partials.maker-glyph', ['glyph'=>'next'])</a>
+            @endforeach
+        </section>
+    @endforeach
+</div>
+<p>Independent makers welcome. No Everbranch subscription required.</p>
+@if($plusFeature)
+    @include('marketplace.plus.feature', $plusFeature)
+@endif

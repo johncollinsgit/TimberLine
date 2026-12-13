@@ -10,7 +10,7 @@
                     <div class="product-image">
                         @if(filled($variant['photo'] ?? null))<img src="{{ $variant['photo'] }}" alt="{{ $item->title }}" loading="lazy" width="600" height="700">@endif
                     </div>
-                    <div class="product-meta"><a href="{{ route('marketplace.public.maker', $item->maker->slug) }}">{{ $item->maker->name }}</a></div>
+                    <div class="product-meta"><a href="{{ route('marketplace.public.maker', ['slug'=>$item->maker->slug, ...(($visitor ?? false) ? ['visitor'=>1] : [])]) }}">{{ $item->maker->name }}</a></div>
                     <div class="product-title"><h3>{{ $item->title }}</h3><span>${{ number_format($variant['price_cents'] / 100, 2) }}</span></div>
                     @if($product['variants']->count() > 1)
                         <fieldset class="store-product-options">

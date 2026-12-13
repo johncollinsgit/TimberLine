@@ -18,7 +18,7 @@ async function fixture(page: Page, role = 'preview', tab = 'overview', simulated
         if (url.pathname === '/marketplace/preview') name='preview-'+(url.searchParams.get('tab') || 'overview');
         if (url.pathname === '/marketplace/operations') name='operator-'+(url.searchParams.get('tab') || 'overview');
         if (url.pathname.startsWith('/marketplace/operations/makers/')) name='operator-maker';
-        if (/^\/maker\/\d+$/.test(url.pathname)) name=url.searchParams.has('page') ? 'maker-orders-page-'+url.searchParams.get('page') : 'maker';
+        if (/^\/maker\/\d+$/.test(url.pathname)) name=url.searchParams.has('page') ? 'maker-orders-page-'+url.searchParams.get('page') : url.searchParams.has('tab') ? 'maker-'+url.searchParams.get('tab') : 'maker';
         if (/^\/maker\/\d+\/stats$/.test(url.pathname)) name='maker-stats-'+(url.searchParams.get('days') || '30');
         if (url.pathname === '/qa/shopper') name='shopper';
         if (!name) return route.continue();
@@ -100,7 +100,12 @@ for (const width of [390,1024,1440]) {
         await expect(page.locator('input[name=uuid]').first()).toHaveAttribute('value',/[a-f0-9-]{36}/);
         await noOverflow(page);await page.screenshot({path:'storage/framework/testing/marketplace-console/operator-'+width+'-'+info.project.name+'.png',fullPage:true});
         await page.goto('/maker/1');await expect(page.locator('body')).toHaveAttribute('data-mm-ready','true');
-        if(width>800) await expect(page.getByText('No Everbranch subscription required.',{exact:false})).toBeVisible();
+        await expect(page.getByRole('link', {name:'Post an update'})).toBeVisible();
+        await expect(page.getByRole('link', {name:'View as visitor'})).toHaveAttribute('href', /visitor=1$/);
+        await expect(page.getByRole('navigation', {name:'Maker workspace'}).getByRole('link')).toHaveCount(5);
+        await expect(page.locator('#agreements, #products')).toHaveCount(0);
+        await noOverflow(page);
+        await page.getByRole('link', {name:'Your products', exact:true}).click();
         await page.locator('#products .mm-record>summary').click();await expect(page.getByText('Manage allocated stock',{exact:true})).toBeVisible();
         await page.goto('/maker/1#orders');await expect(page.locator('#orders')).toBeVisible();await expect(page.locator('#products')).toBeHidden();
         await page.locator('#orders .mm-record>summary').click();await expect(page.getByText('Please wait before fulfillment.',{exact:false})).toBeVisible();
@@ -150,12 +155,18 @@ test('all real operator sections and maker hash destinations remain usable',asyn
     await expect(page.locator('.mm-sidebar a[href$="/marketplace/operations/launch"]')).toBeVisible();
     await page.goto('/maker/1');await expect(page.locator('body')).toHaveAttribute('data-mm-ready','true');
     for(const id of ['products','orders','earnings','markets','agreements','business-details','storefronts','connection']){
-        await page.locator('[data-mm-pane-link="'+id+'"]').click();await expect(page.locator('#'+id)).toBeVisible();
-        await expect(page.locator('[data-mm-pane-link="'+id+'"]').first()).toHaveAttribute('aria-current','page');
+        const nav = page.getByRole('navigation', {name:'Maker workspace'});
+        const direct = ['orders','markets'].includes(id);
+        if (!direct) await nav.getByRole('link', {name:'More'}).click();
+        await (direct ? nav : page.locator('.mh-more')).locator('a[href$="tab='+id+'"]').click();
+        await expect(page.locator('#'+id)).toBeVisible();
+        await expect(nav.locator('[aria-current=page]')).toHaveAttribute('href', new RegExp('tab='+(direct ? id : 'more')+'$'));
+        await noOverflow(page);
     }
-    await page.goBack();await expect(page.locator('#storefronts')).toBeVisible();
+    await page.goBack();await expect(page.locator('.mh-more')).toBeVisible();
     await page.goForward();await expect(page.locator('#connection')).toBeVisible();
-    await page.locator('[data-mm-pane-link=products]').click();await page.getByRole('link',{name:'Add a product +',exact:true}).click();
+    await page.goto('/maker/1#products');
+    await page.getByRole('link',{name:'Add a product +',exact:true}).click();
     await expect(page.locator('#new-product')).toHaveAttribute('open','');
     await expect(page.locator('#new-product input[name=title]')).toBeVisible();
     expect(errors).toEqual([]);expect(writes).toEqual([]);
@@ -166,20 +177,23 @@ test('maker form redirects retain the selected section without changing the comm
     const {errors,writes}=await fixture(page,'maker','overview',true);
     await page.goto('/maker/1#business-details');
     await page.getByRole('button',{name:'Save business details',exact:true}).click();
-    await expect(page).toHaveURL(/\/maker\/1#business-details$/);
+    await expect(page).toHaveURL(/\/maker\/1\?tab=business-details#business-details$/);
     await expect(page.locator('#business-details')).toBeVisible();
     expect(writes).toEqual(['/maker/1/details']);expect(errors).toEqual([]);
 });
 
 test('maker market and fulfillment forms submit the selected action to their declared endpoint', async ({page, baseURL}) => {
     const origin = new URL(baseURL!).origin;
-    const html = fs.readFileSync('storage/framework/testing/marketplace-console/maker-commands.html', 'utf8')
-        .replaceAll('https://marketsandmakers.test', origin);
     await page.route(origin + '/build/assets/*', route =>
         route.fulfill({path: 'public' + new URL(route.request().url()).pathname}));
-    await page.route('**/maker/1', route => route.fulfill({contentType: 'text/html', body: html}));
+    await page.route(/\/maker\/1\?tab=(markets|orders)$/, route => {
+        const tab = new URL(route.request().url()).searchParams.get('tab');
+        const html = fs.readFileSync('storage/framework/testing/marketplace-console/maker-commands-'+tab+'.html', 'utf8')
+            .replaceAll('https://marketsandmakers.test', origin);
+        return route.fulfill({contentType:'text/html', body:html});
+    });
     await page.route('**/*', route => route.request().method() === 'POST' ? route.fulfill({status: 204}) : route.fallback());
-    await page.goto('/maker/1#markets');
+    await page.goto('/maker/1?tab=markets');
     const hosted = page.locator('#markets').getByRole('link', {name:'Apply as a maker'});
     await expect(hosted).toHaveCount(1);
     await expect(hosted).toHaveAttribute('href', /\/markets\/\d+\/apply\?maker=\d+/);
@@ -189,7 +203,7 @@ test('maker market and fulfillment forms submit the selected action to their dec
         ['Withdraw participation', 'withdraw', 'markets'],
         ['Confirm shipped', 'shipped', 'orders'], ['Mark ready for pickup', 'ready', 'orders'], ['Confirm collected', 'collected', 'orders'],
     ]) {
-        await page.goto('/maker/1#' + pane);
+        await page.goto('/maker/1?tab=' + pane);
         await expect(page.locator('body')).toHaveAttribute('data-mm-ready', 'true');
         const form = page.locator('#' + pane + ' form').filter({has: page.locator('[name="action"][value="' + action + '"]')}).first();
         if (pane === 'orders') {

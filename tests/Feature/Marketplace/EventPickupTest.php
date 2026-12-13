@@ -131,7 +131,7 @@ test('maker packing reminders are private and idempotent and a maker withdrawal 
 
 test('only the invited shop can join an upcoming roster and repeated responses preserve booth and attendance', function () {
     $url = $this->base.'/maker/'.$this->maker->id.'/markets';
-    $card = $this->base.'/maker/'.$this->maker->id;
+    $card = $this->base.'/maker/'.$this->maker->id.'?tab=markets';
     $fields = ['market_id' => $this->market->id, 'action' => 'accept'];
     $roster = $this->market->makers();
     $roster->detach($this->maker->id);
@@ -301,7 +301,7 @@ test('a personalized estimate needs a current quantity and event commitment and 
     $this->post($this->base.'/cart/add', ['listing_id' => $this->listing->id, 'quantity' => 1, 'group' => 'pickup:'.$this->location->id, 'agreement' => $agreement, 'ask_id' => $three->id])->assertUnprocessable();
     $this->get($this->base.'/account/orders/'.$firstPaid->line->order_id)->assertSee('Ready in 2 business days');
     $this->get($this->base.'/account/orders/'.$secondPaid->line->order_id)->assertSee('Ready in 4 business days');
-    $this->withSession(['marketplace_identity' => $this->seller->id])->get($this->base.'/maker/'.$this->maker->id)
+    $this->withSession(['marketplace_identity' => $this->seller->id])->get($this->base.'/maker/'.$this->maker->id.'?tab=orders')
         ->assertOk()->assertSee('Maker’s estimate at checkout')->assertSee('Ready in 2 business days')->assertSee('Ready in 4 business days');
     Http::assertNothingSent();
 });

@@ -12,7 +12,7 @@
         $place = app(\App\Services\Marketplace\MarketCovers::class)->display($nextDate, 'card');
         $visual = $place['scope'] === 'artwork' || isset($place['credit']) ? $featurePhoto : $place;
         if ($visual) {
-            $tiles[] = ['url' => $makerUrl.'?section=markets', 'src' => $visual['src'], 'label' => 'Markets', 'icon' => 'M5 5h14v15H5zM5 10h14M9 3v4m6-4v4'];
+            $tiles[] = ['url' => $makerUrl.'?section=markets'.(($visitor ?? false) ? '&visitor=1' : ''), 'src' => $visual['src'], 'label' => 'Markets', 'icon' => 'M5 5h14v15H5zM5 10h14M9 3v4m6-4v4'];
         }
     }
     if ($spotlight && (!$spotlight->youtubeFilm() || !$featureItem)) {
