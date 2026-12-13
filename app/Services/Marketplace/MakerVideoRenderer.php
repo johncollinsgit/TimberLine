@@ -56,9 +56,15 @@ class MakerVideoRenderer
             '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart', $disk->path($destination)];
         (new Process($command))->setTimeout(7000)->mustRun();
 
-        (new Process([config('marketplace.video_ffmpeg'), '-nostdin', '-v', 'error', '-y', '-ss', (string) min(1, $length / 4),
-            '-i', $disk->path($destination), '-frames:v', '1', '-vf', 'scale=min(720\,iw):-2', '-q:v', '3', $disk->path($destination.'.jpg')]))
-            ->setTimeout(60)->mustRun();
+        if ($cover = $video->studio_options['cover'] ?? null) {
+            if (! $disk->copy($cover, $destination.'.jpg')) {
+                throw ValidationException::withMessages(['cover' => 'Choose a new thumbnail and submit again.']);
+            }
+        } else {
+            (new Process([config('marketplace.video_ffmpeg'), '-nostdin', '-v', 'error', '-y', '-ss', (string) min(1, $length / 4),
+                '-i', $disk->path($destination), '-frames:v', '1', '-vf', 'scale=min(720\,iw):-2', '-q:v', '3', $disk->path($destination.'.jpg')]))
+                ->setTimeout(60)->mustRun();
+        }
 
         // Work from the exact trimmed master. Optional encodes must leave time for the 7200s job to commit or clean up.
         if (min($width, $height) > 360 && (hrtime(true) - $started) / 1e9 < 7000) {

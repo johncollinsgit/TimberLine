@@ -48,12 +48,16 @@ class WatchController extends Controller
 
     public function index(Request $request, MakerVideoCatalog $catalog)
     {
-        $filters = $request->validate(['format' => 'nullable|in:short,long', 'theme' => ['nullable', \Illuminate\Validation\Rule::in(array_keys(MakerVideo::THEMES))], 'maker' => 'nullable|string|max:160']);
+        $filters = $request->validate(['format' => 'nullable|in:short,long', 'theme' => ['nullable', \Illuminate\Validation\Rule::in(array_keys(MakerVideo::THEMES))], 'maker' => 'nullable|string|max:160', 'playlist' => 'nullable|string|max:80']);
         $maker = isset($filters['maker']) ? Maker::where('status', 'approved')->where('slug', $filters['maker'])->firstOrFail() : null;
+        if (! $maker) {
+            unset($filters['playlist']);
+        }
         if (($filters['format'] ?? '') === 'short') {
             return $this->shorts($request, $catalog, $filters, $maker);
         }
         $videos = MakerVideo::published()->with('maker')->when($filters['format'] ?? null, fn ($q, $format) => $q->where('format', $format))
+            ->when($filters['playlist'] ?? null, fn ($q, $list) => $q->where('studio_options->playlist', $list))
             ->when($filters['theme'] ?? null, fn ($q, $theme) => $q->where('theme', $theme))
             ->when($maker, fn ($q) => $q->where('maker_id', $maker->id))
             ->orderByDesc('publish_at')->orderByDesc('id')->paginate(12)->withQueryString();
@@ -85,6 +89,7 @@ class WatchController extends Controller
     private function shorts(Request $request, MakerVideoCatalog $catalog, array $filters, ?Maker $maker = null, ?MakerVideo $first = null)
     {
         $query = MakerVideo::published()->where('format', 'short')
+            ->when($filters['playlist'] ?? null, fn ($q, $list) => $q->where('studio_options->playlist', $list))
             ->when($first, fn ($q) => $q->whereKeyNot($first->id))
             ->when($maker, fn ($q) => $q->where('maker_id', $maker->id))
             ->when($filters['theme'] ?? null, fn ($q, $theme) => $q->where('theme', $theme))
@@ -144,6 +149,10 @@ class WatchController extends Controller
             if ($request->query('maker') === $video->maker->slug) {
                 $maker = $video->maker;
                 $filters['maker'] = $maker->slug;
+                $list = $video->studio_options['playlist'] ?? null;
+                if ($list && $request->query('playlist') === $list) {
+                    $filters['playlist'] = $list;
+                }
             }
             if ($video->theme && $request->query('theme') === $video->theme) {
                 $filters['theme'] = $video->theme;
@@ -156,7 +165,11 @@ class WatchController extends Controller
             ->map(fn ($tag) => ['tag' => $tag, 'card' => $catalog->resolve($video->maker, $tag->product_key)]);
 
         $scope = $this->scope($request);
-        $next = MakerVideo::published()->where('format', $video->format)->with('maker')->whereKeyNot($videoId)
+        $next = MakerVideo::published()->with('maker')->whereKeyNot($videoId)
+            ->where(fn ($q) => $q->where('format', $video->format)
+                ->orWhere(fn ($linked) => $linked->where('maker_id', $video->maker_id)->whereKey($video->studio_options['related'] ?? 0)))
+            ->orderByRaw('case when maker_id = ? and id = ? then 0 else 1 end', [$video->maker_id, $video->studio_options['related'] ?? 0])
+            ->when($video->studio_options['playlist'] ?? null, fn ($q, $list) => $q->orderByRaw("case when maker_id = ? and json_extract(studio_options, '$.playlist') = ? then 0 else 1 end", [$video->maker_id, $list]))
             ->orderByRaw('case when maker_id = ? then 0 when theme = ? then 1 else 2 end', [$video->maker_id, $video->theme])
             ->orderByDesc('publish_at')->orderByDesc('id')->limit(18)->get()
             ->filter(fn ($item) => $this->playable($item))->take(4)->values();

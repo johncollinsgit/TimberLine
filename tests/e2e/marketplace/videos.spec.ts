@@ -15,11 +15,13 @@ async function loadVideoFixture(page: Page, name: WatchFixture) {
 test('phone and desktop maker editor supports adding and removing variant tags', async ({page}) => {
     const errors = await loadVideoFixture(page, 'editor');
     await expect(page.getByRole('heading', {name:'Create a video'})).toBeVisible();
+    await page.getByRole('button', {name:/Elements/}).click();
     await page.getByLabel('Product or variant').selectOption({label:'Studio test cup 8 oz · Marketplace'});
     await page.getByRole('button', {name:'Add another product'}).click();
     await expect(page.getByLabel('Product or variant')).toHaveCount(2);
     await page.getByLabel('Product or variant').first().selectOption('');
     await expect(page.getByLabel('Product or variant').first()).toHaveValue('');
+    await page.getByRole('button', {name:/Details/}).click();
     await page.getByText('Import a Windows Studio export', {exact:true}).click();
     await expect(page.getByLabel('Approved public export folder')).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
@@ -47,7 +49,35 @@ test('imports a verified PC clip and presents its own product times and captions
     await expect(page.getByLabel('English captions (WebVTT)')).toHaveValue(text.toString());
     await expect(page.getByLabel('Product or variant').first()).toHaveValue(key!);
     await expect(page.getByLabel('Until (sec)').first()).toHaveValue('5');
+    await page.getByRole('button', {name:/Visibility/}).click();
     await expect(page.getByRole('button', {name:'Submit for review'})).toBeEnabled();
+    expect(errors).toEqual([]);
+});
+
+test('the maker can set a cover, chapters, captions and release settings without losing edits', async ({page}) => {
+    const errors = await loadVideoFixture(page, 'editor');
+    const step = (name:RegExp) => page.getByRole('button', {name}).click();
+    await page.locator('[data-video-file]').setInputFiles('public/images/public-site/everbranch-studio-hero-loop.mp4');
+    await page.getByLabel('Title', {exact:true}).fill('A new mug');
+    await page.getByLabel('Upload thumbnail').setInputFiles('public/images/marketplace/studio.jpg');
+    await expect(page.getByAltText('Thumbnail preview')).toBeVisible();
+    await step(/Elements/);
+    await page.getByLabel('Chapter title').fill('Start throwing');
+    await step(/Add at playhead/);
+    await page.locator('[data-vtt-file]').setInputFiles({name:'clip.srt', mimeType:'text/plain', buffer:Buffer.from('1\n00:00:00,000 --> 00:00:01,000\nA mug.\n')});
+    await expect(page.getByLabel('English captions (WebVTT)')).toHaveValue(/^WEBVTT[\s\S]*00:00:01\.000/);
+    await step(/Checks/);
+    await page.getByLabel('Made for children').check();
+    await expect(page.getByRole('combobox', {name:'Comments'})).toBeDisabled();
+    await step(/Visibility/);
+    await page.getByRole('radio', {name:/Unlisted/}).check();
+    await expect(page.getByRole('button', {name:'Submit for review'})).toBeInViewport();
+    await page.getByRole('combobox', {name:'Release'}).selectOption('schedule');
+    await expect(page.locator('[name="publish_at"]')).toBeVisible();
+    await step(/Details/);
+    await expect(page.getByLabel('Title', {exact:true})).toHaveValue('A new mug');
+    await expect(page.locator('textarea[name="description"]')).toHaveValue('0:00 Start throwing');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
     expect(errors).toEqual([]);
 });
 

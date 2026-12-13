@@ -125,6 +125,9 @@ if (config('marketplace.host')) {
         Route::post('/watch/{videoId}/play', [WatchController::class, 'viewed'])->whereNumber('videoId')->middleware('throttle:60,1')->name('watch.play');
         Route::post('/watch/{videoId}/products/{tagId}', [WatchController::class, 'shop'])->whereNumber(['videoId', 'tagId'])->middleware('throttle:60,1')->name('watch.shop');
         Route::get('/maker/{id}/studio', [MakerVideoController::class, 'index'])->whereNumber('id')->name('maker.videos');
+        Route::match(['get', 'post'], '/maker/{id}/studio/youtube', [MakerVideoController::class, 'youtube'])->whereNumber('id')->middleware('throttle:15,1,mm-youtube')->name('maker.videos.youtube');
+        Route::get('/maker/{id}/studio/{videoId}/cover', [MakerVideoController::class, 'cover'])->whereNumber(['id', 'videoId'])->name('maker.videos.cover');
+        Route::get('/watch/shared/{videoId}/{key}/{asset?}', \App\Http\Controllers\Marketplace\SharedVideoController::class)->whereNumber('videoId')->where('key', '[a-f0-9]{64}')->whereIn('asset', ['film', 'poster', 'captions'])->name('watch.shared');
         Route::prefix('/maker/{id}/studio/uploads/{token}')->where(['id' => '[0-9]+', 'token' => '[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}'])->group(function () {
             Route::post('/', [MakerVideoUploadController::class, 'start'])->middleware('throttle:30,1')->name('maker.videos.upload.start');
             Route::post('/parts/{index}', [MakerVideoUploadController::class, 'chunk'])->where('index', '[0-9]{1,4}')->middleware('throttle:600,1')->name('maker.videos.upload.chunk');
@@ -247,7 +250,7 @@ Route::middleware(['auth', MarketplaceAppHost::class.':operator'])->prefix('mark
     Route::get('/videos', [VideoReviewController::class, 'index'])->name('videos');
     Route::post('/videos/invitations', [VideoReviewController::class, 'invite'])->name('videos.invite');
     Route::get('/videos/{videoId}', [VideoReviewController::class, 'show'])->whereNumber('videoId')->name('videos.show');
-    Route::get('/videos/{videoId}/{asset}', [VideoReviewController::class, 'preview'])->whereNumber('videoId')->whereIn('asset', ['film', 'captions'])->name('videos.preview');
+    Route::get('/videos/{videoId}/{asset}', [VideoReviewController::class, 'preview'])->whereNumber('videoId')->whereIn('asset', ['film', 'captions', 'poster'])->name('videos.preview');
     Route::post('/videos/{videoId}/costs', [VideoReviewController::class, 'costs'])->whereNumber('videoId')->name('videos.costs');
     Route::post('/videos/{videoId}', [VideoReviewController::class, 'decide'])->whereNumber('videoId')->name('videos.decide');
     Route::get('/makers/{id}', [OperatorController::class, 'makerDetail'])->name('maker.detail');

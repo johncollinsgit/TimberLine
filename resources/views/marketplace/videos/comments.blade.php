@@ -1,3 +1,6 @@
+@if(!$video->commentsEnabled())
+    <p>Comments are off for this video.</p>
+@else
 @php
     ['viewer' => $commentViewer, 'authors' => $commentAuthors, 'comments' => $filmComments, 'origin' => $clipOrigin] =
         app(\App\Services\Marketplace\VideoComments::class)->panel(request(), $video);
@@ -114,3 +117,4 @@
         </nav>
     @endif
 </section>
+@endif

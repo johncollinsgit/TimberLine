@@ -1,3 +1,7 @@
+## Markets & Makers video studio
+
+The shop’s Studio now has a searchable library with status filters and a separate channel import picker. The upload page keeps a preview beside Details and Elements, then gives the phone screen to Checks and Visibility. Saved drafts, scheduled releases and unlisted links are distinct. The public Watch page puts the first video higher on the screen and folds saved items into My library.
+
 ## Maker Plus on the dashboards
 
 The maker workspace and market dashboard show one private Short at a time. Select **Discover Maker Plus** to open the full collection at that Short. **Request an invite** submits a shop or market request for review. Organizers with several dates can choose the market. A request never starts a trial.

@@ -23,6 +23,127 @@ use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Storage;
 
+it('imports selected public channel metadata once and requires native footage to submit', function () {
+    mmEnableVideoMaker($this->maker);
+    $channel = 'UCbzQ9XZQutOW1ufaeD0tPFg';
+    config(['marketplace.youtube_read_key' => 'test', 'marketplace.maker_youtube_channels' => [$this->maker->slug => $channel]]);
+    $row = ['id' => 'acmevideo01', 'snippet' => ['channelId' => $channel, 'title' => 'A studio tour', 'liveBroadcastContent' => 'none'],
+        'contentDetails' => ['duration' => 'PT23M8S'], 'status' => ['privacyStatus' => 'public', 'uploadStatus' => 'processed']];
+    $other = $row;
+    $other['id'] = 'acmevideo02';
+    $other['snippet']['title'] = 'Another maker';
+    $other['snippet']['channelId'] = 'other';
+    $private = $row;
+    $private['id'] = 'acmevideo03';
+    $private['status']['privacyStatus'] = 'unlisted';
+    $ids = [$row['id'], $other['id'], $private['id']];
+    Http::fake(['*/playlistItems*' => Http::response(['items' => array_map(fn ($id) => ['contentDetails' => ['videoId' => $id]], $ids)]),
+        '*/videos*' => Http::response(['items' => [$row, $other, $private]])]);
+    $this->post($this->studio.'/youtube', ['films' => $ids])->assertForbidden();
+    $this->withSession(['marketplace_identity' => $this->identity->id])->get($this->studio.'/youtube')->assertOk()->assertSee('A studio tour')->assertDontSee('Another maker');
+    $this->post($this->studio.'/youtube', ['films' => $ids])->assertSessionHasNoErrors();
+    $this->post($this->studio.'/youtube', ['films' => $ids])->assertSessionHasNoErrors();
+    $film = MakerVideo::sole();
+    expect($film->status)->toBe('draft')->and($film->duration)->toBe(1388.0)->and($film->format)->toBe('long');
+    $this->get($this->studio.'?kind=draft&q=tour')->assertOk()->assertSee('Needs video file');
+    $this->get($this->studio.'?kind=short')->assertDontSee('A studio tour');
+    $url = $this->studio.'/'.$film->id;
+    $this->get($url)->assertOk()->assertSee('YouTube Studio');
+    $this->get($url.'/source')->assertNotFound();
+    $this->post($url, [...$this->draft, 'revision' => 1])->assertSessionHasErrors('source');
+    Queue::assertNothingPushed();
+    $this->post($url, [...$this->draft, 'revision' => 1, 'source' => UploadedFile::fake()->create('tour.mp4', 12, 'video/mp4')])->assertSessionHasNoErrors();
+    expect($film->refresh()->source_type)->toBe('video/mp4')->and($film->source_post_url)->toBe('https://www.youtube.com/watch?v=acmevideo01');
+    $this->post($this->studio.'/youtube', ['films' => $ids])->assertSessionHasNoErrors();
+    expect(MakerVideo::sole()->status)->toBe('processing');
+});
+
+it('keeps an approved linked film live until a real replacement is supplied and carries its identity forward', function () {
+    $this->maker->update(['slug' => 'modern-forestry-nmeiji']);
+    mmEnableVideoMaker($this->maker);
+    $film = MakerVideo::create(['maker_id' => $this->maker->id, 'format' => 'long', 'title' => 'Our story',
+        'source_type' => MakerVideo::YOUTUBE, 'source_path' => 'HvqxBaLTTiY', 'source_post_url' => 'https://www.youtube.com/watch?v=HvqxBaLTTiY',
+        'status' => 'approved', 'views' => 17, 'publish_at' => now()]);
+    $url = $this->studio.'/'.$film->id;
+    $this->withSession(['marketplace_identity' => $this->identity->id])->get($url)->assertOk()->assertSee('Check the original');
+    $this->get($url.'/source')->assertNotFound();
+    $draft = [...$this->draft, 'revision' => 1, 'action' => 'draft', 'format' => 'long'];
+    $this->post($url, $draft)->assertSessionHasErrors('source');
+    expect(MakerVideo::published()->sole()->id)->toBe($film->id);
+    $this->post($url, [...$draft, 'source' => UploadedFile::fake()->create('tour.mp4', 12, 'video/mp4')])->assertSessionHasNoErrors();
+    expect(MakerVideo::sole()->id)->toBe($film->id)->and($film->refresh()->views)->toEqual(17)
+        ->and($film->source_type)->toBe('video/mp4')->and($film->status)->toBe('draft');
+});
+
+it('honors scheduled link-only release through review and retires links on the next draft', function () {
+    mmEnableVideoMaker($this->maker);
+    $this->withSession(['marketplace_identity' => $this->identity->id]);
+    $when = now()->addDay()->startOfMinute();
+    $input = [...$this->draft, 'format' => 'long', 'timing' => 'schedule', 'visibility' => 'unlisted',
+        'publish_at' => $when->copy()->timezone(config('marketplace.timezone'))->format('Y-m-d\TH:i'),
+        'paid' => '1', 'playlist' => 'At the wheel', 'cover' => UploadedFile::fake()->image('cover.png', 420, 270),
+        'source' => UploadedFile::fake()->create('tour.mp4', 12, 'video/mp4')];
+    $this->post($this->studio, [...$input, 'publish_at' => '2020-01-01T12:00'])->assertSessionHasErrors('publish_at');
+    $this->post($this->studio, $input)->assertSessionHasNoErrors();
+    $film = MakerVideo::sole();
+    $this->get($this->studio.'/'.$film->id.'/cover')->assertOk()->assertHeader('Content-Type', 'image/jpeg');
+    $renderer = Mockery::mock(MakerVideoRenderer::class);
+    $renderer->shouldReceive('render')->once()->andReturnUsing(function ($video, $path) {
+        $disk = Storage::disk('marketplace_video');
+        $disk->put($path, 'rendered');
+        $disk->copy($video->studio_options['cover'], $path.'.jpg');
+
+        return 12;
+    });
+    (new RenderMarketplaceVideo($film->id, 1))->handle($renderer);
+    $this->actingAs($this->operator)->post($this->reviews.'/'.$film->id, ['action' => 'approve', 'revision' => 1])->assertSessionHasNoErrors();
+    expect($film->refresh()->status)->toBe('unlisted')->and($film->publish_at->equalTo($when))->toBeTrue();
+    $link = $this->published.'/watch/shared/'.$film->id.'/'.$film->shareKey();
+    $this->get($link)->assertNotFound();
+    $this->travel(25)->hours();
+    $this->get($link)->assertOk()->assertSee('Paid promotion')->assertHeader('X-Robots-Tag', 'noindex, nofollow, noarchive');
+    $this->get($link.'/film')->assertOk();
+    $this->get($link.'/captions')->assertOk();
+    $this->get($link.'/poster')->assertOk();
+    $this->get(str_replace($film->shareKey(), str_repeat('d', 64), $link).'/film')->assertNotFound();
+    $this->get($this->published.'/watch/'.$film->id)->assertNotFound();
+    $this->get($this->published.'/watch/'.$film->id.'/film')->assertNotFound();
+    expect(MakerVideo::published()->exists())->toBeFalse();
+    $this->post($this->studio.'/'.$film->id, [...$this->draft, 'revision' => 1, 'action' => 'draft'])->assertSessionHasNoErrors();
+    $this->get($link.'/film')->assertNotFound();
+});
+
+it('keeps playlist and keyword searches scoped to the maker and filters out private videos', function () {
+    mmEnableVideoMaker($this->maker);
+    $other = Maker::create(['name' => 'Other', 'slug' => 'other', 'city' => 'Easley', 'status' => 'approved', 'story' => 'Another shop']);
+    $film = MakerVideo::create(['maker_id' => $this->maker->id, 'format' => 'long', 'title' => 'Market setup', 'source_path' => 'private/raw.mp4',
+        'source_type' => 'video/mp4', 'render_path' => 'render.mp4', 'status' => 'approved', 'publish_at' => now(),
+        'studio_options' => ['playlist' => 'Saturday', 'keywords' => 'ceramics']]);
+    foreach ([['Next market', 'approved', $this->maker->id], ['Setup outtakes', 'unlisted', $this->maker->id], ['Another shop', 'approved', $other->id]] as [$title, $status, $makerId]) {
+        $film->replicate()->fill(['maker_id' => $makerId, 'title' => $title, 'status' => $status])->save();
+    }
+    $this->get($this->published.'/watch?maker=pilot-maker&playlist=Saturday')->assertOk()->assertSee('Market setup')->assertSee('Next market')
+        ->assertDontSee('Setup outtakes')->assertDontSee('Another shop');
+    $this->get($this->published.'/watch/'.$film->id)->assertOk()->assertSee('Next market')->assertSee('playlist=Saturday')->assertDontSee('Setup outtakes');
+    $this->withSession(['marketplace_identity' => $this->identity->id])->get($this->studio.'?q=ceramics')->assertOk()
+        ->assertSee('Setup outtakes')->assertDontSee('Another shop');
+});
+
+it('rejects cross-shop recommendations and enforces the child audience setting on the server', function () {
+    mmEnableVideoMaker($this->maker);
+    $this->withSession(['marketplace_identity' => $this->identity->id]);
+    $other = Maker::create(['name' => 'Other', 'slug' => 'other', 'city' => 'Easley', 'status' => 'approved', 'story' => 'Another shop']);
+    $film = MakerVideo::create(['maker_id' => $other->id, 'format' => 'long', 'title' => 'Other video', 'source_path' => 'private/raw.mp4', 'source_type' => 'video/mp4', 'render_path' => 'render.mp4', 'status' => 'approved', 'publish_at' => now()]);
+    $input = [...$this->draft, 'format' => 'long', 'source' => UploadedFile::fake()->create('tour.mp4', 12, 'video/mp4'), 'children' => 1, 'comments' => 1];
+    $this->post($this->studio, [...$input, 'related' => $film->id])->assertSessionHasErrors('related');
+    $this->post($this->studio, $input)->assertSessionHasNoErrors();
+    $video = MakerVideo::whereMakerId($this->maker->id)->sole();
+    $video->update(['status' => 'approved', 'render_path' => 'render.mp4', 'publish_at' => now()]);
+    $this->get($this->published.'/watch/'.$video->id)->assertOk()->assertSee('Comments are off')->assertDontSee('Leave a comment');
+    expect(fn () => app(\App\Services\Marketplace\VideoComments::class)->submit($this->identity, $video, ['video_revision' => 1]))
+        ->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+});
+
 it('binds Meta consent to the initiating browser and exchanges only a matching desktop proof once', function () {
     config(['marketplace.studio_meta' => ['id' => 'example-app', 'secret' => 'fixture-secret', 'login_config' => 'example-config']]);
     $base = $this->published.'/studio-auth/meta';

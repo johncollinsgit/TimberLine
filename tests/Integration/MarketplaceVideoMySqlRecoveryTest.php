@@ -6,6 +6,28 @@ use Illuminate\Support\Facades\Schema;
 
 uses(Tests\TestCase::class);
 
+it('retains studio disclosure and release options when the column migration is retried', function (): void {
+    if (DB::connection()->getDriverName() !== 'mysql' || ! preg_match('/(^|_)(ci|test|testing)(_|$)/i', DB::connection()->getDatabaseName())) {
+        $this->markTestSkipped('Requires a disposable MySQL test database.');
+    }
+    $migration = require database_path('migrations/2026_12_12_180000_add_maker_video_studio_options.php');
+    $migration->up();
+    $maker = DB::table('marketplace_makers')->insertGetId(['name' => 'Studio test', 'slug' => 'studio-'.Illuminate\Support\Str::uuid(), 'city' => 'Easley', 'story' => 'Example']);
+    try {
+        $video = \App\Models\Marketplace\MakerVideo::create([
+            'maker_id' => $maker, 'title' => 'An episode', 'source_path' => 'private/test.mp4', 'source_type' => 'video/mp4', 'format' => 'long',
+            'studio_options' => ['visibility' => 'unlisted', 'paid' => true, 'playlist' => 'Maker stories'],
+        ]);
+        $migration->up();
+        expect($video->refresh()->releaseStatus())->toBe('unlisted')
+            ->and($video->studio_options['paid'])->toBeTrue()
+            ->and($video->whereKey($video->id)->where('studio_options->playlist', 'Maker stories')->exists())->toBeTrue();
+    } finally {
+        DB::table('marketplace_videos')->where('maker_id', $maker)->delete();
+        DB::table('marketplace_makers')->where('id', $maker)->delete();
+    }
+});
+
 it('repairs interrupted video comment indexing without losing edition or moderation history', function (): void {
     if (DB::connection()->getDriverName() !== 'mysql' || ! preg_match('/(^|_)(ci|test|testing)(_|$)/i', DB::connection()->getDatabaseName())) {
         $this->markTestSkipped('Requires a disposable MySQL test database.');

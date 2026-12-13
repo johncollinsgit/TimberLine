@@ -1,16 +1,24 @@
 @extends('marketplace.layout')
 @section('title', 'Maker Studio')
+@push('head') @vite('resources/js/marketplace-videos.js') @endpush
 @section('content')
-<div class="page-shell">
-    <a class="back-link" href="{{ route('marketplace.public.maker.dashboard', $maker->id) }}">{{ $maker->name }} workspace</a>
-    <h1>{{ $maker->name }} <span>· Maker Studio</span></h1>
-    @if($invited)
-        <p>Upload footage and add a caption. @if($maker->videoTrustVersion())Choose Publish now to put the finished video on your maker page and in Watch.@else Submit it for editorial review to appear on your maker page and in Watch.@endif</p>
-        <div class="creator-formats">
-            <a href="{{ route('marketplace.public.maker.videos.new', [$maker->id, 'format' => 'short']) }}"><img src="/images/marketplace/studio.jpg" alt=""><strong>Upload a short</strong><span>Show a detail or a moment from your day.</span></a>
-            <a href="{{ route('marketplace.public.maker.videos.new', [$maker->id, 'format' => 'long']) }}"><img src="/images/marketplace/retail.jpg" alt=""><strong>Upload a long video</strong><span>Share a walkthrough, interview, or full episode.</span></a>
+<div class="page-shell mm-studio">
+    <a class="studio-back" href="{{ route('marketplace.public.maker.dashboard', $maker->id) }}">← {{ $maker->name }} workspace</a>
+    <div class="studio-title">
+        <div><h1>Maker Studio</h1>
+            <small>{{ number_format($counts->total) }} videos · {{ number_format($counts->drafts ?? 0) }} drafts · {{ number_format($counts->views ?? 0) }} views</small>
         </div>
-    @endif
+        @if($invited)
+            <div class="studio-buttons">
+                <a class="button" href="{{ route('marketplace.public.maker.videos.new', [$maker->id, 'format' => 'long']) }}">
+                    <svg aria-hidden="true" viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 16V3m-6 6 6-6 6 6M4 15v5h16v-5"/></svg>
+                    Upload video
+                </a>
+                <a class="button secondary" href="{{ route('marketplace.public.maker.videos.new', [$maker->id, 'format' => 'short']) }}">Create Short</a>
+                @if($channel)<a class="button secondary" href="{{ route('marketplace.public.maker.videos.youtube', $maker->id) }}">From YouTube</a>@endif
+            </div>
+        @endif
+    </div>
     @unless($invited)
         @if($maker->status !== 'approved')<p>After your maker application is approved, request video access here.</p>
         @elseif(!empty($maker->private_details['video_access_requested']))<p role="status">Your video access request is awaiting review.</p>
@@ -18,6 +26,52 @@
             <p>Request access to upload shorts and long videos for this maker page.</p><button class="button">Request video access</button>
         </form>@endif
     @endunless
+
+    @if($counts->total)
+        <form class="studio-filters" method="get">
+            <input type="search" name="q" maxlength="160" aria-label="Search your videos" placeholder="Search your videos" value="{{ request('q') }}">
+            <select name="kind" aria-label="Show videos">
+                @foreach(['' => 'All videos', 'long' => 'Long videos', 'short' => 'Shorts', 'draft' => 'Drafts', 'review' => 'In review', 'changes' => 'Needs changes', 'scheduled' => 'Scheduled', 'approved' => 'Public', 'unlisted' => 'Unlisted'] as $value => $label)
+                    <option value="{{ $value }}" @selected($kind === $value)>{{ $label }}</option>
+                @endforeach
+            </select>
+            <button class="button secondary" type="submit">Filter</button>
+        </form>
+    @endif
+    <div class="studio-list">
+        @forelse($videos as $video)
+            @php
+                $external = $video->source_type === \App\Models\Marketplace\MakerVideo::YOUTUBE;
+                $pending = $external && $video->status === 'draft';
+                $scheduled = in_array($video->status, ['approved', 'unlisted']) && $video->publish_at?->isFuture();
+                $public = $video->status === 'approved' && $video->publish_at?->isPast();
+                $edit = ! $external || $pending || ($public && $invited);
+                $link = $edit ? route('marketplace.public.maker.videos.edit', [$maker->id, $video->id]) : ($public ? route('marketplace.public.watch.show', $video->id) : null);
+                $label = $pending ? 'Needs video file' : ($scheduled ? 'Scheduled' : match ($video->status) {
+                    'approved' => 'Public', 'review' => 'In review', 'changes' => 'Needs changes', 'draft' => 'Private draft', default => ucfirst($video->status),
+                });
+            @endphp
+            <article class="studio-item">
+                <div class="studio-thumb">
+                    @if($public || !$external && ($video->render_path || !empty($video->studio_options['cover'])))
+                        <img loading="lazy" alt="" src="{{ $public ? route('marketplace.public.watch.poster', $video->id) : route('marketplace.public.maker.videos.cover', [$maker->id,$video->id]) }}">
+                    @else
+                        <svg width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="4"/><path d="m10 9 5 3-5 3Z" fill="currentColor"/></svg>
+                    @endif
+                    @if($video->duration)<span>{{ intdiv((int)$video->duration,60) }}:{{ sprintf('%02d', (int)$video->duration%60) }}</span>@endif
+                </div>
+                <div>
+                    <h2>@if($link)<a href="{{ $link }}">{{ $video->title }}</a>@else{{ $video->title }}@endif</h2>
+                    <small>{{ $video->format === 'long' ? 'Video' : 'Short' }} · {{ number_format($video->views) }} views · {{ ($scheduled ? $video->publish_at : $video->updated_at)?->timezone(config('marketplace.timezone'))->format($scheduled ? 'M j, Y g:i a T' : 'M j, Y') }}</small>
+                </div>
+                <span class="studio-state {{ $public ? 'is-live' : '' }}">{{ $label }}</span>
+                @if($link)<a href="{{ $link }}" class="studio-open" aria-label="{{ $edit ? 'Edit' : 'View' }} {{ $video->title }}">→</a>@endif
+            </article>
+        @empty
+            <p>{{ $counts->total ? 'No videos match these filters.' : 'Your first saved video will appear here.' }}</p>
+        @endforelse
+    </div>
+    {{ $videos->links('marketplace.partials.pagination') }}
     @if($invited)<p><a class="text-link" href="{{ route('marketplace.public.maker.video-catalog', $maker->id) }}">Manage your video catalog</a></p>@endif
     @if($invited)
         <details class="panel"><summary>Connect Everbranch Studio</summary>
@@ -31,19 +85,6 @@
             </form>
         </details>
     @endif
-    <div class="dashboard-list">
-        @forelse($videos as $video)
-            <article class="panel"><h2>
-                @if($video->source_type === \App\Models\Marketplace\MakerVideo::YOUTUBE)
-                    @if($video->status === 'approved')<a href="{{ route('marketplace.public.watch.show', $video->id) }}">{{ $video->title }}</a>@else{{ $video->title }}@endif
-                @else<a href="{{ route('marketplace.public.maker.videos.edit', [$maker->id, $video->id]) }}">{{ $video->title }}</a>@endif
-            </h2>
-                <p>{{ ucfirst($video->format) }} video · {{ ucfirst($video->status) }} · {{ number_format($video->views) }} views</p>
-            </article>
-        @empty
-            @if($invited)<p>Your first video will appear here after you save a draft.</p>@endif
-        @endforelse
-    </div>
-    {{ $videos->links('marketplace.partials.pagination') }}
+
 </div>
 @endsection

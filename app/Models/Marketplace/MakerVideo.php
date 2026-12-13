@@ -22,11 +22,33 @@ class MakerVideo extends Model
 
     protected $guarded = [];
 
-    protected $hidden = ['source_path', 'render_path'];
+    protected $hidden = ['source_path', 'render_path', 'studio_options'];
 
     protected function casts(): array
     {
-        return ['publish_at' => 'datetime', 'revision' => 'integer', 'duration' => 'float'];
+        return ['publish_at' => 'datetime', 'revision' => 'integer', 'duration' => 'float', 'studio_options' => 'array'];
+    }
+
+    public function scopeEditable(Builder $query): Builder
+    {
+        return $query->where(fn ($sources) => $sources->where('source_type', '!=', self::YOUTUBE)
+            ->orWhere(fn ($pending) => $pending->where('status', 'draft')->whereNull('render_path')->whereNull('publish_at'))
+            ->orWhere(fn ($linked) => $linked->where('source_type', self::YOUTUBE)->published()));
+    }
+
+    public function commentsEnabled(): bool
+    {
+        return ($this->studio_options['comments'] ?? true) && ! ($this->studio_options['children'] ?? false);
+    }
+
+    public function releaseStatus(): string
+    {
+        return ($this->studio_options['visibility'] ?? 'public') === 'unlisted' ? 'unlisted' : 'approved';
+    }
+
+    public function shareKey(): string
+    {
+        return hash_hmac('sha256', implode(':', ['unlisted', $this->id, $this->revision, $this->publish_at?->timestamp]), config('app.key'));
     }
 
     public function maker(): BelongsTo

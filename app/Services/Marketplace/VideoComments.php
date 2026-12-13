@@ -43,6 +43,7 @@ class VideoComments
         DB::transaction(function () use ($viewer, $video, $data): void {
             $viewer = Identity::where('active', true)->lockForUpdate()->findOrFail($viewer->id);
             $current = MakerVideo::published()->lockForUpdate()->findOrFail($video->id);
+            abort_unless($current->commentsEnabled(), 403);
             abort_unless($current->revision === (int) $data['video_revision'], 409, 'The video has changed. Review the new edition before commenting.');
             $actor = $this->authors->choices($viewer)->get($data['actor']);
             abort_unless($actor, 403);

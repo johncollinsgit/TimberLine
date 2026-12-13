@@ -8016,6 +8016,7 @@ CREATE TABLE `marketplace_videos` (
   `updated_at` timestamp NULL DEFAULT NULL,
   `theme` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'maker-showcases',
   `source_post_url` varchar(1024) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `studio_options` json DEFAULT NULL,
   PRIMARY KEY (`id`),
   KEY `marketplace_videos_maker_id_foreign` (`maker_id`),
   KEY `mm_video_publication` (`status`,`publish_at`),
@@ -16106,3 +16107,4 @@ INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (390,'2026_12_12_10
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (391,'2026_12_12_110000_add_marketplace_video_comments',87);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (392,'2026_12_12_150000_create_marketplace_vendor_accounts',87);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (393,'2026_12_12_153000_create_marketplace_market_programs',87);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (394,'2026_12_12_180000_add_maker_video_studio_options',88);

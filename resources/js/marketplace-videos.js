@@ -7,6 +7,8 @@ import '../css/marketplace-videos.css';
 import {attachSocialImporter} from './marketplace-social-import.js';
 import {attachStudioImporter} from './marketplace-studio-package.js';
 import {attachVideoUpload} from './marketplace-video-upload.js';
+import {mountVideoStudio} from './marketplace-video-studio.js';
+import '../css/marketplace-video-studio.css';
 
 function recordPlay(url) {
     const token = document.querySelector('meta[name="csrf-token"]')?.content;
@@ -59,7 +61,11 @@ if (editor) {
         const selected = event.target.files[0];
         if (!selected) return;
         if (selected.size > 1_000_000) { status.textContent = 'Captions must be under 1 MB.'; return; }
-        editor.elements.captions.value = await selected.text();
+        const text = (await selected.text()).replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
+        editor.elements.captions.value = /\.srt$/i.test(selected.name)
+            ? 'WEBVTT\n\n' + text.replace(/^(\d{2}:\d{2}:\d{2}),(\d{3})\s+-->\s+(\d{2}:\d{2}:\d{2}),(\d{3})/gm, '$1.$2 --> $3.$4')
+            : text;
+        editor.elements.captions.dispatchEvent(new Event('input', {bubbles: true}));
     });
     const add = editor.querySelector('[data-add-tag]');
     const rows = editor.querySelector('[data-tag-list]');
@@ -150,5 +156,6 @@ if (editor) {
         });
         window.addEventListener('pagehide', stopTracks);
     }
+    mountVideoStudio(editor);
     attachVideoUpload(editor);
 }

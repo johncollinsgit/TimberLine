@@ -100,6 +100,11 @@
                 <summary>Comments</summary>
                 @include('marketplace.videos.comments', ['video' => $video])
             </details>
+            @include('marketplace.videos.disclosures')
+            @include('marketplace.videos.related')
+            @if(!empty($video->studio_options['location']) || !empty($video->studio_options['recorded_on']))
+                <p>{{ implode(' · ', array_filter([$video->studio_options['location'] ?? '', $video->studio_options['recorded_on'] ?? ''])) }}</p>
+            @endif
             @php($description = \App\Services\Marketplace\WatchMarkets::description($video->description, $featuredMarkets))
             @if($description !== '')<p class="preserve-lines">{{ $description }}</p>@endif
             @if(app(\App\Services\Marketplace\MarketplaceAccess::class)->identity(request()))

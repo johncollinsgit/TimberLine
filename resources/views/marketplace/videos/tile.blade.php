@@ -1,6 +1,6 @@
 <article class="watch-tile {{ ($featured ?? false) ? 'watch-featured' : '' }}" data-watch-card>
     @php
-        $context = $video->format === 'short' ? array_intersect_key($filters ?? [], ['maker' => true, 'theme' => true]) : [];
+        $context = $video->format === 'short' ? array_intersect_key($filters ?? [], ['maker' => true, 'theme' => true, 'playlist' => true]) : [];
         $openUrl = route('marketplace.public.watch.show', [$video->id, ...$context]);
     @endphp
     @include('marketplace.videos.media')
