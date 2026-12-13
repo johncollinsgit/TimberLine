@@ -146,9 +146,9 @@ test("the current offer and conditional fees are visible before requesting acces
     await expect(summary).toContainText("$798");
     const choice = page.locator('input[name="template"][value="generic"]');
     await choice.check();
-    await page.getByRole("button", { name: "Save template", exact: true }).click();
+    await page.getByRole("button", { name: "Save choice", exact: true }).click();
     await expect(page).toHaveURL(/\/platform\/build$/);
-    await expect(page.getByRole("status").filter({ hasText: "Your template is saved." })).toBeVisible();
+    await expect(page.getByRole("status").filter({ hasText: "Your business type is saved." })).toBeVisible();
     await page.reload();
     await expect(choice).toBeChecked();
 });
@@ -185,7 +185,7 @@ test("branch discovery starts with a business template", async ({ page }) => {
     await page.goto("/explore/modules/messaging");
     await expect(page.getByText("Included with Everbranch Simple", { exact: true }).filter({ visible: true }).first()).toBeVisible();
     await expect(page.locator("main")).not.toContainText("$19.99");
-    await page.getByRole("link", { name: "Choose your template", exact: true }).click();
+    await page.getByRole("link", { name: "Get Started with Everbranch", exact: true }).click();
     await expect(page).toHaveURL(/\/platform\/start$/);
     await expect(page.getByRole("radio", { name: "General business", exact: true })).toBeVisible();
     await expect(page.locator('input[name="branches[]"]')).toHaveCount(0);

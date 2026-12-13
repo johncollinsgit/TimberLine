@@ -99,6 +99,14 @@
     'demo-teams': {category: '#audiences-teams', title: 'Teams demo workspace'},
     'demo-cafe': {category: '#audiences-cafe', title: 'Coffee shop demo workspace'}
   };
+  const preview = document.getElementById('explore');
+  function syncPreviewTools() {
+    const inStory = home.hidden || preview.getBoundingClientRect().top <= header.offsetHeight + 72;
+    document.body.classList.toggle('in-preview', inStory);
+  }
+  window.addEventListener('scroll', syncPreviewTools, {passive: true});
+  window.addEventListener('resize', syncPreviewTools);
+
   let previous;
   function route(isInitial) {
     const key = location.hash.slice(1);
@@ -121,6 +129,7 @@
       if (page !== home || !target || target === home) window.scrollTo({top: 0, behavior:'instant'});
       else target.scrollIntoView({block:'start', behavior:'instant'});
     }
+    syncPreviewTools();
     if (demoPage) page.querySelector('.eb-stage').scrollTop = 0;
     if (!isInitial && (previous !== page || page !== home && !demoPage)) {
       const focusTarget = page === home && target ? target : page;
@@ -1748,6 +1757,13 @@
       schedule();
     }, {threshold: .15}).observe(hero);
   }
+  // Exit always returns to the original pair of choices, even after a different slide.
+  document.querySelectorAll('a[href="#opening"]').forEach(link => {
+    link.addEventListener('click', () => {
+      selectSlide(0);
+      finishTransition?.();
+    });
+  });
   hero.addEventListener('focusin', schedule);
   hero.addEventListener('focusout', () => setTimeout(schedule, 0));
   motion.addEventListener('change', () => {

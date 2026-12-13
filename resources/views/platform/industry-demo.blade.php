@@ -1,51 +1,56 @@
 @php
-    $brandAssets = (array) config('everbranch.brand_assets', []);
-    $brandAssetVersion = (string) ($brandAssets['cache_tag'] ?? 'eb1');
-    $brandLockupPath = (string) ($brandAssets['lockup'] ?? 'brand/everbranch-lockup.svg');
+    $previewDescription = [
+        'retail' => 'See how Juniper & Wick, a candle shop, handles a wholesale request for a fall market.',
+        'field' => 'Follow a service request from a homeowner to the office and field crew at Current & Air.',
+        'projects' => 'See how the builders at Northline Build take a kitchen renovation from inquiry to material approvals.',
+        'studio' => 'Follow a hotel branding inquiry from the Field Notes Studio portfolio to the design team’s inbox.',
+        'practice' => 'See how the advisors at Hearth & Hall prepare for an estate planning consultation.',
+        'community' => 'Follow a family’s workshop question from the Common Ground website to the program coordinator.',
+    ][$discipline];
     $productName = (string) config('everbranch.product_name', 'Everbranch');
 @endphp
 <!DOCTYPE html>
 <html lang="en">
 <head>
     @include('partials.head', [
-        'title' => $disciplines[$discipline].' example | '.$productName,
+        'title' => $disciplines[$discipline].' preview | '.$productName,
         'description' => 'Explore a fictional website and Everbranch operations workspace for '.$disciplines[$discipline].'.',
     ])
 </head>
 <body class="fb-public-body eb-industry-page-body" data-premium-motion="public" data-industry-page data-industry-key="{{ $discipline }}">
-    <a class="eb-skip-link" href="#example-system">Skip to the example system</a>
+    <a class="eb-skip-link" href="#example-system">Skip to the preview</a>
 
     <header class="eb-industry-page-header">
-        <a class="eb-industry-page-back" href="{{ route('platform.promo') }}#industries"><span aria-hidden="true">←</span> Back to Everbranch</a>
-        <a class="eb-industry-page-brand" href="{{ route('platform.promo') }}" aria-label="Everbranch home"><img src="{{ asset($brandLockupPath) }}?v={{ $brandAssetVersion }}" alt="Everbranch" /></a>
-        <a class="eb-industry-page-cta" href="{{ route('platform.start') }}"><x-everbranch.action-leaf />Get started</a>
-        <section class="eb-industry-page-controls" aria-label="Example controls">
-            <div class="eb-industry-page-control-group">
-                <span>Example business type</span>
-                <div class="eb-industry-page-disciplines" aria-label="Choose a business type">
-                    @foreach ($disciplines as $key => $label)
-                        <a href="{{ route('platform.industry-demo', ['discipline' => $key]) }}" @if ($key === $discipline) aria-current="page" @endif>{{ $label }}</a>
-                    @endforeach
-                </div>
-            </div>
-            <div class="eb-industry-page-control-group">
-                <span>Example view</span>
-                <div class="eb-industry-page-views" role="tablist" aria-label="Example system view">
-                    <button type="button" role="tab" id="industry-page-website-tab" aria-controls="industry-page-website" aria-selected="true" data-industry-page-view="website">Website</button>
-                    <button type="button" role="tab" id="industry-page-workspace-tab" aria-controls="industry-page-workspace" aria-selected="false" data-industry-page-view="workspace">Operations workspace</button>
-                </div>
-            </div>
-        </section>
+        <a class="eb-industry-page-brand" href="{{ url('/') }}" aria-label="Everbranch home">
+            <img src="{{ asset('brand/watercolor-home/everbranch-lockup.svg') }}" alt="Everbranch" width="178" height="30" />
+        </a>
+        <a class="eb-industry-page-back" href="{{ route('platform.promo') }}#industries">Exit preview</a>
+        <a class="eb-industry-page-cta" href="{{ route('platform.start') }}">Get Started with Everbranch</a>
     </header>
 
     <main id="example-system" class="eb-industry-page-main">
         <section class="eb-industry-page-intro" aria-labelledby="industry-page-title">
-            <p class="eb-studio-eyebrow">A connected example</p>
-            <h1 id="industry-page-title" data-industry-page-title>{{ $disciplines[$discipline] }} in motion.</h1>
-            <p>This is a fictional Everbranch demonstration, not a live customer website or workspace. Explore the customer-facing website and the shared operating system behind it using demo-only content.</p>
+            <p class="eb-industry-page-label">Preview</p>
+            <h1 id="industry-page-title">{{ $disciplines[$discipline] }}</h1>
+            <p>{{ $previewDescription }}</p>
         </section>
 
-        <p class="eb-industry-page-status" aria-live="polite" data-industry-page-status>Showing a fictional website example. No live customer data is shown.</p>
+        <section class="eb-industry-page-controls" aria-label="Preview controls">
+            <details>
+                <summary>Change business type</summary>
+                <nav class="eb-industry-page-disciplines" aria-label="Choose a business type">
+                    @foreach ($disciplines as $key => $label)
+                        <a href="{{ route('platform.industry-demo', ['discipline' => $key]) }}" @if ($key === $discipline) aria-current="page" @endif>{{ $label }}</a>
+                    @endforeach
+                </nav>
+            </details>
+            <div class="eb-industry-page-views" role="tablist" aria-label="Preview as a customer or team member">
+                <button type="button" role="tab" id="industry-page-website-tab" aria-controls="industry-page-website" aria-selected="true" data-industry-page-view="website">Website</button>
+                <button type="button" role="tab" id="industry-page-workspace-tab" aria-controls="industry-page-workspace" aria-selected="false" data-industry-page-view="workspace">Operations workspace</button>
+            </div>
+        </section>
+
+        <p class="eb-industry-page-status" aria-live="polite" data-industry-page-status>This is a sample business. Requests and replies stay in this preview.</p>
 
         <section class="eb-industry-page-frame" data-industry-page-frame aria-label="{{ $disciplines[$discipline] }} fictional Everbranch example">
             <section id="industry-page-website" class="eb-industry-page-pane is-active" role="tabpanel" aria-labelledby="industry-page-website-tab" data-industry-page-pane="website">
@@ -66,7 +71,10 @@
             </section>
         </section>
 
-        <aside class="eb-industry-page-note"><strong>Ready to see this for your business?</strong><span>This is a fictional, public-only example. Your workspace setup is agreed with your team before activation.</span><a href="{{ route('platform.start') }}"><x-everbranch.action-leaf />Get started</a></aside>
+        <aside class="eb-industry-page-note">
+            <strong>Ready to build your own website?</strong>
+            <a class="eb-industry-page-cta" href="{{ route('platform.start') }}">Get Started with Everbranch</a>
+        </aside>
     </main>
 </body>
 </html>

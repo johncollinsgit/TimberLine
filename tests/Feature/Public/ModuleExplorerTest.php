@@ -65,3 +65,16 @@ test('public catalog response includes product exploration metadata without tena
             'purchase',
         ]);
 });
+
+test('store search terms cannot expose a website hidden from the public catalog', function (): void {
+    config()->set('module_catalog.modules.managed_website.visibility.public_site', false);
+
+    $this->get(route('platform.modules.explore', ['q' => 'inventory']))
+        ->assertOk()
+        ->assertDontSeeText('Everbranch Managed Website')
+        ->assertDontSee('/explore/modules/managed_website', false)
+        ->assertDontSee('online store|online shop', false);
+
+    $this->get(route('platform.modules.show', ['module' => 'managed_website']))
+        ->assertNotFound();
+});

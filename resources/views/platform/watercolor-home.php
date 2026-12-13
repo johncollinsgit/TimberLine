@@ -31,13 +31,18 @@
       setTimeout(() => document.documentElement.classList.remove('wash-boot'), 1900);
     }
   </script>
-  <link rel="stylesheet" href="/brand/watercolor-home/home.css?v=c06abed237d2">
+  <link rel="stylesheet" href="/brand/watercolor-home/home.css?v=2190141f9625">
 
 </head>
 <body>
   <a class="skip-content" href="#explore">Skip to the business stories</a>
+  <nav class="preview-tools" aria-label="Preview controls">
+    <span>Everbranch preview</span>
+    <a class="preview-exit" href="#opening">Exit preview</a>
+    <a class="preview-start" href="/platform/start">Get Started with Everbranch</a>
+  </nav>
   <header class="topbar">
-    <a class="mast-identity" href="#opening" aria-label="Everbranch home"><span class="leaf" aria-hidden="true"></span><span>Everbranch</span></a>
+    <a class="mast-identity" href="#opening" aria-label="Everbranch home"><img src="/brand/watercolor-home/everbranch-lockup.svg" width="784" height="133" alt="Everbranch"></a>
     <nav class="primary-links" id="primary-links" aria-label="Main navigation">
       <a href="#audiences-shops">Shops &amp; makers</a>
       <a href="#audiences-field">Service businesses</a>
@@ -61,11 +66,11 @@
       <img class="traveler" src="/brand/watercolor-home/trail-maker.webp" alt="A maker in a hiking jacket, flannel and boots, working on her laptop beside a daypack on a mountain overlook." width="1199" height="1268" fetchpriority="high">
       <div class="hero-message">
         <p class="companion-line">A companion for your business</p>
-        <h1 id="identity"><span class="leaf big-leaf" aria-hidden="true"></span><span>Everbranch</span></h1>
+        <h1 id="identity"><img src="/brand/watercolor-home/everbranch-lockup.svg" width="784" height="133" alt="Everbranch"></h1>
         <p class="promise">Build your website, keep track of customers and give your team <em>one place to plan the work.</em></p>
         <div class="home-actions">
-          <a class="journey" href="/platform/start">Choose a template</a>
-          <a class="journey home-explore" href="#explore">Explore Everbranch</a>
+          <a class="journey" href="/platform/start">Get Started with Everbranch</a>
+          <a class="journey home-explore" href="#explore">Explore preview</a>
         </div>
       </div>
       <div class="scene-controls" aria-label="Landscape animation controls">
@@ -78,7 +83,10 @@
           <p class="product-name">Everbranch Service</p>
           <h2>From the first quote <em>to the follow-up.</em></h2>
           <p>The office and the crew can follow the same job.</p>
-          <a class="journey" href="#demo-field">Try the service call demo</a>
+          <div class="home-actions">
+            <a class="journey" href="/platform/start">Get Started with Everbranch</a>
+            <a class="journey home-explore" href="#demo-field">Preview service calls</a>
+          </div>
         </div>
       </article>
       <article class="banner-product" id="banner-properties" role="group" aria-roledescription="slide" aria-label="Everbranch Properties" hidden>
@@ -87,7 +95,10 @@
           <p class="product-name">Everbranch Properties</p>
           <h2>Every repair has <em>someone on it.</em></h2>
           <p>From a resident’s first message to the fix at their door.</p>
-          <a class="journey" href="#audiences-properties">Explore Properties</a>
+          <div class="home-actions">
+            <a class="journey" href="/platform/start">Get Started with Everbranch</a>
+            <a class="journey home-explore" href="#audiences-properties">Preview Properties</a>
+          </div>
         </div>
       </article>
       <article class="banner-product" id="banner-teams" role="group" aria-roledescription="slide" aria-label="Everbranch Teams" hidden>
@@ -96,7 +107,10 @@
           <p class="product-name">Everbranch Teams</p>
           <h2>Give everyone <em>a place in the plan.</em></h2>
           <p>The market opens Saturday. Everyone knows what to bring.</p>
-          <a class="journey" href="#demo-teams">Open the Teams demo</a>
+          <div class="home-actions">
+            <a class="journey" href="/platform/start">Get Started with Everbranch</a>
+            <a class="journey home-explore" href="#demo-teams">Preview Teams</a>
+          </div>
         </div>
       </article>
       <article class="banner-product" id="banner-cafe" role="group" aria-roledescription="slide" aria-label="Coffee shops" hidden>
@@ -105,7 +119,10 @@
           <p class="product-name">A Saturday at the coffee shop</p>
           <h2>Stay for the <em>conversation.</em></h2>
           <p>The pickup order is ready. You have a minute for your regular.</p>
-          <a class="journey" href="#demo-cafe">Open the coffee shop demo</a>
+          <div class="home-actions">
+            <a class="journey" href="/platform/start">Get Started with Everbranch</a>
+            <a class="journey home-explore" href="#demo-cafe">Preview coffee orders</a>
+          </div>
         </div>
       </article>
       <article class="banner-product" id="banner-camp" role="group" aria-roledescription="slide" aria-label="Dance &amp; Sign Camp" hidden>
@@ -114,21 +131,25 @@
           <p class="product-name">Dance &amp; Sign Camp with Tina Collins</p>
           <h2>A place in <em>the circle.</em></h2>
           <p>A family chooses a session. By the time the music starts, Tina knows who’s coming.</p>
-          <a class="journey" href="#demo-camp">Open the camp demo</a>
+          <div class="home-actions">
+            <a class="journey" href="/platform/start">Get Started with Everbranch</a>
+            <a class="journey home-explore" href="#demo-camp">Preview camp signup</a>
+          </div>
         </div>
       </article>
       <div class="banner-dots" role="group" aria-label="Choose a slide"></div>
     </section>
     <section id="explore" class="home-choices" aria-labelledby="home-choices-title">
       <div>
-        <p class="story-kicker">Getting started</p>
-        <h2 id="home-choices-title">Start with one job.</h2>
-        <p>Each tool in your workspace is a <strong>Branch</strong>. Start with Website to draft your homepage. Add Customers to remember who asked about a product, or Documents to keep their brief close by.</p>
+        <p class="story-kicker">Interactive preview</p>
+        <h2 id="home-choices-title">Try a day at work.</h2>
+        <p>Step into a sample business and try a task. You can explore without an account. Your changes stay in this browser.</p>
+        <div class="preview-more"><a href="/explore/modules">Browse Branches</a><a href="/platform/plans">See pricing</a></div>
       </div>
       <nav aria-label="Ways to explore Everbranch">
-        <a href="#demo-makers/sale"><span>Try a sample candle sale<small>See how a sale changes inventory and rewards.</small></span><span aria-hidden="true">→</span></a>
-        <a href="/explore/modules"><span>Browse Branches<small>Find the tools that fit your business.</small></span><span aria-hidden="true">→</span></a>
-        <a href="/platform/plans"><span>See pricing<small>Review setup, monthly costs and optional extras.</small></span><span aria-hidden="true">→</span></a>
+        <a href="#demo-makers/sale"><span>Try a sample candle sale<small>Watch the shelf count and rewards change.</small></span></a>
+        <a href="#demo-field"><span>Follow a service call<small>Take a job from the first request to the crew’s visit.</small></span></a>
+        <a href="#demo-camp"><span>Run a camp session<small>Move a dancer between groups and check the rosters.</small></span></a>
       </nav>
     </section>
     <section class="home-story" aria-labelledby="story-title">
@@ -221,7 +242,7 @@
   </main>
   <main id="field-guide" class="subpage" hidden aria-labelledby="guide-title">
   <header class="guide-mast">
-    <a class="guide-back" href="#explore">Back to home</a>
+    <a class="guide-back" href="#explore">More previews</a>
     <h1 id="guide-title">The Everbranch <em>field guide.</em></h1>
   </header>
   <article class="field-scene creek-scene" aria-labelledby="guide-creek-question">
@@ -257,7 +278,7 @@
 </main>
 
   <main id="audiences" class="subpage" hidden aria-labelledby="aud-title-shops">
-  <a class="audience-home" href="#opening">Back to home</a>
+  <a class="audience-home" href="#explore">More previews</a>
   <article data-audience="shops" aria-labelledby="aud-title-shops">
     <header class="audience-panel shops-opening">
       <img class="audience-art candle-collection" src="/brand/watercolor-home/collection.jpg" width="1254" height="1254" loading="lazy" alt="Modern Forestry’s candle collection with each scent printed on its lid.">
@@ -265,7 +286,10 @@
         <p class="audience-name">Shops &amp; makers</p>
         <h1 id="aud-title-shops">The scent she found <em>last Saturday.</em></h1>
         <p>A shopper comes back for another Gingersnap. Ring up her candle at Modern Forestry, watch the shelf count change, and see the Candle Cash she earns on her second order.</p>
-        <a class="journey" href="#demo-makers">Open the Modern Forestry demo</a>
+        <div class="maker-actions">
+          <a class="journey" href="/platform/start">Get Started with Everbranch</a>
+          <a class="maker-preview" href="#demo-makers">Open the Modern Forestry demo</a>
+        </div>
       </div>
     </header>
     <div class="shops-panel">
@@ -337,8 +361,7 @@
   <main id="demo-teams" class="subpage eb-workspace" hidden aria-labelledby="teams-workspace-title">
     <button class="eb-scrim" type="button" data-eb-close aria-label="Close workspace menu" tabindex="-1" hidden></button>
     <aside id="demo-teams-rail" class="eb-rail" aria-label="Workspace navigation">
-      <div class="eb-brand"><img src="/brand/watercolor-home/mark.png" width="25" height="32" alt="">
-        <div><strong>everbranch</strong><small>TEAMS</small></div>
+      <div class="eb-brand"><div><img src="/brand/watercolor-home/everbranch-lockup.svg" width="784" height="133" alt="Everbranch"><small>TEAMS</small></div>
         <button type="button" class="eb-close" data-eb-close aria-label="Close workspace menu">×</button>
       </div>
       <div class="eb-account"><span>SM</span><div><strong>Saturday makers’ market</strong><small>Fictional workspace</small></div></div>
@@ -392,13 +415,12 @@
   </div>
 </div><div class="eb-app-foot"><span>Fictional demo. Changes stay in this browser.</span>
     <span class="eb-foot-links"><a href="#audiences-teams">Back to site</a>
-    <a href="https://evergrovesoftware.com/">Evergrove Software ↗</a></span></div></div></main>
+    <a href="https://evergrovesoftware.com/">Evergrove Software</a></span></div></div></main>
 
   <main id="demo-cafe" class="subpage eb-workspace" hidden aria-labelledby="cafe-workspace-title">
     <button class="eb-scrim" type="button" data-eb-close aria-label="Close workspace menu" tabindex="-1" hidden></button>
     <aside id="demo-cafe-rail" class="eb-rail" aria-label="Workspace navigation">
-      <div class="eb-brand"><img src="/brand/watercolor-home/mark.png" width="25" height="32" alt="">
-        <div><strong>everbranch</strong><small>TEAMS</small></div>
+      <div class="eb-brand"><div><img src="/brand/watercolor-home/everbranch-lockup.svg" width="784" height="133" alt="Everbranch"><small>TEAMS</small></div>
         <button type="button" class="eb-close" data-eb-close aria-label="Close workspace menu">×</button>
       </div>
       <div class="eb-account"><span>LC</span><div><strong>Laurel Creek Coffee</strong><small>Fictional workspace</small></div></div>
@@ -473,13 +495,12 @@
   </div>
 </div><div class="eb-app-foot"><span>Fictional demo. Changes stay in this browser.</span>
     <span class="eb-foot-links"><a href="#audiences-cafe">Back to site</a>
-    <a href="https://evergrovesoftware.com/">Evergrove Software ↗</a></span></div></div></main>
+    <a href="https://evergrovesoftware.com/">Evergrove Software</a></span></div></div></main>
 
   <main id="demo-makers" class="subpage eb-workspace" hidden aria-labelledby="makers-workspace-title">
     <button class="eb-scrim" type="button" data-eb-close aria-label="Close workspace menu" tabindex="-1" hidden></button>
     <aside id="demo-makers-rail" class="eb-rail" aria-label="Workspace navigation">
-      <div class="eb-brand"><img src="/brand/watercolor-home/mark.png" width="25" height="32" alt="">
-        <div><strong>everbranch</strong><small>RETAIL</small></div>
+      <div class="eb-brand"><div><img src="/brand/watercolor-home/everbranch-lockup.svg" width="784" height="133" alt="Everbranch"><small>RETAIL</small></div>
         <button type="button" class="eb-close" data-eb-close aria-label="Close workspace menu">×</button>
       </div>
       <div class="eb-account"><span>MF</span><div><strong>Modern Forestry</strong><small>Sample workspace</small></div></div>
@@ -575,13 +596,12 @@
   </div>
 </div><div class="eb-app-foot"><span>Fictional demo. Changes stay in this browser.</span>
     <span class="eb-foot-links"><a href="#audiences-shops">Back to site</a>
-    <a href="https://evergrovesoftware.com/">Evergrove Software ↗</a></span></div></div></main>
+    <a href="https://evergrovesoftware.com/">Evergrove Software</a></span></div></div></main>
 
   <main id="demo-field" class="subpage eb-workspace" hidden aria-labelledby="field-workspace-title">
     <button class="eb-scrim" type="button" data-eb-close aria-label="Close workspace menu" tabindex="-1" hidden></button>
     <aside id="demo-field-rail" class="eb-rail" aria-label="Workspace navigation">
-      <div class="eb-brand"><img src="/brand/watercolor-home/mark.png" width="25" height="32" alt="">
-        <div><strong>everbranch</strong><small>SERVICE</small></div>
+      <div class="eb-brand"><div><img src="/brand/watercolor-home/everbranch-lockup.svg" width="784" height="133" alt="Everbranch"><small>SERVICE</small></div>
         <button type="button" class="eb-close" data-eb-close aria-label="Close workspace menu">×</button>
       </div>
       <div class="eb-account"><span><img width="32" height="32" src="/brand/watercolor-home/collins-icon.svg" alt=""></span><div><strong>Collins Upstate Electric</strong><small>Sample workspace</small></div></div>
@@ -648,13 +668,12 @@
   </div></div>
 </div><div class="eb-app-foot"><span>Fictional demo. Changes stay in this browser.</span>
     <span class="eb-foot-links"><a href="#audiences-field">Back to site</a>
-    <a href="https://evergrovesoftware.com/">Evergrove Software ↗</a></span></div></div></main>
+    <a href="https://evergrovesoftware.com/">Evergrove Software</a></span></div></div></main>
 
   <main id="demo-camp" class="subpage eb-workspace" hidden aria-labelledby="camp-workspace-title">
     <button class="eb-scrim" type="button" data-eb-close aria-label="Close workspace menu" tabindex="-1" hidden></button>
     <aside id="demo-camp-rail" class="eb-rail" aria-label="Workspace navigation">
-      <div class="eb-brand"><img src="/brand/watercolor-home/mark.png" width="25" height="32" alt="">
-        <div><strong>everbranch</strong><small>STUDIO</small></div>
+      <div class="eb-brand"><div><img src="/brand/watercolor-home/everbranch-lockup.svg" width="784" height="133" alt="Everbranch"><small>STUDIO</small></div>
         <button type="button" class="eb-close" data-eb-close aria-label="Close workspace menu">×</button>
       </div>
       <div class="eb-account"><span>TC</span><div><strong>Tina Collins</strong><small>Sample workspace</small></div></div>
@@ -705,7 +724,7 @@
   </div></div>
 </div><div class="eb-app-foot"><span>Fictional demo. Changes stay in this browser.</span>
     <span class="eb-foot-links"><a href="#audiences-camp">Back to site</a>
-    <a href="https://evergrovesoftware.com/">Evergrove Software ↗</a></span></div></div></main>
+    <a href="https://evergrovesoftware.com/">Evergrove Software</a></span></div></div></main>
 
   <main id="founder" class="subpage" hidden aria-labelledby="founder-title">
   <article class="founder-spread">
@@ -729,10 +748,10 @@
 </main>
 
   <footer>
-    <a class="mast-identity" href="#opening" aria-label="Everbranch, back to top"><span class="leaf" aria-hidden="true"></span>Everbranch</a>
+    <a class="mast-identity" href="#opening" aria-label="Everbranch, back to top"><img src="/brand/watercolor-home/everbranch-lockup.svg" width="784" height="133" alt="Everbranch"></a>
     <nav class="footer-links" aria-label="Footer navigation"><a href="/platform/start">Start free trial</a><a href="/platform/plans">Pricing</a><a href="/explore/modules">Branches</a><a href="/platform/contact">Contact</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/sms-terms">SMS terms</a><a href="https://theeverbranch.com/login">Log in</a><a class="studio-credit" href="https://evergrovesoftware.com/">Built by Evergrove Software</a></nav>
   </footer>
-  <script src="/brand/watercolor-home/home.js?v=f1d83c862448"></script>
+  <script src="/brand/watercolor-home/home.js?v=16f11744c4cb"></script>
 
 </body>
 </html>

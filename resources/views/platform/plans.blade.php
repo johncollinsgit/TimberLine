@@ -13,7 +13,7 @@
     @include('platform.partials.studio-support-nav')
     <main class="fb-public-shell fb-contact-shell eb-studio-support-shell">
         <section class="fb-contact-overview" aria-label="Plans overview">
-            <p class="fb-section-kicker">One simple plan</p>
+            <p class="fb-section-kicker">Plans &amp; pricing</p>
             <h1 class="fb-contact-title">One simple plan.</h1>
             <p class="fb-contact-summary">{{ $content['subtitle'] ?? '' }}</p>
         </section>

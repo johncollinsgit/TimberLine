@@ -1,10 +1,16 @@
 @php
     $guideModules = collect((array) data_get($catalog ?? [], 'modules', []))->keyBy('key');
     $guideGroups = [
-        'customers' => ['label' => 'Customers', 'photo' => 'retail', 'title' => 'Know your people.', 'summary' => 'Keep conversations, purchases, and follow-ups together.', 'keys' => ['customers', 'lead_capture', 'messaging', 'rewards']],
-        'work' => ['label' => 'Work', 'photo' => 'projects', 'title' => 'Keep work moving.', 'summary' => 'Plan the day and give every next step a home.', 'keys' => ['field_service', 'class_scheduling', 'documents', 'everbranch_billing']],
-        'growth' => ['label' => 'Growth', 'photo' => 'studios', 'title' => 'Give people a reason.', 'summary' => 'Build thoughtful follow-ups around the customers you know.', 'keys' => ['campaigns', 'reviews', 'birthdays', 'workflow_automations']],
-        'websites' => ['label' => 'Websites', 'photo' => 'field-service-exterior', 'title' => 'A home for your business.', 'summary' => 'Create your pages, preview your design, and publish when ready.', 'keys' => ['managed_website', 'lead_capture', 'everbranch_billing', 'integrations']],
+        'customers' => ['label' => 'Customers', 'photo' => 'retail', 'title' => 'Look up a customer.', 'summary' => 'See what they bought and when you last spoke.', 'keys' => ['customers', 'lead_capture', 'messaging', 'rewards']],
+        'work' => ['label' => 'Work', 'photo' => 'projects', 'title' => 'Plan the week.', 'summary' => 'Check bookings, assign jobs and find the files you need.', 'keys' => ['field_service', 'class_scheduling', 'documents', 'everbranch_billing']],
+        'growth' => ['label' => 'Growth', 'photo' => 'studios', 'title' => 'Follow up after a sale.', 'summary' => 'Ask for a review or send a birthday offer.', 'keys' => ['campaigns', 'reviews', 'birthdays', 'workflow_automations']],
+        'websites' => ['label' => 'Websites', 'photo' => 'retail', 'title' => 'Show customers what you offer.', 'summary' => 'Preview your pages and see where new inquiries go.', 'keys' => ['managed_website', 'lead_capture', 'everbranch_billing', 'integrations']],
+    ];
+    $websites = [
+        'managed_website' => ['Website', 'Draft your pages and check how they look before publishing.'],
+        'lead_capture' => ['Inquiries', 'Collect contact details and requests from your website.'],
+        'everbranch_billing' => ['Billing', 'Send customers an invoice and check its payment status.'],
+        'integrations' => ['Connected tools', 'See which services you can connect and what each one needs.'],
     ];
 @endphp
 <section id="explore" class="eb-guide" aria-labelledby="guide-title" data-capability-guide>
@@ -29,10 +35,9 @@
                     @foreach($group['keys'] as $moduleKey)
                         @if($module = $guideModules->get($moduleKey))
                             <a class="eb-guide__card" href="{{ route('platform.modules.show', ['module' => $moduleKey]) }}">
-                                <span class="eb-guide__included">Included</span>
-                                <h3>{{ $module['display_name'] }}</h3>
-                                <p>{{ $module['short_description'] }}</p>
-                                <span class="eb-guide__action"><x-everbranch.action-leaf />Explore</span>
+                                <h3>{{ $websites[$moduleKey][0] ?? $module['display_name'] }}</h3>
+                                <p>{{ $websites[$moduleKey][1] ?? $module['short_description'] }}</p>
+                                <span class="eb-guide__action">View details</span>
                             </a>
                         @endif
                     @endforeach

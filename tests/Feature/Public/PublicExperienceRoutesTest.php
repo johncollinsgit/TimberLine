@@ -9,6 +9,10 @@ test('the platform promo route retains its product tour and acquisition links', 
         ->assertOk()
         ->assertSee('class="fb-public-body eb-studio-body"', false)
         ->assertSeeText('Pricing')
+        ->assertSeeText('Get Started with Everbranch')
+        ->assertSeeText('Explore preview')
+        ->assertSeeText('Exit preview')
+        ->assertDontSee('data-ask-everbranch-open', false)
         ->assertDontSeeText('Your business,')
         ->assertDontSeeText('A little more room to grow')
         ->assertSeeText('How it works')
@@ -26,12 +30,12 @@ test('the platform promo route retains its product tour and acquisition links', 
         ->assertSee('data-industry-option="studio"', false)
         ->assertSee('data-industry-option="practice"', false)
         ->assertSee('data-industry-option="community"', false)
-        ->assertSee('everbranch-residential-electrical-hero.jpg', false)
+        ->assertSee('guide-retail.webp', false)
         ->assertSee('everbranch-industry-field-service-exterior.jpg', false)
         ->assertSee('everbranch-hvac-electrical-field.jpg', false)
-        ->assertSee('everbranch-field-owner-office.jpg', false)
+        ->assertSee('guide-studios.webp', false)
         ->assertSee('data-studio-hero-slide', false)
-        ->assertSee('everbranch-field-owner-office.jpg', false)
+        ->assertSee('guide-studios.webp', false)
         ->assertSee('data-studio-hero-slide', false)
         ->assertSeeText('Start free trial')
         ->assertSeeText('14 days to explore. No card. No automatic charge.')
@@ -48,7 +52,7 @@ test('the platform promo route retains its product tour and acquisition links', 
         ->assertSee('v=20260810-systems', false)
         ->assertSeeText('retail, wholesale, and field service')
         ->assertSeeText('Log in')
-        ->assertSee('brand/everbranch-lockup.svg?v='.$cacheTag, false)
+        ->assertSee('brand/watercolor-home/everbranch-lockup.svg?v='.$cacheTag, false)
         ->assertSee('brand/everbranch-mark.svg?v='.$cacheTag, false)
         ->assertSee(route('platform.plans'), false)
         ->assertSee(route('platform.modules.explore'), false)
@@ -102,7 +106,11 @@ test('guests can explore camp and business demos and open their login from the p
         ->assertOk()
         ->assertViewIs('platform.watercolor-home')
         ->assertSeeText('A companion for your business')
-        ->assertSee('href="/platform/start">Choose a template', false)
+        ->assertSee('src="/brand/watercolor-home/everbranch-lockup.svg"', false)
+        ->assertSee('href="/platform/start">Get Started with Everbranch', false)
+        ->assertSee('href="#explore">Explore preview', false)
+        ->assertSee('href="#opening">Exit preview', false)
+        ->assertSeeText('Interactive preview')
         ->assertSeeText('Browse Branches')->assertSeeText('Try a sample candle sale')
         ->assertSeeText('Some of the businesses using Everbranch')
         ->assertSee('href="#audiences-field">Service businesses</a>', false)
@@ -133,18 +141,28 @@ test('the public homepage link preview uses the companion title and landscape im
         ->and([$dimensions[0], $dimensions[1]])->toBe([1200, 630]);
 });
 
-test('public industry example pages remain isolated from tenant and Shopify surfaces', function (): void {
-    $this->get(route('platform.industry-demo', ['discipline' => 'field']))
+test('public industry example pages remain isolated from tenant and Shopify surfaces', function (string $discipline, string $business): void {
+    $this->get(route('platform.industry-demo', ['discipline' => $discipline]))
         ->assertOk()
         ->assertSee('data-industry-page', false)
-        ->assertSee('data-industry-key="field"', false)
-        ->assertSeeText('Back to Everbranch')
-        ->assertSeeText('Example business type')
+        ->assertSee('data-industry-key="'.$discipline.'"', false)
+        ->assertSee('brand/watercolor-home/everbranch-lockup.svg', false)
+        ->assertSeeText('Preview')
+        ->assertSeeText($business)
+        ->assertSeeText('Exit preview')
+        ->assertSeeText('Change business type')
         ->assertSeeText('Operations workspace')
-        ->assertSeeText('Field & service teams')
-        ->assertSeeText('not a live customer website or workspace')
-        ->assertSeeText('Get started')
+        ->assertSeeText('This is a sample business. Requests and replies stay in this preview.')
+        ->assertSeeText('Get Started with Everbranch')
+        ->assertSee(route('platform.start'), false)
         ->assertSee(route('platform.promo').'#industries', false)
         ->assertDontSee('shopify.app', false)
         ->assertDontSee('tenant.access', false);
-});
+})->with([
+    ['retail', 'Juniper & Wick'],
+    ['field', 'Current & Air'],
+    ['projects', 'Northline Build'],
+    ['studio', 'Field Notes Studio'],
+    ['practice', 'Hearth & Hall'],
+    ['community', 'Common Ground'],
+]);
