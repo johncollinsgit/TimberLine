@@ -2,47 +2,77 @@
 @section('title','Pickup & shipping · '.$maker->name)
 @push('head')
 <style>
-.delivery{width:min(100%,48rem);margin:auto;display:grid;gap:1rem;overflow-wrap:anywhere}
-.delivery :is(form,section,fieldset,details[open]){display:grid;gap:1rem;min-width:0}
-.delivery :is(fieldset,h2,h3,p){margin:0}
-.delivery fieldset{padding:0;border:0}
-.delivery :is(legend,summary){font-weight:700;padding:0;margin-bottom:.5rem}
-.delivery .sheet{background:white;border:1px solid #d9e1d6;border-radius:1rem;padding:clamp(.85rem,3vw,1.55rem);min-width:0}
+.mm-main:has(.delivery){padding-top:12px}
+.mm-main:has(.delivery)>.notice{width:min(100%,40rem);margin:0 auto .4rem;padding:.55rem .8rem}
+.delivery{width:min(100%,40rem);margin:auto;display:grid;gap:.5rem;overflow-wrap:anywhere}
+.delivery :is(form,section,fieldset,details[open]){display:grid;gap:.65rem;min-width:0}
+.delivery :is(fieldset,h2,h3,p,details,legend,summary){margin:0;padding:0;border:0;background:transparent}
+.delivery :is(legend,summary){font-weight:600;font-size:1rem;line-height:1.25}
+.delivery legend{padding-bottom:.35rem}
+.delivery summary{cursor:pointer;list-style:none;display:flex;align-items:center;justify-content:space-between;gap:.45rem;min-height:2.4rem}
+.delivery summary::-webkit-details-marker{display:none}
+.delivery summary::after{content:'+';font-size:1.25rem;font-weight:500;color:#55645e}
+.delivery details[open]>summary::after{content:'−'}
+.delivery .sheet{background:white;border:1px solid #dae0d8;border-radius:.85rem;padding:clamp(.7rem,2.6vw,1.2rem);min-width:0}
 .delivery .row,.delivery .steps{display:flex;align-items:center;justify-content:space-between;gap:.55rem;flex-wrap:wrap}
-.delivery .steps{gap:.3rem;justify-content:flex-start}
-.delivery .steps a{padding:.55rem .65rem;font-size:.91rem;border-radius:.6rem;background:#f0f4ec;color:#31553d;text-decoration:none;font-weight:600}
-.delivery .steps a[aria-current],.delivery .steps a:hover{background:#204532;color:#fff}
-.delivery .pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.8rem}
-.delivery :is(input,select):not([type=checkbox],[type=radio]){display:block;width:100%;min-width:0;height:2.8rem;padding:.5rem;font-size:1rem}
-.delivery label{display:grid;gap:.35rem;font-size:.94rem;min-width:0;line-height:1.3}
-.delivery .text-link{font-size:.92rem;min-height:2.15rem}
-.delivery .sheet h2{font-size:1.35rem;line-height:1.15}
-.delivery .sheet h3{font-size:1.15rem}
-.delivery .sheet .button{font-size:.98rem}
-.delivery .choice{display:flex;flex-direction:row;align-items:center;gap:.7rem;cursor:pointer;min-height:2.65rem}
-.delivery input:is([type=checkbox],[type=radio]){margin:0;width:1.2rem;height:1.2rem;flex:none;accent-color:#27503a}
-.delivery .method{border:1px solid #d9dfd6;padding:.75rem;border-radius:.7rem}
-.delivery .method:has(input:checked){background:#edf6ed;border-color:#56805b}
-.delivery :is(small,p){color:#516252;font-weight:400;line-height:1.45}
-.delivery small{display:block;font-size:.89rem}
+.delivery .steps{gap:.2rem;border-bottom:1px solid #d9dfd8;margin-bottom:.25rem}
+.delivery .steps a{padding:.5rem .12rem;border-bottom:3px solid transparent;margin-bottom:-1px;flex:auto;text-align:center;font-size:clamp(.82rem,3.85vw,.95rem);color:#59645e;text-decoration:none;font-weight:600}
+.delivery .steps a[aria-current],.delivery .steps a:hover{border-color:#1d4838;color:#16352b}
+.delivery .pair,.delivery [data-address]{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.55rem}
+.delivery .pair{grid-template-columns:repeat(4,minmax(0,1fr));gap:.4rem}
+.delivery .pair label{font-size:.86rem}
+.delivery [data-address] .wide{grid-column:1/-1}
+.delivery label{display:grid;gap:.22rem;font-size:.94rem;min-width:0;line-height:1.24}
+.delivery :is(input,select):not([type=checkbox],[type=radio]){display:block;width:100%;min-width:0;height:2.55rem;padding:.35rem .48rem;font-size:1rem}
+.delivery .pair input[type=number]{appearance:textfield;padding:.3rem}
+.delivery .pair input::-webkit-inner-spin-button{appearance:none}
+.delivery .inline{grid-template-columns:minmax(0,1fr) 6.8rem;align-items:center}
+.delivery .inline input{text-align:center}
+.delivery .text-link,.delivery .remove,.delivery .box-link{display:inline-flex;align-items:center;justify-content:center;color:#45524c;font-weight:600;font-size:.92rem;min-height:2rem;text-decoration:underline;text-underline-offset:3px;background:none;padding:0;border:0;cursor:pointer}
+.delivery .text-link:hover,.delivery .box-link:hover{color:#122d22}
+.delivery .remove{color:#843d2f}
+.delivery .sheet h2,.delivery .methods legend{font-size:1.26rem;line-height:1.15;font-weight:700}
+.delivery .sheet h3{font-size:1.04rem}
+.delivery :is(.button,.secondary-action){display:inline-flex;width:100%;align-items:center;justify-content:center;min-height:2.75rem;padding:.5rem .75rem;font-size:1rem;font-weight:600;border-radius:.55rem;cursor:pointer}
+.delivery .secondary-action{background:white;color:#35413b;border:1px solid #b2bbb5}
+.delivery .methods{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.32rem}
+.delivery .methods legend{padding-bottom:.65rem}
+.delivery .methods label.method{position:relative;display:flex;align-items:center;justify-content:center;min-height:2.75rem;border:1px solid #ced7cf;border-radius:.6rem;color:#45524c;font-size:clamp(.86rem,3.8vw,1rem);font-weight:600;text-align:center;line-height:1.15}
+.delivery .method input[type=radio]{opacity:0;position:absolute;margin:0;inset:0;width:100%;height:100%;cursor:pointer}
+.delivery .methods label.method:has(input:checked){background:#eaf4ec;border-color:#2a6448;box-shadow:inset 0 0 0 1px #2a6448;color:#133c28}
+.delivery .method:has(input:focus-visible){outline:3px solid #93632e;outline-offset:2px}
+.delivery .choice{display:flex;flex-direction:row;align-items:center;gap:.55rem;cursor:pointer;min-height:2.35rem}
+.delivery input[type=checkbox]{margin:0;width:1.14rem;height:1.14rem;flex:none;accent-color:#27503a}
+.delivery :is(small,p){color:#536158;font-weight:400;line-height:1.32}
+.delivery small{display:block;font-size:.87rem}
+.delivery .compact-group{display:grid}
+.delivery .rule{border-top:1px solid #e1e6de;padding-top:.35rem}
+.delivery :is([data-pickup],[data-shipment],.compact-group){gap:.28rem}
 .delivery [hidden]{display:none!important}
-.delivery .line{border-bottom:1px solid #e0e6dc;padding:.3rem 0 .85rem}
-.delivery .product{display:flex;align-items:center;gap:.8rem;text-decoration:none;color:#183e2b;min-height:3.6rem}
+.delivery .line{border-bottom:1px solid #e0e6dc;padding:0 0 .38rem}
+.delivery .product{display:flex;align-items:center;gap:.65rem;text-decoration:none;color:#183e2b;min-height:3rem}
 .delivery .product:hover strong{text-decoration:underline}
-.delivery .product img{height:3rem;width:3rem;object-fit:cover;border-radius:.55rem}
-.delivery .product span:last-child{margin-left:auto}
-.delivery .button{justify-self:start}
-.delivery .remove{color:#843d2f;text-decoration:underline;background:none;border:0;min-height:2.6rem}
-.delivery .line form{gap:.5rem}
-.delivery .box-link{display:block;padding:.4rem 0}
-.delivery .method{font-weight:600}
-.delivery .methods{gap:.6rem}
-.delivery :is(.method,.choice) input{min-height:0;max-height:1.2rem}
-.delivery .stock-link{padding-block:.5rem}
+.delivery .product img{height:2.8rem;width:2.8rem;object-fit:cover;border-radius:.5rem}
+.delivery .box-link{display:block;padding:.2rem 0;text-decoration:none}
+.delivery .box-link strong{text-decoration:underline}
+.delivery .tight{gap:.26rem}
+.delivery .line form{gap:.4rem}
+.delivery :is(.bulk,.box-editor)[open]~.continue{display:none}
 .delivery :is(.sheet,form,fieldset){scroll-margin-top:5rem}
-@media(min-width:680px){.delivery .methods{grid-template-columns:repeat(3,minmax(0,1fr))}.delivery fieldset[data-address]{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:600px){.delivery{gap:.65rem}.delivery .sheet .button{width:100%}.delivery .row .button{width:auto}.delivery .sheet .row .button{flex:1}.delivery .sheet :is(.row .button,.row a){font-size:.88rem}.delivery .steps a{flex:auto;text-align:center}.delivery :is(form,section,fieldset,details[open]){gap:.8rem}}
-@media(max-width:430px){.delivery .steps a{padding:.55rem .4rem;font-size:.84rem}.delivery .sheet{padding:.85rem}}
+@media(max-width:600px){
+    .mm-main:has(.delivery){padding:5px 10px 20px}
+    .delivery{gap:.35rem}
+    .delivery :is(form,section,fieldset,details[open]){gap:.53rem}
+    .delivery :is([data-pickup],[data-shipment],.compact-group,.tight){gap:.2rem}
+    .delivery .pair label{font-size:clamp(.79rem,3.55vw,.88rem)}
+}
+@media(max-width:400px){
+    .delivery .methods{grid-template-columns:1.25fr 1.1fr .75fr}
+    .delivery .inline{grid-template-columns:minmax(0,1fr) 6rem}
+}
+@media(max-width:315px){.delivery .pair{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.delivery .bulk[open]~.product,.delivery .bulk[open]~.text-link{display:none}
+
 </style>
 @endpush
 @section('content')
@@ -54,53 +84,53 @@
     $native = config('marketplace.checkout_provider') === 'everbranch';
 @endphp
 <div class="delivery">
-    <div class="row"><a href="{{ $base }}/launch" class="text-link">← Shop setup</a><strong>{{ $maker->name }}</strong></div>
+    @if($step!=='review')
+        <div class="row"><strong>{{ $maker->name }}</strong><a href="{{ $base }}/launch" class="text-link">Shop setup</a></div>
+    @endif
+    @if($initial)
     <nav class="steps" aria-label="Delivery steps">
         @foreach($steps as $key => $label)
-            <a href="{{ $url }}?step={{ $key }}" @if($step===$key) aria-current="step" @endif>{{ $label }}</a>
+            <a href="{{ $url }}?step={{ $key }}" @if($step===$key) aria-current="step" @endif>{{ ['methods'=>'Method','origin'=>'Address'][$key] ?? $label }}</a>
         @endforeach
     </nav>
+    @endif
     @if($step === 'methods')
         <form method="post" action="{{ $url }}" class="sheet">
             @include('marketplace.partials.delivery-token',['action'=>'methods'])
-            <h2>How will customers get their orders?</h2>
-            <p>Set your shop defaults here. Choose delivery for each product option next.</p>
             <fieldset class="methods">
-                <legend>Delivery options</legend>
-                @foreach(['pickup'=>'Market pickup', 'shipping'=>'US shipping', 'both'=>'Pickup and shipping'] as $key => $label)
+                <legend>How do you deliver?</legend>
+                @foreach(['pickup'=>'Market pickup', 'shipping'=>'US shipping', 'both'=>'Both'] as $key => $label)
                     <label class="choice method"><input type="radio" name="method" value="{{ $key }}" required @checked(old('method',$initial)===$key)>{{ $label }}</label>
                 @endforeach
             </fieldset>
-            <label>Preparation time in business days<input name="processing_days" type="number" inputmode="numeric" min="0" max="90" required value="{{ $field('processing_days',$setup['processing_days']) }}"></label>
+            <label class="inline">Prep (business days)<input name="processing_days" type="number" inputmode="numeric" min="0" max="90" required value="{{ $field('processing_days',$setup['processing_days']) }}"></label>
             <input type="hidden" name="version" value="{{ $policy['version'] }}">
-            <fieldset data-pickup>
-                <legend>Missed market pickups</legend>
-                <label>Time after closing to resolve the order
+            <div data-pickup class="rule compact-group" role="group" aria-label="Missed pickups">
+                <h3>Missed pickups</h3>
+                <label class="inline">Time after closing
                     <select name="hours">
                     @foreach(\App\Services\Marketplace\EventPickupPolicy::HOURS as $hours)
                         <option value="{{ $hours }}" @selected($field('hours',$policy['hours'])==$hours)>{{ $hours }} hours</option>
                     @endforeach
                     </select>
                 </label>
-                <label class="choice"><input type="checkbox" name="alternative" value="1" @checked(old('action')==='methods' ? old('alternative') : $policy['alternative'])>Allow another pickup by agreement</label>
-                <label class="choice"><input type="checkbox" name="missed_shipping" value="1" @checked(old('action')==='methods' ? old('missed_shipping') : $policy['shipping'])>Offer shipping for a separate payment</label>
-                <small>Uncollected resellable goods are refunded to the original payment method. Existing orders keep their agreed terms.</small>
-            </fieldset>
-            <button class="button">Save and continue →</button>
+                <label class="choice"><input type="checkbox" name="alternative" value="1" @checked(old('action')==='methods' ? old('alternative') : $policy['alternative'])>Arrange another pickup</label>
+                <label class="choice"><input type="checkbox" name="missed_shipping" value="1" @checked(old('action')==='methods' ? old('missed_shipping') : $policy['shipping'])>Offer paid shipping</label>
+                <small>Unclaimed, resellable items are refunded to the original payment method.</small>
+            </div>
+            <button class="button">Save and continue</button>
         </form>
     @elseif($step==='origin')
         <form method="post" action="{{ $url }}" class="sheet">
             @include('marketplace.partials.delivery-token',['action'=>'origin'])
-            <h2>Where do you ship from?</h2>
-            <p>Use a US street address for carrier rates and labels. Your return address may appear on the package.</p>
-            @foreach(['origin'=>'Ship from', 'return'=>'Returns'] as $prefix => $heading)
+            @foreach(['origin'=>'Ship from (US)', 'return'=>'Return address'] as $prefix => $heading)
                 @if($prefix==='return')
                     <label class="choice"><input type="checkbox" name="use_return" value="1" @checked(old('action')==='origin' ? old('use_return') : $setup['return']!==$setup['origin'])>Use a different return address</label>
                 @endif
                 <fieldset data-address="{{ $prefix }}">
                     <legend>{{ $heading }}</legend>
-                    @foreach(['name'=>['Contact name','name'], 'company'=>['Company (optional)','organization'], 'street1'=>['Street address','address-line1'], 'street2'=>['Suite or unit (optional)','address-line2'], 'city'=>['City','address-level2'], 'state'=>['State (2 letters)','address-level1'], 'zip'=>['ZIP code','postal-code'], 'phone'=>['Phone','tel']] as $key => [$caption,$auto])
-                        <label>{{ $caption }}
+                    @foreach(['name'=>['Contact name','name'], 'phone'=>['Phone','tel'], 'company'=>['Company (optional)','organization'], 'street1'=>['Street address','address-line1'], 'street2'=>['Unit (optional)','address-line2'], 'city'=>['City','address-level2'], 'state'=>['State (2 letters)','address-level1'], 'zip'=>['ZIP code','postal-code']] as $key => [$caption,$auto])
+                        <label @class(['wide'=>in_array($key,['company','street1'])])>{{ $caption }}
                             <input type="{{ $key==='phone'?'tel':'text' }}" name="{{ $prefix }}[{{ $key }}]" value="{{ $field($prefix.'.'.$key,$setup[$prefix][$key] ?? '') }}" autocomplete="section-{{ $prefix }} {{ $auto }}"
                                 @if($key==='state') maxlength="2" @endif
                                 @if(!in_array($key,['company','street2'])) data-required @required($prefix==='origin') @endif>
@@ -108,7 +138,8 @@
                     @endforeach
                 </fieldset>
             @endforeach
-            <button class="button">Save addresses →</button>
+            <small>The return address may appear on your shipping label.</small>
+            <button class="button">Save addresses</button>
         </form>
     @elseif($step==='boxes')
         @php
@@ -120,7 +151,7 @@
                 <h2>Your boxes</h2>
                 @foreach($setup['packages'] as $key => $preset)
                     <div class="row line">
-                        <a class="box-link" href="{{ $url }}?step=boxes&amp;package={{ $key }}#box">{{ $preset['name'] }}
+                        <a class="box-link" href="{{ $url }}?step=boxes&amp;package={{ $key }}#box"><strong>{{ $preset['name'] }}</strong>
                             <small>{{ $preset['length'] }} × {{ $preset['width'] }} × {{ $preset['height'] }} in · {{ $preset['weight'] }} oz · Fits {{ $preset['capacity'] }}</small>
                         </a>
                         <form method="post" action="{{ $url }}">
@@ -130,19 +161,24 @@
                         </form>
                     </div>
                 @endforeach
-                <a href="{{ $url }}?step=items" class="button">Choose products →</a>
-            </section>
+                <details class="box-editor" @if($edit || old('action')==='box') open @endif>
+                    <summary>{{ $edit ? 'Edit box' : 'Add a box' }}</summary>
         @endif
-        <form id="box" method="post" action="{{ $url }}" class="sheet">
+        <form id="box" method="post" action="{{ $url }}" @class(['sheet'=>!$setup['packages']])>
             @include('marketplace.partials.delivery-token',['action'=>'box'])
             <input type="hidden" name="package" value="{{ $edit }}">
-            <h2>{{ $edit ? 'Edit box' : 'Add a box' }}</h2>
-            <p>Measure the outside of your box. Weigh it with tape and packing material before adding the product.</p>
+            @if(!$setup['packages'])<h2>Add a box</h2>@endif
+            <small>Use outside dimensions and empty weight including packing material.</small>
             <label>Box name<input name="name" maxlength="60" value="{{ $field('name',$box['name'] ?? '') }}" placeholder="Small mailer" required></label>
             @include('marketplace.partials.delivery-measures',['sizes'=>$box,'container'=>true])
-            <label>Maximum units per box<input type="number" name="capacity" min="1" max="100" required inputmode="numeric" value="{{ $field('capacity',$box['capacity'] ?? 1) }}"></label>
+            <label class="inline">Units per box<input type="number" name="capacity" min="1" max="100" required inputmode="numeric" value="{{ $field('capacity',$box['capacity'] ?? 1) }}"></label>
             <div class="row"><button class="button">Save box</button>@if($edit)<a href="{{ $url }}?step=boxes">Cancel</a>@endif</div>
         </form>
+        @if($setup['packages'])
+                </details>
+                <a href="{{ $url }}?step=items" class="button continue">Choose products</a>
+            </section>
+        @endif
     @elseif(!$initial)
         <a class="button" href="{{ $url }}">Choose pickup or shipping first</a>
     @elseif($item)
@@ -161,6 +197,7 @@
             const section = root.querySelector(selector);
             if (!section) return;
             section.hidden = hidden;
+            if (section.matches('[data-shipment],[data-address]')) section.disabled = hidden;
             section.querySelectorAll('[data-required]').forEach(input => input.required = !hidden);
         };
         hide('[data-pickup]', !['pickup','both'].includes(root.querySelector('[name=method]:checked')?.value));
@@ -172,6 +209,12 @@
         ['length','width','height','package'].forEach(key => button.form.elements[key].value = data[key]);
         button.form.elements.weight.focus();
     }));
+    const fragile = root.querySelector('[name=fragile]');
+    const separate = root.querySelector('[name=separate]');
+    if (fragile && separate) {
+        fragile.addEventListener('change', () => { if (fragile.checked) separate.checked = true; });
+        separate.addEventListener('change', () => { if (!separate.checked) fragile.checked = false; });
+    }
     root.addEventListener('change', update);
     update();
 })();

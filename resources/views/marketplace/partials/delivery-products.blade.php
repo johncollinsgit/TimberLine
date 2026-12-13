@@ -20,8 +20,7 @@
                 <a class="text-link" href="{{ $url }}?step=boxes">Boxes</a>
             </div>
         @endif
-        <small>Saving delivery settings does not publish a product, purchase a label or change Shopify checkout.</small>
-        <a href="{{ $base }}/launch" class="button">Back to shop setup →</a>
+        <a href="{{ $base }}/launch" class="button">Back to shop setup</a>
     </section>
 @endif
 <section class="sheet">
@@ -29,17 +28,17 @@
         <h2>Product options</h2>
         <a class="text-link" href="{{ $base }}/bring">Import products</a>
     </div>
-    <p>Choose an option to set its delivery and stock. Each size or finish can have its own box and weight.</p>
+
     @if($step==='items' && $native && $setup['shipping'] && count($setup['packages'])>1)
         @php
             $measured = $listings->filter(fn($row)=>$row->shipping && !$row->shopify_product_gid && isset($setup['items'][$row->id]));
         @endphp
         @if($measured->count()>1)
-            <details @if(old('action')==='pack') open @endif>
+            <details class="bulk" @if(old('action')==='pack') open @endif>
                 <summary>Change boxes for several options</summary>
                 <form action="{{ $url }}" method="post">
                     @include('marketplace.partials.delivery-token',['action'=>'pack'])
-                    <small>Choose up to 40 measured options. Weights and item dimensions stay the same.</small>
+                    <small>Select up to 40 measured options.</small>
                     <label>New box
                         <select name="package" required>
                             <option value="">Choose a box</option>
@@ -52,7 +51,7 @@
                         <label class="choice">
                             <input type="checkbox" name="targets[{{ $option->id }}]" value="{{ $option->revision }}" @checked(old('targets.'.$option->id)==$option->revision)>
                             <span>{{ $option->title }} {{ $option->variant_label }}
-                                <small>{{ $setup['packages'][$setup['items'][$option->id]['package']]['name'] }}</small>
+                                <small>{{ $setup['items'][$option->id]['weight'] }} oz · {{ $setup['packages'][$setup['items'][$option->id]['package']]['name'] }}</small>
                             </span>
                         </label>
                     @endforeach
@@ -76,20 +75,17 @@
             <span><strong>{{ $listing->title }}</strong> {{ $listing->variant_label }}
                 <small>{{ $label ?: 'Choose delivery' }} · {{ $listing->levels->sum('quantity') }} in stock · {{ ucfirst($listing->status) }}</small>
             </span>
-            <span aria-hidden="true">→</span>
         </a>
     @empty
-        <p>Add your first product or choose options from your existing shop.</p>
+        <p>No products yet.</p>
     @endforelse
-    <div class="row">
-        <a class="text-link" href="{{ $base }}#new-product">+ Add product or variant</a>
-        @if($step!=='review')<a class="button" href="{{ $url }}?step=review">Review delivery →</a>@endif
-    </div>
+    <a class="text-link" href="{{ $base }}#new-product">Add a product or variant</a>
+    @if($step!=='review')<a class="button continue" href="{{ $url }}?step=review">Review delivery</a>@endif
 </section>
 @if($connected->isNotEmpty())
     <section class="sheet">
         <h2>Connected to Shopify</h2>
-        <p>Shopify handles checkout for these options. To also sell here, make an independent draft and set aside separate units. Changes to that draft won’t sync to Shopify.</p>
+        <p>Shopify handles checkout. Independent drafts use separate pricing and stock.</p>
         @foreach($connected as $row)
             @if(($row->snapshot['physical'] ?? true) && ($row->snapshot['price_cents'] ?? 0)>0)
                 <details class="line">
@@ -100,14 +96,14 @@
                         <input type="hidden" name="variant" value="{{ $row->id }}">
                         <small>&#36;{{ number_format($row->snapshot['price_cents']/100,2) }} · {{ !empty($row->snapshot['weight_oz']) ? $row->snapshot['weight_oz'].' oz' : 'Weigh this option before shipping' }}</small>
                         <label class="choice"><input type="checkbox" name="independent" value="1" required>I’ll manage price and stock separately for this listing.</label>
-                        <button class="button">Open independent draft</button>
+                        <button class="secondary-action">Open independent draft</button>
                     </form>
                 </details>
             @endif
         @endforeach
         <div class="row">
             @if($connected->currentPage()>1)<a href="{{ $url }}?step=items&amp;page={{ $connected->currentPage()-1 }}">Previous options</a>@endif
-            @if($connected->hasMorePages())<a href="{{ $url }}?step=items&amp;page={{ $connected->currentPage()+1 }}">More options →</a>@endif
+            @if($connected->hasMorePages())<a href="{{ $url }}?step=items&amp;page={{ $connected->currentPage()+1 }}">More options</a>@endif
         </div>
     </section>
 @endif
