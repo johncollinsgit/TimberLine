@@ -204,7 +204,7 @@ class BringShopController extends Controller
                 $message = 'Selection shared. Price and availability stay connected to your original shop.';
             } else {
                 $added = 0;
-                $measures = [];
+                $measures = $references = [];
                 foreach ($source['items'] as $item) {
                     if (! in_array($item['key'], $selected, true)) {
                         continue;
@@ -216,13 +216,19 @@ class BringShopController extends Controller
                         'shipping' => false, 'status' => 'pending',
                     ]);
                     $added += (int) $listing->wasRecentlyCreated;
+                    if ($listing->wasRecentlyCreated && ! empty($item['reference'])) {
+                        $references[$listing->id] = $item['reference'];
+                    }
                     $physical = array_filter(['weight' => $item['weight_oz'] ?? null, ...Arr::only($item, ['length', 'width', 'height'])]);
                     if ($listing->wasRecentlyCreated && $physical) {
                         $measures[$listing->id] = $physical;
                     }
                 }
-                if ($measures) {
-                    $maker->update(['private_details' => [...($maker->private_details ?? []), 'import_measures' => $measures + ($maker->private_details['import_measures'] ?? [])]]);
+                if ($measures || $references) {
+                    $details = $maker->private_details ?? [];
+                    $details['import_measures'] = $measures + ($details['import_measures'] ?? []);
+                    $details['import_references'] = $references + ($details['import_references'] ?? []);
+                    $maker->update(['private_details' => $details]);
                 }
                 $message = $added.' new product '.Str::plural('draft', $added).' saved. Existing listings stayed unchanged. Check your photos, stock and delivery options under Products.';
             }

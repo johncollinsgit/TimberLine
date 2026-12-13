@@ -30,6 +30,37 @@
         <a class="text-link" href="{{ $base }}/bring">Import products</a>
     </div>
     <p>Choose an option to set its delivery and stock. Each size or finish can have its own box and weight.</p>
+    @if($step==='items' && $native && $setup['shipping'] && count($setup['packages'])>1)
+        @php
+            $measured = $listings->filter(fn($row)=>$row->shipping && !$row->shopify_product_gid && isset($setup['items'][$row->id]));
+        @endphp
+        @if($measured->count()>1)
+            <details @if(old('action')==='pack') open @endif>
+                <summary>Change boxes for several options</summary>
+                <form action="{{ $url }}" method="post">
+                    @include('marketplace.partials.delivery-token',['action'=>'pack'])
+                    <small>Choose up to 40 measured options. Weights and item dimensions stay the same.</small>
+                    <label>New box
+                        <select name="package" required>
+                            <option value="">Choose a box</option>
+                            @foreach($setup['packages'] as $key=>$box)
+                                <option value="{{ $key }}" @selected($field('package')===$key)>{{ $box['name'] }} · {{ $box['length'] }} × {{ $box['width'] }} × {{ $box['height'] }} in</option>
+                            @endforeach
+                        </select>
+                    </label>
+                    @foreach($measured as $option)
+                        <label class="choice">
+                            <input type="checkbox" name="targets[{{ $option->id }}]" value="{{ $option->revision }}" @checked(old('targets.'.$option->id)==$option->revision)>
+                            <span>{{ $option->title }} {{ $option->variant_label }}
+                                <small>{{ $setup['packages'][$setup['items'][$option->id]['package']]['name'] }}</small>
+                            </span>
+                        </label>
+                    @endforeach
+                    <button class="button">Apply box to selection</button>
+                </form>
+            </details>
+        @endif
+    @endif
     @forelse($listings as $listing)
         @php
             $size = $setup['items'][$listing->id] ?? null;
@@ -63,6 +94,7 @@
             @if(($row->snapshot['physical'] ?? true) && ($row->snapshot['price_cents'] ?? 0)>0)
                 <details class="line">
                     <summary>{{ $row->title }} · {{ $row->snapshot['option'] ?? '' }}</summary>
+                    @include('marketplace.partials.delivery-reference',['reference'=>$row->sourceReference($maker)])
                     <form action="{{ $url }}" method="post">
                         @include('marketplace.partials.delivery-token',['action'=>'copy'])
                         <input type="hidden" name="variant" value="{{ $row->id }}">

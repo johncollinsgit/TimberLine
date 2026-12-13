@@ -154,6 +154,8 @@ class ShopImportWebsite
                     $this->plain($product['type'] ?? '', 80), $this->plain($product['description'] ?? '', 10000),
                     $this->image($variant['featured_image'] ?? $photo, $host), $this->plain($variant['sku'] ?? '', 160));
                 if ($item) {
+                    $item['reference'] = ShopImportFile::reference($product['id'] ?? null, $variant['id'] ?? null,
+                        $variant['sku'] ?? null, $variant['inventory_quantity'] ?? null);
                     if (($variant['requires_shipping'] ?? true) !== false) {
                         // Embedded Shopify product JSON uses grams for weight. Do not infer it from a title.
                         $item['weight_oz'] = MakerShippingSetup::ounces($variant['grams'] ?? $variant['weight'] ?? null, isset($variant['grams']) ? 'g' : ($variant['weight_unit'] ?? 'g'));

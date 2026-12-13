@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\DB;
 
 class DirectShopifyCatalog
 {
-    public const MEASUREMENTS = ' inventoryItem { requiresShipping measurement { weight { value unit } } }';
+    public const MEASUREMENTS = ' sku sellableOnlineQuantity inventoryItem { tracked requiresShipping measurement { weight { value unit } } }';
 
     private const VARIANT = 'legacyResourceId title price availableForSale'.self::MEASUREMENTS.' media(first:1) { nodes { ... on MediaImage { image { url } } } }';
 
@@ -123,7 +123,8 @@ class DirectShopifyCatalog
                 'title' => $product['title'], 'visible' => $visible, 'checked_at' => now(), 'snapshot' => [
                     'option' => $variant['title'], 'price_cents' => MarketplaceShopify::cents($variant['price']),
                     'weight_oz' => MakerShippingSetup::shopifyWeight($variant), 'physical' => $variant['inventoryItem']['requiresShipping'] ?? null,
-                    'available' => (bool) $variant['availableForSale'], 'photo' => $image, 'stock' => null, 'url' => null,
+                    'available' => (bool) $variant['availableForSale'], 'photo' => $image, 'url' => null,
+                    'seller_reference' => ChannelVariant::sealedReference($variant),
                 ],
             ])->save();
         });

@@ -54,8 +54,8 @@ beforeEach(function () {
 it('imports only selected Shopify CSV weights as suggestions, confirms delivery per size, and keeps separate stock', function () {
     $url = route('marketplace.public.bring', $this->maker->id);
     $file = UploadedFile::fake()->createWithContent('shirt.csv',
-        "Handle,Title,Option1 Value,Variant Price,Variant SKU,Variant Grams,Variant Weight Unit,Length (in),Width (in),Height (in)\n".
-        "tee,Soft tee,S,20,SHS,170,lb,9,6,1.5\ntee,,L,22,SHL,250,kg,10,6,2\ntee,,XL,24,SHX,300,oz,10,7,2.25\n");
+        "Handle,Title,Option1 Value,Variant Price,Variant SKU,Variant Grams,Variant Weight Unit,Length (in),Width (in),Height (in),Product ID,Variant ID,Variant Inventory Qty\n".
+        "tee,Soft tee,S,20,SHS,170,lb,9,6,1.5,000123,0451,98\ntee,,L,22,SHL,250,kg,10,6,2,,0452,0\ntee,,XL,24,SHX,300,oz,10,7,2.25,,0453,1\n");
     $this->post($url.'/preview', ['source' => 'csv', 'permission' => 1, 'file' => $file])->assertSessionHasNoErrors()->assertRedirect();
     $draft = Operation::where('kind', 'mm_bring_draft')->sole();
     $items = $draft->payload['items'];
@@ -63,6 +63,11 @@ it('imports only selected Shopify CSV weights as suggestions, confirms delivery 
     $this->post($url.'/save', ['revision' => $draft->result['revision'], 'selected' => array_slice(array_column($items, 'key'), 0, 2)])->assertSessionHasNoErrors();
     $this->post($url.'/confirm', ['revision' => $draft->fresh()->result['revision'], 'confirm' => 1])->assertSessionHasNoErrors()->assertRedirect();
     $listing = Listing::where('variant_label', 'S')->sole();
+    $refs = $this->maker->fresh()->private_details['import_references'];
+    expect($refs)->toHaveCount(2)->and($refs[$listing->id])->toBe(['product_id' => '000123', 'variant_id' => '0451', 'sku' => 'SHS', 'quantity' => 98])
+        ->and($refs[Listing::where('variant_label', 'L')->sole()->id])->toMatchArray(['product_id' => '000123', 'variant_id' => '0452', 'quantity' => 0])
+        ->and($this->maker->fresh()->toJson())->not->toContain('SHS', '0451', 'import_references')
+        ->and($listing->stock_quantity)->toBe(0);
     expect(Listing::count())->toBe(2)->and(MakerShippingSetup::suggestions($this->maker->fresh(), $listing))->toMatchArray(['weight' => 5.997, 'length' => 9, 'width' => 6, 'height' => 1.5])
         ->and(($this->setup)()['items'])->toBe([]);
     $this->get($this->url)->assertOk();
@@ -84,7 +89,7 @@ it('imports only selected Shopify CSV weights as suggestions, confirms delivery 
     $boxId = array_key_first(($this->setup)()['packages']);
     ($this->fixture)('items', $this->get($this->url.'?step=items')->assertOk()->assertSeeText('Soft tee'));
     $edit = $this->url.'?step=items&listing='.$listing->id;
-    ($this->fixture)('option', $this->get($edit)->assertOk()->assertSee('value="5.997"', false)->assertSeeText('Town square'));
+    ($this->fixture)('option', $this->get($edit)->assertOk()->assertSee('value="5.997"', false)->assertSeeText('Town square')->assertSeeText('Source quantity · 98')->assertSeeText('SKU · SHS'));
     $option = ['action' => 'variant', 'listing' => $listing->id, 'listing_revision' => $listing->revision, 'ship' => 1, 'pickup_ids' => [$this->location->id],
         'weight' => 6.1, 'length' => 9, 'width' => 6, 'height' => 1.5, 'package' => $boxId, 'fragile' => 1];
     ($this->saveDelivery)([...$option, 'length' => 11])->assertSessionHasErrors('package');
@@ -130,6 +135,8 @@ it('does not route Shopify through native checkout and copies exactly one chosen
     ($this->saveDelivery)([...$copy, 'independent' => 1])->assertSessionHasNoErrors();
     ($this->saveDelivery)([...$copy, 'independent' => 1])->assertSessionHasNoErrors();
     $listing = Listing::sole();
+    expect($this->maker->fresh()->private_details['import_references'][$listing->id])->toMatchArray(['product_id' => '10', 'variant_id' => '12', 'quantity' => 200])
+        ->and($row->fresh()->toJson())->not->toContain('stock', 'seller_reference');
     expect($listing->status)->toBe('pending')->and($listing->stock_quantity)->toBe(0)->and($listing->shipping)->toBeFalse()
         ->and($listing->variant_label)->toBe('Size S')->and(ChannelVariant::publiclyVisible()->sole()->snapshot)->toBe($row->snapshot);
     $this->get($this->url.'?step=items&listing='.$listing->id)->assertOk()->assertSee('value="6.25"', false);
@@ -172,5 +179,33 @@ it('retains catalog access when an older sales-channel token cannot read optiona
     $data = app(MarketplaceHostedShopify::class)->graph($domain, ['admin_token' => 'fixture'], DirectShopifyCatalog::ONE, ['id' => 'gid://shopify/ProductVariant/9']);
     expect($data['productVariant']['price'])->toBe('20.00')->and(MakerShippingSetup::shopifyWeight($data['productVariant']))->toBeNull();
     Http::assertSentCount(2);
-    Http::assertSent(fn ($request) => ! str_contains($request['query'], 'inventoryItem') && str_contains($request['query'], 'DirectChannelVariant'));
+    Http::assertSent(fn ($request) => ! str_contains($request['query'], 'inventoryItem') && ! str_contains($request['query'], 'sellableOnlineQuantity') && ! str_contains($request['query'], ' sku ') && str_contains($request['query'], 'DirectChannelVariant'));
+});
+
+it('applies a box atomically to measured variants preserving each weight, flags and stock', function () {
+    ($this->saveDelivery)([...$this->methods, 'method' => 'shipping'])->assertSessionHasNoErrors();
+    ($this->saveDelivery)($this->box)->assertSessionHasNoErrors();
+    ($this->saveDelivery)([...$this->box, 'name' => 'Mini mailer', 'length' => 7])->assertSessionHasNoErrors();
+    ($this->saveDelivery)([...$this->box, 'name' => 'Large mailer', 'length' => 11])->assertSessionHasNoErrors();
+    [$original,$small,$large] = array_keys(($this->setup)()['packages']);
+    $targets = [];
+    foreach (['Small' => 6, 'Large' => 9, 'Medium' => 7] as $label => $length) {
+        $item = $this->maker->listings()->create(['title' => 'Soft tee', 'slug' => strtolower($label), 'variant_label' => $label, 'category' => 'Tee', 'description' => 'Cotton', 'images' => [], 'price_cents' => 1000, 'shipping' => true])->fresh();
+        $targets[$item->id] = $item->revision;
+        ($this->saveDelivery)(['action' => 'variant', 'listing' => $item->id, 'listing_revision' => $item->revision, 'ship' => 1, 'length' => $length, 'width' => 5, 'height' => 1.5, 'weight' => $length + 0.2, 'package' => $original, 'fragile' => $label === 'Large'])->assertSessionHasNoErrors();
+    }
+    $last = $item->id;
+    unset($targets[$last]);
+    ($this->fixture)('bulk', $this->get($this->url.'?step=items')->assertOk()->assertSeeText('Apply box to selection'));
+    $before = ($this->setup)()['items'];
+    $action = ['action' => 'pack', 'targets' => $targets, 'package' => $large];
+    ($this->saveDelivery)([...$action, 'targets' => $targets + [99999 => 1]])->assertSessionHasErrors('targets');
+    ($this->saveDelivery)([...$action, 'targets' => array_map(fn ($value) => $value + 1, $targets)])->assertSessionHasErrors('targets');
+    ($this->saveDelivery)([...$action, 'package' => $small])->assertSessionHasErrors('package');
+    expect(($this->setup)()['items'])->toBe($before);
+    ($this->saveDelivery)($action)->assertSessionHasNoErrors();
+    foreach (array_keys($targets) as $id) {
+        $before[$id]['package'] = $large;
+    }
+    expect(($this->setup)()['items'])->toBe($before)->and(Listing::sum('stock_quantity'))->toBe(0);
 });

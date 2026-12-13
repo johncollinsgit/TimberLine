@@ -19,16 +19,14 @@
                                 <div>
                                     @foreach($product['variants'] as $option)
                                         <a href="{{ request()->fullUrlWithQuery(['store_variant' => $option->id]).'#'.$product['anchor'] }}"
-                                           @if($option->is($item)) aria-current="true" @endif>{{ $option->snapshot['option'] ?? 'Variant '.$option->variant_id }}{{ $option->snapshot['available'] ? '' : ' · Sold out' }}</a>
+                                           @if($option->is($item)) aria-current="true" @endif>{{ $option->snapshot['option'] ?? 'Option '.$loop->iteration }}{{ $option->snapshot['available'] ? '' : ' · Sold out' }}</a>
                                     @endforeach
                                 </div>
                             </fieldset>
                         @elseif(filled($variant['option'] ?? null) && $variant['option'] !== 'Default Title')
                             <p>{{ $variant['option'] }}</p>
                         @endif
-                        @if($variant['available'])
-                            @if(($variant['stock'] ?? 0) > 0)<p>{{ $variant['stock'] }} available online</p>@endif
-                        @else
+                        @if(!$variant['available'])
                             <p>Sold out at the maker’s store</p>
                         @endif
                     </div>

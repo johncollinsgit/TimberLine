@@ -254,7 +254,7 @@ it('reads only explicit Shopify USD variants from an owner-supplied page and doe
                 <script type="application/json" data-product-json>
                 {"product":{"title":"Fir Candle","type":"Candles","price":600,"price_varies":true,"featured_image":"//cdn.shopify.com/fir.jpg",
                   "description":"<p>Made in small batches.</p>","variants":[
-                  {"title":"Small","public_title":"4 oz","weight":227,"price":1400,"compare_at_price":2200,"featured_image":{"src":"/small.jpg"}},
+                  {"title":"Small","public_title":"4 oz","id":"131223","sku":"CANDLE-A","inventory_quantity":10,"weight":227,"price":1400,"compare_at_price":2200,"featured_image":{"src":"/small.jpg"}},
                   {"title":"Large","price":3000,"featured_image":null},
                   {"options":["Wax melt","Pine"],"price":675},
                   {"title":"Sample","price":0},
@@ -273,6 +273,7 @@ it('reads only explicit Shopify USD variants from an owner-supplied page and doe
     expect($draft->payload['profile']['name'])->toBe('Mountain Studio')
         ->and(array_column($items, 'price'))->toBe([1400, 3000, 675])
         ->and(array_column($items, 'option'))->toBe(['4 oz', 'Large', 'Wax melt · Pine'])
+        ->and($items[0]['reference'])->toMatchArray(['variant_id' => '131223', 'sku' => 'CANDLE-A', 'quantity' => 10])
         ->and($items[0]['weight_oz'])->toBe(8.008)->and($items[1]['weight_oz'])->toBeNull()
         ->and($items[0]['photo'])->toBe('https://candles.example.test/small.jpg')
         ->and($items[1]['photo'])->toBe('https://cdn.shopify.com/fir.jpg')

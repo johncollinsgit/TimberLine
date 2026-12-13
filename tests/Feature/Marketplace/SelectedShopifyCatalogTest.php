@@ -49,7 +49,7 @@ beforeEach(function (): void {
             return Http::response([], 503);
         }
         $shop = ['myshopifyDomain' => 'preview.myshopify.com', 'currencyCode' => 'USD', 'primaryDomain' => ['host' => 'maker.example.test']];
-        $node = ['legacyResourceId' => '172', 'title' => 'Walnut', 'price' => $source->price, 'availableForSale' => $source->available,
+        $node = ['legacyResourceId' => '172', 'title' => 'Walnut', 'sku' => 'WALNUT-INTERNAL-9', 'price' => $source->price, 'availableForSale' => $source->available,
             'sellableOnlineQuantity' => $source->stock, 'inventoryPolicy' => 'DENY', 'inventoryItem' => ['legacyResourceId' => '116', 'tracked' => true,
                 'requiresShipping' => true, 'measurement' => ['weight' => ['unit' => 'POUNDS', 'value' => 1.5]]],
             'media' => ['nodes' => [['image' => ['url' => $source->photo]]]], 'product' => ['legacyResourceId' => '216',
@@ -146,8 +146,12 @@ test('owners share individual variants with source price, inventory, photos and 
     $this->post($this->manage, ['variant' => '172', 'share' => '1'])->assertRedirect($this->manage);
     $row = ChannelVariant::sole();
     expect(Listing::count())->toBe(0);
-    $this->get($this->host.'/shop?q=bowl')->assertOk()->assertSee('Handmade bowl')->assertSee('$14.00')->assertSee('2 available online')->assertSee($this->provider->photo);
+    $this->get($this->host.'/shop?q=bowl')->assertOk()->assertSee('Handmade bowl')->assertSee('$14.00')->assertDontSee('2 available online')->assertDontSee('WALNUT-INTERNAL-9')->assertSee($this->provider->photo);
     $snapshot = $row->snapshot;
+    expect($row->sourceReference($this->maker))->toBe(['product_id' => '216', 'variant_id' => '172', 'sku' => 'WALNUT-INTERNAL-9', 'quantity' => 2])
+        ->and($snapshot)->not->toHaveKeys(['sku', 'seller_reference', 'stock'])
+        ->and($row->toJson())->not->toContain('WALNUT-INTERNAL-9', 'seller_reference', 'product_id', 'variant_id', 'inventory_item_id')
+        ->and($row->getRawOriginal('snapshot'))->not->toContain('WALNUT-INTERNAL-9');
     expect($snapshot)->toMatchArray(['weight_oz' => 24, 'physical' => true]);
     $row->update(['snapshot' => [...$snapshot, 'price_cents' => 3100]]);
     $this->get($this->host.'/shop?q=bowl&budget=25')->assertOk()->assertDontSee('Handmade bowl');
@@ -157,6 +161,7 @@ test('owners share individual variants with source price, inventory, photos and 
     $this->get($this->host.'/makers/selected-goods')->assertOk()->assertSee('/shop/store/'.$row->id)->assertSee('Handmade bowl');
     $this->get($this->host.'/shop/store/'.$row->id)->assertOk()->assertSee('save it to your favorites')->assertDontSee('https://maker.example.test/products/bowl?variant=172');
     $other = Tenant::create(['name' => 'Independent shop', 'slug' => 'independent-shop']);
+    expect(fn () => $row->sourceReference(new Maker(['id' => $this->maker->id + 1])))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
     $this->shop->update(['tenant_id' => $other->id]);
     $this->get($this->host.'/shop')->assertOk()->assertDontSee('Handmade bowl');
     $this->post($this->manage, ['variant' => '172', 'share' => '1'])->assertConflict();
@@ -185,7 +190,8 @@ test('signed update, stock, and deletion signals invalidate selected rows and re
     $this->get($this->host.'/shop')->assertOk()->assertDontSee('Handmade bowl');
     $job = new RefreshMarketplaceChannelVariant($row->id);
     $job->handle(app(ShopifySelectedCatalog::class));
-    $this->get($this->host.'/shop')->assertOk()->assertSee($this->provider->title)->assertSee('$17.25')->assertSee('4 available online')->assertSee($this->provider->photo)->assertDontSee('Obsolete delivery body');
+    expect($row->fresh()->sourceReference($this->maker)['quantity'])->toBe(4);
+    $this->get($this->host.'/shop')->assertOk()->assertSee($this->provider->title)->assertSee('$17.25')->assertDontSee('4 available online')->assertDontSee('WALNUT-INTERNAL-9')->assertSee($this->provider->photo)->assertDontSee('Obsolete delivery body');
     catalogSignal($this, $event, 'products/update', ['id' => 216, 'title' => 'Obsolete delivery body'])->assertNoContent();
     catalogSignal($this, $event, 'products/update', ['id' => 216, 'title' => 'Changed body'])->assertConflict();
     expect(Operation::where('kind', 'selected_catalog_event')->count())->toBe(1)->and($row->fresh()->checked_at)->not->toBeNull();

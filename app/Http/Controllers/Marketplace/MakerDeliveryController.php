@@ -93,7 +93,7 @@ class MakerDeliveryController extends Controller
             $maker = $this->owner($request, $id, true);
             $owner = $this->access->identity($request);
             $data = $request->validate([
-                'action' => 'required|in:methods,origin,box,remove,variant,copy,stock',
+                'action' => 'required|in:methods,origin,box,remove,variant,copy,stock,pack',
                 'revision' => 'required|string|size:64',
             ]);
             if (! hash_equals(MakerShippingSetup::revision($maker), $data['revision'])) {
@@ -151,6 +151,10 @@ class MakerDeliveryController extends Controller
                     }
                     $next['step'] = 'boxes';
                     break;
+                case 'pack':
+                    $count = $this->pack($request, $maker, $setup);
+                    $message = 'Box updated for '.$count.' '.Str::plural('option', $count).'. Weights and stock stayed the same.';
+                    break;
                 case 'variant':
                     $item = $this->listing($maker, $request);
                     $this->variant($request, $maker, $item, $setup);
@@ -169,9 +173,12 @@ class MakerDeliveryController extends Controller
                         'description' => '', 'images' => ! empty($snapshot['photo']) ? [$snapshot['photo']] : [],
                         'status' => 'pending', 'shipping' => false,
                     ]);
-                    if ($item->wasRecentlyCreated && ! empty($snapshot['weight_oz'])) {
+                    if ($item->wasRecentlyCreated) {
                         $details = $maker->private_details ?? [];
-                        $details['import_measures'][$item->id] = ['weight' => $snapshot['weight_oz']];
+                        $details['import_references'][$item->id] = $row->sourceReference($maker);
+                        if (! empty($snapshot['weight_oz'])) {
+                            $details['import_measures'][$item->id] = ['weight' => $snapshot['weight_oz']];
+                        }
                         $maker->private_details = $details;
                     }
                     $next['listing'] = $item->id;
@@ -205,6 +212,32 @@ class MakerDeliveryController extends Controller
 
             return redirect()->route('marketplace.public.maker.delivery', ['id' => $id, ...$next])->with('status', $message);
         }, 3);
+    }
+
+    /** Reassign a box only for already measured shipping options. Never enable shipping implicitly. */
+    private function pack(Request $request, Maker $maker, array &$setup): int
+    {
+        abort_unless($setup['shipping'] && config('marketplace.checkout_provider') === 'everbranch', 403);
+        $data = $request->validate([
+            'package' => ['required', 'string', Rule::in(array_keys($setup['packages']))],
+            'targets' => 'required|array|min:1|max:40', 'targets.*' => 'required|integer|min:1',
+        ]);
+        $targets = $data['targets'];
+        $ids = array_keys($targets);
+        if (array_diff($ids, array_keys($setup['items']))) {
+            throw ValidationException::withMessages(['targets' => 'Choose measured options from this shop.']);
+        }
+        $selected = $maker->listings()->whereIn('id', $ids)->where('shipping', true)->whereNull('shopify_product_gid')
+            ->orderBy('id')->lockForUpdate()->get(['id', 'revision']);
+        if ($selected->count() !== count($ids) || $selected->contains(fn ($listing) => $listing->revision !== (int) $targets[$listing->id])) {
+            throw ValidationException::withMessages(['targets' => 'An option changed. Refresh and check your selection.']);
+        }
+        foreach ($ids as $id) {
+            MakerShippingSetup::checkFit($setup['items'][$id], $setup['packages'][$data['package']]);
+            $setup['items'][$id]['package'] = $data['package'];
+        }
+
+        return count($ids);
     }
 
     private function listing(Maker $maker, Request $request): Listing

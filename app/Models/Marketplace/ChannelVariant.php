@@ -6,12 +6,54 @@ use App\Models\ShopifyStore;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Facades\Crypt;
 
 class ChannelVariant extends Model
 {
     protected $table = 'marketplace_channel_variants';
 
     protected $guarded = [];
+
+    protected $hidden = ['product_id', 'variant_id', 'inventory_item_id'];
+
+    /** A channel refresh replaces this together with the catalog row. Clearing the snapshot clears it too. */
+    public static function sealedReference(array $variant): string
+    {
+        return Crypt::encryptString(json_encode([
+            'sku' => $variant['sku'] ?? null,
+            'quantity' => ($variant['inventoryItem']['tracked'] ?? true) ? ($variant['sellableOnlineQuantity'] ?? null) : null,
+        ], JSON_THROW_ON_ERROR));
+    }
+
+    public function getSnapshotAttribute(?string $value): ?array
+    {
+        if ($value === null) {
+            return null;
+        }
+        $public = $this->fromJson($value);
+        // Older rows kept exact quantities in stock. Public pages only need availability.
+        unset($public['seller_reference'], $public['stock']);
+
+        return $public;
+    }
+
+    /** Only called from authenticated maker setup. Never used to create or adjust inventory. */
+    public function sourceReference(Maker $maker): array
+    {
+        abort_unless((int) $this->maker_id === $maker->id, 403);
+        $snapshot = $this->fromJson($this->attributes['snapshot'] ?? null);
+        if (! $snapshot) {
+            return [];
+        }
+        $details = isset($snapshot['seller_reference'])
+            ? json_decode(Crypt::decryptString($snapshot['seller_reference']), true, flags: JSON_THROW_ON_ERROR)
+            : ['quantity' => $snapshot['stock'] ?? null];
+
+        return array_filter([
+            'product_id' => (string) $this->product_id, 'variant_id' => (string) $this->variant_id,
+            'sku' => $details['sku'] ?? null, 'quantity' => $details['quantity'] ?? null,
+        ], fn ($value) => $value !== null && $value !== '');
+    }
 
     protected function casts(): array
     {

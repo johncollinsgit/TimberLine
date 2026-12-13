@@ -195,7 +195,7 @@ test('an independent shop connects from Shopify and only its published variants 
     $settings = $this->install->settings($this->shop);
     expect($settings)->toMatchArray(['enabled' => true, 'direct' => true, 'maker_id' => $this->maker->id]);
     expect(ShopifyStore::count())->toBe(0);
-    $variant = ['legacyResourceId' => '11', 'title' => 'Medium', 'price' => '30.00', 'availableForSale' => true,
+    $variant = ['legacyResourceId' => '11', 'title' => 'Medium', 'sku' => 'YETI-PRIVATE-M', 'sellableOnlineQuantity' => 19, 'price' => '30.00', 'availableForSale' => true,
         'inventoryItem' => ['requiresShipping' => true, 'measurement' => ['weight' => ['value' => 170, 'unit' => 'GRAMS']]]];
     $shirt = ['id' => 'gid://shopify/Product/10', 'legacyResourceId' => '10', 'title' => 'Yeti tee', 'status' => 'ACTIVE', 'publishedOnPublication' => true,
         'featuredMedia' => ['image' => ['url' => 'https://cdn.shopify.com/shirt.jpg']], 'variants' => ['nodes' => [$variant], 'pageInfo' => ['hasNextPage' => false]]];
@@ -210,6 +210,8 @@ test('an independent shop connects from Shopify and only its published variants 
         ->and($catalog->preview($install)['items'][0]['weight_oz'])->toBe(5.997);
     $catalog->share($install, ['include' => ['11'], 'exclude' => [], 'future' => false]);
     $row = \App\Models\Marketplace\ChannelVariant::publiclyVisible()->sole();
+    expect($row->sourceReference($this->maker))->toBe(['product_id' => '10', 'variant_id' => '11', 'sku' => 'YETI-PRIVATE-M', 'quantity' => 19])
+        ->and($row->toJson())->not->toContain('YETI-PRIVATE-M', 'seller_reference', 'stock');
     expect($row->title)->toBe('Yeti tee')->and($row->snapshot['price_cents'])->toBe(3000)->and($row->shopify_store_id)->toBeNull();
     $this->state->published[0]['variants']['nodes'][0]['price'] = '32.00';
     $this->state->published[0]['featuredMedia']['image']['url'] = 'https://cdn.shopify.com/new.jpg';

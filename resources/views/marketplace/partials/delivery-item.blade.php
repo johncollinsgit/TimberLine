@@ -24,6 +24,7 @@
         <h2>{{ $item->title }}</h2>
         <p>{{ $item->variant_label ? $item->variant_label.' · ' : '' }}&#36;{{ number_format($item->price_cents/100,2) }} · {{ ucfirst($item->status) }}</p>
     </div>
+    @include('marketplace.partials.delivery-reference',['reference'=>$maker->private_details['import_references'][$item->id] ?? []])
     @if($stock && !$item->source_variant_id && $native)
         <a class="text-link stock-link" href="#stock">{{ $item->levels->sum('quantity') }} in stock · Adjust quantity ↓</a>
     @endif
