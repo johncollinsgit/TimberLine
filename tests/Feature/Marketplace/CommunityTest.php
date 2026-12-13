@@ -80,15 +80,16 @@ describe('maker workspace posts', function (): void {
     it('attaches only confirmed upcoming markets, with the actual local time and booth', function (): void {
         $event = Market::create(['slug' => 'spring-market', 'name' => 'Spring Market', 'kind' => 'market', 'status' => 'published',
             'address' => '10 Test Street', 'timezone' => 'America/New_York', 'starts_at' => now()->addDay()->setTime(15, 0),
-            'ends_at' => now()->addDays(2), 'created_by' => $this->operator->id]);
+            'ends_at' => now()->addDays(2)->setTime(19, 0), 'created_by' => $this->operator->id]);
         $data = [...$this->note, 'market' => $event->id, 'url' => 'https://outside.test/markets/fake'];
         $this->post($this->compose, $data)->assertSessionHasErrors('market');
         $event->makers()->attach($this->maker, ['status' => 'approved', 'booth' => 'B-4']);
         $clock = $event->starts_at->timezone($event->timezone)->format('g:i a T');
-        $this->get($this->compose.'?market='.$event->id)->assertOk()->assertSeeText('Spring Market')->assertSee($clock)->assertSee('Booth B-4');
+        $closing = $event->ends_at->timezone($event->timezone)->format('g:i a T');
+        $this->get($this->compose.'?market='.$event->id)->assertOk()->assertSeeText('Spring Market')->assertSee($clock)->assertSee($closing)->assertSee('Booth B-4');
         $this->post($this->compose, $data)->assertRedirect($this->home);
         $post = CommunityEntry::sole();
-        expect($post->body)->toContain('Spring Market', $clock, 'Booth B-4', $this->market.'/markets/spring-market')->not->toContain('outside.test');
+        expect($post->body)->toContain('Spring Market', $clock, $closing, 'Booth B-4', $this->market.'/markets/spring-market')->not->toContain('outside.test');
         $this->actingAs($this->operator)->post($this->review.'/'.$post->id, ['action' => 'approve'])->assertRedirect();
         $this->get($this->community.'/posts/'.$post->id)->assertOk()->assertSee('href="'.$this->market.'/markets/spring-market"', false);
         $event->update(['status' => 'cancelled']);

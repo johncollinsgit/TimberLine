@@ -47,7 +47,9 @@ class MakerUpdates
     {
         $start = Carbon::parse($event->starts_at)->timezone($event->timezone);
         $end = Carbon::parse($event->ends_at)->timezone($event->timezone);
-        $date = $start->isSameDay($end) ? $start->format('D, M j · g:i a T') : $start->format('M j').' – '.$end->format('M j');
+        $date = $start->isSameDay($end)
+            ? $start->format('D, M j · g:i a T')
+            : $start->format('M j · g:i a T').' – '.$end->format('M j · g:i a T');
         $booth = trim((string) $event->booth);
         if ($booth !== '' && ! preg_match('/^booth\b/i', $booth)) {
             $booth = 'Booth '.$booth;
