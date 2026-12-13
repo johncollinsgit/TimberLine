@@ -117,6 +117,9 @@ class MarketplaceNotifications
 
     public function postage(OrderLine $line, string $event, string $message): void
     {
+        if ($line->order->test_mode) {
+            return;
+        }
         $this->notifyOwners($line->maker, 'fedex_postage', $event, $line->order->number.' - '.$message);
     }
 

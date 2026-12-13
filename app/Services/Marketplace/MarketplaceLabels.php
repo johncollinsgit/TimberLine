@@ -300,18 +300,26 @@ class MarketplaceLabels
         return ['number' => $code, 'url' => 'https://www.fedex.com/fedextrack/?trknbr='.rawurlencode($code)];
     }
 
-    public function dispatch(Order $order, int $makerId, int $identity): void
+    public static function handoff(Collection $boxes): string
+    {
+        return hash('sha256', $boxes->pluck('uuid')->implode('|'));
+    }
+
+    public function dispatch(Order $order, int $makerId, int $identity, ?string $handoff = null): void
     {
         $boxes = $this->boxes($order, $makerId);
         if ($boxes->every(fn ($box) => $box['operation']?->status === 'shipped')) {
             return;
         }
+        $this->check(($handoff === null && ! $boxes->pluck('quote')->filter()->count()) || $handoff === self::handoff($boxes), 'The labels changed. Review each box before handoff.');
+        $expected = self::handoff($boxes);
         $this->paid($order);
         foreach ($boxes as $box) {
             $this->check($box['operation'] && $this->refresh($box['operation'])->status === 'purchased', 'Every parcel needs an active label before handoff.');
         }
-        DB::transaction(function () use ($order, $makerId, $identity) {
+        DB::transaction(function () use ($order, $makerId, $identity, $expected) {
             [$order,$lines,$boxes] = $this->locked($order, $makerId);
+            $this->check($expected === self::handoff($boxes), 'The labels changed. Review each box before handoff.');
             $this->available($order, $lines, $boxes);
             $details = $order->fulfillment_details ?? [];
             foreach ($boxes as $box) {
@@ -330,8 +338,10 @@ class MarketplaceLabels
                 $line->update(['fulfillment_status' => 'fulfilled', 'fulfilled_at' => now(), 'tracking_number' => $first['number'], 'tracking_url' => $first['url']]);
             }
             $order->update(['fulfillment_details' => $details]);
-            app(MarketplaceNotifications::class)->pickupOrderNotice($lines->first(), 'fedex_shipped', (string) $lines->first()->id,
-                'Order '.$order->number.' shipped with FedEx. Track your packages in Your orders.');
+            if (! $order->test_mode) {
+                app(MarketplaceNotifications::class)->pickupOrderNotice($lines->first(), 'fedex_shipped', (string) $lines->first()->id,
+                    'Order '.$order->number.' shipped with FedEx. Track your packages in Your orders.');
+            }
             app(MarketplaceOrders::class)->releaseEarnings($order);
         });
     }

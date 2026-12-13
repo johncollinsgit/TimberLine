@@ -46,11 +46,11 @@ class MarketplaceLabelController
         [, $order,$boxes] = $this->context($request, $id, $order);
         $identity = $this->access->identity($request)->id;
         $input = $request->validate([
-            'quote' => 'nullable|uuid', 'action' => 'required|in:buy,void,refresh,ship,replace', 'index' => 'required_unless:action,ship|integer|min:0',
+            'handoff' => 'nullable|string|size:64', 'quote' => 'nullable|uuid', 'action' => 'required|in:buy,void,refresh,ship,replace', 'index' => 'required_unless:action,ship|integer|min:0',
             'accepted' => 'required_if:action,buy|integer|min:1', 'confirm' => 'required_if:action,void,ship|accepted_if:action,void,ship',
         ]);
         if ($input['action'] === 'ship') {
-            $this->labels->dispatch($order, $id, $identity);
+            $this->labels->dispatch($order, $id, $identity, $input['handoff'] ?? null);
         } else {
             $box = $boxes->get($input['index']);
             abort_unless($box && (in_array($input['action'], ['buy', 'replace'], true) || $box['operation']), 404);
@@ -63,7 +63,9 @@ class MarketplaceLabelController
             };
         }
 
-        return redirect()->route('marketplace.public.maker.labels', [$id, $order->id])->with('status', 'Shipment updated.');
+        $redirect = redirect()->route('marketplace.public.maker.labels', [$id, $order->id]);
+
+        return $input['action'] === 'ship' ? $redirect->with('status', $order->test_mode ? 'Test handoff complete.' : 'Your customer can now track each box in Orders.') : $redirect;
     }
 
     public function print(Request $request, int $id, int $order, int $index): Response
@@ -110,6 +112,6 @@ class MarketplaceLabelController
                 (int) str_replace('.', '', $data['amount']) * ($data['direction'] === 'charge' ? -1 : 1)),
         };
 
-        return back()->with('status','Shipment review recorded.');
+        return back()->with('status', 'Shipment review recorded.');
     }
 }

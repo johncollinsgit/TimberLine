@@ -62,7 +62,7 @@ function mmFedExOrder(bool $live = false): object
     foreach ([$maker, $other] as $supplier) {
         $qty = $supplier->is($maker) ? 2 : 1;
         $item = OrderLine::create(['maker_id' => $supplier->id, 'listing_id' => $supplier->id, 'provider_line_gid' => 'line_'.$supplier->id, 'order_id' => $order->id,
-            'title' => $supplier->name, 'quantity' => $qty, 'unit_price_cents' => 1000, 'maker_unit_cents' => 900, 'rate_id' => 1, 'shipping_credit_cents' => 625 * $qty]);
+            'title' => $supplier->is($maker) ? 'Cedarwood candle' : $supplier->name, 'quantity' => $qty, 'unit_price_cents' => 1000, 'maker_unit_cents' => 900, 'rate_id' => 1, 'shipping_credit_cents' => 625 * $qty]);
         foreach (['merchandise' => 900 * $qty, 'shipping' => 625 * $qty] as $kind => $amount) {
             LedgerEntry::create(['source_key' => $kind.':'.$item->id, 'maker_id' => $supplier->id, 'order_line_id' => $item->id, 'kind' => $kind, 'amount_cents' => $amount]);
         }
@@ -119,25 +119,38 @@ function mmFedExOrder(bool $live = false): object
 
 it('lets only the maker buy and reprint their boxes and tracks each box after handoff', function () {
     $f = mmFedExOrder();
+    if (getenv('MARKETPLACE_CONSOLE_FIXTURES')) {
+        $this->withVite();
+        $directory = storage_path('framework/testing/marketplace-console');
+        if (! is_dir($directory)) {
+            mkdir($directory, 0755, true);
+        }
+    }
     $this->get($f->url)->assertForbidden();
     $this->withSession(['marketplace_identity' => $f->owner->id])->get($f->url)->assertOk()->assertSee('Create test label')->assertDontSee('Soap');
     $this->post($f->url, ['action' => 'buy', 'index' => 1, 'accepted' => 625])->assertNotFound();
     $this->post($f->url, ['action' => 'buy', 'index' => 0, 'accepted' => 1])->assertStatus(422);
     $this->post($f->url, ['action' => 'buy', 'index' => 0, 'accepted' => 625])->assertRedirect()->assertSessionHasNoErrors();
     $this->post($f->url, ['action' => 'buy', 'index' => 0, 'accepted' => 625])->assertRedirect()->assertSessionHasNoErrors();
+    if (isset($directory)) {
+        file_put_contents($directory.'/maker-labels.html', $this->get($f->url)->assertOk()->getContent());
+    }
     $this->get($f->url.'/0/print')->assertOk()->assertHeader('Content-Type', 'application/pdf');
     $this->get($f->url.'/0/print')->assertOk();
     $this->get($f->url.'/1/print')->assertNotFound();
     $this->post($f->url, ['action' => 'ship', 'confirm' => '1'])->assertSessionHasErrors('shipping');
     expect($f->line->fresh()->fulfilled_at)->toBeNull();
     $this->post($f->url, ['action' => 'buy', 'index' => 2, 'accepted' => 625])->assertRedirect()->assertSessionHasNoErrors();
+    if (isset($directory)) {
+        file_put_contents($directory.'/maker-handoff.html', $this->get($f->url)->assertOk()->getContent());
+    }
     $this->post($f->url, ['action' => 'ship', 'confirm' => '1'])->assertRedirect()->assertSessionHasNoErrors();
     expect($f->provider->bought)->toBe(['0', '2'])
         ->and(LedgerEntry::where('kind', 'postage')->sum('amount_cents'))->toBe(-1250)
         ->and(LedgerEntry::whereNotNull('eligible_at')->count())->toBe(0)
         ->and($f->order->fresh()->fulfillment_details['fedex_tracking'][$f->line->id])->toHaveCount(2)
         ->and($f->order->lines()->where('maker_id', $f->other->id)->first()->fulfilled_at)->toBeNull()
-        ->and(DB::table('marketplace_customer_notifications')->where('kind', 'fedex_shipped')->count())->toBe(1);
+        ->and(DB::table('marketplace_customer_notifications')->where('kind', 'fedex_shipped')->count())->toBe(0);
     $this->withSession(['marketplace_identity' => $f->buyer->id])->get($f->url.'/0/print')->assertForbidden();
 });
 
@@ -188,6 +201,9 @@ it('nets shipping against postage once, reopens approval for carrier invoices an
     $op = $this->labels->buy($f->order, $f->maker->id, 0, 625, $f->owner->id);
     $this->labels->buy($f->order, $f->maker->id, 2, 625, $f->owner->id);
     $this->labels->dispatch($f->order, $f->maker->id, $f->owner->id);
+    expect(DB::table('marketplace_customer_notifications')->where('kind', 'fedex_shipped')->count())->toBe(1);
+    $this->withSession(['marketplace_identity' => $f->buyer->id])->get('https://marketsandmakers.test/account/orders')
+        ->assertOk()->assertSee('Track FedEx 1234567890')->assertSee('Track FedEx 1234567892');
     $statement = app(MarketplaceOrders::class)->statement($f->maker->id, $actor->id);
     expect($statement->amount_cents)->toBe(1800);
     $statement->update(['status' => 'approved', 'approved_by' => $actor->id, 'approved_at' => now()]);
@@ -221,6 +237,7 @@ it('quotes a replacement only after confirmed void and binds fresh consent to th
     $this->post($f->url, ['action' => 'buy', 'index' => 0, 'accepted' => 625])->assertStatus(409);
     $this->post($f->url, ['action' => 'buy', 'index' => 0, 'accepted' => 710, 'quote' => $quote->uuid])->assertRedirect()->assertSessionHasNoErrors();
     $this->post($f->url, ['action' => 'void', 'index' => 0, 'confirm' => 1])->assertStatus(409);
+    $this->post($f->url, ['action' => 'ship', 'confirm' => 1, 'handoff' => str_repeat('0', 64)])->assertSessionHasErrors('shipping');
     $this->get($f->url.'/0/print')->assertOk();
     expect($f->provider->bought)->toBe(['0', '3'])
         ->and($f->checkout->fresh()->snapshot['carrier']['parcels'][0]['cents'])->toBe(625)
