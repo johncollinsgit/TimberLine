@@ -50,13 +50,16 @@ class FedExLabelEvidence
         }
         $rate = $shipment['selected_rate'] ?? collect($shipment['rates'] ?? [])->firstWhere('id', $box['rate_id']);
         $this->check(($rate['id'] ?? '') === $box['rate_id'] && ($rate['carrier'] ?? '') === 'FedEx'
+            && ($rate['shipment_id'] ?? $shipment['id']) === $shipment['id']
+            && ($rate['mode'] ?? $shipment['mode']) === $shipment['mode']
             && ($rate['carrier_account_id'] ?? '') === config('marketplace.fedex.account')
             && ($rate['currency'] ?? '') === 'USD' && ($rate['service'] ?? '') === $box['service']
             && preg_match('/^(\d{1,5})(?:\.(\d{1,2}))?$/D', $rate['rate'] ?? '', $parts));
         $cost = 100 * (int) $parts[1] + (int) str_pad($parts[2] ?? '', 2, '0');
         $this->check($cost > 0 && $cost === $box['cents']);
         if ($action === 'preflight' || $action === 'unused') {
-            $this->check(empty($shipment['selected_rate']) && empty($shipment['postage_label']) && empty($shipment['tracking_code']));
+            $this->check(empty($shipment['selected_rate']) && empty($shipment['postage_label']) && empty($shipment['tracking_code'])
+                && empty($shipment['refund_status']) && empty($shipment['tracker']));
 
             return [];
         }
@@ -66,9 +69,27 @@ class FedExLabelEvidence
         $refund = $shipment['refund_status'] ?? null;
         $this->check(in_array($refund, [null, 'submitted', 'refunded', 'rejected', 'not_applicable'], true));
 
-        return ['label' => $label['id'], 'cents' => $cost, 'tracking' => $shipment['tracking_code'],
+        // Carrier-billed FedEx rates have no EasyPost postage fee. Where EasyPost
+        // collects postage, verify the charged fee independently of the selected rate.
+        $fees = collect($shipment['fees'] ?? [])->whereStrict('type', 'PostageFee');
+        if ($fees->isNotEmpty()) {
+            $fee = $fees->first();
+            $this->check($fees->count() === 1 && ($fee['charged'] ?? null) === true
+                && preg_match('/^(\d{1,5})(?:\.(\d{1,2})0*)?$/D', $fee['amount'] ?? '', $amount)
+                && (int) $amount[1] * 100 + (int) str_pad($amount[2] ?? '', 2, '0') === $cost
+                && ($fee['refunded'] ?? null) === ($refund === 'refunded'));
+        }
+        $tracker = $shipment['tracker'] ?? null;
+        if ($tracker) {
+            $this->check(preg_match('/^trk_[a-zA-Z0-9_]+$/D', $tracker['id'] ?? '')
+                && ($tracker['tracking_code'] ?? null) === $shipment['tracking_code']
+                && ($tracker['shipment_id'] ?? $shipment['id']) === $shipment['id']
+                && ($tracker['mode'] ?? $shipment['mode']) === $shipment['mode']);
+        }
+
+        return ['label' => $label['id'], 'cents' => $cost, 'tracking' => $shipment['tracking_code'], 'tracker' => $tracker['id'] ?? null,
             'url' => $label['label_pdf_url'] ?? $label['label_url'] ?? null,
-            'refund' => $refund, 'status' => $shipment['status'] ?? 'unknown'];
+            'refund' => $refund, 'status' => $tracker['status'] ?? $shipment['status'] ?? 'unknown'];
     }
 
     /** Fetch the document without ever sending EasyPost credentials to the file server. */

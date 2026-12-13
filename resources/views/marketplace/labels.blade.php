@@ -23,6 +23,9 @@
     @if($buy && $boxes->contains(fn ($box) => ! $box['operation']))
         <p>We deduct each label price from your earnings. FedEx may adjust the price after measuring the package.</p>
     @endif
+    @foreach($history->where('status','voided') as $retired)
+        <p>Voided {{ $retired->result['tracking'] }} &middot; &#36;{{ number_format($retired->result['cents']/100,2) }} credited</p>
+    @endforeach
     @foreach($adjustments as $adjustment)
         <p>FedEx {{ $adjustment->payload['delta'] > 0 ? 'credit' : 'charge' }} &middot; &#36;{{ number_format(abs($adjustment->payload['delta'])/100,2) }} &middot; {{ $adjustment->payload['reference'] }}</p>
     @endforeach
@@ -35,10 +38,21 @@
         </div>
         <p>{{ $box['parcel']['length'] }} &times; {{ $box['parcel']['width'] }} &times; {{ $box['parcel']['height'] }} in &middot; {{ $box['parcel']['weight'] }} oz</p>
         <ul>@foreach($box['items'] as $listing => $quantity)<li>{{ $quantity }} &times; {{ $lines->get($listing)?->title }}</li>@endforeach</ul>
-        @if(! $op)
+        @if($buy && ($op?->status === 'voided' || (! $op && $box['quote']?->created_at->addMinutes(15)->isPast())))
+            <p>{{ $op ? 'Discard the old label.' : 'The replacement quote expired.' }} Check today&rsquo;s rate for the same service and box. Your customer pays nothing extra.</p>
+            <form action="{{ $update }}" method="post">@csrf
+                <input type="hidden" name="index" value="{{ $index }}">
+                    @if($box['quote'])<input type="hidden" name="quote" value="{{ $box['quote']->uuid }}">@endif
+                <button class="button" name="action" value="replace">Get replacement price</button>
+            </form>
+        @elseif(! $op)
             @if($buy)
+                @if($box['quote'])
+                    <p>Replacement quote &middot; valid for 15 minutes. The shipping credit stays the same. Your earnings cover any difference.</p>
+                @endif
                 <form action="{{ $update }}" method="post">@csrf
                     <input type="hidden" name="index" value="{{ $index }}">
+                    @if($box['quote'])<input type="hidden" name="quote" value="{{ $box['quote']->uuid }}">@endif
                     <input type="hidden" name="accepted" value="{{ $box['cents'] }}">
                     <button class="button" name="action" value="buy">{{ $order->test_mode ? 'Create test label' : 'Buy FedEx label' }} &middot; &#36;{{ number_format($box['cents']/100,2) }}</button>
                 </form>
@@ -59,8 +73,9 @@
                     <details><summary>Void this unused label</summary>
                         <form action="{{ $update }}" method="post">@csrf
                             <input type="hidden" name="index" value="{{ $index }}">
+                    @if($box['quote'])<input type="hidden" name="quote" value="{{ $box['quote']->uuid }}">@endif
                             <label><input type="checkbox" name="confirm" value="1" required> This box has not shipped. I will not use the label.</label>
-                            <p>Void all labels for this order before shipping separately. Once confirmed, label purchases for these boxes close.</p>
+                            <p>Once FedEx confirms the void, you can request a new price for this box. Void all labels before shipping separately.</p>
                             <button class="button secondary" name="action" value="void">Request void</button>
                         </form>
                     </details>
@@ -77,6 +92,7 @@
             @unless(in_array($op->status,['unused','voided'],true))
                 <form action="{{ $update }}" method="post">@csrf
                     <input type="hidden" name="index" value="{{ $index }}">
+                    @if($box['quote'])<input type="hidden" name="quote" value="{{ $box['quote']->uuid }}">@endif
                     <button class="button secondary" name="action" value="refresh">Refresh carrier status</button>
                 </form>
             @endunless

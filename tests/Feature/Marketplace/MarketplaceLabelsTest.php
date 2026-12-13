@@ -79,7 +79,12 @@ function mmFedExOrder(bool $live = false): object
 
             return Http::response('%PDF-1.4 test');
         }
-        if (! preg_match('~^https://api.easypost.com/v2/shipments/shp_box([0-2])(?:/(buy|refund))?$~D', $request->url(), $m)) {
+        if ($request->url() === 'https://api.easypost.com/v2/shipments') {
+            expect($request->data()['shipment']['parcel'])->toBe($parcel);
+
+            return Http::response(['id' => 'shp_box3', 'mode' => 'test', 'rates' => [['id' => 'rate_box3', 'carrier' => 'FedEx', 'carrier_account_id' => 'ca_testfixture', 'currency' => 'USD', 'service' => 'FEDEX_GROUND', 'rate' => '7.10']]]);
+        }
+        if (! preg_match('~^https://api.easypost.com/v2/shipments/shp_box([0-3])(?:/(buy|refund))?$~D', $request->url(), $m)) {
             throw new RuntimeException('Unexpected provider request.');
         }
         $i = $m[1];
@@ -93,11 +98,14 @@ function mmFedExOrder(bool $live = false): object
         if (($m[2] ?? '') === 'refund') {
             $provider->refund = 'submitted';
         }
-        $rate = ['id' => 'rate_box'.$i, 'carrier' => 'FedEx', 'carrier_account_id' => 'ca_testfixture', 'currency' => 'USD', 'service' => 'FEDEX_GROUND', 'rate' => '6.25'];
+        $rate = ['id' => 'rate_box'.$i, 'carrier' => 'FedEx', 'carrier_account_id' => 'ca_testfixture', 'currency' => 'USD', 'service' => 'FEDEX_GROUND', 'rate' => $i === '3' ? '7.10' : '6.25'];
         $shipment = ['id' => 'shp_box'.$i, 'mode' => $live ? 'production' : 'test', 'from_address' => $address, 'to_address' => $address, 'return_address' => $address,
             'parcel' => $parcel, 'rates' => [$rate], 'status' => 'pre_transit', 'refund_status' => $provider->refund];
         if (in_array($i, $provider->bought, true)) {
             $shipment += ['selected_rate' => $rate, 'tracking_code' => '123456789'.$i, 'postage_label' => ['id' => 'pl_box'.$i, 'label_url' => $provider->url]];
+        }
+        if (isset($shipment['selected_rate']) && isset($provider->fee)) {
+            $shipment['fees'] = [['type' => 'PostageFee', 'charged' => true, 'amount' => $provider->fee, 'refunded' => false]];
         }
         if ($provider->bad) {
             data_set($shipment, $provider->bad, 'invalid');
@@ -192,6 +200,70 @@ it('nets shipping against postage once, reopens approval for carrier invoices an
         ->and($this->labels->blocked($f->maker->id))->toBeTrue()
         ->and($this->labels->attention()['negative'])->toBe(1)
         ->and($this->labels->blocked($f->other->id))->toBeFalse();
-    $this->labels->adjust($op,$actor->id,'CREDIT-1234','FedEx credit item A',2000);
+    $this->labels->adjust($op, $actor->id, 'CREDIT-1234', 'FedEx credit item A', 2000);
     expect($this->labels->blocked($f->maker->id))->toBeFalse();
+});
+
+it('quotes a replacement only after confirmed void and binds fresh consent to the new shipment', function () {
+    $f = mmFedExOrder();
+    $this->withSession(['marketplace_identity' => $f->owner->id]);
+    $op = $this->labels->buy($f->order, $f->maker->id, 0, 625, $f->owner->id);
+    $op = $this->labels->requestVoid($op, $f->owner->id);
+    $this->post($f->url, ['action' => 'replace', 'index' => 0])->assertSessionHasErrors('shipping');
+    $f->provider->refund = 'refunded';
+    $this->labels->refresh($op);
+    $f->provider->refund = null;
+    $this->get($f->url)->assertOk()->assertSee('Get replacement price');
+    $this->post($f->url, ['action' => 'replace', 'index' => 0])->assertRedirect()->assertSessionHasNoErrors();
+    $this->get($f->url)->assertOk()->assertSee('7.10')->assertSee('Replacement quote');
+    $quote = Operation::where('kind', 'fedex_requote')->firstOrFail();
+    expect($f->provider->bought)->toBe(['0']);
+    $this->post($f->url, ['action' => 'buy', 'index' => 0, 'accepted' => 625])->assertStatus(409);
+    $this->post($f->url, ['action' => 'buy', 'index' => 0, 'accepted' => 710, 'quote' => $quote->uuid])->assertRedirect()->assertSessionHasNoErrors();
+    $this->post($f->url, ['action' => 'void', 'index' => 0, 'confirm' => 1])->assertStatus(409);
+    $this->get($f->url.'/0/print')->assertOk();
+    expect($f->provider->bought)->toBe(['0', '3'])
+        ->and($f->checkout->fresh()->snapshot['carrier']['parcels'][0]['cents'])->toBe(625)
+        ->and($op->fresh()->status)->toBe('voided')
+        ->and(LedgerEntry::whereIn('kind', ['postage', 'postage_void'])->sum('amount_cents'))->toBe(-710);
+});
+
+it('holds unresolved purchases and lets HQ retire them only after checking provider absence', function () {
+    $f = mmFedExOrder();
+    $f->provider->fail = true;
+    $buy = fn () => $this->labels->buy($f->order, $f->maker->id, 0, 625, $f->owner->id);
+    expect($buy)->toThrow(ValidationException::class);
+    $op = $buy();
+    $resolve = fn () => $this->labels->resolve($op, 1, 'Support case 1000 confirmed no label purchased');
+    expect($resolve)->toThrow(ValidationException::class);
+    $this->travel(16)->minutes();
+    expect($resolve)->toThrow(ValidationException::class);
+    $f->provider->bought = [];
+    $resolve();
+    expect($buy()->status)->toBe('unused')
+        ->and($f->provider->bought)->toBe([])
+        ->and(LedgerEntry::where('kind', 'postage')->count())->toBe(0);
+});
+
+it('prevents label purchases for held or changed orders', function () {
+    $f = mmFedExOrder();
+    $f->order->update(['review_required' => true]);
+    $buy = fn () => $this->labels->buy($f->order, $f->maker->id, 0, 625, $f->owner->id);
+    expect($buy)->toThrow(ValidationException::class);
+    $f->order->update(['review_required' => false]);
+    $f->line->update(['refunded_quantity' => 1]);
+    expect($buy)->toThrow(ValidationException::class)->and($f->provider->bought)->toBe([]);
+});
+
+it('holds mismatched postage evidence without debiting a guessed cost and reconciles once', function () {
+    $f = mmFedExOrder();
+    $f->provider->fee = '6.26000';
+    expect(fn () => $this->labels->buy($f->order, $f->maker->id, 0, 625, $f->owner->id))->toThrow(ValidationException::class)
+        ->and($this->labels->active($f->line))->toBeTrue()
+        ->and(LedgerEntry::where('kind', 'postage')->count())->toBe(0);
+    $op = Operation::where('kind', 'fedex_label')->firstOrFail();
+    $f->provider->fee = '6.25000';
+    $this->labels->refresh($op);
+    $this->labels->refresh($op);
+    expect($f->provider->bought)->toBe(['0'])->and(LedgerEntry::where('kind', 'postage')->sum('amount_cents'))->toBe(-625);
 });

@@ -30,13 +30,15 @@ class MarketplaceLabelController
     {
         [$maker,$order,$boxes] = $this->context($request, $id, $order);
         $lines = $order->lines()->where('maker_id', $id)->get()->keyBy('listing_id');
-        $adjustments = Operation::where('kind', 'fedex_adjustment')->whereIn('subject_id', $boxes->pluck('operation.id')->filter())->get();
+        $history = Operation::where('kind', MarketplaceLabels::KIND)->whereIn('subject_id', $lines->pluck('id'))->get();
+        $adjustments = Operation::where('kind', 'fedex_adjustment')->whereIn('subject_id', $history->pluck('id'))->get();
         $blocked = ! $order->test_mode && $this->labels->blocked($id);
         $buy = $maker->status === 'approved' && ! $blocked && ! $order->review_required && ! $lines->contains(fn ($line) => $line->fulfilled_at || $line->refunded_quantity)
             && config('marketplace.fedex.labels') && app(MarketplaceFedEx::class)->configured()
-            && ! $boxes->contains(fn ($box) => in_array($box['operation']?->status, ['voided', 'unused'], true));
+            && ($order->test_mode || config('marketplace.fedex.live_verified'))
+            && ! $boxes->contains(fn ($box) => in_array($box['operation']?->status, MarketplaceLabels::HOLDS, true));
 
-        return response()->view('marketplace.labels', compact('maker', 'order', 'boxes', 'lines', 'adjustments', 'blocked', 'buy'))->header('Cache-Control', 'private, no-store');
+        return response()->view('marketplace.labels', compact('maker', 'order', 'boxes', 'lines', 'adjustments', 'blocked', 'buy', 'history'))->header('Cache-Control', 'private, no-store');
     }
 
     public function update(Request $request, int $id, int $order): RedirectResponse
@@ -44,16 +46,18 @@ class MarketplaceLabelController
         [, $order,$boxes] = $this->context($request, $id, $order);
         $identity = $this->access->identity($request)->id;
         $input = $request->validate([
-            'action' => 'required|in:buy,void,refresh,ship', 'index' => 'required_unless:action,ship|integer|min:0',
+            'quote' => 'nullable|uuid', 'action' => 'required|in:buy,void,refresh,ship,replace', 'index' => 'required_unless:action,ship|integer|min:0',
             'accepted' => 'required_if:action,buy|integer|min:1', 'confirm' => 'required_if:action,void,ship|accepted_if:action,void,ship',
         ]);
         if ($input['action'] === 'ship') {
             $this->labels->dispatch($order, $id, $identity);
         } else {
             $box = $boxes->get($input['index']);
-            abort_unless($box && ($input['action'] === 'buy' || $box['operation']), 404);
+            abort_unless($box && (in_array($input['action'], ['buy', 'replace'], true) || $box['operation']), 404);
+            abort_unless($box['quote']?->uuid === ($input['quote'] ?? null), 409, 'This shipment changed. Review the current label.');
             match ($input['action']) {
-                'buy' => $this->labels->buy($order, $id, $input['index'], $input['accepted'], $identity),
+                'buy' => $this->labels->buy($order, $id, $input['index'], $input['accepted'], $identity, $input['quote'] ?? null),
+                'replace' => $this->labels->replace($order, $id, $input['index'], $identity),
                 'void' => $this->labels->requestVoid($box['operation'], $identity),
                 'refresh' => $this->labels->refresh($box['operation']),
             };
@@ -103,7 +107,7 @@ class MarketplaceLabelController
             'refresh' => $this->labels->refresh($op),
             'resolve' => $this->labels->resolve($op, $request->user()->id, $data['evidence']),
             'adjust' => $this->labels->adjust($op, $request->user()->id, $data['reference'], $data['evidence'],
-                (int) str_replace('.','',$data['amount']) * ($data['direction'] === 'charge' ? -1 : 1)),
+                (int) str_replace('.', '', $data['amount']) * ($data['direction'] === 'charge' ? -1 : 1)),
         };
 
         return back()->with('status','Shipment review recorded.');
