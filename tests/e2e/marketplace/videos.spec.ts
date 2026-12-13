@@ -84,6 +84,9 @@ test('the maker can set a cover, chapters, captions and release settings without
 test('shopper can find a timed product and see when its variant is unavailable', async ({page, isMobile}) => {
     const errors = await loadVideoFixture(page, 'player');
     await expect(page.getByRole('heading', {name:'Throwing a cup'})).toBeVisible();
+    const comments = page.locator('.watch-long .watch-about').first();
+    await expect(comments).toHaveCSS('background-color', 'rgb(38, 40, 38)');
+    await expect(comments.locator('summary').first()).toHaveCSS('color', 'rgb(248, 247, 238)');
     await expect(page.getByRole('link', {name:/River Fair/})).toHaveAttribute('href', /\/markets\/river-fair$/);
     await expect(page.getByRole('link', {name:/Explore this maker/})).toHaveAttribute('href', /\/makers\//);
     if (isMobile) {

@@ -107,6 +107,14 @@ body.cinema-page {
 .cinema-page .watch-long .watch-feature .text-link,.cinema-page .watch-long .watch-tile a {color:inherit}
 .cinema-page .watch-long .button,.cinema-page .watch-long .watch-time:hover {background:#f4c676;color:#171b18}
 .cinema-page .watch-long :is(input,textarea,select):not(.mm-ready *) {background:#242825;color:var(--ink)}
+.cinema-page .watch-long .watch-about {background:var(--cream);color:var(--ink)}
+.cinema-page .watch-long .watch-about>summary {color:inherit}
+.cinema-page .watch-long .film-comments {background:var(--white);color:var(--ink)}
+.cinema-page .watch-long .film-comments .film-answer {border-color:var(--line)}
+.cinema-page .watch-long .film-comments small {color:var(--muted)}
+.cinema-page .watch-long .film-comments :is(summary,.text-button) {color:var(--leaf)}
+.cinema-page .watch-long .film-comments [role=alert] {color:#ffb3a6}
+.cinema-page .watch-long .film-comments [role=status] {color:#d6f4da;background:#1a392a}
 .cinema-page .site-footer {background:#131714;border-top:1px solid var(--line)}
 .cinema-page .market-pagination a {background:var(--cream);color:var(--ink)}
 .cinema-page .market-pagination [aria-current] {background:var(--ink);color:var(--paper)}
