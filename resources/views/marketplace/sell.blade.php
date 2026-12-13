@@ -59,6 +59,9 @@
         @if($returning)
             <section data-guide-step="shops">
                 <h1>Your maker pages</h1>
+                @if($hasShops && $memberships->where('role', 'owner')->count() > 1)
+                    <a class="guide-link" href="{{ route('marketplace.public.maker.switch') }}">Switch shops</a>
+                @endif
                 @foreach($memberships as $membership)
                     <div class="guide-shop">
                         <a href="/maker/{{ $membership->maker_id }}"><strong>{{ $membership->maker->name }}</strong><small>{{ ucfirst($membership->maker->status) }}</small></a>
