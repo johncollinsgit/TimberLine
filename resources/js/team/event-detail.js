@@ -25,13 +25,20 @@ export function installEventDetail(body, { record, api, tenant, scope, current, 
   let active = true, payload, travelRequest = travelDraft.request;
   const valid = () => active && current();
   const summary = card('At a glance', 'event-glance'), facts = node('dl', '', 'event-facts'); summary.append(facts);
+  const run = node('a', '', 'event-run');
+  const next = node('span', ''), open = node('strong', 'Open booth checklist ↗');
+  run.href = '/teams/studio?' + new URLSearchParams({ tenant, area: record.area_id, view: 'event', event: record.id });
+  run.append(next, open);
+  if (record.area_id) body.append(run);
   const columns = node('div', '', 'event-detail-columns'), main = node('div', '', 'event-detail-main'), aside = node('aside', '', 'event-detail-aside');
   const updates = node('details', '', 'event-panel event-detail-updates'), updatesHost = node('div');
   updates.append(node('summary', 'Updates'), updatesHost);
   let mountedUpdates;
   updates.ontoggle = () => { if (!valid()) return; if (updates.open) mountedUpdates ||= mountUpdates?.(updatesHost); else { mountedUpdates?.dispose(); mountedUpdates = null; } };
   const notes = node('details', '', 'event-panel event-detail-notes'); notes.append(node('summary', 'Event notes'), node('p', plain(record.data?.original_notes) || plain(record.data?.notes) || 'No event notes yet.', 'event-detail-note-text'));
-  main.append(updates, notes); columns.append(main, aside); body.append(summary, columns);
+  main.append(updates);
+  if (plain(record.data?.original_notes) || plain(record.data?.notes)) main.append(notes);
+  columns.append(main, aside); body.append(summary, columns);
   const commerce = installEventCommerce(main, { record, api, tenant, current: () => active && current() });
   const salesHistory = installEventSalesHistory(main, { record, api, current: () => active && current(), lazy: true, allowed: false });
   const status = node('p', '', 'event-detail-status'); status.setAttribute('role', 'status'); body.prepend(status);
@@ -41,6 +48,15 @@ export function installEventDetail(body, { record, api, tenant, scope, current, 
     if (!valid()) return;
     payload = data; commerce.update(data); salesHistory.setAllowed(data.sales?.can_view === true);
     const dates = data.dates || {}, location = data.location || {}, hotel = data.hotel || {}, sales = data.sales || {};
+    next.textContent = 'Pickup, directions & feedback';
+    if (dates.timezone && dates.sessions?.length) {
+      try {
+        const today = new Intl.DateTimeFormat('sv-SE', { timeZone: dates.timezone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+        const hours = dates.sessions.filter(row => row.date === today && row.kind === 'selling' && row.opens && row.closes)
+          .map(row => row.opens + '–' + row.closes);
+        if (hours.length) next.textContent = 'Today · ' + hours.join(' / ');
+      } catch { /* Keep directions available even without a valid venue zone. */ }
+    }
     const team = node('div', '', 'event-people');
     for (const person of data.team_members || []) { const name = plain(person.name); if (!name) continue; const row = node('span', '', 'event-person'); const avatar = node('span', initials(name), 'event-avatar'); avatar.setAttribute('aria-hidden', 'true'); row.append(avatar, document.createTextNode(name)); team.append(row); }
     if (!team.childElementCount) team.append(node('span', 'Not assigned'));
@@ -51,7 +67,7 @@ export function installEventDetail(body, { record, api, tenant, scope, current, 
     const stay = node('div', '', 'event-address');
     if (hotel.name) stay.append(node('strong', hotel.name));
     if (hotel.address) stay.append(link(hotel.address, hotel.maps_url));
-    if (!stay.childElementCount) stay.append(node('span', 'Not recorded'));
+
     facts.replaceChildren(field('Event dates', dateRange(dates.starts_on, dates.ends_on), dates.setup_dates?.length ? 'Setup · ' + dates.setup_dates.map(date).join(', ') : null), field('Location', venue), field('Team members', team));
     if (sales.can_view && sales.loaded !== false) {
       const linked = Boolean(data.commerce_event_id), recorded = sales.current?.status === 'recorded';
@@ -60,7 +76,7 @@ export function installEventDetail(body, { record, api, tenant, scope, current, 
       const currentHint = linked ? 'Confirmed Pay, cash and reviewed Square purchases' : recorded ? 'Historical net sales comparison' : sales.current?.status === 'needs_event_link' ? 'Link this event to its register' : sales.current?.status === 'temporarily_unavailable' ? 'Current sales are temporarily unavailable' : 'No confirmed total yet';
       facts.append(field(sales.previous?.year ? sales.previous.year + ' comparison' : 'Previous year comparison', sales.previous?.status === 'needs_review' ? 'Needs review' : currency(sales.previous?.amount_cents, sales.previous?.currency), sales.previous?.status === 'recorded' ? 'Historical net sales comparison' : 'No linked comparison yet'), field(currentLabel, currentValue, currentHint));
     }
-    facts.append(field('Hotel', stay));
+    if (stay.childElementCount) facts.append(field('Hotel', stay));
     summary.querySelector('[data-show-text]')?.remove();
     if (typeof data.show_text_url === 'string' && data.show_text_url.startsWith('/team/events/')) {
       const showText = node('a', 'Text customers', 'eb-primary-button');
@@ -83,8 +99,8 @@ export function installEventDetail(body, { record, api, tenant, scope, current, 
     if (!data.event_id) return;
     const tools = node('details', '', 'event-panel event-detail-tools'); tools.append(node('summary', 'More event options'));
     for (const item of actions) { if (item.render) item.render(tools); else tools.append(action(item.label, item.run)); }
-    const studio = node('a', 'Edit schedule and event settings'); studio.href = '/teams/studio?tenant=' + encodeURIComponent(tenant); tools.append(studio);
-    if (typeof record.data?.source_url === 'string' && record.data.source_url.startsWith('https://app.asana.com/')) { const source = node('a', 'Open connected task'); source.href = record.data.source_url; source.target = '_blank'; source.rel = 'noopener noreferrer'; tools.append(source); }
+    const studio = node('a', 'Edit schedule and event settings'); studio.href = run.href; tools.append(studio);
+    if (typeof record.data?.source_url === 'string' && record.data.source_url.startsWith('https://app.asana.com/')) { const source = node('a', 'Open in Asana'); source.href = record.data.source_url; source.target = '_blank'; source.rel = 'noopener noreferrer'; tools.append(source); }
     aside.append(tools);
   }
   function travelTime(value, zone) { try { return value ? new Intl.DateTimeFormat(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: zone || undefined }).format(new Date(value)) : null; } catch { return null; } }

@@ -240,3 +240,15 @@ pages and failed admission retire retained windows; even a late failed request
 retires reused cards after its rendering ticket was superseded. Opening an event
 always performs a fresh detail read. Partial source-coverage notices survive a
 presentation change and never become a claim of complete coverage.
+
+## Shared event day
+
+The calendar and event links on Teams Home open the paired Teams app. A specific event link includes the tenant, event area and event ID. Teams checks membership and current record access on the server before displaying the event. Opening the calendar, directions or Asana task writes nothing.
+
+- The next action uses the venue clock and the team's recorded handoffs. Today's selling hours, booth, package drop-off and directions stay near the top. Pickup and return addresses are independent of the venue.
+- Event readers with current access can see the checklist and team feedback. Editors, coordinators and admins may save their own feedback and change handoffs. Only admins can save plan overrides. Revoked membership, withdrawn events and private project and assignment restrictions still apply.
+- GET and POST on the scoped event day endpoint use the same authorization for web and mobile clients. Accepted commands use encrypted Teams operation receipts with the event ID, actor, event version, shared revision and request UUID. Replaying the identical request returns current shared state. A conflicting revision requires refreshing. The plan and handoffs stay separate from the connected task and from event, budget and checkout records.
+- The admin booth list pages through the authorized event collection. A reviewed match is required for the existing confirmed sales endpoint. Event net sales before tax and each venue's local-day net amount come from that report. Unlinked events remain visible and incomplete reports prompt review. The list refreshes while visible and on return to the app.
+- The release has no schema change. Deploy both route sets and the paired Studio asset bundle before updating the phone. Keep older hashed assets for open browser sessions.
+
+The dedicated event-day and commerce feature tests cover the access rules. The studio live browser test exercises the complete HTTP round trip on isolated fixture data.

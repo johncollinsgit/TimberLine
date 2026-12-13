@@ -8,3 +8,20 @@
 .event-customer-results{margin-top:14px}.event-customer-list{display:grid;gap:10px}.event-customer-list>button{width:100%;font-weight:600}.event-customer-list>button span{font-weight:400;margin-top:5px;overflow-wrap:anywhere}
 .event-commerce a{display:inline-flex;align-items:center}
 .event-commerce{display:grid;gap:18px}.event-commerce[hidden],.event-history[hidden]{display:none}.event-detail-updates>summary,.event-history>summary{min-height:44px;padding:10px 0;font-size:14px;line-height:1.5;font-weight:650;cursor:pointer;color:#2b503b}.event-panel[open]>summary{margin-bottom:16px}.event-commerce>.event-panel>summary{padding-left:0;padding-right:0}
+
+.event-detail-dialog a.event-run {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px 12px;
+  color: white;
+  background: linear-gradient(0deg,#092a24f5,#0a241c40),url('/images/marketplace/events/greenville-saturday-market.webp') center 56% / cover;
+  min-height: 92px;
+  padding: 17px;
+  margin-bottom: 12px;
+  border-radius: 14px;
+  text-decoration: none;
+}
+.event-detail-dialog .event-run strong { color: white; font-size: 16px; }
+.event-detail-dialog .event-run:hover strong { text-decoration: underline; }
