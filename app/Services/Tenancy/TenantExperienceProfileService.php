@@ -2,6 +2,9 @@
 
 namespace App\Services\Tenancy;
 
+use App\Models\FieldServiceJob;
+use App\Models\FieldServiceMaterial;
+use App\Models\FieldServiceVehicle;
 use App\Models\MarketingImportRun;
 use App\Models\MarketingProfile;
 use App\Models\Order;
@@ -98,6 +101,16 @@ class TenantExperienceProfileService
 
         $workspaceFocus = $this->workspaceFocusForTenant($tenantId);
         $companyContext = app(TenantBlueprintProfileService::class)->companyContext($tenant ?? new Tenant);
+        // Field Service is included by default. Availability alone does not
+        // describe the work a new business chose to do.
+        $selfServiceHome = $tenant && ! $workspaceFocus && $channelType === 'direct'
+            && $operatingMode === 'direct' && ! $hasOrderSignals
+            ? $this->selfServiceHome($tenant, $companyContext, $resolvedModules)
+            : null;
+        if ($selfServiceHome !== null) {
+            $useCaseProfile = $selfServiceHome === 'retail' ? 'retail' : 'crm';
+        }
+
         $powerUserMode = $this->powerUserMode($user);
         $workspace = $this->workspacePresentation($channelType, $useCaseProfile, $powerUserMode);
 
@@ -113,6 +126,7 @@ class TenantExperienceProfileService
         return $this->cache[$cacheKey] = [
             'company_context' => array_intersect_key($companyContext, array_flip(['category', 'specialty', 'model', 'channels', 'customer_types', 'goal', 'confirmed_at'])),
             'workspace_focus' => $workspaceFocus,
+            'self_service_home' => $selfServiceHome,
             'tenant_id' => $tenantId,
             'tenant_name' => $tenant instanceof Tenant ? (string) $tenant->name : null,
             'operating_mode' => $operatingMode,
@@ -139,6 +153,52 @@ class TenantExperienceProfileService
                     || $this->moduleEnabled($resolvedModules, 'diagnostics_advanced'),
             ],
         ];
+    }
+
+    /** A presentation hint only. Never assign a focus, grant access or change the tenant blueprint. */
+    private function selfServiceHome(Tenant $tenant, array $context, array $modules): ?string
+    {
+        $metadata = (array) $tenant->accessProfile?->metadata;
+        if (($metadata['self_service_registration'] ?? false) !== true
+            && $tenant->accessProfile?->source !== 'self_serve_first_login') {
+            return null;
+        }
+
+        $fieldEnabled = $this->moduleEnabled($modules, 'field_service');
+        $confirmed = filled($context['confirmed_at'] ?? null);
+        $template = data_get($metadata, 'tenant_blueprint.business_template');
+        $category = $confirmed ? ($context['category'] ?? null) : match ($template) {
+            'landscaping', 'electrician' => 'field_service',
+            'apparel', 'candle_maker' => 'retail',
+            default => null,
+        };
+
+        // Preserve explicit operator choices and established operations. The
+        // standard purchase sets enabled_override with setup still not_started.
+        $configuredField = data_get($modules, 'field_service.setup_status') === 'configured'
+            && in_array('override:enabled', data_get($modules, 'field_service.access_sources', []), true);
+        if ($fieldEnabled && (data_get($metadata, 'workspace_presentation.template') === 'field' || $configuredField)) {
+            return null;
+        }
+
+        if ($confirmed && ($context['model'] ?? null) === 'both') {
+            return 'mixed';
+        }
+
+        if ($fieldEnabled && ($category === 'field_service' || ($confirmed && ($context['goal'] ?? null) === 'job')
+            || $this->hasFieldWork($tenant))) {
+            return null;
+        }
+
+        return $category === 'retail' ? 'retail' : 'customers';
+    }
+
+    public function hasFieldWork(Tenant $tenant): bool
+    {
+        return ($this->hasTable('field_service_jobs') && FieldServiceJob::query()->forTenant($tenant)
+            ->notGeneratedQuickBooksInvoice()->whereNull('archived_at')->exists())
+            || $this->tenantHasRows(FieldServiceMaterial::class, $tenant->id)
+            || $this->tenantHasRows(FieldServiceVehicle::class, $tenant->id);
     }
 
     public function workspaceFocusForTenant(?int $tenantId): ?string
@@ -246,6 +306,7 @@ class TenantExperienceProfileService
         };
 
         $subtitle = match ($useCaseProfile) {
+            'retail' => 'Products, orders and customers in one place.',
             'marketing' => 'Shopify-aware customer growth and retention workflows.',
             'field_service' => 'Customers, jobs, materials, and field work in one place.',
             'crm' => 'Customer operations, follow-up, and module-driven workflows.',
@@ -253,7 +314,9 @@ class TenantExperienceProfileService
             default => 'Operational tools, data, and next actions in one place.',
         };
 
-        if ($useCaseProfile === 'field_service') {
+        if ($useCaseProfile === 'retail') {
+            $label = 'Retail workspace';
+        } elseif ($useCaseProfile === 'field_service') {
             $label = 'Field service workspace';
         }
 

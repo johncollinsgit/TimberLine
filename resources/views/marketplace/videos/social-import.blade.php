@@ -1,5 +1,5 @@
 <details class="panel" data-social-import data-accounts="{{ route('marketplace.public.maker.social.accounts', $maker->id) }}">
-    <summary>Import an Instagram Reel, Facebook video or YouTube Short</summary>
+    <summary>Import from Instagram, Facebook or YouTube</summary>
     <label>Original post link (optional)<input name="source_post_url" type="url" maxlength="1024" placeholder="https://…" value="{{ old('source_post_url', $video->source_post_url) }}"></label>
     <p>Choose your original video or the copy saved from your creator account. You can edit it before submitting it to Watch.</p>
     <label class="button secondary compact">Choose saved video<input type="file" accept="video/mp4,video/quicktime,video/webm,.mp4,.mov,.webm" data-social-file></label>

@@ -128,6 +128,7 @@ test('shopper retains the public shell and never receives management CSS or navi
 
 test('maker opens their sales trend, changes periods and reaches advertising', async ({page}) => {
     const {errors, writes} = await fixture(page, 'maker');
+    await expect(page.getByRole('link', {name:'Shop setup'})).toHaveAttribute('href', /\/maker\/1\/launch$/);
     await page.getByRole('link', {name:'View maker stats'}).click();
     await expect(page.getByRole('heading', {name:'Maker stats', exact:true})).toBeVisible();
     await page.getByRole('navigation', {name:'Reporting period'}).getByRole('link', {name:'7 days'}).click();

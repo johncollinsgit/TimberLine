@@ -62,7 +62,7 @@
     .task{width:100%;border-radius:0;padding:14px 0;line-height:1.28;text-align:left}
     .task:hover,.row:hover{background:#f7faf4}
     .task .tag{min-width:31px;justify-content:center}
-    .task span:last-child,.row>.btn:last-child{margin-left:auto}
+    .row>.btn:last-child{margin-left:auto}
     .panel h2{margin-bottom:12px}
     .schedule{padding:0;list-style:none}
     .schedule li{display:grid;grid-template-columns:78px 1fr;gap:10px;padding:10px 0}

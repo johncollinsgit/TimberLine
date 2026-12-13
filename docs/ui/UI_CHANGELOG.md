@@ -1,3 +1,51 @@
+## Markets & Makers seller pilot and delivery
+
+**Shop setup** now fits four choices in two rows. The maker menu uses two columns on phones. Choose a default preparation time under **Pickup & shipping** and override it per option. Configure one delivery method or both, and test only the ones you offer.
+
+**Delivery** brings shipping, shop pickup and dated markets together. The bag shows preparation time, pickup deadlines and separate payments. Choose a common market when all items qualify, or change one item at a time. The buyer reviews each maker’s terms.
+
+**Seller readiness** in HQ collects channel checks, postage exceptions and evidence for each maker. See the [launch checklist](../markets-and-makers/launch-checklist.md) for outstanding live gates.
+
+## Markets & Makers orders, imports and market dates
+
+**Your orders** brings together website orders, connected store receipts, maker-confirmed purchases and verified booth sales. Tap a maker to visit the shop. Pickup and booth purchases link to the market when a public event is on the receipt. Orders stay private to the buyer.
+
+Owners can open **Bring your shop** to choose individual products and variants. A public page only supplies the products it describes with usable USD prices. Try a product CSV, a connected Shopify shop or Everbranch for a larger selection. Review the picks before saving private drafts.
+
+Use **Market dates** to filter upcoming events by town, name or month. Check dates, review and save a private plan. Confirmed booths stay locked. Only the organizer can confirm a booking. Applications and invitations are separate.
+
+Approved organizers can install Market Desk from Menu. The public organizer invitation keeps the demo and claim process available to new organizers.
+
+## Markets & Makers signup and selling fees
+
+**Become a Maker** opens email signup in place. After signing in, start from a shop link or type the details, review your page and agree to the community promise before applying. An import stays private and products start unselected. Existing owners can open their shops or add another page. **Watch the makers** opens the video feed.
+
+**See selling fees** opens the rates without losing your place. The full fee page explains connected Shopify sales, negotiated terms and referrals. The maker workspace links to the Everbranch plans without asking for sales volume.
+
+## Markets & Makers mobile feed and shop
+
+The Maker Feed loads more posts as you scroll. **Load more** also works with data saving or scripts turned off. The first post sits below the wordmark. Open **Menu** at the top left for Shorts, Following, Community, Watch and Your orders. The wordmark stays centered, with the bag on the right. On the Following feed, **All makers** returns to discovery.
+
+**Start your maker page** is in the phone menu. The discovery feed shows a watercolor invitation after 12 posts and then every 24. Dismiss one to hide invitations in this browser for a week. Following and accounts with an active maker membership skip them. On phones, **Help & more** in Menu replaces the footer. On larger screens the footer keeps Help in view and groups the other links under More.
+
+In Shop, swipe through the category photos or use the filter button next to search. Tap a product’s photo, name or price to open its details. The maker logo opens the profile and the bookmark saves the product. Size and scent information stays on the product page. Each row aligns prices even when titles wrap.
+
+Tap a photo on the feed, a product, a maker profile or a community post to open the viewer. Pinch or double-tap to zoom, drag to pan, swipe to change photos and pull down to close. Hold a photo or swipe up for its details. Community photos carry the post’s likes and discussion into the viewer. Replies go through the same review process. Product and portfolio pictures retain their original destinations.
+
+## Markets & Makers video reactions
+
+The heart likes a public video. Watch later saves it separately. Open the speech bubble for the discussion. In full-screen Shorts, tap the three dots to see both counts. The view total stays under the title. The feed, active Watch player and replays show the heart and discussion beneath the video. On a maker profile, tap a poster to open the player and join the conversation.
+
+Likes belong to the signed-in viewer and the edition they watched. Comments show up in the count after review and follow the maker’s audience and discussion settings. Native playback adds one view per session per video in a 24-hour period. Opening a page or loading a poster adds none.
+
+## Markets & Makers Watch theater
+
+Watch starts immediately under the compact header. On phones the picture runs edge to edge below the 52-pixel bar. Share and Watch later sit on the picture. The title opens the video and the maker photo and name open their page. Tap a Short to go straight into the swipe feed. Maker profiles show three portrait Shorts or two landscape films per row. The active player, film pages and Studio show the original YouTube date for verified imports. Scheduled releases retain their upcoming local time. The native player shows the actual dimensions of the master as a quality label when alternate versions exist.
+
+## Markets & Makers video studio
+
+The shop’s Studio now has a searchable library with status filters and a separate channel import picker. The upload page keeps a preview beside Details and Elements, then gives the phone screen to Checks and Visibility. Saved drafts, scheduled releases and unlisted links are distinct. The public Watch page puts the first video higher on the screen and folds saved items into My library.
+
 ## Maker Plus on the dashboards
 
 The maker workspace and market dashboard show one private Short at a time. Select **Discover Maker Plus** to open the full collection at that Short. **Request an invite** submits a shop or market request for review. Organizers with several dates can choose the market. A request never starts a trial.
@@ -4084,3 +4132,9 @@ Monarch import live under More account options. Show accounts opens the full
 account list, and former connections stay collapsed until requested. Connection
 management remains on each bank card. Desktop and phone browser flows cover the
 controls and provider actions.
+
+## 2026-12-13 · Returning to a new workspace
+
+New direct accounts open Home with tasks for the work they chose. A shop can start a private site, then find products and orders as they become available. A general office can open customers and files. Field crews keep job tools and see inventory and team actions according to their access. An included module alone no longer selects the service dashboard.
+
+Website lists appear when the business has a site. Opening an old list bookmark before setup explains how to begin in that workspace. Existing permission, payment and publishing requirements still apply.

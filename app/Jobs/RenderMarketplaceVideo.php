@@ -56,7 +56,8 @@ class RenderMarketplaceVideo implements ShouldQueue
                     $publish = $maker?->videoTrustVersion() === $this->trustVersion && MakerVideo::invited($video->maker_id);
                 }
 
-                return (bool) $current->update(['status' => $publish ? 'approved' : 'review', 'publish_at' => $publish ? now() : null,
+                return (bool) $current->update(['status' => $publish ? $video->releaseStatus() : 'review',
+                    'publish_at' => $video->publish_at ?? ($publish ? now() : null),
                     'render_path' => $output, 'duration' => $duration]);
             });
         } catch (ValidationException $error) {

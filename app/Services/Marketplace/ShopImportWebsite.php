@@ -44,7 +44,7 @@ class ShopImportWebsite
 
         return match (true) {
             str_contains($hint, 'theeverbranch.com') => 'Everbranch',
-            str_contains($hint, 'myshopify.com'), str_contains($hint, 'cdn.shopify.com') => 'Shopify',
+            str_contains($hint, 'myshopify.com'), str_contains($hint, 'cdn.shopify.com'), str_contains($hint, 'shopify.currency') => 'Shopify',
             str_contains($hint, 'wixsite.com'), str_contains($hint, 'wixstatic.com') => 'Wix',
             str_contains($hint, 'squarespace.com'), str_contains($hint, 'squarespace-cdn.com') => 'Squarespace',
             str_contains($hint, 'woocommerce') => 'WooCommerce',
@@ -73,7 +73,16 @@ class ShopImportWebsite
                         $this->products($node, $label, $items, $profile);
                     }
                 }
-                if (! $items) {
+                $hasShopifyData = $platform === 'Shopify' && $xpath->query('//script[@type="application/json" and @data-product-json]')->length;
+                if ($hasShopifyData) {
+                    // A summary offer may duplicate the product at its starting price.
+                    [$variants, $products] = $this->shopifyItems($xpath, $html, $label);
+                    $items = $variants + array_filter($items, fn ($item) => ! isset($products[mb_strtolower($item['title'])]));
+                    if (count($items) > ShopImportFile::LIMIT) {
+                        $this->file->tooMany();
+                    }
+                }
+                if (! $items && ! $hasShopifyData) {
                     $this->products([
                         '@type' => 'Product', 'name' => $meta('og:title'), 'description' => $meta('og:description'), 'image' => $meta('og:image'),
                         'category' => $meta('product:category'),
@@ -93,7 +102,9 @@ class ShopImportWebsite
         }
         if (! $items && (! $intake || ! array_filter($profile))) {
             $message = $html === '' ? 'We couldn’t open that page.' : 'We couldn’t find products with USD prices on that page.';
-            throw ValidationException::withMessages(['website' => $message.' Try a single product link or upload your '.$platform.' product CSV below.']);
+            $next = $intake ? ' Try a product page or enter your details by hand. You can upload a CSV after applying.'
+                : ' Try a single product link or upload your '.$platform.' product CSV below.';
+            throw ValidationException::withMessages(['website' => $message.$next]);
         }
 
         return ['type' => 'website', 'url' => $url, 'label' => $label, 'platform' => $platform, 'profile' => $profile, 'items' => array_values($items)];
@@ -104,7 +115,104 @@ class ShopImportWebsite
         return is_string($value) ? mb_substr(trim(strip_tags(mb_scrub($value))), 0, $length) : '';
     }
 
-    private function products(array $node, string $host, array &$items, array &$profile, string $collection = ''): void
+    /** Only read Shopify's public product JSON. Its variant prices are in minor units. */
+    private function shopifyItems(DOMXPath $xpath, string $html, string $host): array
+    {
+        $payment = json_decode($xpath->evaluate('string(//script[@id="apple-pay-shop-capabilities"])'), true);
+        $paypal = $xpath->evaluate('string(//meta[@id="in-context-paypal-metadata"]/@data-currency)');
+        preg_match('/\bShopify\.currency\s*=\s*(\{[^{}]{1,250}\})/', $html, $matches);
+        $settings = json_decode($matches[1] ?? '', true);
+        $currency = $settings['active'] ?? $payment['currencyCode'] ?? $paypal;
+        $items = [];
+        $products = [];
+        foreach ($xpath->query('//script[@type="application/json" and @data-product-json]') as $script) {
+            $data = json_decode($script->textContent, true, 24);
+            $product = $data['product'] ?? $data;
+            if (! is_array($product) || ! is_array($product['variants'] ?? null) || ! is_string($product['title'] ?? null)) {
+                continue;
+            }
+            $title = $this->plain(html_entity_decode($product['title'], ENT_QUOTES | ENT_HTML5, 'UTF-8'), 160);
+            $products[mb_strtolower($title)] = true;
+            $unit = $product['currency'] ?? $product['currencyCode'] ?? $data['currency'] ?? $data['currencyCode'] ?? $currency;
+            $photo = $product['featured_image'] ?? $product['images'][0] ?? null;
+            foreach ($product['variants'] as $variant) {
+                if (! is_array($variant) || ($variant['currency'] ?? $variant['currencyCode'] ?? $unit) !== 'USD') {
+                    continue;
+                }
+                $price = $variant['price'] ?? null;
+                if ((! is_int($price) && ! is_string($price)) || ! preg_match('/^[1-9]\d{0,6}$/D', (string) $price)) {
+                    continue;
+                }
+                $option = $this->plain($variant['public_title'] ?? $variant['title'] ?? '', 160);
+                if ($option === '' && is_array($variant['options'] ?? null)) {
+                    $option = implode(' · ', array_filter($variant['options'], 'is_string'));
+                }
+                if ($option === '' && count($product['variants']) > 1) {
+                    continue;
+                }
+                $item = $this->file->item($product['title'], $option, number_format((int) $price / 100, 2, '.', ''),
+                    $this->plain($product['type'] ?? '', 80), $this->plain($product['description'] ?? '', 10000),
+                    $this->image($variant['featured_image'] ?? $photo, $host), $this->plain($variant['sku'] ?? '', 160));
+                if ($item) {
+                    $item['reference'] = ShopImportFile::reference($product['id'] ?? null, $variant['id'] ?? null,
+                        $variant['sku'] ?? null, $variant['inventory_quantity'] ?? null);
+                    if (($variant['requires_shipping'] ?? true) !== false) {
+                        // Embedded Shopify product JSON uses grams for weight. Do not infer it from a title.
+                        $item['weight_oz'] = MakerShippingSetup::ounces($variant['grams'] ?? $variant['weight'] ?? null, isset($variant['grams']) ? 'g' : ($variant['weight_unit'] ?? 'g'));
+                    }
+                    $items[$item['key']] = $item;
+                    if (count($items) > ShopImportFile::LIMIT) {
+                        $this->file->tooMany();
+                    }
+                }
+            }
+        }
+
+        return [$items, $products];
+    }
+
+    private function image(mixed $image, string $host): string
+    {
+        $image = is_array($image) ? ($image[0] ?? $image) : $image;
+        $image = is_array($image) ? ($image['url'] ?? $image['src'] ?? '') : $image;
+        if (! is_string($image)) {
+            return '';
+        }
+        if (str_starts_with($image, '//')) {
+            return 'https:'.$image;
+        }
+
+        return str_starts_with($image, '/') ? 'https://'.$host.$image : $image;
+    }
+
+    private function variantLabel(array $variant, string $title): string
+    {
+        // ProductGroup pages usually describe the option on the variant,
+        // while the nested offer contains only the price and currency.
+        $labels = [];
+        foreach (['size', 'scent', 'color', 'material', 'pattern'] as $field) {
+            $value = $variant[$field] ?? '';
+            if (is_scalar($value)) {
+                $labels[] = $this->plain((string) $value, 80);
+            }
+        }
+        $extra = (array) ($variant['additionalProperty'] ?? []);
+        foreach (array_is_list($extra) ? $extra : [$extra] as $property) {
+            if (! is_array($property) || ! in_array(strtolower($this->plain($property['name'] ?? '', 40)), ['scent', 'fragrance', 'size', 'color', 'finish', 'style'], true)) {
+                continue;
+            }
+            $labels[] = $this->plain($property['value'] ?? '', 80);
+        }
+        $options = implode(' · ', array_unique(array_filter($labels, 'strlen')));
+        if ($options !== '') {
+            return $options;
+        }
+        $name = $this->plain($variant['name'] ?? '', 160);
+
+        return str_starts_with($name, $title) ? ltrim(substr($name, strlen($title)), ' -/:|') : $name;
+    }
+
+    private function products(array $node, string $host, array &$items, array &$profile, string $collection = '', array $group = []): void
     {
         $types = array_filter((array) ($node['@type'] ?? []), 'is_string');
         if (array_intersect(['Organization', 'LocalBusiness', 'Store', 'OnlineStore', 'Brand', 'ArtGallery'], $types)) {
@@ -116,27 +224,29 @@ class ShopImportWebsite
                 'logo' => $this->plain(data_get($node, 'logo.url') ?? ($node['logo'] ?? ''), 1800),
             ]) + $profile;
         }
-        if (array_intersect(['CollectionPage', 'ItemList', 'ProductGroup'], $types)) {
+        $isGroup = in_array('ProductGroup', $types, true) && isset($node['hasVariant']);
+        if (array_intersect(['CollectionPage', 'ItemList'], $types)) {
             $collection = $this->plain($node['name'] ?? '', 80) ?: $collection;
         }
-        if (in_array('Product', $types, true)) {
+        if (! $isGroup && in_array('Product', $types, true)) {
             $text = static fn ($value) => is_scalar($value) ? (string) $value : '';
-            $image = $node['image'] ?? '';
-            $image = is_array($image) ? ($image[0] ?? $image) : $image;
-            $image = $text(is_array($image) ? ($image['url'] ?? null) : $image);
-            if (str_starts_with($image, '//')) {
-                $image = 'https:'.$image;
-            } elseif (str_starts_with($image, '/')) {
-                $image = 'https://'.$host.$image;
-            }
+            $title = $text($group['name'] ?? null) ?: $text($node['name'] ?? null);
+            $variant = $group ? $this->variantLabel($node, $title) : '';
+            $image = $this->image($node['image'] ?? $group['image'] ?? null, $host);
             $offers = (array) ($node['offers'] ?? []);
             foreach (array_is_list($offers) ? $offers : [$offers] as $offer) {
                 if (! is_array($offer) || ($offer['priceCurrency'] ?? '') !== 'USD') {
                     continue;
                 }
-                $item = $this->file->item($text($node['name'] ?? null), $text($offer['name'] ?? null), $text($offer['price'] ?? null),
-                    $text($node['category'] ?? null) ?: $collection, $text($node['description'] ?? null), $image, $text($offer['sku'] ?? $node['sku'] ?? null));
+                $option = $text($offer['name'] ?? null);
+                $item = $this->file->item($title, $option && $option !== 'Default Title' ? $option : $variant, $text($offer['price'] ?? null),
+                    $text($node['category'] ?? $group['category'] ?? null) ?: $collection, $text($node['description'] ?? $group['description'] ?? null),
+                    $image, $text($offer['sku'] ?? $node['sku'] ?? null));
                 if ($item) {
+                    if (is_array($node['weight'] ?? null)) {
+                        $weight = $node['weight'];
+                        $item['weight_oz'] = MakerShippingSetup::ounces($weight['value'] ?? null, $weight['unitCode'] ?? $weight['unitText'] ?? null);
+                    }
                     if ($collection !== '') {
                         $item['collections'] = array_values(array_unique([$collection, $item['category'], ...($items[$item['key']]['collections'] ?? [])]));
                     }
@@ -149,7 +259,8 @@ class ShopImportWebsite
         }
         foreach ($node as $key => $child) {
             if (is_array($child) && (is_int($key) || in_array($key, ['@graph', 'mainEntity', 'hasVariant', 'itemListElement', 'item'], true))) {
-                $this->products($child, $host, $items, $profile, $collection);
+                $parent = $isGroup && $key === 'hasVariant' ? $node : (is_int($key) ? $group : []);
+                $this->products($child, $host, $items, $profile, $collection, $parent);
             }
         }
     }

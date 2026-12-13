@@ -39,7 +39,7 @@
         </div>
     @endif
     @if($section === 'more' && $activeTab !== 'more')
-        <a class="mh-back" href="{{ $base }}?tab=more">‹ More</a>
+        <a class="mh-back" href="{{ $base }}?tab=more">More</a>
     @endif
     @yield('content')
 </main>

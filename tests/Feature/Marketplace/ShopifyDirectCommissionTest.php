@@ -51,3 +51,26 @@ test('the paid switch needs an active shop-specific commission meter before allo
     expect($service->ready($domain, $settings))->toBeFalse()->and($service->ready('other.myshopify.com', $settings))->toBeFalse()
         ->and($service->ready($domain, $settings))->toBeTrue();
 });
+
+test('HQ matches only submitted, invoiced and collected Shopify fees and preserves refund evidence', function () {
+    $receipt = Operation::create(['uuid' => Str::uuid(), 'kind' => MarketplaceHostedShopify::FEE, 'subject_id' => 1, 'status' => 'receivable',
+        'payload' => [], 'result' => ['test' => false, 'fee_cents' => 215, 'merchandise_cents' => 3000]]);
+    $notice = Operation::create(['uuid' => Str::uuid(), 'kind' => 'mm_direct_commission', 'subject_id' => $receipt->id, 'status' => 'submitted',
+        'payload' => [], 'result' => ['submitted_cents' => 215]]);
+    $evidence = app(\App\Services\Marketplace\ShopifyFeeEvidence::class);
+    $revenue = fn () => app(\App\Services\Marketplace\MarketplaceHq::class)
+        ->earnings(\Carbon\CarbonImmutable::now()->subDay(), \Carbon\CarbonImmutable::now()->addDay())['billing'];
+    expect($revenue()['due'])->toBe(215)->and($revenue()['collected'])->toBe(0);
+    expect(fn () => $evidence->record($receipt->id, 'collected', 215, 'bank-1', 1))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+    $evidence->record($receipt->id, 'billed', 215, 'inv-1', 1);
+    $evidence->record($receipt->id, 'collected', 215, 'bank-1', 1);
+    $evidence->record($receipt->id, 'collected', 215, 'bank-1', 1);
+    expect($revenue()['collected'])->toBe(215)->and($revenue()['due'])->toBe(0);
+    $receipt->update(['status' => 'reversed', 'result' => ['test' => false, 'fee_cents' => 0]]);
+    $notice->update(['result' => ['submitted_cents' => 0, 'reversed_cents' => 215]]);
+    expect($revenue()['over'])->toBe(215);
+    $evidence->record($receipt->id, 'billed', -215, 'credit-1', 1);
+    $evidence->record($receipt->id, 'collected', -215, 'bank-2', 1);
+    expect($revenue())->toBe(['submitted' => 0, 'billed' => 0, 'collected' => 0, 'reversed' => 215, 'due' => 0, 'over' => 0]);
+    expect(fn () => $evidence->record($receipt->id, 'collected', -1, 'bank-3', 1))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+});

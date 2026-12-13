@@ -1,5 +1,6 @@
 @extends('marketplace.layout')
 @section('title', $video->title)
+@section('body-mode', 'cinema-page')
 @push('head') @vite('resources/js/marketplace-videos.js') @endpush
 @section('content')
 @php
@@ -9,22 +10,14 @@
     $channelArt = $video->maker->channelArt();
     $hasProducts = $cards->isNotEmpty();
 @endphp
-<div class="page-shell watch-channel watch-long" data-watch-library data-current-film="{{ $video->id }}">
-    <nav class="watch-long-nav" aria-label="Video navigation">
-        <a href="{{ route('marketplace.public.watch') }}">
-            <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="m9 4-6 6 6 6M3 10h14"/></svg>
-            Watch
-        </a>
-        <a class="watch-long-theme" href="{{ route('marketplace.public.watch', ['theme' => $video->theme, 'format' => 'long']) }}">
-            {{ \App\Models\Marketplace\MakerVideo::THEMES[$video->theme] }}
-        </a>
-        <a class="watch-long-library-link" href="#watch-library">My library</a>
-    </nav>
-
+<div class="watch-channel cinema" data-watch-library data-current-film="{{ $video->id }}">
+    @include('marketplace.videos.theater-header', ['filters' => [], 'backToWatch' => true])
+    <div class="page-shell watch-long">
     <div class="watch-feature" data-film-detail>
         <section class="watch-long-screen" data-watch-card aria-labelledby="watch-title">
             @if($available)
                 @include('marketplace.videos.media', ['detail' => true, 'compactDetail' => true])
+                @include('marketplace.videos.engagement')
             @else
                 <h1 id="watch-title">{{ $video->title }}</h1>
                 <p role="status">This video is temporarily unavailable. <a class="text-link" href="{{ route('marketplace.public.watch') }}">Find another maker video</a></p>
@@ -39,7 +32,7 @@
                 @include('marketplace.partials.craft-avatar', ['maker' => $video->maker])
                 <span>
                     <strong>{{ $video->maker->name }}</strong>
-                    <span>Explore this maker’s business</span>
+                    <span>@if($original = $video->youtubePublishedAt())@include('marketplace.videos.youtube-date')@else Explore this maker’s business @endif</span>
                 </span>
                 <svg width="18" height="18" viewBox="0 0 20 20" stroke="currentColor" stroke-width="1.7" fill="none" aria-hidden="true"><path d="M3 10h14M11 4l6 6-6 6"/></svg>
             </a>
@@ -96,10 +89,15 @@
             @if($available)
                 @include('marketplace.videos.transcript')
             @endif
-            <details class="watch-about" @if(request()->integer('comments') === $video->id) open @endif>
+            <details data-video-thread class="watch-about" @if(request()->integer('comments') === $video->id) open @endif>
                 <summary>Comments</summary>
                 @include('marketplace.videos.comments', ['video' => $video])
             </details>
+            @include('marketplace.videos.disclosures')
+            @include('marketplace.videos.related')
+            @if(!empty($video->studio_options['location']) || !empty($video->studio_options['recorded_on']))
+                <p>{{ implode(' · ', array_filter([$video->studio_options['location'] ?? '', $video->studio_options['recorded_on'] ?? ''])) }}</p>
+            @endif
             @php($description = \App\Services\Marketplace\WatchMarkets::description($video->description, $featuredMarkets))
             @if($description !== '')<p class="preserve-lines">{{ $description }}</p>@endif
             @if(app(\App\Services\Marketplace\MarketplaceAccess::class)->identity(request()))
@@ -114,9 +112,6 @@
         <span>Next in your queue</span>
         <a class="text-link" data-watch-next-link></a>
     </div>
-    <div id="watch-library" tabindex="-1">
-        @include('marketplace.videos.library')
-    </div>
     @if($next->isNotEmpty())
         <section class="watch-suggestions" aria-labelledby="watch-next-title">
             <h2 id="watch-next-title">What to watch next</h2>
@@ -127,5 +122,6 @@
             </div>
         </section>
     @endif
+</div>
 </div>
 @endsection

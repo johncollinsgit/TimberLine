@@ -147,7 +147,7 @@ class EventPickupController extends Controller
             Identity::where('active', true)->lockForUpdate()->findOrFail($viewer->id);
             $ask = PickupAsk::firstOrCreate(['identity_id' => $viewer->id, 'request_key' => $data['request_key']], [
                 'offer_id' => $offer->id, 'quantity' => $data['quantity'], 'terms_hash' => $this->offers->agreement($offer),
-                'status' => 'pending', 'expires_at' => $this->offers->cutoff($offer->market),
+                'status' => 'pending', 'expires_at' => $this->offers->offerCutoff($offer),
             ]);
             abort_unless($ask->offer_id === $offer->id && $ask->quantity === (int) $data['quantity'], 409);
             if ($ask->wasRecentlyCreated) {

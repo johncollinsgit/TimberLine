@@ -151,3 +151,24 @@ it('refuses other tenders, custom charges, altered receipts and journal review o
     $this->store->rows('sales', $this->tenant)->where('id', $this->sale)->update(['snapshot' => 'invalid']);
     expect($this->check->verify(...$this->args))->toBeFalse();
 });
+
+it('shows only the signed-in buyer’s verified booth items, maker and market in order history', function () {
+    $this->withoutVite();
+    config(['marketplace.host' => 'marketsandmakers.test', 'marketplace.enabled' => true, 'marketplace.checkout_provider' => 'shopify']);
+    Illuminate\Support\Facades\Route::middleware('web')->group(base_path('routes/marketplace.php'));
+    $routes = new Illuminate\Routing\RouteCollection;
+    foreach (collect(Illuminate\Support\Facades\Route::getRoutes()->getRoutes())->sortBy(fn ($route) => str_starts_with((string) $route->getName(), 'marketplace.public.') ? 0 : 1) as $route) {
+        $routes->add($route);
+    }
+    Illuminate\Support\Facades\Route::setRoutes($routes);
+    $url = 'https://marketsandmakers.test/account/orders';
+    $this->withSession(['marketplace_identity' => $this->identity->id])->get($url)->assertOk()
+        ->assertSeeText('Ceramic cup')->assertSeeText('At the booth')->assertSeeText('$5.35')
+        ->assertSee('/markets/creek')->assertSee('/makers/pine')
+        ->assertDontSee($this->sale)->assertDontSee('test_payment')->assertDontSee($this->identity->email);
+    $other = Identity::create(['email' => 'other-buyer@example.test', 'active' => true]);
+    $this->withSession(['marketplace_identity' => $other->id])->get($url)->assertDontSeeText('Ceramic cup');
+    $this->store->event($this->tenant, $this->sale, 'square_refund_observed', ['refund_id' => 'test_1', 'payment_id' => 'test_payment', 'amount_minor' => 100]);
+    $this->withSession(['marketplace_identity' => $this->identity->id])->get($url)->assertDontSeeText('Ceramic cup');
+    Http::assertNothingSent();
+});

@@ -132,7 +132,7 @@
         <div class="mh-tools">
             <a href="?tab=products#new-product">@include('marketplace.partials.maker-glyph', ['glyph'=>'plus']) Add a product</a>
             <a href="?tab=products">Your products</a>
-            <a href="{{ $editUrl }}">Edit profile</a>
+            <a href="{{ route('marketplace.public.maker.setup', $maker->id) }}">Shop setup</a>
         </div>
     @endif
     @if($approved)

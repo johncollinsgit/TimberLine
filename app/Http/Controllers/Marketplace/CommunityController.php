@@ -67,9 +67,32 @@ class CommunityController extends Controller
         return view('marketplace.community.thread', [...compact('viewer', 'post', 'replies'), 'authors' => $viewer ? $this->authors->choices($viewer) : collect()]);
     }
 
-    public function permalink(int $entry)
+    public function permalink(Request $request, int $entry)
     {
-        return $this->returnToEntry(CommunityEntry::visible()->findOrFail($entry));
+        if (! $request->wantsJson()) {
+            return $this->returnToEntry(CommunityEntry::visible()->findOrFail($entry));
+        }
+
+        // The viewer shares a post's visibility, reactions and moderated discussion.
+        // A picture attached to a reply keeps its own likes within its parent's thread.
+        $viewer = $this->access->identity($request);
+        $photo = CommunityEntry::forFeed($viewer)->whereHas('photo')->findOrFail($entry);
+        $thread = $photo->parent_id ?? $photo->id;
+        $comments = CommunityEntry::visible()->with('photo')->where('parent_id', $thread)
+            ->orderBy('published_at')->orderBy('id')->paginate(self::COMMENTS_PER_PAGE);
+
+        return response()->json([
+            'author' => $photo->public_name, 'caption' => $photo->body, 'date' => $photo->published_at?->toDateString(),
+            'likes' => $photo->likes_count, 'liked' => (bool) $photo->viewer_likes,
+            'like' => $viewer ? route('marketplace.public.community.like', $photo->id) : null,
+            'reply' => $viewer ? route('marketplace.public.community.reply', $thread) : null,
+            'thread' => route('marketplace.public.community.show', $thread).'#comments',
+            'total' => $comments->total(), 'next' => $comments->nextPageUrl(),
+            'comments' => $comments->getCollection()->map(fn (CommunityEntry $reply) => [
+                'name' => $reply->public_name, 'text' => $reply->body ?: $reply->photo?->alt,
+                'url' => route('marketplace.public.community.permalink', $reply->id),
+            ]),
+        ])->header('Cache-Control', 'private, no-store')->header('Vary', 'Accept');
     }
 
     private function returnToEntry(CommunityEntry $item)
@@ -122,6 +145,10 @@ class CommunityController extends Controller
     public function store(Request $request, CommunityPhotos $photos, ?int $entry = null)
     {
         $this->submit($request, $photos, $entry);
+
+        if ($entry !== null && $request->wantsJson()) {
+            return response()->json(['status' => 'Submitted for review.'], 202);
+        }
 
         return redirect()->route('marketplace.public.community.mine')->with('status', 'Submitted for review.');
     }
@@ -202,6 +229,12 @@ class CommunityController extends Controller
 
             return $item;
         }, 3);
+
+        if ($request->wantsJson()) {
+            $fresh = CommunityEntry::forFeed($viewer)->findOrFail($item->id);
+
+            return response()->json(['likes' => $fresh->likes_count, 'liked' => (bool) $fresh->viewer_likes]);
+        }
 
         return $this->returnToEntry($item);
     }

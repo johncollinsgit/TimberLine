@@ -20,7 +20,7 @@
     @yield('dialogs')
     <aside class="try-footer">
         @yield('counterpart')
-        <a class="try-link" href="#main">Back to top ↑</a>
+        <a class="try-link" href="#main">Back to top</a>
     </aside>
     <div class="try-toast" role="status" aria-live="polite"></div>
 </article>

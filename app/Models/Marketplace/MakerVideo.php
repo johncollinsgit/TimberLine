@@ -2,6 +2,7 @@
 
 namespace App\Models\Marketplace;
 
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -22,11 +23,54 @@ class MakerVideo extends Model
 
     protected $guarded = [];
 
-    protected $hidden = ['source_path', 'render_path'];
+    protected $hidden = ['source_path', 'render_path', 'studio_options'];
 
     protected function casts(): array
     {
-        return ['publish_at' => 'datetime', 'revision' => 'integer', 'duration' => 'float'];
+        return ['publish_at' => 'datetime', 'revision' => 'integer', 'duration' => 'float', 'studio_options' => 'array'];
+    }
+
+    public function scopeEditable(Builder $query): Builder
+    {
+        return $query->where(fn ($sources) => $sources->where('source_type', '!=', self::YOUTUBE)
+            ->orWhere(fn ($pending) => $pending->where('status', 'draft')->whereNull('render_path')->whereNull('publish_at'))
+            ->orWhere(fn ($linked) => $linked->where('source_type', self::YOUTUBE)->published()));
+    }
+
+    // YouTube's public calendar uses Pacific time. The archive predates Studio
+    // and has its verified original instant in publish_at, before the import.
+    public function youtubePublishedAt(): ?CarbonImmutable
+    {
+        if (! preg_match('~^https://www\.youtube\.com/watch\?v=([\w-]{11})$~D', (string) $this->source_post_url, $match)) {
+            return null;
+        }
+        $instant = $this->studio_options['youtube_published_at'] ?? null;
+        if ($instant) {
+            return CarbonImmutable::parse($instant)->setTimezone('America/Los_Angeles');
+        }
+
+        $archive = config('marketplace.youtube_films', [])[$match[1]] ?? null;
+        if ($archive && $this->publish_at && $this->created_at && $this->publish_at->lt($this->created_at)
+            && $archive['maker_slug'] === $this->maker?->slug) {
+            return $this->publish_at->toImmutable()->setTimezone('America/Los_Angeles');
+        }
+
+        return null;
+    }
+
+    public function commentsEnabled(): bool
+    {
+        return ($this->studio_options['comments'] ?? true) && ! ($this->studio_options['children'] ?? false);
+    }
+
+    public function releaseStatus(): string
+    {
+        return ($this->studio_options['visibility'] ?? 'public') === 'unlisted' ? 'unlisted' : 'approved';
+    }
+
+    public function shareKey(): string
+    {
+        return hash_hmac('sha256', implode(':', ['unlisted', $this->id, $this->revision, $this->publish_at?->timestamp]), config('app.key'));
     }
 
     public function maker(): BelongsTo

@@ -32,6 +32,7 @@ class MarketplaceReconcile extends Command
                     app(\App\Http\Controllers\Marketplace\StripeWebhookController::class)->process($event);
                 }
             }
+            app(\App\Services\Marketplace\MarketplaceNativeCheckout::class)->recoverMissingSessions((int) $this->option('limit'));
             foreach (\App\Models\Marketplace\Checkout::where('provider', 'stripe')->whereNotNull('provider_session_ref')->whereIn('status', ['ready', 'unknown', 'sending', 'paid'])->oldest('updated_at')->limit(max(1, min(100, (int) $this->option('limit'))))->get() as $checkout) {
                 try {
                     app(\App\Services\Marketplace\MarketplaceNativeCheckout::class)->reconcile($checkout);

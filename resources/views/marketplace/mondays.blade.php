@@ -41,7 +41,7 @@
                     @if($feature->kind === 'perk')
                         <a class="text-link" href="{{ route('marketplace.public.market-life') }}">Check perk eligibility</a><br>
                     @endif
-                    <a class="text-link" href="{{ route('marketplace.public.markets.show', $feature->market->slug) }}">{{ $feature->market->name }} →</a>
+                    <a class="text-link" href="{{ route('marketplace.public.markets.show', $feature->market->slug) }}">{{ $feature->market->name }}</a>
                 </article>
             @endforeach
         </div>
@@ -54,7 +54,7 @@
                 <small>{{ $market->dateLabel() }}</small>
                 <h3>{{ $market->name }}</h3>
                 <p>{{ $market->address }}</p>
-                <a class="text-link" href="{{ route('marketplace.public.markets.show', $market->slug) }}">Market details →</a>
+                <a class="text-link" href="{{ route('marketplace.public.markets.show', $market->slug) }}">Market details</a>
             </article>
         @empty
             <p>No published dates here in the next seven days. <a class="text-link" href="{{ route('marketplace.public.markets') }}">See the full calendar</a></p>

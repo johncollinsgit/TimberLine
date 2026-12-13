@@ -246,3 +246,52 @@ test('organizers manage only their own roster and see only their event’s live 
     $this->organizer->update(['active' => false]);
     $this->post($path($event), ['maker_id' => $maker->id, 'action' => 'invite'])->assertForbidden();
 });
+
+test('approved hosts edit a market pin once and HQ reviews moves affecting vendors', function () {
+    config(['marketplace.google_maps.key' => 'qa-browser-key', 'marketplace.google_maps.map_id' => 'qa-id']);
+    $market = organizerMarket('Summer Pin Market');
+    $market->update(['timezone' => 'America/New_York']);
+    $market->refresh();
+    organizerGrant($this->organizer, $market, $this->staff);
+    $url = $this->host.'/organizer/date-requests';
+    $fields = ['market_id' => $market->id, 'request_id' => (string) Str::uuid(), 'name' => $market->name,
+        'revision' => \App\Services\Marketplace\MarketLocation::version($market), 'address' => '33 East Street', 'timezone' => $market->timezone,
+        'starts_at' => $market->starts_at->copy()->tz($market->timezone)->format('Y-m-d\TH:i'),
+        'ends_at' => $market->ends_at->copy()->tz($market->timezone)->format('Y-m-d\TH:i'), 'latitude' => '34.95123', 'longitude' => '-82.4321'];
+    $this->withSession(['marketplace_identity' => $this->other->id])->post($url, $fields)->assertForbidden();
+    $this->withSession(['marketplace_identity' => $this->organizer->id])->get($this->host.'/organizer/setup?change_market='.$market->id)
+        ->assertOk()->assertSee('qa-browser-key')->assertSee('data-location-editor')->assertSee($fields['revision']);
+    $this->post($url, [...$fields, 'latitude' => ''])->assertSessionHasErrors('latitude');
+    $this->post($url, [...$fields, 'longitude' => '200'])->assertSessionHasErrors('longitude');
+    $this->post($url, $fields)->assertRedirect($this->host.'/organizer');
+    $this->post($url, $fields)->assertRedirect($this->host.'/organizer');
+    $this->post($url, [...$fields, 'request_id' => (string) Str::uuid()])->assertSessionHasErrors('revision');
+    $market->refresh();
+    expect($market->address)->toBe('33 East Street')->and($market->source->external())->toBeFalse()
+        ->and((float) $market->source->latitude)->toBe(34.95123);
+    $this->get($this->host.'/markets?south=34&north=35&west=-83&east=-82')->assertOk()->assertSee($market->name)->assertSee('34.95123');
+    $maker = Maker::create(['name' => 'Potter', 'slug' => 'qa-booth', 'city' => 'Easley', 'story' => 'Pots', 'status' => 'approved']);
+    $market->makers()->attach($maker->id, ['status' => 'approved']);
+    \App\Models\Marketplace\Membership::create(['maker_id' => $maker->id, 'identity_id' => $this->other->id, 'active' => true, 'role' => 'owner']);
+    $entrance = [...$fields, 'request_id' => (string) Str::uuid(), 'latitude' => '34.9515',
+        'revision' => \App\Services\Marketplace\MarketLocation::version($market)];
+    $this->post($url, $entrance)->assertRedirect($this->host.'/organizer');
+    $market->refresh();
+    expect((float) $market->source->latitude)->toBe(34.9515);
+    $move = [...$fields, 'request_id' => (string) Str::uuid(), 'address' => '84 Paper Lane', 'latitude' => '35.1',
+        'revision' => \App\Services\Marketplace\MarketLocation::version($market)];
+    $this->post($url, $move)->assertRedirect();
+    expect($market->fresh()->address)->toBe('33 East Street');
+    $this->assertDatabaseMissing('marketplace_customer_notifications', ['kind' => 'market_change']);
+    $queued = \App\Models\Marketplace\Operation::where('kind', 'market_date_request')->where('status', 'requested')->sole();
+    $this->actingAs($this->staff)->get('https://app.theeverbranch.test/marketplace/operations/date-requests/'.$queued->id)
+        ->assertOk()->assertSee('33 East Street')->assertSee('84 Paper Lane')->assertSee('35.1');
+    $this->post('https://app.theeverbranch.test/marketplace/operations/markets',
+        [...$move, 'kind' => 'market', 'status' => 'published', 'proposal_id' => $queued->id])->assertRedirect();
+    expect($market->fresh()->address)->toBe('84 Paper Lane')->and((float) $market->fresh()->source->latitude)->toBe(35.1);
+    $this->assertDatabaseHas('marketplace_customer_notifications', ['kind' => 'market_change', 'identity_id' => $this->other->id, 'subject_id' => $market->id]);
+    $this->post($url, [...$move, 'request_id' => (string) Str::uuid(), 'latitude' => '33.42',
+        'revision' => \App\Services\Marketplace\MarketLocation::version($market->fresh())])->assertRedirect();
+    expect((float) $market->fresh()->source->latitude)->toBe(35.1);
+    $this->assertDatabaseHas('marketplace_operations', ['kind' => 'market_date_request', 'status' => 'requested']);
+});

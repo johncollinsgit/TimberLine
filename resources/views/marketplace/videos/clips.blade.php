@@ -20,10 +20,15 @@
                     @include('marketplace.videos.media', ['detail' => true])
                     <div class="clip-top"></div>
                     <div class="clip-label">
+                        @include('marketplace.videos.disclosures')
                         <a class="clip-maker" href="{{ $makerUrl }}">@include('marketplace.partials.craft-avatar', ['maker' => $video->maker])<strong>{{ $video->maker->name }}</strong></a>
                         <button class="clip-name" data-clip-open>{{ $video->title }}</button>
+                        @include('marketplace.videos.views')
                     </div>
-                    <div class="clip-tools">@include('marketplace.videos.save')</div>
+                    <div class="clip-tools">
+                        @include('marketplace.videos.engagement', ['clipTray'=>true])
+                        @include('marketplace.videos.save')
+                    </div>
                 </div>
                 <dialog class="clip-sheet" data-sheet="comment" aria-label="Comments">
                     <form method="dialog"><button class="clip-close" aria-label="Close">×</button></form>
@@ -38,6 +43,7 @@
                     <h2>{{ $video->title }}</h2>
                     @include('marketplace.videos.transcript', ['clipSuffix' => '-'.$video->id, 'cards' => collect()])
                     <a class="clip-option" href="{{ $watchUrl }}">Full player and products</a>
+                    @include('marketplace.videos.related')
                     <a class="clip-option" href="{{ $makerUrl }}">Visit {{ $video->maker->name }}</a>
                     <button class="clip-option" data-open-library>Watch later</button>
                     @if(app(\App\Services\Marketplace\MarketplaceAccess::class)->identity(request()))

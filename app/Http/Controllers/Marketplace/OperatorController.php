@@ -111,8 +111,10 @@ class OperatorController extends Controller
             }
             $readiness['promotion_subsidy_limit_cents'] = MarketplaceShopify::cents($data['promotion_subsidy_limit']);
             if (config('marketplace.checkout_provider') === 'everbranch') {
-                $native = $request->validate(['shipping_per_maker' => ['required', 'regex:/^[0-9]{1,5}(\.[0-9]{1,2})?$/'], 'promotion_percent' => ['required', 'numeric', 'min:0', 'max:100']]);
-                $readiness['shipping_per_maker_cents'] = MarketplaceShopify::cents($native['shipping_per_maker']);
+                $native = $request->validate(['shipping_per_maker' => [app(\App\Services\Marketplace\MarketplaceFedEx::class)->required() ? 'exclude' : 'required', 'regex:/^[0-9]{1,5}(\.[0-9]{1,2})?$/'], 'promotion_percent' => ['required', 'numeric', 'min:0', 'max:100']]);
+                if (isset($native['shipping_per_maker'])) {
+                    $readiness['shipping_per_maker_cents'] = MarketplaceShopify::cents($native['shipping_per_maker']);
+                }
                 $readiness['promotion_bps'] = MarketplaceShopify::cents((string) $native['promotion_percent']);
                 $readiness['free_shipping_promotion'] = $request->boolean('free_shipping_promotion');
                 if ($readiness['free_shipping_promotion']) {
@@ -146,9 +148,22 @@ class OperatorController extends Controller
     public function maker(Request $request, int $id)
     {
         $status = $request->validate(['status' => 'required|in:approved,pending,suspended'])['status'];
-        $maker = Maker::query()->findOrFail($id);
-        abort_unless($maker->memberships()->where('active', true)->where('role', 'owner')->exists(), 422);
-        $maker->forceFill(['status' => $status, 'approved_by' => $request->user()->id, 'approved_at' => $status === 'approved' ? now() : null])->save();
+        $maker = DB::transaction(function () use ($id, $request, $status) {
+            $maker = Maker::lockForUpdate()->findOrFail($id);
+            abort_unless($maker->memberships()->where('active', true)->where('role', 'owner')->exists(), 422);
+            $details = $maker->private_details ?? [];
+            if ($status === 'approved' && $maker->status !== 'approved' && empty($details['studio_revoked'])) {
+                DB::table('marketplace_video_invitations')->insertOrIgnore(['maker_id' => $id, 'created_at' => now(), 'updated_at' => now()]);
+                unset($details['video_access_requested']);
+                Audit::create(['actor_user_id' => $request->user()->id, 'action' => 'video.pilot_invited', 'subject_id' => $id]);
+            }
+            if ($status !== 'approved') {
+                unset($details['video_trust'],$details['studio_grant']['publish']);
+            }
+            $maker->forceFill(['status' => $status, 'private_details' => $details, 'approved_by' => $request->user()->id, 'approved_at' => $status === 'approved' ? now() : null])->save();
+
+            return $maker;
+        });
         if ($status !== 'approved') {
             foreach ($maker->listings()->whereNotNull('published_revision')->get() as $listing) {
                 app(MarketplaceShopify::class)->pause($listing);
@@ -172,6 +187,7 @@ class OperatorController extends Controller
                 $listing->forceFill(['status' => 'paused', 'published_revision' => null])->save();
             }
             if ($data['action'] === 'location') {
+                abort_if(app(\App\Services\Marketplace\MarketplaceFedEx::class)->required(), 422);
                 $fee = $request->validate(['shipping_fee' => ['nullable', 'regex:/^[0-9]{1,5}(\.[0-9]{1,2})?$/']])['shipping_fee'] ?? null;
                 $listing->forceFill(['shipping_fee_cents' => $fee !== null ? MarketplaceShopify::cents($fee) : null])->save();
                 Audit::create(['actor_user_id' => $request->user()->id, 'action' => 'listing.shipping_rate_updated', 'subject_id' => $listing->id, 'details' => ['shipping_fee_cents' => $listing->shipping_fee_cents]]);

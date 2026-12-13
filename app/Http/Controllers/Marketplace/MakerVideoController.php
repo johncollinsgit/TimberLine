@@ -11,7 +11,9 @@ use App\Services\Marketplace\MakerVideoCatalog;
 use App\Services\Marketplace\MakerVideoQualities;
 use App\Services\Marketplace\MakerVideoSales;
 use App\Services\Marketplace\MakerVideoUploads;
+use App\Services\Marketplace\MakerYouTubeLibrary;
 use App\Services\Marketplace\MarketplaceAccess;
+use App\Services\Marketplace\VideoStudioOptions;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -21,14 +23,46 @@ use Throwable;
 
 class MakerVideoController extends Controller
 {
-    public function index(Request $request, int $id, MarketplaceAccess $access)
+    public function index(Request $request, int $id, MarketplaceAccess $access, MakerYouTubeLibrary $youtube)
     {
         $maker = $access->maker($request, $id);
+        $invited = $maker->status === 'approved' && MakerVideo::invited($id);
+        $filters = $request->validate(['q' => 'nullable|string|max:160', 'kind' => 'nullable|in:short,long,draft,scheduled,review,unlisted,changes,approved']);
+        $all = MakerVideo::where('maker_id', $id);
+        $counts = (clone $all)->selectRaw("COUNT(*) as total, SUM(CASE WHEN status = 'draft' THEN 1 ELSE 0 END) as drafts, SUM(views) as views")->first();
+        $kind = $filters['kind'] ?? null;
+        $videos = $all->with('maker')->when($filters['q'] ?? null, fn ($q, $term) => $q->where(fn ($search) => $search->where('title', 'like', '%'.$term.'%')
+            ->orWhere('studio_options->keywords', 'like', '%'.$term.'%')->orWhere('studio_options->playlist', 'like', '%'.$term.'%')))
+            ->when($kind, fn ($q) => match ($kind) {
+                'short', 'long' => $q->where('format', $kind),
+                'scheduled' => $q->whereIn('status', ['approved', 'unlisted'])->where('publish_at', '>', now()),
+                'approved', 'unlisted' => $q->where('status', $kind)->where('publish_at', '<=', now()),
+                default => $q->where('status', $kind),
+            })->latest('updated_at')->latest('id')->paginate(20)->withQueryString();
+        $channel = $invited ? $youtube->channel($maker) : null;
 
-        return view('marketplace.videos.studio', [
-            'maker' => $maker, 'invited' => $maker->status === 'approved' && MakerVideo::invited($id),
-            'videos' => MakerVideo::where('maker_id', $id)->orderByDesc('updated_at')->paginate(20),
-        ]);
+        return response()->view('marketplace.videos.studio', compact('maker', 'invited', 'videos', 'counts', 'channel', 'kind'))
+            ->header('Cache-Control', 'private, no-store');
+    }
+
+    public function youtube(Request $request, int $id, MarketplaceAccess $access, MakerYouTubeLibrary $youtube)
+    {
+        $maker = $access->maker($request, $id);
+        abort_unless($maker->status === 'approved' && MakerVideo::invited($id), 403);
+        if ($request->isMethod('get')) {
+            try {
+                $films = $youtube->available($maker);
+            } catch (ValidationException $error) {
+                return redirect()->route('marketplace.public.maker.videos', $id)->withErrors($error->errors());
+            }
+
+            return response()->view('marketplace.videos.youtube-import', compact('maker', 'films'))->header('Cache-Control', 'private, no-store');
+        }
+        $ids = $request->validate(['films' => 'required|array|list|min:1|max:50', 'films.*' => ['required', 'distinct:strict', 'string', 'regex:/^[\w-]{11}$/D']]);
+        $count = $youtube->import($maker, $ids['films']);
+
+        return redirect()->route('marketplace.public.maker.videos', [$id, 'kind' => 'draft'])
+            ->with('status', $count ? $count.' private '.str('draft')->plural($count).' added. Attach each original video to finish.' : 'No new public videos were available.');
     }
 
     public function requestAccess(Request $request, int $id, MarketplaceAccess $access)
@@ -67,6 +101,9 @@ class MakerVideoController extends Controller
 
         return view('marketplace.videos.editor', [
             'maker' => $maker, 'video' => $video, 'invited' => $invited, 'options' => $options,
+            'related' => MakerVideo::published()->where('maker_id', $id)->whereKeyNot((int) $videoId)->latest('publish_at')->get(['id', 'title']),
+            'playlists' => MakerVideo::where('maker_id', $id)->whereNotNull('studio_options')->get(['studio_options'])
+                ->pluck('studio_options.playlist')->filter()->unique()->sort(),
             'tags' => $tags, 'sales' => $byTag, 'summary' => $sales->summary($maker, $tagIds),
         ]);
     }
@@ -110,6 +147,14 @@ class MakerVideoController extends Controller
             'tags.*.end' => 'nullable|integer|min:1|max:14400',
         ])->validate();
         $submit = $data['action'] !== 'draft';
+        if ($submit && app(\App\Services\Marketplace\SellerLaunch::class)->enforced()) {
+            $request->validate(['rights' => 'required|accepted'], ['rights.required' => 'Confirm you have permission to publish this video.']);
+        }
+        $studio = app(VideoStudioOptions::class);
+        $options = $studio->read($request, $maker, $submit);
+        if ($submit && $request->boolean('rights')) {
+            $options['rights_confirmed_at'] = now()->toISOString();
+        }
         $trust = $data['action'] === 'publish' ? $maker->videoTrustVersion() : null;
         abort_if($data['action'] === 'publish' && ! $trust, 403);
         $sourceUrl = ! empty($data['source_post_url']) ? \App\Services\Marketplace\MakerSocialImport::postUrl($data['source_post_url']) : null;
@@ -150,17 +195,40 @@ class MakerVideoController extends Controller
             throw new \RuntimeException('The private source video could not be stored.');
         }
         $obsolete = [];
+        $cover = null;
         try {
-            $video = DB::transaction(function () use ($maker, $videoId, $data, $path, $file, $tags, $vtt, $start, $end, $submit, $sourceUrl, &$obsolete) {
-                $video = $videoId ? MakerVideo::where('maker_id', $maker->id)->lockForUpdate()->findOrFail($videoId) : new MakerVideo(['maker_id' => $maker->id]);
+            $cover = $studio->thumbnail($request, $maker);
+            $removeCover = $request->boolean('remove_cover');
+            $video = DB::transaction(function () use ($maker, $videoId, $data, $path, $file, $tags, $vtt, $start, $end, $submit, $sourceUrl, $options, $cover, $removeCover, &$obsolete) {
+                $video = $videoId ? MakerVideo::where('maker_id', $maker->id)->editable()->lockForUpdate()->findOrFail($videoId) : new MakerVideo(['maker_id' => $maker->id]);
                 abort_if((int) $video->revision !== (int) $data['revision'], 409, 'This draft changed. Reload before saving.');
+                $import = $video->source_type === MakerVideo::YOUTUBE;
+                if ($import && ($submit || $video->status !== 'draft') && ! $path) {
+                    throw ValidationException::withMessages(['source' => 'Attach the original video before submitting this YouTube draft.']);
+                }
+                $original = $video->youtubePublishedAt();
+                $priorCover = $video->studio_options['cover'] ?? null;
+                if ($cover || $removeCover) {
+                    $obsolete[] = $priorCover;
+                }
+                $options['cover'] = $cover ?? ($removeCover ? null : $priorCover);
                 if ($path) {
-                    $obsolete[] = $video->source_path;
+                    if (! $import) {
+                        $obsolete[] = $video->source_path;
+                    }
                     $video->source_path = $path;
                     $video->source_type = $file->getMimeType();
                 }
-                if ($path || array_key_exists('source_post_url', $data)) {
+                // Attaching the native file keeps the verified channel date. A
+                // different source must never inherit it from the previous film.
+                if (! $import && (array_key_exists('source_post_url', $data) || ($path && ! $original))) {
+                    if ($video->source_post_url !== $sourceUrl) {
+                        $original = null;
+                    }
                     $video->source_post_url = $sourceUrl;
+                }
+                if ($original) {
+                    $options['youtube_published_at'] = $original->utc()->toIso8601ZuluString();
                 }
                 if ($video->render_path) {
                     array_push($obsolete, ...MakerVideoQualities::files($video->render_path, (int) $video->revision));
@@ -169,7 +237,8 @@ class MakerVideoController extends Controller
                     'title' => $data['title'], 'description' => $data['description'] ?? null, 'format' => $data['format'], 'theme' => $data['theme'],
                     'trim_start' => $start, 'trim_end' => $end, 'captions' => $vtt, 'revision' => (int) $video->revision + 1,
                     'first_submitted_at' => $video->first_submitted_at ?? ($submit ? now() : null),
-                    'status' => $submit ? 'processing' : 'draft', 'duration' => null, 'publish_at' => null,
+                    'status' => $submit ? 'processing' : 'draft', 'duration' => $import && ! $path ? $video->duration : null,
+                    'studio_options' => $options, 'publish_at' => $submit ? $options['scheduled_at'] : null,
                     'render_path' => null, 'review_note' => null, 'reviewer_user_id' => null,
                 ])->save();
                 $video->tags()->whereNotIn('product_key', array_keys($tags))->update(['active' => false]);
@@ -180,6 +249,9 @@ class MakerVideoController extends Controller
                 return $video;
             });
         } catch (Throwable $error) {
+            if ($cover) {
+                $disk->delete($cover);
+            }
             if ($path) {
                 $disk->delete($path);
             }
@@ -205,11 +277,22 @@ class MakerVideoController extends Controller
     {
         $video = $this->ownedVideo($access->maker($request, $id), $videoId);
 
-        return response()->file(Storage::disk('marketplace_video')->path($video->source_path), ['Content-Type' => $video->source_type]);
+        abort_if($video->source_type === MakerVideo::YOUTUBE, 404);
+
+        return response()->file(Storage::disk('marketplace_video')->path($video->source_path), ['Content-Type' => $video->source_type, 'Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff']);
+    }
+
+    public function cover(Request $request, int $id, int $videoId, MarketplaceAccess $access)
+    {
+        $video = $this->ownedVideo($access->maker($request, $id), $videoId);
+        $path = $video->studio_options['cover'] ?? ($video->render_path ? $video->render_path.'.jpg' : null);
+        abort_unless($path && Storage::disk('marketplace_video')->exists($path), 404);
+
+        return response()->file(Storage::disk('marketplace_video')->path($path), ['Content-Type' => 'image/jpeg', 'Cache-Control' => 'private, no-store']);
     }
 
     private function ownedVideo(Maker $maker, int $videoId): MakerVideo
     {
-        return MakerVideo::where('maker_id', $maker->id)->where('source_type', '!=', MakerVideo::YOUTUBE)->findOrFail($videoId);
+        return MakerVideo::where('maker_id', $maker->id)->editable()->findOrFail($videoId);
     }
 }

@@ -90,6 +90,7 @@
     <p><a class="text-link" href="{{ route('marketplace.public.plus.preferences') }}">Event alerts and saved markets</a></p>
     <p><a class="text-link" href="{{ route('marketplace.public.pickup.asks') }}">Your pickup requests</a></p>
     <section aria-label="Your workspaces" class="hub-cards">
+        <a id="orders" href="{{ route('marketplace.public.account.orders') }}"><h2>Your orders</h2><p>Find a purchase, its maker and the market where you met.</p></a>
         <a href="{{ route('marketplace.public.market-life') }}"><h2>My Markets</h2><p>Saved dates, private perks and your Market Mondays emails.</p></a>
         <a href="{{ route('marketplace.public.social.hub') }}"><h2>Your community</h2><p>Friends, maker circles and invitations.</p></a>
         <a href="{{ route('marketplace.public.account.favorites') }}"><h2>Favorites &amp; Top 8</h2><p>Saved products, likes, and the makers you want to feature.</p></a>
@@ -118,11 +119,6 @@
             @if($profile?->has_photo)<label class="check"><input type="checkbox" name="remove_photo" value="1"> Remove current photo</label>@endif
             <div role="status" data-photo-status></div><button class="button">Save profile</button>
         </form>
-    </section>
-    <section id="orders"><h2>Your orders</h2>
-        <a class="button secondary" href="{{ route('marketplace.public.channel.receipts') }}">Connected Shopify store receipts</a>
-        @forelse($orders as $order)<a class="order-summary panel" href="/account/orders/{{ $order->id }}"><div><strong>{{ $order->number }}</strong><p>{{ $order->created_at->format('M j, Y') }} · {{ $order->group_key === 'shipping' ? 'Shipping' : 'Market pickup' }} {{ $order->test_mode ? '· Test order' : '' }}</p></div><span>${{ number_format($order->total_cents/100,2) }}</span></a>
-        @empty<p>Orders placed with this email will appear here.</p><a class="text-link" href="/shop">Shop handmade goods</a>@endforelse{{ $orders->links('marketplace.partials.pagination') }}
     </section>
     <div class="account-foot"><p>Signed in as {{ $identity->email }}.</p>@if($shops->isEmpty())<a class="text-link" href="/sell">Open a maker shop</a>@endif @unless($organizes)<a class="text-link" href="{{ route('marketplace.public.organizer.setup') }}">Manage a market</a>@endunless
         <form action="/account/logout" method="post">@csrf<button class="text-button">Sign out</button></form>

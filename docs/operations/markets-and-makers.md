@@ -1,5 +1,7 @@
 # Markets and Makers
 
+Start with the [seller pilot guide](../markets-and-makers/README.md) and [launch checklist](../markets-and-makers/launch-checklist.md) for channel choice, implementation status and evidence. Native checkout is the site provider. Connected Shopify sellers can use the independent hosted channel with metered fees, subject to its own launch gates.
+
 Markets and Makers is a dedicated Everbranch merchant workspace and independent
 US/USD storefront. It sells approved Upstate South Carolina makers’ goods and
 pays makers as suppliers. Everbranch owns the catalog, allocated stock, checkout
@@ -10,7 +12,8 @@ publishing and dropshipping remain phase two.
 
 ## Organizer pilot and shopper rewards
 
-- The maker invitation is at `/invite`. The organizer invitation is at `/invite/market`. Each opens an installable page with guest exploration and its own app manifest. The organizer app starts at `/organizer/app`. Only the two public codes and public assets are precached. The example soap company at `/demo/soap` and market at `/demo/market` use sample data.
+- The maker QR at `/invite` offers the general app. The organizer QR at `/invite/market` leads to the public market demo and claim process. Both QR codes and public assets are available offline. The examples at `/demo/soap` and `/demo/market` use sample data.
+- Only an active account with an approved market organizer assignment can install Market Desk at `/organizer/app`. Its manifest at `/organizer/app/manifest` requires the same signed-in session. The installed app opens `/organizer`, where the dashboard checks current access again. A chosen account role or a pending claim grants no organizer access.
 - A listing can remain public without hosted applications. Organizer status and claim review still control access. In the vendor list, an approved organizer can invite an existing maker or give an outside vendor a private offer. Share private links only with their intended recipient. The list tracks form and license status and links to the organizer’s portal. Keep documents in that portal.
 - Paid offers default to a 72-hour hold after acceptance, bounded by the start of the event. The organizer can change confirmation, duration and expiry handling. Manual review is the default. Open invoices and payments under review prevent automatic release. The reminder task runs every 15 minutes. Event schedules require explicit opt-in. Email delivery also requires the existing marketplace email configuration. Outgoing reminders recheck the missing items.
 - Optional pilot terms apply only after enrollment. The first event is free. Each later confirmed, fully paid booth with a positive fee adds $1 up to $40 per event, or $0.75 up to $30 for a qualifying paid Everbranch subscription. The enrollment stores the terms. HQ reports an estimate. The app does not charge the organizer for pilot enrollment.
@@ -51,10 +54,7 @@ the Teams task runtime or a tenant-resolving shell. Read the
 Source photographs are documented in `public/images/marketplace/README.md`.
 Browser checks use emulated viewports; no physical Android tablet was attached.
 
-Live selling is planned, not implemented. A future session would reference
-approved makers, published products and optional market events; resulting orders
-would still use native stock, accepted terms and original-provider payment gates.
-There is no working video, chat, stream schedule or live-session checkout.
+Watch and Shorts support published video. Invited hosts can connect live providers and the directory can link to their players. Native live shopping, synchronized carts and live chat are outstanding. A video link never bypasses purchase eligibility.
 
 ## Event pickup reservations
 
@@ -64,7 +64,7 @@ A verified organizer opens pickup for a published event with an active pickup lo
 
 A private request never charges or creates a paid order. With no allocated units the product offers **Ask maker first**. Perishable and personalized products require item-specific collection and no-show terms and a maker-approved request for that buyer and quantity. The buyer accepts the displayed item terms before adding an event pickup to the bag. Checkout verifies the original terms, entitlement and stock again. Existing paid orders keep their original agreement.
 
-The marketplace inbox delivers pickup reminders and proposal updates. A maker enters the customer’s pickup code and records who collected the goods. The private handoff record is available to authorized staff. The organizer sees aggregate counts. Resellable items have a 48-hour window after the event ends. A confirmed new pickup moves the window. The scheduler submits a due refund through the order’s original provider with a stable request key and closes the pickup after the reconciled units are refunded. Provider disputes or ambiguous refunds remain in review. Perishable and personalized no-shows go to the maker and operator under the accepted terms.
+The marketplace inbox delivers pickup reminders and proposal updates. A maker enters the customer’s pickup code and records who collected the goods. The private handoff record is available to authorized staff. The organizer sees aggregate counts. The maker sets a window of 24–168 hours after closing in 24-hour steps, defaulting to 48. The accepted terms are frozen for each order. A confirmed new pickup moves the window. The scheduler submits a due refund through the order’s original provider with a stable request key and closes the pickup after the reconciled units are refunded. Provider disputes or ambiguous refunds remain in review. Perishable and personalized no-shows go to the maker and operator under the accepted terms.
 
 For a shipping alternative the buyer supplies an address in their private order page. Staff create a customer-paid shipping invoice in the original merchant account, using the shipping reference displayed under **Pickup operations**. Stripe and Shopify use the **mm_pickup_reference** metadata/custom attribute. PayPal uses the invoice reference. The server reads the provider’s invoice, checks the reference, amount, currency and buyer, then presents the quote for explicit consent. Shipping is enabled only after a matching provider payment. Staff must void an unused invoice at its provider when instructed, so a late payment cannot race a refund.
 
@@ -299,6 +299,8 @@ Verified payment commits that reservation once; confirmed unpaid expiry restores
 marketplace availability once, without returning those units to the original
 channel. Refunds do not silently restock inventory.
 
+In production the native shipping pilot requires a verified carrier setup and an unexpired packed FedEx quote. Historical flat estimates and other local test paths do not establish shipping readiness. Review the [carrier and payment instructions](../markets-and-makers/README.md#carrier-and-exception-handling).
+
 The cart shows separate shipping and pickup-location payment groups. Multiple
 makers may share shipping; pickup items must share one eligible pickup location.
 Paid groups are cleared once while other groups remain. Pending changed terms
@@ -419,13 +421,15 @@ Add a confirmed maker using their exact approved marketplace slug. An organizer 
 
 ### Watch and maker Studio
 
+Watch at `/watch` and long-film pages share a dark theater and a compact header. Search matches published video titles and maker names. Open **Library** for Watch later, optional playback history, topic filters and live shows. Short links preserve the selected shop, topic and playlist. On a phone, swipe sideways for more covers. Use **Play all** to enter the vertical feed.
+
 Open **Shorts** at `/watch?format=short` or follow a shared Short to start there. Swipe, scroll or press the up and down arrows to move through published films. The current maker and theme filters carry over as more films load. Only the visible film should play. A new visit starts muted. The speaker button, M key and native controls change sound for the rest of that feed, including newly loaded films. A browser may need a tap to allow audio. Reduced motion and data saver use tap-to-play. English captions remain available without forcing text over a Short. Film details and sharing use the current film’s own URL.
 
 For a long video, open the maker, featured market, or tagged items beside the player or below it on a phone. To feature a market, put its local market page URL on its own line in the video description. Only published markets with a matching site URL appear. Add a timed product tag in Studio to give viewers a button that jumps to the relevant moment.
 
-Watch is public at `/watch`. Customers, market organizers and other makers can browse **Starting a business**, **Behind the scenes** and **Maker showcases**, then filter short or long videos within a theme. Each post identifies the maker and links to their public business profile, videos, goods and approved upcoming market appearances. The channel has no public posting or commenting endpoint.
+Watch is public at `/watch`. A viewer can open a maker, tagged goods or a linked market. Eligible published videos allow comments and likes. Views count deduplicated native plays. Viewer reports go to operator review.
 
-A marketplace operator grants Studio access to an approved maker in **Watch review queue**. Only an active owner of that invited maker can create or submit a video at `/maker/{id}/studio`. Studio supports camera capture, file upload, editable English WebVTT, trim points and timed variant tags. The reviewer sees the trimmed output and can return it for changes or schedule publication in the marketplace time zone. Editing a published video withdraws the previous cut. Operators may select **Trust selected channel** for an invited maker. Its owner can then choose **Publish now** on individual videos. Rendering rechecks the same active trust grant before release. **Require editorial review** revokes that permission. Choosing **Submit for review** still sends a trusted maker’s video to the editorial queue. The source recording is private.
+Newly approved pilot makers get Studio with editorial review unless access has explicitly been revoked. A marketplace operator grants Studio access to an approved maker in **Watch review queue**. Only an active owner of that invited maker can create or submit a video at `/maker/{id}/studio`. Studio supports camera capture, file upload, editable English WebVTT, trim points and timed variant tags. The reviewer sees the trimmed output and can return it for changes or schedule publication in the marketplace time zone. Editing a published video withdraws the previous cut. Operators may select **Trust selected channel** for an invited maker. Its owner can then choose **Publish now** on individual videos. Rendering rechecks the same active trust grant before release. **Require editorial review** revokes that permission. Choosing **Submit for review** still sends a trusted maker’s video to the editorial queue. The source recording is private.
 
 For a PC-made episode, choose **Import a Windows Studio export** and select its approved public revision folder. The browser verifies the selected MP4 and caption file against their size and SHA-256 in `studio-package.json`. The maker reviews the proposed catalog matches and chooses the Watch theme. Draft, members-only and private manifests are ineligible. Available signed-in owners can download their product keys from **Manage your video catalog**.
 
@@ -434,6 +438,16 @@ The owner can enable review submissions or trusted direct publication when issui
 The app and long-running worker must share persistent private `storage/app/marketplace-video` storage. The maker editor uploads videos over 1 MiB in sequential 1 MiB parts over HTTPS. Current uploaders send each part as a raw binary request with its SHA-256 header so a 1 MiB part fits a 1 MiB request limit. The server also accepts older multipart clients when the request limit includes room for the form wrapper. The application enforces `MARKETPLACE_VIDEO_UPLOAD_MB` on the completed video (512 MiB by default). Private staging supports same-session retries, verifies each part and the final source, and expires after 24 hours. Run the application's scheduler to prune expired staging. Install FFmpeg with H.264/AAC and FFprobe on the worker; `MARKETPLACE_VIDEO_FFMPEG` and `MARKETPLACE_VIDEO_FFPROBE` accept executable paths. Run `php artisan queue:work maker_video --queue=maker-video --timeout=7200 --tries=2` with a supervisor stop grace period longer than the job. This dedicated database queue uses a 7500-second retry interval. Worker, codec and upload limits must be exercised with a real pilot upload before launch.
 
 The review queue summarizes the preceding 60 days of first submissions and attributed paid orders. The team can enter production minutes and costs on each video. Processing costs include only recorded fees on orders whose merchandise was entirely video-attributed. The summary marks missing or shared fees and unrecorded production spend so the operator can reconcile the result.
+### Maker Studio uploads
+
+An invited, approved maker owner can choose Upload video or Create Short from the shop’s Studio. Save draft keeps a private edit. Editing an existing release withdraws it until the replacement clears processing and any required review. A YouTube entry needs an attached file before conversion. A previously published provider link stays unchanged if the owner tries to save it without a file.
+
+From YouTube appears for mapped shops with an authorized read key. It lists eligible public uploads from the 50 newest entries, rechecks each selection, and skips videos already imported for that shop. The original YouTube public timestamp stays with that source across draft edits and native uploads. Show the date in Pacific time to match YouTube, independently of the market’s schedule and moderation. Pre-Studio archive rows use their verified historical publication time. It copies only metadata. Use the original file or the channel owner’s YouTube Studio download. Never use provider IDs as local file paths. Choosing an upload does not grant publishing rights.
+
+The editor supports a thumbnail from an image or playhead, trimming, English captions, chapter timestamps in the description, timed product cards, market links and a related public video from the same shop. A playlist groups releases on that shop. Custom images are re-encoded privately and copied into the reviewed render. Review the poster along with the cut. Check disclosures and permissions manually. The local checks do not detect copyright claims.
+
+The scheduled time uses the marketplace time zone. An editorial decision can delay a scheduled release. It cannot advance the maker’s requested time. Direct publishing still requires the same active trust grant at render completion. An unlisted release uses a revision-specific link with separate access checks for its poster, captions and film. Anyone with the link can watch, and a new edit invalidates the link. Unlisted releases stay out of public results. Children’s videos and unlisted releases have comments off.
+
 ### Modern Forestry’s official story film
 
 The owner-approved replacement uses the official Modern Forestry channel’s public

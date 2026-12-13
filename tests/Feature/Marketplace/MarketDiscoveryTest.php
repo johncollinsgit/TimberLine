@@ -338,3 +338,27 @@ test('only documented appearances attach to an approved maker and replay preserv
     $this->artisan('marketplace:import-market-events', $this->apply)->assertSuccessful();
     expect($christmas->makers()->sole()->pivot->status)->toBe('withdrawn');
 });
+
+test('search radius excludes bounding box corners before pagination and preserves date filters', function () {
+    $this->get($this->base.'/markets?distance=5')->assertSessionHasErrors(['near', 'south']);
+    $bounds = '?near=1&south=34.82&north=34.98&west=-82.49&east=-82.31';
+    $url = $this->base.'/markets'.$bounds;
+    $this->get($url.'&distance=500')->assertSessionHasErrors('distance');
+    for ($i = 0; $i <= 61; $i++) {
+        $corner = $i < 60;
+        $start = now()->addDays($i === 61 ? 2 : 1)->addMinutes($i);
+        $market = Market::create(['name' => 'Saturday ceramics '.$i, 'slug' => 'ceramics-'.$i, 'status' => 'published',
+            'address' => '42 River Road', 'starts_at' => $start, 'ends_at' => $start->copy()->addHours(3), 'created_by' => $this->staff->id]);
+        $market->source()->create(['source_key' => 'fixture:visit-'.$i, 'source_url' => 'https://organizer.example.test/calendar',
+            'verified_on' => now()->toDateString(), 'latitude' => 34.96, 'longitude' => $corner ? -82.33 : -82.4, 'content_hash' => hash('sha256', 'visit-'.$i)]);
+    }
+    config(['marketplace.google_maps.key' => 'qa-prefix', 'marketplace.google_maps.places' => true]);
+    $view = $this->get($url.'&distance=5&day=2026-12-08')->assertOk()->assertSee('data-places-enabled')
+        ->assertSee('name="distance" value="5"', false)->assertSee('1 date within 5 mi')->assertSee('ceramics-60')->assertDontSee('ceramics-59')->assertDontSee('ceramics-61');
+    expect($view->viewData('markets')->total())->toBe(1);
+    config(['marketplace.google_maps.key' => null]);
+    $this->get($url.'&distance=10')->assertOk()->assertDontSee('data-places-enabled')
+        ->assertViewHas('markets', fn ($markets) => $markets->total() === 62);
+    $this->get($url.'&distance=5&q=ceramics')->assertOk()
+        ->assertViewHas('markets', fn ($markets) => $markets->total() === 2);
+});

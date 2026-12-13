@@ -205,20 +205,20 @@ it('opens a private photo picker once, remembers the visited shop and forgets re
     $this->get($switch)->assertDontSee('Last opened');
 });
 
-it('keeps the maker page free of price schedules and accepts a profile with no catalog', function () {
+it('keeps fee details behind a link and accepts a profile with no catalog', function () {
     $site = 'https://marketsandmakers.test';
-    $this->get($site.'/sell')->assertOk()->assertSee('Start a free maker page')
-        ->assertSee('/seller-fees')->assertDontSee('6.5%')->assertDontSee('data-eb-volume');
+    $this->get($site.'/sell')->assertOk()->assertSee('Become a Maker')->assertSee('Free to list.')
+        ->assertSee('/seller-fees')->assertSeeInOrder(['data-guide-step="fees" hidden', '6.5%'], false)->assertDontSee('data-eb-volume');
     $new = Identity::create(['email' => 'new@example.test', 'active' => true]);
     $this->withSession(['marketplace_identity' => $new->id])->get($site.'/maker/switch')->assertRedirect($site.'/sell');
-    $this->get($site.'/sell')->assertOk()->assertSee('Products are optional')
+    $this->get($site.'/sell')->assertOk()->assertSee('Enter details by hand')
         ->assertSee('Fill from my website')->assertSee('Our community promise')
-        ->assertDontSee('6.5%')->assertDontSee('data-eb-volume')->assertDontSee('Watch shorts');
+        ->assertSeeInOrder(['data-guide-step="fees" hidden', '6.5%'], false)->assertDontSee('data-eb-volume')->assertDontSee('Watch shorts');
     $data = ['name' => 'Blue Glass', 'city' => 'Easley', 'story' => 'Fused glass magnets.'];
     $this->post($site.'/sell', $data)->assertSessionHasErrors('maker_promise');
     $response = $this->post($site.'/sell', [...$data, 'maker_promise' => 1]);
     $shop = $new->memberships()->sole()->maker;
-    $response->assertRedirect($site.'/maker/'.$shop->id);
+    $response->assertRedirect($site.'/maker/'.$shop->id.'/launch');
     expect($shop->status)->toBe('pending')->and($shop->listings()->count())->toBe(0);
     $this->get($site.'/maker/switch')->assertOk()->assertSeeText('Blue Glass')->assertSeeText('In review')->assertDontSeeText('Modern Forestry');
 });

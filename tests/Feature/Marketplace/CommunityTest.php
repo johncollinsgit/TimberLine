@@ -314,3 +314,46 @@ test('reactions and approved replies deliver private deduplicated notifications 
     $this->get($inbox)->assertDontSee('Someone commented');
     $this->get($permalink)->assertNotFound();
 });
+
+test('photo viewer shares visible reactions, paged public comments and the moderated reply path', function (): void {
+    $post = CommunityEntry::create([
+        'request_key' => (string) Str::uuid(), 'identity_id' => $this->other->id, 'actor_kind' => 'customer',
+        'public_name' => 'Blue pottery', 'body' => 'Just glazed', 'status' => 'published', 'published_at' => now()->subHour(),
+    ]);
+    CommunityPhoto::create(['entry_id' => $post->id, 'alt' => 'A blue plate', 'jpeg' => base64_encode('fixture')]);
+    $url = $this->community.'/entries/'.$post->id;
+    $discussion = $this->community.'/posts/'.$post->id;
+    $this->get($this->community)->assertOk()->assertSee('data-photo-entry="'.$url.'"', false);
+    $this->get($url)->assertRedirect($discussion);
+    $this->getJson($url)->assertOk()->assertJsonPath('author', 'Blue pottery')
+        ->assertJsonPath('like', null)->assertJsonPath('reply', null)->assertJsonPath('likes', 0)->assertJsonPath('total', 0)
+        ->assertDontSee('other@example.test')->assertDontSee('request_key')->assertDontSee('identity_id');
+    $this->postJson($url.'/like', ['liked' => true])->assertForbidden();
+    $this->withSession(['marketplace_identity' => $this->shopper->id]);
+    foreach ([true, true, false] as $liked) {
+        $this->postJson($url.'/like', ['liked' => $liked])->assertOk()->assertJson(['liked' => $liked, 'likes' => (int) $liked]);
+    }
+    $this->postJson($url.'/like', ['liked' => true])->assertOk();
+    $reply = ['request_key' => (string) Str::uuid(), 'actor' => 'customer', 'body' => 'Where can I see this?'];
+    $this->postJson($discussion.'/comments', $reply)->assertStatus(202);
+    $this->postJson($discussion.'/comments', $reply)->assertStatus(202);
+    expect($post->replies()->count())->toBe(1);
+    $this->getJson($url)->assertOk()->assertJsonPath('liked', true)->assertJsonPath('total', 0)
+        ->assertJsonPath('reply', $discussion.'/comments')->assertDontSee('Where can I see this?');
+    $first = $post->replies()->sole();
+    $first->update(['status' => 'published', 'published_at' => now()->subMinute()]);
+    $this->getJson($this->community.'/entries/'.$first->id)->assertNotFound();
+    foreach (range(1, 20) as $n) {
+        $first->replicate()->fill(['request_key' => (string) Str::uuid(), 'body' => 'Comment '.$n, 'published_at' => now()])->save();
+    }
+    $page = $this->getJson($url)->assertOk()->assertJsonPath('total', 21)->assertJsonCount(20, 'comments')
+        ->assertJsonPath('comments.0.text', $reply['body'])->assertDontSee('secret@example.test')->assertDontSee('Private profile name');
+    $this->getJson($page->json('next'))->assertOk()->assertJsonPath('comments.0.text', 'Comment 20')->assertJsonPath('next', null);
+    CommunityPhoto::create(['entry_id' => $first->id, 'alt' => 'A place setting', 'jpeg' => base64_encode('fixture')]);
+    $child = $this->community.'/entries/'.$first->id;
+    $this->getJson($child)->assertOk()->assertJsonPath('likes', 0)->assertJsonPath('reply', $discussion.'/comments');
+    $this->withSession(['marketplace_identity' => null])->getJson($url)->assertOk()->assertJsonPath('liked', false);
+    $post->update(['status' => 'withdrawn']);
+    $this->getJson($url)->assertNotFound();
+    $this->getJson($child)->assertNotFound();
+});

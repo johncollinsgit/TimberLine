@@ -284,7 +284,7 @@ test('export marketplace management browser fixtures', function (): void {
             $event->update(['cover_photo' => ['instagram' => ['handle' => 'fixturemarket', 'post' => 'fixtureMedia', 'type' => 'p', 'title' => 'Organizer gallery']]]);
         }
     }
-    foreach (['/', '/market-feed', '/markets', '/markets/fixture-market-3', '/makers', '/community/network', '/watch', '/watch/live', '/sell', '/shop', '/join', '/account', '/cart', '/demo/market', '/demo/soap'] as $path) {
+    foreach (['/', '/market-feed', '/markets', '/markets/fixture-market-3', '/makers', '/community/network', '/watch', '/watch/live', '/sell', '/seller-fees', '/shop', '/join', '/account', '/cart', '/demo/market', '/demo/soap'] as $path) {
         $response = $this->get('https://marketsandmakers.test'.$path)->assertOk();
         $fixture = $path === '/' ? 'shopper' : 'public-'.str_replace('/', '-', ltrim($path, '/'));
         file_put_contents($directory.'/'.$fixture.'.html', $response->getContent());
@@ -292,6 +292,9 @@ test('export marketplace management browser fixtures', function (): void {
     file_put_contents($directory.'/maker-invite.html', $this->get('https://marketsandmakers.test/join?role=maker&via=invite')->assertOk()->getContent());
     file_put_contents($directory.'/community-preview.html', $this->get('https://marketsandmakers.test/?preview=community')->assertOk()->getContent());
     file_put_contents($directory.'/member-feed.html', $this->withSession(['marketplace_identity' => $f['identity']->id])->get('https://marketsandmakers.test/')->assertOk()->getContent());
+    $applicant = Identity::create(['email' => 'applicant@fixture.test', 'active' => true]);
+    file_put_contents($directory.'/applicant.html', $this->withSession(['marketplace_identity' => $applicant->id])->get('https://marketsandmakers.test/sell')->assertOk()->getContent());
+    $this->withSession(['marketplace_identity' => $f['identity']->id]);
     file_put_contents($directory.'/member-passport.html', $this->get('https://marketsandmakers.test/account')->assertOk()->getContent());
     $this->app['session']->forget('marketplace_identity');
     $order = marketTestSale($f);
@@ -351,10 +354,65 @@ test('export marketplace management browser fixtures', function (): void {
         $commands = $this->get('https://marketsandmakers.test/maker/'.$f['maker']->id.'?tab='.$tab)->assertOk();
         file_put_contents($directory.'/maker-commands-'.$tab.'.html', $commands->getContent());
     }
+
+    // Exercise a real mix of local listings and catalog items with different title lengths.
+    Maker::create(['name' => 'Modern Forestry', 'slug' => 'modern-forestry-nmeiji', 'city' => 'Powdersville', 'status' => 'approved', 'story' => 'Sample candle shop']);
+    file_put_contents($directory.'/member-portfolio.html', $this->get('https://marketsandmakers.test/makers/modern-forestry-nmeiji')->assertOk()->getContent());
+    file_put_contents($directory.'/member-products.html', $this->get('https://marketsandmakers.test/makers/modern-forestry-nmeiji?section=products')->assertOk()->getContent());
+    $this->app['session']->forget('marketplace_identity');
+    file_put_contents($directory.'/guest-catalog.html', $this->get('https://marketsandmakers.test/shop')->assertOk()->getContent());
+
+    // Exercise a long mixed feed without changing any of the other fixtures.
+    foreach (range(1, 16) as $number) {
+        $listing = $f['listing']->replicate();
+        $listing->forceFill(['slug' => 'feed-cup-'.$number, 'title' => 'Studio cup '.$number, 'created_at' => now()->subDays($number)])->save();
+    }
+    foreach (range(1, 3) as $number) {
+        $url = 'https://marketsandmakers.test/?posts='.$number;
+        file_put_contents($directory.'/feed-page-'.$number.'.html', $this->get($url)->assertOk()->getContent());
+        file_put_contents($directory.'/feed-batch-'.$number.'.json', $this->getJson($url)->assertOk()->getContent());
+    }
+
     config(['marketplace.account_preview_user_ids' => [$f['owner']->id], 'marketplace.enabled' => false, 'marketplace.checkout_enabled' => false, 'marketplace.host' => '']);
     foreach (array_keys(array_merge(...array_values(\App\Services\Marketplace\MarketplaceManagementPresentation::groups()))) as $tab) {
         $response = $this->get('https://app.theeverbranch.test/marketplace/preview?tab='.$tab)->assertOk();
         file_put_contents($directory.'/preview-'.$tab.'.html', $response->getContent());
+    }
+    Http::assertNothingSent();
+});
+
+test('export marketplace management browser fixtures for maker market plans', function (): void {
+    if (getenv('MARKETPLACE_CONSOLE_FIXTURES') !== '1') {
+        $this->markTestSkipped('Synthetic market dates are only for the isolated browser checks.');
+    }
+    $this->withVite();
+    $this->travelTo(\Illuminate\Support\Carbon::parse('2027-04-10 12:00:00 UTC'));
+    $directory = storage_path('framework/testing/marketplace-console');
+    \Illuminate\Support\Facades\File::ensureDirectoryExists($directory);
+    $f = marketAdminFixture();
+    $f['maker']->update(['name' => 'Fieldstone Pottery']);
+    $events = [];
+    foreach ([
+        ['Travelers Rest Farmers Market', 'Trailblazer Park, Travelers Rest, SC', '2027-05-01 12:30', '/images/marketplace/events/trfm-vendor.jpg'],
+        ['Greenville Saturday Market', 'Main Street, Greenville, SC', '2027-05-22 12:00', null],
+        ['Greer Farmers Market', 'Greer City Park, Greer, SC', '2027-06-08 20:30', null],
+    ] as [$name, $address, $date, $photo]) {
+        $start = \Illuminate\Support\Carbon::parse($date, 'UTC');
+        $events[] = Market::create(['name' => $name, 'slug' => Str::slug($name), 'status' => 'published', 'created_by' => $f['owner']->id,
+            'address' => $address, 'timezone' => 'America/New_York', 'starts_at' => $start, 'ends_at' => $start->copy()->addHours(4), 'image_url' => $photo]);
+    }
+    $events[1]->source()->create(['source_key' => 'greenville:td-holiday-market-2026', 'source_url' => 'https://example.test/calendar',
+        'verified_on' => now()->toDateString(), 'content_hash' => hash('sha256', 'fixture-greenville')]);
+    $events[1]->makers()->attach($f['maker']->id, ['status' => 'approved', 'booth' => 'C8']);
+    $path = 'https://marketsandmakers.test/maker/'.$f['maker']->id.'/markets/plan';
+    $select = $this->withSession(['marketplace_identity' => $f['identity']->id])->get($path)->assertOk()->assertSee('C8');
+    $data = ['revision' => $select->viewData('revision'), 'choices' => [$select->viewData('choices')[$events[0]->id]]];
+    $review = $this->post($path, ['action' => 'review', ...$data])->assertOk()->assertDontSee('Greer Farmers Market');
+    $this->post($path, ['action' => 'save', 'receipt' => $review->viewData('receipt'), ...$data])->assertRedirect($path);
+    $saved = $this->get($path)->assertOk()->assertSee('Market details');
+    $return = $this->get($path)->assertOk()->assertViewHas('selected', [$events[0]->id]);
+    foreach (compact('select', 'review', 'saved', 'return') as $stage => $response) {
+        file_put_contents($directory.'/plan-'.$stage.'.html', $response->getContent());
     }
     Http::assertNothingSent();
 });

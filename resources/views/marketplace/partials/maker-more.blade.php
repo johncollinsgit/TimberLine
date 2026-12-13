@@ -3,6 +3,9 @@
     $approved = $maker->status === 'approved';
     $groups = [
         'Your shop' => [
+            'Shop setup' => in_array($maker->status, ['pending','approved'], true) ? route('marketplace.public.maker.setup', $maker->id) : null,
+            'Pickup & shipping' => in_array($maker->status, ['pending','approved'], true) ? route('marketplace.public.maker.delivery', $maker->id) : null,
+            'Choose market dates' => $canPlanMarkets ? route('marketplace.public.maker.market-plan', $maker->id) : null,
             'Products' => $base.'?tab=products',
             'Public profile' => route('marketplace.public.maker.profile.edit', $maker->id),
             'Bring your shop' => in_array($maker->status, ['pending','approved'], true) ? route('marketplace.public.bring', $maker->id) : null,

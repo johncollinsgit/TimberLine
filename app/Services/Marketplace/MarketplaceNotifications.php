@@ -115,6 +115,14 @@ class MarketplaceNotifications
         return true;
     }
 
+    public function postage(OrderLine $line, string $event, string $message): void
+    {
+        if ($line->order->test_mode) {
+            return;
+        }
+        $this->notifyOwners($line->maker, 'fedex_postage', $event, $line->order->number.' - '.$message);
+    }
+
     public function makerReturnRequested(Maker $maker, int $caseId): void
     {
         $this->notifyOwners($maker, 'return_requested', (string) $caseId, 'A customer requested a return. Review the item and reply with your instructions.');
@@ -142,6 +150,22 @@ class MarketplaceNotifications
     {
         $this->record($ask->identity_id, 'pickup_ask', $ask->id.':'.$ask->status, $ask->id, null,
             $ask->status === 'approved' ? 'Your event pickup request was approved. Review the terms and pay to reserve it.' : 'The maker declined your event pickup request.');
+    }
+
+    public function marketDetailsChanged(Market $market, int $auditId): void
+    {
+        $makers = DB::table('marketplace_market_makers')->where('market_id', $market->id)
+            ->whereIn('status', ['approved', 'invited', 'applied'])->pluck('maker_id')
+            ->merge(\App\Models\Marketplace\VendorAccount::where('market_id', $market->id)
+                ->whereIn('status', \App\Models\Marketplace\VendorAccount::ACTIVE)->pluck('maker_id'))
+            ->merge(\App\Models\Marketplace\MakerApplication::where('market_id', $market->id)
+                ->whereIn('status', ['confirmed', 'submitted', 'waitlisted', 'offered', 'revision'])->pluck('maker_id'));
+        $message = \Illuminate\Support\Str::limit($market->name.' · '.($market->status === 'published'
+            ? 'Market details changed. Check the time and address before setting up. '.$market->address
+            : 'This market is no longer on the public calendar. Contact the organizer.'), 245);
+        foreach (Maker::whereKey($makers->filter()->unique())->get() as $maker) {
+            $this->notifyOwners($maker, 'market_change', $auditId.':'.$maker->id, $message, subject: $market->id);
+        }
     }
 
     public function vendorReminder(Maker $maker, Market $market, int $vendorId, int $auditId, array $items, ?string $due): int

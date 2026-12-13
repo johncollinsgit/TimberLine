@@ -14,6 +14,7 @@ use App\Models\Marketplace\StoreLink;
 use App\Services\Marketplace\CommunityAuthors;
 use App\Services\Marketplace\MarketApplications;
 use App\Services\Marketplace\MarketCovers;
+use App\Services\Marketplace\MarketLocation;
 use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\MarketplaceNotifications;
 use Carbon\CarbonImmutable;
@@ -26,10 +27,18 @@ class MarketController extends Controller
     public function index(Request $request)
     {
         $filters = $this->discoveryFilters($request);
-        $filters['day'] = $request->validate(['day' => 'nullable|date_format:Y-m-d'])['day'] ?? null;
+        $extra = $request->validate([
+            'day' => 'nullable|date_format:Y-m-d',
+            'near' => 'nullable|required_with:distance|in:1',
+            'distance' => 'nullable|integer|in:'.implode(',', MarketLocation::RADII),
+            'south' => 'required_with:distance',
+        ]);
+        $filters['day'] = $extra['day'] ?? null;
+        $filters['distance'] = $extra['distance'] ?? null;
         $day = $filters['day'] ? CarbonImmutable::parse($filters['day'], 'America/New_York') : null;
         $markets = $this->discoveryMarkets($filters)
             ->when($day, fn ($query) => $query->where('starts_at', '<', $day->addDay()->utc())->where('ends_at', '>', $day->utc()))
+            ->when($filters['distance'], fn ($query) => MarketLocation::withinDistance($query, $filters))
             ->with(['makers' => fn ($q) => $q->where('marketplace_market_makers.status', 'approved')->where('marketplace_makers.status', 'approved')])
             ->with('source')->orderBy('starts_at')->orderBy('id')->paginate(60)->withQueryString();
 
@@ -110,7 +119,7 @@ class MarketController extends Controller
             // Resolve the current listing on each request so a claim, withdrawal or date change takes effect immediately.
             if ($organizerPage === 1) {
                 $dates = $this->discoveryMarkets($filters)->with('source')
-                    ->whereHas('source', fn ($query) => $query->whereNotNull('source_url'))
+                    ->whereHas('source', fn ($query) => $query->whereNotNull('source_url')->where('source_key', 'not like', 'local:pin:%'))
                     ->whereDoesntHave('organizers', fn ($query) => $query->where('status', 'approved'))
                     ->whereNotNull('description')->orderBy('starts_at')->orderBy('id')->limit(120)->get()
                     ->filter(fn (Market $market) => filled($market->description) && ! $covers->instagram($market))
@@ -176,17 +185,17 @@ class MarketController extends Controller
             $area->whereHas('source', fn ($source) => $source
                 ->whereBetween('latitude', [$filters['south'], $filters['north']])
                 ->whereBetween('longitude', [$filters['west'], $filters['east']]));
-            // A manually published market has no verified map pin yet. Keep it
+            // A manually published market may have no verified map pin yet. Keep it
             // findable in the default list; explicit map-area searches use pins only.
             if ($filters['default_area'] ?? false) {
-                $area->orWhereDoesntHave('source');
+                $area->orWhereDoesntHave('source', fn ($pin) => $pin->whereNotNull('latitude')->whereNotNull('longitude'));
             }
         });
     }
 
     public function save(Request $request)
     {
-        $data = $request->validate(['market_id' => 'nullable|integer', 'name' => 'required|string|max:160', 'kind' => 'required|in:market,show,popup', 'status' => 'required|in:draft,published,cancelled,completed', 'description' => 'nullable|string|max:10000', 'address' => 'required|string|max:3000', 'image_url' => 'nullable|url:https|max:1000', 'timezone' => 'required|timezone', 'starts_at' => 'required|date', 'ends_at' => 'required|date|after:starts_at', 'pickup_cutoff_at' => 'nullable|date|before_or_equal:ends_at', 'pickup_instructions' => 'nullable|string|max:3000', 'tax_address' => 'nullable|array', 'tax_address.line1' => 'nullable|string|max:200', 'tax_address.city' => 'nullable|string|max:100', 'tax_address.state' => 'nullable|string|size:2', 'tax_address.postal_code' => 'nullable|regex:/^[0-9]{5}(-[0-9]{4})?$/', 'tax_address.country' => 'nullable|in:US']);
+        $data = $request->validate([...MarketLocation::RULES, 'market_id' => 'nullable|integer', 'name' => 'required|string|max:160', 'kind' => 'required|in:market,show,popup', 'status' => 'required|in:draft,published,cancelled,completed', 'description' => 'nullable|string|max:10000', 'address' => 'required|string|max:3000', 'image_url' => 'nullable|url:https|max:1000', 'timezone' => 'required|timezone', 'starts_at' => 'required|date', 'ends_at' => 'required|date|after:starts_at', 'pickup_cutoff_at' => 'nullable|date|before_or_equal:ends_at', 'pickup_instructions' => 'nullable|string|max:3000', 'tax_address' => 'nullable|array', 'tax_address.line1' => 'nullable|string|max:200', 'tax_address.city' => 'nullable|string|max:100', 'tax_address.state' => 'nullable|string|size:2', 'tax_address.postal_code' => 'nullable|regex:/^[0-9]{5}(-[0-9]{4})?$/', 'tax_address.country' => 'nullable|in:US']);
         if ($request->boolean('offer_pickup') && $data['status'] === 'published') {
             $request->validate(['tax_address.line1' => 'required|string|max:200', 'tax_address.city' => 'required|string|max:100', 'tax_address.state' => 'required|regex:/^[A-Z]{2}$/', 'tax_address.postal_code' => 'required|regex:/^[0-9]{5}(-[0-9]{4})?$/', 'tax_address.country' => 'required|in:US']);
         }
@@ -208,7 +217,13 @@ class MarketController extends Controller
                 $data[$key] = empty($data[$key]) ? null : CarbonImmutable::parse($data[$key], $data['timezone'])->utc();
             }
             $before = $market->exists ? $market->only(['starts_at', 'ends_at', 'address', 'status']) : [];
-            $market->fill(array_diff_key($data, array_flip(['market_id', 'tax_address'])))->save();
+            if ($market->exists && isset($proposal?->payload['revision'])) {
+                abort_unless(hash_equals(MarketLocation::version($market), $proposal->payload['revision']), 409, 'The market changed after submission. Review the current listing.');
+            }
+            $addressChanged = $before && $before['address'] !== $data['address'];
+            $moved = $before && MarketLocation::moved($market, $data);
+            $market->fill(array_diff_key($data, array_flip(['market_id', 'tax_address', 'latitude', 'longitude'])))->save();
+            MarketLocation::save($market, $data, $addressChanged, null, $request->user()->id);
             if ($request->boolean('offer_pickup')) {
                 $pickup = $market->pickup_location_id ? PickupLocation::findOrFail($market->pickup_location_id) : new PickupLocation(['shopify_location_gid' => 'eb:market:'.$market->id]);
                 $pickup->fill(['tax_address' => array_filter($data['tax_address'] ?? []), 'name' => $market->name, 'address' => $market->address, 'instructions' => ($data['pickup_instructions'] ?? '')."\n".$market->starts_at->setTimezone($market->timezone)->format('M j, Y g:i a').'–'.$market->ends_at->setTimezone($market->timezone)->format('g:i a T'), 'active' => $market->status === 'published'])->save();
@@ -224,7 +239,11 @@ class MarketController extends Controller
                         ['requested_name' => $market->name, 'context' => $proposal->payload['context'], 'status' => 'requested']);
                 }
             }
-            if ($before && $market->pickup_location_id && $before != $market->only(['starts_at', 'ends_at', 'address', 'status'])) {
+            $changed = $before && ($moved || $before != $market->only(['starts_at', 'ends_at', 'address', 'status']));
+            if ($changed && $before['status'] === 'published') {
+                app(MarketplaceNotifications::class)->marketDetailsChanged($market, $audit->id);
+            }
+            if ($changed && $market->pickup_location_id) {
                 $openLine = fn ($q) => $q->whereNull('fulfilled_at')->whereColumn('refunded_quantity', '<', 'quantity');
                 Order::where('group_key', 'pickup:'.$market->pickup_location_id)->where('review_required', false)
                     ->whereHas('lines', fn ($q) => $openLine($q)->where(fn ($line) => $line->whereDoesntHave('eventPickup')

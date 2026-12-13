@@ -9,6 +9,7 @@ if (intro) {
     dismiss.addEventListener('click', () => {
         intro.hidden = true;
         try { localStorage.setItem(preference, '1'); } catch { /* Dismiss for this page only. */ }
-        document.querySelector('#feed .feed-tabs a[aria-current]')?.focus({preventScroll:true});
+        const next = intro.parentElement.querySelector('.market-intro ~ article a, .market-intro ~ .craft-empty a, .market-intro ~ nav a');
+        (next ?? intro.previousElementSibling?.querySelector('a'))?.focus({ preventScroll: true });
     });
 }

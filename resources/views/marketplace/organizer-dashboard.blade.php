@@ -47,7 +47,7 @@
             @if($editable || $market->cover_photo)
                 @include('marketplace.partials.event-cover-form')
             @endif
-            @if($editable)<a class="text-link" href="{{ route('marketplace.public.organizer.setup', ['change_market' => $market->id]) }}">Request a date or venue change</a>@endif
+            @if($editable)<a class="text-link" href="{{ route('marketplace.public.organizer.setup', ['change_market' => $market->id]) }}">Edit market &amp; location</a>@endif
             @foreach(['applied' => 'Maker requests', 'approved' => 'Approved roster', 'invited' => 'Open invitations'] as $status => $heading)
                 <section class="section-box"><h3>{{ $heading }} ({{ $roster->where('status', $status)->count() }})</h3>
                     @foreach($roster->where('status', $status) as $participant)

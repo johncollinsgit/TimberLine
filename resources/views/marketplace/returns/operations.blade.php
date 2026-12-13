@@ -2,7 +2,7 @@
 @section('title', 'Returns received by makers')
 @section('content')
 <div class="page-shell narrow stack">
-    <a class="back-link" href="{{ route('marketplace.operator.index', ['tab' => 'orders']) }}">← Customer orders</a>
+    <a class="back-link" href="{{ route('marketplace.operator.index', ['tab' => 'orders']) }}">Customer orders</a>
     <h1>Returns received by makers</h1>
     @forelse($cases as $case)
         <section class="panel stack">

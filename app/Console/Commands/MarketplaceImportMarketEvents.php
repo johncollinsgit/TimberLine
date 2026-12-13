@@ -175,6 +175,13 @@ class MarketplaceImportMarketEvents extends Command
             'latitude' => isset($event['latitude']) ? number_format((float) $event['latitude'], 6, '.', '') : null,
             'longitude' => isset($event['longitude']) ? number_format((float) $event['longitude'], 6, '.', '') : null, 'content_hash' => $hash];
         $source ??= new MarketSource(['source_key' => $event['source_key']]);
+        // Never move a reviewed local pin back to a feed's coordinates on replay.
+        if ($source->exists && Audit::where('subject_id', $market->id)->where('action', 'market.pin_changed')->exists()) {
+            if ($revision && $market->address !== $fields['address']) {
+                throw new \RuntimeException('Review the local map location before moving '.$event['source_key'].'.');
+            }
+            unset($meta['latitude'], $meta['longitude'], $meta['venue_slug']);
+        }
         $source->fill($meta);
         $this->line(($market->exists ? ($revision || $source->isDirty() ? 'Update' : 'Retain') : 'Add').' · '.$event['name'].' · '.$event['starts_at']);
         if ($apply && (! $market->exists || $revision || $source->isDirty())) {

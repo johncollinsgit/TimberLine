@@ -1,7 +1,31 @@
 <?php
 
+$forestryArchive = [];
+foreach ([
+    'pjLC3q3C0A0', 'BwxFTa6dSPw', 'GntVIlHJFPE', 'HJQGK6W-G5c', 'FbOw56bo94M', '6mNT1wiHbqw',
+    'IKAfYkxZ2EE', '6pvPXzNBQBY', 'eFwy1e2O64Q', '18cyYT7F69s', 'X7iGeYZvK5k',
+] as $episode) {
+    $forestryArchive[$episode] = [
+        'maker_slug' => 'modern-forestry-nmeiji',
+        'channel_id' => 'UCbzQ9XZQutOW1ufaeD0tPFg',
+        'poster' => 'images/marketplace/modern-forestry-podcast/'.$episode.'.webp',
+    ];
+}
+
 return [
-    'maker_invitation' => 'Sell your products, find new customers, find great markets, find your maker friends.',
+    'google_maps' => [
+        'key' => env('MARKETPLACE_GOOGLE_MAPS_KEY'),
+        'map_id' => env('MARKETPLACE_GOOGLE_MAP_ID'),
+        'places' => (bool) env('MARKETPLACE_GOOGLE_MAPS_PLACES', false),
+    ],
+    'seller_checks' => (bool) env('MARKETPLACE_SELLER_CHECKS', false),
+    'fedex' => [
+        'enabled' => (bool) env('MARKETPLACE_FEDEX_ENABLED', false),
+        'key' => env('MARKETPLACE_EASYPOST_KEY'),
+        'account' => env('MARKETPLACE_FEDEX_ACCOUNT'),
+        'labels' => (bool) env('MARKETPLACE_FEDEX_LABELS', false),
+        'live_verified' => (bool) env('MARKETPLACE_FEDEX_LIVE_VERIFIED', false),
+    ],
     // Default discovery window: Upstate South Carolina and nearby communities.
     // Moving the map or searching by name can discover events anywhere.
     'discovery_bounds' => ['south' => 34.40, 'north' => 35.25, 'west' => -83.10, 'east' => -81.65],
@@ -60,6 +84,7 @@ return [
     'currency' => 'USD',
     'youtube_read_key' => env('MARKETPLACE_YOUTUBE_READ_KEY'),
     'youtube_films' => [
+        ...$forestryArchive,
         'HvqxBaLTTiY' => [
             'maker_slug' => 'modern-forestry-nmeiji',
             'channel_id' => 'UCbzQ9XZQutOW1ufaeD0tPFg',

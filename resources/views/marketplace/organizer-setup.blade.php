@@ -1,5 +1,8 @@
 @extends('marketplace.layout')
 @section('title', 'Market organizer setup')
+@if($change || request('action') === 'propose')
+    @push('head') @vite('resources/js/marketplace-map.js') @endpush
+@endif
 @section('content')
 <div class="page-shell organizer-setup">
     <a class="text-link" href="{{ route('marketplace.public.account') }}">Your account</a>
@@ -12,19 +15,24 @@
     <div class="organizer-setup-grid">
     @if($change || request('action') === 'propose')
         <form class="panel stack" method="post" action="{{ route('marketplace.public.organizer.dates.store') }}">@csrf
-            <h2>{{ $change ? 'Request a date or venue change' : 'Propose a market date' }}</h2>
-            <p>Staff review the proposed date and venue before the public calendar changes.</p>
+            <h2>{{ $change ? 'Edit market & location' : 'Propose a market date' }}</h2>
+            @if($change)
+                <p>Small corrections go live when you save. Staff review changes to the schedule and moves that affect vendors or pickups.</p>
+                <input type="hidden" name="revision" value="{{ old('revision', \App\Services\Marketplace\MarketLocation::version($change)) }}">
+            @else
+                <p>Staff review the proposed date and venue before the public calendar changes.</p>
+            @endif
             <input type="hidden" name="request_id" value="{{ old('request_id', (string) Str::uuid()) }}">
             @if($change)<input type="hidden" name="market_id" value="{{ $change->id }}">@endif
             <label>Event name<input name="name" maxlength="160" required value="{{ old('name', $change?->name) }}"></label>
-            <label>Venue and public address<input name="address" maxlength="1000" required value="{{ old('address', $change?->address) }}"></label>
+            @include('marketplace.partials.market-location', ['event' => $change])
             <div class="form-grid">
                 <label>Starts<input type="datetime-local" name="starts_at" required value="{{ old('starts_at', $change?->starts_at?->timezone($change->timezone)->format('Y-m-d\TH:i')) }}"></label>
                 <label>Ends<input type="datetime-local" name="ends_at" required value="{{ old('ends_at', $change?->ends_at?->timezone($change->timezone)->format('Y-m-d\TH:i')) }}"></label>
             </div>
             <label>Time zone<input name="timezone" required value="{{ old('timezone', $change?->timezone ?? config('marketplace.timezone')) }}"></label>
-            <label>{{ $change ? 'What should staff know about this change?' : 'How can staff verify your role?' }}<textarea name="context" maxlength="1500" rows="2" required>{{ old('context') }}</textarea></label>
-            <button class="button">Send date proposal</button>
+            <label>{{ $change ? 'Notes for staff (optional)' : 'How can staff verify your role?' }}<textarea name="context" maxlength="1500" rows="2" @required(! $change)>{{ old('context') }}</textarea></label>
+            <button class="button">{{ $change ? 'Save changes' : 'Send date proposal' }}</button>
         </form>
     @else
     <form class="panel stack" method="post" action="{{ route('marketplace.public.organizer.claim') }}">@csrf
@@ -90,7 +98,7 @@
     @if($proposals->isNotEmpty())
         <section class="panel"><h2>Your date proposals</h2>
         @foreach($proposals as $proposal)
-            <p><strong>{{ $proposal->payload['name'] }}</strong> · {{ match($proposal->status) {'requested'=>'Awaiting review','applied'=>'Date saved by staff',default=>'Declined'} }}<br>
+            <p><strong>{{ $proposal->payload['name'] }}</strong> · {{ match($proposal->status) {'requested'=>'Awaiting review','applied'=>'Saved',default=>'Declined'} }}<br>
             {{ \Illuminate\Support\Carbon::parse($proposal->payload['starts_at'])->timezone($proposal->payload['timezone'])->format('M j, Y · g:i a T') }} · {{ $proposal->payload['address'] }}</p>
         @endforeach
         {{ $proposals->fragment('requests')->links('marketplace.partials.pagination') }}

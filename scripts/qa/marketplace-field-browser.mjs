@@ -15,7 +15,7 @@ for (const browser of [chromium, webkit]) {
             await page.route('**/*', async route => {
                 const {pathname} = new URL(route.request().url());
                 if (pathname === '/invite/markets') return route.fulfill({json:[]});
-                const fixture={'/invite':'invite-maker', '/hq':'operations-hq'}[pathname];
+                const fixture={'/invite':'invite-maker', '/join':'organizer-invite', '/hq':'operations-hq'}[pathname];
                 if (fixture) return route.fulfill({contentType:'text/html',body:readFileSync(dir+fixture+'.html')});
                 if (pathname.startsWith('/build/')||pathname.startsWith('/images/')) {
                     const path=resolve('public','.'+pathname);
@@ -24,14 +24,19 @@ for (const browser of [chromium, webkit]) {
                 }
                 return route.abort();
             });
-            for (const name of ['invite','hq']) {
-                await page.goto('https://marketsandmakers.test/'+name);
+            for (const name of ['invite','organizer-invite','hq']) {
+                const path = name === 'organizer-invite' ? 'join?role=market&via=invite' : name;
+                await page.goto('https://marketsandmakers.test/'+path);
                 if (name === 'invite') {
                     await page.locator('#code').evaluate(img=>img.decode());
                     assert.match(await page.locator('#target').getAttribute('href'), /join\?role=maker&via=invite/);
                     await page.locator('#big').click();
                     assert.equal(await page.locator('#big').getAttribute('aria-pressed'),'true');
                     await page.locator('#big').click();
+                } else if (name === 'organizer-invite') {
+                    assert.equal(await page.locator('#install, link[rel="manifest"]').count(), 0);
+                    assert.match(await page.locator('.explore').getAttribute('href'), /\/demo\/market$/);
+                    assert.match(await page.locator('.join').getAttribute('href'), /\/join\?role=market$/);
                 } else {
                     assert.match(await page.locator('.hq .total').innerText(),/\$2.25/);
                 }

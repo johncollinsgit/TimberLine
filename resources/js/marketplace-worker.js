@@ -1,4 +1,4 @@
-const version = 'mm-public-invite-v4';
+const version = 'mm-public-invite-v5';
 const cards = ['/invite', '/invite/market'];
 const offline = '/images/marketplace/offline.html';
 const assets = [offline, '/images/marketplace/markets-makers-wordmark.png','/images/marketplace/welcome/blue-ridge.webp','/images/marketplace/app-192.png','/images/marketplace/app-512.png'];

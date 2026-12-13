@@ -15,7 +15,7 @@
             <p>Your payment was collected by Markets &amp; Makers by Evergrove Software LLC. To request a return, open the item in Your orders and contact its maker.</p>
         @endif
         <div class="inline-actions">
-            <a class="button" href="/account#orders">Your orders</a>
+            <a class="button" href="{{ route('marketplace.public.account.orders') }}">Your orders</a>
             @if($attempt->status === 'paid')<a class="text-link" href="{{ route('marketplace.public.market-life') }}">My Markets</a>@endif
             <a href="/cart">Back to your bag</a>
         </div>

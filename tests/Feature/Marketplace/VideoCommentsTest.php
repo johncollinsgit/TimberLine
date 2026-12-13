@@ -136,3 +136,92 @@ test('older comments stay on their clip and invalid reports return privately to 
     $this->shopper->update(['active' => false]);
     $this->get($this->page)->assertDontSeeText('Comment number');
 });
+
+test('maker profiles separate portrait shorts from films and keep disclosures on the linked posters', function () {
+    $this->film->update(['duration' => 14, 'studio_options' => ['paid' => true]]);
+    $long = $this->film->replicate()->fill(['format' => 'long', 'duration' => 3662, 'title' => 'Clay & glaze', 'studio_options' => ['altered' => true]]);
+    $long->save();
+    $this->get($this->host.'/makers/clay')->assertOk()
+        ->assertSeeInOrder(['id="maker-videos"', 'mm-profile-shorts', 'href="'.$this->page.'"', $this->page.'/poster.jpg',
+            'Watch Pottery demo by Clay studio', 'Paid promotion', '0:14', 'mm-profile-films', 'href="'.$this->host.'/watch/'.$long->id.'"',
+            'Watch Clay &amp; glaze by Clay studio', 'Includes realistic altered or synthetic footage', '1:01:02'], false)
+        ->assertDontSee('film-play')->assertDontSee('data-video-template')->assertDontSeeText('Share video');
+    $this->get($this->host.'/makers/clay?section=products')->assertOk()->assertDontSee('id="maker-videos"', false);
+});
+
+test('native views come from playback, stay deduplicated and never count a preview', function (string $format) {
+    $this->film->update(['format' => $format, 'views' => 107]);
+    $this->get($this->host.'/makers/clay')->assertOk()->assertSee('href="'.$this->page.'"', false)
+        ->assertSee($this->page.'/poster.jpg')->assertDontSee('data-video-views=')->assertDontSee('data-video-like=')->assertDontSee('data-video-comment=');
+    foreach ([$this->host, $this->page, $this->host.'/watch/live', $format === 'short' ? $this->host.'/watch/clips' : $this->host.'/watch'] as $url) {
+        $this->get($url)->assertOk()->assertSee('data-video-views="'.$this->film->id.'"', false)
+            ->assertSeeText('107 views')->assertSee('Sign in to like this video')->assertSee('data-video-comment="'.$this->film->id.'"', false);
+    }
+    expect($this->film->refresh()->views)->toEqual(107);
+    // The host middleware selects the marketplace cookie on the first visit.
+    $this->withCookie(config('session.cookie'), session()->getId());
+    $this->post($this->page.'/play')->assertNoContent()->assertHeader('X-Video-Views', '108');
+    $this->post($this->page.'/play')->assertNoContent()->assertHeader('X-Video-Views', '108');
+    $this->get($this->page)->assertSeeText('108 views');
+    $this->travel(25)->hours();
+    $this->post($this->page.'/play')->assertNoContent()->assertHeader('X-Video-Views', '109');
+})->with(['short', 'long']);
+
+test('public video likes belong to a signed-in member and an exact edition independently of saves', function () {
+    $url = $this->page.'/like';
+    $like = ['video_revision' => 2, 'liked' => true];
+    $this->postJson($url, $like)->assertForbidden();
+    ($this->asMember)($this->shopper)->postJson($url, [])->assertUnprocessable();
+    $this->postJson($url, $like)->assertExactJson(['liked' => true, 'likes' => 1]);
+    $this->postJson($url, $like)->assertExactJson(['liked' => true, 'likes' => 1]);
+    foreach ([$this->page, $this->host.'/watch/clips', $this->host] as $target) {
+        $this->get($target)->assertOk()->assertSee('aria-label="Unlike video"', false)->assertDontSee('Private personal name');
+    }
+    ($this->asMember)($this->other)->get($this->page)->assertSee('aria-label="Like video"', false);
+    $this->postJson($url, $like)->assertExactJson(['liked' => true, 'likes' => 2]);
+    $this->postJson($url, [...$like, 'liked' => false])->assertExactJson(['liked' => false, 'likes' => 1]);
+    $this->assertDatabaseCount('marketplace_video_likes', 1);
+    $this->shopper->update(['active' => false]);
+    $this->postJson($url, $like)->assertExactJson(['liked' => true, 'likes' => 1]);
+    $this->film->update(['revision' => 3]);
+    $this->postJson($url, $like)->assertConflict();
+    $this->get($this->page)->assertSee('aria-label="Like video"', false)->assertSee('class="video-total" aria-live="polite">0', false);
+    $this->postJson($url, [...$like, 'video_revision' => 3])->assertExactJson(['liked' => true, 'likes' => 1]);
+    $this->other->update(['active' => false]);
+    $this->postJson($url, $like)->assertForbidden();
+});
+
+test('a stale like cannot target a withdrawn, private, future or unavailable video or maker', function () {
+    $like = ['video_revision' => 2, 'liked' => true];
+    ($this->asMember)($this->shopper);
+    foreach (['draft', 'pending', 'unlisted', 'rejected'] as $status) {
+        $this->film->update(['status' => $status]);
+        $this->postJson($this->page.'/like', $like)->assertNotFound();
+    }
+    $this->film->update(['status' => 'approved', 'publish_at' => now()->addHour()]);
+    $this->postJson($this->page.'/like', $like)->assertNotFound();
+    $this->film->update(['publish_at' => now()->subMinute()]);
+    $this->maker->update(['status' => 'paused']);
+    $this->postJson($this->page.'/like', $like)->assertNotFound();
+    $this->maker->update(['status' => 'approved']);
+    Storage::disk('marketplace_video')->delete('render.mp4');
+    $this->postJson($this->page.'/like', $like)->assertNotFound();
+    $this->assertDatabaseCount('marketplace_video_likes', 0);
+});
+
+test('only visible replies count, with no discussion shortcut when a maker has disabled comments', function () {
+    ($this->asMember)($this->shopper)->post($this->postUrl, $this->question)->assertRedirect();
+    $comment = CommunityEntry::sole();
+    $this->get($this->page)->assertSee('class="video-total">0</span>', false);
+    $comment->update(['status' => 'published', 'published_at' => now()]);
+    foreach ([$this->host, $this->page, $this->host.'/watch/clips'] as $url) {
+        $this->get($url)->assertSee('class="video-total">1</span>', false);
+    }
+    $comment->update(['status' => 'reported']);
+    $this->get($this->page)->assertSee('class="video-total">0</span>', false);
+    $comment->update(['status' => 'published']);
+    $this->film->update(['studio_options' => ['comments' => false]]);
+    $this->get($this->host.'/watch/clips')->assertDontSee('data-video-comment=')->assertDontSeeText($this->question['body']);
+    $this->film->update(['studio_options' => ['children' => true]]);
+    $this->get($this->page)->assertDontSee('data-video-comment=')->assertDontSeeText($this->question['body']);
+});

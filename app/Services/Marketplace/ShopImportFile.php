@@ -10,7 +10,7 @@ class ShopImportFile
 {
     public const LIMIT = 800;
 
-    public const TEMPLATE = "Title,Variant,Price,Collection,Image URL,Description,SKU\r\n";
+    public const TEMPLATE = "Title,Variant,Price,Collection,Image URL,Description,SKU,Weight (oz),Length (in),Width (in),Height (in),Product ID,Variant ID,Available Quantity\r\n";
 
     public function preview(UploadedFile $file): array
     {
@@ -72,11 +72,14 @@ class ShopImportFile
                     }
                     $option = implode(' · ', array_filter($values, 'strlen'));
                 }
-                // Explicit unpublished rows and wholesale-only prices are never imported.
-                $hidden = in_array(strtolower($read('status')), ['archived', 'draft', 'inactive', 'hidden', 'private'], true)
+                // Keep unpublished products and explicitly foreign prices out of the USD preview.
+                $currency = strtoupper($read('currencycode', 'currency', 'pricecurrency'));
+                $hidden = ($currency !== '' && $currency !== 'USD')
+                    || in_array(strtolower($read('status')), ['archived', 'draft', 'inactive', 'hidden', 'private'], true)
                     || in_array(strtolower($read('published', 'publishedononlinestore', 'visible', 'enabled', 'visibilityincatalog')), ['0', '-1', 'no', 'false', 'hidden'], true);
                 if ($id !== '' && $title !== '' && $type !== 'variant') {
-                    $base = $products[$id] = compact('title', 'category', 'description', 'image', 'price', 'hidden');
+                    $productId = $read('productid', 'itemid', 'handle', 'urlhandle', 'handleid');
+                    $base = $products[$id] = compact('title', 'category', 'description', 'image', 'price', 'hidden', 'productId');
                 }
                 if ($hidden || ($base['hidden'] ?? false) || in_array($type, ['variable', 'grouped', 'external'], true)) {
                     $skipped++;
@@ -98,6 +101,29 @@ class ShopImportFile
                     $skipped++;
 
                     continue;
+                }
+                $item['reference'] = self::reference(
+                    $read('productid', 'itemid') ?: ($base['productId'] ?? $read('handle', 'urlhandle', 'handleid')),
+                    $read('variantid', 'variantidoptional', 'variationid', 'productvariantid'), $sku,
+                    $read('variantinventoryqty', 'variantinventoryquantity', 'inventoryquantity', 'availablequantity', 'quantity', 'stock', 'stockquantity')
+                );
+                if (! in_array(strtolower($read('variantrequiresshipping', 'requiresshipping')), ['0', 'false', 'no'], true)) {
+                    // Shopify's Variant Grams is always grams, even if the display unit says lb.
+                    foreach (['g' => ['variantgrams', 'weightg', 'weightgrams'], 'oz' => ['weightoz', 'shippingweightoz', 'weightounces'],
+                        'lb' => ['weightlb', 'weightlbs'], 'kg' => ['weightkg'], 'custom' => ['weight', 'variantweight', 'shippingweight']] as $unit => $keys) {
+                        $raw = $read(...$keys);
+                        if ($raw !== '') {
+                            $unit = $unit === 'custom' ? $read('variantweightunit', 'weightunit', 'shippingweightunit') : $unit;
+                            $item['weight_oz'] = MakerShippingSetup::ounces($raw, $unit);
+                            break;
+                        }
+                    }
+                    foreach (['length', 'width', 'height'] as $axis) {
+                        $raw = $read($axis.'in', $axis.'inches', 'shipping'.$axis.'in');
+                        if (is_numeric($raw) && $raw > 0 && $raw <= 108) {
+                            $item[$axis] = (float) $raw;
+                        }
+                    }
                 }
                 $items[$item['key']] = $item;
                 if (count($items) > self::LIMIT) {
@@ -134,6 +160,18 @@ class ShopImportFile
         $key = hash('sha256', $sku !== '' ? 'sku:'.$sku : $product.'|'.mb_strtolower($option));
 
         return compact('key', 'product', 'title', 'option', 'price', 'category', 'description', 'photo');
+    }
+
+    /** Keep identifiers as text so leading zeros and long provider IDs survive. */
+    public static function reference(mixed $product, mixed $variant, mixed $sku, mixed $quantity): array
+    {
+        $text = static fn ($value) => is_string($value) || is_int($value)
+            ? mb_substr(trim(strip_tags(mb_scrub((string) $value))), 0, 160) : '';
+        $count = $text($quantity);
+
+        return array_filter(['product_id' => $text($product), 'variant_id' => $text($variant), 'sku' => $text($sku),
+            'quantity' => preg_match('/^-?\d{1,10}$/D', $count) ? (int) $count : null],
+            fn ($value) => $value !== null && $value !== '');
     }
 
     public function tooMany(): never

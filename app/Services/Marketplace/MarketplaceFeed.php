@@ -7,11 +7,45 @@ use App\Models\Marketplace\Identity;
 use App\Models\Marketplace\Listing;
 use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\MakerVideo;
+use App\Models\Marketplace\Membership;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 
 class MarketplaceFeed
 {
+    private const FIRST_INVITE = 12;
+
+    private const INVITE_INTERVAL = 24;
+
+    // Count real posts, not the intro or our own invitations. Never replace
+    // a maker's slot, or tack a promotion onto the end of the feed.
+    public function invitation(LengthAwarePaginator $posts, ?Identity $viewer, bool $following): ?array
+    {
+        if ($following || $posts->isEmpty()) {
+            return null;
+        }
+
+        $slot = max(0, (int) ceil(($posts->firstItem() - self::FIRST_INVITE) / self::INVITE_INTERVAL));
+        $position = self::FIRST_INVITE + $slot * self::INVITE_INTERVAL;
+        if ($position > $posts->lastItem() || $position >= $posts->total()) {
+            return null;
+        }
+        if ($viewer && Membership::where('identity_id', $viewer->id)->where('active', true)->exists()) {
+            return null;
+        }
+
+        $art = [
+            ['pottery-workbench', 'Help people find your work after market day.'],
+            ['welcome/market', 'Let shoppers know where to find your booth.'],
+            ['welcome/maker', 'Show your neighbors what you make.'],
+            ['welcome/makers-meadow', 'Share your next market date.'],
+        ];
+        $after = $position - $posts->firstItem() + 1;
+        [$image, $caption] = $art[($slot + intdiv(now()->timestamp, 86400)) % count($art)];
+
+        return compact('after', 'slot', 'image', 'caption');
+    }
+
     public function page(?Identity $identity, bool $following): LengthAwarePaginator
     {
         $makers = Maker::where('status', 'approved');

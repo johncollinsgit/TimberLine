@@ -106,6 +106,7 @@ class EverbranchShopCollection
             $photo = $this->photo($site, $product);
             foreach ($product->variants as $variant) {
                 $items[] = ['key' => (string) $variant->id, 'product' => (string) $product->id, 'title' => $product->title,
+                    'weight_oz' => $variant->shipping_weight_ounces ?: null,
                     'option' => $variant->title, 'price' => $product->product_type === 'quote' ? null : $variant->price_cents,
                     'photo' => $photo, 'category' => $collection?->title ?? $product->collections->first()?->title ?? 'Studio',
                     'collections' => $product->collections->pluck('title')->all()];

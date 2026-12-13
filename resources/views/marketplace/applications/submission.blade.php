@@ -1,6 +1,6 @@
 <p><strong>{{ $response['category'] }}</strong></p>
 <p class="call-note">{{ $response['statement'] }}</p>
-@if($response['portfolio'] ?? null)<a class="text-link" target="_blank" rel="nofollow noopener noreferrer" href="{{ $response['portfolio'] }}">Portfolio on {{ parse_url($response['portfolio'], PHP_URL_HOST) }} ↗</a>@endif
+@if($response['portfolio'] ?? null)<a class="text-link" target="_blank" rel="nofollow noopener noreferrer" href="{{ $response['portfolio'] }}">Portfolio on {{ parse_url($response['portfolio'], PHP_URL_HOST) }}</a>@endif
 @if(($response['photos'] ?? []) && $shop->status === 'approved')
     @php
         $gallery = app(\App\Services\Marketplace\MakerProfile::class)->photos($shop);

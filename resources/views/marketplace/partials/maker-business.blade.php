@@ -5,7 +5,13 @@
             <a class="button secondary" href="{{ route('marketplace.public.maker.closeout', $maker->id) }}">Cash box &amp; SNAP closeout</a>
         </div>
     @endif
-<section data-mm-pane class="panel subsection" id="markets"><h2>Markets and shows.</h2>
+<section data-mm-pane class="panel subsection" id="markets">
+    <div class="heading-row">
+        <h2>Markets and shows.</h2>
+        @if($canPlanMarkets)
+            <a class="button compact" href="{{ route('marketplace.public.maker.market-plan', $maker->id) }}">Choose market dates</a>
+        @endif
+    </div>
     <p>Apply for a date or accept an invitation to join the roster. Withdrawing from an approved date sends outstanding pickups to the team for review.</p>
     @php
         $calls = app(\App\Services\Marketplace\MarketApplications::class)->availableCalls(collect($markets)->pluck('id'));

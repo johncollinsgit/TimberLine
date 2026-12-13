@@ -12,7 +12,7 @@
                 @if($claim->market->status === 'published')
                     <a class="text-link" href="{{ route('marketplace.public.markets.show', $claim->market->slug) }}" target="_blank" rel="noopener">View listing</a>
                 @endif
-                @if($claim->market->source?->source_url)
+                @if($claim->market->source?->external())
                     <a class="text-link" href="{{ $claim->market->source->source_url }}" target="_blank" rel="noopener noreferrer">Check the original announcement</a>
                 @endif
             @endif

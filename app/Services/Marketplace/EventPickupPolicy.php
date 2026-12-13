@@ -19,10 +19,10 @@ class EventPickupPolicy
         return $maker->private_details['event_pickup_policy'] ?? self::DEFAULTS;
     }
 
-    public function update(Maker $maker, Identity $identity, array $data): void
+    public function update(Maker $maker, Identity $identity, array $data, bool $duringSetup = false): void
     {
-        DB::transaction(function () use ($maker, $identity, $data) {
-            $shop = Maker::where('status', 'approved')->lockForUpdate()->findOrFail($maker->id);
+        DB::transaction(function () use ($maker, $identity, $data, $duringSetup) {
+            $shop = Maker::whereIn('status', $duringSetup ? ['pending', 'approved'] : ['approved'])->lockForUpdate()->findOrFail($maker->id);
             abort_unless(Membership::where('identity_id', $identity->id)->where('maker_id', $shop->id)
                 ->where('active', true)->where('role', 'owner')->lockForUpdate()->first(), 403);
             $current = self::forMaker($shop);

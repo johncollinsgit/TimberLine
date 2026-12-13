@@ -79,7 +79,7 @@ if (config('marketplace.host')) {
         Route::get('/maker/{id}/stats', [\App\Http\Controllers\Marketplace\MakerStatsController::class, 'show'])->whereNumber('id')->name('maker.stats');
         Route::get('/advertising', [\App\Http\Controllers\Marketplace\AdvertisingController::class, 'index'])->name('advertising');
         Route::post('/maker/{id}/advertising', [\App\Http\Controllers\Marketplace\AdvertisingController::class, 'requestPlacement'])->whereNumber('id')->middleware('throttle:8,60,mm-ad-request')->name('maker.advertising');
-        Route::get('/seller-fees', [\App\Http\Controllers\Marketplace\SellerFeesController::class, 'index'])->name('fees');
+        Route::view('/seller-fees', 'marketplace.seller-fees')->name('fees');
         Route::get('/markets', [\App\Http\Controllers\Marketplace\MarketController::class, 'index'])->name('markets');
         Route::get('/markets/venues/{venue}', [\App\Http\Controllers\Marketplace\MarketController::class, 'venue'])
             ->where('venue', '[a-z0-9-]+')->name('markets.venue');
@@ -122,9 +122,13 @@ if (config('marketplace.host')) {
         Route::get('/watch/{videoId}/film', [WatchController::class, 'file'])->whereNumber('videoId')->name('watch.file');
         Route::get('/watch/{videoId}/poster.jpg', [WatchController::class, 'poster'])->whereNumber('videoId')->name('watch.poster');
         Route::get('/watch/{videoId}/captions.vtt', [WatchController::class, 'captions'])->whereNumber('videoId')->name('watch.captions');
+        Route::post('/watch/{videoId}/like', [WatchController::class, 'like'])->whereNumber('videoId')->middleware('throttle:60,1,mm-video-like')->name('watch.like');
         Route::post('/watch/{videoId}/play', [WatchController::class, 'viewed'])->whereNumber('videoId')->middleware('throttle:60,1')->name('watch.play');
         Route::post('/watch/{videoId}/products/{tagId}', [WatchController::class, 'shop'])->whereNumber(['videoId', 'tagId'])->middleware('throttle:60,1')->name('watch.shop');
         Route::get('/maker/{id}/studio', [MakerVideoController::class, 'index'])->whereNumber('id')->name('maker.videos');
+        Route::match(['get', 'post'], '/maker/{id}/studio/youtube', [MakerVideoController::class, 'youtube'])->whereNumber('id')->middleware('throttle:15,1,mm-youtube')->name('maker.videos.youtube');
+        Route::get('/maker/{id}/studio/{videoId}/cover', [MakerVideoController::class, 'cover'])->whereNumber(['id', 'videoId'])->name('maker.videos.cover');
+        Route::get('/watch/shared/{videoId}/{key}/{asset?}', \App\Http\Controllers\Marketplace\SharedVideoController::class)->whereNumber('videoId')->where('key', '[a-f0-9]{64}')->whereIn('asset', ['film', 'poster', 'captions'])->name('watch.shared');
         Route::prefix('/maker/{id}/studio/uploads/{token}')->where(['id' => '[0-9]+', 'token' => '[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}'])->group(function () {
             Route::post('/', [MakerVideoUploadController::class, 'start'])->middleware('throttle:30,1')->name('maker.videos.upload.start');
             Route::post('/parts/{index}', [MakerVideoUploadController::class, 'chunk'])->where('index', '[0-9]{1,4}')->middleware('throttle:600,1')->name('maker.videos.upload.chunk');
@@ -149,6 +153,12 @@ if (config('marketplace.host')) {
         });
         Route::get('/makers/{slug}/photos/{photo}', [\App\Http\Controllers\Marketplace\MakerPhotoController::class, 'show'])->whereUuid('photo')->name('maker.photo');
         Route::get('/policies/{type}', [StorefrontController::class, 'policy'])->name('policy');
+        require __DIR__.'/marketplace-labels.php';
+        require __DIR__.'/marketplace-delivery.php';
+        Route::post('/cart/delivery', [StorefrontController::class, 'delivery'])->middleware('throttle:30,1,mm-delivery')->name('cart.delivery');
+        Route::post('/cart/shipping', [StorefrontController::class, 'shipping'])->middleware('throttle:6,1,mm-quote')->name('cart.shipping');
+        Route::get('/maker/{id}/launch', [\App\Http\Controllers\Marketplace\SellerLaunchController::class, 'show'])->whereNumber('id')->name('maker.setup');
+        Route::post('/maker/{id}/launch', [\App\Http\Controllers\Marketplace\SellerLaunchController::class, 'update'])->whereNumber('id')->middleware('throttle:12,1,mm-launch')->name('maker.setup.save');
         Route::get('/cart', [StorefrontController::class, 'cart'])->name('cart');
         Route::post('/cart/add', [StorefrontController::class, 'add'])->middleware('throttle:60,1')->name('cart.add');
         Route::post('/cart/remove', [StorefrontController::class, 'remove'])->name('cart.remove');
@@ -179,6 +189,7 @@ if (config('marketplace.host')) {
         Route::get('/account/verify/{token}', [AccountController::class, 'verify'])->name('account.verify');
         Route::post('/account/verify/{token}', [AccountController::class, 'consume'])->middleware('throttle:10,1')->name('account.consume');
         Route::post('/account/logout', [AccountController::class, 'logout'])->name('account.logout');
+        Route::get('/account/orders', [AccountController::class, 'orders'])->name('account.orders');
         Route::get('/account/orders/{id}', [AccountController::class, 'order'])->whereNumber('id')->name('account.order');
         Route::get('/sell', [MakerController::class, 'index'])->name('sell');
         Route::post('/sell', [MakerController::class, 'apply'])->middleware('throttle:5,60')->name('apply');
@@ -196,6 +207,8 @@ if (config('marketplace.host')) {
         Route::post('/maker/{id}/rates', [MakerController::class, 'accept'])->name('maker.rates');
         Route::post('/maker/{id}/inventory', [MakerController::class, 'inventory'])->name('maker.inventory');
         Route::post('/maker/{id}/orders/{lineId}', [MakerController::class, 'fulfill'])->middleware('throttle:15,1')->name('maker.fulfill');
+        Route::get('/maker/{id}/markets/plan', [\App\Http\Controllers\Marketplace\MakerMarketPlanController::class, 'show'])->whereNumber('id')->name('maker.market-plan');
+        Route::post('/maker/{id}/markets/plan', [\App\Http\Controllers\Marketplace\MakerMarketPlanController::class, 'submit'])->whereNumber('id')->middleware('throttle:30,1,mm-maker-market-plan')->name('maker.market-plan.save');
         Route::post('/maker/{id}/markets', [\App\Http\Controllers\Marketplace\MarketController::class, 'apply'])->name('maker.markets');
         Route::post('/maker/{id}/store-links', [\App\Http\Controllers\Marketplace\MarketController::class, 'link'])->name('maker.links');
         Route::post('/maker/{id}/store-links/{linkId}', [\App\Http\Controllers\Marketplace\MarketController::class, 'unlink'])->name('maker.links.remove');
@@ -219,6 +232,10 @@ Route::middleware(['auth', MarketplaceAppHost::class])->prefix('marketplace')->n
 
 Route::middleware(['auth', MarketplaceAppHost::class.':operator'])->prefix('marketplace/operations')->name('marketplace.operator.')->group(function (): void {
     Route::post('/makers/{id}/plus-trial', [\App\Http\Controllers\Marketplace\MakerPlusController::class, 'grant'])->whereNumber('id')->name('plus.grant');
+    require __DIR__.'/marketplace-label-operations.php';
+    Route::get('/sellers', [\App\Http\Controllers\Marketplace\SellerLaunchController::class, 'index'])->name('sellers');
+    Route::post('/sellers/{id}', [\App\Http\Controllers\Marketplace\SellerLaunchController::class, 'review'])->whereNumber('id')->name('sellers.review');
+    Route::post('/channel-commissions/{receipt}', [\App\Http\Controllers\Marketplace\ChannelCheckoutController::class, 'matchFee'])->whereNumber('receipt')->name('commission.match');
     Route::get('/channel-commissions', [\App\Http\Controllers\Marketplace\ChannelCheckoutController::class, 'operations'])->name('channel-commissions');
     Route::get('/event-pickup', [\App\Http\Controllers\Marketplace\EventPickupOperations::class, 'index'])->name('pickup');
     Route::post('/event-pickup/lines/{line}/shipping-quote', [\App\Http\Controllers\Marketplace\EventPickupResolutionController::class, 'invoice'])->whereNumber('line')->name('pickup.quote');
@@ -247,7 +264,7 @@ Route::middleware(['auth', MarketplaceAppHost::class.':operator'])->prefix('mark
     Route::get('/videos', [VideoReviewController::class, 'index'])->name('videos');
     Route::post('/videos/invitations', [VideoReviewController::class, 'invite'])->name('videos.invite');
     Route::get('/videos/{videoId}', [VideoReviewController::class, 'show'])->whereNumber('videoId')->name('videos.show');
-    Route::get('/videos/{videoId}/{asset}', [VideoReviewController::class, 'preview'])->whereNumber('videoId')->whereIn('asset', ['film', 'captions'])->name('videos.preview');
+    Route::get('/videos/{videoId}/{asset}', [VideoReviewController::class, 'preview'])->whereNumber('videoId')->whereIn('asset', ['film', 'captions', 'poster'])->name('videos.preview');
     Route::post('/videos/{videoId}/costs', [VideoReviewController::class, 'costs'])->whereNumber('videoId')->name('videos.costs');
     Route::post('/videos/{videoId}', [VideoReviewController::class, 'decide'])->whereNumber('videoId')->name('videos.decide');
     Route::get('/makers/{id}', [OperatorController::class, 'makerDetail'])->name('maker.detail');

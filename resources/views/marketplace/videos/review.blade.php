@@ -8,7 +8,7 @@
     <p>{{ $video->maker->name }} · {{ \App\Models\Marketplace\MakerVideo::THEMES[$video->theme] }} · {{ ucfirst($video->status) }} · Revision {{ $video->revision }}</p>
     @if($video->description)<p class="preserve-lines">{{ $video->description }}</p>@endif
     @if($video->render_path)
-        <video class="watch-preview" controls playsinline preload="metadata" src="{{ route('marketplace.operator.videos.preview', [$video->id, 'film']) }}">
+        <video class="watch-preview" controls playsinline preload="metadata" poster="{{ route('marketplace.operator.videos.preview', [$video->id, 'poster']) }}" src="{{ route('marketplace.operator.videos.preview', [$video->id, 'film']) }}">
             @if($video->captions)<track kind="captions" label="English" srclang="en" src="{{ route('marketplace.operator.videos.preview', [$video->id, 'captions']) }}" @if($video->format === 'long') default @endif>@endif
         </video>
     @endif
@@ -25,7 +25,9 @@
         </form>
     </details>
     @if($video->review_note)<p>{{ $video->review_note }}</p>@endif
-    @if($video->render_path && in_array($video->status, ['approved','review'], true))
+    @if($video->render_path && in_array($video->status, ['approved','review','unlisted'], true))
+        <p>{{ $video->releaseStatus() === 'unlisted' ? 'Unlisted · shared link only' : 'Public on Watch' }} · {{ $video->commentsEnabled() ? 'Moderated comments' : 'Comments off' }}</p>
+        @include('marketplace.videos.disclosures')
         <form method="post" class="stack panel" action="{{ route('marketplace.operator.videos.decide', $video->id) }}">@csrf
             <input type="hidden" name="revision" value="{{ $video->revision }}">
             <label>Publish at ({{ config('marketplace.timezone') }})<input name="publish_at" type="datetime-local" value="{{ old('publish_at', $video->publish_at?->timezone(config('marketplace.timezone'))->format('Y-m-d\TH:i')) }}"></label>

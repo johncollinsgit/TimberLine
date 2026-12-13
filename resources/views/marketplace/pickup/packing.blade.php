@@ -33,6 +33,16 @@
                 @if($ready)
                     <p>Check the code shown on the buyer’s order before releasing the item. Record who collects it.</p>
                     <label>Pickup code<input name="pickup_code" required maxlength="12" autocapitalize="characters" autocomplete="off"></label>
+                    @pushOnce('scripts', 'marketplace-pickup-scan')
+                        @vite('resources/js/marketplace-pickup-scan.js')
+                    @endPushOnce
+                    <div data-pickup-scanner hidden>
+                        <button type="button" class="button secondary compact" aria-expanded="false">Scan pickup QR</button>
+                        <div hidden data-camera>
+                            <video muted playsinline aria-label="Scan the buyer’s pickup code" style="width:100%;max-height:16rem;border-radius:12px"></video>
+                        </div>
+                        <span class="fine-print" role="status"></span>
+                    </div>
                     <label>Collected by<input name="collector_name" required maxlength="120" autocomplete="off"></label>
                     <button class="button compact" name="action" value="collected">Confirm collection</button>
                 @else

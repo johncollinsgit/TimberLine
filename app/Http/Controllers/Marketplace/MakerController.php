@@ -31,9 +31,10 @@ class MakerController extends Controller
     {
         $identity = $access->identity($request);
         $preview = $identity ? $intake->read($identity, old('shop_preview')) : null;
-        $hasShops = $identity && $identity->memberships()->where('active', true)->where('role', 'owner')->exists();
+        $memberships = $identity?->memberships()->where('active', true)->with('maker')->get() ?? collect();
+        $hasShops = $memberships->contains('role', 'owner');
 
-        return response()->view('marketplace.sell', compact('identity', 'preview', 'hasShops'))
+        return response()->view('marketplace.sell', compact('identity', 'preview', 'memberships', 'hasShops'))
             ->header('Cache-Control', 'private, no-store');
     }
 
@@ -49,7 +50,7 @@ class MakerController extends Controller
             $fields[$key] = ($data[$key] ?? '') ?: $source['profile'][$key];
         }
 
-        return redirect('/sell#maker-intake')->withInput($fields);
+        return redirect()->route('marketplace.public.sell')->withInput($fields);
     }
 
     public function apply(Request $request, MarketplaceAccess $access, MarketplaceCatalog $catalog, ShopIntake $intake)
@@ -94,7 +95,7 @@ class MakerController extends Controller
                 ->with('status', 'Application received. Choose what to bring while we review it.');
         }
 
-        return redirect('/maker/'.$maker->id)->with('status', 'Your page is in review. You can add photos and update your story now.');
+        return redirect()->route('marketplace.public.maker.setup', $maker->id)->with('status', 'Application received. Choose how you want to participate.');
     }
 
     public function dashboard(Request $request, int $id, MarketplaceAccess $access, MarketplaceRates $rates, MarketplaceOrders $orders, MakerPlusDashboard $plus, MakerHome $daily)

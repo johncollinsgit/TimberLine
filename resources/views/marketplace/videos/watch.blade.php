@@ -1,43 +1,54 @@
 @extends('marketplace.layout')
 @section('title', 'Watch the makers')
+@section('body-mode', 'cinema-page')
 @push('head') @vite('resources/js/marketplace-videos.js') @endpush
 @section('content')
-<div class="page-shell watch-channel" data-watch-library>
-    <h1>{{ $maker ? 'Watch '.$maker->name : 'Watch the makers' }}</h1>
-    @if($hasClips)
-        <a class="mm-open-clips" href="{{ route('marketplace.public.watch.clips', array_filter(['maker' => $maker?->slug])) }}">
-            <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20"><rect x="5" y="1" width="14" height="22" rx="4" stroke="currentColor" stroke-width="2" fill="none"/><path fill="currentColor" d="M10 8v8l6-4Z"/></svg>
-            Watch clips
-        </a>
-    @endif
-    @include('marketplace.videos.library')
-    @php($lead = !$filters && $videos->onFirstPage() ? $videos->first() : null)
-    @if($lead)
-        @include('marketplace.videos.tile', ['video' => $lead, 'featured' => true])
-    @endif
-    <nav class="watch-filters" aria-label="Video theme">
-        @foreach(['' => 'All themes', ...\App\Models\Marketplace\MakerVideo::THEMES] as $theme => $label)
-            <a href="{{ route('marketplace.public.watch', array_filter([...$filters, 'theme' => $theme])) }}" @if((string) ($filters['theme'] ?? '') === $theme) aria-current="page" @endif>{{ $label }}</a>
-        @endforeach
-    </nav>
-    <nav class="watch-filters" aria-label="Video length">
-        @foreach(['' => 'All lengths', 'short' => 'Shorts', 'long' => 'Long videos'] as $format => $label)
-            <a href="{{ route('marketplace.public.watch', array_filter([...$filters, 'format' => $format])) }}" @if((string) ($filters['format'] ?? '') === $format) aria-current="page" @endif>{{ $label }}</a>
-        @endforeach
-    </nav>
-    @if($maker)<p><a href="{{ route('marketplace.public.watch', array_diff_key($filters, ['maker' => true])) }}">See videos from all makers</a></p>@endif
-    <div class="watch-grid">
-        @forelse($videos as $video)
-            @unless($lead && $lead->is($video)) @include('marketplace.videos.tile') @endunless
-        @empty
-            <div>
-                @if($filters)<h2>No videos match these filters yet.</h2><a class="text-link" href="{{ route('marketplace.public.watch') }}">Browse all maker videos</a>
-                @else<h2>The makers are getting ready.</h2><p>Published maker videos will appear here.</p><a class="text-link" href="{{ route('marketplace.public.makers') }}">Explore the maker directory</a>
+<div class="watch-channel cinema" data-watch-library>
+    @include('marketplace.videos.theater-header')
+    @php
+        $searching = isset($filters['q']);
+        $lead = !$searching && $videos->onFirstPage() ? $videos->first() : null;
+        $more = $videos->getCollection()->reject(fn ($item) => $lead && $lead->is($item));
+    @endphp
+    <div class="cinema-body">
+        <h1 class="sr-only">{{ $maker ? 'Watch '.$maker->name : 'Watch the makers' }}</h1>
+        @if($searching)
+            <div class="cinema-row"><h2>Results for “{{ $filters['q'] }}”</h2><a href="{{ route('marketplace.public.watch') }}">Clear search</a></div>
+        @endif
+        @if($lead || $shorts->isNotEmpty())
+            <div class="cinema-top">
+                @if($lead) @include('marketplace.videos.theater-card', ['video'=>$lead, 'spotlight'=>true]) @endif
+                @if($shorts->isNotEmpty())
+                    @include('marketplace.videos.theater-rail', ['items'=>$shorts])
                 @endif
             </div>
-        @endforelse
+        @endif
+        @if($filters)
+            <nav class="cinema-browse" aria-label="Video filters">
+                @if($maker)<a href="{{ route('marketplace.public.watch', array_diff_key($filters, ['maker'=>true, 'playlist'=>true])) }}">See videos from all makers</a>@endif
+                @if(isset($filters['playlist']))<a href="{{ route('marketplace.public.watch', ['maker'=>$maker->slug]) }}">Playlist · {{ $filters['playlist'] }} ×</a>@endif
+                @foreach([''=>'All lengths', 'long'=>'Long videos', 'short'=>'Shorts'] as $key => $label)
+                    <a href="{{ route('marketplace.public.watch', array_filter([...$filters, 'format'=>$key], 'strlen')) }}" @if(($filters['format'] ?? '') === $key) aria-current="page" @endif>{{ $label }}</a>
+                @endforeach
+            </nav>
+        @endif
+        @if($more->isNotEmpty())
+            <section class="cinema-more">
+                @unless($searching)<div class="cinema-row"><h2>More to watch</h2><a href="{{ route('marketplace.public.watch', [...$filters, 'format'=>'long']) }}">Long videos @include('marketplace.videos.theater-icon', ['icon'=>'next'])</a></div>@endunless
+                <div class="cinema-grid">
+                    @foreach($more as $video)
+                        @include('marketplace.videos.theater-card', ['spotlight'=>false])
+                    @endforeach
+                </div>
+            </section>
+        @elseif(!$lead && $shorts->isEmpty())
+            <div class="cinema-empty">
+                @if($filters)<h2>No videos match these filters yet.</h2><a href="{{ route('marketplace.public.watch') }}">Browse all maker videos</a>
+                @else<h2>The makers are getting ready.</h2><a href="{{ route('marketplace.public.makers') }}">Explore the maker directory</a>@endif
+            </div>
+        @endif
+        {{ $videos->links('marketplace.partials.pagination') }}
+        <a class="cinema-invite" href="{{ route('marketplace.public.sell') }}">Share your own maker videos</a>
     </div>
-    {{ $videos->links('marketplace.partials.pagination') }}
-    <a class="text-link" href="{{ route('marketplace.public.sell') }}#creator-start">Share your own maker videos</a>
 </div>
 @endsection
