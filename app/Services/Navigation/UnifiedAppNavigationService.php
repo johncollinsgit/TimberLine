@@ -6,8 +6,10 @@ use App\Http\Middleware\EnforceSelfServiceTrial;
 use App\Models\MappingException;
 use App\Models\ShopifyImportRun;
 use App\Models\Tenant;
+use App\Models\TenantSite;
 use App\Models\User;
 use App\Services\FieldService\FieldServiceAccessService;
+use App\Services\FieldService\FieldWorkspaceActions;
 use App\Services\Onboarding\SelfServiceTrialService;
 use App\Services\Tenancy\AuthenticatedTenantContextResolver;
 use App\Services\Tenancy\TenantBrandProfileService;
@@ -87,6 +89,15 @@ class UnifiedAppNavigationService
 
         return $role === '' || in_array($role, $allowed, true)
             || in_array(strtolower(trim((string) $membership->role)), $allowed, true);
+    }
+
+    private function hasWebsiteMembership(Tenant $tenant, User $user): bool
+    {
+        // Match EnsureManagedWebsiteEditorMembership even for global admins.
+        return $user->is_active && $user->tenants()->whereKey($tenant->id)
+            ->wherePivot('membership_active', true)
+            ->wherePivotIn('role', ['owner', 'tenant_owner', 'admin', 'manager', 'marketing_manager'])
+            ->exists();
     }
 
     protected function buildTenantShell(Request $request, ?User $user): array
@@ -213,17 +224,17 @@ class UnifiedAppNavigationService
             'managed-website.commerce.*',
             'managed-website.shipments.*'
         );
-        if (($canAccessOps || $roleCanAccessMarketing) && $managedWebsiteEnabled && Route::has('managed-website.index')) {
+        if ($managedWebsiteEnabled && $tenant && $user && Route::has('managed-website.index') && $this->hasWebsiteMembership($tenant, $user)) {
             $branchChildren[] = [
                 'key' => 'branch-website',
                 'icon' => 'globe-alt',
-                'href' => route('managed-website.index'),
+                'href' => route('managed-website.index', ['tenant' => $tenant->id]),
                 'label' => 'Website',
                 'current' => request()->routeIs('managed-website.*') && ! $websiteCommerceRoute,
             ];
-            if (Route::has('managed-website.products.index')) {
+            if (Route::has('managed-website.products.index') && TenantSite::query()->forTenant($tenant)->exists()) {
                 foreach (['products' => ['Products', 'shopping-bag'], 'collections' => ['Collections', 'squares-2x2'], 'customers' => ['Customers', 'users'], 'orders' => ['Orders', 'clipboard-document-list']] as $entity => [$label, $icon]) {
-                    $branchChildren[] = ['key' => 'branch-website-'.$entity, 'icon' => $icon, 'href' => route('managed-website.'.$entity.'.index'), 'label' => $label, 'current' => request()->routeIs('managed-website.'.$entity.'.*')];
+                    $branchChildren[] = ['key' => 'branch-website-'.$entity, 'icon' => $icon, 'href' => route('managed-website.'.$entity.'.index', ['tenant' => $tenant->id]), 'label' => $label, 'current' => request()->routeIs('managed-website.'.$entity.'.*')];
                 }
             }
         }
@@ -438,7 +449,7 @@ class UnifiedAppNavigationService
             'marketing_sub_groups' => $marketingSubGroups,
             'birthday_sub_groups' => $birthdaySubGroups,
             'wiki_sections' => $this->wikiSections($tenant),
-            'quick_actions' => $this->quickActions($profile, $canAccessOps, $canAccessMarketing, $tenantId, $fieldServiceEnabled),
+            'quick_actions' => $this->quickActions($profile, $canAccessOps, $canAccessMarketing, $tenantId, $fieldServiceEnabled, $tenant, $user),
             'ops_attention' => $canAccessOps ? $this->opsAttention($tenantId) : ['unresolved_exceptions' => 0, 'latest_run' => null],
             'current_console' => $this->currentConsolePayload($tenant, $profile),
             'shell_context' => 'tenant',
@@ -524,8 +535,7 @@ class UnifiedAppNavigationService
             $items[] = ['key' => $key, 'label' => $label, 'icon' => $icon,
                 'href' => route($route, ['tenant' => $tenant->slug]), 'current' => $request->routeIs($route)];
         };
-        $membership = $user->tenants()->whereKey($tenant->id)->wherePivot('membership_active', true)->first();
-        $canWork = $user->is_active && $membership && in_array($membership->pivot->role, ['admin', 'owner', 'tenant_owner', 'manager', 'marketing_manager'], true)
+        $canWork = $this->hasWebsiteMembership($tenant, $user)
             && ($user->isAdmin() || $user->isManager() || $user->canAccessMarketing() || \App\Support\Auth\HomeRedirect::isPlatformOperator($user));
         if ($canWork) {
             $add('home', 'Home', 'dashboard', 'home');
@@ -534,10 +544,12 @@ class UnifiedAppNavigationService
             }
             if ($this->moduleAccessResolver->canAccess((int) $tenant->id, 'managed_website')) {
                 $add('website', 'Website', 'managed-website.index', 'globe-alt');
-                $add('website-products', 'Products', 'managed-website.products.index', 'shopping-bag');
-                $add('website-collections', 'Collections', 'managed-website.collections.index', 'squares-2x2');
-                $add('website-customers', 'Customers', 'managed-website.customers.index', 'users');
-                $add('website-orders', 'Orders', 'managed-website.orders.index', 'clipboard-document-list');
+                if (TenantSite::query()->forTenant($tenant)->exists()) {
+                    $add('website-products', 'Products', 'managed-website.products.index', 'shopping-bag');
+                    $add('website-collections', 'Collections', 'managed-website.collections.index', 'squares-2x2');
+                    $add('website-customers', 'Customers', 'managed-website.customers.index', 'users');
+                    $add('website-orders', 'Orders', 'managed-website.orders.index', 'clipboard-document-list');
+                }
                 $add('website-leads', 'Inquiries', 'managed-website.leads.index', 'inbox');
                 $add('sales-channels', 'Sales channels', 'sales-channels.index', 'chart-bar');
             }
@@ -1028,6 +1040,7 @@ class UnifiedAppNavigationService
     protected function marketingSubGroups(): array
     {
         $items = collect(MarketingSectionRegistry::sections())
+            ->except('orders')
             ->map(function (array $section, string $key): array {
                 return [
                     'key' => $key,
@@ -1048,7 +1061,7 @@ class UnifiedAppNavigationService
     protected function marketingNavigationChildren(bool $includeFeatures, bool $includeBirthdays, bool $includeCustomerLoop = false): array
     {
         $items = collect(MarketingSectionRegistry::sections())
-            ->reject(fn (array $section, string $key): bool => $key === 'modules')
+            ->except(['modules', 'orders'])
             ->map(function (array $section, string $key): array {
                 return [
                     'key' => $key,
@@ -1096,7 +1109,6 @@ class UnifiedAppNavigationService
             'wishlist',
             'suppression-consent',
             'identity-review',
-            'orders',
             'settings',
         ];
 
@@ -1178,7 +1190,7 @@ class UnifiedAppNavigationService
     /**
      * @return array<int,array<string,string>>
      */
-    protected function quickActions(array $profile, bool $canAccessOps, bool $canAccessMarketing, ?int $tenantId, bool $fieldServiceEnabled = false): array
+    protected function quickActions(array $profile, bool $canAccessOps, bool $canAccessMarketing, ?int $tenantId, bool $fieldServiceEnabled = false, ?Tenant $tenant = null, ?User $user = null): array
     {
         $actions = [
             [
@@ -1216,22 +1228,19 @@ class UnifiedAppNavigationService
             }
         }
 
+        if ($profile['self_service_home'] ?? null) {
+            return $actions;
+        }
+
         if ($canAccessOps && $fieldServiceEnabled && Route::has('field-service.index')) {
             $actions[] = [
                 'label' => 'Create job',
                 'description' => 'Add a customer, address, and job in one step.',
                 'href' => route('field-service.index'),
             ];
-            $actions[] = [
-                'label' => 'Add materials',
-                'description' => 'Track parts and materials for upcoming work.',
-                'href' => route('field-service.index').'#materials',
-            ];
-            $actions[] = [
-                'label' => 'Invite your team',
-                'description' => 'Add people who need access to this workspace.',
-                'href' => route('admin.users'),
-            ];
+            if ($tenant && $user) {
+                array_push($actions, ...app(FieldWorkspaceActions::class)->forTenant($tenant, $user));
+            }
         } elseif ($canAccessOps) {
             $actions[] = [
                 'label' => 'Review analytics',

@@ -19,6 +19,7 @@ use App\Models\TenantBillingOrder;
 use App\Models\User;
 use App\Models\WebsiteOrder;
 use App\Services\FieldService\FieldServiceAccessService;
+use App\Services\FieldService\FieldWorkspaceActions;
 use App\Services\FieldService\QuickBooksOwnerReportingService;
 use App\Services\FleetTracking\FleetTrackingAccessService;
 use App\Services\Reporting\SalesChannelSummaryService;
@@ -46,6 +47,7 @@ class UnifiedDashboardService
         protected SalesChannelSummaryService $salesChannels,
         protected FieldServiceAccessService $fieldServiceAccess,
         protected FleetTrackingAccessService $fleetTrackingAccess,
+        protected SelfServiceHome $selfServiceHome,
     ) {}
 
     /**
@@ -59,6 +61,19 @@ class UnifiedDashboardService
         }
         if (($profile['workspace_focus'] ?? null) === 'website_sales' && $tenant && $user) {
             return $this->websiteSalesDashboard($request, $tenant, $user, $profile, $rangeKey);
+        }
+        if (($profile['self_service_home'] ?? null) && $tenant && $user) {
+            $range = $this->dateRanges->resolve($rangeKey ?? $request->query('range'));
+            $home = $this->selfServiceHome->build($tenant, $user, $profile);
+
+            return $home + [
+                'tenant_id' => $tenantId, 'tenant_slug' => $tenant->slug, 'experience_profile' => $profile,
+                'date_range' => [...$range, 'starts_at' => $range['starts_at']->toIso8601String(), 'ends_at' => $range['ends_at']->toIso8601String()],
+                'field_app_href' => null, 'fleet_tracker' => null, 'upcoming_jobs' => [],
+                'channel_pulse' => $this->channelPulse($tenantId, $home['has_website_orders'] && ($user->canAccessMarketing() || $user->isManager()), $range, $metricKey),
+                'class_calendar' => $this->classCalendar($tenant), 'front_yard_launch' => null,
+                'workflow_automation_health' => null, 'owner_reporting' => null, 'pinned_modules' => [],
+            ];
         }
         [$canAccessMarketing, $canAccessOps, $catalog, $clientFacingFieldService] = $this->actionInputs($tenant, $user);
         $range = $this->dateRanges->resolve($rangeKey ?? $request->query('range'));
@@ -109,7 +124,7 @@ class UnifiedDashboardService
             'front_yard_launch' => $this->frontYardLaunch($tenant),
             'workflow_automation_health' => $this->workflowAutomationHealth($tenantId, $canAccessOps || $canAccessMarketing),
             'owner_reporting' => $ownerReport,
-            'next_actions' => $this->nextActions($tenantId, $profile, $catalog, $canAccessMarketing, $canAccessOps, $clientFacingFieldService),
+            'next_actions' => $this->nextActions($tenant, $profile, $catalog, $canAccessMarketing, $canAccessOps, $clientFacingFieldService, $user),
             'pinned_modules' => $canAccessMarketing ? $this->pinnedModules($catalog) : [],
         ];
     }
@@ -117,7 +132,7 @@ class UnifiedDashboardService
     /** Return the same permitted actions without calculating dashboard reports or sales metrics. */
     public function nextActionsForRequest(Request $request, ?User $user = null): array
     {
-        [$user, $tenant, $tenantId, $profile] = $this->workspaceForRequest($request, $user);
+        [$user, $tenant, , $profile] = $this->workspaceForRequest($request, $user);
         if (($profile['workspace_focus'] ?? null) === 'soccer' && $tenant && $user && app(\App\Services\Soccer\SoccerAccess::class)->enabled($tenant)) {
             $this->soccerMembership($tenant, $user);
 
@@ -130,9 +145,12 @@ class UnifiedDashboardService
 
             return $this->websiteSalesActions($tenant, $hasTasks, $this->moduleAccess->canAccess((int) $tenant->id, 'managed_website'));
         }
+        if (($profile['self_service_home'] ?? null) && $tenant && $user) {
+            return $this->selfServiceHome->build($tenant, $user, $profile, withCounts: false)['next_actions'];
+        }
         [$canAccessMarketing, $canAccessOps, $catalog, $clientFacingFieldService] = $this->actionInputs($tenant, $user);
 
-        return $this->nextActions($tenantId, $profile, $catalog, $canAccessMarketing, $canAccessOps, $clientFacingFieldService);
+        return $this->nextActions($tenant, $profile, $catalog, $canAccessMarketing, $canAccessOps, $clientFacingFieldService, $user);
     }
 
     private function workspaceForRequest(Request $request, ?User $user): array
@@ -1083,13 +1101,15 @@ class UnifiedDashboardService
      * @return array<int,array<string,mixed>>
      */
     protected function nextActions(
-        ?int $tenantId,
+        ?Tenant $tenant,
         array $profile,
         array $catalog,
         bool $canAccessMarketing,
         bool $canAccessOps,
-        bool $clientFacingFieldService = true
+        bool $clientFacingFieldService,
+        ?User $user
     ): array {
+        $tenantId = $tenant?->id;
         $actions = [];
 
         if ($clientFacingFieldService && $canAccessOps && (string) ($profile['use_case_profile'] ?? 'ops') === 'field_service' && route('field-service.index', [], false)) {
@@ -1105,18 +1125,9 @@ class UnifiedDashboardService
                 'href' => route('field-service.index'),
                 'tone' => 'info',
             ];
-            $actions[] = [
-                'label' => 'Add materials',
-                'description' => 'Track parts, supplies, and job costs.',
-                'href' => route('field-service.index').'#materials',
-                'tone' => 'neutral',
-            ];
-            $actions[] = [
-                'label' => 'Invite your team',
-                'description' => 'Add the people who need access.',
-                'href' => route('admin.users'),
-                'tone' => 'neutral',
-            ];
+            if ($tenant && $user) {
+                array_push($actions, ...app(FieldWorkspaceActions::class)->forTenant($tenant, $user));
+            }
 
             return array_slice($actions, 0, 5);
         }
@@ -1240,7 +1251,9 @@ class UnifiedDashboardService
         $kind = (string) ($destination['kind'] ?? '');
 
         return match ($kind) {
-            'field_service', 'field_service_job' => route('field-service.index').($destination['section'] ?? false ? '#'.(string) $destination['section'] : ''),
+            'field_service', 'field_service_job' => ($destination['section'] ?? '') === 'materials'
+                ? route('field-service.resources', ['tenant' => $tenant?->slug]).'#inventory'
+                : route('field-service.index').($destination['section'] ?? false ? '#'.(string) $destination['section'] : ''),
             'customers', 'customer' => route('marketing.customers'),
             'orders' => route('shipping.orders'),
             'sales_channels' => route('sales-channels.index', ['range' => $rangeKey]),

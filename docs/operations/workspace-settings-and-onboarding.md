@@ -11,6 +11,30 @@ For a paid owner, use **Branches → Browse branches → Add software**. Choose 
 
 For operators, **Open workspaces** opens the photo grid at `/landlord/tenants`. Search across pages by name or slug. Switch to List for compact rows. The dashboard’s attention count links to `?onboarding_filter=needs_attention`, covering missing profiles, missing users, pending Shopify connections and open integration issues. Healthy describes these checks only. Confirm payment, shipping and financial readiness separately. Manage opens administration for that workspace. Open console and Pin require console access. The grid and login use the same local photo with a landscape fallback.
 
+## Home after activation
+
+For a direct self-service workspace, the saved business template guides Home
+until the owner confirms a Business profile. Retail and apparel owners can start
+a private website. With a saved site and editor access, Home opens the catalog
+including drafts and the website order list. These links and counts do not
+establish payment readiness. Customers opens the existing customer directory.
+General and professional businesses start with customers and documents when
+available. Explicit trade templates keep Field when enabled. The included Field
+branch alone does not select a trade.
+
+Confirm both products and services to retain both kinds of work. A saved field
+goal or existing field work adds a jobs link when permitted. Partial answers
+do not change Home. Existing operating channels, assigned workspace focus,
+manual presentation and configured Field workspaces keep their own rules.
+No profile answer enables a branch. For field managers, Add materials opens
+Inventory under Resources. Invitations require administrator access.
+
+To verify, run `tests/Feature/Dashboard/SelfServiceHomeTest.php`. Check the
+private trial redirect, then return after simulated activation with and without
+a saved website. Compare Home and action search as the owner and a restricted
+member. Verify catalog drafts, website orders and active customer counts stay
+in the current business and opening Home creates no records.
+
 ## Existing source and entry points
 
 | Purpose | Existing authority | Customer entry |
