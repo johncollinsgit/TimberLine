@@ -118,6 +118,10 @@ class AccountController extends Controller
             return redirect()->route('marketplace.public.account', $retryIntent)->with('status', 'Check your email and open the link in this browser to connect '.ucfirst($socialLogin['provider']).'.');
         }
 
+        if ($request->boolean('maker_guide') && $request->input('entry') === 'signup' && $request->input('role') === 'maker') {
+            return redirect()->route('marketplace.public.sell')->with('maker_link_sent', true);
+        }
+
         return redirect()->route('marketplace.public.account', $retryIntent)->with('status', $request->input('entry') === 'signin' ? 'If you have a market account, check your email for your link.' : 'Check your email for a sign-in link.');
     }
 

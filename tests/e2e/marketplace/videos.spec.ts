@@ -168,6 +168,10 @@ test('shorts scroll through a single feed and keep just the visible movie playin
         videos.filter(video => !(video as HTMLVideoElement).paused).length)).toBe(1);
     await expect(cards).toHaveCount(8);
     expect(await page.locator('video').count()).toBeLessThanOrEqual(3);
+    // Activation happens at 55% visibility, before the last glide finishes.
+    // Compare Share with the film that is settled on screen when tapped.
+    await expect(page.locator('[data-shorts-track]')).not.toHaveAttribute('data-scrolling', '');
+    await expect(active.locator('h2')).toHaveText('Making a cup 1');
     const share = active.getByRole('button', {name:'Share video', exact:true});
     await expect(share).toBeInViewport();
     const profile = active.locator('.short-maker');
@@ -175,8 +179,9 @@ test('shorts scroll through a single feed and keep just the visible movie playin
     await expect(active.locator('.short-maker .craft-avatar')).toBeVisible();
     await expect(profile).toHaveAttribute('href', /\/makers\//);
     expect((await profile.boundingBox())!.y).toBeGreaterThan((await share.boundingBox())!.y);
-    await share.click();
     const url = new URL((await active.locator('h2 a').getAttribute('href'))!);
+    await share.click();
+    await expect(active.locator('h2')).toHaveText('Making a cup 1');
     await expect(page.locator('body')).toHaveAttribute('data-shared-short', url.origin + url.pathname);
     const details = active.locator('[data-short-expand]');
     if (await details.isVisible()) await details.click();

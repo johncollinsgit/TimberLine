@@ -7,7 +7,7 @@
         <a href="{{ route('marketplace.public.account.favorites') }}">Favorites &amp; Top 8</a>
         <a href="{{ route('marketplace.public.account') }}">Your workspaces</a>
     @else
-        <a href="{{ route('marketplace.public.join', ['role'=>'maker']) }}">Start a maker page</a>
+        <a href="{{ route('marketplace.public.sell') }}">Start your maker page</a>
         <a href="{{ route('marketplace.public.join', ['role'=>'market']) }}">Organize a market</a>
     @endif
 </nav>

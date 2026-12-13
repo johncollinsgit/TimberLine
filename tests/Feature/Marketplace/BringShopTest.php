@@ -74,9 +74,9 @@ it('fills a private application from a collection while preserving edits and sta
     $apply = 'https://marketsandmakers.test/sell';
     $url = 'fir.example.test/work';
     $this->post($apply.'/website', ['website' => $url])->assertSessionHasErrors('permission');
-    $this->post($apply.'/website', ['website' => $url, 'city' => 'Asheville', 'permission' => 1])->assertRedirect($apply.'#maker-intake');
+    $this->post($apply.'/website', ['website' => $url, 'city' => 'Asheville', 'permission' => 1])->assertRedirect($apply);
     $token = session()->getOldInput('shop_preview');
-    $this->get($apply)->assertOk()->assertSee('Fir Works')->assertSee('Asheville')->assertDontSee('Old Town')
+    $this->get($apply)->assertOk()->assertSee('data-maker-guide="profile"', false)->assertSee('Fir Works')->assertSee('Asheville')->assertDontSee('Old Town')
         ->assertSee('https://fir.example.test/logo.jpg')->assertSeeText('Hand thrown')->assertSee('Pottery')->assertSee('2 product options');
     $other = Identity::create(['email' => 'otherpreview@shop.test', 'active' => true]);
     $intake = app(\App\Services\Marketplace\ShopIntake::class);

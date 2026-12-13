@@ -32,7 +32,11 @@ class MakerController extends Controller
 
         $preview = $identity ? $intake->read($identity, old('shop_preview')) : null;
 
-        return view('marketplace.sell', ['identity' => $identity, 'preview' => $preview, 'memberships' => $identity?->memberships()->where('active', true)->with('maker')->get() ?? collect()]);
+        return response()->view('marketplace.sell', [
+            'identity' => $identity,
+            'preview' => $preview,
+            'memberships' => $identity?->memberships()->where('active', true)->with('maker')->get() ?? collect(),
+        ])->header('Cache-Control', 'private, no-store');
     }
 
     public function website(Request $request, MarketplaceAccess $access, ShopImportWebsite $web, ShopIntake $intake)
@@ -47,7 +51,7 @@ class MakerController extends Controller
             $fields[$key] = ($data[$key] ?? '') ?: $source['profile'][$key];
         }
 
-        return redirect('/sell#maker-intake')->withInput($fields);
+        return redirect()->route('marketplace.public.sell')->withInput($fields);
     }
 
     public function apply(Request $request, MarketplaceAccess $access, MarketplaceCatalog $catalog, ShopIntake $intake)

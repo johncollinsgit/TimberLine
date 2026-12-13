@@ -13,8 +13,15 @@ import '../css/marketplace-video-studio.css';
 
 import {recordPlay} from './marketplace-video-engagement.js';
 
-for (const stage of document.querySelectorAll('[data-film-stage]')) {
+function mountStage(stage) {
     mountFilm(stage, () => recordPlay(stage));
+}
+
+document.querySelectorAll('[data-film-stage]').forEach(mountStage);
+
+const makerFeed = document.querySelector('#feed[data-feed-page]');
+if (makerFeed) {
+    import('./marketplace-feed-scroll.js').then(({mountFeed}) => mountFeed(makerFeed, mountStage));
 }
 
 for (const detail of document.querySelectorAll('[data-film-detail]')) mountTranscript(detail);

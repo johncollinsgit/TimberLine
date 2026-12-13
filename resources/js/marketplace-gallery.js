@@ -267,14 +267,18 @@ for (const img of document.querySelectorAll('[data-product-photo], [data-product
         if (['Enter', ' '].includes(e.key)) { e.preventDefault(); img.click(); }
     });
 }
-for (const source of document.querySelectorAll('[data-photo-group]')) {
-    source.setAttribute('aria-haspopup', 'dialog');
-    source.addEventListener('click', event => {
-        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-        event.preventDefault();
-        open(source);
-    });
+export function mountPhotos(root) {
+    for (const source of root.querySelectorAll('[data-photo-group]')) {
+        source.setAttribute('aria-haspopup', 'dialog');
+    }
 }
+mountPhotos(document);
+document.addEventListener('click', event => {
+    const source = event.target.closest('[data-photo-group]');
+    if (!source || event.defaultPrevented || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    open(source);
+});
 get('[data-close]').onclick = () => dialog.close();
 get('[data-collapse]').onclick = dismissPanel;
 get('[data-info]').onclick = () => openSheet('info');

@@ -54,7 +54,7 @@
             </div>
         @endif
         {{ $videos->links('marketplace.partials.pagination') }}
-        <a class="cinema-invite" href="{{ route('marketplace.public.sell') }}#creator-start">Share your own maker videos</a>
+        <a class="cinema-invite" href="{{ route('marketplace.public.sell') }}">Share your own maker videos</a>
     </div>
 </div>
 @endsection

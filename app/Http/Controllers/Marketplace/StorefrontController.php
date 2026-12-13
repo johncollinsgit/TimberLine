@@ -43,11 +43,23 @@ class StorefrontController extends Controller
         $followedMakers = $identity ? DB::table('marketplace_maker_follows')
             ->where('identity_id', $identity->id)->whereIn('maker_id', $posts->pluck('maker.id'))
             ->pluck('maker_id')->flip() : collect();
-        $makers = Maker::query()->where('status', 'approved')->orderBy('name')->orderBy('id')->limit(4)->get();
-
         $reactions = app(VideoEngagement::class)->summary($posts->where('kind', 'video')->pluck('record'), $identity);
+        $feedScope = hash_hmac('sha256', 'feed:'.(int) $following.':'.($identity?->id ?? 'guest'), config('app.key'));
+        $invitation = $feed->invitation($posts, $identity, $following);
+        $data = compact('reactions', 'posts', 'following', 'identity', 'followedMakers', 'feedScope', 'invitation');
 
-        return view('marketplace.home', compact('reactions', 'posts', 'following', 'identity', 'followedMakers', 'makers'));
+        // Fetch just the next group of posts. The same URL still works as a normal link.
+        if ($request->wantsJson()) {
+            $response = response()->json([
+                'page' => $posts->currentPage(), 'scope' => $feedScope, 'next' => $posts->nextPageUrl(),
+                'html' => view('marketplace.partials.feed-entries', $data + ['showWelcome' => false])->render(),
+            ]);
+        } else {
+            $makers = Maker::query()->where('status', 'approved')->orderBy('name')->orderBy('id')->limit(4)->get();
+            $response = response()->view('marketplace.home', $data + compact('makers'));
+        }
+
+        return $response->header('Cache-Control', 'private, no-store')->header('Vary', 'Accept');
     }
 
     public function shop(Request $request, MarketplaceShopCategories $directory, EditorialShopCatalog $editorial, ?string $categorySlug = null)

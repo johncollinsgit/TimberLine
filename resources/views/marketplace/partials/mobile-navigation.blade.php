@@ -14,7 +14,6 @@
         ['Organizer app', '/organizer/app', ['organizer/app']],
         ['Market Mondays', '/mondays', ['mondays']],
         ['Invite a maker', '/invite', ['invite']],
-        ['Sell', '/sell', ['sell', 'seller-fees', 'advertising']],
         ['Your account', '/account', ['account', 'account/*']],
     ];
     if ($guestAccount ?? false) {
@@ -26,13 +25,13 @@
     if (!session('marketplace_identity')) {
         $moreLinks[] = ['Join', '/join', ['join']];
         if ($feedCurrent) {
-            $moreLinks[] = ['Start a maker page', '/join?role=maker', []];
             $moreLinks[] = ['Organize a market', '/join?role=market', []];
         }
     } elseif ($feedCurrent) {
         $moreLinks[] = ['Favorites & Top 8', '/account/favorites', ['account/favorites']];
     }
-    $inMenu = collect($moreLinks)->contains(fn ($link) => $link[2] && request()->is(...$link[2]));
+    $sellCurrent = request()->is('sell', 'seller-fees', 'advertising');
+    $inMenu = $sellCurrent || collect($moreLinks)->contains(fn ($link) => $link[2] && request()->is(...$link[2]));
 @endphp
 <nav class="market-phone-nav" aria-label="Mobile navigation">
     <a href="{{ $marketRoot }}/" @if($feedCurrent) aria-current="page" @endif>
@@ -56,6 +55,10 @@
             <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 4h18v3H3zm0 6.5h18v3H3zM3 17h18v3H3z"/></svg><span>Menu</span>
         </summary>
         <div class="market-phone-menu-links">
+            <a href="{{ $marketRoot }}/sell" class="menu-start-maker" @if($sellCurrent) aria-current="{{ request()->is('sell') ? 'page' : 'location' }}" @endif>
+                <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24"><path d="M11 4h2v7h7v2h-7v7h-2v-7H4v-2h7z"/></svg>
+                Start your maker page
+            </a>
             @foreach($moreLinks as [$label, $path, $patterns])
                 <a href="{{ $marketRoot }}{{ $path }}" @if($patterns && request()->is(...$patterns)) aria-current="{{ request()->is(ltrim($path, '/') ?: '/') ? 'page' : 'location' }}" @endif>{{ $label }}</a>
             @endforeach

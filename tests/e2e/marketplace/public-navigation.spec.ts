@@ -174,7 +174,7 @@ test('visitors can navigate between every public destination and return to their
     const headings = new Set<string>();
     for (const { label, path } of destinations) {
         const inMenu = mobile && !['Maker Feed', 'Markets'].includes(label);
-        const text = mobile && label === 'Maker Feed' ? 'Feed' : label;
+        const text = mobile && label === 'Maker Feed' ? 'Feed' : mobile && label === 'Sell' ? 'Start your maker page' : label;
         const library = page.getByRole('navigation', { name: 'Browse videos' });
         if (label === 'Watch Live') {
             await library.getByRole('link', { name: 'Watch live', exact: true }).click();
@@ -207,7 +207,7 @@ test('visitors can navigate between every public destination and return to their
 
     await page.goBack();
     await expect(page).toHaveURL('/sell');
-    await expect(current).toHaveText('Sell');
+    await expect(current).toHaveText(mobile ? 'Start your maker page' : 'Sell');
 });
 
 test('the tent is lit immediately with reduced motion and opens once otherwise', async ({ page }) => {
@@ -220,7 +220,7 @@ test('the tent is lit immediately with reduced motion and opens once otherwise',
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     await expect.poll(src).toContain('/tent-opening.webp');
     expect(await mark.boundingBox()).toEqual(bounds);
-    await expect(page.locator('footer .market-wordmark')).toHaveCSS('filter', 'none');
+    await expect(page.locator('footer .footer-home img')).toHaveAttribute('src', /markets-makers-mark\.png$/);
 });
 
 test('header navigation fits narrow phones, tablets and desktop windows', async ({ page }) => {
@@ -467,4 +467,183 @@ test('photo viewer scopes likes, comments and pending replies to the right photo
     await expect(dialog.getByRole('status')).toHaveText('Sent for review.');
     await expect(dialog.getByRole('textbox')).toHaveValue('');
     await expect(dialog.locator('.mg-comments')).toContainText('Photo number 2');
+});
+
+async function loadScrollingFeed(page: Page, failFirst = false) {
+    const batches: number[] = [];
+    await page.setViewportSize({width: 390, height: 844});
+    await page.route('**/*', async route => {
+        const request = route.request();
+        const url = new URL(request.url());
+        if (url.hostname !== '127.0.0.1') return route.abort();
+        if (url.pathname.startsWith('/products/')) return route.fulfill({contentType:'text/html', body:'Product'});
+        if (url.pathname !== '/') return route.continue();
+        const number = Number(url.searchParams.get('posts') || 1);
+        const file = request.isNavigationRequest() ? 'feed-page-' + number + '.html' : 'feed-batch-' + number + '.json';
+        const content = readFileSync('storage/framework/testing/marketplace-console/' + file, 'utf8')
+            .replaceAll('\\/', '/')
+            .replaceAll('https://marketsandmakers.test', url.origin)
+            .replaceAll('http://localhost', url.origin);
+        if (request.isNavigationRequest()) return route.fulfill({contentType:'text/html', body:content});
+        batches.push(number);
+        if (failFirst && batches.length === 1) return route.fulfill({status:503});
+        const data = JSON.parse(content);
+        // New activity can put the same card at the boundary of two pages.
+        if (number === 2) {
+            const id = await page.locator('#feed > article').last().getAttribute('id');
+            data.html += '<article class="craft-post" id="' + id + '">duplicate</article>';
+        }
+        return route.fulfill({json:data});
+    });
+    await page.goto('/');
+    return batches;
+}
+
+test('continuous feed appends unique posts with working photos, shares and a single invitation', async ({page}) => {
+    const batches = await loadScrollingFeed(page);
+    const cards = page.locator('#feed > article:not([data-maker-invitation])');
+    const next = page.locator('[data-feed-next]');
+    await expect(cards).toHaveCount(8);
+    await expect(page.locator('#feed .market-pagination')).toHaveCount(0);
+    await next.scrollIntoViewIfNeeded();
+    await expect(cards).toHaveCount(16);
+    await expect(page.locator('#feed > article').nth(12)).toHaveAttribute('data-maker-invitation', '');
+    const post = page.locator('article[data-feed-page="2"]').first();
+    await post.locator('.post-media').click();
+    await expect(page.locator('.mm-gallery')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await post.locator('[data-share-post] summary').click();
+    await expect(post.locator('[data-share-post] button')).toBeVisible();
+    await next.scrollIntoViewIfNeeded();
+    await expect(next).toHaveCount(0);
+    await expect(cards).toHaveCount(19);
+    await expect(page.locator('[data-maker-invitation]')).toHaveCount(1);
+    await expect(page.locator('[data-feed-status]')).toHaveText('End of feed.');
+    expect(batches).toEqual([2, 3]);
+});
+
+test('continuous feed remembers the opened post when navigating back', async ({page}) => {
+    await loadScrollingFeed(page);
+    await page.locator('[data-feed-next]').scrollIntoViewIfNeeded();
+    const post = page.locator('article[data-feed-page="2"]').nth(2);
+    const id = await post.getAttribute('id');
+    await post.evaluate(element => element.scrollIntoView({block: 'center', behavior: 'instant'}));
+    await post.locator('.post-title a').click();
+    await expect(page).toHaveURL(/\/products\//);
+    await page.goBack();
+    await expect(page).toHaveURL('/?posts=2#' + id);
+    await expect(page.locator('#' + id)).toBeInViewport();
+});
+
+test('continuous feed retries on demand and hides dismissed invitations on return', async ({page}) => {
+    const batches = await loadScrollingFeed(page, true);
+    const next = page.locator('[data-feed-next]');
+    await next.scrollIntoViewIfNeeded();
+    await expect(next).toHaveText('Try again');
+    await next.click();
+    await page.locator('[data-hide-invitation]').click();
+    await expect(page.locator('[data-maker-invitation]')).toHaveCount(0);
+    expect(batches).toEqual([2,2]);
+    await page.goto('/?posts=2');
+    await expect(page.locator('#feed > article')).toHaveCount(8);
+    await expect(page.locator('[data-maker-invitation]')).toHaveCount(0);
+});
+
+test('small footer keeps help and all destinations within reach', async ({page}) => {
+    await loadPublicPages(page, false);
+    const footer = page.locator('footer.market-footer');
+    const toggle = footer.locator('summary');
+    for (const width of [320, 390, 1360]) {
+        await page.setViewportSize({width, height:780});
+        await expect(footer.locator('.footer-help')).toBeVisible();
+        expect((await footer.boundingBox())!.height).toBeLessThan(62);
+        await toggle.click();
+        await expect(footer.getByRole('link', {name:'Privacy'})).toBeInViewport();
+        await expect(footer.locator('nav a')).toHaveCount(12);
+        expect(await footer.locator('nav').evaluate(el => el.getBoundingClientRect().left)).toBeGreaterThanOrEqual(0);
+        await page.keyboard.press('Escape');
+        await expect(footer.locator('nav')).toBeHidden();
+    }
+});
+
+test('Become a Maker opens a focused signup and fees in place without scrolling', async ({page}) => {
+    await page.setViewportSize({width: 375, height: 667});
+    await loadPublicPages(page, false, '/sell');
+    const guide = page.locator('[data-maker-guide]');
+    await expect(guide.getByRole('link', {name:'Watch the makers'})).toHaveJSProperty('href',new URL('/watch',page.url()).href);
+    await guide.getByText('See selling fees').click();
+    await expect(guide.locator('.selling-rates')).toBeVisible();
+    await expect(guide.locator('.selling-rates')).toContainText('6.5%');
+    await page.keyboard.press('Escape');
+    await guide.getByRole('link', {name:'Become a Maker'}).click();
+    await expect(guide.getByLabel('Email address')).toBeVisible();
+    await expect(guide.locator('[name=role]')).toHaveValue('maker');
+    await expect(page).toHaveURL('/sell');
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+    await guide.getByLabel('Email address').fill('applicant@example.test');
+    await guide.getByRole('button', {name:/Back/}).click();
+    await guide.getByRole('link', {name:'Become a Maker'}).click();
+    await expect(guide.getByLabel('Email address')).toHaveValue('applicant@example.test');
+    await guide.getByRole('button', {name:/Back/}).click();
+    await guide.getByRole('link', {name:'Watch the makers'}).click();
+    await expect(page).toHaveURL('/watch');
+});
+
+test('signed-in makers can skip import, edit their work and review the promise without losing details', async ({page}) => {
+    await page.emulateMedia({reducedMotion:'reduce'});
+    await page.setViewportSize({width: 320, height: 568});
+    await page.route('**/sell', route => route.fulfill({contentType:'text/html', body:readFileSync('storage/framework/testing/marketplace-console/applicant.html','utf8')
+        .replaceAll('https://marketsandmakers.test', new URL(route.request().url()).origin).replaceAll('http://localhost', new URL(route.request().url()).origin)}));
+    await page.goto('/sell');
+    const guide = page.locator('[data-maker-guide]');
+    await guide.getByText('Enter details by hand').click();
+    await guide.getByText('Review my page').click();
+    await expect(guide.getByLabel('Business or maker name')).toBeFocused();
+    await guide.getByLabel('Business or maker name').fill('Blue Ridge');
+    await guide.getByLabel('Town or city').fill('Easley');
+    await guide.getByLabel('What do you make?').fill('Turned bowls');
+    await guide.getByText('Review my page').click();
+    await expect(guide.locator('.guide-review')).toContainText('Turned bowls');
+    const submit = guide.getByText('Submit application');
+    await expect(submit).toBeInViewport({ratio:1});
+    expect(await submit.evaluate(button => {
+        const box = button.getBoundingClientRect();
+        return document.elementFromPoint(box.x + box.width / 2, box.bottom - 2) === button;
+    })).toBe(true);
+    await submit.click();
+    await expect(guide.getByRole('checkbox')).toBeFocused();
+    await guide.getByRole('checkbox').check();
+    await guide.getByText('See selling fees').click();
+    await guide.getByRole('button', {name:/Back/}).click();
+    await expect(guide.getByRole('checkbox')).toBeChecked();
+    await guide.getByRole('button', {name:/Back/}).click();
+    await expect(guide.getByLabel('What do you make?')).toHaveValue('Turned bowls');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
+
+    await guide.getByLabel('Town or city').press('Enter');
+    await expect(guide.getByRole('checkbox')).toBeChecked();
+    const submission = page.waitForRequest(req => req.method() === 'POST');
+    await guide.getByText('Submit application').click();
+    const request = await submission;
+    expect(new URL(request.url()).pathname).toBe('/sell');
+    expect(request.postDataJSON()).toMatchObject({name:'Blue Ridge', city:'Easley', maker_promise:'1', website:''});
+    expect(request.postDataJSON()).not.toHaveProperty('permission');
+});
+
+test('feed permits manual loading when saving data and never stacks pages on a different account', async ({page}) => {
+    await page.addInitScript(() => Object.defineProperty(navigator, 'connection', {value:{saveData:true}}));
+    const batches = await loadScrollingFeed(page);
+    const next = page.locator('[data-feed-next]');
+    await next.scrollIntoViewIfNeeded();
+    await expect(next).toHaveText('Load more');
+    expect(batches).toEqual([]);
+    await page.locator('#feed').evaluate(el => el.dataset.feedScope = 'old-session');
+    await next.click();
+    await expect(next).toHaveText('Try again');
+    await next.click();
+    await expect(next).toHaveText('Open next page');
+    await expect(page.locator('#feed > article')).toHaveCount(8);
+    await next.click();
+    await expect(page).toHaveURL('/?posts=2#feed');
+    await expect(page.locator('[rel=prev]')).toHaveText('Newer posts');
 });

@@ -13,21 +13,16 @@
         <div class="desktop-shortcuts"><h2>Your market</h2>@include('marketplace.partials.community-shortcuts')</div>
         <details class="mobile-shortcuts"><summary>Explore the market</summary>@include('marketplace.partials.community-shortcuts')</details>
     </aside>
-    <section id="feed" aria-labelledby="feed-title" class="craft-feed">
+    <section id="feed" aria-labelledby="feed-title" class="craft-feed" data-feed-page="{{ $posts->currentPage() }}" data-feed-scope="{{ $feedScope }}">
         @if($following)
             <div class="feed-filter"><strong>Following</strong><a class="text-link" href="{{ route('marketplace.public.home') }}#feed">All makers</a></div>
         @endif
         @php($showWelcome = !$identity && !request()->query() && !session('marketplace_cart') && !session('marketplace_shop_bag') && !session('marketplace_challenge'))
-        @forelse($posts as $post)
-            @if($post['kind'] === 'community')
-                @include('marketplace.community.entry', ['entry' => $post['record'], 'viewer' => $identity])
-            @else
-                @include('marketplace.partials.feed-post', $post)
-            @endif
-            @if($showWelcome && $loop->iteration === min(3, $loop->count))
-                @include('marketplace.partials.welcome')
-            @endif
-        @empty
+        @if($posts->previousPageUrl())
+            <a class="feed-page-link" rel="prev" href="{{ $posts->previousPageUrl() }}">Newer posts</a>
+        @endif
+        @include('marketplace.partials.feed-entries')
+        @if($posts->isEmpty())
             @if($showWelcome)
                 @include('marketplace.partials.welcome')
             @endif
@@ -36,15 +31,13 @@
                     <a class="button" href="{{ route($identity ? 'marketplace.public.makers' : 'marketplace.public.account') }}">{{ $identity ? 'Find makers' : 'Sign in to follow makers' }}</a>
                 @else<a class="button" href="{{ route('marketplace.public.sell') }}">Open your shop</a>@endif
             </div>
-        @endforelse
-        {{ $posts->links('marketplace.partials.pagination') }}
+        @endif
+        @if($posts->nextPageUrl())
+            <a class="feed-page-link" data-feed-next rel="next" href="{{ $posts->nextPageUrl() }}">Load more</a>
+            <span class="sr-only" data-feed-status role="status"></span>
+        @endif
     </section>
     <aside class="craft-board" aria-label="Maker and market directory">
-        <a class="show-invite" href="{{ route('marketplace.public.sell') }}">
-            <img src="/images/marketplace/pottery-workbench.webp" alt="Watercolor of a potter shaping clay beside an open workshop window" width="1200" height="800">
-            <div><h2>{{ config('marketplace.maker_invitation') }}</h2><span class="invite-link">Start your maker page</span></div>
-        </a>
-        <div class="hub-actions"><a href="{{ route('marketplace.public.fees') }}">What does it cost to sell?</a><a href="{{ route('marketplace.public.advertising') }}">Promote your shop</a></div>
         <section class="board-section" id="makers"><div class="board-heading"><h2>Maker directory</h2><a href="{{ route('marketplace.public.makers') }}">View all</a></div>
             @foreach($makers as $maker)
                 <a class="board-maker" href="{{ route('marketplace.public.maker', $maker->slug) }}">@include('marketplace.partials.craft-avatar')<span><strong>{{ $maker->name }}</strong>@if($maker->city)<small>{{ $maker->city }}</small>@endif</span></a>

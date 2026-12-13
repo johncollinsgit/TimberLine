@@ -698,7 +698,7 @@ it('preserves a draft when assembled bytes fail verification and binds a replace
 });
 
 it('receives owner video access requests without granting an invitation', function () {
-    $this->get($this->published.'/sell')->assertOk()->assertSee('Watch shorts');
+    $this->get($this->published.'/sell')->assertOk()->assertSee('Watch the makers')->assertSee(route('marketplace.public.watch'));
     $this->post($this->studio.'/request-access')->assertForbidden();
     $this->withSession(['marketplace_identity' => $this->identity->id]);
     $this->post($this->studio.'/request-access')->assertRedirect();

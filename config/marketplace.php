@@ -13,7 +13,6 @@ foreach ([
 }
 
 return [
-    'maker_invitation' => 'Sell your products, find new customers, find great markets, find your maker friends.',
     // Default discovery window: Upstate South Carolina and nearby communities.
     // Moving the map or searching by name can discover events anywhere.
     'discovery_bounds' => ['south' => 34.40, 'north' => 35.25, 'west' => -83.10, 'east' => -81.65],

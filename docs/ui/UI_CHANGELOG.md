@@ -1,6 +1,14 @@
+## Markets & Makers signup and selling fees
+
+**Become a Maker** opens email signup in place. After signing in, start from a shop link or type the details, review your page and agree to the community promise before applying. An import stays private and products start unselected. Existing owners can open their shops or add another page. **Watch the makers** opens the video feed.
+
+**See selling fees** opens the rates without losing your place. The full fee page explains connected Shopify sales, negotiated terms and referrals. The maker workspace links to the Everbranch plans without asking for sales volume.
+
 ## Markets & Makers mobile feed and shop
 
-The first post sits below the wordmark. **Menu** holds Following, Community and Watch. The phone dock keeps Shorts. On the Following feed, **All makers** returns to discovery.
+The Maker Feed loads more posts as you scroll. **Load more** also works with data saving or scripts turned off. The first post sits below the wordmark. **Menu** holds Following, Community and Watch. The phone dock keeps Shorts. On the Following feed, **All makers** returns to discovery.
+
+**Start your maker page** is at the top of the phone menu. The discovery feed shows a watercolor invitation after 12 posts and then every 24. Dismiss one to hide invitations in this browser for a week. Following and accounts with an active maker membership skip them. The footer keeps Help in view and groups the other links under More.
 
 In Shop, swipe through the category photos or use the filter button next to search. Tap a product’s photo, name or price to open its details. The maker logo opens the profile and the bookmark saves the product. Size and scent information stays on the product page. Each row aligns prices even when titles wrap.
 

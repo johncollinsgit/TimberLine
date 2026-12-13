@@ -283,7 +283,7 @@ test('export marketplace management browser fixtures', function (): void {
             $event->update(['cover_photo' => ['instagram' => ['handle' => 'fixturemarket', 'post' => 'fixtureMedia', 'type' => 'p', 'title' => 'Organizer gallery']]]);
         }
     }
-    foreach (['/', '/market-feed', '/markets', '/markets/fixture-market-3', '/makers', '/community/network', '/watch', '/watch/live', '/sell', '/shop', '/join', '/account', '/cart', '/demo/market', '/demo/soap'] as $path) {
+    foreach (['/', '/market-feed', '/markets', '/markets/fixture-market-3', '/makers', '/community/network', '/watch', '/watch/live', '/sell', '/seller-fees', '/shop', '/join', '/account', '/cart', '/demo/market', '/demo/soap'] as $path) {
         $response = $this->get('https://marketsandmakers.test'.$path)->assertOk();
         $fixture = $path === '/' ? 'shopper' : 'public-'.str_replace('/', '-', ltrim($path, '/'));
         file_put_contents($directory.'/'.$fixture.'.html', $response->getContent());
@@ -291,6 +291,9 @@ test('export marketplace management browser fixtures', function (): void {
     file_put_contents($directory.'/maker-invite.html', $this->get('https://marketsandmakers.test/join?role=maker&via=invite')->assertOk()->getContent());
     file_put_contents($directory.'/community-preview.html', $this->get('https://marketsandmakers.test/?preview=community')->assertOk()->getContent());
     file_put_contents($directory.'/member-feed.html', $this->withSession(['marketplace_identity' => $f['identity']->id])->get('https://marketsandmakers.test/')->assertOk()->getContent());
+    $applicant = Identity::create(['email' => 'applicant@fixture.test', 'active' => true]);
+    file_put_contents($directory.'/applicant.html', $this->withSession(['marketplace_identity' => $applicant->id])->get('https://marketsandmakers.test/sell')->assertOk()->getContent());
+    $this->withSession(['marketplace_identity' => $f['identity']->id]);
     file_put_contents($directory.'/member-passport.html', $this->get('https://marketsandmakers.test/account')->assertOk()->getContent());
     $this->app['session']->forget('marketplace_identity');
     $order = marketTestSale($f);
@@ -351,6 +354,17 @@ test('export marketplace management browser fixtures', function (): void {
     file_put_contents($directory.'/member-products.html', $this->get('https://marketsandmakers.test/makers/modern-forestry-nmeiji?section=products')->assertOk()->getContent());
     $this->app['session']->forget('marketplace_identity');
     file_put_contents($directory.'/guest-catalog.html', $this->get('https://marketsandmakers.test/shop')->assertOk()->getContent());
+
+    // Exercise a long mixed feed without changing any of the other fixtures.
+    foreach (range(1, 16) as $number) {
+        $listing = $f['listing']->replicate();
+        $listing->forceFill(['slug' => 'feed-cup-'.$number, 'title' => 'Studio cup '.$number, 'created_at' => now()->subDays($number)])->save();
+    }
+    foreach (range(1, 3) as $number) {
+        $url = 'https://marketsandmakers.test/?posts='.$number;
+        file_put_contents($directory.'/feed-page-'.$number.'.html', $this->get($url)->assertOk()->getContent());
+        file_put_contents($directory.'/feed-batch-'.$number.'.json', $this->getJson($url)->assertOk()->getContent());
+    }
 
     config(['marketplace.account_preview_user_ids' => [$f['owner']->id], 'marketplace.enabled' => false, 'marketplace.checkout_enabled' => false, 'marketplace.host' => '']);
     foreach (array_keys(array_merge(...array_values(\App\Services\Marketplace\MarketplaceManagementPresentation::groups()))) as $tab) {

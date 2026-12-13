@@ -1,42 +1,126 @@
-.fee-guide { max-width: 1150px; }
-.fee-guide .fee-intro {
-    display: grid; align-items: center; gap: 1.5rem;
-    padding-bottom: clamp(1.5rem, 3vw, 3rem); border-bottom: 1px solid var(--line);
+/* The illustration stays in place while the question changes. */
+.market-public-site body:has(.market-masthead-sell) {
+    display: flex; flex-direction: column; min-height: 100svh;
+    background: linear-gradient(90deg, #fff9eefa 0%, #fff9efeb 24%, #fff9efc7 37%, transparent 68%),
+                #ede7d3 url('/images/marketplace/welcome/makers-meadow.webp') 58% center / cover no-repeat;
 }
-.fee-intro h1 { margin: .6rem 0; }
-.fee-intro p { max-width: 43ch; font-size: 1.125rem; }
-.fee-intro img { width: 100%; height: auto; max-height: 13rem; object-fit: cover; border-radius: .55rem; }
-.fee-guide > section { margin-block: clamp(1.8rem, 4.5vw, 3.6rem); }
-.fee-guide h2 { margin-bottom: .85rem; }
-.fee-schedule { display: grid; margin: 1rem 0; background: var(--white); border: 1px solid var(--line); border-radius: .65rem; overflow: hidden; }
-.fee-schedule > div { padding: 1.25rem; }
-.fee-schedule > div + div { border-top: 1px solid var(--line); }
-.fee-schedule dt, .fee-calculator label { font-weight: 600; }
-.fee-schedule dd { margin: .45rem 0 0; color: var(--muted); }
-.fee-schedule strong { display: block; color: var(--leaf); font: 700 clamp(2rem, 4vw, 2.9rem)/1.05 var(--market-display); margin-bottom: .5rem; }
-.fee-calculator { display: grid; gap: 1.3rem; background: var(--cream); border-radius: .75rem; padding: clamp(1rem, 4vw, 2.5rem); }
-.fee-calculator form, .fee-calculator label { display: grid; gap: .45rem; }
-.fee-calculator form { gap: 1rem; }
-.fee-calculator form > button { justify-self: start; }
-.fee-inputs { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(5.5rem, 1fr); gap: .75rem; }
-.fee-calculator input, .fee-calculator select { width: 100%; max-width: 100%; min-width: 0; min-height: 44px; font-size: 1rem; }
-.fee-error { color: #852d20; font-weight: 500; }
-.fee-receipt { align-self: center; background: var(--white); padding: clamp(1rem, 2.8vw, 1.75rem); border: 1px solid var(--line); border-radius: .45rem; }
-.fee-receipt h3 { margin: 0 0 .8rem; font-size: 1.65rem; }
-.fee-receipt dl { margin: 0; }
-.fee-receipt dl > div { display: flex; justify-content: space-between; gap: .8rem; padding: .4rem 0; }
-.fee-receipt dd { margin: 0; font-variant-numeric: tabular-nums; text-align: right; }
-.fee-receipt .fee-net { align-items: baseline; border-top: 1px dashed var(--muted); margin-top: .6rem; padding-top: .75rem; color: var(--leaf); font-weight: 700; }
-.fee-net dd { font: 700 clamp(1.5rem, 4vw, 2.1rem)/1.15 var(--market-display); overflow-wrap: anywhere; }
-.fee-examples { max-width: 45rem; }
-.fee-examples table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
-.fee-examples caption { text-align: left; color: var(--muted); margin-bottom: .5rem; }
-.fee-examples th, .fee-examples td { padding: .6rem .35rem; text-align: right; border-bottom: 1px solid var(--line); }
-.fee-examples th:first-child { text-align: left; }
-.fee-examples p { margin: 1rem 0; }
-@media (min-width: 700px) {
-    .fee-guide .fee-intro, .fee-calculator { grid-template-columns: 1fr 1fr; gap: clamp(1.5rem, 4vw, 3.4rem); }
-    .fee-intro img { max-height: 18rem; }
-    .fee-schedule { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-    .fee-schedule > div + div { border-top: 0; border-left: 1px solid var(--line); }
+.market-masthead.market-masthead-sell { background: transparent; }
+.market-masthead-sell + #main {
+    flex: 1; display: flex; flex-direction: column; align-items: flex-start; justify-content: center;
+    padding: clamp(24px, 5vh, 62px) clamp(24px, 8vw, 164px);
+}
+.market-masthead-sell + #main .notice { width: min(100%, 26rem); margin: 0 0 16px; }
+.market-masthead-sell ~ .market-footer { background: #fbf9f1ef; }
+.maker-guide, .market-public-site .page-shell.fee-guide {
+    min-width: 0; color: #183f31; font: 400 16px/1.42 var(--sans); overflow-wrap: anywhere;
+}
+.maker-guide { width: min(100%, 25rem); }
+.maker-guide [hidden], .maker-guide:not(.is-ready) button[data-guide-go] { display: none; }
+.maker-guide:not(.is-ready) section:not([hidden]) + section { margin-top: 2rem; }
+.market-public-site :is(.maker-guide, .fee-guide) h1 {
+    font: 500 clamp(29px, 3.2vw, 38px)/1.09 Georgia, serif; letter-spacing: -.045em; text-wrap: balance;
+    margin: 0 0 12px; color: #173f31; outline: 0;
+}
+.market-public-site .maker-guide [data-guide-step="welcome"] h1 { font-size: clamp(34px, 4vw, 48px); }
+.maker-guide p, .fee-guide p { font-size: 16px; color: #314e40; line-height: 1.45; margin: 0 0 18px; max-width: 38ch; }
+.maker-guide [data-guide-step="welcome"] p { font-size: 18px; max-width: 35ch; margin-bottom: 22px; }
+.maker-guide .guide-primary {
+    display: flex; align-items: center; justify-content: center; gap: 12px; width: 100%; min-height: 50px;
+    margin: 12px 0 0; padding: 10px 16px; border: 0; border-radius: 12px; color: #fffef7; background: #173f30;
+    font: 600 17px/1.25 var(--sans); box-shadow: 0 3px 6px #18382b12; cursor: pointer; text-decoration: none;
+}
+.maker-guide .guide-primary:is(:hover,:focus-visible) { background: #275841; }
+.maker-guide :is(.guide-link,.guide-watch,.guide-back), .fee-guide .guide-back {
+    display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0; border: 0;
+    background: none; color: #163e30; font: 600 15px/1.3 var(--sans); cursor: pointer;
+}
+.maker-guide .guide-link, .maker-guide .guide-cost a, .maker-guide .guide-watch:hover {
+    text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px;
+}
+.maker-guide .guide-cost { margin: 4px 0; font-size: 15px; }
+.guide-cost a { display: inline-flex; align-items: center; min-height: 44px; margin-left: 3px; font-weight: 600; }
+.maker-guide .guide-watch { font-size: 16px; }
+.maker-guide [data-guide-step="welcome"] .guide-primary { max-width: 290px; }
+.guide-progress { display: flex; gap: 10px; align-items: center; min-height: 44px; margin-bottom: 9px; font-size: 14px; font-weight: 600; }
+.guide-progress .guide-back { margin-right: auto; }
+.guide-progress progress {
+    width: 72px; height: 5px; appearance: none; border: 0; border-radius: 10px; overflow: hidden; background: #173f302a; color: #26553a;
+}
+.guide-progress progress::-webkit-progress-bar { background: transparent; }
+.guide-progress progress::-webkit-progress-value { background-color: currentColor; }
+.guide-progress progress::-moz-progress-bar { background-color: currentColor; }
+.maker-guide label { display: block; font-size: 15px; font-weight: 600; margin-top: 12px; }
+.maker-guide :is(input:not([type=checkbox],[type=hidden]), textarea) {
+    display: block; width: 100%; margin-top: 4px; border: 1px solid #9dab9a; background: #fffefaed;
+    border-radius: 10px; padding: 10px 12px; min-height: 46px; font: 400 16px/1.35 var(--sans); color: var(--ink); resize: vertical;
+}
+.maker-guide textarea { min-height: 68px; }
+.maker-guide small { font-weight: 400; font-size: 14px; color: #3a5042; }
+.maker-guide section > small { display: block; margin: 9px 0 5px; }
+.maker-guide .social-login { margin-top: 12px; }
+.maker-guide details { margin-top: 4px; padding: 0; background: none; border: none; }
+.maker-guide summary, .fee-guide summary { min-height: 44px; padding: 12px 0; cursor: pointer; font-size: 15px; font-weight: 600; }
+.maker-guide .maker-promise { padding: 0; margin: 12px 0 0; min-width: 0; border: 0; }
+.maker-guide .maker-promise legend { font-size: 16px; font-weight: 600; padding: 0; }
+.maker-guide .maker-promise label { flex-direction: row; font-weight: 400; margin: 8px 0; }
+.maker-guide .maker-promise input { min-height: 20px; cursor: pointer; margin: 2px 0; accent-color: #214a36; }
+.guide-review, .maker-guide [data-website-preview], .guide-shop { padding: 12px 14px; background: #fffefaad; border: 1px solid #25422b24; border-radius: 10px; }
+.guide-review strong, .guide-shop strong { font-size: 18px; }
+.guide-review span, .guide-shop small { display: block; font-size: 14px; }
+.maker-guide .guide-review p { margin: 6px 0 0; max-height: 6em; overflow: auto; white-space: pre-line; }
+.maker-guide [data-website-preview] { display: flex; align-items: center; gap: 8px; }
+.maker-guide [data-website-preview] img { flex: none; border-radius: 8px; object-fit: contain; }
+.guide-shop { margin-bottom: 10px; padding-bottom: 2px; }
+.guide-shop > a:first-child { display: block; padding-bottom: 6px; }
+.guide-shop .guide-link { margin-right: 12px; }
+.market-public-site .page-shell.fee-guide { width: min(90%, 32rem); margin: 1rem auto 2rem; padding: 0; }
+.fee-guide .guide-back { margin-bottom: 12px; }
+.selling-rates { margin: 12px 0; }
+.selling-rates > div { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 12px 0; border-bottom: 1px solid #25422b30; }
+.selling-rates dd { margin: 0; font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; }
+.maker-guide .selling-note, .fee-guide p { max-width: none; font-size: 15px; }
+.fee-guide details { border-top: 1px solid #25422b30; padding: 0; }
+.fee-guide summary { font-size: 16px; }
+@media (max-width: 960px) {
+    .market-public-site body:has(.market-masthead-sell) {
+        background-image: linear-gradient(90deg, #fff9effa, #fff9efde 48%, transparent 90%), url('/images/marketplace/welcome/makers-meadow.webp');
+    }
+}
+@media (max-width: 700px) {
+    .market-public-site body:has(.market-masthead-sell) {
+        background-image: linear-gradient(180deg, #fff9effa 0%, #fff9efe8 38%, #fff9ef00 72%), url('/images/marketplace/welcome/makers-meadow.webp');
+        background-position: 64% center; position: relative; isolation: isolate;
+    }
+    .market-public-site body:has(.market-masthead-sell)::before {
+        content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; opacity: 0;
+        background: linear-gradient(180deg, #fff9ef80 20%, #fff9eff0 64%, #fff9ef75);
+    }
+    .market-public-site body:has(.maker-guide:not([data-maker-guide="welcome"]))::before { opacity: 1; }
+    @media (prefers-reduced-motion: no-preference) {
+        .market-public-site body:has(.market-masthead-sell)::before { transition: opacity .25s; }
+    }
+    .market-masthead-sell .site-header { padding-block: 3px; }
+    .market-masthead-sell .market-wordmark { width: 108px; }
+    .market-masthead-sell + #main { padding: clamp(14px, 3vh, 30px) 6vw 26px; align-items: center; justify-content: flex-start; }
+    .maker-guide [data-guide-step="welcome"] { padding-top: clamp(12px, 4vh, 46px); text-align: center; }
+    .maker-guide [data-guide-step="welcome"] p { font-size: 17px; margin: 0 auto 18px; max-width: 32ch; text-wrap: balance; }
+    .maker-guide [data-guide-step="welcome"] .guide-primary { margin-inline: auto; }
+    .maker-guide .guide-watch { padding: 0 12px; border-radius: 24px; background: #fffcf0ae; }
+}
+@media (max-width: 700px) and (max-height: 690px) {
+    .market-public-site body:has(.market-masthead-sell) {
+        background-image: linear-gradient(180deg, #fff9effc 10%, #fff9efe5 50%, transparent 80%), url('/images/marketplace/welcome/makers-meadow.webp');
+    }
+    .market-masthead-sell + #main { padding-block: 8px 12px; }
+    .maker-guide [data-guide-step="welcome"] { padding-top: 18px; }
+    .maker-guide .guide-progress, .maker-guide section > small { margin-bottom: 0; }
+    .maker-guide .guide-review { padding-block: 8px; }
+    /* Keep the dock below the form on short screens so it cannot cover Submit. */
+    .market-masthead-sell .market-phone-nav { position: absolute; }
+    .maker-guide .guide-review span { display: inline; margin-left: 8px; }
+    .maker-guide .guide-review strong { font-size: 16px; }
+    .maker-guide .guide-review p { max-height: 3em; margin-top: 3px; font-size: 14px; }
+    .maker-guide [data-guide-step="review"] .guide-primary { margin-top: 0; }
+    .maker-guide .maker-promise { margin-top: 8px; }
+    .maker-guide .maker-promise label { margin-block: 4px 0; font-size: 14px; }
 }

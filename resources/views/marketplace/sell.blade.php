@@ -1,66 +1,130 @@
 @extends('marketplace.layout')
-@section('title', 'Become a maker')
-@section('masthead-title', 'sell-title')
-@section('masthead')
-<section class="painted-sell">
-    <div class="sell-invitation">
-        <h1 id="sell-title" class="maker-invitation">{{ config('marketplace.maker_invitation') }}</h1>
-            <p>Give customers a place to shop your goods and see how you make them. Open to independent makers in Upstate South Carolina, Western North Carolina and North Georgia.</p>
-            <div class="creator-links"><a class="button" href="#creator-start">{{ $identity ? 'Your maker workspace' : 'Become a maker' }}</a><a class="text-link" href="{{ route('marketplace.public.watch') }}">Watch the makers</a></div>
-    </div>
-</section>
-@endsection
+@section('title', 'Become a Maker')
+@push('head') @vite('resources/js/marketplace-maker-guide.js') @endpush
 @section('content')
-<div class="page-shell sell-floor"><div class="sell-stories">
-    @include('marketplace.partials.everbranch-deal')
-    <p><a class="text-link" href="https://theeverbranch.com/platform/promo">See how an Everbranch storefront works</a></p>
-    <section aria-labelledby="creator-video-title"><h2 id="creator-video-title">Share what you make</h2>
-        <div class="creator-formats">
-            <a href="{{ route('marketplace.public.watch', ['format' => 'short']) }}"><img src="/images/marketplace/retail.jpg" alt="" loading="lazy"><strong>Watch shorts</strong><span>A quick look at a product, process, or market day.</span></a>
-            <a href="{{ route('marketplace.public.watch', ['format' => 'long']) }}"><img src="/images/marketplace/channels/evergrove-software-xwu72m-cover.webp" alt="" loading="lazy"><strong>Explore long videos</strong><span>Walkthroughs, maker stories, and full episodes.</span></a>
-        </div>
-    </section>
-    </div>
-    <div class="sell-start" id="creator-start"><h2>Start your maker page</h2>
-    <p>Tell us what you make and where you work. Already selling online? Add your shop address and choose products by photo while we review your page. You can come back to finish anytime.</p>
-    <section aria-labelledby="seller-terms">
-        <h3 id="seller-terms">Free to list. Fees when you sell.</h3>
-        <p>List your goods for $0. Standard marketplace checkout fees are 6.5% of merchandise sales, plus 3% + 25¢ per order for payment processing and 20¢ per unit sold. Verified Everbranch Retail makers qualify for a 5% marketplace fee.</p>
-        <p>Shipping and tax are excluded. For sales through your connected Shopify checkout, your store collects payment and pays its own processor. The marketplace commission and sold-item fee still apply. Your accepted agreement governs any negotiated rates.</p>
-        <div class="creator-links">
-            <a class="text-link" href="{{ route('marketplace.public.fees') }}">See seller fees and calculate earnings</a>
-            <a class="text-link" href="{{ route('marketplace.public.advertising') }}">Promote your shop</a>
-        </div>
-    </section>
-@if(!$identity)<section class="panel"><h2>Let’s meet.</h2><p>Sign in with your email to apply. You don’t need an Everbranch subscription.</p><a class="button" href="{{ route('marketplace.public.join', ['role' => 'maker']) }}">Start with your email</a></section>@else @foreach($memberships as $membership)<a class="panel order-summary" href="/maker/{{ $membership->maker_id }}"><strong>{{ $membership->maker->name }}</strong><span class="badge">{{ ucfirst($membership->maker->status) }}</span></a>
-@if($membership->role === 'owner')<a class="text-link" href="{{ route('marketplace.public.maker.videos', $membership->maker_id) }}">Open Maker Studio for {{ $membership->maker->name }}</a>@endif
-@if($membership->role === 'owner' && in_array($membership->maker->status,['pending','approved'],true))
-    <a class="text-link" href="{{ route('marketplace.public.bring', $membership->maker_id) }}">Bring your shop to {{ $membership->maker->name }}</a>
-@endif
-@endforeach
-<section class="panel" id="maker-intake"><h2>Tell us what you make.</h2>
-    <form action="/sell" method="post" class="stack">@csrf
-        <label>Shop website (optional)<input name="website" value="{{ old('website') }}" inputmode="url" autocomplete="url" autocapitalize="none" maxlength="1800" placeholder="yourshop.com"></label>
-        <small>Start with a homepage or collection link. By previewing this page you confirm you manage the shop and can use its content.</small>
-        <button type="submit" class="button secondary" formaction="{{ route('marketplace.public.sell.website') }}" formnovalidate name="permission" value="1">Fill from my website</button>
-        @if(!empty($preview))
-            <input type="hidden" name="shop_preview" value="{{ old('shop_preview') }}">
-            <div class="notice" role="status">
-                @if($preview['profile']['logo'])<img alt="" src="{{ $preview['profile']['logo'] }}" width="72" height="72" referrerpolicy="no-referrer" style="border-radius:8px;object-fit:contain;margin-bottom:.6rem">@endif
-                <strong>{{ $preview['profile']['name'] ?: $preview['label'] }}</strong> · {{ $preview['platform'] }}
-                <p>Check the suggested details below. Your image and website address stay private.
-                @if(count($preview['items']))You can choose from {{ count($preview['items']) }} product options after you apply. We’ll keep this preview for 20 minutes.
-                @else Add products after you apply using a product link or a CSV file.@endif</p>
-            </div>
+@php
+    $returning = $memberships->isNotEmpty();
+    $first = match (true) {
+        !$identity && session('maker_link_sent') => 'sent',
+        !$identity && $errors->has('email') => 'email',
+        !$identity => 'welcome',
+        $errors->hasAny(['website', 'permission', 'shop_preview']) => 'website',
+        $errors->hasAny(['name', 'city', 'story', 'category']) => 'profile',
+        $errors->has('maker_promise') => 'review',
+        $preview !== null || $errors->any() => 'profile',
+        $returning => 'shops',
+        default => 'website',
+    };
+@endphp
+<div class="maker-guide" data-maker-guide="{{ $first }}">
+    @unless($identity)
+        <section data-guide-step="welcome" @if($first !== 'welcome') hidden @endif>
+            <h1>Sell what you make.</h1>
+            <p>Give neighbors a place to shop your work and find you at local markets.</p>
+            <a class="guide-primary" data-guide-go="email" href="{{ route('marketplace.public.join', ['role' => 'maker']) }}">
+                Become a Maker
+                <svg width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M4 12h16m-7-7 7 7-7 7"/></svg>
+            </a>
+            <div class="guide-cost">Free to list. <a href="{{ route('marketplace.public.fees') }}" data-guide-go="fees">See selling fees</a></div>
+            <a class="guide-watch" href="{{ route('marketplace.public.watch') }}">
+                <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="1.6" fill="none"/><path d="M10 7.5v9l7-4.5z" fill="currentColor"/></svg>
+                Watch the makers
+            </a>
+        </section>
+        <section data-guide-step="email" @if($first !== 'email') hidden @endif>
+            @include('marketplace.partials.guide-progress', ['number' => 1, 'back' => 'welcome'])
+            <h1>Let’s get you started.</h1>
+            <p>We’ll email a link to verify your address. Then you can bring in your shop or start from scratch.</p>
+            <form action="{{ route('marketplace.public.account.link') }}" method="post">
+                @csrf
+                <input type="hidden" name="entry" value="signup">
+                <input type="hidden" name="role" value="maker">
+                <input type="hidden" name="maker_guide" value="1">
+                <label>Email address<input type="email" name="email" placeholder="you@example.com" autocomplete="email" value="{{ old('email') }}" required maxlength="254"></label>
+                <button class="guide-primary" type="submit">Email me a link</button>
+                @if(\App\Services\Marketplace\CommunityLogin::available('google') || \App\Services\Marketplace\CommunityLogin::available('facebook'))
+                    @include('marketplace.partials.social-login', ['signup' => true, 'accountForm' => true, 'availableOnly' => true])
+                @endif
+            </form>
+            <div class="guide-cost">Already have an account? <a href="{{ route('marketplace.public.account', ['role' => 'maker']) }}">Sign in</a></div>
+        </section>
+        @if(session('maker_link_sent'))
+            <section data-guide-step="sent">
+                <h1>Check your email.</h1>
+                <p>Open the link we sent to <strong>{{ old('email') }}</strong> within 15 minutes. Choose a password, then we’ll help you set up your shop.</p>
+                <a class="guide-link" data-guide-go="email" href="{{ route('marketplace.public.join', ['role' => 'maker']) }}">Change email or send again</a>
+            </section>
         @endif
-        <label>Business or maker name<input name="name" value="{{ old('name') }}" required maxlength="160" autocomplete="organization"></label>
-        <label>Your town or city<input name="city" value="{{ old('city') }}" required maxlength="100" placeholder="Easley, Greenville, Asheville…" autocomplete="address-level2"></label>
-        <label>The story behind your goods<textarea name="story" required maxlength="5000" placeholder="A sentence about your work is enough.">{{ old('story') }}</textarea></label>
-        <label>Default product category (optional)<input name="category" value="{{ old('category') }}" maxlength="80" placeholder="Pottery, jewelry, woodwork…"></label>
-        <small>We’ll use this only for website and CSV products missing a category. You decide what to bring.</small>
-        @include('marketplace.partials.maker-promise')
-        <button class="button">Apply to become a maker</button>
-        <p class="fine-print">We review makers and initial listings before they go live. You can prepare products while your application is being reviewed.</p>
-    </form>
-</section>@endif</div></div>
+    @else
+        @if($returning)
+            <section data-guide-step="shops">
+                <h1>Your maker pages</h1>
+                @foreach($memberships as $membership)
+                    <div class="guide-shop">
+                        <a href="/maker/{{ $membership->maker_id }}"><strong>{{ $membership->maker->name }}</strong><small>{{ ucfirst($membership->maker->status) }}</small></a>
+                        @if($membership->role === 'owner')
+                            <a class="guide-link" href="{{ route('marketplace.public.maker.videos', $membership->maker_id) }}">Maker Studio</a>
+                            @if(in_array($membership->maker->status, ['pending', 'approved'], true))
+                                <a class="guide-link" href="{{ route('marketplace.public.bring', $membership->maker_id) }}">Import products</a>
+                            @endif
+                        @endif
+                    </div>
+                @endforeach
+                <button type="button" class="guide-primary" data-guide-go="website">Add another maker page</button>
+            </section>
+        @endif
+        <form action="{{ route('marketplace.public.apply') }}" method="post" data-maker-form>
+            @csrf
+            <section data-guide-step="website">
+                @include('marketplace.partials.guide-progress', ['number' => 2, 'back' => $returning ? 'shops' : null])
+                <h1>Have a shop online?</h1>
+                <p>Paste your shop or collection link to fill in your page. You choose which products to add.</p>
+                <label>Shop website <small>(optional)</small><input name="website" value="{{ old('website') }}" inputmode="url" autocomplete="url" autocapitalize="none" maxlength="1800" placeholder="yourshop.com"></label>
+                <button type="submit" class="guide-primary" formaction="{{ route('marketplace.public.sell.website') }}" formnovalidate name="permission" value="1">Fill from my website</button>
+                <small>Only use a site you manage and have permission to copy.</small>
+                <button type="button" class="guide-link" data-guide-go="profile" data-skip-website>Enter details by hand</button>
+            </section>
+            <section data-guide-step="profile">
+                @include('marketplace.partials.guide-progress', ['number' => 3, 'back' => 'website'])
+                <h1>Tell us about your work.</h1>
+                @if($preview)
+                    <div data-website-preview>
+                        <input type="hidden" name="shop_preview" value="{{ old('shop_preview') }}">
+                        @if($preview['profile']['logo'])<img alt="" src="{{ $preview['profile']['logo'] }}" width="42" height="42" referrerpolicy="no-referrer">@endif
+                        <small>{{ $preview['profile']['name'] ?: $preview['label'] }} · {{ $preview['platform'] }}
+                            @if(count($preview['items'])) · {{ count($preview['items']) }} product options to review after applying.@endif
+                            Private preview for 20 minutes.
+                        </small>
+                    </div>
+                @endif
+                <label>Business or maker name<input name="name" value="{{ old('name') }}" required maxlength="160" autocomplete="organization"></label>
+                <label>Town or city<input name="city" value="{{ old('city') }}" required maxlength="100" autocomplete="address-level2"></label>
+                <label>What do you make?<textarea name="story" required rows="2" maxlength="5000" placeholder="One sentence is enough.">{{ old('story') }}</textarea></label>
+                <details @if(old('category') || $errors->has('category')) open @endif>
+                    <summary>Default product category (optional)</summary>
+                    <label>Category for imports without one<input name="category" value="{{ old('category') }}" maxlength="80" placeholder="Pottery, jewelry, woodwork…"></label>
+                </details>
+                <button type="button" class="guide-primary" data-guide-go="review">Review my page</button>
+            </section>
+            <section data-guide-step="review">
+                @include('marketplace.partials.guide-progress', ['number' => 4, 'back' => 'profile'])
+                <h1>Ready to apply?</h1>
+                <div class="guide-review" hidden>
+                    <strong data-guide-name></strong><span data-guide-city></span>
+                    <p data-guide-story></p>
+                </div>
+                @include('marketplace.partials.maker-promise')
+                <div class="guide-cost">Free to list. <a href="{{ route('marketplace.public.fees') }}" data-guide-go="fees">See selling fees</a></div>
+                <button class="guide-primary" type="submit">Submit application</button>
+                <small>We review your page before it goes live. You can add products right away.</small>
+            </section>
+        </form>
+    @endunless
+    <section data-guide-step="fees" hidden>
+        <button class="guide-back" type="button" data-guide-go="return">← Back</button>
+        <h1>Selling fees</h1>
+        @include('marketplace.partials.selling-rates')
+        <a class="guide-link" href="{{ route('marketplace.public.fees') }}" target="_blank" rel="noopener">Full fee details ↗</a>
+    </section>
+</div>
 @endsection
