@@ -2,7 +2,7 @@
 @section('title', 'Selling fees')
 @section('content')
 <div class="page-shell fee-guide">
-    <a class="guide-back" href="{{ route('marketplace.public.sell') }}">← Become a Maker</a>
+    <a class="guide-back" href="{{ route('marketplace.public.sell') }}">Become a Maker</a>
     <h1>Selling fees</h1>
     @include('marketplace.partials.selling-rates')
     <details>

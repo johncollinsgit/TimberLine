@@ -29,7 +29,7 @@ body:has(.mm-studio) .site-header .market-wordmark { width:7.5rem; }
 .studio-state { display:inline-block; width:fit-content; border-radius:.45rem; font-weight:650; padding:.28rem .55rem; line-height:1.25; font-size:.84rem; background:#f4eedf; color:#79532b; }
 .studio-state.is-live { background:#e9f3e9; color:#275638; }
 .studio-thumb,.studio-open { display:grid; place-items:center; background:#edf1ea; color:#345843; border-radius:.55rem; }
-.studio-open { height:2.5rem; font-size:1.4rem; }
+.studio-open { min-height:2.75rem; font-size:.875rem; font-weight:650; }
 .studio-thumb { position:relative; aspect-ratio:16/9; overflow:hidden; }
 .studio-thumb span { position:absolute; right:4px; bottom:4px; background:#14251ee0; color:white; padding:1px 5px; font:600 .74rem/1.4 system-ui; border-radius:.25rem; }
 .studio-thumb img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }

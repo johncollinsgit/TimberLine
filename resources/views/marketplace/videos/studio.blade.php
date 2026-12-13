@@ -3,7 +3,7 @@
 @push('head') @vite('resources/js/marketplace-videos.js') @endpush
 @section('content')
 <div class="page-shell mm-studio">
-    <a class="studio-back" href="{{ route('marketplace.public.maker.dashboard', $maker->id) }}">← {{ $maker->name }} workspace</a>
+    <a class="studio-back" href="{{ route('marketplace.public.maker.dashboard', $maker->id) }}">{{ $maker->name }} workspace</a>
     <div class="studio-title">
         <div><h1>Maker Studio</h1>
             <small>{{ number_format($counts->total) }} videos · {{ number_format($counts->drafts ?? 0) }} drafts · {{ number_format($counts->views ?? 0) }} views</small>
@@ -73,7 +73,7 @@
                     </small>
                 </div>
                 <span class="studio-state {{ $public ? 'is-live' : '' }}">{{ $label }}</span>
-                @if($link)<a href="{{ $link }}" class="studio-open" aria-label="{{ $edit ? 'Edit' : 'View' }} {{ $video->title }}">→</a>@endif
+                @if($link)<a href="{{ $link }}" class="studio-open" aria-label="{{ $edit ? 'Edit' : 'View' }} {{ $video->title }}">{{ $edit ? 'Edit' : 'View' }}</a>@endif
             </article>
         @empty
             <p>{{ $counts->total ? 'No videos match these filters.' : 'Your first saved video will appear here.' }}</p>

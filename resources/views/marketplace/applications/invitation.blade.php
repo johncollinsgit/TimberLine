@@ -14,7 +14,7 @@
             @endif
         </div>
     @elseif($invitation?->mode === 'external')
-        <a class="button compact secondary" href="{{ $invitation->details['url'] }}" rel="nofollow noopener noreferrer" target="_blank">Apply on {{ parse_url($invitation->details['url'], PHP_URL_HOST) }} ↗</a>
+        <a class="button compact secondary" href="{{ $invitation->details['url'] }}" rel="nofollow noopener noreferrer" target="_blank">Apply on {{ parse_url($invitation->details['url'], PHP_URL_HOST) }}</a>
     @elseif($invitation?->mode === 'invite')
         <small>Maker spaces are by invitation.</small>
     @endif

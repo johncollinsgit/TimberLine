@@ -6,7 +6,7 @@
 @section('content')
 <div class="page-shell booth-kit" data-booth-kit>
     <header>
-        <a class="text-link" href="{{ route('marketplace.public.plus.workspace', $maker->id) }}">← Upcoming markets</a>
+        <a class="text-link" href="{{ route('marketplace.public.plus.workspace', $maker->id) }}">Upcoming markets</a>
         <h1>Booth kit</h1>
         <p>{{ $maker->name }} · {{ $event->name }} · {{ $date }}</p>
     </header>

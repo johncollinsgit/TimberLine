@@ -121,10 +121,10 @@
         </form>
     @endunless
     <section data-guide-step="fees" hidden>
-        <button class="guide-back" type="button" data-guide-go="return">← Back</button>
+        <button class="guide-back" type="button" data-guide-go="return">Back</button>
         <h1>Selling fees</h1>
         @include('marketplace.partials.selling-rates')
-        <a class="guide-link" href="{{ route('marketplace.public.fees') }}" target="_blank" rel="noopener">Full fee details ↗</a>
+        <a class="guide-link" href="{{ route('marketplace.public.fees') }}" target="_blank" rel="noopener">Full fee details</a>
     </section>
 </div>
 @endsection

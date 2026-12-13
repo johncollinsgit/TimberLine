@@ -31,7 +31,7 @@
 @endpush
 @section('content')
 <div class="mm-life">
-    <a class="text-link" href="{{ route('marketplace.public.account') }}">← Your account</a>
+    <a class="text-link" href="{{ route('marketplace.public.account') }}">Your account</a>
     <h1>My Markets</h1>
     <div class="mm-life-grid">
         <div>

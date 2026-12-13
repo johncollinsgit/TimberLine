@@ -22,7 +22,7 @@
                 <label for="password">Workspace password</label>
                 <input id="password" type="password" name="password" autocomplete="current-password" maxlength="72" required>
                 @error('password')<p role="alert">{{ $message }}</p>@enderror
-                <button class="btn solid">Open workspace <span aria-hidden="true">→</span></button>
+                <button class="btn solid">Open workspace</button>
             </form>
         </div>
     </main>
@@ -69,7 +69,7 @@
                         <h1>Very Merry<br>Christmas Market</h1>
                         <p>Trailblazer Park · Travelers Rest, SC</p>
                         <div class="buttons">
-                            <a class="btn gold" href="#map">Edit booth map <span aria-hidden="true">→</span></a>
+                            <a class="btn gold" href="#map">Edit booth map</a>
                             <a class="btn glass" href="#vendors">Check in vendors</a>
                         </div>
                     </div>
@@ -96,14 +96,14 @@
                     <div class="panel">
                         <h2>Pavilion &amp; perimeter</h2>
                         <p>Marked spaces need a white tent and a table. Festival Lawn spots are first come, first served and separate from the numbered map.</p>
-                        <a class="under" href="https://www.google.com/maps/search/?api=1&amp;query={{ rawurlencode($event['address']) }}" target="_blank" rel="noopener">{{ $event['address'] }} ↗</a>
+                        <a class="under" href="https://www.google.com/maps/search/?api=1&amp;query={{ rawurlencode($event['address']) }}" target="_blank" rel="noopener">{{ $event['address'] }}</a>
                     </div>
                     <div class="panel">
                         <h2>Share the market</h2>
                         <p>Download the December artwork for your event page or a vendor’s post.</p>
                         <div class="buttons">
-                            <a class="btn" href="/images/marketplace/events/trfm-merry-market.jpg" download>Event poster ↓</a>
-                            <a class="btn" href="/images/marketplace/events/trfm-vendor.jpg" download>Vendor graphic ↓</a>
+                            <a class="btn" href="/images/marketplace/events/trfm-merry-market.jpg" download>Download event poster</a>
+                            <a class="btn" href="/images/marketplace/events/trfm-vendor.jpg" download>Download vendor graphic</a>
                         </div>
                     </div>
                 </div>
@@ -112,7 +112,7 @@
                 @include('marketplace.trfm.map')
             </div>
             <section data-view="vendors" hidden>
-                <div class="subhead"><h1>Vendors</h1><a class="btn" href="#map">Open map →</a></div>
+                <div class="subhead"><h1>Vendors</h1><a class="btn" href="#map">Open map</a></div>
                 <div class="filters">
                     <input id="search" type="search" aria-label="Search vendors" placeholder="Name, category or booth">
                     <select id="filter" aria-label="Filter vendors">

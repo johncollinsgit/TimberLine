@@ -79,7 +79,7 @@
         </label>
     </div>
     <p data-mode-copy class="try-note"></p>
-    <button class="try-link" data-go="visitor">Preview the event page →</button>
+    <button class="try-link" data-go="visitor">Preview the event page</button>
 </section>
 <div class="try-cols">
     <section class="mm-profile-panel">
@@ -144,5 +144,5 @@
     @include('marketplace.demo.market-tools')
 @endsection
 @section('counterpart')
-    <a class="try-link" href="{{ route('marketplace.public.demo.soap') }}">Try Rill &amp; Fern’s maker workspace →</a>
+    <a class="try-link" href="{{ route('marketplace.public.demo.soap') }}">Try Rill &amp; Fern’s maker workspace</a>
 @endsection

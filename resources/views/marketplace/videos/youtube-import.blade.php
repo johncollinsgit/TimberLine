@@ -3,7 +3,7 @@
 @push('head') @vite('resources/js/marketplace-videos.js') @endpush
 @section('content')
 <div class="page-shell mm-studio">
-    <a class="studio-back" href="{{ route('marketplace.public.maker.videos', $maker->id) }}">← {{ $maker->name }} · Maker Studio</a>
+    <a class="studio-back" href="{{ route('marketplace.public.maker.videos', $maker->id) }}">{{ $maker->name }} · Maker Studio</a>
     <h1>From YouTube</h1>
     <p>Choose public videos from your channel. We’ll bring over the details as private drafts. Attach the original or your <a class="text-link" href="https://support.google.com/youtube/answer/56100" target="_blank" rel="noopener noreferrer">YouTube Studio download</a> before submitting.</p>
     @if($films)

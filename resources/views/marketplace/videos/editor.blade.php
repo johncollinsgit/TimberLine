@@ -11,7 +11,7 @@
         $scheduled = $scheduled?->isFuture() ? $scheduled->timezone($tz) : null;
         $staged = old('source_upload_id');
     @endphp
-    <a class="studio-back" href="{{ route('marketplace.public.maker.videos', $maker->id) }}">← Maker Studio · {{ $maker->name }}</a>
+    <a class="studio-back" href="{{ route('marketplace.public.maker.videos', $maker->id) }}">Maker Studio · {{ $maker->name }}</a>
     <div class="studio-title">
         <h1>{{ $video->exists ? 'Edit video' : 'Create a video' }}</h1>
         @if($video->exists)
