@@ -1,30 +1,136 @@
-@foreach($eventChoices as $choice)
-    @php($offer = $choice['offer'])
-    <details class="panel" @if(count($eventChoices) === 1) open @endif><summary>Pickup at {{ $offer->market->name }}</summary>
-        <p id="event-pickup-{{ $offer->id }}">{{ $offer->market->starts_at->timezone($offer->market->timezone)->format('M j, g:i a T') }} · {{ $offer->market->address }}</p>
-        <p>Reserve by {{ $choice['cutoff']->timezone($offer->market->timezone)->format('M j, g:i a T') }}.</p>
-        <p class="preserve-lines">{{ $choice['terms'] }}</p>
-        @if($offer->kind !== 'resellable')
-            <p>{{ \App\Services\Marketplace\EventPickupPolicy::options($choice['policy']) }} The maker reviews missed pickups under the item terms above.</p>
+@php
+    $delivery = [];
+    if ($canPurchase && ($canShip ?? $listing->shipping)) {
+        $delivery[] = ['key' => 'ship-order', 'group' => 'shipping', 'label' => 'Ship to my door', 'detail' => 'US delivery'];
+    }
+    if ($canPurchase) {
+        foreach ($locations as $location) {
+            $delivery[] = [
+                'key' => 'collect-'.$location->id, 'group' => 'pickup:'.$location->id,
+                'label' => 'Pick up at '.$location->name, 'detail' => $location->address, 'instructions' => $location->instructions,
+            ];
+        }
+    }
+    foreach (collect($eventChoices)->sortBy('offer.market.starts_at') as $choice) {
+        $offer = $choice['offer'];
+        $event = $offer->market;
+        $start = $event->starts_at->copy()->timezone($event->timezone);
+        $end = $event->ends_at->copy()->timezone($event->timezone);
+        $delivery[] = [
+            'key' => 'event-pickup-'.$offer->id, 'group' => 'pickup:'.$event->pickup_location_id,
+            'label' => 'Pickup at '.$event->name, 'choice' => $choice,
+            'detail' => $start->format('D, M j · g:i a').' – '.$end->format($start->isSameDay($end) ? 'g:i a T' : 'D, M j · g:i a T'),
+            'cutoff' => $choice['cutoff']->copy()->timezone($event->timezone)->format('M j, g:i a T'),
+        ];
+    }
+@endphp
+@if($delivery)
+    @push('head')
+        <style>
+            .product-delivery { margin-block:1.2rem; padding-top:1rem; border-top:1px solid var(--line); overflow-wrap:anywhere; }
+            .product-delivery h2 { margin:0; font-size:1.45rem; }
+            .product-delivery p { margin:0; font-size:.94rem; line-height:1.45; }
+            .product-delivery .delivery-options { display:flex; flex-direction:column; gap:7px; margin:12px 0; }
+            .product-delivery .delivery-option { display:contents; }
+            .product-delivery .delivery-label { display:flex; flex-direction:row; align-items:center; gap:10px; background:white; padding:10px 12px; min-height:46px; border:1px solid var(--line); border-radius:12px; cursor:pointer; font-size:1rem; line-height:1.35; }
+            .product-delivery .delivery-label:has(:checked) { background:#edf3e9; border-color:var(--leaf); }
+            .product-delivery .delivery-label:focus-within { outline:2px solid var(--leaf); outline-offset:2px; }
+            .product-delivery .delivery-label input,.product-delivery .check input { accent-color:var(--leaf); width:18px; height:18px; min-height:0; flex:none; margin:0; scroll-margin-top:100px; }
+            .product-delivery small { display:block; font-size:.88rem; line-height:1.4; color:var(--muted); }
+            .product-delivery .delivery-body { display:grid; order:1; gap:10px; margin-top:4px; }
+            .product-delivery .delivery-option:has(.delivery-label input:not(:checked)) .delivery-body { display:none; }
+            .product-delivery .delivery-body form { display:grid; gap:10px; margin:0; }
+            .product-delivery .delivery-action { display:grid; grid-template-columns:5.2rem minmax(0,1fr); align-items:end; gap:10px; }
+            .product-delivery .delivery-action input,.product-delivery .delivery-action button { width:100%; min-height:48px; margin:0; padding:9px; font-size:1rem; }
+            .product-delivery .delivery-action label { margin:0; gap:4px; }
+            .product-delivery .check { display:flex; flex-direction:row; align-items:center; gap:10px; min-height:44px; font-size:1rem; }
+            .product-delivery .delivery-note { font-size:.88rem; color:var(--muted); }
+            .product-delivery .text-link { color:var(--leaf); font-weight:600; text-decoration:underline; text-underline-offset:3px; }
+            .product-delivery .delivery-policies { display:flex; align-items:center; gap:16px; font-size:.9rem; flex-wrap:wrap; }
+            .product-delivery .delivery-policies a { display:inline-flex; align-items:center; min-height:44px; }
+        </style>
+    @endpush
+    <section class="product-delivery" aria-labelledby="delivery-heading">
+        <h2 id="delivery-heading">Delivery</h2>
+        @if(filled($listing->lead_time))
+            <p><strong>Maker’s estimate</strong> · {{ $listing->lead_time }}</p>
+        @elseif(isset($prepDays))
+            <p><strong>Maker’s estimate</strong> · {{ $prepDays ? $prepDays.' business '.Str::plural('day', $prepDays).' to prepare' : 'Prepared the same day' }}</p>
         @endif
-        <p class="fine-print">Please collect during the event. Bring the code on your order. If the event changes or the maker can’t attend, your order goes to review separately.</p>
-        @if($choice['ready'] && $identity)
-            <form class="stack" action="{{ route('marketplace.public.cart.add') }}" method="post">
-                @csrf<input type="hidden" name="listing_id" value="{{ $listing->id }}"><input type="hidden" name="group" value="pickup:{{ $offer->market->pickup_location_id }}">
-                @if($choice['ask'])<input type="hidden" name="ask_id" value="{{ $choice['ask']->id }}">@endif
-                <label>Quantity<input name="quantity" type="number" min="1" max="{{ $choice['max'] }}" value="1" required></label>
-                <label class="check"><input type="checkbox" name="agreement" value="{{ $choice['agreement'] }}" required> I agree to these pickup terms.</label>
-                <button class="button">Add event pickup to your bag</button>
-            </form>
-        @elseif($identity)
-            <form action="{{ route('marketplace.public.pickup.ask', $offer->id) }}" class="stack" method="post">@csrf
-                <input type="hidden" name="request_key" value="{{ (string) Str::uuid() }}">
-                <label>Requested quantity<input name="quantity" type="number" min="1" max="99" value="1" required></label>
-                <button class="button secondary">Ask maker first</button>
-                <p class="fine-print">The maker can confirm the item and allocate stock. This inquiry expires at the cutoff and carries no charge.</p>
-            </form>
-        @else
-            <a class="button secondary" href="{{ route('marketplace.public.account') }}">{{ $choice['ready'] ? 'Sign in to reserve event pickup' : 'Sign in to ask the maker' }}</a>
+        <div class="delivery-options" role="group" aria-labelledby="delivery-heading">
+            @foreach($delivery as $option)
+                @php
+                    $choice = $option['choice'] ?? null;
+                    $askFirst = $choice && ! $choice['ready'];
+                @endphp
+                <div class="delivery-option">
+                    <label class="delivery-label">
+                        <input type="radio" name="delivery-method" id="{{ $option['key'] }}" @checked($loop->first)>
+                        <span>
+                            <strong>{{ $option['label'] }}</strong>
+                            @if(filled($option['detail']))<small>{{ $option['detail'] }}</small>@endif
+                            @if($choice)<small>Reserve by {{ $option['cutoff'] }}</small>@endif
+                        </span>
+                    </label>
+                    <div class="delivery-body">
+                        @if($choice)
+                            <p>{{ $choice['offer']->market->address }}</p>
+                            <p class="preserve-lines">{{ $choice['terms'] }}</p>
+                            @if($choice['offer']->kind !== 'resellable')
+                                <p>{{ \App\Services\Marketplace\EventPickupPolicy::options($choice['policy']) }} The maker reviews missed pickups under the item terms above.</p>
+                            @endif
+                            <p class="delivery-note">Collect during the event and bring your order code. Event changes and maker cancellations are reviewed separately.</p>
+                        @elseif(filled($option['instructions'] ?? null))
+                            <p class="preserve-lines">{{ $option['instructions'] }}</p>
+                        @endif
+                        @if($choice && ! $identity)
+                            <a class="button" href="{{ route('marketplace.public.account') }}">{{ $askFirst ? 'Sign in to ask the maker' : 'Sign in to reserve event pickup' }}</a>
+                        @else
+                            <form action="{{ $askFirst ? route('marketplace.public.pickup.ask', $choice['offer']->id) : route('marketplace.public.cart.add') }}" method="post">
+                                @csrf
+                                @if($askFirst)
+                                    <input type="hidden" name="request_key" value="{{ (string) Str::uuid() }}">
+                                    <p class="delivery-note">The maker confirms availability. This request expires at the cutoff and carries no charge.</p>
+                                @else
+                                    <input type="hidden" name="listing_id" value="{{ $listing->id }}">
+                                    <input type="hidden" name="group" value="{{ $option['group'] }}">
+                                    @if($choice)
+                                        @if($choice['ask'])<input type="hidden" name="ask_id" value="{{ $choice['ask']->id }}">@endif
+                                        <label class="check"><input type="checkbox" name="agreement" value="{{ $choice['agreement'] }}" required> I agree to these pickup terms.</label>
+                                    @endif
+                                @endif
+                                <div class="delivery-action">
+                                    <label>Quantity<input name="quantity" type="number" inputmode="numeric" min="1" max="{{ $choice && !$askFirst ? $choice['max'] : 99 }}" value="1" required></label>
+                                    <button type="submit" class="button">{{ $askFirst ? 'Ask maker first' : 'Add to your bag' }}</button>
+                                </div>
+                            </form>
+                        @endif
+                    </div>
+                </div>
+            @endforeach
+        </div>
+        <p class="delivery-note">Review or change delivery in <a class="text-link" href="{{ route('marketplace.public.cart') }}">your bag</a>. Your checkout shows any shipping and tax.</p>
+        @if(count($delivery) > 1)
+            <p class="delivery-note">Pay separately for shipping and each pickup location.</p>
         @endif
-    </details>
-@endforeach
+        <div class="delivery-policies"><a class="text-link" href="/policies/shipping">Shipping &amp; pickup</a><a class="text-link" href="/policies/return">Returns</a></div>
+    </section>
+    @if($eventChoices)
+        @push('scripts')
+            <script>
+                // Event pages link straight to that date, even when shipping is the default.
+                (() => {
+                    function selectMarket() {
+                        const option = document.getElementById(location.hash.slice(1));
+                        if (option?.matches('.product-delivery input[name="delivery-method"]')) option.checked = true;
+                    }
+                    selectMarket();
+                    window.addEventListener('hashchange', selectMarket);
+                })();
+            </script>
+        @endpush
+    @endif
+@else
+    @if(filled($listing->lead_time))<p><strong>Maker’s estimate</strong> · {{ $listing->lead_time }}</p>@endif
+    <p>Online ordering is unavailable for this product. You can save it to your favorites.</p>
+@endif
