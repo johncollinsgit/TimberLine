@@ -172,5 +172,5 @@ it('retains catalog access when an older sales-channel token cannot read optiona
     $data = app(MarketplaceHostedShopify::class)->graph($domain, ['admin_token' => 'fixture'], DirectShopifyCatalog::ONE, ['id' => 'gid://shopify/ProductVariant/9']);
     expect($data['productVariant']['price'])->toBe('20.00')->and(MakerShippingSetup::shopifyWeight($data['productVariant']))->toBeNull();
     Http::assertSentCount(2);
-    Http::assertSent(fn ($request) => ! str_contains($request['query'],'inventoryItem') && str_contains($request['query'],'DirectChannelVariant'));
+    Http::assertSent(fn ($request) => ! str_contains($request['query'], 'inventoryItem') && str_contains($request['query'], 'DirectChannelVariant'));
 });
