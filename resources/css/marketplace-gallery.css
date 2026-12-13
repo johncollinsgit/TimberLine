@@ -1,0 +1,73 @@
+[data-photo-group], .community-picture { cursor: zoom-in; }
+.community-picture { display: block; }
+html:has(.mm-gallery[open]) { overflow: hidden; }
+dialog.mm-gallery {
+    position: fixed; inset: 0; box-sizing: border-box; border: 0; width: 100%; max-width: none; height: 100dvh; max-height: none;
+    padding: 0; margin: 0; overflow: hidden; background: #090b0a; color: #fff; color-scheme: dark;
+    font: 400 16px/1.35 var(--sans); overscroll-behavior: contain; isolation: isolate;
+}
+.mm-gallery::backdrop { background: #090b0a; }
+.mm-gallery [hidden] { display: none !important; }
+.mm-gallery button, .mm-gallery a { color: inherit; background: none; border: 0; text-decoration: none; padding: 0; font: inherit; }
+.mm-gallery button { min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; gap: 5px; cursor: pointer; }
+.mm-gallery :focus-visible { outline: 2px solid white; outline-offset: -2px; }
+.mm-gallery button:disabled { opacity: .65; }
+.mm-gallery svg { width: 19px; height: 19px; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; fill: none; flex: none; }
+.mm-gallery .mg-stage, .mg-track, .mg-track img { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 0; }
+.mm-gallery .mg-stage { overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; cursor: grab; }
+.mg-stage.is-tracking { cursor: grabbing; }
+.mm-gallery .mg-track img { max-width: none; max-height: none; pointer-events: none; object-fit: contain; }
+.mg-error { position: absolute; top: 48%; width: 100%; text-align: center; }
+.mg-chrome { position: absolute; text-shadow: 0 1px 5px #000; }
+.mg-top, .mg-bottom { right: 0; left: 0; padding-inline: max(10px, env(safe-area-inset-left)) max(10px, env(safe-area-inset-right)); }
+.mg-top { top: 0; display: flex; align-items: center; padding-top: calc(env(safe-area-inset-top) + 5px); padding-bottom: 24px; background: linear-gradient(#050706cf, transparent); }
+.mg-count { margin-left: 6px; margin-right: auto; font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.mg-clear .mg-chrome, .mg-open-sheet .mg-bottom, .mg-open-sheet .mg-nav { visibility: hidden; opacity: 0; pointer-events: none; }
+.mm-gallery .mg-nav { top: calc(50% - 22px); border-radius: 50%; background: #10121166; }
+.mm-gallery [data-prev] { left: 14px; }
+.mm-gallery [data-next] { right: 14px; }
+.mg-bottom { bottom: 0; padding-top: 54px; padding-bottom: calc(10px + env(safe-area-inset-bottom)); background: linear-gradient(transparent, #090b0ad9 50%,#090b0a); }
+.mg-actions { display: flex; align-items: center; gap: 9px; max-width: 760px; margin: 0 auto; font-weight: 600; font-size: 14px; }
+.mm-gallery [data-info] { flex: 1; min-width: 0; justify-content: start; gap: 8px; padding-left: 6px; }
+.mm-gallery [data-info] strong { font-size: 17px; text-overflow: ellipsis; white-space: nowrap; overflow: hidden; }
+.mm-gallery [data-info] svg { width: 16px; }
+.mm-gallery [data-like][aria-pressed=true] svg { color: #ff8978; fill: currentColor; }
+.mm-gallery .mg-destination { display: inline-flex; align-items: center; min-height: 44px; padding-inline: 8px; text-decoration: underline; text-underline-offset: 4px; }
+.mg-strip { display: flex; align-items: center; gap: 4px; width: fit-content; max-width: 100%; margin: 5px auto 0; overflow-x: auto; scrollbar-width: none; }
+.mm-gallery .mg-strip button { width: 44px; padding: 2px; flex-shrink: 0; border-radius: 9px; }
+.mg-strip img { width: 40px; height: 40px; object-fit: cover; border-radius: 7px; opacity: .65; }
+.mm-gallery .mg-strip button[aria-current="true"] img { opacity: 1; outline: 2px solid #fff; }
+.mg-drawer {
+    position: absolute; bottom: 0; inset-inline: 0; margin-inline: auto; width: min(100%, 560px);
+    max-height: min(63dvh, 630px); display: flex; flex-direction: column; padding: 8px 18px calc(16px + env(safe-area-inset-bottom));
+    border-radius: 22px 22px 0 0; background: #181c1a; color: #fff; box-shadow: 0 -8px 40px #0004;
+}
+.mg-drawer header { display: flex; flex: none; align-items: center; justify-content: space-between; margin: 0; }
+.mg-drawer h2 { margin: 0; font: 600 18px/1.2 var(--sans); }
+.mg-body { overflow: auto; min-height: 0; overscroll-behavior: contain; overflow-wrap: anywhere; font-size: 15px; }
+.mg-body strong { display: block; font-weight: 600; margin: 0 0 3px; }
+.mg-metadata p { margin: 6px 0; white-space: pre-wrap; }
+.mg-metadata small { color: #c2c9c3; }
+.mm-gallery .mg-comments a { display: block; padding-block: 11px; border-top: 1px solid #ffffff20; white-space: pre-wrap; }
+.mm-gallery :is(.mg-thread,.mg-more,.mg-login) { display: inline-flex; align-items: center; min-height: 44px; color: #f6d5ad; margin-right: 14px; font-weight: 600; }
+.mm-gallery .mg-reply { padding-top: 10px; margin: 0; border-top: 1px solid #ffffff29; }
+.mg-reply label { display: block; font-size: 13px; color: #d2d8cf; }
+.mg-reply div { display: flex; gap: 10px; margin-top: 6px; }
+.mm-gallery .mg-reply textarea { flex: 1; min-height: 44px; width: 100%; min-width: 0; max-height: 12dvh; border: 1px solid #59625c; border-radius: 15px; background: #282e2a; color: white; padding: 10px; font: 400 16px/1.3 var(--sans); }
+.mm-gallery .mg-reply button { font-weight: 650; color: #f6d5ad; }
+.mg-notice:not(:empty) { position: absolute; top: calc(68px + env(safe-area-inset-top)); inset-inline: 12px; width: fit-content; max-width: calc(100% - 24px); margin: auto; padding: 8px 16px; color: white; background: #151816ed; border-radius: 15px; }
+@media (max-width: 700px) {
+    .mm-gallery .mg-nav { display: none; }
+    .mm-gallery .mg-strip { margin-top: 0; }
+}
+@media (max-height: 480px) {
+    .mg-bottom { padding-top: 8px; }
+    .mg-strip { display: none; }
+    .mg-drawer { max-height: 82dvh; padding-top: 2px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+    .mg-chrome { transition: opacity .17s ease; }
+    .mg-stage:not(.is-tracking) .mg-track, .mg-stage:not(.is-tracking) .mg-track img { transition: transform .19s ease-out; }
+    .mg-drawer { animation: mg-sheet .18s ease-out; }
+    @keyframes mg-sheet { from { transform: translateY(60px); opacity: .4; } }
+}

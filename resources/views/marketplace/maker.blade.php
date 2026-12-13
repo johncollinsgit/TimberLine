@@ -9,10 +9,10 @@
     $picturedProducts = $listings->getCollection()->filter(fn ($product) => !empty($product->images[0]))->take(6);
     $communityUrl = route('marketplace.public.community.index', ['maker' => $maker->slug]);
     $makerUrl = route('marketplace.public.maker', $maker->slug);
-    $marketArt = collect($photos)->map(fn ($caption, $id) => [
+    $portfolio = collect($photos)->map(fn ($caption, $id) => [
         'src' => route('marketplace.public.maker.photo', [$maker->slug, $id]), 'alt' => $caption ?: $maker->name,
-    ])->values()->concat(config('marketplace-makers.'.$maker->slug.'.gallery', []))
-        ->concat($picturedProducts->map(fn ($item) => ['src' => $item->images[0], 'alt' => $item->title]))
+    ])->values()->concat(config('marketplace-makers.'.$maker->slug.'.gallery', []))->unique('src')->values();
+    $marketArt = $portfolio->concat($picturedProducts->map(fn ($item) => ['src' => $item->images[0], 'alt' => $item->title]))
         ->concat($storeGoods->where('maker_slug', $maker->slug)->map(fn ($item) => ['src' => $item['photo_url'], 'alt' => $item['title']]))
         ->push(['src' => $cover, 'alt' => $maker->name])->filter(fn ($photo) => filled($photo['src']))->unique('src')->values();
     $alerts = $identity && \Illuminate\Support\Facades\DB::table('marketplace_alert_subscriptions')->where(['maker_id'=>$maker->id,'identity_id'=>$identity->id])->exists();
@@ -131,10 +131,15 @@
             @include('marketplace.partials.store-products')
             @endif
             @if($section === 'markets')@include('marketplace.partials.market-tour')@endif
-            @if($section === 'overview' && $photos)
+            @if($section === 'overview' && $portfolio->isNotEmpty())
                 <section id="maker-photos" class="mm-profile-panel"><h2>Photos</h2><div class="mm-profile-photos">
-                    @foreach($photos as $id => $caption)
-                        <figure><a href="{{ route('marketplace.public.maker.photo', [$maker->slug, $id]) }}"><img src="{{ route('marketplace.public.maker.photo', [$maker->slug, $id]) }}" loading="lazy" alt="{{ $caption }}"></a><figcaption>{{ $caption }}</figcaption></figure>
+                    @foreach($portfolio as $photo)
+                        <figure>
+                            <a data-photo-group="portfolio" data-photo-title="{{ $maker->name }}" data-photo-destination="{{ $communityUrl }}" data-photo-action="Maker posts" href="{{ $photo['src'] }}">
+                                <img src="{{ $photo['src'] }}" loading="lazy" alt="{{ $photo['alt'] ?: $maker->name }}">
+                            </a>
+                            @if($photo['alt'])<figcaption>{{ $photo['alt'] }}</figcaption>@endif
+                        </figure>
                     @endforeach
                 </div></section>
             @endif

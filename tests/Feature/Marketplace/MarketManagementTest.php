@@ -347,6 +347,7 @@ test('export marketplace management browser fixtures', function (): void {
 
     // Exercise a real mix of local listings and catalog items with different title lengths.
     Maker::create(['name' => 'Modern Forestry', 'slug' => 'modern-forestry-nmeiji', 'city' => 'Powdersville', 'status' => 'approved', 'story' => 'Sample candle shop']);
+    file_put_contents($directory.'/member-portfolio.html', $this->get('https://marketsandmakers.test/makers/modern-forestry-nmeiji')->assertOk()->getContent());
     file_put_contents($directory.'/member-products.html', $this->get('https://marketsandmakers.test/makers/modern-forestry-nmeiji?section=products')->assertOk()->getContent());
     $this->app['session']->forget('marketplace_identity');
     file_put_contents($directory.'/guest-catalog.html', $this->get('https://marketsandmakers.test/shop')->assertOk()->getContent());

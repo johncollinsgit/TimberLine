@@ -13,7 +13,7 @@
     <div class="community-gallery">
         @foreach($entries as $entry)
             <figure>
-                <a href="{{ route('marketplace.public.community.permalink', $entry->id) }}">
+                <a data-photo-group="featured" data-photo-entry="{{ route('marketplace.public.community.permalink', $entry->id) }}" data-photo-title="{{ $entry->public_name }}" href="{{ route('marketplace.public.community.permalink', $entry->id) }}">
                     <img class="community-photo" src="{{ route('marketplace.public.community.featured.photo', $entry->id) }}" alt="{{ $entry->photo->alt }}" loading="lazy">
                 </a>
                 <figcaption>{{ $entry->public_name }}</figcaption>

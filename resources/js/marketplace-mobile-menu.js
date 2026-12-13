@@ -16,3 +16,7 @@ if (menu) {
         if (event.relatedTarget && !menu.contains(event.relatedTarget)) menu.open = false;
     });
 }
+
+if (document.querySelector('[data-photo-group], [data-product-photo], [data-product-photos] img')) {
+    import('./marketplace-gallery.js');
+}

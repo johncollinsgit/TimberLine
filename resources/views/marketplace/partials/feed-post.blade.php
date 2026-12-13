@@ -38,7 +38,7 @@
         </a>
     @elseif($kind === 'video')
         @include('marketplace.videos.media', ['video' => $record, 'detail' => true])
-    @elseif($picture)<a href="{{ $url }}" class="post-media" aria-label="{{ $record->title ?? $maker->name }}">
+    @elseif($picture)<a href="{{ $url }}" class="post-media" data-photo-group="feed" data-photo-title="{{ $maker->name }}" data-photo-action="{{ $kind === 'listing' ? 'View product' : 'Visit maker' }}" aria-label="{{ $record->title ?? $maker->name }}">
         <img src="{{ $picture }}" alt="{{ $kind === 'listing' ? $record->title : '' }}" @if($loop->first) fetchpriority="high" @else loading="lazy" @endif>
     </a>@endif
     <div class="post-copy">

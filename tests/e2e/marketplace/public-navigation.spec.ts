@@ -382,3 +382,89 @@ test('product grids align prices and preserve three independent tap targets', as
         }
     }
 });
+
+async function openPhotos(page: Page, withDiscussion = false) {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.route('**/portfolio', route => {
+        const body = readFileSync('storage/framework/testing/marketplace-console/member-portfolio.html', 'utf8')
+            .replaceAll('https://marketsandmakers.test', new URL(route.request().url()).origin)
+            .replaceAll('http://localhost', new URL(route.request().url()).origin);
+        let n = 0;
+        return route.fulfill({ contentType: 'text/html', body: withDiscussion
+            ? body.replaceAll('data-photo-group="portfolio"', source => source + ' data-photo-entry="/gallery/' + ++n + '"')
+            : body });
+    });
+    await page.goto('/portfolio');
+    const first = page.locator('[data-photo-group="portfolio"]').first();
+    await expect(first).toHaveAttribute('aria-haspopup', 'dialog');
+    await first.click();
+    const dialog = page.getByRole('dialog', { name: 'Photo viewer' });
+    await expect(dialog).toBeVisible();
+    await expect(dialog.locator('.mg-count')).toHaveText('1 / 2');
+    return dialog;
+}
+
+test('photo viewer supports swipe, zoom without paging, long press and keyboard navigation', async ({ page, browserName }) => {
+    const dialog = await openPhotos(page);
+    const image = dialog.locator('.mg-track img:not([aria-hidden])');
+    await expect.poll(() => image.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBeGreaterThan(0);
+    await expect(dialog.locator('[data-like]')).toBeHidden();
+    const swipe = async () => {
+        await page.mouse.move(300, 415);
+        await page.mouse.down();
+        await page.mouse.move(75, 420, {steps: 6});
+        await page.mouse.up();
+    };
+    if (browserName === 'chromium') {
+        const cdp = await page.context().newCDPSession(page);
+        const touch = (x: number) => [{x, y:410, id:1}, {x:390-x, y:410, id:2}];
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: touch(140) });
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: touch(70) });
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    } else {
+        await page.mouse.dblclick(190, 415);
+    }
+    await expect(dialog.getByLabel('Reset zoom')).toBeVisible();
+    await swipe();
+    await expect(dialog.locator('.mg-count')).toHaveText('1 / 2');
+    await dialog.getByLabel('Reset zoom').click();
+    await swipe();
+    await expect(dialog.locator('.mg-count')).toHaveText('2 / 2');
+    await page.mouse.move(195, 415);
+    await page.mouse.down();
+    await expect(dialog.getByRole('heading', {name: 'Photo details'})).toBeVisible();
+    await page.mouse.up();
+    await expect(dialog.locator('.mg-metadata')).toContainText('John and Sarah');
+    await page.keyboard.press('Escape');
+    await expect(dialog.locator('.mg-drawer')).toBeHidden();
+    await page.keyboard.press('ArrowLeft');
+    await expect(dialog.locator('.mg-count')).toHaveText('1 / 2');
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await expect(page.locator('[data-photo-group="portfolio"]').first()).toBeFocused();
+});
+
+test('photo viewer scopes likes, comments and pending replies to the right photo', async ({ page }) => {
+    let release!: () => void;
+    const pending = new Promise<void>(resolve => { release = resolve; });
+    await page.route('**/gallery/*', async route => {
+        const n = new URL(route.request().url()).pathname.split('/').pop();
+        if (n === '1') await pending;
+        if (n === 'like') return route.fulfill({ json: {liked: route.request().postDataJSON().liked, likes: 8} });
+        if (n === 'reply') return route.fulfill({ status: 202, json: {status: 'Sent for review.'} });
+        await route.fulfill({ json: {likes: 7, liked: false, total: 1, like: '/gallery/like', reply: '/gallery/reply',
+            comments: [{name: 'Customer', text: 'Photo number ' + n, url: '/thread'}]} });
+    });
+    const dialog = await openPhotos(page, true);
+    await dialog.getByRole('button', { name:'Photo 2' }).click();
+    await dialog.getByLabel('Like photo').click();
+    await expect(dialog.getByLabel('Unlike photo')).toHaveText('8');
+    await dialog.getByLabel('Comments', { exact:true }).click();
+    release();
+    await expect(dialog.locator('.mg-comments')).toContainText('Photo number 2');
+    await dialog.getByRole('textbox').fill('Beautiful work.');
+    await dialog.getByRole('button', {name:'Send'}).click();
+    await expect(dialog.getByRole('status')).toHaveText('Sent for review.');
+    await expect(dialog.getByRole('textbox')).toHaveValue('');
+    await expect(dialog.locator('.mg-comments')).toContainText('Photo number 2');
+});

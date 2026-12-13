@@ -4098,3 +4098,5 @@ controls and provider actions.
 The first post sits below the wordmark. **Menu** holds Following, Community and Watch. The phone dock keeps Shorts. On the Following feed, **All makers** returns to discovery.
 
 In Shop, swipe through the category photos or use the filter button next to search. Tap a product’s photo, name or price to open its details. The maker logo opens the profile and the bookmark saves the product. Size and scent information stays on the product page. Each row aligns prices even when titles wrap.
+
+Tap a photo on the feed, a product, a maker profile or a community post to open the viewer. Pinch or double-tap to zoom, drag to pan, swipe to change photos and pull down to close. Hold a photo or swipe up for its details. Community photos carry the post’s likes and discussion into the viewer. Replies go through the same review process. Product and portfolio pictures retain their original destinations.
