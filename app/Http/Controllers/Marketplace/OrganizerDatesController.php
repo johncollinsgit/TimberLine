@@ -94,11 +94,12 @@ class OrganizerDatesController extends Controller
     {
         $proposal = Operation::where('kind', self::KIND)->where('status', 'requested')->findOrFail($id);
         $fields = $proposal->payload;
-        $market = empty($fields['market_id']) ? new Market(['status' => 'draft', 'kind' => 'market'])
-            : Market::with('pickupLocation')->whereNull('superseded_by_market_id')->findOrFail($fields['market_id']);
+        $current = empty($fields['market_id']) ? null : Market::with('pickupLocation')->whereNull('superseded_by_market_id')->findOrFail($fields['market_id']);
+        $market = $current ? clone $current : new Market(['status' => 'draft', 'kind' => 'market']);
         $market->fill(collect($fields)->only(['name', 'address', 'timezone', 'starts_at', 'ends_at'])->all());
 
-        return view('marketplace.organizer-date-review', ['proposal' => $proposal, 'editingMarket' => $market]);
+        return view('marketplace.organizer-date-review', ['proposal' => $proposal, 'editingMarket' => $market, 'current' => $current,
+            'submitter' => Identity::find($proposal->subject_id)]);
     }
 
     public function decline(Request $request, int $id)

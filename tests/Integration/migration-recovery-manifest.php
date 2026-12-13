@@ -51,6 +51,10 @@ return [
         'test' => 'tests/Integration/MarketplaceMySqlRecoveryTest.php',
         'scenarios' => ['Restore the request uniqueness and line status indexes after durable table creation, retaining the original buyer correspondence on replay.'],
     ],
+    '2026_12_08_110000_create_marketplace_local_ads.php' => [
+        'test' => 'tests/Integration/MarketplaceMySqlRecoveryTest.php',
+        'scenarios' => ['Restore the eligible-date and daily viewer/report deduplication indexes after interrupted DDL, retaining approval and measured totals.'],
+    ],
     '2026_12_08_090000_create_marketplace_event_pickups.php' => [
         'test' => 'tests/Integration/MarketplaceMySqlRecoveryTest.php',
         'scenarios' => ['Resume offer, ask, deadline and organizer settlement indexes after prior tables were committed while retaining pickup terms and signed organizer amounts.'],
