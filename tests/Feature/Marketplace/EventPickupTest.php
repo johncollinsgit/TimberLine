@@ -586,3 +586,28 @@ test('synthetic order history keeps the exact maker and market on previous visit
         file_put_contents($directory.'/customer-orders.html', $response->getContent());
     }
 });
+
+test('the event pickup QR is only available alongside the ready buyer code and never on the packing list', function () {
+    $record = paidPickup($this, enrolledPickup($this));
+    $line = $record->line;
+    $service = app(MarketplaceFulfillment::class);
+    $code = $service->pickupCode($line);
+    $url = $this->base.'/account/orders/'.$line->order_id;
+    $this->get($this->sellerPage)->assertOk()->assertDontSee('data-pickup-scanner');
+    $this->withSession(['marketplace_identity' => $this->shopper->id])->get($url)->assertOk()->assertDontSee('data-pickup-qr')->assertDontSee($code);
+    $line->update(['fulfillment_status' => 'ready']);
+    $this->withSession(['marketplace_identity' => $this->seller->id])->get($url)->assertNotFound();
+    $this->get($this->sellerPage)->assertOk()->assertSee('data-pickup-scanner')->assertSee('Scan pickup QR')
+        ->assertSee('name="pickup_code"', false)->assertSee('Confirm collection')->assertDontSee($code)->assertDontSee('data-pickup-qr');
+    $writer = new \BaconQrCode\Writer(new \BaconQrCode\Renderer\ImageRenderer(
+        new \BaconQrCode\Renderer\RendererStyle\RendererStyle(174, 4), new \BaconQrCode\Renderer\Image\SvgImageBackEnd));
+    $image = 'data:image/svg+xml;base64,'.base64_encode($writer->writeString($code));
+    $this->withSession(['marketplace_identity' => $this->shopper->id])->get($url)->assertOk()->assertSee('data-pickup-qr')
+        ->assertSee($image, false)->assertSee($code);
+    $line->order->update(['review_required' => true]);
+    $this->get($url)->assertOk()->assertDontSee($code)->assertDontSee('data-pickup-qr');
+    $line->order->update(['review_required' => false]);
+    $line->update(['fulfillment_status' => 'fulfilled']);
+    $this->get($url)->assertOk()->assertDontSee($code)->assertDontSee('data-pickup-qr');
+    Http::assertNothingSent();
+});
