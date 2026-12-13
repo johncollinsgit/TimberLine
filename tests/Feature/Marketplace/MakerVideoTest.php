@@ -296,13 +296,13 @@ it('exports the maker editor and shoppable player for the isolated browser fixtu
     MakerVideo::whereKey([$video->id, $second->id])->update(['format' => 'short']);
     file_put_contents($directory.'/video-clips.html', $this->get($this->published.'/watch/clips')->assertOk()->getContent());
     MakerVideo::whereKey([$video->id, $second->id])->update(['format' => 'long']);
-    file_put_contents($directory.'/video-inline.html', $this->get($this->published.'/watch')->assertOk()->getContent());
     foreach (range(1, 8) as $index) {
         $short = $video->replicate();
         $short->format = 'short';
         $short->title = 'Making a cup '.$index;
         $short->save();
     }
+    file_put_contents($directory.'/video-inline.html', $this->get($this->published.'/watch')->assertOk()->getContent());
     $shorts = $this->get($this->published.'/watch?format=short')->assertOk();
     file_put_contents($directory.'/video-shorts.html', $shorts->getContent());
     file_put_contents($directory.'/video-shorts-next.html', $this->get($shorts->viewData('videos')->nextPageUrl())->assertOk()->getContent());
@@ -349,6 +349,11 @@ it('lets customers and organizers discover business ideas and featured makers wh
         ->assertSee('Starting a pottery studio')->assertSee('Trimming the foot')
         ->assertDontSee('Unreleased workshop tour')->assertDontSee('Scheduled film');
     $url = $this->published.'/watch';
+    $this->get($url)->assertOk()->assertSee('cinema-lead')->assertSee('cinema-shorts')->assertSee('Trimming the foot')
+        ->assertDontSee('Scheduled film')->assertDontSee('Unreleased workshop tour');
+    $this->get($url.'?q=Pilot%20maker')->assertOk()->assertSee('A first collection')->assertSee('Pricing a first collection')
+        ->assertDontSee('Scheduled film')->assertDontSee('Unreleased workshop tour');
+    $this->get($url.'?q=foot')->assertOk()->assertSee('Trimming the foot')->assertDontSee('Starting a pottery studio');
     $this->get($url.'?theme=starting-a-business&format=long')->assertOk()->assertSee('Starting a pottery studio')->assertDontSee('Pricing a first collection')->assertDontSee('Trimming the foot');
     $this->get($url.'?theme=behind-the-scenes&format=long')->assertOk()->assertSee('No videos match these filters');
     $this->get($url.'?maker='.$maker->slug)->assertOk()->assertSee('Watch '.$maker->name);

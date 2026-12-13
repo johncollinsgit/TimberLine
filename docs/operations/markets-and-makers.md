@@ -419,6 +419,8 @@ Add a confirmed maker using their exact approved marketplace slug. An organizer 
 
 ### Watch and maker Studio
 
+Watch at `/watch` and long-film pages share a dark theater and a compact header. Search matches published video titles and maker names. Open **Library** for Watch later, optional playback history, topic filters and live shows. Short links preserve the selected shop, topic and playlist. On a phone, swipe sideways for more covers. Use **Play all** to enter the vertical feed.
+
 Open **Shorts** at `/watch?format=short` or follow a shared Short to start there. Swipe, scroll or press the up and down arrows to move through published films. The current maker and theme filters carry over as more films load. Only the visible film should play. A new visit starts muted. The speaker button, M key and native controls change sound for the rest of that feed, including newly loaded films. A browser may need a tap to allow audio. Reduced motion and data saver use tap-to-play. English captions remain available without forcing text over a Short. Film details and sharing use the current film’s own URL.
 
 For a long video, open the maker, featured market, or tagged items beside the player or below it on a phone. To feature a market, put its local market page URL on its own line in the video description. Only published markets with a matching site URL appear. Add a timed product tag in Studio to give viewers a button that jumps to the relevant moment.

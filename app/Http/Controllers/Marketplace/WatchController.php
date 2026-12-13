@@ -48,27 +48,46 @@ class WatchController extends Controller
 
     public function index(Request $request, MakerVideoCatalog $catalog)
     {
-        $filters = $request->validate(['format' => 'nullable|in:short,long', 'theme' => ['nullable', \Illuminate\Validation\Rule::in(array_keys(MakerVideo::THEMES))], 'maker' => 'nullable|string|max:160', 'playlist' => 'nullable|string|max:80']);
+        $filters = array_filter($request->validate([
+            'format' => 'nullable|in:short,long',
+            'theme' => ['nullable', \Illuminate\Validation\Rule::in(array_keys(MakerVideo::THEMES))],
+            'maker' => 'nullable|string|max:160', 'playlist' => 'nullable|string|max:80', 'q' => 'nullable|string|max:120',
+        ]), fn ($value) => filled($value));
         $maker = isset($filters['maker']) ? Maker::where('status', 'approved')->where('slug', $filters['maker'])->firstOrFail() : null;
         if (! $maker) {
             unset($filters['playlist']);
         }
-        if (($filters['format'] ?? '') === 'short') {
+        $search = $filters['q'] ?? null;
+        $format = $filters['format'] ?? null;
+        if ($format === 'short' && $search === null) {
             return $this->shorts($request, $catalog, $filters, $maker);
         }
-        $videos = MakerVideo::published()->with('maker')->when($filters['format'] ?? null, fn ($q, $format) => $q->where('format', $format))
+
+        $collection = MakerVideo::published()->with('maker')
             ->when($filters['playlist'] ?? null, fn ($q, $list) => $q->where('studio_options->playlist', $list))
             ->when($filters['theme'] ?? null, fn ($q, $theme) => $q->where('theme', $theme))
             ->when($maker, fn ($q) => $q->where('maker_id', $maker->id))
-            ->orderByDesc('publish_at')->orderByDesc('id')->paginate(12)->withQueryString();
-
+            ->orderByDesc('publish_at')->orderByDesc('id');
+        if ($search !== null) {
+            $collection->where(fn ($q) => $q->whereLike('title', '%'.$search.'%')
+                ->orWhereHas('maker', fn ($m) => $m->whereLike('name', '%'.$search.'%')));
+        }
+        // Keep the full-length library paginated independently of the Shorts shelves.
+        $videos = (clone $collection)->when($format || $search === null, fn ($q) => $q->where('format', $format ?? 'long'))
+            ->paginate(12)->withQueryString();
         $videos->setCollection($videos->getCollection()->filter(fn ($video) => $this->playable($video))->values());
         $scope = $this->scope($request);
-        $hasClips = MakerVideo::published()->where('source_type', '!=', MakerVideo::YOUTUBE)->where('format', 'short')
-            ->when($maker, fn ($q) => $q->where('maker_id', $maker->id))->latest('publish_at')->limit(16)->get()
-            ->contains(fn ($video) => $this->playable($video));
+        $shorts = $behind = collect();
+        if (! $format && $search === null && $videos->onFirstPage()) {
+            $clips = (clone $collection)->where('format', 'short')->limit(30)->get()
+                ->filter(fn ($video) => $this->playable($video))->values();
+            $shorts = $clips->take(10);
+            if (! isset($filters['theme'])) {
+                $behind = $clips->skip(10)->where('theme', 'behind-the-scenes')->take(6);
+            }
+        }
 
-        return response()->view('marketplace.videos.watch', compact('videos', 'filters', 'maker', 'scope', 'hasClips'))
+        return response()->view('marketplace.videos.watch', compact('videos', 'filters', 'maker', 'scope', 'shorts', 'behind'))
             ->header('Cache-Control', 'private, no-store');
     }
 

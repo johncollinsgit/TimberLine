@@ -253,6 +253,43 @@ test('provider films link out and never count a local play', async ({page}) => {
     expect(plays).toHaveLength(0);
 });
 
+test('the theater leads with the film and keeps browsing and preferences out of the way', async ({page, isMobile}) => {
+    const errors = await loadVideoFixture(page, 'inline');
+    const hero = page.locator('.cinema-lead');
+    const cover = hero.locator('.market-film-stage');
+    const viewport = page.viewportSize()!;
+    const bounds = (await cover.boundingBox())!;
+    if (isMobile) {
+        expect(bounds.y).toBeCloseTo(52, 0);
+        expect(bounds.x).toBeCloseTo(0, 0);
+        expect(bounds.width).toBeCloseTo(viewport.width, 0);
+    } else {
+        expect(bounds.y).toBeLessThan(80);
+        expect((await page.locator('.cinema-shorts').boundingBox())!.x).toBeGreaterThan(bounds.x + bounds.width);
+    }
+    const rail = page.locator('.cinema-rail').first();
+    expect(await rail.evaluate(e => e.scrollWidth > e.clientWidth)).toBe(true);
+    await expect(rail.locator('a').first()).toHaveAttribute('href', /\/watch\/\d+/);
+    await expect(hero.getByRole('link', {name:'Shop Pilot maker'})).toHaveAttribute('href', /section=products/);
+    const remember = page.getByLabel('Remember my place on this browser');
+    await expect(remember).toBeHidden();
+    await hero.locator('[data-watch-save]').click();
+    await expect(hero.locator('[data-watch-save]')).toHaveAttribute('aria-pressed', 'true');
+    await page.locator('.cinema-library > summary').click();
+    await expect(remember).toBeVisible();
+    await page.locator('[data-panel="queue"]').click();
+    await expect(page.locator('[data-list="queue"]')).toContainText('Second studio film');
+    await page.keyboard.press('Escape');
+    await expect(remember).toBeHidden();
+    if (isMobile) await page.locator('.cinema-find > summary').click();
+    const search = page.getByRole('searchbox', {name:'Search videos and makers'});
+    await expect(search).toBeVisible();
+    await search.fill('ceramics');
+    await expect(search).toHaveValue('ceramics');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+    expect(errors).toEqual([]);
+});
+
 test('only the selected inline upload plays and sharing keeps its watch address', async ({page}) => {
     await loadVideoFixture(page, 'inline');
     const covers = page.locator('[data-load-film]');

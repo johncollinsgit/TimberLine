@@ -2,29 +2,6 @@
 @import './marketplace-shorts.css';
 
 .watch-channel h1, .watch-editor h1 { overflow-wrap: anywhere; }
-.watch-channel.page-shell:has(.watch-collection-head) { padding-top: .55rem; }
-.watch-collection-head { display:flex; align-items:center; gap:.5rem 1rem; flex-wrap:wrap; margin-bottom:.65rem; }
-.watch-collection-head h1 { margin:0; font-size:1.25rem; }
-.watch-collection-head .mm-open-clips { padding:.5rem .9rem; }
-.watch-collection-head .watch-shelf { margin:0 0 0 auto; padding:0; border:none; }
-.watch-shelf[open] { flex-basis:100%; }
-.watch-shelf > summary { cursor:pointer; padding:.5rem; font-weight:600; width:fit-content; margin-left:auto; }
-.watch-collection-head ~ .watch-featured { padding:0; border:0; background:transparent; }
-.watch-collection-head ~ .watch-featured h2 { font-size:clamp(1.3rem,2.2vw,2rem); line-height:1.15; }
-.watch-channel:has(.watch-collection-head) .watch-tile .film-links { padding:0; align-items:center; gap:0 .8rem; margin-bottom:.35rem; }
-.watch-channel:has(.watch-collection-head) .watch-tile .film-links details { border:none; padding:0; margin:0 0 0 auto; width:auto; }
-.watch-channel:has(.watch-collection-head) .watch-tile .film-links details[open] { width:100%; }
-.watch-collection-head ~ .watch-filters { margin:.25rem 0; flex-wrap:nowrap; overflow-x:auto; white-space:nowrap; gap:.5rem; }
-.watch-collection-head ~ .watch-filters + .watch-grid { margin-top:1.25rem; }
-.watch-collection-head ~ .watch-filters a { padding:.5rem .87rem; background:#e9ede4; color:#244436; font-size:.93rem; border:0; border-radius:1.2rem; }
-.watch-collection-head ~ .watch-filters a[aria-current] { background:#173d30; color:#fff; }
-@media(max-width:700px){
-    .watch-collection-head ~ .watch-featured { gap:0; }
-    .watch-collection-head ~ .watch-featured .watch-tile-info { padding:0; }
-    .watch-collection-head ~ .watch-featured .watch-actions { margin:.4rem 0 0; }
-}
-body:has(.watch-collection-head) .site-header { padding-block:.4rem; min-height:0; }
-body:has(.watch-collection-head) .site-header .market-wordmark { width:7.5rem; }
 .watch-filters, .watch-product form { margin: 1rem 0; }
 .watch-filters { display: flex; gap: 1.2rem; flex-wrap: wrap; }
 .watch-filters a { padding: .45rem 0; color: var(--muted); text-decoration: none; }

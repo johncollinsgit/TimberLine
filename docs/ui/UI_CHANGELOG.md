@@ -1,3 +1,7 @@
+## Markets & Makers Watch theater
+
+Watch opens with the film and a compact search, Library and account bar. On phones the picture runs edge to edge immediately below the 52-pixel bar. Shop, Share and Save sit with the maker, and a sideways Shorts shelf opens the selected film in the swipe feed. The native player shows the actual dimensions of the master as a quality label when alternate versions exist.
+
 ## Markets & Makers video studio
 
 The shop’s Studio now has a searchable library with status filters and a separate channel import picker. The upload page keeps a preview beside Details and Elements, then gives the phone screen to Checks and Visibility. Saved drafts, scheduled releases and unlisted links are distinct. The public Watch page puts the first video higher on the screen and folds saved items into My library.
