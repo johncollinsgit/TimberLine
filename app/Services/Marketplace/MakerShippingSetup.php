@@ -14,8 +14,20 @@ final class MakerShippingSetup
 
         return $setup + [
             'shipping' => false, 'pickup' => false, 'processing_days' => 2,
-            'origin' => [], 'return' => [], 'packages' => [], 'items' => [],
+            'origin' => [], 'return' => [], 'packages' => [], 'items' => [], 'processing_days_by_listing' => [],
         ];
+    }
+
+    /** Only a saved setting counts. The wizard's suggested two days do not apply to legacy shops. */
+    public static function prepDays(Listing $listing, ?Maker $maker = null): ?int
+    {
+        $maker ??= $listing->maker;
+        if (! $maker || (int) $listing->maker_id !== $maker->id) {
+            return null;
+        }
+        $setup = $maker->private_details['delivery'] ?? [];
+
+        return $setup['processing_days_by_listing'][$listing->id] ?? $setup['processing_days'] ?? null;
     }
 
     public static function revision(Maker $maker): string

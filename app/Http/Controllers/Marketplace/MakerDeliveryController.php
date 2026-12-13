@@ -206,6 +206,10 @@ class MakerDeliveryController extends Controller
 
                     return redirect()->route('marketplace.public.maker.delivery', ['id' => $id, 'step' => 'items', 'listing' => $item->id])->with('status', 'Stock updated for this option.');
             }
+            // Copying a channel draft can precede the first delivery setup.
+            if (! $setup['shipping'] && ! $setup['pickup'] && ! isset($maker->private_details['delivery']['processing_days'])) {
+                unset($setup['processing_days']);
+            }
             $maker->update(['private_details' => [...($maker->private_details ?? []), 'delivery' => $setup]]);
             Audit::create(['identity_id' => $owner->id, 'subject_id' => $id, 'action' => 'maker.delivery_'.$data['action'],
                 'details' => ['listing' => $item->id ?? null, 'shipping' => $setup['shipping'], 'pickup' => $setup['pickup']]]);
@@ -251,7 +255,17 @@ class MakerDeliveryController extends Controller
 
     private function variant(Request $request, Maker $maker, Listing $item, array &$setup): void
     {
-        $data = $request->validate(['ship' => 'sometimes|boolean', 'pickup_ids' => 'nullable|array|max:10', 'pickup_ids.*' => 'integer|distinct']);
+        $data = $request->validate([
+            'ship' => 'sometimes|boolean', 'pickup_ids' => 'nullable|array|max:10', 'pickup_ids.*' => 'integer|distinct',
+            'processing_days' => 'nullable|integer|between:0,90',
+        ]);
+        if (array_key_exists('processing_days', $data)) {
+            if ($data['processing_days'] === null) {
+                unset($setup['processing_days_by_listing'][$item->id]);
+            } else {
+                $setup['processing_days_by_listing'][$item->id] = (int) $data['processing_days'];
+            }
+        }
         $ship = $request->boolean('ship');
         $pickup = array_map('intval', $data['pickup_ids'] ?? []);
         abort_if(($ship && ! $setup['shipping']) || ($pickup && ! $setup['pickup']), 422);

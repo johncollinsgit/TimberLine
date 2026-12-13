@@ -24,6 +24,10 @@
         <a class="text-link" href="{{ $base }}?detail=product-{{ $item->id }}#edit-product-{{ $item->id }}">Edit product</a>
     </div>
     @include('marketplace.partials.delivery-reference',['reference'=>$maker->private_details['import_references'][$item->id] ?? []])
+    <label class="inline">Prep (business days)
+        <input name="processing_days" type="number" inputmode="numeric" min="0" max="90"
+            placeholder="Shop · {{ $setup['processing_days'] }}" value="{{ $field('processing_days',$setup['processing_days_by_listing'][$item->id] ?? '') }}">
+    </label>
     @if($setup['shipping'])
         @if(!$setup['packages'])
             <a class="text-link" href="{{ $url }}?step=boxes">Add a shipping box</a>

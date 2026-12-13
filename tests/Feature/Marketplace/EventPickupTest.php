@@ -611,3 +611,42 @@ test('the event pickup QR is only available alongside the ready buyer code and n
     $this->get($url)->assertOk()->assertDontSee($code)->assertDontSee('data-pickup-qr');
     Http::assertNothingSent();
 });
+
+test('variant prep closes a market choice and its checkout without changing paid terms', function () {
+    $offer = enrolledPickup($this);
+    $offers = app(EventPickupOffers::class);
+    expect($offers->snapshot($offer))->not->toHaveKey('processing_days');
+    $this->maker->update(['private_details' => ['delivery' => ['processing_days' => 1, 'processing_days_by_listing' => [$this->listing->id => 2]]]]);
+    $offer = $offer->fresh();
+    $choice = $offers->productChoices($this->listing, $this->shopper)[0];
+    expect($choice['cutoff']->toDateTimeString())->toBe('2026-12-10 15:00:00');
+    $group = 'pickup:'.$this->location->id;
+    $line = $offers->termsFor($this->listing, $group, 1, $this->shopper, ['agreement' => $choice['agreement']]);
+    expect($line['pickup_terms']['processing_days'])->toBe(2);
+    $paid = paidPickup($this, $offer);
+    $this->travelTo(Carbon::parse('2026-12-10 14:25:00', 'UTC'));
+    $checkout = Checkout::create(['uuid' => (string) Str::uuid(), 'session_hash' => hash('sha256', Str::random()), 'provider' => 'stripe',
+        'group_key' => $group, 'status' => 'creating', 'snapshot' => ['lines' => [$line]], 'expires_at' => now()->addMinutes(45)]);
+    $offers->bindApprovals($checkout);
+    expect($checkout->fresh()->expires_at->toDateTimeString())->toBe('2026-12-10 15:00:00');
+    $this->travelTo(Carbon::parse('2026-12-10 15:00:00', 'UTC'));
+    expect($offers->productChoices($this->listing, $this->shopper))->toBeEmpty()
+        ->and(fn () => $offers->termsFor($this->listing, $group, 1, $this->shopper, $choice))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+    $this->maker->update(['private_details' => ['delivery' => ['processing_days' => 1, 'processing_days_by_listing' => [$this->listing->id => 0]]]]);
+    expect($offers->offerCutoff($offer->fresh())->equalTo($offers->cutoff($this->market)))->toBeTrue()
+        ->and($paid->fresh()->terms['processing_days'])->toBe(2)
+        ->and($paid->fresh()->terms['cutoff_at'])->toBe($line['pickup_terms']['cutoff_at']);
+});
+
+test('shop prep skips weekends at the local event hour across DST and respects earlier market cutoffs', function () {
+    $offer = enrolledPickup($this, 'personalized');
+    $offers = app(EventPickupOffers::class);
+    $this->maker->update(['private_details' => ['delivery' => ['processing_days' => 1]]]);
+    $this->market->update(['starts_at' => '2027-03-15 14:00:00', 'ends_at' => '2027-03-15 20:00:00']);
+    expect($offers->offerCutoff($offer->fresh())->toDateTimeString())->toBe('2027-03-12 15:00:00');
+    $this->withSession(['marketplace_identity' => $this->shopper->id])->post($this->base.'/event-pickup/'.$offer->id.'/ask',
+        ['quantity' => 1, 'request_key' => (string) Str::uuid()])->assertRedirect();
+    expect(PickupAsk::sole()->expires_at->toDateTimeString())->toBe('2027-03-12 15:00:00');
+    $this->market->update(['pickup_cutoff_at' => '2027-03-11 21:00:00']);
+    expect($offers->offerCutoff($offer->fresh())->toDateTimeString())->toBe('2027-03-11 21:00:00');
+});

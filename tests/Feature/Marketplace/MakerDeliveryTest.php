@@ -213,3 +213,21 @@ it('applies a box atomically to measured variants preserving each weight, flags 
     }
     expect(($this->setup)()['items'])->toBe($before)->and(Listing::sum('stock_quantity'))->toBe(0);
 });
+
+it('overrides prep per pickup-only variant, including same day and resetting to the shop default', function () {
+    $listing = $this->maker->listings()->create(['title' => 'Tee', 'variant_label' => 'M', 'slug' => 'tee-m', 'category' => 'Tee',
+        'description' => 'Detail', 'price_cents' => 1200, 'images' => [], 'shipping' => false, 'pickup_location_ids' => [$this->location->id]]);
+    expect(MakerShippingSetup::prepDays($listing))->toBeNull();
+    ($this->saveDelivery)([...$this->methods, 'method' => 'pickup'])->assertSessionHasNoErrors();
+    $option = ['action' => 'variant', 'listing' => $listing->id, 'listing_revision' => 1, 'pickup_ids' => [$this->location->id]];
+    $this->get($this->url.'?step=items&listing='.$listing->id)->assertOk()->assertSee('Shop · 3');
+    foreach ([-1, 91, '2.4'] as $invalid) {
+        ($this->saveDelivery)([...$option, 'processing_days' => $invalid])->assertSessionHasErrors('processing_days');
+    }
+    foreach ([['5', 5], ['0', 0], ['', 3]] as [$value, $expected]) {
+        ($this->saveDelivery)([...$option, 'processing_days' => $value])->assertSessionHasNoErrors();
+        expect(MakerShippingSetup::prepDays($listing->fresh()))->toBe($expected)
+            ->and(($this->setup)()['items'])->toBeEmpty();
+    }
+    expect(($this->setup)()['processing_days_by_listing'])->toBeEmpty();
+});

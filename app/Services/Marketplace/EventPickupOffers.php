@@ -23,6 +23,20 @@ class EventPickupOffers
         return $market->pickup_cutoff_at?->lt($default) ? $market->pickup_cutoff_at : $default;
     }
 
+    public function offerCutoff(PickupOffer $offer): CarbonInterface
+    {
+        $market = $offer->market;
+        $cutoff = $this->cutoff($market);
+        $days = MakerShippingSetup::prepDays($offer->listing, $offer->maker);
+        if (! $days) {
+            return $cutoff;
+        }
+        // Work backwards at the market's local opening hour, including across daylight saving changes.
+        $prep = $market->starts_at->copy()->timezone($market->timezone)->subWeekdays($days)->utc();
+
+        return $prep->lt($cutoff) ? $prep : $cutoff;
+    }
+
     public function eligible(PickupOffer $offer): bool
     {
         $program = $offer->program;
@@ -33,17 +47,19 @@ class EventPickupOffers
             && $offer->listing->maker_id === $offer->maker_id && $program?->active && $organizer?->status === 'approved'
             && $organizer->market_id === $market->id && $organizer->identity?->active && $market->pickup_location_id
             && in_array($market->pickup_location_id, array_map('intval', $offer->listing->pickup_location_ids ?? []), true)
-            && $this->cutoff($market)->isFuture() && app(MarketplaceMarkets::class)->pickupAvailable($offer->maker, $market->pickup_location_id);
+            && $this->offerCutoff($offer)->isFuture() && app(MarketplaceMarkets::class)->pickupAvailable($offer->maker, $market->pickup_location_id);
     }
 
     public function snapshot(PickupOffer $offer): array
     {
         $market = $offer->market;
         $policy = EventPickupPolicy::forMaker($offer->maker);
+        $days = MakerShippingSetup::prepDays($offer->listing, $offer->maker);
 
         return ['version' => 1, 'offer_id' => $offer->id, 'market_id' => $market->id, 'market' => $market->name,
             'address' => $market->address, 'timezone' => $market->timezone, 'starts_at' => $market->starts_at->toIso8601String(),
-            'ends_at' => $market->ends_at->toIso8601String(), 'cutoff_at' => $this->cutoff($market)->toIso8601String(),
+            'ends_at' => $market->ends_at->toIso8601String(), 'cutoff_at' => $this->offerCutoff($offer)->toIso8601String(),
+            ...($days !== null ? ['processing_days' => $days] : []),
             'kind' => $offer->kind, 'terms' => $offer->kind === 'resellable' ? EventPickupPolicy::standardTerms($policy) : $offer->terms,
             // Keep version-one signatures valid for pending requests until the maker changes the policy.
             ...($policy['version'] > 1 ? ['policy' => $policy] : []),
@@ -82,7 +98,7 @@ class EventPickupOffers
             $agreement = $this->agreement($offer);
             $ask = $asks->get($offer->id)?->first(fn ($request) => hash_equals($request->terms_hash, $request->approvalHash($offer, $agreement)));
             $max = min(99, $this->availableUnits($offer), $ask?->quantity ?? 99);
-            $choices[] = ['offer' => $offer, 'ask' => $ask, 'cutoff' => $this->cutoff($offer->market), 'agreement' => $agreement,
+            $choices[] = ['offer' => $offer, 'ask' => $ask, 'cutoff' => $this->offerCutoff($offer), 'agreement' => $agreement,
                 'terms' => $this->snapshot($offer)['terms'], 'policy' => EventPickupPolicy::forMaker($offer->maker),
                 'max' => $max, 'ready' => $max > 0 && ($offer->kind === 'resellable' || $ask)];
         }
