@@ -56,7 +56,9 @@ class StorefrontController extends Controller
             ]);
         } else {
             $makers = Maker::query()->where('status', 'approved')->orderBy('name')->orderBy('id')->limit(4)->get();
-            $response = response()->view('marketplace.home', $data + compact('makers'));
+            $localAd = ! $following && $posts->onFirstPage() && $posts->isNotEmpty()
+                ? app(\App\Services\Marketplace\MarketplaceLocalAds::class)->placement($request) : null;
+            $response = response()->view('marketplace.home', $data + compact('makers', 'localAd'));
         }
 
         return $response->header('Cache-Control', 'private, no-store')->header('Vary', 'Accept');

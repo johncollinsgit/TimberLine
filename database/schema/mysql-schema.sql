@@ -7155,6 +7155,55 @@ CREATE TABLE `marketplace_listings` (
   KEY `mm_listing_maker` (`maker_id`,`status`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `marketplace_local_ad_days`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `marketplace_local_ad_days` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `request_id` bigint unsigned NOT NULL,
+  `day` date NOT NULL,
+  `views` int unsigned NOT NULL DEFAULT '0',
+  `clicks` int unsigned NOT NULL DEFAULT '0',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `mm_local_ad_daily_report` (`request_id`,`day`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `marketplace_local_ad_visits`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `marketplace_local_ad_visits` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `request_id` bigint unsigned NOT NULL,
+  `day` date NOT NULL,
+  `viewer_key` char(64) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `clicked_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `mm_local_ad_daily_viewer` (`request_id`,`day`,`viewer_key`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `marketplace_local_ads`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `marketplace_local_ads` (
+  `request_id` bigint unsigned NOT NULL,
+  `maker_id` bigint unsigned NOT NULL,
+  `listing_id` bigint unsigned NOT NULL,
+  `revision` char(36) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `status` varchar(16) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'proposed',
+  `headline` varchar(100) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `copy` varchar(260) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `photo_url` text COLLATE utf8mb4_unicode_ci,
+  `starts_on` date NOT NULL,
+  `ends_on` date NOT NULL,
+  `reviewer_id` bigint unsigned NOT NULL,
+  `approved_by` bigint unsigned DEFAULT NULL,
+  `approved_at` timestamp NULL DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`request_id`),
+  KEY `mm_local_ad_dates` (`status`,`starts_on`,`ends_on`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `marketplace_local_campaigns`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
@@ -16123,3 +16172,4 @@ INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (392,'2026_12_12_15
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (393,'2026_12_12_153000_create_marketplace_market_programs',87);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (394,'2026_12_12_180000_add_maker_video_studio_options',88);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (395,'2026_12_13_001500_create_marketplace_video_likes',89);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (396,'2026_12_08_110000_create_marketplace_local_ads',90);
