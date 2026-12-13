@@ -85,7 +85,7 @@ final class CustomerOrders
         return ['date' => $order->created_at, 'number' => $order->number, 'total' => $order->total_cents,
             'source' => $order->review_required ? 'Under review' : ($pickup ? 'Pickup order' : 'Shipping'),
             'receipt' => route('marketplace.public.account.order', $order->id),
-            'items' => $order->lines->map(function (OrderLine $line) use ($listings, $pickup, $location) {
+            'items' => $order->lines->map(function (OrderLine $line) use ($listings, $pickup, $location, $order) {
                 $listing = $listings->get($line->listing_id);
                 if ($listing?->maker_id !== $line->maker_id) {
                     $listing = null;
@@ -95,6 +95,7 @@ final class CustomerOrders
                 return ['title' => $line->title, 'maker_id' => $line->maker_id, 'quantity' => $line->quantity,
                     'photo' => $listing?->images[0] ?? null, 'url' => $listing ? route('marketplace.public.product', $listing->slug) : null,
                     'market_id' => $event?->market_id, 'market_name' => $event?->terms['market'] ?? null,
+                    'tracking' => $order->fulfillment_details['fedex_tracking'][$line->id] ?? [],
                     'location' => $event ? null : $location, 'status' => $line->fulfillment_status, 'refunded' => $line->refunded_quantity];
             })->all()];
     }

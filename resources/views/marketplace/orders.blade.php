@@ -37,6 +37,9 @@
                         </h2>
                         @if(filled($item['option'] ?? null) && $item['option'] !== 'Default Title')<span>{{ $item['option'] }}</span>@endif
                         <div class="buyer-maker">@include('marketplace.partials.order-maker', ['maker' => $maker])</div>
+                        @foreach($item['tracking'] ?? [] as $package)
+                            <a class="text-link" href="{{ $package['url'] }}" rel="noreferrer">Track FedEx {{ $package['number'] }}</a>
+                        @endforeach
                         @if($market || !empty($item['market_name']) || !empty($item['location']))
                             <div class="buyer-place">
                                 <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.6"/></svg>

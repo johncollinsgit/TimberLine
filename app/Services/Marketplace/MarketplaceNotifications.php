@@ -115,6 +115,11 @@ class MarketplaceNotifications
         return true;
     }
 
+    public function postage(OrderLine $line, string $event, string $message): void
+    {
+        $this->notifyOwners($line->maker, 'fedex_postage', $event, $line->order->number.' - '.$message);
+    }
+
     public function makerReturnRequested(Maker $maker, int $caseId): void
     {
         $this->notifyOwners($maker, 'return_requested', (string) $caseId, 'A customer requested a return. Review the item and reply with your instructions.');
