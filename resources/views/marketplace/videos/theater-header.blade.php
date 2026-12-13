@@ -28,7 +28,7 @@
             <div class="cinema-drawer">
                 @include('marketplace.videos.library')
                 <nav aria-label="Browse videos" class="cinema-browse">
-                    <a href="{{ route('marketplace.public.watch') }}">Watch</a>
+                    <a href="{{ route('marketplace.public.watch') }}" @if(request()->routeIs('marketplace.public.watch') && !request()->query()) aria-current="page" @endif>Watch</a>
                     <a href="{{ route('marketplace.public.watch', ['format'=>'long']) }}">Long videos</a>
                     <a href="{{ route('marketplace.public.watch', ['format'=>'short']) }}">Shorts</a>
                     <a href="{{ route('marketplace.public.watch.clips') }}">Watch clips</a>

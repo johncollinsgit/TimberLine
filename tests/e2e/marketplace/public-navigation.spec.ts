@@ -175,10 +175,21 @@ test('visitors can navigate between every public destination and return to their
     for (const { label, path } of destinations) {
         const inMenu = mobile && !['Maker Feed', 'Markets'].includes(label);
         const text = mobile && label === 'Maker Feed' ? 'Feed' : label;
-        if (inMenu) await menu.click();
-        await navigation.getByRole('link', { name: text, exact: true }).click();
+        const library = page.getByRole('navigation', { name: 'Browse videos' });
+        if (label === 'Watch Live') {
+            await library.getByRole('link', { name: 'Watch live', exact: true }).click();
+        } else {
+            if (inMenu) await menu.click();
+            await navigation.getByRole('link', { name: text, exact: true }).click();
+        }
         await expect(page).toHaveURL(path);
-        await expect(current).toHaveText(text);
+        if (path === '/watch') {
+            await expect(page.getByRole('link', { name: 'Markets and Makers home' }).first()).toHaveJSProperty('href', new URL('/', page.url()).href);
+            await page.locator('.cinema-library > summary').click();
+            await expect(library.locator('a[aria-current="page"]')).toHaveText(text);
+        } else {
+            await expect(current).toHaveText(text);
+        }
         const heading = page.getByRole('heading', { level: 1 });
         await expect(heading).toBeVisible();
         headings.add(await heading.innerText());
