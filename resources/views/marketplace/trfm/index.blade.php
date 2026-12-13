@@ -32,6 +32,7 @@
             'today' => ['Overview', 'M3 3h7v8H3zM14 3h7v5h-7zM3 15h7v6H3zM14 12h7v9h-7z'],
             'map' => ['Booth map', 'M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15M15 6v15'],
             'vendors' => ['Vendors', 'M3 11V21H21V11M2 9l2-6h16l2 6a3.3 3.3 0 0 1-6.6 0 3.4 3.4 0 0 1-6.8 0A3.3 3.3 0 0 1 2 9M9 21v-6h6v6'],
+            'messages' => ['Messages', 'M4 4h16v12H9l-5 4zM8 8h8M8 12h5'],
             'review' => ['Applications', 'M9 5H5v16h14V5h-4M9 3h6v4H9zM8 14l3 3 5-6'],
             'fees' => ['Fees & forms', 'M4 3h16v18l-4-2-4 2-4-2-4 2zM8 8h8M8 12h8M8 16h3'],
         ];
@@ -125,6 +126,19 @@
                 </div>
                 <p id="result" role="status"></p>
                 <div id="roster" class="panel list"></div>
+            </section>
+            <section data-view="messages" hidden>
+                <h1>Messages</h1>
+                <p>Try a sample conversation. Messages stay in this tab and are never sent.</p>
+                <div class="columns">
+                    <div class="panel"><h2>Vendor conversations</h2><div id="threads"></div></div>
+                    <div class="panel"><h2 id="thread-title">Modern Forestry</h2><div id="conversation" aria-live="polite"></div>
+                        <form id="compose"><label for="message-text">Your message</label>
+                            <textarea id="message-text" required maxlength="1000" rows="3" style="display:block;width:100%;margin:8px 0 12px;padding:10px;border:1px solid #a7b8ac;border-radius:10px;font:inherit"></textarea>
+                            <button class="btn solid">Add sample message</button>
+                        </form>
+                    </div>
+                </div>
             </section>
             <section data-view="review" hidden>
                 <h1>Applications</h1>

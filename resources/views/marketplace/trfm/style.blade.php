@@ -104,8 +104,8 @@
         .identity{font-size:15px;padding:0;gap:7px}
         .identity img{width:34px;height:34px}
         .rail .plain{font-size:14px;padding:6px}
-        .rail nav{position:fixed;inset:auto 0 0;background:#123d32;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:0;padding:6px 2px calc(6px + env(safe-area-inset-bottom));z-index:4}
-        .rail nav a{font-size:clamp(11px,2.95vw,14px);padding:8px 0;flex-direction:column;gap:4px;text-align:center;justify-content:flex-start;line-height:1.15;letter-spacing:-.03em}
+        .rail nav{position:fixed;inset:auto 0 0;background:#123d32;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:0;padding:6px 2px calc(6px + env(safe-area-inset-bottom));z-index:4}
+        .rail nav a{font-size:clamp(10px,2.5vw,13px);padding:8px 0;flex-direction:column;gap:4px;text-align:center;justify-content:flex-start;line-height:1.15;letter-spacing:-.03em}
         .workspace{padding:0 12px calc(95px + env(safe-area-inset-bottom))}
         .banner{margin:14px 0;align-items:start;flex-wrap:nowrap;gap:8px}
         .banner span{font-size:12px;padding:4px 6px;flex-shrink:0}

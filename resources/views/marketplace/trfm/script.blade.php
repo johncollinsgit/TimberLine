@@ -44,6 +44,31 @@
         return initial();
     }
     let state = load();
+    const messageKey = stateKey + '-messages';
+    let messages;
+    try { messages = JSON.parse(sessionStorage.getItem(messageKey)); } catch {}
+    if (!messages || typeof messages !== 'object' || Array.isArray(messages)) messages = {};
+    let thread = 'Modern Forestry';
+    function renderMessages() {
+        const names = ['Modern Forestry', 'Bridge City Coffee', 'Halo Dips'];
+        el('threads').replaceChildren(...names.map(name => button(name, () => { thread = name; renderMessages(); }, 'task')));
+        el('thread-title').textContent = thread;
+        const example = thread === 'Modern Forestry' ? 'Looking forward to the market! Is booth 32 still in the front and center area?' : 'Thanks for organizing the market. Looking forward to Saturday!';
+        const history = Array.isArray(messages[thread]) ? messages[thread].filter(x => typeof x === 'string').slice(-30) : [];
+        el('conversation').replaceChildren(node('p', example), ...history.map(text => node('p', 'You · ' + text)));
+    }
+    el('compose').addEventListener('submit', event => {
+        event.preventDefault();
+        const input = el('message-text');
+        const value = input.value.trim();
+        if (!value) return;
+        if (!Array.isArray(messages[thread])) messages[thread] = [];
+        messages[thread].push(value);
+        try { sessionStorage.setItem(messageKey, JSON.stringify(messages)); } catch {}
+        input.value = '';
+        renderMessages();
+    });
+    renderMessages();
     let timer;
     let booths = map.getBooths();
     const people = vendors.map((v,i) => ({...v, index: i}));
@@ -67,7 +92,7 @@
         catch { notice('Browser storage unavailable. Changes last until reload.'); }
     }
     function show() {
-        const view = ['map','vendors','review','fees'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'today';
+        const view = ['map','vendors','messages','review','fees'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'today';
         document.querySelectorAll('[data-view]').forEach(item => item.hidden = item.dataset.view !== view);
         document.querySelectorAll('[data-section]').forEach(link => {
             if (link.dataset.section === view) link.setAttribute('aria-current','page');
@@ -253,11 +278,14 @@
     el('search').addEventListener('input',renderRoster);
     document.querySelectorAll('[data-balance]').forEach(input => input.addEventListener('input',() => closeout(false)));
     el('lock').addEventListener('submit', () => {
-        try { sessionStorage.removeItem(stateKey); sessionStorage.removeItem('trfm-map-v1-' + key); } catch {}
+        try { sessionStorage.removeItem(stateKey); sessionStorage.removeItem(messageKey); sessionStorage.removeItem('trfm-map-v1-' + key); } catch {}
     });
     el('reset').addEventListener('click', () => {
         if (!confirm('Reset all booth changes, applications, check-ins and sample fees for this tab?')) return;
         state = initial();
+        messages = {};
+        try { sessionStorage.removeItem(messageKey); } catch {}
+        renderMessages();
         map.reset();
         map.setVendors(active());
         save();
