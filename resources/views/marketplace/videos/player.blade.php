@@ -17,6 +17,7 @@
         <section class="watch-long-screen" data-watch-card aria-labelledby="watch-title">
             @if($available)
                 @include('marketplace.videos.media', ['detail' => true, 'compactDetail' => true])
+                @include('marketplace.videos.engagement')
             @else
                 <h1 id="watch-title">{{ $video->title }}</h1>
                 <p role="status">This video is temporarily unavailable. <a class="text-link" href="{{ route('marketplace.public.watch') }}">Find another maker video</a></p>
@@ -88,7 +89,7 @@
             @if($available)
                 @include('marketplace.videos.transcript')
             @endif
-            <details class="watch-about" @if(request()->integer('comments') === $video->id) open @endif>
+            <details data-video-thread class="watch-about" @if(request()->integer('comments') === $video->id) open @endif>
                 <summary>Comments</summary>
                 @include('marketplace.videos.comments', ['video' => $video])
             </details>

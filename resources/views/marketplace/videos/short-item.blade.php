@@ -60,6 +60,7 @@
                 <span>{{ $hasShop ? 'Shop & details' : 'Details' }}</span><span>Close</span>
             </button>
         </div>
+        @include('marketplace.videos.engagement')
         <div class="short-details" id="short-details-{{ $video->id }}" data-short-details>
             <div class="short-actions">
                 @include('marketplace.videos.save')
@@ -72,7 +73,7 @@
                     </div>
                 </details>
             </div>
-            <details class="watch-about" @if($commentsOpen) open @endif>
+            <details data-video-thread class="watch-about" @if($commentsOpen) open @endif>
                 <summary>Comments</summary>
                 @include('marketplace.videos.comments', ['video' => $video])
             </details>

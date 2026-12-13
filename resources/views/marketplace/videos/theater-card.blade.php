@@ -31,5 +31,6 @@
             @include('marketplace.videos.save')
         </div>
     </div>
+    @include('marketplace.videos.engagement')
     @include('marketplace.videos.disclosures')
 </article>

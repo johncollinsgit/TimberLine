@@ -55,7 +55,7 @@ export function mountShorts(root, recordPlay) {
         video.addEventListener('playing', () => {
             if (item !== active || document.hidden || video.paused || players.get(item)?.video !== video || counted.has(item)) return;
             counted.add(item);
-            recordPlay(stage.dataset.playUrl);
+            recordPlay(stage);
         });
         video.addEventListener('volumechange', () => {
             if (item !== active || players.get(item)?.video !== video) return;
@@ -213,6 +213,7 @@ export function mountShorts(root, recordPlay) {
         mountTranscript(item);
         if (appended) item.querySelectorAll('[data-share-post]').forEach(mountShare);
         for (const button of item.querySelectorAll('[data-seek]')) button.hidden = false;
+        item.addEventListener('mm:comments', () => setDetails(item, true));
         item.addEventListener('mm:seek', event => {
             setDetails(item, false);
             play(item, event.detail?.seconds);

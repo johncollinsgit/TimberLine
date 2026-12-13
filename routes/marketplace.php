@@ -122,6 +122,7 @@ if (config('marketplace.host')) {
         Route::get('/watch/{videoId}/film', [WatchController::class, 'file'])->whereNumber('videoId')->name('watch.file');
         Route::get('/watch/{videoId}/poster.jpg', [WatchController::class, 'poster'])->whereNumber('videoId')->name('watch.poster');
         Route::get('/watch/{videoId}/captions.vtt', [WatchController::class, 'captions'])->whereNumber('videoId')->name('watch.captions');
+        Route::post('/watch/{videoId}/like', [WatchController::class, 'like'])->whereNumber('videoId')->middleware('throttle:60,1,mm-video-like')->name('watch.like');
         Route::post('/watch/{videoId}/play', [WatchController::class, 'viewed'])->whereNumber('videoId')->middleware('throttle:60,1')->name('watch.play');
         Route::post('/watch/{videoId}/products/{tagId}', [WatchController::class, 'shop'])->whereNumber(['videoId', 'tagId'])->middleware('throttle:60,1')->name('watch.shop');
         Route::get('/maker/{id}/studio', [MakerVideoController::class, 'index'])->whereNumber('id')->name('maker.videos');

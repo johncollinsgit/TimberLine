@@ -7968,6 +7968,20 @@ CREATE TABLE `marketplace_video_invitations` (
   CONSTRAINT `marketplace_video_invitations_maker_id_foreign` FOREIGN KEY (`maker_id`) REFERENCES `marketplace_makers` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `marketplace_video_likes`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `marketplace_video_likes` (
+  `video_id` bigint unsigned NOT NULL,
+  `video_revision` int unsigned NOT NULL,
+  `identity_id` bigint unsigned NOT NULL,
+  `created_at` timestamp NOT NULL,
+  PRIMARY KEY (`video_id`,`video_revision`,`identity_id`),
+  KEY `marketplace_video_likes_identity_id_foreign` (`identity_id`),
+  CONSTRAINT `marketplace_video_likes_identity_id_foreign` FOREIGN KEY (`identity_id`) REFERENCES `marketplace_identities` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `marketplace_video_likes_video_id_foreign` FOREIGN KEY (`video_id`) REFERENCES `marketplace_videos` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `marketplace_video_tags`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
@@ -16108,3 +16122,4 @@ INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (391,'2026_12_12_11
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (392,'2026_12_12_150000_create_marketplace_vendor_accounts',87);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (393,'2026_12_12_153000_create_marketplace_market_programs',87);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (394,'2026_12_12_180000_add_maker_video_studio_options',88);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (395,'2026_12_13_001500_create_marketplace_video_likes',89);

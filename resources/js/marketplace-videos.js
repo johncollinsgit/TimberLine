@@ -11,13 +11,10 @@ import {attachVideoUpload} from './marketplace-video-upload.js';
 import {mountVideoStudio} from './marketplace-video-studio.js';
 import '../css/marketplace-video-studio.css';
 
-function recordPlay(url) {
-    const token = document.querySelector('meta[name="csrf-token"]')?.content;
-    if (token) fetch(url, {method: 'POST', headers: {'X-CSRF-TOKEN': token}, credentials: 'same-origin'}).catch(() => {});
-}
+import {recordPlay} from './marketplace-video-engagement.js';
 
 for (const stage of document.querySelectorAll('[data-film-stage]')) {
-    mountFilm(stage, () => recordPlay(stage.dataset.playUrl));
+    mountFilm(stage, () => recordPlay(stage));
 }
 
 for (const detail of document.querySelectorAll('[data-film-detail]')) mountTranscript(detail);

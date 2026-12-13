@@ -23,8 +23,12 @@
                         @include('marketplace.videos.disclosures')
                         <a class="clip-maker" href="{{ $makerUrl }}">@include('marketplace.partials.craft-avatar', ['maker' => $video->maker])<strong>{{ $video->maker->name }}</strong></a>
                         <button class="clip-name" data-clip-open>{{ $video->title }}</button>
+                        @include('marketplace.videos.views')
                     </div>
-                    <div class="clip-tools">@include('marketplace.videos.save')</div>
+                    <div class="clip-tools">
+                        @include('marketplace.videos.engagement', ['clipTray'=>true])
+                        @include('marketplace.videos.save')
+                    </div>
                 </div>
                 <dialog class="clip-sheet" data-sheet="comment" aria-label="Comments">
                     <form method="dialog"><button class="clip-close" aria-label="Close">×</button></form>

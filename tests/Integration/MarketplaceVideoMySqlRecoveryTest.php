@@ -126,3 +126,37 @@ it('retains studio disclosure and release options when the column migration is r
         DB::table('marketplace_makers')->where('id', $maker)->delete();
     }
 });
+
+it('restores interrupted video like keys without losing the liked edition', function (): void {
+    if (DB::connection()->getDriverName() !== 'mysql' || ! preg_match('/(^|_)(ci|test|testing)(_|$)/i', DB::connection()->getDatabaseName())) {
+        $this->markTestSkipped('Requires a disposable MySQL test database.');
+    }
+    (require database_path('migrations/2026_11_22_010000_create_marketplace_videos.php'))->up();
+    $migration = require database_path('migrations/2026_12_13_001500_create_marketplace_video_likes.php');
+    $migration->up();
+    $table = 'marketplace_video_likes';
+    $maker = DB::table('marketplace_makers')->insertGetId(['name' => 'Pottery studio', 'slug' => 'reactions-'.Illuminate\Support\Str::uuid(), 'city' => 'Easley', 'story' => 'Example']);
+    $member = DB::table('marketplace_identities')->insertGetId(['email' => Illuminate\Support\Str::uuid().'@fixture.test']);
+    $video = DB::table('marketplace_videos')->insertGetId(['maker_id' => $maker, 'title' => 'Pottery', 'source_path' => 'mock.mp4', 'source_type' => 'video/mp4', 'format' => 'short']);
+    try {
+        $like = ['video_id' => $video, 'video_revision' => 2, 'identity_id' => $member];
+        DB::table($table)->insert([...$like, 'created_at' => now()]);
+        Schema::table($table, function (Blueprint $table) {
+            $table->dropForeign(['video_id']);
+            $table->dropForeign(['identity_id']);
+        });
+        $migration->up();
+        $migration->up();
+        $migration->down();
+        expect(collect(Schema::getForeignKeys($table))->pluck('foreign_table')->all())->toContain('marketplace_videos', 'marketplace_identities')
+            ->and(Schema::hasIndex($table, ['video_id', 'video_revision', 'identity_id'], 'primary'))->toBeTrue()
+            ->and(DB::table($table)->where($like)->count())->toBe(1);
+        DB::table('marketplace_identities')->where('id', $member)->delete();
+        expect(DB::table($table)->where($like)->exists())->toBeFalse();
+    } finally {
+        DB::table($table)->where('video_id', $video)->delete();
+        DB::table('marketplace_videos')->where('id', $video)->delete();
+        DB::table('marketplace_identities')->where('id', $member)->delete();
+        DB::table('marketplace_makers')->where('id', $maker)->delete();
+    }
+});

@@ -10,7 +10,7 @@
         'video' => route('marketplace.public.watch.poster', $record->id),
         default => $maker->channelArt() ? $maker->channelArt().'-cover.webp' : $maker->image_url,
     };
-    $published = match ($kind) { 'video' => $record->publish_at, 'maker' => $maker->approved_at ?? $maker->created_at, default => $record->created_at };
+    $published = match ($kind) { 'video' => $record->youtubePublishedAt() ?? $record->publish_at, 'maker' => $maker->approved_at ?? $maker->created_at, default => $record->created_at };
     $clip = $kind === 'video' && $record->format === 'short' && ! $record->youtubeFilm();
     $anchor = 'post-'.$kind.'-'.$record->id;
     $label = match ($kind) {
@@ -55,11 +55,13 @@
         @if($caption = Str::limit($kind === 'maker' ? $maker->story : $record->description, 200))
             <p>@if(Str::endsWith($caption, 'https://marketsandmakers.com/sell')){{ Str::beforeLast($caption, 'https://marketsandmakers.com/sell') }} <a class="text-link" href="{{ route('marketplace.public.sell') }}">Start a maker page</a>@else{{ $caption }}@endif</p>
         @endif
-        @unless($kind === 'video')
+        @if($kind === 'video')
+            @include('marketplace.videos.engagement', ['video'=>$record])
+        @else
             <div class="post-tools">
                 <a class="post-action" href="{{ $url }}">{{ $kind === 'listing' ? 'Shop this piece' : 'Visit shop' }}</a>
                 <details data-share-post class="post-share"><summary>Share</summary><div><label>Post link<input type="url" readonly value="{{ $url }}"></label><button type="button" hidden data-title="{{ $record->title ?? $maker->name }}">Share link</button><small role="status"></small></div></details>
             </div>
-        @endunless
+        @endif
     </div>
 </article>

@@ -334,3 +334,50 @@ test('sound follows native controls, can be muted again and starts muted on a fr
     await expect(player).toHaveJSProperty('muted', true);
     expect(errors).toEqual([]);
 });
+
+test('the long player counts actual playback, updates likes separately from saves and opens comments', async ({page}) => {
+    let plays = 0, writes = 0;
+    await page.route('**/watch/*/play', route => {
+        plays++;
+        return route.fulfill({status:204, headers:{'X-Video-Views':'1234'}});
+    });
+    await page.route('**/watch/*/like', route => {
+        writes++;
+        const body = route.request().postDataJSON();
+        expect(body.video_revision).toBe(1);
+        if (writes === 1) return route.fulfill({status:503, body:''});
+        return route.fulfill({json:{liked:body.liked, likes:body.liked ? 1 : 0}});
+    });
+    const errors = await loadVideoFixture(page, 'player');
+    const card = page.locator('.watch-long-screen');
+    const views = card.locator('[data-video-views]');
+    const heart = card.locator('[data-video-like]');
+    await expect(views).toHaveText('0 views');
+    await expect(heart).toHaveText('0');
+    await heart.click();
+    await expect(card.locator('.video-like-status')).toContainText('try again');
+    await expect(heart).toHaveAttribute('aria-pressed','false');
+    await heart.click();
+    await expect(heart).toHaveText('1');
+    await expect(heart).toHaveAttribute('aria-pressed','true');
+    await expect(card.locator('[data-watch-save]')).toHaveAttribute('aria-pressed','false');
+    await heart.click();
+    await expect(heart).toHaveText('0');
+    expect(plays).toBe(0);
+    await card.locator('[data-load-film]').click();
+    await expect(views).toHaveText('1,234 views', {timeout:12000});
+    expect(plays).toBe(1);
+    await card.locator('[data-video-comment]').click();
+    await expect(page.locator('[data-video-thread] .film-comments')).toBeInViewport();
+    expect(errors).toEqual([]);
+});
+
+test('shared Short can open its own comments without advancing to another video', async ({page}) => {
+    const errors = await loadVideoFixture(page, 'shorts');
+    const card = page.locator('[data-short-active]');
+    const first = await card.getAttribute('data-short-item');
+    await card.locator('[data-video-comment]').click();
+    await expect(card.locator('[data-video-thread] .film-comments')).toBeInViewport();
+    await expect(card).toHaveAttribute('data-short-item',first!);
+    expect(errors).toEqual([]);
+});

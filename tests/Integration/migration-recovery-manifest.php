@@ -3,6 +3,10 @@
 declare(strict_types=1);
 
 return [
+    '2026_12_13_001500_create_marketplace_video_likes.php' => [
+        'test' => 'tests/Integration/MarketplaceVideoMySqlRecoveryTest.php',
+        'scenarios' => ['Restore interrupted video and member foreign keys while preserving the liked edition through replay and application rollback.'],
+    ],
     '2026_12_12_153000_create_marketplace_market_programs.php' => [
         'test' => 'tests/Integration/MarketProgramsMySqlRecoveryTest.php',
         'scenarios' => ['Repair interrupted booth invoice and market preference indexes on replay without losing prior choices.'],

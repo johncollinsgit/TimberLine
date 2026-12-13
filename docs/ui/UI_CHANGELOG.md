@@ -4100,3 +4100,9 @@ The first post sits below the wordmark. **Menu** holds Following, Community and 
 In Shop, swipe through the category photos or use the filter button next to search. Tap a product’s photo, name or price to open its details. The maker logo opens the profile and the bookmark saves the product. Size and scent information stays on the product page. Each row aligns prices even when titles wrap.
 
 Tap a photo on the feed, a product, a maker profile or a community post to open the viewer. Pinch or double-tap to zoom, drag to pan, swipe to change photos and pull down to close. Hold a photo or swipe up for its details. Community photos carry the post’s likes and discussion into the viewer. Replies go through the same review process. Product and portfolio pictures retain their original destinations.
+
+## Markets & Makers video reactions
+
+The heart likes a public video. Watch later saves it separately. Open the speech bubble for the discussion. In full-screen Shorts, tap the three dots to see both counts. The view total stays under the title. On the feed, Watch, maker pages and replays, the same heart and discussion appear beneath the video.
+
+Likes belong to the signed-in viewer and the edition they watched. Comments show up in the count after review and follow the maker’s audience and discussion settings. Native playback adds one view per session per video in a 24-hour period. Opening a page or loading a poster adds none.
