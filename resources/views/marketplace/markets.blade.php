@@ -2,7 +2,7 @@
 @section('title', 'Markets')
 @push('head') @vite('resources/js/marketplace-map.js') @endpush
 @section('content')
-<div class="page-shell market-discovery" data-market-directory data-default-bounds='@json(config("marketplace.discovery_bounds"))'>
+<div class="page-shell market-discovery" data-market-directory @include('marketplace.partials.map-provider') data-default-bounds='@json(config("marketplace.discovery_bounds"))'>
     <header class="heading-row"><div><h1>Markets</h1><p>Find your next Saturday stop or plan a weekend trip.</p></div>
         <a class="button compact secondary" href="{{ route('marketplace.public.organizer.setup') }}">List or claim a market</a>
     </header>
@@ -15,6 +15,11 @@
         <label for="market-day">Visit on</label>
         <div><input type="date" id="market-day" name="day" min="{{ now('America/New_York')->toDateString() }}" value="{{ $filters['day'] ?? '' }}"><button class="button compact">Search markets</button></div>
     </form>
+    <div class="market-nearby" data-nearby hidden>
+        <button type="button" class="text-link" data-near-me hidden>Near me</button>
+        <button type="button" class="text-link" data-near-place hidden>Search near this address</button>
+        <span role="status" data-near-status></span>
+    </div>
     <nav class="market-area-links" aria-label="Market area">
         <a href="{{ route('marketplace.public.markets') }}" @if(empty($filters['area']) && !request()->filled('q') && !request()->filled('south')) aria-current="page" @endif>Upstate &amp; nearby</a>
         <a href="{{ route('marketplace.public.markets', ['area' => 'all']) }}" @if(($filters['area'] ?? null) === 'all') aria-current="page" @endif>All markets</a>

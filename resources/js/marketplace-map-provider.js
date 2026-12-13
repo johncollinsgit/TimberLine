@@ -1,0 +1,356 @@
+import L from 'leaflet';
+import {MarkerClusterGroup} from 'leaflet.markercluster';
+
+const center = [34.85, -82.36];
+const coords = ([lat, lng]) => ({lat, lng});
+const position = p => [p.lat(), p.lng()];
+const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+function fallback(canvas, status, cluster) {
+    const map = L.map(canvas, {scrollWheelZoom:false, minZoom:3, maxZoom:19,
+        maxBounds:[[-85,-180],[85,180]], maxBoundsViscosity:1}).setView(center, 9);
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        maxZoom:19, referrerPolicy:'origin',
+        attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+    }).addTo(map).on('tileerror', () => {
+        if (status) status.textContent = canvas.hasAttribute('data-venue-map')
+            ? 'Map unavailable. You can enter the address and coordinates directly.'
+            : 'Some map tiles could not load. Event addresses are available in the list.';
+    });
+    const locations = cluster ? new MarkerClusterGroup({
+        maxClusterRadius:90, showCoverageOnHover:false, animate:false,
+        iconCreateFunction: group => L.divIcon({className:'market-pin market-cluster',
+            html:group.getChildCount() + ' locations', iconSize:[88,40], iconAnchor:[44,20]}),
+    }).addTo(map) : map;
+    const stops = L.layerGroup().addTo(map);
+    const icon = (label, stop=false) => {
+        const width = stop ? 36 : label.length > 9 ? 122 : 74;
+        const text = document.createElement('span');
+        text.textContent = label;
+        return L.divIcon({className:stop ? 'market-stop-pin' : 'market-pin',
+            html:text, iconSize:[width,stop?36:32], iconAnchor:[width/2,stop?18:32]});
+    };
+    return {
+        canvas,
+        fit(points,maxZoom=19) {
+            map.closePopup();
+            map.fitBounds(L.latLngBounds(points), {paddingTopLeft:[36,cluster ? 90 : 36],paddingBottomRight:[36,36],maxZoom,animate:false});
+        },
+        resize: () => map.invalidateSize(),
+        bounds() {
+            const bounds = map.getBounds();
+            return [bounds.getSouth(),bounds.getNorth(),bounds.getWest(),bounds.getEast()];
+        },
+        pin(point,title,label,popup,select) {
+            const marker = L.marker(point,{title,alt:title,icon:icon(label)}).addTo(locations)
+                .bindPopup(popup,{maxHeight:280}).on('click',select);
+            const reveal = () => {
+                map.panTo(point,{animate:!reduced()});
+                marker.openPopup();
+                marker.getElement()?.focus({preventScroll:true});
+            };
+            return {
+                highlight: active => (cluster ? locations.getVisibleParent(marker) : marker)?.getElement()?.classList.toggle('market-pin-active',active),
+                open: () => cluster ? locations.zoomToShowLayer(marker,reveal) : reveal(),
+            };
+        },
+        clearStops: () => stops.clearLayers(),
+        stop(point,title,label,popup) {
+            L.marker(point,{title,alt:title,zIndexOffset:1200,icon:icon(label,true)})
+                .bindPopup(popup,{maxHeight:240}).addTo(stops);
+        },
+        edit(update) {
+            let marker;
+            map.on('click',e => update([e.latlng.lat,e.latlng.lng]));
+            return point => {
+                marker?.remove();
+                if (!point) return;
+                marker = L.marker(point,{draggable:true,title:'Market entrance',
+                    icon:icon('Entrance')}).addTo(map);
+                marker.on('dragend',() => {
+                    const p = marker.getLatLng();
+                    update([p.lat,p.lng]);
+                });
+                map.setView(point,16,{animate:false});
+            };
+        },
+    };
+}
+
+let loader;
+function loadMaps(key) {
+    if (loader) return loader;
+    loader = new Promise((resolve,reject) => {
+        const script = document.createElement('script');
+        const timeout = setTimeout(reject,8000);
+        window.marketDirectoryReady = () => { clearTimeout(timeout); resolve(window.google.maps); };
+        script.onerror = () => { clearTimeout(timeout); reject(); };
+        script.referrerPolicy = 'origin';
+        script.async = true;
+        script.src = 'https://maps.googleapis.com/maps/api/js?' + new URLSearchParams({
+            key, v:'quarterly', loading:'async', auth_referrer_policy:'origin', libraries:'geocoding', callback:'marketDirectoryReady',
+        });
+        document.head.append(script);
+    });
+    return loader;
+}
+
+async function googleMap(canvas, maps, mapId, cluster) {
+    const map = new maps.Map(canvas, {center:coords(center),zoom:9,minZoom:3,maxZoom:19,
+        gestureHandling:'cooperative',streetViewControl:false,mapTypeControl:false,fullscreenControl:false,
+        ...(mapId ? {mapId} : {})});
+    // A loaded script does not establish authorization to render the map.
+    await new Promise((resolve,reject) => {
+        const timeout = setTimeout(reject,6000);
+        window.gm_authFailure = () => { clearTimeout(timeout); reject(); };
+        maps.event.addListenerOnce(map,'tilesloaded',() => {clearTimeout(timeout);resolve();});
+    });
+    // Custom map IDs support the accessible draggable advanced marker.
+    const AdvancedMarker = mapId && canvas.hasAttribute('data-venue-map')
+        ? (await maps.importLibrary('marker')).AdvancedMarkerElement : null;
+    const info = new maps.InfoWindow({maxWidth:285});
+    const pins = [], stops = [];
+    function fit(points,maxZoom=19) {
+        info.close();
+        if (points.length === 1) {
+            map.setCenter(coords(points[0]));
+            map.setZoom(maxZoom);
+            return;
+        }
+        const bounds = new maps.LatLngBounds();
+        points.forEach(p => bounds.extend(coords(p)));
+        maps.event.addListenerOnce(map,'idle',() => {
+            if (map.getZoom() > maxZoom) map.setZoom(maxZoom);
+        });
+        map.fitBounds(bounds,{left:36,right:36,top:cluster?90:36,bottom:36});
+    }
+    function show(item) {
+        item.select?.();
+        info.setPosition(coords(item.point));
+        info.setContent(item.popup);
+        info.open({map,shouldFocus:true});
+    }
+    // Native buttons give each market and each cluster its own keyboard target.
+    const layer = new class extends maps.OverlayView {
+        onAdd() {
+            this.node = document.createElement('div');
+            this.getPanes().overlayMouseTarget.append(this.node);
+        }
+        draw() {
+            if (!this.node || !this.getProjection()) return;
+            const focus = document.activeElement?.dataset?.marketPin;
+            const groups = new Map();
+            for (const item of [...pins,...stops]) {
+                const pixel = this.getProjection().fromLatLngToDivPixel(new maps.LatLng(...item.point));
+                if (!pixel) continue;
+                const cell = cluster && !item.stop && map.getZoom() < 19
+                    ? Math.round(pixel.x/85)+':'+Math.round(pixel.y/50) : item;
+                if (!groups.has(cell)) groups.set(cell,{pixel,items:[]});
+                groups.get(cell).items.push(item);
+            }
+            this.node.replaceChildren();
+            for (const {pixel,items} of groups.values()) {
+                const first = items[0], multi = items.length > 1;
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.dataset.marketPin = first.id;
+                button.className = 'google-market-pin ' + (first.stop ? 'market-stop-pin' : multi ? 'market-pin market-cluster' : 'market-pin');
+                button.style.left = pixel.x+'px';
+                button.style.top = pixel.y+'px';
+                button.textContent = multi ? items.length+' locations' : first.label;
+                button.setAttribute('aria-label',multi ? 'Zoom into '+items.length+' market locations' : first.title);
+                button.addEventListener('click',() => {
+                    if (!multi) return show(first);
+                    map.setCenter(coords(first.point));
+                    map.setZoom(Math.min(19,map.getZoom()+2));
+                });
+                for (const item of items) item.button = button;
+                maps.OverlayView.preventMapHitsAndGesturesFrom(button);
+                this.node.append(button);
+                if (focus === button.dataset.marketPin) button.focus({preventScroll:true});
+            }
+        }
+        onRemove() { this.node?.remove(); }
+    };
+    layer.setMap(map);
+    return {
+        canvas,fit,
+        async geocode(address) {
+            const {results} = await new maps.Geocoder().geocode({address,region:'US'});
+            const result = results[0];
+            if (!result) throw new Error();
+            return {point:position(result.geometry.location),address:result.formatted_address};
+        },
+        resize: () => maps.event.trigger(map,'resize'),
+        bounds() {
+            const area = map.getBounds();
+            if (!area) return null;
+            const sw = area.getSouthWest(), ne = area.getNorthEast();
+            return [sw.lat(),ne.lat(),sw.lng(),ne.lng()];
+        },
+        pin(point,title,label,popup,select) {
+            const item = {point,title,label,popup,select,id:'date'+pins.length};
+            pins.push(item);
+            layer.draw();
+            return {
+                open() { map.setCenter(coords(point));map.setZoom(Math.max(14,map.getZoom()));show(item); },
+                highlight: active => item.button?.classList.toggle('market-pin-active',active),
+            };
+        },
+        clearStops() { stops.length=0;layer.draw(); },
+        stop(point,title,label,popup) {
+            stops.push({point,title,label,popup,stop:true,id:'stop'+stops.length});
+            layer.draw();
+        },
+        edit(update) {
+            let marker;
+            map.addListener('click',e => { if (e.latLng) update(position(e.latLng)); });
+            return point => {
+                if (!point) {
+                    if (marker && AdvancedMarker) marker.map = null;
+                    else marker?.setMap(null);
+                    marker = null;
+                    return;
+                }
+                if (!marker) {
+                    const options = {map,title:'Market entrance',position:coords(point)};
+                    marker = AdvancedMarker ? new AdvancedMarker({...options,gmpDraggable:true})
+                        : new maps.Marker({...options,draggable:true});
+                    marker.addListener('dragend',e => update(position(e.latLng)));
+                }
+                if (AdvancedMarker) marker.position = coords(point);
+                else marker.setPosition(coords(point));
+                map.setCenter(coords(point));
+                map.setZoom(Math.max(16,map.getZoom()));
+            };
+        },
+    };
+}
+
+export async function createMarketMap(root, canvas, status=null, cluster=false) {
+    canvas.tabIndex = 0;
+    if (root.dataset.googleMaps) {
+        try {
+            const maps = await loadMaps(root.dataset.googleMaps);
+            const provider = await googleMap(canvas,maps,root.dataset.mapId,cluster);
+            canvas.dataset.provider = 'google';
+            return provider;
+        } catch {
+            // A failed third-party instance may keep manipulating its own node.
+            const next = canvas.cloneNode(false);
+            next.removeAttribute('style');
+            canvas.replaceWith(next);
+            canvas = next;
+        }
+    }
+    canvas.dataset.provider = 'osm';
+    return fallback(canvas,status,cluster);
+}
+
+export function searchArea(bounds, near=false) {
+    const url = new URL(location.href);
+    for (const key of ['page','market','area','near']) url.searchParams.delete(key);
+    if (near) {
+        url.searchParams.delete('q');
+        url.searchParams.set('near','1');
+        const day = document.querySelector('#market-day')?.value;
+        if (day) url.searchParams.set('day',day);
+        else url.searchParams.delete('day');
+    }
+    if (bounds[2] >= bounds[3]) { bounds[2]=-180;bounds[3]=180; }
+    ['south','north','west','east'].forEach((key,i) => {
+        const limit = i<2?90:180;
+        url.searchParams.set(key,Math.min(limit,Math.max(-limit,bounds[i])).toFixed(6));
+    });
+    location.assign(url.href);
+}
+
+function onLocate(button, status, success) {
+    if (!navigator.geolocation) return;
+    button.hidden = false;
+    button.addEventListener('click',() => {
+        status.textContent = 'Finding your location…';
+        navigator.geolocation.getCurrentPosition(p => success([p.coords.latitude,p.coords.longitude]),
+            () => {status.textContent = 'Location unavailable. Search by town or choose a spot on the map.';},
+            {timeout:8000,maximumAge:60000});
+    });
+}
+
+export function nearby(root,map) {
+    const tools = root.querySelector('[data-nearby]');
+    const status = tools.querySelector('[data-near-status]');
+    const params = new URLSearchParams(location.search);
+    const around = ([lat,lng]) => {
+        // Only a coarse search area goes into the directory URL.
+        const y = Math.round(lat*100)/100, x = Math.round(lng*100)/100;
+        const span = .36/Math.max(.2,Math.cos(y*Math.PI/180));
+        searchArea([y-.36,y+.36,x-span,x+span],true);
+    };
+    tools.hidden = false;
+    onLocate(tools.querySelector('[data-near-me]'),status,around);
+    if (map.geocode) {
+        const button = tools.querySelector('[data-near-place]');
+        button.hidden = false;
+        button.addEventListener('click',async () => {
+            const query = root.querySelector('[name=q]').value.trim();
+            if (!query) { status.textContent = 'Enter a place or ZIP code above.';return; }
+            try { around((await map.geocode(query)).point); }
+            catch { status.textContent = 'No location found. Try a town and state.'; }
+        });
+    }
+    if (params.get('near') !== '1' || !params.has('south')) return;
+    const y = (+params.get('north') + +params.get('south'))/2;
+    const x = (+params.get('east') + +params.get('west'))/2;
+    const rad = Math.PI/180;
+    for (const el of root.querySelectorAll('[data-market-card][data-lat]')) {
+        const dy = (el.dataset.lat-y)*rad, dx = (el.dataset.lng-x)*rad;
+        const a = Math.sin(dy/2)**2 + Math.cos(y*rad)*Math.cos(el.dataset.lat*rad)*Math.sin(dx/2)**2;
+        const miles = 7918*Math.asin(Math.sqrt(Math.min(1,a)));
+        el.querySelector('[data-event-address]').append(' · About '+Math.round(miles)+' mi from search center');
+    }
+}
+
+export async function venueEditor(root) {
+    const canvas = root.querySelector('[data-venue-map]');
+    const address = root.querySelector('input[name=address]');
+    const lat = root.querySelector('[name=latitude]'), lng = root.querySelector('[name=longitude]');
+    const status = root.querySelector('[data-pin-status]');
+    let revision = 0, marker;
+    // Do not save the old pin when the address changes while Maps is loading.
+    address.addEventListener('input',() => set(null));
+    for (const field of [lat,lng]) {
+        field.addEventListener('invalid',() => { field.closest('details')?.setAttribute('open',''); });
+        field.addEventListener('input',() => { revision++; });
+    }
+    canvas.hidden = false;
+    const map = await createMarketMap(root,canvas,status);
+    function set(point) {
+        revision++;
+        lat.value = point ? point[0].toFixed(6) : '';
+        lng.value = point ? point[1].toFixed(6) : '';
+        marker?.(point);
+        status.textContent = point ? 'Drag the pin to the public entrance or tap another spot.' : 'Tap the map to place a pin at the public entrance.';
+    }
+    marker = map.edit(set);
+    const refresh = () => marker(lat.value && lng.value && lat.validity.valid && lng.validity.valid ? [+lat.value,+lng.value] : null);
+    refresh();
+    for (const input of [lat,lng]) input.addEventListener('change',refresh);
+    status.textContent = 'Tap the map or drag the pin to mark the public entrance.';
+    onLocate(root.querySelector('[data-find-position]'),status,set);
+    const find = root.querySelector('[data-find-address]');
+    if (map.geocode) {
+        find.hidden = false;
+        find.addEventListener('click',async () => {
+            const request = ++revision;
+            if (!address.value.trim()) { address.focus();return; }
+            try {
+                const result = await map.geocode(address.value);
+                if (request !== revision) return;
+                set(result.point);
+                status.textContent = 'Check this match: '+result.address+'. Drag the pin to the entrance.';
+            } catch {
+                if (request === revision) status.textContent = 'No match. Check the street and town or tap the map.';
+            }
+        });
+    }
+}

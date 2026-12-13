@@ -28,7 +28,7 @@
             @if($market->ends_at->isFuture())
                 <a class="text-link" rel="external" href="https://calendar.google.com/calendar/render?{{ $calendar }}">Add to Google Calendar</a>
             @endif
-            @if($market->source)
+            @if($market->source?->external())
                 <div class="event-reference">
                     <a class="text-link" href="{{ $market->source->source_url }}" rel="external">Official event information</a>
                     <small>Last checked <time datetime="{{ $market->source->verified_on }}">{{ \Illuminate\Support\Carbon::parse($market->source->verified_on)->format('M j, Y') }}</time></small>
