@@ -5,7 +5,6 @@ import {shortsPager} from './marketplace-shorts-scroll.js';
 const icons = {
     share:'M14 9V4L22 12L14 20V15Q7 15 2 21Q2 10 14 9Z',
     save:'M6 4q0-1 1-1h10q1 0 1 1v17l-6-4-6 4Z',
-    comment:'M21 11.5a9 8.5 0 1 1-17 4L3 21l5.5-1.8A9 8.5 0 1 1 21 11.5ZM8 10h8m-8 4h5',
     shop:'M4 8h16l1 13H3L4 8Zm4 1V6a4 4 0 0 1 8 0v3',
     info:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM12 11v6m0-10v.5',
     more:'M5 11a1 1 0 1 1 0 2a1 1 0 1 1 0-2Zm7 0a1 1 0 1 1 0 2a1 1 0 1 1 0-2Zm7 0a1 1 0 1 1 0 2a1 1 0 1 1 0-2Z',
@@ -111,12 +110,16 @@ export function mountClips(root) {
             collapseActions=expanded?()=>setExpanded(false):undefined;
         }
         toggle.onclick=()=>setExpanded(actions.inert);
-        for(const [which,title] of [['comment','Comments'],['shop','Shop and market dates'],['more','Video details']]){
+        const comments=actions.querySelector('[data-video-comment]');
+        comments?.addEventListener('click', event=>{
+            event.preventDefault();
+            open('comment');
+        });
+        for(const [which,title] of [['shop','Shop and market dates'],['more','Video details']]){
             if(!frame.querySelector('[data-sheet="'+which+'"]')) continue;
             const action=button(which==='more'?'info':which,title);
             action.onclick=()=>open(which);
-            if(which==='comment')actions.prepend(action);
-            else actions.append(action);
+            actions.append(action);
         }
         for (const [index,item] of [...actions.children].entries()) {
             item.style.setProperty('--step',actions.children.length-index);

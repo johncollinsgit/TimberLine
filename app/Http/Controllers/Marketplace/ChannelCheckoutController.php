@@ -98,7 +98,19 @@ class ChannelCheckoutController extends Controller
             ->latest('id')->paginate(30)->withQueryString();
         $makers = \App\Models\Marketplace\Maker::whereIn('id', $receipts->pluck('subject_id'))->pluck('name', 'id');
 
-        return response()->view('marketplace.channel-operations', compact('receipts', 'makers', 'filters'))->header('Cache-Control', 'private, no-store');
+        $balances = app(\App\Services\Marketplace\ShopifyFeeEvidence::class)->balances($receipts->pluck('id')->all());
+
+        return response()->view('marketplace.channel-operations', compact('receipts', 'makers', 'filters', 'balances'))->header('Cache-Control', 'private, no-store');
+    }
+
+    public function matchFee(Request $request, int $receipt, \App\Services\Marketplace\ShopifyFeeEvidence $evidence)
+    {
+        $data = $request->validate(['stage' => 'required|in:billed,collected', 'amount' => ['required', 'string', 'regex:/^-?\d{1,7}(?:\.\d{1,2})?$/D'],
+            'reference' => 'required|string|min:5|max:120', 'verified' => 'required|accepted']);
+        $cents = \App\Services\Marketplace\MarketplaceShopify::cents(ltrim($data['amount'], '-'));
+        $evidence->record($receipt, $data['stage'], str_starts_with($data['amount'], '-') ? -$cents : $cents, $data['reference'], $request->user()->id);
+
+        return back()->with('status', 'Partner statement evidence recorded.');
     }
 
     public function webhook(Request $request, MarketplaceHostedShopify $api)

@@ -355,6 +355,11 @@ class MarketplaceOrders
 
     public function financialReviewPending(Order $order): bool
     {
+        if (\App\Models\Marketplace\Operation::where('kind', MarketplaceLabels::KIND)->whereIn('status', MarketplaceLabels::HOLDS)
+            ->whereIn('subject_id', $order->lines()->select('id'))->exists()) {
+            return true;
+        }
+
         return $this->providerWorkPending($order) || $order->review_required || isset($order->fulfillment_details['stripe_disputes'])
             || ! $order->shipping_allocated_at || collect($order->shipping_refunds ?? [])->contains(fn ($refund) => $refund['status'] !== 'allocated');
     }
@@ -425,7 +430,7 @@ class MarketplaceOrders
             } elseif ($line->refunded_quantity === $line->quantity) {
                 // Cancelled merchandise nets to zero. Unshipped shipping credits
                 // remain held, with their reversals, until fulfillment is verified.
-                $entries->whereIn('kind', ['merchandise', 'refund'])->update(['eligible_at' => now()]);
+                $entries->whereIn('kind', ['merchandise', 'refund', 'postage', 'postage_void'])->update(['eligible_at' => now()]);
             }
         }
     }

@@ -2,7 +2,7 @@
 @section('title','Booth payments')
 @section('content')
 <div class="page-shell narrow">
-    <a class="text-link" href="{{ route('marketplace.public.organizer.vendors',$market->id) }}">← Vendor desk</a>
+    <a class="text-link" href="{{ route('marketplace.public.organizer.vendors',$market->id) }}">Vendor desk</a>
     <p class="eyebrow">{{ $market->name }} · {{ $market->dateLabel() }}</p>
     <h1>Booth payments</h1>
     @if($market->status === 'published' && $market->ends_at->isFuture())

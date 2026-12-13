@@ -9,6 +9,7 @@ use App\Models\Marketplace\LoginLink;
 use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\MarketOrganizer;
 use App\Models\Marketplace\Order;
+use App\Services\Marketplace\CustomerOrders;
 use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\MemberSession;
 use App\Services\Marketplace\OrganizerInvites;
@@ -37,13 +38,17 @@ class AccountController extends Controller
         }
         $pendingProvider = in_array($request->query('provider'), ['google', 'facebook'], true) ? $request->query('provider') : null;
         $followMaker = ! $identity && $request->boolean('follow') ? $this->returnMaker($request) : null;
-        $organizerApp = $joining && $role === 'market' && in_array($request->query('via'), [OrganizerInvites::LINK['via'], 'organizer_invite'], true)
+        $organizerInvitation = $joining && $role === 'market' && in_array($request->query('via'), [OrganizerInvites::LINK['via'], 'organizer_invite'], true)
             && ! $request->hasAny(['claim_market', 'action']);
-        if ($organizerApp && ! $identity) {
+        if ($organizerInvitation && ! $identity) {
             OrganizerInvites::opened($request);
         }
-        if (($invitation || $organizerApp) && ! $pendingProvider && ! $followMaker && ! $request->session()->has('errors')) {
-            return response()->view('marketplace.get-app', compact('organizerApp'))->header('Cache-Control', 'private, no-store');
+        if (($invitation || $organizerInvitation) && ! $pendingProvider && ! $followMaker && ! $request->session()->has('errors')) {
+            if ($organizerInvitation && $access->canUseOrganizerApp($request)) {
+                return redirect()->route('marketplace.public.organizer.app');
+            }
+
+            return response()->view('marketplace.get-app', compact('organizerInvitation'))->header('Cache-Control', 'private, no-store');
         }
 
         $shops = $identity?->memberships()->where('active', true)->where('role', 'owner')->with('maker')->get() ?? collect();
@@ -53,11 +58,10 @@ class AccountController extends Controller
         $followed = $identity ? Maker::where('status', 'approved')
             ->whereIn('id', DB::table('marketplace_maker_follows')->where('identity_id', $identity->id)->select('maker_id'))
             ->orderBy('name')->paginate(12, ['*'], 'makers')->withQueryString()->fragment('following') : null;
-        $orders = $identity ? Order::where('email_hash', hash('sha256', $identity->email))->latest('id')->paginate(15)->withQueryString()->fragment('orders') : null;
 
         $passport = $identity ? app(\App\Services\Marketplace\MarketPassport::class)->forMember($identity) : null;
 
-        return response()->view('marketplace.account', compact('identity', 'joining', 'role', 'shops', 'organizes', 'profile', 'followed', 'orders', 'followMaker', 'pendingProvider', 'passport'))->header('Cache-Control', 'private, no-store');
+        return response()->view('marketplace.account', compact('identity', 'joining', 'role', 'shops', 'organizes', 'profile', 'followed', 'followMaker', 'pendingProvider', 'passport'))->header('Cache-Control', 'private, no-store');
     }
 
     public function send(Request $request)
@@ -116,6 +120,10 @@ class AccountController extends Controller
             $request->session()->put('marketplace_link_provider', [...$socialLogin, 'hash' => $link->token_hash]);
 
             return redirect()->route('marketplace.public.account', $retryIntent)->with('status', 'Check your email and open the link in this browser to connect '.ucfirst($socialLogin['provider']).'.');
+        }
+
+        if ($request->boolean('maker_guide') && $request->input('entry') === 'signup' && $request->input('role') === 'maker') {
+            return redirect()->route('marketplace.public.sell')->with('maker_link_sent', true);
         }
 
         return redirect()->route('marketplace.public.account', $retryIntent)->with('status', $request->input('entry') === 'signin' ? 'If you have a market account, check your email for your link.' : 'Check your email for a sign-in link.');
@@ -231,11 +239,21 @@ class AccountController extends Controller
         return redirect('/');
     }
 
+    public function orders(Request $request, MarketplaceAccess $access, CustomerOrders $orders)
+    {
+        $buyer = $access->identity($request);
+        if (! $buyer) {
+            return redirect()->route('marketplace.public.account');
+        }
+
+        return view('marketplace.orders', $orders->forBuyer($buyer));
+    }
+
     public function order(Request $request, int $id, MarketplaceAccess $access)
     {
         $identity = $access->identity($request);
         abort_unless($identity, 403);
-        $order = Order::query()->where('email_hash', hash('sha256', $identity->email))->with('lines.maker', 'lines.eventPickup', 'lines.returns')->findOrFail($id);
+        $order = Order::forBuyer($identity)->with('lines.maker', 'lines.eventPickup.market', 'lines.returns')->findOrFail($id);
         foreach ($order->lines as $line) {
             $line->setRelation('order', $order);
             $line->eventPickup?->setRelation('line', $line);

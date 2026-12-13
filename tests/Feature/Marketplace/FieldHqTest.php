@@ -4,6 +4,8 @@ use App\Mail\MarketplaceSignInMail;
 use App\Models\Marketplace\Identity;
 use App\Models\Marketplace\IdentityFactor;
 use App\Models\Marketplace\Maker;
+use App\Models\Marketplace\Market;
+use App\Models\Marketplace\MarketOrganizer;
 use App\Models\Marketplace\Membership;
 use App\Models\Marketplace\Operation;
 use App\Models\Marketplace\Order;
@@ -45,7 +47,7 @@ it('serves a session-free invite, a distinct booth code and only records invitat
         Illuminate\Support\Facades\File::ensureDirectoryExists($directory);
         file_put_contents($directory.'/invite-maker.html', $card->getContent());
         file_put_contents($directory.'/invite-market.html', $this->get($this->site.'/invite/market')->assertOk()->getContent());
-        file_put_contents($directory.'/organizer-invite.html', $this->get($this->site.'/organizer/app')->assertOk()->getContent());
+        file_put_contents($directory.'/organizer-invite.html', $this->get($this->site.'/join?role=market&via=invite')->assertOk()->getContent());
     }
     $this->withoutVite();
     $this->get($this->site.'/mm-worker.js')->assertOk();
@@ -61,15 +63,62 @@ it('serves a session-free invite, a distinct booth code and only records invitat
     $this->get($this->site.'/join?role=maker&via=invite')->assertOk();
     $this->get($this->site.'/join?role=maker')->assertOk()->assertSee('community-access')
         ->assertSee('value="maker" required checked', false)->assertDontSee('Add to Home Screen');
-    $this->get($this->site.'/join?role=market&via=invite')->assertOk()->assertSee('Run your market')->assertSee('organizer.webmanifest')->assertSee('/demo/market')->assertSee('Add to Home Screen')->assertDontSee('community-access');
-    $this->get($this->site.'/join?role=market')->assertOk()->assertSee('value="market" required checked', false)->assertSee('/demo/soap');
-    $this->get($this->site.'/invite/market')->assertOk()->assertHeader('X-Marketplace-Card', 'public')->assertSee('join?role=market&amp;via=invite', false)->assertDontSee('csrf-token');
-    $this->get($this->site.'/organizer/app')->assertOk()->assertSee('Try the market demo');
+    $this->get($this->site.'/join?role=market&via=invite')->assertOk()
+        ->assertSee('Run your market')->assertSee('Try the market demo')->assertSee('/demo/market')
+        ->assertSee('Claim or create a market')->assertSee('/join?role=market')
+        ->assertDontSee('rel="manifest"', false)->assertDontSee('Add to Home Screen')->assertDontSee('community-access');
+    $this->get($this->site.'/join?role=market')->assertOk()->assertSee('value="market" required checked', false)->assertSee('/demo/soap')
+        ->assertSee('/images/marketplace/app.webmanifest')->assertDontSee('Market Desk')->assertDontSeeText('Organizer app');
+    $this->get($this->site.'/invite/market')->assertOk()->assertHeader('X-Marketplace-Card', 'public')
+        ->assertSee('join?role=market&amp;via=invite', false)->assertDontSee('Open the organizer app')->assertDontSee('csrf-token');
+    $this->get($this->site.'/organizer/app')->assertRedirect($this->site.'/account?role=market');
     $this->get($this->site.'/join?role=market&via=invite&claim_market=42')->assertSee('community-access');
     $this->get($this->site.'/join?role=maker&via=invite&provider=google')->assertOk()->assertSee('community-access');
     $this->get('https://app.theeverbranch.test/get-app')->assertNotFound();
     expect(DB::table('marketplace_invite_visits')->count())->toBe(1)
         ->and(DB::table('marketplace_memberships')->count())->toBe(0);
+});
+
+it('only offers the organizer app and its manifest to active members with an approved market', function () {
+    $app = $this->site.'/organizer/app';
+    $manifest = $app.'/manifest';
+    $invite = $this->site.'/join?role=market&via=invite';
+    $this->assertFileDoesNotExist(public_path('images/marketplace/organizer.webmanifest'));
+    $this->get($manifest)->assertForbidden();
+    $member = Identity::create(['email' => 'organizer@fixture.test', 'active' => true]);
+    Membership::create(['maker_id' => $this->shop->id, 'identity_id' => $member->id, 'role' => 'owner', 'active' => true]);
+    $this->withSession(['marketplace_identity' => $member->id])->get($app)->assertRedirect($this->site.'/organizer/setup');
+    $this->get($manifest)->assertForbidden();
+    $market = Market::create(['name' => 'Paper Market', 'slug' => 'paper-market', 'status' => 'published', 'address' => '12 Test Lane',
+        'starts_at' => now()->addWeek(), 'ends_at' => now()->addWeek()->addHours(4), 'created_by' => $this->owner->id]);
+    $grant = MarketOrganizer::create(['market_id' => $market->id, 'identity_id' => $member->id,
+        'requested_name' => $market->name, 'status' => 'requested']);
+    $this->get($invite)->assertOk()->assertSee('/organizer/setup')->assertDontSee('Add to Home Screen');
+    $this->get($app)->assertRedirect($this->site.'/organizer/setup');
+    $this->get($this->site.'/organizer/setup')->assertOk()->assertDontSee($manifest, false)->assertDontSeeText('Organizer app');
+    $this->get($manifest)->assertForbidden();
+
+    $grant->update(['status' => 'approved', 'reviewed_by' => $this->owner->id]);
+    $this->get($invite)->assertRedirect($app);
+    $this->get($app)->assertOk()->assertSee('Add to Home Screen')->assertSee('Open my market dashboard')
+        ->assertSee($manifest, false)->assertSee('crossorigin="use-credentials"', false);
+    $this->get($this->site.'/organizer')->assertOk()->assertSee($manifest, false)->assertSeeText('Organizer app');
+    $response = $this->get($manifest)->assertOk()->assertHeader('Content-Type', 'application/manifest+json');
+    expect($response->headers->get('Cache-Control'))->toContain('private', 'no-store');
+    $data = json_decode(file_get_contents($response->baseResponse->getFile()->getPathname()), true, flags: JSON_THROW_ON_ERROR);
+    expect($data['start_url'])->toBe('/organizer')->and($data['short_name'])->toBe('Market Desk');
+
+    $grant->update(['status' => 'revoked']);
+    $this->get($app)->assertRedirect($this->site.'/organizer/setup');
+    $this->get($manifest)->assertForbidden();
+    $grant->update(['status' => 'approved']);
+    IdentityFactor::create(['identity_id' => $member->id, 'secret' => 'test-secret', 'version' => 1]);
+    $this->get($manifest)->assertForbidden();
+    expect(session()->has('marketplace_identity'))->toBeFalse();
+    $member->update(['active' => false]);
+    $this->withSession(['marketplace_identity' => $member->id, 'marketplace_factor_version' => 1])
+        ->get($app)->assertRedirect($this->site.'/account?role=market');
+    $this->get($manifest)->assertForbidden();
 });
 
 it('credits an organizer invitation once only after verified sign-in and keeps maker metrics separate', function () {

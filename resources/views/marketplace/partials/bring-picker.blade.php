@@ -48,10 +48,12 @@
         undo.disabled = !previous;
     }
 
+    let saving = false, waiting = false, submitting = false;
     function save() {
         clearTimeout(timer);
         running = running.then(async () => {
-            if (!dirty || stale) return;
+            if (!dirty || stale || submitting) return;
+            saving = true;
             dirty = false;
             const data = new FormData(form);
             const controller = new AbortController();
@@ -69,6 +71,7 @@
                 status.setAttribute('role','alert');
                 status.textContent = stale ? 'Changed in another tab. Reload to continue.' : 'Unsaved. Check your connection and retry.';
             } finally {
+                saving = false;
                 clearTimeout(timeout);
             }
         });
@@ -80,6 +83,7 @@
         if (remember) previous = current;
         current = new Set(selected());
         dirty = true;
+        if (stale) return render();
         status.removeAttribute('role');
         status.textContent = 'Saving…';
         clearTimeout(timer);
@@ -106,15 +110,20 @@
     search.addEventListener('keydown', e => { if (e.key === 'Enter') e.preventDefault(); });
     [category,filter].forEach(el => el.addEventListener('change',render));
     find('[data-filters]').hidden = false;
-    let submitting = false;
     document.querySelector('.bring').addEventListener('submit', async e => {
-        if (submitting) return;
-        e.preventDefault();
         clearTimeout(timer);
+        if (submitting || waiting || stale) return e.preventDefault();
+        // Let a normal submit through. A second requestSubmit() inside the same
+        // submit event is ignored by browsers, even after an already-resolved Promise.
+        if (!saving) {
+            submitting = true;
+            return;
+        }
+        e.preventDefault();
+        waiting = true;
         await running;
-        if (submitting || stale) return;
-        submitting = true;
-        e.target.requestSubmit(e.submitter);
+        waiting = false;
+        if (!stale && e.target.isConnected) e.target.requestSubmit(e.submitter);
     });
     document.addEventListener('visibilitychange', () => {
         if (document.hidden && dirty && !submitting) save();

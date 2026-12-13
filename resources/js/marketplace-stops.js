@@ -57,7 +57,7 @@ function action(text, label, handler) {
     return button;
 }
 
-export function attachMarketStops(root, L, map, showMap) {
+export function attachMarketStops(root, map, showMap) {
     const planner = root.querySelector('[data-stop-planner]');
     if (!planner) return;
     const find = name => planner.querySelector('[data-' + name + ']');
@@ -67,7 +67,7 @@ export function attachMarketStops(root, L, map, showMap) {
     const status = find('stop-status');
     const summary = planner.querySelector('summary');
     const manual = find('manual-copy');
-    const plotted = L.layerGroup();
+    let plotted = false;
     let stops = [];
     let persistent = true;
     const openPlan = () => {
@@ -109,7 +109,7 @@ export function attachMarketStops(root, L, map, showMap) {
     }
 
     function drawPins(fit) {
-        plotted.clearLayers();
+        map.clearStops();
         const pins = new Map();
         stops.forEach((stop, index) => {
             if (!stop.point) return;
@@ -118,16 +118,12 @@ export function attachMarketStops(root, L, map, showMap) {
             pins.get(coords).push({stop, number: index + 1});
         });
         if (!pins.size) {
-            plotted.remove();
+            plotted = false;
             return;
         }
         for (const group of pins.values()) {
             const {stop, number} = group[0];
             const title = group.map(item => 'Stop ' + item.number + ' · ' + item.stop.title).join(', ');
-            const marker = L.marker(stop.point, {
-                title, alt: title, zIndexOffset: 1200,
-                icon: L.divIcon({className: 'market-stop-pin', html: String(number) + (group.length > 1 ? '+' : ''), iconSize: [36, 36]}),
-            });
             const popup = node('div', '', 'market-map-popup');
             for (const item of group) {
                 const link = eventLink(item.stop);
@@ -135,16 +131,13 @@ export function attachMarketStops(root, L, map, showMap) {
                 popup.append(link);
             }
             popup.append(action('View plan', 'View plan', openPlan));
-            marker.bindPopup(popup, {maxHeight: 240}).addTo(plotted);
+            map.stop(stop.point, title, String(number) + (group.length > 1 ? '+' : ''), popup);
         }
-        plotted.addTo(map);
+        plotted = true;
         if (!fit) return;
         showMap();
-        map.closePopup();
-        map.fitBounds(L.latLngBounds(stops.filter(stop => stop.point).map(stop => stop.point)), {
-            paddingTopLeft: [38, 108], paddingBottomRight: [38, 40], maxZoom: 14, animate: false,
-        });
-        const canvas = map.getContainer();
+        map.fit(stops.filter(stop => stop.point).map(stop => stop.point), 14);
+        const canvas = map.canvas;
         canvas.focus({preventScroll:true});
         canvas.scrollIntoView({block:'center'});
         const missing = stops.filter(stop => !stop.point).length;
@@ -214,7 +207,7 @@ export function attachMarketStops(root, L, map, showMap) {
             row.append(node('span', String(i + 1)), info, tools);
             list.append(row);
         });
-        if (map.hasLayer(plotted)) drawPins(false);
+        if (plotted) drawPins(false);
     }
 
     function guide() {
@@ -255,7 +248,7 @@ export function attachMarketStops(root, L, map, showMap) {
         });
     }
     find('fit-stops').addEventListener('click', () => drawPins(true));
-    root.querySelector('[data-fit-events]').addEventListener('click', () => plotted.remove());
+    root.querySelector('[data-fit-events]').addEventListener('click', () => { plotted = false; map.clearStops(); });
 
     function wire(stop, button, view) {
         controls.get(stop).push({button, view});

@@ -3,7 +3,7 @@
     <small>{{ $side === 'visitor' ? 'Pick a booth to see what’s on the table.' : 'Select a maker to move them to an open booth.' }}</small>
     <div class="fh-plan">
         @foreach(['A1','A2','A3','A4','B10','B11','B12','B13'] as $key)
-            @if($key === 'B10')<div class="fh-path">Entry → &nbsp; Sycamore walk &nbsp; → Music lawn</div>@endif
+            @if($key === 'B10')<div class="fh-path">Entry · Sycamore walk · Music lawn</div>@endif
             @php($tenant = collect($vendors)->firstWhere('booth', $key))
             <button type="button" data-booth="{{ $key }}" aria-pressed="{{ $key === 'B12' ? 'true' : 'false' }}">
                 <strong>{{ $key }}</strong><span>{{ $tenant['craft'] ?? 'Open' }}</span>

@@ -31,11 +31,22 @@ class FieldController extends Controller
 
     public function organizerApp(Request $request, MarketplaceAccess $access)
     {
-        if ($access->identity($request)) {
-            return redirect()->route('marketplace.public.organizer.dashboard');
+        if (! $access->canUseOrganizerApp($request)) {
+            return $request->session()->has('marketplace_identity')
+                ? redirect()->route('marketplace.public.organizer.setup')
+                : redirect()->route('marketplace.public.account', ['role' => 'market']);
         }
 
         return view('marketplace.get-app', ['organizerApp' => true]);
+    }
+
+    public function organizerManifest(Request $request, MarketplaceAccess $access)
+    {
+        abort_unless($access->canUseOrganizerApp($request), 403);
+
+        return response()->file(resource_path('data/marketplace-organizer.webmanifest'), [
+            'Content-Type' => 'application/manifest+json',
+        ]);
     }
 
     public function markets()

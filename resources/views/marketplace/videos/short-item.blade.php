@@ -45,6 +45,7 @@
                 @include('marketplace.partials.craft-avatar', ['maker' => $video->maker])
                 <strong>{{ $video->maker->name }}</strong>
             </a>
+            @include('marketplace.videos.disclosures')
             <h2 id="short-title-{{ $video->id }}"><a href="{{ route('marketplace.public.watch.show', [$video->id, ...array_diff_key($filters, ['format' => true])]) }}">{{ $video->title }}</a></h2>
             @unless($film)
                 <button class="short-sound" type="button" data-short-sound hidden aria-label="Sound" aria-pressed="false" title="Turn sound on">
@@ -59,6 +60,7 @@
                 <span>{{ $hasShop ? 'Shop & details' : 'Details' }}</span><span>Close</span>
             </button>
         </div>
+        @include('marketplace.videos.engagement')
         <div class="short-details" id="short-details-{{ $video->id }}" data-short-details>
             <div class="short-actions">
                 @include('marketplace.videos.save')
@@ -71,11 +73,12 @@
                     </div>
                 </details>
             </div>
-            <details class="watch-about" @if($commentsOpen) open @endif>
+            <details data-video-thread class="watch-about" @if($commentsOpen) open @endif>
                 <summary>Comments</summary>
                 @include('marketplace.videos.comments', ['video' => $video])
             </details>
             @if($film)<p>Opens on YouTube</p>@endif
+            @include('marketplace.videos.related')
             @foreach($markets as $market)
                 <a class="short-market" href="{{ $market['href'] }}">
                     @include('marketplace.partials.icon', ['name' => 'pin']) {{ $market['label'] }}

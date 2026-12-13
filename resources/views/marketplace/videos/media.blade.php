@@ -9,8 +9,9 @@
 <div class="market-film" data-film>
     <div class="market-film-stage {{ $film ? 'watch-youtube' : '' }}" @unless($film || $openFeed) data-film-stage data-play-url="{{ $playUrl }}" @endunless>
         <a class="film-cover" href="{{ $openFeed ? ($openUrl ?? $watchUrl) : ($film['url'] ?? route('marketplace.public.watch.file', $video->id)) }}" @if($film) target="_blank" rel="external noopener noreferrer" aria-label="Watch {{ $video->title }} on YouTube" @elseif($openFeed) aria-label="Watch {{ $video->title }} in Shorts" @else data-load-film aria-label="Play {{ $video->title }}" @endif>
-            <img src="{{ $posterUrl }}" width="960" height="540" alt="" loading="lazy">
+            <img src="{{ $posterUrl }}" width="960" height="540" alt="" @if($spotlight ?? false) fetchpriority="high" @else loading="lazy" @endif>
             <strong class="film-play" aria-hidden="true">▶</strong><span class="sr-only">{{ $film ? 'Watch on YouTube' : 'Play film' }}</span>
+            @if($film && ($theaterCard ?? false))<span class="cinema-out">Watch on YouTube</span>@endif
             @if($length > 0)<small class="film-duration">{{ gmdate($length >= 3600 ? 'G:i:s' : 'i:s', $length) }}</small>@endif
         </a>
         @unless($film || $openFeed)
@@ -24,6 +25,7 @@
     @if($compactDetail ?? false)
         <h1 id="watch-title">{{ $video->title }}</h1>
     @endif
+    @unless($theaterCard ?? false)
     <div class="film-links{{ ($compactDetail ?? false) ? ' watch-long-actions' : '' }}">
         @if($compactDetail ?? false)
             @include('marketplace.videos.save')
@@ -35,10 +37,11 @@
             @endif
         @endif
         @if($film)<small>Opens on YouTube</small>@endif
-        @unless($detail ?? false)<a class="text-link" href="{{ $openUrl ?? $watchUrl }}">{{ $openFeed ? 'Watch in Shorts' : 'Open video' }}</a>@endunless
+        @unless(($detail ?? false) || $openFeed)<a class="text-link" href="{{ $openUrl ?? $watchUrl }}">Open video</a>@endunless
         <details data-share-post>
             <summary>@if($compactDetail ?? false)<svg aria-hidden="true" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3M7 8l5-5 5 5M5 12v8h14v-8"/></svg>@endif<span>Share video</span></summary>
             <div><label>Video link<input type="url" readonly value="{{ $watchUrl }}"></label><button type="button" hidden data-title="{{ $video->title }}">Share link</button><small role="status"></small></div>
         </details>
     </div>
+    @endunless
 </div>

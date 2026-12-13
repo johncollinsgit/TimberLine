@@ -16,6 +16,24 @@
             <p>{{ $receipt->result['test'] ? 'Test receipt · ' : '' }}{{ ucfirst($receipt->status) }} · Net merchandise
                 &#36;{{ number_format($receipt->result['merchandise_cents'] / 100, 2) }}</p>
             <p>{{ $receipt->result['fee_cents'] === null ? 'Verify the allocation before billing.' : 'Commission and unit fees $'.number_format($receipt->result['fee_cents'] / 100, 2) }}</p>
+            @if(!($receipt->result['test'] ?? true) && in_array($receipt->status,['receivable','reversed'],true))
+                @php($balance=$balances[$receipt->id] ?? [])
+                <p>Submitted {{ '$'.number_format(($balance['submitted'] ?? 0)/100,2) }} · Invoiced {{ '$'.number_format(($balance['billed'] ?? 0)/100,2) }} · Received {{ '$'.number_format(($balance['collected'] ?? 0)/100,2) }}</p>
+                @if($balance)
+                <details><summary>Match Partner evidence</summary>
+                    @foreach($balance['records'] ?? [] as $record)
+                        <p>{{ $record->payload['reference'] }} · {{ ucfirst($record->status) }} · {{ '$'.number_format($record->payload['delta']/100,2) }}</p>
+                    @endforeach
+                    <form class="stack" method="post" action="{{ route('marketplace.operator.commission.match',$receipt->id) }}">@csrf
+                        <label>Statement<select name="stage"><option value="billed">Invoice</option><option value="collected">Partner payout</option></select></label>
+                        <label>Unique statement line reference<input name="reference" minlength="5" maxlength="120" required></label>
+                        <label>Amount in USD, negative for a reversal<input name="amount" type="number" step=".01" required></label>
+                        <label><input type="checkbox" name="verified" value="1" required style="width:20px;height:20px"> I matched this amount to the Partner statement for this order.</label>
+                        <button class="button">Record evidence</button>
+                    </form>
+                </details>
+                @endif
+            @endif
         </article>
     @empty<p>No matching receipts.</p>@endforelse
     {{ $receipts->links('marketplace.partials.pagination') }}

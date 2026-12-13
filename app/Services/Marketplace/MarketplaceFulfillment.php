@@ -6,6 +6,10 @@ use App\Models\Marketplace\Connection;
 use App\Models\Marketplace\Operation;
 use App\Models\Marketplace\OrderLine;
 use App\Models\Marketplace\Setting;
+use BaconQrCode\Renderer\Image\SvgImageBackEnd;
+use BaconQrCode\Renderer\ImageRenderer;
+use BaconQrCode\Renderer\RendererStyle\RendererStyle;
+use BaconQrCode\Writer;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -16,6 +20,18 @@ class MarketplaceFulfillment
     public function pickupCode(OrderLine $line): string
     {
         return strtoupper(substr(hash_hmac('sha256', 'marketplace-pickup:'.$line->id, config('app.key')), 0, 8));
+    }
+
+    // Keep the handoff code on the private order. No image URL, customer
+    // details or order identifiers are needed to confirm a collection.
+    public function pickupQr(OrderLine $line): ?string
+    {
+        if (! class_exists(\XMLWriter::class)) {
+            return null;
+        }
+        $writer = new Writer(new ImageRenderer(new RendererStyle(174, 4), new SvgImageBackEnd));
+
+        return 'data:image/svg+xml;base64,'.base64_encode($writer->writeString($this->pickupCode($line)));
     }
 
     public function fulfill(OrderLine $line, string $action, array $data, string $uuid): void

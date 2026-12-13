@@ -3,6 +3,7 @@
         @continue(($onlyProvider ?? null) && $onlyProvider !== $provider)
         @php($label = ($signup ?? false) ? 'Sign up with '.$name : (($signIn ?? false) ? 'Sign in with '.$name : 'Continue with '.$name))
         @if(!\App\Services\Marketplace\CommunityLogin::available($provider))
+            @continue($availableOnly ?? false)
             <button class="social-login-choice" type="button" disabled>{{ $name }} <small>Coming soon</small></button>
         @elseif($accountForm ?? false)
             <button class="social-login-choice social-login-{{ $provider }}" type="submit" data-provider-signup

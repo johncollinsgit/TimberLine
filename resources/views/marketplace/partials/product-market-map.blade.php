@@ -1,4 +1,4 @@
-<section class="product-market-section" aria-labelledby="product-market-heading" data-product-markets>
+<section class="product-market-section" aria-labelledby="product-market-heading" data-product-markets @include('marketplace.partials.map-provider')>
     <div class="heading-row">
         <div>
             <h2 id="product-market-heading">Find {{ $maker->name }} at a market</h2>

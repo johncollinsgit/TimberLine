@@ -56,6 +56,17 @@ final class VerifiedMarketSale
     /** @return list<array{sale_id:string,market_id:int,maker_id:int}> */
     public function recent(int $identityId): array
     {
+        return $this->matches($identityId, false);
+    }
+
+    /** All signed-in buyer receipts, without customer details, payment references or internal sale IDs. */
+    public function receipts(int $identityId): array
+    {
+        return $this->matches($identityId, true);
+    }
+
+    private function matches(int $identityId, bool $history): array
+    {
         try {
             if (! $this->signedIn($identityId) || ! ($member = Identity::where('active', true)->find($identityId))) {
                 return [];
@@ -74,15 +85,18 @@ final class VerifiedMarketSale
                 ->where('match_method', 'register_selected')->where('source_id', 'like', $prefix.'%')
                 ->whereHas('marketingProfile', fn ($q) => $q->whereColumn('marketing_profiles.tenant_id', 'marketing_profile_links.tenant_id')
                     ->where('normalized_email', strtolower(trim($member->email))))
-                ->latest('id')->limit(100)->get(['tenant_id', 'source_id'])
+                ->latest('id')->when(! $history, fn ($q) => $q->limit(100))->get(['tenant_id', 'source_id'])
                 ->filter(fn ($link) => str_starts_with($link->source_id, $prefix))->groupBy('tenant_id');
             $candidates = [];
             foreach ($ids as $tenant => $links) {
                 $saleIds = $links->map(fn ($link) => substr($link->source_id, strlen($prefix)));
                 $pools = $this->inventory->rows('pools', $tenant)->where('reviewed_by', '>', 0)->whereNotNull('event_key')->pluck('event_key', 'id');
-                foreach ($this->store->rows('sales', $tenant)->where('state', 'succeeded')->whereIn('id', $saleIds)->get() as $sale) {
+                $sales = $saleIds->chunk(500)->lazy()->flatMap(fn ($batch) => $this->store->rows('sales', $tenant)
+                    ->where('state', 'succeeded')->whereIn('id', $batch)->get());
+                foreach ($sales as $sale) {
                     try {
-                        $pool = app(PosService::class)->snapshot($sale)['terms']['stock_pool_id'] ?? '';
+                        $terms = app(PosService::class)->snapshot($sale)['terms'] ?? [];
+                        $pool = $terms['stock_pool_id'] ?? '';
                     } catch (Throwable) {
                         continue;
                     }
@@ -90,22 +104,38 @@ final class VerifiedMarketSale
                         continue;
                     }
                     foreach ($grants[$tenant][$match[1]] ?? [] as [$marketId, $makerId]) {
-                        $candidates[] = [$sale->created_at, $sale->id, $marketId, $makerId];
+                        $candidates[] = [$sale->created_at, $sale->id, $marketId, $makerId,
+                            $history ? ['total' => (int) $sale->amount_minor, 'items' => $terms['display'] ?? []] : null];
                     }
                 }
             }
             rsort($candidates);
             $found = [];
-            foreach ($candidates as [, $sale, $market, $maker]) {
-                if (! isset($found[$sale]) && $this->verify($maker, $market, $identityId, $sale)) {
-                    $found[$sale] = ['sale_id' => $sale, 'market_id' => $market, 'maker_id' => $maker];
-                    if (count($found) === 20) {
-                        break;
+            foreach ($candidates as [$when, $sale, $market, $maker, $receipt]) {
+                if ((! $history && isset($found[$sale])) || ! $this->verify($maker, $market, $identityId, $sale)) {
+                    continue;
+                }
+                if ($history) {
+                    // Conflicting reviewed mappings cannot identify the booth unambiguously.
+                    if (array_key_exists($sale, $found)) {
+                        $found[$sale] = null;
+
+                        continue;
                     }
+                    $found[$sale] = ['market_id' => $market, 'maker_id' => $maker, 'date' => CarbonImmutable::parse($when, 'UTC'),
+                        'total' => $receipt['total'], 'items' => array_map(fn ($item) => [
+                            'title' => $item['title'] ?? 'Booth purchase', 'quantity' => $item['quantity'] ?? null,
+                        ], $receipt['items'])];
+
+                    continue;
+                }
+                $found[$sale] = ['sale_id' => $sale, 'market_id' => $market, 'maker_id' => $maker];
+                if (count($found) === 20) {
+                    break;
                 }
             }
 
-            return array_values($found);
+            return array_values(array_filter($found));
         } catch (Throwable) {
             return [];
         }

@@ -157,23 +157,27 @@ test('only the independently configured marketplace host serves the storefront a
     $this->get('https://marketsandmakers.test/')->assertNotFound();
 });
 
-test('the public seller calculator matches single-item and multi-item earnings for both rates', function (): void {
-    $base = 'https://marketsandmakers.test';
-    $this->get($base.'/sell')->assertOk()->assertSee('Free to list')
-        ->assertSee('/seller-fees', false)->assertSee('/advertising', false)->assertDontSee('85%');
-    $this->get($base.'/seller-fees')->assertOk()->assertSee('$26.70')->assertSee('$27.15')
-        ->assertSee('$53.65')->assertSee('$54.55')->assertSee('referral carries no marketplace sale fee');
-    $page = $this->get($base.'/seller-fees?price=19.99&quantity=3&plan=retail')->assertOk()->assertSee('$54.32');
-    expect($page->viewData('subtotal'))->toBe(5997)
-        ->and($page->viewData('estimate'))->toBe(['marketplace_cents' => 300, 'processing_cents' => 205, 'sold_item_cents' => 60, 'maker_cents' => 5432]);
+test('selling fees describe both checkout paths without quoting examples or accepting pricing input', function () {
+    $site = 'https://marketsandmakers.test';
+    foreach (['/sell', '/seller-fees', '/seller-fees?price[]=19.99&quantity=3&plan=retail'] as $path) {
+        $this->get($site.$path)->assertOk()->assertSee('6.5% per sale')->assertSee('3% + 25¢ per order')
+            ->assertSee('20¢')->assertSee('5% marketplace fee')->assertDontSee('name="price"', false)
+            ->assertDontSee('calculator')->assertDontSee('Your estimate');
+    }
+    $this->get($site.'/seller-fees')->assertSee('When shoppers pay your Shopify store')
+        ->assertSee('referral carries no marketplace sale fee')->assertSee('negotiated rates');
 });
 
-test('the seller calculator shows a field error instead of quoting invalid prices, quantities or tiers', function (): void {
-    foreach (['price=0.10', 'price=-5', 'price=2.999', 'price%5B%5D=25', 'quantity=0', 'quantity=100', 'plan=builder'] as $query) {
-        $page = $this->get('https://marketsandmakers.test/seller-fees?'.$query)->assertUnprocessable()
-            ->assertSee('aria-invalid="true"', false);
-        expect($page->viewData('estimate'))->toBeNull();
-    }
+test('returning applicants resume the question needing attention without losing their entries', function () {
+    $site = 'https://marketsandmakers.test/sell';
+    $id = Identity::create(['email' => 'candidate@fixture.test', 'active' => true]);
+    $application = ['name' => 'Little Studio', 'city' => 'Easley', 'story' => 'Local pots'];
+    $this->withSession(['marketplace_identity' => $id->id])->get($site)->assertSee('data-maker-guide="website"', false);
+    $this->from($site)->post($site, [...$application, 'story' => ''])->assertSessionHasErrors('story');
+    $this->get($site)->assertSee('data-maker-guide="profile"', false)->assertSee('Little Studio');
+    $this->post($site, $application)->assertSessionHasErrors('maker_promise');
+    $this->get($site)->assertSee('data-maker-guide="review"', false)->assertSee('Local pots');
+    expect(Maker::count())->toBe(0);
 });
 
 test('shop filters and saved searches open the dedicated shop with approved goods', function (): void {
@@ -192,14 +196,15 @@ test('shop filters and saved searches open the dedicated shop with approved good
         ->assertOk()->assertDontSee($visible['listing']->title)->assertSee('Explore all goods');
     config(['marketplace.checkout_enabled' => false]);
     $this->get($base.'/makers/'.$visible['maker']->slug.'?section=products')
-        ->assertOk()->assertSee('Preview and save')->assertDontSee('class="product-tag">Ships to you', false);
+        ->assertOk()->assertSee('/products/'.$visible['listing']->slug)->assertDontSee('Preview and save')->assertDontSee('class="product-tag">Ships to you', false);
     $this->get($base.'/products/'.$visible['listing']->slug)->assertOk()->assertSee('Online ordering is unavailable');
 });
 
 test('the empty native shop offers real maker products and respects price, category and fulfillment filters', function (): void {
     $maker = Maker::create(['name' => 'Modern Forestry', 'slug' => 'modern-forestry-nmeiji', 'city' => 'Powdersville', 'story' => 'Local test maker.', 'status' => 'approved']);
     $base = 'https://marketsandmakers.test/shop';
-    $this->get($base)->assertOk()->assertSee('Shop by category')->assertSee('Christmas Garland')->assertSee('Preview and save')
+    $this->get($base)->assertOk()->assertSee('Shop by category')->assertSee('Christmas Garland')->assertDontSee('Preview and save')
+        ->assertSee('aria-label="Visit Modern Forestry"', false)->assertDontSee('16oz Cotton Wick')->assertSee('/shop/goods/modern-forestry-nmeiji/christmas-garland')
         ->assertSee('Search goods or makers')->assertDontSee('The good things are on their way.')->assertDontSee('✳');
     $this->get($base.'?q=garland&budget=50')->assertOk()->assertViewHas('storeGoods', fn ($items) => $items->pluck('title')->all() === ['Christmas Garland']);
     $this->get($base.'?q=garland&budget=25')->assertOk()->assertSee('No matching goods today.')->assertViewHas('storeGoods', fn ($items) => $items->isEmpty());
@@ -442,7 +447,8 @@ test('standalone makers can apply and use a portal without Everbranch subscripti
     $this->withSession(['marketplace_identity' => $identity->id])->post('https://marketsandmakers.test/sell', ['name' => 'Fictional textile maker', 'city' => 'Easley', 'story' => 'I weave useful goods.', 'maker_promise' => 1])->assertRedirect();
     $maker = Maker::first();
     expect($maker->tenant_id)->toBeNull()->and($maker->status)->toBe('pending');
-    $this->get('https://marketsandmakers.test/maker/'.$maker->id)->assertOk()->assertSee('Your products')->assertSee('Accepted terms');
+    $this->get('https://marketsandmakers.test/maker/'.$maker->id)->assertOk()->assertSee('Your products')->assertSee('Accepted terms')
+        ->assertDontSee('data-eb-volume')->assertDontSee('data-eb-savings');
 });
 
 test('a customer can start a business workspace on the same account and an existing owner can return to their dashboard', function () {
@@ -451,7 +457,7 @@ test('a customer can start a business workspace on the same account and an exist
     $customer = Identity::create(['email' => 'start-selling@example.test', 'active' => true]);
     $this->withSession(['marketplace_identity' => $customer->id])->get($site.'/account')->assertOk()
         ->assertSee('Switch workspace')->assertSee('Set up a maker shop')->assertSee('Set up a market');
-    $this->get($site.'/sell')->assertOk()->assertSee('Apply to become a maker');
+    $this->get($site.'/sell')->assertOk()->assertSee('Submit application');
     $this->get($site.'/organizer')->assertRedirect(route('marketplace.public.organizer.setup'));
     expect($customer->memberships()->count())->toBe(0);
     $this->withSession(['marketplace_identity' => $fixture['identity']->id])->get($site.'/account')->assertOk()
@@ -508,7 +514,7 @@ test('the feed mixes approved makers and goods and follows stay scoped to the si
     $this->post($followUrl, ['following' => 1, 'feed' => 'all', 'posts' => 1, 'post_anchor' => 'post-maker-'.$one['maker']->id])
         ->assertRedirect(route('marketplace.public.home', ['posts' => 1]).'#post-maker-'.$one['maker']->id);
     $this->post($followUrl, ['following' => 1])->assertRedirect();
-    $page = $this->get($following)->assertOk()->viewData('posts')->getCollection();
+    $page = $this->get($following)->assertOk()->assertSeeText('All makers')->assertDontSee('class="feed-tabs"', false)->viewData('posts')->getCollection();
     expect($page->pluck('kind')->sort()->values()->all())->toBe(['listing', 'maker'])
         ->and($page->pluck('maker.id')->unique()->values()->all())->toBe([$one['maker']->id]);
     $this->withSession(['marketplace_identity' => $two['identity']->id]);
@@ -518,6 +524,61 @@ test('the feed mixes approved makers and goods and follows stay scoped to the si
     expect($this->get($following)->viewData('posts')->total())->toBe(1);
     $this->post($followUrl, ['following' => 0])->assertRedirect();
     expect($this->get($following)->viewData('posts')->total())->toBe(0);
+});
+
+test('feed continuation preserves the followed audience, real fallback links and the end of results', function () {
+    $f = marketsFixture();
+    $other = marketsFixture();
+    $url = 'https://marketsandmakers.test/?feed=following';
+    $this->withSession(['marketplace_identity' => $f['identity']->id]);
+    $this->post('https://marketsandmakers.test/makers/'.$f['maker']->slug.'/follow', ['following' => 1])->assertRedirect();
+    foreach (range(1, 8) as $number) {
+        $copy = $f['listing']->replicate();
+        $copy->forceFill(['slug' => 'ceramic-'.$number, 'title' => 'Ceramic '.$number, 'created_at' => now()->subDays($number)])->save();
+    }
+    $html = $this->get($url)->assertOk()->assertSee('data-feed-next', false)->assertSeeText('Load more')
+        ->assertDontSee('market-pagination')->assertDontSeeText('of 10 results');
+    $next = $html->viewData('posts')->nextPageUrl();
+    expect($next)->toContain('feed=following', 'posts=2#feed');
+    $data = $this->getJson($next)->assertOk()->assertJsonPath('page', 2)
+        ->assertJsonPath('scope', $html->viewData('feedScope'))->assertJsonPath('next', null)
+        ->assertHeader('Vary', 'Accept');
+    expect($data->headers->get('Cache-Control'))->toContain('private', 'no-store');
+    expect($data->json('html'))->toContain('Ceramic 7', 'Ceramic 8', 'name="posts" value="2"')
+        ->not->toContain('<footer', 'data-market-intro', $other['maker']->slug);
+    $this->get($next)->assertOk()->assertSeeText('Newer posts')->assertDontSee('data-feed-next');
+    $this->withSession(['marketplace_identity' => $other['identity']->id]);
+    $empty = $this->getJson($url)->assertOk()->assertJsonPath('next', null);
+    expect(trim($empty->json('html')))->toBe('')
+        ->and($empty->json('scope'))->not->toBe($html->viewData('feedScope'));
+});
+
+test('illustrated maker invitations are spaced between real posts and skip existing makers and Following', function () {
+    $f = marketsFixture();
+    foreach (range(1, 38) as $number) {
+        $item = $f['listing']->replicate();
+        $item->forceFill(['slug' => 'local-cup-'.$number, 'title' => 'Handmade '.$number, 'created_at' => now()->subDays($number)])->save();
+    }
+    $base = 'https://marketsandmakers.test/?posts=';
+    $images = [];
+    foreach (range(1, 5) as $number) {
+        $page = $this->get($base.$number)->assertOk();
+        expect($page->viewData('posts')->count())->toBe(8);
+        if (in_array($number, [2, 5], true)) {
+            $page->assertSee('data-maker-invitation')->assertSeeText('Promotion');
+            $invitation = $page->viewData('invitation');
+            expect($invitation['after'])->toBe(4);
+            $images[] = $invitation['image'];
+        } else {
+            $page->assertDontSee('data-maker-invitation');
+        }
+    }
+    expect(array_unique($images))->toHaveCount(2);
+    $this->withSession(['marketplace_identity' => $f['identity']->id])->get($base.'2')->assertDontSee('data-maker-invitation');
+    $fan = Identity::create(['email' => 'neighbor@example.test', 'active' => true]);
+    $this->withSession(['marketplace_identity' => $fan->id])->post('https://marketsandmakers.test/makers/'.$f['maker']->slug.'/follow', ['following' => 1])->assertRedirect();
+    $this->get($base.'2')->assertSee('data-maker-invitation');
+    $this->get($base.'2&feed=following')->assertSeeText('Handmade 10')->assertDontSee('data-maker-invitation');
 });
 
 test('a shopper who signs in from a feed post returns to the approved maker before choosing to follow', function (): void {

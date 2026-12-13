@@ -55,7 +55,7 @@
                 <button class="try-link" data-pick="{{ $index }}">Try pickup</button>
             </div>
         @endforeach
-        <a class="try-link" href="{{ route('marketplace.public.demo.market') }}">See the Fern Hollow booth map →</a>
+        <a class="try-link" href="{{ route('marketplace.public.demo.market') }}">See the Fern Hollow booth map</a>
     </section>
     <section class="mm-profile-panel" id="soap-news">
         <h2>Notes from June</h2>
@@ -146,5 +146,5 @@
     @include('marketplace.demo.soap-tools')
 @endsection
 @section('counterpart')
-    <a class="try-link" href="{{ route('marketplace.public.demo.market') }}">Try running Fern Hollow Market →</a>
+    <a class="try-link" href="{{ route('marketplace.public.demo.market') }}">Try running Fern Hollow Market</a>
 @endsection

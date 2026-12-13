@@ -3,7 +3,7 @@
     <form class="stack" method="post" enctype="multipart/form-data" action="{{ route('marketplace.public.organizer.cover', $market->id) }}" data-event-cover-form>
         @csrf
         <label>Photo<input type="file" accept="image/jpeg,image/png,image/webp" name="photo" required></label>
-        <label>Official website or Instagram source<input type="url" name="source" value="{{ $market->cover_photo['source'] ?? $market->source?->source_url }}" placeholder="https://" required maxlength="1000"></label>
+        <label>Official website or Instagram source<input type="url" name="source" value="{{ $market->cover_photo['source'] ?? ($market->source?->external() ? $market->source->source_url : '') }}" placeholder="https://" required maxlength="1000"></label>
         <label>Photo credit<input name="credit" required maxlength="160" value="{{ $market->cover_photo['credit'] ?? '' }}"></label>
         <label>Describe the photo<input name="alt" required maxlength="200" value="{{ $market->cover_photo['alt'] ?? '' }}"></label>
         <label>Where can we feature this photo?<select name="scope"><option value="event">Only this event</option><option value="market">Other dates at this same market, too</option></select></label>

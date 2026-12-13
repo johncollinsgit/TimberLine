@@ -5,8 +5,8 @@
     </summary>
     <div class="instructions">
         <p data-device="ios">Open this page in <strong>Safari</strong>. Tap <strong>Share</strong>, then <strong>Add to Home Screen</strong>. If offered, turn on <strong>Open as Web App</strong>. Tap <strong>Add</strong>.</p>
-        <p data-device="android">Open this page in <strong>Chrome</strong>. Tap <strong>⋮</strong>, then <strong>Install and create shortcut</strong> or <strong>Add to Home screen</strong>. Choose <strong>Install</strong> if offered.</p>
-        <p data-device="desktop">In Chrome or Edge, choose the install icon in the address bar or look for <strong>Install</strong> in the browser menu. In Safari on Mac, use <strong>File → Add to Dock</strong>.</p>
+        <p data-device="android">In <strong>Chrome</strong>, open the menu and tap <strong>Install and create shortcut</strong> or <strong>Add to Home screen</strong>. Choose <strong>Install</strong> if offered.</p>
+        <p data-device="desktop">In Chrome or Edge, choose the install icon in the address bar or look for <strong>Install</strong> in the browser menu. In Safari on Mac, open <strong>File</strong> and choose <strong>Add to Dock</strong>.</p>
         <p class="in-app" hidden>If you scanned inside another app, use its menu to open this page in your browser.</p>
     </div>
 </details>

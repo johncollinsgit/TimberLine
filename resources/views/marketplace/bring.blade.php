@@ -5,15 +5,28 @@
 .bring{max-width:1080px;margin:auto;overflow-wrap:anywhere;padding-bottom:2rem}
 .bring [hidden]{display:none!important}
 .bring .bring-line{display:flex;flex-wrap:wrap;align-items:center;gap:.75rem 1.25rem}
-.bring .bring-steps{display:flex;gap:1.25rem;list-style:none;margin:1.5rem 0;padding:0;border-bottom:1px solid var(--line);font-size:.85rem}
+.bring .bring-links{justify-content:space-between;gap:0 .75rem}
+.bring .bring-links .text-link{font-size:14px;min-height:44px;display:inline-flex;align-items:center}
+.bring .bring-steps{display:flex;gap:1.25rem;list-style:none;margin:.5rem 0 1rem;padding:0;border-bottom:1px solid var(--line);font-size:.92rem}
 .bring .bring-steps li{padding-bottom:.8rem}
 .bring [aria-current=step]{font-weight:700;border-bottom:3px solid var(--leaf)}
 .bring .bring-intro{display:grid;grid-template-columns:1.5fr minmax(200px,1fr);gap:clamp(1rem,4vw,3.5rem);align-items:center}
-.bring .bring-intro img{height:100%;max-height:320px;width:100%;border-radius:.85rem;object-fit:cover}
-.bring .bring-sources{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem;margin:1rem 0}
-.bring .bring-sources>.panel{margin:0}
+.bring .bring-intro img{height:100%;max-height:160px;width:100%;border-radius:.85rem;object-fit:cover}
+.bring .bring-sources{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.65rem;margin:1rem 0;align-items:start}
+.bring .bring-sources>.panel{margin:0;padding:0 1rem;border-radius:12px}
+.bring .bring-sources>.panel>summary{cursor:pointer;display:flex;align-items:center;justify-content:space-between;list-style:none;font-size:17px;font-weight:650;line-height:1.2;padding:0;gap:8px;min-height:52px}
+.bring .bring-sources>.panel>summary::-webkit-details-marker{display:none}
+.bring .bring-sources>.panel>summary::after{content:"";flex:none;width:8px;height:8px;border-inline-end:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg);margin-right:5px}
+.bring .bring-sources>.panel[open]>summary::after{transform:rotate(225deg)}
+.bring .bring-sources .stack{gap:12px;margin:0 0 1rem}
+.bring .bring-sources .bring-manage{padding:0;border:0}
+.bring .bring-sources :is(label,p,small),.bring .bring-intro p,.bring .button,.bring .bring-filter label{font-size:14px;line-height:1.4}
+.bring .bring-sources p,.bring .bring-intro p,.bring .bring-sources label{margin:0}
+.bring .bring-sources .check{min-height:44px}
+.bring .bring-sources .check input{flex:none}
+.bring .bring-intro strong{font-weight:600;color:var(--ink)}
 .bring .bring-sources input,.bring .bring-sources select,.bring .bring-filter>*{min-width:0;max-width:100%}
-.bring .bring-filter{display:grid;gap:.75rem;grid-template-columns:2fr 1fr 1fr;margin:1.25rem 0 .5rem}
+.bring .bring-filter{display:grid;gap:.6rem;grid-template-columns:2fr 1fr 1fr;margin:.9rem 0 .3rem}
 .bring :is(.bring-filter,.bring-sources) :is(input:not([type=checkbox]),select){width:100%;font-size:1rem}
 .bring .bring-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(202px,100%),1fr));align-items:start;gap:1rem;margin:1rem 0}
 .bring .bring-card{min-width:0;border:1px solid var(--line);border-radius:.85rem;overflow:hidden;background:var(--white,#fff);transition:box-shadow .18s ease,border-color .18s ease}
@@ -39,7 +52,15 @@
 @media(hover:hover){.bring .bring-photo:hover>img{transform:scale(1.035)}}
 @media(max-width:680px){
  .bring .bring-sources,.bring .bring-intro{grid-template-columns:minmax(0,1fr)}
- .bring .bring-intro img{height:130px;order:-1}
+ .bring .bring-intro img{display:none}
+ .mm-main:has(.bring){padding-top:6px}
+ .bring .bring-links .text-link{font-size:13px}
+ .bring .bring-steps{margin:.25rem 0 .8rem}
+ .bring .bring-steps li{padding-bottom:.5rem}
+ .bring .bring-filter select{padding-inline:.4rem}
+ .bring .bring-tools{gap:0 .85rem}
+ .bring .bring-tools button{min-height:44px}
+ .bring .bring-tools #bring-matches{color:var(--muted)}
  .bring .bring-filter{grid-template-columns:repeat(2,minmax(0,1fr))}
  .bring .bring-filter label:first-child{grid-column:1/-1}
  .bring .bring-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:.65rem}
@@ -61,10 +82,12 @@
     $categories = $groups->map(fn ($group) => ($group->first()['collections'] ?? []) ?: [$group->first()['category']])->flatten()->unique()->sort();
 @endphp
 <div class="bring">
-    <div class="bring-line">
+    <div class="bring-line bring-links">
         @if(!empty($maker->private_details['bring_logo']))<img src="{{ $maker->private_details['bring_logo'] }}" width="48" height="48" alt="" style="border-radius:8px;object-fit:contain" referrerpolicy="no-referrer">@endif
-        <a class="text-link" href="/maker/{{ $maker->id }}">Back to {{ $maker->name }}</a>
-        <a class="text-link" href="{{ route('marketplace.public.maker.profile.edit', $maker->id) }}">Edit your maker page</a>
+        <a class="text-link" href="/maker/{{ $maker->id }}/launch">Shop setup</a>
+        @if(!$draft || $review)
+            <a class="text-link" href="{{ route('marketplace.public.maker.market-plan', $maker->id) }}">Choose market dates</a>
+        @endif
     </div>
     <ol class="bring-steps" aria-label="Bring your shop">
         <li @if(!$draft) aria-current="step" @endif>1. Source</li>
@@ -74,10 +97,10 @@
     @if(!$draft)
         <div class="bring-intro">
             <div>
-                <h1>Bring your shop</h1>
-                <p>Use a shop address, a product file or a connected store. Choose by photo, down to a single color or size. You’ll get a private preview first.</p>
-                @if($maker->status === 'pending')<p class="notice">Your application is in review. You can save products now and finish setting up your page later.</p>@endif
-                <a class="text-link" href="/maker/{{ $maker->id }}#new-product">Add a product by hand</a>
+                <h1>Where are your products?</h1>
+                <p>Preview your shop privately. Pick just the products and options you want.
+                    @if($maker->status === 'pending')<strong>You can save drafts while we review your page.</strong>@endif
+                </p>
             </div>
             <img src="/images/marketplace/pottery-workbench.webp" alt="">
         </div>
@@ -90,7 +113,10 @@
         @else
             <h1>Choose your products</h1>
             <p>{{ $groups->count() }} products · {{ count($draft['items']) }} options. Tap a photo for all visible options, or choose one below it.</p>
-            @if(!empty($draft['skipped']))<p>{{ $draft['skipped'] }} extra, private, duplicate or incomplete rows skipped. Check that the prices and photos look right.</p>@endif
+            @if($draft['type'] === 'website')
+                <p>Only products we could read on this page are shown. For the full shop, use a product CSV or a connected store.</p>
+            @endif
+            @if(!empty($draft['skipped']))<p>{{ $draft['skipped'] }} rows skipped. Check prices, USD currency, visibility and duplicate options.</p>@endif
             <form id="bring-picker" action="{{ $base }}/save" method="post">
                 @csrf
                 <input type="hidden" name="revision" value="{{ $revision }}">
@@ -100,7 +126,7 @@
                         <label>Collection<select id="bring-collection"><option value="">All collections</option>@foreach($categories as $category)<option>{{ $category }}</option>@endforeach</select></label>
                         <label>Show<select id="bring-show"><option value="">Everything</option><option value="yes">Chosen</option><option value="no">Left out</option></select></label>
                     </div>
-                    <div class="bring-line">
+                    <div class="bring-line bring-tools">
                         <button type="button" class="bring-action" id="bring-all">Select all matching</button>
                         <button type="button" class="bring-action" id="bring-none">Exclude matching</button>
                         <button type="button" class="bring-action" id="bring-undo" disabled>Undo</button>
@@ -126,7 +152,7 @@
                         <label class="bring-option">
                             @if(!$review)<input type="checkbox" name="selected[]" value="{{ $choice['key'] }}" @checked(in_array($choice['key'], $selected, true))>@endif
                             @if($choice['photo'] && $choice['photo'] !== $photo)<img loading="lazy" referrerpolicy="no-referrer" src="{{ $choice['photo'] }}" alt="">@endif
-                            <span>{{ $choice['option'] && $choice['option'] !== 'Default Title' ? $choice['option'] : ($review ? 'Standard' : 'Choose') }}</span>
+                            <span>{{ $choice['option'] && $choice['option'] !== 'Default Title' ? $choice['option'] : ($review ? 'Standard' : 'Choose') }}@if(!empty($choice['weight_oz'])) · {{ $choice['weight_oz'] }} oz @endif</span>
                             <strong>{{ is_null($choice['price']) ? 'Quote' : '$'.number_format($choice['price']/100, 2) }}</strong>
                         </label>
                     @endforeach
@@ -182,6 +208,13 @@
         @include('marketplace.partials.bring-sources')
         @if($draft)</details>@endif
     @endunless
+    @if(!$draft)
+        <div class="bring-line bring-links">
+            <a class="text-link" href="/maker/{{ $maker->id }}/delivery">Set up delivery</a>
+            <a class="text-link" href="/maker/{{ $maker->id }}#new-product">Add a product by hand</a>
+            <a class="text-link" href="{{ route('marketplace.public.maker.profile.edit', $maker->id) }}">Edit your maker page</a>
+        </div>
+    @endif
     @if($shared || $stores->isNotEmpty())
         <details class="bring-manage"><summary>Stop sharing connected products</summary>
             <p>Removes shared products from your maker page. Your source shop, previous orders and independent listings stay as they are.</p>

@@ -10,11 +10,13 @@ use Illuminate\Support\Facades\DB;
 
 class DirectShopifyCatalog
 {
-    private const VARIANT = 'legacyResourceId title price availableForSale media(first:1) { nodes { ... on MediaImage { image { url } } } }';
+    public const MEASUREMENTS = ' sku sellableOnlineQuantity inventoryItem { tracked requiresShipping measurement { weight { value unit } } }';
+
+    private const VARIANT = 'legacyResourceId title price availableForSale'.self::MEASUREMENTS.' media(first:1) { nodes { ... on MediaImage { image { url } } } }';
 
     private const PRODUCT = 'id legacyResourceId title status publishedOnPublication(publicationId:$pub) featuredMedia { ... on MediaImage { image { url } } }';
 
-    public const PAGE = 'query DirectChannelProducts($pub:ID!,$after:String) { shop { myshopifyDomain currencyCode } publication(id:$pub) { id products(first:12,after:$after) { nodes { '.self::PRODUCT.' variants(first:20) { nodes { '.self::VARIANT.' } pageInfo { hasNextPage endCursor } } } pageInfo { hasNextPage endCursor } } } }';
+    public const PAGE = 'query DirectChannelProducts($pub:ID!,$after:String) { shop { myshopifyDomain currencyCode } publication(id:$pub) { id products(first:6,after:$after) { nodes { '.self::PRODUCT.' variants(first:20) { nodes { '.self::VARIANT.' } pageInfo { hasNextPage endCursor } } } pageInfo { hasNextPage endCursor } } } }';
 
     public const OPTIONS = 'query DirectChannelOptions($pub:ID!,$id:ID!,$after:String!) { product(id:$id) { '.self::PRODUCT.' variants(first:100,after:$after) { nodes { '.self::VARIANT.' } pageInfo { hasNextPage endCursor } } } }';
 
@@ -120,7 +122,9 @@ class DirectShopifyCatalog
                 'shop_domain' => $domain, 'maker_id' => $install->subject_id, 'product_id' => (string) $product['legacyResourceId'],
                 'title' => $product['title'], 'visible' => $visible, 'checked_at' => now(), 'snapshot' => [
                     'option' => $variant['title'], 'price_cents' => MarketplaceShopify::cents($variant['price']),
-                    'available' => (bool) $variant['availableForSale'], 'photo' => $image, 'stock' => null, 'url' => null,
+                    'weight_oz' => MakerShippingSetup::shopifyWeight($variant), 'physical' => $variant['inventoryItem']['requiresShipping'] ?? null,
+                    'available' => (bool) $variant['availableForSale'], 'photo' => $image, 'url' => null,
+                    'seller_reference' => ChannelVariant::sealedReference($variant),
                 ],
             ])->save();
         });
@@ -148,6 +152,7 @@ class DirectShopifyCatalog
             'key' => (string) $row->variant_id, 'product' => (string) $row->product_id, 'title' => $row->title,
             'option' => $row->snapshot['option'], 'price' => $row->snapshot['price_cents'],
             'photo' => $row->snapshot['photo'] ?? null, 'category' => 'Shopify',
+            'weight_oz' => $row->snapshot['weight_oz'] ?? null,
         ])->all();
 
         return ['type' => 'shopify', 'label' => $install->payload['domain'], 'install_id' => $install->id,

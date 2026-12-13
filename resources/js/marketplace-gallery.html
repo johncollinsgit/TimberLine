@@ -1,0 +1,38 @@
+<dialog class="mm-gallery" aria-label="Photo viewer">
+    <div class="mg-stage">
+        <div class="mg-track"></div>
+        <p class="mg-error" hidden>Photo unavailable</p>
+    </div>
+    <div class="mg-top mg-chrome">
+        <button data-close aria-label="Close photos" autofocus><svg viewBox="0 0 24 24"><path d="M6 6l12 12M6 18 18 6"/></svg></button>
+        <span class="mg-count" aria-live="polite"></span>
+        <button data-zoom aria-label="Zoom in"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6M7 10h6"/><path class="mg-plus" d="M10 7v6"/></svg></button>
+        <button data-share aria-label="Share photo"><svg viewBox="0 0 24 24"><path d="M12 15V3M7 8l5-5 5 5M5 12v8h14v-8"/></svg></button>
+    </div>
+    <button data-prev aria-label="Previous photo" class="mg-nav mg-chrome"><svg viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg></button>
+    <button data-next aria-label="Next photo" class="mg-nav mg-chrome"><svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></button>
+    <div class="mg-bottom mg-chrome">
+        <div class="mg-actions">
+            <button data-info aria-label="Photo details"><strong></strong><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg></button>
+            <button data-like aria-label="Like photo" aria-pressed="false" hidden><svg viewBox="0 0 24 24"><path d="M20 5.5a5.4 5.4 0 0 0-7.6 0l-.4.4-.4-.4a5.4 5.4 0 1 0-7.6 7.6l8 7.6 8-7.6a5.4 5.4 0 0 0 0-7.6z"/></svg><span></span></button>
+            <button data-discuss aria-label="Comments" hidden><svg viewBox="0 0 24 24"><path d="M21 11a9 8 0 0 1-9 8q-2 0-4-.7L3 20l1.3-4.5A9 8 0 1 1 21 11Z"/></svg><span></span></button>
+            <a class="mg-destination" hidden></a>
+        </div>
+        <div class="mg-strip" aria-label="Photo thumbnails" role="group"></div>
+    </div>
+    <section class="mg-drawer" aria-label="Photo information" hidden>
+        <header><h2 tabindex="-1"></h2><button data-collapse aria-label="Close details"><svg viewBox="0 0 24 24"><path d="m5 9 7 7 7-7"/></svg></button></header>
+        <div class="mg-body">
+            <div class="mg-metadata"><strong></strong><p></p><small></small></div>
+            <div class="mg-comments"></div>
+            <button class="mg-more" hidden>More comments</button>
+            <a class="mg-thread" hidden>Full discussion</a>
+            <a class="mg-login" href="/account" hidden>Sign in to like or comment</a>
+        </div>
+        <form class="mg-reply" hidden>
+            <label for="mg-comment">Comment as Market member · Reviewed before posting</label>
+            <div><textarea id="mg-comment" maxlength="3000" rows="1" required placeholder="Write a comment"></textarea><button>Send</button></div>
+        </form>
+    </section>
+    <p class="mg-notice" role="status"></p>
+</dialog>

@@ -63,6 +63,23 @@ class MarketplaceHq
             $trend[$index]['kept'] += ($sales - $supplier - $processor - $shipping - $organizer) - $before;
             $trend[$index]['orders']++;
         }
+        $billing = ['submitted' => 0, 'billed' => 0, 'collected' => 0, 'reversed' => 0, 'due' => 0, 'over' => 0];
+        Operation::where('kind', MarketplaceHostedShopify::FEE)->whereIn('status', ['receivable', 'reversed'])->whereBetween('created_at', [$from, $to])
+            ->chunkById(150, function ($receipts) use (&$billing) {
+                $balances = app(ShopifyFeeEvidence::class)->balances($receipts->pluck('id')->all());
+                foreach ($receipts as $receipt) {
+                    if (($receipt->result['test'] ?? true) || ! is_int($receipt->result['fee_cents'] ?? null)) {
+                        continue;
+                    }
+                    $row = $balances[$receipt->id] ?? [];
+                    foreach (['submitted', 'billed', 'collected', 'reversed'] as $key) {
+                        $billing[$key] += $row[$key] ?? 0;
+                    }
+                    $open = $receipt->result['fee_cents'] - ($row['collected'] ?? 0);
+                    $billing['due'] += max(0, $open);
+                    $billing['over'] += max(0, -$open);
+                }
+            });
         $hosted = 0;
         $hostedSales = 0;
         foreach (Operation::where('kind', MarketplaceHostedShopify::FEE)->where('status', 'receivable')->whereBetween('created_at', [$from, $to])->lazyById() as $commission) {
@@ -80,7 +97,7 @@ class MarketplaceHq
         $gross = $sales - $supplier;
         $contribution = $gross - $processor - $shipping - $organizer;
 
-        return compact('orders', 'sales', 'supplier', 'gross', 'processor', 'shipping', 'organizer', 'unknown', 'held', 'refunds', 'contribution', 'products', 'clips', 'hosted', 'hostedSales', 'trend', 'bucket');
+        return compact('orders', 'sales', 'supplier', 'gross', 'processor', 'shipping', 'organizer', 'unknown', 'held', 'refunds', 'contribution', 'products', 'clips', 'billing', 'hosted', 'hostedSales', 'trend', 'bucket');
     }
 
     public function dashboard(int $days): array

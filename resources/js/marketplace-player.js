@@ -375,6 +375,14 @@ export function attachPlayer(stage, video, detail, visited = null) {
         video.src=versions[to];
         video.load();
     }
+    // A portrait master uses the short edge, as do the stored quality variants.
+    function labelMaster() {
+        if (quality.value !== '0') return;
+        const size = Math.min(video.videoWidth, video.videoHeight);
+        if (size > 0) quality.options[0].textContent = size+'p';
+    }
+    video.addEventListener('loadedmetadata', labelMaster);
+    labelMaster();
     quality.onchange=()=>changeQuality(Number(quality.value));
     function failed() {
         if(+quality.value>0){

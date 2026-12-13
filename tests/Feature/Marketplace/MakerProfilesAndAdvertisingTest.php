@@ -142,10 +142,10 @@ test('photo uploads generate a public gallery for approved makers and removal re
 });
 
 test('maker recruitment uses the approved invitation and first party editorial starting points', function () {
-    foreach (['/', '/sell'] as $path) {
-        $this->get($this->host.$path)->assertOk()->assertSeeText('Sell your products, find new customers, find great markets, find your maker friends.')
-            ->assertSeeText('by Evergrove Software')->assertDontSeeText('Keep your website');
-    }
+    $this->get($this->host.'/')->assertOk()->assertSeeText('Start your maker page')
+        ->assertDontSee('data-maker-invitation')->assertSeeText('by Evergrove Software')->assertDontSeeText('Keep your website');
+    $this->get($this->host.'/sell')->assertOk()->assertSeeText('Become a Maker')->assertSeeText('Watch the makers')
+        ->assertSeeText('by Evergrove Software')->assertDontSeeText('Keep your website');
     $this->maker->update(['slug' => 'free-range-humanity-d8xcnj']);
     $this->get($this->host.'/makers/free-range-humanity-d8xcnj')->assertOk()->assertSeeText('Started as a podcast around 2017');
 });

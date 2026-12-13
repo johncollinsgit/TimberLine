@@ -27,13 +27,13 @@ body.large #big{position:fixed;inset:0;background:white;width:100%;height:100%;z
 <h1>{{ $booth ? $label : ($organizer ? 'Plan your next market' : 'Scan to explore the app') }}</h1>
 <button id="big" aria-label="Enlarge or close QR code" aria-pressed="false"><img id="code" width="880" height="880" src="{{ $image }}" alt="QR code for {{ $url }}"></button>
 <p class="sub">{{ $booth ? 'Scan to follow my work and find my next market.' : ($organizer ? 'Manage booth spaces, fees and paperwork.' : 'Add it to your home screen or look around first.') }}</p>
-<a href="{{ $url }}" id="target">{{ $booth ? 'Visit my maker page' : ($organizer ? 'Open the organizer app' : 'Open Markets & Makers') }}</a>
+<a href="{{ $url }}" id="target">{{ $booth ? 'Visit my maker page' : ($organizer ? 'Explore the market demo' : 'Open Markets & Makers') }}</a>
 @unless($booth)<p class="switch"><a href="{{ $organizer ? '/invite' : '/invite/market' }}">{{ $organizer ? 'Show the maker QR instead' : 'Show the organizer QR instead' }}</a></p>@endunless
 <div class="actions"><button id="share">Share link</button><button id="save">Save QR</button><button id="print">Print</button></div>
 <p role="status" id="feedback"></p>
 <details class="helper"><summary>{{ $booth ? 'How to use your sign' : ($organizer ? 'Save the organizer code' : 'Choose a market or save this code') }}</summary>
 @if($organizer)
-<p>Add this invitation to your home screen to keep the code handy. Scanning it opens the organizer app. Claiming a market requires owner review.</p>
+<p>Add this invitation to your home screen to keep the code handy. Scan it to try the market demo or request access. The Markets &amp; Makers owner reviews each claim.</p>
 @elseif(!$booth)
 <label>Where are you meeting makers?<select id="event"><option value="">Any market</option></select></label>
 <p>Choosing a market only records where the invitation started. Makers apply for events separately.</p>

@@ -100,7 +100,9 @@ export async function mountWatch(root) {
         const save = card.querySelector('[data-watch-save]');
         save.setAttribute('aria-pressed', String(saved));
         save.setAttribute('aria-label', (saved ? 'Remove from Watch later' : 'Watch later') + ' · ' + card.dataset.title);
-        save.querySelector('span').textContent = saved ? 'Saved for later' : 'Watch later';
+        save.title = saved ? 'Remove from Watch later' : 'Watch later';
+        save.querySelector('span').textContent = card.closest('.cinema-tools')
+            ? (saved ? 'Saved' : 'Save') : (saved ? 'Saved for later' : 'Watch later');
         const position = progress(id);
         card.querySelector('[data-watch-reset]').hidden = !position;
         const status = card.querySelector('[data-watch-position]');
@@ -238,6 +240,8 @@ export async function mountWatch(root) {
                 notice('Removed from Watch later.');
             } else if (state.queue.length >= limit) {
                 notice('Your queue holds 24 videos. Remove one to add another.');
+                const drawer = tools.closest('.cinema-library');
+                if (drawer) drawer.open = true;
                 open('queue');
                 return;
             } else {

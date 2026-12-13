@@ -1,0 +1,39 @@
+/* The same two actions follow a video across Watch, the feed and Shorts. */
+.video-social {
+    display: flex; position: relative; align-items: center; flex: none;
+    min-width: 0; flex-wrap: wrap; gap: 0 12px; font-size: 14px; line-height: 1.25; font-variant-numeric: tabular-nums;
+}
+.video-social :is(.video-heart, .video-chat) {
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    min-width: 44px; min-height: 44px; color: inherit; background: transparent; text-decoration: none;
+    font: inherit; font-weight: 600; margin: 0; padding: 0; border: none; cursor: pointer;
+}
+.video-social svg { width: 19px; height: 19px; flex: none; }
+.video-social :is(button, a):hover svg { transform: scale(1.08); }
+.video-views { margin-left: auto; font-size: 13px; color: inherit; opacity: .8; }
+.video-heart[aria-busy] { opacity: .7; }
+.video-heart[aria-pressed="true"] svg { fill: currentColor; color: #c82c47; }
+:is(.cinema, .clip-room) .video-heart[aria-pressed="true"] svg { color: #ff8190; }
+.video-like-status:not(:empty) {
+    position: absolute; z-index: 3; bottom: 100%; left: 0; width: max-content; max-width: 100%;
+    padding: 9px 14px; border-radius: 12px; background: #252826; color: white; box-shadow: 0 4px 14px #0002;
+}
+.clip-room .clip-label .video-views { display: block; margin: 5px 0 0; pointer-events: none; font-size: 12px; text-shadow: 0 1px 5px black; }
+.clip-room .clip-tools button:has(.video-total) { position: relative; }
+.clip-room .clip-tools .video-total {
+    position: absolute; right: calc(100% - 4px); padding: 3px 7px; font-size: 12px;
+    line-height: 1.3; font-weight: 600; background: #101211b3; border-radius: 15px; pointer-events: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+    .video-heart[aria-pressed="true"]:focus svg { animation: video-heartbeat .27s ease-out; }
+    @keyframes video-heartbeat { 35% { transform: scale(1.25); } 75% { transform: scale(.94); } }
+}
+@media (max-height: 475px) {
+    .clip-room .clip-tools .video-total { inset: auto auto -4px; font-size: 10px; padding: 1px 4px; }
+    .clip-room .clip-tools button:has(.video-total) svg { margin-bottom: 6px; }
+}
+.mm-profile-videos .video-social { column-gap: 4px; }
+.mm-profile-videos .video-views { font-size: 12px; }
+@media (max-width: 380px) {
+    .mm-profile-videos .video-social .video-views { flex-basis: 100%; }
+}

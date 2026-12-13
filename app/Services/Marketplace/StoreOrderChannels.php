@@ -46,12 +46,12 @@ class StoreOrderChannels
             return false;
         }
 
-        return $this->configured($row);
+        return app(SellerLaunch::class)->hosted($row) && $this->configured($row);
     }
 
     public function configured(ChannelVariant $row): bool
     {
-        $terms = Operation::where('kind', 'hosted_store_terms')->where('subject_id', $row->maker_id)->where('uuid', $this->receiptKey($row))->first()?->payload;
+        $terms = Operation::where('kind', 'hosted_store_terms')->where('subject_id', $row->maker_id)->where('uuid', $this->receiptKey($row))->where('status', 'accepted')->first()?->payload;
 
         if (($terms['terms'] ?? null) !== self::TERMS) {
             return false;

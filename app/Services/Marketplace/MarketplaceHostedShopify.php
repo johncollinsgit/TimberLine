@@ -41,6 +41,13 @@ class MarketplaceHostedShopify
         $response = Http::withoutRedirecting()->acceptJson()->connectTimeout(4)->timeout(12)->withHeaders(array_filter([
             $header => $token, 'Shopify-Storefront-Buyer-IP' => $storefront ? $buyerIp : null,
         ]))->post('https://'.$domain.$path.config('marketplace.api_version').'/graphql.json', ['query' => $query, 'variables' => $variables ?: (object) []]);
+        // Older sales-channel grants may read published products but not inventory.
+        // Retry only these catalog queries, without the optional inventory selection.
+        if ($response->successful() && ! $storefront &&
+            in_array($query, [DirectShopifyCatalog::PAGE, DirectShopifyCatalog::OPTIONS, DirectShopifyCatalog::ONE], true) &&
+            data_get($response->json(), 'errors.0.extensions.code') === 'ACCESS_DENIED') {
+            return $this->graph($domain, $settings, str_replace(DirectShopifyCatalog::MEASUREMENTS, '', $query), $variables);
+        }
         abort_unless($response->successful() && ! $response->json('errors') && is_array($response->json('data')), 503, 'Shopify could not confirm this request.');
 
         return $response->json('data');

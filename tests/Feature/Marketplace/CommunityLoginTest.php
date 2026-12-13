@@ -342,3 +342,15 @@ test('a passwordless member can reset by email and an unknown address gets the s
     expect(Identity::count())->toBe(1)->and(IdentityFactor::find($member->id)->version)->toBe(1);
     $this->post($this->site.'/account/set-password', ['password' => 'ignored'])->assertRedirect($this->site.'/account?access=reset');
 });
+
+test('guided sign up keeps the maker role through email verification and returns to the same guide', function () {
+    $sell = $this->site.'/sell';
+    $this->get($sell)->assertSee('data-maker-guide="welcome"', false)->assertSee('Become a Maker');
+    $data = ['entry' => 'signup', 'role' => 'maker', 'maker_guide' => 1, 'email' => 'new-maker@example.test'];
+    $this->from($sell)->post($this->site.'/account/link', [...$data, 'email' => 'invalid'])->assertSessionHasErrors('email');
+    $this->get($sell)->assertSee('data-maker-guide="email"', false);
+    $this->post($this->site.'/account/link', $data)->assertRedirect($sell)->assertSessionHas('maker_link_sent');
+    Mail::assertSent(MarketplaceSignInMail::class, fn ($mail) => $mail->hasTo($data['email']) && str_contains($mail->signInUrl, 'role=maker') && str_contains($mail->signInUrl, 'password_setup=1'));
+    $this->get($sell)->assertSee('data-maker-guide="sent"', false)->assertSee('Check your email.')->assertSee($data['email']);
+    $this->get($sell)->assertDontSee($data['email'])->assertSee('data-maker-guide="welcome"', false);
+});

@@ -1,5 +1,5 @@
 .market-discovery { max-width: 1560px; }
-.market-discovery [hidden] { display: none !important; }
+.market-discovery [hidden], .market-location-editor [hidden] { display: none !important; }
 .market-discovery > header { align-items: end; flex-wrap: wrap; gap: 12px; margin-bottom: 20px; }
 .market-discovery > header h1 { margin: 0 0 8px; }
 .market-discovery > header p { margin: 0; }
@@ -96,3 +96,21 @@
     .market-result { transition: background .18s ease; }
     .market-pin { transition: outline-offset .16s ease; }
 }
+
+.market-nearby:not([hidden]) { display:flex; gap:6px 18px; flex-wrap:wrap; align-items:center; }
+.market-nearby .text-link { background:none; border:0; padding:0; color:var(--leaf); text-decoration:underline; text-underline-offset:3px; }
+.market-nearby [role=status] { font-size:14px; color:var(--muted); }
+.market-location-editor { display:grid; gap:8px; min-width:0; }
+.market-location-editor :is(.inline-actions,details) { min-width:0; padding:0; border:0; }
+.market-location-editor input { width:100%; }
+.market-location-editor .fine-print { margin:0; }
+.market-location-editor details > summary { padding-block:6px; }
+.venue-pin-map { position:relative; isolation:isolate; min-height:245px; height:min(35svh,340px); border:1px solid var(--line); border-radius:14px; overflow:hidden; }
+.google-market-pin { position:absolute; transform:translate(-50%,-100%); min-height:34px; white-space:nowrap; padding:0 9px; }
+.google-market-pin.market-stop-pin { width:36px; padding:0; z-index:2; }
+.google-market-pin:focus-visible { box-shadow:0 0 0 3px white,0 0 0 6px var(--leaf); }
+.gm-style .market-map-popup { min-width:150px; max-height:245px; overflow:auto; }
+
+.market-nearby [data-radius] { width:auto; min-height:40px; padding:0 10px; border:1px solid var(--line); border-radius:9px; color:var(--ink); background:white; font:inherit; }
+[data-place-search] { min-width:0; width:100%; max-width:32rem; flex-basis:100%; }
+[data-place-search] gmp-place-autocomplete { width:100%; color-scheme:light; }

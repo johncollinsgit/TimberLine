@@ -88,10 +88,7 @@
 .watch-detail-nav > a span { font-size: 1.55rem; line-height: 1; }
 .watch-detail-nav > details, .watch-detail .film-links details { padding: 0; border: 0; }
 .watch-detail-nav > details > summary { margin-left: auto; width: fit-content; list-style: none; }
-.watch-detail-nav > details > summary::after, .watch-detail .watch-about > summary::after {
-    content: ""; width: .4rem; height: .4rem; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg);
-}
-.watch-detail-nav > details[open] > summary::after, .watch-detail .watch-about[open] > summary::after { transform: rotate(225deg); }
+.watch-detail-nav > details > summary::after, .watch-detail .watch-about > summary::after { display:none; }
 .watch-detail-nav .watch-library { margin: .4rem 0 1rem; }
 .watch-detail .watch-feature { display: block; }
 .watch-detail h1, .watch-detail h2, .watch-detail h3 {

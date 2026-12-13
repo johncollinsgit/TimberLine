@@ -117,7 +117,7 @@
     }
     function task(count, label, view, filter) {
         const item = button(null, () => go(view, filter), 'task');
-        item.append(node('span',count,'tag' + (count ? '' : ' done')),node('span',label),node('span','→'));
+        item.append(node('span',count,'tag' + (count ? '' : ' done')),node('span',label));
         return item;
     }
     function overview() {

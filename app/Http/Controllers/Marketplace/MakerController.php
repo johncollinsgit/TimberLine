@@ -32,7 +32,11 @@ class MakerController extends Controller
 
         $preview = $identity ? $intake->read($identity, old('shop_preview')) : null;
 
-        return view('marketplace.sell', ['identity' => $identity, 'preview' => $preview, 'memberships' => $identity?->memberships()->where('active', true)->with('maker')->get() ?? collect()]);
+        return response()->view('marketplace.sell', [
+            'identity' => $identity,
+            'preview' => $preview,
+            'memberships' => $identity?->memberships()->where('active', true)->with('maker')->get() ?? collect(),
+        ])->header('Cache-Control', 'private, no-store');
     }
 
     public function website(Request $request, MarketplaceAccess $access, ShopImportWebsite $web, ShopIntake $intake)
@@ -47,7 +51,7 @@ class MakerController extends Controller
             $fields[$key] = ($data[$key] ?? '') ?: $source['profile'][$key];
         }
 
-        return redirect('/sell#maker-intake')->withInput($fields);
+        return redirect()->route('marketplace.public.sell')->withInput($fields);
     }
 
     public function apply(Request $request, MarketplaceAccess $access, MarketplaceCatalog $catalog, ShopIntake $intake)
@@ -92,7 +96,7 @@ class MakerController extends Controller
                 ->with('status', 'Application received. Choose what to bring while we review it.');
         }
 
-        return redirect('/maker/'.$maker->id)->with('status', 'Application received. You can prepare your listings while we review it.');
+        return redirect()->route('marketplace.public.maker.setup', $maker->id)->with('status', 'Application received. Choose how you want to participate.');
     }
 
     public function dashboard(Request $request, int $id, MarketplaceAccess $access, MarketplaceRates $rates, MarketplaceOrders $orders, MakerPlusDashboard $plus)
@@ -106,7 +110,7 @@ class MakerController extends Controller
 
         $plusFeature = $plus->maker($access->identity($request), $maker);
 
-        return view('marketplace.maker-dashboard', ['plusFeature' => $plusFeature, 'markets' => \App\Models\Marketplace\Market::where('status', 'published')->where('ends_at', '>=', now())->with(['pickupLocation', 'makers' => fn ($q) => $q->where('marketplace_makers.id', $maker->id)])->orderBy('starts_at')->get(), 'storeLinks' => \App\Models\Marketplace\StoreLink::where('maker_id', $maker->id)->where('status', 'shared')->get(), 'maker' => $maker, 'listings' => $listings, 'agreements' => $agreements->unique('id'), 'locations' => PickupLocation::query()->where('active', true)->get()->filter(fn ($location) => app(\App\Services\Marketplace\MarketplaceMarkets::class)->pickupAvailable($maker, $location->id)), 'lines' => OrderLine::query()->where('maker_id', $maker->id)->with('order.checkout')->latest('id')->paginate(20), 'statements' => Statement::query()->where('maker_id', $maker->id)->latest('id')->limit(30)->get(), 'balance' => $orders->unassignedEarnings($maker->id)]);
+        return view('marketplace.maker-dashboard', ['plusFeature' => $plusFeature, 'markets' => \App\Models\Marketplace\Market::where('status', 'published')->whereNull('superseded_by_market_id')->where('ends_at', '>=', now())->with(['pickupLocation', 'makers' => fn ($q) => $q->where('marketplace_makers.id', $maker->id)])->orderBy('starts_at')->get(), 'storeLinks' => \App\Models\Marketplace\StoreLink::where('maker_id', $maker->id)->where('status', 'shared')->get(), 'maker' => $maker, 'listings' => $listings, 'agreements' => $agreements->unique('id'), 'locations' => PickupLocation::query()->where('active', true)->get()->filter(fn ($location) => app(\App\Services\Marketplace\MarketplaceMarkets::class)->pickupAvailable($maker, $location->id)), 'lines' => OrderLine::query()->where('maker_id', $maker->id)->with('order.checkout')->latest('id')->paginate(20), 'statements' => Statement::query()->where('maker_id', $maker->id)->latest('id')->limit(30)->get(), 'balance' => $orders->unassignedEarnings($maker->id)]);
     }
 
     public function save(Request $request, int $id, MarketplaceAccess $access, MarketplaceCatalog $catalog)

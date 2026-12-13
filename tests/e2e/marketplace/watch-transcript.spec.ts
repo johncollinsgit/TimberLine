@@ -61,10 +61,18 @@ test('clips open muted, swipe between films and load comments, saves and shoppin
     await expect(page.locator('body')).toHaveAttribute('data-shared-clip', (await active.getAttribute('data-share-url'))!);
     const toggle=active.locator('button.clip-more');
     const comment=active.locator('button.clip-comment');
+    const like = active.locator('[data-video-like]');
+    await expect(active.locator('[data-video-views]')).toBeVisible();
+    await expect(like).toBeHidden();
+    await page.route('**/watch/*/like', route => route.fulfill({json:{liked:true, likes:1}}));
     await expect(comment).toBeHidden();
     await toggle.click();
     await expect(toggle).toHaveAttribute('aria-expanded','true');
     await expect(comment).toBeVisible();
+    await like.click();
+    await expect(like).toHaveText('1');
+    await expect(like).toHaveAttribute('aria-pressed','true');
+    await expect(active.locator('[data-watch-save]')).toHaveAttribute('aria-pressed','false');
     await toggle.click();
     await expect(comment).toBeHidden();
     await toggle.click();

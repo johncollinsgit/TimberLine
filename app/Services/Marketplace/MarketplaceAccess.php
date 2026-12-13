@@ -4,6 +4,7 @@ namespace App\Services\Marketplace;
 
 use App\Models\Marketplace\Identity;
 use App\Models\Marketplace\Maker;
+use App\Models\Marketplace\MarketOrganizer;
 use App\Models\Marketplace\Membership;
 use App\Models\Marketplace\Setting;
 use App\Models\Marketplace\Store;
@@ -39,6 +40,21 @@ class MarketplaceAccess
         }
 
         return $identity;
+    }
+
+    public function canUseOrganizerApp(Request $request): bool
+    {
+        $identity = $this->identity($request);
+
+        return $identity && MarketOrganizer::where('identity_id', $identity->id)->where('status', 'approved')->exists();
+    }
+
+    public function canPlanMarketDates(Request $request, Maker $maker): bool
+    {
+        return in_array($maker->status, ['pending', 'approved'], true)
+            && ! $request->attributes->has('studio_maker')
+            && ($identity = $this->identity($request))
+            && $maker->memberships()->where('identity_id', $identity->id)->where('active', true)->where('role', 'owner')->exists();
     }
 
     public function maker(Request $request, int $id): Maker
