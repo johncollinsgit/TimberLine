@@ -12,13 +12,15 @@ use Illuminate\Support\Str;
 
 class MarketChangeAlerts
 {
+    // Each saved channel records the public schedule at opt-in. The nonce distinguishes
+    // later consent or a return to the same schedule from an older queued delivery.
     private const COLUMNS = ['email' => 'email_change_watch', 'sms' => 'sms_change_watch'];
 
     public function __construct(private MarketplaceAlertTransport $transport) {}
 
     private function enabled(string $channel): bool
     {
-        return config('marketplace_alerts.'.$channel.'_enabled') &&
+        return config('marketplace.enabled') && config('marketplace_alerts.'.$channel.'_enabled') &&
             ($channel !== 'sms' || filled(config('marketplace_alerts.messaging_service')));
     }
 
