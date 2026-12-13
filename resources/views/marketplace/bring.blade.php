@@ -152,7 +152,7 @@
                         <label class="bring-option">
                             @if(!$review)<input type="checkbox" name="selected[]" value="{{ $choice['key'] }}" @checked(in_array($choice['key'], $selected, true))>@endif
                             @if($choice['photo'] && $choice['photo'] !== $photo)<img loading="lazy" referrerpolicy="no-referrer" src="{{ $choice['photo'] }}" alt="">@endif
-                            <span>{{ $choice['option'] && $choice['option'] !== 'Default Title' ? $choice['option'] : ($review ? 'Standard' : 'Choose') }}</span>
+                            <span>{{ $choice['option'] && $choice['option'] !== 'Default Title' ? $choice['option'] : ($review ? 'Standard' : 'Choose') }}@if(!empty($choice['weight_oz'])) · {{ $choice['weight_oz'] }} oz @endif</span>
                             <strong>{{ is_null($choice['price']) ? 'Quote' : '$'.number_format($choice['price']/100, 2) }}</strong>
                         </label>
                     @endforeach
@@ -210,6 +210,7 @@
     @endunless
     @if(!$draft)
         <div class="bring-line bring-links">
+            <a class="text-link" href="/maker/{{ $maker->id }}/delivery">Set up delivery</a>
             <a class="text-link" href="/maker/{{ $maker->id }}#new-product">Add a product by hand</a>
             <a class="text-link" href="{{ route('marketplace.public.maker.profile.edit', $maker->id) }}">Edit your maker page</a>
         </div>

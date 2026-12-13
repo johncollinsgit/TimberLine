@@ -1,0 +1,78 @@
+<?php
+
+namespace App\Services\Marketplace;
+
+use App\Models\Marketplace\Listing;
+use App\Models\Marketplace\Maker;
+use Illuminate\Validation\ValidationException;
+
+final class MakerShippingSetup
+{
+    public static function forMaker(Maker $maker): array
+    {
+        $setup = $maker->private_details['delivery'] ?? [];
+
+        return $setup + [
+            'shipping' => false, 'pickup' => false, 'processing_days' => 2,
+            'origin' => [], 'return' => [], 'packages' => [], 'items' => [],
+        ];
+    }
+
+    public static function revision(Maker $maker): string
+    {
+        return hash_hmac('sha256', json_encode([$maker->id, self::forMaker($maker), EventPickupPolicy::forMaker($maker)], JSON_THROW_ON_ERROR), config('app.key'));
+    }
+
+    /** Imported measurements are suggestions only. A maker must confirm each shipping option. */
+    public static function suggestions(Maker $maker, Listing $listing): array
+    {
+        if ((int) $listing->maker_id !== $maker->id) {
+            return [];
+        }
+
+        return $maker->private_details['import_measures'][$listing->id] ?? [];
+    }
+
+    public static function ounces(mixed $value, mixed $unit): ?float
+    {
+        if (! is_numeric($value) || ! is_finite((float) $value) || $value <= 0 || ! is_string($unit)) {
+            return null;
+        }
+        $oz = match (strtolower(trim($unit))) {
+            'kg', 'kilogram', 'kilograms', 'kgm' => $value * 1000 / 28.349523125,
+            'g', 'gram', 'grams', 'grm' => $value / 28.349523125,
+            'lb', 'lbs', 'pound', 'pounds', 'lbr' => $value * 16,
+            'oz', 'ounce', 'ounces', 'onz' => (float) $value,
+            default => null,
+        };
+
+        return $oz && $oz <= 2400 ? ceil($oz * 1000) / 1000 : null;
+    }
+
+    public static function shopifyWeight(array $node): ?float
+    {
+        $item = $node['inventoryItem'] ?? [];
+        if (($item['requiresShipping'] ?? true) === false) {
+            return null;
+        }
+        $weight = $item['measurement']['weight'] ?? [];
+
+        return self::ounces($weight['value'] ?? null, $weight['unit'] ?? null);
+    }
+
+    public static function checkFit(array $item, array $box): void
+    {
+        $size = [$item['length'], $item['width'], $item['height']];
+        $space = [$box['length'], $box['width'], $box['height']];
+        sort($size);
+        sort($space);
+        foreach ($size as $index => $measurement) {
+            if ($measurement > $space[$index]) {
+                throw ValidationException::withMessages(['package' => 'This option is larger than its box. Check the measurements or choose another box.']);
+            }
+        }
+        if ($item['weight'] + $box['weight'] > 2400) {
+            throw ValidationException::withMessages(['weight' => 'The packed item exceeds 150 lb. Use a different package or offer pickup.']);
+        }
+    }
+}

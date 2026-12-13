@@ -33,6 +33,8 @@
                     <a href="{{ route('marketplace.public.maker.audience', $maker->id) }}" @if($activeTab === 'audience') aria-current="page" @endif><span class="mm-nav-dot" aria-hidden="true"></span>Followers &amp; messages</a>
                     <a href="{{ route('marketplace.public.maker.profile.edit', $maker->id) }}" @if($activeTab === 'profile') aria-current="page" @endif><span class="mm-nav-dot" aria-hidden="true"></span>Public profile</a>
                     @if($canPlanMarkets)
+                        <a href="/maker/{{ $maker->id }}/launch" @if($activeTab === 'launch') aria-current="page" @endif><span class="mm-nav-dot" aria-hidden="true"></span>Shop setup</a>
+                        <a href="/maker/{{ $maker->id }}/delivery" @if($activeTab === 'delivery') aria-current="page" @endif><span class="mm-nav-dot" aria-hidden="true"></span>Pickup &amp; shipping</a>
                         <a href="{{ route('marketplace.public.maker.market-plan', $maker->id) }}" @if($activeTab === 'market-plan') aria-current="page" @endif><span class="mm-nav-dot" aria-hidden="true"></span>Market dates</a>
                     @endif
                 </div>

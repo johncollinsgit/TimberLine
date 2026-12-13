@@ -32,7 +32,7 @@
                     </details>
                     <label>Products only · 4 MB or less<input type="file" name="file" accept=".csv,text/csv" required></label>
                     <a class="text-link" href="{{ $base }}/template.csv">Download a blank template</a>
-                    <small>Include a title and price for each option. Add a collection, photo URL and SKU when available. Up to 800 options per file.</small>
+                    <small>Include a title and price for each option. Keep Variant Grams from Shopify, or add Weight (oz), Length (in), Width (in) and Height (in) per option. You can review each measurement before shipping. Up to 800 options per file.</small>
                     <label class="check"><input type="checkbox" name="permission" value="1" required>I can use this catalog. It contains no customer or order details.</label>
                 @elseif($source === 'everbranch')
                     <p>Choose from your published site. Photos, prices and availability follow the original products.</p>

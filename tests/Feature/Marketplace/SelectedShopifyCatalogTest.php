@@ -50,7 +50,8 @@ beforeEach(function (): void {
         }
         $shop = ['myshopifyDomain' => 'preview.myshopify.com', 'currencyCode' => 'USD', 'primaryDomain' => ['host' => 'maker.example.test']];
         $node = ['legacyResourceId' => '172', 'title' => 'Walnut', 'price' => $source->price, 'availableForSale' => $source->available,
-            'sellableOnlineQuantity' => $source->stock, 'inventoryPolicy' => 'DENY', 'inventoryItem' => ['legacyResourceId' => '116', 'tracked' => true],
+            'sellableOnlineQuantity' => $source->stock, 'inventoryPolicy' => 'DENY', 'inventoryItem' => ['legacyResourceId' => '116', 'tracked' => true,
+                'requiresShipping' => true, 'measurement' => ['weight' => ['unit' => 'POUNDS', 'value' => 1.5]]],
             'media' => ['nodes' => [['image' => ['url' => $source->photo]]]], 'product' => ['legacyResourceId' => '216',
                 'title' => $source->title, 'status' => $source->status, 'onlineStoreUrl' => 'https://maker.example.test/products/bowl']];
         $query = $request['query'];
@@ -73,7 +74,7 @@ beforeEach(function (): void {
         if (str_contains($query, 'SelectedCatalogBrowse')) {
             return Http::response(['data' => ['shop' => $shop, 'productVariants' => ['nodes' => [$node], 'pageInfo' => ['hasNextPage' => false]]]]);
         }
-        expect($query)->toContain('SelectedCatalogVariant')->and($request['variables']['id'])->toBe('gid://shopify/ProductVariant/172');
+        expect($query)->toContain('SelectedCatalogVariant', 'measurement { weight { value unit } }')->and($request['variables']['id'])->toBe('gid://shopify/ProductVariant/172');
 
         return Http::response(['data' => ['shop' => $shop, 'productVariant' => $source->removed ? null : $node]]);
     });
@@ -147,6 +148,7 @@ test('owners share individual variants with source price, inventory, photos and 
     expect(Listing::count())->toBe(0);
     $this->get($this->host.'/shop?q=bowl')->assertOk()->assertSee('Handmade bowl')->assertSee('$14.00')->assertSee('2 available online')->assertSee($this->provider->photo);
     $snapshot = $row->snapshot;
+    expect($snapshot)->toMatchArray(['weight_oz' => 24, 'physical' => true]);
     $row->update(['snapshot' => [...$snapshot, 'price_cents' => 3100]]);
     $this->get($this->host.'/shop?q=bowl&budget=25')->assertOk()->assertDontSee('Handmade bowl');
     $this->get($this->host.'/shop?q=bowl&budget=50')->assertOk()->assertSee('Handmade bowl')->assertDontSee('No matching goods today.');

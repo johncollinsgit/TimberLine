@@ -1,0 +1,295 @@
+<?php
+
+namespace App\Http\Controllers\Marketplace;
+
+use App\Http\Controllers\Controller;
+use App\Models\Marketplace\Audit;
+use App\Models\Marketplace\ChannelVariant;
+use App\Models\Marketplace\Listing;
+use App\Models\Marketplace\Maker;
+use App\Models\Marketplace\PickupLocation;
+use App\Models\Marketplace\StockReservation;
+use App\Models\WebsiteProductVariant;
+use App\Services\Marketplace\EventPickupPolicy;
+use App\Services\Marketplace\MakerShippingSetup;
+use App\Services\Marketplace\MarketplaceAccess;
+use App\Services\Marketplace\MarketplaceCatalog;
+use App\Services\Marketplace\MarketplaceMarkets;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+
+class MakerDeliveryController extends Controller
+{
+    public function __construct(private MarketplaceAccess $access, private MarketplaceCatalog $catalog) {}
+
+    private function owner(Request $request, int $id, bool $lock = false): Maker
+    {
+        $maker = $this->access->maker($request, $id);
+        if ($lock) {
+            $maker = Maker::lockForUpdate()->findOrFail($id);
+        }
+        abort_unless($this->access->canPlanMarketDates($request, $maker), 403);
+        if ($lock) {
+            abort_unless($maker->memberships()->where('identity_id', $this->access->identity($request)->id)
+                ->where('role', 'owner')->where('active', true)->lockForUpdate()->first(), 403);
+        }
+
+        return $maker;
+    }
+
+    public function show(Request $request, int $id)
+    {
+        $maker = $this->owner($request, $id);
+        $setup = MakerShippingSetup::forMaker($maker);
+        $policy = EventPickupPolicy::forMaker($maker);
+        $revision = MakerShippingSetup::revision($maker);
+        $steps = ['methods' => 'Delivery'];
+        if ($setup['shipping']) {
+            $steps += ['origin' => 'Addresses', 'boxes' => 'Boxes'];
+        }
+        $steps += ['items' => 'Products', 'review' => 'Review'];
+        $step = (string) $request->string('step', 'methods');
+        abort_unless(isset($steps[$step]), 404);
+        $listings = $locations = $connected = collect();
+        $item = null;
+        $values = [];
+        if (in_array($step, ['items', 'review'], true)) {
+            $listings = $maker->listings()->with('levels')->orderBy('title')->orderBy('id')->get();
+            if ($step === 'items' && $request->filled('listing')) {
+                $item = $listings->firstWhere('id', $request->integer('listing'));
+                abort_unless($item, 404);
+                $values = $setup['items'][$item->id] ?? MakerShippingSetup::suggestions($maker, $item);
+                if (! $values && $maker->tenant_id && $item->source_variant_id) {
+                    $source = WebsiteProductVariant::where('tenant_id', $maker->tenant_id)->find($item->source_variant_id);
+                    foreach (['weight' => 'ounces', 'length' => 'inches', 'width' => 'inches', 'height' => 'inches'] as $key => $unit) {
+                        $values[$key] = $source?->getAttribute("shipping_{$key}_{$unit}");
+                    }
+                }
+                if ($setup['pickup']) {
+                    $locations = PickupLocation::where('active', true)->get()->filter(
+                        fn ($place) => app(MarketplaceMarkets::class)->pickupAvailable($maker, $place->id)
+                    );
+                }
+            } elseif ($step === 'items' && config('marketplace.checkout_provider') === 'everbranch') {
+                $connected = $this->channels($maker)->orderBy('title')->orderBy('id')->paginate(18);
+            }
+        }
+
+        return response()->view('marketplace.maker-delivery', compact('maker', 'setup', 'steps', 'step', 'revision', 'policy', 'item', 'listings', 'values', 'locations', 'connected'))
+            ->header('Cache-Control', 'private, no-store');
+    }
+
+    private function channels(Maker $maker)
+    {
+        return ChannelVariant::publiclyVisible()->where('maker_id', $maker->id)->whereNotNull('snapshot');
+    }
+
+    public function save(Request $request, int $id)
+    {
+        return DB::transaction(function () use ($request, $id) {
+            $maker = $this->owner($request, $id, true);
+            $owner = $this->access->identity($request);
+            $data = $request->validate([
+                'action' => 'required|in:methods,origin,box,remove,variant,copy,stock',
+                'revision' => 'required|string|size:64',
+            ]);
+            if (! hash_equals(MakerShippingSetup::revision($maker), $data['revision'])) {
+                throw ValidationException::withMessages(['revision' => 'Delivery settings changed. Refresh this page before saving.']);
+            }
+            $setup = MakerShippingSetup::forMaker($maker);
+            $next = ['step' => 'items'];
+            $message = 'Delivery settings saved.';
+            switch ($data['action']) {
+                case 'methods':
+                    $options = $request->validate([
+                        'method' => 'required|in:pickup,shipping,both',
+                        'processing_days' => 'required|integer|between:0,90',
+                        'version' => 'required|integer|min:1',
+                        'hours' => ['required', 'integer', Rule::in(EventPickupPolicy::HOURS)],
+                        'alternative' => 'sometimes|boolean', 'missed_shipping' => 'sometimes|boolean',
+                    ]);
+                    $setup['pickup'] = $options['method'] !== 'shipping';
+                    $setup['shipping'] = $options['method'] !== 'pickup';
+                    $setup['processing_days'] = (int) $options['processing_days'];
+                    if ($setup['pickup']) {
+                        app(EventPickupPolicy::class)->update($maker, $owner, [
+                            'hours' => $options['hours'], 'version' => $options['version'],
+                            'alternative' => $request->boolean('alternative'), 'shipping' => $request->boolean('missed_shipping'),
+                        ], true);
+                        $maker->refresh();
+                    }
+                    $next['step'] = $setup['shipping'] ? 'origin' : 'items';
+                    break;
+                case 'origin':
+                    abort_unless($setup['shipping'], 422);
+                    $setup['origin'] = $this->address($request, 'origin');
+                    $setup['return'] = $request->boolean('use_return') ? $this->address($request, 'return') : $setup['origin'];
+                    $next['step'] = 'boxes';
+                    break;
+                case 'box':
+                case 'remove':
+                    abort_unless($setup['shipping'], 422);
+                    $key = (string) $request->string('package');
+                    abort_if($key !== '' && ! isset($setup['packages'][$key]), 404);
+                    if ($data['action'] === 'remove') {
+                        abort_unless(isset($setup['packages'][$key]), 404);
+                        if (in_array($key, array_column($setup['items'], 'package'), true)) {
+                            throw ValidationException::withMessages(['package' => 'Move each assigned option to another box before removing this one.']);
+                        }
+                        unset($setup['packages'][$key]);
+                    } else {
+                        $box = $this->measure($request, true);
+                        foreach ($setup['items'] as $used) {
+                            if ($used['package'] === $key) {
+                                MakerShippingSetup::checkFit($used, $box);
+                            }
+                        }
+                        $setup['packages'][$key ?: (string) Str::uuid()] = $box;
+                    }
+                    $next['step'] = 'boxes';
+                    break;
+                case 'variant':
+                    $item = $this->listing($maker, $request);
+                    $this->variant($request, $maker, $item, $setup);
+                    $message = 'Option saved. Check stock before selling.';
+                    $next['listing'] = $item->id;
+                    break;
+                case 'copy':
+                    abort_unless(config('marketplace.checkout_provider') === 'everbranch', 403);
+                    $request->validate(['independent' => 'accepted', 'variant' => 'required|integer|min:1']);
+                    $row = $this->channels($maker)->lockForUpdate()->findOrFail($request->integer('variant'));
+                    $snapshot = $row->snapshot;
+                    abort_if(($snapshot['physical'] ?? true) === false || ($snapshot['price_cents'] ?? 0) < 1, 422, 'Choose a physical option with a price.');
+                    $item = $maker->listings()->firstOrCreate(['slug' => 'independent-'.hash('sha256', $maker->id.'|'.$row->shop_domain.'|'.$row->variant_id)], [
+                        'title' => mb_substr($row->title, 0, 160), 'price_cents' => $snapshot['price_cents'], 'category' => 'Locally made',
+                        'variant_label' => ($snapshot['option'] ?? null) === 'Default Title' ? null : mb_substr($snapshot['option'] ?? '', 0, 160),
+                        'description' => '', 'images' => ! empty($snapshot['photo']) ? [$snapshot['photo']] : [],
+                        'status' => 'pending', 'shipping' => false,
+                    ]);
+                    if ($item->wasRecentlyCreated && ! empty($snapshot['weight_oz'])) {
+                        $details = $maker->private_details ?? [];
+                        $details['import_measures'][$item->id] = ['weight' => $snapshot['weight_oz']];
+                        $maker->private_details = $details;
+                    }
+                    $next['listing'] = $item->id;
+                    $message = 'Independent draft. Add a description, confirm delivery and set aside separate stock. Shopify stays connected.';
+                    break;
+                case 'stock':
+                    $item = $this->listing($maker, $request);
+                    abort_unless(config('marketplace.checkout_provider') === 'everbranch' && ! $item->source_variant_id, 403);
+                    $stock = $request->validate(['quantity' => 'required|integer|between:-100000,100000|not_in:0', 'location' => 'required|string|max:80', 'uuid' => 'required|uuid', 'dedicated' => 'accepted']);
+                    if ($stock['quantity'] > 0) {
+                        if ($stock['location'] === 'eb:shipping:'.$maker->id) {
+                            abort_unless($setup['shipping'] && isset($setup['items'][$item->id]), 422);
+                        } else {
+                            abort_unless($setup['pickup'] && app(MarketplaceMarkets::class)->pickupAvailable($maker, (int) Str::after($stock['location'], 'eb:pickup:')), 422);
+                        }
+                    }
+                    try {
+                        $this->catalog->allocate($item, (int) $stock['quantity'], $stock['location'], $stock['uuid'], null, $owner);
+                    } catch (\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $exception) {
+                        if ($exception->getStatusCode() !== 422) {
+                            throw $exception;
+                        }
+                        throw ValidationException::withMessages(['quantity' => $exception->getMessage() ?: 'Review the quantity and stock location.']);
+                    }
+
+                    return redirect()->route('marketplace.public.maker.delivery', ['id' => $id, 'step' => 'items', 'listing' => $item->id])->with('status', 'Stock updated for this option.');
+            }
+            $maker->update(['private_details' => [...($maker->private_details ?? []), 'delivery' => $setup]]);
+            Audit::create(['identity_id' => $owner->id, 'subject_id' => $id, 'action' => 'maker.delivery_'.$data['action'],
+                'details' => ['listing' => $item->id ?? null, 'shipping' => $setup['shipping'], 'pickup' => $setup['pickup']]]);
+
+            return redirect()->route('marketplace.public.maker.delivery', ['id' => $id, ...$next])->with('status', $message);
+        }, 3);
+    }
+
+    private function listing(Maker $maker, Request $request): Listing
+    {
+        $request->validate(['listing' => 'required|integer|min:1', 'listing_revision' => 'required|integer|min:0']);
+        $item = $maker->listings()->lockForUpdate()->findOrFail($request->integer('listing'));
+        abort_unless($item->revision === $request->integer('listing_revision'), 409, 'This option changed. Refresh and review it again.');
+
+        return $item;
+    }
+
+    private function variant(Request $request, Maker $maker, Listing $item, array &$setup): void
+    {
+        $data = $request->validate(['ship' => 'sometimes|boolean', 'pickup_ids' => 'nullable|array|max:10', 'pickup_ids.*' => 'integer|distinct']);
+        $ship = $request->boolean('ship');
+        $pickup = array_map('intval', $data['pickup_ids'] ?? []);
+        abort_if(($ship && ! $setup['shipping']) || ($pickup && ! $setup['pickup']), 422);
+        if ($ship) {
+            $request->validate(['package' => 'required|string|max:36', 'separate' => 'sometimes|boolean', 'fragile' => 'sometimes|boolean']);
+            $box = (string) $request->string('package');
+            if (! isset($setup['packages'][$box])) {
+                throw ValidationException::withMessages(['package' => 'Choose a measured box from your shop.']);
+            }
+            $measure = $this->measure($request, false);
+            MakerShippingSetup::checkFit($measure, $setup['packages'][$box]);
+            $setup['items'][$item->id] = [...$measure, 'package' => $box, 'fragile' => $request->boolean('fragile'),
+                'separate' => $request->boolean('separate') || $request->boolean('fragile')];
+        } else {
+            unset($setup['items'][$item->id]);
+        }
+        $locations = array_map(fn ($id) => 'eb:pickup:'.$id, $pickup);
+        if ($ship) {
+            $locations[] = 'eb:shipping:'.$maker->id;
+        }
+        if ($item->levels()->where('quantity', '>', 0)->whereNotIn('shopify_location_gid', $locations)->exists()) {
+            throw ValidationException::withMessages(['pickup_ids' => 'Withdraw available stock from the previous location before removing it.']);
+        }
+        if (StockReservation::where('listing_id', $item->id)->whereNull('committed_at')->whereNull('released_at')->whereNotIn('location_key', $locations)->exists()) {
+            throw ValidationException::withMessages(['pickup_ids' => 'An order still has stock on hold at this location. Wait for the hold to clear before removing it.']);
+        }
+        // Keep existing approval, roster and cutoff checks for all delivery changes.
+        if ($item->shipping !== $ship || array_map('intval', $item->pickup_location_ids ?? []) !== $pickup) {
+            abort_unless(config('marketplace.checkout_provider') === 'everbranch' && ! $item->shopify_product_gid, 422, 'Edit connected delivery in the original store.');
+            $this->catalog->save($maker, ['shipping' => $ship, 'pickup_location_ids' => $pickup], $item);
+        } elseif (! $ship && ! $pickup) {
+            throw ValidationException::withMessages(['pickup_ids' => 'Select shipping or an eligible pickup location.']);
+        }
+    }
+
+    private function address(Request $request, string $key): array
+    {
+        $data = $request->validate([
+            "$key.name" => 'required|string|min:3|max:80', "$key.company" => 'nullable|string|max:80',
+            "$key.street1" => 'required|string|max:100', "$key.street2" => 'nullable|string|max:60',
+            "$key.city" => 'required|string|max:70', "$key.state" => 'required|string|size:2|alpha:ascii',
+            "$key.zip" => ['required', 'string', 'regex:/^[0-9]{5}(-[0-9]{4})?$/D'],
+            "$key.phone" => ['required', 'string', 'max:24', 'regex:/^[+0-9 ().-]+$/D'],
+        ])[$key];
+        $states = explode(' ', 'AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY');
+        if (! in_array(strtoupper($data['state']), $states, true)) {
+            throw ValidationException::withMessages([$key.'.state' => 'Enter a two-letter US state abbreviation, such as SC.']);
+        }
+        $phone = preg_replace('/\D/', '', $data['phone']);
+        if (strlen($phone) === 11 && str_starts_with($phone, '1')) {
+            $phone = substr($phone, 1);
+        }
+        if (strlen($phone) !== 10) {
+            throw ValidationException::withMessages([$key.'.phone' => 'Enter a US phone number with area code.']);
+        }
+
+        return [...$data, 'street2' => $data['street2'] ?? '', 'company' => $data['company'] ?? '', 'phone' => $phone, 'state' => strtoupper($data['state']), 'country' => 'US'];
+    }
+
+    private function measure(Request $request, bool $box): array
+    {
+        $rules = ['weight' => 'required|numeric|min:0.001|max:2400'];
+        foreach (['length', 'width', 'height'] as $axis) {
+            $rules[$axis] = 'required|numeric|min:0.01|max:108';
+        }
+        if ($box) {
+            $rules += ['name' => 'required|string|max:60', 'capacity' => 'required|integer|between:1,100'];
+        }
+        $data = $request->validate($rules);
+        $measures = array_map('floatval', array_intersect_key($data, array_flip(['length', 'width', 'height', 'weight'])));
+
+        return $box ? [...$measures, 'name' => $data['name'], 'capacity' => (int) $data['capacity']] : $measures;
+    }
+}

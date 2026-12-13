@@ -10,7 +10,7 @@ class ShopImportFile
 {
     public const LIMIT = 800;
 
-    public const TEMPLATE = "Title,Variant,Price,Collection,Image URL,Description,SKU\r\n";
+    public const TEMPLATE = "Title,Variant,Price,Collection,Image URL,Description,SKU,Weight (oz),Length (in),Width (in),Height (in)\r\n";
 
     public function preview(UploadedFile $file): array
     {
@@ -100,6 +100,24 @@ class ShopImportFile
                     $skipped++;
 
                     continue;
+                }
+                if (! in_array(strtolower($read('variantrequiresshipping', 'requiresshipping')), ['0', 'false', 'no'], true)) {
+                    // Shopify's Variant Grams is always grams, even if the display unit says lb.
+                    foreach (['g' => ['variantgrams', 'weightg', 'weightgrams'], 'oz' => ['weightoz', 'shippingweightoz', 'weightounces'],
+                        'lb' => ['weightlb', 'weightlbs'], 'kg' => ['weightkg'], 'custom' => ['weight', 'variantweight', 'shippingweight']] as $unit => $keys) {
+                        $raw = $read(...$keys);
+                        if ($raw !== '') {
+                            $unit = $unit === 'custom' ? $read('variantweightunit', 'weightunit', 'shippingweightunit') : $unit;
+                            $item['weight_oz'] = MakerShippingSetup::ounces($raw, $unit);
+                            break;
+                        }
+                    }
+                    foreach (['length', 'width', 'height'] as $axis) {
+                        $raw = $read($axis.'in', $axis.'inches', 'shipping'.$axis.'in');
+                        if (is_numeric($raw) && $raw > 0 && $raw <= 108) {
+                            $item[$axis] = (float) $raw;
+                        }
+                    }
                 }
                 $items[$item['key']] = $item;
                 if (count($items) > self::LIMIT) {

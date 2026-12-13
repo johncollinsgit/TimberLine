@@ -154,6 +154,10 @@ class ShopImportWebsite
                     $this->plain($product['type'] ?? '', 80), $this->plain($product['description'] ?? '', 10000),
                     $this->image($variant['featured_image'] ?? $photo, $host), $this->plain($variant['sku'] ?? '', 160));
                 if ($item) {
+                    if (($variant['requires_shipping'] ?? true) !== false) {
+                        // Embedded Shopify product JSON uses grams for weight. Do not infer it from a title.
+                        $item['weight_oz'] = MakerShippingSetup::ounces($variant['grams'] ?? $variant['weight'] ?? null, isset($variant['grams']) ? 'g' : ($variant['weight_unit'] ?? 'g'));
+                    }
                     $items[$item['key']] = $item;
                     if (count($items) > ShopImportFile::LIMIT) {
                         $this->file->tooMany();
@@ -237,6 +241,10 @@ class ShopImportWebsite
                     $text($node['category'] ?? $group['category'] ?? null) ?: $collection, $text($node['description'] ?? $group['description'] ?? null),
                     $image, $text($offer['sku'] ?? $node['sku'] ?? null));
                 if ($item) {
+                    if (is_array($node['weight'] ?? null)) {
+                        $weight = $node['weight'];
+                        $item['weight_oz'] = MakerShippingSetup::ounces($weight['value'] ?? null, $weight['unitCode'] ?? $weight['unitText'] ?? null);
+                    }
                     if ($collection !== '') {
                         $item['collections'] = array_values(array_unique([$collection, $item['category'], ...($items[$item['key']]['collections'] ?? [])]));
                     }
