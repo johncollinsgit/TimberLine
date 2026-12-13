@@ -118,7 +118,8 @@ class LedgerService
             $tx->update([...$values, 'reviewed' => true, 'explanation' => 'Reviewed by you.', 'version' => $tx->version + 1]);
             $rule = null;
             if ($learn) {
-                $rule = Record::create(['space_id' => $space->id, 'kind' => 'rule', 'name' => $tx->merchant, 'data' => ['merchant' => $tx->merchant, 'classification' => $tx->only(['category', 'flow', 'face_punched', 'bullshit_spending'])]]);
+                $rule = Record::create(['space_id' => $space->id, 'kind' => 'rule', 'name' => $tx->merchant, 'data' => ['merchant' => $tx->merchant,
+                    'amount_sign' => $tx->amount_cents <=> 0, 'classification' => $tx->only(['category', 'flow', 'face_punched', 'bullshit_spending'])]]);
             }
 
             Event::create(['space_id' => $space->id, 'actor_id' => $user->id, 'action' => 'classify', 'record_id' => $tx->id, 'before' => $before, 'after' => [...$tx->only(array_keys($before)), 'created_rule_id' => $rule?->id]]);

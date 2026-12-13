@@ -22,7 +22,7 @@
                 <a class="fb-btn fb-btn-secondary" href="{{ route('managed-website.index', ['tenant' => $tenant->slug]) }}"><x-everbranch.action-leaf />{{ $trialState === 'active' ? 'Build website' : 'View saved drafts' }}</a>
             @endif
             @if($showTrialAction ?? true)
-                <a class="fb-btn fb-btn-primary" href="{{ route('self-service.purchase', ['tenant' => $tenant->slug]) }}#activate-plan"><x-everbranch.action-leaf />Activate plan</a>
+                <a class="fb-btn {{ ($guideHasPrimaryAction ?? false) ? 'fb-btn-secondary' : 'fb-btn-primary' }}" href="{{ route('self-service.purchase', ['tenant' => $tenant->slug]) }}#activate-plan"><x-everbranch.action-leaf />Activate plan</a>
                 <small>${{ number_format(data_get($quote ?? [], 'setup_cents', $trialOffer['setup_cents'] ?? 0) / 100) }} setup + ${{ number_format(data_get($quote ?? [], 'monthly_cents', $trialOffer['monthly_cents'] ?? 0) / 100) }}/month<br>Before tax and usage.</small>
             @endif
         </div>

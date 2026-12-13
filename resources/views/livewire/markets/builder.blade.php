@@ -1,6 +1,5 @@
 <div class="space-y-6">
-  <section class="relative overflow-hidden rounded-3xl border border-zinc-200 bg-white p-6 sm:p-7">
-    <div class="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top_right,rgba(16,185,129,0.14),transparent_55%),radial-gradient(circle_at_bottom_left,rgba(255,255,255,0.04),transparent_45%)]"></div>
+  <section class="fb-panel overflow-hidden p-6 sm:p-7">
     <div class="relative flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between">
       <div class="space-y-2">
         <div class="text-[11px] uppercase tracking-[0.35em] text-emerald-800">Markets Planner</div>
@@ -196,7 +195,7 @@
                 />
               </div>
               @error('entryScentId')
-                <div class="mt-2 text-xs text-rose-200/90">{{ $message }}</div>
+                <div class="mt-2 text-xs text-rose-800">{{ $message }}</div>
               @enderror
             </div>
 
@@ -212,7 +211,7 @@
                   <option value="top_shelf">Top Shelf Box</option>
                 </select>
                 @error('entryBoxType')
-                  <div class="mt-2 text-xs text-rose-200/90">{{ $message }}</div>
+                  <div class="mt-2 text-xs text-rose-800">{{ $message }}</div>
                 @enderror
               </div>
 
@@ -226,7 +225,7 @@
                   class="mt-2 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 text-sm text-zinc-950 focus:border-emerald-300/30 focus:outline-none"
                 />
                 @error('entryBoxCount')
-                  <div class="mt-2 text-xs text-rose-200/90">{{ $message }}</div>
+                  <div class="mt-2 text-xs text-rose-800">{{ $message }}</div>
                 @enderror
               </div>
             </div>
@@ -238,17 +237,17 @@
                   <div>
                     <label class="text-xs text-emerald-800">16oz</label>
                     <input type="number" min="0" max="500" wire:model="entryTopShelf16oz" class="mt-1 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 text-sm text-zinc-950" />
-                    @error('entryTopShelf16oz') <div class="mt-1 text-xs text-rose-200/90">{{ $message }}</div> @enderror
+                    @error('entryTopShelf16oz') <div class="mt-1 text-xs text-rose-800">{{ $message }}</div> @enderror
                   </div>
                   <div>
                     <label class="text-xs text-emerald-800">8oz</label>
                     <input type="number" min="0" max="500" wire:model="entryTopShelf8oz" class="mt-1 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 text-sm text-zinc-950" />
-                    @error('entryTopShelf8oz') <div class="mt-1 text-xs text-rose-200/90">{{ $message }}</div> @enderror
+                    @error('entryTopShelf8oz') <div class="mt-1 text-xs text-rose-800">{{ $message }}</div> @enderror
                   </div>
                   <div>
                     <label class="text-xs text-emerald-800">Wax Melts</label>
                     <input type="number" min="0" max="500" wire:model="entryTopShelfWaxMelt" class="mt-1 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 text-sm text-zinc-950" />
-                    @error('entryTopShelfWaxMelt') <div class="mt-1 text-xs text-rose-200/90">{{ $message }}</div> @enderror
+                    @error('entryTopShelfWaxMelt') <div class="mt-1 text-xs text-rose-800">{{ $message }}</div> @enderror
                   </div>
                 </div>
               </div>

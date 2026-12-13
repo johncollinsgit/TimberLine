@@ -1,6 +1,8 @@
 Markets & Makers
 
-Sign in to your account by opening this link and confirming on Markets & Makers.
+{{ ($passwordSetup ?? false) ? 'Set your password' : 'Your sign-in link' }}
+
+{{ ($passwordSetup ?? false) ? 'Confirm your email address to choose a new Markets & Makers password.' : 'Open the link below, then confirm your sign-in on Markets & Makers.' }}
 
 {!! $signInUrl !!}
 

@@ -1,32 +1,74 @@
 @extends('marketplace.layout')
 @section('title', $market->name)
 @section('content')
-<article class="page-shell narrow">
+<article class="page-shell event-guide">
     <a class="text-link" href="{{ route('marketplace.public.markets') }}">All markets</a>
-    <h1>{{ $market->name }}</h1>
-    @if($market->image_url)<img class="market-cover" src="{{ $market->image_url }}" alt="">@endif
     @php
         $start = $market->starts_at->timezone($market->timezone);
         $end = $market->ends_at->timezone($market->timezone);
+        $dates = $start->isSameDay($end)
+            ? $start->copy()->utc()->format('Ymd\THis\Z').'/'.$end->copy()->utc()->format('Ymd\THis\Z')
+            : $start->format('Ymd').'/'.$end->copy()->addDay()->format('Ymd');
+        $calendar = http_build_query(['action' => 'TEMPLATE', 'text' => $market->name, 'dates' => $dates,
+            'location' => $market->address, 'details' => route('marketplace.public.markets.show', $market->slug)]);
     @endphp
-    <p><strong><time datetime="{{ $start->toIso8601String() }}">{{ $start->format('l, F j, Y · g:i a') }}</time>–<time datetime="{{ $end->toIso8601String() }}">{{ $end->format($start->isSameDay($end) ? 'g:i a T' : 'l, F j, Y · g:i a T') }}</time></strong><br>{{ $market->address }}</p>
-    @if($market->description)<p class="preserve-lines">{{ $market->description }}</p>@endif
-    <div class="inline-actions">
-        <a class="text-link" href="{{ route('marketplace.public.community.index', ['market' => $market->slug]) }}">Organizer posts &amp; photos</a>
-        <a class="text-link" href="https://www.google.com/maps/dir/?api=1&amp;destination={{ rawurlencode($market->address) }}">Get directions</a>
-        @if($market->source)<a class="text-link" href="{{ $market->source->source_url }}">Official event information</a>@endif
-        @if($venue)<a class="text-link" href="{{ route('marketplace.public.markets.venue', $market->source->venue_slug) }}">{{ $venue['name'] }}</a>@endif
+    <h1>{{ $market->name }}</h1>
+    <div class="event-guide-body">
+        <aside class="event-visit" aria-label="Plan your visit">
+            <h2>Plan your visit</h2>
+            <p><strong>@if($start->isSameDay($end))
+                <time datetime="{{ $start->toIso8601String() }}">{{ $start->format('l, F j, Y') }}</time><br>
+                {{ $start->format('g:i a') }}–<time datetime="{{ $end->toIso8601String() }}">{{ $end->format('g:i a T') }}</time>
+            @else
+                {{ $market->dateLabel() }}
+            @endif</strong></p>
+            <p>{{ $market->address }}</p>
+            <a class="button" href="https://www.google.com/maps/dir/?api=1&amp;destination={{ rawurlencode($market->address) }}">Get directions</a>
+            @include('marketplace.plus.save')
+            @if($market->ends_at->isFuture())
+                <a class="text-link" rel="external" href="https://calendar.google.com/calendar/render?{{ $calendar }}">Add to Google Calendar</a>
+            @endif
+            @if($market->source?->external())
+                <div class="event-reference">
+                    <a class="text-link" href="{{ $market->source->source_url }}" rel="external">Official event information</a>
+                    <small>Last checked <time datetime="{{ $market->source->verified_on }}">{{ \Illuminate\Support\Carbon::parse($market->source->verified_on)->format('M j, Y') }}</time></small>
+                </div>
+            @endif
+        </aside>
+        <div class="event-story">
+            @include('marketplace.partials.event-cover', ['size' => 'hero'])
+            @if(str_starts_with($market->source?->source_key ?? '', 'village:2026-12-'))
+                <p>The organizer announced extended hours starting Friday, December 11. <a class="text-link" href="https://www.instagram.com/p/DglyaIxOjhT/">Check the latest market hours</a>.</p>
+            @endif
+            @if($market->description)<p class="preserve-lines">{{ $market->description }}</p>@endif
+            <div class="inline-actions event-actions">
+                <a class="text-link" href="{{ route('marketplace.public.community.index', ['market' => $market->slug]) }}">Organizer posts &amp; photos</a>
+                @if(str_starts_with($market->source?->source_key ?? '', 'pendleton:christkindlmarkt-'))<a class="text-link" href="https://www.townofpendleton.org/Community-Life/Public-Events/Christkindlmarkt">Browse the town’s market photo gallery</a>@endif
+                @if($venue)<a class="text-link" href="{{ route('marketplace.public.markets.venue', $market->source->venue_slug) }}">{{ $venue['name'] }}</a>@endif
+            </div>
+            @include('marketplace.applications.invitation', ['market' => $market])
+            <section class="panel"><h2>Meet the makers</h2>
+                @forelse($market->makers as $maker)
+                    <a class="board-maker" href="{{ route('marketplace.public.maker', $maker->slug) }}">@include('marketplace.partials.craft-avatar')<span><strong>{{ $maker->name }}</strong>@if($maker->pivot->booth)<small>Booth {{ $maker->pivot->booth }}</small>@endif</span></a>
+                @empty<p>The maker lineup has yet to be announced.</p>@endforelse
+                @if($market->pickup_location_id)
+                    <h3>Reserve for event pickup</h3>
+                    @include('marketplace.partials.event-pickup-details')
+                    @if($pickupOffers->isEmpty())<p>No maker items are accepting reservations for this date.</p>@else
+                    <ul>@foreach($pickupOffers as $offer)<li><a class="text-link" href="{{ route('marketplace.public.product', $offer->listing->slug) }}#event-pickup-{{ $offer->id }}">{{ $offer->listing->title }}</a></li>@endforeach</ul>
+                    @endif
+                @endif
+            </section>
+        </div>
     </div>
-    @if($market->source)<p class="fine-print">Schedule checked <time datetime="{{ $market->source->verified_on }}">{{ \Illuminate\Support\Carbon::parse($market->source->verified_on)->format('M j, Y') }}</time>.</p>@endif
-    <section class="panel"><h2>Meet the makers</h2>
-        @forelse($market->makers as $maker)
-            <a class="board-maker" href="{{ route('marketplace.public.maker', $maker->slug) }}">@include('marketplace.partials.craft-avatar')<span><strong>{{ $maker->name }}</strong>@if($maker->pivot->booth)<small>Booth {{ $maker->pivot->booth }}</small>@endif</span></a>
-        @empty<p>The maker lineup has yet to be announced.</p>@endforelse
-        @if($pickupOffers->isNotEmpty())
-            <h3>Reserve for event pickup</h3>
-            <p>Review the maker’s terms and reserve by {{ $cutoff->timezone($market->timezone)->format('M j, g:i a T') }}.</p>
-            <ul>@foreach($pickupOffers as $offer)<li><a class="text-link" href="{{ route('marketplace.public.product', $offer->listing->slug) }}#event-pickup-{{ $offer->id }}">{{ $offer->listing->title }}</a></li>@endforeach</ul>
-        @endif
-    </section>
+    @if($market->ends_at->isFuture() && ! $market->organizers()->where('status', 'approved')->exists())
+        <aside class="event-claim">
+            <div>
+                <h2>Organizing this market?</h2>
+                <p>Claim this date to share photos, update visitors and manage your lineup. You can keep using your own application process.</p>
+            </div>
+            <a class="button compact secondary" href="{{ route('marketplace.public.organizer.setup', ['claim_market' => $market->id]) }}">Claim this market</a>
+        </aside>
+    @endif
 </article>
 @endsection

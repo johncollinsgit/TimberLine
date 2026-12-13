@@ -1,7 +1,7 @@
 <details class="eb-admin-panel eb-admin-disclosure rounded-[20px]" id="website-domains" @if($errors->has('domain') || session('domain_wizard_id')) open @endif>
     <summary><span><span class="eb-admin-row-icon"><flux:icon.globe-alt class="size-4" /></span><span><strong>Domains</strong><small>{{ $siteDomains->first()?->hostname ?: parse_url($platformUrl, PHP_URL_HOST) }}</small></span></span><span><x-ui.status-badge :tone="$siteDomains->contains('status', 'active') ? 'success' : 'neutral'">{{ $siteDomains->contains('status', 'active') ? 'Connected' : 'Included' }}</x-ui.status-badge><flux:icon.chevron-right class="eb-admin-disclosure-chevron size-4" /></span></summary>
     <div class="eb-domain-settings">
-        <div class="eb-domain-included"><div><strong>{{ parse_url($platformUrl, PHP_URL_HOST) }}</strong><small>Your included address. Publish whenever you are ready.</small></div>@if($site->status === 'published' && $site->public_enabled)<a class="eb-admin-button" href="{{ $platformUrl }}" target="_blank" rel="noopener">Open site</a>@endif</div>
+        <div class="eb-domain-included"><div><strong>{{ parse_url($platformUrl, PHP_URL_HOST) }}</strong><small>Your included address. Publish whenever you are ready.</small></div>@if($publishedHomeAvailable ?? false)<a class="eb-admin-button" href="{{ $platformUrl }}" target="_blank" rel="noopener">Open site</a>@endif</div>
         @error('domain')<p class="text-sm text-rose-700" role="alert">{{ $message }}</p>@enderror
         @if(! $domainsEnabled)
             <p class="eb-admin-notice">Custom domain access needs approval. Your included address is ready for publishing.</p>

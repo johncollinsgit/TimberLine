@@ -1,0 +1,22 @@
+@php($destination=$choice['lines'][0])
+<form class="option" action="{{ route('marketplace.public.cart.delivery') }}" method="post">
+    @csrf
+    <input type="hidden" name="choice" value="{{ $choice['token'] }}">
+    @if($destination['target']!=='shipping')
+        <strong>{{ $choice['title'] }}</strong>
+        @if(isset($destination['window']))<p>{{ $destination['window'] }}</p>@endif
+        <p>{{ $destination['address'] }}</p>
+    @endif
+    @if(isset($destination['agreement']))
+        @php($byPolicy=collect($choice['lines'])->groupBy(fn ($line)=>hash('sha256',json_encode([$line['cutoff'],$line['terms']]))))
+        @foreach($byPolicy as $policy)
+            @foreach($policy as $selection)
+            <p><strong>{{ $selection['maker'] }}</strong> · {{ $selection['title_item'] }} × {{ $selection['quantity'] }}</p>
+            @endforeach
+            <p>Reserve by {{ $policy->first()['cutoff'] }}</p>
+            <p>{{ $policy->first()['terms'] }}</p>
+        @endforeach
+        <label class="check"><input type="checkbox" name="accept" value="1" required> I agree to these pickup terms.</label>
+    @endif
+    <button class="button secondary wide">{{ $destination['target']==='shipping' ? 'Ship this item' : 'Choose pickup' }}</button>
+</form>

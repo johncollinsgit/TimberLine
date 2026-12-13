@@ -35,6 +35,9 @@ class MarketplaceStock
     public function settle(Checkout $checkout, bool $paid): void
     {
         DB::transaction(function () use ($checkout, $paid): void {
+            if ($paid) {
+                app(MakerStoreHandoff::class)->register($checkout);
+            }
             foreach (StockReservation::where('checkout_id', $checkout->id)->orderBy('listing_id')->lockForUpdate()->get() as $reservation) {
                 if ($reservation->committed_at || $reservation->released_at) {
                     continue;

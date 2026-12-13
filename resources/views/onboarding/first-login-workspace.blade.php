@@ -80,7 +80,7 @@
                 <div>
                     <p class="text-xs font-semibold uppercase tracking-[0.2em] text-emerald-700">Everbranch setup</p>
                     <h1 class="mt-1 text-xl font-semibold text-zinc-950 sm:text-2xl">Set up your workspace</h1>
-                    <p class="mt-1 max-w-md text-sm text-zinc-500">Answer a few things and we will shape the first version around the work your team actually does.</p>
+                    <p class="mt-1 max-w-md text-sm text-zinc-500">Name your business and choose the tools you want to try. Review your choices before creating the workspace.</p>
                 </div>
                 <span class="shrink-0 rounded-lg border border-[#d5dfd2] bg-white px-3 py-1 text-xs font-medium text-zinc-500 shadow-sm">
                     Step <span data-step-num>1</span> of {{ count($steps) }}
@@ -90,15 +90,15 @@
             <div class="mt-5 grid gap-2 rounded-2xl border border-zinc-200/80 bg-zinc-50/80 p-2 text-xs text-zinc-600 sm:grid-cols-3">
                 <div class="rounded-xl bg-white/80 px-3 py-2 shadow-sm">
                     <span class="block font-semibold text-zinc-950">Guided launch</span>
-                    <span>We review before real use.</span>
+                    <span>Ask for help or explore first.</span>
                 </div>
                 <div class="rounded-xl bg-white/80 px-3 py-2 shadow-sm">
                     <span class="block font-semibold text-zinc-950">No surprise billing</span>
-                    <span>Tools are recorded first.</span>
+                    <span>Choosing tools is free.</span>
                 </div>
                 <div class="rounded-xl bg-white/80 px-3 py-2 shadow-sm">
-                    <span class="block font-semibold text-zinc-950">Field-ready base</span>
-                    <span>Jobs, customers, photos.</span>
+                    <span class="block font-semibold text-zinc-950">Private workspace</span>
+                    <span>Publish a site separately.</span>
                 </div>
             </div>
 
@@ -135,7 +135,7 @@
                     </div>
                     <input
                         data-name-input type="text" value="{{ $workspaceName }}" maxlength="120"
-                        placeholder="e.g. Collins Electric"
+                        placeholder="e.g. Juniper Studio"
                         class="w-full rounded-xl border border-zinc-300 px-4 py-3 text-base text-zinc-900 shadow-sm focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200"
                     >
                 </section>
@@ -198,7 +198,7 @@
                 <section data-step="5" class="space-y-4" hidden>
                     <div>
                         <h2 class="text-lg font-semibold text-zinc-900">Pick the tools that sound useful</h2>
-                        <p class="mt-1 text-sm text-zinc-500">Recommended tools are a launch plan, not a checkout screen. We will activate what is ready.</p>
+                        <p class="mt-1 text-sm text-zinc-500">Each tool is called a Branch. Select the ones you want to discuss. You can review access and setup later in Branches.</p>
                     </div>
                     <div class="grid max-h-[42vh] gap-2.5 overflow-y-auto pr-1 sm:grid-cols-2">
                         @foreach ($toolOptions as $key => $tool)
@@ -224,12 +224,12 @@
                 <section data-step="6" class="space-y-4" hidden>
                     <div>
                         <h2 class="text-lg font-semibold text-zinc-900">Want a hand setting it up?</h2>
-                        <p class="mt-1 text-sm text-zinc-500">For early launch partners, guided setup is the default. Self-serve can come after the workflow is proven.</p>
+                        <p class="mt-1 text-sm text-zinc-500">Choose guided setup to share your contact details, or explore on your own first.</p>
                     </div>
                     <div class="grid gap-2.5 sm:grid-cols-2">
                         <button type="button" data-pick-help="guided" class="flw-help rounded-xl border-2 border-emerald-500 bg-emerald-50 p-4 text-left transition">
                             <span class="block text-sm font-semibold text-zinc-900">Set this up with me</span>
-                            <span class="mt-1 block text-xs text-zinc-500">We will help import data, enable messaging, and shape the first dashboard.</span>
+                            <span class="mt-1 block text-xs text-zinc-500">Ask for help with your first import, messaging or dashboard.</span>
                         </button>
                         <button type="button" data-pick-help="self" class="flw-help rounded-xl border-2 border-zinc-200 bg-white p-4 text-left transition">
                             <span class="block text-sm font-semibold text-zinc-900">Let me explore first</span>
@@ -248,13 +248,14 @@
                 <section data-step="7" class="space-y-4" hidden>
                     <div>
                         <h2 class="text-lg font-semibold text-zinc-900">Ready to create the workspace</h2>
-                        <p class="mt-1 text-sm text-zinc-500">We will open the first version now and keep the launch items queued for review.</p>
+                        <p class="mt-1 text-sm text-zinc-500">Check your choices. After creation, open Settings → Setup guide to choose your first task.</p>
                     </div>
                     <dl class="space-y-2 rounded-xl border border-zinc-200 bg-zinc-50 p-4 text-sm">
                         <div class="flex justify-between gap-4"><dt class="text-zinc-500">Workspace</dt><dd data-review-name class="font-medium text-zinc-900"></dd></div>
                         <div class="flex justify-between gap-4"><dt class="text-zinc-500">Business</dt><dd data-review-type class="font-medium text-zinc-900"></dd></div>
                         <div class="flex justify-between gap-4"><dt class="text-zinc-500">Team</dt><dd data-review-team class="font-medium text-zinc-900"></dd></div>
-                        <div class="flex justify-between gap-4"><dt class="text-zinc-500">Tools</dt><dd data-review-tools class="text-right font-medium text-zinc-900"></dd></div>
+                        <div class="flex justify-between gap-4"><dt class="text-zinc-500">Branches</dt><dd data-review-tools class="text-right font-medium text-zinc-900"></dd></div>
+                        <div class="flex justify-between gap-4"><dt class="text-zinc-500">Setup</dt><dd data-review-help class="text-right font-medium text-zinc-900"></dd></div>
                     </dl>
                     <p class="text-xs text-zinc-400">Your tool picks are saved as recommendations. This does not start billing, send messages, or invite anyone.</p>
                 </section>
@@ -314,6 +315,9 @@
                 hidden.team_size.value = state.team_size;
                 hidden.hardest_part.value = state.hardest_part;
                 hidden.start_path.value = state.start_path;
+                [hidden.appointment_name, hidden.appointment_email, hidden.appointment_phone, ...$$('[data-help-contact] input')].forEach(function (field) {
+                    field.disabled = state.start_path !== 'guided';
+                });
                 root.querySelector('form').dispatchEvent(new Event('workspace-draft-change'));
                 modulesHolder.innerHTML = '';
                 state.module_choices.forEach(function (k) {
@@ -344,6 +348,7 @@
                 $$('[data-tool]').forEach(function (el) {
                     var k = el.getAttribute('data-tool');
                     var picked = state.module_choices.indexOf(k) !== -1;
+                    el.setAttribute('aria-pressed', String(picked));
                     el.classList.toggle('border-emerald-500', picked);
                     el.classList.toggle('bg-emerald-50', picked);
                     el.classList.toggle('border-zinc-200', !picked);
@@ -358,7 +363,10 @@
                 $('[data-review-name]').textContent = state.workspace_name || '—';
                 $('[data-review-type]').textContent = state.template_label || '—';
                 $('[data-review-team]').textContent = state.team_label || '—';
-                $('[data-review-tools]').textContent = state.module_choices.length ? (state.module_choices.length + ' selected') : 'None yet';
+                $('[data-review-tools]').textContent = $$('[data-tool]')
+                    .filter(el => state.module_choices.includes(el.dataset.tool))
+                    .map(el => el.querySelector('.text-sm').textContent.trim()).join(', ') || 'None yet';
+                $('[data-review-help]').textContent = state.start_path === 'guided' ? 'Guided setup' : 'Explore first';
             }
 
             function render() {
@@ -389,9 +397,10 @@
             // Business type
             $$('[data-pick-type]').forEach(function (el) {
                 el.addEventListener('click', function () {
+                    var previousType = state.template_key;
                     state.template_key = el.getAttribute('data-pick-type');
                     state.template_label = el.querySelector('.text-sm') ? el.querySelector('.text-sm').textContent : state.template_key;
-                    state.module_choices = (recommended[state.template_key] || []).slice();
+                    if (previousType !== state.template_key) state.module_choices = (recommended[state.template_key] || []).slice();
                     selectOne($$('[data-pick-type]'), el);
                     refreshTools();
                     syncHidden();
@@ -406,7 +415,7 @@
                     state.team_label = el.textContent.trim();
                     selectOne($$('[data-pick-team]'), el);
                     syncHidden();
-                    $('[data-next]').disabled = !canNext();
+                    render();
                 });
             });
 
@@ -416,7 +425,7 @@
                     state.hardest_part = el.getAttribute('data-pick-focus');
                     selectOne($$('[data-pick-focus]'), el);
                     syncHidden();
-                    $('[data-next]').disabled = !canNext();
+                    render();
                 });
             });
 
@@ -458,10 +467,11 @@
                 $$('[' + pair[0] + ']').forEach(function (node) {
                     if (node.getAttribute(pair[0]) === state[pair[1]]) {
                         selectOne($$('[' + pair[0] + ']'), node);
-                        if (pair[2]) state[pair[2]] = node.textContent.trim();
+                        if (pair[2]) state[pair[2]] = (node.querySelector('.text-sm') || node).textContent.trim();
                     }
                 });
             });
+            $('[data-help-contact]').hidden = state.start_path !== 'guided';
             refreshTools();
             syncHidden();
             render();

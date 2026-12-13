@@ -25,7 +25,9 @@ test('first-login workspace flow opens for a verified user with no tenants', fun
         ->assertSeeText('Set up your workspace')
         ->assertSeeText('Guided launch')
         ->assertSeeText('No surprise billing')
-        ->assertSeeText('Field-ready base')
+        ->assertSeeText('Private workspace')
+        ->assertSeeText('Publish a site separately.')
+        ->assertSeeText('Each tool is called a Branch.')
         ->assertSeeText('What should we call it?')
         ->assertSeeText('Electrician');
 });

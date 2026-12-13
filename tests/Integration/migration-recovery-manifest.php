@@ -3,6 +3,54 @@
 declare(strict_types=1);
 
 return [
+    '2026_12_13_001500_create_marketplace_video_likes.php' => [
+        'test' => 'tests/Integration/MarketplaceVideoMySqlRecoveryTest.php',
+        'scenarios' => ['Restore interrupted video and member foreign keys while preserving the liked edition through replay and application rollback.'],
+    ],
+    '2026_12_12_153000_create_marketplace_market_programs.php' => [
+        'test' => 'tests/Integration/MarketProgramsMySqlRecoveryTest.php',
+        'scenarios' => ['Repair interrupted booth invoice and market preference indexes on replay without losing prior choices.'],
+    ],
+    '2026_12_12_150000_create_marketplace_vendor_accounts.php' => [
+        'test' => 'tests/Integration/MarketplaceVendorMySqlRecoveryTest.php',
+        'scenarios' => ['Repair missing event-scoped maker, contact and overdue hold keys after creating the vendor table and preserve recorded payments and agreements.'],
+    ],
+    '2026_12_12_110000_add_marketplace_video_comments.php' => [
+        'test' => 'tests/Integration/MarketplaceVideoMySqlRecoveryTest.php',
+        'scenarios' => ['Restore the missing video comment index after both columns exist and preserve the reviewed video edition and moderation history on replay.'],
+    ],
+    '2026_12_11_020000_create_marketplace_maker_conversations.php' => [
+        'test' => 'tests/Integration/MarketplaceMySqlRecoveryTest.php',
+        'scenarios' => ['Restore a missing message relationship and deduplication index while preserving conversations and follower opt-outs on replay.'],
+    ],
+    '2026_12_11_030000_add_saved_event_change_alert_preferences.php' => [
+        'test' => 'tests/Integration/MarketplaceMySqlRecoveryTest.php',
+        'scenarios' => ['retain existing per-event email consent while repairing a missing SMS column and outbox index'],
+    ],
+    '2026_12_11_010000_add_direct_shopify_channel_to_variants.php' => [
+        'test' => 'tests/Integration/MarketplaceMySqlRecoveryTest.php',
+        'scenarios' => ['retained installation column before nullable legacy fields and unique index; preserve legacy and standalone rows on rerun'],
+    ],
+    '2026_12_11_000000_create_marketplace_event_alerts.php' => [
+        'test' => 'tests/Integration/MarketplaceMySqlRecoveryTest.php',
+        'scenarios' => ['restore a missing alert foreign key and deduplication index after committed DDL while retaining an existing delivery'],
+    ],
+    '2026_12_10_220000_create_marketplace_social_logins.php' => [
+        'test' => 'tests/Integration/MarketplaceMySqlRecoveryTest.php',
+        'scenarios' => ['Restore the provider subject uniqueness and identity relationship after partial DDL while retaining the original confirmed association.'],
+    ],
+    '2026_12_08_010000_add_market_cover_and_redirect.php' => [
+        'test' => 'tests/Integration/MarketplaceMySqlRecoveryTest.php',
+        'scenarios' => ['Resume after an event cover was stored and before the superseded market link was created.'],
+    ],
+    '2026_12_08_140000_create_marketplace_social_communities.php' => [
+        'test' => 'tests/Integration/MarketplaceMySqlRecoveryTest.php',
+        'scenarios' => ['Replay circle and friendship indexes after partial DDL, preserving the original block and supporter opt-out.'],
+    ],
+    '2026_12_08_110000_create_marketplace_returns.php' => [
+        'test' => 'tests/Integration/MarketplaceMySqlRecoveryTest.php',
+        'scenarios' => ['Restore the request uniqueness and line status indexes after durable table creation, retaining the original buyer correspondence on replay.'],
+    ],
     '2026_12_08_110000_create_marketplace_local_ads.php' => [
         'test' => 'tests/Integration/MarketplaceMySqlRecoveryTest.php',
         'scenarios' => ['Restore the eligible-date and daily viewer/report deduplication indexes after interrupted DDL, retaining approval and measured totals.'],
@@ -47,6 +95,10 @@ return [
         'test' => 'tests/Integration/WorkspaceCarrierKeyMySqlRecoveryTest.php',
         'scenarios' => ['first table durably created without primary/foreign keys before the second table',
             'review table present without foreign key, and ownership backfill committed before migration bookkeeping'],
+    ],
+    '2026_12_07_234000_create_marketplace_channel_variants_table.php' => [
+        'test' => 'tests/Integration/MarketplaceMySqlRecoveryTest.php',
+        'scenarios' => ['Resume after a retained selection table loses its deduplication and source lookup indexes, preserving seller choices across replay and rollback.'],
     ],
     '2026_12_03_220000_create_marketplace_studio_live_shows.php' => [
         'test' => 'tests/Integration/MarketplaceVideoMySqlRecoveryTest.php',

@@ -7,14 +7,18 @@ use App\Models\Marketplace\Audit;
 use App\Models\Marketplace\Connection;
 use App\Models\Marketplace\Listing;
 use App\Models\Marketplace\Maker;
+use App\Models\Marketplace\Market;
 use App\Models\Marketplace\MarketOrganizer;
 use App\Models\Marketplace\Operation;
 use App\Models\Marketplace\Order;
 use App\Models\Marketplace\OrderLine;
 use App\Models\Marketplace\PickupLocation;
 use App\Models\Marketplace\RateAgreement;
+use App\Models\Marketplace\Setting;
 use App\Models\Marketplace\Statement;
 use App\Models\Marketplace\WebhookEvent;
+use App\Services\Marketplace\MakerPlus;
+use App\Services\Marketplace\MakerPlusOrganizerInvites;
 use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\MarketplaceCatalog;
 use App\Services\Marketplace\MarketplaceCheckout;
@@ -23,10 +27,18 @@ use App\Services\Marketplace\MarketplaceOrders;
 use App\Services\Marketplace\MarketplaceRates;
 use App\Services\Marketplace\MarketplaceShopify;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 class OperatorController extends Controller
 {
+    public function stripeSandbox(Request $request, \App\Services\Marketplace\MarketplaceStripeSandbox $sandbox)
+    {
+        $data = $request->validate(['uuid' => ['required', 'uuid']]);
+
+        return redirect()->away($sandbox->start($request->user(), $data['uuid']));
+    }
+
     public function index(Request $request, MarketplaceAccess $access, MarketplaceCheckout $checkout, MarketplaceRates $rates)
     {
         $tab = $request->query('tab', 'overview');
@@ -43,14 +55,28 @@ class OperatorController extends Controller
             ? ($merchantTenant->brandProfile?->display_name ?: app(\App\Services\Tenancy\TenantBrandProfileService::class)->defaultAttributes($merchantTenant)['display_name'])
             : 'Dedicated merchant';
 
+        $requests = $tab === 'markets' ? MarketOrganizer::whereIn('status', ['requested', 'approved'])
+            ->with('identity:id,email', 'market:id,name,slug,starts_at,ends_at,address,timezone,status,superseded_by_market_id', 'market.source')->orderByRaw("case when status = 'requested' then 0 else 1 end")
+            ->latest('id')->paginate(15, ['*'], 'organizers')->withQueryString()->fragment('organizer-access') : null;
+        // Only load the lightweight date list for a page with an unlisted request.
+        $needsDates = $requests?->getCollection()->contains(fn ($claim) => $claim->status === 'requested' && ! $claim->market_id)
+            && $access->canConfirmOrganizer($request->user());
+
         return view('marketplace.operator', [
             ...$report,
-            'organizerRequests' => $tab === 'markets' ? MarketOrganizer::whereIn('status', ['requested', 'approved'])
-                ->with('identity:id,email', 'market:id,name')->orderByRaw("case when status = 'requested' then 0 else 1 end")
-                ->latest('id')->paginate(15, ['*'], 'organizers')->withQueryString()->fragment('organizer-access') : null,
+            'plusRequests' => $tab === 'makers' ? app(MakerPlus::class)->invitations()
+                ->orderBy('requested_at')->orderBy('shop.id')->paginate(15, ['*'], 'plus_requests')
+                ->withQueryString()->fragment('plus-requests') : null,
+            'plusOrganizerRequests' => $tab === 'makers' ? app(MakerPlusOrganizerInvites::class)->requests()
+                ->paginate(15, ['*'], 'plus_organizers')->withQueryString()->fragment('plus-organizers') : null,
+            'organizerRequests' => $requests,
+            'claimDates' => $needsDates ? Market::whereIn('status', ['draft', 'published'])->whereNull('superseded_by_market_id')
+                ->where('ends_at', '>=', now())->orderBy('starts_at')->orderBy('name')
+                ->get(['id', 'name', 'address', 'starts_at', 'ends_at', 'timezone', 'status']) : collect(),
             'markets' => \App\Models\Marketplace\Market::with('makers', 'pickupLocation')->latest('starts_at')->limit(100)->get(),
             'tab' => $tab, 'settings' => $settings, 'connection' => Connection::query()->find($settings->connection_id), 'blockers' => $checkout->blockers(),
             'merchantStore' => $merchantStore, 'consoleBusinessName' => $brandName,
+            'stripeSandbox' => $tab === 'payments' ? app(\App\Services\Marketplace\MarketplaceStripeSandbox::class) : null,
             'consoleBusinessHint' => filled($context['confirmed_at'] ?? null) ? ($context['specialty'] ?? null) : null,
             'walletConnection' => app(\App\Services\Marketplace\MarketplaceWallet::class)->connection(),
             'makers' => Maker::query()->with('memberships')->latest('id')->limit(100)->get(), 'listings' => Listing::query()->with('maker', 'levels')->latest('id')->limit(100)->get(),
@@ -76,33 +102,38 @@ class OperatorController extends Controller
     public function settings(Request $request, MarketplaceAccess $access)
     {
         $data = $request->validate(['shipping_policy' => 'nullable|string|max:20000', 'return_policy' => 'nullable|string|max:20000', 'privacy_policy' => 'nullable|string|max:20000', 'support_email' => 'nullable|email:rfc|max:254', 'promotion_subsidy_limit' => ['required', 'regex:/^[0-9]{1,5}(\.[0-9]{1,2})?$/']]);
-        $settings = $access->settings();
-        $readiness = $settings->readiness ?? [];
-        foreach (['merchant_setup', 'shipping', 'tax', 'guest_checkout', 'policies'] as $key) {
-            $readiness[$key] = $request->boolean($key);
-        }
-        $readiness['promotion_subsidy_limit_cents'] = MarketplaceShopify::cents($data['promotion_subsidy_limit']);
-        if (config('marketplace.checkout_provider') === 'everbranch') {
-            $native = $request->validate(['shipping_per_maker' => ['required', 'regex:/^[0-9]{1,5}(\.[0-9]{1,2})?$/'], 'promotion_percent' => ['required', 'numeric', 'min:0', 'max:100']]);
-            $readiness['shipping_per_maker_cents'] = MarketplaceShopify::cents($native['shipping_per_maker']);
-            $readiness['promotion_bps'] = MarketplaceShopify::cents((string) $native['promotion_percent']);
-            $readiness['free_shipping_promotion'] = $request->boolean('free_shipping_promotion');
-            if ($readiness['free_shipping_promotion']) {
-                $request->validate(['free_shipping_credit' => ['required', 'regex:/^[0-9]{1,5}(\.[0-9]{1,2})?$/'], 'free_shipping_approved' => 'required|accepted']);
-                $readiness['free_shipping_credit_per_maker_cents'] = MarketplaceShopify::cents($request->input('free_shipping_credit'));
-                abort_unless($readiness['free_shipping_credit_per_maker_cents'] > 0, 422, 'Define a positive maker shipping credit.');
-                $readiness['free_shipping_approved_by'] = $request->user()->id;
-            }
-        }
-        $readiness['methods'] = [];
-        foreach (['shop_pay', 'apple_pay', 'google_pay', 'paypal', 'cards'] as $method) {
-            $readiness['methods'][$method] = $request->boolean('methods.'.$method);
-        }
-        unset($data['promotion_subsidy_limit']);
-        $settings->forceFill([...$data, 'readiness' => $readiness, 'checkout_enabled' => $request->boolean('checkout_enabled')])->save();
-        Audit::query()->create(['actor_user_id' => $request->user()->id, 'action' => 'settings.updated', 'subject_id' => 1, 'details' => ['checkout_enabled' => $settings->checkout_enabled, 'readiness' => $readiness]]);
 
-        return back()->with('status', 'Settings saved. Checkout still requires every launch check to pass.');
+        return DB::transaction(function () use ($request, $data, $access) {
+            $settings = Setting::lockForUpdate()->findOrFail($access->settings()->id);
+            $readiness = $settings->readiness ?? [];
+            foreach (['merchant_setup', 'shipping', 'tax', 'guest_checkout', 'policies'] as $key) {
+                $readiness[$key] = $request->boolean($key);
+            }
+            $readiness['promotion_subsidy_limit_cents'] = MarketplaceShopify::cents($data['promotion_subsidy_limit']);
+            if (config('marketplace.checkout_provider') === 'everbranch') {
+                $native = $request->validate(['shipping_per_maker' => [app(\App\Services\Marketplace\MarketplaceFedEx::class)->required() ? 'exclude' : 'required', 'regex:/^[0-9]{1,5}(\.[0-9]{1,2})?$/'], 'promotion_percent' => ['required', 'numeric', 'min:0', 'max:100']]);
+                if (isset($native['shipping_per_maker'])) {
+                    $readiness['shipping_per_maker_cents'] = MarketplaceShopify::cents($native['shipping_per_maker']);
+                }
+                $readiness['promotion_bps'] = MarketplaceShopify::cents((string) $native['promotion_percent']);
+                $readiness['free_shipping_promotion'] = $request->boolean('free_shipping_promotion');
+                if ($readiness['free_shipping_promotion']) {
+                    $request->validate(['free_shipping_credit' => ['required', 'regex:/^[0-9]{1,5}(\.[0-9]{1,2})?$/'], 'free_shipping_approved' => 'required|accepted']);
+                    $readiness['free_shipping_credit_per_maker_cents'] = MarketplaceShopify::cents($request->input('free_shipping_credit'));
+                    abort_unless($readiness['free_shipping_credit_per_maker_cents'] > 0, 422, 'Define a positive maker shipping credit.');
+                    $readiness['free_shipping_approved_by'] = $request->user()->id;
+                }
+            }
+            $readiness['methods'] = [];
+            foreach (['shop_pay', 'apple_pay', 'google_pay', 'paypal', 'cards'] as $method) {
+                $readiness['methods'][$method] = $request->boolean('methods.'.$method);
+            }
+            unset($data['promotion_subsidy_limit']);
+            $settings->forceFill([...$data, 'readiness' => $readiness])->save();
+            Audit::query()->create(['actor_user_id' => $request->user()->id, 'action' => 'settings.updated', 'subject_id' => 1, 'details' => ['checkout_enabled' => $settings->checkout_enabled, 'readiness' => $readiness]]);
+
+            return back()->with('status', 'Settings saved. Review launch readiness to open checkout.');
+        });
     }
 
     public function connection(Request $request, MarketplaceShopify $shopify)
@@ -117,9 +148,22 @@ class OperatorController extends Controller
     public function maker(Request $request, int $id)
     {
         $status = $request->validate(['status' => 'required|in:approved,pending,suspended'])['status'];
-        $maker = Maker::query()->findOrFail($id);
-        abort_unless($maker->memberships()->where('active', true)->where('role', 'owner')->exists(), 422);
-        $maker->forceFill(['status' => $status, 'approved_by' => $request->user()->id, 'approved_at' => $status === 'approved' ? now() : null])->save();
+        $maker = DB::transaction(function () use ($id, $request, $status) {
+            $maker = Maker::lockForUpdate()->findOrFail($id);
+            abort_unless($maker->memberships()->where('active', true)->where('role', 'owner')->exists(), 422);
+            $details = $maker->private_details ?? [];
+            if ($status === 'approved' && $maker->status !== 'approved' && empty($details['studio_revoked'])) {
+                DB::table('marketplace_video_invitations')->insertOrIgnore(['maker_id' => $id, 'created_at' => now(), 'updated_at' => now()]);
+                unset($details['video_access_requested']);
+                Audit::create(['actor_user_id' => $request->user()->id, 'action' => 'video.pilot_invited', 'subject_id' => $id]);
+            }
+            if ($status !== 'approved') {
+                unset($details['video_trust'],$details['studio_grant']['publish']);
+            }
+            $maker->forceFill(['status' => $status, 'private_details' => $details, 'approved_by' => $request->user()->id, 'approved_at' => $status === 'approved' ? now() : null])->save();
+
+            return $maker;
+        });
         if ($status !== 'approved') {
             foreach ($maker->listings()->whereNotNull('published_revision')->get() as $listing) {
                 app(MarketplaceShopify::class)->pause($listing);
@@ -143,6 +187,7 @@ class OperatorController extends Controller
                 $listing->forceFill(['status' => 'paused', 'published_revision' => null])->save();
             }
             if ($data['action'] === 'location') {
+                abort_if(app(\App\Services\Marketplace\MarketplaceFedEx::class)->required(), 422);
                 $fee = $request->validate(['shipping_fee' => ['nullable', 'regex:/^[0-9]{1,5}(\.[0-9]{1,2})?$/']])['shipping_fee'] ?? null;
                 $listing->forceFill(['shipping_fee_cents' => $fee !== null ? MarketplaceShopify::cents($fee) : null])->save();
                 Audit::create(['actor_user_id' => $request->user()->id, 'action' => 'listing.shipping_rate_updated', 'subject_id' => $listing->id, 'details' => ['shipping_fee_cents' => $listing->shipping_fee_cents]]);
@@ -250,17 +295,32 @@ class OperatorController extends Controller
     {
         $data = $request->validate(['quantity' => 'required|integer|min:1|max:99', 'shipping_amount' => ['required', 'regex:/^[0-9]{1,5}(\.[0-9]{1,2})?$/']]);
         $line = OrderLine::query()->with('order')->findOrFail($id);
+        $case = $this->returnCase($request, $line, (int) $data['quantity']);
         $preview = $fulfillment->refundPreview($line, $data['quantity'], MarketplaceShopify::cents($data['shipping_amount']));
 
-        return view('marketplace.refund-confirm', ['line' => $line, 'preview' => $preview]);
+        return view('marketplace.refund-confirm', ['line' => $line, 'preview' => $preview, 'returnCase' => $case]);
     }
 
     public function refund(Request $request, int $id, MarketplaceFulfillment $fulfillment)
     {
         $data = $request->validate(['quantity' => 'required|integer|min:1|max:99', 'shipping_cents' => 'required|integer|min:0', 'expected_cents' => 'required|integer|min:1', 'uuid' => 'required|uuid', 'confirm' => 'required|accepted']);
-        $fulfillment->refund(OrderLine::query()->findOrFail($id), $data['quantity'], $data['shipping_cents'], $data['expected_cents'], $data['uuid'], $request->user()->id);
+        $line = OrderLine::query()->findOrFail($id);
+        $case = $this->returnCase($request, $line, (int) $data['quantity']);
+        $fulfillment->refund($line, $data['quantity'], $data['shipping_cents'], $data['expected_cents'], $case?->refundKey() ?? $data['uuid'], $request->user()->id);
 
         return redirect('/marketplace/operations?tab=orders')->with('status', 'Refund sent to the original provider. Supplier adjustments follow verified refund completion.');
+    }
+
+    private function returnCase(Request $request, OrderLine $line, int $quantity): ?\App\Models\Marketplace\MakerReturn
+    {
+        if (! $request->has('return_id')) {
+            return null;
+        }
+        $id = $request->validate(['return_id' => 'required|integer|min:1'])['return_id'];
+        $case = $line->returns()->where('status', 'received')->findOrFail($id);
+        abort_unless($case->quantity === $quantity, 409, 'The quantity must match the items received by the maker.');
+
+        return $case;
     }
 
     public function statement(Request $request, MarketplaceOrders $orders)

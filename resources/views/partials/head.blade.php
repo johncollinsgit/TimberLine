@@ -42,7 +42,7 @@
 <meta property="og:type" content="website">
 <meta property="og:url" content="{{ url()->current() }}">
 <meta property="og:image" content="{{ $mfOgImage }}">
-<meta name="twitter:card" content="summary">
+<meta name="twitter:card" content="{{ $twitter_card ?? 'summary' }}">
 <meta name="twitter:title" content="{{ $mfPageTitle }}">
 <meta name="twitter:description" content="{{ $mfDescription }}">
 <meta name="twitter:image" content="{{ $mfOgImage }}">

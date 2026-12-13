@@ -1,0 +1,9 @@
+[[extensions]]
+type = "order_attribution_config"
+name = "Markets & Makers order source"
+handle = "markets-and-makers-order-source"
+uid = "37856aff-b567-97b0-f500-784af4fef795eeda9fb8"
+
+[[extensions.definitions]]
+handle = "markets-and-makers"
+display_name = "Markets & Makers"

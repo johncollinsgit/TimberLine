@@ -1,9 +1,11 @@
 <?php
 
+use App\Models\Marketplace\Audit;
 use App\Models\Marketplace\CommunityEntry;
 use App\Models\Marketplace\CommunityPhoto;
 use App\Models\Marketplace\Identity;
 use App\Models\Marketplace\Maker;
+use App\Models\Marketplace\MakerVideo;
 use App\Models\Marketplace\Membership;
 use App\Models\User;
 use Illuminate\Http\UploadedFile;
@@ -32,6 +34,63 @@ beforeEach(function (): void {
     $this->review = 'https://app.community.test/marketplace/operations/community';
     $this->shopper = Identity::create(['email' => 'secret@example.test', 'name' => 'Private profile name', 'active' => true]);
     $this->other = Identity::create(['email' => 'other@example.test', 'active' => true]);
+});
+
+test('members report public videos once per edit and staff can return an edit without exposing the reporter', function (): void {
+    $maker = Maker::create(['slug' => 'pottery', 'name' => 'Pottery studio', 'city' => 'Easley', 'story' => 'Local clay.', 'status' => 'approved']);
+    $video = MakerVideo::create(['maker_id' => $maker->id, 'title' => 'Wheel work', 'format' => 'short', 'source_path' => 'private/raw.mp4',
+        'source_type' => 'video/mp4', 'render_path' => 'render.mp4', 'status' => 'approved', 'publish_at' => now(), 'revision' => 2]);
+    $page = $this->market.'/watch/'.$video->id;
+    $report = $this->community.'/network/reports/video/'.$video->id;
+    $data = ['topic' => 'rights', 'reason' => 'Review the photo at the beginning.'];
+    $this->get($page)->assertOk()->assertSeeText('Sign in to report this video');
+    $this->post($report, $data)->assertForbidden();
+    $this->withSession(['marketplace_identity' => $this->shopper->id]);
+    $this->get($page)->assertOk()->assertSeeText('Report this video')->assertSee($report);
+    $this->post($report, ['topic' => 'invalid', 'reason' => 'Details'])->assertSessionHasErrors('topic');
+    $this->post($report, $data)->assertRedirect();
+    $this->post($report, $data)->assertRedirect();
+    $flag = DB::table('marketplace_social_reports')->sole();
+    $resolve = $this->review.'/social-reports/'.$flag->id;
+    $hide = ['action' => 'hide_video', 'note' => 'Please remove the image at the start.'];
+    $this->get($page)->assertOk()->assertDontSee($data['reason']);
+    $this->actingAs($this->operator)->get($this->review.'?filter=reported')->assertOk()
+        ->assertSeeText('Copied work or privacy concern')->assertSeeText('Watch reported video')->assertDontSee($this->shopper->email);
+    $this->post($resolve, ['action' => 'hide_video'])->assertSessionHasErrors('note');
+    $video->update(['revision' => 3]);
+    $this->post($resolve, $hide)->assertConflict();
+    $this->get($this->review.'?filter=reported')->assertSeeText('The reported edit is no longer public.');
+    $this->post($resolve, ['action' => 'dismiss'])->assertRedirect();
+    $this->post($report, $data)->assertRedirect();
+    $second = DB::table('marketplace_social_reports')->whereNull('reviewed_at')->sole();
+    $this->post($this->review.'/social-reports/'.$second->id, $hide)->assertRedirect();
+    $this->post($this->review.'/social-reports/'.$second->id, $hide)->assertRedirect();
+    $this->get($page)->assertNotFound();
+    $this->post($report, $data)->assertNotFound();
+    expect($video->fresh()->status)->toBe('changes')->and($video->fresh()->review_note)->toBe($hide['note'])
+        ->and($video->fresh()->publish_at)->toBeNull()->and(DB::table('marketplace_social_reports')->whereNull('reviewed_at')->count())->toBe(0);
+    $audit = Audit::where('action', 'community.video_hidden')->sole();
+    expect($audit->actor_user_id)->toEqual($this->operator->id)->and($audit->subject_id)->toEqual($second->id)
+        ->and($audit->details['target_id'])->toEqual($video->id)->and($audit->details['revision'])->toEqual(3);
+});
+
+test('business reports keep existing operator controls and never accept a video action for a shop', function (): void {
+    $maker = Maker::create(['slug' => 'weaver', 'name' => 'Weaver', 'city' => 'Easley', 'story' => 'Textiles.', 'status' => 'approved']);
+    $page = $this->market.'/makers/weaver';
+    $report = $this->community.'/network/reports/maker/'.$maker->id;
+    $this->withSession(['marketplace_identity' => $this->shopper->id]);
+    $this->get($page)->assertOk()->assertSeeText('Report this business')->assertSee($report);
+    $this->post($report, ['reason' => 'Please check the store name.'])->assertRedirect();
+    $flag = DB::table('marketplace_social_reports')->sole();
+    $resolve = $this->review.'/social-reports/'.$flag->id;
+    $this->actingAs($this->operator)->get($this->review.'?filter=reported')->assertOk()
+        ->assertSeeText('Review business')->assertSeeText('Suspend business')->assertDontSeeText('Hide this video');
+    $this->post($resolve, ['action' => 'hide_video', 'note' => 'Wrong action'])->assertUnprocessable();
+    expect($maker->fresh()->status)->toBe('approved');
+    $this->post($resolve, ['action' => 'review'])->assertRedirect();
+    expect(Audit::where('action', 'community.profile_report_reviewed')->sole()->details['target_kind'])->toBe('maker');
+    $maker->update(['status' => 'suspended']);
+    $this->post($report, ['reason' => 'A private shop.'])->assertNotFound();
 });
 
 test('a submitted customer photo is reviewed before publication and separately requires revocable owner permission to feature', function (): void {
@@ -64,14 +123,17 @@ test('a submitted customer photo is reviewed before publication and separately r
     $this->post($decision, ['action' => 'feature'])->assertConflict();
     $this->get($this->community.'/featured')->assertOk()->assertDontSee($featuredPhoto, false);
     $this->get($featuredPhoto)->assertNotFound();
+    $this->get($this->community)->assertDontSee($featuredPhoto, false);
     $this->withSession(['marketplace_identity' => $this->shopper->id])->post($consent, ['allowed' => 1])->assertRedirect();
     $this->post($decision, ['action' => 'feature'])->assertRedirect();
     $this->get($this->community.'/featured')->assertOk()->assertSee($featuredPhoto, false);
+    $this->get($this->community)->assertSee($featuredPhoto, false);
     $this->get($featuredPhoto)->assertOk()->assertHeader('Content-Type', 'image/jpeg');
     $this->post($consent, ['allowed' => 0])->assertRedirect();
     $this->get($this->community.'/featured')->assertDontSee($featuredPhoto, false);
     $this->get($featuredPhoto)->assertNotFound();
     $this->get($photo)->assertOk();
+    $this->get($this->community)->assertDontSee($featuredPhoto, false);
     $this->post($this->community.'/entries/'.$item->id.'/withdraw')->assertRedirect();
     $this->withSession(['marketplace_identity' => null])->get($photo)->assertNotFound();
     $this->get($this->community.'/posts/'.$item->id)->assertNotFound();
@@ -112,6 +174,7 @@ test('maker attribution requires approved ownership and published posts enter th
     $this->post($this->review.'/'.$post->id, ['action' => 'approve'])->assertRedirect();
     $this->get($this->market.'/')->assertOk()->assertSee('Fresh from the press');
     $this->get($this->community.'?maker=maple-studio')->assertSee('Fresh from the press')->assertDontSee('False brand');
+    $this->get($this->market.'/makers/maple-studio')->assertOk()->assertSee('Fresh from the press')->assertSee($thread.'#comments', false);
     $this->withSession(['marketplace_identity' => $this->other->id]);
     $this->post($thread.'/comments', ['request_key' => (string) Str::uuid(), 'actor' => 'customer', 'body' => 'Love the ink texture'])->assertRedirect();
     $reply = CommunityEntry::where('parent_id', $post->id)->sole();
@@ -131,6 +194,7 @@ test('maker attribution requires approved ownership and published posts enter th
     $this->get($thread)->assertNotFound();
     $this->post($this->community.'/entries/'.$reply->id.'/like', ['liked' => 1])->assertNotFound();
     $this->get($this->market.'/')->assertDontSee('Fresh from the press');
+    $this->get($this->market.'/makers/maple-studio')->assertOk()->assertDontSee('Fresh from the press');
 });
 
 test('reactions and approved replies deliver private deduplicated notifications pointing to the correct conversation page', function (): void {
@@ -168,4 +232,47 @@ test('reactions and approved replies deliver private deduplicated notifications 
     $this->post($this->review.'/'.$reply->id, ['action' => 'hide'])->assertRedirect();
     $this->get($inbox)->assertDontSee('Someone commented');
     $this->get($permalink)->assertNotFound();
+});
+
+test('photo viewer shares visible reactions, paged public comments and the moderated reply path', function (): void {
+    $post = CommunityEntry::create([
+        'request_key' => (string) Str::uuid(), 'identity_id' => $this->other->id, 'actor_kind' => 'customer',
+        'public_name' => 'Blue pottery', 'body' => 'Just glazed', 'status' => 'published', 'published_at' => now()->subHour(),
+    ]);
+    CommunityPhoto::create(['entry_id' => $post->id, 'alt' => 'A blue plate', 'jpeg' => base64_encode('fixture')]);
+    $url = $this->community.'/entries/'.$post->id;
+    $discussion = $this->community.'/posts/'.$post->id;
+    $this->get($this->community)->assertOk()->assertSee('data-photo-entry="'.$url.'"', false);
+    $this->get($url)->assertRedirect($discussion);
+    $this->getJson($url)->assertOk()->assertJsonPath('author', 'Blue pottery')
+        ->assertJsonPath('like', null)->assertJsonPath('reply', null)->assertJsonPath('likes', 0)->assertJsonPath('total', 0)
+        ->assertDontSee('other@example.test')->assertDontSee('request_key')->assertDontSee('identity_id');
+    $this->postJson($url.'/like', ['liked' => true])->assertForbidden();
+    $this->withSession(['marketplace_identity' => $this->shopper->id]);
+    foreach ([true, true, false] as $liked) {
+        $this->postJson($url.'/like', ['liked' => $liked])->assertOk()->assertJson(['liked' => $liked, 'likes' => (int) $liked]);
+    }
+    $this->postJson($url.'/like', ['liked' => true])->assertOk();
+    $reply = ['request_key' => (string) Str::uuid(), 'actor' => 'customer', 'body' => 'Where can I see this?'];
+    $this->postJson($discussion.'/comments', $reply)->assertStatus(202);
+    $this->postJson($discussion.'/comments', $reply)->assertStatus(202);
+    expect($post->replies()->count())->toBe(1);
+    $this->getJson($url)->assertOk()->assertJsonPath('liked', true)->assertJsonPath('total', 0)
+        ->assertJsonPath('reply', $discussion.'/comments')->assertDontSee('Where can I see this?');
+    $first = $post->replies()->sole();
+    $first->update(['status' => 'published', 'published_at' => now()->subMinute()]);
+    $this->getJson($this->community.'/entries/'.$first->id)->assertNotFound();
+    foreach (range(1, 20) as $n) {
+        $first->replicate()->fill(['request_key' => (string) Str::uuid(), 'body' => 'Comment '.$n, 'published_at' => now()])->save();
+    }
+    $page = $this->getJson($url)->assertOk()->assertJsonPath('total', 21)->assertJsonCount(20, 'comments')
+        ->assertJsonPath('comments.0.text', $reply['body'])->assertDontSee('secret@example.test')->assertDontSee('Private profile name');
+    $this->getJson($page->json('next'))->assertOk()->assertJsonPath('comments.0.text', 'Comment 20')->assertJsonPath('next', null);
+    CommunityPhoto::create(['entry_id' => $first->id, 'alt' => 'A place setting', 'jpeg' => base64_encode('fixture')]);
+    $child = $this->community.'/entries/'.$first->id;
+    $this->getJson($child)->assertOk()->assertJsonPath('likes', 0)->assertJsonPath('reply', $discussion.'/comments');
+    $this->withSession(['marketplace_identity' => null])->getJson($url)->assertOk()->assertJsonPath('liked', false);
+    $post->update(['status' => 'withdrawn']);
+    $this->getJson($url)->assertNotFound();
+    $this->getJson($child)->assertNotFound();
 });

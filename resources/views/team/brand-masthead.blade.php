@@ -5,6 +5,11 @@
     .eb-teams-product-brand .eb-teams-product-lockup { display: flex; align-items: center; gap: 10px; min-height: 50px; padding: 10px 28px; background: #fff; }
     .eb-teams-product-brand .eb-teams-product-leaf { display: block; flex: 0 0 24px; width: 24px; height: 24px; background-repeat: no-repeat; background-position: center; background-size: contain; }
     .eb-teams-product-brand .eb-teams-product-lockup strong { color: inherit; font: inherit; font-weight: 650; letter-spacing: -.025em; overflow-wrap: anywhere; }
+    .eb-teams-product-brand .eb-teams-product-lockup.has-carved .eb-teams-product-leaf { display: none; }
+    .eb-teams-product-brand .eb-teams-product-lockup.has-carved strong { display: block; width: 232px; max-width: 100%; height: 26px; color: transparent; background: var(--teams-carved) left center / contain no-repeat; }
+    @media (forced-colors: active) {
+        .eb-teams-product-brand .eb-teams-product-lockup.has-carved strong { color: CanvasText; background: none; height: auto; }
+    }
     @media (max-width: 639px) {
         .eb-teams-product-brand .eb-teams-product-lockup { min-height: 48px; padding: 10px 16px; font-size: 17px; }
     }
@@ -25,7 +30,7 @@
             @endfor
         </span>
     </div>
-    <div class="eb-teams-product-lockup">
+    <div class="eb-teams-product-lockup" data-teams-carved="{{ asset('teams-workspace/brand/everbranch-teams-carved.svg') }}">
         <span class="eb-teams-product-leaf" aria-hidden="true" style="background-image: url('{{ asset('brand/everbranch-mark.svg') }}')"></span>
         <strong>Everbranch Teams</strong>
     </div>

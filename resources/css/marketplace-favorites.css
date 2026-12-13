@@ -35,3 +35,7 @@
 .market-notices time { color: var(--muted); font-size: .85rem; }
 .market-notices .inline-actions { margin-top: .6rem; }
 .notice-unread { font-weight: 700; color: var(--leaf); }
+
+.top-eight-maker { flex-wrap: wrap; }
+.top-eight-cover { flex: 0 0 100%; width: 100%; height: auto; aspect-ratio: 9/4; object-fit: cover; border-radius: .55rem; }
+.top-eight-cover[src$="/modern-forestry/pouring-candles.webp"] { object-position: 50% 8%; }

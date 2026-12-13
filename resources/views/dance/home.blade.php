@@ -25,8 +25,9 @@
         </div>
         <div class="program-grid">
         @foreach($collections as $slug => $collection)
+            @php($photo = $collection['cardPhoto'] ?? $collection)
             <a class="program-card" href="/programs/{{ $slug }}">
-                <div class="card-photo {{ $collection['image'] }}"><img loading="lazy" src="/dance/images/{{ $collection['image'] }}.webp" alt="{{ $collection['alt'] }}" width="640" height="480"></div>
+                <div class="card-photo {{ $photo['image'] }}"><img loading="lazy" src="/dance/images/{{ $photo['image'] }}.webp" alt="{{ $photo['alt'] }}" width="640" height="480"></div>
                 <div class="card-body"><p class="eyebrow">{{ $collection['label'] }}</p><h3>{{ $collection['title'] }}</h3><p class="card-description">{{ $collection['description'] }}</p>
                     <span class="card-link">{{ $slug === 'camps' ? 'Explore camps' : 'Explore classes' }}</span>
                 </div>

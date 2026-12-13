@@ -103,11 +103,11 @@
           <div class="flex items-center justify-between gap-2">
             <div class="text-[10px] uppercase tracking-[0.2em] text-amber-800">Top Shelf Scents</div>
             @if($activeTopShelfMissingSlots > 0)
-              <div class="text-[11px] font-medium text-rose-200">
+              <div class="text-[11px] font-medium text-rose-800">
                 {{ $activeTopShelfMissingSlots }} of {{ $activeTopShelfTotalSlots }} slots need a scent
               </div>
             @else
-              <div class="text-[11px] font-medium text-emerald-200">All slots selected</div>
+              <div class="text-[11px] font-medium text-emerald-800">All slots selected</div>
             @endif
           </div>
           <div class="mt-3 grid gap-2 md:grid-cols-2 xl:grid-cols-3">
@@ -132,7 +132,7 @@
                   @endforeach
                 </select>
                 @if(! $slotSelected)
-                  <div class="text-[11px] font-medium text-rose-200">Required</div>
+                  <div class="text-[11px] font-medium text-rose-800">Required</div>
                 @endif
               </div>
             @endforeach
@@ -266,7 +266,7 @@
               wire:target="removeItem"
               title="Remove"
               aria-label="Remove"
-              class="h-10 w-10 rounded-xl border border-red-400/20 bg-red-500/10 text-xs text-red-100 disabled:cursor-not-allowed disabled:opacity-50 md:w-auto md:px-3"
+              class="h-10 w-10 rounded-xl border border-red-400/20 bg-red-500/10 text-xs text-red-800 disabled:cursor-not-allowed disabled:opacity-50 md:w-auto md:px-3"
             >
               <span class="md:hidden" aria-hidden="true">
                 <svg viewBox="0 0 20 20" fill="currentColor" class="mx-auto h-4 w-4">

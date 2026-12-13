@@ -18,15 +18,15 @@ class MarketplaceCheckout
 {
     public function __construct(private MarketplaceAccess $access, private MarketplaceRates $rates, private MarketplaceShopify $shopify) {}
 
-    public function blockers(?Connection $connection = null): array
+    public function blockers(?Connection $connection = null, bool $beforeLaunch = false): array
     {
         if (config('marketplace.checkout_provider') === 'everbranch') {
-            return app(MarketplaceNativeCheckout::class)->blockers();
+            return app(MarketplaceNativeCheckout::class)->blockers($beforeLaunch);
         }
         $settings = $this->access->settings();
         $connection ??= Connection::query()->find($settings->connection_id);
         $reasons = [];
-        if (! config('marketplace.enabled') || ! config('marketplace.checkout_enabled') || ! $settings->checkout_enabled) {
+        if (! config('marketplace.enabled') || ! config('marketplace.checkout_enabled') || (! $beforeLaunch && ! $settings->checkout_enabled)) {
             $reasons[] = 'Checkout is not enabled for the launch yet.';
         }
         if (! $connection?->verified_at) {
@@ -66,7 +66,7 @@ class MarketplaceCheckout
     {
         $done = $request->session()->get('marketplace_cleared_checkouts', []);
         $cart = $request->session()->get('marketplace_cart', []);
-        foreach (Checkout::query()->where('session_hash', $this->owner($request))->where('status', 'paid')->whereNotIn('id', $done)->get() as $checkout) {
+        foreach (Checkout::query()->where('session_hash', $this->owner($request))->where('status', 'paid')->where(fn ($q) => $q->whereNull('provider')->orWhere('provider', '!=', MarketplaceHostedShopify::PROVIDER))->whereNotIn('id', $done)->get() as $checkout) {
             foreach ($checkout->snapshot['lines'] as $line) {
                 $key = $line['cart_key'];
                 if (isset($cart[$key])) {
@@ -105,10 +105,12 @@ class MarketplaceCheckout
     public function add(Request $request, Listing $listing, int $quantity, string $group): void
     {
         $this->assertAvailable($listing, $group);
+        app(SellerLaunch::class)->guard($listing, $group);
         $cart = $request->session()->get('marketplace_cart', []);
         $key = $listing->id.':'.$group;
         $total = (int) ($cart[$key]['quantity'] ?? 0) + $quantity;
         abort_unless($quantity > 0 && $total <= 99 && count($cart) < 100, 422);
+        abort_unless(app(ExternalOrderStores::class)->available($listing, $total), 423, 'This product is currently available to preview and save.');
         $selection = $request->validate(['agreement' => 'nullable|string|size:64', 'ask_id' => 'nullable|integer|min:1']);
         $policy = app(EventPickupOffers::class)->termsFor($listing, $group, $total, $this->access->identity($request), $selection);
         if ($policy) {
@@ -165,7 +167,7 @@ class MarketplaceCheckout
                 $location = $group === 'shipping' ? $listing->shipping_location_gid : PickupLocation::query()->findOrFail((int) substr($group, 7))->shopify_location_gid;
                 abort_unless(($levels[$location] ?? 0) >= $entry['quantity'], 422, 'An item no longer has enough stock for this delivery option.');
                 $policy = app(EventPickupOffers::class)->termsFor($listing, $group, $entry['quantity'], $this->access->identity($request), $entry);
-                $lines[] = [...$entry, ...$policy, ...$this->rates->checkoutAmounts($listing, $rate), 'maker_id' => $listing->maker_id, 'title' => $listing->title, 'variant_gid' => $listing->shopify_variant_gid, 'location_gid' => $location];
+                $lines[] = [...$entry, ...$policy, ...$this->rates->checkoutAmounts($listing, $rate), 'maker_id' => $listing->maker_id, 'title' => $listing->title, 'lead_time' => MakerShippingSetup::prepEstimate($listing), 'variant_gid' => $listing->shopify_variant_gid, 'location_gid' => $location];
             }
 
             $new = Checkout::query()->create(['uuid' => $uuid, 'session_hash' => $owner, 'identity_id' => $this->access->identity($request)?->id, 'connection_id' => $connection->id, 'group_key' => $group, 'status' => 'creating', 'snapshot' => ['fingerprint' => $fingerprint, 'lines' => $this->rates->allocateOrderFees($lines), 'currency' => 'USD', 'subsidy_limit_cents' => (int) ($this->access->settings()->readiness['promotion_subsidy_limit_cents'] ?? 0)], 'expires_at' => now()->addDays(10)]);

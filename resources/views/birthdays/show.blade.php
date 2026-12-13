@@ -51,7 +51,7 @@
                             <label class="text-xs uppercase tracking-[0.2em] text-zinc-500">CSV file</label>
                             <input type="file" name="import_file" accept=".csv,text/csv" class="mt-2 block w-full rounded-2xl border border-zinc-200 bg-zinc-50 px-4 py-3 text-sm text-zinc-950 file:mr-4 file:rounded-full file:border-0 file:bg-zinc-100 file:px-4 file:py-2 file:text-xs file:font-semibold file:text-zinc-950" />
                             @error('import_file')
-                                <div class="mt-2 text-sm text-rose-200">{{ $message }}</div>
+                                <div class="mt-2 text-sm text-rose-800">{{ $message }}</div>
                             @enderror
                         </div>
                         <button type="submit" class="inline-flex rounded-full border border-rose-300/30 bg-rose-100 px-5 py-3 text-sm font-semibold text-zinc-950">Preview Import</button>

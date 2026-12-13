@@ -31,7 +31,7 @@
             >
               {{ $option->name }}
               @if(isset($option->is_active) && !$option->is_active)
-                <span class="ml-2 text-[10px] uppercase tracking-wide text-amber-200/80">Inactive</span>
+                <span class="ml-2 text-[10px] uppercase tracking-wide text-amber-800">Inactive</span>
               @endif
             </button>
           </li>

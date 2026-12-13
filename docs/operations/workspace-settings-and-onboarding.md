@@ -3,6 +3,38 @@
 This source candidate extends existing tenant and account systems. It is not a
 production release claim. Follow protected PR/CI/deployment and readiness checks.
 
+## First session and operator handoff
+
+For a new maker, choose a business template at `/platform/start`, verify the account and create the workspace. The template preview uses public catalog recommendations. After sign-in, available tools depend on the workspace, membership and trial. The trial guide points to a private Website draft when that action is available. Profile completion and the first business goal are separate. Trial settings use the existing trial read permissions. The service continues to enforce reads and writes independently.
+
+For a paid owner, use **Branches → Browse branches → Add software**. Choose a tool and review its setup, cost and availability. A request can be tracked in **Setup**. Opening a guide or requesting access does not grant an entitlement. Existing tools are in **Your branches**. The owner’s setup checklist is at `/workspace/setup`.
+
+For operators, **Open workspaces** opens the photo grid at `/landlord/tenants`. Search across pages by name or slug. Switch to List for compact rows. The dashboard’s attention count links to `?onboarding_filter=needs_attention`, covering missing profiles, missing users, pending Shopify connections and open integration issues. Healthy describes these checks only. Confirm payment, shipping and financial readiness separately. Manage opens administration for that workspace. Open console and Pin require console access. The grid and login use the same local photo with a landscape fallback.
+
+## Home after activation
+
+For a direct self-service workspace, the saved business template guides Home
+until the owner confirms a Business profile. Retail and apparel owners can start
+a private website. With a saved site and editor access, Home opens the catalog
+including drafts and the website order list. These links and counts do not
+establish payment readiness. Customers opens the existing customer directory.
+General and professional businesses start with customers and documents when
+available. Explicit trade templates keep Field when enabled. The included Field
+branch alone does not select a trade.
+
+Confirm both products and services to retain both kinds of work. A saved field
+goal or existing field work adds a jobs link when permitted. Partial answers
+do not change Home. Existing operating channels, assigned workspace focus,
+manual presentation and configured Field workspaces keep their own rules.
+No profile answer enables a branch. For field managers, Add materials opens
+Inventory under Resources. Invitations require administrator access.
+
+To verify, run `tests/Feature/Dashboard/SelfServiceHomeTest.php`. Check the
+private trial redirect, then return after simulated activation with and without
+a saved website. Compare Home and action search as the owner and a restricted
+member. Verify catalog drafts, website orders and active customer counts stay
+in the current business and opening Home creates no records.
+
 ## Existing source and entry points
 
 | Purpose | Existing authority | Customer entry |

@@ -9,20 +9,19 @@
 <x-layouts::app.sidebar title="Location tracker">
     <flux:main>
         <div class="fb-workflow-shell space-y-5">
-            <section class="relative overflow-hidden rounded-3xl bg-zinc-950 px-6 py-7 text-white shadow-xl shadow-zinc-900/10 md:px-8">
-                <div class="pointer-events-none absolute -right-20 -top-24 h-64 w-64 rounded-full bg-emerald-500/20 blur-3xl"></div>
+            <section class="fb-panel px-6 py-7 md:px-8">
                 <div class="relative flex flex-wrap items-start justify-between gap-5">
                     <div class="max-w-2xl">
-                        <div class="mb-4 flex flex-wrap items-center gap-2 text-xs font-semibold uppercase tracking-[.16em] text-emerald-300"><span>{{ $tenant->name }}</span><span class="text-zinc-600">/</span><span>Location tracker</span></div>
+                        <div class="mb-4 flex flex-wrap items-center gap-2 text-xs font-semibold uppercase tracking-[.16em] text-emerald-800"><span>{{ $tenant->name }}</span><span class="text-zinc-600">/</span><span>Location tracker</span></div>
                         <h1 class="text-3xl font-semibold tracking-tight md:text-4xl">Your crew and company vehicles, in one live view.</h1>
-                        <p class="mt-3 max-w-xl text-sm leading-6 text-zinc-300">Connect the company Bouncie account, bring in the work vehicles, and control exactly when location sharing is active.</p>
+                        <p class="mt-3 max-w-xl text-sm leading-6 text-zinc-600">Connect the company Bouncie account, bring in the work vehicles, and control exactly when location sharing is active.</p>
                     </div>
-                    <a href="{{ route('field-service.index') }}" class="rounded-xl bg-white/10 px-4 py-2.5 text-sm font-semibold text-white backdrop-blur transition hover:bg-white/15">Back to field service</a>
+                    <a href="{{ route('field-service.index') }}" class="fb-btn fb-btn-secondary">Back to field service</a>
                 </div>
                 <div class="relative mt-7 grid gap-2 sm:grid-cols-3">
-                    <div class="rounded-2xl bg-white/10 px-4 py-3 backdrop-blur"><div class="flex items-center gap-2 text-sm font-semibold"><span class="grid h-6 w-6 place-items-center rounded-full {{ $isConnected || $hasDemoBouncieFeed ? 'bg-emerald-400 text-zinc-950' : 'bg-white/10 text-white' }}">1</span>{{ $hasDemoBouncieFeed ? 'Load demo telemetry' : 'Connect Bouncie' }}</div><p class="mt-1 pl-8 text-xs text-zinc-300">{{ $hasDemoBouncieFeed ? 'Two fictional company-van feeds are ready' : ($isConnected ? 'Connected and secure' : 'Waiting for authorization') }}</p></div>
-                    <div class="rounded-2xl bg-white/10 px-4 py-3 backdrop-blur"><div class="flex items-center gap-2 text-sm font-semibold"><span class="grid h-6 w-6 place-items-center rounded-full {{ $mappedCount ? 'bg-emerald-400 text-zinc-950' : 'bg-white/10 text-white' }}">2</span>Import vehicles</div><p class="mt-1 pl-8 text-xs text-zinc-300">{{ $mappedCount }} linked · {{ count($bouncieVehicles) }} available</p></div>
-                    <div class="rounded-2xl bg-white/10 px-4 py-3 backdrop-blur"><div class="flex items-center gap-2 text-sm font-semibold"><span class="grid h-6 w-6 place-items-center rounded-full {{ $policyReady && $settings->bouncie_tracking_enabled ? 'bg-emerald-400 text-zinc-950' : 'bg-white/10 text-white' }}">3</span>Turn on live view</div><p class="mt-1 pl-8 text-xs text-zinc-300">{{ $policyReady ? ($settings->bouncie_tracking_enabled ? 'Company vans are enabled' : 'Ready when you are') : 'Policy approval required' }}</p></div>
+                    <div class="rounded-lg border border-zinc-200 bg-zinc-50 px-4 py-3"><div class="flex items-center gap-2 text-sm font-semibold"><span class="grid h-6 w-6 place-items-center rounded-full {{ $isConnected || $hasDemoBouncieFeed ? 'bg-emerald-100 text-emerald-900' : 'bg-zinc-200 text-zinc-800' }}">1</span>{{ $hasDemoBouncieFeed ? 'Load demo telemetry' : 'Connect Bouncie' }}</div><p class="mt-1 pl-8 text-xs text-zinc-600">{{ $hasDemoBouncieFeed ? 'Two fictional company-van feeds are ready' : ($isConnected ? 'Connected and secure' : 'Waiting for authorization') }}</p></div>
+                    <div class="rounded-lg border border-zinc-200 bg-zinc-50 px-4 py-3"><div class="flex items-center gap-2 text-sm font-semibold"><span class="grid h-6 w-6 place-items-center rounded-full {{ $mappedCount ? 'bg-emerald-100 text-emerald-900' : 'bg-zinc-200 text-zinc-800' }}">2</span>Import vehicles</div><p class="mt-1 pl-8 text-xs text-zinc-600">{{ $mappedCount }} linked · {{ count($bouncieVehicles) }} available</p></div>
+                    <div class="rounded-lg border border-zinc-200 bg-zinc-50 px-4 py-3"><div class="flex items-center gap-2 text-sm font-semibold"><span class="grid h-6 w-6 place-items-center rounded-full {{ $policyReady && $settings->bouncie_tracking_enabled ? 'bg-emerald-100 text-emerald-900' : 'bg-zinc-200 text-zinc-800' }}">3</span>Turn on live view</div><p class="mt-1 pl-8 text-xs text-zinc-600">{{ $policyReady ? ($settings->bouncie_tracking_enabled ? 'Company vans are enabled' : 'Ready when you are') : 'Policy approval required' }}</p></div>
                 </div>
             </section>
 

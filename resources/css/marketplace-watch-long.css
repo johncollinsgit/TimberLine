@@ -1,0 +1,325 @@
+/* The player, timed products and transcript share one playback context. */
+.page-shell.watch-long {
+    max-width: 94rem;
+    padding: 1rem clamp(1rem, 4vw, 3.25rem) 4rem;
+    overflow-wrap: anywhere;
+}
+
+.watch-long :is(#watch-shop, #watch-library, #watch-markets, .watch-product) {
+    scroll-margin-top: 6rem;
+}
+
+.watch-long-nav,
+.watch-long-actions,
+.watch-long .watch-long-item {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: .5rem 1rem;
+}
+
+.watch-long-nav {
+    margin-bottom: .8rem;
+    gap: .15rem .9rem;
+    font-size: .94rem;
+    font-weight: 650;
+}
+
+.watch-long-nav a,
+.watch-long-jump,
+.watch-long-markets a {
+    display: inline-flex;
+    align-items: center;
+    gap: .45rem;
+    min-height: 44px;
+    color: var(--leaf);
+    text-decoration: none;
+}
+
+.watch-long-nav .watch-long-theme {
+    color: var(--muted);
+    font-weight: 500;
+}
+
+.watch-long-theme::before {
+    content: "";
+    height: .95rem;
+    margin-right: .45rem;
+    border-left: 1px solid var(--line);
+}
+
+.watch-long-nav .watch-long-library-link,
+.watch-long .watch-long-jump {
+    display: none;
+}
+
+.watch-long:has([data-watch-tools]:not([hidden])) .watch-long-library-link {
+    display: inline-flex;
+    margin-left: auto;
+}
+
+.watch-long .watch-feature:not(.mm-theater) {
+    display: grid;
+    align-items: start;
+    grid-template-areas: "screen side" "info side";
+    grid-template-columns: minmax(0, 1fr) clamp(19rem, 27vw, 24rem);
+    grid-template-rows: max-content 1fr;
+    gap: .7rem clamp(1.35rem, 3vw, 2.6rem);
+}
+
+.watch-long-screen { grid-area: screen; }
+.watch-long-info { grid-area: info; min-width: 0; }
+.watch-long-side { grid-area: side; }
+
+/* Fit both portrait uploads and widescreen films without cropping the shot. */
+.watch-long-screen .market-film:not(.mm-docked) .market-film-stage.mm-ready:not(:fullscreen) {
+    width: min(100%, calc(76svh * var(--mm-ratio, 1.77778)));
+    margin-inline: auto;
+}
+.watch-long-screen .market-film:not(.mm-docked) .mm-ready.mm-portrait-film:not(:fullscreen) video[data-watch-player] {
+    height: auto;
+    aspect-ratio: var(--mm-ratio);
+}
+
+.watch-long .watch-long-screen h1 {
+    margin: .85rem 0 .35rem;
+    font-size: clamp(1.3rem, 2.25vw, 1.9rem);
+    line-height: 1.15;
+    letter-spacing: -.025em;
+    text-wrap: pretty;
+}
+
+.watch-long .film-links {
+    padding-inline: 0;
+    font-size: .92rem;
+    color: var(--leaf);
+    align-items: baseline;
+}
+
+.watch-long .film-links details[open] {
+    width: min(100%, 27rem);
+}
+
+.watch-long .film-links details[open] > div {
+    padding: 1rem;
+    background: var(--white);
+    border: 1px solid var(--line);
+    border-radius: .7rem;
+}
+
+.watch-long .film-links details input {
+    box-sizing: border-box;
+    width: 100%;
+}
+
+.watch-long-actions .watch-actions { margin: 0; }
+.watch-long-actions .watch-actions button { min-height: 44px; }
+.watch-long .film-links.watch-long-actions { align-items: center; justify-content: flex-start; }
+.watch-long .watch-long-actions summary { gap: .4rem; }
+.watch-long .watch-long-actions details { padding: 0; border: 0; }
+.watch-long .watch-long-actions details[open] { flex-basis: 100%; }
+.watch-long-info > .preserve-lines {
+    max-width: 72ch;
+    margin: .95rem 0;
+    color: var(--ink);
+    line-height: 1.65;
+}
+
+.watch-long-info > .text-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    color: var(--muted);
+    font-size: .85rem;
+}
+
+.watch-long-side {
+    display: grid;
+    gap: 1.25rem;
+    min-width: 0;
+    grid-template-columns: minmax(0, 1fr);
+}
+
+.watch-long-maker {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: .85rem;
+    border: 1px solid var(--line);
+    padding: 1.05rem;
+    border-radius: .85rem;
+    color: var(--ink);
+    background: var(--cream);
+    text-decoration: none;
+}
+
+.watch-long-maker .watch-long-cover {
+    grid-column: 1 / -1;
+    display: block;
+    width: 100%;
+    height: auto;
+    border-radius: .5rem;
+}
+
+.watch-long-maker .craft-avatar {
+    display: grid;
+    place-items: center;
+    width: 3.1rem;
+    height: 3.1rem;
+    margin: 0;
+    object-fit: cover;
+    border-radius: 50%;
+    background: var(--white);
+    color: var(--leaf);
+    font-size: 1.4rem;
+    font-weight: 700;
+}
+
+.watch-long-maker strong {
+    display: block;
+    font-size: 1.1rem;
+    line-height: 1.25;
+}
+
+.watch-long-maker > span > span {
+    display: block;
+    margin-top: .2rem;
+    font-size: .86rem;
+    line-height: 1.4;
+    color: var(--leaf);
+}
+
+.watch-long-side h2 {
+    font-size: 1.35rem;
+    margin: 0 0 .6rem;
+    line-height: 1.25;
+}
+
+.watch-long-markets a {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: .25rem .7rem;
+    border-block: 1px solid var(--line);
+    padding: .75rem .1rem;
+    line-height: 1.4;
+    font-weight: 650;
+}
+
+.watch-long-markets a + a { border-top: 0; }
+.watch-long-market-link {
+    grid-column: 2;
+    display: inline-flex;
+    align-items: center;
+    gap: .35rem;
+    color: var(--muted);
+    font-size: .87rem;
+    font-weight: 550;
+}
+
+.watch-long :is(.watch-long-nav a, .watch-long-jump):hover,
+.watch-long-markets a:hover .watch-long-market-link,
+.watch-long-maker:hover strong {
+    text-decoration: underline;
+    text-underline-offset: .24em;
+}
+
+.watch-long .watch-product {
+    padding: 1.05rem;
+    border-radius: .75rem;
+    margin-bottom: 0;
+}
+
+.watch-long .watch-product + .watch-product { margin-top: .6rem; }
+
+.watch-long .watch-product:is(:target, .watch-in-scene) {
+    border-color: var(--leaf);
+    box-shadow: inset .25rem 0 var(--leaf);
+}
+
+.watch-long .watch-long-item { justify-content: space-between; }
+.watch-long .watch-product h3 {
+    flex: 1 1 10rem;
+    margin: 0;
+    font-size: 1.08rem;
+    line-height: 1.32;
+}
+
+.watch-long .watch-product p {
+    margin: .55rem 0 0;
+    line-height: 1.5;
+    color: var(--muted);
+    font-size: .93rem;
+}
+
+.watch-long .watch-product .fine-print { font-size: .83rem; }
+.watch-long .watch-product form { margin: .9rem 0 0; }
+
+.watch-long .watch-product button.button {
+    width: 100%;
+    border-radius: .55rem;
+    min-height: 44px;
+    white-space: normal;
+}
+
+.watch-long .watch-time:not([hidden]) {
+    display: inline-flex;
+    align-items: center;
+    gap: .35rem;
+    min-height: 44px;
+    max-width: 100%;
+    padding: .5rem .75rem;
+    background: var(--cream);
+    border-radius: .5rem;
+    font-size: .86rem;
+    font-weight: 650;
+    font-variant-numeric: tabular-nums;
+    text-decoration: none;
+}
+
+.watch-long .watch-time:hover {
+    background: var(--leaf);
+    color: white;
+}
+
+.watch-long .watch-suggestions > h2 {
+    font-size: clamp(1.45rem, 2.2vw, 2rem);
+    margin: 1.6rem 0 1.25rem;
+}
+
+.watch-long .watch-suggestions .watch-grid {
+    gap: 1.75rem clamp(1rem, 2vw, 1.6rem);
+    grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr));
+}
+
+.watch-long .watch-suggestions .watch-tile { min-width: 0; }
+.watch-long .watch-suggestions .watch-tile h2 { font-size: 1.15rem; }
+
+@media (max-width: 55rem) {
+    .watch-long .watch-feature:not(.mm-theater) {
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-rows: auto;
+        grid-template-areas: "screen" "side" "info";
+        gap: 1rem;
+    }
+
+    .watch-long .watch-long-jump {
+        display: inline-flex;
+        font-size: .91rem;
+        font-weight: 650;
+        text-decoration: underline;
+        text-underline-offset: .22rem;
+    }
+
+    .watch-long-maker .watch-long-cover { display: none; }
+    .watch-long .watch-long-actions { gap: .25rem .9rem; }
+    .watch-long .watch-long-side { gap: 1rem; }
+}
+
+@media (max-width: 36rem) {
+    .page-shell.watch-long { padding-top: .25rem; }
+    .watch-long-nav { font-size: .84rem; gap: .15rem .65rem; margin-bottom: .25rem; }
+    .watch-long-nav .watch-long-theme { min-width: 0; flex: 1 1 7rem; line-height: 1.25; }
+    .watch-long .watch-long-screen h1 { margin-top: .65rem; }
+    .watch-long-maker { padding: .85rem; gap: .7rem; }
+    .watch-long .watch-product { padding: .9rem; }
+}

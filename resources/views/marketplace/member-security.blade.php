@@ -2,13 +2,17 @@
 @section('title', 'Sign-in security')
 @section('content')
 <div class="page-shell craft-auth member-security"><div class="auth-print" aria-hidden="true"></div><section class="panel stack">
-    <a class="text-link" href="{{ route('marketplace.public.account') }}">← Your account</a>
+    <a class="text-link" href="{{ route('marketplace.public.account') }}">Your account</a>
     <h1>Sign-in security</h1>
+    <form method="post" action="{{ route('marketplace.public.account.link') }}">@csrf
+        <input type="hidden" name="email" value="{{ $identity->email }}"><input type="hidden" name="entry" value="signin"><input type="hidden" name="password_setup" value="1">
+        <button class="text-link">Email me a link to set or change my password</button>
+    </form>
     <p>Authenticator sign-in is <strong>{{ $enabled ? 'on' : 'off' }}</strong> for {{ $identity->email }}.</p>
     @if(!$recent)
         <p>Confirm your email again to change your security settings.</p>
         <form method="post" action="{{ route('marketplace.public.account.link') }}">@csrf
-            <input type="hidden" name="security" value="1"><input type="hidden" name="email" value="{{ $identity->email }}">
+            <input type="hidden" name="role" value="customer"><input type="hidden" name="security" value="1"><input type="hidden" name="email" value="{{ $identity->email }}">
             <button class="button">Email me a confirmation link</button>
         </form>
     @elseif($enabled)

@@ -1,0 +1,49 @@
+<?php
+
+namespace App\Http\Controllers\Marketplace;
+
+use App\Http\Controllers\Controller;
+use App\Models\Marketplace\Operation;
+use App\Services\Marketplace\MarketplaceAccess;
+use App\Services\Marketplace\MarketplaceLaunch;
+use App\Services\Marketplace\MarketplaceSupportSms;
+use Illuminate\Http\Request;
+
+class LaunchController extends Controller
+{
+    public function show(MarketplaceAccess $access, MarketplaceLaunch $launch)
+    {
+        $settings = $access->settings();
+
+        return response()->view('marketplace.launch', [
+            'choices' => $launch->options(), 'selected' => $launch->selection($settings), 'revision' => $launch->revision($settings),
+            'merchant' => config('marketplace.checkout_provider') === 'everbranch' ? $access->store()?->tenant : null,
+            'support' => Operation::where('kind', 'mm_support_alert')->latest('id')->first(),
+        ])->header('Cache-Control', 'private, no-store');
+    }
+
+    public function receipt(MarketplaceSupportSms $support)
+    {
+        $notice = Operation::where('kind', 'mm_support_alert')->latest('id')->firstOrFail();
+        $support->refreshReceipt($notice);
+
+        return redirect()->route('marketplace.operator.launch')->with('status', 'Support delivery receipt checked.');
+    }
+
+    public function activate(Request $request, MarketplaceLaunch $launch)
+    {
+        $data = $request->validate(['revision' => 'required|string|size:64', 'channels' => 'required|array|min:1',
+            'channels.*' => ['required', 'string', 'distinct', 'regex:/^(marketplace|shopify:[1-9][0-9]*)$/D']]);
+        $launch->apply($data['channels'], $data['revision'], $request->user()->id);
+
+        return redirect()->route('marketplace.operator.launch')->with('status', 'Checkout is open for the selected sales channels.');
+    }
+
+    public function pause(Request $request, MarketplaceLaunch $launch)
+    {
+        $data = $request->validate(['revision' => 'required|string|size:64']);
+        $launch->apply([], $data['revision'], $request->user()->id);
+
+        return redirect()->route('marketplace.operator.launch')->with('status', 'New checkouts are paused. Existing orders remain in your order queue.');
+    }
+}

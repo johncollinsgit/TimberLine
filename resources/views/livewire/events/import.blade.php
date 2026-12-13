@@ -14,7 +14,7 @@
 
     <input type="file" wire:model="file" class="text-xs text-zinc-700" />
     @error('file')
-      <div class="text-xs text-red-300">{{ $message }}</div>
+      <div class="text-xs text-red-800">{{ $message }}</div>
     @enderror
     <div wire:loading wire:target="file" class="text-[11px] text-emerald-800">Uploading file…</div>
 

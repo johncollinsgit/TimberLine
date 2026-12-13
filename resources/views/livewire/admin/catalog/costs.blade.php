@@ -1,4 +1,4 @@
-<section class="mf-app-card rounded-3xl border border-zinc-200 p-5">
+<section class="fb-panel rounded-3xl border border-zinc-200 p-5">
   <div class="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
     <div>
       <div class="text-lg font-semibold text-zinc-950">Product Costs</div>
@@ -35,7 +35,7 @@
       </div>
       <div class="md:col-span-2">
         <flux:input wire:model.defer="create.shopify_variant_id" label="Variant ID" type="number" min="1" />
-        @error('create.shopify_variant_id') <div class="mt-1 text-xs text-red-300">{{ $message }}</div> @enderror
+        @error('create.shopify_variant_id') <div class="mt-1 text-xs text-red-700">{{ $message }}</div> @enderror
       </div>
       <div class="md:col-span-2">
         <flux:input wire:model.defer="create.shopify_product_id" label="Product ID" type="number" min="1" />
@@ -63,7 +63,7 @@
       </div>
       <div class="md:col-span-2">
         <flux:input wire:model.defer="create.cost_amount" label="Cost" type="number" step="0.01" min="0" />
-        @error('create.cost_amount') <div class="mt-1 text-xs text-red-300">{{ $message }}</div> @enderror
+        @error('create.cost_amount') <div class="mt-1 text-xs text-red-700">{{ $message }}</div> @enderror
       </div>
       <div class="md:col-span-1">
         <flux:input wire:model.defer="create.currency_code" label="Currency" />
@@ -175,7 +175,7 @@
 
 @if($showEdit)
   <div class="fixed inset-0 z-[9999] flex items-center justify-center fb-overlay-soft p-4" style="position: fixed; inset: 0; z-index: 99999;" data-admin-modal>
-    <div class="mf-app-card w-full max-w-4xl rounded-2xl border border-zinc-200 p-6">
+    <div class="fb-panel w-full max-w-4xl rounded-2xl border border-zinc-200 p-6">
       <div class="text-lg font-semibold text-zinc-950">Edit Cost Rule</div>
       <div class="mt-4 grid gap-3 md:grid-cols-12">
         <div class="md:col-span-2">
@@ -183,7 +183,7 @@
         </div>
         <div class="md:col-span-2">
           <flux:input wire:model.defer="edit.shopify_variant_id" label="Variant ID" type="number" min="1" />
-          @error('edit.shopify_variant_id') <div class="mt-1 text-xs text-red-300">{{ $message }}</div> @enderror
+          @error('edit.shopify_variant_id') <div class="mt-1 text-xs text-red-700">{{ $message }}</div> @enderror
         </div>
         <div class="md:col-span-2">
           <flux:input wire:model.defer="edit.shopify_product_id" label="Product ID" type="number" min="1" />
@@ -211,7 +211,7 @@
         </div>
         <div class="md:col-span-2">
           <flux:input wire:model.defer="edit.cost_amount" label="Cost" type="number" step="0.01" min="0" />
-          @error('edit.cost_amount') <div class="mt-1 text-xs text-red-300">{{ $message }}</div> @enderror
+          @error('edit.cost_amount') <div class="mt-1 text-xs text-red-700">{{ $message }}</div> @enderror
         </div>
         <div class="md:col-span-1">
           <flux:input wire:model.defer="edit.currency_code" label="Currency" />

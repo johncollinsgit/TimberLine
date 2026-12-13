@@ -1,0 +1,145 @@
+<?php
+
+namespace App\Services\Marketplace;
+
+use App\Models\Marketplace\ChannelVariant;
+use App\Models\Marketplace\Checkout;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
+
+class MarketplaceHostedShopify
+{
+    public const PROVIDER = 'shopify_channel';
+
+    public const FEE = 'hosted_store_commission';
+
+    public const GRANT = 'query HostedGrant { shop { myshopifyDomain currencyCode primaryDomain { host } } currentAppInstallation { app { id } accessScopes { handle } } }';
+
+    public const CART = 'mutation HostedCart($input: CartInput!, $channelId: ID) @inContext(channelId: $channelId) { cartCreate(input: $input) { cart { id checkoutUrl lines(first:41) { nodes { quantity merchandise { ... on ProductVariant { id price { amount currencyCode } } } } } } userErrors { field message } } }';
+
+    public function settings(string $domain): array
+    {
+        $domain = app(MakerVideoShopify::class)->shopDomain($domain);
+        $settings = app()->runningUnitTests() ? (config('marketplace.order_channels')[$domain] ?? null) : null;
+        $settings ??= app(EvergroveChannelInstallation::class)->settings($domain);
+        if (! $settings) {
+            return [];
+        }
+        $settings['app_id'] = Str::start((string) $settings['app_id'], 'gid://shopify/App/');
+
+        return $settings;
+    }
+
+    public function graph(string $domain, array $settings, string $query, array $variables = [], bool $storefront = false, ?string $buyerIp = null): array
+    {
+        $token = $settings[$storefront ? 'storefront_token' : 'admin_token'] ?? null;
+        abort_unless(filled($token), 423, 'Reconnect the maker’s Markets & Makers channel.');
+        $path = $storefront ? '/api/' : '/admin/api/';
+        $header = $storefront ? 'X-Shopify-Storefront-Access-Token' : 'X-Shopify-Access-Token';
+        $response = Http::withoutRedirecting()->acceptJson()->connectTimeout(4)->timeout(12)->withHeaders(array_filter([
+            $header => $token, 'Shopify-Storefront-Buyer-IP' => $storefront ? $buyerIp : null,
+        ]))->post('https://'.$domain.$path.config('marketplace.api_version').'/graphql.json', ['query' => $query, 'variables' => $variables ?: (object) []]);
+        // Older sales-channel grants may read published products but not inventory.
+        // Retry only these catalog queries, without the optional inventory selection.
+        if ($response->successful() && ! $storefront &&
+            in_array($query, [DirectShopifyCatalog::PAGE, DirectShopifyCatalog::OPTIONS, DirectShopifyCatalog::ONE], true) &&
+            data_get($response->json(), 'errors.0.extensions.code') === 'ACCESS_DENIED') {
+            return $this->graph($domain, $settings, str_replace(DirectShopifyCatalog::MEASUREMENTS, '', $query), $variables);
+        }
+        abort_unless($response->successful() && ! $response->json('errors') && is_array($response->json('data')), 503, 'Shopify could not confirm this request.');
+
+        return $response->json('data');
+    }
+
+    public function verify(string $domain, int $maker): array
+    {
+        $settings = $this->settings($domain);
+        abort_unless((int) ($settings['maker_id'] ?? 0) === $maker && ($settings['enabled'] ?? false), 423);
+        $data = $this->graph($domain, $settings, self::GRANT);
+        $scopes = collect(data_get($data, 'currentAppInstallation.accessScopes'))->pluck('handle');
+        abort_unless(data_get($data, 'shop.myshopifyDomain') === $domain && data_get($data, 'shop.currencyCode') === 'USD'
+            && data_get($data, 'currentAppInstallation.app.id') === $settings['app_id']
+            && $scopes->intersect(['read_orders', 'write_orders'])->isNotEmpty()
+            && $scopes->contains('unauthenticated_read_product_listings') && $scopes->contains('unauthenticated_write_checkouts'), 423, 'Verify the Markets & Makers installation and its checkout grants.');
+
+        return ['app_id' => $settings['app_id'], 'primary_host' => data_get($data, 'shop.primaryDomain.host'), 'mode' => $settings['mode']];
+    }
+
+    public function checkout(Request $request, int $selection, string $key, int $quantity): Checkout
+    {
+        return $this->checkoutItems($request, [$selection => $quantity], $key);
+    }
+
+    public function checkoutItems(Request $request, array $items, string $key, ?string $group = null): Checkout
+    {
+        abort_unless($items && count($items) <= HostedShopBag::MAX_LINES, 422);
+        ksort($items, SORT_NUMERIC);
+        $rows = ChannelVariant::publiclyVisible()->with('maker')->whereIntegerInRaw('id', array_keys($items))->get()->keyBy('id');
+        abort_unless($rows->count() === count($items), 409, 'An item has changed. Please review your bag.');
+        $row = $rows->get(array_key_first($items));
+        $owner = app(MarketplaceCheckout::class)->owner($request);
+        $lines = [];
+        foreach ($items as $id => $quantity) {
+            $item = $rows->get($id);
+            abort_unless($quantity >= 1 && $quantity <= 99 && $item->maker_id === $row->maker_id
+                && $item->shopify_store_id === $row->shopify_store_id && $item->channel_installation_id === $row->channel_installation_id
+                && $item->shop_domain === $row->shop_domain, 422);
+            abort_unless(app(StoreOrderChannels::class)->ready($item), 423, 'This product is available to preview and save.');
+            $lines[] = ['selection_id' => $item->id, 'title' => $item->title, 'option' => $item->snapshot['option'] ?? null, 'variant' => 'gid://shopify/ProductVariant/'.$item->variant_id,
+                'unit_cents' => (int) $item->snapshot['price_cents'], 'quantity' => $quantity];
+        }
+        abort_if($group !== null && $group !== app(HostedShopBag::class)->groupKey($row), 409);
+        $settings = $this->settings($row->shop_domain);
+        $first = $lines[0];
+        $attribution = count($lines) === 1 ? $request->session()->get('marketplace.channel_video_tags.'.$row->id, []) : [];
+        $checkout = Checkout::firstOrCreate(['uuid' => $key], ['provider' => self::PROVIDER, 'group_key' => 'shop:'.$row->maker_id, 'session_hash' => $owner,
+            'status' => 'creating', 'identity_id' => app(MarketplaceAccess::class)->identity($request)?->id, 'expires_at' => now()->addDay(),
+            'snapshot' => [...$first, 'lines' => $lines, 'title' => count($lines) === 1 ? $first['title'] : $row->maker->name.' shop order',
+                'quantity' => array_sum($items), 'maker_id' => $row->maker_id, 'maker' => $row->maker->name, 'domain' => $row->shop_domain,
+                'app_id' => $settings['app_id'], 'mode' => $settings['mode'], 'nonce' => Str::random(40), 'commission_bps' => $row->maker->hasRetailFeeBenefit() ? 500 : 650,
+                'unit_fee' => 20, 'commission_shop_gid' => $row->channel_installation_id ? $settings['shop_gid'] : null, 'terms' => StoreOrderChannels::TERMS, 'video_tag_id' => (($attribution['expires'] ?? 0) > now()->timestamp ? $attribution['tag'] : null)]]);
+        if ($checkout->wasRecentlyCreated && $attribution) {
+            $request->session()->forget('marketplace.channel_video_tags.'.$row->id);
+        }
+
+        return DB::transaction(function () use ($checkout, $request, $owner, $items, $settings, $row) {
+            $checkout = Checkout::lockForUpdate()->findOrFail($checkout->id);
+            $snap = $checkout->snapshot;
+            abort_unless($checkout->provider === self::PROVIDER && $checkout->session_hash === $owner && $checkout->expires_at->isFuture(), 409);
+            abort_unless($snap['domain'] === $row->shop_domain && (int) $snap['maker_id'] === (int) $row->maker_id
+                && $snap['app_id'] === $settings['app_id'] && $snap['mode'] === $settings['mode'], 409);
+            $lines = $snap['lines'] ?? [$snap];
+            abort_unless(array_column($lines, 'quantity', 'selection_id') === $items, 409, 'Your checkout items have changed.');
+            if ($checkout->status === 'ready') {
+                return $checkout;
+            }
+            abort_unless($checkout->status === 'creating', 409, 'This checkout already has a receipt.');
+            $domain = $snap['domain'];
+            $verified = $this->verify($domain, $snap['maker_id']);
+            abort_unless($verified['mode'] === $snap['mode'] && $verified['app_id'] === $snap['app_id'], 409);
+            $result = $this->graph($domain, $settings, self::CART, ['channelId' => $settings['channel_gid'] ?? null, 'input' => [
+                'sourceName' => 'markets-and-makers', 'lines' => array_map(fn ($line) => ['quantity' => $line['quantity'], 'merchandiseId' => $line['variant']], $lines),
+                'attributes' => [
+                    ['key' => 'markets_makers_checkout', 'value' => $checkout->uuid], ['key' => 'markets_makers_reference', 'value' => $snap['nonce']],
+                ],
+            ]], true, $request->ip());
+            $cart = data_get($result, 'cartCreate.cart');
+            $returned = data_get($cart, 'lines.nodes', []);
+            $byVariant = collect($returned)->keyBy('merchandise.id');
+            $url = parse_url((string) ($cart['checkoutUrl'] ?? ''));
+            abort_unless(empty(data_get($result, 'cartCreate.userErrors')) && count($returned) === count($lines)
+                && ($url['scheme'] ?? '') === 'https' && ! isset($url['user']) && ! isset($url['port'])
+                && in_array($url['host'] ?? '', [$domain, $verified['primary_host']], true) && filled($cart['id'] ?? null), 409, 'Review the items and try again.');
+            foreach ($lines as $expected) {
+                $actual = $byVariant->get($expected['variant']);
+                abort_unless(data_get($actual, 'quantity') === $expected['quantity'] && data_get($actual, 'merchandise.price.currencyCode') === 'USD'
+                    && MarketplaceShopify::cents(data_get($actual, 'merchandise.price.amount')) === $expected['unit_cents'], 409, 'The maker’s price or availability changed. Review your bag.');
+            }
+            $checkout->update(['status' => 'ready', 'provider_cart' => ['id' => $cart['id'], 'url' => $cart['checkoutUrl']]]);
+
+            return $checkout;
+        });
+    }
+}

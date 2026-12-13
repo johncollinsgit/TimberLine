@@ -867,6 +867,7 @@ class TenantModuleCatalogService
             'growth_add_on' => 'Growth add-on',
             'operator_tools' => 'Operator tools',
             'analytics' => 'Analytics',
+            'accounting' => 'Accounting',
             'customer_retention' => 'Customer retention',
             'mobile' => 'Mobile companion',
             default => 'Customer operations',

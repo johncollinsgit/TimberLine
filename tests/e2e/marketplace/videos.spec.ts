@@ -2,24 +2,12 @@ import {test, expect, type Page} from '@playwright/test';
 import {readFileSync, mkdirSync, writeFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {join} from 'node:path';
+import {configureWatchFixture, expectPlayback, type WatchFixture} from './watch-media';
 
-async function loadVideoFixture(page: Page, name: 'editor' | 'player') {
+async function loadVideoFixture(page: Page, name: WatchFixture) {
     const errors: string[] = [];
     page.on('pageerror', error => errors.push(error.message));
-    const base = 'http://127.0.0.1:4178';
-    await page.route('**/*', async route => {
-        const url = new URL(route.request().url());
-        if (url.hostname !== '127.0.0.1') return route.abort();
-        if (url.pathname === '/qa/video') {
-            const html = readFileSync('storage/framework/testing/marketplace-console/video-' + name + '.html', 'utf8')
-                .replaceAll('https://marketsandmakers.test', base).replaceAll('http://localhost', base);
-            return route.fulfill({contentType: 'text/html', body: html});
-        }
-        if (url.pathname.endsWith('/film')) return route.fulfill({path:'public/images/public-site/everbranch-studio-hero-loop.mp4', contentType:'video/mp4'});
-        if (url.pathname.endsWith('/poster.jpg')) return route.fulfill({path:'public/images/marketplace/studio.jpg', contentType:'image/jpeg'});
-        if (url.pathname.endsWith('/play')) return route.fulfill({status:204, body:''});
-        return route.continue();
-    });
+    await configureWatchFixture(page, name);
     await page.goto('/qa/video');
     return errors;
 }
@@ -27,11 +15,13 @@ async function loadVideoFixture(page: Page, name: 'editor' | 'player') {
 test('phone and desktop maker editor supports adding and removing variant tags', async ({page}) => {
     const errors = await loadVideoFixture(page, 'editor');
     await expect(page.getByRole('heading', {name:'Create a video'})).toBeVisible();
+    await page.getByRole('button', {name:/Elements/}).click();
     await page.getByLabel('Product or variant').selectOption({label:'Studio test cup 8 oz · Marketplace'});
     await page.getByRole('button', {name:'Add another product'}).click();
     await expect(page.getByLabel('Product or variant')).toHaveCount(2);
     await page.getByLabel('Product or variant').first().selectOption('');
     await expect(page.getByLabel('Product or variant').first()).toHaveValue('');
+    await page.getByRole('button', {name:/Details/}).click();
     await page.getByText('Import a Windows Studio export', {exact:true}).click();
     await expect(page.getByLabel('Approved public export folder')).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
@@ -59,16 +49,393 @@ test('imports a verified PC clip and presents its own product times and captions
     await expect(page.getByLabel('English captions (WebVTT)')).toHaveValue(text.toString());
     await expect(page.getByLabel('Product or variant').first()).toHaveValue(key!);
     await expect(page.getByLabel('Until (sec)').first()).toHaveValue('5');
+    await page.getByRole('button', {name:/Visibility/}).click();
     await expect(page.getByRole('button', {name:'Submit for review'})).toBeEnabled();
     expect(errors).toEqual([]);
 });
 
-test('shopper can find a timed product and see when its variant is unavailable', async ({page}) => {
+test('the maker can set a cover, chapters, captions and release settings without losing edits', async ({page}) => {
+    const errors = await loadVideoFixture(page, 'editor');
+    const step = (name:RegExp) => page.getByRole('button', {name}).click();
+    await page.locator('[data-video-file]').setInputFiles('public/images/public-site/everbranch-studio-hero-loop.mp4');
+    await page.getByLabel('Title', {exact:true}).fill('A new mug');
+    await page.getByLabel('Upload thumbnail').setInputFiles('public/images/marketplace/studio.jpg');
+    await expect(page.getByAltText('Thumbnail preview')).toBeVisible();
+    await step(/Elements/);
+    await page.getByLabel('Chapter title').fill('Start throwing');
+    await step(/Add at playhead/);
+    await page.locator('[data-vtt-file]').setInputFiles({name:'clip.srt', mimeType:'text/plain', buffer:Buffer.from('1\n00:00:00,000 --> 00:00:01,000\nA mug.\n')});
+    await expect(page.getByLabel('English captions (WebVTT)')).toHaveValue(/^WEBVTT[\s\S]*00:00:01\.000/);
+    await step(/Checks/);
+    await page.getByLabel('Made for children').check();
+    await expect(page.getByRole('combobox', {name:'Comments'})).toBeDisabled();
+    await step(/Visibility/);
+    await page.getByRole('radio', {name:/Unlisted/}).check();
+    await expect(page.getByRole('button', {name:'Submit for review'})).toBeInViewport();
+    await page.getByRole('combobox', {name:'Release'}).selectOption('schedule');
+    await expect(page.locator('[name="publish_at"]')).toBeVisible();
+    await step(/Details/);
+    await expect(page.getByLabel('Title', {exact:true})).toHaveValue('A new mug');
+    await expect(page.locator('textarea[name="description"]')).toHaveValue('0:00 Start throwing');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+    expect(errors).toEqual([]);
+});
+
+test('shopper can find a timed product and see when its variant is unavailable', async ({page, isMobile}) => {
     const errors = await loadVideoFixture(page, 'player');
     await expect(page.getByRole('heading', {name:'Throwing a cup'})).toBeVisible();
+    const comments = page.locator('.watch-long .watch-about').first();
+    await expect(comments).toHaveCSS('background-color', 'rgb(38, 40, 38)');
+    await expect(comments.locator('summary').first()).toHaveCSS('color', 'rgb(248, 247, 238)');
+    await expect(page.getByRole('link', {name:/River Fair/})).toHaveAttribute('href', /\/markets\/river-fair$/);
+    await expect(page.getByRole('link', {name:/Explore this maker/})).toHaveAttribute('href', /\/makers\//);
+    if (isMobile) {
+        await page.getByRole('link', {name:'Shop this video'}).click();
+        await expect(page).toHaveURL(/#watch-shop$/);
+    }
+    await expect(page.getByRole('region', {name:'Featured products'})).toBeInViewport();
     await expect(page.getByRole('heading', {name:'Shop this video'})).toBeVisible();
     await expect(page.getByText('Currently unavailable')).toBeVisible();
     await expect(page.getByRole('button', {name:'Shown at 00:02'})).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+    expect(errors).toEqual([]);
+});
+
+test('the phone player keeps navigation and theater controls clear of the centered logo', async ({page}) => {
+    await loadVideoFixture(page, 'player');
+    const header = page.locator('.cinema-bar');
+    const menu = header.locator('[data-market-menu] > summary');
+    const brand = header.getByRole('link', {name:'Markets and Makers home'}).locator('img');
+    const back = header.getByRole('link', {name:'Back to Watch'});
+    const search = header.locator('.cinema-find > summary');
+    const library = header.locator('.cinema-library > summary');
+    for (const width of [320, 390]) {
+        await page.setViewportSize({width, height: 700});
+        await page.evaluate(() => document.fonts.ready);
+        const controls = [menu, back, brand, search, library];
+        for (const control of controls) await expect(control).toBeInViewport();
+        const boxes = await Promise.all(controls.map(async control => (await control.boundingBox())!));
+        const logo = boxes[2];
+        expect(Math.abs(logo.x + logo.width / 2 - width / 2)).toBeLessThanOrEqual(1);
+        for (const left of boxes.slice(0, 2)) expect(left.x + left.width).toBeLessThanOrEqual(logo.x + 1);
+        for (const right of boxes.slice(3)) expect(right.x).toBeGreaterThanOrEqual(logo.x + logo.width - 1);
+        expect((await header.boundingBox())!.height).toBeLessThanOrEqual(52);
+        await menu.click();
+        await expect(header.getByRole('navigation', {name:'Mobile navigation'}).getByRole('link', {name:'Shorts', exact:true})).toBeVisible();
+        await page.keyboard.press('Escape');
+        await expect(menu).toBeFocused();
+        await search.click();
+        await expect(header.getByRole('searchbox', {name:'Search videos and makers'})).toBeVisible();
+        await page.keyboard.press('Escape');
+        await library.click();
+        await expect(header.getByRole('navigation', {name:'Browse videos'})).toBeVisible();
+        await page.keyboard.press('Escape');
+    }
+});
+
+test('shorts scroll through a single feed and keep just the visible movie playing', async ({page}) => {
+    await page.addInitScript(() => {
+        Object.defineProperty(navigator, 'share', {value: async ({url}: ShareData) => {
+            document.body.dataset.sharedShort = url ?? '';
+        }});
+    });
+    const errors = await loadVideoFixture(page, 'shorts');
+    const cards = page.locator('[data-short-item]');
+    const active = page.locator('[data-short-active]');
+    const next = page.getByRole('button', {name:'Next short'});
+    await expect(cards).toHaveCount(6);
+    await expect(active.locator('h2')).toHaveText('Making a cup 8');
+    await expect(page.locator('video')).toHaveCount(1);
+    const first = active.locator('video');
+    await expectPlayback(first);
+    await expect.poll(() => first.evaluate((v: HTMLVideoElement) =>
+        v.readyState >= 2 && v.videoWidth > 0 && v.videoHeight > 0 && !v.error
+        && new URL(v.currentSrc).pathname === '/qa/clock.mp4')).toBe(true);
+    await expect(first.locator('track')).not.toHaveAttribute('default', '');
+    if (await page.evaluate(() => matchMedia('(max-width:720px) and (orientation:portrait)').matches)) {
+        const back = page.locator('.shorts-back');
+        const arrow = back.locator(':scope > svg');
+        await expect(arrow).toHaveCSS('width', '24px');
+        await expect(arrow).toHaveCSS('height', '24px');
+        await expect(arrow).toHaveCSS('color', 'rgb(255, 255, 255)');
+        await expect(back).toHaveCSS('background-color', await active.locator('[data-short-share]').evaluate(el => getComputedStyle(el).backgroundColor));
+        await expect(back.locator('.watch-tent')).toBeHidden();
+        const frame = await active.locator('[data-short-stage]').boundingBox();
+        expect(frame!.x).toBeCloseTo(0, 0);
+        expect(frame!.width).toBeCloseTo(page.viewportSize()!.width, 0);
+        await expect(active.locator('[data-mm-fit]')).toHaveValue(await first.evaluate(el => getComputedStyle(el).objectFit));
+    }
+    await expect(first).toHaveJSProperty('muted', true);
+    await page.keyboard.press('m');
+    await expect(active.locator('[data-short-sound]')).toHaveAttribute('aria-pressed', 'true');
+    await page.keyboard.press('m');
+    await expect(active.locator('[data-short-sound]')).toHaveAttribute('aria-pressed', 'false');
+    const sound = active.locator('[data-short-sound]');
+    await sound.click();
+    await expect(first).toHaveJSProperty('muted', false);
+    const level = await first.evaluate((v: HTMLVideoElement) => {
+        v.volume = 0.36;
+        return v.volume;
+    });
+    const cc = active.locator('[data-mm-action="captions"]');
+    await active.locator('[data-short-stage]').press('c');
+    await expect(cc).toHaveAttribute('aria-pressed', 'true');
+    await next.click();
+    await expect(active.locator('h2')).toHaveText('Making a cup 7');
+    await expect(cc).toHaveAttribute('aria-pressed', 'true');
+    await expect.poll(() => cards.nth(0).locator('video').evaluate((video: HTMLVideoElement) => video.paused)).toBe(true);
+    await expect.poll(() => active.locator('video').evaluate((video: HTMLVideoElement) => !video.paused)).toBe(true);
+    await page.keyboard.press('ArrowUp');
+    await expect(active.locator('h2')).toHaveText('Making a cup 8');
+    for (let index = 7; index > 0; index--) {
+        await next.click();
+        await expect(active.locator('h2')).toHaveText('Making a cup ' + index);
+    }
+    await expect(next).toBeDisabled();
+    await expect(sound).toHaveAttribute('aria-pressed', 'true');
+    await expect(first).toHaveJSProperty('muted', false);
+    await expect(first).toHaveJSProperty('volume', level);
+    await expectPlayback(first);
+    await expect.poll(() => page.locator('video').evaluateAll(videos =>
+        videos.filter(video => !(video as HTMLVideoElement).paused).length)).toBe(1);
+    await expect(cards).toHaveCount(8);
+    expect(await page.locator('video').count()).toBeLessThanOrEqual(3);
+    // Activation happens at 55% visibility, before the last glide finishes.
+    // Compare Share with the film that is settled on screen when tapped.
+    await expect(page.locator('[data-shorts-track]')).not.toHaveAttribute('data-scrolling', '');
+    await expect(active.locator('h2')).toHaveText('Making a cup 1');
+    const share = active.getByRole('button', {name:'Share video', exact:true});
+    await expect(share).toBeInViewport();
+    const profile = active.locator('.short-maker');
+    await expect(active.locator('.short-rail a')).toHaveCount(0);
+    await expect(active.locator('.short-maker .craft-avatar')).toBeVisible();
+    await expect(profile).toHaveAttribute('href', /\/makers\//);
+    expect((await profile.boundingBox())!.y).toBeGreaterThan((await share.boundingBox())!.y);
+    const url = new URL((await active.locator('h2 a').getAttribute('href'))!);
+    await share.click();
+    await expect(active.locator('h2')).toHaveText('Making a cup 1');
+    await expect(page.locator('body')).toHaveAttribute('data-shared-short', url.origin + url.pathname);
+    const details = active.locator('[data-short-expand]');
+    if (await details.isVisible()) await details.click();
+    await expect(active.getByRole('link', {name:/River Fair/})).toBeVisible();
+    await active.locator('[data-share-post] summary').click();
+    await expect(active.getByRole('textbox', {name:'Video link'})).toHaveValue(url.origin + url.pathname);
+    await expect(page).toHaveURL(/\/qa\/video$/);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+    expect(errors).toEqual([]);
+});
+
+test('shorts respect reduced motion and still allow moving through the feed', async ({page}) => {
+    await page.emulateMedia({reducedMotion:'reduce'});
+    const errors = await loadVideoFixture(page, 'shorts');
+    await expect(page.locator('[data-short-active] h2')).toHaveText('Making a cup 8');
+    await page.locator('[data-shorts-track]').evaluate(track => track.scrollTop = track.clientHeight);
+    await expect(page.locator('[data-short-active] h2')).toHaveText('Making a cup 7');
+    await expect(page.locator('video')).toHaveCount(0);
+    await page.getByRole('link', {name:'Play Making a cup 7'}).click();
+    await expect.poll(() => page.locator('video').evaluate((video: HTMLVideoElement) => !video.paused)).toBe(true);
+    expect(errors).toEqual([]);
+});
+test('a shared moment starts the chosen short at that time only', async ({page}) => {
+    const errors = await loadVideoFixture(page, 'shorts');
+    await page.goto('/qa/video?t=5');
+    const video = page.locator('[data-short-active] video');
+    await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime), {timeout:3500}).toBeGreaterThanOrEqual(5);
+    await page.getByRole('button', {name:'Next short'}).click();
+    await expect(page.locator('[data-short-active] h2')).toHaveText('Making a cup 7');
+    await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime)).toBeGreaterThan(0);
+    expect(await video.evaluate((v: HTMLVideoElement) => v.currentTime)).toBeLessThan(5);
+    expect(errors).toEqual([]);
+});
+
+test('a swipe or wheel gesture settles on one film and rapid key presses reach the intended one', async ({page, isMobile}) => {
+    const errors = await loadVideoFixture(page, 'shorts');
+    const track = page.locator('[data-shorts-track]');
+    const active = page.locator('[data-short-active] h2');
+    await expect(active).toHaveText('Making a cup 8');
+    const frame = page.locator('[data-short-active] .short-frame');
+    if (isMobile) {
+        // WebKit has no Playwright swipe primitive. Exercise the same touch
+        // handlers with a drag and release on the active frame.
+        await frame.evaluate(el => {
+            for (const [type, y] of [['touchstart', 510], ['touchmove', 455], ['touchmove', 335], ['touchend', 335]] as const) {
+                const event = new Event(type, {bubbles:true, cancelable:true});
+                Object.defineProperty(event, 'touches', {value:type === 'touchend' ? [] : [{clientX:180, clientY:y}]});
+                el.dispatchEvent(event);
+            }
+        });
+    } else {
+        await frame.hover();
+        await page.mouse.wheel(0, 110);
+        await page.mouse.wheel(0, 58);
+        await page.mouse.wheel(0, 19);
+    }
+    await expect(active).toHaveText('Making a cup 7');
+    await expect(track).not.toHaveAttribute('data-scrolling', '');
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('ArrowDown');
+    await expect(active).toHaveText('Making a cup 5');
+    await expect(track).not.toHaveAttribute('data-scrolling', '');
+    await expect.poll(() => track.evaluate(el => Math.abs(el.scrollTop - (el.querySelector<HTMLElement>('[data-short-active]')?.offsetTop ?? -1)))).toBeLessThan(1);
+    expect(errors).toEqual([]);
+});
+
+test('provider films link out and never count a local play', async ({page}) => {
+    const plays: string[] = [];
+    page.on('request', request => { if (request.method() === 'POST' && request.url().endsWith('/play')) plays.push(request.url()); });
+    await loadVideoFixture(page, 'youtube');
+    const cover = page.getByRole('link', {name:'Watch Modern Forestry story fixture on YouTube'});
+    await expect(cover).toHaveAttribute('href', 'https://www.youtube.com/watch?v=HvqxBaLTTiY');
+    await expect(cover).toHaveAttribute('target', '_blank');
+    await expect(cover).toHaveAttribute('rel', /noopener/);
+    await expect(page.locator('.watch-youtube iframe, .watch-youtube [data-load-film]')).toHaveCount(0);
+    await expect(page.getByText('Opens on YouTube')).toBeVisible();
+    expect(plays).toHaveLength(0);
+});
+
+test('the theater leads with the film and keeps browsing and preferences out of the way', async ({page, isMobile}) => {
+    const errors = await loadVideoFixture(page, 'inline');
+    const hero = page.locator('.cinema-lead');
+    const cover = hero.locator('.market-film-stage');
+    const viewport = page.viewportSize()!;
+    const bounds = (await cover.boundingBox())!;
+    if (isMobile) {
+        expect(bounds.y).toBeCloseTo(52, 0);
+        expect(bounds.x).toBeCloseTo(0, 0);
+        expect(bounds.width).toBeCloseTo(viewport.width, 0);
+    } else {
+        expect(bounds.y).toBeLessThan(80);
+        expect((await page.locator('.cinema-shorts').boundingBox())!.x).toBeGreaterThan(bounds.x + bounds.width);
+    }
+    const rail = page.locator('.cinema-rail').first();
+    expect(await rail.evaluate(e => e.scrollWidth > e.clientWidth)).toBe(true);
+    await expect(rail.locator('a').first()).toHaveAttribute('href', /\/watch\/\d+/);
+    await expect(rail.locator('a').first()).toHaveAccessibleName(/Play .+ in Shorts/);
+    await expect(page.getByText('Watch in Shorts', {exact:true})).toHaveCount(0);
+    await expect(page.getByText('All themes')).toHaveCount(0);
+    await expect(hero.locator('.cinema-meta .cinema-maker')).toContainText('Pilot maker');
+    for (const card of [hero, rail.locator('.cinema-clip').first()]) {
+        const screen = (await card.locator('.cinema-screen').boundingBox())!;
+        for (const control of ['.cinema-share summary', '[data-watch-save]']) {
+            const button = card.locator(control);
+            await expect(button).toBeVisible();
+            const box = (await button.boundingBox())!;
+            expect(box.y).toBeGreaterThanOrEqual(screen.y);
+            expect(box.y + box.height).toBeLessThanOrEqual(screen.y + screen.height);
+            expect(box.x + box.width).toBeLessThanOrEqual(screen.x + screen.width + 1);
+        }
+    }
+    const short = rail.locator('.cinema-clip').first();
+    await short.locator('[data-watch-save]').click();
+    await expect(short.locator('[data-watch-save]')).toHaveAttribute('aria-pressed','true');
+    await short.locator('.cinema-share summary').click();
+    await expect(short.getByRole('textbox', {name:'Video link'})).toBeInViewport();
+    await page.keyboard.press('Escape');
+    await expect(hero.locator('time')).toHaveAttribute('datetime', '2022-06-01');
+    await expect(hero.locator('time')).toBeHidden();
+    await expect(hero.locator('.video-social')).toBeHidden();
+    await expect(hero.locator('.cinema-maker')).toHaveAttribute('href', /\/makers\//);
+    const remember = page.getByLabel('Remember my place on this browser');
+    await expect(remember).toBeHidden();
+    await hero.locator('[data-watch-save]').click();
+    await expect(hero.locator('[data-watch-save]')).toHaveAttribute('aria-pressed', 'true');
+    await page.locator('.cinema-library > summary').click();
+    await expect(remember).toBeVisible();
+    await page.locator('[data-panel="queue"]').click();
+    await expect(page.locator('[data-list="queue"]')).toContainText('Second studio film');
+    await page.keyboard.press('Escape');
+    await expect(remember).toBeHidden();
+    if (isMobile) await page.locator('.cinema-find > summary').click();
+    const search = page.getByRole('searchbox', {name:'Search videos and makers'});
+    await expect(search).toBeVisible();
+    await search.fill('ceramics');
+    await expect(search).toHaveValue('ceramics');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+    expect(errors).toEqual([]);
+});
+
+test('only the selected inline upload plays and sharing keeps its watch address', async ({page}) => {
+    await loadVideoFixture(page, 'inline');
+    const covers = page.locator('[data-load-film]');
+    await expect(covers).toHaveCount(2);
+    await expect(page.locator('video')).toHaveCount(0);
+    await covers.nth(0).click();
+    const first = page.locator('video').first();
+    await expectPlayback(first);
+    await covers.nth(1).click();
+    await expect.poll(() => first.evaluate((v: HTMLVideoElement) => v.paused)).toBe(true);
+    const current = page.locator('video').nth(1);
+    await expectPlayback(current);
+    await page.locator('.cinema-video .cinema-share summary').nth(1).click();
+    await expect(page.getByRole('textbox', {name:'Video link'}).nth(0)).toHaveValue(/\/watch\/\d+/);
+});
+
+test('sound follows native controls, can be muted again and starts muted on a fresh visit', async ({page}) => {
+    const errors = await loadVideoFixture(page, 'shorts');
+    const active = page.locator('[data-short-active]');
+    const player = active.locator('video');
+    const sound = active.locator('[data-short-sound]');
+    await expect(player).toHaveJSProperty('muted', true);
+    await sound.click();
+    await expect(player).toHaveJSProperty('muted', false);
+    await player.evaluate((v: HTMLVideoElement) => { v.muted = true; });
+    await expect(sound).toHaveAttribute('aria-pressed', 'false');
+    await page.getByRole('button', {name:'Next short'}).click();
+    await expect(active.locator('h2')).toHaveText('Making a cup 7');
+    await expect(player).toHaveJSProperty('muted', true);
+    await page.keyboard.press('m');
+    await expect(player).toHaveJSProperty('muted', false);
+    await page.keyboard.press('ArrowUp');
+    await expect(active.locator('h2')).toHaveText('Making a cup 8');
+    await expect(player).toHaveJSProperty('muted', false);
+    await page.reload();
+    await expect(player).toHaveJSProperty('muted', true);
+    expect(errors).toEqual([]);
+});
+
+test('the long player counts actual playback, updates likes separately from saves and opens comments', async ({page}) => {
+    let plays = 0, writes = 0;
+    await page.route('**/watch/*/play', route => {
+        plays++;
+        return route.fulfill({status:204, headers:{'X-Video-Views':'1234'}});
+    });
+    await page.route('**/watch/*/like', route => {
+        writes++;
+        const body = route.request().postDataJSON();
+        expect(body.video_revision).toBe(1);
+        if (writes === 1) return route.fulfill({status:503, body:''});
+        return route.fulfill({json:{liked:body.liked, likes:body.liked ? 1 : 0}});
+    });
+    const errors = await loadVideoFixture(page, 'player');
+    const card = page.locator('.watch-long-screen');
+    const views = card.locator('[data-video-views]');
+    const heart = card.locator('[data-video-like]');
+    await expect(views).toHaveText('0 views');
+    await expect(heart).toHaveText('0');
+    await heart.click();
+    await expect(card.locator('.video-like-status')).toContainText('try again');
+    await expect(heart).toHaveAttribute('aria-pressed','false');
+    await heart.click();
+    await expect(heart).toHaveText('1');
+    await expect(heart).toHaveAttribute('aria-pressed','true');
+    await expect(card.locator('[data-watch-save]')).toHaveAttribute('aria-pressed','false');
+    await heart.click();
+    await expect(heart).toHaveText('0');
+    expect(plays).toBe(0);
+    await card.locator('[data-load-film]').click();
+    await expect(views).toHaveText('1,234 views', {timeout:12000});
+    expect(plays).toBe(1);
+    await card.locator('[data-video-comment]').click();
+    await expect(page.locator('[data-video-thread] .film-comments')).toBeInViewport();
+    expect(errors).toEqual([]);
+});
+
+test('shared Short can open its own comments without advancing to another video', async ({page}) => {
+    const errors = await loadVideoFixture(page, 'shorts');
+    const card = page.locator('[data-short-active]');
+    const first = await card.getAttribute('data-short-item');
+    await card.locator('[data-video-comment]').click();
+    await expect(card.locator('[data-video-thread] .film-comments')).toBeInViewport();
+    await expect(card).toHaveAttribute('data-short-item',first!);
     expect(errors).toEqual([]);
 });

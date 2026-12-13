@@ -64,7 +64,8 @@ test('the home invitation resumes actual saved owner settings and finishes with 
         ->and($context['confirmed_at'])->not->toBeEmpty()
         ->and($saved->brandProfile?->metadata['workspace_appearance_confirmed_at'] ?? null)->toBeNull()
         ->and($access->fresh()->metadata['custom_flag'])->toBe('keep')->and($access->fresh()->operating_mode)->toBe('direct');
-    $summary = $this->get($guide)->assertOk()->assertSee($review ? 'Workspace settings saved' : 'Workspace setup complete')->assertSee('Go to workspace')
+    $summary = $this->get($guide)->assertOk()->assertSee('Workspace settings saved')->assertDontSee('Workspace setup complete')
+        ->assertSee('1 of 2 starting steps complete')->assertSee('Go to workspace')
         ->assertSee('Products and services')->assertSee('Electrical')->assertSee('Create your first job');
     if ($review) {
         $summary->assertSee('Everbranch review is still pending.');

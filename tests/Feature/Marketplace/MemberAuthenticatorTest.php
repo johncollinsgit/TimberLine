@@ -47,6 +47,24 @@ beforeEach(function (): void {
     };
 });
 
+test('ordinary account activity leaves the separate three-link sign-in allowance intact', function () {
+    $url = $this->host.'/account/link';
+    $data = ['role' => 'maker', 'email' => $this->member->email];
+    $this->post($url, $data)->assertRedirect();
+    ($this->emailSignIn)();
+    $this->post($this->host.'/account/profile', ['name' => 'Returning maker'])->assertRedirect();
+    $this->post($this->host.'/account/logout')->assertRedirect();
+    $this->post($url, $data)->assertRedirect();
+    $this->post($url, $data)->assertRedirect();
+    $count = LoginLink::count();
+    $limited = $this->post($url, $data)->assertStatus(429)->assertHeader('Retry-After')
+        ->assertSee('try again in 10 minutes')->assertSee('role=maker');
+    expect(LoginLink::count())->toBe($count);
+    $this->travel((int) $limited->headers->get('Retry-After') + 1)->seconds();
+    $this->post($url, $data)->assertRedirect();
+    expect(LoginLink::count())->toBe($count + 1);
+});
+
 test('recent email sign-in and a code from the locally rendered authenticator are required for enrollment', function () {
     $this->get($this->host.'/account/security')->assertForbidden();
     $this->withSession(['marketplace_identity' => $this->member->id]);
@@ -121,11 +139,26 @@ test('settings changes require fresh sign-in and proof and revoke prior codes, s
     ($this->emailSignIn)()->assertRedirect($this->host.'/account')->assertSessionHas('marketplace_factor_version', 3);
 });
 
+test('expired organizer challenges preserve only a safe retry destination without granting access', function () {
+    ($this->enable)();
+    ($this->emailSignIn)(['role' => 'market', 'claim_market' => '42'])->assertRedirect($this->host.'/account/challenge');
+    $this->travel(11)->minutes();
+    $this->post($this->host.'/account/challenge', ['next' => 'https://unrelated.test', 'claim_market' => 7])
+        ->assertRedirect($this->host.'/account?role=market&claim_market=42')
+        ->assertSessionMissing('marketplace_identity')->assertSessionMissing('marketplace_challenge');
+    ($this->emailSignIn)(['role' => 'market', 'action' => 'propose'])->assertRedirect($this->host.'/account/challenge');
+    $this->travel(11)->minutes();
+    $this->get($this->host.'/account/challenge')->assertRedirect($this->host.'/account?role=market&action=propose')
+        ->assertSessionMissing('marketplace_identity')->assertSessionMissing('marketplace_challenge');
+    $this->assertDatabaseCount('marketplace_market_organizers', 0);
+});
+
 test('pending proof expires, honors deactivation and is rate-limited by identity across fresh email links', function () {
     [, , $codes] = ($this->enable)();
-    ($this->emailSignIn)();
+    ($this->emailSignIn)(['role' => 'maker']);
     $this->travel(11)->minutes();
     $this->post($this->host.'/account/challenge', ['authenticator_code' => $codes[0]])->assertRedirect($this->host.'/account')
+        ->assertSessionHas('_old_input.role', 'maker')
         ->assertSessionMissing('marketplace_identity')->assertSessionMissing('marketplace_challenge');
     ($this->emailSignIn)();
     $this->member->update(['active' => false]);
@@ -139,3 +172,19 @@ test('pending proof expires, honors deactivation and is rate-limited by identity
     $this->post($this->host.'/account/challenge', ['authenticator_code' => $codes[0]])->assertStatus(429)->assertSessionMissing('marketplace_identity');
     expect(IdentityFactor::findOrFail($this->member->id)->recovery_hashes)->toHaveCount(8);
 });
+
+test('joining from Follow applies once after the second factor and honors the selected workspace', function (string $role, string $landing) {
+    [, , $codes] = ($this->enable)();
+    $this->post($this->host.'/account/logout');
+    $maker = \App\Models\Marketplace\Maker::create(['slug' => 'clay-circle', 'name' => 'Clay Circle', 'city' => 'Greenville', 'story' => 'Handmade pottery.', 'status' => 'approved']);
+    $flow = ['role' => $role, 'maker' => $maker->slug, 'follow' => 1];
+    $this->get($this->host.'/join?'.http_build_query($flow))->assertOk()->assertSee('Follow Clay Circle');
+    $this->post($this->host.'/account/link', ['email' => $this->member->email, ...$flow])->assertRedirect();
+    $mail = Mail::sent(\App\Mail\MarketplaceSignInMail::class)->last();
+    parse_str(parse_url($mail->signInUrl, PHP_URL_QUERY), $destination);
+    $this->get($mail->signInUrl)->assertOk()->assertSee('Sign in and follow');
+    $this->post($this->host.parse_url($mail->signInUrl, PHP_URL_PATH), $destination)->assertRedirect($this->host.'/account/challenge');
+    expect(DB::table('marketplace_maker_follows')->count())->toBe(0);
+    $this->post($this->host.'/account/challenge', ['authenticator_code' => $codes[0]])->assertRedirect($this->host.$landing);
+    expect(DB::table('marketplace_maker_follows')->where(['maker_id' => $maker->id, 'identity_id' => $this->member->id])->count())->toBe(1);
+})->with([['customer', '/makers/clay-circle'], ['maker', '/sell'], ['market', '/organizer']]);

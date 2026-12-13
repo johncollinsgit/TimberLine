@@ -14,7 +14,7 @@ class IdentityFactor extends Model
 
     protected $guarded = [];
 
-    protected $hidden = ['secret', 'recovery_hashes'];
+    protected $hidden = ['secret', 'recovery_hashes', 'password_hash'];
 
     protected function casts(): array
     {

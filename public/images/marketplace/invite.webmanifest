@@ -1,0 +1,5 @@
+{
+ "id":"/invite","name":"Invite a maker","short_name":"Invite","start_url":"/invite","scope":"/","display":"standalone",
+ "theme_color":"#fcfaf2","background_color":"#fcfaf2",
+ "icons":[{"src":"app-192.png","type":"image/png","sizes":"192x192"},{"src":"app-512.png","type":"image/png","sizes":"512x512"}]
+}

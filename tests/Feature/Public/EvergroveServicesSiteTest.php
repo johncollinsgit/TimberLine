@@ -11,11 +11,24 @@ beforeEach(function (): void {
 
 test('evergrove public host renders the services site', function (): void {
     config()->set('evergrove.hosts', ['evergrovesoftware.com', 'www.evergrovesoftware.com']);
+    $shareImage = 'brand/evergrove-share-watercolor-v1.png';
+    $shareUrl = 'http://evergrovesoftware.com/'.$shareImage.'?v='.config('evergrove.brand_assets.cache_tag');
+    $imageSize = getimagesize(public_path($shareImage));
+
+    expect($imageSize)->not->toBeFalse()
+        ->and($imageSize[0])->toBe(1200)
+        ->and($imageSize[1])->toBe(630)
+        ->and(hash_file('sha256', public_path('og-image.png')))->toBe(hash_file('sha256', public_path($shareImage)));
 
     $this->get('http://evergrovesoftware.com/')
         ->assertOk()
         ->assertSeeText('Evergrove')
         ->assertSee('brand/evergrove-logo.png?v=eg3', false)
+        ->assertSee('<meta property="og:image" content="'.$shareUrl.'">', false)
+        ->assertSee('<meta name="twitter:image" content="'.$shareUrl.'">', false)
+        ->assertSee('<meta name="twitter:card" content="summary_large_image">', false)
+        ->assertSee('<meta property="og:image:width" content="1200">', false)
+        ->assertSee('<meta property="og:image:height" content="630">', false)
         ->assertSeeText('Start a Project')
         ->assertSeeText('Software built around the way your business actually works.')
         ->assertSeeText('What we build')
@@ -55,31 +68,9 @@ test('evergrove public host renders the services site', function (): void {
 test('everbranch public host keeps the everbranch product surface', function (): void {
     $this->get('http://theeverbranch.com/')
         ->assertOk()
-        ->assertSee('class="fb-public-body eb-studio-body"', false)
-        ->assertSeeText('Pricing')
-        ->assertDontSeeText('Your business,')
-        ->assertDontSeeText('A little more room to grow')
-        ->assertSeeText('Start free trial')
-        ->assertSeeText('14 days to explore. No card. No automatic charge.')
-        ->assertSeeText('Who it helps')
-        ->assertSeeText('Contact')
-        ->assertSee('data-studio-story', false)
-        ->assertSee('data-studio-film', false)
-        ->assertDontSee('data-industry-demo', false)
-        ->assertSee('data-industry-option="retail"', false)
-        ->assertSee('data-industry-option="field"', false)
-        ->assertSee('data-industry-option="projects"', false)
-        ->assertSee('data-industry-option="studio"', false)
-        ->assertSee('everbranch-residential-electrical-hero.jpg', false)
-        ->assertSee('everbranch-industry-field-service-exterior.jpg', false)
-        ->assertSee('everbranch-hvac-electrical-field.jpg', false)
-        ->assertSee('everbranch-field-owner-office.jpg', false)
-        ->assertSee('data-studio-hero-slide', false)
-        ->assertSeeText('Retail & product brands')
-        ->assertSeeText('Field & service teams')
-        ->assertSee(route('platform.plans'), false)
-        ->assertSee(route('platform.start'), false)
-        ->assertDontSee('data-public-tabs', false);
+        ->assertViewIs('platform.watercolor-home')
+        ->assertSeeText('A companion for your business')
+        ->assertDontSeeText('Website and software project estimate');
 });
 
 test('everbranch contact page stores messages in the landlord queue', function (): void {

@@ -255,7 +255,7 @@
                                         <div>{{ $event->source_type ?: '—' }}</div>
                                         <div class="mt-1 text-xs text-zinc-500">{{ $event->source_id ?: 'No source id' }}</div>
                                         @if($event->duplicate_hits > 0)
-                                            <div class="mt-1 text-xs text-amber-200">{{ number_format((int) $event->duplicate_hits) }} duplicate hit{{ (int) $event->duplicate_hits === 1 ? '' : 's' }}</div>
+                                            <div class="mt-1 text-xs text-amber-800">{{ number_format((int) $event->duplicate_hits) }} duplicate hit{{ (int) $event->duplicate_hits === 1 ? '' : 's' }}</div>
                                         @endif
                                     </td>
                                     <td class="px-4 py-3 align-top text-zinc-500">
@@ -269,7 +269,7 @@
                                         <div>{{ $event->source_event_key }}</div>
                                         <div class="mt-1 text-xs text-zinc-500">{{ optional($event->processed_at ?: $event->occurred_at ?: $event->created_at)->format('Y-m-d H:i') }}</div>
                                         @if($event->blocked_reason)
-                                            <div class="mt-1 text-xs text-rose-200">{{ str_replace('_', ' ', $event->blocked_reason) }}</div>
+                                            <div class="mt-1 text-xs text-rose-800">{{ str_replace('_', ' ', $event->blocked_reason) }}</div>
                                         @endif
                                         @if($event->task?->handle === 'instagram-comment' && ($instagramHandle !== '' || $instagramPostUrl !== '' || $instagramCommentSummary !== '' || $instagramProofReference !== ''))
                                             <div class="mt-3 text-[11px] uppercase tracking-[0.16em] text-zinc-500">Instagram submission</div>
@@ -438,7 +438,7 @@
                                         <td class="px-4 py-3 align-top text-zinc-600">{{ strtoupper($review->status ?: 'approved') }}</td>
                                         <td class="px-4 py-3 align-top text-zinc-500">
                                             @if(filled($review->admin_response))
-                                                <div class="text-emerald-200">Responded</div>
+                                                <div class="text-emerald-800">Responded</div>
                                                 <a href="{{ route('marketing.candle-cash.reviews', array_filter(['review' => $review->id])) }}" wire:navigate class="mt-1 inline-flex text-xs underline decoration-dotted">View response</a>
                                             @else
                                                 <div class="text-zinc-500">No response</div>
@@ -685,7 +685,7 @@
                                             <div class="font-medium text-zinc-950">{{ $completion->task?->title ?: 'Task' }}</div>
                                             <div class="mt-1 text-xs text-zinc-500">{{ strtoupper($completion->status) }} · {{ optional($completion->created_at)->format('Y-m-d H:i') }}</div>
                                             @if($completion->blocked_reason)
-                                                <div class="mt-1 text-xs text-rose-200">{{ str_replace('_', ' ', $completion->blocked_reason) }}</div>
+                                                <div class="mt-1 text-xs text-rose-800">{{ str_replace('_', ' ', $completion->blocked_reason) }}</div>
                                             @endif
                                         </div>
                                     @empty

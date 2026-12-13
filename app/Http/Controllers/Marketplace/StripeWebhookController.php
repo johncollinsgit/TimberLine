@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Marketplace\Checkout;
 use App\Models\Marketplace\PaymentEvent;
 use App\Services\Marketplace\MarketplaceNativeCheckout;
+use App\Services\Marketplace\MarketplaceStripeSandbox;
 use Illuminate\Http\Request;
 
 class StripeWebhookController extends Controller
@@ -22,19 +23,54 @@ class StripeWebhookController extends Controller
             }
         }
         $time = $parts['t'][0] ?? '';
-        abort_unless($secret !== '' && strlen($raw) <= 2000000 && ctype_digit($time) && abs(time() - (int) $time) <= 300, 401);
-        $expected = hash_hmac('sha256', $time.'.'.$raw, $secret);
-        abort_unless(collect($parts['v1'] ?? [])->contains(fn ($signature) => hash_equals($expected, $signature)), 401);
+        abort_unless(strlen($raw) <= 2000000 && ctype_digit($time) && abs(time() - (int) $time) <= 300, 401);
+        $signed = function (string $key) use ($time, $raw, $parts): bool {
+            if ($key === '') {
+                return false;
+            }
+            $expected = hash_hmac('sha256', $time.'.'.$raw, $key);
+
+            return collect($parts['v1'] ?? [])->contains(fn ($signature) => hash_equals($expected, $signature));
+        };
+        $sandboxSecret = (string) config('marketplace.stripe_sandbox.webhook_secret');
+        $isSandbox = str_starts_with($sandboxSecret, 'whsec_') && $sandboxSecret !== $secret && $signed($sandboxSecret);
+        abort_unless($isSandbox || $signed($secret), 401);
         $payload = json_decode($raw, true, 128);
         abort_unless(is_array($payload) && preg_match('/^evt_[A-Za-z0-9]+$/D', $payload['id'] ?? '') && preg_match('/^acct_[A-Za-z0-9]+$/D', $payload['account'] ?? ''), 400);
+        if ($isSandbox) {
+            abort_unless(strtolower($request->getHost()) === strtolower((string) parse_url(config('app.url'), PHP_URL_HOST)), 404);
+            app(MarketplaceStripeSandbox::class)->receive($payload);
+
+            return response()->json(['received' => true]);
+        }
+        abort_if(isset($payload['data']['object']['metadata']['marketplace_sandbox_check']), 422);
+        $checkout = $this->checkoutFor($payload);
+        if (! $checkout || ! is_bool($payload['livemode'] ?? null) || $payload['account'] !== ($checkout->snapshot['merchant']['account_id'] ?? null)
+            || ($payload['livemode'] ?? null) !== ($checkout->snapshot['merchant']['livemode'] ?? null)) {
+            // A Connect destination receives events from the entire platform.
+            return response()->json(['received' => true]);
+        }
         $event = PaymentEvent::firstOrCreate(['provider' => 'stripe', 'merchant_key' => $payload['account'], 'event_id' => $payload['id']], ['payload_hash' => hash('sha256', $raw), 'payload' => $payload]);
         abort_unless(hash_equals($event->payload_hash, hash('sha256', $raw)), 409);
-        $this->process($event);
+        $this->process($event, $checkout);
 
         return response()->json(['received' => true], $event->fresh()->status === 'failed' ? 202 : 200);
     }
 
-    public function process(PaymentEvent $event): void
+    private function checkoutFor(array $payload): ?Checkout
+    {
+        $object = $payload['data']['object'] ?? [];
+        $uuid = data_get($object, 'metadata.marketplace_checkout');
+        $query = Checkout::where('provider', 'stripe');
+        if (is_string($uuid) && $uuid !== '') {
+            return $query->where('uuid', $uuid)->first();
+        }
+        $payment = $object['payment_intent'] ?? $object['id'] ?? null;
+
+        return is_string($payment) && $payment !== '' ? $query->where('provider_payment_ref', $payment)->first() : null;
+    }
+
+    public function process(PaymentEvent $event, ?Checkout $checkout = null): void
     {
         if ($event->status === 'processed') {
             return;
@@ -42,8 +78,7 @@ class StripeWebhookController extends Controller
         try {
             $payload = $event->payload;
             $object = $payload['data']['object'] ?? [];
-            $uuid = $object['metadata']['marketplace_checkout'] ?? null;
-            $checkout = $uuid ? Checkout::where('uuid', $uuid)->where('provider', 'stripe')->first() : Checkout::where('provider_payment_ref', is_string($object['payment_intent'] ?? null) ? $object['payment_intent'] : ($object['id'] ?? ''))->where('provider', 'stripe')->first();
+            $checkout ??= $this->checkoutFor($payload);
             if ($checkout) {
                 abort_unless($payload['account'] === $checkout->snapshot['merchant']['account_id'] && (bool) $payload['livemode'] === (bool) $checkout->snapshot['merchant']['livemode'], 422);
                 if (str_starts_with($payload['type'], 'checkout.session.')) {
@@ -53,8 +88,9 @@ class StripeWebhookController extends Controller
                     }
                     abort_unless($checkout->provider_session_ref === $object['id'], 422);
                 }
-                $order = app(MarketplaceNativeCheckout::class)->reconcile($checkout->fresh());
-                if ($order && $order->test_mode && ! $order->review_required) {
+                $disputeId = str_starts_with($payload['type'], 'charge.dispute.') ? $object['id'] : null;
+                $order = app(MarketplaceNativeCheckout::class)->reconcile($checkout->fresh(), $disputeId);
+                if ($order && $order->test_mode && ! $order->review_required && $payload['type'] === 'checkout.session.completed' && $payload['livemode'] === false) {
                     $settings = app(\App\Services\Marketplace\MarketplaceAccess::class)->settings();
                     $settings->forceFill(['readiness' => [...($settings->readiness ?? []), 'stripe_test_account_id' => $checkout->snapshot['merchant']['account_id'], 'stripe_test_store_id' => $checkout->snapshot['merchant']['store_id'], 'stripe_test_order_id' => $order->id]])->save();
                 }

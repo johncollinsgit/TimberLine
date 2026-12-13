@@ -1,0 +1,1 @@
+<p class="help">Verified Everbranch Retail makers pay a 5% marketplace fee. <a class="text-link" href="https://theeverbranch.com/platform/plans?utm_source=marketsandmakers&amp;utm_medium=maker&amp;utm_campaign=retail-rate">Compare Everbranch plans</a></p>

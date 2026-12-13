@@ -86,7 +86,7 @@ async function fixture(options = {}) {
             const mediaOrigin = options.relativeOwned ? '' : origin;
             json({media: {id: 7, name: 'fictional.png', url: mediaOrigin + '/website-media/7', catalog_url: mediaOrigin + '/website-catalog-media/7', alt_text: 'Uploaded graphic', mime_type: 'image/png'}}, 201); return;
         }
-        if (url.pathname === '/publish' && request.method === 'POST') { state.publishAttempts.push(structuredClone(state.savedPage)); if (state.publishStatus !== 200) { json({message: state.publishMessage}, state.publishStatus); return; } state.published = structuredClone(state.savedPage); if (state.publishResponse === 'interrupted') { response.writeHead(200, {'Content-Type': 'application/json', 'Content-Length': '1000'}); response.flushHeaders(); response.write('{"status":'); setTimeout(() => response.destroy(), 50); return; } json({status: state.publishResponse === 'unknown' ? 'unknown' : 'published'}); return; }
+        if (url.pathname === '/publish' && request.method === 'POST') { state.publishAttempts.push(structuredClone(state.savedPage)); if (state.publishStatus !== 200) { json({message: state.publishMessage}, state.publishStatus); return; } state.published = structuredClone(state.savedPage); if (state.publishResponse === 'interrupted') { response.writeHead(200, {'Content-Type': 'application/json', 'Content-Length': '1000'}); response.flushHeaders(); response.write('{"status":'); setTimeout(() => response.destroy(), 50); return; } json({status: state.publishResponse === 'confirmed' ? 'published' : state.publishResponse}); return; }
         response.writeHead(404); response.end();
     });
     await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
@@ -145,7 +145,7 @@ test('a delayed autosave cannot clear or publish newer page edits', async () => 
         await expect.poll(() => f.state.pages.length).toBe(1);
         await f.page.getByLabel(/^Text/).fill('Page B typed during A');
         await expect(f.page.locator('.eb-save')).not.toHaveText('Saved');
-        await f.page.getByRole('button', {name: 'Publish', exact: true}).click();
+        await f.page.getByRole('button', {name: 'Publish all drafts', exact: true}).click();
         assert.equal(f.state.published, null);
         release();
         await expect.poll(() => f.state.published?.blocks[0].body).toBe('Page B typed during A');
@@ -184,7 +184,7 @@ test('network save failure preserves dirty work blocks publish and navigation an
         f.state.failPage = true;
         await f.page.getByLabel(/^Text/).fill('Recover this exact text');
         await expect(f.page.locator('.eb-save')).toContainText('Could not save page');
-        await f.page.getByRole('button', {name: 'Publish', exact: true}).click();
+        await f.page.getByRole('button', {name: 'Publish all drafts', exact: true}).click();
         await expect(f.page.locator('.eb-save')).toContainText('Could not save page');
         await f.page.getByLabel(/^Page/).selectOption('2');
         await expect.poll(() => f.state.pages.length).toBeGreaterThanOrEqual(3);
@@ -210,14 +210,14 @@ test('a publish checklist failure leads to Website recovery and saves newer edit
         f.state.publishStatus = 422;
         f.state.publishMessage = 'Finish the Website checklist before publishing.';
         await f.page.getByLabel(/^Text/).fill('Private photo story before checklist review');
-        await f.page.getByRole('button', {name: 'Publish', exact: true}).click();
+        await f.page.getByRole('button', {name: 'Publish all drafts', exact: true}).click();
         await expect(f.page.getByRole('alert')).toContainText(f.state.publishMessage);
         const recovery = f.page.getByRole('link', {name: 'Review checklist', exact: true});
         await expect(recovery).toHaveAttribute('href', '/website');
         assert.equal(f.state.publishAttempts.length, 1);
         assert.equal(f.state.published, null);
         assert.equal(f.state.savedPage.blocks[0].body, 'Private photo story before checklist review');
-        await expect(f.page.locator('.eb-editor-title')).toContainText('Draft');
+        await expect(f.page.locator('.eb-editor-title span')).toHaveText('Editing draft');
         assert.equal(await f.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
         await f.page.getByLabel(/^Text/).fill('Newer private copy retained on the way to Edit details');
         await recovery.click();
@@ -246,15 +246,27 @@ test('publish recovery keeps permission freeze conflict and unknown errors safe 
             f.state.publishStatus = status;
             f.state.publishMessage = '<img src=x onerror=alert(1)> private-provider-detail';
             const count = f.state.publishAttempts.length;
-            await f.page.getByRole('button', {name: 'Publish', exact: true}).click();
+            await f.page.getByRole('button', {name: 'Publish all drafts', exact: true}).click();
             await expect(f.page.getByRole('alert')).toContainText(message);
             await expect(f.page.getByRole('alert')).not.toContainText('private-provider-detail');
-            await expect(f.page.locator('.eb-editor-title')).toContainText('Draft');
+            await expect(f.page.locator('.eb-editor-title span')).toHaveText('Editing draft');
             assert.equal(f.state.publishAttempts.length, count + 1);
             assert.equal(f.state.published, null);
             assert.equal(f.state.savedPage.blocks[0].body, 'Saved draft remains private for every blocked publication');
             await expect(f.page.getByLabel(/^Text/)).toHaveValue('Saved draft remains private for every blocked publication');
         }
+        assert.deepEqual(f.errors, []);
+    } finally { await f.close(); }
+});
+
+test('publishing every draft with public display disabled never claims the site is live', async () => {
+    const f = await fixture();
+    try {
+        f.state.publishResponse = 'published_safely';
+        await f.page.getByRole('button', {name: 'Publish all drafts', exact: true}).click();
+        await expect(f.page.locator('.eb-save')).toHaveText('Saved · Public display off');
+        await expect(f.page.locator('.eb-editor-title span')).toHaveText('Public display off');
+        assert.equal(f.state.publishAttempts.length, 1);
         assert.deepEqual(f.errors, []);
     } finally { await f.close(); }
 });
@@ -265,10 +277,10 @@ for (const receipt of ['unknown', 'interrupted']) {
         try {
             f.state.publishResponse = receipt;
             await f.page.getByLabel(/^Text/).fill('Original private draft sent once for publication');
-            await f.page.getByRole('button', {name: 'Publish', exact: true}).click();
+            await f.page.getByRole('button', {name: 'Publish all drafts', exact: true}).click();
             await expect(f.page.getByRole('alert')).toContainText('Publishing was not confirmed. Review your website before trying again.');
             await expect(f.page.locator('.eb-save')).toHaveText('Your draft is saved.');
-            await expect(f.page.locator('.eb-editor-title')).toContainText('Draft');
+            await expect(f.page.locator('.eb-editor-title span')).toHaveText('Editing draft');
             assert.equal(f.state.publishAttempts.length, 1);
             assert.equal(f.state.overviewReads, 0, 'Ambiguity does not navigate or retry automatically.');
             assert.equal(f.state.published.blocks[0].body, 'Original private draft sent once for publication', 'The endpoint accepted the original request despite an unconfirmed receipt.');
@@ -295,7 +307,7 @@ test('a normal section upload preserves URL alt text and edits made during the r
         await f.page.locator('input[type=file]').setInputFiles({name: 'fictional.png', mimeType: 'image/png', buffer: png});
         await expect.poll(() => f.state.uploads).toBe(1);
         await f.page.getByLabel(/^Text/).fill('Keep this newer copy with the image');
-        await f.page.getByRole('button', {name: 'Publish', exact: true}).click();
+        await f.page.getByRole('button', {name: 'Publish all drafts', exact: true}).click();
         assert.equal(f.state.published, null);
         release();
         await expect(f.page.getByLabel('Image URL', {exact: true})).toHaveValue(f.origin + '/website-media/7');
@@ -337,7 +349,7 @@ test('a delayed gallery upload stays on its item after a preceding item is remov
         await expect(f.page.getByLabel('Image URL', {exact: true})).toHaveAttribute('data-eb-item-index', '0');
         await f.page.getByRole('button', {name: 'Remove item', exact: true}).click();
         release();
-        await f.page.getByRole('button', {name: 'Publish', exact: true}).click();
+        await f.page.getByRole('button', {name: 'Publish all drafts', exact: true}).click();
         await expect.poll(() => f.state.published?.blocks[1].items?.[0]?.image_url).toBe(f.origin + '/website-media/7');
         assert.deepEqual(f.state.published.blocks[1].items.map(item => [item.heading, item.image_url]), [['B', f.origin + '/website-media/7'], ['C', undefined]]);
         assert.deepEqual(f.errors, []);
@@ -402,7 +414,7 @@ test('a delayed upload cannot replace a newer explicit image selection', async (
         await f.page.getByRole('button', {name: 'Choose photo', exact: true}).click();
         await f.page.getByRole('button', {name: 'Use Owned photo 1', exact: true}).click();
         release();
-        await f.page.getByRole('button', {name: 'Publish', exact: true}).click();
+        await f.page.getByRole('button', {name: 'Publish all drafts', exact: true}).click();
         await expect.poll(() => f.state.published?.blocks[0].image_url).toBe(f.origin + '/website-media/20');
         assert.equal(f.state.published.blocks[0].image_alt, 'Owned image description 1');
         assert.deepEqual(f.errors, []);
@@ -560,7 +572,7 @@ test('a delayed section upload keeps its original block after a drag reorder', a
         await expect.poll(() => f.state.uploads).toBe(1);
         await f.page.locator('.eb-tree__sections').getByRole('button', {name: /Hero/}).dragTo(f.page.locator('.eb-tree__sections').getByRole('button', {name: /Gallery/}));
         release();
-        await f.page.getByRole('button', {name: 'Publish', exact: true}).click();
+        await f.page.getByRole('button', {name: 'Publish all drafts', exact: true}).click();
         await expect.poll(() => f.state.published?.blocks[1]?.image_url).toBe(f.origin + '/website-media/7');
         assert.equal(f.state.published.blocks[0].type, 'gallery');
         assert.equal(f.state.published.blocks[1].type, 'hero');
@@ -668,7 +680,7 @@ test('a conflicting autosave retains local edits and never retries against a new
         await f.page.getByLabel(/^Text/).fill('Local edits worth keeping');
         await f.page.getByRole('button', {name:'Save',exact:true}).click();
         await expect(f.page.locator('.eb-save')).toContainText('This page changed elsewhere.');
-        await f.page.getByRole('button', {name:'Publish',exact:true}).click();
+        await f.page.getByRole('button', {name:'Publish all drafts',exact:true}).click();
         await expect(f.page.locator('.eb-save')).toContainText('This page changed elsewhere.');
         await expect(f.page.getByLabel(/^Text/)).toHaveValue('Local edits worth keeping');
         assert.ok(f.state.pages.length >= 1);

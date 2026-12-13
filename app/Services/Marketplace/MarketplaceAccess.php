@@ -4,6 +4,7 @@ namespace App\Services\Marketplace;
 
 use App\Models\Marketplace\Identity;
 use App\Models\Marketplace\Maker;
+use App\Models\Marketplace\MarketOrganizer;
 use App\Models\Marketplace\Membership;
 use App\Models\Marketplace\Setting;
 use App\Models\Marketplace\Store;
@@ -41,6 +42,21 @@ class MarketplaceAccess
         return $identity;
     }
 
+    public function canUseOrganizerApp(Request $request): bool
+    {
+        $identity = $this->identity($request);
+
+        return $identity && MarketOrganizer::where('identity_id', $identity->id)->where('status', 'approved')->exists();
+    }
+
+    public function canPlanMarketDates(Request $request, Maker $maker): bool
+    {
+        return in_array($maker->status, ['pending', 'approved'], true)
+            && ! $request->attributes->has('studio_maker')
+            && ($identity = $this->identity($request))
+            && $maker->memberships()->where('identity_id', $identity->id)->where('active', true)->where('role', 'owner')->exists();
+    }
+
     public function maker(Request $request, int $id): Maker
     {
         $studioMaker = $request->attributes->get('studio_maker');
@@ -67,6 +83,21 @@ class MarketplaceAccess
         }
 
         return in_array((int) $user->id, array_map('intval', config('marketplace.operator_user_ids', [])), true);
+    }
+
+    public function canConfirmOrganizer(?User $user): bool
+    {
+        if (! $this->operator($user)) {
+            return false;
+        }
+        // Legacy installations use their explicit operator allowlist. Everbranch requires the host store owner.
+        if (config('marketplace.checkout_provider') !== 'everbranch') {
+            return true;
+        }
+        $store = $this->store();
+
+        return $store && $user->tenants()->whereKey($store->tenant_id)->wherePivot('membership_active', true)
+            ->wherePivotIn('role', ['owner', 'tenant_owner'])->exists();
     }
 
     public function store(): ?Store

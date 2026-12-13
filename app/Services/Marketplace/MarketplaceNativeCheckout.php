@@ -22,12 +22,12 @@ use Throwable;
 /** Everbranch is the merchant platform and inventory/order source of truth. */
 class MarketplaceNativeCheckout
 {
-    public function blockers(): array
+    public function blockers(bool $beforeLaunch = false): array
     {
         $settings = app(MarketplaceAccess::class)->settings();
         $store = app(MarketplaceAccess::class)->store();
         $reasons = [];
-        if (! config('marketplace.enabled') || ! config('marketplace.checkout_enabled') || ! $settings->checkout_enabled) {
+        if (! config('marketplace.enabled') || ! config('marketplace.checkout_enabled') || (! $beforeLaunch && ! $settings->checkout_enabled)) {
             $reasons[] = 'Checkout is not enabled for the launch yet.';
         }
         if (! $store) {
@@ -54,8 +54,13 @@ class MarketplaceNativeCheckout
         if (app(WebsiteStripeService::class)->live() && ! config('marketplace.stripe_live_verified')) {
             $reasons[] = 'Complete merchant test payments and verify live payment callbacks before launch.';
         }
-        if (app(WebsiteStripeService::class)->live() && $store && (($settings->readiness['stripe_test_store_id'] ?? null) !== $store->id || ($settings->readiness['stripe_test_account_id'] ?? '') !== $store->tenant->paymentAccount()->first()?->provider_account_id)) {
-            $reasons[] = 'Reconcile a signed test payment for this dedicated merchant store first.';
+        if (app(WebsiteStripeService::class)->live() && $store) {
+            $merchant = $store->tenant->paymentAccount()->first()?->provider_account_id;
+            $legacyTest = $merchant && ($settings->readiness['stripe_test_store_id'] ?? null) === $store->id
+                && ($settings->readiness['stripe_test_account_id'] ?? '') === $merchant;
+            if (! $legacyTest && ! (app(MarketplaceStripeSandbox::class)->verified($store)?->payload['binding']['live_account_id'] ?? null)) {
+                $reasons[] = 'Reconcile a signed test payment for this dedicated merchant store first.';
+            }
         }
 
         return array_unique($reasons);
@@ -97,6 +102,11 @@ class MarketplaceNativeCheckout
             $rates = app(MarketplaceRates::class);
             $lines = [];
             $shippingByMaker = [];
+            $carrier = null;
+            $shippingEntries = [];
+            $fedex = app(MarketplaceFedEx::class);
+            $rated = $group === 'shipping' && $fedex->required();
+            abort_if($rated && $provider !== 'stripe', 422, 'Choose card checkout for a FedEx shipment.');
             $settings = app(MarketplaceAccess::class)->settings();
             $promotion = (int) ($settings->readiness['promotion_bps'] ?? 0);
             abort_unless($promotion >= 0 && $promotion <= 10000, 422);
@@ -108,13 +118,26 @@ class MarketplaceNativeCheckout
                 if ($group !== 'shipping') {
                     abort_unless(app(MarketplaceMarkets::class)->pickupAvailable($listing->maker, (int) substr($group, 7)), 422, 'The maker is not available for this market pickup.');
                 }
+                // The existing reservation can contain the last unit on an idempotent retry.
+                // New attempts still reserve each unit under the listing lock below.
+                app(SellerLaunch::class)->guard($listing, $group, checkStock: false);
                 $policy = app(EventPickupOffers::class)->termsFor($listing, $group, $entry['quantity'], app(MarketplaceAccess::class)->identity($request), $entry);
                 $amounts = $rates->checkoutAmounts($listing, $rate);
                 $discount = intdiv($listing->price_cents * $promotion + 5000, 10000);
                 abort_unless($listing->price_cents - $discount >= 50, 422, 'The discounted item must be at least $0.50.');
-                $lines[] = [...$policy, ...array_intersect_key($entry, ['video_tag_id' => true]), 'cart_key' => $entry['key'], 'listing_id' => $listing->id, 'maker_id' => $listing->maker_id, 'title' => $listing->title, 'quantity' => $entry['quantity'], 'images' => $listing->images, ...$amounts, 'discount_unit_cents' => $discount, 'net_unit_cents' => $listing->price_cents - $discount, 'revision' => $listing->revision, 'location_gid' => app(MarketplaceStock::class)->location($listing, $group)];
-                if ($group === 'shipping') {
+                $destination = app(ExternalOrderStores::class)->destination($listing, $entry['quantity'], $merchant['livemode']);
+                $lines[] = [...$destination, ...$policy, ...array_intersect_key($entry, ['video_tag_id' => true]), 'cart_key' => $entry['key'], 'listing_id' => $listing->id, 'maker_id' => $listing->maker_id, 'title' => $listing->title, 'lead_time' => MakerShippingSetup::prepEstimate($listing), 'quantity' => $entry['quantity'], 'images' => $listing->images, ...$amounts, 'discount_unit_cents' => $discount, 'net_unit_cents' => $listing->price_cents - $discount, 'revision' => $listing->revision, 'location_gid' => app(MarketplaceStock::class)->location($listing, $group)];
+                if ($rated) {
+                    $shippingEntries[] = ['listing' => $listing, 'quantity' => $entry['quantity']];
+                } elseif ($group === 'shipping') {
                     $shippingByMaker[$listing->maker_id] = max($shippingByMaker[$listing->maker_id] ?? 0, $listing->shipping_fee_cents ?? (int) ($settings->readiness['shipping_per_maker_cents'] ?? 600));
+                }
+            }
+            if ($rated) {
+                $carrier = $fedex->selected($request, $shippingEntries, $uuid);
+                foreach ($carrier['parcels'] as $parcel) {
+                    $id = $parcel['maker_id'];
+                    $shippingByMaker[$id] = ($shippingByMaker[$id] ?? 0) + $parcel['cents'];
                 }
             }
             $lines = $rates->allocateOrderFees($lines);
@@ -125,18 +148,33 @@ class MarketplaceNativeCheckout
                 $credit = (int) ($settings->readiness['free_shipping_credit_per_maker_cents'] ?? 0);
                 $shippingActor = $settings->readiness['free_shipping_approved_by'] ?? null;
                 abort_unless($credit > 0 && $shippingActor, 422, 'Free shipping requires an explicitly approved marketplace-funded maker credit.');
-                $shippingByMaker = array_fill_keys(array_keys($shippingByMaker), $credit);
+                if ($rated) {
+                    abort_if(max($shippingByMaker) > $credit, 422, 'Shipping exceeds the approved free shipping allowance.');
+                } else {
+                    $shippingByMaker = array_fill_keys(array_keys($shippingByMaker), $credit);
+                }
                 $shippingSubsidy = array_sum($shippingByMaker);
             }
+            foreach (collect($lines)->groupBy('maker_id') as $makerLines) {
+                abort_if($makerLines->pluck('external_store.connection')->unique()->count() > 1, 422, 'Purchase items sent to different stores from this maker separately.');
+            }
             $shippingCollected = $freeShipping ? 0 : array_sum($shippingByMaker);
-            $fingerprint = hash('sha256', json_encode([$lines, $shippingByMaker, $shippingCollected, $shippingActor, $merchant, $provider]));
+            $fingerprint = hash('sha256', json_encode([$lines, $shippingByMaker, $shippingCollected, $shippingActor, $merchant, $provider, ...($carrier ? [$carrier] : [])]));
             if ($existing = Checkout::where('uuid', $uuid)->first()) {
                 abort_unless($existing->session_hash === $owner && ($existing->snapshot['fingerprint'] ?? '') === $fingerprint, 409, 'This request has different checkout terms.');
+
+                if (in_array($existing->status, ['expired', 'cancelled'], true)) {
+                    $request->session()->forget('marketplace_fedex_quote');
+                    throw ValidationException::withMessages(['checkout' => 'That checkout closed. Review your bag and check delivery again.']);
+                }
 
                 return $existing;
             }
             $pending = Checkout::where('session_hash', $owner)->where('group_key', $group)->whereIn('provider', ['stripe', 'shop_pay', 'paypal'])->whereIn('status', ['creating', 'sending', 'ready', 'unknown', 'wallet_ready', 'wallet_session', 'wallet_submitting', 'wallet_submitted', 'wallet_unknown', 'paypal_ready', 'paypal_creating', 'paypal_approval', 'paypal_capture_sending', 'paypal_capture_unknown'])->latest('id')->first();
             if ($pending) {
+                if (in_array($pending->status, ['sending', 'unknown'], true) && ($pending->snapshot['fingerprint'] ?? '') !== $fingerprint) {
+                    throw ValidationException::withMessages(['checkout' => 'We are checking your previous payment link. Return to your bag shortly. Contact support if it stays on hold.']);
+                }
                 abort_unless(($pending->snapshot['fingerprint'] ?? '') === $fingerprint, 409, 'Your earlier checkout is still open. Complete it or wait for its confirmed expiry before starting changed terms.');
 
                 return $pending;
@@ -145,7 +183,7 @@ class MarketplaceNativeCheckout
             $margin = collect($lines)->sum(fn ($l) => MarketplaceRates::promotionMargin($l));
             $subsidy = (int) ($settings->readiness['promotion_subsidy_limit_cents'] ?? 0);
             abort_unless($discount + $shippingSubsidy <= $margin + $subsidy, 422, 'The promotion exceeds the operator’s approved marketplace subsidy.');
-            $checkout = Checkout::create(['uuid' => $uuid, 'session_hash' => $owner, 'identity_id' => app(MarketplaceAccess::class)->identity($request)?->id, 'provider' => $provider, 'connection_id' => null, 'group_key' => $group, 'status' => 'creating', 'expires_at' => now()->addMinutes(45), 'snapshot' => ['fingerprint' => $fingerprint, 'merchant' => $merchant, 'lines' => $lines, 'shipping_by_maker' => $shippingByMaker, 'shipping_cents' => $shippingCollected, 'shipping_subsidy_cents' => $shippingSubsidy, 'shipping_subsidy_actor' => $shippingActor, 'subsidy_limit_cents' => $subsidy, 'nonce' => Str::random(40)]]);
+            $checkout = Checkout::create(['uuid' => $uuid, 'session_hash' => $owner, 'identity_id' => app(MarketplaceAccess::class)->identity($request)?->id, 'provider' => $provider, 'connection_id' => null, 'group_key' => $group, 'status' => 'creating', 'expires_at' => now()->addMinutes(45), 'snapshot' => ['fingerprint' => $fingerprint, ...($carrier ? ['carrier' => $carrier] : []), 'merchant' => $merchant, 'lines' => $lines, 'shipping_by_maker' => $shippingByMaker, 'shipping_cents' => $shippingCollected, 'shipping_subsidy_cents' => $shippingSubsidy, 'shipping_subsidy_actor' => $shippingActor, 'subsidy_limit_cents' => $subsidy, 'nonce' => Str::random(40)]]);
             if ($group !== 'shipping') {
                 $pickup = \App\Models\Marketplace\PickupLocation::findOrFail((int) substr($group, 7));
                 $taxAddress = $pickup->tax_address ?? [];
@@ -178,44 +216,167 @@ class MarketplaceNativeCheckout
             return app(MarketplaceWallet::class)->begin($this->prepare($request, $group, $uuid, 'shop_pay'), $request);
         }
         $checkout = $this->prepare($request, $group, $uuid);
+        if ($checkout->status === 'unknown' && $checkout->provider_session_ref) {
+            throw ValidationException::withMessages(['checkout' => 'Your payment link is under review. Check your orders before trying again.']);
+        }
         if ($checkout->status === 'ready') {
             return $checkout;
         }
         abort_unless(in_array($checkout->status, ['creating', 'unknown'], true) && $checkout->expires_at->isFuture(), 409, 'Reconcile the earlier checkout before another attempt.');
         $checkout = DB::transaction(function () use ($checkout, $request): Checkout {
             $locked = Checkout::query()->lockForUpdate()->findOrFail($checkout->id);
-            abort_unless(in_array($locked->status, ['creating', 'unknown'], true), 409, 'Checkout is already being prepared.');
+            abort_unless(in_array($locked->status, ['creating', 'unknown'], true) && ! $locked->provider_session_ref && $locked->expires_at->isFuture(), 409, 'Checkout is already being prepared.');
             if (! $locked->provider_cart) {
                 $locked->provider_cart = ['request' => $this->payload($locked, $request)];
             }
+            // Commit this phase before external calls. A crash here cannot leave a
+            // payable link, and a delayed worker must reacquire the lock before sending.
+            if ($locked->status === 'creating') {
+                $locked->provider_cart = [...$locked->provider_cart, 'before_session' => true];
+            }
+            $locked->provider_cart = [...$locked->provider_cart, 'attempt_id' => (string) Str::uuid()];
             $locked->status = 'sending';
             $locked->save();
 
             return $locked;
         });
+        $firstSend = ! empty($checkout->provider_cart['before_session']);
+        $requestStarted = false;
+        $validationRejected = false;
         try {
-            if ($checkout->group_key !== 'shipping' && empty($checkout->provider_cart['customer_id'])) {
-                $pickup = $checkout->snapshot['pickup'];
-                $customerPayload = array_filter(['email' => $checkout->provider_cart['request']['customer_email'] ?? null, 'shipping' => ['name' => $pickup['name'], 'address' => $pickup['tax_address']], 'metadata' => ['marketplace_checkout' => $checkout->uuid]]);
+            $cart = $checkout->provider_cart;
+            $delivery = $checkout->snapshot['carrier']['destination'] ?? null;
+            if (($checkout->group_key !== 'shipping' || $delivery) && empty($checkout->provider_cart['customer_id'])) {
+                $pickup = $checkout->snapshot['pickup'] ?? null;
+                $customerPayload = array_filter(['email' => $checkout->provider_cart['request']['customer_email'] ?? null, 'shipping' => $delivery ? app(MarketplaceFedEx::class)->stripeAddress($delivery) : ['name' => $pickup['name'], 'address' => $pickup['tax_address']], 'metadata' => ['marketplace_checkout' => $checkout->uuid]]);
                 $customer = $this->client($checkout->snapshot['merchant'])->withHeaders(['Idempotency-Key' => 'marketplace-pickup-customer-'.$checkout->uuid])->post('https://api.stripe.com/v1/customers', $customerPayload);
-                abort_unless($customer->successful() && preg_match('/^cus_[A-Za-z0-9]+$/D', (string) $customer->json('id')), 502, 'The pickup tax location could not be confirmed.');
+                abort_unless($customer->successful() && preg_match('/^cus_[A-Za-z0-9]+$/D', (string) $customer->json('id')), 502, 'The tax location could not be confirmed.');
                 $payload = $checkout->provider_cart['request'];
                 unset($payload['customer_creation'],$payload['customer_email']);
                 $payload['customer'] = $customer->json('id');
-                $checkout->forceFill(['provider_cart' => [...$checkout->provider_cart, 'request' => $payload, 'customer_id' => $customer->json('id')]])->save();
+                $cart = [...$cart, 'request' => $payload, 'customer_id' => $customer->json('id')];
             }
 
-            $response = $this->client($checkout->snapshot['merchant'])->withHeaders(['Idempotency-Key' => 'marketplace-checkout-'.$checkout->uuid])->post('https://api.stripe.com/v1/checkout/sessions', $checkout->provider_cart['request']);
+            $client = $this->client($checkout->snapshot['merchant'])->withHeaders(['Idempotency-Key' => 'marketplace-checkout-'.$checkout->uuid]);
+            $checkout = DB::transaction(function () use ($checkout, $cart) {
+                $locked = Checkout::lockForUpdate()->findOrFail($checkout->id);
+                abort_unless($locked->status === 'sending' && ! $locked->provider_session_ref && $locked->expires_at->isFuture()
+                    && ($locked->provider_cart['attempt_id'] ?? null) === $cart['attempt_id'], 409);
+                unset($cart['before_session']);
+                $locked->update(['provider_cart' => $cart]);
+
+                return $locked;
+            });
+            $requestStarted = true;
+            $response = $client->post('https://api.stripe.com/v1/checkout/sessions', $checkout->provider_cart['request']);
+            // A malformed or missing response, conflict, 5xx or retry can still mask an open session.
+            $validationRejected = $response->status() === 400 && $response->json('error.type') === 'invalid_request_error'
+                && filled($response->json('error.param')) && ! $response->json('id');
             abort_unless($response->successful(), 502, 'Payment checkout could not be confirmed.');
             $session = $response->json();
             abort_unless(preg_match('/^cs_(test_|live_)?[A-Za-z0-9]+$/D', $session['id'] ?? '') && parse_url($session['url'] ?? '', PHP_URL_SCHEME) === 'https' && parse_url($session['url'], PHP_URL_HOST) === 'checkout.stripe.com', 502);
-            $checkout->forceFill(['status' => 'ready', 'provider_session_ref' => $session['id'], 'provider_cart' => [...$checkout->provider_cart, 'id' => $session['id'], 'url' => $session['url']]])->save();
+            $checkout = $this->attachSession($checkout, $session);
         } catch (Throwable $error) {
-            $checkout->forceFill(['status' => 'unknown', 'failure_code' => 'checkout_not_confirmed'])->save();
-            throw ValidationException::withMessages(['checkout' => 'Your checkout could not be confirmed. Retry to recover the same attempt; your stock remains held.']);
+            $released = DB::transaction(function () use ($checkout, $firstSend, $requestStarted, $validationRejected) {
+                $locked = Checkout::lockForUpdate()->findOrFail($checkout->id);
+                if ($locked->status !== 'sending' || $locked->provider_session_ref
+                    || ($locked->provider_cart['attempt_id'] ?? null) !== $checkout->provider_cart['attempt_id']) {
+                    return false;
+                }
+                if ($firstSend && ((! $requestStarted && ! empty($locked->provider_cart['before_session'])) || $validationRejected)) {
+                    $this->cancelUnsent($locked);
+
+                    return true;
+                }
+                $locked->update(['status' => 'unknown', 'failure_code' => 'checkout_not_confirmed']);
+
+                return false;
+            });
+            if ($released) {
+                $request->session()->forget('marketplace_fedex_quote');
+                throw ValidationException::withMessages(['checkout' => 'No payment link was created. Review your bag and try again.']);
+            }
+            throw ValidationException::withMessages(['checkout' => 'We are checking your payment link. Return to your bag shortly. Your items are still reserved.']);
         }
 
+        abort_unless($checkout->status === 'ready', 409, 'Check your order before trying again.');
+
         return $checkout;
+    }
+
+    /** Called only while holding the checkout lock, before any possible session or on first-request validation failure. */
+    private function cancelUnsent(Checkout $checkout): void
+    {
+        app(MarketplaceStock::class)->settle($checkout, false);
+        $checkout->update(['status' => 'cancelled', 'failure_code' => 'no_checkout_session']);
+    }
+
+    private function attachSession(Checkout $checkout, array $session): Checkout
+    {
+        return DB::transaction(function () use ($checkout, $session) {
+            $locked = Checkout::lockForUpdate()->findOrFail($checkout->id);
+            abort_unless(in_array($locked->status, ['sending', 'unknown'], true)
+                && (! $locked->provider_session_ref || $locked->provider_session_ref === $session['id']), 409);
+            $url = $session['url'] ?? null;
+            $open = ($session['status'] ?? 'open') === 'open' && $locked->expires_at->isFuture()
+                && is_string($url) && parse_url($url, PHP_URL_SCHEME) === 'https' && parse_url($url, PHP_URL_HOST) === 'checkout.stripe.com';
+            $locked->update(['status' => $open ? 'ready' : 'unknown', 'failure_code' => null,
+                'provider_session_ref' => $session['id'], 'provider_cart' => [...$locked->provider_cart, 'id' => $session['id'], 'url' => $open ? $url : null]]);
+
+            return $locked;
+        });
+    }
+
+    /** Read-only at Stripe. A missing list result can never prove that payment was impossible. */
+    public function recoverMissingSessions(int $limit): void
+    {
+        $until = now()->subMinutes(2);
+        $waiting = Checkout::where('provider', 'stripe')->whereNull('provider_session_ref')
+            ->whereIn('status', ['creating', 'sending', 'unknown'])->where('updated_at', '<=', $until)
+            ->oldest('updated_at')->orderBy('id')->limit(max(1, min(10, $limit)))->get();
+        foreach ($waiting as $attempt) {
+            try {
+                $checkout = DB::transaction(function () use ($attempt, $until) {
+                    $locked = Checkout::lockForUpdate()->findOrFail($attempt->id);
+                    if ($locked->updated_at->gt($until) || $locked->provider_session_ref || ! in_array($locked->status, ['creating', 'sending', 'unknown'], true)) {
+                        return null;
+                    }
+                    if ($locked->status === 'creating' || ! empty($locked->provider_cart['before_session'])) {
+                        $this->cancelUnsent($locked);
+
+                        return null;
+                    }
+                    $locked->update(['status' => 'unknown', 'failure_code' => 'stripe_session_review', 'updated_at' => now()]);
+
+                    return $locked;
+                });
+                if (! $checkout) {
+                    continue;
+                }
+                $cart = $checkout->provider_cart;
+                $customer = $cart['customer_id'] ?? '';
+                if (! preg_match('/^cus_[A-Za-z0-9]+$/D', $customer) || ($cart['request']['customer'] ?? null) !== $customer) {
+                    continue;
+                }
+                $merchant = $checkout->snapshot['merchant'];
+                $response = $this->client($merchant)->get('https://api.stripe.com/v1/checkout/sessions', ['customer' => $customer, 'limit' => 100]);
+                if (! $response->successful() || $response->json('has_more') !== false || ! is_array($response->json('data'))) {
+                    continue;
+                }
+                $matches = collect($response->json('data'))->filter(fn ($row) => data_get($row, 'metadata.marketplace_checkout') === $checkout->uuid
+                    && data_get($row, 'metadata.marketplace_nonce') === $checkout->snapshot['nonce']
+                    && ($row['customer'] ?? null) === $customer && ($row['livemode'] ?? null) === $merchant['livemode']
+                    && in_array($row['status'] ?? null, ['open', 'complete', 'expired'], true)
+                    && ($row['currency'] ?? null) === 'usd' && ($row['client_reference_id'] ?? null) === $checkout->uuid
+                    && preg_match('/^cs_(test_|live_)?[a-zA-Z0-9]+$/D', $row['id'] ?? ''));
+                if ($matches->count() === 1) {
+                    $this->attachSession($checkout, $matches->first());
+                }
+            } catch (Throwable) {
+                // Leave the hold and its reference available to HQ. Never log the address or payment payload.
+                \Illuminate\Support\Facades\Log::warning('Marketplace checkout recovery needs review.', ['checkout_id' => $attempt->id]);
+            }
+        }
     }
 
     private function payload(Checkout $checkout, Request $request): array
@@ -224,7 +385,11 @@ class MarketplaceNativeCheckout
         $meta = ['marketplace_checkout' => $checkout->uuid, 'marketplace_store' => (string) $checkout->snapshot['merchant']['store_id'], 'marketplace_nonce' => $checkout->snapshot['nonce']];
         $payload = ['mode' => 'payment', 'payment_method_types' => ['card'], 'automatic_tax' => ['enabled' => true], 'billing_address_collection' => 'required', 'customer_creation' => 'always', 'expires_at' => $checkout->expires_at->timestamp, 'success_url' => $base.'/checkout/'.$checkout->uuid, 'cancel_url' => $base.'/cart', 'client_reference_id' => $checkout->uuid, 'metadata' => $meta, 'payment_intent_data' => ['metadata' => $meta], 'line_items' => array_map(fn ($line) => ['quantity' => $line['quantity'], 'price_data' => ['currency' => 'usd', 'unit_amount' => $line['net_unit_cents'], 'tax_behavior' => 'exclusive', 'product_data' => array_filter(['name' => $line['title'], 'metadata' => ['marketplace_listing_id' => (string) $line['listing_id']], 'images' => array_values(array_filter($line['images'] ?? [], fn ($image) => str_starts_with($image, 'https://')))])]], $checkout->snapshot['lines'])];
         if ($checkout->group_key === 'shipping') {
-            $payload['shipping_address_collection'] = ['allowed_countries' => ['US']];
+            if (isset($checkout->snapshot['carrier'])) {
+                $payload['custom_text']['submit']['message'] = 'FedEx delivery to the address confirmed in your bag. Return to your bag to change the address.';
+            } else {
+                $payload['shipping_address_collection'] = ['allowed_countries' => ['US']];
+            }
             $payload['shipping_options'] = [['shipping_rate_data' => ['type' => 'fixed_amount', 'display_name' => 'Shipping from your makers', 'tax_behavior' => 'exclusive', 'fixed_amount' => ['amount' => $checkout->snapshot['shipping_cents'], 'currency' => 'usd']]]];
         } else {
             $payload['custom_text']['submit']['message'] = 'Pickup at your selected market location. Your order page will show instructions and a pickup code.';
@@ -236,7 +401,7 @@ class MarketplaceNativeCheckout
         return $payload;
     }
 
-    public function reconcile(Checkout $checkout): ?Order
+    public function reconcile(Checkout $checkout, ?string $disputeId = null): ?Order
     {
         abort_unless($checkout->provider === 'stripe' && ! empty($checkout->provider_cart['id']), 422);
         $merchant = $checkout->snapshot['merchant'];
@@ -271,6 +436,7 @@ class MarketplaceNativeCheckout
         $net = collect($checkout->snapshot['lines'])->sum(fn ($l) => $l['net_unit_cents'] * $l['quantity']);
         $tax = (int) ($session['total_details']['amount_tax'] ?? -1);
         $shipping = (int) ($session['total_details']['amount_shipping'] ?? -1);
+        $shippingTax = data_get($session, 'shipping_cost.amount_tax', 0);
         abort_unless($tax >= 0 && $shipping === $checkout->snapshot['shipping_cents'] && $session['amount_subtotal'] === $net && $session['amount_total'] === $net + $shipping + $tax && ($pi['amount_received'] ?? -1) === $session['amount_total'] && ($pi['currency'] ?? '') === 'usd', 422, 'Reconcile the original payment, tax, and shipping totals.');
         $mapped = [];
         $expected = collect($checkout->snapshot['lines'])->keyBy('listing_id');
@@ -278,11 +444,29 @@ class MarketplaceNativeCheckout
             $key = (int) data_get($item, 'price.product.metadata.marketplace_listing_id');
             $line = $expected->get($key);
             abort_unless($line && ! isset($mapped[$key]) && $item['quantity'] === $line['quantity'] && data_get($item, 'price.unit_amount') === $line['net_unit_cents'], 422, 'The paid products do not match the frozen cart.');
+            $subtotal = $line['net_unit_cents'] * $line['quantity'];
+            $itemTotal = $item['amount_total'] ?? null;
+            abort_unless(is_int($itemTotal) && $itemTotal >= $subtotal && ($item['amount_subtotal'] ?? $subtotal) === $subtotal
+                && ($item['amount_discount'] ?? 0) === 0 && ($item['amount_tax'] ?? ($itemTotal - $subtotal)) === $itemTotal - $subtotal, 422, 'Reconcile the original paid line amounts before settling this order.');
             $mapped[$key] = $item;
         }
-        abort_unless(count($mapped) === $expected->count(), 422);
+        abort_unless(count($mapped) === $expected->count() && is_int($shippingTax) && $shippingTax >= 0
+            && ($shipping > 0 || $shippingTax === 0) && array_sum(array_column($mapped, 'amount_total')) + $shipping + $shippingTax === $session['amount_total'],
+            422, 'The refundable line and shipping amounts must match the confirmed payment.');
         $email = app(EventPickupOffers::class)->buyerEmail($checkout, strtolower(trim($session['customer_details']['email'] ?? '')));
         $address = data_get($session, 'collected_information.shipping_details', data_get($session, 'shipping_details'));
+        if ($destination = $checkout->snapshot['carrier']['destination'] ?? null) {
+            $expectedShipping = app(MarketplaceFedEx::class)->stripeAddress($destination);
+            $saved = data_get($session, 'customer.shipping');
+            abort_unless(data_get($session, 'customer.id') === $checkout->provider_cart['customer_id'], 422);
+            foreach (array_filter([$saved, $address]) as $actual) {
+                foreach (['line1', 'line2', 'city', 'state', 'country', 'postal_code'] as $field) {
+                    abort_unless((string) data_get($actual, 'address.'.$field) === (string) ($expectedShipping['address'][$field] ?? ''), 422, 'The paid address and the shipping quote do not match.');
+                }
+            }
+            abort_unless($saved, 422, 'Confirm the original delivery address before fulfillment.');
+            $address = $expectedShipping;
+        }
         if ($checkout->group_key === 'shipping') {
             abort_unless(data_get($address, 'address.country') === 'US', 422);
         }
@@ -290,7 +474,7 @@ class MarketplaceNativeCheckout
         $order = DB::transaction(function () use ($checkout, $session, $pi, $gross, $net, $tax, $shipping, $mapped, $email, $address, $merchant): Order {
             DB::table('marketplace_settings')->where('id', 1)->lockForUpdate()->first();
             $checkout = Checkout::query()->lockForUpdate()->findOrFail($checkout->id);
-            abort_if($checkout->status === 'expired', 409, 'A late payment needs operator stock review.');
+            abort_if(in_array($checkout->status, ['expired', 'cancelled'], true), 409, 'A late payment needs operator stock review.');
             $order = Order::firstOrCreate(['checkout_id' => $checkout->id], ['provider' => 'stripe', 'connection_id' => null, 'provider_order_gid' => $session['id'], 'number' => 'MM-'.str_pad((string) $checkout->id, 5, '0', STR_PAD_LEFT), 'identity_id' => $checkout->identity_id, 'customer' => ['email' => $email, 'shipping_address' => ['name' => $address['name'] ?? $session['customer_details']['name'] ?? '', 'address1' => data_get($address, 'address.line1'), 'address2' => data_get($address, 'address.line2'), 'city' => data_get($address, 'address.city'), 'provinceCode' => data_get($address, 'address.state'), 'zip' => data_get($address, 'address.postal_code'), 'countryCodeV2' => data_get($address, 'address.country')]], 'email_hash' => hash('sha256', $email), 'group_key' => $checkout->group_key, 'merchandise_cents' => $gross, 'discount_cents' => $gross - $net, 'shipping_cents' => $shipping, 'tax_cents' => $tax, 'total_cents' => $session['amount_total'], 'test_mode' => ! $merchant['livemode'], 'status' => 'paid']);
             foreach ($checkout->snapshot['lines'] as $snapshot) {
                 $line = OrderLine::firstOrCreate(['order_id' => $order->id, 'provider_line_gid' => $mapped[$snapshot['listing_id']]['id']], ['video_tag_id' => $snapshot['video_tag_id'] ?? null, 'maker_id' => $snapshot['maker_id'], 'listing_id' => $snapshot['listing_id'], 'title' => $snapshot['title'], 'quantity' => $snapshot['quantity'], 'unit_price_cents' => $snapshot['price_cents'], 'maker_unit_cents' => $snapshot['maker_cents'], 'maker_total_cents' => $snapshot['maker_total_cents'] ?? null, 'rate_id' => $snapshot['rate_id'], 'discount_cents' => $snapshot['discount_unit_cents'] * $snapshot['quantity']]);
@@ -301,9 +485,25 @@ class MarketplaceNativeCheckout
             app(MarketplaceStock::class)->settle($checkout, true);
             if (! $order->shipping_allocated_at) {
                 $credits = [];
-                foreach ($checkout->snapshot['shipping_by_maker'] as $maker => $amount) {
-                    $line = $order->lines()->where('maker_id', $maker)->firstOrFail();
-                    $credits[$line->id] = $amount;
+                if ($parcels = $checkout->snapshot['carrier']['parcels'] ?? []) {
+                    $purchased = $order->lines()->get()->keyBy('listing_id');
+                    foreach ($parcels as $parcel) {
+                        $remaining = $parcel['cents'];
+                        $units = array_sum($parcel['items']);
+                        foreach ($parcel['items'] as $listingId => $quantity) {
+                            $line = $purchased->get($listingId);
+                            abort_unless($line && (int) $line->maker_id === (int) $parcel['maker_id'], 422);
+                            $share = intdiv($remaining * $quantity, $units);
+                            $credits[$line->id] = ($credits[$line->id] ?? 0) + $share;
+                            $remaining -= $share;
+                            $units -= $quantity;
+                        }
+                    }
+                } else {
+                    foreach ($checkout->snapshot['shipping_by_maker'] as $maker => $amount) {
+                        $line = $order->lines()->where('maker_id', $maker)->firstOrFail();
+                        $credits[$line->id] = $amount;
+                    }
                 }
                 app(MarketplaceOrders::class)->allocateShipping($order, $credits, $checkout->snapshot['shipping_subsidy_cents'] ?? 0, $checkout->snapshot['shipping_subsidy_actor'] ?? null);
             }
@@ -314,7 +514,11 @@ class MarketplaceNativeCheckout
 
             return $order;
         });
-        app(MarketplaceMarkets::class)->reviewPaidPickup($order);
+        $disputed = data_get($pi, 'latest_charge.disputed') === true;
+        if ($disputed || $disputeId !== null || isset($order->fulfillment_details['stripe_disputes'])) {
+            app(MarketplaceCardDisputes::class)->refresh($order, $disputeId, $disputed);
+        }
+        app(MarketplaceMarkets::class)->reviewPaidPickup($order->fresh());
         $this->reconcileRefunds($order);
 
         return $order->fresh();
@@ -342,6 +546,7 @@ class MarketplaceNativeCheckout
                 app(EventPickupSettlement::class)->beginCollection($line, $data, $uuid);
             }
             if ($action === 'shipped') {
+                app(MarketplaceLabels::class)->assertShippable($line, $data);
                 abort_unless(! empty($data['tracking_number']), 422, 'Provide shipment tracking.');
             }
             $line->forceFill(['fulfillment_status' => $action === 'ready' ? 'ready' : 'fulfilled', 'fulfilled_at' => $action === 'ready' ? null : now(), 'tracking_number' => $data['tracking_number'] ?? null, 'tracking_url' => $data['tracking_url'] ?? null])->save();

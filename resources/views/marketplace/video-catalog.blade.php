@@ -2,7 +2,7 @@
 @section('title', 'Video shopping catalog')
 @section('content')
 <div class="page-shell">
-    <a href="{{ route('marketplace.public.maker.dashboard', $maker->id) }}">← Maker dashboard</a>
+    <a href="{{ route('marketplace.public.maker.dashboard', $maker->id) }}">Maker dashboard</a>
     <h1>Video shopping catalog</h1>
     <p>Choose the products viewers can shop from {{ $maker->name }}’s videos. Orders placed in your own store carry a 0% referral fee during the pilot. Your store handles payment, fulfillment, and refunds.</p>
     @if($connectionMessage)<p role="alert">{{ $connectionMessage }}</p>@endif
@@ -71,7 +71,7 @@
                     <li>No published variants on this page.</li>
                 @endforelse
             </ul>
-            @if($browse['next'])<a href="{{ route('marketplace.public.maker.video-catalog', ['id' => $maker->id, 'source' => $browse['source']->id, 'after' => $browse['next']]) }}">Next variants →</a>@endif
+            @if($browse['next'])<a href="{{ route('marketplace.public.maker.video-catalog', ['id' => $maker->id, 'source' => $browse['source']->id, 'after' => $browse['next']]) }}">Next variants</a>@endif
         </section>
     @endif
 </div>

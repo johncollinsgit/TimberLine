@@ -4,6 +4,7 @@ use App\Models\Trajectory\Account;
 use App\Models\Trajectory\Record;
 use App\Models\Trajectory\Transaction;
 use App\Models\User;
+use App\Services\Trajectory\ClassificationService;
 use App\Services\Trajectory\LedgerService;
 use App\Services\Trajectory\PaymentPatternService;
 use App\Services\Trajectory\PilotService;
@@ -22,6 +23,33 @@ beforeEach(function () {
     $this->url = '/trajectory/spaces/'.$this->space->id;
     $this->select = fn ($t) => $t->only(['id', 'space_id', 'version']);
     $this->actingAs($this->owner);
+});
+
+it('limits newly learned merchant rules to the payment direction while preserving older unscoped rules', function () {
+    $tx = ($this->row)('samaritan', '2026-12-01', -69850, 'SAMARITAN MEMBER Transfer');
+    $this->patchJson($this->url.'/transactions/'.$tx->id, ['version' => $tx->version, 'category' => 'health', 'flow' => 'expense',
+        'face_punched' => false, 'bullshit_spending' => false, 'learn' => true])->assertOk();
+
+    $rule = Record::where('space_id', $this->space->id)->where('kind', 'rule')->latest('id')->firstOrFail();
+    expect($rule->data['amount_sign'])->toBe(-1);
+    $classifier = app(ClassificationService::class);
+    expect($classifier->suggest($this->space, 'SAMARITAN MEMBER Transfer', -69850))
+        ->toMatchArray(['category' => 'health', 'flow' => 'expense', 'reviewed' => true]);
+    expect($classifier->suggest($this->space, 'SAMARITAN MEMBER Transfer', 73763))
+        ->toMatchArray(['category' => 'uncategorized', 'flow' => 'unclassified_deposit', 'reviewed' => false]);
+    expect($classifier->suggest($this->space, 'SAMARITAN MEMBER Transfer 38156165984', 73763))
+        ->toMatchArray(['category' => 'uncategorized', 'flow' => 'unclassified_deposit', 'reviewed' => false]);
+
+    Record::create(['space_id' => $this->space->id, 'kind' => 'rule', 'name' => 'Direction only · outgoing',
+        'data' => ['merchant' => 'Direction only · outgoing', 'match_merchant' => 'Direction only', 'amount_sign' => -1,
+            'classification' => ['category' => 'health', 'flow' => 'expense', 'face_punched' => false, 'bullshit_spending' => false]]]);
+    expect($classifier->suggest($this->space, 'Direction only', -1000))->toMatchArray(['category' => 'health', 'flow' => 'expense']);
+    expect($classifier->suggest($this->space, 'Direction only', 1000))
+        ->toMatchArray(['category' => 'uncategorized', 'flow' => 'unclassified_deposit']);
+
+    Record::create(['space_id' => $this->space->id, 'kind' => 'rule', 'name' => 'Legacy merchant', 'data' => ['merchant' => 'Legacy merchant',
+        'classification' => ['category' => 'groceries', 'flow' => 'expense', 'face_punched' => false, 'bullshit_spending' => false]]]);
+    expect($classifier->suggest($this->space, 'Legacy merchant', -2000))->toMatchArray(['category' => 'groceries', 'flow' => 'expense']);
 });
 
 it('applies an explicitly selected category atomically and restores every original review state', function () {

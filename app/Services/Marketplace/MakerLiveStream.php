@@ -115,7 +115,7 @@ class MakerLiveStream
         if ($row->player_host === MakerYouTubeLive::HOST) {
             abort_unless(preg_match('/^[a-zA-Z0-9_-]{11}$/D', $row->input_uid), 404);
 
-            return 'https://'.MakerYouTubeLive::HOST.'/embed/'.$row->input_uid;
+            return 'https://www.youtube.com/watch?v='.$row->input_uid;
         }
         $token = Cache::remember('maker-live-player:'.$session, 45, fn () => $this->provider('POST', $row->input_uid.'/token', ['exp' => now()->addMinutes(15)->timestamp])['token'] ?? '');
         abort_unless($token && preg_match('/^[A-Za-z0-9_.-]+$/D', $token), 503);

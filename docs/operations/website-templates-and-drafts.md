@@ -1,5 +1,9 @@
 # Website templates and saved drafts
 
+The Website page shows the draft and published homepage separately. The published state checks the same public home resolution as the renderer. It does not verify external DNS. Use **Edit website** for content, **Edit details** for business information and **Preview saved draft** for a private review. The wizard shows its current step, validates the visible fields and returns errors to the relevant step. Review the checklist before publishing. A catalog offering entered in the final step is a separate active quote item. Leave it blank for a details-only save.
+
+Storefront status reports native checkout prerequisites and shipping rollout separately. Neither setting proves a successful sale, rate, label or payout. Publishing pages does not switch external fulfillment or payment providers. No provider activation is part of the interface changes.
+
 New self-service Website setup recommends one of seven neutral business starters from the current tenant blueprint. Each has six private pages, local navigation and relevant owned example photographs. The maker, electrical and studio starters reuse unbranded owned assets; landscaping, professional-practice and apparel starters use original generic photographs. Example gallery text identifies examples rather than claiming the photographs are a customer's actual work. Actual product images are supplied by the business; an industry photograph is not a fabricated product or stock record.
 
 `config/website_starters.php` and `WebsiteStarterCatalog` are the shared photo/starter source. Existing branded demonstrations remain in `WebsiteThemeCatalog`; new unrelated customers are not offered their business identities, contact details, shipping terms or returns promises. Existing customer's selected style and saved content are not rewritten. The current design appears when reopening details.

@@ -3,12 +3,12 @@
 // Editorial starting points for existing public channels. Makers can edit their own profile.
 return [
     'john-collins-moloul' => [
+        'story_image' => ['src' => '/images/marketplace/modern-forestry/founders.webp', 'caption' => 'John and Sarah Collins, from the Modern Forestry family archive.'],
         'location' => 'Upstate South Carolina',
         'experience' => 'Making and selling candles with Sarah since 2015',
         'practice' => 'John co-founded Modern Forestry with Sarah Collins. He also shares the work of running a family business on Free Range Humanity.',
         'drive' => 'His videos follow the decisions behind the finished work, from pouring a candle to building software for a shop.',
         'why' => 'John and Sarah explore what it takes to be your own boss and still have room for life outside the business.',
-        'businesses' => ['modern-forestry-nmeiji', 'free-range-humanity-d8xcnj', 'evergrove-software-xwu72m'],
         'source' => ['label' => 'The Modern Forestry story', 'url' => 'https://theforestrystudio.com/pages/blog'],
     ],
     'free-range-humanity-d8xcnj' => [
@@ -19,6 +19,12 @@ return [
         'why' => 'To explore how independent work can leave room for the life you want to live.',
     ],
     'modern-forestry-nmeiji' => [
+        'cover_image' => '/images/marketplace/modern-forestry-story-cover.webp',
+        'gallery' => [
+            ['src' => '/images/marketplace/modern-forestry/pouring-candles.webp', 'alt' => 'Sarah at the candle bench at Modern Forestry'],
+            ['src' => '/images/marketplace/modern-forestry/founders.webp', 'alt' => 'John and Sarah of Modern Forestry'],
+        ],
+        'story_image' => ['src' => '/images/marketplace/modern-forestry/founders.webp', 'caption' => 'John and Sarah Collins, founders of Modern Forestry.'],
         'location' => 'Powdersville, South Carolina',
         'experience' => 'Founded in 2015',
         'practice' => 'John and Sarah Collins hand-pour soy candles in Powdersville. Their glass Mason jars hold American-grown soy wax, with cotton or cedar wicks.',

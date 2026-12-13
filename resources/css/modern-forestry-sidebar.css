@@ -27,3 +27,46 @@
   min-height: 44px;
   padding-block: 8px;
 }
+
+/* Production menus use one disclosure at a time, with room for full labels on touch screens. */
+#app-sidebar:has([data-production-sidebar]):not([data-flux-sidebar-collapsed-desktop]) {
+  overflow-y: auto;
+}
+
+#app-sidebar [data-production-sidebar] .mf-sidebar-entry {
+  margin-block: 0;
+}
+
+#app-sidebar [data-production-sidebar] [data-sidebar-key="branches"] {
+  border-block-start: 1px solid color-mix(in srgb, var(--workspace-rail-muted) 28%, transparent);
+  margin-block-start: 0.5rem;
+  padding-block-start: 0.5rem;
+}
+
+#app-sidebar [data-production-sidebar] .mf-admin-subnav {
+  border-inline-start: 1px solid color-mix(in srgb, var(--workspace-rail-muted) 32%, transparent);
+  margin-inline-start: 1rem;
+  min-inline-size: 0;
+  padding-inline-start: 0.25rem;
+}
+
+#app-sidebar [data-production-sidebar] .mf-sidebar-topic > summary {
+  color: var(--workspace-rail-muted);
+  font-size: calc(0.76rem + 2px);
+  font-weight: 600;
+  gap: 0.375rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+#app-sidebar [data-production-sidebar] .mf-sidebar-topic .mf-admin-subnav {
+  margin-inline-start: 0.5rem;
+}
+
+#app-sidebar [data-production-sidebar] details[open] > summary.is-current-group:not(:hover) {
+  background: transparent;
+}
+
+#app-sidebar [data-production-sidebar] [aria-current="page"] {
+  box-shadow: inset 3px 0 var(--workspace-gold);
+}

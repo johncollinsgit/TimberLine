@@ -6,6 +6,7 @@ use App\Models\Marketplace\CommunityEntry;
 use App\Models\Marketplace\Identity;
 use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\Market;
+use App\Models\Marketplace\MarketOrganizer;
 use App\Models\Marketplace\Membership;
 use App\Models\Marketplace\Order;
 use App\Models\Marketplace\OrderLine;
@@ -18,11 +19,13 @@ class MarketplaceNotifications
     {
         return DB::table('marketplace_customer_notifications')
             ->where('identity_id', $identity->id)
+            ->where(fn ($q) => $q->where('kind', '!=', 'application_review')->orWhereIn('subject_id',
+                MarketOrganizer::select('market_id')->where('identity_id', $identity->id)->where('status', 'approved')))
             ->where(fn ($q) => $q->whereNull('maker_id')->orWhereIn('maker_id', Membership::select('maker_id')
                 ->where('identity_id', $identity->id)->where('role', 'owner')->where('active', true)))
-            ->where(fn ($q) => $q->whereNotIn('kind', ['pickup_ready', 'pickup_collected', 'pickup_reminder', 'pickup_option'])->orWhereIn('subject_id',
+            ->where(fn ($q) => $q->whereNotIn('kind', ['pickup_ready', 'pickup_collected', 'pickup_reminder', 'pickup_option', 'return_update'])->orWhereIn('subject_id',
                 Order::select('id')->where('email_hash', hash('sha256', $identity->email))))
-            ->where(fn ($q) => $q->whereNotIn('kind', ['community_like', 'community_reply'])
+            ->where(fn ($q) => $q->whereNotIn('kind', ['community_like', 'community_reply', 'social_recommendation'])
                 ->orWhereIn('subject_id', CommunityEntry::visible()->select('id')));
     }
 
@@ -69,6 +72,20 @@ class MarketplaceNotifications
         $this->notifyOwners($maker, 'invitation', (string) $auditId, 'Your shop was invited to '.$market->name.'.');
     }
 
+    public function applicationDecision(Maker $maker, Market $market, string $decision, int $auditId): void
+    {
+        foreach ($maker->memberships()->where('active', true)->where('role', 'owner')->pluck('identity_id') as $recipient) {
+            $this->record($recipient, 'application_result', (string) $auditId, $market->id, $maker->id, $market->name.' · '.$decision);
+        }
+    }
+
+    public function applicationChanged(Market $market, string $status, int $auditId): void
+    {
+        foreach ($market->organizers()->where('status', 'approved')->pluck('identity_id') as $recipient) {
+            $this->record($recipient, 'application_review', (string) $auditId, $market->id, null, $market->name.' · Maker application '.$status.'.');
+        }
+    }
+
     public function pickupMilestone(OrderLine $line, string $action): void
     {
         $order = $line->order;
@@ -98,6 +115,32 @@ class MarketplaceNotifications
         return true;
     }
 
+    public function postage(OrderLine $line, string $event, string $message): void
+    {
+        if ($line->order->test_mode) {
+            return;
+        }
+        $this->notifyOwners($line->maker, 'fedex_postage', $event, $line->order->number.' - '.$message);
+    }
+
+    public function makerReturnRequested(Maker $maker, int $caseId): void
+    {
+        $this->notifyOwners($maker, 'return_requested', (string) $caseId, 'A customer requested a return. Review the item and reply with your instructions.');
+    }
+
+    public function makerPackingReminder(\App\Models\Marketplace\EventPickupLine $pickup, string $label): void
+    {
+        $line = $pickup->line;
+        $quantity = $line->quantity - $line->refunded_quantity;
+        $this->notifyOwners($line->maker, 'maker_packing', $line->id.':'.$pickup->reminder_at->getTimestamp(),
+            \Illuminate\Support\Str::limit('Pack '.$quantity.' × '.$line->title.' for '.$label.'. Check your handoff list.', 250));
+    }
+
+    public function makerPickupArrangement(OrderLine $line, string $event, string $message): void
+    {
+        $this->notifyOwners($line->maker, 'maker_pickup_arrangement', $line->id.':'.$event, $line->title.' · '.$message);
+    }
+
     public function pickupAskRequested(\App\Models\Marketplace\PickupAsk $ask): void
     {
         $this->notifyOwners($ask->offer->maker, 'pickup_ask_received', (string) $ask->id, 'A buyer requested event pickup for '.$ask->offer->listing->title.'.');
@@ -109,14 +152,44 @@ class MarketplaceNotifications
             $ask->status === 'approved' ? 'Your event pickup request was approved. Review the terms and pay to reserve it.' : 'The maker declined your event pickup request.');
     }
 
-    private function notifyOwners(Maker $maker, string $kind, string $event, string $message, ?int $except = null): void
+    public function marketDetailsChanged(Market $market, int $auditId): void
+    {
+        $makers = DB::table('marketplace_market_makers')->where('market_id', $market->id)
+            ->whereIn('status', ['approved', 'invited', 'applied'])->pluck('maker_id')
+            ->merge(\App\Models\Marketplace\VendorAccount::where('market_id', $market->id)
+                ->whereIn('status', \App\Models\Marketplace\VendorAccount::ACTIVE)->pluck('maker_id'))
+            ->merge(\App\Models\Marketplace\MakerApplication::where('market_id', $market->id)
+                ->whereIn('status', ['confirmed', 'submitted', 'waitlisted', 'offered', 'revision'])->pluck('maker_id'));
+        $message = \Illuminate\Support\Str::limit($market->name.' · '.($market->status === 'published'
+            ? 'Market details changed. Check the time and address before setting up. '.$market->address
+            : 'This market is no longer on the public calendar. Contact the organizer.'), 245);
+        foreach (Maker::whereKey($makers->filter()->unique())->get() as $maker) {
+            $this->notifyOwners($maker, 'market_change', $auditId.':'.$maker->id, $message, subject: $market->id);
+        }
+    }
+
+    public function vendorReminder(Maker $maker, Market $market, int $vendorId, int $auditId, array $items, ?string $due): int
+    {
+        $name = \Illuminate\Support\Str::limit($market->name, 48);
+        $date = $market->starts_at->timezone($market->timezone)->format('M j, Y');
+        $message = $name.' ('.$date.') · '.($items ? 'Still needed · '.implode(', ', $items).'.' : 'Review your private booth details.');
+        if ($due) {
+            $message .= ' Due '.$due.'.';
+        }
+
+        return $this->notifyOwners($maker, 'vendor_reminder', (string) $auditId, \Illuminate\Support\Str::limit($message, 250), subject: $vendorId);
+    }
+
+    private function notifyOwners(Maker $maker, string $kind, string $event, string $message, ?int $except = null, ?int $subject = null): int
     {
         $owners = Membership::where('maker_id', $maker->id)->where('active', true)->where('role', 'owner')
             ->whereHas('identity', fn ($identity) => $identity->where('active', true))
             ->when($except, fn ($query) => $query->where('identity_id', '!=', $except))->distinct()->pluck('identity_id');
         foreach ($owners as $recipient) {
-            $this->record($recipient, $kind, $event, $maker->id, $maker->id, $message);
+            $this->record($recipient, $kind, $event, $subject ?? $maker->id, $maker->id, $message);
         }
+
+        return $owners->count();
     }
 
     private function deliveryKey(string $kind, string $event): string

@@ -21,6 +21,11 @@ class PickupOffer extends Model
         return $this->belongsTo(Listing::class, 'listing_id');
     }
 
+    public function requiresReadinessConfirmation(): bool
+    {
+        return $this->kind === 'personalized' && filled($this->listing?->lead_time);
+    }
+
     public function maker(): BelongsTo
     {
         return $this->belongsTo(Maker::class, 'maker_id');

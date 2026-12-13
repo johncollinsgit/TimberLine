@@ -1,36 +1,108 @@
 @extends('marketplace.layout')
 @section('title', 'Market Feed')
 @section('content')
-<div class="page-shell narrow">
-    <h1>Market Feed</h1>
-    <p>Market announcements and maker lineups, newest first.</p>
-    @forelse($updates as $update)
-        @php
-            $posted = $update->posted_at->timezone($update->timezone);
-            $start = $update->starts_at->timezone($update->timezone);
-        @endphp
-        <article class="craft-post">
-            <header>
-                <span class="post-kind">{{ $update->maker_id ? 'Maker lineup' : 'Market listing' }}</span>
-                <time class="fine-print" datetime="{{ $posted->toIso8601String() }}">{{ $posted->format('M j, Y') }}</time>
-            </header>
-            @if(!$update->maker_id && $update->image_url)
-                <div class="post-media"><img src="{{ $update->image_url }}" alt="" loading="lazy"></div>
-            @endif
-            <div class="post-copy">
-                <h2>@if($update->maker_id)<a class="text-link" href="{{ route('marketplace.public.maker', $update->maker_slug) }}">{{ $update->maker_name }}</a> at @endif{{ $update->name }}</h2>
-                <p><time datetime="{{ $start->toIso8601String() }}">{{ $start->format('D, M j, Y · g:i a T') }}</time><br>{{ $update->address }}</p>
-                @if(!$update->maker_id && $update->description)<p>{{ Str::limit($update->description, 240) }}</p>@endif
-                <a class="post-action" href="{{ route('marketplace.public.markets.show', $update->slug) }}">View market details <span aria-hidden="true">→</span></a>
+<div class="page-shell community-page market-social-feed">
+    <header class="market-feed-heading">
+        <h1>Market Feed</h1>
+        <p>Photos and stories shared by farmers markets and show organizers. Meet the people, see what is happening, and join the conversation.</p>
+    </header>
+    <form class="market-feed-search" method="get" action="{{ route('marketplace.public.market-feed') }}" role="search">
+        @if(request('area') === 'all')<input type="hidden" name="area" value="all">@endif
+        <label for="market-feed-query">Search market posts</label>
+        <div><input id="market-feed-query" type="search" name="q" maxlength="160" value="{{ request('q') }}" placeholder="Market, maker, or story"><button class="button compact">Search</button></div>
+    </form>
+    <nav class="feed-tabs" aria-label="Market feed area">
+        <a href="{{ route('marketplace.public.market-feed') }}" @if(empty($filters['area']) && empty($filters['q'])) aria-current="page" @endif>Upstate &amp; nearby</a>
+        <a href="{{ route('marketplace.public.market-feed', ['area' => 'all']) }}" @if(($filters['area'] ?? null) === 'all') aria-current="page" @endif>All markets</a>
+        <a href="{{ route('marketplace.public.markets') }}">Find markets on the map</a>
+    </nav>
+    @if($authors->isNotEmpty())
+        <details id="share" class="community-compose" @if($errors->any() || request('compose') === 'market') open @endif>
+            <summary>Share a market photo or update</summary>
+            @include('marketplace.community.form', ['replyTo' => null, 'preferredActor' => $authors->keys()->first(), 'photoFirst' => true])
+        </details>
+    @endif
+    <div class="market-social-posts">
+        @forelse($posts as $entry)
+            @include('marketplace.community.entry')
+        @empty
+            @if($organizerPosts->isEmpty() && $bulletins->isEmpty())<div class="craft-empty"><h2>No market posts here yet</h2>
+                <p>Organizers can share photos and stories from their markets. Explore upcoming dates while the feed grows.</p>
+                <a class="button" href="{{ route('marketplace.public.markets') }}">Explore markets</a>
+            </div>@endif
+        @endforelse
+    </div>
+    @if($bulletins->isNotEmpty())
+        <section class="organizer-dispatches" aria-labelledby="calendar-note-title">
+            <div class="organizer-dispatch-heading"><h2 id="calendar-note-title">From the Markets &amp; Makers calendar</h2></div>
+            <p>We collected these dates from public announcements. Organizers can claim a date to manage it and post updates.</p>
+            <div class="organizer-post-grid">
+                @foreach($bulletins as $market)
+                    <article class="organizer-card">
+                        <header><span>{{ $market->dateLabel() }}</span>
+                            <h3><a href="{{ route('marketplace.public.markets.show', $market->slug) }}">{{ $market->name }}</a></h3>
+                        </header>
+                        @include('marketplace.partials.event-cover', ['size' => 'card'])
+                        <p>{{ $market->description }}</p>
+                        <p><small>{{ $market->address }} · <a class="text-link" href="{{ $market->source->source_url }}" rel="external">Source</a></small></p>
+                        <footer>
+                            <a class="organizer-event" href="{{ route('marketplace.public.markets.show', $market->slug) }}">See details and save</a>
+                            <a class="organizer-source" href="{{ route('marketplace.public.organizer.setup', ['claim_market' => $market->id]) }}">Claim this date</a>
+                        </footer>
+                    </article>
+                @endforeach
             </div>
-        </article>
-    @empty
-        <div class="craft-empty">
-            <h2>No market updates yet</h2>
-            <p>Published market dates and updates to maker lineups will appear here.</p>
-            <a class="button" href="{{ route('marketplace.public.shop') }}">Browse the shop</a>
-        </div>
-    @endforelse
-    {{ $updates->links() }}
+        </section>
+    @endif
+    @if($organizerPosts->isNotEmpty())
+        <section class="organizer-dispatches" aria-labelledby="organizer-post-title">
+            <div class="organizer-dispatch-heading">
+                <h2 id="organizer-post-title">From the organizers</h2>
+            </div>
+            <div class="organizer-post-grid">
+                @foreach($organizerPosts as ['market' => $market, 'post' => $post, 'photo' => $photo])
+                    @php($permalink = 'https://www.instagram.com/'.($post['type'] ?? 'p').'/'.$post['post'].'/')
+                    <article class="organizer-card" data-organizer-account="{{ $post['handle'] }}">
+                        <header><span>{{ '@'.$post['handle'] }}</span><h3>{{ $post['title'] }}</h3></header>
+                        @if($photo)
+                            <figure>
+                                <img src="{{ $photo['src'] }}" alt="{{ $photo['alt'] }}" width="680" height="425" loading="{{ $loop->first ? 'eager' : 'lazy' }}">
+                                <figcaption>@include('marketplace.partials.event-credit', ['cover' => $photo])</figcaption>
+                            </figure>
+                        @else
+                            @include('marketplace.partials.event-bill')
+                        @endif
+                        @if($market->description)
+                            <p>{{ Str::limit($market->description, 175) }}</p>
+                        @endif
+                        <footer>
+                            <a class="organizer-event" href="{{ route('marketplace.public.markets.show', $market->slug) }}"><strong>{{ $market->name }}</strong><span>{{ $market->dateLabel() }}</span></a>
+                            <a class="organizer-source" href="{{ $permalink }}" rel="external">Original post from {{ '@'.$post['handle'] }}</a>
+                        </footer>
+                    </article>
+                @endforeach
+            </div>
+            @if($moreOrganizerPosts || $organizerPage > 1)
+                <nav class="inline-actions" aria-label="Organizer posts">
+                    @if($organizerPage > 1)<a class="button secondary compact" href="{{ request()->fullUrlWithQuery(['organizer_page' => $organizerPage - 1]) }}#organizer-post-title">Previous posts</a>@endif
+                    @if($moreOrganizerPosts)<a class="button secondary compact" href="{{ request()->fullUrlWithQuery(['organizer_page' => $organizerPage + 1]) }}#organizer-post-title">More organizer posts</a>@endif
+                </nav>
+            @endif
+        </section>
+    @endif
+    @if($authors->isEmpty() && !$viewer)
+        <a class="button secondary" href="{{ route('marketplace.public.join', ['role' => 'market']) }}">Join as a market organizer</a>
+    @endif
+    @if($nearby->isNotEmpty())
+        <section class="market-nearby"><h2>Explore nearby markets</h2>
+            <div>@foreach($nearby as $market)
+                <article>@include('marketplace.partials.event-cover', ['size' => 'card'])
+                    <small>{{ $market->dateLabel() }}</small>
+                    <h3><a href="{{ route('marketplace.public.markets.show', $market->slug) }}">{{ $market->name }}</a></h3>
+                </article>
+            @endforeach</div>
+        </section>
+    @endif
+    {{ $posts->links('marketplace.partials.pagination') }}
 </div>
 @endsection

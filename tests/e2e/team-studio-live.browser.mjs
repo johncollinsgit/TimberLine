@@ -105,7 +105,7 @@ try {
     page.on("pageerror", (error) => errors.push(error.message));
     await page.goto(origin + "/teams/studio?tenant=" + fixture.tenant);
     await page
-        .getByRole("heading", { name: "Your team. Your next event." })
+        .getByRole("heading", { name: "Event calendar" })
         .waitFor();
     const manifestHref = await page.locator('link[rel="manifest"]').getAttribute("href");
     assert.ok(manifestHref, "Authenticated studio has a tenant-bound manifest");
@@ -131,7 +131,7 @@ try {
             assert.ok((await context.request.get(href)).ok(), `Teams browser icon ${href} loads`);
         }
     }
-    await page.getByRole("button", { name: "＋ Create event" }).click();
+    await page.getByRole("button", { name: "New event" }).click();
     await page
         .getByLabel("Event name", { exact: true })
         .fill("Fictional HTTP browser event");
@@ -168,16 +168,54 @@ try {
     await page
         .getByRole("button", { name: "Recover original creation" })
         .click();
-    await page.getByRole("tab", { name: "overview", exact: true }).waitFor();
+    await page.getByRole("region", { name: "Event day", exact: true }).waitFor();
     const records = await context.request.get(
         `${origin}/team/operations/records?tenant=${fixture.tenant}&area=${fixture.area_id}&kind=event`,
         { headers: { Accept: "application/json" } },
     );
-    assert.equal((await records.json()).items.length, 1);
+    const items = (await records.json()).items;
+    assert.equal(items.length, 1);
+    const eventURL = origin + "/teams/studio?" + new URLSearchParams({
+        tenant: fixture.tenant, area: fixture.area_id, view: "event", event: items[0].id,
+    });
+    const check = page.getByText("Booth checklist", {exact:true});
+    await check.click();
+    await page.getByText("Edit booth details",{exact:true}).click();
+    await page.getByLabel("Booth number",{exact:true}).fill("B-17");
+    await page.getByLabel("Pickup address",{exact:true}).fill("11 Fictional Hill");
+    await page.getByRole("button",{name:"Save booth details"}).click();
+    await page.getByText("B-17",{exact:true}).waitFor();
+    await check.click();
+    await page.getByRole("button",{name:"Mark Booth set up",exact:true}).click();
+    await page.getByRole("button",{name:"Undo Booth set up",exact:true}).waitFor();
+    await page.getByText("Event feedback",{exact:true}).click();
+    await page.getByLabel("What worked? What would you change?",{exact:true}).fill("Fictional extra banner");
+    await page.getByRole("button",{name:"Save feedback"}).click();
+    await page.locator(".day-comment").filter({hasText:"Fictional extra banner"}).waitFor({state:"attached"});
+    await page.goto(eventURL);
+    await page.getByText("B-17",{exact:true}).waitFor();
+    await check.click();
+    await page.getByRole("button",{name:"Undo Booth set up",exact:true}).waitFor();
+    await page.getByText("Event feedback",{exact:true}).click();
+    await page.locator(".day-comment").filter({hasText:"Fictional extra banner"}).waitFor();
+    await page.getByRole("button",{name:"Back",exact:true}).click();
+    await page.getByRole("button",{name:"Booth sales",exact:true}).click();
+    await page.getByRole("button",{name:"All events",exact:true}).click();
+    const booth = page.locator(".day-sale").filter({hasText:items[0].title});
+    await booth.getByText("Link Pay",{exact:true}).waitFor();
+    assert.equal(await booth.getByText("$0.00").count(),0);
+    await booth.click();
+    await check.waitFor();
+    await page.getByRole("button",{name:"Back",exact:true}).click();
+    await booth.waitFor();
+    assert.equal(await page.getByRole("button",{name:"All events",exact:true}).getAttribute("aria-pressed"),"true");
+
     await page
-        .getByRole("navigation", { name: "Teams navigation" })
+        .getByRole("navigation", { name: "Phone navigation" })
         .getByRole("button", { name: "My Work", exact: true })
         .click();
+    await page.getByRole("button", { name: "New task", exact: true }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Today", exact: true }).click();
     await page
         .getByLabel("New task", { exact: true })
         .fill("Fictional HTTP native task");
@@ -198,6 +236,29 @@ try {
         .locator("pre")
         .filter({ hasText: "Fictional canonical comment" })
         .waitFor();
+    const home = page.getByRole("navigation", { name: "Phone navigation" }).getByRole("button", { name: "Home", exact: true });
+    await home.click();
+    const today = page.locator(".work-totals button").filter({ hasText: "Today" });
+    await today.getByText("1", { exact: true }).waitFor();
+    await today.click();
+    await page.getByRole("button", { name: "Complete Fictional HTTP native task", exact: true }).waitFor();
+    await page.goto(origin + "/teams?tenant=" + fixture.tenant);
+    const daily = page.locator('#tw-daily [data-deadline="today"]');
+    await daily.getByText("1", { exact: true }).waitFor();
+    await page.locator(".eb-teams-product-lockup.has-carved").waitFor();
+    const boothLink = page.locator("#tw-event-actions [data-booth-sales]");
+    await boothLink.waitFor();
+    assert.equal(new URL(await boothLink.getAttribute("href"),origin).searchParams.get("area"),fixture.area_id);
+    await boothLink.click();
+    await page.getByRole("heading",{name:"Booth sales",exact:true}).waitFor();
+    await page.goto(origin + "/teams?tenant=" + fixture.tenant);
+    await daily.click();
+    assert.equal(new URL(page.url()).searchParams.get("tenant"), fixture.tenant);
+    await page.locator('.work-dates button[aria-pressed="true"]').filter({ hasText: "Today" }).waitFor();
+    await page.getByRole("button", { name: "Complete Fictional HTTP native task", exact: true }).click();
+    await page.getByText("Task completed.", { exact: true }).waitFor();
+    await home.click();
+    await today.getByText("0", { exact: true }).waitFor();
     const fence = await context.request.get(
         `${origin}/team/studio?tenant=${fixture.tenant}&area=${fixture.area_id}`,
         {
@@ -219,6 +280,9 @@ try {
                     "server cost preview and wizard creation",
                     "lost creation response creates one canonical event",
                     "native task and comment persist through shared commands",
+                    "Home count opens due work and reflects completion",
+                    "Shared booth plan, setup and feedback survive reopening an event",
+                    "The admin sales view keeps unlinked events and list position",
                     "stale viewer fence refuses access",
                     "no runtime errors",
                 ],

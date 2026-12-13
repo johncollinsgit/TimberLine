@@ -1,0 +1,5 @@
+[[extensions]]
+type = "channel_config"
+handle = "channel-config"
+name = "Markets & Makers channel"
+description = "Physical goods from independent US makers."

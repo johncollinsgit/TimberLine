@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Marketplace;
 
+use App\Services\Marketplace\CommunityLogin;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -58,6 +59,11 @@ class StudioMetaController
     public function callback(Request $request): Response
     {
         $nonce = $request->query('state');
+        if (is_string($nonce) && $nonce !== '' && $request->session()->get('marketplace_oauth.provider') === 'facebook'
+            && hash_equals((string) $request->session()->get('state'), $nonce)) {
+            return CommunityLogin::forward($request, 'facebook');
+        }
+
         if (! is_string($nonce) || strlen($nonce) !== 64 || ! hash_equals((string) $request->session()->get('studio_meta_nonce'), $nonce)) {
             return $this->rejected();
         }

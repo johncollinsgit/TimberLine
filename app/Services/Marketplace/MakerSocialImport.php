@@ -45,6 +45,10 @@ class MakerSocialImport
         }
         $host = strtolower($parts['host'] ?? '');
         $path = $parts['path'] ?? '';
+        if (in_array($host, ['www.youtube.com', 'youtube.com', 'm.youtube.com'], true)
+            && $path === '/watch' && preg_match('/(?:^|&)v=([\w-]{11})(?:&|$)/D', $parts['query'] ?? '', $match)) {
+            return 'https://www.youtube.com/watch?v='.$match[1];
+        }
         $allowed = match ($host) {
             'instagram.com', 'www.instagram.com' => '#^/(reels?|p)/[A-Za-z0-9_-]+/?$#D',
             'www.facebook.com', 'facebook.com', 'm.facebook.com' => '#^/(reel/[0-9]+|[A-Za-z0-9_.-]+/videos/(?:[A-Za-z0-9_-]+/)?[0-9]+|share/(?:r|v)/[A-Za-z0-9_-]+)/?$#D',

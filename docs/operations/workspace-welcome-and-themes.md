@@ -1,6 +1,6 @@
 # Workspace setup and appearance
 
-Everbranch workspaces share a light canvas, white work surfaces and a green navigation rail. Accounts that previously selected a palette use the shared design automatically. The workspace name and logo identify the organization. Members can adjust dashboard width and table spacing in **Settings → Workspace layout**.
+Everbranch Admin, tenant workspaces and signed-in payment setup share a light canvas, white work surfaces and a green navigation rail, including on devices set to dark mode. Accounts that previously selected a palette use the shared design automatically. The workspace name and logo identify the organization. Members can adjust dashboard width and table spacing in **Settings → Workspace layout**.
 
 **Set up workspace** opens the first unfinished business-profile step for an owner or administrator. They save their organization type, operating model, channels and first goal. The summary reads the saved settings and links to the workspace or first task. Everbranch review has its own status.
 

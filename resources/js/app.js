@@ -1,3 +1,5 @@
+import "./workspace-theme-picker";
+import "./workspace-navigation";
 import "./marketing-event-audiences";
 import "./shopify/command-menu";
 import "./bootstrap";

@@ -14,6 +14,21 @@ use Illuminate\Validation\ValidationException;
 
 class CustomerFavorites
 {
+    // The preference key includes kind. Referral IDs and native listing IDs have independent namespaces.
+    private const REFERRAL = 'referral';
+
+    public function savedReferralIds(?Identity $identity): Collection
+    {
+        return $identity ? DB::table('marketplace_product_preferences')
+            ->where(['identity_id' => $identity->id, 'kind' => self::REFERRAL])
+            ->orderByDesc('created_at')->orderByDesc('listing_id')->pluck('listing_id')->map(fn ($id) => (int) $id) : collect();
+    }
+
+    public function saveReferral(Identity $identity, int $preferenceId, bool $selected): void
+    {
+        $this->setProductKey($identity, $preferenceId, self::REFERRAL, $selected);
+    }
+
     public function productPreferences(Identity $identity, Listing $listing): Collection
     {
         return DB::table('marketplace_product_preferences')
@@ -22,7 +37,36 @@ class CustomerFavorites
 
     public function setPreference(Identity $identity, Listing $listing, string $kind, bool $selected): void
     {
-        $key = ['identity_id' => $identity->id, 'listing_id' => $listing->id, 'kind' => $kind];
+        $this->setProductKey($identity, $listing->id, $kind, $selected);
+    }
+
+    public function saveSelection(Identity $identity, int $selection, bool $selected): void
+    {
+        $this->setProductKey($identity, $selection, 'selection', $selected);
+    }
+
+    public function saveTag(Identity $identity, int $tag, bool $selected): void
+    {
+        $this->setProductKey($identity, $tag, 'video_tag', $selected);
+    }
+
+    public function savedTags(Identity $identity)
+    {
+        return \App\Models\Marketplace\MakerVideoTag::where('active', true)
+            ->whereIn('video_id', \App\Models\Marketplace\MakerVideo::published()->select('marketplace_videos.id'))
+            ->whereIn('id', DB::table('marketplace_product_preferences')->where(['identity_id' => $identity->id, 'kind' => 'video_tag'])->select('listing_id'));
+    }
+
+    public function savedSelections(Identity $identity)
+    {
+        return \App\Models\Marketplace\ChannelVariant::publiclyVisible()->with('maker')
+            ->whereIn('id', DB::table('marketplace_product_preferences')
+                ->where(['identity_id' => $identity->id, 'kind' => 'selection'])->select('listing_id'));
+    }
+
+    private function setProductKey(Identity $identity, int $id, string $kind, bool $selected): void
+    {
+        $key = ['identity_id' => $identity->id, 'listing_id' => $id, 'kind' => $kind];
         if ($selected) {
             DB::table('marketplace_product_preferences')->insertOrIgnore([...$key, 'created_at' => now()]);
         } else {

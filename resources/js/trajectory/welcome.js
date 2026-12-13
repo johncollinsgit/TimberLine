@@ -2,6 +2,13 @@ import {cashForecastLink} from './cash-funding-budget.js';
 // This guide reads the current space and opens its existing editors/importers.
 // It never writes financial records or treats an unfinished step as a zero.
 const stepKeys = ['accounts', 'budget', 'income', 'bills', 'debt', 'sources'];
+const guideViews = new Set(['accounts', 'budget', 'planning', 'assets', 'home-review', 'home-bills', 'overview']);
+
+// Use the dashboard's coverage decision. A successful sync alone cannot date a balance.
+export function balanceNotice(data) {
+  if (!data?.coverage?.blockers?.includes('Some account balances are stale.')) return '';
+  return 'Some account balances are stale. Open Show accounts to check the dates. Use Update balance for a manual account or Sync for a bank feed you manage.';
+}
 
 export function welcomeState(data = {}) {
   const records = Array.isArray(data.records) ? data.records.filter(r => r.active !== false) : [];
@@ -35,16 +42,25 @@ export function welcomeUI({getData, esc, btn, navigate, render: redraw, budgetIm
     redraw();
   }
   function cards(data, state) {
-    const forecast = data.space?.kind === 'business' ? cashForecastLink(data.space.id) : null;
+    const business = data.space?.kind === 'business';
+    const forecast = business ? cashForecastLink(data.space.id) : null;
+    const balanceReminder = balanceNotice(data);
+    const sourceHelp = business
+      ? 'Check the business name and balance date for each account. If a bank feed overlaps an imported account, compare the dates and entries before relying on the totals.'
+      : 'Review each balance date. If a connected feed replaces a manual cash account or Monarch snapshot, use Choose current source in Show accounts to keep the history and count the balance once.';
     const setupForecast = forecast ? '<a class="vf-forecast-link" href="' + forecast + '">Set up cash forecast</a>' : '';
     const budgetImport = budgetImportAction ? native('Import an existing budget', budgetImportAction) : '';
     return [
       {
         key: 'accounts', label: 'Accounts', status: state.accounts ? `${state.accounts} accounts recorded` : 'Choose your first account',
         heading: 'Start with the accounts you want to see.',
-        text: 'Add a manual account, import a statement, or connect a bank. Choose household or business ownership before importing a shared bank login. You can start without a live connection.',
-        controls: native('Add an account', 'account') + native('Import a statement', 'import') + native('Import Monarch history', 'monarch-import') + (state.bankLinkReady ? native('Connect a bank', 'connect') : ''),
-        note: state.bankLinkReady ? 'Bank linking is optional. Review each account owner and its last balance observation.' : 'Live bank linking needs provider setup for this space. Manual accounts and statement imports are available.',
+        text: business
+          ? 'Start with the account where customer payments land. Check that it belongs to this business before adding a statement or linking a feed.'
+          : 'Start with your household checking or savings account. Confirm who owns each account before importing a shared bank login.',
+        controls: (balanceReminder ? native('Review balance dates', 'welcome-go', 'data-view="accounts"') : '')
+          + native('Add an account', 'account') + (state.accounts ? native('Import a statement', 'import') : '')
+          + native('Import Monarch history', 'monarch-import') + (state.bankLinkReady ? native('Connect a bank', 'connect') : ''),
+        note: balanceReminder || (state.bankLinkReady ? 'Bank linking is optional. You can also add a manual account and import a statement.' : 'Bank linking is unavailable here. Add a manual account to import a statement.'),
       },
       {
         key: 'budget', label: 'Budget', status: state.budgets ? `${state.budgets} targets recorded` : 'Bring your plan or build one',
@@ -54,18 +70,24 @@ export function welcomeUI({getData, esc, btn, navigate, render: redraw, budgetIm
         note: 'Keep the original budget dates and source. Unknown amounts can stay unknown while you gather evidence.',
       },
       {
-        key: 'income', label: 'Income', status: state.incomeSources ? `${state.incomeSources} sources in the plan` : 'Review what comes home',
+        key: 'income', label: 'Income', status: state.incomeSources ? `${state.incomeSources} sources in the plan` : business ? 'Review customer receipts' : 'Review what comes home',
         heading: 'Separate your income from money moving around.',
-        text: 'Review pay, owner draws and other income sources. Borrowing, transfers, reimbursements and asset sales need their own classifications. Expected income is a plan; take-home income needs dated evidence.',
+        text: business
+          ? 'Compare customer receipts with deposits from your payment processor. Check refunds, fees and transfers before estimating next month’s income.'
+          : 'Review pay, owner draws and other income sources. Record borrowing, transfers, reimbursements and asset sales separately.',
         controls: native('Review income sources', 'welcome-go', 'data-view="planning"') + native('Review transactions', 'review') + native('Add source evidence', 'add', 'data-kind="financial_observation"'),
-        note: 'Use net employee pay for take-home cash and preserve gross pay separately. Record an owner draw once, even when both bank accounts show it.',
+        note: business
+          ? 'A sale and its payout can describe the same money. Check the source before counting income twice.'
+          : 'Use net employee pay for take-home cash and preserve gross pay separately. Record an owner draw once, even when both bank accounts show it.',
       },
       {
         key: 'bills', label: 'Bills', status: state.bills ? `${state.bills} recurring schedules recorded` : 'Add the bills you know',
         heading: 'Put your upcoming bills on the calendar.',
         text: 'Add amounts, due dates and payment accounts from current bills. Review imported schedules before confirming them. A missing bill amount does not mean there is nothing due.',
         controls: native('Add a recurring bill', 'add', 'data-kind="recurring"') + native('Review detected bills and subscriptions', 'welcome-go', 'data-view="home-review"') + native('Review upcoming bills', 'welcome-go', 'data-view="home-bills"'),
-        note: 'Keep medical payment plans, card payments and transfers distinct from new purchases so spending is counted once.',
+        note: business
+          ? 'Start with rent, software and regular supplier bills. Check the payment account and due date for each one.'
+          : 'Keep medical payment plans, card payments and transfers distinct from new purchases so spending is counted once.',
       },
       {
         key: 'debt', label: 'Debt', status: state.debts ? `${state.debts} debt records` : 'Confirm balances and terms',
@@ -77,7 +99,7 @@ export function welcomeUI({getData, esc, btn, navigate, render: redraw, budgetIm
       {
         key: 'sources', label: 'Sources & review', status: 'Check dates and coverage',
         heading: 'See what supports your picture.',
-        text: 'Review account ownership, balance dates, imported history and source evidence. Choose one balance source for the same cash account when a live feed replaces a manual snapshot.',
+        text: sourceHelp,
         controls: native('Review accounts and sources', 'welcome-go', 'data-view="accounts"') + native('Confirm classifications', 'welcome-go', 'data-view="home-review"') + native('View financial position', 'welcome-go', 'data-view="overview"') + native('Add source evidence', 'add', 'data-kind="financial_observation"'),
         note: state.blockers.length ? `${state.blockers.length} coverage notes remain visible below. You can continue while these are unresolved.` : 'Review dates and completeness before using a figure for a decision. No coverage notes does not certify lender readiness.',
       },
@@ -100,7 +122,7 @@ export function welcomeUI({getData, esc, btn, navigate, render: redraw, budgetIm
   function handle(action, target) {
     if (action === 'welcome-step') { select(target.dataset.step); return true; }
     if (action === 'welcome-continue') { navigate('overview'); return true; }
-    if (action === 'welcome-go' && ['accounts', 'budget', 'planning', 'bills', 'assets'].includes(target.dataset.view)) { navigate(target.dataset.view); return true; }
+    if (action === 'welcome-go' && guideViews.has(target.dataset.view)) { navigate(target.dataset.view); return true; }
     return false;
   }
   return {render, html: render, handle, reset: () => selected.clear()};

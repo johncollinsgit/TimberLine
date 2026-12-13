@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\OpensWebsiteSection;
 use App\Models\CommerceImportRun;
 use App\Models\CommerceSource;
 use App\Models\FormSubmission;
@@ -36,6 +37,8 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class WebsiteCommerceController extends Controller
 {
+    use OpensWebsiteSection;
+
     public function services(Request $request, ManagedWebsiteService $websites): View
     {
         $tenant = $this->tenant($request);
@@ -119,9 +122,13 @@ class WebsiteCommerceController extends Controller
         return back()->with('status', "Catalog imported: {$result['created']} created, {$result['updated']} updated.");
     }
 
-    public function customers(Request $request, ManagedWebsiteService $websites, CommerceImportService $imports): View
+    public function customers(Request $request, ManagedWebsiteService $websites, CommerceImportService $imports): View|RedirectResponse
     {
         $tenant = $this->tenant($request);
+        $site = $this->websiteSection($request, 'Customers');
+        if ($site instanceof RedirectResponse) {
+            return $site;
+        }
         $customerQuery = (string) ($request->validate(['q' => ['nullable', 'string', 'max:190']])['q'] ?? '');
         $customers = WebsiteCustomer::query()->forTenant($tenant)
             ->when(filled($customerQuery), function ($query) use ($customerQuery): void {
@@ -135,7 +142,7 @@ class WebsiteCommerceController extends Controller
             })
             ->latest()->paginate(25)->withQueryString();
 
-        return view('managed-website.commerce.index', compact('tenant', 'customers', 'customerQuery') + ['site' => $this->site($tenant), 'screen' => 'customers', 'isEditorEnabled' => $websites->editorEnabledFor($tenant), 'importsEnabled' => $imports->enabledFor($tenant)]);
+        return view('managed-website.commerce.index', compact('tenant', 'customers', 'customerQuery') + ['site' => $site, 'screen' => 'customers', 'isEditorEnabled' => $websites->editorEnabledFor($tenant), 'importsEnabled' => $imports->enabledFor($tenant)]);
     }
 
     public function createCustomer(Request $request, WebsiteCommerceService $commerce): View
@@ -177,9 +184,13 @@ class WebsiteCommerceController extends Controller
         return back()->with('status', 'Website customer updated.');
     }
 
-    public function orders(Request $request, ManagedWebsiteService $websites, CommerceImportService $imports): View
+    public function orders(Request $request, ManagedWebsiteService $websites, CommerceImportService $imports): View|RedirectResponse
     {
         $tenant = $this->tenant($request);
+        $site = $this->websiteSection($request, 'Orders');
+        if ($site instanceof RedirectResponse) {
+            return $site;
+        }
         $filters = $request->validate(['q' => ['nullable', 'string', 'max:64'], 'payment' => ['nullable', 'string', 'max:32'], 'fulfillment' => ['nullable', 'string', 'max:32'], 'shipment' => ['nullable', 'string', 'max:32'], 'source' => ['nullable', 'string', 'max:32'], 'risk' => ['nullable', 'string', 'max:32'], 'review' => ['nullable', 'string', 'max:32'], 'exception' => ['nullable', 'string', 'max:32']]);
         $orders = WebsiteOrder::query()->withoutPosSimulation()->forTenant($tenant)->with('lines', 'shipments')
             ->when(filled($filters['q'] ?? null), fn ($query) => $query->where('number', 'like', '%'.addcslashes((string) $filters['q'], '%_\\').'%'))
@@ -192,7 +203,7 @@ class WebsiteCommerceController extends Controller
             ->when(filled($filters['exception'] ?? null), fn ($query) => $query->where('exception_status', $filters['exception']))
             ->latest()->paginate(25)->withQueryString();
 
-        return view('managed-website.commerce.index', compact('tenant', 'orders', 'filters') + ['site' => $this->site($tenant), 'screen' => 'orders', 'isEditorEnabled' => $websites->editorEnabledFor($tenant), 'importsEnabled' => $imports->enabledFor($tenant)]);
+        return view('managed-website.commerce.index', compact('tenant', 'orders', 'filters') + ['site' => $site, 'screen' => 'orders', 'isEditorEnabled' => $websites->editorEnabledFor($tenant), 'importsEnabled' => $imports->enabledFor($tenant)]);
     }
 
     public function createOrder(Request $request, WebsiteCommerceService $commerce): View

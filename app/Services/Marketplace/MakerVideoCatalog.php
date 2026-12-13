@@ -12,7 +12,6 @@ use App\Services\ManagedWebsite\ManagedWebsiteService;
 use App\Services\ManagedWebsite\WebsiteCommerceService;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Validation\ValidationException;
-use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 class MakerVideoCatalog
 {
@@ -36,7 +35,7 @@ class MakerVideoCatalog
         return $cards;
     }
 
-    public function resolve(Maker $maker, string $key): ?array
+    public function resolve(Maker $maker, string $key, bool $deferShopify = false): ?array
     {
         if (preg_match('/^marketplace:([1-9][0-9]{0,18})$/D', $key, $parts)) {
             $listing = $maker->listings()->where('status', 'approved')->find($parts[1]);
@@ -55,13 +54,19 @@ class MakerVideoCatalog
         if ($provider === 'everbranch') {
             return $this->nativeCard($maker, $source, (int) $id);
         }
-        $live = Cache::remember('mm-video-variant:'.$source->id.':'.$id, 45, function () use ($source, $id) {
+        $cacheKey = 'mm-video-variant:'.$source->id.':'.$id;
+        // A page of shorts can contain dozens of different tags. On a cold
+        // cache, let the normal shop action check this variant on demand.
+        $live = $deferShopify ? Cache::get($cacheKey) : Cache::remember($cacheKey, 45, function () use ($source, $id) {
             try {
                 return app(MakerVideoShopify::class)->variants($source, id: $id)['variants'][$id] ?? [];
             } catch (ValidationException) {
                 return [];
             }
         });
+        if ($deferShopify && $live === null) {
+            return ['check_on_click' => true, 'available' => false, 'href' => null];
+        }
         if (! $live) {
             return null;
         }
@@ -91,7 +96,15 @@ class MakerVideoCatalog
             $url = $this->quoteDestination($site, $variant);
             $available = $url !== null && $url === $consentedQuote;
 
-            return $this->card($maker, $key, $variant->product->title, $variant->title, $available, $url, 'maker_quote');
+            $affiliate = $available && $maker->slug === 'carolina-barrel-co-hrcgig'
+                && str_starts_with($url, ConnectedWebsiteService::ORIGIN.'/products/')
+                && in_array($variant->product->handle, ['convertible-lift-barrel-bar', 'lift-barrel'], true);
+            if ($affiliate) {
+                // Preserve the exact consented product, option and anchor when adding its referral code.
+                $url = str_replace('#order', '&ref=markets-and-makers#order', $url);
+            }
+
+            return [...$this->card($maker, $key, $variant->product->title, $variant->title, $available, $url, 'maker_quote'), 'affiliate' => $affiliate];
         }
         if ($consentedQuote !== null || data_get($site->publishedSiteVersion?->settings ?? $site->settings, 'domain_choice') === 'everbranch_subdomain') {
             return null;
@@ -140,15 +153,7 @@ class MakerVideoCatalog
         $url = 'https://'.$host.'/products/'.rawurlencode($product->handle).'?variant='.$variant->id;
         $connected = app(ConnectedWebsiteService::class);
         if ($connected->connected($site)) {
-            $version = $site->publishedSiteVersion;
-            if ('https://'.$host !== ConnectedWebsiteService::ORIGIN || $version?->status !== 'published'
-                || (int) $version->tenant_id !== (int) $site->tenant_id || (int) $version->tenant_site_id !== (int) $site->id
-                || data_get($version->settings, 'connected_renderer') !== ConnectedWebsiteService::RENDERER) {
-                return null;
-            }
-            try {
-                $connected->assertAvailable($site);
-            } catch (HttpExceptionInterface) {
+            if (! $connected->publicCatalogAvailable($site)) {
                 return null;
             }
 

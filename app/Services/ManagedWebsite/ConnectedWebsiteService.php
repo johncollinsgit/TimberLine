@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 /** Versioned content for the separately hosted, existing Carolina Barrel renderer. */
 class ConnectedWebsiteService
@@ -43,6 +44,24 @@ class ConnectedWebsiteService
         } else {
             abort_unless($websites->publicRenderingEnabled() && $site->public_enabled && $site->status === 'published', 423);
         }
+    }
+
+    public function publicCatalogAvailable(TenantSite $site): bool
+    {
+        $version = $site->publishedSiteVersion;
+        $origin = 'https://'.$site->subdomain.'.'.config('tenancy.domains.canonical.base_domain');
+        if ($origin !== self::ORIGIN || $version?->status !== 'published'
+            || (int) $version->tenant_id !== $site->tenant_id || (int) $version->tenant_site_id !== $site->id
+            || data_get($version->settings, 'connected_renderer') !== self::RENDERER) {
+            return false;
+        }
+        try {
+            $this->assertAvailable($site);
+        } catch (HttpExceptionInterface) {
+            return false;
+        }
+
+        return true;
     }
 
     public function assertEditor(TenantSite $site, ?User $actor, bool $publish = false): void

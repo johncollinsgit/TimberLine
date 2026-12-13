@@ -14,6 +14,7 @@
 @import './workspace-photography.css';
 @import './workspace-appearance.css';
 @import './workspace-picker.css';
+@import './workspace-designs.css';
 
 @source '../views';
 @source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';

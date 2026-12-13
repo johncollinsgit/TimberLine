@@ -3,7 +3,7 @@
     $cover = data_get($retailCards ?? [], 'products.0.image') ?: data_get($photos, '0.url');
     $collectionCover = data_get($retailCards ?? [], 'collections.0.image') ?: data_get($photos, '1.url', data_get($photos, '0.url'));
     $editorPage = $pages->firstWhere('slug', '/') ?? $pages->first();
-    $stepStatus = static fn (bool $done, bool $started = false): string => $done ? '✅' : ($started ? '🟡' : '❌');
+    $stepStatus = static fn (bool $done, bool $started = false): string => $done ? '✓' : ($started ? '◐' : '○');
 @endphp
 <section id="retail-setup" aria-labelledby="retail-setup-heading" class="space-y-4">
     <div class="eb-section-heading"><div><h2 id="retail-setup-heading">Your shop</h2><p>Your products, photos, and next steps.</p></div></div>
@@ -29,10 +29,12 @@
         </article>
         <article class="eb-admin-panel space-y-3 rounded-[20px] p-5"><h3 class="font-semibold">Preview</h3><p class="text-sm text-zinc-600">Check products, photos, and options privately. No orders or payments.</p><a class="eb-admin-button" href="{{ route('managed-website.preview.shop', ['tenant' => $tenant->slug]) }}">Preview shop</a></article>
         <article class="eb-admin-panel space-y-3 rounded-[20px] p-5"><h3 class="font-semibold"><span aria-label="{{ $retailGuide['payments_ready'] ? 'Done' : 'In progress' }}">{{ $stepStatus($retailGuide['payments_ready'], true) }}</span> Payments</h3><p class="text-sm text-zinc-600">{{ $retailGuide['payments_ready'] ? 'Your business payment account is verified.' : 'Connect your business account. Online payment stays off until setup is verified.' }}</p>
-            @if($retailGuide['can_setup_payments'])<a class="eb-admin-button" href="{{ route('tenant-payments.index', ['tenant' => $tenant->slug]) }}">Set up payments</a>@else<p class="text-sm text-zinc-600">Payment setup is not available for this workspace yet.</p>@endif
+            @if(!$privateTrial && $retailGuide['can_setup_payments'])<a class="eb-admin-button" href="{{ route('tenant-payments.index', ['tenant' => $tenant->slug]) }}">Set up payments</a>@else<p class="text-sm text-zinc-600">Payment setup is not available for this workspace yet.</p>@endif
         </article>
-        <article class="eb-admin-panel space-y-3 rounded-[20px] p-5"><h3 class="font-semibold"><span aria-label="{{ $site->public_enabled ? 'Done' : 'In progress' }}">{{ $stepStatus((bool) $site->public_enabled, true) }}</span> Publish</h3><p class="text-sm text-zinc-600">{{ $site->public_enabled ? 'Site is live. Publish again to update saved changes.' : 'Publish your saved website and menu.' }} Online payment can stay off.</p>
-            @if($isEditorEnabled && $canPublishSite)<form method="POST" action="{{ route('managed-website.publish', ['tenant' => $tenant->slug]) }}">@csrf<button type="submit" class="eb-admin-button">Publish website</button></form>@endif
+        <article class="eb-admin-panel space-y-3 rounded-[20px] p-5">
+            <h3 class="font-semibold">Storefront</h3>
+            <p class="text-sm text-zinc-600">{{ $publishedHomeAvailable ? 'Site is live. Publish again to update saved changes.' : 'Review the draft and menu before publishing.' }} Online payment can stay off.</p>
+            <a class="eb-admin-button" href="#website-pages">Review pages</a>
         </article>
     </div>
 </section>

@@ -1,4 +1,5 @@
 import '../css/marketplace-management.css';
+import './marketplace-market-plan.js';
 
 // Presentation only: no network, local storage, tenant selection or mutations.
 const sidebar = document.getElementById('mm-navigation');
@@ -143,9 +144,10 @@ if (document.body.dataset.mmRole === 'maker') {
         if (!pane) return;
         // A redirect without a fragment inherits this one in the browser.
         // The server still receives the exact existing command path and fields.
-        const action = new URL(form.action, location.href);
+        // A control named "action" shadows the form's DOM action property.
+        const action = new URL(form.getAttribute('action') || location.href, document.baseURI);
         action.hash = pane.id;
-        form.action = action.href;
+        form.setAttribute('action', action.href);
     }));
 }
 document.body.dataset.mmReady = 'true';

@@ -1,31 +1,63 @@
+import './marketplace-feed.js';
+import {mountClips} from './marketplace-clips.js';
+import {mountFilm} from './marketplace-film.js';
+import {mountTranscript} from './marketplace-transcript.js';
+import {mountShorts} from './marketplace-shorts.js';
 import '../css/marketplace-videos.css';
+import '../css/marketplace-theater.css';
 import {attachSocialImporter} from './marketplace-social-import.js';
 import {attachStudioImporter} from './marketplace-studio-package.js';
 import {attachVideoUpload} from './marketplace-video-upload.js';
+import {mountVideoStudio} from './marketplace-video-studio.js';
+import '../css/marketplace-video-studio.css';
 
-const player = document.querySelector('[data-watch-player]');
-if (player) {
-    player.addEventListener('playing', () => {
-        const token = document.querySelector('meta[name="csrf-token"]')?.content;
-        if (token) fetch(player.dataset.playUrl, {method: 'POST', headers: {'X-CSRF-TOKEN': token}, credentials: 'same-origin'}).catch(() => {});
-    }, {once: true});
-    const products = [...document.querySelectorAll('[data-tag-start]')];
-    player.addEventListener('timeupdate', () => {
-        for (const product of products) {
-            const {tagStart, tagEnd} = product.dataset;
-            const inScene = (tagStart !== '' || tagEnd !== '') && player.currentTime >= Number(tagStart || 0)
-                && (tagEnd === '' || player.currentTime < Number(tagEnd));
-            product.classList.toggle('watch-in-scene', inScene);
-        }
-    });
-    for (const button of document.querySelectorAll('[data-seek]')) {
-        button.hidden = false;
-        button.addEventListener('click', () => {
-            player.currentTime = Number(button.dataset.seek);
-            player.play().catch(() => {});
+import {recordPlay} from './marketplace-video-engagement.js';
+
+function mountStage(stage) {
+    mountFilm(stage, () => recordPlay(stage));
+}
+
+document.querySelectorAll('[data-film-stage]').forEach(mountStage);
+
+const makerFeed = document.querySelector('#feed[data-feed-page]');
+if (makerFeed) {
+    import('./marketplace-feed-scroll.js').then(({mountFeed}) => mountFeed(makerFeed, mountStage));
+}
+
+for (const detail of document.querySelectorAll('[data-film-detail]')) mountTranscript(detail);
+
+const shorts = document.querySelector('[data-shorts-feed]');
+if (shorts) mountShorts(shorts, recordPlay);
+
+const watchLibrary = document.querySelector('[data-watch-library]');
+if (watchLibrary) {
+    import('./marketplace-watch.js').then(({mountWatch}) => mountWatch(watchLibrary));
+}
+
+const theater = document.querySelector('.cinema');
+if (theater) {
+    const menus = theater.querySelectorAll('.cinema-bar > nav > details, .cinema-share');
+    for (const menu of menus) {
+        menu.addEventListener('toggle', () => {
+            if (!menu.open) return;
+            for (const other of menus) if (menu !== other) other.open = false;
+            menu.querySelector('input[type="search"]')?.focus();
         });
     }
+    document.addEventListener('click', e => {
+        for (const menu of menus) if (menu.open && !menu.contains(e.target)) menu.open = false;
+    });
+    document.addEventListener('keydown', e => {
+        if (e.key !== 'Escape') return;
+        for (const menu of menus) if (menu.open) {
+            menu.open = false;
+            menu.querySelector('summary').focus();
+        }
+    });
 }
+
+const clips = document.querySelector('[data-clips]');
+if (clips) mountClips(clips);
 
 const editor = document.querySelector('[data-video-editor]');
 if (editor) {
@@ -56,7 +88,11 @@ if (editor) {
         const selected = event.target.files[0];
         if (!selected) return;
         if (selected.size > 1_000_000) { status.textContent = 'Captions must be under 1 MB.'; return; }
-        editor.elements.captions.value = await selected.text();
+        const text = (await selected.text()).replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
+        editor.elements.captions.value = /\.srt$/i.test(selected.name)
+            ? 'WEBVTT\n\n' + text.replace(/^(\d{2}:\d{2}:\d{2}),(\d{3})\s+-->\s+(\d{2}:\d{2}:\d{2}),(\d{3})/gm, '$1.$2 --> $3.$4')
+            : text;
+        editor.elements.captions.dispatchEvent(new Event('input', {bubbles: true}));
     });
     const add = editor.querySelector('[data-add-tag]');
     const rows = editor.querySelector('[data-tag-list]');
@@ -147,5 +183,6 @@ if (editor) {
         });
         window.addEventListener('pagehide', stopTracks);
     }
+    mountVideoStudio(editor);
     attachVideoUpload(editor);
 }

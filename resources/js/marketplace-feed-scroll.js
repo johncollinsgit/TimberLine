@@ -1,0 +1,148 @@
+import {mountShare} from './marketplace-feed.js';
+
+// Keep a real page URL for Back, even when the browser discards the feed DOM.
+// Store only the post's position, never a copy of a signed-in feed.
+function rememberPlace(feed) {
+    feed.addEventListener('click', event => {
+        if (event.defaultPrevented || event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+        const link = event.target.closest('a[href]');
+        const post = link?.closest('article[id]');
+        if (!post || link.target || link.matches('[data-photo-group], [data-load-film]')) return;
+        const url = new URL(location.href);
+        const page = post.dataset.feedPage || feed.dataset.feedPage;
+        if (page === '1') url.searchParams.delete('posts');
+        else url.searchParams.set('posts', page);
+        url.hash = post.id;
+        const position = {id: post.id, top: post.getBoundingClientRect().top};
+        try { history.replaceState({...history.state, makerFeed: position}, '', url); } catch { /* Native Back still works. */ }
+    });
+    const saved = history.state?.makerFeed;
+    if (!saved || location.hash !== '#' + saved.id || !Number.isFinite(saved.top)) return;
+    const post = document.getElementById(saved.id);
+    if (!post || !feed.contains(post)) return;
+    const restore = () => requestAnimationFrame(() => {
+        window.scrollBy({top: post.getBoundingClientRect().top - saved.top, behavior: 'instant'});
+    });
+    if (document.readyState === 'complete') restore();
+    else window.addEventListener('pageshow', restore, {once: true});
+}
+
+const snoozeKey = 'mm-hide-maker-invitations';
+let snoozed = false;
+
+function prepareInvitations(root) {
+    for (const card of root.querySelectorAll('[data-maker-invitation]')) {
+        if (snoozed) {
+            card.remove();
+            continue;
+        }
+        const dismiss = card.querySelector('[data-hide-invitation]');
+        dismiss.hidden = false;
+        dismiss.addEventListener('click', () => {
+            snoozed = true;
+            try { localStorage.setItem(snoozeKey, String(Date.now() + 7 * 86400000)); } catch { /* Current visit only. */ }
+            const after = card.nextElementSibling;
+            const top = card.getBoundingClientRect().top;
+            document.querySelectorAll('[data-maker-invitation]').forEach(item => item.remove());
+            if (after) {
+                window.scrollBy({top: after.getBoundingClientRect().top - top, behavior: 'instant'});
+                after.querySelector('a')?.focus({preventScroll:true});
+            }
+        });
+    }
+}
+
+export function mountFeed(feed, mountStage) {
+    try { snoozed = Number(localStorage.getItem(snoozeKey)) > Date.now(); } catch { /* Storage is optional. */ }
+    prepareInvitations(feed);
+    rememberPlace(feed);
+    const next = feed.querySelector('[data-feed-next]');
+    if (!next) return;
+    const status = feed.querySelector('[data-feed-status]');
+    let page = Number(feed.dataset.feedPage);
+    let busy = false, failures = 0, observer;
+
+    function pageUrl(href, number) {
+        const url = new URL(href, location.href);
+        if (url.origin !== location.origin || url.pathname !== location.pathname ||
+            url.searchParams.get('feed') !== new URL(location.href).searchParams.get('feed') ||
+            Number(url.searchParams.get('posts')) !== number) throw new Error('Unexpected feed page');
+        return url;
+    }
+
+    async function append(manual) {
+        if (busy || !next.isConnected) return;
+        busy = true;
+        observer?.unobserve(next);
+        next.textContent = 'Loading…';
+        next.setAttribute('aria-busy', 'true');
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 12000);
+        try {
+            const response = await fetch(pageUrl(next.href, page + 1), {
+                headers: {Accept: 'application/json'}, credentials: 'same-origin', signal: controller.signal,
+                cache: 'no-store', redirect: 'error',
+            });
+            if (!response.ok) throw new Error('Feed unavailable');
+            const data = await response.json();
+            if (data.scope !== feed.dataset.feedScope || data.page !== page + 1 || typeof data.html !== 'string') {
+                throw new Error('The feed changed');
+            }
+            const more = data.next && pageUrl(data.next, page + 2);
+            const template = document.createElement('template');
+            template.innerHTML = data.html;
+            const batch = document.createDocumentFragment();
+            for (const post of [...template.content.children]) {
+                // A newly published item can push the last post onto the next page.
+                if (!post.matches('article.craft-post[id], article.community-entry[id]') ||
+                    document.getElementById(post.id) || batch.getElementById(post.id)) continue;
+                post.dataset.feedPage = String(data.page);
+                post.querySelectorAll('[data-share-post]').forEach(mountShare);
+                post.querySelectorAll('[data-film-stage]').forEach(mountStage);
+                batch.append(post);
+            }
+            prepareInvitations(batch);
+            const posts = [...batch.children];
+            if (batch.querySelector('[data-photo-group]')) {
+                import('./marketplace-gallery.js').then(({mountPhotos}) => posts.forEach(mountPhotos));
+            }
+            const focus = manual || document.activeElement === next;
+            next.before(batch);
+            page = data.page;
+            failures = 0;
+            status.textContent = more ? 'More posts loaded.' : 'End of feed.';
+            if (more) {
+                next.href = more.href;
+                next.textContent = 'Load more';
+                if (posts.length) observer?.observe(next);
+            } else {
+                observer?.disconnect();
+                next.remove();
+            }
+            if (focus && posts.length) {
+                posts[0].tabIndex = -1;
+                posts[0].focus({preventScroll: true});
+                posts[0].scrollIntoView({block: 'start'});
+            }
+        } catch {
+            failures++;
+            next.textContent = failures === 1 ? 'Try again' : 'Open next page';
+            status.textContent = 'Couldn’t load more posts.';
+        } finally {
+            clearTimeout(timeout);
+            next.removeAttribute('aria-busy');
+            busy = false;
+        }
+    }
+    next.addEventListener('click', event => {
+        if (failures >= 2 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+        event.preventDefault();
+        append(true);
+    });
+    if ('IntersectionObserver' in window && !navigator.connection?.saveData) {
+        observer = new IntersectionObserver(entries => {
+            if (entries.some(entry => entry.isIntersecting) && !failures) append(false);
+        }, {rootMargin: '0px 0px 600px'});
+        observer.observe(next);
+    }
+}

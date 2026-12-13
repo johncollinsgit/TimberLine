@@ -1,3 +1,12 @@
+const accessForm = document.getElementById('community-access');
+accessForm?.addEventListener('submit', event => {
+    // Provider buttons skip the email field, but still require a workspace.
+    if (event.submitter?.matches('[data-provider-signup]') && !accessForm.querySelector('[name="role"]:checked')) {
+        event.preventDefault();
+        accessForm.querySelector('[name="role"]').reportValidity();
+    }
+});
+
 const form = document.querySelector('[data-profile-form]');
 if (form && globalThis.createImageBitmap && globalThis.DataTransfer) {
     const photo = form.elements.namedItem('photo');

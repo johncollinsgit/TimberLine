@@ -20,6 +20,9 @@ class SupportPhoneController extends Controller
         $id = $form['MessageSid'] ?? '';
         $from = $form['From'] ?? '';
         abort_unless(preg_match('/^(?:SM|MM)[a-f0-9]{32}$/iD', $id) && preg_match('/^\+[1-9][0-9]{6,14}$/D', $from), 422);
+        if (app(\App\Services\Marketplace\MakerPlus::class)->incoming($from, $form['Body'] ?? '', $form['OptOutType'] ?? '')) {
+            return $this->twiml('');
+        }
         $media = [];
         $count = $form['NumMedia'] ?? '0';
         abort_unless(ctype_digit($count) && (int) $count <= 10, 422);
@@ -32,6 +35,14 @@ class SupportPhoneController extends Controller
             $media[] = $sid;
         }
         $inbox->receive($tenantId, 'sms', $id, $from, $form['Body'] ?? '', $media);
+
+        return $this->twiml('');
+    }
+
+    public function alertStatus(Request $request, string $ref): Response
+    {
+        [$form] = $this->verified($request);
+        app(\App\Services\Marketplace\MarketplaceEventAlerts::class)->receipt('sms', $ref, $form['MessageStatus'] ?? '');
 
         return $this->twiml('');
     }

@@ -139,8 +139,8 @@
             <p class="text-sm text-zinc-600">These values come from linked external systems and are displayed for context. Edit core identity fields in the section above.</p>
 
             <div class="flex flex-wrap gap-2 text-xs">
-                <span class="inline-flex rounded-full border border-blue-300/35 bg-blue-500/15 px-2.5 py-1 text-blue-100">Shopify Source</span>
-                <span class="inline-flex rounded-full border border-cyan-300/35 bg-cyan-500/15 px-2.5 py-1 text-cyan-100">Everbranch Native Reviews</span>
+                <span class="inline-flex rounded-full border border-blue-300/35 bg-blue-500/15 px-2.5 py-1 text-blue-800">Shopify Source</span>
+                <span class="inline-flex rounded-full border border-cyan-300/35 bg-cyan-500/15 px-2.5 py-1 text-cyan-800">Everbranch Native Reviews</span>
                 <span class="inline-flex rounded-full border border-amber-300/35 bg-amber-100 px-2.5 py-1 text-amber-900">Everbranch Native Wishlist</span>
                 @if($latestGrowaveExternal || $latestGrowaveReviewSummary)
                     <span class="inline-flex rounded-full border border-zinc-300 bg-emerald-100 px-2.5 py-1 text-emerald-900">Legacy Growave Source</span>
@@ -442,7 +442,7 @@
                                 <td class="px-4 py-3 text-zinc-800">{{ $activity['category'] }}</td>
                                 <td class="px-4 py-3 text-zinc-600">{{ $activity['provider_activity'] }}</td>
                                 <td class="px-4 py-3">
-                                    <span class="{{ (int) $activity['candle_cash_delta'] >= 0 ? 'text-emerald-900' : 'text-rose-200' }}">
+                                    <span class="{{ (int) $activity['candle_cash_delta'] >= 0 ? 'text-emerald-900' : 'text-rose-800' }}">
                                         {{ (int) $activity['candle_cash_delta'] > 0 ? '+' : '' }}{{ number_format((int) $activity['candle_cash_delta']) }}
                                     </span>
                                 </td>
@@ -796,7 +796,7 @@
                             <div class="mt-1 text-xs text-zinc-500">SID: {{ $delivery->provider_message_id ?: '—' }}</div>
                             <div class="mt-1 text-xs text-zinc-500">{{ \Illuminate\Support\Str::limit((string) $delivery->rendered_message, 120) }}</div>
                             @if($delivery->error_code || $delivery->error_message)
-                                <div class="mt-1 text-xs text-rose-200">{{ $delivery->error_code ?: 'error' }} · {{ \Illuminate\Support\Str::limit((string) $delivery->error_message, 90) }}</div>
+                                <div class="mt-1 text-xs text-rose-800">{{ $delivery->error_code ?: 'error' }} · {{ \Illuminate\Support\Str::limit((string) $delivery->error_message, 90) }}</div>
                             @endif
                         </div>
                     @empty
@@ -994,7 +994,7 @@
                             </div>
                             <div class="mt-1 text-xs text-zinc-500">Runtime path: {{ $providerRuntimeLabel }}</div>
                             @if(! empty($row['failure_context_hint']))
-                                <div class="mt-1 text-xs text-rose-200">{{ (string) $row['failure_context_hint'] }}</div>
+                                <div class="mt-1 text-xs text-rose-800">{{ (string) $row['failure_context_hint'] }}</div>
                             @endif
                             <div class="mt-1 text-xs text-zinc-500">Provider ID: {{ $delivery->provider_message_id ?: $delivery->sendgrid_message_id ?: '—' }}</div>
                         </div>

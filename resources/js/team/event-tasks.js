@@ -1,16 +1,16 @@
-// Per-user source tasks. Provider content is always text; saves require a reviewed receipt.
+// Per-user source tasks. Linked work opens in Asana for all changes.
 export function installEventTasks({ api, el, button, field, dialog, section, note, area, content, navigate }) {
   let connection, serial = 0;
   const active = (id, ticket, node) => area()?.id === id && ticket === serial && (!node || node.isConnected);
   const when = value => value ? new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(value + 'T12:00:00Z')) : 'No due date';
   function link(text, url) {
     const a = el('a', text); const parsed = new URL(url, location.origin);
-    if (parsed.protocol === 'https:' && parsed.hostname === 'app.asana.com') { a.href = parsed.href; a.target = '_blank'; a.rel = 'noopener noreferrer'; }
+    if (parsed.origin === 'https://app.asana.com' && !parsed.username && !parsed.password) { a.href = parsed.href; a.target = '_blank'; a.rel = 'noopener noreferrer'; }
     return a;
   }
   async function render(result, append = false) {
     if (!append) {
-      content.replaceChildren(); content.append(el('h3', 'My Tasks'), el('p', 'Your assigned event work, with its original Asana details.'));
+      content.replaceChildren(); content.append(el('h3', 'My Tasks'), el('p', 'These assignments are read-only. Open Asana to make changes or complete them.'));
       if (result.accounts.length > 1) {
         const wrap = el('div'), select = field(wrap, '', 'Asana account', result.connection_id, 'text', result.accounts.map(a => ({ id: a.id, name: a.name })));
         select.onchange = () => { connection = select.value; navigate('my_tasks'); }; content.append(wrap);
@@ -26,7 +26,7 @@ export function installEventTasks({ api, el, button, field, dialog, section, not
     if (!grid) { grid = el('div', '', 'event-task-cards'); content.append(grid); }
     for (const item of result.items) {
       const card = el('article', '', 'event-task-card');
-      card.append(el('p', item.source_mode === 'snapshot' ? 'SAVED ASANA SNAPSHOT' : 'ASANA · ASSIGNED TO YOU', 'event-source'), el('h3', item.name), el('p', when(item.due_on)), button('Open event details', () => details(item), 'primary'));
+      card.append(el('p', item.source_mode === 'snapshot' ? 'SAVED ASANA SNAPSHOT' : 'ASANA · ASSIGNED TO YOU', 'event-source'), el('h3', item.name), el('p', when(item.due_on)), button('Open event details', () => details(item), 'primary'), link('Open in Asana', item.source_url || 'https://app.asana.com/0/0/' + item.gid));
       grid.append(card);
     }
     if (result.has_more) {
@@ -43,10 +43,9 @@ export function installEventTasks({ api, el, button, field, dialog, section, not
     const task = await api('/events/asana/tasks/' + item.gid, { query });
     if (!active(id, ticket, body)) return;
     body.replaceChildren();
-    body.append(el('p', task.source_mode === 'snapshot' ? 'Saved snapshot · read only' : 'Asana is the source of truth', 'event-source'));
+    body.append(el('p', task.source_mode === 'snapshot' ? 'Saved snapshot · read only' : 'Read-only · Complete this task in Asana', 'event-source'));
     body.append(el('p', [task.assignee?.name || 'Unassigned', task.start_on ? when(task.start_on) + ' → ' + when(task.due_on) : when(task.due_on), task.completed ? 'Completed' : 'Open'].join(' · ')), link('Open in Asana', task.source_url));
     if (task.start_at || task.due_at) note([task.start_at ? 'Starts: ' + new Date(task.start_at).toLocaleString() : '', task.due_at ? 'Due: ' + new Date(task.due_at).toLocaleString() : ''].filter(Boolean).join(' · '), body);
-    if (task.can_write) body.append(button('Edit task in Teams', () => edit(task), 'primary'));
     const highlights = sourceHighlights(task.notes); if (highlights.length) { const summary = section('Event essentials · from original notes', body), grid = el('dl', '', 'event-essentials'); for (const line of highlights) { const cell = el('div'), split = line.indexOf(':'); cell.append(el('dt', line.slice(0, split)), el('dd', line.slice(split + 1).trim())); grid.append(cell); } summary.append(grid); }
     const tabs = el('div', '', 'event-detail-tabs'), related = el('div'); body.append(tabs, related);
     for (const [kind, title] of [['subtasks', 'Checklist'], ['stories', 'Comments & updates'], ['attachments', 'Attachments']]) {
@@ -92,50 +91,6 @@ export function installEventTasks({ api, el, button, field, dialog, section, not
         } catch (error) { close.disabled = false; throw error; }
       }); close.dataset.closeUncertain = '1'; parent.append(close);
     }
-  }
-  function edit(task) {
-    const body = dialog('Review Asana task changes'), form = el('form', '', 'event-edit-form'); body.append(form);
-    note('Only the fields you change will be sent to Asana. Original notes and attachments stay untouched.', form);
-    const title = field(form, 'name', 'Task title', task.name); title.required = true;
-    const start = field(form, 'start_on', 'Start date', task.start_on || '', 'date'), due = field(form, 'due_on', 'Due date', task.due_on || '', 'date');
-    if (task.start_at || task.due_at) { start.disabled = due.disabled = true; note('This task has a scheduled time. Edit its dates in Asana to preserve the time.', form); }
-    const complete = field(form, 'completed', 'Status', task.completed ? 'yes' : 'no', 'text', [{ id: 'no', name: 'Open' }, { id: 'yes', name: 'Completed' }]);
-    const preview = button('Review changes', () => {}); preview.type = 'submit'; form.append(preview);
-    let requestId = crypto.randomUUID(), busy = false;
-    form.addEventListener('input', () => { requestId = crypto.randomUUID(); });
-    form.onsubmit = async event => {
-      event.preventDefault(); if (busy) return;
-      const changes = {}; if (title.value !== task.name) changes.name = title.value;
-      if ((start.value || null) !== task.start_on) { changes.start_on = start.value || null; changes.due_on = due.value || null; }
-      if ((due.value || null) !== task.due_on) changes.due_on = due.value || null;
-      if ((complete.value === 'yes') !== task.completed) changes.completed = complete.value === 'yes';
-      if (!Object.keys(changes).length) { note('There are no changes to send.', body); return; }
-      busy = true; preview.disabled = true;
-      try {
-        const result = await api('/events/asana/changes', { method: 'POST', body: { connection_id: task.connection_id, task_id: task.gid, parent_id: task.parent_id, version: task.version, request_id: requestId, changes } });
-        if (!body.isConnected) return;
-        const reviewed = section('Changes to save in Asana', body);
-        for (const [key, value] of Object.entries(changes)) {
-          const name = { name: 'Task title', start_on: 'Start date', due_on: 'Due date', completed: 'Status' }[key];
-          const display = value => key === 'completed' ? (value ? 'Completed' : 'Open') : key.endsWith('_on') ? (value ? when(value) : 'Not set') : String(value ?? 'Not set');
-          reviewed.append(el('p', name + ': ' + display(result.before[key]) + ' → ' + display(value)));
-        }
-        preview.disabled = true; for (const input of [title, start, due, complete]) input.disabled = true;
-        const confirm = button('Save these changes to Asana', async () => {
-          confirm.disabled = true;
-          try {
-            const receipt = await api('/events/asana/changes/' + result.id + '/dispatch', { method: 'POST', body: { reviewed: true } });
-            if (!body.isConnected) return;
-            if (receipt.status === 'succeeded') { note('Saved in Asana.', reviewed); reviewed.append(button('Read updated task', () => details(task))); return; }
-            note(receipt.result?.notice || 'This save needs review. It will not be retried automatically.', reviewed);
-          } catch (error) {
-            if (!body.isConnected) return; note(error.message + ' Check Asana before trying another save.', reviewed);
-          }
-          reviewed.append(button('Check current Asana state', () => check(result.id, reviewed)), link('Review task in Asana', task.source_url));
-        }, 'primary'); reviewed.append(confirm);
-      } catch (error) { note(error.message, body); preview.disabled = false; }
-      finally { busy = false; }
-    };
   }
   return { render, connection: () => connection, reset: () => { connection = undefined; serial++; } };
 }

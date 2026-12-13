@@ -3,40 +3,103 @@
 namespace App\Http\Controllers\Marketplace;
 
 use App\Http\Controllers\Controller;
-use App\Models\Marketplace\LedgerEntry;
+use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\OrderLine;
 use App\Models\Marketplace\PickupLocation;
 use App\Models\Marketplace\RateAgreement;
 use App\Models\Marketplace\Statement;
 use App\Models\Marketplace\WorkspaceLink;
+use App\Services\Marketplace\MakerPlusDashboard;
+use App\Services\Marketplace\MakerPromise;
 use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\MarketplaceCatalog;
 use App\Services\Marketplace\MarketplaceFulfillment;
+use App\Services\Marketplace\MarketplaceOrders;
 use App\Services\Marketplace\MarketplaceRates;
 use App\Services\Marketplace\MarketplaceShopify;
+use App\Services\Marketplace\ShopImportWebsite;
+use App\Services\Marketplace\ShopIntake;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 class MakerController extends Controller
 {
-    public function index(Request $request, MarketplaceAccess $access)
+    public function index(Request $request, MarketplaceAccess $access, ShopIntake $intake)
     {
         $identity = $access->identity($request);
 
-        return view('marketplace.sell', ['identity' => $identity, 'memberships' => $identity?->memberships()->where('active', true)->with('maker')->get() ?? collect()]);
+        $preview = $identity ? $intake->read($identity, old('shop_preview')) : null;
+
+        return response()->view('marketplace.sell', [
+            'identity' => $identity,
+            'preview' => $preview,
+            'memberships' => $identity?->memberships()->where('active', true)->with('maker')->get() ?? collect(),
+        ])->header('Cache-Control', 'private, no-store');
     }
 
-    public function apply(Request $request, MarketplaceAccess $access, MarketplaceCatalog $catalog)
+    public function website(Request $request, MarketplaceAccess $access, ShopImportWebsite $web, ShopIntake $intake)
     {
         $identity = $access->identity($request);
         abort_unless($identity, 403);
-        $data = $request->validate(['name' => 'required|string|max:160', 'city' => 'required|string|max:100', 'story' => 'required|string|max:5000']);
-        $maker = $catalog->apply($identity, $data);
+        $data = $request->validate(['website' => 'required|string|max:1800', 'permission' => 'required|accepted',
+            'name' => 'nullable|string|max:160', 'city' => 'nullable|string|max:100', 'story' => 'nullable|string|max:5000', 'category' => 'nullable|string|max:80']);
+        $source = $web->preview($data['website'], true);
+        $fields = ['website' => $source['url'], 'shop_preview' => $intake->preview($identity, $source)];
+        foreach (['name', 'city', 'story', 'category'] as $key) {
+            $fields[$key] = ($data[$key] ?? '') ?: $source['profile'][$key];
+        }
 
-        return redirect('/maker/'.$maker->id)->with('status', 'Application received. You can prepare your listings while we review it.');
+        return redirect()->route('marketplace.public.sell')->withInput($fields);
     }
 
-    public function dashboard(Request $request, int $id, MarketplaceAccess $access, MarketplaceRates $rates)
+    public function apply(Request $request, MarketplaceAccess $access, MarketplaceCatalog $catalog, ShopIntake $intake)
+    {
+        $identity = $access->identity($request);
+        abort_unless($identity, 403);
+        $data = $request->validate(['name' => 'required|string|max:160', 'city' => 'required|string|max:100', 'story' => 'required|string|max:5000',
+            'website' => 'nullable|string|max:1800', 'category' => 'nullable|string|max:80', 'shop_preview' => 'nullable|uuid', 'maker_promise' => 'required|accepted']);
+        $preview = $intake->read($identity, $data['shop_preview'] ?? null);
+        if ($request->filled('website')) {
+            $data['private_details'] = ['bring_website' => ShopImportWebsite::address($data['website'])];
+        }
+        if ($request->filled('category')) {
+            $data['private_details']['bring_category'] = $data['category'];
+        }
+        if ($preview && $preview['url'] !== ($data['private_details']['bring_website'] ?? null)) {
+            $preview = null;
+        }
+        if (! empty($preview['profile']['logo'])) {
+            $data['private_details']['bring_logo'] = $preview['profile']['logo'];
+        }
+        unset($data['website'], $data['category'], $data['shop_preview'], $data['maker_promise']);
+        $maker = DB::transaction(function () use ($catalog, $identity, $data, $intake, $preview) {
+            $maker = $catalog->apply($identity, $data);
+            app(MakerPromise::class)->sign($identity, $maker);
+            if (! empty($preview['items'])) {
+                $intake->stage($intake->draft($maker), $preview, $maker);
+            }
+
+            return $maker;
+        });
+        if ($preview) {
+            $intake->forget($identity, $request->input('shop_preview'));
+        }
+
+        if ($handle = $request->session()->get('mm_shopify_link')) {
+            return redirect()->route('marketplace.public.channel.link', $handle);
+        }
+
+        if ($request->filled('website')) {
+            return redirect()->route('marketplace.public.bring', $maker->id)
+                ->with('status', 'Application received. Choose what to bring while we review it.');
+        }
+
+        return redirect()->route('marketplace.public.maker.setup', $maker->id)->with('status', 'Application received. Choose how you want to participate.');
+    }
+
+    public function dashboard(Request $request, int $id, MarketplaceAccess $access, MarketplaceRates $rates, MarketplaceOrders $orders, MakerPlusDashboard $plus)
     {
         $maker = $access->maker($request, $id);
         $listings = $maker->listings()->latest('id')->get();
@@ -45,12 +108,28 @@ class MakerController extends Controller
             $agreements->push($override);
         }
 
-        return view('marketplace.maker-dashboard', ['markets' => \App\Models\Marketplace\Market::where('status', 'published')->where('ends_at', '>=', now())->with(['makers' => fn ($q) => $q->where('marketplace_makers.id', $maker->id)])->orderBy('starts_at')->get(), 'storeLinks' => \App\Models\Marketplace\StoreLink::where('maker_id', $maker->id)->where('status', 'shared')->get(), 'maker' => $maker, 'listings' => $listings, 'agreements' => $agreements->unique('id'), 'locations' => PickupLocation::query()->where('active', true)->get()->filter(fn ($location) => app(\App\Services\Marketplace\MarketplaceMarkets::class)->pickupAvailable($maker, $location->id)), 'lines' => OrderLine::query()->where('maker_id', $maker->id)->with('order')->latest('id')->paginate(20), 'statements' => Statement::query()->where('maker_id', $maker->id)->latest('id')->limit(30)->get(), 'balance' => LedgerEntry::query()->where('maker_id', $maker->id)->whereNull('statement_id')->sum('amount_cents')]);
+        $plusFeature = $plus->maker($access->identity($request), $maker);
+
+        return view('marketplace.maker-dashboard', ['plusFeature' => $plusFeature, 'markets' => \App\Models\Marketplace\Market::where('status', 'published')->whereNull('superseded_by_market_id')->where('ends_at', '>=', now())->with(['pickupLocation', 'makers' => fn ($q) => $q->where('marketplace_makers.id', $maker->id)])->orderBy('starts_at')->get(), 'storeLinks' => \App\Models\Marketplace\StoreLink::where('maker_id', $maker->id)->where('status', 'shared')->get(), 'maker' => $maker, 'listings' => $listings, 'agreements' => $agreements->unique('id'), 'locations' => PickupLocation::query()->where('active', true)->get()->filter(fn ($location) => app(\App\Services\Marketplace\MarketplaceMarkets::class)->pickupAvailable($maker, $location->id)), 'lines' => OrderLine::query()->where('maker_id', $maker->id)->with('order.checkout')->latest('id')->paginate(20), 'statements' => Statement::query()->where('maker_id', $maker->id)->latest('id')->limit(30)->get(), 'balance' => $orders->unassignedEarnings($maker->id)]);
     }
 
     public function save(Request $request, int $id, MarketplaceAccess $access, MarketplaceCatalog $catalog)
     {
         $maker = $access->maker($request, $id);
+        try {
+            $this->saveListing($request, $maker, $catalog);
+        } catch (ValidationException $error) {
+            $editing = $request->integer('listing_id');
+            $target = route('marketplace.public.maker.dashboard', array_filter(['id' => $id, 'detail' => $editing ? 'product-'.$editing : null]));
+
+            throw $error->errorBag('listing')->redirectTo($target.($editing ? '#edit-product-'.$editing : '#new-product'));
+        }
+
+        return back()->with('status', 'Listing saved for review.');
+    }
+
+    private function saveListing(Request $request, Maker $maker, MarketplaceCatalog $catalog): void
+    {
         $data = $request->validate([
             'listing_id' => 'nullable|integer', 'title' => 'required|string|max:160', 'variant_label' => 'nullable|string|max:160',
             'category' => 'required|string|max:80', 'description' => 'required|string|max:10000', 'price' => ['required', 'regex:/^[0-9]{1,5}(\.[0-9]{1,2})?$/'],
@@ -59,20 +138,26 @@ class MakerController extends Controller
         ]);
         $listing = empty($data['listing_id']) ? null : $maker->listings()->findOrFail($data['listing_id']);
         $data['price_cents'] = MarketplaceShopify::cents($data['price']);
-        abort_unless($data['price_cents'] > 0, 422, 'Enter a price above zero.');
+        if ($data['price_cents'] <= 0) {
+            throw ValidationException::withMessages(['price' => 'Enter a price above zero.']);
+        }
         $images = array_values(array_filter(array_map('trim', preg_split('/\r?\n/', $data['image_urls'] ?? ''))));
         foreach ($images as $url) {
-            abort_unless(filter_var($url, FILTER_VALIDATE_URL) && parse_url($url, PHP_URL_SCHEME) === 'https', 422, 'Use public HTTPS image URLs.');
+            if (! filter_var($url, FILTER_VALIDATE_URL) || parse_url($url, PHP_URL_SCHEME) !== 'https') {
+                throw ValidationException::withMessages(['image_urls' => 'Enter a public HTTPS image URL on each line.']);
+            }
         }
-        foreach ($request->file('photos', []) as $photo) {
+        $photos = $request->file('photos', []);
+        $count = (count($images) + count($photos)) ?: count($listing?->images ?? []);
+        if ($count > 6 || $count < 1) {
+            throw ValidationException::withMessages(['photos' => 'Add one to six product photos. Upload a photo or enter a public HTTPS image URL.']);
+        }
+        foreach ($photos as $photo) {
             $images[] = '/storage/'.$photo->store('marketplace/'.$maker->id, 'public');
         }
         $data['images'] = $images ?: ($listing?->images ?? []);
-        abort_unless(count($data['images']) > 0 && count($data['images']) <= 6, 422, 'Add one to six product photos.');
         $data['shipping'] = $request->boolean('shipping');
         $catalog->save($maker, $data, $listing);
-
-        return back()->with('status', 'Listing saved for review.');
     }
 
     public function pause(Request $request, int $id, int $listingId, MarketplaceAccess $access, MarketplaceShopify $shopify)

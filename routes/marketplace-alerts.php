@@ -1,0 +1,26 @@
+<?php
+
+use App\Http\Controllers\Marketplace\MakerPlusController;
+use App\Http\Controllers\Marketplace\MakerPlusFilmController;
+use App\Http\Controllers\Marketplace\MakerPlusOrganizerInviteController;
+use Illuminate\Support\Facades\Route;
+
+require __DIR__.'/marketplace-booth-kit.php';
+
+Route::get('/maker-plus/films', MakerPlusFilmController::class)->name('plus.films');
+Route::get('/maker-plus/films/{film}/{asset}', MakerPlusFilmController::class)
+    ->whereNumber('film')->whereIn('asset', ['video', 'poster', 'captions'])->name('plus.asset');
+Route::post('/organizer/maker-plus-invite', MakerPlusOrganizerInviteController::class)
+    ->middleware('throttle:15,1,mm-organizer-plus')->name('plus.organizer-invite');
+
+Route::controller(MakerPlusController::class)->middleware('throttle:50,1,mm-event-alerts')->name('plus.')->group(function () {
+    Route::post('/maker/{id}/plus-invitation', 'invite')->whereNumber('id')->name('invite');
+    Route::get('/account/event-alerts', 'preferences')->name('preferences');
+    Route::match(['post', 'delete'], '/account/event-alerts/makers/{maker}', 'subscribe')->whereNumber('maker')->name('subscribe');
+    Route::match(['post', 'delete'], '/account/saved-events/{market}', 'event')->whereNumber('market')->name('event');
+    Route::post('/account/saved-events/{market}/updates', 'changes')->whereNumber('market')->name('changes');
+    Route::match(['post', 'delete'], '/account/event-alerts/phone', 'phone')->name('phone');
+    Route::match(['get', 'post'], '/event-alerts/unsubscribe/{member}', 'unsubscribe')->whereNumber('member')->middleware('signed')->name('unsubscribe');
+    Route::get('/maker/{id}/upcoming-markets', 'workspace')->whereNumber('id')->name('workspace');
+    Route::match(['post', 'delete'], '/maker/{id}/upcoming-markets/{market}', 'feature')->whereNumber(['id', 'market'])->name('feature');
+});

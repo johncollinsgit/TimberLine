@@ -11,8 +11,13 @@ column by column after a partial MySQL deployment. Keep this migration in the
 normal GitHub migration safety gate and verify the active release through `/ready`
 before creating new production Website orders.
 
-All entitled Managed Website workspaces expose separate Products, Collections,
-Customers and Orders destinations. The website editor manages static page content.
+In an entitled workspace, an active website editor can open Website before the
+first draft exists. Products, Collections, Customers and Orders appear in the
+sidebar once that tenant has a site, including a private draft. Earlier bookmarks
+to those four lists return to Website with setup guidance. If editing is frozen,
+check editor access before offering setup. Opening a list never creates a site.
+Record links, writes and JSON requests retain their existing access and error
+checks. The website editor manages static page content.
 `WebsiteCatalogController` and `WebsiteCatalogService` own dedicated product and
 collection forms. Existing native customer/order controllers remain separate.
 

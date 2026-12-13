@@ -1,8 +1,4 @@
-<x-app-layout>
-    <x-slot name="header">
-        <h1 class="text-xl font-semibold text-zinc-900">Workspaces</h1>
-    </x-slot>
-
+<x-app-layout title="Workspaces">
     <div class="space-y-6">
         @if (session('status'))
             <section class="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
@@ -21,38 +17,73 @@
             </section>
         @endif
 
-        <section class="rounded-3xl border border-zinc-200 bg-white p-6 shadow-sm">
-            <div class="flex flex-wrap items-center justify-between gap-3">
-                <h2 class="text-2xl font-semibold text-zinc-950">Workspace directory</h2>
-                <div class="flex flex-wrap gap-x-4 gap-y-2 text-sm font-semibold text-emerald-800">
-                    <a href="{{ route('landlord.tenants.create') }}" class="underline underline-offset-4">Create tenant setup plan</a>
-                    <a href="{{ route('landlord.tenants.easypost') }}" class="underline underline-offset-4">Review EasyPost connections</a>
-                    <a href="{{ route('landlord.dashboard') }}" class="underline underline-offset-4">Back to dashboard</a>
+        <section class="ws-directory">
+            <div class="ws-directory-heading">
+                <div>
+                    <span class="ws-directory-kicker">Everbranch Admin</span>
+                    <h1>Workspaces</h1>
+                    <p>{{ number_format($directoryCounts['all']) }} {{ Str::plural('workspace', $directoryCounts['all']) }} · {{ number_format($directoryCounts['needs_attention']) }} {{ $directoryCounts['needs_attention'] === 1 ? 'needs' : 'need' }} your attention</p>
+                </div>
+                <a href="{{ route('landlord.tenants.create') }}" class="ws-directory-add" aria-label="Add workspace">
+                    <flux:icon.plus class="size-5" aria-hidden="true" />
+                    <span>Add workspace</span>
+                </a>
+            </div>
+            <div class="ws-directory-tools">
+                <nav class="ws-directory-tabs" aria-label="Workspace filters">
+                    @foreach (['all' => 'All', 'needs_attention' => 'Needs attention', 'pinned' => 'Pinned'] as $filter => $label)
+                        <a data-directory-tab href="{{ route('landlord.tenants.index', array_filter(['q' => $search, 'onboarding_filter' => $filter === 'all' ? '' : $filter], fn ($value) => $value !== '')) }}"
+                            @if($activeOnboardingFilter === $filter) aria-current="page" @endif>
+                            {{ $label }} <span>{{ number_format($directoryCounts[$filter]) }}</span>
+                        </a>
+                    @endforeach
+                    <label class="ws-directory-filter" title="More status filters">
+                        <span class="sr-only">Filter by status</span>
+                        <flux:icon.adjustments-horizontal class="size-5" />
+                        <select name="onboarding_filter" form="workspace-filter" onchange="this.form.requestSubmit()">
+                            @foreach ($onboardingFilterOptions as $value => $label)
+                                <option value="{{ $value }}" @selected($activeOnboardingFilter === $value)>{{ $label }}</option>
+                            @endforeach
+                        </select>
+                    </label>
+                </nav>
+                <div class="ws-directory-controls">
+                    <form id="workspace-filter" data-directory-filter method="GET" action="{{ route('landlord.tenants.index') }}">
+                        <label class="ws-directory-search">
+                            <flux:icon.magnifying-glass class="size-5" aria-hidden="true" />
+                            <span class="sr-only">Search by name or workspace slug</span>
+                            <input type="search" name="q" value="{{ $search }}" maxlength="120" enterkeyhint="search"
+                                placeholder="Search workspaces" autocomplete="off" aria-controls="directory-results">
+                            <kbd aria-hidden="true">/</kbd>
+                        </label>
+                        <noscript><button type="submit">Apply</button></noscript>
+                    </form>
+                    <fieldset class="ws-directory-view">
+                        <legend class="sr-only">Directory layout</legend>
+                        <label><input type="radio" name="directory-layout" value="grid" checked><span><flux:icon.squares-2x2 class="size-5" /><span class="sr-only">Grid</span></span></label>
+                        <label><input type="radio" name="directory-layout" value="list"><span><flux:icon.list-bullet class="size-5" /><span class="sr-only">List</span></span></label>
+                    </fieldset>
                 </div>
             </div>
-
-            <form data-directory-filter method="GET" action="{{ route('landlord.tenants.index') }}" class="mt-4 flex flex-wrap items-center gap-3 text-sm">
-                <input type="hidden" name="q" value="{{ $search }}">
-                <label class="flex items-center gap-2 text-zinc-700">
-                    Onboarding
-                    <select name="onboarding_filter" class="rounded-lg border border-zinc-300 px-2 py-1" onchange="this.form.requestSubmit()">
-                        @foreach ($onboardingFilterOptions as $value => $label)
-                            <option value="{{ $value }}" @selected($activeOnboardingFilter === $value)>{{ $label }}</option>
-                        @endforeach
-                    </select>
-                </label>
+            <div class="ws-directory-applied">
+                @if(!array_key_exists($activeOnboardingFilter, $directoryCounts))
+                    <span>{{ $onboardingFilterOptions[$activeOnboardingFilter] }}</span>
+                @endif
                 <a data-clear-filters href="{{ route('landlord.tenants.index') }}" @if($search === '' && $activeOnboardingFilter === 'all') hidden @endif>Clear filters</a>
-                <noscript><button type="submit">Apply</button></noscript>
-            </form>
-            <div data-directory-results>
+            </div>
+            <div id="directory-results" data-directory-results>
                 @include('landlord.tenants.partials.directory-results')
             </div>
+            <footer class="ws-directory-footer">
+                <p>Health covers workspace access and reported connection issues. Check Website inside each workspace for publishing and checkout status.</p>
+                <a href="{{ route('landlord.tenants.easypost') }}">Review EasyPost connections</a>
+            </footer>
         </section>
 
         <details id="create-workspace" @if($errors->hasAny(['name', 'slug', 'primary_contact_email', 'tenant_type', 'role', 'status'])) open @endif class="rounded-3xl border border-zinc-200 bg-white p-6 shadow-sm">
-            <summary class="cursor-pointer text-base font-semibold text-zinc-900">Create workspace</summary>
+            <summary class="cursor-pointer text-base font-semibold text-zinc-900">Manual workspace setup</summary>
             <p class="mt-1 text-sm text-zinc-600">
-                Use the setup plan flow for Shopify, direct, CSV, manual, Square-pending, demo, sandbox, and unknown setup paths.
+                Use Add workspace for guided setup. This form creates a workspace directly.
             </p>
 
             <form method="POST" action="{{ route('landlord.tenants.store') }}" class="mt-4 space-y-3">

@@ -5,6 +5,13 @@ namespace App\Services\Marketplace;
 use App\Models\Marketplace\Connection;
 use App\Models\Marketplace\Operation;
 use App\Models\Marketplace\OrderLine;
+use App\Models\Marketplace\Setting;
+use BaconQrCode\Renderer\Image\SvgImageBackEnd;
+use BaconQrCode\Renderer\ImageRenderer;
+use BaconQrCode\Renderer\RendererStyle\RendererStyle;
+use BaconQrCode\Writer;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 class MarketplaceFulfillment
 {
@@ -13,6 +20,18 @@ class MarketplaceFulfillment
     public function pickupCode(OrderLine $line): string
     {
         return strtoupper(substr(hash_hmac('sha256', 'marketplace-pickup:'.$line->id, config('app.key')), 0, 8));
+    }
+
+    // Keep the handoff code on the private order. No image URL, customer
+    // details or order identifiers are needed to confirm a collection.
+    public function pickupQr(OrderLine $line): ?string
+    {
+        if (! class_exists(\XMLWriter::class)) {
+            return null;
+        }
+        $writer = new Writer(new ImageRenderer(new RendererStyle(174, 4), new SvgImageBackEnd));
+
+        return 'data:image/svg+xml;base64,'.base64_encode($writer->writeString($this->pickupCode($line)));
     }
 
     public function fulfill(OrderLine $line, string $action, array $data, string $uuid): void
@@ -92,10 +111,29 @@ class MarketplaceFulfillment
 
             return;
         }
-        abort_if(Operation::query()->where('subject_id', $line->id)->where('kind', 'refund')->whereIn('status', ['sending', 'unknown'])->exists(), 409, 'An earlier refund needs reconciliation.');
+        abort_unless(Str::isUuid($uuid), 422);
+        $connection = Connection::query()->findOrFail($line->order->connection_id);
+        if ($prior = Operation::query()->where('uuid', $uuid)->first()) {
+            abort_unless($prior->kind === 'refund' && $prior->subject_id == $line->id && $prior->connection_id == $connection->id
+                && data_get($prior->payload, 'input.refundLineItems.0.quantity') === $quantity && ($prior->payload['expected_cents'] ?? null) === $expected
+                && data_get($prior->payload, 'input.shipping.amount') === MarketplaceShopify::decimal($shipping), 409, 'This identifier belongs to a different refund.');
+            if ($this->orders->shopifyRefundPosted($prior)) {
+                return;
+            }
+            $this->orders->reconcile($connection, $line->order->provider_order_gid);
+            if ($prior->fresh()->status === 'prepared') {
+                $current = $line->fresh();
+                abort_unless($quantity <= $current->quantity - $current->refunded_quantity && $shipping <= $current->order->shipping_cents - collect($current->order->shipping_refunds ?? [])->sum('amount_cents'), 409, 'Review the changed original order before continuing.');
+                $this->sendShopifyRefund($connection, $line, $uuid, $prior->payload, $actor);
+
+                return;
+            }
+            abort_unless($this->orders->shopifyRefundPosted($prior->fresh()), 409, 'The original refund still needs provider confirmation.');
+
+            return;
+        }
         $preview = $this->refundPreview($line, $quantity, $shipping);
         abort_unless($expected === $preview['amount_cents'] && $expected > 0, 409, 'The refund amount changed. Review the updated provider preview.');
-        $connection = Connection::query()->findOrFail($line->order->connection_id);
         $transactions = [];
         foreach ($preview['suggested']['suggestedTransactions'] as $tx) {
             abort_unless(! empty($tx['parentTransaction']['id']), 422, 'No original payment transaction is available.');
@@ -103,7 +141,23 @@ class MarketplaceFulfillment
         }
         abort_unless($transactions !== [], 422);
         $input = ['orderId' => $line->order->provider_order_gid, 'currency' => 'USD', 'notify' => true, 'note' => 'Markets and Makers refund '.$uuid, 'refundLineItems' => $preview['lines'], 'transactions' => $transactions, 'shipping' => ['amount' => MarketplaceShopify::decimal($shipping)]];
-        $this->shopify->operation($connection, $uuid, 'refund', $line->id, ['input' => $input, 'expected_cents' => $expected], fn () => $this->shopify->graph($connection, 'mutation MarketplaceRefund($input: RefundInput!) { refundCreate(input: $input) { refund { id } userErrors { field message } } }', ['input' => $input]), $actor);
+        $payload = ['input' => $input, 'expected_cents' => $expected];
+        DB::transaction(function () use ($line, $quantity, $shipping, $connection, $uuid, $payload, $actor): void {
+            Setting::whereKey(1)->lockForUpdate()->firstOrFail();
+            $current = OrderLine::lockForUpdate()->findOrFail($line->id);
+            $order = $current->order;
+            abort_if($this->orders->providerWorkPending($order), 409, 'Reconcile the earlier payment or refund first.');
+            abort_unless($line->refunded_quantity === $current->refunded_quantity && $quantity <= $current->quantity - $current->refunded_quantity
+                && $shipping <= $order->shipping_cents - collect($order->shipping_refunds ?? [])->sum('amount_cents'), 409, 'The remaining refundable quantity or shipping changed.');
+            abort_if(Operation::where('uuid', $uuid)->exists(), 409, 'The refund is already in progress.');
+            Operation::create(['uuid' => $uuid, 'connection_id' => $connection->id, 'kind' => 'refund', 'subject_id' => $line->id, 'status' => 'prepared', 'payload' => $payload, 'actor_user_id' => $actor]);
+        });
+        $this->sendShopifyRefund($connection, $line, $uuid, $payload, $actor);
+    }
+
+    private function sendShopifyRefund(Connection $connection, OrderLine $line, string $uuid, array $payload, ?int $actor): void
+    {
+        $this->shopify->operation($connection, $uuid, 'refund', $line->id, $payload, fn () => $this->shopify->graph($connection, 'mutation MarketplaceRefund($input: RefundInput!) { refundCreate(input: $input) { refund { id } userErrors { field message } } }', ['input' => $payload['input']]), $actor);
         $this->orders->reconcile($connection, $line->order->provider_order_gid);
     }
 }

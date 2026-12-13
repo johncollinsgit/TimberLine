@@ -12,7 +12,7 @@ class SupportInboxController extends Controller
     public function index(Request $request, MarketplaceAccess $access)
     {
         $tenantId = $access->supportTenant($request->user());
-        $filters = $request->validate(['kind' => 'nullable|in:sms,voicemail', 'unread' => 'nullable|boolean']);
+        $filters = $request->validate(['kind' => 'nullable|in:sms,voicemail,web', 'unread' => 'nullable|boolean']);
         $messages = SupportMessage::forTenantId($tenantId)
             ->when($filters['kind'] ?? null, fn ($query, $kind) => $query->where('kind', $kind))
             ->when($request->boolean('unread'), fn ($query) => $query->whereNull('read_at'))

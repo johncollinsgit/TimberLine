@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Marketplace;
 
 use App\Http\Controllers\Controller;
 use App\Models\Marketplace\Audit;
+use App\Services\Marketplace\MakerPlusFilms;
 use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\MarketplaceAdvertising;
 use Illuminate\Http\Request;
@@ -12,7 +13,7 @@ use Illuminate\Validation\Rule;
 
 class AdvertisingController extends Controller
 {
-    public function index(Request $request, MarketplaceAccess $access)
+    public function index(Request $request, MarketplaceAccess $access, MakerPlusFilms $library)
     {
         $identity = $access->identity($request);
         $memberships = $identity?->memberships()->where('active', true)->where('role', 'owner')
@@ -26,6 +27,7 @@ class AdvertisingController extends Controller
 
         return response()->view('marketplace.advertising', [
             'memberships' => $memberships, 'maker' => $maker,
+            'hasFilms' => $memberships->isNotEmpty() && $library->catalog(),
             'campaigns' => $campaigns, ...$this->pilotReports($campaigns?->pluck('id') ?? []),
         ])->header('Cache-Control', 'private, no-store');
     }
@@ -37,7 +39,8 @@ class AdvertisingController extends Controller
         $data = $request->validate([
             'placement' => ['required', Rule::in(array_keys(MarketplaceAdvertising::PLACEMENTS))],
             'title' => 'required|string|max:120', 'brief' => 'required|string|max:2000',
-            'budget' => 'required|integer|min:0|max:100000', 'desired_start' => 'required|date_format:Y-m-d|after_or_equal:today',
+            'budget' => $request->input('placement') === 'mondays' ? 'required|integer|between:25,75' : 'required|integer|min:0|max:100000',
+            'desired_start' => 'required|date_format:Y-m-d|after_or_equal:today',
         ]);
         DB::table('marketplace_ad_requests')->insert([
             'maker_id' => $id, 'title' => $data['title'], 'placement' => $data['placement'], 'brief' => $data['brief'],

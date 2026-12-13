@@ -1,3 +1,143 @@
+## Markets & Makers seller pilot and delivery
+
+**Shop setup** now fits four choices in two rows. The maker menu uses two columns on phones. Choose a default preparation time under **Pickup & shipping** and override it per option. Configure one delivery method or both, and test only the ones you offer.
+
+**Delivery** brings shipping, shop pickup and dated markets together. The bag shows preparation time, pickup deadlines and separate payments. Choose a common market when all items qualify, or change one item at a time. The buyer reviews each maker’s terms.
+
+**Seller readiness** in HQ collects channel checks, postage exceptions and evidence for each maker. See the [launch checklist](../markets-and-makers/launch-checklist.md) for outstanding live gates.
+
+## Markets & Makers orders, imports and market dates
+
+**Your orders** brings together website orders, connected store receipts, maker-confirmed purchases and verified booth sales. Tap a maker to visit the shop. Pickup and booth purchases link to the market when a public event is on the receipt. Orders stay private to the buyer.
+
+Owners can open **Bring your shop** to choose individual products and variants. A public page only supplies the products it describes with usable USD prices. Try a product CSV, a connected Shopify shop or Everbranch for a larger selection. Review the picks before saving private drafts.
+
+Use **Market dates** to filter upcoming events by town, name or month. Check dates, review and save a private plan. Confirmed booths stay locked. Only the organizer can confirm a booking. Applications and invitations are separate.
+
+Approved organizers can install Market Desk from Menu. The public organizer invitation keeps the demo and claim process available to new organizers.
+
+## Markets & Makers signup and selling fees
+
+**Become a Maker** opens email signup in place. After signing in, start from a shop link or type the details, review your page and agree to the community promise before applying. An import stays private and products start unselected. Existing owners can open their shops or add another page. **Watch the makers** opens the video feed.
+
+**See selling fees** opens the rates without losing your place. The full fee page explains connected Shopify sales, negotiated terms and referrals. The maker workspace links to the Everbranch plans without asking for sales volume.
+
+## Markets & Makers mobile feed and shop
+
+The Maker Feed loads more posts as you scroll. **Load more** also works with data saving or scripts turned off. The first post sits below the wordmark. Open **Menu** at the top left for Shorts, Following, Community, Watch and Your orders. The wordmark stays centered, with the bag on the right. On the Following feed, **All makers** returns to discovery.
+
+**Start your maker page** is in the phone menu. The discovery feed shows a watercolor invitation after 12 posts and then every 24. Dismiss one to hide invitations in this browser for a week. Following and accounts with an active maker membership skip them. On phones, **Help & more** in Menu replaces the footer. On larger screens the footer keeps Help in view and groups the other links under More.
+
+In Shop, swipe through the category photos or use the filter button next to search. Tap a product’s photo, name or price to open its details. The maker logo opens the profile and the bookmark saves the product. Size and scent information stays on the product page. Each row aligns prices even when titles wrap.
+
+Tap a photo on the feed, a product, a maker profile or a community post to open the viewer. Pinch or double-tap to zoom, drag to pan, swipe to change photos and pull down to close. Hold a photo or swipe up for its details. Community photos carry the post’s likes and discussion into the viewer. Replies go through the same review process. Product and portfolio pictures retain their original destinations.
+
+## Markets & Makers video reactions
+
+The heart likes a public video. Watch later saves it separately. Open the speech bubble for the discussion. In full-screen Shorts, tap the three dots to see both counts. The view total stays under the title. The feed, active Watch player and replays show the heart and discussion beneath the video. On a maker profile, tap a poster to open the player and join the conversation.
+
+Likes belong to the signed-in viewer and the edition they watched. Comments show up in the count after review and follow the maker’s audience and discussion settings. Native playback adds one view per session per video in a 24-hour period. Opening a page or loading a poster adds none.
+
+## Markets & Makers Watch theater
+
+Watch starts immediately under the compact header. On phones the picture runs edge to edge below the 52-pixel bar. Share and Watch later sit on the picture. The title opens the video and the maker photo and name open their page. Tap a Short to go straight into the swipe feed. Maker profiles show three portrait Shorts or two landscape films per row. The active player, film pages and Studio show the original YouTube date for verified imports. Scheduled releases retain their upcoming local time. The native player shows the actual dimensions of the master as a quality label when alternate versions exist.
+
+## Markets & Makers video studio
+
+The shop’s Studio now has a searchable library with status filters and a separate channel import picker. The upload page keeps a preview beside Details and Elements, then gives the phone screen to Checks and Visibility. Saved drafts, scheduled releases and unlisted links are distinct. The public Watch page puts the first video higher on the screen and folds saved items into My library.
+
+## Maker Plus on the dashboards
+
+The maker workspace and market dashboard show one private Short at a time. Select **Discover Maker Plus** to open the full collection at that Short. **Request an invite** submits a shop or market request for review. Organizers with several dates can choose the market. A request never starts a trial.
+
+## Markets & Makers · Maker Plus and Market Monday
+
+Approved shop owners and organizers of current published markets can browse the private Maker Plus films when the complete collection is available. Owners can request an invitation beside the films or under **Promote your shop → Upcoming markets**. Operators review requests in **Makers**. The free 30 days begin only after Market Monday email is ready and an operator grants the trial.
+
+Active trial owners can compare two market budgets in memory, print a booth QR sign and make a Story for each confirmed date. Shoppers manage Market Monday subscriptions in **Event alerts**. Existing email and text choices stay unchanged.
+
+## Running a market
+
+Makers and organizers can open separate invitations and try a sample business before signing up. The organizer dashboard links to applications, the vendor list, payments and end-of-day counts. Customers can manage a private passport, their local roundup and sponsored offers in My Markets. HQ separates estimated pilot fees from money collected by vendors and organizers.
+
+## Market and soap demos
+
+The demo banners keep the logo, name and location together over the artwork. Details and actions sit below so a long description cannot squeeze the title into a column of single letters.
+
+## Maker pages and market dates
+
+Maker profiles lead with a wide banner, logo, location and Follow button. Open the bell for alerts, the share button for a link or the About section for the maker’s story. The phone navigation opens Shorts directly. Watch stays in the menu.
+
+The Markets tab shows dates, local hours, confirmed booth numbers and directions. Event and venue photography takes priority over maker or product photos. Save keeps a shortlist in this browser. Add to calendar downloads an event file. Past dates have no planning controls.
+
+## Watching maker videos
+
+Public Shorts and the private Maker Plus feed start muted. Tap the speaker to keep sound on as you swipe. Changing the volume or caption setting carries through to the next Short. Opening a fresh feed starts muted again.
+
+Clips and Shorts follow swipe speed and ease into place. Viewers can drag, scroll or use the arrow keys. Reduced motion switches clips immediately. Share stays at the top right. Phones show a back arrow in the opposite corner. The three dots reveal comments, saves, shopping and clip details. The top of the frame preserves the animation in each upload. The maker’s photo and name link to their profile at the bottom.
+
+## Markets & Makers tent
+
+The site header opens the curtains and lights the tent once. Reduced motion displays the lit booth immediately. The workspace, footer, sign-in email and company directory share the same mark. A tent without lettering identifies the site at icon sizes.
+
+## Markets & Makers HQ and maker signup
+
+The Everbranch operator console links to HQ for earnings, unpaid commissions, content performance, moderation and outstanding work. The invitation page has a shareable signup QR and an installable offline card. Maker owners can acknowledge the community promise, preview a selected catalog under Bring your shop and print a private-workspace shortcut to their public booth sign. Shoppers can reconnect with sellers in private purchase history and submit individual receipts for maker review.
+
+## Markets & Makers visits and reporting
+
+Guests can browse immediately and dismiss the optional introduction. The phone bar links directly to the maker feed, shop, markets and watch pages. Public community profiles have a share link. Account holders see their own Market Passport and can opt into sharing earned stamps. Provider video links open at the source. Uploaded videos keep the local player.
+
+Market listings show a credited photo or a date and time panel. Instagram credits link to the source. The directory supports visit dates and map highlighting. Event pages bring directions, calendar links, organizer claims and application options together. Signed-in members can flag posts, comments, shops and videos. Staff can review public edits and take action from community moderation.
+
+## Four personal workspace designs
+
+Open **Choose theme** in the top bar. Studio is the default with a mountain sidebar and photo tiles. Evergreen pairs a dark header with a light sidebar. Field Guide has horizontal navigation and an All tools menu. Workbench has a compact rail and a dark directory. Dedicated editors and existing forms retain their own readable surfaces. The preference belongs to the signed-in person across workspaces. The picker reports when a choice could only be stored in that browser. Public websites, the campus demo, checkout and tenant permissions do not use this preference.
+
+In Workspaces, click the photo or name to enter an authorized workspace, or open client administration where no console membership exists. Use the star to pin, the three dots for client actions, and / to search this directory. Ask Bud opens the existing assistant. Talk to a person links to the support ticket form. The flagship production home puts pour lists and the pouring queue ahead of setup and field tools.
+
+Ask Bud in the organizer view shows eligible pinned or recent workspaces beside a separate Support inbox link. Inside a workspace, eligible users can ask the included guide or choose Talk to a person to open the ticket form. Setup can continue while a question is open. Restricted staff keep the separate setup request. Paid model access still requires approval.
+
+Product options keep a 44-pixel control height in WebKit.
+
+## Maker setup, production navigation and workspace directory
+
+The public homepage links directly to the template picker, maker example, Branch directory and pricing. New owners can distinguish private setup from plan activation. The Website page separates preview, publication, checkout and shipping. Browse branches groups the available actions and preserves request status. Trial users see settings destinations available to their plan.
+
+Production menus group work under Make & ship, Teams & events and Reports & money. Marketing has separate lists, loyalty and setup groups. User Agreements live under Administration. Account Help is in Help & guides. The phone drawer keeps the workspace identity and controls visible. Import attention distinguishes the full queue from the latest import.
+
+Trajectory’s setup guide opens the selected bills, review and financial views. Its Accounts page and guide surface stale balance warnings and explain the different Business and Personal account options.
+
+The organizer directory shares the existing local login photos, offers searchable grid and list layouts and filters the dashboard attention queue. See [workspace settings](../operations/workspace-settings-and-onboarding.md) and [website setup](../operations/website-templates-and-drafts.md).
+
+## Tina Collins Dance & Sign
+
+The studio logo shows the supported lift from a camp photograph. It appears beside the studio name in the header and footer and as the browser tab icon. The camps page features the original teaching moment.
+
+## Markets & Makers sign-in email
+
+## Markets & Makers member sign-in
+
+Returning members use email and password, Google, Facebook, or a one-time email link. Joining asks for a workspace. Password setup and recovery require email confirmation and any enrolled authenticator. Facebook members confirm their address directly with Markets & Makers. Staff use the existing Everbranch operations URL.
+
+The sign-in email uses the Blue Ridge watercolor beneath a full-width evergreen header with the white wordmark, a cream reading area and one sign-in button. Members see a fresh-link option for an expired or previously used link. The retry form remembers their selected workspace.
+
+## Maker shop collection onboarding
+
+Everbranch website managers can preview a collection, share it on their Markets & Makers maker page and open the public result. Both the maker dashboard and the Everbranch Collections screen lead to setup. Shared product cards follow edits on the source website.
+
+## Evergrove Software link previews
+
+Evergrove’s homepage share card uses the watercolor landscape from its video opening with the line “Software built around your work.” The homepage advertises the new image URL, and the previous image address serves the same artwork.
+
+## Trajectory debt payment labels
+
+Reviewed loan payments appear as Debt payments in transaction lists, even when the source category is blank. Existing card-payment rows keep their Card payment movement label. The annual category planner also labels debt payments explicitly. Unreviewed purchases continue to show the category prompt.
+
+## Trajectory annual cash planner
+
+Personal and business Budget pages link to a rolling 12-month cash worksheet with historical receipts, adjustable spending, category shortfalls and month-specific published cash budgets.
+
 ## Markets & Makers event pickup
 
 Eligible product pages show event-local ordering deadlines, inventory-backed reservations and maker approval requests. Signed-in shoppers can review pickup terms and request another arrangement from their order. Makers and organizers each opt into an event; staff review handoffs, refunds and weekly organizer payouts in Pickup operations.
@@ -3992,3 +4132,9 @@ Monarch import live under More account options. Show accounts opens the full
 account list, and former connections stay collapsed until requested. Connection
 management remains on each bank card. Desktop and phone browser flows cover the
 controls and provider actions.
+
+## 2026-12-13 · Returning to a new workspace
+
+New direct accounts open Home with tasks for the work they chose. A shop can start a private site, then find products and orders as they become available. A general office can open customers and files. Field crews keep job tools and see inventory and team actions according to their access. An included module alone no longer selects the service dashboard.
+
+Website lists appear when the business has a site. Opening an old list bookmark before setup explains how to begin in that workspace. Existing permission, payment and publishing requirements still apply.

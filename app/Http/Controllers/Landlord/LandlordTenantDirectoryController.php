@@ -127,7 +127,10 @@ class LandlordTenantDirectoryController extends Controller
         $search = trim($filters['q'] ?? '');
         $onboardingFilter = strtolower(trim($filters['onboarding_filter'] ?? 'all'));
         $onboardingFilterOptions = [
-            'all' => 'All',
+            'all' => 'All workspaces',
+            'needs_attention' => 'Needs attention',
+            'pinned' => 'Pinned by me',
+            'recent' => 'Recent, unpinned',
             'no_telemetry' => 'No telemetry',
             OnboardingJourneyDiagnosticsService::STUCK_WAITING_FIRST_OPEN => 'Waiting for first open',
             OnboardingJourneyDiagnosticsService::STUCK_WAITING_IMPORT => 'Waiting for import',
@@ -142,7 +145,14 @@ class LandlordTenantDirectoryController extends Controller
 
         $query = $this->tenantListQuery()->matchingWorkspace($search);
 
-        if ($onboardingFilter !== 'all') {
+        $user = $request->user();
+        $pinnedIds = $preferences->pinnedIds($user);
+        if (in_array($onboardingFilter, ['pinned', 'recent'], true)) {
+            $ids = $onboardingFilter === 'pinned' ? $pinnedIds : $preferences->recentIds($user);
+            $query->whereKey($ids)->whereIn('id', $user->tenants()->wherePivot('membership_active', true)->select('tenants.id')->toBase());
+        } elseif ($onboardingFilter === 'needs_attention') {
+            $this->filterNeedsAttention($query);
+        } elseif (! in_array($onboardingFilter, ['all', 'needs_attention'], true)) {
             $onboardingSummaries = $journeyDiagnostics->directorySummaries((clone $query)->select('id')->pluck('id')->all());
             $filteredSummaries = array_filter($onboardingSummaries, static fn (array $summary): bool => match ($onboardingFilter) {
                 'no_telemetry' => ! $summary['has_telemetry'],
@@ -155,7 +165,6 @@ class LandlordTenantDirectoryController extends Controller
             $query->whereIntegerInRaw('id', array_keys($filteredSummaries));
         }
 
-        $user = $request->user();
         $page = $query
             ->with('managedSite:id,tenant_id,status,public_enabled,subdomain')
             ->withConsoleAccessFor($user)
@@ -165,10 +174,10 @@ class LandlordTenantDirectoryController extends Controller
             ->withQueryString();
 
         $onboardingSummaries ??= $journeyDiagnostics->directorySummaries($page->getCollection()->modelKeys());
-        $pinnedIds = $preferences->pinnedIds($user);
         $tenants = $page->getCollection()->map(fn (Tenant $tenant): array => [
             ...$this->presentTenant($tenant),
             'onboarding' => $onboardingSummaries[$tenant->id] ?? null,
+            'photo' => \App\Support\Tenancy\WorkspacePhoto::path((string) $tenant->slug),
             'console_url' => $tenant->has_console_access ? $consoleUrl->forTenant($tenant) : null,
             'pinned' => in_array((int) $tenant->id, $pinnedIds, true),
         ]);
@@ -184,8 +193,18 @@ class LandlordTenantDirectoryController extends Controller
             return response()->view('landlord.tenants.partials.directory-results', $results, 200, $headers);
         }
 
+        // The three tabs count the full directory, independent of search and pagination.
+        // Reuse the same conditions as the list, without fetching workspace records.
+        $attention = Tenant::query();
+        $this->filterNeedsAttention($attention);
+
         return response()->view('landlord.tenants.index', [
             ...$results,
+            'directoryCounts' => [
+                'all' => $search === '' && $onboardingFilter === 'all' ? $page->total() : Tenant::query()->count(),
+                'needs_attention' => $attention->count(),
+                'pinned' => $pinnedIds === [] ? 0 : $user->tenants()->wherePivot('membership_active', true)->whereIn('tenants.id', $pinnedIds)->count(),
+            ],
             'tenantRoleOptions' => $this->tenantRoleOptions(),
             'tenantTypeOptions' => $this->tenantTypeOptions(),
             'tenantStatusOptions' => $this->tenantStatusOptions(),
@@ -194,6 +213,23 @@ class LandlordTenantDirectoryController extends Controller
             'defaultTenantStatus' => 'active',
             'onboardingFilterOptions' => $onboardingFilterOptions,
         ], 200, $headers);
+    }
+
+    private function filterNeedsAttention(Builder $query): void
+    {
+        if (Schema::hasTable('tenant_access_profiles')) {
+            $query->where(function (Builder $group): void {
+                $group->whereDoesntHave('users');
+                $group->orWhereDoesntHave('accessProfile')
+                    ->orWhere(function (Builder $shop): void {
+                        $shop->whereHas('accessProfile', fn (Builder $profile) => $profile->whereRaw("lower(trim(coalesce(operating_mode, 'shopify'))) = ?", ['shopify']))
+                            ->whereDoesntHave('shopifyStores', fn (Builder $stores) => $stores->whereNotNull('installed_at'));
+                    });
+                if (Schema::hasTable('integration_health_events')) {
+                    $group->orWhereHas('integrationHealthEvents', fn (Builder $events) => $events->where('status', 'open'));
+                }
+            });
+        }
     }
 
     public function create(TenantBlueprintProfileService $blueprintService): View

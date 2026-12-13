@@ -16,7 +16,7 @@ class VideoReviewController extends Controller
 {
     public function index(\App\Services\Marketplace\MakerVideoPilotReport $report)
     {
-        $videos = MakerVideo::with('maker')->whereIn('status', ['review', 'approved', 'changes', 'processing'])
+        $videos = MakerVideo::with('maker')->whereIn('status', ['review', 'approved', 'unlisted', 'changes', 'processing'])
             ->orderByRaw("CASE WHEN status = 'review' THEN 0 ELSE 1 END")->orderByDesc('updated_at')->paginate(20);
         $makers = Maker::where('status', 'approved')->orderBy('name')->get(['id', 'name', 'private_details']);
         $invited = DB::table('marketplace_video_invitations')->pluck('maker_id')->all();
@@ -37,10 +37,12 @@ class VideoReviewController extends Controller
                 $details['video_trust'] ??= ['operator' => $request->user()->id, 'at' => now()->toIso8601String(),
                     'version' => (string) \Illuminate\Support\Str::uuid()];
             } elseif ($data['action'] === 'invite') {
+                unset($details['studio_revoked']);
                 $table->insertOrIgnore(['maker_id' => $maker->id, 'created_at' => now(), 'updated_at' => now()]);
             } else {
                 unset($details['video_trust'], $details['studio_grant']['publish']);
                 if ($data['action'] === 'remove') {
+                    $details['studio_revoked'] = now()->toISOString();
                     $table->where('maker_id', $maker->id)->delete();
                 }
             }
@@ -69,6 +71,12 @@ class VideoReviewController extends Controller
     {
         $video = MakerVideo::whereNotNull('render_path')->findOrFail($videoId);
         $headers = ['Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff'];
+        if ($asset === 'poster') {
+            $poster = Storage::disk('marketplace_video')->path($video->render_path.'.jpg');
+            abort_unless(is_file($poster), 404);
+
+            return response()->file($poster, ['Content-Type' => 'image/jpeg', ...$headers]);
+        }
         if ($asset === 'captions') {
             abort_unless($video->captions, 404);
 
@@ -96,11 +104,14 @@ class VideoReviewController extends Controller
         ]);
         DB::transaction(function () use ($request, $videoId, $data) {
             $video = MakerVideo::with('maker')->lockForUpdate()->findOrFail($videoId);
-            abort_unless($video->revision === (int) $data['revision'] && $video->render_path && in_array($video->status, ['review', 'approved'], true), 409, 'Reload and review the current edit.');
+            abort_unless($video->revision === (int) $data['revision'] && $video->render_path && in_array($video->status, ['review', 'approved', 'unlisted'], true), 409, 'Reload and review the current edit.');
             $approved = $data['action'] === 'approve';
             abort_if($approved && ($video->maker->status !== 'approved' || ! MakerVideo::invited($video->maker_id)), 422, 'This maker needs approval and a Studio invitation.');
             $date = ! empty($data['publish_at']) ? \Illuminate\Support\Carbon::createFromFormat('Y-m-d\TH:i', $data['publish_at'], config('marketplace.timezone'))->utc() : now();
-            $video->update(['status' => $approved ? 'approved' : 'changes', 'reviewer_user_id' => $request->user()->id,
+            if ($approved && isset($video->studio_options['scheduled_at'])) {
+                $date = $date->max(\Illuminate\Support\Carbon::parse($video->studio_options['scheduled_at']));
+            }
+            $video->update(['status' => $approved ? $video->releaseStatus() : 'changes', 'reviewer_user_id' => $request->user()->id,
                 'review_note' => $data['note'] ?? null, 'publish_at' => $approved ? $date : null]);
         });
 

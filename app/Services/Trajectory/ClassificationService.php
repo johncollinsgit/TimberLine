@@ -14,7 +14,10 @@ class ClassificationService
             if (($rule->data['classification']['flow'] ?? null) === EconomicActivityService::TAX_FLOW) {
                 continue; // Receipt-bound tax purpose can never propagate by agency name.
             }
-            if (self::merchant($rule->data['merchant']) === $normalized) {
+            if (array_key_exists('amount_sign', $rule->data) && $rule->data['amount_sign'] !== ($amount <=> 0)) {
+                continue;
+            }
+            if (self::merchant($rule->data['match_merchant'] ?? $rule->data['merchant']) === $normalized) {
                 return [...$rule->data['classification'], 'reviewed' => true, 'explanation' => 'Your exact merchant rule: '.$rule->name];
             }
         }

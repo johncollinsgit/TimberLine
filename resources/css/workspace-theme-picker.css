@@ -1,0 +1,103 @@
+workspace-theme-picker {
+    display: inline-flex;
+    flex: none;
+}
+workspace-theme-picker .eb-theme-trigger {
+    display: grid;
+    place-items: center;
+    inline-size: 40px;
+    block-size: 40px;
+    background: transparent;
+    color: inherit;
+    border-radius: 10px;
+    cursor: pointer;
+}
+@media (pointer: coarse) {
+    workspace-theme-picker .eb-theme-trigger { inline-size: 44px; block-size: 44px; }
+}
+workspace-theme-picker .eb-theme-trigger:is(:hover, :focus-visible),
+workspace-theme-picker:has(:popover-open) .eb-theme-trigger {
+    background: color-mix(in srgb, currentColor 9%, transparent);
+}
+#eb-theme-panel {
+    position: fixed;
+    box-sizing: border-box;
+    inset: calc(var(--eb-bar, 56px) + 4px) clamp(10px, 100vw - 300px, var(--trigger-edge, 12px)) auto auto;
+    margin: 0;
+    padding: 10px;
+    width: min(284px, 100vw - 20px);
+    max-height: calc(100dvh - 100px);
+    overflow: auto;
+    background: var(--eb-surface, white);
+    color: var(--eb-text-primary, #16372e);
+    border: 1px solid var(--eb-border, #dde5e1);
+    border-radius: 16px;
+    box-shadow: 0 12px 45px #0c292222, 0 3px 9px #0c292210;
+    text-align: start;
+    font: 500 15px/1.4 var(--eb-font-ui, system-ui);
+}
+[data-eb-design="workbench"] #eb-theme-panel {
+    --eb-surface: #1e2227;
+    --eb-border: #33393e;
+    --eb-text-primary: #f3f4f5;
+    --eb-text-secondary: #b5bfcb;
+    --eb-surface-subtle: #282f36;
+    --eb-surface-strong: #334a44;
+}
+#eb-theme-panel fieldset { min-width: 0; margin: 0; border: 0; padding: 0; }
+#eb-theme-panel legend { padding: 5px 10px 10px; font-weight: 700; }
+#eb-theme-panel label {
+    position: relative;
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    align-items: center;
+    gap: 12px;
+    padding: 9px 11px;
+    border-radius: 9px;
+    cursor: pointer;
+}
+#eb-theme-panel input {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    opacity: 0;
+}
+#eb-theme-panel label svg { visibility: hidden; }
+#eb-theme-panel label:has(:checked) svg { visibility: visible; }
+#eb-theme-panel label:hover { background-color: var(--eb-surface-subtle, #f6f7f3); }
+#eb-theme-panel label:has(:checked) {
+    background: var(--eb-surface-strong, #dcebe3);
+    font-weight: 650;
+}
+#eb-theme-panel label:has(:focus-visible), workspace-theme-picker .eb-theme-trigger:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: -2px;
+}
+#eb-theme-panel p {
+    font-size: 13px;
+    padding: 10px 10px 4px;
+    color: var(--eb-text-secondary, #4a6359);
+}
+#eb-theme-panel .eb-theme-sample {
+    width: 44px;
+    height: 30px;
+    border-radius: 5px;
+    border: 1px solid #64756c52;
+    background:
+        linear-gradient(var(--sample-ink) 0 0) 15px 6px / 12px 3px no-repeat,
+        linear-gradient(var(--sample-card) 0 0) 15px 13px / 10px 10px no-repeat,
+        linear-gradient(var(--sample-card) 0 0) 28px 13px / 10px 10px no-repeat,
+        linear-gradient(to right, var(--sample-nav) 10px, var(--sample-bg) 10px);
+}
+#eb-theme-panel [data-sample="studio"] {
+    --sample-nav: #123d32; --sample-bg: #fffefa; --sample-ink: #164d3b; --sample-card: #c4b191;
+}
+#eb-theme-panel [data-sample="evergreen"] {
+    --sample-nav: #deeae3; --sample-bg: #f8faf9; --sample-ink: #145543; --sample-card: #88b6a4;
+}
+#eb-theme-panel [data-sample="field-guide"] {
+    --sample-nav: #e7e1cb; --sample-bg: #fcfaf4; --sample-ink: #334d34; --sample-card: #c1c49a;
+}
+#eb-theme-panel [data-sample="workbench"] {
+    --sample-nav: #101215; --sample-bg: #1e2227; --sample-ink: #ade8cb; --sample-card: #445955;
+}

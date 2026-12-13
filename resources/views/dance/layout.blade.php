@@ -24,7 +24,7 @@
     @else
         <title>Dance &amp; Sign with Tina Collins</title>
     @endif
-    <link rel="icon" href="/dance/favicon.svg" type="image/svg+xml">
+    <link rel="icon" href="/dance/lift-emblem.png" type="image/png" sizes="256x256">
     @vite('resources/css/dance-site.css')
     @stack('head')
 </head>

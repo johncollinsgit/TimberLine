@@ -3,18 +3,24 @@
 namespace App\Http\Controllers\Marketplace;
 
 use App\Http\Controllers\Controller;
+use App\Models\Marketplace\ChannelVariant;
 use App\Models\Marketplace\Checkout;
 use App\Models\Marketplace\CustomerTopEight;
 use App\Models\Marketplace\Listing;
 use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\MakerVideo;
 use App\Models\Marketplace\PickupLocation;
+use App\Models\Marketplace\Setting;
 use App\Services\Marketplace\CustomerFavorites;
+use App\Services\Marketplace\EditorialShopCatalog;
+use App\Services\Marketplace\MakerFollows;
+use App\Services\Marketplace\MarketConnections;
 use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\MarketplaceCheckout;
 use App\Services\Marketplace\MarketplaceFeed;
-use App\Services\Marketplace\MarketplaceNotifications;
 use App\Services\Marketplace\MarketplaceShopCategories;
+use App\Services\Marketplace\StoreProductCards;
+use App\Services\Marketplace\VideoEngagement;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -37,17 +43,37 @@ class StorefrontController extends Controller
         $followedMakers = $identity ? DB::table('marketplace_maker_follows')
             ->where('identity_id', $identity->id)->whereIn('maker_id', $posts->pluck('maker.id'))
             ->pluck('maker_id')->flip() : collect();
-        $makers = Maker::query()->where('status', 'approved')->orderBy('name')->orderBy('id')->limit(4)->get();
+        $reactions = app(VideoEngagement::class)->summary($posts->where('kind', 'video')->pluck('record'), $identity);
+        $feedScope = hash_hmac('sha256', 'feed:'.(int) $following.':'.($identity?->id ?? 'guest'), config('app.key'));
+        $invitation = $feed->invitation($posts, $identity, $following);
+        $data = compact('reactions', 'posts', 'following', 'identity', 'followedMakers', 'feedScope', 'invitation');
 
-        $localAd = $following ? null : app(\App\Services\Marketplace\MarketplaceLocalAds::class)->placement($request);
+        // Fetch just the next group of posts. The same URL still works as a normal link.
+        if ($request->wantsJson()) {
+            $response = response()->json([
+                'page' => $posts->currentPage(), 'scope' => $feedScope, 'next' => $posts->nextPageUrl(),
+                'html' => view('marketplace.partials.feed-entries', $data + ['showWelcome' => false])->render(),
+            ]);
+        } else {
+            $makers = Maker::query()->where('status', 'approved')->orderBy('name')->orderBy('id')->limit(4)->get();
+            $localAd = ! $following && $posts->onFirstPage() && $posts->isNotEmpty()
+                ? app(\App\Services\Marketplace\MarketplaceLocalAds::class)->placement($request) : null;
+            $response = response()->view('marketplace.home', $data + compact('makers', 'localAd'));
+        }
 
-        return response()->view('marketplace.home', compact('posts', 'following', 'identity', 'followedMakers', 'makers', 'localAd'))->header('Cache-Control', 'private, no-store');
+        return $response->header('Cache-Control', 'private, no-store')->header('Vary', 'Accept');
     }
 
-    public function shop(Request $request, MarketplaceShopCategories $directory, ?string $categorySlug = null)
+    public function shop(Request $request, MarketplaceShopCategories $directory, EditorialShopCatalog $editorial, ?string $categorySlug = null)
     {
-        $filters = $request->validate(['q' => 'nullable|string|max:100', 'category' => 'nullable|string|max:80', 'delivery' => 'nullable|in:shipping,pickup', 'city' => 'nullable|string|max:100']);
+        $filters = $request->validate(['q' => 'nullable|string|max:100', 'category' => 'nullable|string|max:80', 'delivery' => 'nullable|in:shipping,pickup', 'city' => 'nullable|string|max:100', 'budget' => 'nullable|in:25,50,100']);
+        $storeGoods = $editorial->items();
         $categories = $directory->all();
+        foreach ($storeGoods->groupBy('category_slug') as $slug => $items) {
+            if (! $categories->has($slug)) {
+                $categories->put($slug, ['slug' => $slug, 'name' => $items->first()['category'], 'labels' => [], 'photo' => $items->firstWhere('photo_url')['photo_url'] ?? null]);
+            }
+        }
         $category = $categories->get($categorySlug);
         abort_if($categorySlug !== null && ! $category, 404);
         if (! $category && filled($filters['category'] ?? null)) {
@@ -73,8 +99,41 @@ class StorefrontController extends Controller
             $query->whereHas('maker', fn ($m) => $m->where('city', $city));
         }
 
+        if ($budget = $filters['budget'] ?? null) {
+            $query->where('price_cents', '<=', (int) $budget * 100);
+        }
+
+        $relatedGoods = $storeGoods->unique('category_slug')->take(4);
+        $storeGoods = $storeGoods->filter(function ($item) use ($filters, $category, $search, $city, $budget) {
+            if (filled($filters['delivery'] ?? null)) {
+                return false;
+            }
+            if ($category && $item['category_slug'] !== $category['slug']) {
+                return false;
+            }
+            if (! $category && filled($filters['category'] ?? null) && $item['category'] !== $filters['category']) {
+                return false;
+            }
+
+            return (! $city || $item['city'] === $city)
+                && (! $budget || (isset($item['price_cents']) && $item['price_cents'] <= (int) $budget * 100))
+                && (! $search || \Illuminate\Support\Str::contains(implode(' ', [$item['title'], $item['maker_name'], $item['category']]), $search, ignoreCase: true));
+        })->values();
+
+        $shopIdentity = app(MarketplaceAccess::class)->identity($request);
+        $visibleVariants = ChannelVariant::publiclyVisible()
+            ->when($budget, fn ($q) => $q->where('snapshot->price_cents', '<=', (int) $budget * 100))
+            ->when($search, fn ($q) => $q->where(fn ($sub) => $sub->where('title', 'like', '%'.$search.'%')->orWhereHas('maker', fn ($m) => $m->where('name', 'like', '%'.$search.'%'))))
+            ->when($city, fn ($q) => $q->whereHas('maker', fn ($m) => $m->where('city', $city)))
+            ->when(filled($filters['category'] ?? null) || filled($filters['delivery'] ?? null), fn ($q) => $q->whereRaw('1 = 0'));
+
         return view('marketplace.shop', [
+            'shopIdentity' => $shopIdentity,
+            'savedReferralIds' => app(CustomerFavorites::class)->savedReferralIds($shopIdentity),
+            'storeGoods' => $storeGoods,
+            'relatedGoods' => $relatedGoods,
             'listings' => $query->latest('id')->paginate(12)->appends($filters),
+            'storeProducts' => app(StoreProductCards::class)->paginate($visibleVariants, $request->integer('store_variant')),
             'categories' => $categories,
             'category' => $category,
             'cities' => Maker::query()->where('status', 'approved')->distinct()->orderBy('city')->pluck('city'),
@@ -82,10 +141,30 @@ class StorefrontController extends Controller
         ]);
     }
 
-    public function makers()
+    public function makers(Request $request, MarketplaceAccess $access)
     {
-        return view('marketplace.makers', [
+        $identity = $access->identity($request);
+
+        return response()->view('marketplace.makers', [
             'makers' => Maker::query()->where('status', 'approved')->orderBy('name')->orderBy('id')->paginate(8),
+            'identity' => $identity,
+            'followedMakers' => $identity ? DB::table('marketplace_maker_follows')->where('identity_id', $identity->id)->pluck('maker_id')->flip() : collect(),
+        ])->header('Cache-Control', 'private, no-store');
+    }
+
+    public function editorialProduct(string $makerSlug, string $productSlug, Request $request, EditorialShopCatalog $catalog, \App\Services\Marketplace\MakerProfile $profile, MarketplaceAccess $access, CustomerFavorites $favorites)
+    {
+        $maker = Maker::where('status', 'approved')->where('slug', $makerSlug)->firstOrFail();
+        $goods = $catalog->items()->where('maker_slug', $makerSlug);
+        $item = $goods->firstWhere('slug', $productSlug);
+        abort_unless($item, 404);
+
+        $identity = $access->identity($request);
+
+        return view('marketplace.editorial-product', [
+            'shopIdentity' => $identity, 'savedReferralIds' => $favorites->savedReferralIds($identity), 'referralSource' => 'product',
+            'item' => $item, 'maker' => $maker, 'markets' => $profile->markets($maker),
+            'people' => $profile->linkedProfiles($maker), 'related' => $goods->where('slug', '!=', $productSlug)->take(4),
         ]);
     }
 
@@ -95,29 +174,49 @@ class StorefrontController extends Controller
         $identity = $access->identity($request);
         $preferences = $identity ? $favorites->productPreferences($identity, $listing) : collect();
 
-        $eventChoices = app(\App\Services\Marketplace\EventPickupOffers::class)->productChoices($listing, $identity);
+        $storeAvailable = app(\App\Services\Marketplace\ExternalOrderStores::class)->available($listing);
+        $canPurchase = $storeAvailable && $listing->stock_quantity > 0 && app(\App\Services\Marketplace\MarketplaceRates::class)->accepted($listing)
+            && app(\App\Services\Marketplace\MarketplaceCheckout::class)->blockers() === [];
+        $launch = app(\App\Services\Marketplace\SellerLaunch::class);
+        $canShip = $listing->shipping && $launch->allowed($listing, 'shipping');
+        $canPickup = $launch->allowed($listing, 'pickup');
+        $eventChoices = $storeAvailable && $canPickup ? app(\App\Services\Marketplace\EventPickupOffers::class)->productChoices($listing, $identity) : [];
+        $people = app(\App\Services\Marketplace\MakerProfile::class)->linkedProfiles($listing->maker);
 
-        return view('marketplace.product', [...compact('listing', 'identity', 'preferences', 'eventChoices'), 'locations' => PickupLocation::query()->whereIn('id', $listing->pickup_location_ids ?? [])->whereNotIn('id', \App\Models\Marketplace\Market::select('pickup_location_id')->whereNotNull('pickup_location_id'))->where('active', true)->get()->filter(fn ($location) => app(\App\Services\Marketplace\MarketplaceMarkets::class)->pickupAvailable($listing->maker, $location->id))]);
+        return view('marketplace.product', ['prepDays' => \App\Services\Marketplace\MakerShippingSetup::prepDays($listing), ...compact('listing', 'identity', 'preferences', 'eventChoices', 'people', 'canPurchase', 'canShip'),
+            'markets' => app(\App\Services\Marketplace\MakerProfile::class)->markets($listing->maker),
+            'locations' => PickupLocation::query()->whereIn('id', $canPickup ? ($listing->pickup_location_ids ?? []) : [])->whereNotIn('id', \App\Models\Marketplace\Market::select('pickup_location_id')->whereNotNull('pickup_location_id'))->where('active', true)->get()->filter(fn ($location) => app(\App\Services\Marketplace\MarketplaceMarkets::class)->pickupAvailable($listing->maker, $location->id))]);
     }
 
     public function maker(string $slug, Request $request, MarketplaceAccess $access, \App\Services\Marketplace\MakerProfile $profile)
     {
         $maker = Maker::query()->where('slug', $slug)->where('status', 'approved')->firstOrFail();
 
-        $markets = \App\Models\Marketplace\Market::where('status', 'published')->where('ends_at', '>=', now())
-            ->whereHas('makers', fn ($q) => $q->where('marketplace_makers.id', $maker->id)->where('marketplace_market_makers.status', 'approved'))
-            ->orderBy('starts_at')->limit(6)->get();
+        $section = $request->validate(['section' => 'sometimes|in:overview,products,markets'])['section'] ?? 'overview';
+        $markets = $profile->markets($maker, $section === 'markets');
+        $people = $profile->linkedProfiles($maker);
         $businesses = $profile->businesses($maker);
         $makers = [$maker->id, ...$businesses->pluck('id')->all()];
         $bio = $profile->biography($maker);
         $videos = MakerVideo::published()->whereIn('maker_id', $makers)->with('maker')->orderByDesc('publish_at')->limit(6)->get();
-        $listings = $this->listings()->whereIn('maker_id', $makers)->latest('id')->paginate(12)->fragment('maker-goods');
+        $listings = $this->listings()->whereIn('maker_id', $makers)->latest('id')->paginate(12)->appends(['section' => 'products'])->fragment('maker-goods');
+        $storeGoods = $listings->currentPage() === 1
+            ? app(EditorialShopCatalog::class)->items()->whereIn('maker_slug', [$maker->slug, ...$businesses->pluck('slug')->all()])
+            : collect();
         $channelArt = $maker->channelArt();
         $identity = $access->identity($request);
+        $posts = \App\Models\Marketplace\CommunityEntry::forFeed($identity)->where('maker_id', $maker->id)
+            ->whereNull('parent_id')->orderByDesc('published_at')->orderByDesc('id')->limit(3)->get();
         $isFollowing = $identity && DB::table('marketplace_maker_follows')->where(['maker_id' => $maker->id, 'identity_id' => $identity->id])->exists();
         $inTopEight = $identity && in_array($maker->id, CustomerTopEight::find($identity->id)?->maker_ids ?? [], true);
 
-        return response()->view('marketplace.maker', [...compact('maker', 'identity', 'isFollowing', 'inTopEight', 'businesses', 'bio', 'markets', 'videos', 'channelArt', 'listings'), 'liveShows' => app(\App\Services\Marketplace\MakerLiveStream::class)->visible($maker->id)])->header('Cache-Control', 'private, no-store');
+        $storeProducts = app(StoreProductCards::class)->paginate(
+            ChannelVariant::publiclyVisible()->whereIn('maker_id', $makers), $request->integer('store_variant')
+        );
+
+        $everbranchCollection = $section === 'markets' ? null : app(\App\Services\Marketplace\EverbranchShopCollection::class)->shared($maker);
+
+        return response()->view('marketplace.maker', [...compact('everbranchCollection', 'maker', 'identity', 'isFollowing', 'inTopEight', 'businesses', 'bio', 'markets', 'people', 'posts', 'videos', 'channelArt', 'listings', 'storeGoods', 'storeProducts', 'section'), 'shopIdentity' => $identity, 'savedReferralIds' => app(CustomerFavorites::class)->savedReferralIds($identity), 'referralSource' => 'profile', 'liveShows' => app(\App\Services\Marketplace\MakerLiveStream::class)->visible($maker->id)])->header('Cache-Control', 'private, no-store');
     }
 
     public function follow(Request $request, string $slug, MarketplaceAccess $access)
@@ -126,15 +225,10 @@ class StorefrontController extends Controller
         $identity = $access->identity($request);
         abort_unless($identity, 403);
         $context = $request->validate(['following' => 'required|boolean', 'feed' => 'sometimes|in:all,following', 'posts' => 'sometimes|integer|min:1', 'post_anchor' => ['sometimes', 'regex:/^post-(maker|video|listing)-[0-9]+$/D']]);
-        $pair = ['identity_id' => $identity->id, 'maker_id' => $maker->id];
         if ($request->boolean('following')) {
-            DB::transaction(function () use ($pair, $identity, $maker): void {
-                if (DB::table('marketplace_maker_follows')->insertOrIgnore($pair)) {
-                    app(MarketplaceNotifications::class)->followed($identity, $maker);
-                }
-            });
+            app(MakerFollows::class)->follow($identity, $maker);
         } else {
-            DB::table('marketplace_maker_follows')->where($pair)->delete();
+            app(MakerFollows::class)->unfollow($identity, $maker);
         }
 
         if (isset($context['feed'])) {
@@ -149,7 +243,31 @@ class StorefrontController extends Controller
 
     public function cart(Request $request, MarketplaceCheckout $checkout)
     {
-        return view('marketplace.cart', ['groups' => $checkout->groups($request), 'shopPayReady' => config('marketplace.checkout_provider') === 'everbranch' && app(\App\Services\Marketplace\MarketplaceWallet::class)->ready(), 'checkoutReady' => $checkout->blockers() === []]);
+        $groups = $checkout->groups($request);
+        $delivery = app(\App\Services\Marketplace\BagDelivery::class)->choices($request, $groups);
+        $fedex = app(\App\Services\Marketplace\MarketplaceFedEx::class);
+        $rated = $fedex->required();
+        $quote = $rated ? $fedex->current($request, $groups['shipping']['lines'] ?? []) : null;
+        $freeShipping = ! empty(app(MarketplaceAccess::class)->settings()->readiness['free_shipping_promotion']);
+        $pendingDelivery = $rated && isset($groups['shipping']) ? Checkout::where('session_hash', $checkout->owner($request))
+            ->where('provider', 'stripe')->where('group_key', 'shipping')->where('status', 'ready')->where('expires_at', '>', now())->latest('id')->first() : null;
+
+        return view('marketplace.cart', [...compact('groups', 'delivery', 'quote', 'rated', 'freeShipping', 'pendingDelivery'), 'shopGroups' => app(\App\Services\Marketplace\HostedShopBag::class)->groups($request), 'shopPayReady' => config('marketplace.checkout_provider') === 'everbranch' && app(\App\Services\Marketplace\MarketplaceWallet::class)->ready(), 'checkoutReady' => $checkout->blockers() === []]);
+    }
+
+    public function shipping(Request $request, MarketplaceCheckout $checkout, \App\Services\Marketplace\MarketplaceFedEx $fedex)
+    {
+        $entries = $checkout->groups($request)['shipping']['lines'] ?? [];
+        abort_unless($entries && count($entries) <= 90 && $fedex->required() && ! $checkout->blockers(), 422);
+        foreach ($entries as $entry) {
+            $listing = $entry['listing'];
+            abort_unless($listing->status === 'approved' && $listing->maker->status === 'approved'
+                && app(\App\Services\Marketplace\MarketplaceRates::class)->accepted($listing), 422);
+            app(\App\Services\Marketplace\SellerLaunch::class)->guard($listing, 'shipping');
+        }
+        $fedex->quote($request, $entries);
+
+        return redirect('/cart#shipping');
     }
 
     public function add(Request $request, MarketplaceCheckout $checkout)
@@ -158,6 +276,13 @@ class StorefrontController extends Controller
         $checkout->add($request, Listing::query()->findOrFail($data['listing_id']), $data['quantity'], $data['group']);
 
         return redirect('/cart')->with('status', 'Added to your bag.');
+    }
+
+    public function delivery(Request $request, MarketplaceCheckout $checkout, \App\Services\Marketplace\BagDelivery $delivery)
+    {
+        $delivery->change($request, $checkout);
+
+        return redirect('/cart')->with('status', 'Delivery updated.');
     }
 
     public function remove(Request $request)
@@ -183,14 +308,25 @@ class StorefrontController extends Controller
         $attempt = Checkout::query()->where('uuid', $uuid)->where('session_hash', $checkout->owner($request))->with('order.lines')->firstOrFail();
         $checkout->cleanPaidGroups($request);
 
-        return view('marketplace.checkout-status', ['attempt' => $attempt]);
+        $choices = null;
+        if ($attempt->status === 'paid' && $attempt->order && ($member = app(MarketplaceAccess::class)->identity($request))
+            && $member->id === (int) $attempt->order->identity_id) {
+            $choices = app(MarketConnections::class)->choices($member, $attempt->order);
+        }
+
+        return response()->view('marketplace.checkout-status', compact('attempt', 'choices'))->header('Cache-Control', 'private, no-store');
     }
 
-    public function policy(string $type, MarketplaceAccess $access)
+    public function policy(string $type)
     {
-        abort_unless(in_array($type, ['shipping', 'return', 'privacy'], true), 404);
+        $titles = ['shipping' => 'Shipping & pickup', 'return' => 'Returns', 'privacy' => 'Privacy'];
+        abort_unless(isset($titles[$type]), 404);
+        $settings = Setting::find(1);
 
-        return view('marketplace.policy', ['title' => ucfirst($type === 'return' ? 'Returns' : $type), 'body' => $access->settings()->getAttribute($type.'_policy'), 'supportEmail' => $access->settings()->support_email]);
+        return view('marketplace.policy', [
+            'type' => $type, 'title' => $titles[$type], 'body' => $settings?->getAttribute($type.'_policy'),
+            'supportEmail' => $settings?->support_email,
+        ]);
     }
 
     private function listings()

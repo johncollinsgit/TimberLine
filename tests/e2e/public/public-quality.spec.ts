@@ -2,6 +2,30 @@ import { expect, test, type Locator } from "@playwright/test";
 
 const offer = "$499 one-time setup + $299/month. Additional text, email, and AI usage fees may apply.";
 
+test("visitors can choose a slideshow scene and return to the mountain opening", async ({ page }) => {
+    await page.route("**/", async (route) => {
+        const response = await route.fetch({
+            headers: { ...route.request().headers(), host: "theeverbranch.com" },
+        });
+        await route.fulfill({ response });
+    });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/");
+    const controls = page.getByRole("group", { name: "Choose a slide" });
+    const scene = page.locator('#opening [aria-roledescription="slide"]:visible');
+    const buttons = controls.getByRole("button");
+    await expect(buttons).toHaveCount(6);
+
+    for (const [index, id] of [[2, "banner-properties"], [5, "banner-camp"], [0, "banner-everbranch"]] as const) {
+        const dot = buttons.nth(index);
+        await dot.click();
+        await expect(dot).toHaveAttribute("aria-current", "true");
+        await expect(controls.locator("[aria-current]")).toHaveCount(1);
+        await expect(scene).toHaveCount(1);
+        await expect(scene).toHaveAttribute("id", id);
+    }
+});
+
 // Resolve translucent ancestor backgrounds, then compare text luminance (WCAG).
 async function contrast(locator: Locator): Promise<number> {
     return locator.evaluate((element) => {

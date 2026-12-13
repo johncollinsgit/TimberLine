@@ -60,6 +60,66 @@ test('profiles publish chosen owned shops and their products without exposing un
     expect($this->maker->fresh()->private_details['notes'])->toBe('Private supplier record');
 });
 
+test('an owner can explicitly publish a separate introduction without exposing their account or creating another business', function () {
+    $this->owner->update(['name' => 'Private legal name']);
+    DB::table('marketplace_customer_profiles')->insert(['identity_id' => $this->owner->id, 'town' => 'Private town', 'bio' => 'Private biography', 'photo' => base64_encode('Private photo')]);
+    $business = $this->host.'/makers/'.$this->maker->slug;
+    $edit = $this->host.'/maker/'.$this->maker->id.'/profile';
+    $save = $edit.'/person';
+    $listing = Listing::create(['maker_id' => $this->maker->id, 'slug' => 'cup', 'title' => 'Handmade cup', 'category' => 'Ceramics', 'description' => 'Little cup',
+        'price_cents' => 999, 'images' => [], 'shipping' => true, 'status' => 'approved']);
+    $goods = $this->host.'/products/'.$listing->slug;
+    $this->get($edit)->assertForbidden();
+    $this->post($save, ['mode' => 'card', 'public_name' => 'Unverified'])->assertForbidden();
+    $this->get($business)->assertDontSee('Behind the business')->assertDontSee('Private legal name');
+    $this->withSession(['marketplace_identity' => $this->owner->id])->get($edit)->assertOk()->assertSee('Create a personal introduction')->assertDontSee('Private legal name');
+    $this->post($save, ['mode' => 'card', 'public_name' => 'Clay Artist', 'introduction' => 'I throw cups.'])->assertRedirect();
+    $key = $this->maker->fresh()->private_details['public_profile']['person_attachment']['key'];
+    $card = $business.'/person/'.$key;
+    foreach ([$business, $goods] as $path) {
+        $this->get($path)->assertOk()->assertSee($card)->assertSee('Clay Artist')->assertDontSee($this->owner->email);
+    }
+    $this->get($card)->assertOk()->assertSee('I throw cups.')->assertDontSee('Private legal name')->assertDontSee('Private biography')->assertDontSee('Private town');
+    $this->get($card.'/photo')->assertNotFound();
+    $this->post($save, ['mode' => 'card', 'public_name' => 'Clay Artist', 'photo' => UploadedFile::fake()->image('portrait.jpg', 100, 95)])->assertRedirect();
+    $this->get($card)->assertOk()->assertSee($card.'/photo');
+    $this->get($card.'/photo')->assertOk()->assertHeader('Content-Type', 'image/jpeg');
+    $membership = Membership::where(['maker_id' => $this->maker->id, 'identity_id' => $this->owner->id])->sole();
+    $membership->update(['active' => false]);
+    $this->get($card)->assertNotFound();
+    $this->get($card.'/photo')->assertNotFound();
+    $this->get($goods)->assertDontSee('Clay Artist');
+    $this->post($save, ['mode' => 'off'])->assertForbidden();
+    $membership->update(['active' => true]);
+    $this->post($save, ['mode' => 'card', 'public_name' => 'Clay Artist', 'remove_photo' => 1])->assertRedirect();
+    $this->get($card.'/photo')->assertNotFound();
+    $this->post($save, ['mode' => 'off'])->assertRedirect();
+    $this->get($card)->assertNotFound();
+    $this->get($business)->assertDontSee('Behind the business');
+    $this->post($save, ['mode' => 'card', 'public_name' => 'New intro'])->assertRedirect();
+    $this->get($card)->assertNotFound();
+    expect(Maker::count())->toBe(1)->and($this->maker->fresh()->private_details['notes'])->toBe('Private supplier record');
+});
+
+test('shared ownership and a featured business never attach a person without the business owner choosing it', function () {
+    $page = Maker::create(['name' => 'River Person', 'slug' => 'river-person', 'city' => '', 'story' => 'Already public', 'status' => 'approved']);
+    $other = Maker::create(['name' => 'Other Page', 'slug' => 'other-page', 'city' => '', 'story' => 'Other maker', 'status' => 'approved']);
+    $member = Membership::create(['maker_id' => $page->id, 'identity_id' => $this->owner->id, 'role' => 'owner', 'active' => true]);
+    $business = $this->host.'/makers/'.$this->maker->slug;
+    $save = $this->host.'/maker/'.$this->maker->id.'/profile/person';
+    $this->withSession(['marketplace_identity' => $this->owner->id])->post($this->host.'/maker/'.$page->id.'/profile', ['edit_businesses' => 1, 'business_ids' => [$this->maker->id]])->assertRedirect();
+    $this->get($business)->assertDontSee($page->name);
+    $this->post($save, ['mode' => 'page', 'page_id' => $other->id])->assertSessionHasErrors('page_id');
+    $this->post($save, ['mode' => 'page', 'page_id' => $this->maker->id])->assertSessionHasErrors('page_id');
+    $this->post($save, ['mode' => 'page', 'page_id' => $page->id])->assertRedirect();
+    $this->get($business)->assertSee($page->name)->assertSee($this->host.'/makers/'.$page->slug);
+    $member->update(['active' => false]);
+    $this->get($business)->assertDontSee($page->name);
+    $member->update(['active' => true]);
+    $page->update(['status' => 'suspended']);
+    $this->get($business)->assertDontSee($page->name);
+});
+
 test('photo uploads generate a public gallery for approved makers and removal revokes access', function () {
     Storage::fake('local');
     $endpoint = $this->host.'/maker/'.$this->maker->id.'/photos';
@@ -68,8 +128,13 @@ test('photo uploads generate a public gallery for approved makers and removal re
     $image = $this->host.'/makers/river/photos/'.$id;
     $this->get($this->host.'/makers/river')->assertSeeText('Trimming a new bowl')->assertSee($image);
     $this->get($image)->assertOk()->assertHeader('Content-Type', 'image/jpeg');
+    $preview = $endpoint.'/'.$id;
     $this->maker->update(['status' => 'paused']);
     $this->get($image)->assertNotFound();
+    $this->get($this->host.'/maker/'.$this->maker->id.'/profile')->assertSee($preview);
+    $this->get($preview)->assertOk()->assertHeader('Content-Type', 'image/jpeg');
+    $this->withSession(['marketplace_identity' => null])->get($preview)->assertForbidden();
+    $this->withSession(['marketplace_identity' => $this->owner->id]);
     $this->delete($endpoint.'/'.$id)->assertRedirect();
     $this->maker->update(['status' => 'approved']);
     $this->get($image)->assertNotFound();
@@ -77,10 +142,10 @@ test('photo uploads generate a public gallery for approved makers and removal re
 });
 
 test('maker recruitment uses the approved invitation and first party editorial starting points', function () {
-    foreach (['/', '/sell'] as $path) {
-        $this->get($this->host.$path)->assertOk()->assertSeeText('Sell your products, find new customers, find great markets, find your maker friends.')
-            ->assertSeeText('by Evergrove Software')->assertDontSeeText('Keep your website');
-    }
+    $this->get($this->host.'/')->assertOk()->assertSeeText('Start your maker page')
+        ->assertDontSee('data-maker-invitation')->assertSeeText('by Evergrove Software')->assertDontSeeText('Keep your website');
+    $this->get($this->host.'/sell')->assertOk()->assertSeeText('Become a Maker')->assertSeeText('Watch the makers')
+        ->assertSeeText('by Evergrove Software')->assertDontSeeText('Keep your website');
     $this->maker->update(['slug' => 'free-range-humanity-d8xcnj']);
     $this->get($this->host.'/makers/free-range-humanity-d8xcnj')->assertOk()->assertSeeText('Started as a podcast around 2017');
 });
@@ -154,7 +219,13 @@ test('no-charge Local Ad needs independent review and exact maker approval, expi
     $this->get($this->host.'/')->assertDontSee('A bowl for broth');
     $this->withSession(['marketplace_identity' => null])->get($this->host.'/?feed=following')->assertDontSee('A bowl for broth');
     $this->withHeader('User-Agent', 'PreviewBot')->get($this->host.'/')->assertDontSee('A bowl for broth');
-    $home = $this->withHeader('User-Agent', 'Mozilla/5.0 LocalTest')->get($this->host.'/')->assertOk()->assertSeeInOrder(['Local Ad', 'River Maker', 'A bowl for broth'])->assertSee('/products/pilot-bowl');
+    foreach (range(1, 8) as $number) {
+        $otherListing->replicate()->fill(['slug' => 'extra-'.$number])->save();
+    }
+    $this->withHeader('User-Agent', 'Mozilla/5.0 LocalTest')->get($this->host.'/?posts=2')->assertOk()->assertDontSee('A bowl for broth');
+    $this->getJson($this->host.'/?posts=2')->assertOk()->assertJsonPath('page', 2)->assertDontSee('A bowl for broth');
+    $home = $this->get($this->host.'/')->assertOk()->assertSeeInOrder(['Local Ad', 'River Maker', 'A bowl for broth'])->assertSee('/products/pilot-bowl');
+    expect(substr_count($home->getContent(), 'data-local-ad-link'))->toBe(1);
     $ticket = $home->viewData('localAd');
     $this->withCookie(config('session.cookie'), session()->getId());
     $measure = $this->host.'/local-ads/'.$campaign.'/measure';

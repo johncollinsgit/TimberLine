@@ -24,12 +24,15 @@ class MarketplaceReconcile extends Command
         }
         if (Schema::hasTable('marketplace_payment_events')) {
             foreach (\App\Models\Marketplace\PaymentEvent::whereIn('status', ['pending', 'failed'])->oldest('updated_at')->limit(max(1, min(100, (int) $this->option('limit'))))->get() as $event) {
-                if ($event->provider === 'paypal') {
+                if ($event->provider === \App\Services\Marketplace\MarketplaceHostedShopify::PROVIDER) {
+                    app(\App\Http\Controllers\Marketplace\ChannelCheckoutController::class)->process($event);
+                } elseif ($event->provider === 'paypal') {
                     app(\App\Http\Controllers\Marketplace\PayPalWebhookController::class)->process($event);
                 } else {
                     app(\App\Http\Controllers\Marketplace\StripeWebhookController::class)->process($event);
                 }
             }
+            app(\App\Services\Marketplace\MarketplaceNativeCheckout::class)->recoverMissingSessions((int) $this->option('limit'));
             foreach (\App\Models\Marketplace\Checkout::where('provider', 'stripe')->whereNotNull('provider_session_ref')->whereIn('status', ['ready', 'unknown', 'sending', 'paid'])->oldest('updated_at')->limit(max(1, min(100, (int) $this->option('limit'))))->get() as $checkout) {
                 try {
                     app(\App\Services\Marketplace\MarketplaceNativeCheckout::class)->reconcile($checkout);

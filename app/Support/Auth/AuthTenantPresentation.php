@@ -50,17 +50,7 @@ class AuthTenantPresentation
             : (string) config('tenancy.auth.fallback_tenant_label', config('everbranch.flagship_tenant_name', 'Modern Forestry'));
 
         $slug = (string) $context->tenant?->slug;
-        $landscapes = [
-            'trajectory-brand/photos/ridgeline.webp',
-            'campus-facilities/campus-media/trail.jpg',
-            'images/rentals/coastal-dunes.jpg',
-            'campus-facilities/campus-media/boardwalk.jpg',
-            'campus-facilities/campus-media/winter.jpg',
-        ];
-        $workspacePhoto = 'brand/workspace-photos/'.$slug.'.webp';
-        $photo = preg_match('/^[a-z0-9-]+$/D', $slug) && is_file(public_path($workspacePhoto))
-            ? $workspacePhoto
-            : $landscapes[crc32($slug) % count($landscapes)];
+        $photo = \App\Support\Tenancy\WorkspacePhoto::path($slug);
 
         if ($context->classification === AuthTenantContext::GENERIC) {
             return [

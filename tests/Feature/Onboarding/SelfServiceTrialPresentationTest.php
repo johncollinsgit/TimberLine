@@ -97,3 +97,41 @@ test('trial guide cards respect a disabled module and do not advertise a private
         ->and($cards['managed_website']['module_state']['cta_href'])->toBe(route('managed-website.index', ['tenant' => $this->tenant->slug], false));
     Http::assertNothingSent();
 });
+
+test('trial settings and setup guide route owners to admitted screens and preserve blocked destinations', function (bool $expired): void {
+    if ($expired) {
+        $this->travelTo(\Carbon\CarbonImmutable::parse(app(SelfServiceTrialService::class)->status($this->tenant)['ends_at']));
+    }
+    $params = ['tenant' => $this->tenant->slug];
+    $this->get(route('account-help.index', ['tenant' => $this->tenant->id]))->assertOk()
+        ->assertSeeText('Ask Bud')->assertSeeText('Talk to a person')->assertDontSeeText('Request Bud AI');
+    $this->get(route('workspace.guide', $params))->assertOk()
+        ->assertSeeText('A Branch is a tool')
+        ->assertSeeText('After activation')
+        ->assertSee(route('workspace-settings.setup', $params), false)
+        ->assertSeeText($expired ? 'Review your work' : 'Preview your first homepage');
+    $settings = $this->get(route('workspace-settings.index', $params))->assertOk();
+    $rows = collect($settings->viewData('results'))->keyBy('id');
+    expect($rows->keys()->all())->toContain('trial_preferences', 'trial_branches', 'trial_plan')
+        ->not->toContain('plan', 'personal', 'branches', 'password', 'appearance');
+    foreach ($rows as $row) {
+        $this->get($row['url'])->assertOk();
+    }
+    $setup = $this->get(route('workspace-settings.setup', $params))->assertOk()
+        ->assertSeeText('Explore your Branches')->assertSee(route('workspace.guide', $params), false);
+    foreach (['marketing.modules', 'profile.edit'] as $name) {
+        $setup->assertDontSee('href="'.route($name, $params).'"', false);
+        $this->get(route($name, $params))->assertStatus(423);
+    }
+    Http::assertNothingSent();
+})->with([false, true]);
+
+test('a disabled Website never becomes the trial guide’s recommended first action', function (): void {
+    \App\Models\TenantModuleState::query()->create(['tenant_id' => $this->tenant->id,
+        'module_key' => 'managed_website', 'enabled_override' => false]);
+    $this->get(route('workspace.guide', ['tenant' => $this->tenant->slug]))->assertOk()
+        ->assertDontSeeText('Preview your first homepage')
+        ->assertDontSeeText('Build website')
+        ->assertSeeText('Setup guide');
+    Http::assertNothingSent();
+});

@@ -1,4 +1,4 @@
-<x-layouts::app :title="$currentSection['label']">
+<x-layouts::app title="Branches">
     @php
         $payload = is_array($moduleStorePayload ?? null) ? $moduleStorePayload : [];
         $currentPlan = is_array($payload['current_plan'] ?? null) ? $payload['current_plan'] : ['label' => 'your current plan'];
@@ -12,7 +12,6 @@
             ->map(fn ($items, string $key): array => [
                 'key' => $key,
                 'label' => (string) data_get($items->first(), 'category_label', str($key)->headline()),
-                'count' => $items->count(),
             ])
             ->sortBy('label')
             ->values();
@@ -33,7 +32,7 @@
             if ($cta === 'add' && filled($purchase['addon_key'] ?? null)) {
                 $action = ['kind' => 'purchase', 'label' => 'Review purchase', 'url' => route('billing.addons.checkout', ['addonKey' => $purchase['addon_key']])];
             } elseif ($cta === 'add') {
-                $action = ['kind' => 'add', 'label' => (string) ($state['cta_label'] ?? 'Add Branch'), 'url' => route('marketing.modules.activate', ['moduleKey' => $moduleKey])];
+                $action = ['kind' => 'add', 'label' => 'Add Branch', 'url' => route('marketing.modules.activate', ['moduleKey' => $moduleKey])];
             } elseif ($cta === 'request') {
                 $action = ['kind' => 'request', 'label' => (string) ($state['cta_label'] ?? 'Request access'), 'url' => route('marketing.modules.request', ['moduleKey' => $moduleKey])];
             } elseif (filled($state['cta_href'] ?? null)) {
@@ -58,6 +57,28 @@
 
             return [
                 'key' => $moduleKey,
+                'icon' => match ($moduleKey) {
+                    'field_service' => 'briefcase',
+                    'rewards' => 'gift',
+                    'additional_channels' => 'squares-plus',
+                    'bulk_email_marketing' => 'envelope-open',
+                    'documents' => 'folder-open',
+                    'managed_website' => 'globe-alt',
+                    'messaging' => 'chat-bubble-left-right',
+                    'quickbooks' => 'calculator',
+                    'sms' => 'chat-bubble-left-ellipsis',
+                    'workflow_automations' => 'bolt',
+                    'diagnostics_advanced' => 'chart-bar',
+                    'ai' => 'sparkles',
+                    'birthdays' => 'cake',
+                    'campaigns' => 'megaphone',
+                    'wishlist' => 'heart',
+                    'accounting_command_center' => 'banknotes',
+                    'class_scheduling' => 'calendar-days',
+                    'email' => 'envelope',
+                    'everbranch_billing' => 'credit-card',
+                    default => 'squares-2x2',
+                },
                 'name' => (string) ($module['display_name'] ?? str($moduleKey)->headline()),
                 'description' => (string) ($module['short_description'] ?? $module['description'] ?? ''),
                 'category' => (string) ($module['category'] ?? 'other'),
@@ -80,7 +101,14 @@
             ];
         })->values();
         $allowedTabs = ['plan', 'branches', 'add', 'setup'];
-        $initialTab = (string) request('tab', $focusModule !== '' ? 'add' : 'plan');
+        $focused = $moduleCards->firstWhere('focused', true);
+        $defaultTab = match (true) {
+            !$focused => 'plan',
+            $focused['needs_setup'] || $focused['pending'] => 'setup',
+            $focused['owned'] => 'branches',
+            default => 'add',
+        };
+        $initialTab = (string) request('tab', $defaultTab);
         $initialTab = in_array($initialTab, $allowedTabs, true) ? $initialTab : 'plan';
         $readyCount = $moduleCards->filter(fn (array $card): bool => $card['ready'])->count();
         $setupCount = $moduleCards->where('needs_setup', true)->count();
@@ -88,15 +116,20 @@
         $premiumRows = collect((array) ($premiumProducts ?? []));
         $premiumOwnedCount = $premiumRows->whereStrict('owned', true)->count();
         $premiumAttentionCount = $premiumRows->whereStrict('owned', true)->where('needs_attention', true)->count();
+        $hasFollowUp = $setupCount + $premiumAttentionCount + $pendingCount > 0;
     @endphp
 
     <style>
         [x-cloak] { display: none !important; }
         .branch-directory { max-width: 1440px; margin: 0 auto; color: var(--fb-text-primary, #0d1b1e); }
-        .branch-directory__header { border-bottom: 1px solid var(--fb-border, #e7eceb); padding: .4rem 0 1.8rem; }
-        .branch-directory__eyebrow { color: var(--fb-brand-2, #1e5a63); font-size: .71rem; font-weight: 800; letter-spacing: .13em; text-transform: uppercase; }
-        .branch-directory__header h1 { font-size: clamp(1.85rem, 3vw, 2.55rem); letter-spacing: -.035em; line-height: 1.05; margin: .5rem 0 0; }
-        .branch-directory__header p { color: var(--fb-text-secondary, #5d6b6a); font-size: .98rem; line-height: 1.55; margin: .7rem 0 0; max-width: 46rem; }
+        .branch-directory__header h1 { font-size: 1.5rem; font-weight: 650; letter-spacing: -.025em; line-height: 1.25; margin: 0; }
+        .branch-directory__header p, .branch-directory__copy { color: var(--fb-text-secondary, #526562); font-size: .9rem; line-height: 1.55; margin: .5rem 0 0; max-width: 72ch; }
+        .branch-directory__next { background: #eff6f2; border-radius: 10px; padding: 1rem 1.2rem; }
+        .branch-directory__next p { font-size: .9rem; margin-top: .3rem; }
+        .branch-directory__header-links { align-items: center; }
+        .branch-directory__jump { color: #234046; display: inline-flex; font-size: .875rem; text-decoration: underline; padding: .65rem 0; }
+        .branch-directory__advanced { margin-top: 2rem; border-top: 1px solid var(--fb-border, #e7eceb); padding-top: 1.25rem; }
+        .branch-directory__advanced > p, .branch-directory__advanced > div > p { font-size: .9rem; color: #526562; margin-top: .35rem; }
         .branch-directory__header-links { display: flex; flex-wrap: wrap; gap: .8rem; margin-top: 1rem; }
         .branch-directory__header-links a { color: var(--fb-brand, #123c43); font-size: .84rem; font-weight: 750; text-decoration: underline; text-underline-offset: 3px; }
         .branch-directory__guidance { align-items: baseline; border-left: 3px solid var(--fb-brand-2, #1e5a63); color: var(--fb-text-secondary, #5d6b6a); display: flex; flex-wrap: wrap; font-size: .82rem; gap: .35rem .6rem; line-height: 1.45; margin-top: 1rem; padding-left: .75rem; }
@@ -113,18 +146,28 @@
         .branch-directory__result-head { align-items: end; display: flex; gap: 1rem; justify-content: space-between; margin-bottom: 1rem; }
         .branch-directory__result-head h2 { font-size: 1.15rem; margin: 0; }
         .branch-directory__result-head p { color: var(--fb-text-secondary, #5d6b6a); font-size: .83rem; margin: 0; }
-        .branch-directory__grid { display: grid; gap: 1.2rem; grid-template-columns: repeat(3, minmax(0, 1fr)); }
-        .branch-directory__card { background: #fff; border: 1px solid var(--fb-border, #e7eceb); border-radius: 10px; display: flex; flex-direction: column; min-height: 100%; overflow: hidden; transition: border-color 150ms ease, box-shadow 150ms ease, transform 150ms ease; }
-        .branch-directory__card:hover, .branch-directory__card[data-focused="true"] { border-color: #93aaa5; box-shadow: 0 16px 34px -26px rgba(13, 27, 30, .65); transform: translateY(-2px); }
-        .branch-directory__image { background-color: #e5ecea; background-position: center; background-repeat: no-repeat; background-size: cover; border: 0; color: inherit; display: flex; height: 138px; overflow: hidden; padding: 0; position: relative; text-align: left; width: 100%; }
+        .branch-directory__grid { display: grid; border-top: 1px solid var(--fb-border, #e7eceb); container-type: inline-size; }
+        .branch-directory__card { border-bottom: 1px solid var(--fb-border, #e7eceb); display: grid; grid-template-columns: 48px minmax(0, 1fr); align-items: center; padding: 1rem 0; gap: 1rem; }
+        .branch-directory__card[data-focused="true"] { background: #eff6f2; }
+        .branch-directory__image { display: grid; place-items: center; color: #204c42; background: #e5ecea; border-radius: 10px; border: 0; height: 48px; width: 100%; }
         a.branch-directory__image, button.branch-directory__image { cursor: pointer; text-decoration: none; }
         a.branch-directory__image:hover, button.branch-directory__image:hover { filter: brightness(.96); }
         a.branch-directory__image:focus-visible, button.branch-directory__image:focus-visible { outline: 3px solid rgba(30, 90, 99, .5); outline-offset: -4px; }
-        .branch-directory__card-body { display: flex; flex: 1; flex-direction: column; gap: .75rem; padding: 1rem; }
-        .branch-directory__meta { color: var(--fb-brand-2, #1e5a63); display: flex; font-size: .68rem; font-weight: 800; justify-content: space-between; letter-spacing: .09em; text-transform: uppercase; }
+        .branch-directory__card-body { display: grid; gap: .35rem 1rem; grid-template-columns: minmax(0, 1fr) minmax(9rem, 28%); align-items: center; overflow-wrap: anywhere; }
+        .branch-directory__meta { color: var(--fb-brand-2, #1e5a63); display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .7rem; font-size: .75rem; font-weight: 600; }
+        .branch-directory__meta span:last-child { border-radius: 5px; padding: .2rem .5rem; background: #edf3f0; }
+        .branch-directory__card[data-pending="1"] .branch-directory__meta span:last-child, .branch-directory__card[data-setup="1"] .branch-directory__meta span:last-child { background: #fff3d8; color: #73470a; }
+        .branch-directory__card-body > :is(h3,p,.branch-directory__meta) { grid-column: 1; }
+        .branch-directory__card-body > .branch-directory__button { display: inline-flex; align-items: center; justify-content: center; grid-column: 2; grid-row: 2 / span 2; }
         .branch-directory__card h3 { font-size: 1.02rem; line-height: 1.2; margin: 0; }
         .branch-directory__card p { color: var(--fb-text-secondary, #5d6b6a); font-size: .84rem; line-height: 1.48; margin: 0; }
-        .branch-directory__price { border-top: 1px solid var(--fb-border, #e7eceb); color: #182c30; font-size: .85rem; font-weight: 750; margin-top: auto; padding-top: .8rem; }
+        .branch-directory__price { color: #344d45; font-size: .8rem; font-weight: 600; grid-column: 2; grid-row: 1; text-align: center; }
+        @container (max-width: 570px) {
+            .branch-directory__card { grid-template-columns: 1fr; }
+            .branch-directory__card .branch-directory__image { display: none; }
+            .branch-directory__card-body { grid-template-columns: minmax(0, 1fr); gap: .5rem; }
+            .branch-directory__card-body > .branch-directory__button, .branch-directory__price { grid-column: 1; grid-row: auto; text-align: left; }
+        }
         .branch-directory__button, .branch-directory__dialog-close { background: #123c43; border: 1px solid #123c43; border-radius: 8px; color: white; cursor: pointer; font: inherit; font-size: .84rem; font-weight: 750; min-height: 42px; padding: 0 .9rem; text-align: center; text-decoration: none; }
         .branch-directory__button:hover { background: #0d3036; }
         .branch-directory__button--quiet, .branch-directory__dialog-close { background: white; color: #234046; }
@@ -144,15 +187,14 @@
         .branch-directory__recommendation span { color: var(--fb-text-secondary, #5d6b6a); display: block; font-size: .79rem; line-height: 1.45; margin-top: .2rem; }
         .branch-directory__dialog-actions { border-top: 1px solid var(--fb-border, #e7eceb); display: flex; gap: .65rem; justify-content: space-between; margin-top: 1.25rem; padding-top: 1rem; }
         .branch-directory__dialog-actions > div { display: flex; gap: .65rem; }
-        @media (max-width: 1100px) { .branch-directory__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-        @media (max-width: 760px) { .branch-directory__layout { display: block; } .branch-directory__filters { margin-bottom: 1.5rem; } .branch-directory__categories { display: flex; overflow-x: auto; } .branch-directory__category { border-top: 1px solid var(--fb-border, #e7eceb); border-right: 1px solid var(--fb-border, #e7eceb); flex: 0 0 auto; padding: 0 .75rem; white-space: nowrap; } .branch-directory__grid { grid-template-columns: 1fr; } .branch-directory__image { height: 160px; } }
+        @media (max-width: 760px) { .branch-directory__layout { display: block; } .branch-directory__filters { margin-bottom: 1.5rem; } .branch-directory__categories { display: flex; overflow-x: auto; } .branch-directory__category { border-top: 1px solid var(--fb-border, #e7eceb); border-right: 1px solid var(--fb-border, #e7eceb); flex: 0 0 auto; width: auto; gap: .5rem; padding: 0 .75rem; white-space: nowrap; } }
         .branch-directory__tabs { display: flex; gap: 1.5rem; overflow-x: auto; border-bottom: 1px solid var(--fb-border, #e7eceb); margin: 1.5rem 0; }
         .branch-directory__tab { flex: 0 0 auto; min-height: 48px; padding: .75rem .15rem; border: 0; border-bottom: 3px solid transparent; background: transparent; color: #526562; font: inherit; font-size: .9rem; font-weight: 650; }
         .branch-directory__tab[aria-selected="true"] { color: #173e3b; border-bottom-color: #173e3b; }
         .branch-directory__tab:focus-visible { outline: 3px solid #173e3b; outline-offset: -3px; }
         .branch-directory__overview { display: grid; gap: 1.25rem; max-width: 980px; }
         .branch-directory__overview h2 { font-size: 1.45rem; margin: 0; }
-        .branch-directory__overview p { color: #526562; line-height: 1.65; max-width: 64ch; }
+        .branch-directory__overview p { color: #526562; line-height: 1.55; max-width: 72ch; font-size: .9rem; }
         .branch-directory__summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; margin: 0; }
         .branch-directory__summary div, .branch-directory__premium { border: 1px solid var(--fb-border, #e7eceb); border-radius: 10px; background: #fff; padding: 1.2rem; }
         .branch-directory__summary dt { color: #526562; font-size: .85rem; }
@@ -175,11 +217,20 @@
     <div class="branch-directory" x-data="{
         tab: @js($initialTab), tabs: ['plan', 'branches', 'add', 'setup'],
         query: '', category: 'all', selected: null, opener: null, guidanceOpener: null, wizardStep: 1, visibleCount: {{ $moduleCards->count() }},
-        matches(el) {
-            const group = this.tab === 'branches' ? el.dataset.owned === '1' : this.tab === 'setup' ? (el.dataset.setup === '1' || el.dataset.pending === '1') : el.dataset.owned !== '1';
-            return group && (this.category === 'all' || el.dataset.category === this.category) && (el.dataset.search || '').includes(this.query.trim().toLowerCase());
+        categoryCounts: {},
+        inTab(el) {
+            return this.tab === 'branches' ? el.dataset.owned === '1' : this.tab === 'setup' ? (el.dataset.setup === '1' || el.dataset.pending === '1') : el.dataset.owned !== '1';
         },
-        updateCount() { this.$nextTick(() => { this.visibleCount = [...this.$root.querySelectorAll('[data-branch-card]')].filter((el) => !el.hidden && getComputedStyle(el).display !== 'none').length; }); },
+        matches(el) {
+            return this.inTab(el) && (this.category === 'all' || el.dataset.category === this.category) && (el.dataset.search || '').includes(this.query.trim().toLowerCase());
+        },
+        updateCount() {
+            const cards = [...this.$root.querySelectorAll('[data-branch-card]')].filter(el => this.inTab(el));
+            const counts = { all: cards.length };
+            cards.forEach(el => { const key = el.dataset.category; counts[key] = (counts[key] || 0) + 1; });
+            this.categoryCounts = counts;
+            this.visibleCount = cards.filter(el => this.matches(el)).length;
+        },
         setCategory(category) { this.category = category; this.updateCount(); },
         setTab(tab, focus = false) {
             if (!this.tabs.includes(tab)) return;
@@ -196,22 +247,20 @@
             const next = index < 0 ? (event.shiftKey ? items.length - 1 : 0) : (index + (event.shiftKey ? -1 : 1) + items.length) % items.length;
             items[next].focus();
         },
-        openBranch(branch, trigger) { this.opener = trigger || document.activeElement; this.selected = branch; this.wizardStep = 1; this.$nextTick(() => this.$refs.dialog.showModal()); },
+        openBranch(trigger) {
+            this.opener = trigger;
+            this.selected = JSON.parse(trigger.closest('[data-branch-card]').dataset.branchCard);
+            this.wizardStep = 1;
+            this.$nextTick(() => this.$refs.dialog.showModal());
+        },
         closeBranch() { this.$refs.dialog.close(); this.selected = null; this.$nextTick(() => this.opener?.focus()); },
         nextStep(amount) { this.wizardStep += amount; this.$nextTick(() => this.$refs.dialog.querySelector('h2')?.focus()); },
         openGuidance(trigger) { this.guidanceOpener = trigger || document.activeElement; this.$refs.guidanceDialog.showModal(); },
         closeGuidance() { this.$refs.guidanceDialog.close(); this.$nextTick(() => this.guidanceOpener?.focus()); },
     }" x-init="$watch('query', () => updateCount()); updateCount()">
-        <header class="branch-directory__header">
-            <div class="branch-directory__eyebrow">Branches</div>
+        <header class="branch-directory__header" x-show="tab === 'plan'">
             <h1>Your plan. Your branches. Your next step.</h1>
-            <p>See what is part of your workspace, finish setup, and review the next tools for your business. Follow a short guide before confirming a change.</p>
-            @unless($hostedBillingReady ?? false)
-                <p class="text-sm">Guided setup is available; checkout is not active here.</p>
-            @endunless
-            @if($canRequestSoftware ?? false)
-                <div class="branch-directory__header-links"><a href="{{ route('custom-module-requests.create') }}">Request something custom</a></div>
-            @endif
+            <p>A Branch is a tool for one job in your workspace, like keeping customer records. Open <strong>Your branches</strong> to use what you have or <strong>Add software</strong> to explore more.</p>
             @if($blueprintRows !== [])
                 <div class="branch-directory__guidance">
                     <strong>Setup guidance</strong>
@@ -235,7 +284,7 @@
         </nav>
 
         <section id="branch-panel-plan" class="branch-directory__overview" role="tabpanel" aria-labelledby="branch-tab-plan" x-show="tab === 'plan'">
-            <div><h2>{{ $currentPlan['label'] ?? 'Your current package' }}</h2><p>Your current workspace package. Your signed agreement defines pricing, usage and any additional services.</p></div>
+            <div><h2>{{ $currentPlan['label'] ?? 'Your current package' }}</h2><p>Your signed agreement defines pricing, usage and any additional services.</p></div>
             <dl class="branch-directory__summary">
                 <div><dt>Ready core branches</dt><dd>{{ $readyCount }}</dd></div>
                 <div><dt>Core branches needing setup</dt><dd>{{ $setupCount }}</dd></div>
@@ -246,14 +295,26 @@
             @else
                 <p>Advanced software status needs review. Open Your branches to see the next step.</p>
             @endif
+            <div class="branch-directory__next">
+                <strong>{{ $setupCount + $premiumAttentionCount > 0 ? 'Finish setting up your tools' : ($pendingCount ? 'Check your requests' : 'Choose your next tool') }}</strong>
+                <p>Find a Branch by name or category. Follow a short guide before confirming a change. Requests stay in Setup until reviewed.</p>
+                <div class="branch-directory__header-links">
+                    @if($hasFollowUp)
+                        <button class="branch-directory__button" type="button" @click="setTab('setup', true)">Continue setup</button>
+                    @endif
+                    <button @class(['branch-directory__button', 'branch-directory__button--quiet' => $hasFollowUp]) type="button" @click="setTab('add', true)">{{ $canManage ? 'Add a Branch' : 'Browse Branches' }}</button>
+                    <button class="branch-directory__button branch-directory__button--quiet" type="button" @click="setTab('branches', true)">See your branches</button>
+                </div>
+            </div>
             <div class="branch-directory__header-links">
+                @if($canRequestSoftware ?? false)
+                    <a href="{{ route('custom-module-requests.create') }}">Request something custom</a>
+                @endif
                 @if($canViewAgreement ?? false)
                     <a href="{{ route('agreements.index') }}">Review your agreement and receipts</a>
                 @else
                     <p>Your workspace owner manages agreement and billing details.</p>
                 @endif
-                <button class="branch-directory__button branch-directory__button--quiet" type="button" @click="setTab('branches')">See your branches</button>
-                <button class="branch-directory__button" type="button" @click="setTab('setup')">Continue setup</button>
             </div>
         </section>
 
@@ -261,68 +322,46 @@
             @unless($canManage)
                 <p class="branch-directory__copy">You can review this workspace. Ask your workspace administrator to make changes.</p>
             @endunless
-            <div x-show="tab === 'add'"><h2 class="text-xl font-semibold">Separate premium software</h2><p>Teams, Trajectory, and Markets &amp; Makers have separate pricing and a review before activation.</p></div>
-            <div x-show="tab === 'branches'"><h2 class="text-xl font-semibold">Your advanced software</h2><p>See what is part of this workspace and what still needs attention.</p></div>
-            @unless($premiumSummaryKnown ?? true)
-                <p role="status">Software status could not be confirmed. Ask your workspace owner or try again.</p>
-            @endunless
-            @if(($premiumSummaryKnown ?? true) && $premiumOwnedCount === 0)
-                <p x-show="tab === 'branches'">No advanced software is assigned to this workspace. Review the choices in Add software.</p>
-            @elseif(($premiumSummaryKnown ?? true) && $premiumOwnedCount === $premiumRows->count())
-                <p x-show="tab === 'add'">Your advanced software is already listed in Your branches.</p>
-            @endif
-            <div class="branch-directory__premium-grid" aria-label="Advanced software status">
-                @foreach((array) ($premiumProducts ?? []) as $product)
-                    <article class="branch-directory__premium" data-premium-product="{{ $product['key'] }}" data-premium-owned="{{ $product['owned'] === null ? 'unknown' : ($product['owned'] ? '1' : '0') }}" data-premium-state="{{ $product['state'] }}"
-                        x-show="tab === 'add' ? {{ $product['owned'] !== true ? 'true' : 'false' }} : tab === 'setup' ? {{ $product['needs_attention'] ? 'true' : 'false' }} : {{ $product['owned'] !== false ? 'true' : 'false' }}">
-                        <h3>{{ $product['name'] }}</h3>
-                        <p><strong>{{ $product['state_label'] }}</strong></p>
-                        <p>{{ $product['description'] }}</p>
-                        <details><summary>What happens next</summary>
-                            @if($product['components'] !== [])
-                                <ul>@foreach($product['components'] as $component)<li>{{ $component['name'] }} · {{ $component['label'] }}</li>@endforeach</ul>
-                            @endif
-                            <p>Workspace access does not confirm payment setup or external connections. Your workspace owner can review those separately.</p>
-                        </details>
-                        @if($product['open_url'])
-                            <a class="branch-directory__button branch-directory__button--quiet" href="{{ $product['open_url'] }}">Open {{ $product['name'] }}</a>
-                        @elseif($product['owned'] === false && ($canRequestSoftware ?? false))
-                            <a class="branch-directory__button branch-directory__button--quiet" href="{{ route('custom-module-requests.create') }}">Discuss this software</a>
-                        @endif
-                    </article>
-                @endforeach
+            <div x-show="tab === 'add'">
+                <h1 class="text-xl font-semibold">Find a Branch to add</h1>
+                <p class="branch-directory__copy">Each Branch adds a tool to this workspace. Review its price and setup steps. Track requests in Setup.</p>
+                @unless($hostedBillingReady ?? false)
+                    <p class="branch-directory__copy">We can guide you through setup. Online checkout is not active here.</p>
+                @endunless
             </div>
-            <div x-show="tab === 'setup'"><h2 class="text-xl font-semibold">One step at a time.</h2><p>Finish the branches below, or check the requests awaiting review. Open a setup guide to see what you need and what happens next.</p></div>
+            <h1 class="text-xl font-semibold" x-show="tab === 'branches'">Your Branches</h1>
+            <a class="branch-directory__jump" x-show="tab !== 'setup'" href="#branch-advanced">Jump to advanced software ↓</a>
+            <div x-show="tab === 'setup'"><h1 class="text-xl font-semibold">Finish setup</h1><p class="branch-directory__copy">Open a Branch to see what you need, or check a request awaiting review.</p></div>
         <div class="branch-directory__layout">
 
             <aside class="branch-directory__filters" aria-label="Filter Branches">
                 <label class="branch-directory__filter-title" for="branch-search">Find a Branch</label>
-                <input id="branch-search" class="branch-directory__search" type="search" x-model.debounce.100ms="query" @input="updateCount()" placeholder="Search Branches" autocomplete="off">
+                <input id="branch-search" class="branch-directory__search" type="search" x-model.debounce.100ms="query" placeholder="Search Branches" autocomplete="off">
                 <p class="branch-directory__filter-title" style="margin-top: 1.5rem">Categories</p>
                 <div class="branch-directory__categories">
-                    <button class="branch-directory__category" type="button" :aria-pressed="category === 'all'" @click="setCategory('all')">All Branches <small>{{ $moduleCards->count() }}</small></button>
+                    <button class="branch-directory__category" type="button" :aria-pressed="category === 'all'" @click="setCategory('all')">All Branches <small x-text="categoryCounts.all"></small></button>
                     @foreach($categories as $category)
-                        <button class="branch-directory__category" type="button" :aria-pressed="category === @js($category['key'])" @click="setCategory(@js($category['key']))">{{ $category['label'] }} <small>{{ $category['count'] }}</small></button>
+                        <button class="branch-directory__category" type="button" x-show="categoryCounts[@js($category['key'])]" :aria-pressed="category === @js($category['key'])" @click="setCategory(@js($category['key']))">{{ $category['label'] }} <small x-text="categoryCounts[@js($category['key'])]"></small></button>
                     @endforeach
                 </div>
             </aside>
 
-            <main aria-live="polite" aria-atomic="true">
+            <div class="min-w-0">
                 <div class="branch-directory__result-head">
-                    <div><h2 x-text="tab === 'branches' ? 'Your core branches' : tab === 'setup' ? 'Setup and requests' : 'Browse Branches'">Browse Branches</h2><p x-text="visibleCount + (visibleCount === 1 ? ' Branch' : ' Branches') + ' shown'"></p></div>
+                    <div><h2 x-text="tab === 'branches' ? 'Your core branches' : tab === 'setup' ? 'Setup and requests' : 'Browse Branches'">Browse Branches</h2><p aria-live="polite" aria-atomic="true" x-text="visibleCount + (visibleCount === 1 ? ' Branch' : ' Branches') + ' shown'"></p></div>
                     <p>{{ $currentPlan['label'] ?? 'Your current plan' }}</p>
                 </div>
                 <div class="branch-directory__grid">
                     @foreach($moduleCards as $card)
-                        <article class="branch-directory__card" data-branch-card data-owned="{{ $card['owned'] ? '1' : '0' }}" data-setup="{{ $card['needs_setup'] ? '1' : '0' }}" data-pending="{{ $card['pending'] ? '1' : '0' }}" data-focused="{{ $card['focused'] ? 'true' : 'false' }}" data-category="{{ $card['category'] }}" data-search="{{ strtolower(implode(' ', [$card['name'], $card['description'], $card['category_label'], $card['outcome']])) }}" x-show="matches($el)" x-cloak>
-                            @php($imageAttributes = "style=\"background-image: url('{$card['cover_image']}')\"")
+                        <article class="branch-directory__card" data-branch-card="{{ json_encode($card, JSON_UNESCAPED_SLASHES) }}" data-owned="{{ $card['owned'] ? '1' : '0' }}" data-setup="{{ $card['needs_setup'] ? '1' : '0' }}" data-pending="{{ $card['pending'] ? '1' : '0' }}" data-focused="{{ $card['focused'] ? 'true' : 'false' }}" data-category="{{ $card['category'] }}" data-search="{{ strtolower(implode(' ', [$card['name'], $card['description'], $card['category_label'], $card['outcome']])) }}" x-show="matches($el)" x-cloak>
                             @if($card['action'] && $card['action']['kind'] === 'link')
-                                <a class="branch-directory__image" {!! $imageAttributes !!} href="{{ $card['action']['url'] }}" aria-label="Open {{ $card['name'] }} Branch">
+                                <a class="branch-directory__image" href="{{ $card['action']['url'] }}" aria-label="Open {{ $card['name'] }} Branch">
                             @elseif($card['action'])
-                                <button class="branch-directory__image" {!! $imageAttributes !!} type="button" @click='openBranch(@json($card), $event.currentTarget)' aria-label="Open {{ $card['name'] }} Branch">
+                                <button class="branch-directory__image" type="button" @click="openBranch($event.currentTarget)" aria-label="Open {{ $card['name'] }} Branch">
                             @else
-                                <div class="branch-directory__image" {!! $imageAttributes !!} role="img" aria-label="Preview of the {{ $card['name'] }} Branch page">
+                                <div class="branch-directory__image" aria-hidden="true">
                             @endif
+                                <flux:icon :icon="$card['icon']" class="size-6" aria-hidden="true" />
                             @if($card['action'] && $card['action']['kind'] === 'link')
                                 </a>
                             @elseif($card['action'])
@@ -339,21 +378,56 @@
                                     @if($card['action']['kind'] === 'link')
                                         <a class="branch-directory__button" href="{{ $card['action']['url'] }}">{{ $card['action']['label'] }}</a>
                                     @else
-                                        <button class="branch-directory__button" type="button" @click='openBranch(@json($card), $event.currentTarget)'>{{ $card['action']['label'] }}</button>
+                                        <button class="branch-directory__button" type="button" @click="openBranch($event.currentTarget)">{{ $card['action']['label'] }}</button>
                                     @endif
                                 @else
-                                    <button class="branch-directory__button branch-directory__button--quiet" type="button" @click='openBranch(@json($card), $event.currentTarget)'>View setup guide</button>
+                                    <button class="branch-directory__button branch-directory__button--quiet" type="button" @click="openBranch($event.currentTarget)">View setup guide</button>
                                 @endif
                             </div>
                         </article>
                     @endforeach
                 </div>
                 <div class="branch-directory__empty" x-show="visibleCount === 0" x-cloak>
-                    No core branches match this view. Try another category or tab.
+                    <p x-show="query || category !== 'all'">No Branches match those filters.</p>
+                    <button type="button" class="branch-directory__button branch-directory__button--quiet mt-3" x-show="query || category !== 'all'" @click="query = ''; setCategory('all')">Clear filters</button>
+                    <p x-show="!query && category === 'all'" x-text="tab === 'setup' ? 'No core Branches need setup or review.' : tab === 'branches' ? 'No core Branches here yet. Explore Add software.' : 'No more core Branches to add. Check Your branches.'"></p>
                 </div>
-            </main>
+            </div>
         </div>
-
+            <div class="branch-directory__advanced" id="branch-advanced" tabindex="-1" x-show="tab !== 'setup' || @js($premiumRows->contains('needs_attention', true) || !($premiumSummaryKnown ?? true))">
+                <h2 x-show="tab === 'setup'" class="text-xl font-semibold">Advanced software to review</h2>
+                <div x-show="tab === 'add'"><h2 class="text-xl font-semibold">Separate premium software</h2><p>Teams, Trajectory, and Markets &amp; Makers have separate pricing and a review before activation.</p></div>
+                <div x-show="tab === 'branches'"><h2 class="text-xl font-semibold">Your advanced software</h2><p>See what is part of this workspace and what still needs attention.</p></div>
+                @unless($premiumSummaryKnown ?? true)
+                    <p role="status">Software status could not be confirmed. Ask your workspace owner or try again.</p>
+                @endunless
+                @if(($premiumSummaryKnown ?? true) && $premiumOwnedCount === 0)
+                    <p x-show="tab === 'branches'">No advanced software is assigned to this workspace. Review the choices in Add software.</p>
+                @elseif(($premiumSummaryKnown ?? true) && $premiumOwnedCount === $premiumRows->count())
+                    <p x-show="tab === 'add'">Your advanced software is already listed in Your branches.</p>
+                @endif
+                <div class="branch-directory__premium-grid" aria-label="Advanced software status">
+                    @foreach((array) ($premiumProducts ?? []) as $product)
+                        <article class="branch-directory__premium" data-premium-product="{{ $product['key'] }}" data-premium-owned="{{ $product['owned'] === null ? 'unknown' : ($product['owned'] ? '1' : '0') }}" data-premium-state="{{ $product['state'] }}"
+                            x-show="tab === 'add' ? {{ $product['owned'] !== true ? 'true' : 'false' }} : tab === 'setup' ? {{ $product['needs_attention'] ? 'true' : 'false' }} : {{ $product['owned'] !== false ? 'true' : 'false' }}">
+                            <h3>{{ $product['name'] }}</h3>
+                            <p><strong>{{ $product['state_label'] }}</strong></p>
+                            <p>{{ $product['description'] }}</p>
+                            <details><summary>What happens next</summary>
+                                @if($product['components'] !== [])
+                                    <ul>@foreach($product['components'] as $component)<li>{{ $component['name'] }} · {{ $component['label'] }}</li>@endforeach</ul>
+                                @endif
+                                <p>Workspace access does not confirm payment setup or external connections. Your workspace owner can review those separately.</p>
+                            </details>
+                            @if($product['open_url'])
+                                <a class="branch-directory__button branch-directory__button--quiet" href="{{ $product['open_url'] }}">Open {{ $product['name'] }}</a>
+                            @elseif($product['owned'] === false && ($canRequestSoftware ?? false))
+                                <a class="branch-directory__button branch-directory__button--quiet" href="{{ route('custom-module-requests.create') }}">Discuss this software</a>
+                            @endif
+                        </article>
+                    @endforeach
+                </div>
+            </div>
         </section>
 
         @if($blueprintRows !== [])
@@ -388,6 +462,7 @@
                             <div class="branch-directory__dialog-step">Step 1 of 3 · Your choice</div>
                             <h2 tabindex="-1" x-text="selected?.name"></h2>
                             <p x-text="selected?.outcome"></p>
+                            <p><strong x-text="selected?.price"></strong></p>
                             <p x-show="selected?.best_for"><strong>Best for:</strong> <span x-text="selected?.best_for"></span></p>
                         </div>
                     </template>

@@ -2,11 +2,13 @@
 
 namespace App\Models\Marketplace;
 
+use App\Services\Marketplace\MakerCircles;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Support\Facades\DB;
 
 class CommunityEntry extends Model
 {
@@ -54,9 +56,20 @@ class CommunityEntry extends Model
         return $this->hasMany(CommunityLike::class, 'entry_id');
     }
 
-    public function scopePublished(Builder $query): Builder
+    public function video(): BelongsTo
     {
+        return $this->belongsTo(MakerVideo::class);
+    }
+
+    public function scopePublished(Builder $query, int|array|null $videoId = null): Builder
+    {
+        // Video discussions only belong on the public edition viewers commented on.
         return $query->where('status', 'published')
+            ->when(is_array($videoId), fn ($q) => $q->whereIn('video_id', $videoId), fn ($q) => $q->where('video_id', $videoId))
+            ->when($videoId !== null, fn ($q) => $q->whereHas('video', fn ($video) => $video->published()
+                ->whereColumn('marketplace_videos.revision', 'marketplace_community_entries.video_revision')))
+            ->whereNotIn('id', DB::table('marketplace_circle_posts')->select('entry_id')
+                ->whereNotIn('circle_id', app(MakerCircles::class)->circles()->select('id')))
             ->whereHas('identity', fn ($identity) => $identity->where('active', true))
             ->where(fn ($q) => $q->whereNull('maker_id')->orWhereHas('maker', fn ($maker) => $maker->where('status', 'approved')))
             ->where(fn ($q) => $q->whereNull('market_id')->orWhereHas('market', fn ($market) => $market->where('status', 'published')));
@@ -67,9 +80,14 @@ class CommunityEntry extends Model
         return $query->published()->where(fn ($q) => $q->whereNull('parent_id')->orWhereHas('parent', fn ($parent) => $parent->published()));
     }
 
+    public function scopeFeatured(Builder $query): Builder
+    {
+        return $query->visible()->whereHas('photo', fn ($photo) => $photo->whereNotNull('featured_at')->whereNotNull('feature_consented_at'))->with('photo');
+    }
+
     public function scopeForFeed(Builder $query, ?Identity $viewer): Builder
     {
-        return $query->visible()->with(['photo', 'maker:id,name,slug,image_url', 'market:id,name,slug'])
+        return $query->visible()->with(['photo', 'maker:id,name,slug,image_url', 'market:id,name,slug,image_url'])
             ->withCount(['likes', 'replies' => fn ($replies) => $replies->published()])
             ->withExists(['likes as viewer_likes' => fn ($likes) => $likes->where('identity_id', $viewer?->id ?? 0)]);
     }

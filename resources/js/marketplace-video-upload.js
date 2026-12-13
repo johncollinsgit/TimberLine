@@ -100,7 +100,9 @@ export function attachVideoUpload(editor) {
         if (busy) { event.preventDefault(); return; }
         const source = file.files[0];
         // Native form uploads remain usable for small files and existing drafts.
-        if (!source || source.size <= CHUNK) return;
+        const coverSize = editor.elements.cover?.files[0]?.size || 0;
+        const captionSize = new TextEncoder().encode(editor.elements.captions?.value || '').length;
+        if (!source || source.size + coverSize + captionSize + 16384 <= CHUNK) return;
         event.preventDefault();
         if (!crypto.subtle || !crypto.randomUUID) {
             display('Open this editor over HTTPS in an up-to-date browser to upload large videos.', 0);

@@ -29,6 +29,153 @@ it('preserves Local Ad consent and aggregate counts when interrupted advertising
     }
 });
 
+it('recovers message indexes and relationships without losing privacy choices or message history', function () {
+    (require database_path('migrations/2026_10_20_120000_create_marketplace_tables.php'))->up();
+    (require database_path('migrations/2026_12_07_045000_create_marketplace_maker_follows.php'))->up();
+    $migration = require database_path('migrations/2026_12_11_020000_create_marketplace_maker_conversations.php');
+    $migration->up();
+    $member = DB::table('marketplace_identities')->insertGetId(['email' => 'chat-recovery@example.test', 'active' => true]);
+    $maker = DB::table('marketplace_makers')->insertGetId(['name' => 'QA Paper', 'slug' => 'recovery-paper', 'city' => 'Greenville', 'story' => 'Fixture', 'status' => 'approved']);
+    $pair = ['identity_id' => $member, 'maker_id' => $maker];
+    try {
+        DB::table('marketplace_maker_follows')->insert($pair);
+        $room = DB::table('marketplace_maker_conversations')->insertGetId([...$pair, 'stopped_at' => now()]);
+        $messages = 'marketplace_maker_messages';
+        $row = DB::table($messages)->insertGetId(['conversation_id' => $room, 'request_id' => (string) \Illuminate\Support\Str::uuid(), 'body' => 'fixture-ciphertext', 'from_maker' => false, 'created_at' => now()]);
+        Schema::table($messages, fn (Blueprint $t) => $t->dropForeign('mm_chat_history'));
+        Schema::table($messages, fn (Blueprint $t) => $t->dropUnique('mm_chat_submission'));
+        $migration->up();
+        $migration->up();
+        $migration->down();
+        expect(Schema::hasIndex($messages, 'mm_chat_submission', 'unique'))->toBeTrue()
+            ->and(collect(Schema::getForeignKeys($messages))->firstWhere('columns', ['conversation_id'])['foreign_table'])->toBe('marketplace_maker_conversations')
+            ->and(DB::table($messages)->where('id', $row)->value('body'))->toBe('fixture-ciphertext')
+            ->and(DB::table('marketplace_maker_conversations')->where('id', $room)->value('stopped_at'))->not->toBeNull()
+            ->and((bool) DB::table('marketplace_maker_follows')->where($pair)->value('share_name'))->toBeFalse();
+    } finally {
+        DB::table('marketplace_maker_follows')->where($pair)->delete();
+        DB::table('marketplace_identities')->where('id', $member)->delete();
+        DB::table('marketplace_makers')->where('id', $maker)->delete();
+    }
+});
+
+it('resumes saved-event watch columns and the outbox index while retaining existing consent', function () {
+    (require database_path('migrations/2026_10_20_120000_create_marketplace_tables.php'))->up();
+    (require database_path('migrations/2026_10_20_140000_add_marketplace_markets_and_reporting.php'))->up();
+    (require database_path('migrations/2026_12_11_000000_create_marketplace_event_alerts.php'))->up();
+    $migration = require database_path('migrations/2026_12_11_030000_add_saved_event_change_alert_preferences.php');
+    $saves = 'marketplace_saved_events';
+    $deliveries = 'marketplace_alert_deliveries';
+    $migration->up();
+    Schema::table($saves, fn (Blueprint $t) => $t->dropColumn('sms_change_watch'));
+    Schema::table($deliveries, fn (Blueprint $t) => $t->dropIndex('mm_alert_queued'));
+    $member = DB::table('marketplace_identities')->insertGetId(['email' => 'qa-change-recovery@example.test']);
+    $event = DB::table('marketplace_markets')->insertGetId(['slug' => 'qa-change-recovery', 'name' => 'Fixture', 'address' => 'Fixture',
+        'starts_at' => now(), 'ends_at' => now()->addHour(), 'created_by' => 1]);
+    $key = ['identity_id' => $member, 'market_id' => $event];
+    try {
+        DB::table($saves)->insert([...$key, 'saved_at' => now(), 'maker_ids' => '[]', 'email_change_watch' => 'existing-consent']);
+        $migration->up();
+        $migration->up();
+        expect(DB::table($saves)->where($key)->value('email_change_watch'))->toBe('existing-consent')
+            ->and(DB::table($saves)->where($key)->value('sms_change_watch'))->toBeNull()
+            ->and(Schema::hasIndex($deliveries, 'mm_alert_queued'))->toBeTrue();
+    } finally {
+        DB::table($saves)->where($key)->delete();
+        DB::table('marketplace_markets')->where('id', $event)->delete();
+        DB::table('marketplace_identities')->where('id', $member)->delete();
+    }
+});
+
+it('recovers a partially installed direct Shopify catalog without losing retail or channel rows', function () {
+    $name = 'marketplace_channel_variants';
+    (require database_path('migrations/2026_12_07_234000_create_marketplace_channel_variants_table.php'))->up();
+    $migration = require database_path('migrations/2026_12_11_010000_add_direct_shopify_channel_to_variants.php');
+    $row = ['shop_domain' => 'direct-recovery.myshopify.com', 'maker_id' => 1, 'variant_id' => '31', 'product_id' => '30'];
+    $retail = DB::table($name)->insertGetId([...$row, 'shopify_store_id' => 91, 'inventory_item_id' => '32']);
+    if (! Schema::hasColumn($name, 'channel_installation_id')) {
+        Schema::table($name, fn (Blueprint $table) => $table->unsignedBigInteger('channel_installation_id')->nullable());
+    }
+    if (Schema::hasIndex($name, 'mm_cv_install_variant_uq')) {
+        Schema::table($name, fn (Blueprint $table) => $table->dropUnique('mm_cv_install_variant_uq'));
+    }
+    try {
+        $migration->up();
+        $direct = DB::table($name)->insertGetId([...$row, 'channel_installation_id' => 77]);
+        $migration->up();
+        expect(Schema::hasIndex($name, 'mm_cv_install_variant_uq', 'unique'))->toBeTrue()
+            ->and((int) DB::table($name)->where('id', $retail)->value('shopify_store_id'))->toBe(91)
+            ->and((int) DB::table($name)->where('id', $direct)->value('channel_installation_id'))->toBe(77)
+            ->and(DB::table($name)->where('id', $direct)->value('shopify_store_id'))->toBeNull();
+    } finally {
+        DB::table($name)->where('shop_domain', 'direct-recovery.myshopify.com')->delete();
+    }
+});
+
+it('restores alert delivery constraints without dropping a previous delivery', function () {
+    (require database_path('migrations/2026_10_20_120000_create_marketplace_tables.php'))->up();
+    (require database_path('migrations/2026_10_20_140000_add_marketplace_markets_and_reporting.php'))->up();
+    $migration = require database_path('migrations/2026_12_11_000000_create_marketplace_event_alerts.php');
+    $migration->up();
+    $table = 'marketplace_alert_deliveries';
+    $member = DB::table('marketplace_identities')->insertGetId(['email' => 'alert-recovery@example.test', 'active' => true]);
+    try {
+        $row = DB::table($table)->insertGetId(['identity_id' => $member, 'channel' => 'email', 'state' => 'accepted',
+            'delivery_key' => 'recovery', 'delivery_ref' => (string) \Illuminate\Support\Str::uuid(), 'maker_ids' => '[]']);
+        Schema::table($table, fn (Blueprint $t) => $t->dropForeign('marketplace_alert_deliveries_identity_id_fk'));
+        Schema::table($table, fn (Blueprint $t) => $t->dropUnique('mm_alert_send_uq'));
+        $migration->up();
+        $migration->up();
+        expect(Schema::hasIndex($table, 'mm_alert_send_uq', 'unique'))->toBeTrue()
+            ->and(collect(Schema::getForeignKeys($table))->firstWhere('columns', ['identity_id'])['foreign_table'])->toBe('marketplace_identities')
+            ->and(DB::table($table)->where('id', $row)->value('state'))->toBe('accepted');
+    } finally {
+        DB::table($table)->where('identity_id', $member)->delete();
+        DB::table('marketplace_identities')->where('id', $member)->delete();
+    }
+});
+
+it('restores marketplace social account constraints without losing a confirmed login', function (): void {
+    (require database_path('migrations/2026_10_20_120000_create_marketplace_tables.php'))->up();
+    $migration = require database_path('migrations/2026_12_10_220000_create_marketplace_social_logins.php');
+    $migration->up();
+    $table = 'marketplace_social_logins';
+    $id = DB::table('marketplace_identities')->insertGetId(['email' => 'social-recovery@example.test', 'active' => true]);
+    try {
+        $subject = ['provider' => 'google', 'subject' => 'recovery-fixture'];
+        DB::table($table)->insert([...$subject, 'identity_id' => $id]);
+        Schema::table($table, fn (Blueprint $t) => $t->dropForeign('mm_social_login_identity'));
+        Schema::table($table, fn (Blueprint $t) => $t->dropUnique('mm_social_login_subject'));
+        $migration->up();
+        $migration->up();
+        $migration->down();
+        expect(Schema::hasIndex($table, 'mm_social_login_subject', 'unique'))->toBeTrue()
+            ->and(collect(Schema::getForeignKeys($table))->firstWhere('columns', ['identity_id'])['foreign_table'])->toBe('marketplace_identities')
+            ->and((int) DB::table($table)->where($subject)->value('identity_id'))->toBe($id);
+    } finally {
+        DB::table($table)->where('identity_id', $id)->delete();
+        DB::table('marketplace_identities')->where('id', $id)->delete();
+    }
+});
+
+it('restores return request indexes and preserves the original correspondence', function (): void {
+    $migration = require database_path('migrations/2026_12_08_110000_create_marketplace_returns.php');
+    $migration->up();
+    $id = DB::table('marketplace_returns')->insertGetId(['request_key' => (string) \Illuminate\Support\Str::uuid(), 'order_line_id' => 72, 'quantity' => 1, 'status' => 'requested', 'buyer_message' => 'encrypted-test-note']);
+    try {
+        Schema::table('marketplace_returns', fn (Blueprint $t) => $t->dropUnique('mm_return_request'));
+        Schema::table('marketplace_returns', fn (Blueprint $t) => $t->dropIndex('mm_return_line'));
+        $migration->up();
+        $migration->up();
+        $migration->down();
+        expect(Schema::hasIndex('marketplace_returns', 'mm_return_request'))->toBeTrue()
+            ->and(Schema::hasIndex('marketplace_returns', 'mm_return_line'))->toBeTrue()
+            ->and(DB::table('marketplace_returns')->where('id', $id)->value('buyer_message'))->toBe('encrypted-test-note');
+    } finally {
+        DB::table('marketplace_returns')->where('id', $id)->delete();
+    }
+});
+
 it('replays event pickup DDL without changing accepted offers or organizer earnings', function (): void {
     $migration = require database_path('migrations/2026_12_08_090000_create_marketplace_event_pickups.php');
     $migration->up();
@@ -236,6 +383,9 @@ it('restores the source key without duplicating a verified market occurrence', f
 });
 
 it('repairs private support inbox keys and retains encrypted messages and read receipts', function (): void {
+    if (! Schema::hasTable('tenants')) {
+        (require database_path('migrations/2026_02_04_031802_create_tenants_table.php'))->up();
+    }
     $migration = require database_path('migrations/2026_12_07_235000_create_marketplace_support_messages.php');
     $migration->up();
     $tenant = DB::table('tenants')->insertGetId(['name' => 'Support fixture', 'slug' => 'support-recovery-'.Illuminate\Support\Str::uuid()]);
@@ -342,6 +492,26 @@ it('repairs native merchant and payment keys after durable partial DDL without d
     DB::table('marketplace_payment_events')->where('id', $id)->delete();
 });
 
+it('recovers unique and source lookup indexes with selected maker variants retained', function (): void {
+    $migration = require database_path('migrations/2026_12_07_234000_create_marketplace_channel_variants_table.php');
+    $migration->up();
+    $table = 'marketplace_channel_variants';
+    $id = DB::table($table)->insertGetId(['maker_id' => 887, 'shopify_store_id' => 1276, 'variant_id' => '97641', 'shop_domain' => 'test.myshopify.com',
+        'product_id' => '124', 'inventory_item_id' => '173', 'snapshot' => '{"stock":9}']);
+    Schema::table($table, fn ($t) => $t->dropUnique('mm_cv_store_variant_uq'));
+    foreach (['mm_cv_store_product_ix', 'mm_cv_store_item_ix', 'mm_cv_public_ix', 'mm_cv_maker_ix'] as $index) {
+        Schema::table($table, fn ($t) => $t->dropIndex($index));
+    }
+    $migration->up();
+    $migration->up();
+    $migration->down();
+    foreach (['mm_cv_store_variant_uq', 'mm_cv_store_product_ix', 'mm_cv_store_item_ix', 'mm_cv_public_ix', 'mm_cv_maker_ix'] as $index) {
+        expect(Schema::hasIndex($table, $index))->toBeTrue();
+    }
+    expect(json_decode(DB::table($table)->where('id', $id)->value('snapshot'), true)['stock'])->toBe(9);
+    DB::table($table)->where('id', $id)->delete();
+});
+
 it('repairs market participation keys while retaining encrypted maker information', function (): void {
     $migration = require database_path('migrations/2026_10_20_140000_add_marketplace_markets_and_reporting.php');
     $migration->up();
@@ -353,4 +523,48 @@ it('repairs market participation keys while retaining encrypted maker informatio
     $migration->up();
     expect(Schema::hasTable('marketplace_store_links'))->toBeTrue()->and(Schema::hasIndex('marketplace_markets', 'mm_market_slug'))->toBeTrue()->and((array) DB::table('marketplace_markets')->find($id))->toBe($before)->and(Schema::getColumnType('marketplace_makers', 'private_details'))->toBe('longtext');
     DB::table('marketplace_markets')->where('id', $id)->delete();
+});
+
+it('resumes social community indexes while retaining blocks and recognition consent', function (): void {
+    $migration = require database_path('migrations/2026_12_08_140000_create_marketplace_social_communities.php');
+    $migration->up();
+    $pair = ['actor_kind' => 'person', 'low_id' => 98761, 'high_id' => 98762];
+    DB::table('marketplace_friendships')->insert($pair + ['low_blocked' => true]);
+    DB::table('marketplace_social_people')->insert(['identity_id' => 98761, 'public_name' => 'Test person', 'recognition' => false]);
+    try {
+        Schema::table('marketplace_friendships', fn (Blueprint $t) => $t->dropIndex('mm_friend_high'));
+        Schema::table('marketplace_circle_members', fn (Blueprint $t) => $t->dropIndex('mm_circle_affiliation'));
+        Schema::table('marketplace_circle_posts', fn (Blueprint $t) => $t->dropIndex('mm_circle_posts'));
+        $migration->up();
+        $migration->up();
+        expect(Schema::hasIndex('marketplace_friendships', 'mm_friend_high'))->toBeTrue()
+            ->and(Schema::hasIndex('marketplace_circle_members', 'mm_circle_affiliation'))->toBeTrue()
+            ->and(Schema::hasIndex('marketplace_circle_posts', 'mm_circle_posts'))->toBeTrue()
+            ->and((bool) DB::table('marketplace_friendships')->where($pair)->value('low_blocked'))->toBeTrue()
+            ->and((bool) DB::table('marketplace_social_people')->where('identity_id', 98761)->value('recognition'))->toBeFalse();
+    } finally {
+        DB::table('marketplace_friendships')->where($pair)->delete();
+        DB::table('marketplace_social_people')->where('identity_id', 98761)->delete();
+    }
+});
+
+it('restores the event redirect column after cover storage without losing the organizer photo', function (): void {
+    if (DB::connection()->getDriverName() !== 'mysql' || ! preg_match('/(^|_)(ci|test|testing)(_|$)/i', DB::connection()->getDatabaseName())) {
+        $this->markTestSkipped('Requires a disposable MySQL test database.');
+    }
+    $migration = require database_path('migrations/2026_12_08_010000_add_market_cover_and_redirect.php');
+    $migration->up();
+    $cover = ['credit' => 'Local organizer', 'scope' => 'market'];
+    $id = DB::table('marketplace_markets')->insertGetId(['name' => 'Festival recovery fixture', 'slug' => 'recovery-'.\Illuminate\Support\Str::uuid(),
+        'address' => 'Greenville', 'starts_at' => now(), 'ends_at' => now()->addHours(3), 'created_by' => 1, 'cover_photo' => json_encode($cover)]);
+    try {
+        Schema::table('marketplace_markets', fn (Blueprint $table) => $table->dropColumn('superseded_by_market_id'));
+        $migration->up();
+        $migration->up();
+        $migration->down();
+        expect(Schema::hasColumn('marketplace_markets', 'superseded_by_market_id'))->toBeTrue()
+            ->and(json_decode(DB::table('marketplace_markets')->where('id', $id)->value('cover_photo'), true))->toEqual($cover);
+    } finally {
+        DB::table('marketplace_markets')->where('id', $id)->delete();
+    }
 });

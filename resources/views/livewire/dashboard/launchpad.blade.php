@@ -4,6 +4,11 @@
     $hero = is_array($dashboard['hero'] ?? null) ? $dashboard['hero'] : [];
     $summaryCards = is_array($dashboard['summary_cards'] ?? null) ? $dashboard['summary_cards'] : [];
     $nextActions = is_array($dashboard['next_actions'] ?? null) ? $dashboard['next_actions'] : [];
+    $selfServiceHome = filled($experience['self_service_home'] ?? null);
+    if ($selfServiceHome) {
+        // The first shortcut is already the primary action above these rows.
+        $nextActions = array_slice($nextActions, 1);
+    }
     $pinnedModules = is_array($dashboard['pinned_modules'] ?? null) ? $dashboard['pinned_modules'] : [];
     $dateRange = is_array($dashboard['date_range'] ?? null) ? $dashboard['date_range'] : [];
     $rangeOptions = is_array($dateRange['options'] ?? null) ? $dateRange['options'] : [];
@@ -11,12 +16,15 @@
     $ownerReporting = is_array($dashboard['owner_reporting'] ?? null) ? $dashboard['owner_reporting'] : null;
     $classCalendar = is_array($dashboard['class_calendar'] ?? null) ? $dashboard['class_calendar'] : null;
     $presentationTenant = request()->attributes->get('current_tenant');
+    $productionHome = $presentationTenant instanceof \App\Models\Tenant
+        && $presentationTenant->slug === config('tenancy.auth.flagship_tenant_slug')
+        && (auth()->user()?->isAdmin() || auth()->user()?->isManager());
     $showcaseWorkspace = $presentationTenant instanceof \App\Models\Tenant
         && (string) $presentationTenant->slug !== (string) config('tenancy.auth.flagship_tenant_slug');
     $fieldWorkspace = $showcaseWorkspace && ($experience['use_case_profile'] ?? '') === 'field_service'
         && ($experience['workspace_focus'] ?? '') !== 'website_sales';
     $workspacePresentation = $showcaseWorkspace
-        ? app(\App\Services\Tenancy\WorkspacePresentationService::class)->forTenant($presentationTenant, ($experience['workspace_focus'] ?? '') === 'website_sales' ? 'retail' : ($fieldWorkspace ? 'field' : 'generic'))
+        ? app(\App\Services\Tenancy\WorkspacePresentationService::class)->forTenant($presentationTenant, experience: $experience)
         : null;
     $frontYardLaunch = is_array($dashboard['front_yard_launch'] ?? null) ? $dashboard['front_yard_launch'] : null;
     $workflowHealth = is_array($dashboard['workflow_automation_health'] ?? null) ? $dashboard['workflow_automation_health'] : null;
@@ -42,8 +50,10 @@
 
 <div class="mx-auto w-full max-w-[1800px] px-3 pb-4 pt-2 sm:px-4 sm:pb-6 sm:pt-3 md:px-6 min-w-0">
     @include('onboarding.partials.guide-nav', ['active' => 'today'])
-    @include('workspace-settings.home-entry')
-    <div class="space-y-4 min-w-0 {{ $showcaseWorkspace ? 'eb-dashboard-stack' : '' }}">
+    @unless($productionHome)
+        @include('workspace-settings.home-entry')
+    @endunless
+    <div class="space-y-4 min-w-0 eb-dashboard-stack">
         <x-workspace-photo-header :tenant="$presentationTenant" :presentation="$workspacePresentation" class="eb-dashboard-header">
             <div>
                 @if($showcaseWorkspace)
@@ -52,14 +62,31 @@
                         <span class="eb-photo-header__brand"><img src="{{ asset('brand/everbranch-mark.svg') }}" alt="" width="15" height="16"> everbranch</span>
                     </div>
                 @endif
-                <h1>{{ $showcaseWorkspace ? ($experience['tenant_name'] ?? 'Home') : 'Home' }}</h1>
-                @if(filled($workspace['label'] ?? null))
-                    <p>{{ filled($workspacePresentation['summary'] ?? null) ? $workspacePresentation['summary'] : $workspace['label'] }}</p>
+                @if($productionHome)
+                    <h1>{{ $presentationTenant->name }}</h1>
+                    <p>Review the pour list, then open the queue to see what’s in production.</p>
+                    <nav aria-label="Candle production" class="eb-production-links">
+                        <a href="{{ route('retail.plan', ['tenant' => $presentationTenant->slug]) }}">Review pour lists</a>
+                        <a href="{{ route('pouring.index', ['tenant' => $presentationTenant->slug]) }}">Pouring queue</a>
+                    </nav>
+                @else
+                    <h1>{{ $showcaseWorkspace ? ($experience['tenant_name'] ?? 'Home') : 'Home' }}</h1>
+                    @if(filled($workspace['label'] ?? null))
+                        <p>{{ filled($workspacePresentation['summary'] ?? null) ? $workspacePresentation['summary'] : $workspace['label'] }}</p>
+                    @endif
                 @endif
             </div>
         </x-workspace-photo-header>
 
-        @if(filled($dashboard['field_app_href'] ?? null))
+        @if($productionHome)
+            <details class="eb-production-setup">
+                <summary>Setup and additional tools</summary>
+                @include('workspace-settings.home-entry')
+                @if(filled($dashboard['field_app_href'] ?? null))
+                    <a href="{{ $dashboard['field_app_href'] }}" class="inline-flex min-h-11 items-center font-semibold underline">Open Everbranch Field</a>
+                @endif
+            </details>
+        @elseif(filled($dashboard['field_app_href'] ?? null))
             <nav class="grid gap-2" aria-label="Field work app">
                 <a href="{{ $dashboard['field_app_href'] }}" class="flex min-h-20 items-center justify-between gap-4 rounded-2xl border border-emerald-200 bg-emerald-50 px-5 py-4 text-emerald-950 shadow-sm transition hover:border-emerald-400 hover:bg-emerald-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700">
                     <span class="flex items-center gap-4">
@@ -90,7 +117,7 @@
             </nav>
         @endif
 
-        @unless($fieldWorkspace)
+        @unless($fieldWorkspace || $selfServiceHome)
             @include('livewire.dashboard.partials.channel-pulse')
         @endunless
 
@@ -122,12 +149,11 @@
         @endif
 
         @if($frontYardLaunch)
-            <section class="overflow-hidden rounded-[2.25rem] border border-emerald-100 bg-[#fbf6e6] shadow-sm">
-                <div class="relative bg-gradient-to-br from-[#f9f3dc] via-white to-[#d8efe0] p-5 sm:p-8">
-                    <div class="absolute right-8 top-8 hidden size-28 rounded-full bg-[#e6b84d]/20 blur-2xl sm:block"></div>
+            <section class="fb-panel overflow-hidden">
+                <div class="p-5 sm:p-6">
                     <div class="relative grid gap-6 xl:grid-cols-[1.05fr_0.95fr]">
                         <div>
-                            <div class="inline-flex items-center rounded-full border border-white/80 bg-white/75 px-3 py-1 text-xs font-semibold uppercase tracking-[0.22em] text-emerald-900 shadow-sm">{{ $frontYardLaunch['brand']['name'] ?? 'Front Yard Foods' }}</div>
+                            <div class="inline-flex items-center text-sm font-semibold text-emerald-900">{{ $frontYardLaunch['brand']['name'] ?? 'Front Yard Foods' }}</div>
                             <h1 class="mt-4 text-3xl font-semibold tracking-tight text-zinc-950 sm:text-5xl">{{ $frontYardLaunch['headline'] ?? 'Welcome' }}</h1>
                             <p class="mt-4 max-w-3xl text-sm leading-7 text-zinc-700 sm:text-base">{{ $frontYardLaunch['subheadline'] ?? '' }}</p>
                             <p class="mt-3 max-w-3xl text-sm leading-6 text-zinc-600">{{ $frontYardLaunch['explain'] ?? '' }}</p>
@@ -139,7 +165,7 @@
                         </div>
                         <div class="grid gap-3 sm:grid-cols-3 xl:grid-cols-1">
                             @foreach(($frontYardLaunch['statuses'] ?? []) as $status)
-                                <div class="rounded-[1.5rem] border border-white/70 bg-white/80 p-4 shadow-sm">
+                                <div class="rounded-lg border border-zinc-200 bg-zinc-50 p-4">
                                     <p class="text-[11px] font-semibold uppercase tracking-[0.18em] text-zinc-500">{{ $status['label'] ?? 'Status' }}</p>
                                     <p class="mt-2 text-lg font-semibold capitalize text-zinc-950">{{ $status['value'] ?? 'pending' }}</p>
                                 </div>
@@ -149,7 +175,7 @@
                 </div>
 
                 <div class="grid gap-4 bg-white/70 p-5 sm:p-6 xl:grid-cols-3">
-                    <div class="rounded-[1.5rem] border border-zinc-200 bg-white p-5 shadow-sm">
+                    <div class="rounded-lg border border-zinc-200 bg-white p-5 shadow-sm">
                         <h2 class="text-lg font-semibold text-zinc-950">What Evergrove is doing</h2>
                         <ul class="mt-4 space-y-3 text-sm leading-6 text-zinc-700">
                             @foreach(($frontYardLaunch['evergrove_doing'] ?? []) as $item)
@@ -157,7 +183,7 @@
                             @endforeach
                         </ul>
                     </div>
-                    <div class="rounded-[1.5rem] border border-zinc-200 bg-white p-5 shadow-sm">
+                    <div class="rounded-lg border border-zinc-200 bg-white p-5 shadow-sm">
                         <h2 class="text-lg font-semibold text-zinc-950">What I need from you</h2>
                         <ul class="mt-4 space-y-3 text-sm leading-6 text-zinc-700">
                             @foreach(($frontYardLaunch['client_needs'] ?? []) as $item)
@@ -165,7 +191,7 @@
                             @endforeach
                         </ul>
                     </div>
-                    <div class="rounded-[1.5rem] border border-emerald-100 bg-emerald-50 p-5 shadow-sm">
+                    <div class="rounded-lg border border-emerald-100 bg-emerald-50 p-5 shadow-sm">
                         <h2 class="text-lg font-semibold text-emerald-950">How your data is used</h2>
                         <ul class="mt-4 space-y-3 text-sm leading-6 text-emerald-950">
                             @foreach(($frontYardLaunch['data_assurance'] ?? []) as $item)
@@ -184,7 +210,7 @@
                 $calendarEnd = $calendarMonth->copy()->endOfMonth()->endOfWeek();
                 $classesByDate = collect($classCalendar['classes'])->groupBy(fn (array $class): string => \Illuminate\Support\Carbon::parse($class['starts_at'])->format('Y-m-d'));
             @endphp
-            <section class="mf-app-card overflow-hidden rounded-3xl">
+            <section class="fb-panel overflow-hidden">
                 <div class="flex items-center justify-between gap-4 border-b border-[var(--fb-border)] px-5 py-4 sm:px-6">
                     <div><div class="text-[11px] uppercase tracking-[0.22em] text-[var(--fb-muted)]">Class calendar</div><h2 class="mt-1 text-xl font-semibold text-[var(--fb-text)]">{{ $classCalendar['label'] }}</h2></div>
                     <a href="{{ $classCalendar['href'] }}" class="text-sm font-semibold text-[var(--fb-brand)]">Manage classes</a>
@@ -212,13 +238,13 @@
             </section>
         @endif
 
-        <section class="{{ $showcaseWorkspace ? 'eb-dashboard-summary' : 'eb-dashboard-panel' }}" @if($showcaseWorkspace) style="--eb-metric-columns: {{ max(1, min(4, count($summaryCards))) }}" @endif>
+        <section class="eb-dashboard-summary" style="--eb-metric-columns: {{ max(1, min(4, count($summaryCards))) }}">
             <div class="eb-dashboard-panel__header">
                 <div>
                     <h2>{{ $hero['label'] ?? 'Workspace readiness' }}</h2>
                     <p>{{ $hero['supporting'] ?? '' }}</p>
                 </div>
-                <a href="{{ $hero['href'] ?? route('dashboard') }}" class="eb-dashboard-kpi-value">{{ $hero['value'] ?? 'Ready' }}</a>
+                <a href="{{ $hero['href'] ?? route('dashboard') }}" class="eb-dashboard-kpi-value" @if($selfServiceHome) aria-label="{{ $hero['label'] }}" @endif>{{ $hero['value'] ?? 'Ready' }}</a>
             </div>
 
             @if($summaryCards !== [])
@@ -261,13 +287,17 @@
             </div>
         @endif
 
-        <div class="eb-dashboard-columns">
+        @if(! $selfServiceHome || $nextActions !== [])
+        <div @class(['eb-dashboard-columns' => ! $selfServiceHome])>
             <section class="eb-dashboard-panel">
                 <div class="eb-dashboard-panel__header">
                     <div>
                         <h2>Recommended next actions</h2>
                         <p>Based on your workspace and recent activity.</p>
                     </div>
+                    @if($selfServiceHome && auth()->user()?->canAccessMarketing())
+                        <a href="{{ route('marketing.modules', ['tenant' => $dashboard['tenant_slug']]) }}" class="eb-dashboard-text-link">Browse branches</a>
+                    @endif
                 </div>
 
                 <div class="eb-dashboard-rows">
@@ -280,6 +310,7 @@
                 </div>
             </section>
 
+            @unless($selfServiceHome)
             <section class="eb-dashboard-panel">
                 <div class="eb-dashboard-panel__header">
                     <div>
@@ -304,8 +335,10 @@
                     @endforelse
                 </div>
             </section>
+            @endunless
         </div>
-        @if($fieldWorkspace && $channelPulse)
+        @endif
+        @if(($fieldWorkspace || $selfServiceHome) && $channelPulse)
             <details class="eb-dashboard-sales-details">
                 <summary>Sales channels and storefront activity</summary>
                 @include('livewire.dashboard.partials.channel-pulse')

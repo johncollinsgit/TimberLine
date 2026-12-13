@@ -1,13 +1,50 @@
 <?php
 
+$forestryArchive = [];
+foreach ([
+    'pjLC3q3C0A0', 'BwxFTa6dSPw', 'GntVIlHJFPE', 'HJQGK6W-G5c', 'FbOw56bo94M', '6mNT1wiHbqw',
+    'IKAfYkxZ2EE', '6pvPXzNBQBY', 'eFwy1e2O64Q', '18cyYT7F69s', 'X7iGeYZvK5k',
+] as $episode) {
+    $forestryArchive[$episode] = [
+        'maker_slug' => 'modern-forestry-nmeiji',
+        'channel_id' => 'UCbzQ9XZQutOW1ufaeD0tPFg',
+        'poster' => 'images/marketplace/modern-forestry-podcast/'.$episode.'.webp',
+    ];
+}
+
 return [
-    'maker_invitation' => 'Sell your products, find new customers, find great markets, find your maker friends.',
+    'google_maps' => [
+        'key' => env('MARKETPLACE_GOOGLE_MAPS_KEY'),
+        'map_id' => env('MARKETPLACE_GOOGLE_MAP_ID'),
+        'places' => (bool) env('MARKETPLACE_GOOGLE_MAPS_PLACES', false),
+    ],
+    'seller_checks' => (bool) env('MARKETPLACE_SELLER_CHECKS', false),
+    'fedex' => [
+        'enabled' => (bool) env('MARKETPLACE_FEDEX_ENABLED', false),
+        'key' => env('MARKETPLACE_EASYPOST_KEY'),
+        'account' => env('MARKETPLACE_FEDEX_ACCOUNT'),
+        'labels' => (bool) env('MARKETPLACE_FEDEX_LABELS', false),
+        'live_verified' => (bool) env('MARKETPLACE_FEDEX_LIVE_VERIFIED', false),
+    ],
+    // Default discovery window: Upstate South Carolina and nearby communities.
+    // Moving the map or searching by name can discover events anywhere.
+    'discovery_bounds' => ['south' => 34.40, 'north' => 35.25, 'west' => -83.10, 'east' => -81.65],
     'studio_meta' => [
         'id' => env('STUDIO_META_APP_ID'),
         'secret' => env('STUDIO_META_APP_SECRET'),
         'login_config' => env('STUDIO_META_LOGIN_CONFIG_ID'),
     ],
     'enabled' => (bool) env('MARKETPLACE_ENABLED', false),
+    // Separate from in-person Pay, storefront checkout and customer marketing.
+    'booth_invoices' => (bool) env('MARKETPLACE_BOOTH_INVOICES', false),
+    'booth_live_verified' => (bool) env('MARKETPLACE_BOOTH_LIVE_VERIFIED', false),
+    'booth_signature_key' => env('MARKETPLACE_BOOTH_SIGNATURE_KEY'),
+    'booth_deposits' => (bool) env('MARKETPLACE_BOOTH_DEPOSITS', false),
+    'monday_delivery' => (bool) env('MARKETPLACE_MONDAY_DELIVERY', false),
+    'support_twilio_account' => env('MARKETPLACE_SUPPORT_TWILIO_ACCOUNT_SID'),
+    'support_twilio_token' => env('MARKETPLACE_SUPPORT_TWILIO_AUTH_TOKEN'),
+    'support_alert_from' => env('MARKETPLACE_SUPPORT_ALERT_FROM'),
+    'support_alert_to' => env('MARKETPLACE_SUPPORT_ALERT_TO'),
     'support_phone' => env('MARKETPLACE_SUPPORT_PHONE', '+18646892446'),
     // Private example-data preview only. This never grants merchant, tenant or payment access.
     'account_preview_user_ids' => array_values(array_map('intval', array_filter(
@@ -17,6 +54,13 @@ return [
     'checkout_enabled' => (bool) env('MARKETPLACE_CHECKOUT_ENABLED', false),
     'checkout_provider' => env('MARKETPLACE_CHECKOUT_PROVIDER', 'everbranch'),
     'stripe_webhook_secret' => env('MARKETPLACE_STRIPE_WEBHOOK_SECRET'),
+    'stripe_sandbox' => [
+        'store_id' => env('MARKETPLACE_STRIPE_TEST_STORE_ID'),
+        'account_id' => env('MARKETPLACE_STRIPE_TEST_CONNECTED_ACCOUNT_ID'),
+        'live_account_id' => env('MARKETPLACE_STRIPE_TEST_BOUND_LIVE_ACCOUNT_ID'),
+        'key' => env('MARKETPLACE_STRIPE_TEST_SECRET_KEY'),
+        'webhook_secret' => env('MARKETPLACE_STRIPE_TEST_WEBHOOK_SECRET'),
+    ],
     'paypal_enabled' => (bool) env('MARKETPLACE_PAYPAL_ENABLED', false),
     'paypal_webhook_id' => env('MARKETPLACE_PAYPAL_WEBHOOK_ID'),
     'paypal_webhook_verified' => (bool) env('MARKETPLACE_PAYPAL_WEBHOOK_VERIFIED', false),
@@ -26,12 +70,27 @@ return [
     'stripe_live_verified' => (bool) env('MARKETPLACE_STRIPE_LIVE_VERIFIED', false),
     // Only independently verified hosts belong here. No wildcard or tenant fallback.
     'host' => env('MARKETPLACE_VERIFIED_HOST', ''),
+    'google' => [
+        'direct' => (bool) env('MARKETPLACE_GOOGLE_DIRECT', false),
+        'client_id' => env('MARKETPLACE_GOOGLE_CLIENT_ID'),
+        'client_secret' => env('MARKETPLACE_GOOGLE_CLIENT_SECRET'),
+    ],
     'operator_user_ids' => array_filter(array_map('intval', explode(',', env('MARKETPLACE_OPERATOR_USER_IDS', '')))),
     'video_shopify_client_id' => env('MARKETPLACE_VIDEO_SHOPIFY_CLIENT_ID'),
     'video_shopify_client_secret' => env('MARKETPLACE_VIDEO_SHOPIFY_CLIENT_SECRET'),
+    // Store-specific operator verification receipts. Public store links never confer order privileges.
+    'external_order_connections' => json_decode((string) env('MARKETPLACE_VERIFIED_ORDER_CONNECTIONS', '{}'), true) ?: [],
     'api_version' => '2026-10',
     'currency' => 'USD',
     'youtube_read_key' => env('MARKETPLACE_YOUTUBE_READ_KEY'),
+    'youtube_films' => [
+        ...$forestryArchive,
+        'HvqxBaLTTiY' => [
+            'maker_slug' => 'modern-forestry-nmeiji',
+            'channel_id' => 'UCbzQ9XZQutOW1ufaeD0tPFg',
+            'poster' => 'images/marketplace/modern-forestry-story-cover.webp',
+        ],
+    ],
     'maker_youtube_channels' => [
         'modern-forestry-nmeiji' => 'UCbzQ9XZQutOW1ufaeD0tPFg',
         'evergrove-software-xwu72m' => 'UCE2XfZo8EQCTTPjqDBIbb8w',

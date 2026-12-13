@@ -2,7 +2,9 @@
 <nav class="eb-guide-nav" aria-label="Workspace guide">
     @if($privateTrialGuide)
         <a href="{{ route('workspace.guide', ['tenant' => $tenant->slug]) }}" aria-current="page">Workspace</a>
-        <a href="{{ route('managed-website.index', ['tenant' => $tenant->slug]) }}">Website</a>
+        @if(filled($websiteHref ?? null))
+            <a href="{{ route('managed-website.index', ['tenant' => $tenant->slug]) }}">Website</a>
+        @endif
     @else
     <a href="{{ route('dashboard') }}" @if(($active ?? '') === 'today') aria-current="page" @endif>Today</a>
     <a href="{{ route('app.start') }}" @if(($active ?? '') === 'setup') aria-current="page" @endif>Setup</a>
