@@ -1,3 +1,13 @@
+## Markets & Makers orders, imports and market dates
+
+**Your orders** brings together website orders, connected store receipts, maker-confirmed purchases and verified booth sales. Tap a maker to visit the shop. Pickup and booth purchases link to the market when a public event is on the receipt. Orders stay private to the buyer.
+
+Owners can open **Bring your shop** to choose individual products and variants. A public page only supplies the products it describes with usable USD prices. Try a product CSV, a connected Shopify shop or Everbranch for a larger selection. Review the picks before saving private drafts.
+
+Use **Market dates** to filter upcoming events by town, name or month. Check dates, review and save a private plan. Confirmed booths stay locked. Only the organizer can confirm a booking. Applications and invitations are separate.
+
+Approved organizers can install Market Desk from Menu. The public organizer invitation keeps the demo and claim process available to new organizers.
+
 ## Markets & Makers signup and selling fees
 
 **Become a Maker** opens email signup in place. After signing in, start from a shop link or type the details, review your page and agree to the community promise before applying. An import stays private and products start unselected. Existing owners can open their shops or add another page. **Watch the makers** opens the video feed.
@@ -6,9 +16,9 @@
 
 ## Markets & Makers mobile feed and shop
 
-The Maker Feed loads more posts as you scroll. **Load more** also works with data saving or scripts turned off. The first post sits below the wordmark. **Menu** holds Following, Community and Watch. The phone dock keeps Shorts. On the Following feed, **All makers** returns to discovery.
+The Maker Feed loads more posts as you scroll. **Load more** also works with data saving or scripts turned off. The first post sits below the wordmark. Open **Menu** at the top left for Shorts, Following, Community, Watch and Your orders. The wordmark stays centered, with the bag on the right. On the Following feed, **All makers** returns to discovery.
 
-**Start your maker page** is at the top of the phone menu. The discovery feed shows a watercolor invitation after 12 posts and then every 24. Dismiss one to hide invitations in this browser for a week. Following and accounts with an active maker membership skip them. The footer keeps Help in view and groups the other links under More.
+**Start your maker page** is in the phone menu. The discovery feed shows a watercolor invitation after 12 posts and then every 24. Dismiss one to hide invitations in this browser for a week. Following and accounts with an active maker membership skip them. On phones, **Help & more** in Menu replaces the footer. On larger screens the footer keeps Help in view and groups the other links under More.
 
 In Shop, swipe through the category photos or use the filter button next to search. Tap a product’s photo, name or price to open its details. The maker logo opens the profile and the bookmark saves the product. Size and scent information stays on the product page. Each row aligns prices even when titles wrap.
 
@@ -16,13 +26,13 @@ Tap a photo on the feed, a product, a maker profile or a community post to open 
 
 ## Markets & Makers video reactions
 
-The heart likes a public video. Watch later saves it separately. Open the speech bubble for the discussion. In full-screen Shorts, tap the three dots to see both counts. The view total stays under the title. On the feed, Watch, maker pages and replays, the same heart and discussion appear beneath the video.
+The heart likes a public video. Watch later saves it separately. Open the speech bubble for the discussion. In full-screen Shorts, tap the three dots to see both counts. The view total stays under the title. The feed, active Watch player and replays show the heart and discussion beneath the video. On a maker profile, tap a poster to open the player and join the conversation.
 
 Likes belong to the signed-in viewer and the edition they watched. Comments show up in the count after review and follow the maker’s audience and discussion settings. Native playback adds one view per session per video in a 24-hour period. Opening a page or loading a poster adds none.
 
 ## Markets & Makers Watch theater
 
-Watch opens with the film and a compact search, Library and account bar. On phones the picture runs edge to edge immediately below the 52-pixel bar. Shop, Share and Save sit with the maker, and a sideways Shorts shelf opens the selected film in the swipe feed. Watch cards, film pages and Studio show the original YouTube date for verified imports. Scheduled releases retain their upcoming local time. The native player shows the actual dimensions of the master as a quality label when alternate versions exist.
+Watch starts immediately under the compact header. On phones the picture runs edge to edge below the 52-pixel bar. Share and Watch later sit on the picture. The title opens the video and the maker photo and name open their page. Tap a Short to go straight into the swipe feed. Maker profiles show three portrait Shorts or two landscape films per row. The active player, film pages and Studio show the original YouTube date for verified imports. Scheduled releases retain their upcoming local time. The native player shows the actual dimensions of the master as a quality label when alternate versions exist.
 
 ## Markets & Makers video studio
 

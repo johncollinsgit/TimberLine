@@ -1,4 +1,5 @@
 <header class="cinema-bar">
+    @include('marketplace.partials.mobile-navigation', ['marketRoot' => rtrim(route('marketplace.public.home'), '/'), 'theater' => true])
     <div class="cinema-brand">
         @if($backToWatch ?? false)
             <a class="cinema-round" href="{{ route('marketplace.public.watch') }}" aria-label="Back to Watch">@include('marketplace.videos.theater-icon', ['icon' => 'back'])</a>
@@ -24,7 +25,7 @@
             </form>
         </details>
         <details class="cinema-library" name="watch-menu">
-            <summary>@include('marketplace.videos.theater-icon', ['icon' => 'library']) Library</summary>
+            <summary>@include('marketplace.videos.theater-icon', ['icon' => 'library']) <span>Library</span></summary>
             <div class="cinema-drawer">
                 @include('marketplace.videos.library')
                 <nav aria-label="Browse videos" class="cinema-browse">
@@ -33,9 +34,6 @@
                     <a href="{{ route('marketplace.public.watch', ['format'=>'short']) }}">Shorts</a>
                     <a href="{{ route('marketplace.public.watch.clips') }}">Watch clips</a>
                     <a href="{{ route('marketplace.public.watch.live') }}">Watch live</a>
-                    @foreach(\App\Models\Marketplace\MakerVideo::THEMES as $key => $label)
-                        <a href="{{ route('marketplace.public.watch', ['theme'=>$key]) }}">{{ $label }}</a>
-                    @endforeach
                 </nav>
             </div>
         </details>

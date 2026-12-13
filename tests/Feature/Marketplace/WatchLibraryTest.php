@@ -86,7 +86,7 @@ it('starts every short muted with optional captions and sends grid viewers into 
     $captions = "WEBVTT\n\n00:00.000 --> 00:01.500\nThe clay.";
     $first = watchFixtureFilm($this->maker, 'Close up', compact('captions'));
     watchFixtureFilm($this->other, 'At the wheel', compact('captions'));
-    $this->get($this->host)->assertOk()->assertSee('Watch in Shorts')->assertDontSee('data-video-template');
+    $this->get($this->host)->assertOk()->assertSee('cinema-frame')->assertDontSeeText('Watch in Shorts')->assertDontSee('data-video-template');
     foreach ([$this->host.'?format=short', $this->host.'/'.$first->id] as $url) {
         $html = $this->get($url)->assertOk()->assertSee('data-shorts-track')->assertSee('data-short-sound')
             ->assertSee('aria-pressed="false"', false)->assertDontSee('data-film-stage')->getContent();
@@ -105,7 +105,7 @@ it('keeps a shared short first and advances without repeating it or leaking anot
     watchFixtureFilm($this->other, 'A private draft', ['status' => 'draft']);
     watchFixtureFilm($this->other, 'Premiere tomorrow', ['publish_at' => now()->addDay()]);
     watchFixtureFilm($this->maker, 'Separate feature', ['format' => 'long']);
-    $this->get($this->host)->assertOk()->assertSee('Watch in Shorts');
+    $this->get($this->host)->assertOk()->assertSee('cinema-frame')->assertDontSeeText('Watch in Shorts');
     $one = $this->get($this->host.'/'.$first->id)->assertOk()
         ->assertViewIs('marketplace.videos.shorts')->assertSee('data-shorts-feed', false)
         ->assertSee('Picked short')->assertDontSee('A private draft')->assertDontSee('Premiere tomorrow')

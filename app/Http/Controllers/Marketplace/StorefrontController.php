@@ -209,10 +209,9 @@ class StorefrontController extends Controller
             ChannelVariant::publiclyVisible()->whereIn('maker_id', $makers), $request->integer('store_variant')
         );
 
-        $reactions = $section === 'overview' ? app(VideoEngagement::class)->summary($videos, $identity) : [];
         $everbranchCollection = $section === 'markets' ? null : app(\App\Services\Marketplace\EverbranchShopCollection::class)->shared($maker);
 
-        return response()->view('marketplace.maker', [...compact('reactions', 'everbranchCollection', 'maker', 'identity', 'isFollowing', 'inTopEight', 'businesses', 'bio', 'markets', 'people', 'posts', 'videos', 'channelArt', 'listings', 'storeGoods', 'storeProducts', 'section'), 'shopIdentity' => $identity, 'savedReferralIds' => app(CustomerFavorites::class)->savedReferralIds($identity), 'referralSource' => 'profile', 'liveShows' => app(\App\Services\Marketplace\MakerLiveStream::class)->visible($maker->id)])->header('Cache-Control', 'private, no-store');
+        return response()->view('marketplace.maker', [...compact('everbranchCollection', 'maker', 'identity', 'isFollowing', 'inTopEight', 'businesses', 'bio', 'markets', 'people', 'posts', 'videos', 'channelArt', 'listings', 'storeGoods', 'storeProducts', 'section'), 'shopIdentity' => $identity, 'savedReferralIds' => app(CustomerFavorites::class)->savedReferralIds($identity), 'referralSource' => 'profile', 'liveShows' => app(\App\Services\Marketplace\MakerLiveStream::class)->visible($maker->id)])->header('Cache-Control', 'private, no-store');
     }
 
     public function follow(Request $request, string $slug, MarketplaceAccess $access)

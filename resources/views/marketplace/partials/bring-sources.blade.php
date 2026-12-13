@@ -2,21 +2,22 @@
     $sources = ['website' => 'Use your website', 'csv' => 'Upload a product CSV'];
     if ($site) $sources['everbranch'] = 'Your Everbranch shop';
     foreach ($stores as $connection) $sources['shopify-'.$connection->id] = $connection->payload['domain'];
+    $open = old('source') === 'shopify' && is_scalar(old('store')) ? 'shopify-'.old('store') : old('source', 'website');
 @endphp
 <div class="bring-sources">
     @foreach($sources as $source => $heading)
-        <section class="panel">
-            <h2>{{ $heading }}</h2>
+        <details class="panel" @if($open === $source) open @endif>
+            <summary>{{ $heading }}</summary>
             <form method="post" action="{{ $base }}/preview" enctype="multipart/form-data" class="stack">
                 @csrf
                 <input type="hidden" name="revision" value="{{ $revision }}">
                 <input type="hidden" name="source" value="{{ Str::before($source,'-') }}">
                 @if($source === 'website')
-                    <p>Paste a product or collection link. We’ll look for product names, prices and photos on that page.</p>
-                    <label>{{ $platform === 'Website' ? 'Shop' : $platform }} address<input type="text" name="website" required inputmode="url" autocapitalize="none" autocomplete="url" maxlength="1800" placeholder="yourshop.com/products" value="{{ old('website', $url) }}"></label>
+                    <p>Paste a product or collection link. We’ll check that page for items priced in USD.</p>
+                    <label>{{ $platform === 'Website' ? 'Shop' : $platform }} address<input type="text" name="website" required inputmode="url" autocapitalize="none" autocomplete="url" maxlength="1800" placeholder="yourshop.com/products" value="{{ is_string(old('website', $url)) ? old('website', $url) : $url }}"></label>
                     <label class="check"><input type="checkbox" name="permission" value="1" required>I manage this shop and can use its content.</label>
                 @elseif($source === 'csv')
-                    <p>Try your Shopify, Squarespace, Wix, Square, WooCommerce or Etsy product export. Use retail prices in US dollars.</p>
+                    <p>Use a Shopify, Squarespace, Wix, Square, WooCommerce or Etsy export with USD retail prices.</p>
                     <details class="bring-manage">
                         <summary>How do I get my product file?</summary>
                         <dl>
@@ -47,7 +48,7 @@
                 @if($draft)<label class="check"><input type="checkbox" name="replace" value="1" required>Replace my saved preview with this one.</label>@endif
                 <button class="button {{ $source === 'website' ? '' : 'secondary' }}">{{ $source === 'website' ? 'Preview this page' : 'Browse products' }}</button>
             </form>
-        </section>
+        </details>
     @endforeach
 </div>
 <div class="bring-line">

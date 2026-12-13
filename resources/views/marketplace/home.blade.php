@@ -2,16 +2,11 @@
 @section('title', 'The maker feed')
 @push('head') @vite('resources/js/marketplace-videos.js') @endpush
 @section('masthead-title', 'feed-title')
-@section('masthead')
-<div class="painted-feed">
-    <h1 id="feed-title">The maker feed<span>.</span></h1>
-</div>
-@endsection
 @section('content')
+<h1 id="feed-title" class="sr-only">The maker feed</h1>
 <div class="craft-floor community-floor">
     <aside class="community-rail">
         <div class="desktop-shortcuts"><h2>Your market</h2>@include('marketplace.partials.community-shortcuts')</div>
-        <details class="mobile-shortcuts"><summary>Explore the market</summary>@include('marketplace.partials.community-shortcuts')</details>
     </aside>
     <section id="feed" aria-labelledby="feed-title" class="craft-feed" data-feed-page="{{ $posts->currentPage() }}" data-feed-scope="{{ $feedScope }}">
         @if($following)

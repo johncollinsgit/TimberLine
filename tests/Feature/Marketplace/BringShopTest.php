@@ -114,7 +114,8 @@ it('starts blank, resumes private options, rejects stale and foreign picks, and 
         \Illuminate\Support\Facades\File::ensureDirectoryExists($directory);
         file_put_contents($directory.'/source.html', $this->get($url)->assertOk()->getContent());
     }
-    $this->get($url)->assertOk()->assertSeeText('Bring your shop')->assertSeeText('Upload a product CSV')->assertSeeText('Export your store inventory');
+    $this->get($url)->assertOk()->assertSeeText('Bring your shop')->assertSeeText('Upload a product CSV')->assertSeeText('Export your store inventory')
+        ->assertSeeText('Choose market dates')->assertSee(route('marketplace.public.maker.market-plan', $this->maker->id));
     $this->get($url.'/template.csv')->assertOk()->assertSee('Title,Variant,Price');
     $this->post($url.'/preview', ($this->upload)())->assertSessionHasNoErrors()->assertRedirect($url);
     $draft = ($this->draft)();
@@ -140,7 +141,12 @@ it('starts blank, resumes private options, rejects stale and foreign picks, and 
     }
     $this->post($url.'/confirm', ['revision' => $next])->assertSessionHasErrors('confirm');
     expect(Listing::count())->toBe(0);
-    $this->post($url.'/confirm', ['revision' => $next, 'confirm' => 1])->assertRedirect();
+    $dashboard = route('marketplace.public.maker.dashboard', $this->maker->id);
+    $this->post($url.'/confirm', ['revision' => $next, 'confirm' => 1])
+        ->assertRedirect($dashboard.'#products')->assertSessionHas('shop_imported', $this->maker->id);
+    $this->get($dashboard)->assertOk()->assertSeeInOrder([
+        'id="products"', route('marketplace.public.maker.market-plan', $this->maker->id), 'Choose market dates',
+    ], false);
     $this->post($url.'/confirm', ['revision' => $next, 'confirm' => 1])->assertConflict();
     $listing = Listing::sole();
     expect($listing->status)->toBe('pending')->and($listing->variant_label)->toBe('Green')->and($listing->shipping)->toBeFalse()
@@ -182,6 +188,107 @@ it('only reads structured product data from the supplied shop page', function ()
     expect($source['platform'])->toBe('Shopify')->and($source['items'])->toHaveCount(1)->and($source['items'][0])
         ->toMatchArray(['title' => 'Studio cup', 'price' => 1800, 'description' => 'Glazed', 'option' => 'Natural', 'photo' => 'https://studio.example.test/photo.png']);
     $this->get($this->url)->assertOk()->assertSeeText('Studio cup')->assertDontSee('cdn.shopify.com/x.js');
+});
+
+it('imports only the reviewed size and scent from a grouped website product', function () {
+    $website = new class(app(ShopImportFile::class)) extends ShopImportWebsite
+    {
+        protected function read(string $url): string
+        {
+            return <<<'HTML'
+                <html><head><script type="application/ld+json">
+                {"@type":"ProductGroup","name":"Studio Candle","category":"Candles","image":"/jar.jpg","description":"Poured in small batches.","hasVariant":[
+                  {"@type":"Product","name":"Studio Candle","size":"8 oz","additionalProperty":{"name":"Scent","value":"Pine"},"offers":{"price":14,"priceCurrency":"USD"}},
+                  {"@type":"Product","name":"Studio Candle","size":"8 oz","additionalProperty":{"name":"Scent","value":"Cedar"},"offers":{"price":15,"priceCurrency":"USD"}},
+                  {"@type":"Product","size":"12 oz","scent":"Cedar","image":"/large.jpg","offers":{"price":22,"priceCurrency":"USD"}},
+                  {"@type":"Product","name":"Studio Candle","size":"8 oz","additionalProperty":{"name":"Scent","value":"Pine"},"offers":{"price":14,"priceCurrency":"USD"}},
+                  {"@type":"Product","name":"Studio Candle","size":"12 oz","scent":"Pine","offers":{"price":18,"priceCurrency":"EUR"}}
+                ]}</script></head></html>
+                HTML;
+        }
+    };
+    app()->instance(ShopImportWebsite::class, $website);
+    $apply = 'https://marketsandmakers.test/sell';
+    $address = 'candles.example.test/collection';
+    $this->post($apply.'/website', ['website' => $address, 'permission' => 1])->assertRedirect($apply);
+    $this->post($apply, [
+        'website' => $address, 'shop_preview' => session()->getOldInput('shop_preview'),
+        'name' => 'Candle shop', 'story' => 'Pouring candles.', 'city' => 'Easley', 'maker_promise' => 1,
+    ])->assertSessionHasNoErrors()->assertRedirect();
+    $maker = Maker::where('name', 'Candle shop')->sole();
+    $url = route('marketplace.public.bring', $maker->id);
+    $draft = ($this->draft)();
+    $items = $draft->payload['items'];
+    expect(array_column($items, 'option'))->toBe(['8 oz · Pine', '8 oz · Cedar', '12 oz · Cedar'])
+        ->and(array_unique(array_column($items, 'product')))->toHaveCount(1)
+        ->and($items[2]['photo'])->toBe('https://candles.example.test/large.jpg')
+        ->and($draft->result['selected'])->toBeEmpty();
+    $this->post($url.'/save', ['revision' => $draft->result['revision'], 'selected' => [$items[1]['key']], 'next' => 'review'])
+        ->assertRedirect($url.'?review=1');
+    $this->get($url.'?review=1')->assertOk()->assertSeeText('8 oz · Cedar')->assertDontSeeText('Pine')->assertDontSeeText('12 oz');
+    $this->post($url.'/confirm', ['revision' => $draft->fresh()->result['revision'], 'confirm' => 1])->assertSessionHasNoErrors()->assertRedirect();
+    $listing = Listing::sole();
+    expect($listing->maker_id)->toBe($maker->id)->and($listing->variant_label)->toBe('8 oz · Cedar')
+        ->and($listing->title)->toBe('Studio Candle')->and($listing->price_cents)->toBe(1500)
+        ->and($listing->images)->toBe(['https://candles.example.test/jar.jpg'])->and($listing->category)->toBe('Candles')
+        ->and($listing->description)->toBe('Poured in small batches.')->and(Listing::publiclyVisible()->count())->toBe(0);
+});
+
+it('reads only explicit Shopify USD variants from an owner-supplied page and does not import starting prices', function () {
+    $website = new class(app(ShopImportFile::class)) extends ShopImportWebsite
+    {
+        public string $currency = 'USD';
+
+        protected function read(string $url): string
+        {
+            return <<<HTML
+                <html><head>
+                <meta property="og:site_name" content="Mountain Studio">
+                <script src="https://cdn.shopify.com/theme.js"></script>
+                <script>Shopify.currency = {"active":"$this->currency","rate":"1.0"};</script>
+                <script id="apple-pay-shop-capabilities" type="application/json">{"currencyCode":"USD"}</script>
+                <script type="application/ld+json">
+                {"@type":"Product","name":"Fir Candle","offers":{"priceCurrency":"USD","price":6}}
+                </script></head><body>
+                <article>River Candle · From $5</article>
+                <script type="application/json" data-product-json>
+                {"product":{"title":"Fir Candle","type":"Candles","price":600,"price_varies":true,"featured_image":"//cdn.shopify.com/fir.jpg",
+                  "description":"<p>Made in small batches.</p>","variants":[
+                  {"title":"Small","public_title":"4 oz","price":1400,"compare_at_price":2200,"featured_image":{"src":"/small.jpg"}},
+                  {"title":"Large","price":3000,"featured_image":null},
+                  {"options":["Wax melt","Pine"],"price":675},
+                  {"title":"Sample","price":0},
+                  {"title":"Unknown","price":"19.95"},
+                  {"title":"Other currency","price":1500,"currency":"GBP"}
+                ]}}
+                </script></body></html>
+                HTML;
+        }
+    };
+    app()->instance(ShopImportWebsite::class, $website);
+    $this->post($this->url.'/preview', ['source' => 'website', 'website' => 'candles.example.test', 'permission' => 1])
+        ->assertSessionHasNoErrors()->assertRedirect($this->url);
+    $draft = ($this->draft)();
+    $items = $draft->payload['items'];
+    expect($draft->payload['profile']['name'])->toBe('Mountain Studio')
+        ->and(array_column($items, 'price'))->toBe([1400, 3000, 675])
+        ->and(array_column($items, 'option'))->toBe(['4 oz', 'Large', 'Wax melt · Pine'])
+        ->and($items[0]['photo'])->toBe('https://candles.example.test/small.jpg')
+        ->and($items[1]['photo'])->toBe('https://cdn.shopify.com/fir.jpg')
+        ->and($items[1]['description'])->toBe('Made in small batches.')
+        ->and($draft->result['selected'])->toBeEmpty();
+    $this->get($this->url)->assertOk()->assertSeeText('Only products we could read on this page')->assertSeeText('Fir Candle')
+        ->assertDontSeeText('River Candle')->assertDontSeeText('Other currency')->assertDontSeeText('Unknown');
+    $website->currency = 'CAD';
+    $foreign = $website->preview('candles.example.test', true);
+    expect($foreign['items'])->toBeEmpty();
+});
+
+it('leaves explicitly non-USD rows out of product exports instead of changing the currency', function () {
+    $file = UploadedFile::fake()->createWithContent('listings.csv',
+        "TITLE,CURRENCY_CODE,PRICE,IMAGE1\nCloud mug,USD,18,https://images.example.test/cloud.jpg\nOcean mug,CAD,22,\n");
+    $preview = app(ShopImportFile::class)->preview($file);
+    expect(array_column($preview['items'], 'title'))->toBe(['Cloud mug'])->and($preview['skipped'])->toBe(1);
 });
 
 it('requires maker approval and private review before sharing or withdrawing Shopify variants', function () {

@@ -2,7 +2,7 @@
 @section('title', 'Makers I’ve bought from')
 @section('content')
 <div class="page-shell narrow">
-    <a class="text-link" href="/account#orders">Back to your orders</a>
+    <a class="text-link" href="{{ route('marketplace.public.account.orders') }}">Back to your orders</a>
     <h1>Makers I’ve bought from</h1>
     <p>Private to you. Find a shop again, see where the maker will be next or add a purchase from a different shop.</p>
     <a class="button secondary" href="#add-receipt">Add a past purchase</a>

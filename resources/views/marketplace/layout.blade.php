@@ -21,6 +21,7 @@
 @sectionMissing('body-mode')
 <div class="market-masthead{{ request()->routeIs('marketplace.public.sell') ? ' market-masthead-sell' : '' }}">
 <header class="site-header">
+    @include('marketplace.partials.mobile-navigation')
     <a class="wordmark" href="{{ $marketRoot }}/" aria-label="Markets and Makers home">
         <picture>
             <source type="image/webp" media="(prefers-reduced-motion: no-preference)" srcset="/images/marketplace/tent-opening.webp">
@@ -39,7 +40,6 @@
     </nav>
     <div class="header-actions"><a href="{{ $marketRoot }}/shop" @if(request()->routeIs('marketplace.public.shop', 'marketplace.public.shop.category')) aria-current="page" @endif>Shop</a>@unless(session('marketplace_identity'))<a class="join-market" href="{{ $marketRoot }}/join">Join</a>@endunless@include('marketplace.partials.notification-bell')<a href="{{ $marketRoot }}/account" aria-label="Your account">@include('marketplace.partials.icon', ['name'=>'user'])<span>Account</span></a><a href="{{ $marketRoot }}/cart" class="bag-link" aria-label="Shopping bag">@include('marketplace.partials.icon', ['name'=>'bag'])<span class="bag-count">{{ array_sum(array_column(session('marketplace_cart', []), 'quantity')) + collect(session('marketplace_shop_bag', []))->sum(fn ($group) => array_sum($group['items'])) }}</span></a></div>
 </header>
-@include('marketplace.partials.mobile-navigation')
 @yield('masthead')
 </div>
 @endif

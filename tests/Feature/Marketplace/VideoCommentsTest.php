@@ -137,9 +137,23 @@ test('older comments stay on their clip and invalid reports return privately to 
     $this->get($this->page)->assertDontSeeText('Comment number');
 });
 
+test('maker profiles separate portrait shorts from films and keep disclosures on the linked posters', function () {
+    $this->film->update(['duration' => 14, 'studio_options' => ['paid' => true]]);
+    $long = $this->film->replicate()->fill(['format' => 'long', 'duration' => 3662, 'title' => 'Clay & glaze', 'studio_options' => ['altered' => true]]);
+    $long->save();
+    $this->get($this->host.'/makers/clay')->assertOk()
+        ->assertSeeInOrder(['id="maker-videos"', 'mm-profile-shorts', 'href="'.$this->page.'"', $this->page.'/poster.jpg',
+            'Watch Pottery demo by Clay studio', 'Paid promotion', '0:14', 'mm-profile-films', 'href="'.$this->host.'/watch/'.$long->id.'"',
+            'Watch Clay &amp; glaze by Clay studio', 'Includes realistic altered or synthetic footage', '1:01:02'], false)
+        ->assertDontSee('film-play')->assertDontSee('data-video-template')->assertDontSeeText('Share video');
+    $this->get($this->host.'/makers/clay?section=products')->assertOk()->assertDontSee('id="maker-videos"', false);
+});
+
 test('native views come from playback, stay deduplicated and never count a preview', function (string $format) {
     $this->film->update(['format' => $format, 'views' => 107]);
-    foreach ([$this->host, $this->page, $this->host.'/makers/clay', $this->host.'/watch/live', $format === 'short' ? $this->host.'/watch/clips' : $this->host.'/watch'] as $url) {
+    $this->get($this->host.'/makers/clay')->assertOk()->assertSee('href="'.$this->page.'"', false)
+        ->assertSee($this->page.'/poster.jpg')->assertDontSee('data-video-views=')->assertDontSee('data-video-like=')->assertDontSee('data-video-comment=');
+    foreach ([$this->host, $this->page, $this->host.'/watch/live', $format === 'short' ? $this->host.'/watch/clips' : $this->host.'/watch'] as $url) {
         $this->get($url)->assertOk()->assertSee('data-video-views="'.$this->film->id.'"', false)
             ->assertSeeText('107 views')->assertSee('Sign in to like this video')->assertSee('data-video-comment="'.$this->film->id.'"', false);
     }

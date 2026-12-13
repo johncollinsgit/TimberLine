@@ -83,17 +83,13 @@ class WatchController extends Controller
             ->paginate(12)->withQueryString();
         $videos->setCollection($videos->getCollection()->filter(fn ($video) => $this->playable($video))->values());
         [$scope, $reactions] = $this->audience($request, $videos->getCollection());
-        $shorts = $behind = collect();
+        $shorts = collect();
         if (! $format && $search === null && $videos->onFirstPage()) {
-            $clips = (clone $collection)->where('format', 'short')->limit(30)->get()
+            $shorts = (clone $collection)->where('format', 'short')->limit(16)->get()
                 ->filter(fn ($video) => $this->playable($video))->values();
-            $shorts = $clips->take(10);
-            if (! isset($filters['theme'])) {
-                $behind = $clips->skip(10)->where('theme', 'behind-the-scenes')->take(6);
-            }
         }
 
-        return response()->view('marketplace.videos.watch', compact('videos', 'filters', 'maker', 'scope', 'reactions', 'shorts', 'behind'))
+        return response()->view('marketplace.videos.watch', compact('videos', 'filters', 'maker', 'scope', 'reactions', 'shorts'))
             ->header('Cache-Control', 'private, no-store');
     }
 

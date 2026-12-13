@@ -115,8 +115,6 @@
     .maker-guide [data-guide-step="welcome"] { padding-top: 18px; }
     .maker-guide .guide-progress, .maker-guide section > small { margin-bottom: 0; }
     .maker-guide .guide-review { padding-block: 8px; }
-    /* Keep the dock below the form on short screens so it cannot cover Submit. */
-    .market-masthead-sell .market-phone-nav { position: absolute; }
     .maker-guide .guide-review span { display: inline; margin-left: 8px; }
     .maker-guide .guide-review strong { font-size: 16px; }
     .maker-guide .guide-review p { max-height: 3em; margin-top: 3px; font-size: 14px; }

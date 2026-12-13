@@ -525,3 +525,64 @@ test('PayPal and Shopify shipping invoices require the matching buyer and a prov
     $order->update(['email_hash' => hash('sha256', 'different@example.test')]);
     expect(fn () => $reader->invoice($record->fresh(), $id))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
 })->with(['paypal', 'shopify', 'shop_pay']);
+
+test('customer orders show the purchased item and link the exact pickup event and maker per line', function () {
+    $this->listing->update(['images' => ['/images/fixture-print.webp']]);
+    $record = paidPickup($this, enrolledPickup($this));
+    $id = $record->line->order_id;
+    $url = $this->base.'/account/orders';
+    $another = Maker::create(['name' => 'Other Studio', 'slug' => 'other-studio', 'status' => 'approved', 'story' => 'Cards', 'city' => 'Easley']);
+    $record->line->order->lines()->create(['maker_id' => $another->id, 'listing_id' => 99,
+        'provider_line_gid' => 'li_other', 'title' => 'Pressed card', 'quantity' => 1,
+        'unit_price_cents' => 400, 'maker_unit_cents' => 300, 'rate_id' => $record->line->rate_id]);
+    $this->withSession(['marketplace_identity' => $this->shopper->id])->get($url)->assertOk()
+        ->assertSee('/images/fixture-print.webp')->assertSee('/products/print')->assertSeeText('Woodblock print')
+        ->assertSeeText('× 3')->assertSee('/makers/test-maker')->assertSeeText('Winter market')->assertSee('/markets/winter')
+        ->assertSeeText('Pressed card')->assertSee('/makers/other-studio')->assertSee($url.'/'.$id);
+    $detail = $this->get($url.'/'.$id)->assertOk()->assertSee('/markets/winter')->assertSee('/makers/test-maker')->assertSee($url);
+    expect($detail->headers->get('Cache-Control'))->toContain('private', 'no-store');
+    $this->market->update(['status' => 'cancelled']);
+    $this->listing->update(['status' => 'paused']);
+    $this->get($url)->assertOk()->assertSeeText('Winter market')->assertDontSee('/markets/winter')
+        ->assertDontSee('/products/print')->assertDontSee('/images/fixture-print.webp');
+    $this->withSession(['marketplace_identity' => $this->seller->id])->get($url)->assertOk()->assertDontSeeText('Woodblock print');
+    Http::assertNothingSent();
+});
+
+test('synthetic order history keeps the exact maker and market on previous visits', function () {
+    $this->maker->update(['name' => 'Laurel Press']);
+    $this->listing->update(['title' => 'Blue Ridge woodblock print', 'images' => ['/images/marketplace/categories/art-prints.jpg']]);
+    $this->market->update(['name' => 'Fern Hollow Winter Market']);
+    $offer = enrolledPickup($this);
+    $print = paidPickup($this, $offer)->line;
+    $print->order->update(['number' => 'MM-1042']);
+    $print->update(['fulfillment_status' => 'ready']);
+    foreach ([['Clay Creek Studio', 'Stoneware mug', 'ceramics', 2400], ['Willow & Wick', 'Cedar soy candle', 'candles', 1600]] as $n => [$maker, $title, $slug, $price]) {
+        $shop = Maker::create(['name' => $maker, 'slug' => $slug, 'status' => 'approved', 'story' => $title, 'city' => 'Easley']);
+        $listing = Listing::create(['maker_id' => $shop->id, 'title' => $title, 'slug' => $slug, 'status' => 'approved', 'price_cents' => $price,
+            'description' => $title, 'category' => $slug, 'images' => ['/images/marketplace/categories/'.$slug.'.jpg']]);
+        $checkout = Checkout::create(['uuid' => (string) Str::uuid(), 'session_hash' => hash('sha256', Str::random()), 'provider' => 'stripe',
+            'group_key' => 'shipping', 'status' => 'paid', 'snapshot' => ['lines' => []], 'expires_at' => now()->addHour()]);
+        $order = Order::create(['checkout_id' => $checkout->id, 'number' => 'MM-'.(1027 - 7 * $n), 'provider' => 'stripe',
+            'provider_order_gid' => 'cs_fixture_'.$n, 'identity_id' => $this->shopper->id, 'email_hash' => hash('sha256', $this->shopper->email),
+            'customer' => ['email' => $this->shopper->email], 'group_key' => 'shipping', 'merchandise_cents' => $price, 'total_cents' => $price,
+            'status' => 'paid', 'test_mode' => false, 'created_at' => now()->subDays(7 + 9 * $n)]);
+        $order->lines()->create(['maker_id' => $shop->id, 'listing_id' => $listing->id, 'title' => $title, 'quantity' => 1,
+            'provider_line_gid' => 'li_fixture_'.$n, 'rate_id' => $print->rate_id, 'unit_price_cents' => $price, 'maker_unit_cents' => $price - 200,
+            'fulfillment_status' => 'fulfilled']);
+    }
+    if (getenv('MARKETPLACE_ORDER_FIXTURES')) {
+        $this->withVite();
+    }
+    $this->flushSession();
+    $response = $this->withSession(['marketplace_identity' => $this->shopper->id])->get($this->base.'/account/orders')->assertOk()
+        ->assertDontSeeText('Product pickup terms saved')
+        ->assertSeeTextInOrder(['Blue Ridge woodblock print', 'Laurel Press', 'Fern Hollow Winter Market', 'Stoneware mug', 'Clay Creek Studio', 'Cedar soy candle'])
+        ->assertDontSee($this->shopper->email);
+    expect($response->headers->get('Cache-Control'))->toContain('private', 'no-store');
+    if (getenv('MARKETPLACE_ORDER_FIXTURES')) {
+        $directory = storage_path('framework/testing/marketplace-console');
+        Illuminate\Support\Facades\File::ensureDirectoryExists($directory);
+        file_put_contents($directory.'/customer-orders.html', $response->getContent());
+    }
+});

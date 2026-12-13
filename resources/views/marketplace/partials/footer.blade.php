@@ -12,7 +12,7 @@
             <div>
                 <a href="{{ $marketRoot }}/makers">Meet the makers</a>
                 <a href="{{ $marketRoot }}/get-app">Get the app</a>
-                <a href="{{ $marketRoot }}/account#orders">Your orders</a>
+                <a href="{{ $marketRoot }}/account/orders">Your orders</a>
                 <a href="{{ $marketRoot }}/policies/shipping">Shipping &amp; pickup</a>
                 <a href="{{ $marketRoot }}/policies/return">Returns</a>
                 <a href="{{ $marketRoot }}/policies/privacy">Privacy</a>

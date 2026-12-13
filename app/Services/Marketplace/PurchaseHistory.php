@@ -76,19 +76,8 @@ class PurchaseHistory
         $this->notes($customer)->where('uuid', $uuid)->firstOrFail()->delete();
     }
 
-    public function history(Identity $customer): array
+    public function storeReceipts(Identity $customer): iterable
     {
-        $purchases = collect();
-        $lines = OrderLine::with('order:id,created_at,group_key')->whereHas('order', fn ($q) => $q
-            ->where(['email_hash' => hash('sha256', $customer->email), 'status' => 'paid', 'test_mode' => false, 'review_required' => false])
-            ->where(fn ($owner) => $owner->whereNull('identity_id')->orWhere('identity_id', $customer->id)))
-            ->whereColumn('quantity', '>', 'refunded_quantity')->whereRaw('unit_price_cents * quantity > discount_cents')
-            ->latest('id')->get(['maker_id', 'title', 'order_id']);
-        foreach ($lines as $line) {
-            $purchases->push(['maker_id' => $line->maker_id, 'product' => $line->title, 'purchased' => $line->order->created_at->toDateString(),
-                'label' => $line->order->group_key === 'shipping' ? 'Marketplace order' : 'Market pickup',
-                'receipt' => route('marketplace.public.account.order', $line->order_id)]);
-        }
         $checkouts = Checkout::where('provider', MarketplaceHostedShopify::PROVIDER)->where('identity_id', $customer->id)
             ->whereIn('status', ['paid', 'partially_refunded'])->whereNotNull('paid_at')->whereNotNull('provider_order_gid')
             ->latest('paid_at')->cursor();
@@ -100,6 +89,30 @@ class PurchaseHistory
                 || ($receipt['merchandise_cents'] ?? 0) <= 0 || ($receipt['units'] ?? 0) <= 0) {
                 continue;
             }
+            yield $checkout;
+        }
+    }
+
+    public function confirmedNotes(Identity $customer): iterable
+    {
+        return $this->notes($customer)->where('status', 'confirmed')->latest('id')->cursor();
+    }
+
+    public function history(Identity $customer): array
+    {
+        $purchases = collect();
+        $lines = OrderLine::with('order:id,created_at,group_key')->whereHas('order', fn ($q) => $q
+            ->forBuyer($customer)->where(['status' => 'paid', 'test_mode' => false, 'review_required' => false]))
+            ->whereColumn('quantity', '>', 'refunded_quantity')->whereRaw('unit_price_cents * quantity > discount_cents')
+            ->latest('id')->get(['maker_id', 'title', 'order_id']);
+        foreach ($lines as $line) {
+            $purchases->push(['maker_id' => $line->maker_id, 'product' => $line->title, 'purchased' => $line->order->created_at->toDateString(),
+                'label' => $line->order->group_key === 'shipping' ? 'Marketplace order' : 'Market pickup',
+                'receipt' => route('marketplace.public.account.order', $line->order_id)]);
+        }
+        foreach ($this->storeReceipts($customer) as $checkout) {
+            $snapshot = $checkout->snapshot;
+            $maker = (int) $snapshot['maker_id'];
             $purchases->push(['maker_id' => $maker, 'product' => $snapshot['title'] ?? 'Store order', 'purchased' => $checkout->paid_at->toDateString(),
                 'label' => 'Shopify receipt', 'receipt' => route('marketplace.public.channel.receipt', $checkout->uuid)]);
         }

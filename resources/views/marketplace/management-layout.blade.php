@@ -11,6 +11,7 @@
     // Every caller supplies its already-authorized role/context. No tenant shell.
     $previewMode = ($consoleRole ?? '') === 'preview';
     $makerMode = ($consoleRole ?? '') === 'maker';
+    $canPlanMarkets ??= $makerMode && app(\App\Services\Marketplace\MarketplaceAccess::class)->canPlanMarketDates(request(), $maker);
     $groups = \App\Services\Marketplace\MarketplaceManagementPresentation::groups($makerMode ? 'maker' : 'operator');
     $activeTab = $consoleTab ?? ($makerMode ? 'products' : 'overview');
     $activeLabel = $consoleTitle ?? collect($groups)->flatMap(fn($items) => $items)->get($activeTab, 'Maker details');
@@ -31,6 +32,9 @@
                 <div class="mm-nav-group"><p>Maker page</p>
                     <a href="{{ route('marketplace.public.maker.audience', $maker->id) }}" @if($activeTab === 'audience') aria-current="page" @endif><span class="mm-nav-dot" aria-hidden="true"></span>Followers &amp; messages</a>
                     <a href="{{ route('marketplace.public.maker.profile.edit', $maker->id) }}" @if($activeTab === 'profile') aria-current="page" @endif><span class="mm-nav-dot" aria-hidden="true"></span>Public profile</a>
+                    @if($canPlanMarkets)
+                        <a href="{{ route('marketplace.public.maker.market-plan', $maker->id) }}" @if($activeTab === 'market-plan') aria-current="page" @endif><span class="mm-nav-dot" aria-hidden="true"></span>Market dates</a>
+                    @endif
                 </div>
                 <div class="mm-nav-group"><p>Reporting</p>
                     <a href="{{ route('marketplace.public.maker.stats', $maker->id) }}" @if($activeTab === 'stats') aria-current="page" @endif><span class="mm-nav-dot" aria-hidden="true"></span>Maker stats</a>

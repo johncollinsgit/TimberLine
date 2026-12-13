@@ -2,6 +2,7 @@
 
 namespace App\Models\Marketplace;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
 class Order extends Model
@@ -19,6 +20,13 @@ class Order extends Model
     protected function casts(): array
     {
         return ['fulfillment_details' => 'encrypted:array', 'customer' => 'encrypted:array', 'review_required' => 'boolean', 'test_mode' => 'boolean', 'shipping_allocated_at' => 'datetime', 'shipping_refunds' => 'array'];
+    }
+
+    public function scopeForBuyer(Builder $query, Identity $buyer): Builder
+    {
+        // Older guest checkouts have no member ID. A conflicting member ID never belongs to this buyer.
+        return $query->where('email_hash', hash('sha256', $buyer->email))
+            ->where(fn ($owner) => $owner->whereNull('identity_id')->orWhere('identity_id', $buyer->id));
     }
 
     public function lines(): \Illuminate\Database\Eloquent\Relations\HasMany

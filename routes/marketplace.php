@@ -183,6 +183,7 @@ if (config('marketplace.host')) {
         Route::get('/account/verify/{token}', [AccountController::class, 'verify'])->name('account.verify');
         Route::post('/account/verify/{token}', [AccountController::class, 'consume'])->middleware('throttle:10,1')->name('account.consume');
         Route::post('/account/logout', [AccountController::class, 'logout'])->name('account.logout');
+        Route::get('/account/orders', [AccountController::class, 'orders'])->name('account.orders');
         Route::get('/account/orders/{id}', [AccountController::class, 'order'])->whereNumber('id')->name('account.order');
         Route::get('/sell', [MakerController::class, 'index'])->name('sell');
         Route::post('/sell', [MakerController::class, 'apply'])->middleware('throttle:5,60')->name('apply');
@@ -200,6 +201,8 @@ if (config('marketplace.host')) {
         Route::post('/maker/{id}/rates', [MakerController::class, 'accept'])->name('maker.rates');
         Route::post('/maker/{id}/inventory', [MakerController::class, 'inventory'])->name('maker.inventory');
         Route::post('/maker/{id}/orders/{lineId}', [MakerController::class, 'fulfill'])->middleware('throttle:15,1')->name('maker.fulfill');
+        Route::get('/maker/{id}/markets/plan', [\App\Http\Controllers\Marketplace\MakerMarketPlanController::class, 'show'])->whereNumber('id')->name('maker.market-plan');
+        Route::post('/maker/{id}/markets/plan', [\App\Http\Controllers\Marketplace\MakerMarketPlanController::class, 'submit'])->whereNumber('id')->middleware('throttle:30,1,mm-maker-market-plan')->name('maker.market-plan.save');
         Route::post('/maker/{id}/markets', [\App\Http\Controllers\Marketplace\MarketController::class, 'apply'])->name('maker.markets');
         Route::post('/maker/{id}/store-links', [\App\Http\Controllers\Marketplace\MarketController::class, 'link'])->name('maker.links');
         Route::post('/maker/{id}/store-links/{linkId}', [\App\Http\Controllers\Marketplace\MarketController::class, 'unlink'])->name('maker.links.remove');

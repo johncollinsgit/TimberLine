@@ -145,13 +145,24 @@
             @endif
             @if($section === 'overview' && $videos->isNotEmpty())
                 <section id="maker-videos" class="mm-profile-panel"><div class="mm-profile-section-title"><h2>Videos</h2><a href="{{ route('marketplace.public.watch', ['maker' => $maker->slug]) }}" aria-label="Watch {{ $maker->name }}">All videos</a></div>
-                    <div class="mm-profile-videos">@foreach($videos as $video)
-                        <div data-watch-card>
-                            @include('marketplace.videos.media')
-                            <a href="{{ route('marketplace.public.watch.show', $video->id) }}"><strong>{{ $video->title }}</strong></a>
-                            @include('marketplace.videos.engagement')
+                    @foreach(['short' => 'shorts', 'long' => 'films'] as $format => $group)
+                        @php($profileVideos = $videos->where('format', $format))
+                        @continue($profileVideos->isEmpty())
+                        <div class="mm-profile-videos mm-profile-{{ $group }}" role="group" aria-label="{{ ucfirst($group) }}">
+                            @foreach($profileVideos as $video)
+                                @php($duration = (int) $video->duration)
+                                <a class="mm-profile-video" href="{{ route('marketplace.public.watch.show', $video->id) }}">
+                                    <img src="{{ route('marketplace.public.watch.poster', $video->id) }}" loading="lazy"
+                                        alt="Watch {{ $video->title }} by {{ $video->maker->name }}">
+                                    @if($video->youtubeFilm())<small>On YouTube</small>@endif
+                                    @include('marketplace.videos.disclosures')
+                                    @if($duration > 0)
+                                        <small class="mm-profile-duration">{{ $duration >= 3600 ? gmdate('G:i:s', $duration) : intdiv($duration, 60).gmdate(':s', $duration) }}</small>
+                                    @endif
+                                </a>
+                            @endforeach
                         </div>
-                    @endforeach</div>
+                    @endforeach
                 </section>
             @endif
         </div>

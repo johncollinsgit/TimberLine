@@ -374,6 +374,42 @@ test('export marketplace management browser fixtures', function (): void {
     Http::assertNothingSent();
 });
 
+test('export marketplace management browser fixtures for maker market plans', function (): void {
+    if (getenv('MARKETPLACE_CONSOLE_FIXTURES') !== '1') {
+        $this->markTestSkipped('Synthetic market dates are only for the isolated browser checks.');
+    }
+    $this->withVite();
+    $this->travelTo(\Illuminate\Support\Carbon::parse('2027-04-10 12:00:00 UTC'));
+    $directory = storage_path('framework/testing/marketplace-console');
+    \Illuminate\Support\Facades\File::ensureDirectoryExists($directory);
+    $f = marketAdminFixture();
+    $f['maker']->update(['name' => 'Fieldstone Pottery']);
+    $events = [];
+    foreach ([
+        ['Travelers Rest Farmers Market', 'Trailblazer Park, Travelers Rest, SC', '2027-05-01 12:30', '/images/marketplace/events/trfm-vendor.jpg'],
+        ['Greenville Saturday Market', 'Main Street, Greenville, SC', '2027-05-22 12:00', null],
+        ['Greer Farmers Market', 'Greer City Park, Greer, SC', '2027-06-08 20:30', null],
+    ] as [$name, $address, $date, $photo]) {
+        $start = \Illuminate\Support\Carbon::parse($date, 'UTC');
+        $events[] = Market::create(['name' => $name, 'slug' => Str::slug($name), 'status' => 'published', 'created_by' => $f['owner']->id,
+            'address' => $address, 'timezone' => 'America/New_York', 'starts_at' => $start, 'ends_at' => $start->copy()->addHours(4), 'image_url' => $photo]);
+    }
+    $events[1]->source()->create(['source_key' => 'greenville:td-holiday-market-2026', 'source_url' => 'https://example.test/calendar',
+        'verified_on' => now()->toDateString(), 'content_hash' => hash('sha256', 'fixture-greenville')]);
+    $events[1]->makers()->attach($f['maker']->id, ['status' => 'approved', 'booth' => 'C8']);
+    $path = 'https://marketsandmakers.test/maker/'.$f['maker']->id.'/markets/plan';
+    $select = $this->withSession(['marketplace_identity' => $f['identity']->id])->get($path)->assertOk()->assertSee('C8');
+    $data = ['revision' => $select->viewData('revision'), 'choices' => [$select->viewData('choices')[$events[0]->id]]];
+    $review = $this->post($path, ['action' => 'review', ...$data])->assertOk()->assertDontSee('Greer Farmers Market');
+    $this->post($path, ['action' => 'save', 'receipt' => $review->viewData('receipt'), ...$data])->assertRedirect($path);
+    $saved = $this->get($path)->assertOk()->assertSee('Market details');
+    $return = $this->get($path)->assertOk()->assertViewHas('selected', [$events[0]->id]);
+    foreach (compact('select', 'review', 'saved', 'return') as $stage => $response) {
+        file_put_contents($directory.'/plan-'.$stage.'.html', $response->getContent());
+    }
+    Http::assertNothingSent();
+});
+
 test('management reads confirmed business context and existing branding without initializing profiles', function (): void {
     $f = marketAdminFixture();
     \App\Models\TenantAccessProfile::create(['tenant_id' => $f['tenant']->id, 'plan_key' => 'base', 'operating_mode' => 'direct', 'metadata' => ['tenant_blueprint' => ['company_context' => ['category' => 'retail', 'specialty' => 'Fictional maker marketplace', 'model' => 'products', 'confirmed_at' => now()->toIso8601String()]]]]);

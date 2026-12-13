@@ -1,4 +1,5 @@
 import '../css/marketplace-management.css';
+import './marketplace-market-plan.js';
 
 // Presentation only: no network, local storage, tenant selection or mutations.
 const sidebar = document.getElementById('mm-navigation');

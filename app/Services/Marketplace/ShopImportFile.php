@@ -72,8 +72,10 @@ class ShopImportFile
                     }
                     $option = implode(' · ', array_filter($values, 'strlen'));
                 }
-                // Explicit unpublished rows and wholesale-only prices are never imported.
-                $hidden = in_array(strtolower($read('status')), ['archived', 'draft', 'inactive', 'hidden', 'private'], true)
+                // Keep unpublished products and explicitly foreign prices out of the USD preview.
+                $currency = strtoupper($read('currencycode', 'currency', 'pricecurrency'));
+                $hidden = ($currency !== '' && $currency !== 'USD')
+                    || in_array(strtolower($read('status')), ['archived', 'draft', 'inactive', 'hidden', 'private'], true)
                     || in_array(strtolower($read('published', 'publishedononlinestore', 'visible', 'enabled', 'visibilityincatalog')), ['0', '-1', 'no', 'false', 'hidden'], true);
                 if ($id !== '' && $title !== '' && $type !== 'variant') {
                     $base = $products[$id] = compact('title', 'category', 'description', 'image', 'price', 'hidden');

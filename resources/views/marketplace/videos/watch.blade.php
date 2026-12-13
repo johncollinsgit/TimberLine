@@ -19,12 +19,9 @@
             <div class="cinema-top">
                 @if($lead) @include('marketplace.videos.theater-card', ['video'=>$lead, 'spotlight'=>true]) @endif
                 @if($shorts->isNotEmpty())
-                    @include('marketplace.videos.theater-rail', ['items'=>$shorts, 'label'=>'Shorts', 'backstage'=>false])
+                    @include('marketplace.videos.theater-rail', ['items'=>$shorts])
                 @endif
             </div>
-        @endif
-        @if($behind->isNotEmpty())
-            @include('marketplace.videos.theater-rail', ['items'=>$behind, 'label'=>'Behind the scenes', 'backstage'=>true])
         @endif
         @if($filters)
             <nav class="cinema-browse" aria-label="Video filters">
@@ -32,9 +29,6 @@
                 @if(isset($filters['playlist']))<a href="{{ route('marketplace.public.watch', ['maker'=>$maker->slug]) }}">Playlist · {{ $filters['playlist'] }} ×</a>@endif
                 @foreach([''=>'All lengths', 'long'=>'Long videos', 'short'=>'Shorts'] as $key => $label)
                     <a href="{{ route('marketplace.public.watch', array_filter([...$filters, 'format'=>$key], 'strlen')) }}" @if(($filters['format'] ?? '') === $key) aria-current="page" @endif>{{ $label }}</a>
-                @endforeach
-                @foreach([''=>'All themes', ...\App\Models\Marketplace\MakerVideo::THEMES] as $key => $label)
-                    <a href="{{ route('marketplace.public.watch', array_filter([...$filters, 'theme'=>$key], 'strlen')) }}" @if(($filters['theme'] ?? '') === $key) aria-current="page" @endif>{{ $label }}</a>
                 @endforeach
             </nav>
         @endif

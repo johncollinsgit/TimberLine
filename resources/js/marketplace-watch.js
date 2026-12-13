@@ -100,6 +100,7 @@ export async function mountWatch(root) {
         const save = card.querySelector('[data-watch-save]');
         save.setAttribute('aria-pressed', String(saved));
         save.setAttribute('aria-label', (saved ? 'Remove from Watch later' : 'Watch later') + ' · ' + card.dataset.title);
+        save.title = saved ? 'Remove from Watch later' : 'Watch later';
         save.querySelector('span').textContent = card.closest('.cinema-tools')
             ? (saved ? 'Saved' : 'Save') : (saved ? 'Saved for later' : 'Watch later');
         const position = progress(id);

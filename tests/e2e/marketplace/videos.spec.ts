@@ -101,6 +101,38 @@ test('shopper can find a timed product and see when its variant is unavailable',
     expect(errors).toEqual([]);
 });
 
+test('the phone player keeps navigation and theater controls clear of the centered logo', async ({page}) => {
+    await loadVideoFixture(page, 'player');
+    const header = page.locator('.cinema-bar');
+    const menu = header.locator('[data-market-menu] > summary');
+    const brand = header.getByRole('link', {name:'Markets and Makers home'}).locator('img');
+    const back = header.getByRole('link', {name:'Back to Watch'});
+    const search = header.locator('.cinema-find > summary');
+    const library = header.locator('.cinema-library > summary');
+    for (const width of [320, 390]) {
+        await page.setViewportSize({width, height: 700});
+        await page.evaluate(() => document.fonts.ready);
+        const controls = [menu, back, brand, search, library];
+        for (const control of controls) await expect(control).toBeInViewport();
+        const boxes = await Promise.all(controls.map(async control => (await control.boundingBox())!));
+        const logo = boxes[2];
+        expect(Math.abs(logo.x + logo.width / 2 - width / 2)).toBeLessThanOrEqual(1);
+        for (const left of boxes.slice(0, 2)) expect(left.x + left.width).toBeLessThanOrEqual(logo.x + 1);
+        for (const right of boxes.slice(3)) expect(right.x).toBeGreaterThanOrEqual(logo.x + logo.width - 1);
+        expect((await header.boundingBox())!.height).toBeLessThanOrEqual(52);
+        await menu.click();
+        await expect(header.getByRole('navigation', {name:'Mobile navigation'}).getByRole('link', {name:'Shorts', exact:true})).toBeVisible();
+        await page.keyboard.press('Escape');
+        await expect(menu).toBeFocused();
+        await search.click();
+        await expect(header.getByRole('searchbox', {name:'Search videos and makers'})).toBeVisible();
+        await page.keyboard.press('Escape');
+        await library.click();
+        await expect(header.getByRole('navigation', {name:'Browse videos'})).toBeVisible();
+        await page.keyboard.press('Escape');
+    }
+});
+
 test('shorts scroll through a single feed and keep just the visible movie playing', async ({page}) => {
     await page.addInitScript(() => {
         Object.defineProperty(navigator, 'share', {value: async ({url}: ShareData) => {
@@ -278,10 +310,31 @@ test('the theater leads with the film and keeps browsing and preferences out of 
     const rail = page.locator('.cinema-rail').first();
     expect(await rail.evaluate(e => e.scrollWidth > e.clientWidth)).toBe(true);
     await expect(rail.locator('a').first()).toHaveAttribute('href', /\/watch\/\d+/);
-    await expect(rail.locator('a').first()).toHaveAccessibleName(/Watch in Shorts/);
+    await expect(rail.locator('a').first()).toHaveAccessibleName(/Play .+ in Shorts/);
+    await expect(page.getByText('Watch in Shorts', {exact:true})).toHaveCount(0);
+    await expect(page.getByText('All themes')).toHaveCount(0);
+    await expect(hero.locator('.cinema-meta .cinema-maker')).toContainText('Pilot maker');
+    for (const card of [hero, rail.locator('.cinema-clip').first()]) {
+        const screen = (await card.locator('.cinema-screen').boundingBox())!;
+        for (const control of ['.cinema-share summary', '[data-watch-save]']) {
+            const button = card.locator(control);
+            await expect(button).toBeVisible();
+            const box = (await button.boundingBox())!;
+            expect(box.y).toBeGreaterThanOrEqual(screen.y);
+            expect(box.y + box.height).toBeLessThanOrEqual(screen.y + screen.height);
+            expect(box.x + box.width).toBeLessThanOrEqual(screen.x + screen.width + 1);
+        }
+    }
+    const short = rail.locator('.cinema-clip').first();
+    await short.locator('[data-watch-save]').click();
+    await expect(short.locator('[data-watch-save]')).toHaveAttribute('aria-pressed','true');
+    await short.locator('.cinema-share summary').click();
+    await expect(short.getByRole('textbox', {name:'Video link'})).toBeInViewport();
+    await page.keyboard.press('Escape');
     await expect(hero.locator('time')).toHaveAttribute('datetime', '2022-06-01');
-    await expect(hero.locator('time')).toBeVisible();
-    await expect(hero.getByRole('link', {name:'Shop Pilot maker'})).toHaveAttribute('href', /section=products/);
+    await expect(hero.locator('time')).toBeHidden();
+    await expect(hero.locator('.video-social')).toBeHidden();
+    await expect(hero.locator('.cinema-maker')).toHaveAttribute('href', /\/makers\//);
     const remember = page.getByLabel('Remember my place on this browser');
     await expect(remember).toBeHidden();
     await hero.locator('[data-watch-save]').click();
@@ -313,7 +366,7 @@ test('only the selected inline upload plays and sharing keeps its watch address'
     await expect.poll(() => first.evaluate((v: HTMLVideoElement) => v.paused)).toBe(true);
     const current = page.locator('video').nth(1);
     await expectPlayback(current);
-    await page.getByText('Share video', {exact:true}).nth(1).click();
+    await page.locator('.cinema-video .cinema-share summary').nth(1).click();
     await expect(page.getByRole('textbox', {name:'Video link'}).nth(0)).toHaveValue(/\/watch\/\d+/);
 });
 

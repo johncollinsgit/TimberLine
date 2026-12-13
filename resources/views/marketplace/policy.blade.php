@@ -56,7 +56,7 @@
     @endif
     @if($supportEmail)<p>Marketplace questions? <a class="text-link" href="mailto:{{ $supportEmail }}">{{ $supportEmail }}</a></p>@endif
     <nav class="inline-actions" aria-label="Shopping help">
-        <a class="text-link" href="{{ route('marketplace.public.account') }}">Your orders</a>
+        <a class="text-link" href="{{ route('marketplace.public.account.orders') }}">Your orders</a>
         <a class="text-link" href="{{ route('marketplace.public.shop') }}">Browse the shop</a>
     </nav>
 </article>

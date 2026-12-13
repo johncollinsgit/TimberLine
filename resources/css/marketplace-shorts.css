@@ -33,7 +33,7 @@
 .shorts-popover summary { cursor: pointer; }
 .shorts-track {
     position: relative; overflow-x: hidden; overflow-y: auto; overflow-anchor: none;
-    height: max(18rem, calc(100dvh - var(--short-header, 10rem) - var(--phone-nav-space, 0px) - 6px));
+    height: max(18rem, calc(100dvh - var(--short-header, 10rem) - env(safe-area-inset-bottom, 0px) - 6px));
     scroll-snap-type: y mandatory; scrollbar-width: none;
 }
 .shorts-track::-webkit-scrollbar { display: none; }
@@ -114,9 +114,8 @@
 .shorts-empty { padding: 3rem 0; }
 
 /* In the phone player, keep the Watch return link and give the film the space
-   usually occupied by the site masthead and bottom bar. */
+   usually occupied by the site masthead. */
 @media (max-width: 720px), (orientation: landscape) and (max-height: 550px) {
-    .market-public-site:has(.shorts-feed[data-mounted]) { --phone-nav-space: env(safe-area-inset-bottom, 0px); }
     body:has(.shorts-feed[data-mounted]) .market-masthead { display: none; }
     .shorts-bar { padding-top: max(.25rem, env(safe-area-inset-top, 0px)); }
     .shorts-back .watch-tent { display: none; }

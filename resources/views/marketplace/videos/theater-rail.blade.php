@@ -1,22 +1,24 @@
 @php
     $context = array_intersect_key($filters, ['maker'=>true, 'theme'=>true, 'playlist'=>true]);
-    if ($backstage) $context['theme'] = 'behind-the-scenes';
 @endphp
-<section aria-label="{{ $label }}" class="cinema-strip {{ $backstage ? 'cinema-behind' : 'cinema-shorts' }}">
+<section aria-label="Shorts" class="cinema-strip cinema-shorts">
     <div class="cinema-row">
-        <h2>@unless($backstage) @include('marketplace.videos.theater-icon', ['icon'=>'shorts']) @endunless {{ $label }}</h2>
-        <a href="{{ route('marketplace.public.watch', ['format'=>'short', ...$context]) }}">{{ $backstage ? 'See all' : 'Play all' }} @include('marketplace.videos.theater-icon', ['icon'=>'next'])</a>
+        <h2>@include('marketplace.videos.theater-icon', ['icon'=>'shorts']) Shorts</h2>
+        <a href="{{ route('marketplace.public.watch', ['format'=>'short', ...$context]) }}">Play all @include('marketplace.videos.theater-icon', ['icon'=>'next'])</a>
     </div>
-    <div class="cinema-rail" tabindex="0" role="group" aria-label="{{ $label }} videos">
+    <div class="cinema-rail" tabindex="0" role="group" aria-label="Shorts videos">
         @foreach($items as $clip)
-            <a class="cinema-clip" aria-label="Watch in Shorts · {{ $clip->title }} · {{ $clip->maker->name }}@if($clip->duration > 0) · {{ gmdate('i:s', (int) $clip->duration) }}@endif" href="{{ route('marketplace.public.watch.show', [$clip->id, ...$context]) }}">
-                <span class="cinema-frame">
-                    <img src="{{ route('marketplace.public.watch.poster', $clip->id) }}" width="270" height="480" alt="" loading="lazy">
-                    @if($clip->duration > 0)<span>{{ gmdate('i:s', (int) $clip->duration) }}</span>@endif
-                </span>
-                <strong>{{ $clip->title }}</strong><small>{{ $clip->maker->name }}</small>
-                @include('marketplace.videos.disclosures', ['video'=>$clip])
-            </a>
+            @php($openUrl = route('marketplace.public.watch.show', [$clip->id, ...$context]))
+            <article class="cinema-clip" data-watch-card>
+                <div class="cinema-screen">
+                    <a class="cinema-frame" aria-label="Play {{ $clip->title }} by {{ $clip->maker->name }} in Shorts" href="{{ $openUrl }}">
+                        <img src="{{ route('marketplace.public.watch.poster', $clip->id) }}" width="270" height="480" alt="" loading="lazy">
+                        @if($clip->duration > 0)<span>{{ gmdate('i:s', (int) $clip->duration) }}</span>@endif
+                    </a>
+                    @include('marketplace.videos.theater-tools', ['video'=>$clip])
+                </div>
+                @include('marketplace.videos.theater-meta', ['video'=>$clip])
+            </article>
         @endforeach
     </div>
 </section>
