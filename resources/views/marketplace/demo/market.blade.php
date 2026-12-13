@@ -18,14 +18,20 @@
 @endpush
 @section('visitor')
 <header class="mm-profile-header">
-    <div class="mm-profile-cover"><img src="/images/marketplace/welcome/market.webp" width="1280" height="360" alt="An illustration of canvas tents at a market"></div>
-    <div class="mm-profile-identity">
+    <div class="try-hero">
+        <div class="mm-profile-cover"><img src="/images/marketplace/welcome/market.webp" width="1280" height="360" alt="An illustration of canvas tents at a market"></div>
         @include('marketplace.demo.logo', ['kind' => 'market'])
-        <h1>Fern Hollow Market</h1>
-        <p class="mm-profile-location">Blue Ridge, Georgia · Sample event</p>
-        <p class="mm-profile-intro">Saturday, {{ $date->format('M j, Y') }} · 9 am – 1 pm ET</p>
-        <p class="mm-profile-intro">Follow the sycamore path to the music lawn. Start with a warm pastry, meet the weavers and collect your soap at the green tent.</p>
-        <div class="mm-profile-actions">
+        <div class="mm-profile-name">
+            <h1>Fern Hollow Market</h1>
+            <p class="mm-profile-location">Blue Ridge, Georgia</p>
+        </div>
+    </div>
+    <div class="try-details">
+        <div>
+            <strong>Saturday, {{ $date->format('M j, Y') }} · 9 am – 1 pm ET</strong>
+            <p>Follow the sycamore path to the music lawn. Pick up your soap at the green tent.</p>
+        </div>
+        <div class="try-actions">
             <button class="try-alt" data-save-event aria-pressed="false">Save market</button>
             <button class="try-btn" data-apply>Try applying</button>
         </div>

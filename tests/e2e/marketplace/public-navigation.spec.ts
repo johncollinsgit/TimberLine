@@ -14,7 +14,7 @@ const destinations = [
 
 async function loadPublicPages(page: Page, seenWelcome = true, landing = '/') {
     if (seenWelcome) await page.addInitScript(() => localStorage.setItem('mm_welcome_seen', '1'));
-    const paths = new Set([...destinations.map(({ path }) => path), '/shop', '/join', '/account', '/cart', '/markets/fixture-market-3']);
+    const paths = new Set([...destinations.map(({ path }) => path), '/shop', '/join', '/account', '/cart', '/markets/fixture-market-3', '/demo/market', '/demo/soap']);
     await page.route('**/*', async route => {
         const request = route.request();
         const url = new URL(request.url());
@@ -28,6 +28,52 @@ async function loadPublicPages(page: Page, seenWelcome = true, landing = '/') {
         return route.fulfill({ contentType: 'text/html', body: html });
     });
     await page.goto(landing);
+}
+
+for (const demo of ['market', 'soap']) {
+    test(demo + ' demo keeps its title, logo and actions readable at phone and desktop widths', async ({ page }) => {
+        await loadPublicPages(page, true, '/demo/' + demo);
+        const header = page.locator('[data-panel="visitor"] header');
+        await expect(header.getByRole('heading', { level: 1 })).toBeVisible();
+        await page.evaluate(() => document.fonts.ready);
+        for (const width of [320, 390, 473, 768, 1024, 1360]) {
+            await page.setViewportSize({ width, height: 900 });
+            // A zero-width grid track can stack one letter per line without overflowing the page.
+            const layout = await header.evaluate(el => {
+                const title = el.querySelector('h1')!;
+                const box = title.getBoundingClientRect();
+                const logo = el.querySelector('.mm-profile-avatar')!.getBoundingClientRect();
+                const buttons = Array.from(el.querySelectorAll('button'), b => b.getBoundingClientRect());
+                return {
+                    lines: Math.round(box.height / parseFloat(getComputedStyle(title).lineHeight)),
+                    titleWidth: box.width,
+                    logoWidth: logo.width,
+                    actionsFit: buttons.length === 2 && buttons.every(b =>
+                        b.height >= 44 && b.top >= box.bottom && b.left >= 0 && b.right <= innerWidth),
+                    overflow: document.documentElement.scrollWidth - innerWidth,
+                };
+            });
+            expect(layout.lines, 'header lines at ' + width).toBeLessThanOrEqual(2);
+            expect(layout.titleWidth).toBeGreaterThan(150);
+            expect(layout.logoWidth).toBeGreaterThanOrEqual(48);
+            expect(layout.actionsFit).toBe(true);
+            expect(layout.overflow).toBeLessThanOrEqual(1);
+        }
+        await page.setViewportSize({ width: 390, height: 844 });
+        const toggle = header.locator(demo === 'market' ? '[data-save-event]' : '[data-follow]');
+        await toggle.click();
+        await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+        await header.locator(demo === 'market' ? '[data-apply]' : '[data-bag]').click();
+        await expect(page.getByRole('dialog')).toBeVisible();
+        await page.keyboard.press('Escape');
+        await expect(page.getByRole('dialog')).toHaveCount(0);
+        await page.locator('[data-view="workspace"]').click();
+        await expect(page.locator('[data-panel="workspace"]')).toBeVisible();
+        await page.locator('[data-view="visitor"]').click();
+        await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+        await page.locator('[data-reset]').click();
+        await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    });
 }
 
 test('first-time visitors can browse and join without a gate', async ({ page }) => {

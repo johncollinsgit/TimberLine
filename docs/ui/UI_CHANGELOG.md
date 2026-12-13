@@ -12,6 +12,10 @@ Active trial owners can compare two market budgets in memory, print a booth QR s
 
 Makers and organizers can open separate invitations and try a sample business before signing up. The organizer dashboard links to applications, the vendor list, payments and end-of-day counts. Customers can manage a private passport, their local roundup and sponsored offers in My Markets. HQ separates estimated pilot fees from money collected by vendors and organizers.
 
+## Market and soap demos
+
+The demo banners keep the logo, name and location together over the artwork. Details and actions sit below so a long description cannot squeeze the title into a column of single letters.
+
 ## Maker pages and market dates
 
 Maker profiles lead with a wide banner, logo, location and Follow button. Open the bell for alerts, the share button for a link or the About section for the maker’s story. The phone navigation opens Shorts directly. Watch stays in the menu.
