@@ -18,6 +18,7 @@ beforeEach(function () {
     $this->googleReturn = 'https://app.theeverbranch.test/auth/google/callback';
     config(['marketplace.enabled' => true, 'marketplace.checkout_provider' => 'shopify', 'marketplace.host' => 'marketsandmakers.test', 'services.google.client_id' => 'fixture',
         'services.google.client_secret' => 'fixture', 'services.google.redirect' => $this->googleReturn,
+        'marketplace.google' => ['direct' => false],
         'marketplace.studio_meta.id' => 'fixture', 'marketplace.studio_meta.secret' => 'fixture']);
     Route::middleware('web')->group(base_path('routes/marketplace.php'));
     $routes = new RouteCollection;
@@ -50,7 +51,8 @@ test('community providers reuse the registered callback and link a confirmed inb
         $registered = $provider === 'google' ? $this->googleReturn : $this->site.'/studio-auth/meta/callback';
         expect($query['redirect_uri'])->toBe($registered);
         if ($provider === 'google') {
-            expect($query['state'])->toStartWith('mm.')->and($query['code_challenge_method'])->toBe('S256');
+            expect($query['state'])->toStartWith('mm.')->and($query['code_challenge_method'])->toBe('S256')
+                ->and($query['prompt'])->toBe('select_account');
         } else {
             expect($query['scope'] ?? '')->toBe('');
         }
@@ -89,6 +91,83 @@ test('community providers reuse the registered callback and link a confirmed inb
         ->assertSessionHas('marketplace_challenge.destination.claim_market', 42);
     Mail::assertSentCount(1);
 })->with(['google', 'facebook']);
+
+test('direct Google sign-in takes the linked owner to their shop without an Everbranch return', function (bool $dedicated) {
+    config(['marketplace.google.direct' => true]);
+    if ($dedicated) {
+        config(['marketplace.google.client_id' => 'market-client', 'marketplace.google.client_secret' => 'market-secret']);
+    }
+    $callback = $this->site.'/account/auth/google/callback';
+    $client = $dedicated ? 'market-client' : 'fixture';
+    $email = 'market-owner@example.test';
+    $owner = Identity::create(['email' => $email, 'active' => true]);
+    $maker = \App\Models\Marketplace\Maker::create(['slug' => 'test-shop', 'name' => 'Test Shop', 'city' => 'Greenville', 'story' => 'Pottery', 'status' => 'approved']);
+    $owner->memberships()->create(['maker_id' => $maker->id, 'role' => 'owner', 'active' => true]);
+    DB::table('marketplace_social_logins')->insert(['provider' => 'google', 'subject' => '30894', 'identity_id' => $owner->id]);
+    $http = new Client(['handler' => HandlerStack::create(new MockHandler([
+        new Response(200, [], json_encode(['access_token' => 'fixture-access'])),
+        new Response(200, [], json_encode(['sub' => '30894', 'email' => $email])),
+    ]))]);
+    Socialite::shouldReceive('buildProvider')->twice()->andReturnUsing(function ($class, $config) use ($http, $callback, $client, $dedicated) {
+        expect($config['client_id'])->toBe($client)->and($config['client_secret'])->toBe($dedicated ? 'market-secret' : 'fixture')
+            ->and($config['redirect'])->toBe($callback);
+
+        return (new $class(request(), $config['client_id'], $config['client_secret'], $config['redirect']))->setHttpClient($http);
+    });
+    $start = $this->get($this->site.'/account/auth/google?entry=signin&role=maker')->assertRedirect();
+    parse_str(parse_url($start->headers->get('Location'), PHP_URL_QUERY), $query);
+    expect($query['redirect_uri'])->toBe($callback)->and($query['client_id'])->toBe($client)
+        ->and($query['code_challenge_method'])->toBe('S256')->and($query['state'])->toStartWith('mm.')
+        ->and(config('services.google.redirect'))->toBe($this->googleReturn);
+    $this->get($callback.'?'.http_build_query(['state' => $query['state'], 'code' => 'fixture-code']))
+        ->assertRedirect($this->site.'/maker/'.$maker->id)->assertSessionHas('marketplace_identity', $owner->id)
+        ->assertSessionMissing('marketplace_oauth');
+    $this->assertGuest();
+    Mail::assertNothingSent();
+})->with([false, true]);
+
+test('a partial marketplace Google credential never borrows from the staff client', function (string $field) {
+    config(['marketplace.google.direct' => true, 'marketplace.google.'.$field => 'market-only']);
+    $this->get($this->site.'/account?role=maker')->assertOk()->assertDontSee('Sign in with Google')->assertSee('Forgot password?');
+    $this->get($this->site.'/account/auth/google?entry=signin&role=maker')->assertNotFound()->assertSessionMissing('marketplace_oauth');
+})->with(['client_id', 'client_secret']);
+
+test('cancelled maker Google sign-in keeps maker recovery links and ignores callback destinations', function () {
+    $start = $this->site.'/account/auth/google';
+    $account = $this->site.'/account?role=maker&maker=modern-forestry-nmeiji';
+    $this->get($start.'?entry=signin&role=maker&maker=modern-forestry-nmeiji')->assertRedirect();
+    $this->get($start.'/callback?error=access_denied&role=market&maker=other&claim_market=42&next=https://unrelated.test')
+        ->assertRedirect($account)->assertSessionMissing('marketplace_identity');
+    $this->get($account)->assertOk()
+        ->assertSee($account.'&access=email')
+        ->assertSee($account.'&access=reset')
+        ->assertSee($start.'?role=maker&maker=modern-forestry-nmeiji&entry=signin');
+    Mail::assertNothingSent();
+});
+
+test('unlinked Google still requires email proof and returns a multi-shop owner to the requested shop', function () {
+    $identity = Identity::create(['email' => 'owner@example.test', 'active' => true]);
+    foreach (['shop-one', 'shop-two', 'modern-forestry-nmeiji'] as $slug) {
+        $maker = \App\Models\Marketplace\Maker::create(['name' => $slug, 'slug' => $slug, 'status' => 'approved', 'city' => 'Greenville', 'story' => 'Candles']);
+        $identity->memberships()->create(['maker_id' => $maker->id, 'role' => 'owner', 'active' => true]);
+    }
+    $http = new Client(['handler' => HandlerStack::create(new MockHandler([
+        new Response(200, [], json_encode(['access_token' => 'fixture-access'])),
+        new Response(200, [], json_encode(['sub' => '30945', 'email' => $identity->email])),
+    ]))]);
+    Socialite::shouldReceive('buildProvider')->andReturnUsing(fn ($class, $config) => (new $class(request(), $config['client_id'], $config['client_secret'], $config['redirect']))->setHttpClient($http));
+    $start = $this->site.'/account/auth/google';
+    $intent = 'role=maker&maker=modern-forestry-nmeiji';
+    $result = $this->get($start.'?'.$intent.'&entry=signin')->assertRedirect();
+    parse_str(parse_url($result->headers->get('Location'), PHP_URL_QUERY), $query);
+    $this->get($start.'/callback?'.http_build_query(['state' => $query['state'], 'code' => 'fixture-code']))
+        ->assertRedirect($this->site.'/account?'.$intent)->assertSessionMissing('marketplace_identity');
+    $this->assertDatabaseCount('marketplace_social_logins', 0);
+    $url = Mail::sent(MarketplaceSignInMail::class)->sole()->signInUrl;
+    $this->get($url)->assertSee('Connect Google and sign in')->assertSee('name="maker" value="'.$maker->slug.'"', false);
+    $this->post($url)->assertRedirect($this->site.'/maker/'.$maker->id)->assertSessionHas('marketplace_identity', $identity->id);
+    $this->assertDatabaseHas('marketplace_social_logins', ['provider' => 'google', 'subject' => '30945', 'identity_id' => $identity->id]);
+});
 
 test('new members choose a workspace for email and either social provider before credentials are issued', function () {
     $this->get($this->site.'/join')->assertOk()->assertSee('How will you use the market?')->assertDontSee('required checked', false);

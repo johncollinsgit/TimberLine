@@ -46,6 +46,11 @@ return [
     'stripe_live_verified' => (bool) env('MARKETPLACE_STRIPE_LIVE_VERIFIED', false),
     // Only independently verified hosts belong here. No wildcard or tenant fallback.
     'host' => env('MARKETPLACE_VERIFIED_HOST', ''),
+    'google' => [
+        'direct' => (bool) env('MARKETPLACE_GOOGLE_DIRECT', false),
+        'client_id' => env('MARKETPLACE_GOOGLE_CLIENT_ID'),
+        'client_secret' => env('MARKETPLACE_GOOGLE_CLIENT_SECRET'),
+    ],
     'operator_user_ids' => array_filter(array_map('intval', explode(',', env('MARKETPLACE_OPERATOR_USER_IDS', '')))),
     'video_shopify_client_id' => env('MARKETPLACE_VIDEO_SHOPIFY_CLIENT_ID'),
     'video_shopify_client_secret' => env('MARKETPLACE_VIDEO_SHOPIFY_CLIENT_SECRET'),

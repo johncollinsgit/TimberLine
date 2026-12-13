@@ -12,6 +12,15 @@ use Illuminate\Support\Facades\DB;
 
 class MemberSession
 {
+    /** A public slug carries the requested shop, never permission to manage it. */
+    public static function makerIntent(array $intent): array
+    {
+        $slug = $intent['maker'] ?? null;
+
+        return ($intent['role'] ?? null) === 'maker' && is_string($slug) && preg_match('/^[a-z0-9-]{1,160}$/D', $slug)
+            ? ['role' => 'maker', 'maker' => $slug] : [];
+    }
+
     /** Carry only a public organizer destination through sign-in and retries. */
     public static function organizerIntent(array $intent): array
     {
@@ -116,7 +125,15 @@ class MemberSession
             return redirect()->route('marketplace.public.organizer.dashboard');
         }
         if ($destination['role'] === 'maker') {
-            $shops = $identity->memberships()->where('active', true)->where('role', 'owner')->limit(2)->pluck('maker_id');
+            $owned = $identity->memberships()->where('active', true)->where('role', 'owner');
+            if (! empty($destination['maker'])) {
+                $selected = (clone $owned)->whereHas('maker', fn ($shop) => $shop
+                    ->where('status', 'approved')->where('slug', $destination['maker']))->value('maker_id');
+                if ($selected) {
+                    return redirect()->route('marketplace.public.maker.dashboard', $selected);
+                }
+            }
+            $shops = $owned->limit(2)->pluck('maker_id');
 
             return $shops->count() === 1
                 ? redirect()->route('marketplace.public.maker.dashboard', $shops->first())

@@ -67,7 +67,8 @@ class AccountController extends Controller
         ], ['role.required' => 'Choose Customer, Maker, or Market organizer to continue.'])['email']));
 
         if ($request->input('entry') === 'signin' && ! Identity::where('email', $email)->where('active', true)->exists()) {
-            return redirect('/account')->withInput(['email' => $email, 'role' => $this->role($request)])
+            return redirect()->route('marketplace.public.account', MemberSession::makerIntent($request->only('role', 'maker')))
+                ->withInput(['email' => $email, 'role' => $this->role($request)])
                 ->with('status', 'If you have a market account, check your email for your link.');
         }
 
@@ -83,6 +84,7 @@ class AccountController extends Controller
             $url = $request->getSchemeAndHttpHost().'/account/verify/'.$token;
         }
         $maker = $this->returnMaker($request)?->slug;
+        $retryIntent = MemberSession::makerIntent($request->only('role', 'maker'));
         $context = array_filter([
             'remember_workspace' => $request->input('entry') === 'signup' ? 1 : null,
             'returning' => $request->input('entry') === 'signin' && ! $request->filled('role') ? 1 : null,
@@ -103,7 +105,7 @@ class AccountController extends Controller
         } catch (\Throwable) {
             $link->delete();
 
-            $retry = $socialLogin ? redirect()->route('marketplace.public.account') : back();
+            $retry = $socialLogin ? redirect()->route('marketplace.public.account', $retryIntent) : back();
 
             return $retry->withInput(['email' => $email, 'role' => $this->role($request)])
                 ->withErrors(['email' => 'We could not send your link. Please try again shortly.']);
@@ -113,10 +115,10 @@ class AccountController extends Controller
         if ($socialLogin) {
             $request->session()->put('marketplace_link_provider', [...$socialLogin, 'hash' => $link->token_hash]);
 
-            return redirect('/account')->with('status', 'Check your email and open the link in this browser to connect '.ucfirst($socialLogin['provider']).'.');
+            return redirect()->route('marketplace.public.account', $retryIntent)->with('status', 'Check your email and open the link in this browser to connect '.ucfirst($socialLogin['provider']).'.');
         }
 
-        return redirect('/account')->with('status', $request->input('entry') === 'signin' ? 'If you have a market account, check your email for your link.' : 'Check your email for a sign-in link.');
+        return redirect()->route('marketplace.public.account', $retryIntent)->with('status', $request->input('entry') === 'signin' ? 'If you have a market account, check your email for your link.' : 'Check your email for a sign-in link.');
     }
 
     public function verify(Request $request, string $token)

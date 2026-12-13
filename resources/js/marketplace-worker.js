@@ -20,7 +20,7 @@ self.addEventListener('fetch', event => {
     const req=event.request, url=new URL(req.url);
     if(req.method!=='GET'||url.origin!==location.origin||url.search) return;
     if (assets.includes(url.pathname)) event.respondWith(caches.open(version).then(async c => (await c.match(req)) || fetch(req)));
-    if(req.mode==='navigate' && [...cards, '/', '/organizer/app', '/organizer'].includes(url.pathname)){
+    if(req.mode==='navigate' && [...cards, '/', '/organizer/app', '/organizer', '/modern-forestry/app'].includes(url.pathname)){
         event.respondWith(fetch(req).catch(async () => (await caches.open(version)).match(cards.includes(url.pathname) ? url.pathname : offline)));
     }
 });
