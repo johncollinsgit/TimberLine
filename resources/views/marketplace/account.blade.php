@@ -82,7 +82,7 @@
     <h2 id="workspace-switch">Switch workspace</h2>
     <nav class="role-picker" aria-labelledby="workspace-switch">
         <a href="{{ route('marketplace.public.account') }}" aria-current="page">Customer account</a>
-        <a href="{{ $shops->count() === 1 ? route('marketplace.public.maker.dashboard', $shops->first()->maker_id) : route('marketplace.public.sell') }}">{{ $shops->isEmpty() ? 'Set up a maker shop' : 'Maker workspace' }}</a>
+        <a href="{{ $makerHome }}">{{ $shops->isEmpty() ? 'Set up a maker shop' : 'Maker workspace' }}</a>
         <a href="{{ route($organizes ? 'marketplace.public.organizer.dashboard' : 'marketplace.public.organizer.setup') }}">{{ $organizes ? 'Organizer workspace' : 'Set up a market' }}</a>
     </nav>
     @if($profile?->bio)<p class="customer-bio">{{ $profile->bio }}</p>@endif
@@ -95,9 +95,11 @@
         <a href="{{ route('marketplace.public.social.hub') }}"><h2>Your community</h2><p>Friends, maker circles and invitations.</p></a>
         <a href="{{ route('marketplace.public.account.favorites') }}"><h2>Favorites &amp; Top 8</h2><p>Saved products, likes, and the makers you want to feature.</p></a>
         <a href="{{ route('marketplace.public.purchases') }}"><h2>Makers I’ve bought from</h2><p>Revisit a shop or add a purchase from a booth or another website.</p></a>
-        @foreach($shops as $membership)
-            <article><h2>{{ $membership->maker->name }}</h2><div class="hub-actions"><a href="{{ route('marketplace.public.maker.dashboard', $membership->maker_id) }}">Maker dashboard</a><a href="{{ route('marketplace.public.maker.stats', $membership->maker_id) }}">Stats</a></div></article>
-        @endforeach
+        @if($shops->count() > 1)
+            <a href="{{ route('marketplace.public.maker.switch') }}"><h2>Switch shops</h2><p>Choose from your {{ $shops->count() }} maker pages.</p></a>
+        @elseif($shop = $shops->first())
+            <article><h2>{{ $shop->name }}</h2><div class="hub-actions"><a href="{{ $makerHome }}">Maker dashboard</a><a href="{{ route('marketplace.public.maker.stats', $shop->id) }}">Stats</a></div></article>
+        @endif
         @if($organizes)<a href="{{ route('marketplace.public.organizer.dashboard') }}"><h2>Market dashboard</h2><p>Events, applications, and your maker lineup.</p></a>@endif
     </section>
     <nav class="feed-tabs" aria-label="Your account"><a href="#following">Following ({{ $followed->total() }})</a><a href="{{ route('marketplace.public.account.messages') }}">Messages</a><a href="{{ route('marketplace.public.social.hub') }}#preferences">Customize public profile</a><a href="#profile">Edit profile</a><a href="#orders">Orders</a><a href="{{ route('marketplace.public.account.security') }}">Sign-in security</a></nav>

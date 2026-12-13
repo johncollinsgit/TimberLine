@@ -89,7 +89,7 @@
                 <a href="{{ route('marketplace.public.pickup.maker', $maker->id) }}">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 7 9-5 9 5v10l-9 5-9-5zM3 7l9 5 9-5m-9 5v10M7.5 4.5l9 5"/></svg>Event pickup
                 </a>
-                <a href="{{ $dashboard }}#orders">
+                <a href="{{ $dashboard }}?tab=orders">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h14v18l-3.5-2-3.5 2-3.5-2L5 21zM9 8h6m-6 4h4"/></svg>Orders
                 </a>
                 <a href="{{ route('marketplace.public.plus.workspace', $maker->id) }}">

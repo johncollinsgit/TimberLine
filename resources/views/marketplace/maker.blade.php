@@ -76,7 +76,7 @@
         </div>
         <nav class="mm-profile-nav" aria-label="Profile sections">
             @foreach(['overview' => 'Overview', 'products' => 'Products', 'markets' => 'Markets'] as $key => $label)
-                <a href="{{ route('marketplace.public.maker', ['slug' => $maker->slug, ...($key === 'overview' ? [] : ['section' => $key])]) }}" @if($section === $key) aria-current="page" @endif>{{ $label }}</a>
+                <a href="{{ route('marketplace.public.maker', ['slug' => $maker->slug, ...($visitor ? ['visitor'=>1] : []), ...($key === 'overview' ? [] : ['section' => $key])]) }}" @if($section === $key) aria-current="page" @endif>{{ $label }}</a>
             @endforeach
         </nav>
     </header>
@@ -107,7 +107,7 @@
             @endif
             @if($section === 'products' || $section === 'overview')
             @if($section === 'products' || $listings->isNotEmpty() || $storeGoods->isNotEmpty() || !empty($everbranchCollection))
-            <section class="mm-profile-panel" id="maker-goods"><div class="mm-profile-section-title"><h2>Products</h2>@if($section === 'overview')<a href="{{ route('marketplace.public.maker', ['slug' => $maker->slug, 'section' => 'products']) }}">All products</a>@endif</div>
+            <section class="mm-profile-panel" id="maker-goods"><div class="mm-profile-section-title"><h2>Products</h2>@if($section === 'overview')<a href="{{ route('marketplace.public.maker', ['slug' => $maker->slug, 'section' => 'products', ...($visitor ? ['visitor'=>1] : [])]) }}">All products</a>@endif</div>
                 @if($listings->isNotEmpty() || $storeGoods->isNotEmpty())
                     <div class="market-product-grid">
                         @foreach(($section === 'products' ? $listings : $listings->getCollection()->take(3)) as $listing)@include('marketplace.partials.card')@endforeach

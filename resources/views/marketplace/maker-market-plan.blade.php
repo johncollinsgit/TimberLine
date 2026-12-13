@@ -89,7 +89,7 @@
                                 @if($applications->has($market->id))
                                     <a href="{{ route('marketplace.public.applications.apply', ['marketId'=>$market->id, 'maker'=>$maker->id]) }}">Application · {{ \App\Models\Marketplace\MakerApplication::STATES[$applications->get($market->id)] }}</a>
                                 @elseif($status === 'invited')
-                                    <a href="/maker/{{ $maker->id }}#markets">Review invitation</a>
+                                    <a href="/maker/{{ $maker->id }}?tab=markets">Review invitation</a>
                                 @elseif(!$status)
                                     @include('marketplace.applications.invitation', ['marketCall'=>$calls->get($market->id), 'applyingShop'=>$maker, 'callsLoaded'=>true])
                                 @endif
@@ -114,6 +114,6 @@
             @endif
         </div>
     </form>
-    <a class="text-link" href="/maker/{{ $maker->id }}#markets">Applications &amp; invitations</a>
+    <a class="text-link" href="/maker/{{ $maker->id }}?tab=markets">Applications &amp; invitations</a>
 </section>
 @endsection

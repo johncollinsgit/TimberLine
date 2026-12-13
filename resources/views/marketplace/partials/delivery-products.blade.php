@@ -79,7 +79,7 @@
     @empty
         <p>No products yet.</p>
     @endforelse
-    <a class="text-link" href="{{ $base }}#new-product">Add a product or variant</a>
+    <a class="text-link" href="{{ $base }}?tab=products#new-product">Add a product or variant</a>
     @if($step!=='review')<a class="button continue" href="{{ $url }}?step=review">Review delivery</a>@endif
 </section>
 @if($connected->isNotEmpty())

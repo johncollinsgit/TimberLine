@@ -2,7 +2,7 @@
 @section('title', 'Receipt requests · '.$maker->name)
 @section('content')
 <div class="page-shell">
-    <a href="/maker/{{ $maker->id }}#orders" class="text-link">Back to orders</a>
+    <a href="/maker/{{ $maker->id }}?tab=orders" class="text-link">Back to orders</a>
     <h1>Receipt requests</h1>
     <p>Customers can ask you to remember a past purchase for them. Match the receipt to a paid sale in your own records. Use the customer’s email only to check the order.</p>
     <p>Confirming adds a private note to their account. It creates no order, fee, reward or mailing-list signup.</p>

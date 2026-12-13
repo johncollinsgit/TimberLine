@@ -196,7 +196,7 @@ if (config('marketplace.host')) {
         Route::get('/account/orders/{id}', [AccountController::class, 'order'])->whereNumber('id')->name('account.order');
         Route::get('/sell', [MakerController::class, 'index'])->name('sell');
         Route::post('/sell', [MakerController::class, 'apply'])->middleware('throttle:5,60')->name('apply');
-        Route::get('/maker/{id}', [MakerController::class, 'dashboard'])->whereNumber('id')->name('maker.dashboard');
+        Route::get('/maker/{id}', [MakerController::class, 'dashboard'])->whereNumber('id')->middleware(\App\Http\Middleware\RememberMakerShop::class)->name('maker.dashboard');
         Route::get('/maker/{id}/profile', [\App\Http\Controllers\Marketplace\MakerProfileController::class, 'edit'])->whereNumber('id')->name('maker.profile.edit');
         Route::post('/maker/{id}/profile/person', [\App\Http\Controllers\Marketplace\MakerPersonController::class, 'save'])->whereNumber('id')->middleware('throttle:30,1')->name('maker.profile.person');
         Route::get('/makers/{slug}/person/{key}', [\App\Http\Controllers\Marketplace\MakerPersonController::class, 'show'])->whereUuid('key')->name('person');

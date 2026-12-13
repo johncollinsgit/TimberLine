@@ -22,7 +22,7 @@
 @else
     </div>
 @endif
-<a class="shop-maker-icon" href="{{ route('marketplace.public.maker', $slug) }}" aria-label="Visit {{ $name }}" title="{{ $name }}">
+<a class="shop-maker-icon" href="{{ route('marketplace.public.maker', ['slug'=>$slug, ...(($visitor ?? false) ? ['visitor'=>1] : [])]) }}" aria-label="Visit {{ $name }}" title="{{ $name }}">
     @if($avatar)
         <img src="{{ $avatar }}" alt="" width="28" height="28" loading="lazy">
     @else

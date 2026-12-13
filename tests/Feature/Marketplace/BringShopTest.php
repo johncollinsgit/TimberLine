@@ -143,8 +143,8 @@ it('starts blank, resumes private options, rejects stale and foreign picks, and 
     expect(Listing::count())->toBe(0);
     $dashboard = route('marketplace.public.maker.dashboard', $this->maker->id);
     $this->post($url.'/confirm', ['revision' => $next, 'confirm' => 1])
-        ->assertRedirect($dashboard.'#products')->assertSessionHas('shop_imported', $this->maker->id);
-    $this->get($dashboard)->assertOk()->assertSeeInOrder([
+        ->assertRedirect($dashboard.'?tab=products')->assertSessionHas('shop_imported', $this->maker->id);
+    $this->get($dashboard.'?tab=products')->assertOk()->assertSeeInOrder([
         'id="products"', route('marketplace.public.maker.market-plan', $this->maker->id), 'Choose market dates',
     ], false);
     $this->post($url.'/confirm', ['revision' => $next, 'confirm' => 1])->assertConflict();

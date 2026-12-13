@@ -25,3 +25,37 @@
     .customer-account input, .customer-account textarea { font-size: 16px; max-width: 100%; }
     .member-hub .button, .customer-account .button { min-height: 44px; }
 }
+
+/* Maker sign-in and page setup */
+.market-public-site .page-shell.shop-picker { max-width: 64rem; min-height: calc(100svh - 5rem); }
+.market-public-site .page-shell.maker-intake { max-width: 41rem; }
+.market-public-site :is(.shop-picker, .maker-intake) > h1 { margin: .5rem 0; font-size: clamp(2rem, 5vw, 3rem); line-height: 1.08; }
+:is(.shop-picker, .maker-intake) > p { margin: .5rem 0 1.25rem; max-width: 53ch; color: var(--muted); line-height: 1.5; }
+.shop-picker-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: .75rem; }
+.shop-picker .shop-choice {
+    display: grid; grid-template-columns: clamp(4.5rem, 21vw, 6.25rem) 1fr auto; align-items: center; gap: .9rem;
+    padding: .5rem .85rem .5rem .5rem; background: var(--white); border: 1px solid var(--line); border-radius: 1rem;
+}
+.shop-picker .shop-choice:is(:hover, :focus-visible) { border-color: var(--leaf); }
+.shop-choice > img, .shop-monogram { width: 100%; height: auto; aspect-ratio: 1; object-fit: cover; border-radius: .65rem; }
+.shop-monogram { display: grid; place-items: center; font: 2rem Georgia, serif; color: var(--leaf); background: var(--cream); }
+.shop-choice-name { min-width: 0; display: grid; gap: .2rem; overflow-wrap: anywhere; line-height: 1.22; color: var(--muted); font-size: .9rem; }
+.shop-choice-name strong { color: var(--ink); font-size: 1.17rem; }
+.shop-choice-name small { color: var(--leaf); font-weight: 700; }
+.shop-picker-actions { display: flex; gap: .5rem 1.25rem; flex-wrap: wrap; margin-top: 1rem; }
+.shop-picker-actions a, .maker-intake > a { display: inline-flex; align-items: center; min-height: 44px; }
+.maker-intake .stack { min-width: 0; scroll-margin-top: 1rem; }
+.maker-intake :is(input, textarea, fieldset) { min-width: 0; font-size: 16px; }
+.maker-intake .intake-import { padding: 0; border: 1px solid var(--line); border-radius: .8rem; background: var(--white); }
+.intake-import > summary { cursor: pointer; padding: .95rem; font-weight: 650; color: var(--leaf); }
+.intake-import > summary span { margin-inline-start: .2rem; font-weight: 400; }
+.intake-import > .stack { padding: .25rem 1rem 1rem; }
+.intake-import .notice img { border-radius: .5rem; object-fit: contain; }
+.maker-intake small { line-height: 1.45; color: var(--muted); }
+.maker-intake .maker-promise { margin: 0; padding: .85rem 1rem 1rem; border: 1px solid var(--line); border-radius: .8rem; }
+.maker-intake .maker-promise legend { font-weight: 650; padding: 0 .25rem; }
+.maker-intake .maker-promise label { flex-direction: row; }
+.maker-intake :is(input, textarea, button) { scroll-margin-bottom: 6rem; }
+.maker-intake .maker-promise input { min-height: 20px; margin: .1rem 0; accent-color: var(--leaf); }
+.maker-intake .stack > label, .intake-import > summary { font-size: 1rem; }
+.shop-picker-actions .text-link, .maker-intake .text-link { color: var(--leaf); text-decoration: underline; text-underline-offset: .18em; font-size: .95rem; font-weight: 650; }

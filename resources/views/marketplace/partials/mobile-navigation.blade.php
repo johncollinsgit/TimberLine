@@ -17,10 +17,10 @@
         ['Your account', '/account', request()->is('account/orders') ? [] : ['account', 'account/*']],
         ['Your orders', '/account/orders', ['account/orders']],
     ];
-    if (app(\App\Services\Marketplace\MarketplaceAccess::class)->canUseOrganizerApp(request())) {
+    if (!($visitor ?? false) && app(\App\Services\Marketplace\MarketplaceAccess::class)->canUseOrganizerApp(request())) {
         $links[] = ['Organizer app', '/organizer/app', ['organizer/app']];
     }
-    if (!session('marketplace_identity')) {
+    if (($visitor ?? false) || !session('marketplace_identity')) {
         $links[] = ['Join', '/join', ['join']];
         $links[] = ['Organize a market', '/join?role=market', []];
     } else {

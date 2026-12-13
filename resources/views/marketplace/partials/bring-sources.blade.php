@@ -52,6 +52,6 @@
     @endforeach
 </div>
 <div class="bring-line">
-    @unless($site)<a class="text-link" href="/maker/{{ $maker->id }}#connection">{{ $maker->tenant_id ? 'Manage Everbranch' : 'Connect Everbranch' }}</a>@endunless
+    @unless($site)<a class="text-link" href="/maker/{{ $maker->id }}?tab=connection">{{ $maker->tenant_id ? 'Manage Everbranch' : 'Connect Everbranch' }}</a>@endunless
     @if($maker->status === 'approved')<a class="text-link" href="{{ route('marketplace.public.selected-catalog', $maker->id) }}">Manage Shopify connection</a>@endif
 </div>

@@ -49,7 +49,7 @@
                     @elseif($item->kind === 'community_review')
                         <a class="text-link" href="{{ route('marketplace.public.community.mine') }}">Your contributions</a>
                     @else
-                        <a class="text-link" href="{{ route('marketplace.public.maker.dashboard', $item->maker_id) }}{{ $item->kind === 'invitation' ? '#markets' : '' }}">{{ $item->kind === 'invitation' ? 'Open market invitations' : 'Open maker workspace' }}</a>
+                        <a class="text-link" href="{{ route('marketplace.public.maker.dashboard', $item->maker_id) }}{{ $item->kind === 'invitation' ? '?tab=markets' : '' }}">{{ $item->kind === 'invitation' ? 'Open market invitations' : 'Open maker workspace' }}</a>
                     @endif
                     @unless($item->read_at)
                         <form method="post" action="{{ route('marketplace.public.account.notifications.read', $item->event_key) }}">

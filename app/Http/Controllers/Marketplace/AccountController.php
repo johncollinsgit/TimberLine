@@ -10,6 +10,7 @@ use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\MarketOrganizer;
 use App\Models\Marketplace\Order;
 use App\Services\Marketplace\CustomerOrders;
+use App\Services\Marketplace\MakerWorkspaces;
 use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\MemberSession;
 use App\Services\Marketplace\OrganizerInvites;
@@ -20,7 +21,7 @@ use Illuminate\Support\Str;
 
 class AccountController extends Controller
 {
-    public function index(Request $request, MarketplaceAccess $access)
+    public function index(Request $request, MarketplaceAccess $access, MakerWorkspaces $workspaces)
     {
         $identity = $access->identity($request);
 
@@ -51,7 +52,8 @@ class AccountController extends Controller
             return response()->view('marketplace.get-app', compact('organizerInvitation'))->header('Cache-Control', 'private, no-store');
         }
 
-        $shops = $identity?->memberships()->where('active', true)->where('role', 'owner')->with('maker')->get() ?? collect();
+        $shops = $identity ? $workspaces->owned($identity) : collect();
+        $makerHome = $identity ? $workspaces->home($identity, $shops) : null;
         $organizes = $identity && MarketOrganizer::where('identity_id', $identity->id)->where('status', 'approved')->exists();
         $profile = $identity ? DB::table('marketplace_customer_profiles')->where('identity_id', $identity->id)
             ->select('town', 'bio')->selectRaw('photo is not null as has_photo')->first() : null;
@@ -61,7 +63,7 @@ class AccountController extends Controller
 
         $passport = $identity ? app(\App\Services\Marketplace\MarketPassport::class)->forMember($identity) : null;
 
-        return response()->view('marketplace.account', compact('identity', 'joining', 'role', 'shops', 'organizes', 'profile', 'followed', 'followMaker', 'pendingProvider', 'passport'))->header('Cache-Control', 'private, no-store');
+        return response()->view('marketplace.account', compact('identity', 'joining', 'role', 'shops', 'makerHome', 'organizes', 'profile', 'followed', 'followMaker', 'pendingProvider', 'passport'))->header('Cache-Control', 'private, no-store');
     }
 
     public function send(Request $request)

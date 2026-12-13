@@ -50,7 +50,7 @@
 @endphp
 <div class="fedex-desk">
 <div class="bar wide">
-    <a class="text-link" href="/maker/{{ $maker->id }}#orders">Back to orders</a>
+    <a class="text-link" href="/maker/{{ $maker->id }}?tab=orders">Back to orders</a>
     <strong>{{ $order->number }}</strong>
 </div>
 <section class="panel summary wide">

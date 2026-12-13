@@ -72,7 +72,7 @@
         @if(isset($plan['path']))
             @if($native)
                 <a class="step" href="/maker/{{ $maker->id }}/bring"><b>Bring your products</b><span>{{ $listings->count() }} approved</span></a>
-                <a class="step" href="/maker/{{ $maker->id }}#products"><b>Products & stock</b><span>Manage</span></a>
+                <a class="step" href="/maker/{{ $maker->id }}?tab=products"><b>Products & stock</b><span>Manage</span></a>
             @endif
             @if(isset($methods['shopify']))
                 <a class="step" href="/maker/{{ $maker->id }}/store-catalog"><b>Shopify catalog</b><span>{{ $connected ? $hosted->count().' visible' : 'Connect' }}</span></a>
@@ -90,7 +90,7 @@
                 <details><summary><b>Getting paid</b><span>Review</span></summary>
                     @if(isset($methods['shopify']))<p>Shopify pays your store directly. Confirm your commission plan and fee agreement in <a href="/maker/{{ $maker->id }}/store-catalog">your catalog</a>.</p>@endif
                     @if($native)
-                        <p>Bank transfers require private verification. <a href="/maker/{{ $maker->id }}#agreements">Review your rates</a></p>
+                        <p>Bank transfers require private verification. <a href="/maker/{{ $maker->id }}?tab=agreements">Review your rates</a></p>
                         @if(isset($methods['shipping']))<p>Shipping credits offset postage and adjustments. A negative balance pauses new labels until repaid.</p>@endif
                     @endif
                 </details>

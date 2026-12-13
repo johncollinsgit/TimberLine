@@ -7,17 +7,20 @@ use App\Models\Marketplace\CommunityEntry;
 use App\Models\Marketplace\CommunityPhoto;
 use App\Models\Marketplace\Identity;
 use App\Models\Marketplace\Maker;
+use App\Models\Marketplace\MakerVideo;
 use App\Models\Marketplace\Market;
 use App\Models\Marketplace\Membership;
 use App\Services\Marketplace\CommunityAuthors;
 use App\Services\Marketplace\CommunityPhotography;
 use App\Services\Marketplace\CommunityPhotos;
 use App\Services\Marketplace\CommunityReports;
+use App\Services\Marketplace\MakerUpdates;
 use App\Services\Marketplace\MarketCovers;
 use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\MarketplaceNotifications;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class CommunityController extends Controller
 {
@@ -116,7 +119,41 @@ class CommunityController extends Controller
         return view('marketplace.community.mine', compact('entries'));
     }
 
+    public function makerUpdate(Request $request, int $id, MakerUpdates $updates)
+    {
+        $maker = $this->access->maker($request, $id);
+        abort_unless($maker->status === 'approved', 403);
+
+        return view('marketplace.maker-update', [
+            'maker' => $maker, 'studio' => MakerVideo::invited($id),
+            ...$updates->context($request, $maker),
+        ]);
+    }
+
+    public function storeMakerUpdate(Request $request, int $id, MakerUpdates $updates, CommunityPhotos $photos)
+    {
+        $maker = $this->access->maker($request, $id);
+        abort_unless($maker->status === 'approved', 403);
+        $context = $updates->context($request, $maker);
+        // A workspace update is always a public submission as this shop, never a circle post.
+        $request->merge(['actor' => 'maker:'.$id, 'circle_id' => null, 'recommended_maker_id' => null, 'feature_consent' => false]);
+        $this->submit($request, $photos, null, $context['footer']);
+
+        return redirect()->route('marketplace.public.maker.dashboard', $id)->with('status', 'Update submitted for review.');
+    }
+
     public function store(Request $request, CommunityPhotos $photos, ?int $entry = null)
+    {
+        $this->submit($request, $photos, $entry);
+
+        if ($entry !== null && $request->wantsJson()) {
+            return response()->json(['status' => 'Submitted for review.'], 202);
+        }
+
+        return redirect()->route('marketplace.public.community.mine')->with('status', 'Submitted for review.');
+    }
+
+    private function submit(Request $request, CommunityPhotos $photos, ?int $entry, ?string $footer = null): void
     {
         $viewer = $this->access->identity($request);
         abort_unless($viewer, 403);
@@ -127,6 +164,12 @@ class CommunityController extends Controller
             'photo' => 'nullable|file|mimes:jpeg,jpg,png,webp|max:4096|dimensions:max_width=6000,max_height=6000',
             'alt' => 'nullable|required_with:photo|string|max:200', 'feature_consent' => 'sometimes|boolean',
         ]);
+        if ($footer) {
+            $data['body'] = trim(($data['body'] ?? '')."\n\n".$footer);
+            if (mb_strlen($data['body']) > 3000) {
+                throw ValidationException::withMessages(['body' => 'Shorten your update to leave room for the link.']);
+            }
+        }
         $jpeg = $request->hasFile('photo') ? $photos->jpeg($request->file('photo')) : null;
         DB::transaction(function () use ($viewer, $entry, $data, $jpeg, $request): void {
             $identity = Identity::where('active', true)->lockForUpdate()->findOrFail($viewer->id);
@@ -167,12 +210,6 @@ class CommunityController extends Controller
                     'feature_consented_at' => $request->boolean('feature_consent') ? now() : null]);
             }
         }, 3);
-
-        if ($entry !== null && $request->wantsJson()) {
-            return response()->json(['status' => 'Submitted for review.'], 202);
-        }
-
-        return redirect()->route('marketplace.public.community.mine')->with('status', 'Submitted for review.');
     }
 
     public function like(Request $request, int $entry, MarketplaceNotifications $notifications)

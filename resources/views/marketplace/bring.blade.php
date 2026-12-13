@@ -211,7 +211,7 @@
     @if(!$draft)
         <div class="bring-line bring-links">
             <a class="text-link" href="/maker/{{ $maker->id }}/delivery">Set up delivery</a>
-            <a class="text-link" href="/maker/{{ $maker->id }}#new-product">Add a product by hand</a>
+            <a class="text-link" href="/maker/{{ $maker->id }}?tab=products#new-product">Add a product by hand</a>
             <a class="text-link" href="{{ route('marketplace.public.maker.profile.edit', $maker->id) }}">Edit your maker page</a>
         </div>
     @endif

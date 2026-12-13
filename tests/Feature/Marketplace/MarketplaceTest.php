@@ -410,8 +410,8 @@ test('missing listing photos reopen the submitted draft and existing photos surv
     $draft = ['title' => 'Pressed fern card', 'price' => '9.25', 'variant_label' => 'Green', 'category' => 'Art', 'description' => 'Made with ferns.',
         'lead_time' => 'Two days', 'shipping' => '1'];
     $this->withSession(['marketplace_identity' => $f['identity']->id])->post($base.'/listings', $draft)
-        ->assertRedirect($base.'#new-product')->assertSessionHasErrors(['photos'], errorBag: 'listing');
-    $response = $this->get($base)->assertOk()->assertSee('Add one to six product photos.')->assertSee('aria-invalid="true"', false);
+        ->assertRedirect($base.'?tab=products#new-product')->assertSessionHasErrors(['photos'], errorBag: 'listing');
+    $response = $this->get($base.'?tab=products')->assertOk()->assertSee('Add one to six product photos.')->assertSee('aria-invalid="true"', false);
     $html = $response->getContent();
     expect(substr_count($html, 'value="Pressed fern card"'))->toBe(1);
     $response->assertSee('value="9.25"', false)->assertSee('value="Green"', false)->assertSee('Two days')->assertSee('Made with ferns.');
@@ -425,8 +425,8 @@ test('missing listing photos reopen the submitted draft and existing photos surv
     \Illuminate\Support\Facades\Storage::disk('public')->assertExists(Str::after($savedImages[1], '/storage/'));
     $edit = [...$draft, 'listing_id' => $listing->id, 'title' => 'Edit only this card'];
     $this->post($base.'/listings', [...$edit, 'image_urls' => 'http://example.test/invalid.jpg'])
-        ->assertRedirect($base.'?detail=product-'.$listing->id.'#edit-product-'.$listing->id)->assertSessionHasErrors(['image_urls'], errorBag: 'listing');
-    $html = $this->get($base)->assertOk()->assertSee('Enter a public HTTPS image URL')->getContent();
+        ->assertRedirect($base.'?tab=products&detail=product-'.$listing->id.'#edit-product-'.$listing->id)->assertSessionHasErrors(['image_urls'], errorBag: 'listing');
+    $html = $this->get($base.'?tab=products&detail=product-'.$listing->id)->assertOk()->assertSee('Enter a public HTTPS image URL')->getContent();
     expect(substr_count($html, 'value="Edit only this card"'))->toBe(1)->and($html)->toContain('http://example.test/invalid.jpg');
     $this->post($base.'/listings', $edit)->assertSessionHasNoErrors();
     expect($listing->fresh()->images)->toBe($savedImages);
@@ -444,11 +444,13 @@ test('save-only listings give the shopper an available action without offering a
 
 test('standalone makers can apply and use a portal without Everbranch subscriptions', function (): void {
     $identity = Identity::create(['email' => 'standalone@example.test', 'active' => true]);
-    $this->withSession(['marketplace_identity' => $identity->id])->post('https://marketsandmakers.test/sell', ['name' => 'Fictional textile maker', 'city' => 'Easley', 'story' => 'I weave useful goods.', 'maker_promise' => 1])->assertRedirect();
-    $maker = Maker::first();
+    $application = $this->withSession(['marketplace_identity' => $identity->id])->post('https://marketsandmakers.test/sell', ['name' => 'Fictional textile maker', 'city' => 'Easley', 'story' => 'I weave useful goods.', 'maker_promise' => 1]);
+    $maker = Maker::firstOrFail();
+    $application->assertRedirect(route('marketplace.public.maker.setup', $maker->id));
     expect($maker->tenant_id)->toBeNull()->and($maker->status)->toBe('pending');
-    $this->get('https://marketsandmakers.test/maker/'.$maker->id)->assertOk()->assertSee('Your products')->assertSee('Accepted terms')
+    $this->get('https://marketsandmakers.test/maker/'.$maker->id)->assertOk()->assertSee('Your products')->assertDontSee('Your rate agreements')
         ->assertDontSee('data-eb-volume')->assertDontSee('data-eb-savings');
+    $this->get('https://marketsandmakers.test/maker/'.$maker->id.'?tab=more')->assertOk()->assertSee('Accepted terms');
 });
 
 test('a customer can start a business workspace on the same account and an existing owner can return to their dashboard', function () {
@@ -964,7 +966,7 @@ test('maker earnings exclude test money and display original fees and cumulative
     $orders->sync($f['connection'], marketsFulfilled(marketsRefund($paid)));
     $line = $order->lines()->sole();
     expect($orders->unassignedEarnings($f['maker']->id))->toBe(['pending' => 0, 'eligible' => $line->retainedMakerCents() + $shipping]);
-    $this->withSession(['marketplace_identity' => $f['identity']->id])->get('https://marketsandmakers.test/maker/'.$f['maker']->id)
+    $this->withSession(['marketplace_identity' => $f['identity']->id])->get('https://marketsandmakers.test/maker/'.$f['maker']->id.'?tab=orders')
         ->assertOk()->assertSee('Marketplace fee')->assertSee('Payment processing')->assertSee('Sold-item fees')
         ->assertSee('Merchandise reversed for 1 refunded unit')->assertSee('$'.number_format($line->retainedMakerCents() / 100, 2));
     $orders->statement($f['maker']->id, 1);

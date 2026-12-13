@@ -4,6 +4,9 @@ use App\Http\Controllers\Marketplace\CommunityController;
 use App\Http\Controllers\Marketplace\SocialController;
 use Illuminate\Support\Facades\Route;
 
+Route::get('/maker/{id}/update', [CommunityController::class, 'makerUpdate'])->whereNumber('id')->name('maker.update');
+Route::post('/maker/{id}/update', [CommunityController::class, 'storeMakerUpdate'])->whereNumber('id')->middleware('throttle:12,1,mm-community-entry')->name('maker.update.store');
+
 Route::prefix('/community')->name('community.')->group(function (): void {
     Route::get('/', [CommunityController::class, 'index'])->name('index');
     Route::get('/mine', [CommunityController::class, 'mine'])->name('mine');

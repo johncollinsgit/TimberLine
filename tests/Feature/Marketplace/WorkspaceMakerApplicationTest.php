@@ -51,8 +51,11 @@ it('keeps two maker brands separate for an authorized workspace operator and rep
     Route::setRoutes($sorted);
     $this->withoutVite();
     $this->withSession(['marketplace_identity' => $identity->id])->get('https://marketsandmakers.test/sell')
+        ->assertOk()->assertSee(route('marketplace.public.maker.switch'));
+    $this->get('https://marketsandmakers.test/maker/switch')
         ->assertOk()->assertSee($maker->name)->assertSee($otherBrand->name)
-        ->assertSee('href="/maker/'.$maker->id.'"', false)->assertSee('href="/maker/'.$otherBrand->id.'"', false);
+        ->assertSee(route('marketplace.public.maker.dashboard', $maker->id))
+        ->assertSee(route('marketplace.public.maker.dashboard', $otherBrand->id));
     $this->get('https://marketsandmakers.test/makers/'.$maker->slug)->assertOk()->assertDontSee('MADE IN');
 });
 

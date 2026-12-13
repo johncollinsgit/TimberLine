@@ -125,19 +125,9 @@ class MemberSession
             return redirect()->route('marketplace.public.organizer.dashboard');
         }
         if ($destination['role'] === 'maker') {
-            $owned = $identity->memberships()->where('active', true)->where('role', 'owner');
-            if (! empty($destination['maker'])) {
-                $selected = (clone $owned)->whereHas('maker', fn ($shop) => $shop
-                    ->where('status', 'approved')->where('slug', $destination['maker']))->value('maker_id');
-                if ($selected) {
-                    return redirect()->route('marketplace.public.maker.dashboard', $selected);
-                }
-            }
-            $shops = $owned->limit(2)->pluck('maker_id');
+            $workspaces = app(MakerWorkspaces::class);
 
-            return $shops->count() === 1
-                ? redirect()->route('marketplace.public.maker.dashboard', $shops->first())
-                : redirect()->route('marketplace.public.sell');
+            return redirect()->to($workspaces->home($identity, $workspaces->owned($identity), $destination['maker'] ?? null));
         }
 
         return redirect('/account')->with('status', 'You’re signed in.');

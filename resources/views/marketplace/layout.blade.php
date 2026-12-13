@@ -38,14 +38,16 @@
         <a href="{{ $marketRoot }}/watch/live" @if(request()->routeIs('marketplace.public.watch.live')) aria-current="page" @endif>Watch Live</a>
         <a href="{{ $marketRoot }}/sell" @if(request()->routeIs('marketplace.public.sell')) aria-current="page" @endif>Sell</a>
     </nav>
-    <div class="header-actions"><a href="{{ $marketRoot }}/shop" @if(request()->routeIs('marketplace.public.shop', 'marketplace.public.shop.category')) aria-current="page" @endif>Shop</a>@unless(session('marketplace_identity'))<a class="join-market" href="{{ $marketRoot }}/join">Join</a>@endunless@include('marketplace.partials.notification-bell')<a href="{{ $marketRoot }}/account" aria-label="Your account">@include('marketplace.partials.icon', ['name'=>'user'])<span>Account</span></a><a href="{{ $marketRoot }}/cart" class="bag-link" aria-label="Shopping bag">@include('marketplace.partials.icon', ['name'=>'bag'])<span class="bag-count">{{ array_sum(array_column(session('marketplace_cart', []), 'quantity')) + collect(session('marketplace_shop_bag', []))->sum(fn ($group) => array_sum($group['items'])) }}</span></a></div>
+    <div class="header-actions"><a href="{{ $marketRoot }}/shop" @if(request()->routeIs('marketplace.public.shop', 'marketplace.public.shop.category')) aria-current="page" @endif>Shop</a>@if(($visitor ?? false) || !session('marketplace_identity'))<a class="join-market" href="{{ $marketRoot }}/join">Join</a>@endif @unless($visitor ?? false)@include('marketplace.partials.notification-bell')@endunless<a href="{{ $marketRoot }}/account" aria-label="Your account">@include('marketplace.partials.icon', ['name'=>'user'])<span>Account</span></a><a href="{{ $marketRoot }}/cart" class="bag-link" aria-label="Shopping bag">@include('marketplace.partials.icon', ['name'=>'bag'])<span class="bag-count">{{ ($visitor ?? false) ? 0 : array_sum(array_column(session('marketplace_cart', []), 'quantity')) + collect(session('marketplace_shop_bag', []))->sum(fn ($group) => array_sum($group['items'])) }}</span></a></div>
 </header>
 @yield('masthead')
 </div>
 @endif
 <main id="main" @hasSection('masthead-title') aria-labelledby="@yield('masthead-title')" @endif>
+    @unless($visitor ?? false)
     @if(session('status'))<div class="notice" role="status">{{ session('status') }}</div>@endif
     @if($errors->any())<div class="notice error" role="alert"><strong>Please check these details.</strong><ul>@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif
+    @endunless
     @yield('content')
 </main>
 @unless($guestAccount)

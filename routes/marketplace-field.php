@@ -1,10 +1,12 @@
 <?php
 
 use App\Http\Controllers\Marketplace\FieldController;
+use App\Http\Controllers\Marketplace\MakerSwitchController;
 use App\Http\Controllers\Marketplace\ModernForestryAppController;
 use Illuminate\Support\Facades\Route;
 
 Route::view('/get-app', 'marketplace.get-app')->name('get-app');
+Route::get('/maker/switch', MakerSwitchController::class)->name('maker.switch');
 Route::get('/modern-forestry/app', ModernForestryAppController::class)->name('modern-forestry.app');
 
 Route::controller(FieldController::class)->group(function () {

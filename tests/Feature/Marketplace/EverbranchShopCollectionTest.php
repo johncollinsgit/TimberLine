@@ -49,7 +49,7 @@ beforeEach(function () {
 });
 
 it('connects a maker, previews and shares a collection, and follows product editor changes on the public shop', function () {
-    $this->withSession(['marketplace_identity' => $this->owner->id])->get($this->dashboard)->assertOk()->assertSeeText('Connect your Everbranch shop');
+    $this->withSession(['marketplace_identity' => $this->owner->id])->get($this->dashboard.'?tab=connection')->assertOk()->assertSeeText('Connect your Everbranch shop');
     $handoff = $this->post($this->dashboard.'/connect')->assertRedirect()->headers->get('Location');
     $this->actingAs($this->admin)->withSession(['active_tenant_id' => $this->tenant->id]);
     $this->get($handoff)->assertOk()->assertSeeText('Fir Studio');

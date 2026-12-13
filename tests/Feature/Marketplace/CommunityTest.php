@@ -6,6 +6,7 @@ use App\Models\Marketplace\CommunityPhoto;
 use App\Models\Marketplace\Identity;
 use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\MakerVideo;
+use App\Models\Marketplace\Market;
 use App\Models\Marketplace\Membership;
 use App\Models\User;
 use Illuminate\Http\UploadedFile;
@@ -34,6 +35,87 @@ beforeEach(function (): void {
     $this->review = 'https://app.community.test/marketplace/operations/community';
     $this->shopper = Identity::create(['email' => 'secret@example.test', 'name' => 'Private profile name', 'active' => true]);
     $this->other = Identity::create(['email' => 'other@example.test', 'active' => true]);
+});
+
+describe('maker workspace posts', function (): void {
+    beforeEach(function (): void {
+        $this->maker = Maker::create(['slug' => 'cedar', 'name' => 'Cedar Studio', 'city' => 'Easley', 'story' => 'Wood bowls', 'status' => 'approved']);
+        $this->membership = $this->shopper->memberships()->create(['maker_id' => $this->maker->id, 'role' => 'owner', 'active' => true]);
+        $this->withSession(['marketplace_identity' => $this->shopper->id]);
+        $this->home = $this->market.'/maker/'.$this->maker->id;
+        $this->compose = $this->home.'/update';
+        $this->note = ['request_key' => (string) Str::uuid(), 'body' => 'Fresh off the lathe!'];
+    });
+
+    it('posts once as the current approved shop and preserves photo review, permissions and privacy', function (): void {
+        $this->get($this->compose)->assertOk()->assertSeeText('Posting as')->assertSeeText('Cedar Studio')
+            ->assertDontSee('name="actor"', false)->assertDontSeeText('Create a Short')->assertDontSeeText('Link a market');
+        DB::table('marketplace_video_invitations')->insert(['maker_id' => $this->maker->id]);
+        $this->get($this->compose)->assertOk()->assertSee($this->home.'/studio/new')->assertSeeText('Create a Short');
+        $data = [...$this->note, 'actor' => 'customer', 'public_name' => 'Another shop', 'feature_consent' => 1, 'circle_id' => 99];
+        $this->post($this->compose, [...$data, 'photo' => UploadedFile::fake()->image('bowl.png')])->assertSessionHasErrors('alt');
+        $this->post($this->compose, [...$data, 'photo' => UploadedFile::fake()->image('bowl.png'), 'alt' => 'A cedar bowl'])
+            ->assertRedirect($this->home)->assertSessionHas('status', 'Update submitted for review.');
+        $this->post($this->compose, $data)->assertRedirect($this->home);
+        $post = CommunityEntry::sole();
+        expect($post->status)->toBe('pending')->and($post->maker_id)->toBe($this->maker->id)->and($post->public_name)->toBe('Cedar Studio')
+            ->and($post->photo->alt)->toBe('A cedar bowl')->and($post->photo->feature_consented_at)->toBeNull()
+            ->and(DB::table('marketplace_circle_posts')->count())->toBe(0);
+        $this->get($this->community.'/posts/'.$post->id)->assertNotFound();
+    });
+
+    it('rejects nonowners, revoked owners and unapproved shops for both viewing and writing', function (): void {
+        $this->withSession(['marketplace_identity' => $this->other->id])->get($this->compose)->assertForbidden();
+        $this->post($this->compose, $this->note)->assertForbidden();
+        $this->withSession(['marketplace_identity' => $this->shopper->id]);
+        $this->maker->update(['status' => 'pending']);
+        $this->get($this->compose)->assertForbidden();
+        $this->post($this->compose, $this->note)->assertForbidden();
+        $this->maker->update(['status' => 'approved']);
+        $this->membership->update(['active' => false]);
+        $this->post($this->compose, $this->note)->assertForbidden();
+        expect(CommunityEntry::count())->toBe(0);
+    });
+
+    it('attaches only confirmed upcoming markets, with the actual local time and booth', function (): void {
+        $event = Market::create(['slug' => 'spring-market', 'name' => 'Spring Market', 'kind' => 'market', 'status' => 'published',
+            'address' => '10 Test Street', 'timezone' => 'America/New_York', 'starts_at' => now()->addDay()->setTime(15, 0),
+            'ends_at' => now()->addDays(2)->setTime(19, 0), 'created_by' => $this->operator->id]);
+        $data = [...$this->note, 'market' => $event->id, 'url' => 'https://outside.test/markets/fake'];
+        $this->post($this->compose, $data)->assertSessionHasErrors('market');
+        $event->makers()->attach($this->maker, ['status' => 'approved', 'booth' => 'B-4']);
+        $clock = $event->starts_at->timezone($event->timezone)->format('g:i a T');
+        $closing = $event->ends_at->timezone($event->timezone)->format('g:i a T');
+        $this->get($this->compose.'?market='.$event->id)->assertOk()->assertSeeText('Spring Market')->assertSee($clock)->assertSee($closing)->assertSee('Booth B-4');
+        $this->post($this->compose, $data)->assertRedirect($this->home);
+        $post = CommunityEntry::sole();
+        expect($post->body)->toContain('Spring Market', $clock, $closing, 'Booth B-4', $this->market.'/markets/spring-market')->not->toContain('outside.test');
+        $this->actingAs($this->operator)->post($this->review.'/'.$post->id, ['action' => 'approve'])->assertRedirect();
+        $this->get($this->community.'/posts/'.$post->id)->assertOk()->assertSee('href="'.$this->market.'/markets/spring-market"', false);
+        $event->update(['status' => 'cancelled']);
+        $this->post($this->compose, $data)->assertRedirect($this->compose)->assertSessionHasErrors('market');
+    });
+
+    it('offers an editable thank you for another approved shop and only links local public pages', function (): void {
+        $neighbor = Maker::create(['slug' => 'weaver', 'name' => 'Ashley Textiles', 'city' => 'Easley', 'story' => 'Weaving', 'status' => 'approved']);
+        $this->get($this->compose.'?neighbor='.$this->maker->id)->assertNotFound();
+        $this->get($this->compose.'?neighbor='.$neighbor->id)->assertOk()->assertSeeText('Thank you, Ashley Textiles!');
+        expect(CommunityEntry::count())->toBe(0);
+        $data = [...$this->note, 'neighbor' => $neighbor->id, 'body' => 'Thanks for helping set up!'];
+        $this->post($this->compose, [...$data, 'body' => str_repeat('a', 3000)])->assertSessionHasErrors('body');
+        $this->post($this->compose, $data)->assertRedirect($this->home);
+        $post = CommunityEntry::sole();
+        $this->actingAs($this->operator)->post($this->review.'/'.$post->id, ['action' => 'approve'])->assertRedirect();
+        $thread = $this->community.'/posts/'.$post->id;
+        $this->get($thread)->assertOk()->assertSee('Thanks for helping set up!')->assertSee('href="'.$this->market.'/makers/weaver"', false);
+        $post->update(['body' => '<script>bad()</script>'."\n".'https://outside.test/makers/weaver']);
+        $this->get($thread)->assertDontSee('<script>bad()', false)->assertDontSee('href="https://outside.test/', false);
+        $neighbor->update(['status' => 'suspended']);
+        $this->post($this->compose, $data)->assertRedirect($this->compose)->assertSessionHasErrors('neighbor');
+        $neighbor->update(['status' => 'approved']);
+        $this->shopper->memberships()->create(['maker_id' => $neighbor->id, 'role' => 'owner', 'active' => true]);
+        $this->get($this->compose.'?neighbor='.$neighbor->id)->assertNotFound();
+    });
 });
 
 test('members report public videos once per edit and staff can return an edit without exposing the reporter', function (): void {
