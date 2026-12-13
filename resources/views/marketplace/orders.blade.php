@@ -38,6 +38,7 @@
                         @if(filled($item['option'] ?? null) && $item['option'] !== 'Default Title')<span>{{ $item['option'] }}</span>@endif
                         <div class="buyer-maker">@include('marketplace.partials.order-maker', ['maker' => $maker])</div>
                         @foreach($item['tracking'] ?? [] as $package)
+                            <span>{{ \App\Services\Marketplace\MarketplaceLabels::trackingLabel($package['status'] ?? null) }}</span>
                             <a class="text-link" href="{{ $package['url'] }}" rel="noreferrer">Track FedEx {{ $package['number'] }}</a>
                         @endforeach
                         @if($market || !empty($item['market_name']) || !empty($item['location']))
@@ -52,7 +53,9 @@
                         @endif
                         @if(!empty($item['refunded']))
                             <span>{{ $item['refunded'] }} refunded</span>
-                        @elseif(!empty($item['status']))
+                        @elseif(!empty($item['manual_handoff']))
+                            <span>Handoff reported by maker</span>
+                        @elseif(empty($item['tracking']) && !empty($item['status']))
                             <span>{{ str($item['status'])->replace('_', ' ')->ucfirst() }}</span>
                         @endif
                     </div>

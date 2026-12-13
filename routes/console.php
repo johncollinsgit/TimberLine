@@ -387,6 +387,14 @@ Schedule::call(function (): void {
     });
 })->name('marketplace:shopify-commissions')->everyFiveMinutes()->withoutOverlapping();
 
+Artisan::command('marketplace:fedex-tracking', function () {
+    $count = app(\App\Services\Marketplace\MarketplaceLabels::class)->refreshTracking();
+    $this->info('Verified '.$count.' FedEx shipment updates.');
+})->purpose('Refresh confirmed FedEx handoffs with read-only provider requests');
+
+Schedule::command('marketplace:fedex-tracking')->everyFifteenMinutes()->withoutOverlapping(10)->runInBackground()
+    ->when(fn () => \App\Services\Marketplace\MarketplaceLabels::trackingEnabled());
+
 Schedule::command('marketplace:deliver-maker-orders')->everyFiveMinutes()->withoutOverlapping(10)->runInBackground();
 Schedule::command('marketplace:reconcile --limit=25')->everyFiveMinutes()->withoutOverlapping(10)->runInBackground();
 

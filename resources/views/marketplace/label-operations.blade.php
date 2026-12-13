@@ -1,5 +1,11 @@
 @extends('marketplace.management-layout',['consoleRole'=>'operator','consoleTitle'=>'FedEx postage','consoleTab'=>'labels','consoleBase'=>'/marketplace/operations','consoleContext'=>'Markets & Makers'])
 @section('title','FedEx postage')
+@push('head')
+<style>
+details[name="fedex-review"]>summary {list-style:none;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+details[name="fedex-review"]>summary::-webkit-details-marker {display:none}
+</style>
+@endpush
 @section('content')
 <div class="heading-row"><h1>FedEx postage</h1><a class="text-link" href="{{ route('marketplace.operator.labels',['holds'=>1]) }}">Review {{ $pending['unresolved'] }} pending</a> <a class="text-link" href="{{ route('marketplace.operator.labels') }}">All shipments</a></div>
 @if($negative->isNotEmpty())
@@ -21,10 +27,10 @@
             <p>{{ $op->result['tracking'] }} &middot; &#36;{{ number_format($op->result['cents']/100,2) }} &middot; {{ str_replace('_',' ',$op->result['status']) }}</p>
         @endif
         @unless(in_array($op->status,['unused','voided'],true))
-            <form method="post" action="{{ $url }}">@csrf<button class="button secondary" name="action" value="refresh">Refresh carrier status</button></form>
+            <form method="post" action="{{ $url }}">@csrf<button class="button secondary" name="action" value="refresh">Refresh status</button></form>
         @endunless
         @if(in_array($op->status,['sending','void_pending'],true) && $op->updated_at->lt(now()->subMinutes(15)))
-            <details><summary>Resolve a missing provider request</summary>
+            <details name="fedex-review"><summary>Resolve a missing provider request</summary>
                 <form method="post" action="{{ $url }}">@csrf
                     <label>Carrier support reference and findings<input name="evidence" required minlength="10" maxlength="240"></label>
                     <label><input type="checkbox" name="confirm" value="1" required> The provider confirmed this request did not go through.</label>
@@ -36,7 +42,7 @@
             <p>{{ $entry->payload['reference'] }} &middot; &#36;{{ number_format($entry->payload['delta']/100,2) }} &middot; {{ $entry->payload['evidence'] }}</p>
         @endforeach
         @if($op->result)
-            <details><summary>Review a carrier adjustment</summary>
+            <details name="fedex-review"><summary>Review adjustment</summary>
                 <p>Only record a separate invoice adjustment. Label purchases and confirmed voids are recorded automatically.</p>
                 <form action="{{ $url }}" method="post">@csrf
                     <label>Carrier transaction ID<input name="reference" required maxlength="100" minlength="5"></label>

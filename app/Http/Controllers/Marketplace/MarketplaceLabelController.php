@@ -68,6 +68,29 @@ class MarketplaceLabelController
         return $input['action'] === 'ship' ? $redirect->with('status', $order->test_mode ? 'Test handoff complete.' : 'Your customer can now track each box in Orders.') : $redirect;
     }
 
+    public function slip(Request $request, int $id, int $order, int $index): Response
+    {
+        [$maker,$order,$boxes] = $this->context($request, $id, $order);
+        $box = $boxes->get($index);
+        abort_unless($box, 404);
+        abort_if($order->review_required || $order->status !== 'paid', 409, 'Review this shipment before packing.');
+        $lines = $order->lines()->where('maker_id', $id)->whereIn('listing_id', array_keys($box['items']))->get()->keyBy('listing_id');
+        $items = [];
+        foreach ($box['items'] as $listingId => $quantity) {
+            $line = $lines->get($listingId);
+            abort_unless($line && $quantity > 0 && $quantity <= $line->quantity && ! $line->refunded_quantity, 409, 'Reconcile changed items before packing.');
+            $items[] = ['name' => $line->title, 'quantity' => $quantity];
+        }
+        abort_unless($items, 409);
+
+        // Only expose the printable fields for this maker and parcel to the template.
+        return response()->view('marketplace.packing-slip', [
+            'makerName' => $maker->name, 'number' => $order->number, 'test' => $order->test_mode,
+            'destination' => \Illuminate\Support\Arr::only($order->checkout->snapshot['carrier']['destination'], ['name', 'street1', 'street2', 'city', 'state', 'zip', 'country']),
+            'items' => $items, 'boxNumber' => $boxes->keys()->search($index, true) + 1, 'count' => $boxes->count(),
+        ])->withHeaders(['Cache-Control' => 'private, no-store', 'Referrer-Policy' => 'no-referrer', 'X-Robots-Tag' => 'noindex, nofollow']);
+    }
+
     public function print(Request $request, int $id, int $order, int $index): Response
     {
         [,,$boxes] = $this->context($request, $id, $order);

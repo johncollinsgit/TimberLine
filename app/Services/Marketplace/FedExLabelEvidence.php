@@ -87,9 +87,12 @@ class FedExLabelEvidence
                 && ($tracker['mode'] ?? $shipment['mode']) === $shipment['mode']);
         }
 
+        $status = $tracker['status'] ?? $shipment['status'] ?? 'unknown';
+        $this->check(in_array($status, ['unknown', 'pre_transit', 'in_transit', 'out_for_delivery', 'delivered', 'available_for_pickup', 'return_to_sender', 'failure', 'cancelled', 'error'], true));
+
         return ['label' => $label['id'], 'cents' => $cost, 'tracking' => $shipment['tracking_code'], 'tracker' => $tracker['id'] ?? null,
             'url' => $label['label_pdf_url'] ?? $label['label_url'] ?? null,
-            'refund' => $refund, 'status' => $tracker['status'] ?? $shipment['status'] ?? 'unknown'];
+            'refund' => $refund, 'status' => $status];
     }
 
     /** Fetch the document without ever sending EasyPost credentials to the file server. */

@@ -6,9 +6,13 @@
     <p>Market pickup · @include('marketplace.partials.order-market', ['market' => $line->eventPickup->market, 'name' => $line->eventPickup->terms['market'] ?? null])</p>
 @endif
 @include('marketplace.partials.order-estimate', ['leadTime' => $leadTime])
-<span class="badge">{{ ucfirst($line->fulfillment_status) }}</span>@if(!empty($order->fulfillment_details['fedex_tracking'][$line->id]))
+@if(empty($order->fulfillment_details['fedex_tracking'][$line->id]))
+    <span class="badge">{{ $line->tracking_number && $line->fulfilled_at && $order->group_key === 'shipping' ? 'Handoff reported by maker' : ucfirst($line->fulfillment_status) }}</span>
+@endif
+@if(!empty($order->fulfillment_details['fedex_tracking'][$line->id]))
 @foreach($order->fulfillment_details['fedex_tracking'][$line->id] as $package)
-    <p><a class="text-link" href="{{ $package['url'] }}" rel="noreferrer">Track FedEx {{ $package['number'] }}</a></p>
+    <p><span>{{ \App\Services\Marketplace\MarketplaceLabels::trackingLabel($package['status'] ?? null) }}</span>
+                            <a class="text-link" href="{{ $package['url'] }}" rel="noreferrer">Track FedEx {{ $package['number'] }}</a></p>
 @endforeach
 @elseif($line->tracking_number)<p>Tracking: @if($line->tracking_url && str_starts_with($line->tracking_url,'https://'))<a href="{{ $line->tracking_url }}" rel="noopener noreferrer">{{ $line->tracking_number }}</a>@else{{ $line->tracking_number }}@endif</p>@endif @if($order->group_key !== 'shipping')@php($pickup=$order->pickupDetails())<p>{{ $pickup['name'] }}<br>{{ $pickup['address'] }}</p><p>{{ $pickup['instructions'] }}</p>@if(! $order->review_required && $line->fulfillment_status === 'ready' && (!$line->eventPickup || in_array($line->eventPickup->status,['reserved','alternative_requested','alternative_offered','alternative_confirmed','shipping_requested','shipping_offered'],true)))@include('marketplace.pickup.code', ['line' => $line])@endif @endif @include('marketplace.pickup.order', ['pickupRecord' => $line->eventPickup])
 @include('marketplace.partials.store-order-status', ['checkoutId' => $order->checkout_id,'makerId' => $line->maker_id])

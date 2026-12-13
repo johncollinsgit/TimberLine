@@ -96,6 +96,7 @@ final class CustomerOrders
                     'photo' => $listing?->images[0] ?? null, 'url' => $listing ? route('marketplace.public.product', $listing->slug) : null,
                     'market_id' => $event?->market_id, 'market_name' => $event?->terms['market'] ?? null,
                     'tracking' => $order->fulfillment_details['fedex_tracking'][$line->id] ?? [],
+                    'manual_handoff' => ! $pickup && $line->fulfilled_at && $line->tracking_number && empty($order->fulfillment_details['fedex_tracking'][$line->id]),
                     'location' => $event ? null : $location, 'status' => $line->fulfillment_status, 'refunded' => $line->refunded_quantity];
             })->all()];
     }

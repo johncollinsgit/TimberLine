@@ -100,12 +100,15 @@ function mmFedExOrder(bool $live = false): object
         }
         $rate = ['id' => 'rate_box'.$i, 'carrier' => 'FedEx', 'carrier_account_id' => 'ca_testfixture', 'currency' => 'USD', 'service' => 'FEDEX_GROUND', 'rate' => $i === '3' ? '7.10' : '6.25'];
         $shipment = ['id' => 'shp_box'.$i, 'mode' => $live ? 'production' : 'test', 'from_address' => $address, 'to_address' => $address, 'return_address' => $address,
-            'parcel' => $parcel, 'rates' => [$rate], 'status' => 'pre_transit', 'refund_status' => $provider->refund];
+            'parcel' => $parcel, 'rates' => [$rate], 'status' => $provider->state[$i] ?? 'pre_transit', 'refund_status' => $provider->refund];
         if (in_array($i, $provider->bought, true)) {
             $shipment += ['selected_rate' => $rate, 'tracking_code' => '123456789'.$i, 'postage_label' => ['id' => 'pl_box'.$i, 'label_url' => $provider->url]];
         }
         if (isset($shipment['selected_rate']) && isset($provider->fee)) {
             $shipment['fees'] = [['type' => 'PostageFee', 'charged' => true, 'amount' => $provider->fee, 'refunded' => false]];
+        }
+        if (isset($provider->tracker[$i])) {
+            $shipment['tracker'] = ['id' => $provider->tracker[$i], 'tracking_code' => $shipment['tracking_code'], 'status' => $provider->state[$i] ?? 'pre_transit'];
         }
         if ($provider->bad) {
             data_set($shipment, $provider->bad, 'invalid');
@@ -283,4 +286,85 @@ it('holds mismatched postage evidence without debiting a guessed cost and reconc
     $this->labels->refresh($op);
     $this->labels->refresh($op);
     expect($f->provider->bought)->toBe(['0'])->and(LedgerEntry::where('kind', 'postage')->sum('amount_cents'))->toBe(-625);
+});
+
+it('prints a private per-box packing slip excluding other makers, totals and billing data', function () {
+    $f = mmFedExOrder();
+    if (getenv('MARKETPLACE_CONSOLE_FIXTURES')) {
+        $this->withVite();
+    }
+    $this->get($f->url.'/0/slip')->assertForbidden();
+    $this->withSession(['marketplace_identity' => $f->buyer->id])->get($f->url.'/0/slip')->assertForbidden();
+    $this->withSession(['marketplace_identity' => $f->owner->id])->get($f->url.'/1/slip')->assertNotFound();
+    $slip = $this->get($f->url.'/2/slip')->assertOk()->assertHeader('Referrer-Policy', 'no-referrer')
+        ->assertSee('Print packing slip')->assertSee('Box 2 of 2')->assertSee('MM-TEST')->assertSee('Test Customer')
+        ->assertSee('100 Example St')->assertSee('Candles')->assertSee('Cedarwood candle')->assertSee('<td>1</td>', false)
+        ->assertDontSee('Soap')->assertDontSee('6.25')->assertDontSee('12.50')->assertDontSee('$')->assertDontSee($f->buyer->email);
+    if (getenv('MARKETPLACE_CONSOLE_FIXTURES')) {
+        $directory = storage_path('framework/testing/marketplace-console');
+        if (! is_dir($directory)) {
+            mkdir($directory, 0755, true);
+        }
+        file_put_contents($directory.'/maker-slip.html', $slip->getContent());
+    }
+    $f->line->update(['refunded_quantity' => 1]);
+    $this->get($f->url.'/2/slip')->assertStatus(409);
+    Http::assertNothingSent();
+});
+
+it('polls bounded verified handoffs by GET and never regresses scans, charges money or resends notices', function () {
+    $f = mmFedExOrder(true);
+    foreach ([0, 2] as $index) {
+        $this->labels->buy($f->order, $f->maker->id, $index, 625, $f->owner->id);
+    }
+    $this->labels->dispatch($f->order, $f->maker->id, $f->owner->id);
+    $calls = Http::recorded()->count();
+    $ledger = LedgerEntry::all()->toArray();
+    $history = 'https://marketsandmakers.test/account/orders';
+    $this->withSession(['marketplace_identity' => $f->buyer->id])->get($history)->assertOk()->assertSee('Awaiting FedEx scan.');
+    $this->travel(31)->minutes();
+    config(['marketplace.fedex.enabled' => false]);
+    expect($this->labels->refreshTracking())->toBe(0)->and(Http::recorded()->count())->toBe($calls);
+    config(['marketplace.fedex.enabled' => true]);
+    $f->provider->state = [0 => 'in_transit', 2 => 'delivered'];
+    $f->provider->tracker = [0 => 'trk_primary', 2 => 'trk_second'];
+    expect($this->labels->refreshTracking(1))->toBe(1)->and(Http::recorded()->count())->toBe($calls + 1);
+    $this->artisan('marketplace:fedex-tracking')->assertSuccessful();
+    $this->get($history)->assertOk()->assertSee('In transit')->assertSee('Delivered');
+    $this->get($history.'/'.$f->order->id)->assertOk()->assertSee('In transit')->assertSee('Delivered');
+    $this->travel(31)->minutes();
+    $f->provider->state = [];
+    $this->labels->refreshTracking();
+    $this->get($history)->assertOk()->assertSee('In transit')->assertSee('Delivered');
+    $this->travel(31)->minutes();
+    $f->provider->state = [0 => 'delivered'];
+    $f->provider->tracker = [0 => 'trk_wrong'];
+    $this->labels->refreshTracking();
+    $this->get($history)->assertOk()->assertSee('In transit');
+    expect(Http::recorded()->slice($calls)->every(fn ($call) => $call[0]->method() === 'GET'))->toBeTrue()
+        ->and(LedgerEntry::all()->toArray())->toBe($ledger)
+        ->and(DB::table('marketplace_customer_notifications')->where('kind', 'fedex_shipped')->count())->toBe(1);
+});
+
+it('does not contact the carrier for test shipments during scheduled refresh', function () {
+    $f = mmFedExOrder();
+    foreach ([0, 2] as $index) {
+        $this->labels->buy($f->order, $f->maker->id, $index, 625, $f->owner->id);
+    }
+    $this->labels->dispatch($f->order, $f->maker->id, $f->owner->id);
+    $calls = Http::recorded()->count();
+    $this->travel(45)->minutes();
+    expect($this->labels->refreshTracking())->toBe(0)->and(Http::recorded()->count())->toBe($calls);
+});
+
+it('does not imply a carrier scan when a maker entered their own tracking', function () {
+    $f = mmFedExOrder(true);
+    $f->line->update(['tracking_number' => 'MANUAL123', 'fulfilled_at' => now(), 'fulfillment_status' => 'fulfilled']);
+    $history = 'https://marketsandmakers.test/account/orders';
+    $this->withSession(['marketplace_identity' => $f->buyer->id])->get($history)->assertOk()
+        ->assertSee('Handoff reported by maker')->assertDontSee('In transit')->assertDontSee('Awaiting FedEx scan.');
+    $this->get($history.'/'.$f->order->id)->assertOk()->assertSee('MANUAL123')->assertSee('Handoff reported by maker');
+    $this->travel(45)->minutes();
+    $this->artisan('marketplace:fedex-tracking')->assertSuccessful();
+    Http::assertNothingSent();
 });

@@ -24,6 +24,9 @@
 .fedex-desk .tools {display:flex;justify-content:space-between;align-items:center;border-top:1px solid #e5ebe5;margin-top:10px;gap:4px 16px;flex-wrap:wrap}
 .fedex-desk .tools details {border:none;padding:0;margin:0}
 .fedex-desk .tools details[open] {flex-basis:100%}
+.fedex-desk summary {list-style:none;text-decoration:underline;text-underline-offset:3px}
+.fedex-desk summary::-webkit-details-marker {display:none}
+.fedex-desk .button.secondary {background:white;border:1px solid #c5d4c8;color:#1b412f}
 .fedex-desk summary,.fedex-desk .refresh {cursor:pointer;font-size:13px;min-height:42px;line-height:42px}
 .fedex-desk .refresh {border:0;padding:0;background:none;color:#1a523a;font-weight:600}
 .fedex-desk .text-link {font-size:13px}
@@ -41,12 +44,13 @@
 @php
     $update = route('marketplace.public.maker.labels.update',[$maker->id,$order->id]);
     $destination = $order->checkout->snapshot['carrier']['destination'];
+    $next = $buy ? $boxes->filter(fn ($box) => ! $box['operation'] || $box['operation']->status === 'voided')->keys()->first() : null;
     $ready = $boxes->every(fn ($box) => $box['operation']?->status === 'purchased');
-    $count = $boxes->filter(fn ($box) => in_array($box['operation']?->status,['purchased','shipped'],true))->count();
+    $count = $boxes->filter(fn ($box) => in_array($box['operation']?->status,['purchased','shipped','delivered'],true))->count();
 @endphp
 <div class="fedex-desk">
 <div class="bar wide">
-    <a class="text-link" href="/maker/{{ $maker->id }}#orders">&larr; Orders</a>
+    <a class="text-link" href="/maker/{{ $maker->id }}#orders">Back to orders</a>
     <strong>{{ $order->number }}</strong>
 </div>
 <section class="panel summary wide">
@@ -59,11 +63,11 @@
         <progress value="{{ $count }}" max="{{ $boxes->count() }}" aria-label="Labels ready"></progress>
     </div>
     @if($order->test_mode)
-        <span class="stamp">Test labels only. Do not use for shipping.</span>
+        <span class="stamp">Test only. Do not ship.</span>
     @elseif($blocked)
         <div class="notice">New labels are paused. Check your shipment reviews and earnings balance.</div>
     @elseif($buy && $boxes->contains(fn ($box) => ! $box['operation']))
-        <p>We deduct postage from your earnings. FedEx may adjust the price after measuring the package.</p>
+        <p>We deduct postage and any FedEx adjustments from your earnings.</p>
     @endif
     @foreach($history->where('status','voided') as $retired)
         <p>Voided {{ $retired->result['tracking'] }} &middot; &#36;{{ number_format($retired->result['cents']/100,2) }} credited</p>
@@ -78,34 +82,39 @@
         <div class="box-title"><h2>Box {{ $loop->iteration }} &middot; {{ str_replace('Fedex','FedEx',ucwords(strtolower(str_replace('_',' ',$box['service'])))) }}</h2>
             <span>{{ match($op?->status){'purchased'=>'Label ready','void_pending'=>'Void pending','sending'=>'Checking',null=>'Needs label',default=>ucfirst($op->status)} }}</span>
         </div>
-        <p>{{ $box['parcel']['length'] }} &times; {{ $box['parcel']['width'] }} &times; {{ $box['parcel']['height'] }} in &middot; {{ $box['parcel']['weight'] }} oz</p>
+        <div class="bar">
+            <p>{{ $box['parcel']['length'] }} &times; {{ $box['parcel']['width'] }} &times; {{ $box['parcel']['height'] }} in &middot; {{ $box['parcel']['weight'] }} oz</p>
+            @if(! $order->review_required && ! $lines->contains(fn ($line) => $line->refunded_quantity))
+                <a class="text-link" target="_blank" rel="noopener" href="{{ route('marketplace.public.maker.labels.slip',[$maker->id,$order->id,$index]) }}">Packing slip</a>
+            @endif
+        </div>
         <ul>@foreach($box['items'] as $listing => $quantity)<li>{{ $quantity }} &times; {{ $lines->get($listing)?->title }}</li>@endforeach</ul>
         @if($buy && ($op?->status === 'voided' || (! $op && $box['quote']?->created_at->addMinutes(15)->isPast())))
             <p>{{ $op ? 'Discard the old label.' : 'The replacement quote expired.' }} Check today&rsquo;s rate for the same service and box. Your customer pays nothing extra.</p>
             <form action="{{ $update }}" method="post">@csrf
                 <input type="hidden" name="index" value="{{ $index }}">
                 @if($box['quote'])<input type="hidden" name="quote" value="{{ $box['quote']->uuid }}">@endif
-                <button class="button" name="action" value="replace">Get replacement price</button>
+                <button class="button {{ $index === $next ? '' : 'secondary' }}" name="action" value="replace">Get replacement price</button>
             </form>
         @elseif(! $op)
             @if($buy)
                 @if($box['quote'])
-                    <p>Replacement quote &middot; valid for 15 minutes. The shipping credit stays the same. Your earnings cover any difference.</p>
+                    <p>Replacement quote valid for 15 minutes. Your earnings cover any difference.</p>
                 @endif
                 <form action="{{ $update }}" method="post">@csrf
                     <input type="hidden" name="index" value="{{ $index }}">
                     @if($box['quote'])<input type="hidden" name="quote" value="{{ $box['quote']->uuid }}">@endif
                     <input type="hidden" name="accepted" value="{{ $box['cents'] }}">
-                    <button class="button" name="action" value="buy">{{ $order->test_mode ? 'Create test label' : 'Buy FedEx label' }} &middot; &#36;{{ number_format($box['cents']/100,2) }}</button>
+                    <button class="button {{ $index === $next ? '' : 'secondary' }}" name="action" value="buy">{{ $order->test_mode ? 'Create test label' : 'Buy FedEx label' }} &middot; &#36;{{ number_format($box['cents']/100,2) }}</button>
                 </form>
             @else
-                <p>Resolve shipment reviews before buying another label. For packages sent separately, enter tracking from Orders after voiding any unused labels.</p>
+                <p>Label purchase paused. Check your order before shipping.</p>
             @endif
         @else
             @if($op->result)
                 <div class="bar">
                     <p>Postage &#36;{{ number_format($op->result['cents']/100,2) }}</p>
-                    @if(in_array($op->status,['purchased','shipped'],true))
+                    @if(in_array($op->status,['purchased','shipped','delivered'],true))
                         <a class="text-link" href="{{ \App\Services\Marketplace\MarketplaceLabels::tracking($op->result['tracking'])['url'] }}" rel="noreferrer">Track {{ $op->result['tracking'] }}</a>
                     @endif
                 </div>
@@ -113,22 +122,22 @@
                     <p>{{ ucfirst(str_replace('_',' ',$op->result['status'])) }}</p>
                 @endif
             @endif
-            @if(in_array($op->status,['purchased','shipped'],true))
-                <a class="button" target="_blank" rel="noopener" href="{{ route('marketplace.public.maker.labels.print',[$maker->id,$order->id,$index]) }}">
+            @if(in_array($op->status,['purchased','shipped','delivered'],true))
+                <a class="button secondary" target="_blank" rel="noopener" href="{{ route('marketplace.public.maker.labels.print',[$maker->id,$order->id,$index]) }}">
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M6 8V3h12v5M6 17H3v-7a2 2 0 012-2h14a2 2 0 012 2v7h-3M6 14h12v7H6zM16 11h2"/></svg>
                     Open printable PDF
                 </a>
-                <p class="muted">Print at actual size on 4 &times; 6 or letter paper.</p>
+                <p class="muted">Actual size &middot; 4 &times; 6 or letter paper</p>
                 <div class="tools">
                     @if($op->result['refund'] === 'rejected')
                         <p>The carrier declined the void. Contact support before using this label.</p>
                     @elseif($op->status === 'purchased' && ! $op->result['refund'] && in_array($op->result['status'],['pre_transit','unknown'],true))
-                        <details><summary>Void this unused label</summary>
+                        <details><summary>Void label</summary>
                             <form action="{{ $update }}" method="post">@csrf
                                 <input type="hidden" name="index" value="{{ $index }}">
                                 @if($box['quote'])<input type="hidden" name="quote" value="{{ $box['quote']->uuid }}">@endif
                                 <label class="check"><input type="checkbox" name="confirm" value="1" required> This box has not shipped. I will not use the label.</label>
-                                <p>Once FedEx confirms the void, you can request a new price for this box. Void all labels before shipping separately.</p>
+                                <p>Wait for FedEx confirmation before replacing this label.</p>
                                 <button class="button secondary" name="action" value="void">Request void</button>
                             </form>
                         </details>
@@ -136,7 +145,7 @@
                     @include('marketplace.partials.refresh-label')
                 </div>
             @elseif($op->status === 'sending')
-                <p role="status">Waiting for FedEx. Refresh to check the original shipment without buying another label.</p>
+                <p role="status">Waiting for FedEx. Refresh to check this label.</p>
             @elseif($op->status === 'void_pending')
                 <p role="status">Do not use this label. Your credit will appear when FedEx confirms the void.</p>
             @elseif($op->status === 'voided')
@@ -155,7 +164,7 @@
         <input type="hidden" name="handoff" value="{{ \App\Services\Marketplace\MarketplaceLabels::handoff($boxes) }}">
         <h2>FedEx handoff</h2>
         <label class="check"><input type="checkbox" name="confirm" value="1" required> I handed every box to FedEx.</label>
-        <button class="button" name="action" value="ship">Mark shipped &amp; share tracking</button>
+        <button class="button" name="action" value="ship">Mark shipped</button>
     </form>
 @endif
 </div>
