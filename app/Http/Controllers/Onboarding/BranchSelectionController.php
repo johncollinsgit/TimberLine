@@ -84,7 +84,7 @@ class BranchSelectionController extends Controller
             return redirect()->route('workspace.first-login');
         }
 
-        return redirect()->route('platform.build')->with('status', $templateKey !== null ? 'Your template is saved.' : 'Your branches are saved.');
+        return redirect()->route('platform.build')->with('status', $templateKey !== null ? 'Your business type is saved.' : 'Your branches are saved.');
     }
 
     public function guide(Request $request, TenantModuleCatalogService $catalog): Response

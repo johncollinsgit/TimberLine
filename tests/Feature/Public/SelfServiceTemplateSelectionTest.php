@@ -36,7 +36,7 @@ test('choosing a template derives its tools on the server and saves no paid acce
         ->assertSessionHas(BranchSelectionService::SESSION_KEY, $service->branches('electrician'));
     $this->get(route('platform.build'))->assertOk()
         ->assertViewHas('selectedTemplate', 'electrician')
-        ->assertSeeText('Your template is saved.')
+        ->assertSeeText('Your business type is saved.')
         ->assertSee('value="electrician" required checked', false);
     expect(Tenant::query()->count())->toBe(0)
         ->and(TenantModuleEntitlement::withoutGlobalScopes()->count())->toBe(0);

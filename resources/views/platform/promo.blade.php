@@ -1,7 +1,6 @@
 @php
     $brandAssets = (array) config('everbranch.brand_assets', []);
     $brandAssetVersion = (string) ($brandAssets['cache_tag'] ?? 'eb1');
-    $brandLockupPath = (string) ($brandAssets['lockup'] ?? 'brand/everbranch-lockup.svg');
     $brandMarkPath = (string) ($brandAssets['mark'] ?? 'brand/everbranch-mark.svg');
     $productName = (string) config('everbranch.product_name', 'Everbranch');
     $cta = is_array($cta ?? null) ? $cta : [];
@@ -28,7 +27,7 @@
     <header class="eb-studio-nav-wrap">
         <nav class="eb-studio-nav" aria-label="Primary navigation">
             <a class="eb-studio-brand" href="#top" aria-label="{{ $productName }} home">
-                <img src="{{ asset($brandLockupPath) }}?v={{ $brandAssetVersion }}" alt="{{ $productName }}" />
+                <img src="{{ asset('brand/watercolor-home/everbranch-lockup.svg') }}?v={{ $brandAssetVersion }}" alt="{{ $productName }}" />
             </a>
             <div class="eb-studio-nav__links" aria-label="Explore Everbranch">
                 <a href="#explore">Explore</a>
@@ -46,21 +45,20 @@
     <main id="main-content">
         <section id="top" class="eb-studio-hero" aria-label="Everbranch" data-studio-hero>
             <div class="eb-studio-hero__media" aria-hidden="true">
-                <img class="eb-studio-hero__slide is-active" data-studio-hero-slide src="{{ asset('images/public-site/everbranch-residential-electrical-hero.jpg') }}" alt="" fetchpriority="high" decoding="async" />
+                <img class="eb-studio-hero__slide is-active" data-studio-hero-slide src="{{ asset('images/public-site/guide-retail.webp') }}" alt="" fetchpriority="high" decoding="async" />
                 <img class="eb-studio-hero__slide eb-studio-hero__slide--field" data-studio-hero-slide src="{{ asset('images/public-site/everbranch-hvac-electrical-field.jpg') }}" alt="" loading="lazy" decoding="async" />
-                <img class="eb-studio-hero__slide eb-studio-hero__slide--owner" data-studio-hero-slide src="{{ asset('images/public-site/everbranch-field-owner-office.jpg') }}" alt="" fetchpriority="low" decoding="async" />
+                <img class="eb-studio-hero__slide eb-studio-hero__slide--owner" data-studio-hero-slide src="{{ asset('images/public-site/guide-studios.webp') }}" alt="" fetchpriority="low" decoding="async" />
             </div>
             <div class="eb-studio-hero__shade"></div>
             <div class="eb-studio-container eb-studio-hero__content" data-studio-reveal>
                 <h1 class="sr-only">Everbranch</h1>
                 <div class="eb-studio-hero__actions">
-                    <a class="eb-studio-button eb-studio-button--light" href="{{ $startClientCta['href'] }}"><x-everbranch.action-leaf />{{ config('self_service.trial_enabled', true) ? 'Start free trial' : 'Get started' }}</a>
-                    <a class="eb-studio-button eb-studio-button--light" href="https://teams-demo.theeverbranch.com/#property"><x-everbranch.action-leaf />Try the demo</a>
+                    <a class="eb-studio-button eb-studio-button--light" href="{{ $startClientCta['href'] }}"><x-everbranch.action-leaf />Get Started with Everbranch</a>
+                    <a class="eb-studio-button eb-studio-button--light" href="#industries">Explore preview</a>
                     <button class="eb-studio-play" type="button" data-studio-film-open aria-haspopup="dialog">
                         <span class="eb-studio-play__icon" aria-hidden="true">▶</span>
                         <span>See the Everbranch story</span>
                     </button>
-                    <button class="eb-studio-button eb-studio-button--light eb-guide-ask" type="button" data-ask-everbranch-open><x-everbranch.action-leaf />Ask Everbranch</button>
                 </div>
                 <p class="eb-studio-hero__note">{{ config('self_service.trial_enabled', true) ? config('module_catalog.offers.standard.trial.days', 14).' days to explore. No card. No automatic charge.' : config('product_surfaces.public_offer.summary') }}@if(config('self_service.trial_enabled', true))<br><span>To activate: {{ config('product_surfaces.public_offer.summary') }}</span>@endif</p>
             </div>
@@ -72,9 +70,13 @@
 
         <section id="industries" class="eb-studio-industries" aria-labelledby="industries-title">
             <div class="eb-studio-container">
+                <nav class="eb-sample-controls" aria-label="Preview options">
+                    <a class="eb-studio-button" href="#top">Exit preview</a>
+                    <a class="eb-studio-button eb-studio-button--dark" href="{{ route('platform.start') }}">{{ config('self_service.trial_enabled', true) ? 'Start free trial' : 'Get Started with Everbranch' }}</a>
+                </nav>
                 <div class="eb-studio-section-heading">
-                    <p class="eb-studio-eyebrow">Built around real work</p>
-                    <h2 id="industries-title">Made for your day.</h2>
+                    <p class="eb-studio-eyebrow">Sample businesses</p>
+                    <h2 id="industries-title">Explore a website and its workspace.</h2>
                     <p>Open a fictional website and operations-workspace example for a business like yours. Every person, request, message, and campaign is demo content.</p>
                 </div>
                 <div class="eb-studio-industry-grid" data-industry-options>
@@ -82,7 +84,7 @@
                     <a class="eb-studio-industry-card" href="{{ route('platform.industry-demo', ['discipline' => 'field']) }}" data-industry-option="field"><img src="{{ asset('images/public-site/everbranch-industry-field-service-exterior.jpg') }}" alt="" loading="lazy" decoding="async" /><div class="eb-collection-lockup" aria-hidden="true"><img src="{{ asset($brandMarkPath) }}" alt="" /> everbranch <small>Field</small></div><span><small>02 · Jobs · schedules · customer updates</small><strong>Field &amp; service teams</strong><em>Give office and field teams one living record for every job.</em><b><x-everbranch.action-leaf />Explore the example</b></span></a>
                     <a class="eb-studio-industry-card" href="{{ route('platform.industry-demo', ['discipline' => 'projects']) }}" data-industry-option="projects"><img src="{{ asset('images/public-site/everbranch-industry-projects.jpg') }}" alt="" loading="lazy" decoding="async" /><div class="eb-collection-lockup" aria-hidden="true"><img src="{{ asset($brandMarkPath) }}" alt="" /> everbranch <small>Projects</small></div><span><small>03 · Projects · files · handoffs</small><strong>Project work</strong><em>Bring approvals, materials, notes, and next steps out of the cracks.</em><b><x-everbranch.action-leaf />Explore the example</b></span></a>
                     <a class="eb-studio-industry-card" href="{{ route('platform.industry-demo', ['discipline' => 'studio']) }}" data-industry-option="studio"><img src="{{ asset('images/public-site/everbranch-industry-studios.jpg') }}" alt="" loading="lazy" decoding="async" /><div class="eb-collection-lockup" aria-hidden="true"><img src="{{ asset($brandMarkPath) }}" alt="" /> everbranch <small>Studio</small></div><span><small>04 · Clients · tasks · messages</small><strong>Independent studios</strong><em>Make room for the craft without losing the business behind it.</em><b><x-everbranch.action-leaf />Explore the example</b></span></a>
-                    <a class="eb-studio-industry-card" href="{{ route('platform.industry-demo', ['discipline' => 'practice']) }}" data-industry-option="practice"><img src="{{ asset('images/public-site/everbranch-field-owner-office.jpg') }}" alt="" loading="lazy" decoding="async" /><div class="eb-collection-lockup" aria-hidden="true"><img src="{{ asset($brandMarkPath) }}" alt="" /> everbranch <small>Care</small></div><span><small>05 · Consultations · records · guidance</small><strong>Professional practices</strong><em>Make the first conversation, preparation, and follow-up feel considered.</em><b><x-everbranch.action-leaf />Explore the example</b></span></a>
+                    <a class="eb-studio-industry-card" href="{{ route('platform.industry-demo', ['discipline' => 'practice']) }}" data-industry-option="practice"><img src="{{ asset('images/public-site/guide-studios.webp') }}" alt="" loading="lazy" decoding="async" /><div class="eb-collection-lockup" aria-hidden="true"><img src="{{ asset($brandMarkPath) }}" alt="" /> everbranch <small>Care</small></div><span><small>05 · Consultations · records · guidance</small><strong>Professional practices</strong><em>Make the first conversation, preparation, and follow-up feel considered.</em><b><x-everbranch.action-leaf />Explore the example</b></span></a>
                     <a class="eb-studio-industry-card" href="{{ route('platform.industry-demo', ['discipline' => 'community']) }}" data-industry-option="community"><img src="{{ asset('images/public-site/everbranch-field-team.jpg') }}" alt="" loading="lazy" decoding="async" /><div class="eb-collection-lockup" aria-hidden="true"><img src="{{ asset($brandMarkPath) }}" alt="" /> everbranch <small>Nonprofit</small></div><span><small>06 · Programs · people · invitations</small><strong>Community teams</strong><em>Keep people, gatherings, and the next useful message connected.</em><b><x-everbranch.action-leaf />Explore the example</b></span></a>
                 </div>
             </div>
@@ -126,7 +128,7 @@
 
     <footer class="eb-studio-footer">
         <div class="eb-studio-container eb-studio-footer__grid">
-            <div><img src="{{ asset($brandLockupPath) }}?v={{ $brandAssetVersion }}" alt="{{ $productName }}" /><p>One place to run the work that matters.</p><p>Everbranch is operated by <a href="https://evergrovesoftware.com">Evergrove Software LLC</a>.</p></div>
+            <div><img src="{{ asset('brand/watercolor-home/everbranch-lockup.svg') }}?v={{ $brandAssetVersion }}" alt="{{ $productName }}" /><p>One place to run the work that matters.</p><p>Everbranch is operated by <a href="https://evergrovesoftware.com">Evergrove Software LLC</a>.</p></div>
             <div><a href="#how-it-works">How it works</a><a href="#industries">Who it helps</a><a href="#customer-loop">Customer Loop</a><a class="eb-studio-nav__demo-link" href="{{ route('platform.industry-demo', ['discipline' => 'field']) }}">Explore a system</a><a href="{{ route('platform.modules.explore') }}">Branches</a><a href="{{ route('platform.plans') }}">Plans</a><a href="/everbranch-history.html">Everbranch history</a></div>
             <div><a href="{{ route('platform.contact') }}">Contact</a><a href="{{ route('legal.privacy') }}">Privacy</a><a href="{{ route('legal.terms') }}">Terms</a><a href="{{ route('legal.sms') }}">SMS terms</a></div>
         </div>
@@ -143,6 +145,5 @@
         </div>
         <div class="eb-studio-film__caption"><p class="eb-studio-eyebrow">The Everbranch story · 90 seconds</p><h2 id="film-title">The Everbranch story.</h2><p id="film-description">A visual overview of how Everbranch connects the systems behind retail, wholesale, and field service so teams can care for every customer. A narration script is available in the transcript below; this first edition is designed to work without sound.</p><details><summary>Read the transcript</summary><p>After eleven years in small business, our founder saw a simple truth: being in business is about caring for people. But the relationship can be spread across retail counters, wholesale orders, websites, email, phone calls, and texts. Everbranch connects those everyday systems around one customer, so your team can care for people at every step — without the headache.</p></details></div>
     </dialog>
-    @include('platform.partials.ask-everbranch')
 </body>
 </html>

@@ -1,3 +1,9 @@
+## 2026-12-13 · Preview or start an account
+
+The watercolor home page offers Get Started with Everbranch and Explore preview. The stories and five in-page demos keep Exit preview and signup within reach. Shops and makers can start directly from their story. Each industry example explains what a visitor can try.
+
+The account form asks for a business type and explains when to choose a website design. The Branch Explorer recognizes online store, inventory and other everyday searches. Filters are optional and clearing them restores the full catalog. Sample actions do not create a workspace or enable transactions.
+
 ## Maker Plus on the dashboards
 
 The maker workspace and market dashboard show one private Short at a time. Select **Discover Maker Plus** to open the full collection at that Short. **Request an invite** submits a shop or market request for review. Organizers with several dates can choose the market. A request never starts a trial.

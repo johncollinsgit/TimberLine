@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en">
-<head>@include('partials.head', ['title' => 'Choose your template'])</head>
+<head>@include('partials.head', ['title' => 'Set up Everbranch'])</head>
 <body class="fb-public-body eb-studio-support-body">
     @include('platform.partials.studio-support-nav')
     <main class="eb-builder">
@@ -8,8 +8,8 @@
             @if(config('self_service.registration_enabled') && !auth()->check())
                 @include('onboarding.partials.account-steps', ['currentStep' => 'template'])
             @endif
-            <h1>Choose a template.</h1>
-            <p>A <strong>Branch</strong> is a workspace tool for one job, like keeping customer records. Pick a template to see which Branches we suggest. You’ll choose your website design separately.</p>
+            <h1>What kind of business do you run?</h1>
+            <p>You’re setting up your Everbranch workspace. Pick the closest match to see the tools we suggest. You can choose a website design later.</p>
         </header>
         @if(session('status'))<p role="status">{{ session('status') }}</p>@endif
         @if($errors->any())<div role="alert">{{ $errors->first() }}</div>@endif
@@ -28,7 +28,7 @@
                                 <span id="template-description-{{ $template['key'] }}">
                                     {{ $template['description'] }}
                                     <span class="eb-template-suggestions">
-                                        <b>Suggested Branches</b>
+                                        <b>Suggested tools</b>
                                         {{ $branchNames->only($template['branches'])->implode(' · ') }}
                                     </span>
                                 </span>
@@ -53,7 +53,7 @@
                     <p class="eb-builder-note">{{ config('product_surfaces.public_offer.summary') }}</p>
                     <p class="eb-builder-note">Before applicable tax. <a href="{{ route('platform.modules.explore') }}" class="underline">Included tools</a></p>
                     <button class="fb-btn fb-btn-primary" name="continue" value="1"><x-everbranch.action-leaf />{{ $accountsAvailable ? (config('self_service.trial_enabled', true) ? 'Start free trial' : 'Continue to account') : 'Continue with help' }}</button>
-                    <button class="fb-btn fb-btn-secondary" type="submit">Save template</button>
+                    <button class="fb-btn fb-btn-secondary" type="submit">Save choice</button>
                     <p class="eb-builder-note">Payment and activation are separate steps.</p>
                     <details><summary>Need a hand?</summary><p><a href="{{ route('platform.request-access') }}">Request assisted setup</a></p><p>Teams, Trajectory, and Markets &amp; Makers are priced separately. Existing agreements keep their terms.</p></details>
                 </div>

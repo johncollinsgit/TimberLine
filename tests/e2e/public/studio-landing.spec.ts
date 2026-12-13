@@ -76,11 +76,13 @@ test.describe("Everbranch public studio", () => {
         await expect(page.locator("[data-studio-hero-slide].is-active")).toHaveCount(1);
     });
 
-    test("rotates the field-service and owner hero scenes", async ({ page }) => {
+    test("rotates retail, field service and studio hero scenes", async ({ page }) => {
         await page.goto("/platform/promo");
         await expect(page.locator("[data-studio-hero]")).toHaveAttribute("data-studio-hero-rotation", "active");
         await expect(page.locator("[data-studio-hero-slide]")).toHaveCount(3);
-        await expect(page.locator("[data-studio-hero-slide]").nth(2)).toHaveAttribute("src", /everbranch-field-owner-office\.jpg/);
+        await expect(page.locator("[data-studio-hero-slide]").first()).toHaveAttribute("src", /guide-retail\.webp/);
+        await expect(page.locator("[data-studio-hero-slide]").nth(1)).toHaveAttribute("src", /everbranch-hvac-electrical-field\.jpg/);
+        await expect(page.locator("[data-studio-hero-slide]").nth(2)).toHaveAttribute("src", /guide-studios\.webp/);
     });
 
     test("links every industry card to a dedicated example page", async ({ page }) => {
@@ -98,12 +100,13 @@ test.describe("Everbranch public studio", () => {
         await page.goto("/platform/examples/projects");
         const demo = page.locator("[data-industry-page]");
         await expect(demo).toHaveAttribute("data-industry-mounted", "true");
-        await expect(page.getByRole("link", { name: /back to everbranch/i })).toHaveAttribute("href", /promo#industries/);
+        const chooser = page.getByText("Change business type", { exact: true });
+        await activate(chooser);
         await expect(page.getByRole("link", { name: "Project work" })).toHaveAttribute("aria-current", "page");
+        await activate(chooser);
         await expect(page.getByRole("tab", { name: "Website" })).toHaveAttribute("aria-selected", "true");
         await expect(page.getByText("Northline Build", { exact: true })).toBeVisible();
-        await expect(page.getByText(/not a live customer website or workspace/i)).toBeVisible();
-        await expect(page.getByRole("link", { name: /get started/i }).first()).toHaveAttribute("href", /start/);
+        await expect(page.getByText(/Requests and replies stay in this preview/)).toBeVisible();
 
         await activate(page.getByRole("button", { name: /start a project conversation/i }));
         await expect(page.getByText(/request received/i)).toBeVisible();
@@ -125,6 +128,13 @@ test.describe("Everbranch public studio", () => {
         for (const discipline of ["retail", "field", "projects", "studio", "practice", "community"]) {
             await page.goto(`/platform/examples/${discipline}`);
             await expect(page.locator("[data-industry-page]")).toHaveAttribute("data-industry-mounted", "true");
+            await expect(page.getByText("Preview", { exact: true })).toBeInViewport();
+            const exit = page.getByRole("link", { name: "Exit preview", exact: true });
+            const start = page.getByRole("banner").getByRole("link", { name: "Get Started with Everbranch" });
+            await expect(exit).toBeInViewport();
+            await expect(exit).toHaveAttribute("href", /\/platform\/promo#industries$/);
+            await expect(start).toBeInViewport();
+            await expect(start).toHaveAttribute("href", /\/platform\/start$/);
             await expect(page.getByRole("tab", { name: "Website" })).toHaveAttribute("aria-selected", "true");
         }
         await page.getByRole("button", { name: /open operations workspace/i }).click();

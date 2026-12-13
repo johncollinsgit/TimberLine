@@ -21,7 +21,10 @@ beforeEach(function (): void {
 test('signup separates the private trial from canonical paid activation', function (bool $trialEnabled): void {
     config()->set('self_service.trial_enabled', $trialEnabled);
     $response = $this->get(route('platform.start'))->assertOk()
-        ->assertSeeText('Choose a template.')
+        ->assertSeeText('What kind of business do you run?')
+        ->assertSeeText('You’re setting up your Everbranch workspace.')
+        ->assertSeeText('You can choose a website design later.')
+        ->assertDontSee('data-ask-everbranch-open', false)
         ->assertSeeText('Included tools')
         ->assertSee('name="template"', false)
         ->assertDontSee('name="branches[]"', false)
@@ -44,7 +47,7 @@ test('branch basket deduplicates choices and resumes without changing access', f
     $this->post(route('platform.build.save'), ['branches' => ['customers', 'messaging', 'customers'], 'monthly_cents' => 1])
         ->assertRedirect(route('platform.build'))
         ->assertSessionHas(BranchSelectionService::SESSION_KEY, ['customers', 'messaging']);
-    $this->get(route('platform.build'))->assertOk()->assertSeeText('Choose a template.')->assertSeeText('$299');
+    $this->get(route('platform.build'))->assertOk()->assertSeeText('What kind of business do you run?')->assertSeeText('$299');
     expect(app(BranchSelectionService::class)->summary(session(BranchSelectionService::SESSION_KEY))['selected'])->toBe(['customers', 'messaging']);
     expect(Tenant::query()->count())->toBe(0)
         ->and(TenantModuleEntitlement::query()->count())->toBe(0);

@@ -1,21 +1,28 @@
 @php
     $studioBrandAssets = (array) config('everbranch.brand_assets', []);
     $studioBrandAssetVersion = (string) ($studioBrandAssets['cache_tag'] ?? 'eb1');
-    $studioBrandLockupPath = (string) ($studioBrandAssets['lockup'] ?? 'brand/everbranch-lockup.svg');
+    $inSetup = request()->routeIs('platform.start', 'platform.build');
 @endphp
 <header class="eb-studio-support-nav-wrap">
     <nav class="eb-studio-support-nav" aria-label="Everbranch public navigation">
-        <a href="{{ route('platform.promo') }}" aria-label="Everbranch home">
-            <img src="{{ asset($studioBrandLockupPath) }}?v={{ $studioBrandAssetVersion }}" alt="Everbranch" />
+        <a href="{{ url('/') }}" aria-label="Everbranch home">
+            <img src="{{ asset('brand/watercolor-home/everbranch-lockup.svg') }}?v={{ $studioBrandAssetVersion }}" alt="Everbranch" />
         </a>
         <div>
-            <a href="{{ route('platform.promo') }}#explore">Explore</a>
+            <a href="{{ route('platform.promo') }}#industries">Explore preview</a>
             <a href="{{ route('platform.modules.explore') }}">Branches</a>
-            <a href="{{ route('platform.promo') }}#guide-tab-websites">Websites</a>
-            <a href="{{ route('platform.plans') }}">Plans</a>
+            @unless($inSetup || request()->routeIs('platform.plans'))
+                <a href="{{ route('platform.plans') }}">Plans &amp; trial</a>
+            @endunless
             <a href="{{ route('login') }}">Log in</a>
-            <a class="eb-studio-support-nav__cta" href="{{ route('platform.plans') }}"><x-everbranch.action-leaf />Pricing</a>
+            @if($inSetup)
+                <a class="eb-studio-support-nav__cta" href="{{ route('platform.plans') }}">Plans &amp; trial</a>
+            @else
+                <a class="eb-studio-support-nav__cta" href="{{ route('platform.start') }}">Get Started<span> with Everbranch</span></a>
+            @endif
         </div>
     </nav>
 </header>
-@include('platform.partials.ask-everbranch')
+@if(request()->routeIs('platform.contact'))
+    @include('platform.partials.ask-everbranch')
+@endif
