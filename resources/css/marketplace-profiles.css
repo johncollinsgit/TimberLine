@@ -37,10 +37,13 @@
     .craft-floor.community-floor { width: 100%; margin-top: 0; }
     .community-floor .craft-feed > .craft-post { border-inline: 0; border-radius: 0; margin-bottom: 10px; }
     .community-floor .craft-feed > .craft-post:first-child { border-top: 0; }
-    .post-clip { aspect-ratio: 4/5; width: 100%; }
+    .post-clip { width: 100%; aspect-ratio: 7/6; max-height: 42svh; }
+    .post-clip .post-clip-backdrop { display: none; }
+    .post-clip img { object-fit: cover; object-position: center 20%; }
+    .community-floor .post-media img, .community-floor .community-photo { max-height: 42svh; }
     .community-floor .craft-post .market-film-stage { border-radius: 0; }
     .community-floor .post-copy { padding: 10px 14px; }
-    .community-floor .post-title h2 { font-size: 20px; }
+    .community-floor .post-title h2 { font-size: 20px; text-wrap: balance; }
     .community-floor .post-copy p { margin: 5px 0 0; font-size: 15px; line-height: 1.4; }
     .community-floor .post-title .post-share { margin-right: -8px; }
     .community-floor .craft-post > header { padding: 5px 12px; gap: 8px; }

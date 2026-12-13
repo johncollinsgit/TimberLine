@@ -4092,3 +4092,9 @@ Monarch import live under More account options. Show accounts opens the full
 account list, and former connections stay collapsed until requested. Connection
 management remains on each bank card. Desktop and phone browser flows cover the
 controls and provider actions.
+
+## Markets & Makers mobile feed and shop
+
+The first post sits below the wordmark. **Menu** holds Following, Community and Watch. The phone dock keeps Shorts. On the Following feed, **All makers** returns to discovery.
+
+In Shop, swipe through the category photos or use the filter button next to search. Tap a product’s photo, name or price to open its details. The maker logo opens the profile and the bookmark saves the product. Size and scent information stays on the product page. Each row aligns prices even when titles wrap.

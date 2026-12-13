@@ -88,8 +88,8 @@
     .painted-sell { min-height: 0; padding: 1.35rem var(--market-gutter) 5rem; }
     /* Keep the page heading available to screen readers without a second banner. */
     .painted-feed { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-    .market-masthead:has(.painted-feed) .site-header { padding-block: 2px; }
-    .market-masthead:has(.painted-feed) .market-wordmark { width: 106px; }
+    body:has(.painted-feed, .market-shop-intro, .mm-profile) .site-header { padding-block: 2px; }
+    body:has(.painted-feed, .market-shop-intro, .mm-profile) .site-header .market-wordmark { width: 106px; }
     .sell-invitation { width: 100%; }
     .market-guest-account #main {
         justify-content: flex-start; padding: clamp(1.5rem, 4vh, 2.5rem) 6vw clamp(4rem, 12vh, 8rem);

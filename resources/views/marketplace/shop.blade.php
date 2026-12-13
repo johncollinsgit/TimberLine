@@ -6,10 +6,10 @@
     $isBrowsing = ! $category && ! array_filter($filters, fn ($value) => filled($value)) && $listings->currentPage() === 1;
     $shopUrl = $category ? route('marketplace.public.shop.category', $category['slug']) : route('marketplace.public.shop');
     $spotlight = $isBrowsing ? $storeGoods->first(fn ($item) => filled($item['photo_url']) && isset($item['price_cents']) && ($item['purchase_mode'] ?? '') !== 'quote') : null;
-    $primaryCategories = $isBrowsing ? $categories->take(6) : $categories;
+    $desktopCategoryCount = 6;
     $hasGoods = $listings->isNotEmpty() || ($listings->currentPage() === 1 && $storeGoods->isNotEmpty());
 @endphp
-<div class="market-shop">
+<div @class(['market-shop', 'shop-browse' => $isBrowsing])>
     <header class="market-shop-intro">
         @if($category)<a class="back-link" href="{{ route('marketplace.public.shop', $otherFilters) }}">All goods</a>@endif
         <h1>{{ $category['name'] ?? 'Shop handmade goods' }}</h1>
@@ -18,7 +18,7 @@
             @include('marketplace.partials.icon', ['name' => 'search'])
             <input id="goods-query" name="q" type="search" placeholder="Search goods or makers" maxlength="100" value="{{ $filters['q'] ?? '' }}">
             @foreach(Arr::only($otherFilters, ['budget', 'city', 'delivery']) as $key => $value)<input type="hidden" name="{{ $key }}" value="{{ $value }}">@endforeach
-            <button type="submit">Search</button>
+            <button type="submit" aria-label="Search"><span>Search</span>@include('marketplace.partials.icon', ['name' => 'search'])</button>
         </form>
     </header>
 
@@ -38,7 +38,7 @@
 
     <nav class="shop-collections {{ $isBrowsing ? '' : 'shop-collections-compact' }}" aria-label="Shop by category">
         @if($isBrowsing)<div class="shop-collection-header"><h2>Shop by category</h2>
-            @if($categories->count() > $primaryCategories->count())
+            @if($categories->count() > $desktopCategoryCount)
                 <details class="shop-more-categories"><summary>All categories</summary>
                     <div>@foreach($categories as $item)<a href="{{ route('marketplace.public.shop.category', $item['slug']) }}">{{ $item['name'] }}</a>@endforeach</div>
                 </details>
@@ -46,8 +46,8 @@
         </div>@endif
         <div class="shop-collection-list">
             @if(! $isBrowsing)<a class="shop-all-goods" href="{{ route('marketplace.public.shop', $otherFilters) }}">All goods</a>@endif
-            @foreach($primaryCategories as $item)
-                <a class="shop-collection" href="{{ route('marketplace.public.shop.category', ['categorySlug' => $item['slug'], ...$otherFilters]) }}" @if(($category['slug'] ?? '') === $item['slug']) aria-current="page" @endif>
+            @foreach($categories as $item)
+                <a @class(['shop-collection', 'phone-category' => $isBrowsing && $loop->index >= $desktopCategoryCount]) title="{{ $item['name'] }}" href="{{ route('marketplace.public.shop.category', ['categorySlug' => $item['slug'], ...$otherFilters]) }}" @if(($category['slug'] ?? '') === $item['slug']) aria-current="page" @endif>
                     @if($item['photo'])<img src="{{ $item['photo'] }}" alt="" width="300" height="220" loading="{{ $isBrowsing && $loop->index < 4 ? 'eager' : 'lazy' }}">@endif
                     <span>{{ $item['name'] }}</span>
                 </a>
@@ -57,10 +57,13 @@
 
     <section class="shop-shelves" aria-label="Products">
         <div class="shop-shelf-tools">
-            <h2>{{ filled($filters['q'] ?? null) ? 'Search results' : ($category ? 'Products' : 'Finds from the makers') }}</h2>
+            <h2>{{ filled($filters['q'] ?? null) ? 'Search results' : 'Products' }}</h2>
             @if($isBrowsing)<a class="shop-price-shortcut" href="{{ route('marketplace.public.shop', ['budget' => 25]) }}">$25 or less</a>@endif
             <details class="shop-refine" @if(filled($filters['delivery'] ?? null) || filled($filters['city'] ?? null) || filled($filters['budget'] ?? null)) open @endif>
-                <summary>Filters</summary>
+                <summary aria-label="Filters" title="Filters">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M3 7h4m5 0h9M3 17h9m5 0h4"/><circle cx="9.5" cy="7" r="2.5"/><circle cx="14.5" cy="17" r="2.5"/></svg>
+                    <span>Filters</span>
+                </summary>
                 <form method="get" action="{{ $shopUrl }}">
                     @if(filled($filters['q'] ?? null))<input type="hidden" name="q" value="{{ $filters['q'] }}">@endif
                     <label>Price<select name="budget"><option value="">Any price</option>@foreach([25,50,100] as $budget)<option value="{{ $budget }}" @selected(($filters['budget'] ?? '') == $budget)>${{ $budget }} or less</option>@endforeach</select></label>

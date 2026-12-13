@@ -300,3 +300,85 @@ test('market list and map select the same dates at a shared location', async ({ 
     await page.getByRole('button', { name: 'Search this map area' }).click();
     await expect(page).toHaveURL(/\/markets\?south=/);
 });
+
+test('feed starts with a post and moves Following into the phone menu', async ({ page }) => {
+    for (const signedIn of [false, true]) {
+        await loadPublicPages(page, signedIn);
+        const feed = page.locator('#feed');
+        await expect(feed.locator('.feed-tabs')).toHaveCount(0);
+        for (const width of [278, 320, 390, 430]) {
+            await page.setViewportSize({ width, height: 844 });
+            await page.evaluate(() => document.fonts.ready);
+            await expect(page.locator('.community-rail')).toBeHidden();
+            const first = await feed.locator('article').first().boundingBox();
+            expect(first!.y, 'First post at ' + width).toBeLessThanOrEqual(60);
+            expect(first!.width).toBeGreaterThanOrEqual(width - 2);
+            expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width + 1);
+        }
+        const nav = page.getByRole('navigation', {name: 'Mobile navigation'});
+        await nav.locator('summary').click();
+        await expect(nav.getByRole('link', {name: 'Following'})).toHaveAttribute('href', /\/\?feed=following#feed$/);
+        await expect(nav.getByRole('link', {name: 'Watch', exact: true})).toBeVisible();
+        await expect(nav.getByRole('link', {name: 'Community', exact: true})).toBeVisible();
+        await page.keyboard.press('Escape');
+    }
+});
+
+test('product grids align prices and preserve three independent tap targets', async ({ page }) => {
+    for (const name of ['guest-catalog', 'member-products']) {
+        await page.route('**/' + name, route => route.fulfill({
+            contentType: 'text/html',
+            body: readFileSync('storage/framework/testing/marketplace-console/' + name + '.html', 'utf8')
+                .replaceAll('https://marketsandmakers.test', new URL(route.request().url()).origin)
+                .replaceAll('http://localhost', new URL(route.request().url()).origin),
+        }));
+    }
+    await page.route('https://theforestrystudio.com/**', route => route.abort());
+    for (const name of ['guest-catalog', 'member-products']) {
+        await page.setViewportSize({width: 320, height: 900});
+        await page.goto('/' + name);
+        const grid = page.locator('.market-product-grid').first();
+        const card = grid.locator('.shop-maker-card:has(.shop-save-action)').first();
+        await expect(card.locator('.shop-maker-icon')).toHaveAttribute('href', /\/makers\/modern-forestry-nmeiji$/);
+        await expect(card.locator('.shop-product-link')).toHaveAttribute('href', /\/shop\/goods\/modern-forestry-nmeiji\//);
+        await expect(card.locator('.shop-save-action')).toHaveAccessibleName(/save /i);
+        await expect(grid).not.toContainText('Preview and save');
+        await expect(grid).not.toContainText('16oz Cotton Wick');
+        for (const width of [320, 390, 430, 768, 1360]) {
+            await page.setViewportSize({width, height: 900});
+            await page.evaluate(async () => {
+                window.scrollTo({top: 0, behavior: 'instant'});
+                await document.fonts.ready;
+            });
+            if (width <= 430 && name === 'guest-catalog') expect((await grid.boundingBox())!.y).toBeLessThan(300);
+            const positions = await grid.locator('.shop-maker-card').evaluateAll(items => items.map(el =>
+                ['.shop-maker-photo', 'h3', '.shop-price'].map(selector => el.querySelector(selector)!.getBoundingClientRect().top)));
+            expect(positions.length).toBeGreaterThan(2);
+            for (const row of positions) {
+                const peers = positions.filter(p => Math.abs(p[0] - row[0]) <= 1);
+                for (const other of peers) {
+                    expect(Math.abs(row[1] - other[1])).toBeLessThanOrEqual(1);
+                    expect(Math.abs(row[2] - other[2])).toBeLessThanOrEqual(1);
+                }
+            }
+            expect(Math.abs(positions[0][0] - positions[1][0])).toBeLessThanOrEqual(1);
+            await card.evaluate(el => el.scrollIntoView({block: 'center', behavior: 'instant'}));
+            await expect(card).toBeInViewport({ ratio: 1 });
+            const hits = await card.evaluate(el => {
+                const hit = (selector: string, target: string) => {
+                    const b = el.querySelector(selector)!.getBoundingClientRect();
+                    return !!document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2)?.closest(target);
+                };
+                const save = el.querySelector('.shop-save-action')!;
+                return [
+                    hit('.shop-maker-photo', '.shop-product-link'), hit('.shop-price', '.shop-product-link'),
+                    hit('.shop-maker-icon', '.shop-maker-icon'), hit('.shop-save-action', '.shop-save-action'),
+                    save.clientWidth >= 44 && save.clientHeight >= 44,
+                    parseFloat(getComputedStyle(save, '::before').width) <= 26,
+                    document.documentElement.scrollWidth <= innerWidth + 1,
+                ];
+            });
+            expect(hits, name + ' at ' + width).not.toContain(false);
+        }
+    }
+});

@@ -52,7 +52,9 @@
                 </details>
             @endif
         </div>
-        @if($caption = Str::limit($kind === 'maker' ? $maker->story : $record->description, 200))<p>{{ $caption }}</p>@endif
+        @if($caption = Str::limit($kind === 'maker' ? $maker->story : $record->description, 200))
+            <p>@if(Str::endsWith($caption, 'https://marketsandmakers.com/sell')){{ Str::beforeLast($caption, 'https://marketsandmakers.com/sell') }} <a class="text-link" href="{{ route('marketplace.public.sell') }}">Start a maker page</a>@else{{ $caption }}@endif</p>
+        @endif
         @unless($kind === 'video')
             <div class="post-tools">
                 <a class="post-action" href="{{ $url }}">{{ $kind === 'listing' ? 'Shop this piece' : 'Visit shop' }}</a>

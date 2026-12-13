@@ -19,6 +19,13 @@ class Maker extends Model
         return preg_match('/^[a-z0-9-]+$/D', $this->slug) && is_file(public_path($path.'-cover.webp')) ? '/'.$path : null;
     }
 
+    public function avatarUrl(): ?string
+    {
+        $art = $this->channelArt();
+
+        return $art ? $art.'-avatar.webp' : ($this->image_url ?? null);
+    }
+
     public function videoTrustVersion(): ?string
     {
         return $this->status === 'approved' ? ($this->private_details['video_trust']['version'] ?? null) : null;

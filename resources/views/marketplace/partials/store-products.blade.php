@@ -6,12 +6,12 @@
                 @continue(! $product['selected'])
                 @php($item = $product['selected'])
                 @php($variant = $item->snapshot)
-                <article class="product-card" id="{{ $product['anchor'] }}">
-                    <div class="product-image">
-                        @if(filled($variant['photo'] ?? null))<img src="{{ $variant['photo'] }}" alt="{{ $item->title }}" loading="lazy" width="600" height="700">@endif
-                    </div>
-                    <div class="product-meta"><a href="{{ route('marketplace.public.maker', $item->maker->slug) }}">{{ $item->maker->name }}</a></div>
-                    <div class="product-title"><h3>{{ $item->title }}</h3><span>${{ number_format($variant['price_cents'] / 100, 2) }}</span></div>
+                <article class="shop-maker-card" id="{{ $product['anchor'] }}">
+                    @include('marketplace.partials.shop-product-tile', [
+                        'tile' => ['url' => $variant['available'] ? route('marketplace.public.selected-catalog.visit', $item->id) : null,
+                            'title' => $item->title, 'photo' => $variant['photo'] ?? null, 'price' => $variant['price_cents']],
+                        'slug' => $item->maker->slug, 'name' => $item->maker->name, 'avatar' => $item->maker->avatarUrl(),
+                    ])
                     <div class="shop-product-options">
                         @if($product['variants']->count() > 1)
                             <fieldset class="store-product-options">
@@ -28,7 +28,6 @@
                         @endif
                         @if($variant['available'])
                             @if(($variant['stock'] ?? 0) > 0)<p>{{ $variant['stock'] }} available online</p>@endif
-                            <a class="text-link" href="{{ route('marketplace.public.selected-catalog.visit', $item->id) }}">View product</a>
                         @else
                             <p>Sold out at the maker’s store</p>
                         @endif

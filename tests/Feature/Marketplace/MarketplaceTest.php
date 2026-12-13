@@ -192,14 +192,15 @@ test('shop filters and saved searches open the dedicated shop with approved good
         ->assertOk()->assertDontSee($visible['listing']->title)->assertSee('Explore all goods');
     config(['marketplace.checkout_enabled' => false]);
     $this->get($base.'/makers/'.$visible['maker']->slug.'?section=products')
-        ->assertOk()->assertSee('Preview and save')->assertDontSee('class="product-tag">Ships to you', false);
+        ->assertOk()->assertSee('/products/'.$visible['listing']->slug)->assertDontSee('Preview and save')->assertDontSee('class="product-tag">Ships to you', false);
     $this->get($base.'/products/'.$visible['listing']->slug)->assertOk()->assertSee('Online ordering is unavailable');
 });
 
 test('the empty native shop offers real maker products and respects price, category and fulfillment filters', function (): void {
     $maker = Maker::create(['name' => 'Modern Forestry', 'slug' => 'modern-forestry-nmeiji', 'city' => 'Powdersville', 'story' => 'Local test maker.', 'status' => 'approved']);
     $base = 'https://marketsandmakers.test/shop';
-    $this->get($base)->assertOk()->assertSee('Shop by category')->assertSee('Christmas Garland')->assertSee('Preview and save')
+    $this->get($base)->assertOk()->assertSee('Shop by category')->assertSee('Christmas Garland')->assertDontSee('Preview and save')
+        ->assertSee('aria-label="Visit Modern Forestry"', false)->assertDontSee('16oz Cotton Wick')->assertSee('/shop/goods/modern-forestry-nmeiji/christmas-garland')
         ->assertSee('Search goods or makers')->assertDontSee('The good things are on their way.')->assertDontSee('✳');
     $this->get($base.'?q=garland&budget=50')->assertOk()->assertViewHas('storeGoods', fn ($items) => $items->pluck('title')->all() === ['Christmas Garland']);
     $this->get($base.'?q=garland&budget=25')->assertOk()->assertSee('No matching goods today.')->assertViewHas('storeGoods', fn ($items) => $items->isEmpty());
