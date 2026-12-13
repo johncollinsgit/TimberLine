@@ -1,5 +1,17 @@
 <?php
 
+$forestryArchive = [];
+foreach ([
+    'pjLC3q3C0A0', 'BwxFTa6dSPw', 'GntVIlHJFPE', 'HJQGK6W-G5c', 'FbOw56bo94M', '6mNT1wiHbqw',
+    'IKAfYkxZ2EE', '6pvPXzNBQBY', 'eFwy1e2O64Q', '18cyYT7F69s', 'X7iGeYZvK5k',
+] as $episode) {
+    $forestryArchive[$episode] = [
+        'maker_slug' => 'modern-forestry-nmeiji',
+        'channel_id' => 'UCbzQ9XZQutOW1ufaeD0tPFg',
+        'poster' => 'images/marketplace/modern-forestry-podcast/'.$episode.'.webp',
+    ];
+}
+
 return [
     'maker_invitation' => 'Sell your products, find new customers, find great markets, find your maker friends.',
     // Default discovery window: Upstate South Carolina and nearby communities.
@@ -60,6 +72,7 @@ return [
     'currency' => 'USD',
     'youtube_read_key' => env('MARKETPLACE_YOUTUBE_READ_KEY'),
     'youtube_films' => [
+        ...$forestryArchive,
         'HvqxBaLTTiY' => [
             'maker_slug' => 'modern-forestry-nmeiji',
             'channel_id' => 'UCbzQ9XZQutOW1ufaeD0tPFg',
