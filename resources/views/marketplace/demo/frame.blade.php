@@ -6,7 +6,7 @@
 @section('content')
 <article class="mm-profile trade-sample" data-trial>
     <header class="try-banner">
-        <div><strong>Interactive demo</strong><span>Fictional shops and events. Nothing is charged, sent or saved when you leave.</span></div>
+        <div><strong>Interactive demo</strong><span>Sample data. Nothing is charged, sent or saved.</span></div>
         <button type="button" class="try-link" data-reset>Reset demo</button>
     </header>
     <nav class="try-switch" aria-label="Choose a demo view">

@@ -7,15 +7,19 @@
 @endsection
 @section('visitor')
 <header class="mm-profile-header">
-    <div class="mm-profile-cover"><img src="/images/marketplace/welcome/blue-ridge.webp" width="1280" height="360" alt="Watercolor of the Blue Ridge at sunrise"></div>
-    <div class="mm-profile-identity">
+    <div class="try-hero">
+        <div class="mm-profile-cover"><img src="/images/marketplace/welcome/blue-ridge.webp" width="1280" height="360" alt="Watercolor of the Blue Ridge at sunrise"></div>
         @include('marketplace.demo.logo', ['kind' => 'soap'])
-        <h1>Rill &amp; Fern Soap Co.</h1>
-        <p class="mm-profile-location">Blue Ridge, Georgia · Handmade soap</p>
-        <p class="mm-profile-intro">I’m June. I pour small batches in a little studio above the creek, then cut, cure and wrap each bar by hand. Come find my green tent on Saturday.</p>
-        <div class="mm-profile-actions">
+        <div class="mm-profile-name">
+            <h1>Rill &amp; Fern Soap Co.</h1>
+            <p class="mm-profile-location">Blue Ridge, Georgia</p>
+        </div>
+    </div>
+    <div class="try-details">
+        <p>I’m June. I pour small batches of soap in my studio above the creek, then cut, cure and wrap each bar by hand.</p>
+        <div class="try-actions">
             <button type="button" class="try-alt" data-follow aria-pressed="false">Follow maker</button>
-            <button type="button" class="try-btn" data-bag>@include('marketplace.partials.icon', ['name' => 'bag']) Demo bag (<span data-count>0</span>)</button>
+            <button type="button" class="try-btn" data-bag>@include('marketplace.partials.icon', ['name' => 'bag']) <span>Bag (<span data-count>0</span>)</span></button>
         </div>
     </div>
     <nav class="mm-profile-nav" aria-label="Shop sections">
