@@ -140,6 +140,16 @@ export function installOperations(nativeRoot) {
     const entry = document.getElementById('tw-event-calendar-entry');
     if (!entry) return;
     const target = areas.find(item => item.id === area?.id && item.profile === 'events') || areas.find(item => item.profile === 'events');
+    const actions = document.getElementById('tw-event-actions');
+    if (actions) {
+      actions.hidden = identityLost || !target;
+      for (const [selector, view, canOpen] of [['[data-run-events]', 'home', true], ['[data-booth-sales]', 'sales', admin]]) {
+        const link = actions.querySelector(selector);
+        link.hidden = !target || identityLost || !canOpen;
+        if (link.hidden) link.removeAttribute('href');
+        else link.href = '/teams/studio?' + new URLSearchParams({ tenant: root.dataset.tenant, area: target.id, view });
+      }
+    }
     entry.hidden = identityLost || !target || context?.layout !== 'calendar';
     entry.onclick = () => { if (!identityLost && window.TeamPremium?.context?.ready()) { $('search').value = ''; openArea(target, 'calendar').catch(report); } };
   }
@@ -219,7 +229,7 @@ export function installOperations(nativeRoot) {
       node.replaceChildren(el('h3', q ? 'Matching work across Events and Wholesale' : 'Assigned work across your areas'));
       try { const result = await api('/operations/work', { query: { q, mine: q ? 0 : 1, page: workPage } }); if (ticket !== personalTicket) return;
         if (!result.items.length) note('No matching area work returned. Use a work area to check source coverage and current connections.', node);
-        else table(['Work', 'Area', 'Date', 'Source'], result.items.map(i => [button(i.title, () => window.TeamOperations.open(i.area_id, i.id), 'tops-record-title'), i.area_name, date(i.starts_on), i.source]), node);
+        else table(['Work', 'Area', 'Date', 'App'], result.items.map(i => [button(i.title, () => window.TeamOperations.open(i.area_id, i.id), 'tops-record-title'), i.area_name, date(i.starts_on), i.source]), node);
         note(result.notice, node); if (workPage > 1) node.append(button('Previous area results', () => window.TeamOperations.renderPersonal(context, workPage - 1))); if (result.has_more) node.append(button('More area results', () => window.TeamOperations.renderPersonal(context, workPage + 1)));
       } catch (error) { if (ticket === personalTicket) note('Area work is unavailable: ' + error.message, node); }
     },
@@ -412,7 +422,7 @@ export function installOperations(nativeRoot) {
   }
   function renderRecords(items, parent = $('content')) {
     if (!items?.length) { empty('Ready for connected work', 'Create a draft or choose a source in Connections. Unavailable source work is never represented as an empty complete import.', parent); return; }
-    table(['Name', 'Status', 'Date', 'Source'], items.map(item => [button(item.title, () => details(item), 'tops-record-title'), el('span', label(item.status), 'tops-badge'), item.starts_on ? date(item.starts_on) : '—', item.source ? 'Connected · read only' : 'Teams']), parent);
+    table(['Name', 'Status', 'Date', 'App'], items.map(item => [button(item.title, () => details(item), 'tops-record-title'), el('span', label(item.status), 'tops-badge'), item.starts_on ? date(item.starts_on) : '—', item.source ? 'Connected · read only' : 'Teams']), parent);
   }
   function navigate(tab) { view = tab; page = 1; controls(); return load(); }
   function renderWorkflow(result) {

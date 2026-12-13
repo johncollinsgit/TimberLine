@@ -518,3 +518,11 @@ test('browser summary retains known reviewed Square sales under partial coverage
     $this->getJson($url)->assertForbidden()->assertJsonMissingPath('report.sales');
     Http::assertSentCount(2);
 });
+
+test('booth sales distinguishes a reviewed Pay link from an unlinked event', function () {
+    $linked = commerceOccurrence($this, ['_teams_enrichment' => ['commerce_event' => ['id' => 123]]]);
+    $other = commerceOccurrence($this);
+    $url = '/team/booth-sales?tenant='.$this->tenant->slug.'&area='.$this->area->id.'&event_scope=all';
+    $items = collect($this->actingAs($this->owner)->getJson($url)->assertOk()->json('items'))->keyBy('id');
+    expect($items[$linked->id]['pay_linked'])->toBeTrue()->and($items[$other->id]['pay_linked'])->toBeFalse();
+});
