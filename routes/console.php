@@ -396,6 +396,11 @@ Schedule::command('marketplace:fedex-tracking')->everyFifteenMinutes()->withoutO
     ->when(fn () => \App\Services\Marketplace\MarketplaceLabels::trackingEnabled());
 
 Schedule::command('marketplace:deliver-maker-orders')->everyFiveMinutes()->withoutOverlapping(10)->runInBackground();
+Schedule::call(function (): void {
+    if (config('marketplace.enabled')) {
+        \Illuminate\Support\Facades\DB::table('marketplace_local_ad_visits')->where('day', '<', now(config('marketplace.timezone'))->subDays(2)->toDateString())->delete();
+    }
+})->name('marketplace:prune-local-ad-visits')->dailyAt('03:15')->withoutOverlapping();
 Schedule::command('marketplace:reconcile --limit=25')->everyFiveMinutes()->withoutOverlapping(10)->runInBackground();
 
 Schedule::call(function (): void {
