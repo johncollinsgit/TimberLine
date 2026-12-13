@@ -38,6 +38,10 @@ class CommunityLoginController extends Controller
         }
         $request->session()->put('marketplace_oauth', ['provider' => $provider, 'expires' => now()->addMinutes(10)->timestamp, 'intent' => $intent]);
 
+        if ($provider === 'google') {
+            $driver->with(['prompt' => 'select_account']);
+        }
+
         return $driver->redirect();
     }
 
@@ -114,8 +118,14 @@ class CommunityLoginController extends Controller
 
     private function retry(?array $attempt): RedirectResponse
     {
-        return redirect()->route('marketplace.public.account', MemberSession::organizerIntent($attempt['intent'] ?? []))
-            ->withInput(['role' => $attempt['intent']['role'] ?? null])
+        $intent = $attempt['intent'] ?? [];
+        $role = $intent['role'] ?? null;
+        $destination = $role === 'maker' && ($intent['entry'] ?? null) === 'signin'
+            ? ['role' => 'maker', ...MemberSession::makerIntent($intent)]
+            : MemberSession::organizerIntent($intent);
+
+        return redirect()->route('marketplace.public.account', $destination)
+            ->withInput(['role' => $role])
             ->with('status', 'Social sign-in did not finish. Try again or use an email link.');
     }
 }

@@ -1,0 +1,590 @@
+{
+  "event": {
+    "name": "Very Merry Christmas Market",
+    "date": "2026-12-12",
+    "timezone": "America/New_York",
+    "opens": "12:00",
+    "closes": "16:00",
+    "setupFrom": "09:00",
+    "setupUntil": "11:00",
+    "vehiclesClearBy": "10:50",
+    "venue": "Trailblazer Park",
+    "address": "235 Trailblazer Drive, Travelers Rest, SC 29690",
+    "map": "Pavilion & Perimeter",
+    "width": 850,
+    "height": 903,
+    "tentNote": "Bring a white tent and table for marked spaces.",
+    "rosterNote": "The numbered roster leaves booth 13 blank. Festival Lawn spaces are first come, first served."
+  },
+  "booths": [
+    {
+      "id": "1",
+      "x": 47.18,
+      "y": 50.94,
+      "vendor": "Miss Lillian",
+      "zone": "Pavilion",
+      "tent": false
+    },
+    {
+      "id": "2",
+      "x": 48.47,
+      "y": 53.27,
+      "vendor": "MaraBette & Co Tea",
+      "zone": "Pavilion",
+      "tent": false
+    },
+    {
+      "id": "3",
+      "x": 49.76,
+      "y": 55.7,
+      "vendor": "Valli Designs",
+      "zone": "Pavilion",
+      "tent": false
+    },
+    {
+      "id": "4",
+      "x": 50.94,
+      "y": 57.7,
+      "vendor": "Ear to the Ground",
+      "zone": "Pavilion",
+      "tent": false
+    },
+    {
+      "id": "5",
+      "x": 52.35,
+      "y": 60.24,
+      "vendor": "Victory Garden",
+      "zone": "Pavilion",
+      "tent": false
+    },
+    {
+      "id": "6",
+      "x": 53.41,
+      "y": 62.79,
+      "vendor": "Crazy Callie Studios",
+      "zone": "Pavilion",
+      "tent": false
+    },
+    {
+      "id": "7",
+      "x": 54.59,
+      "y": 65.12,
+      "vendor": "Appalachian Revelators",
+      "zone": "Pavilion",
+      "tent": false
+    },
+    {
+      "id": "8",
+      "x": 56.35,
+      "y": 67.44,
+      "vendor": "Becca’s Beeswax Wraps",
+      "zone": "Pavilion",
+      "tent": false
+    },
+    {
+      "id": "9",
+      "x": 57.88,
+      "y": 70.21,
+      "vendor": "Loom Bloom",
+      "zone": "Pavilion",
+      "tent": false
+    },
+    {
+      "id": "10",
+      "x": 59.65,
+      "y": 72.65,
+      "vendor": "Nellie T’s",
+      "zone": "Pavilion",
+      "tent": false
+    },
+    {
+      "id": "11",
+      "x": 60.35,
+      "y": 78.18,
+      "vendor": "Salome",
+      "zone": "Perimeter",
+      "tent": true
+    },
+    {
+      "id": "12",
+      "x": 56,
+      "y": 81.84,
+      "vendor": "Sumpn Sumpn",
+      "zone": "Perimeter",
+      "tent": true
+    },
+    {
+      "id": "13",
+      "x": 49.65,
+      "y": 83.28,
+      "vendor": "",
+      "zone": "Perimeter",
+      "tent": true
+    },
+    {
+      "id": "14",
+      "x": 45.18,
+      "y": 78.29,
+      "vendor": "Humble Roots",
+      "zone": "Pavilion",
+      "tent": false
+    },
+    {
+      "id": "15",
+      "x": 43.65,
+      "y": 76.19,
+      "vendor": "Pecan Yummies",
+      "zone": "Pavilion",
+      "tent": false
+    },
+    {
+      "id": "16",
+      "x": 42.24,
+      "y": 73.64,
+      "vendor": "Holy Smokes Fish Co.",
+      "zone": "Pavilion",
+      "tent": false
+    },
+    {
+      "id": "17",
+      "x": 40.94,
+      "y": 71.32,
+      "vendor": "Robinos",
+      "zone": "Pavilion",
+      "tent": false
+    },
+    {
+      "id": "18",
+      "x": 39.76,
+      "y": 69.21,
+      "vendor": "The Painted Folk",
+      "zone": "Pavilion",
+      "tent": false
+    },
+    {
+      "id": "19",
+      "x": 38.24,
+      "y": 66.67,
+      "vendor": "Glassy Mountain Bakes",
+      "zone": "Pavilion",
+      "tent": false
+    },
+    {
+      "id": "20",
+      "x": 37.18,
+      "y": 64.34,
+      "vendor": "Blue Bike",
+      "zone": "Pavilion",
+      "tent": false
+    },
+    {
+      "id": "21",
+      "x": 35.88,
+      "y": 61.9,
+      "vendor": "Joanna Bursch Studio",
+      "zone": "Pavilion",
+      "tent": false
+    },
+    {
+      "id": "22",
+      "x": 34.71,
+      "y": 59.69,
+      "vendor": "iVIVA",
+      "zone": "Pavilion",
+      "tent": false
+    },
+    {
+      "id": "23",
+      "x": 33.06,
+      "y": 57.14,
+      "vendor": "Red Clay",
+      "zone": "Pavilion",
+      "tent": false
+    },
+    {
+      "id": "24",
+      "x": 31.06,
+      "y": 52.6,
+      "vendor": "Sweet Bites of Italy",
+      "zone": "Front & Center",
+      "tent": true
+    },
+    {
+      "id": "25",
+      "x": 28.82,
+      "y": 48.06,
+      "vendor": "Halo Dips",
+      "zone": "Front & Center",
+      "tent": true
+    },
+    {
+      "id": "26",
+      "x": 23.76,
+      "y": 42.19,
+      "vendor": "Fire Pit Nights",
+      "zone": "Front & Center",
+      "tent": true
+    },
+    {
+      "id": "27",
+      "x": 28.12,
+      "y": 39.87,
+      "vendor": "Lukens Land & Cattle",
+      "zone": "Front & Center",
+      "tent": true
+    },
+    {
+      "id": "28",
+      "x": 32.12,
+      "y": 38.1,
+      "vendor": "Stoneman’s Bee Farm",
+      "zone": "Front & Center",
+      "tent": true
+    },
+    {
+      "id": "29",
+      "x": 35.88,
+      "y": 36.32,
+      "vendor": "Douglas Piper Art",
+      "zone": "Front & Center",
+      "tent": true
+    },
+    {
+      "id": "30",
+      "x": 40,
+      "y": 34.55,
+      "vendor": "Carrie Creech Ceramics",
+      "zone": "Front & Center",
+      "tent": true
+    },
+    {
+      "id": "31",
+      "x": 42.47,
+      "y": 41.97,
+      "vendor": "Bridge City Coffee",
+      "zone": "Front & Center",
+      "tent": true
+    },
+    {
+      "id": "32",
+      "x": 44.47,
+      "y": 45.63,
+      "vendor": "Modern Forestry",
+      "zone": "Front & Center",
+      "tent": true
+    },
+    {
+      "id": "33",
+      "x": 62.59,
+      "y": 57.25,
+      "vendor": "Happy Tappy Camper",
+      "zone": "Perimeter",
+      "tent": true
+    },
+    {
+      "id": "34",
+      "x": 67.06,
+      "y": 67.66,
+      "vendor": "Sip & Sparkle",
+      "zone": "Perimeter",
+      "tent": true
+    },
+    {
+      "id": "35",
+      "x": 73.53,
+      "y": 81.4,
+      "vendor": "Barnhouse Kitchen",
+      "zone": "Perimeter",
+      "tent": true
+    },
+    {
+      "id": "36",
+      "x": 67.41,
+      "y": 82.06,
+      "vendor": "Crazy Good Kettle Corn",
+      "zone": "Perimeter",
+      "tent": true
+    },
+    {
+      "id": "37",
+      "x": 60.35,
+      "y": 87.04,
+      "vendor": "The Salted Fry",
+      "zone": "Perimeter",
+      "tent": true
+    },
+    {
+      "id": "38",
+      "x": 52.12,
+      "y": 91.36,
+      "vendor": "Broadwater Shrimp Co.",
+      "zone": "Perimeter",
+      "tent": true
+    },
+    {
+      "id": "39",
+      "x": 36.12,
+      "y": 79.29,
+      "vendor": "Project HostMobile",
+      "zone": "Perimeter",
+      "tent": false
+    },
+    {
+      "id": "40",
+      "x": 26.47,
+      "y": 72.54,
+      "vendor": "Freedom Farm",
+      "zone": "Perimeter",
+      "tent": true
+    },
+    {
+      "id": "41",
+      "x": 23.88,
+      "y": 67.44,
+      "vendor": "Saint Hazel",
+      "zone": "Perimeter",
+      "tent": true
+    },
+    {
+      "id": "42",
+      "x": 21.53,
+      "y": 62.35,
+      "vendor": "Nood Clean",
+      "zone": "Perimeter",
+      "tent": true
+    }
+  ],
+  "vendors": [
+    {
+      "name": "Miss Lillian",
+      "category": "Market vendor",
+      "booth": "1"
+    },
+    {
+      "name": "MaraBette & Co Tea",
+      "category": "Tea",
+      "booth": "2"
+    },
+    {
+      "name": "Valli Designs",
+      "category": "Market vendor",
+      "booth": "3"
+    },
+    {
+      "name": "Ear to the Ground",
+      "category": "Jewelry",
+      "booth": "4"
+    },
+    {
+      "name": "Victory Garden",
+      "category": "Market vendor",
+      "booth": "5"
+    },
+    {
+      "name": "Crazy Callie Studios",
+      "category": "Market vendor",
+      "booth": "6"
+    },
+    {
+      "name": "Appalachian Revelators",
+      "category": "Kitchenware",
+      "booth": "7"
+    },
+    {
+      "name": "Becca’s Beeswax Wraps",
+      "category": "Beeswax wraps",
+      "booth": "8"
+    },
+    {
+      "name": "Loom Bloom",
+      "category": "Market vendor",
+      "booth": "9"
+    },
+    {
+      "name": "Nellie T’s",
+      "category": "Nut butters",
+      "booth": "10"
+    },
+    {
+      "name": "Salome",
+      "category": "Market vendor",
+      "booth": "11"
+    },
+    {
+      "name": "Sumpn Sumpn",
+      "category": "Market vendor",
+      "booth": "12"
+    },
+    {
+      "name": "Humble Roots",
+      "category": "Market vendor",
+      "booth": "14"
+    },
+    {
+      "name": "Pecan Yummies",
+      "category": "Pecans",
+      "booth": "15"
+    },
+    {
+      "name": "Holy Smokes Fish Co.",
+      "category": "Seafood",
+      "booth": "16"
+    },
+    {
+      "name": "Robinos",
+      "category": "Market vendor",
+      "booth": "17"
+    },
+    {
+      "name": "The Painted Folk",
+      "category": "Market vendor",
+      "booth": "18"
+    },
+    {
+      "name": "Glassy Mountain Bakes",
+      "category": "Baked goods",
+      "booth": "19"
+    },
+    {
+      "name": "Blue Bike",
+      "category": "Watercolors",
+      "booth": "20"
+    },
+    {
+      "name": "Joanna Bursch Studio",
+      "category": "Market vendor",
+      "booth": "21"
+    },
+    {
+      "name": "iVIVA",
+      "category": "Salt",
+      "booth": "22"
+    },
+    {
+      "name": "Red Clay",
+      "category": "Soap",
+      "booth": "23"
+    },
+    {
+      "name": "Sweet Bites of Italy",
+      "category": "Italian sweets",
+      "booth": "24"
+    },
+    {
+      "name": "Halo Dips",
+      "category": "Dips",
+      "booth": "25"
+    },
+    {
+      "name": "Fire Pit Nights",
+      "category": "Market vendor",
+      "booth": "26"
+    },
+    {
+      "name": "Lukens Land & Cattle",
+      "category": "Farm products",
+      "booth": "27"
+    },
+    {
+      "name": "Stoneman’s Bee Farm",
+      "category": "Honey",
+      "booth": "28"
+    },
+    {
+      "name": "Douglas Piper Art",
+      "category": "Art & apparel",
+      "booth": "29"
+    },
+    {
+      "name": "Carrie Creech Ceramics",
+      "category": "Ceramics",
+      "booth": "30"
+    },
+    {
+      "name": "Bridge City Coffee",
+      "category": "Coffee",
+      "booth": "31"
+    },
+    {
+      "name": "Modern Forestry",
+      "category": "Candles",
+      "booth": "32"
+    },
+    {
+      "name": "Happy Tappy Camper",
+      "category": "Drinks",
+      "booth": "33"
+    },
+    {
+      "name": "Sip & Sparkle",
+      "category": "Market vendor",
+      "booth": "34"
+    },
+    {
+      "name": "Barnhouse Kitchen",
+      "category": "Pies",
+      "booth": "35"
+    },
+    {
+      "name": "Crazy Good Kettle Corn",
+      "category": "Kettle corn",
+      "booth": "36"
+    },
+    {
+      "name": "The Salted Fry",
+      "category": "Food",
+      "booth": "37"
+    },
+    {
+      "name": "Broadwater Shrimp Co.",
+      "category": "Seafood",
+      "booth": "38"
+    },
+    {
+      "name": "Project HostMobile",
+      "category": "Food truck",
+      "booth": "39"
+    },
+    {
+      "name": "Freedom Farm",
+      "category": "Farm products",
+      "booth": "40"
+    },
+    {
+      "name": "Saint Hazel",
+      "category": "Market vendor",
+      "booth": "41"
+    },
+    {
+      "name": "Nood Clean",
+      "category": "Laundry care",
+      "booth": "42"
+    }
+  ],
+  "landmarks": [
+    {
+      "id": "A",
+      "name": "Admin",
+      "x": 36.82,
+      "y": 46.95
+    },
+    {
+      "id": "B",
+      "name": "LIVA",
+      "x": 50.35,
+      "y": 29.68
+    },
+    {
+      "id": "C",
+      "name": "Market Music",
+      "x": 54.47,
+      "y": 35.99
+    },
+    {
+      "id": "D",
+      "name": "Santa’s Tent",
+      "x": 86.82,
+      "y": 42.08
+    }
+  ]
+}

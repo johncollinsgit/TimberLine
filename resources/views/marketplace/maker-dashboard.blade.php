@@ -3,6 +3,9 @@
 @section('content')
 @php($rateService=app(\App\Services\Marketplace\MarketplaceRates::class))
 <div class="page-shell"><span class="eyebrow">YOUR MAKER WORKSPACE</span><div class="heading-row"><h1>{{ $maker->name }}</h1><span class="badge">{{ ucfirst($maker->status) }}</span></div><p>Products, orders, and earnings. Everything you need to sell your goods.</p>
+@if($maker->status === 'approved' && $maker->slug === 'modern-forestry-nmeiji')
+    <a class="button secondary" href="{{ route('marketplace.public.modern-forestry.app') }}">Open Modern Forestry app</a>
+@endif
 @if($plusFeature)
     @include('marketplace.plus.feature', $plusFeature)
 @endif

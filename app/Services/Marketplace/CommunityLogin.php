@@ -10,7 +10,21 @@ class CommunityLogin
     public static function config(string $provider): array
     {
         if ($provider === 'google') {
-            return config('services.google');
+            $shared = config('services.google');
+            if (! config('marketplace.google.direct')) {
+                return $shared;
+            }
+
+            // A partial override must never mix credentials from two OAuth clients.
+            $id = config('marketplace.google.client_id');
+            $secret = config('marketplace.google.client_secret');
+            $dedicated = filled($id) || filled($secret);
+
+            return [
+                'client_id' => $dedicated ? $id : $shared['client_id'],
+                'client_secret' => $dedicated ? $secret : $shared['client_secret'],
+                'redirect' => route('marketplace.public.oauth.callback', ['provider' => 'google']),
+            ];
         }
 
         return [
