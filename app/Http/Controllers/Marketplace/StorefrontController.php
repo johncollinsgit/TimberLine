@@ -181,7 +181,7 @@ class StorefrontController extends Controller
         $eventChoices = $storeAvailable && $canPickup ? app(\App\Services\Marketplace\EventPickupOffers::class)->productChoices($listing, $identity) : [];
         $people = app(\App\Services\Marketplace\MakerProfile::class)->linkedProfiles($listing->maker);
 
-        return view('marketplace.product', [...compact('listing', 'identity', 'preferences', 'eventChoices', 'people', 'canPurchase', 'canShip'),
+        return view('marketplace.product', ['prepDays' => \App\Services\Marketplace\MakerShippingSetup::prepDays($listing), ...compact('listing', 'identity', 'preferences', 'eventChoices', 'people', 'canPurchase', 'canShip'),
             'markets' => app(\App\Services\Marketplace\MakerProfile::class)->markets($listing->maker),
             'locations' => PickupLocation::query()->whereIn('id', $canPickup ? ($listing->pickup_location_ids ?? []) : [])->whereNotIn('id', \App\Models\Marketplace\Market::select('pickup_location_id')->whereNotNull('pickup_location_id'))->where('active', true)->get()->filter(fn ($location) => app(\App\Services\Marketplace\MarketplaceMarkets::class)->pickupAvailable($listing->maker, $location->id))]);
     }
@@ -242,6 +242,7 @@ class StorefrontController extends Controller
     public function cart(Request $request, MarketplaceCheckout $checkout)
     {
         $groups = $checkout->groups($request);
+        $delivery = app(\App\Services\Marketplace\BagDelivery::class)->choices($request, $groups);
         $fedex = app(\App\Services\Marketplace\MarketplaceFedEx::class);
         $rated = $fedex->required();
         $quote = $rated ? $fedex->current($request, $groups['shipping']['lines'] ?? []) : null;
@@ -249,7 +250,7 @@ class StorefrontController extends Controller
         $pendingDelivery = $rated && isset($groups['shipping']) ? Checkout::where('session_hash', $checkout->owner($request))
             ->where('provider', 'stripe')->where('group_key', 'shipping')->where('status', 'ready')->where('expires_at', '>', now())->latest('id')->first() : null;
 
-        return view('marketplace.cart', [...compact('groups', 'quote', 'rated', 'freeShipping', 'pendingDelivery'), 'shopGroups' => app(\App\Services\Marketplace\HostedShopBag::class)->groups($request), 'shopPayReady' => config('marketplace.checkout_provider') === 'everbranch' && app(\App\Services\Marketplace\MarketplaceWallet::class)->ready(), 'checkoutReady' => $checkout->blockers() === []]);
+        return view('marketplace.cart', [...compact('groups', 'delivery', 'quote', 'rated', 'freeShipping', 'pendingDelivery'), 'shopGroups' => app(\App\Services\Marketplace\HostedShopBag::class)->groups($request), 'shopPayReady' => config('marketplace.checkout_provider') === 'everbranch' && app(\App\Services\Marketplace\MarketplaceWallet::class)->ready(), 'checkoutReady' => $checkout->blockers() === []]);
     }
 
     public function shipping(Request $request, MarketplaceCheckout $checkout, \App\Services\Marketplace\MarketplaceFedEx $fedex)
@@ -273,6 +274,13 @@ class StorefrontController extends Controller
         $checkout->add($request, Listing::query()->findOrFail($data['listing_id']), $data['quantity'], $data['group']);
 
         return redirect('/cart')->with('status', 'Added to your bag.');
+    }
+
+    public function delivery(Request $request, MarketplaceCheckout $checkout, \App\Services\Marketplace\BagDelivery $delivery)
+    {
+        $delivery->change($request, $checkout);
+
+        return redirect('/cart')->with('status', 'Delivery updated.');
     }
 
     public function remove(Request $request)

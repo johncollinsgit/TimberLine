@@ -52,7 +52,7 @@
     @endpush
     <section class="product-delivery" aria-labelledby="delivery-heading">
         <h2 id="delivery-heading">Delivery</h2>
-        @if(filled($listing->lead_time))
+        @if(!isset($prepDays) && filled($listing->lead_time))
             <p><strong>Maker’s estimate</strong> · {{ $listing->lead_time }}</p>
         @elseif(isset($prepDays))
             <p><strong>Maker’s estimate</strong> · {{ $prepDays ? $prepDays.' business '.Str::plural('day', $prepDays).' to prepare' : 'Prepared the same day' }}</p>
@@ -131,6 +131,6 @@
         @endpush
     @endif
 @else
-    @if(filled($listing->lead_time))<p><strong>Maker’s estimate</strong> · {{ $listing->lead_time }}</p>@endif
+    @if(!isset($prepDays) && filled($listing->lead_time))<p><strong>Maker’s estimate</strong> · {{ $listing->lead_time }}</p>@endif
     <p>Online ordering is unavailable for this product. You can save it to your favorites.</p>
 @endif

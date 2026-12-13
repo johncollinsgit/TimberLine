@@ -155,6 +155,7 @@ if (config('marketplace.host')) {
         Route::get('/policies/{type}', [StorefrontController::class, 'policy'])->name('policy');
         require __DIR__.'/marketplace-labels.php';
         require __DIR__.'/marketplace-delivery.php';
+        Route::post('/cart/delivery', [StorefrontController::class, 'delivery'])->middleware('throttle:30,1,mm-delivery')->name('cart.delivery');
         Route::post('/cart/shipping', [StorefrontController::class, 'shipping'])->middleware('throttle:6,1,mm-quote')->name('cart.shipping');
         Route::get('/maker/{id}/launch', [\App\Http\Controllers\Marketplace\SellerLaunchController::class, 'show'])->whereNumber('id')->name('maker.setup');
         Route::post('/maker/{id}/launch', [\App\Http\Controllers\Marketplace\SellerLaunchController::class, 'update'])->whereNumber('id')->middleware('throttle:12,1,mm-launch')->name('maker.setup.save');

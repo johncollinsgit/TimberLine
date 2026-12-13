@@ -1327,7 +1327,7 @@ test('pilot approval grants reviewed Studio and preserves an explicit HQ revocat
     expect(\App\Models\Marketplace\MakerVideo::invited($maker->id))->toBeTrue()->and($maker->fresh()->videoTrustVersion())->toBeNull();
     $this->post($base.'/videos/invitations', ['maker_id' => $maker->id, 'action' => 'remove'])->assertRedirect();
     $this->post($base.'/makers/'.$maker->id, ['status' => 'pending'])->assertRedirect();
-    $this->post($base.'/makers/'.$maker->id,['status' => 'approved'])->assertRedirect();
+    $this->post($base.'/makers/'.$maker->id, ['status' => 'approved'])->assertRedirect();
     expect(\App\Models\Marketplace\MakerVideo::invited($maker->id))->toBeFalse();
 });
 

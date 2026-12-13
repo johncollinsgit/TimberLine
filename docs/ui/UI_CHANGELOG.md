@@ -1,3 +1,11 @@
+## Markets & Makers seller pilot and delivery
+
+**Shop setup** now fits four choices in two rows. The maker menu uses two columns on phones. Choose a default preparation time under **Pickup & shipping** and override it per option. Configure one delivery method or both, and test only the ones you offer.
+
+**Delivery** brings shipping, shop pickup and dated markets together. The bag shows preparation time, pickup deadlines and separate payments. Choose a common market when all items qualify, or change one item at a time. The buyer reviews each maker’s terms.
+
+**Seller readiness** in HQ collects channel checks, postage exceptions and evidence for each maker. See the [launch checklist](../markets-and-makers/launch-checklist.md) for outstanding live gates.
+
 ## Markets & Makers orders, imports and market dates
 
 **Your orders** brings together website orders, connected store receipts, maker-confirmed purchases and verified booth sales. Tap a maker to visit the shop. Pickup and booth purchases link to the market when a public event is on the receipt. Orders stay private to the buyer.

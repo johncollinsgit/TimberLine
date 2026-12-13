@@ -650,3 +650,76 @@ test('shop prep skips weekends at the local event hour across DST and respects e
     $this->market->update(['pickup_cutoff_at' => '2027-03-11 21:00:00']);
     expect($offers->offerCutoff($offer->fresh())->toDateTimeString())->toBe('2027-03-11 21:00:00');
 });
+
+test('bag combines two makers at one event only after both qualify and accepts each policy together', function () {
+    $offer = enrolledPickup($this);
+    $maker = Maker::create(['name' => 'Oak Studio', 'slug' => 'oak-studio', 'story' => 'Prints', 'city' => 'Easley', 'status' => 'approved']);
+    $this->market->makers()->attach($maker->id, ['status' => 'approved']);
+    $other = $this->listing->replicate()->forceFill(['slug' => 'postcard', 'title' => 'Postcard', 'maker_id' => $maker->id, 'lead_time' => 'One business day']);
+    $other->save();
+    $second = $offer->replicate()->forceFill(['listing_id' => $other->id, 'maker_id' => $maker->id]);
+    $second->save();
+    $this->withSession(['marketplace_identity' => $this->shopper->id]);
+    foreach ([$this->listing, $other] as $listing) {
+        InventoryLevel::create(['listing_id' => $listing->id, 'shopify_location_gid' => $this->location->shopify_location_gid, 'quantity' => 2]);
+        $this->post($this->base.'/cart/add', ['listing_id' => $listing->id, 'group' => 'shipping', 'quantity' => 2])->assertRedirect('/cart');
+    }
+    if (getenv('MARKETPLACE_DELIVERY_FIXTURES')) {
+        $this->withVite();
+    }
+    $page = $this->get($this->base.'/cart')->assertOk()->assertSeeText('Pick up everything at one market')->assertSeeText('One business day');
+    if (getenv('MARKETPLACE_DELIVERY_FIXTURES')) {
+        file_put_contents(storage_path('framework/testing/marketplace-console/bag-together.html'), $page->getContent());
+    }
+    $choice = $page->viewData('delivery')['together'][0];
+    expect($choice['lines'])->toHaveCount(2);
+    $url = $this->base.'/cart/delivery';
+    $this->post($url, ['choice' => $choice['token']])->assertSessionHasErrors('accept');
+    $change = ['choice' => $choice['token'], 'accept' => 1];
+    $second->update(['active' => false]);
+    $this->post($url, $change)->assertSessionHasErrors('choice');
+    $cart = $this->get($this->base.'/cart')->assertOk()->assertDontSeeText('Pick up everything at one market')->viewData('groups');
+    expect(array_keys($cart))->toBe(['shipping']);
+    $second->update(['active' => true]);
+    $this->post($url, $change)->assertRedirect('/cart');
+    $page = $this->get($this->base.'/cart')->assertOk()->assertSeeText('Pickup · Winter market')->assertSeeText('Reserve by');
+    $group = 'pickup:'.$this->location->id;
+    $entries = $page->viewData('groups')[$group]['lines'];
+    expect($entries)->toHaveCount(2)->and($entries[0]['agreement'])->not->toEqual($entries[1]['agreement']);
+    $this->post($url, $change)->assertSessionHasErrors('choice');
+    $token = $page->viewData('delivery')['items'][$entries[0]['key']]['options'][0]['token'];
+    $this->post($url, ['choice' => $token])->assertRedirect('/cart');
+    $page = $this->get($this->base.'/cart')->assertOk()->assertSeeText('2 checkout groups');
+    expect($page->viewData('groups')['shipping']['lines'][0])->not->toHaveKey('agreement');
+    expect($page->viewData('groups')[$group]['lines'][0]['quantity'])->toBe(2);
+});
+
+test('bag offers the later of two markets if this variant cannot be made before the first', function () {
+    $first = enrolledPickup($this);
+    $place = $this->location->replicate()->forceFill(['name' => 'River market', 'shopify_location_gid' => 'eb:market:river']);
+    $place->save();
+    $market = $this->market->replicate()->forceFill(['slug' => 'river', 'name' => 'River market', 'pickup_location_id' => $place->id,
+        'starts_at' => '2026-12-19 15:00:00', 'ends_at' => '2026-12-19 21:00:00']);
+    $market->save();
+    $claim = $this->claim->replicate()->forceFill(['market_id' => $market->id]);
+    $claim->save();
+    $market->makers()->attach($this->maker->id, ['status' => 'approved']);
+    $first->program->replicate()->forceFill(['market_id' => $market->id, 'organizer_assignment_id' => $claim->id])->save();
+    $this->listing->update(['pickup_location_ids' => [$this->location->id, $place->id]]);
+    $first->replicate()->forceFill(['market_id' => $market->id])->save();
+    foreach ([$this->location, $place] as $spot) {
+        InventoryLevel::create(['listing_id' => $this->listing->id, 'shopify_location_gid' => $spot->shopify_location_gid, 'quantity' => 5]);
+    }
+    $this->withSession(['marketplace_identity' => $this->shopper->id]);
+    $this->post($this->base.'/cart/add', ['listing_id' => $this->listing->id, 'group' => 'shipping', 'quantity' => 1])->assertRedirect('/cart');
+    $page = $this->get($this->base.'/cart')->assertOk()->assertSeeText('Winter market')->assertSeeText('River market');
+    $choices = $page->viewData('delivery')['items'][$this->listing->id.':shipping']['options'];
+    expect($choices)->toHaveCount(2);
+    $this->maker->update(['private_details' => ['delivery' => ['processing_days' => 0, 'processing_days_by_listing' => [$this->listing->id => 3]]]]);
+    $page = $this->get($this->base.'/cart')->assertOk()->assertDontSeeText('Winter market')->assertSeeText('River market')->assertSeeText('3 business days');
+    $this->post($this->base.'/cart/delivery', ['choice' => $choices[0]['token'], 'accept' => 1])->assertSessionHasErrors('choice');
+    $valid = $page->viewData('delivery')['items'][$this->listing->id.':shipping']['options'];
+    expect($valid)->toHaveCount(1);
+    $this->post($this->base.'/cart/delivery', ['choice' => $valid[0]['token'], 'accept' => 1])->assertRedirect('/cart');
+    $this->get($this->base.'/cart')->assertOk()->assertSeeText('Pickup · River market')->assertDontSeeText('Winter market');
+});

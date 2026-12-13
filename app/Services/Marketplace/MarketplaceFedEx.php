@@ -183,7 +183,7 @@ class MarketplaceFedEx
 
     private function terms(Request $request, array $entries, array $boxes): string
     {
-        $lines = array_map(fn ($e) => [$e['listing']->id, $e['listing']->revision, $e['listing']->price_cents, $e['quantity']], $entries);
+        $lines = array_map(fn ($e) => [$e['listing']->id, $e['listing']->revision, $e['listing']->price_cents, $e['quantity'], MakerShippingSetup::prepDays($e['listing'])], $entries);
         $settings = app(MarketplaceAccess::class)->settings()->readiness;
 
         return hash('sha256', json_encode([app(MarketplaceCheckout::class)->owner($request), $this->account(), $boxes, $lines,

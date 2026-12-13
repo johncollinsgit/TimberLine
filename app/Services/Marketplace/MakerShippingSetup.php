@@ -30,6 +30,16 @@ final class MakerShippingSetup
         return $setup['processing_days_by_listing'][$listing->id] ?? $setup['processing_days'] ?? null;
     }
 
+    public static function prepEstimate(Listing $listing): ?string
+    {
+        $days = self::prepDays($listing);
+        if ($days === null) {
+            return $listing->lead_time;
+        }
+
+        return $days ? $days.' business '.($days === 1 ? 'day' : 'days') : 'Same day';
+    }
+
     public static function revision(Maker $maker): string
     {
         return hash_hmac('sha256', json_encode([$maker->id, self::forMaker($maker), EventPickupPolicy::forMaker($maker)], JSON_THROW_ON_ERROR), config('app.key'));

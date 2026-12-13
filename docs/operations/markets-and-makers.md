@@ -1,5 +1,7 @@
 # Markets and Makers
 
+Start with the [seller pilot guide](../markets-and-makers/README.md) and [launch checklist](../markets-and-makers/launch-checklist.md) for channel choice, implementation status and evidence. Native checkout is the site provider. Connected Shopify sellers can use the independent hosted channel with metered fees, subject to its own launch gates.
+
 Markets and Makers is a dedicated Everbranch merchant workspace and independent
 US/USD storefront. It sells approved Upstate South Carolina makers’ goods and
 pays makers as suppliers. Everbranch owns the catalog, allocated stock, checkout
@@ -52,10 +54,7 @@ the Teams task runtime or a tenant-resolving shell. Read the
 Source photographs are documented in `public/images/marketplace/README.md`.
 Browser checks use emulated viewports; no physical Android tablet was attached.
 
-Live selling is planned, not implemented. A future session would reference
-approved makers, published products and optional market events; resulting orders
-would still use native stock, accepted terms and original-provider payment gates.
-There is no working video, chat, stream schedule or live-session checkout.
+Watch and Shorts support published video. Invited hosts can connect live providers and the directory can link to their players. Native live shopping, synchronized carts and live chat are outstanding. A video link never bypasses purchase eligibility.
 
 ## Event pickup reservations
 
@@ -65,7 +64,7 @@ A verified organizer opens pickup for a published event with an active pickup lo
 
 A private request never charges or creates a paid order. With no allocated units the product offers **Ask maker first**. Perishable and personalized products require item-specific collection and no-show terms and a maker-approved request for that buyer and quantity. The buyer accepts the displayed item terms before adding an event pickup to the bag. Checkout verifies the original terms, entitlement and stock again. Existing paid orders keep their original agreement.
 
-The marketplace inbox delivers pickup reminders and proposal updates. A maker enters the customer’s pickup code and records who collected the goods. The private handoff record is available to authorized staff. The organizer sees aggregate counts. Resellable items have a 48-hour window after the event ends. A confirmed new pickup moves the window. The scheduler submits a due refund through the order’s original provider with a stable request key and closes the pickup after the reconciled units are refunded. Provider disputes or ambiguous refunds remain in review. Perishable and personalized no-shows go to the maker and operator under the accepted terms.
+The marketplace inbox delivers pickup reminders and proposal updates. A maker enters the customer’s pickup code and records who collected the goods. The private handoff record is available to authorized staff. The organizer sees aggregate counts. The maker sets a window of 24–168 hours after closing in 24-hour steps, defaulting to 48. The accepted terms are frozen for each order. A confirmed new pickup moves the window. The scheduler submits a due refund through the order’s original provider with a stable request key and closes the pickup after the reconciled units are refunded. Provider disputes or ambiguous refunds remain in review. Perishable and personalized no-shows go to the maker and operator under the accepted terms.
 
 For a shipping alternative the buyer supplies an address in their private order page. Staff create a customer-paid shipping invoice in the original merchant account, using the shipping reference displayed under **Pickup operations**. Stripe and Shopify use the **mm_pickup_reference** metadata/custom attribute. PayPal uses the invoice reference. The server reads the provider’s invoice, checks the reference, amount, currency and buyer, then presents the quote for explicit consent. Shipping is enabled only after a matching provider payment. Staff must void an unused invoice at its provider when instructed, so a late payment cannot race a refund.
 
@@ -300,6 +299,8 @@ Verified payment commits that reservation once; confirmed unpaid expiry restores
 marketplace availability once, without returning those units to the original
 channel. Refunds do not silently restock inventory.
 
+In production the native shipping pilot requires a verified carrier setup and an unexpired packed FedEx quote. Historical flat estimates and other local test paths do not establish shipping readiness. Review the [carrier and payment instructions](../markets-and-makers/README.md#carrier-and-exception-handling).
+
 The cart shows separate shipping and pickup-location payment groups. Multiple
 makers may share shipping; pickup items must share one eligible pickup location.
 Paid groups are cleared once while other groups remain. Pending changed terms
@@ -426,9 +427,9 @@ Open **Shorts** at `/watch?format=short` or follow a shared Short to start there
 
 For a long video, open the maker, featured market, or tagged items beside the player or below it on a phone. To feature a market, put its local market page URL on its own line in the video description. Only published markets with a matching site URL appear. Add a timed product tag in Studio to give viewers a button that jumps to the relevant moment.
 
-Watch is public at `/watch`. Customers, market organizers and other makers can browse **Starting a business**, **Behind the scenes** and **Maker showcases**, then filter short or long videos within a theme. Each post identifies the maker and links to their public business profile, videos, goods and approved upcoming market appearances. The channel has no public posting or commenting endpoint.
+Watch is public at `/watch`. A viewer can open a maker, tagged goods or a linked market. Eligible published videos allow comments and likes. Views count deduplicated native plays. Viewer reports go to operator review.
 
-A marketplace operator grants Studio access to an approved maker in **Watch review queue**. Only an active owner of that invited maker can create or submit a video at `/maker/{id}/studio`. Studio supports camera capture, file upload, editable English WebVTT, trim points and timed variant tags. The reviewer sees the trimmed output and can return it for changes or schedule publication in the marketplace time zone. Editing a published video withdraws the previous cut. Operators may select **Trust selected channel** for an invited maker. Its owner can then choose **Publish now** on individual videos. Rendering rechecks the same active trust grant before release. **Require editorial review** revokes that permission. Choosing **Submit for review** still sends a trusted maker’s video to the editorial queue. The source recording is private.
+Newly approved pilot makers get Studio with editorial review unless access has explicitly been revoked. A marketplace operator grants Studio access to an approved maker in **Watch review queue**. Only an active owner of that invited maker can create or submit a video at `/maker/{id}/studio`. Studio supports camera capture, file upload, editable English WebVTT, trim points and timed variant tags. The reviewer sees the trimmed output and can return it for changes or schedule publication in the marketplace time zone. Editing a published video withdraws the previous cut. Operators may select **Trust selected channel** for an invited maker. Its owner can then choose **Publish now** on individual videos. Rendering rechecks the same active trust grant before release. **Require editorial review** revokes that permission. Choosing **Submit for review** still sends a trusted maker’s video to the editorial queue. The source recording is private.
 
 For a PC-made episode, choose **Import a Windows Studio export** and select its approved public revision folder. The browser verifies the selected MP4 and caption file against their size and SHA-256 in `studio-package.json`. The maker reviews the proposed catalog matches and chooses the Watch theme. Draft, members-only and private manifests are ineligible. Available signed-in owners can download their product keys from **Manage your video catalog**.
 

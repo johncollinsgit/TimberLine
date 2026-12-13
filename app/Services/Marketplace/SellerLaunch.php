@@ -77,8 +77,8 @@ class SellerLaunch
     {
         $data = match ($method) {
             'shipping' => [app(MarketplaceFedEx::class)->account(), array_intersect_key(MakerShippingSetup::forMaker($maker),
-                array_flip(['shipping', 'origin', 'return', 'packages', 'items', 'processing_days']))],
-            'pickup' => EventPickupPolicy::forMaker($maker),
+                array_flip(['shipping', 'origin', 'return', 'packages', 'items', 'processing_days', 'processing_days_by_listing']))],
+            'pickup' => [EventPickupPolicy::forMaker($maker), array_intersect_key(MakerShippingSetup::forMaker($maker), array_flip(['processing_days', 'processing_days_by_listing']))],
             'shopify' => Operation::where('kind', 'mm_direct_store_install')->where('subject_id', $maker->id)
                 ->where('status', 'connected')->orderBy('id')->get()->map(fn ($row) => [
                     $row->id, $row->payload['domain'] ?? null, $row->payload['installed_at'] ?? null, $row->payload['mode'] ?? null,

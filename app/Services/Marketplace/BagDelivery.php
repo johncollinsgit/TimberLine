@@ -1,0 +1,137 @@
+<?php
+
+namespace App\Services\Marketplace;
+
+use App\Models\Marketplace\Checkout;
+use App\Models\Marketplace\Market;
+use App\Models\Marketplace\PickupLocation;
+use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
+
+/** Only move allocations in the buyer's bag. Checkout still reserves and prices them. */
+final class BagDelivery
+{
+    public function __construct(private EventPickupOffers $offers, private SellerLaunch $launch, private MarketplaceAccess $access) {}
+
+    public function choices(Request $request, array $groups): array
+    {
+        $viewer = $this->access->identity($request);
+        $cart = $request->session()->get('marketplace_cart', []);
+        $held = Checkout::where('session_hash', app(MarketplaceCheckout::class)->owner($request))
+            ->whereIn('status', ['creating', 'sending', 'unknown', 'ready', 'wallet_ready', 'wallet_session', 'wallet_submitting', 'wallet_submitted', 'wallet_unknown', 'paypal_ready', 'paypal_creating', 'paypal_approval', 'paypal_capture_sending', 'paypal_capture_unknown'])
+            ->pluck('group_key')->all();
+        $all = $items = $blocked = [];
+        $lines = collect($groups)->pluck('lines')->collapse();
+        $ids = $lines->flatMap(fn ($line) => $line['listing']->pickup_location_ids ?? [])->merge(
+            collect(array_keys($groups))->filter(fn ($group) => str_starts_with($group, 'pickup:'))->map(fn ($group) => (int) substr($group, 7))
+        )->unique();
+        $locations = PickupLocation::whereIn('id', $ids)->where('active', true)->get()->keyBy('id');
+        $markets = Market::whereIn('pickup_location_id', $ids)->get()->keyBy('pickup_location_id');
+        foreach ($lines as $line) {
+            $key = $line['key'];
+            $listing = $line['listing'];
+            $from = $cart[$key]['group'];
+            $options = [];
+            if ($listing->status === 'approved' && $listing->maker->status === 'approved' && ! in_array($from, $held, true)) {
+                $native = config('marketplace.checkout_provider') === 'everbranch';
+                $stock = $native ? $listing->levels->pluck('quantity', 'shopify_location_gid') : null;
+                if ($listing->shipping && $this->launch->allowed($listing, 'shipping') && (! $native || $stock->get('eb:shipping:'.$listing->maker_id, 0) >= $line['quantity'])) {
+                    $options['shipping'] = ['title' => 'Ship to me'];
+                }
+                if ($listing->pickup_location_ids && $this->launch->allowed($listing, 'pickup')) {
+                    foreach ($listing->pickup_location_ids as $id) {
+                        if ($markets->has($id) || ! $locations->has($id) || ($native && $stock->get('eb:pickup:'.$id, 0) < $line['quantity'])) {
+                            continue;
+                        }
+                        if (app(MarketplaceMarkets::class)->pickupAvailable($listing->maker, (int) $id)) {
+                            $options['pickup:'.$id] = ['title' => $locations[$id]->name, 'address' => $locations[$id]->address];
+                        }
+                    }
+                    if ($viewer) {
+                        foreach ($this->offers->productChoices($listing, $viewer) as $choice) {
+                            $market = $choice['offer']->market;
+                            $id = $market->pickup_location_id;
+                            if (! $choice['ready'] || $choice['max'] < $line['quantity'] || ! $locations->has($id)
+                                || $markets->get($id)?->id !== $market->id) {
+                                continue;
+                            }
+                            $options['pickup:'.$id] = [
+                                'title' => $market->name, 'address' => $market->address,
+                                'window' => $market->starts_at->copy()->timezone($market->timezone)->format('D, M j · g:i a').' – '.$market->ends_at->copy()->timezone($market->timezone)->format('g:i a T'),
+                                'cutoff' => $choice['cutoff']->copy()->timezone($market->timezone)->format('M j, g:i a T'),
+                                'terms' => $choice['terms'], 'agreement' => $choice['agreement'], 'ask_id' => $choice['ask']?->id,
+                            ];
+                        }
+                    }
+                }
+            }
+            $current = $options[$from] ?? null;
+            $heldHere = in_array($from, $held, true);
+            $changed = ($line['agreement'] ?? null) !== ($current['agreement'] ?? null)
+                || (isset($line['ask_id']) && (int) $line['ask_id'] !== ($current['ask_id'] ?? null));
+            if (! $heldHere && (! $current || $changed)) {
+                $blocked[$from] = true;
+            }
+            $items[$key] = ['current' => $current, 'held' => $heldHere, 'review' => ! $heldHere && (! $current || $changed),
+                'days' => MakerShippingSetup::prepDays($listing), 'options' => []];
+            foreach ($options as $target => $option) {
+                if (in_array($target, $held, true)) {
+                    continue;
+                }
+                $same = $from === $target;
+                if (! $same && isset($cart[$listing->id.':'.$target])) {
+                    continue;
+                }
+                $option += ['target' => $target, 'key' => $key, 'maker' => $listing->maker->name, 'title_item' => $listing->title, 'quantity' => $line['quantity']];
+                if (isset($option['agreement'])) {
+                    $all[$target][] = $option;
+                }
+                if (! $same || $changed) {
+                    $items[$key]['options'][] = $this->bundle([$option]);
+                }
+            }
+        }
+        $together = [];
+        if ($lines->count() > 1 && $lines->pluck('listing.id')->unique()->count() === $lines->count()) {
+            foreach ($all as $target => $options) {
+                if (count($options) === $lines->count() && count($groups[$target]['lines'] ?? []) !== $lines->count()) {
+                    $together[] = $this->bundle($options);
+                }
+            }
+        }
+
+        return compact('items', 'together', 'blocked', 'viewer');
+    }
+
+    private function bundle(array $options): array
+    {
+        return ['title' => $options[0]['title'], 'lines' => $options, 'token' => hash_hmac('sha256', json_encode($options, JSON_THROW_ON_ERROR), config('app.key'))];
+    }
+
+    public function change(Request $request, MarketplaceCheckout $checkout): void
+    {
+        $request->validate(['choice' => 'required|string|size:64']);
+        $plan = $this->choices($request, $checkout->groups($request));
+        $bundles = collect($plan['items'])->pluck('options')->collapse()->concat($plan['together']);
+        $choice = $bundles->first(fn ($option) => hash_equals($option['token'], $request->input('choice')));
+        if (! $choice) {
+            throw ValidationException::withMessages(['choice' => 'Availability changed. Review delivery again.']);
+        }
+        if (isset($choice['lines'][0]['agreement'])) {
+            $request->validate(['accept' => 'accepted']);
+        }
+        $cart = $request->session()->get('marketplace_cart');
+        foreach ($choice['lines'] as $option) {
+            $entry = $cart[$option['key']];
+            $listing = \App\Models\Marketplace\Listing::findOrFail($entry['listing_id']);
+            $selection = array_filter(array_intersect_key($option, ['agreement' => true, 'ask_id' => true]));
+            $this->launch->guard($listing, $option['target']);
+            $this->offers->termsFor($listing, $option['target'], $entry['quantity'], $plan['viewer'], $selection);
+            unset($cart[$option['key']],$entry['agreement'],$entry['ask_id']);
+            $entry['group'] = $option['target'];
+            $cart[$listing->id.':'.$entry['group']] = [...$entry, ...$selection];
+        }
+        $request->session()->put('marketplace_cart', $cart);
+        $request->session()->forget('marketplace_fedex_quote');
+    }
+}
