@@ -18,6 +18,10 @@
         @endforeach
         <small role="status" hidden></small>
     </section>
+    <nav id="tw-event-actions" aria-label="Event tools" hidden>
+        <a data-run-events hidden>Event calendar <span aria-hidden="true">↗</span></a>
+        <a data-booth-sales hidden>Booth sales <span aria-hidden="true">↗</span></a>
+    </nav>
 @endif
 <section id="tw-home" class="card" aria-label="Personal work overview" hidden><div id="tw-home-counts" class="actions"></div><p id="tw-home-context" class="muted"></p></section>
 <section class="teams-work-toolbar" aria-label="Work controls">
@@ -30,7 +34,7 @@
 <div class="teams-work-scope">
     <label class="teams-search-wrap" data-team-search-icon><span>Filter this view</span><input id="tw-search" type="search" placeholder="Filter this view…"></label>
     <label>Project<select id="tw-project-filter" aria-label="Project"><option value="">All accessible projects</option></select></label>
-    <label>Source<select id="tw-source-filter" aria-label="Source"><option value="all">All work</option><option value="native">Teams</option>@if(config('team_work.asana_enabled'))<option value="asana">Asana</option>@endif</select></label>
+    <label>App<select id="tw-source-filter" aria-label="App"><option value="all">All work</option><option value="native">Teams</option>@if(config('team_work.asana_enabled'))<option value="asana">Asana</option>@endif</select></label>
 </div>
 <div id="tw-filters" class="teams-filters">
     <label>View<select id="tw-mode"><option value="home">Home</option><option value="all">All work</option><option value="mine">My Tasks</option><option value="inbox">Inbox</option></select></label>

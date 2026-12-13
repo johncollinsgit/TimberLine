@@ -151,3 +151,30 @@
 @media (max-width: 700px) {
   .teams-premium #tw-daily a { align-items: flex-start; flex-flow: column; gap: 2px; font-size: 13px; padding: 7px 9px; }
 }
+
+.teams-premium #tw-daily[hidden] + #tw-event-actions { display: none; }
+.teams-premium #tw-daily:not([hidden]) + #tw-event-actions:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 0 clamp(12px, 2vw, 32px) 14px;
+}
+.teams-premium #tw-event-actions a:not([hidden]) {
+  flex: 1 1 125px;
+  min-width: 0;
+  min-height: 92px;
+  border-radius: 14px;
+  padding: 14px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  background: linear-gradient(10deg,#092a24f5,#0a241c30),url('/images/marketplace/welcome/blue-ridge.webp') center 53% / cover;
+  color: #fff;
+  font-weight: 650;
+  line-height: 1.22;
+  text-decoration: none;
+}
+.teams-premium #tw-event-actions a[data-booth-sales] {
+  background-image: linear-gradient(10deg,#092a24f5,#0a241c30),url('/images/marketplace/events/greenville-saturday-market.webp');
+}
+.teams-premium #tw-event-actions a:hover { text-decoration: underline; }
