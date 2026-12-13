@@ -18,6 +18,10 @@ class MarketplaceEventAlerts
 
     public function run(): void
     {
+        if (! config('marketplace.enabled')) {
+            return;
+        }
+
         app(MarketChangeAlerts::class)->run();
         $local = now(config('marketplace.timezone'));
         if (config('marketplace_alerts.email_enabled') && $local->isMonday() && $local->hour >= 9 && $local->hour < 18) {

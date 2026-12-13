@@ -119,7 +119,14 @@ test('an unsubscribe or STOP clears change consent and queued sends cannot survi
     $this->alerts->run();
     expect(DB::table('marketplace_alert_deliveries')->where('state', 'cancelled')->count())->toBe(2);
     Http::assertSentCount(2);
-    config(['marketplace_alerts.email_enabled' => false]);
+    config(['marketplace.enabled' => false]);
+    \Illuminate\Support\Facades\Queue::fake();
+    $this->event->update(['address' => 'Venue changed while marketplace is paused']);
+    \Illuminate\Support\Facades\Queue::assertNotPushed(\App\Jobs\NotifySavedMarketChange::class);
+    app(\App\Services\Marketplace\MarketChangeAlerts::class)->run($this->event->id);
+    $this->alerts->run();
+    Http::assertSentCount(2);
+    config(['marketplace.enabled' => true, 'marketplace_alerts.email_enabled' => false]);
     $this->event->update(['address' => 'Another venue']);
     $this->alerts->run();
     Http::assertSentCount(2);
@@ -135,6 +142,10 @@ test('a founding trial is idempotent and a weekly digest groups confirmed shops 
         DB::table('maker_plus_appearances')->insert(['market_id' => $this->event->id, 'maker_id' => $shop->id]);
         $this->post($this->base.'/account/event-alerts/makers/'.$shop->id)->assertRedirect();
     }
+    config(['marketplace.enabled' => false]);
+    $this->alerts->run();
+    Http::assertNothingSent();
+    config(['marketplace.enabled' => true]);
     $this->alerts->run();
     $this->alerts->run();
     Http::assertSentCount(1);

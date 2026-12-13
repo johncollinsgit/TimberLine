@@ -13,7 +13,7 @@ class Market extends Model
     protected static function booted(): void
     {
         static::updated(function (self $market) {
-            if ($market->wasChanged(['status', 'superseded_by_market_id', 'starts_at', 'ends_at', 'timezone', 'address']) &&
+            if (config('marketplace.enabled') && $market->wasChanged(['status', 'superseded_by_market_id', 'starts_at', 'ends_at', 'timezone', 'address']) &&
                 (config('marketplace_alerts.email_enabled') || config('marketplace_alerts.sms_enabled')) &&
                 \Illuminate\Support\Facades\DB::table('marketplace_saved_events')->where('market_id', $market->id)
                     ->where(fn ($q) => $q->whereNotNull('email_change_watch')->orWhereNotNull('sms_change_watch'))->exists()) {
