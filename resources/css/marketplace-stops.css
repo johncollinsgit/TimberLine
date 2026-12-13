@@ -1,8 +1,6 @@
 .market-stops { margin: .25rem 0 1rem; border: 1px solid var(--line); background: var(--white); border-radius: .85rem; }
 .market-stops summary { display: flex; align-items: center; min-height: 48px; padding-inline: 1rem; gap: .7rem; font-weight: 700; color: var(--leaf); cursor: pointer; }
 .market-stops summary::-webkit-details-marker { display: none; }
-.market-stops summary::after { content: ''; width: .55rem; height: .55rem; border-right: 2px solid; border-bottom: 2px solid; transform: rotate(45deg); margin: 0 .2rem .25rem auto; }
-.market-stops details[open] summary::after { transform: rotate(225deg); margin-bottom: -.25rem; }
 .market-stops [data-stop-count] { color: var(--muted); font-size: .9rem; font-weight: 500; }
 .stop-book { padding: 0 1rem 1rem; overflow-wrap: anywhere; }
 .stop-book nav, .stop-tools { display: flex; flex-wrap: wrap; gap: .4rem 1rem; align-items: center; }
@@ -28,7 +26,4 @@
     .stop-book li { grid-template-columns: 2rem minmax(0,1fr); gap: .35rem .6rem; }
     .stop-book li .stop-tools { grid-column: 2; }
     .stop-book .stop-tools { gap: .35rem .8rem; }
-}
-@media (prefers-reduced-motion: no-preference) {
-    .market-stops summary::after { transition: transform .16s ease; }
 }

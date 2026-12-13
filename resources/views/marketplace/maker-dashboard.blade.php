@@ -17,13 +17,14 @@
 @include('marketplace.partials.maker-promise')
 <button class="button">Agree and save</button></form>
 @endif
-@if($maker->status === 'approved')
-<a class="button secondary" href="{{ route('marketplace.public.booth', $maker->id) }}">My booth QR sign</a>
-@endif
 <div class="mm-shop-tools"><a class="button" href="/maker/{{ $maker->id }}/launch">Shop setup</a> <a class="text-link" href="{{ route('marketplace.public.bring', $maker->id) }}">Bring your shop</a> <a class="text-link" href="{{ route('marketplace.public.maker.profile.edit', $maker->id) }}">Edit profile</a></div>
 
 @endif
-<details class="mm-more-tools"><summary>More tools</summary><p><a class="text-link" href="#connection">{{ $maker->tenant_id ? 'Manage your Everbranch collection' : 'Set up your Everbranch connection' }}</a></p>
+<details class="mm-more-tools"><summary>More tools</summary>
+@if($maker->status === 'approved')
+<a class="text-link" href="{{ route('marketplace.public.booth', $maker->id) }}">My booth QR sign</a>
+@endif
+<p><a class="text-link" href="#connection">{{ $maker->tenant_id ? 'Manage your Everbranch collection' : 'Set up your Everbranch connection' }}</a></p>
 @if($maker->status === 'approved')<p><a class="text-link" href="{{ route('marketplace.public.pickup.maker', $maker->id) }}">Manage event pickup offers and requests</a></p>@endif
 @if($maker->status === 'approved')<p><a class="text-link" href="{{ route('marketplace.public.purchases.requests', $maker->id) }}">Review customer receipt requests</a></p>@endif
 @if($maker->status !== 'approved')<div class="notice">Your maker account is {{ $maker->status }}. Prepare your listings below; products go live after approval and checkout setup.</div>@endif

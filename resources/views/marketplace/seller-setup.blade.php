@@ -9,13 +9,13 @@
 .setup-guide .shop-title img{width:34px;height:34px;object-fit:cover;border-radius:50%}
 .setup-guide .shop-title a{margin-left:auto;flex:none;line-height:44px;font-size:14px}
 .mm-console .setup-guide .panel{padding:0 14px;margin:5px 0}
-.setup-guide summary,.setup-guide .step{display:flex;justify-content:space-between;gap:8px;align-items:center;min-height:46px;line-height:1.22;cursor:pointer;font-size:15px;text-decoration:none}
+.setup-guide summary,.setup-guide .step{display:flex;justify-content:space-between;gap:8px;align-items:center;min-height:44px;line-height:1.22;cursor:pointer;font-size:15px;text-decoration:none}
 .setup-guide summary span,.setup-guide .step span,.setup-guide .step:hover b{font-size:14px;color:#29563e;text-align:right;text-decoration:underline;text-underline-offset:3px}
 .setup-guide summary:after,.setup-guide summary::-webkit-details-marker{display:none}
 .mm-console .setup-guide details,.setup-guide .step{border:0;border-top:1px solid #dfe6dc;padding:0;margin:0}
 .mm-console .setup-guide details:first-child{border-top:0}
 .mm-console .setup-guide details[open]{padding-bottom:10px}
-.setup-guide details[open]>.setup-path{font-size:19px}
+.setup-guide details[open]>.setup-path{font-size:16px}
 .setup-guide details[open]>.setup-path span{display:none}
 .mm-console .setup-guide .choice{display:flex;flex-direction:row;gap:10px;align-items:center;padding:8px 10px;min-height:55px;line-height:1.22;font-size:15px;font-weight:650;cursor:pointer;border:1px solid #d8dfd4;border-radius:9px}
 .mm-console .setup-guide .choice:has(:checked){border-color:#275441;background:#edf4ec}
@@ -23,10 +23,20 @@
 .mm-console .setup-guide form.stack{gap:6px;margin:0}
 .mm-console .setup-guide small{display:block;font-weight:400;line-height:1.2;font-size:14px;margin-top:2px;color:#43564c}
 .mm-console .setup-guide .choice:hover{border-color:#275441}
-.mm-console .setup-guide [data-path-choice] button{margin-top:4px;min-height:44px}
+.mm-console .setup-guide [data-path-choice] button{margin-top:0;min-height:44px;font-size:16px}
 .mm-console .setup-guide .step:hover{background:#f6f8f4}
 .mm-console .setup-guide .step:hover b{font-size:inherit}
 @media(max-width:420px){.mm-console .setup-guide .panel{padding:0 10px}.setup-guide .step span{max-width:48%}}
+.setup-guide .path-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.mm-console .setup-guide .path-grid .choice{padding:6px 8px;min-height:46px;gap:7px;font-size:14px;line-height:1.12}
+.mm-console .setup-guide .choice:focus-within{outline:2px solid #254738;outline-offset:1px}
+.mm-console .setup-guide .path-grid input{width:16px;height:16px}
+.setup-guide .path-note{font-size:14px;line-height:1.35;color:#41564b;padding:3px 1px}
+.setup-guide .path-note span{display:none}
+@foreach(\App\Services\Marketplace\SellerLaunch::PATHS as $key=>$name)
+.setup-guide .path-grid:has([value="{{ $key }}"]:checked)+.path-note #how-{{ $key }}{display:block}
+@endforeach
+@media(max-width:359px){.mm-console .setup-guide .path-grid .choice{font-size:14px;gap:5px;padding:5px 6px}}
 </style>
 @endpush
 @section('content')
@@ -39,13 +49,20 @@
     @if($maker->status==='pending')<p>Profile in review</p>@endif
     <section class="panel">
         <details @if(empty($plan['path'])) open @endif>
-            <summary class="setup-path"><b>How you sell</b><span>{{ \App\Services\Marketplace\SellerLaunch::PATHS[$path] }}</span></summary>
+            <summary class="setup-path"><b id="path-title">How you sell</b><span>{{ \App\Services\Marketplace\SellerLaunch::PATHS[$path] }}</span></summary>
             <form class="stack" method="post" data-path-choice>@csrf
                 <input type="hidden" name="revision" value="{{ $revision }}">
-                @foreach(['community'=>'Share your work. Sell later.', 'shopify'=>'Keep your store checkout.', 'marketplace'=>'Set aside stock for this shop.', 'both'=>'Separate stock for each shop.'] as $key=>$description)
-                    <label class="choice"><input type="radio" name="path" value="{{ $key }}" @checked($key===$path)>
-                    <span>{{ \App\Services\Marketplace\SellerLaunch::PATHS[$key] }}<small>{{ $description }}</small></span></label>
-                @endforeach
+                <div class="path-grid" role="radiogroup" aria-labelledby="path-title">
+                    @foreach(\App\Services\Marketplace\SellerLaunch::PATHS as $key=>$name)
+                        <label class="choice"><input type="radio" name="path" value="{{ $key }}" aria-describedby="how-{{ $key }}" @checked($key===$path)>{{ $name }}</label>
+                    @endforeach
+                </div>
+                <div class="path-note" aria-live="polite">
+                    <span id="how-community">Share your work now. Sell later.</span>
+                    <span id="how-shopify">Customers check out in your Shopify store.</span>
+                    <span id="how-marketplace">Set aside stock for sales here.</span>
+                    <span id="how-both">Set aside separate stock for each checkout.</span>
+                </div>
                 @if(isset($plan['submitted']))<p>Changing checkout paths pauses selling until the new setup is reviewed.</p>@endif
                 <button class="button" name="action" value="path">Continue</button>
             </form>
@@ -73,8 +90,8 @@
                 <details><summary><b>Getting paid</b><span>Review</span></summary>
                     @if(isset($methods['shopify']))<p>Shopify pays your store directly. Confirm your commission plan and fee agreement in <a href="/maker/{{ $maker->id }}/store-catalog">your catalog</a>.</p>@endif
                     @if($native)
-                        <p>We pay approved balances by bank transfer. Confirm bank details privately with our team. <a href="/maker/{{ $maker->id }}#agreements">Review your rates</a></p>
-                        @if(isset($methods['shipping']))<p>We credit shipping and deduct actual postage and carrier changes. A negative balance carries forward and pauses label purchases.</p>@endif
+                        <p>Bank transfers require private verification. <a href="/maker/{{ $maker->id }}#agreements">Review your rates</a></p>
+                        @if(isset($methods['shipping']))<p>Shipping credits offset postage and adjustments. A negative balance pauses new labels until repaid.</p>@endif
                     @endif
                 </details>
             @endif

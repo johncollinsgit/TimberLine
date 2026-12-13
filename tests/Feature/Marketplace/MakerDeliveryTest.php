@@ -20,7 +20,11 @@ use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
 
 beforeEach(function () {
-    $this->withoutVite();
+    if (! getenv('MARKETPLACE_DELIVERY_FIXTURES')) {
+        $this->withoutVite();
+    } else {
+        $this->withVite();
+    }
     Http::preventStrayRequests();
     config(['marketplace.host' => 'marketsandmakers.test', 'marketplace.enabled' => true,
         'marketplace.checkout_provider' => 'everbranch', 'app.url' => 'https://app.theeverbranch.test']);

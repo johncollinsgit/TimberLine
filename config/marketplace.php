@@ -16,6 +16,7 @@ return [
     'google_maps' => [
         'key' => env('MARKETPLACE_GOOGLE_MAPS_KEY'),
         'map_id' => env('MARKETPLACE_GOOGLE_MAP_ID'),
+        'places' => (bool) env('MARKETPLACE_GOOGLE_MAPS_PLACES', false),
     ],
     'seller_checks' => (bool) env('MARKETPLACE_SELLER_CHECKS', false),
     'fedex' => [
