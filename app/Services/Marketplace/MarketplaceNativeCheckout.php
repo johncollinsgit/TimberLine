@@ -163,10 +163,18 @@ class MarketplaceNativeCheckout
             if ($existing = Checkout::where('uuid', $uuid)->first()) {
                 abort_unless($existing->session_hash === $owner && ($existing->snapshot['fingerprint'] ?? '') === $fingerprint, 409, 'This request has different checkout terms.');
 
+                if (in_array($existing->status, ['expired', 'cancelled'], true)) {
+                    $request->session()->forget('marketplace_fedex_quote');
+                    throw ValidationException::withMessages(['checkout' => 'That checkout closed. Review your bag and check delivery again.']);
+                }
+
                 return $existing;
             }
             $pending = Checkout::where('session_hash', $owner)->where('group_key', $group)->whereIn('provider', ['stripe', 'shop_pay', 'paypal'])->whereIn('status', ['creating', 'sending', 'ready', 'unknown', 'wallet_ready', 'wallet_session', 'wallet_submitting', 'wallet_submitted', 'wallet_unknown', 'paypal_ready', 'paypal_creating', 'paypal_approval', 'paypal_capture_sending', 'paypal_capture_unknown'])->latest('id')->first();
             if ($pending) {
+                if (in_array($pending->status, ['sending', 'unknown'], true) && ($pending->snapshot['fingerprint'] ?? '') !== $fingerprint) {
+                    throw ValidationException::withMessages(['checkout' => 'We are checking your previous payment link. Return to your bag shortly. Contact support if it stays on hold.']);
+                }
                 abort_unless(($pending->snapshot['fingerprint'] ?? '') === $fingerprint, 409, 'Your earlier checkout is still open. Complete it or wait for its confirmed expiry before starting changed terms.');
 
                 return $pending;
@@ -208,22 +216,35 @@ class MarketplaceNativeCheckout
             return app(MarketplaceWallet::class)->begin($this->prepare($request, $group, $uuid, 'shop_pay'), $request);
         }
         $checkout = $this->prepare($request, $group, $uuid);
+        if ($checkout->status === 'unknown' && $checkout->provider_session_ref) {
+            throw ValidationException::withMessages(['checkout' => 'Your payment link is under review. Check your orders before trying again.']);
+        }
         if ($checkout->status === 'ready') {
             return $checkout;
         }
         abort_unless(in_array($checkout->status, ['creating', 'unknown'], true) && $checkout->expires_at->isFuture(), 409, 'Reconcile the earlier checkout before another attempt.');
         $checkout = DB::transaction(function () use ($checkout, $request): Checkout {
             $locked = Checkout::query()->lockForUpdate()->findOrFail($checkout->id);
-            abort_unless(in_array($locked->status, ['creating', 'unknown'], true), 409, 'Checkout is already being prepared.');
+            abort_unless(in_array($locked->status, ['creating', 'unknown'], true) && ! $locked->provider_session_ref && $locked->expires_at->isFuture(), 409, 'Checkout is already being prepared.');
             if (! $locked->provider_cart) {
                 $locked->provider_cart = ['request' => $this->payload($locked, $request)];
             }
+            // Commit this phase before external calls. A crash here cannot leave a
+            // payable link, and a delayed worker must reacquire the lock before sending.
+            if ($locked->status === 'creating') {
+                $locked->provider_cart = [...$locked->provider_cart, 'before_session' => true];
+            }
+            $locked->provider_cart = [...$locked->provider_cart, 'attempt_id' => (string) Str::uuid()];
             $locked->status = 'sending';
             $locked->save();
 
             return $locked;
         });
+        $firstSend = ! empty($checkout->provider_cart['before_session']);
+        $requestStarted = false;
+        $validationRejected = false;
         try {
+            $cart = $checkout->provider_cart;
             $delivery = $checkout->snapshot['carrier']['destination'] ?? null;
             if (($checkout->group_key !== 'shipping' || $delivery) && empty($checkout->provider_cart['customer_id'])) {
                 $pickup = $checkout->snapshot['pickup'] ?? null;
@@ -233,20 +254,129 @@ class MarketplaceNativeCheckout
                 $payload = $checkout->provider_cart['request'];
                 unset($payload['customer_creation'],$payload['customer_email']);
                 $payload['customer'] = $customer->json('id');
-                $checkout->forceFill(['provider_cart' => [...$checkout->provider_cart, 'request' => $payload, 'customer_id' => $customer->json('id')]])->save();
+                $cart = [...$cart, 'request' => $payload, 'customer_id' => $customer->json('id')];
             }
 
-            $response = $this->client($checkout->snapshot['merchant'])->withHeaders(['Idempotency-Key' => 'marketplace-checkout-'.$checkout->uuid])->post('https://api.stripe.com/v1/checkout/sessions', $checkout->provider_cart['request']);
+            $client = $this->client($checkout->snapshot['merchant'])->withHeaders(['Idempotency-Key' => 'marketplace-checkout-'.$checkout->uuid]);
+            $checkout = DB::transaction(function () use ($checkout, $cart) {
+                $locked = Checkout::lockForUpdate()->findOrFail($checkout->id);
+                abort_unless($locked->status === 'sending' && ! $locked->provider_session_ref && $locked->expires_at->isFuture()
+                    && ($locked->provider_cart['attempt_id'] ?? null) === $cart['attempt_id'], 409);
+                unset($cart['before_session']);
+                $locked->update(['provider_cart' => $cart]);
+
+                return $locked;
+            });
+            $requestStarted = true;
+            $response = $client->post('https://api.stripe.com/v1/checkout/sessions', $checkout->provider_cart['request']);
+            // A malformed or missing response, conflict, 5xx or retry can still mask an open session.
+            $validationRejected = $response->status() === 400 && $response->json('error.type') === 'invalid_request_error'
+                && filled($response->json('error.param')) && ! $response->json('id');
             abort_unless($response->successful(), 502, 'Payment checkout could not be confirmed.');
             $session = $response->json();
             abort_unless(preg_match('/^cs_(test_|live_)?[A-Za-z0-9]+$/D', $session['id'] ?? '') && parse_url($session['url'] ?? '', PHP_URL_SCHEME) === 'https' && parse_url($session['url'], PHP_URL_HOST) === 'checkout.stripe.com', 502);
-            $checkout->forceFill(['status' => 'ready', 'provider_session_ref' => $session['id'], 'provider_cart' => [...$checkout->provider_cart, 'id' => $session['id'], 'url' => $session['url']]])->save();
+            $checkout = $this->attachSession($checkout, $session);
         } catch (Throwable $error) {
-            $checkout->forceFill(['status' => 'unknown', 'failure_code' => 'checkout_not_confirmed'])->save();
-            throw ValidationException::withMessages(['checkout' => 'Your checkout could not be confirmed. Retry to recover the same attempt; your stock remains held.']);
+            $released = DB::transaction(function () use ($checkout, $firstSend, $requestStarted, $validationRejected) {
+                $locked = Checkout::lockForUpdate()->findOrFail($checkout->id);
+                if ($locked->status !== 'sending' || $locked->provider_session_ref
+                    || ($locked->provider_cart['attempt_id'] ?? null) !== $checkout->provider_cart['attempt_id']) {
+                    return false;
+                }
+                if ($firstSend && ((! $requestStarted && ! empty($locked->provider_cart['before_session'])) || $validationRejected)) {
+                    $this->cancelUnsent($locked);
+
+                    return true;
+                }
+                $locked->update(['status' => 'unknown', 'failure_code' => 'checkout_not_confirmed']);
+
+                return false;
+            });
+            if ($released) {
+                $request->session()->forget('marketplace_fedex_quote');
+                throw ValidationException::withMessages(['checkout' => 'No payment link was created. Review your bag and try again.']);
+            }
+            throw ValidationException::withMessages(['checkout' => 'We are checking your payment link. Return to your bag shortly. Your items are still reserved.']);
         }
 
+        abort_unless($checkout->status === 'ready', 409, 'Check your order before trying again.');
+
         return $checkout;
+    }
+
+    /** Called only while holding the checkout lock, before any possible session or on first-request validation failure. */
+    private function cancelUnsent(Checkout $checkout): void
+    {
+        app(MarketplaceStock::class)->settle($checkout, false);
+        $checkout->update(['status' => 'cancelled', 'failure_code' => 'no_checkout_session']);
+    }
+
+    private function attachSession(Checkout $checkout, array $session): Checkout
+    {
+        return DB::transaction(function () use ($checkout, $session) {
+            $locked = Checkout::lockForUpdate()->findOrFail($checkout->id);
+            abort_unless(in_array($locked->status, ['sending', 'unknown'], true)
+                && (! $locked->provider_session_ref || $locked->provider_session_ref === $session['id']), 409);
+            $url = $session['url'] ?? null;
+            $open = ($session['status'] ?? 'open') === 'open' && $locked->expires_at->isFuture()
+                && is_string($url) && parse_url($url, PHP_URL_SCHEME) === 'https' && parse_url($url, PHP_URL_HOST) === 'checkout.stripe.com';
+            $locked->update(['status' => $open ? 'ready' : 'unknown', 'failure_code' => null,
+                'provider_session_ref' => $session['id'], 'provider_cart' => [...$locked->provider_cart, 'id' => $session['id'], 'url' => $open ? $url : null]]);
+
+            return $locked;
+        });
+    }
+
+    /** Read-only at Stripe. A missing list result can never prove that payment was impossible. */
+    public function recoverMissingSessions(int $limit): void
+    {
+        $until = now()->subMinutes(2);
+        $waiting = Checkout::where('provider', 'stripe')->whereNull('provider_session_ref')
+            ->whereIn('status', ['creating', 'sending', 'unknown'])->where('updated_at', '<=', $until)
+            ->oldest('updated_at')->orderBy('id')->limit(max(1, min(10, $limit)))->get();
+        foreach ($waiting as $attempt) {
+            try {
+                $checkout = DB::transaction(function () use ($attempt, $until) {
+                    $locked = Checkout::lockForUpdate()->findOrFail($attempt->id);
+                    if ($locked->updated_at->gt($until) || $locked->provider_session_ref || ! in_array($locked->status, ['creating', 'sending', 'unknown'], true)) {
+                        return null;
+                    }
+                    if ($locked->status === 'creating' || ! empty($locked->provider_cart['before_session'])) {
+                        $this->cancelUnsent($locked);
+
+                        return null;
+                    }
+                    $locked->update(['status' => 'unknown', 'failure_code' => 'stripe_session_review', 'updated_at' => now()]);
+
+                    return $locked;
+                });
+                if (! $checkout) {
+                    continue;
+                }
+                $cart = $checkout->provider_cart;
+                $customer = $cart['customer_id'] ?? '';
+                if (! preg_match('/^cus_[A-Za-z0-9]+$/D', $customer) || ($cart['request']['customer'] ?? null) !== $customer) {
+                    continue;
+                }
+                $merchant = $checkout->snapshot['merchant'];
+                $response = $this->client($merchant)->get('https://api.stripe.com/v1/checkout/sessions', ['customer' => $customer, 'limit' => 100]);
+                if (! $response->successful() || $response->json('has_more') !== false || ! is_array($response->json('data'))) {
+                    continue;
+                }
+                $matches = collect($response->json('data'))->filter(fn ($row) => data_get($row, 'metadata.marketplace_checkout') === $checkout->uuid
+                    && data_get($row, 'metadata.marketplace_nonce') === $checkout->snapshot['nonce']
+                    && ($row['customer'] ?? null) === $customer && ($row['livemode'] ?? null) === $merchant['livemode']
+                    && in_array($row['status'] ?? null, ['open', 'complete', 'expired'], true)
+                    && ($row['currency'] ?? null) === 'usd' && ($row['client_reference_id'] ?? null) === $checkout->uuid
+                    && preg_match('/^cs_(test_|live_)?[a-zA-Z0-9]+$/D', $row['id'] ?? ''));
+                if ($matches->count() === 1) {
+                    $this->attachSession($checkout, $matches->first());
+                }
+            } catch (Throwable) {
+                // Leave the hold and its reference available to HQ. Never log the address or payment payload.
+                \Illuminate\Support\Facades\Log::warning('Marketplace checkout recovery needs review.', ['checkout_id' => $attempt->id]);
+            }
+        }
     }
 
     private function payload(Checkout $checkout, Request $request): array
@@ -344,7 +474,7 @@ class MarketplaceNativeCheckout
         $order = DB::transaction(function () use ($checkout, $session, $pi, $gross, $net, $tax, $shipping, $mapped, $email, $address, $merchant): Order {
             DB::table('marketplace_settings')->where('id', 1)->lockForUpdate()->first();
             $checkout = Checkout::query()->lockForUpdate()->findOrFail($checkout->id);
-            abort_if($checkout->status === 'expired', 409, 'A late payment needs operator stock review.');
+            abort_if(in_array($checkout->status, ['expired', 'cancelled'], true), 409, 'A late payment needs operator stock review.');
             $order = Order::firstOrCreate(['checkout_id' => $checkout->id], ['provider' => 'stripe', 'connection_id' => null, 'provider_order_gid' => $session['id'], 'number' => 'MM-'.str_pad((string) $checkout->id, 5, '0', STR_PAD_LEFT), 'identity_id' => $checkout->identity_id, 'customer' => ['email' => $email, 'shipping_address' => ['name' => $address['name'] ?? $session['customer_details']['name'] ?? '', 'address1' => data_get($address, 'address.line1'), 'address2' => data_get($address, 'address.line2'), 'city' => data_get($address, 'address.city'), 'provinceCode' => data_get($address, 'address.state'), 'zip' => data_get($address, 'address.postal_code'), 'countryCodeV2' => data_get($address, 'address.country')]], 'email_hash' => hash('sha256', $email), 'group_key' => $checkout->group_key, 'merchandise_cents' => $gross, 'discount_cents' => $gross - $net, 'shipping_cents' => $shipping, 'tax_cents' => $tax, 'total_cents' => $session['amount_total'], 'test_mode' => ! $merchant['livemode'], 'status' => 'paid']);
             foreach ($checkout->snapshot['lines'] as $snapshot) {
                 $line = OrderLine::firstOrCreate(['order_id' => $order->id, 'provider_line_gid' => $mapped[$snapshot['listing_id']]['id']], ['video_tag_id' => $snapshot['video_tag_id'] ?? null, 'maker_id' => $snapshot['maker_id'], 'listing_id' => $snapshot['listing_id'], 'title' => $snapshot['title'], 'quantity' => $snapshot['quantity'], 'unit_price_cents' => $snapshot['price_cents'], 'maker_unit_cents' => $snapshot['maker_cents'], 'maker_total_cents' => $snapshot['maker_total_cents'] ?? null, 'rate_id' => $snapshot['rate_id'], 'discount_cents' => $snapshot['discount_unit_cents'] * $snapshot['quantity']]);

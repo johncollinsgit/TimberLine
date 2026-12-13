@@ -1330,3 +1330,114 @@ test('pilot approval grants reviewed Studio and preserves an explicit HQ revocat
     $this->post($base.'/makers/'.$maker->id,['status' => 'approved'])->assertRedirect();
     expect(\App\Models\Marketplace\MakerVideo::invited($maker->id))->toBeFalse();
 });
+
+test('FedEx checkout releases stock for an unsent or definitively rejected first session and permits a fresh quote', function (string $failure): void {
+    $f = nativeMarketFixture();
+    $address = sellerPilotFixture($f);
+    $index = 0;
+    Http::fake(function ($r) use (&$failure, &$index) {
+        if (str_ends_with($r->url(), '/shipments')) {
+            return pilotFedExResponse(++$index);
+        }
+        if (str_ends_with($r->url(), '/customers')) {
+            return $failure === 'customer' ? Http::response([], 503) : Http::response(['id' => 'cus_quote']);
+        }
+        if (str_ends_with($r->url(), '/checkout/sessions')) {
+            return $failure === 'parameter' ? Http::response(['error' => ['type' => 'invalid_request_error', 'param' => 'customer']], 400)
+                : Http::response(['id' => 'cs_test_quote', 'url' => 'https://checkout.stripe.com/c/pay/cs_test_quote']);
+        }
+        throw new LogicException('Unexpected request');
+    });
+    $base = 'https://marketsandmakers.test';
+    $this->post($base.'/cart/add', ['listing_id' => $f['listing']->id, 'quantity' => 1, 'group' => 'shipping'])->assertRedirect('/cart');
+    $quote = function () use ($base, $address) {
+        $this->post($base.'/cart/shipping', $address)->assertRedirect('/cart#shipping');
+
+        return ['group' => 'shipping', 'speed' => 'ground', 'uuid' => $this->get($base.'/cart')->viewData('quote')['uuid']];
+    };
+    $original = $quote();
+    $this->post($base.'/checkout', $original)->assertSessionHasErrors('checkout');
+    expect(Checkout::first()->status)->toBe('cancelled')->and(InventoryLevel::sum('quantity'))->toBe(5)
+        ->and(StockReservation::whereNotNull('released_at')->count())->toBe(1)->and(Order::count())->toBe(0);
+    $failure = '';
+    $retry = $quote();
+    expect($retry['uuid'])->not->toBe($original['uuid']);
+    $this->post($base.'/checkout', $retry)->assertRedirect('https://checkout.stripe.com/c/pay/cs_test_quote');
+    expect(InventoryLevel::sum('quantity'))->toBe(4);
+})->with(['customer', 'parameter']);
+
+test('FedEx checkout recovers a lost response after quote expiry without repeating payment or releasing uncertain stock', function (): void {
+    $f = nativeMarketFixture();
+    $address = sellerPilotFixture($f);
+    $state = 'wrong_nonce';
+    $sends = 0;
+    Http::fake(function ($r) use (&$state, &$sends) {
+        if (str_ends_with($r->url(), '/shipments')) {
+            return pilotFedExResponse(1);
+        }
+        if (str_ends_with($r->url(), '/customers')) {
+            return Http::response(['id' => 'cus_quote']);
+        }
+        if ($r->method() === 'POST') {
+            $sends++;
+
+            return Http::response([], 503);
+        }
+        $checkout = Checkout::first();
+        $row = ['id' => 'cs_test_quote', 'currency' => 'usd', 'livemode' => false,
+            'customer' => 'cus_quote', 'client_reference_id' => $checkout->uuid, 'url' => 'https://checkout.stripe.com/c/pay/cs_test_quote',
+            'metadata' => ['marketplace_checkout' => $checkout->uuid, 'marketplace_nonce' => $state === 'wrong_nonce' ? 'other' : $checkout->snapshot['nonce']],
+            'status' => $state === 'wrong_nonce' ? 'open' : $state, 'payment_status' => 'unpaid'];
+        if (str_contains($r->url(), '/checkout/sessions?')) {
+            expect($r->header('Stripe-Account'))->toBe(['acct_marketsfixture'])->and($r['customer'])->toBe('cus_quote');
+
+            return Http::response(['has_more' => false, 'data' => [$row]]);
+        }
+        if (str_contains($r->url(), '/checkout/sessions/cs_test_quote')) {
+            return Http::response($row);
+        }
+        throw new LogicException('Unexpected request');
+    });
+    $base = 'https://marketsandmakers.test';
+    $this->post($base.'/cart/add', ['listing_id' => $f['listing']->id, 'quantity' => 1, 'group' => 'shipping'])->assertRedirect('/cart');
+    $this->post($base.'/cart/shipping', $address)->assertRedirect('/cart#shipping');
+    $data = ['group' => 'shipping', 'speed' => 'ground', 'uuid' => $this->get($base.'/cart')->viewData('quote')['uuid']];
+    $this->post($base.'/checkout', $data)->assertSessionHasErrors('checkout');
+    $this->travel(16)->minutes();
+    $this->artisan('marketplace:reconcile')->assertSuccessful();
+    expect(Checkout::first()->failure_code)->toBe('stripe_session_review')->and(Checkout::first()->provider_session_ref)->toBeNull()
+        ->and(InventoryLevel::sum('quantity'))->toBe(4);
+    $operator = User::factory()->create(['is_active' => true, 'email_verified_at' => now()]);
+    $operator->tenants()->attach($f['tenant']->id, ['role' => 'admin', 'membership_active' => true]);
+    $this->actingAs($operator)->get('https://app.theeverbranch.test/marketplace/operations?tab=orders')
+        ->assertOk()->assertSee('Payment links needing review')->assertSee($data['uuid'])->assertDontSee('cus_quote');
+    $state = 'open';
+    $this->travel(3)->minutes();
+    $this->artisan('marketplace:reconcile')->assertSuccessful();
+    expect(Checkout::first()->status)->toBe('ready')->and(Checkout::first()->provider_session_ref)->toBe('cs_test_quote');
+    $this->get($base.'/cart')->assertOk()->assertSee('Resume secure checkout');
+    $state = 'expired';
+    $this->travel(30)->minutes();
+    $this->artisan('marketplace:reconcile')->assertSuccessful();
+    expect(Checkout::first()->status)->toBe('expired')->and(InventoryLevel::sum('quantity'))->toBe(5)->and($sends)->toBe(1);
+});
+
+test('a crashed checkout releases only provably unsent reservations once and leaves legacy attempts for review', function (): void {
+    $f = nativeMarketFixture();
+    foreach (['creating', 'before', 'ambiguous'] as $phase) {
+        $checkout = Checkout::create(['uuid' => (string) Str::uuid(), 'session_hash' => hash('sha256', $phase), 'provider' => 'stripe',
+            'group_key' => 'shipping', 'status' => $phase === 'creating' ? 'creating' : 'sending', 'expires_at' => now()->addMinutes(45),
+            'snapshot' => [], 'provider_cart' => $phase === 'before' ? ['before_session' => true] : []]);
+        app(\App\Services\Marketplace\MarketplaceStock::class)->reserve($checkout, $f['listing'], 1, 'shipping');
+    }
+    $service = app(MarketplaceNativeCheckout::class);
+    $service->recoverMissingSessions(25);
+    expect(InventoryLevel::sum('quantity'))->toBe(2);
+    $this->travel(46)->minutes();
+    $service->recoverMissingSessions(25);
+    $this->travel(3)->minutes();
+    $service->recoverMissingSessions(25);
+    expect(Checkout::where('status', 'cancelled')->count())->toBe(2)->and($checkout->fresh()->failure_code)->toBe('stripe_session_review')
+        ->and(StockReservation::whereNotNull('released_at')->count())->toBe(2)->and(InventoryLevel::sum('quantity'))->toBe(4);
+    Http::assertNothingSent();
+});
