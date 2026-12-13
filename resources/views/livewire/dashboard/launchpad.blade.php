@@ -4,6 +4,11 @@
     $hero = is_array($dashboard['hero'] ?? null) ? $dashboard['hero'] : [];
     $summaryCards = is_array($dashboard['summary_cards'] ?? null) ? $dashboard['summary_cards'] : [];
     $nextActions = is_array($dashboard['next_actions'] ?? null) ? $dashboard['next_actions'] : [];
+    $selfServiceHome = filled($experience['self_service_home'] ?? null);
+    if ($selfServiceHome) {
+        // The first shortcut is already the primary action above these rows.
+        $nextActions = array_slice($nextActions, 1);
+    }
     $pinnedModules = is_array($dashboard['pinned_modules'] ?? null) ? $dashboard['pinned_modules'] : [];
     $dateRange = is_array($dashboard['date_range'] ?? null) ? $dashboard['date_range'] : [];
     $rangeOptions = is_array($dateRange['options'] ?? null) ? $dateRange['options'] : [];
@@ -19,7 +24,7 @@
     $fieldWorkspace = $showcaseWorkspace && ($experience['use_case_profile'] ?? '') === 'field_service'
         && ($experience['workspace_focus'] ?? '') !== 'website_sales';
     $workspacePresentation = $showcaseWorkspace
-        ? app(\App\Services\Tenancy\WorkspacePresentationService::class)->forTenant($presentationTenant, ($experience['workspace_focus'] ?? '') === 'website_sales' ? 'retail' : ($fieldWorkspace ? 'field' : 'generic'))
+        ? app(\App\Services\Tenancy\WorkspacePresentationService::class)->forTenant($presentationTenant, experience: $experience)
         : null;
     $frontYardLaunch = is_array($dashboard['front_yard_launch'] ?? null) ? $dashboard['front_yard_launch'] : null;
     $workflowHealth = is_array($dashboard['workflow_automation_health'] ?? null) ? $dashboard['workflow_automation_health'] : null;
@@ -112,7 +117,7 @@
             </nav>
         @endif
 
-        @unless($fieldWorkspace)
+        @unless($fieldWorkspace || $selfServiceHome)
             @include('livewire.dashboard.partials.channel-pulse')
         @endunless
 
@@ -239,7 +244,7 @@
                     <h2>{{ $hero['label'] ?? 'Workspace readiness' }}</h2>
                     <p>{{ $hero['supporting'] ?? '' }}</p>
                 </div>
-                <a href="{{ $hero['href'] ?? route('dashboard') }}" class="eb-dashboard-kpi-value">{{ $hero['value'] ?? 'Ready' }}</a>
+                <a href="{{ $hero['href'] ?? route('dashboard') }}" class="eb-dashboard-kpi-value" @if($selfServiceHome) aria-label="{{ $hero['label'] }}" @endif>{{ $hero['value'] ?? 'Ready' }}</a>
             </div>
 
             @if($summaryCards !== [])
@@ -282,13 +287,17 @@
             </div>
         @endif
 
-        <div class="eb-dashboard-columns">
+        @if(! $selfServiceHome || $nextActions !== [])
+        <div @class(['eb-dashboard-columns' => ! $selfServiceHome])>
             <section class="eb-dashboard-panel">
                 <div class="eb-dashboard-panel__header">
                     <div>
                         <h2>Recommended next actions</h2>
                         <p>Based on your workspace and recent activity.</p>
                     </div>
+                    @if($selfServiceHome && auth()->user()?->canAccessMarketing())
+                        <a href="{{ route('marketing.modules', ['tenant' => $dashboard['tenant_slug']]) }}" class="eb-dashboard-text-link">Browse branches</a>
+                    @endif
                 </div>
 
                 <div class="eb-dashboard-rows">
@@ -301,6 +310,7 @@
                 </div>
             </section>
 
+            @unless($selfServiceHome)
             <section class="eb-dashboard-panel">
                 <div class="eb-dashboard-panel__header">
                     <div>
@@ -325,8 +335,10 @@
                     @endforelse
                 </div>
             </section>
+            @endunless
         </div>
-        @if($fieldWorkspace && $channelPulse)
+        @endif
+        @if(($fieldWorkspace || $selfServiceHome) && $channelPulse)
             <details class="eb-dashboard-sales-details">
                 <summary>Sales channels and storefront activity</summary>
                 @include('livewire.dashboard.partials.channel-pulse')

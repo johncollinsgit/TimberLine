@@ -4084,3 +4084,9 @@ Monarch import live under More account options. Show accounts opens the full
 account list, and former connections stay collapsed until requested. Connection
 management remains on each bank card. Desktop and phone browser flows cover the
 controls and provider actions.
+
+## 2026-12-13 · Returning to a new workspace
+
+New direct accounts open Home with tasks for the work they chose. A shop can start a private site, then find products and orders as they become available. A general office can open customers and files. Field crews keep job tools and see inventory and team actions according to their access. An included module alone no longer selects the service dashboard.
+
+Website lists appear when the business has a site. Opening an old list bookmark before setup explains how to begin in that workspace. Existing permission, payment and publishing requirements still apply.
