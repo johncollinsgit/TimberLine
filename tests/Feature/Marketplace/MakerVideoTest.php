@@ -915,3 +915,16 @@ it('renders an invited maker upload on the dedicated worker and serves the revie
     $this->get($watch.'/film')->assertOk()->assertHeader('Content-Type', 'video/mp4');
     $this->get($watch.'/poster.jpg')->assertOk()->assertHeader('Content-Type', 'image/jpeg');
 });
+
+it('requires the pilot maker to confirm content rights and keeps an untrusted upload in review', function () {
+    config(['marketplace.seller_checks' => true]);
+    mmEnableVideoMaker($this->maker);
+    $this->withSession(['marketplace_identity' => $this->identity->id]);
+    $cut = [...$this->draft, 'source' => UploadedFile::fake()->create('review.mp4', 16, 'video/mp4')];
+    $this->post($this->studio, $cut)->assertSessionHasErrors('rights');
+    $this->post($this->studio, [...$cut, 'rights' => 1, 'action' => 'publish'])->assertForbidden();
+    $this->post($this->studio, [...$cut, 'rights' => 1])->assertSessionHasNoErrors()->assertRedirect();
+    $video = MakerVideo::sole();
+    expect($video->studio_options['rights_confirmed_at'])->toBeString()
+        ->and($video->status)->toBe('processing')->and(Queue::pushed(RenderMarketplaceVideo::class)->sole()->trustVersion)->toBeNull();
+});

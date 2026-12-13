@@ -3,7 +3,7 @@
 @section('content')
 <div class="buyer-orders" id="orders">
     <header>
-        <a href="{{ route('marketplace.public.account') }}">← Account</a>
+        <a href="{{ route('marketplace.public.account') }}">Account</a>
         <h1>Your orders</h1>
         <a href="{{ route('marketplace.public.purchases') }}#add-receipt">Add a receipt</a>
     </header>
@@ -64,7 +64,7 @@
             @if(!empty($order['receipt']))
                 <a class="buyer-details" href="{{ $order['receipt'] }}">
                     @if(!empty($order['refund']))<span>{{ '$'.number_format($order['refund'] / 100, 2) }} refunded</span>@endif
-                    Order details <span aria-hidden="true">→</span>
+                    Order details
                 </a>
             @endif
         </article>
@@ -82,8 +82,8 @@
     @endforelse
     @if($orders->hasPages() && $orders->isNotEmpty())
         <nav class="buyer-pages" aria-label="Order history">
-            @if($orders->previousPageUrl())<a rel="prev" href="{{ $orders->previousPageUrl() }}">← Newer orders</a>@endif
-            @if($orders->nextPageUrl())<a rel="next" href="{{ $orders->nextPageUrl() }}">Older orders →</a>@endif
+            @if($orders->previousPageUrl())<a rel="prev" href="{{ $orders->previousPageUrl() }}">Newer orders</a>@endif
+            @if($orders->nextPageUrl())<a rel="next" href="{{ $orders->nextPageUrl() }}">Older orders</a>@endif
         </nav>
     @endif
     <nav class="buyer-more" aria-label="More purchases">

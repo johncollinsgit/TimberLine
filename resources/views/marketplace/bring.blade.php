@@ -84,7 +84,7 @@
 <div class="bring">
     <div class="bring-line bring-links">
         @if(!empty($maker->private_details['bring_logo']))<img src="{{ $maker->private_details['bring_logo'] }}" width="48" height="48" alt="" style="border-radius:8px;object-fit:contain" referrerpolicy="no-referrer">@endif
-        <a class="text-link" href="/maker/{{ $maker->id }}">← My workspace</a>
+        <a class="text-link" href="/maker/{{ $maker->id }}/launch">Shop setup</a>
         @if(!$draft || $review)
             <a class="text-link" href="{{ route('marketplace.public.maker.market-plan', $maker->id) }}">Choose market dates</a>
         @endif

@@ -105,6 +105,7 @@ class MarketplaceCheckout
     public function add(Request $request, Listing $listing, int $quantity, string $group): void
     {
         $this->assertAvailable($listing, $group);
+        app(SellerLaunch::class)->guard($listing, $group);
         $cart = $request->session()->get('marketplace_cart', []);
         $key = $listing->id.':'.$group;
         $total = (int) ($cart[$key]['quantity'] ?? 0) + $quantity;

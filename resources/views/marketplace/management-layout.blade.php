@@ -23,7 +23,7 @@
     <aside class="mm-sidebar" id="mm-navigation" aria-label="Markets & Makers navigation" tabindex="-1">
         <a class="mm-brand" href="{{ $consoleBase }}{{ $makerMode ? '#products' : '?tab=overview' }}"><img class="market-wordmark" src="/images/marketplace/markets-makers-wordmark.png?v=tent" width="800" height="270" alt="Markets &amp; Makers"></a>
         <div class="mm-context"><span class="mm-context-dot" aria-hidden="true"></span><div>{{ $consoleContext }}<small>{{ $makerMode ? 'Maker workspace' : ($previewMode ? 'Example workspace' : 'Merchant workspace') }}@if($consoleContextHint ?? null) · {{ $consoleContextHint }}@endif</small></div></div>
-        <button type="button" class="mm-drawer-close" data-mm-close-nav>Close navigation ×</button>
+        <button type="button" class="mm-drawer-close" data-mm-close-nav aria-label="Close navigation ×">Close</button>
         <nav aria-label="{{ $makerMode ? 'Maker workspace' : 'Marketplace operations' }}">
             @if(!$makerMode && !$previewMode)
                 <div class="mm-nav-group"><a href="{{ route('marketplace.operator.hq') }}" @if($activeTab === 'hq') aria-current="page" @endif>Markets &amp; Makers HQ</a></div>
@@ -51,7 +51,7 @@
             @endforeach
             @if(!$makerMode && !$previewMode)
                 <div class="mm-nav-group"><a href="{{ route('marketplace.operator.labels') }}" @if($activeTab === 'labels') aria-current="page" @endif>FedEx postage</a></div>
-                <div class="mm-nav-group"><p>Launch</p><a href="{{ route('marketplace.operator.launch') }}" @if($activeTab === 'launch') aria-current="page" @endif>Launch controls</a></div>
+                <div class="mm-nav-group"><p>Launch</p><a href="{{ route('marketplace.operator.sellers') }}" @if(request()->routeIs('marketplace.operator.sellers')) aria-current="page" @endif>Seller readiness</a><a href="{{ route('marketplace.operator.launch') }}" @if($activeTab === 'launch') aria-current="page" @endif>Launch controls</a></div>
                 <div class="mm-nav-group"><p>Referrals</p><a href="{{ route('marketplace.operator.referrals') }}" @if($activeTab === 'referrals') aria-current="page" @endif>Historical referrals</a></div>
                 <div class="mm-nav-group"><p>Customer service</p><a href="{{ route('marketplace.operator.support') }}" @if($activeTab === 'support') aria-current="page" @endif>Support inbox</a></div>
             @endif

@@ -147,8 +147,14 @@ class MakerVideoController extends Controller
             'tags.*.end' => 'nullable|integer|min:1|max:14400',
         ])->validate();
         $submit = $data['action'] !== 'draft';
+        if ($submit && app(\App\Services\Marketplace\SellerLaunch::class)->enforced()) {
+            $request->validate(['rights' => 'required|accepted'], ['rights.required' => 'Confirm you have permission to publish this video.']);
+        }
         $studio = app(VideoStudioOptions::class);
         $options = $studio->read($request, $maker, $submit);
+        if ($submit && $request->boolean('rights')) {
+            $options['rights_confirmed_at'] = now()->toISOString();
+        }
         $trust = $data['action'] === 'publish' ? $maker->videoTrustVersion() : null;
         abort_if($data['action'] === 'publish' && ! $trust, 403);
         $sourceUrl = ! empty($data['source_post_url']) ? \App\Services\Marketplace\MakerSocialImport::postUrl($data['source_post_url']) : null;

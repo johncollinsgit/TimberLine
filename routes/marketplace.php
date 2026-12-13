@@ -153,6 +153,11 @@ if (config('marketplace.host')) {
         });
         Route::get('/makers/{slug}/photos/{photo}', [\App\Http\Controllers\Marketplace\MakerPhotoController::class, 'show'])->whereUuid('photo')->name('maker.photo');
         Route::get('/policies/{type}', [StorefrontController::class, 'policy'])->name('policy');
+        require __DIR__.'/marketplace-labels.php';
+        require __DIR__.'/marketplace-delivery.php';
+        Route::post('/cart/shipping', [StorefrontController::class, 'shipping'])->middleware('throttle:6,1,mm-quote')->name('cart.shipping');
+        Route::get('/maker/{id}/launch', [\App\Http\Controllers\Marketplace\SellerLaunchController::class, 'show'])->whereNumber('id')->name('maker.setup');
+        Route::post('/maker/{id}/launch', [\App\Http\Controllers\Marketplace\SellerLaunchController::class, 'update'])->whereNumber('id')->middleware('throttle:12,1,mm-launch')->name('maker.setup.save');
         Route::get('/cart', [StorefrontController::class, 'cart'])->name('cart');
         Route::post('/cart/add', [StorefrontController::class, 'add'])->middleware('throttle:60,1')->name('cart.add');
         Route::post('/cart/remove', [StorefrontController::class, 'remove'])->name('cart.remove');
@@ -226,6 +231,10 @@ Route::middleware(['auth', MarketplaceAppHost::class])->prefix('marketplace')->n
 
 Route::middleware(['auth', MarketplaceAppHost::class.':operator'])->prefix('marketplace/operations')->name('marketplace.operator.')->group(function (): void {
     Route::post('/makers/{id}/plus-trial', [\App\Http\Controllers\Marketplace\MakerPlusController::class, 'grant'])->whereNumber('id')->name('plus.grant');
+    require __DIR__.'/marketplace-label-operations.php';
+    Route::get('/sellers', [\App\Http\Controllers\Marketplace\SellerLaunchController::class, 'index'])->name('sellers');
+    Route::post('/sellers/{id}', [\App\Http\Controllers\Marketplace\SellerLaunchController::class, 'review'])->whereNumber('id')->name('sellers.review');
+    Route::post('/channel-commissions/{receipt}', [\App\Http\Controllers\Marketplace\ChannelCheckoutController::class, 'matchFee'])->whereNumber('receipt')->name('commission.match');
     Route::get('/channel-commissions', [\App\Http\Controllers\Marketplace\ChannelCheckoutController::class, 'operations'])->name('channel-commissions');
     Route::get('/event-pickup', [\App\Http\Controllers\Marketplace\EventPickupOperations::class, 'index'])->name('pickup');
     Route::post('/event-pickup/lines/{line}/shipping-quote', [\App\Http\Controllers\Marketplace\EventPickupResolutionController::class, 'invoice'])->whereNumber('line')->name('pickup.quote');

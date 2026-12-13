@@ -34,19 +34,22 @@
             <strong class="total">{{ $usd($earnings['contribution']) }}</strong>
             <p>Estimated contribution from direct orders after known costs, before overhead.</p>
             <div class="facts"><span><b>{{ $usd($earnings['sales']) }}</b>Net merchandise</span><span><b>{{ $earnings['orders'] }}</b>Live orders</span><span><b>{{ $earnings['refunds'] }}</b>Units refunded</span></div>
-            @if($earnings['unknown'] || $earnings['held'])<p><a href="{{ route('marketplace.operator.index',['tab'=>'orders','from'=>$from->toDateString(),'to'=>$to->toDateString()]) }}">{{ $earnings['unknown'] }} missing processing costs · {{ $earnings['held'] }} orders excluded for review →</a></p>@endif
+            @if($earnings['unknown'] || $earnings['held'])<p><a href="{{ route('marketplace.operator.index',['tab'=>'orders','from'=>$from->toDateString(),'to'=>$to->toDateString()]) }}">{{ $earnings['unknown'] }} missing processing costs · {{ $earnings['held'] }} orders excluded for review</a></p>@endif
             <details open><summary>How this adds up</summary>
                 @foreach(['supplier'=>'Maker share','gross'=>'Retained before costs','processor'=>'Known payment costs','organizer'=>'Organizer share','shipping'=>'Shipping subsidies and refund costs'] as $key=>$label)
                     <div class="row"><span>{{ $label }}</span><b>{{ $key==='processor' && $earnings['orders']>0 && $earnings['orders']===$earnings['unknown'] ? 'Unavailable' : $usd($earnings[$key]) }}</b></div>
                 @endforeach
                 <p class="muted">Net merchandise excludes tax and shipping and reflects discounts and refunded units. Figures use order date and exclude tests. Subscription and advertising income are outside this total.</p>
             </details>
-            <a class="row" href="{{ route('marketplace.operator.channel-commissions') }}"><span>Shopify commission receivable ↗</span><b>{{ $usd($earnings['hosted']) }}</b></a>
-            <p class="muted">Tracked separately on {{ $usd($earnings['hostedSales']) }} of eligible Shopify sales. Collection is unconfirmed.</p>
+            <a class="row" href="{{ route('marketplace.operator.channel-commissions') }}"><span>Shopify commission receivable</span><b>{{ $usd($earnings['hosted']) }}</b></a>
+            <p class="muted">On {{ $usd($earnings['hostedSales']) }} in eligible Shopify sales. Matched to receipts from this period.</p>
+            @foreach(['submitted'=>'Usage submitted, net','billed'=>'Invoiced','collected'=>'Partner payments matched','due'=>'Outstanding','reversed'=>'Usage reversed','over'=>'Credits to reconcile'] as $key=>$label)
+                <div class="row"><span>{{ $label }}</span><b>{{ $usd($earnings['billing'][$key]) }}</b></div>
+            @endforeach
         </section>
         <section class="box"><h2>Needs your attention</h2><p class="muted">Open items across all dates</p>
-            @foreach($attention as [$label,$count,$url])<a href="{{ $url }}" @class(['row','todo'=>$count>0])><span>{{ $label }}</span><b>{{ $count }} →</b></a>@endforeach
-            <p class="muted"><a href="{{ route('marketplace.operator.launch') }}">Checkout readiness</a> · <a href="{{ route('marketplace.operator.support') }}">Support inbox</a> · <a href="{{ route('marketplace.operator.videos') }}">Video review</a></p>
+            @foreach($attention as [$label,$count,$url])<a href="{{ $url }}" @class(['row','todo'=>$count>0])><span>{{ $label }}</span><b>{{ $count }}</b></a>@endforeach
+            <p class="muted"><a href="{{ route('marketplace.operator.launch') }}">Checkout readiness</a> · <a href="{{ route('marketplace.operator.sellers') }}">Seller readiness</a> · <a href="{{ route('marketplace.operator.support') }}">Support inbox</a> · <a href="{{ route('marketplace.operator.videos') }}">Video review</a></p>
         </section>
     </div>
     @if($earnings['orders'])
@@ -69,7 +72,7 @@
     @include('marketplace.partials.program-hq')
     @include('marketplace.partials.local-campaigns')
     <section class="box">
-        <div class="heading-row"><h2>From a scan to a storefront</h2><a href="{{ route('marketplace.public.invite') }}">Maker QR ↗</a><a href="{{ route('marketplace.public.invite.organizer') }}">Organizer QR ↗</a></div>
+        <div class="heading-row"><h2>From a scan to a storefront</h2><a href="{{ route('marketplace.public.invite') }}">Maker QR</a><a href="{{ route('marketplace.public.invite.organizer') }}">Organizer QR</a></div>
         <div class="facts">@foreach($funnel as $key=>$n)<span><b>{{ $n }}</b>{{ $key }}</span>@endforeach</div>
         <div class="facts">@foreach($organizerFunnel as $key=>$n)<span><b>{{ $n }}</b>{{ $key }}</span>@endforeach</div>
         <p class="muted">Tagged invitation visits only. Sign-ins must finish in the same session within 24 hours. An organizer sign-in does not confirm an approved market. One owner may open multiple shops.</p>
@@ -97,7 +100,7 @@
         </section>
         <section class="box" id="promises"><h2>Community promise</h2>
             <p class="muted">Approved businesses awaiting acknowledgement. Review any reports before taking action.</p>
-            @forelse($unsigned as $shop)<a class="row" href="{{ route('marketplace.operator.maker.detail',$shop->id) }}">{{ $shop->name }} <span>Review →</span></a>
+            @forelse($unsigned as $shop)<a class="row" href="{{ route('marketplace.operator.maker.detail',$shop->id) }}">{{ $shop->name }} <span>Review</span></a>
             @empty<p>All approved shops have acknowledged the promise.</p>@endforelse
         </section>
     </div>

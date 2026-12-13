@@ -100,6 +100,11 @@ export function mountVideoStudio(form) {
             change(0);
             warn('Attach the original video before sending this draft.');
             source.focus();
+        } else if (event.submitter?.value !== 'draft' && fields.rights && !fields.rights.checked) {
+            event.preventDefault();
+            change(2);
+            fields.rights.focus();
+            warn('Confirm that you can publish the footage, artwork and music.');
         } else if (event.submitter?.value !== 'draft' && fields.timing.value === 'schedule' && !fields.publish_at.value) {
             event.preventDefault();
             change(3);

@@ -1130,3 +1130,203 @@ test('an operator may start a sandbox-only check before a direct live merchant e
         ->and(app(MarketplaceNativeCheckout::class)->blockers())->toContain('Reconcile a signed test payment for this dedicated merchant store first.');
     Http::assertSentCount(1);
 });
+
+function sellerPilotExport($test, string $name, string $url): void
+{
+    if (getenv('MARKETPLACE_CONSOLE_FIXTURES')) {
+        (function () {
+            $this->withVite();
+        })->call($test);
+        $directory = storage_path('framework/testing/marketplace-console');
+        \Illuminate\Support\Facades\File::ensureDirectoryExists($directory);
+        file_put_contents($directory.'/'.$name.'.html', $test->get($url)->assertOk()->getContent());
+        (function () {
+            $this->withoutVite();
+        })->call($test);
+    }
+}
+
+function sellerPilotFixture(array $fixture): array
+{
+    config(['marketplace.fedex.enabled' => true, 'marketplace.fedex.labels' => true, 'marketplace.fedex.account' => 'ca_pilot', 'marketplace.fedex.key' => 'EZTK_testfixture']);
+    $address = ['name' => 'Example Buyer', 'street1' => '200 Example St', 'city' => 'Easley', 'state' => 'SC', 'zip' => '29640', 'country' => 'US', 'phone' => '8645550143'];
+    $fixture['maker']->update(['private_details' => ['delivery' => [
+        'shipping' => true, 'pickup' => false, 'origin' => [...$address, 'street1' => '100 Merchant Lane'],
+        'packages' => ['medium' => ['length' => 10, 'width' => 8, 'height' => 6, 'weight' => 2.5, 'capacity' => 2]],
+        'items' => [$fixture['listing']->id => ['package' => 'medium', 'length' => 3, 'width' => 3, 'height' => 3, 'weight' => 12.25, 'separate' => false]],
+    ]]]);
+    $fixture['listing']->refresh();
+
+    return $address;
+}
+
+function pilotFedExResponse(int $index)
+{
+    $rate = ['carrier' => 'FedEx', 'currency' => 'USD', 'carrier_account_id' => 'ca_pilot', 'rate' => '8.35', 'service' => 'FEDEX_GROUND', 'delivery_days' => 4, 'id' => 'rate_base'.$index];
+
+    return Http::response(['mode' => 'test', 'id' => 'shp_box'.$index, 'rates' => [
+        [...$rate, 'service' => 'FEDEX_2_DAY', 'rate' => '12.35', 'delivery_days' => 2, 'id' => 'rate_fast'.$index],
+        [...$rate, 'rate' => '0.01', 'carrier_account_id' => 'ca_unrelated'],
+        [...$rate, 'rate' => '0.15', 'currency' => 'CAD'],
+        [...$rate, 'rate' => '0.15', 'carrier' => 'Other'],
+        [...$rate, 'rate' => '0.15', 'service' => 'FEDEX_EXPRESS_SAVER', 'delivery_days' => 5],
+        $rate,
+    ]]);
+}
+
+test('FedEx quotes three boxes for one maker and a separate maker and credits each exactly once', function () {
+    $f = nativeMarketFixture();
+    $address = sellerPilotFixture($f);
+    $settings = app(MarketplaceAccess::class)->settings();
+    $settings->update(['readiness' => [...$settings->readiness, 'promotion_subsidy_limit_cents' => 950]]);
+    $second = Maker::create(['name' => 'Second shop', 'slug' => 'second-shop', 'story' => 'Ceramics', 'city' => 'Easley', 'status' => 'approved']);
+    $other = $f['listing']->replicate()->fill(['maker_id' => $second->id, 'title' => 'Tea cup', 'slug' => 'tea-cup']);
+    $other->save();
+    RateAcceptance::create(['maker_id' => $second->id, 'identity_id' => $f['identity']->id, 'rate_id' => $f['rate']->id]);
+    app(MarketplaceCatalog::class)->allocate($other, 2, 'eb:shipping:'.$second->id, (string) Str::uuid(), null, $f['identity']);
+    sellerPilotFixture(['maker' => $second, 'listing' => $other]);
+    $index = 0;
+    $bad = false;
+    Http::fake(function ($r) use (&$index, &$bad, $address) {
+        if ($r->url() === 'https://api.easypost.com/v2/shipments') {
+            expect($r['shipment']['options']['label_format'])->toBe('PDF')->and($r['shipment']['to_address']['zip'])->toBe('29640');
+
+            return pilotFedExResponse(++$index);
+        }
+        if (str_ends_with($r->url(), '/v1/customers')) {
+            expect($r['shipping']['address']['line1'])->toBe('200 Example St');
+
+            return Http::response(['id' => 'cus_quote']);
+        }
+        if ($r->method() === 'POST' && str_ends_with($r->url(), '/checkout/sessions')) {
+            expect($r['customer'])->toBe('cus_quote')->and(isset($r['shipping_address_collection']))->toBeFalse()
+                ->and((int) $r['shipping_options'][0]['shipping_rate_data']['fixed_amount']['amount'])->toBe(3340);
+
+            return Http::response(['id' => 'cs_test_quote', 'url' => 'https://checkout.stripe.com/c/pay/cs_test_quote']);
+        }
+        $checkout = Checkout::first();
+        if (str_contains($r->url(), '/line_items')) {
+            return Http::response(['has_more' => false, 'data' => collect($checkout->snapshot['lines'])->map(fn ($line) => [
+                'id' => 'li_'.$line['listing_id'], 'quantity' => $line['quantity'], 'amount_total' => 4500 * $line['quantity'],
+                'price' => ['unit_amount' => 4500, 'product' => ['metadata' => ['marketplace_listing_id' => $line['listing_id']]]],
+            ])->all()]);
+        }
+        if (str_contains($r->url(), '/checkout/sessions/cs_test_quote')) {
+            $shipping = app(\App\Services\Marketplace\MarketplaceFedEx::class)->stripeAddress($address);
+            if ($bad) {
+                $shipping['address']['postal_code'] = '90210';
+            }
+
+            return Http::response(['id' => 'cs_test_quote', 'livemode' => false, 'currency' => 'usd', 'status' => 'complete', 'payment_status' => 'paid',
+                'automatic_tax' => ['status' => 'complete'], 'amount_subtotal' => 27000, 'amount_total' => 30340, 'customer' => ['id' => 'cus_quote', 'shipping' => $shipping],
+                'total_details' => ['amount_tax' => 0, 'amount_shipping' => 3340], 'metadata' => ['marketplace_checkout' => $checkout->uuid, 'marketplace_nonce' => $checkout->snapshot['nonce']],
+                'customer_details' => ['email' => 'shopper@example.test'], 'payment_intent' => ['id' => 'pi_testquote', 'status' => 'succeeded', 'amount_received' => 30340, 'currency' => 'usd', 'latest_charge' => ['disputed' => false, 'balance_transaction' => ['fee' => 415]]]]);
+        }
+        if (str_contains($r->url(), '/refunds')) {
+            return Http::response(['data' => [], 'has_more' => false]);
+        }
+        throw new RuntimeException('Unexpected request');
+    });
+    $base = 'https://marketsandmakers.test';
+    foreach ([[$f['listing'], 5], [$other, 1]] as [$listing,$count]) {
+        $this->post($base.'/cart/add', ['listing_id' => $listing->id, 'quantity' => $count, 'group' => 'shipping'])->assertRedirect('/cart');
+    }
+    $this->get($base.'/cart')->assertOk()->assertSee('Check FedEx rates');
+    $this->post($base.'/cart/shipping', $address)->assertRedirect('/cart#shipping');
+    $response = $this->get($base.'/cart')->assertOk()->assertSee('Faster delivery')->assertSee('$33.40')->assertSee('$49.40')->assertDontSee('100 Merchant Lane');
+    sellerPilotExport($this, 'delivery-quote', $base.'/cart');
+    $quote = $response->viewData('quote');
+    expect($index)->toBe(4)->and(array_column(array_column($quote['choices']['ground'], 'parcel'), 'weight'))->toBe([27, 27, 14.75, 14.75]);
+    $data = ['group' => 'shipping', 'uuid' => $quote['uuid'], 'speed' => 'ground', 'price' => '0.01'];
+    $this->post($base.'/checkout', $data)->assertRedirect('https://checkout.stripe.com/c/pay/cs_test_quote');
+    $this->post($base.'/checkout', $data)->assertRedirect('https://checkout.stripe.com/c/pay/cs_test_quote');
+    $this->get($base.'/cart')->assertOk()->assertSee('Resume secure checkout')->assertDontSee('Check FedEx rates');
+    expect(Checkout::count())->toBe(1)->and(StockReservation::count())->toBe(2);
+    $service = app(MarketplaceNativeCheckout::class);
+    $bad = true;
+    expect(fn () => $service->reconcile(Checkout::first()))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+    expect(Order::count())->toBe(0);
+    $bad = false;
+    $order = $service->reconcile(Checkout::first());
+    $service->reconcile(Checkout::first());
+    expect($order->total_cents)->toBe(30340)->and(Order::count())->toBe(1)->and($order->lines()->where('maker_id', $second->id)->first()->shipping_credit_cents)->toBe(835)
+        ->and(LedgerEntry::where('kind', 'shipping')->sum('amount_cents'))->toBe(3340)
+        ->and(LedgerEntry::where('kind', 'shipping')->where('maker_id', $f['maker']->id)->sum('amount_cents'))->toBe(2505);
+});
+
+test('expired or stale rates, wrong shipment methods and missing dimensions cannot reserve stock', function () {
+    $f = nativeMarketFixture();
+    $address = sellerPilotFixture($f);
+    $base = 'https://marketsandmakers.test';
+    Http::fake(fn () => pilotFedExResponse(1));
+    $item = ['listing_id' => $f['listing']->id, 'quantity' => 1, 'group' => 'shipping'];
+    $this->post($base.'/cart/add', $item)->assertRedirect('/cart');
+    $this->post($base.'/cart/shipping', $address)->assertRedirect('/cart#shipping');
+    $uuid = $this->get($base.'/cart')->viewData('quote')['uuid'];
+    $data = ['group' => 'shipping', 'uuid' => $uuid, 'speed' => 'ground'];
+    $this->post($base.'/checkout', [...$data, 'speed' => 'unreviewed'])->assertSessionHasErrors('shipping');
+    $this->post($base.'/cart/add', $item);
+    $this->post($base.'/checkout', $data)->assertSessionHasErrors('shipping');
+    $this->post($base.'/cart/shipping', $address)->assertRedirect('/cart#shipping');
+    $data['uuid'] = $this->get($base.'/cart')->viewData('quote')['uuid'];
+    $this->travel(16)->minutes();
+    $this->post($base.'/checkout', $data)->assertSessionHasErrors('shipping');
+    $this->post($base.'/cart/shipping', $address)->assertRedirect('/cart#shipping');
+    $data['uuid'] = $this->get($base.'/cart')->viewData('quote')['uuid'];
+    $f['maker']->update(['private_details' => []]);
+    $this->post($base.'/checkout', $data)->assertSessionHasErrors('shipping');
+    $this->post($base.'/cart/shipping', $address)->assertSessionHasErrors('shipping');
+    expect(StockReservation::count())->toBe(0)->and(Checkout::count())->toBe(0);
+});
+
+test('seller rehearsal is owner only, versioned and needs independent HQ evidence before sales', function () {
+    $f = nativeMarketFixture();
+    $address = sellerPilotFixture($f);
+    config(['marketplace.seller_checks' => true]);
+    Http::fake(fn () => pilotFedExResponse(1));
+    $maker = $f['maker'];
+    $service = app(\App\Services\Marketplace\SellerLaunch::class);
+    $path = 'https://marketsandmakers.test/maker/'.$maker->id.'/launch';
+    $this->get($path)->assertForbidden();
+    $this->withSession(['marketplace_identity' => $f['identity']->id])->get($path)->assertOk()->assertSee('How you sell');
+    sellerPilotExport($this, 'seller-setup', $path);
+    $change = ['revision' => $service->revision([]), 'action' => 'path', 'path' => 'marketplace'];
+    $this->post($path, $change)->assertRedirect($path);
+    $this->post($path, $change)->assertStatus(409);
+    $this->get($path)->assertOk()->assertSee('Test FedEx shipping')->assertDontSee('Test Pickup');
+    $this->post($path, ['revision' => $service->revision($service->plan($maker)), 'action' => 'test', 'method' => 'shipping', ...$address])->assertRedirect($path);
+    $this->post($path, ['revision' => $service->revision($service->plan($maker)), 'action' => 'submit', 'rights' => '1', 'maker_promise' => '1'])->assertRedirect($path);
+    expect($service->allowed($f['listing']->fresh(), 'shipping'))->toBeFalse();
+    $url = 'https://app.theeverbranch.test/marketplace/operations/sellers';
+    $owner = User::factory()->create(['is_active' => true, 'email_verified_at' => now()]);
+    $this->actingAs($owner)->get($url)->assertForbidden();
+    $owner->tenants()->attach($f['tenant']->id, ['role' => 'owner', 'membership_active' => true]);
+    \App\Models\TenantModuleEntitlement::create(['tenant_id' => $f['tenant']->id, 'module_key' => 'markets_and_makers', 'availability_status' => 'available', 'enabled_status' => 'enabled', 'billing_status' => 'included']);
+    $this->get($url)->assertOk()->assertSee('Seller readiness')->assertSee('Native Maker');
+    sellerPilotExport($this, 'hq-sellers', $url);
+    sellerPilotExport($this, 'seller-test', $path);
+    $proof = ['revision' => $service->revision($service->plan($maker)), 'method' => 'shipping', 'action' => 'approve', 'signature' => $service->signature($maker, 'shipping')];
+    $this->post($url.'/'.$maker->id, $proof)->assertSessionHasErrors(['proof', 'reconciled']);
+    $this->post($url.'/'.$maker->id, [...$proof, 'reconciled' => '1', 'proof' => 'Test reference #123'])->assertRedirect();
+    expect($service->allowed($f['listing']->fresh(), 'shipping'))->toBeTrue()->and($service->allowed($f['listing']->fresh(), 'pickup'))->toBeFalse();
+    $details = $maker->private_details;
+    $details['delivery']['packages']['medium']['weight'] = 11;
+    $maker->update(['private_details' => $details]);
+    expect($service->allowed($f['listing']->fresh(), 'shipping'))->toBeFalse();
+});
+
+test('pilot approval grants reviewed Studio and preserves an explicit HQ revocation', function () {
+    $f = nativeMarketFixture();
+    $maker = $f['maker'];
+    $maker->update(['status' => 'pending']);
+    $owner = User::factory()->create(['is_active' => true, 'email_verified_at' => now()]);
+    $owner->tenants()->attach($f['tenant']->id, ['role' => 'owner', 'membership_active' => true]);
+    \App\Models\TenantModuleEntitlement::create(['tenant_id' => $f['tenant']->id, 'module_key' => 'markets_and_makers', 'availability_status' => 'available', 'enabled_status' => 'enabled', 'billing_status' => 'included']);
+    $base = 'https://app.theeverbranch.test/marketplace/operations';
+    $this->actingAs($owner)->post($base.'/makers/'.$maker->id, ['status' => 'approved'])->assertRedirect();
+    expect(\App\Models\Marketplace\MakerVideo::invited($maker->id))->toBeTrue()->and($maker->fresh()->videoTrustVersion())->toBeNull();
+    $this->post($base.'/videos/invitations', ['maker_id' => $maker->id, 'action' => 'remove'])->assertRedirect();
+    $this->post($base.'/makers/'.$maker->id, ['status' => 'pending'])->assertRedirect();
+    $this->post($base.'/makers/'.$maker->id,['status' => 'approved'])->assertRedirect();
+    expect(\App\Models\Marketplace\MakerVideo::invited($maker->id))->toBeFalse();
+});

@@ -37,10 +37,12 @@ class VideoReviewController extends Controller
                 $details['video_trust'] ??= ['operator' => $request->user()->id, 'at' => now()->toIso8601String(),
                     'version' => (string) \Illuminate\Support\Str::uuid()];
             } elseif ($data['action'] === 'invite') {
+                unset($details['studio_revoked']);
                 $table->insertOrIgnore(['maker_id' => $maker->id, 'created_at' => now(), 'updated_at' => now()]);
             } else {
                 unset($details['video_trust'], $details['studio_grant']['publish']);
                 if ($data['action'] === 'remove') {
+                    $details['studio_revoked'] = now()->toISOString();
                     $table->where('maker_id', $maker->id)->delete();
                 }
             }

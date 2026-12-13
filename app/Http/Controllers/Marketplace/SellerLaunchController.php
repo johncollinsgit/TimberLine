@@ -1,0 +1,118 @@
+<?php
+
+namespace App\Http\Controllers\Marketplace;
+
+use App\Http\Controllers\Controller;
+use App\Models\Marketplace\Maker;
+use App\Services\Marketplace\MakerPromise;
+use App\Services\Marketplace\MarketplaceAccess;
+use App\Services\Marketplace\MarketplaceFedEx;
+use App\Services\Marketplace\MarketplaceLabels;
+use App\Services\Marketplace\MarketplaceLaunch;
+use App\Services\Marketplace\MarketplaceWallet;
+use App\Services\Marketplace\SellerLaunch;
+use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+
+class SellerLaunchController extends Controller
+{
+    public function show(Request $request, int $id, MarketplaceAccess $access, SellerLaunch $launch)
+    {
+        $maker = $access->maker($request, $id);
+        abort_unless($access->canPlanMarketDates($request, $maker), 403);
+
+        return response()->view('marketplace.seller-setup', ['maker' => $maker, ...$launch->summary($maker)])
+            ->header('Cache-Control', 'private, no-store');
+    }
+
+    public function update(Request $request, int $id, MarketplaceAccess $access, SellerLaunch $launch, MarketplaceFedEx $fedex)
+    {
+        $maker = $access->maker($request, $id);
+        abort_unless($access->canPlanMarketDates($request, $maker), 403);
+        $owner = $access->identity($request);
+        $data = $request->validate(['revision' => 'required|string|size:64', 'action' => 'required|in:path,test,submit',
+            'path' => ['required_if:action,path', Rule::in(array_keys(SellerLaunch::PATHS))],
+            'method' => 'required_if:action,test|in:shipping,pickup,shopify',
+            'rights' => 'accepted_if:action,submit', 'maker_promise' => 'accepted_if:action,submit']);
+        $action = $data['action'];
+        $test = $action === 'test' ? $launch->rehearsal($maker, $data['method'], $data['method'] === 'shipping' ? $fedex->address($request) : null) : null;
+        $launch->save($maker, $data['revision'], $owner->id, $action, function ($plan, $shop) use ($data, $action, $test, $launch, $owner) {
+            abort_unless(in_array($shop->status, ['pending', 'approved'], true), 403);
+            if ($action === 'path') {
+                if (($plan['path'] ?? '') !== $data['path']) {
+                    $plan = ['path' => $data['path']];
+                }
+            } elseif ($action === 'test') {
+                $method = $data['method'];
+                abort_unless(isset($launch->methods($shop, $plan)[$method]) && hash_equals($test['signature'], $launch->signature($shop, $method)), 409);
+                if ($method === 'shopify' && ($plan['tests'][$method]['stores'] ?? []) !== $test['stores']) {
+                    unset($plan['verified'][$method]);
+                }
+                $plan['tests'][$method] = $test + ['at' => now()->toISOString()];
+            } else {
+                $path = $plan['path'] ?? '';
+                $methods = $launch->methods($shop, $plan);
+                if (! $path || (in_array($path, ['both', 'marketplace'], true) && ! isset($methods['shipping']) && ! isset($methods['pickup']))) {
+                    throw ValidationException::withMessages(['path' => 'Save how you sell and choose delivery for your marketplace products.']);
+                }
+                foreach ($methods as $method => $label) {
+                    if (($plan['tests'][$method]['signature'] ?? '') !== $launch->signature($shop, $method)) {
+                        throw ValidationException::withMessages(['test' => 'Complete the '.$label.' check before submitting.']);
+                    }
+                }
+                app(MakerPromise::class)->sign($owner, $shop);
+                $plan['rights'] = ['identity' => $owner->id, 'version' => 1];
+                $plan['submitted'] = now()->toISOString();
+            }
+
+            return $plan;
+        });
+
+        return redirect()->route('marketplace.public.maker.setup', $id)->with('status', match ($action) {
+            'path' => 'Saved. Continue whenever you’re ready.',
+            'test' => 'Check passed. No payment was taken or postage purchased.',
+            'submit' => 'Sent to the Markets & Makers team for review.',
+        });
+    }
+
+    public function index(Request $request, SellerLaunch $launch, MarketplaceLaunch $channels, MarketplaceFedEx $fedex)
+    {
+        $request->validate(['q' => 'nullable|string|max:80']);
+        $makers = Maker::query()->when($request->filled('q'), fn ($q) => $q->where('name', 'like', '%'.$request->input('q').'%'))
+            ->orderBy('name')->orderBy('id')->paginate(16)->withQueryString();
+        $rows = $makers->getCollection()->map(fn ($maker) => ['maker' => $maker, ...$launch->summary($maker)]);
+        $choices = $channels->options();
+        $selected = $channels->selection(app(MarketplaceAccess::class)->settings());
+        $wallet = app(MarketplaceWallet::class)->ready();
+        $shipping = $fedex->configured() && config('marketplace.fedex.labels');
+        $attention = app(MarketplaceLabels::class)->attention();
+
+        return response()->view('marketplace.seller-readiness', compact('makers', 'rows', 'choices', 'selected', 'wallet', 'shipping', 'attention'))
+            ->header('Cache-Control', 'private, no-store');
+    }
+
+    public function review(Request $request, int $id, SellerLaunch $launch)
+    {
+        $data = $request->validate(['action' => 'required|in:approve,pause', 'method' => 'required|in:shipping,pickup,shopify',
+            'revision' => 'required|string|size:64', 'signature' => 'required|string|size:64',
+            'proof' => 'required_if:action,approve|nullable|string|min:5|max:160', 'reconciled' => 'accepted_if:action,approve']);
+        $actor = $request->user()->id;
+        $method = $data['method'];
+        $launch->save(Maker::findOrFail($id), $data['revision'], $actor, $data['action'].'.'.$method, function ($plan, $maker) use ($data, $method, $launch, $actor) {
+            if ($data['action'] === 'pause') {
+                unset($plan['verified'][$method]);
+
+                return $plan;
+            }
+            abort_unless($maker->status === 'approved' && isset($plan['submitted'],$plan['rights'],$launch->methods($maker, $plan)[$method])
+                && ($plan['tests'][$method]['signature'] ?? null) === $data['signature']
+                && hash_equals($launch->signature($maker, $method), $data['signature']), 409, 'The test is missing or out of date.');
+            $plan['verified'][$method] = ['signature' => $data['signature'], 'proof' => $data['proof'], 'actor' => $actor, 'at' => now()->toISOString()];
+
+            return $plan;
+        }, true);
+
+        return back()->with('status', 'Seller checkout eligibility updated. Global payment controls are unchanged.');
+    }
+}

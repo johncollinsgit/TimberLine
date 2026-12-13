@@ -82,7 +82,7 @@ class ShopifyChannelCommission
                 return;
             }
             unset($result['pending']);
-            $notice->update(['status' => 'pending', 'result' => [...$result, 'submitted_cents' => ($result['submitted_cents'] ?? 0) + $event['attributes']['value'], 'last_event' => $event['idempotency_key']]]);
+            $notice->update(['status' => 'pending', 'result' => [...$result, 'submitted_cents' => ($result['submitted_cents'] ?? 0) + $event['attributes']['value'], 'reversed_cents' => ($result['reversed_cents'] ?? 0) + max(0, -$event['attributes']['value']), 'last_event' => $event['idempotency_key']]]);
         });
     }
 }

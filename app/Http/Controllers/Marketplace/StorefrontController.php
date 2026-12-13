@@ -175,12 +175,15 @@ class StorefrontController extends Controller
         $storeAvailable = app(\App\Services\Marketplace\ExternalOrderStores::class)->available($listing);
         $canPurchase = $storeAvailable && $listing->stock_quantity > 0 && app(\App\Services\Marketplace\MarketplaceRates::class)->accepted($listing)
             && app(\App\Services\Marketplace\MarketplaceCheckout::class)->blockers() === [];
-        $eventChoices = $storeAvailable ? app(\App\Services\Marketplace\EventPickupOffers::class)->productChoices($listing, $identity) : [];
+        $launch = app(\App\Services\Marketplace\SellerLaunch::class);
+        $canShip = $listing->shipping && $launch->allowed($listing, 'shipping');
+        $canPickup = $launch->allowed($listing, 'pickup');
+        $eventChoices = $storeAvailable && $canPickup ? app(\App\Services\Marketplace\EventPickupOffers::class)->productChoices($listing, $identity) : [];
         $people = app(\App\Services\Marketplace\MakerProfile::class)->linkedProfiles($listing->maker);
 
-        return view('marketplace.product', [...compact('listing', 'identity', 'preferences', 'eventChoices', 'people', 'canPurchase'),
+        return view('marketplace.product', [...compact('listing', 'identity', 'preferences', 'eventChoices', 'people', 'canPurchase', 'canShip'),
             'markets' => app(\App\Services\Marketplace\MakerProfile::class)->markets($listing->maker),
-            'locations' => PickupLocation::query()->whereIn('id', $listing->pickup_location_ids ?? [])->whereNotIn('id', \App\Models\Marketplace\Market::select('pickup_location_id')->whereNotNull('pickup_location_id'))->where('active', true)->get()->filter(fn ($location) => app(\App\Services\Marketplace\MarketplaceMarkets::class)->pickupAvailable($listing->maker, $location->id))]);
+            'locations' => PickupLocation::query()->whereIn('id', $canPickup ? ($listing->pickup_location_ids ?? []) : [])->whereNotIn('id', \App\Models\Marketplace\Market::select('pickup_location_id')->whereNotNull('pickup_location_id'))->where('active', true)->get()->filter(fn ($location) => app(\App\Services\Marketplace\MarketplaceMarkets::class)->pickupAvailable($listing->maker, $location->id))]);
     }
 
     public function maker(string $slug, Request $request, MarketplaceAccess $access, \App\Services\Marketplace\MakerProfile $profile)
@@ -238,7 +241,30 @@ class StorefrontController extends Controller
 
     public function cart(Request $request, MarketplaceCheckout $checkout)
     {
-        return view('marketplace.cart', ['groups' => $checkout->groups($request), 'shopGroups' => app(\App\Services\Marketplace\HostedShopBag::class)->groups($request), 'shopPayReady' => config('marketplace.checkout_provider') === 'everbranch' && app(\App\Services\Marketplace\MarketplaceWallet::class)->ready(), 'checkoutReady' => $checkout->blockers() === []]);
+        $groups = $checkout->groups($request);
+        $fedex = app(\App\Services\Marketplace\MarketplaceFedEx::class);
+        $rated = $fedex->required();
+        $quote = $rated ? $fedex->current($request, $groups['shipping']['lines'] ?? []) : null;
+        $freeShipping = ! empty(app(MarketplaceAccess::class)->settings()->readiness['free_shipping_promotion']);
+        $pendingDelivery = $rated && isset($groups['shipping']) ? Checkout::where('session_hash', $checkout->owner($request))
+            ->where('provider', 'stripe')->where('group_key', 'shipping')->where('status', 'ready')->where('expires_at', '>', now())->latest('id')->first() : null;
+
+        return view('marketplace.cart', [...compact('groups', 'quote', 'rated', 'freeShipping', 'pendingDelivery'), 'shopGroups' => app(\App\Services\Marketplace\HostedShopBag::class)->groups($request), 'shopPayReady' => config('marketplace.checkout_provider') === 'everbranch' && app(\App\Services\Marketplace\MarketplaceWallet::class)->ready(), 'checkoutReady' => $checkout->blockers() === []]);
+    }
+
+    public function shipping(Request $request, MarketplaceCheckout $checkout, \App\Services\Marketplace\MarketplaceFedEx $fedex)
+    {
+        $entries = $checkout->groups($request)['shipping']['lines'] ?? [];
+        abort_unless($entries && count($entries) <= 90 && $fedex->required() && ! $checkout->blockers(), 422);
+        foreach ($entries as $entry) {
+            $listing = $entry['listing'];
+            abort_unless($listing->status === 'approved' && $listing->maker->status === 'approved'
+                && app(\App\Services\Marketplace\MarketplaceRates::class)->accepted($listing), 422);
+            app(\App\Services\Marketplace\SellerLaunch::class)->guard($listing, 'shipping');
+        }
+        $fedex->quote($request, $entries);
+
+        return redirect('/cart#shipping');
     }
 
     public function add(Request $request, MarketplaceCheckout $checkout)

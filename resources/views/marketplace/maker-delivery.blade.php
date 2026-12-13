@@ -177,3 +177,4 @@
 })();
 </script>
 @endpush
+@include('marketplace.partials.setup-progress')

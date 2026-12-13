@@ -149,6 +149,7 @@
                 <section class="studio-pane" data-pane id="studio-step-2">
                     <h2>Checks</h2>
                     <ul class="studio-checks" data-checks aria-live="polite"></ul>
+                    <label class="studio-choice"><input type="checkbox" name="rights" value="1" @checked(old('rights'))> I own or have permission to publish this footage, artwork and music.</label>
                     <small>We check playback when you submit. Make sure you have permission to use the footage, images and music. These checks don’t identify copyright claims.</small>
                     <h3>Audience</h3>
                     <label class="studio-choice"><input type="checkbox" name="children" value="1" @checked(old('children', $prefs['children'] ?? false))> Made for children</label>

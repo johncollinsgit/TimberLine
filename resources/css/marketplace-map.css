@@ -1,5 +1,5 @@
 .market-discovery { max-width: 1560px; }
-.market-discovery [hidden] { display: none !important; }
+.market-discovery [hidden], .market-location-editor [hidden] { display: none !important; }
 .market-discovery > header { align-items: end; flex-wrap: wrap; gap: 12px; margin-bottom: 20px; }
 .market-discovery > header h1 { margin: 0 0 8px; }
 .market-discovery > header p { margin: 0; }

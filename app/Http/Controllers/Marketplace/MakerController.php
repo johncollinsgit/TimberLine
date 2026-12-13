@@ -96,7 +96,7 @@ class MakerController extends Controller
                 ->with('status', 'Application received. Choose what to bring while we review it.');
         }
 
-        return redirect('/maker/'.$maker->id)->with('status', 'Application received. You can prepare your listings while we review it.');
+        return redirect()->route('marketplace.public.maker.setup', $maker->id)->with('status', 'Application received. Choose how you want to participate.');
     }
 
     public function dashboard(Request $request, int $id, MarketplaceAccess $access, MarketplaceRates $rates, MarketplaceOrders $orders, MakerPlusDashboard $plus)

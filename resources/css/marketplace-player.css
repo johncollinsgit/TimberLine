@@ -69,7 +69,7 @@
 .mm-controls .mm-settings select{margin:0 0 0 auto;color-scheme:dark;font:inherit;text-align:right;border-radius:4px;width:auto;max-width:58%;padding:0 2px;min-height:36px;color:#fffd;border:0;background:transparent}
 .mm-settings details{margin:0;border:0;padding:0;color:#fff;background:none}
 .mm-settings details p{margin:0;padding:0 12px 10px;font-size:13px;line-height:1.5;color:#fffe}
-.mm-settings summary:after{content:"›";margin-left:auto;font-size:20px}
+.mm-settings summary:after{display:none}
 .mm-settings details[open] summary:after{transform:rotate(90deg)}
 @media(hover:hover){
  .mm-controls :is(.mm-bottom,.mm-top) button:hover{background:#ffffff1c}
