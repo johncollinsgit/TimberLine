@@ -2,8 +2,8 @@
     <a href="{{ route('marketplace.public.markets') }}">@include('marketplace.partials.icon', ['name'=>'pin']) Find markets</a>
     <a href="{{ route('marketplace.public.makers') }}">@include('marketplace.partials.icon', ['name'=>'user']) Meet the makers</a>
     <a href="{{ route('marketplace.public.shop') }}">@include('marketplace.partials.icon', ['name'=>'bag']) Shop by category</a>
+    <a href="{{ route('marketplace.public.home', ['feed'=>'following']) }}#feed">Following</a>
     @if(session('marketplace_identity'))
-        <a href="{{ route('marketplace.public.home', ['feed'=>'following']) }}#feed">Following</a>
         <a href="{{ route('marketplace.public.account.favorites') }}">Favorites &amp; Top 8</a>
         <a href="{{ route('marketplace.public.account') }}">Your workspaces</a>
     @else

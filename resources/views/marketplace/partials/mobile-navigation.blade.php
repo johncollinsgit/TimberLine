@@ -4,6 +4,7 @@
     $shopCurrent = request()->is('shop', 'shop/*', 'products/*', 'cart', 'checkout/*');
     $marketsCurrent = request()->is('markets', 'markets/*');
     $moreLinks = [
+        ['Following', '/?feed=following#feed', []],
         ['Market Feed', '/market-feed', ['market-feed']],
         ['Makers', '/makers', ['makers', 'makers/*']],
         ['Community', '/community/network', ['community', 'community/*']],
@@ -24,6 +25,12 @@
     }
     if (!session('marketplace_identity')) {
         $moreLinks[] = ['Join', '/join', ['join']];
+        if ($feedCurrent) {
+            $moreLinks[] = ['Start a maker page', '/join?role=maker', []];
+            $moreLinks[] = ['Organize a market', '/join?role=market', []];
+        }
+    } elseif ($feedCurrent) {
+        $moreLinks[] = ['Favorites & Top 8', '/account/favorites', ['account/favorites']];
     }
     $inMenu = collect($moreLinks)->contains(fn ($link) => $link[2] && request()->is(...$link[2]));
 @endphp

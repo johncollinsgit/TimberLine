@@ -344,6 +344,13 @@ test('export marketplace management browser fixtures', function (): void {
     Market::where('slug', 'fixture-market-3')->firstOrFail()->makers()->attach($f['maker']->id, ['status' => 'invited']);
     $commands = $this->withSession(['marketplace_identity' => $f['identity']->id])->get('https://marketsandmakers.test/maker/'.$f['maker']->id)->assertOk();
     file_put_contents($directory.'/maker-commands.html', $commands->getContent());
+
+    // Exercise a real mix of local listings and catalog items with different title lengths.
+    Maker::create(['name' => 'Modern Forestry', 'slug' => 'modern-forestry-nmeiji', 'city' => 'Powdersville', 'status' => 'approved', 'story' => 'Sample candle shop']);
+    file_put_contents($directory.'/member-products.html', $this->get('https://marketsandmakers.test/makers/modern-forestry-nmeiji?section=products')->assertOk()->getContent());
+    $this->app['session']->forget('marketplace_identity');
+    file_put_contents($directory.'/guest-catalog.html', $this->get('https://marketsandmakers.test/shop')->assertOk()->getContent());
+
     config(['marketplace.account_preview_user_ids' => [$f['owner']->id], 'marketplace.enabled' => false, 'marketplace.checkout_enabled' => false, 'marketplace.host' => '']);
     foreach (array_keys(array_merge(...array_values(\App\Services\Marketplace\MarketplaceManagementPresentation::groups()))) as $tab) {
         $response = $this->get('https://app.theeverbranch.test/marketplace/preview?tab='.$tab)->assertOk();

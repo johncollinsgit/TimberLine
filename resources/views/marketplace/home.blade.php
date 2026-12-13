@@ -14,23 +14,23 @@
         <details class="mobile-shortcuts"><summary>Explore the market</summary>@include('marketplace.partials.community-shortcuts')</details>
     </aside>
     <section id="feed" aria-labelledby="feed-title" class="craft-feed">
-        <nav class="feed-tabs" aria-label="Maker feed">
-            <a href="{{ route('marketplace.public.home') }}#feed" @unless($following) aria-current="page" @endunless>All makers</a>
-            <a href="{{ route('marketplace.public.home', ['feed' => 'following']) }}#feed" @if($following) aria-current="page" @endif>Following</a>
-            <a href="{{ route('marketplace.public.watch', ['format' => 'short']) }}">Shorts</a>
-            <a href="{{ route('marketplace.public.watch', ['format' => 'long']) }}">Long videos</a>
-            <a href="{{ route('marketplace.public.community.index') }}">Community</a>
-        </nav>
-        @if(!$identity && !request()->query() && !session('marketplace_cart') && !session('marketplace_shop_bag') && !session('marketplace_challenge'))
-            @include('marketplace.partials.welcome')
+        @if($following)
+            <div class="feed-filter"><strong>Following</strong><a class="text-link" href="{{ route('marketplace.public.home') }}#feed">All makers</a></div>
         @endif
+        @php($showWelcome = !$identity && !request()->query() && !session('marketplace_cart') && !session('marketplace_shop_bag') && !session('marketplace_challenge'))
         @forelse($posts as $post)
             @if($post['kind'] === 'community')
                 @include('marketplace.community.entry', ['entry' => $post['record'], 'viewer' => $identity])
             @else
                 @include('marketplace.partials.feed-post', $post)
             @endif
+            @if($loop->first && $showWelcome)
+                @include('marketplace.partials.welcome')
+            @endif
         @empty
+            @if($showWelcome)
+                @include('marketplace.partials.welcome')
+            @endif
             <div class="craft-empty"><h2>{{ $following ? 'Your followed makers' : 'The first workbench is opening soon.' }}</h2>
                 @if($following)<p>{{ $identity ? 'Follow a maker from their shop to see their updates here.' : 'Sign in to follow makers and see their latest work here.' }}</p>
                     <a class="button" href="{{ route($identity ? 'marketplace.public.makers' : 'marketplace.public.account') }}">{{ $identity ? 'Find makers' : 'Sign in to follow makers' }}</a>

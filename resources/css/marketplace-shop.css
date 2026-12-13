@@ -79,13 +79,52 @@
 .shop-maker-photo, .market-product-grid .product-image { display: grid; place-items: center; overflow: hidden; border-radius: 12px; background: #ece9de; aspect-ratio: 1.18; }
 .shop-maker-photo img, .market-product-grid .product-image img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .shop-maker-photo .shop-card-mark { width: 64px; height: 64px; object-fit: contain; }
-.shop-maker-byline { margin: 11px 0 3px; font-size: 13px; }
+.market-product-grid :is(.shop-maker-byline, .product-meta) { margin: 0; font-size: 13px; align-items: center; flex-direction: row; flex-wrap: wrap; gap: 0 6px; }
+.market-product-grid .product-meta a { display: inline-flex; align-items: center; min-height: 44px; text-transform: none; letter-spacing: normal; }
+.market-product-grid .product-meta span { font-size: 12px; }
+.market-product-grid .shop-product-options p { margin: .3rem 0; font-size: .875rem; }
+.market-product-grid .shop-maker-link { display: inline-flex; align-items: center; min-height: 44px; }
+.market-product-grid article { overflow-wrap: anywhere; }
+
+/* Each visual row shares photo, maker, title, price, details and action tracks.
+   Missing fields collapse without forcing a fixed line count or truncating names. */
+@supports (grid-template-rows: subgrid) {
+    .market-product-grid:has(> article) { row-gap: 0; }
+    .market-product-grid > article {
+        display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: subgrid; grid-row: span 6;
+        align-items: start; margin-bottom: clamp(16px, 2vw, 28px);
+    }
+    .market-product-grid :is(.shop-maker-photo, .product-image) { grid-row: 1; width: 100%; min-height: 0; }
+    .market-product-grid :is(.shop-maker-byline, .product-meta) { grid-row: 2; }
+    .market-product-grid .product-title { display: contents; }
+    .market-product-grid :is(.shop-maker-card, .product-title) > h3 { grid-row: 3; margin: 0; font-size: clamp(17px, 1.5vw, 23px); line-height: 1.2; }
+    .market-product-grid :is(.shop-price, .product-title > span) {
+        grid-row: 4; margin: 5px 0 3px; font: 700 16px/1.3 var(--sans); font-variant-numeric: tabular-nums; white-space: normal;
+    }
+    .market-product-grid article > :is(small, .shop-product-options, p:not(.shop-price)) { grid-row: 5; margin-top: 0; }
+    .market-product-grid .shop-maker-link { grid-row: 6; }
+}
 .shop-maker-card h3 { font-size: clamp(17px, 1.5vw, 23px); line-height: 1.2; }
 .shop-price { margin: 5px 0 3px; font-size: 16px; font-weight: 700; }
 .shop-maker-link { font-size: 13px; font-weight: 550; color: #456344; }
 .shop-save-form { margin: 0; }
 .shop-save-action { display: inline-flex; align-items: center; min-height: 36px; padding: 0 2px; border: 0; background: transparent; color: #345239; font: inherit; font-size: 13px; font-weight: 650; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
-.shop-maker-card > .shop-save-action { display: flex; width: fit-content; }
+/* The badge sits on the photo. The entire corner remains tappable. */
+.market-product-grid .shop-maker-card { position: relative; }
+.market-product-grid .shop-save-form { position: absolute; top: 0; right: 0; width: 44px; height: 44px; }
+.market-product-grid .shop-save-action {
+    position: absolute; top: 0; right: 0; width: 44px; height: 44px; padding: 0; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center; font-size: 0; line-height: 0;
+}
+.market-product-grid .shop-save-action::before {
+    content: ''; width: 24px; height: 24px; background: #fffffff5; border-radius: 50%; box-shadow: 0 1px 4px #13261926;
+}
+.market-product-grid .shop-save-action::after {
+    content: ''; position: absolute; width: 15px; height: 15px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 3h12v18l-6-4-6 4z' stroke='%231c3829' stroke-width='1.9' fill='none' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat;
+}
+.market-product-grid .shop-save-action[aria-pressed=true]::before { background: var(--leaf); }
+.market-product-grid .shop-save-action[aria-pressed=true]::after { filter: brightness(0) invert(1); }
+.market-product-grid .shop-save-action:focus-visible::before { outline: 2px solid var(--leaf); outline-offset: 2px; }
 .shop-save-action:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 .shop-no-matches { display: flex; gap: 18px; align-items: start; padding: 25px 0; }
 .shop-no-matches h3 { font-size: 24px; }

@@ -508,7 +508,7 @@ test('the feed mixes approved makers and goods and follows stay scoped to the si
     $this->post($followUrl, ['following' => 1, 'feed' => 'all', 'posts' => 1, 'post_anchor' => 'post-maker-'.$one['maker']->id])
         ->assertRedirect(route('marketplace.public.home', ['posts' => 1]).'#post-maker-'.$one['maker']->id);
     $this->post($followUrl, ['following' => 1])->assertRedirect();
-    $page = $this->get($following)->assertOk()->viewData('posts')->getCollection();
+    $page = $this->get($following)->assertOk()->assertSeeText('All makers')->assertDontSee('class="feed-tabs"', false)->viewData('posts')->getCollection();
     expect($page->pluck('kind')->sort()->values()->all())->toBe(['listing', 'maker'])
         ->and($page->pluck('maker.id')->unique()->values()->all())->toBe([$one['maker']->id]);
     $this->withSession(['marketplace_identity' => $two['identity']->id]);
