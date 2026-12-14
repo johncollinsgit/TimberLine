@@ -1,0 +1,124 @@
+// !$*UTF8*$!
+{
+    archiveVersion = 1;
+    classes = {};
+    objectVersion = 56;
+    objects = {
+        18624ABB2C407F11F9A12001 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarketsAndMakers.swift; sourceTree = "<group>"; };
+        18624ABB2C407F11F9A12002 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GuestCatalog.swift; sourceTree = "<group>"; };
+        18624ABB2C407F11F9A12003 = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = MarketsAndMakers.app; sourceTree = BUILT_PRODUCTS_DIR; };
+        18624ABB2C407F11F9A12004 = {isa = PBXBuildFile; fileRef = 18624ABB2C407F11F9A12001; };
+        18624ABB2C407F11F9A12005 = {isa = PBXBuildFile; fileRef = 18624ABB2C407F11F9A12002; };
+        18624ABB2C407F11F9A12006 = {
+            isa = PBXGroup;
+            children = (18624ABB2C407F11F9A12001, 18624ABB2C407F11F9A12002, 18624ABB2C407F11F9A12007,);
+            sourceTree = "<group>";
+        };
+        18624ABB2C407F11F9A12007 = {
+            isa = PBXGroup;
+            children = (18624ABB2C407F11F9A12003,);
+            name = Products;
+            sourceTree = "<group>";
+        };
+        18624ABB2C407F11F9A12008 = {
+            isa = PBXSourcesBuildPhase;
+            buildActionMask = 2147483647;
+            files = (18624ABB2C407F11F9A12004, 18624ABB2C407F11F9A12005,);
+            runOnlyForDeploymentPostprocessing = 0;
+        };
+        18624ABB2C407F11F9A12009 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+        18624ABB2C407F11F9A1200A = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+        18624ABB2C407F11F9A1200B = {
+            isa = PBXNativeTarget;
+            buildConfigurationList = 18624ABB2C407F11F9A1200C;
+            buildPhases = (18624ABB2C407F11F9A12008, 18624ABB2C407F11F9A12009, 18624ABB2C407F11F9A1200A,);
+            buildRules = ();
+            dependencies = ();
+            name = MarketsAndMakers;
+            productName = MarketsAndMakers;
+            productReference = 18624ABB2C407F11F9A12003;
+            productType = "com.apple.product-type.application";
+        };
+        18624ABB2C407F11F9A1200C = {isa = XCConfigurationList; buildConfigurations = (18624ABB2C407F11F9A1200D, 18624ABB2C407F11F9A1200E,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+        18624ABB2C407F11F9A1200D = {
+            isa = XCBuildConfiguration;
+            buildSettings = {
+                CODE_SIGN_STYLE = Automatic;
+                CURRENT_PROJECT_VERSION = 1;
+                GENERATE_INFOPLIST_FILE = YES;
+                INFOPLIST_KEY_CFBundleDisplayName = "Markets & Makers";
+                INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+                INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+                INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+                MARKETING_VERSION = 0.1.0;
+                PRODUCT_BUNDLE_IDENTIFIER = com.marketsandmakers.guest;
+                PRODUCT_NAME = "$(TARGET_NAME)";
+                SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+                SWIFT_VERSION = 5.0;
+                TARGETED_DEVICE_FAMILY = 1;
+            };
+            name = Debug;
+        };
+        18624ABB2C407F11F9A1200E = {
+            isa = XCBuildConfiguration;
+            buildSettings = {
+                CODE_SIGN_STYLE = Automatic;
+                CURRENT_PROJECT_VERSION = 1;
+                GENERATE_INFOPLIST_FILE = YES;
+                INFOPLIST_KEY_CFBundleDisplayName = "Markets & Makers";
+                INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+                INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+                INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+                MARKETING_VERSION = 0.1.0;
+                PRODUCT_BUNDLE_IDENTIFIER = com.marketsandmakers.guest;
+                PRODUCT_NAME = "$(TARGET_NAME)";
+                SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+                SWIFT_VERSION = 5.0;
+                TARGETED_DEVICE_FAMILY = 1;
+            };
+            name = Release;
+        };
+        18624ABB2C407F11F9A1200F = {isa = XCConfigurationList; buildConfigurations = (18624ABB2C407F11F9A12010, 18624ABB2C407F11F9A12011,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+        18624ABB2C407F11F9A12010 = {
+            isa = XCBuildConfiguration;
+            buildSettings = {
+                CLANG_ENABLE_MODULES = YES;
+                DEBUG_INFORMATION_FORMAT = dwarf;
+                ENABLE_TESTABILITY = YES;
+                IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+                ONLY_ACTIVE_ARCH = YES;
+                SDKROOT = iphoneos;
+                SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+                SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+            };
+            name = Debug;
+        };
+        18624ABB2C407F11F9A12011 = {
+            isa = XCBuildConfiguration;
+            buildSettings = {
+                CLANG_ENABLE_MODULES = YES;
+                DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+                IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+                SDKROOT = iphoneos;
+                SWIFT_COMPILATION_MODE = wholemodule;
+                VALIDATE_PRODUCT = YES;
+            };
+            name = Release;
+        };
+        18624ABB2C407F11F9A12012 = {
+            isa = PBXProject;
+            attributes = { BuildIndependentTargetsInParallel = 1; LastSwiftUpdateCheck = 1600; LastUpgradeCheck = 1600; };
+            buildConfigurationList = 18624ABB2C407F11F9A1200F;
+            compatibilityVersion = "Xcode 14.0";
+            developmentRegion = en;
+            hasScannedForEncodings = 0;
+            knownRegions = (en, Base,);
+            mainGroup = 18624ABB2C407F11F9A12006;
+            productRefGroup = 18624ABB2C407F11F9A12007;
+            projectDirPath = "";
+            projectRoot = "";
+            targets = (18624ABB2C407F11F9A1200B,);
+        };
+    };
+    rootObject = 18624ABB2C407F11F9A12012;
+}
