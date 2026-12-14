@@ -16,6 +16,7 @@ class ShopifyFeeEvidence
         foreach (Operation::whereIn('subject_id', $receiptIds)->whereIn('kind', ['mm_direct_commission', 'mm_fee_evidence'])->orderBy('id')->get() as $row) {
             $id = $row->subject_id;
             if ($row->kind === 'mm_direct_commission') {
+                $totals[$id]['review'] = $row->status === 'review';
                 $totals[$id]['submitted'] = $row->result['submitted_cents'] ?? 0;
                 $totals[$id]['reversed'] = $row->result['reversed_cents'] ?? 0;
             } else {

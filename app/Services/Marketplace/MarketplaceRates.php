@@ -16,24 +16,58 @@ class MarketplaceRates
 {
     public const US_STANDARD = 'us_standard';
 
+    public const STANDARD = 'standard_v2';
+
+    public static function labels(?array $policy = null): array
+    {
+        $policy ??= PilotPolicy::current();
+        $percent = fn (int $bps) => rtrim(rtrim(number_format($bps / 100, 2), '0'), '.').'%';
+        $fixed = $policy['processing_cents'];
+
+        return [
+            'standard' => $percent($policy['standard_bps']),
+            'retail' => $percent($policy['retail_bps']),
+            'processing' => $percent($policy['processing_bps']).($fixed ? ' + '.($fixed < 100 ? $fixed.'¢' : '$'.number_format($fixed / 100, 2)) : ''),
+        ];
+    }
+
+    private static function terms(array $policy): string
+    {
+        $labels = self::labels($policy);
+
+        return "The marketplace fee is {$labels['standard']} of merchandise, or {$labels['retail']} while your verified Everbranch Retail benefit is active. Processing at Markets & Makers checkout is {$labels['processing']} per paid order, shared by merchandise value. No listing or per-item fee. Fees use prices before marketplace-funded discounts and exclude tax and shipping. Refunds reverse the original supplier share proportionally.";
+    }
+
     public function global(): RateAgreement
     {
         $current = RateAgreement::where('scope_key', 'global')->latest('version')->first();
-        if ($current?->kind === self::US_STANDARD) {
+        if ($current?->kind === self::STANDARD && $current->terms === self::terms(PilotPolicy::current())) {
             return $current;
         }
 
-        return RateAgreement::firstOrCreate(['scope_key' => 'global', 'version' => ($current?->version ?? 0) + 1], [
-            'kind' => self::US_STANDARD, 'value' => 650,
-            'terms' => 'For U.S. marketplace sales, the marketplace fee is 6.5% of merchandise, or 5% while your verified Everbranch Retail benefit is active. Processing is 3% of merchandise plus $0.25 per paid order, shared across eligible items by merchandise value. A $0.20 fee applies per unit sold. Listings are free. Fees use prices before marketplace-funded discounts and exclude tax and shipping. Refunds reverse the original supplier share proportionally.',
-        ]);
+        return DB::transaction(function () {
+            app(MarketplaceAccess::class)->settings();
+            DB::table('marketplace_settings')->where('id', 1)->lockForUpdate()->first();
+            $current = RateAgreement::where('scope_key', 'global')->latest('version')->lockForUpdate()->first();
+            // A concurrent publish may have won the lock after this request read its rates.
+            $policy = (PilotPolicy::history()->lockForUpdate()->first()?->payload ?? []) + PilotPolicy::defaults();
+            $terms = self::terms($policy);
+            if ($current?->kind === self::STANDARD && $current->terms === $terms) {
+                return $current;
+            }
+
+            return RateAgreement::create(['scope_key' => 'global', 'version' => ($current?->version ?? 0) + 1,
+                'kind' => self::STANDARD, 'value' => $policy['standard_bps'], 'terms' => $terms]);
+        });
     }
 
-    public static function saleFees(int $unitCents, int $quantity, bool $retail): array
+    public static function saleFees(int $unitCents, int $quantity, bool $retail, ?array $policy = null): array
     {
+        $policy ??= PilotPolicy::current();
         $gross = $unitCents * $quantity;
 
-        return self::ordinaryFees($unitCents, $quantity, self::percentage($gross, $retail ? 500 : 650), self::percentage($gross, 300), 25);
+        return self::ordinaryFees($unitCents, $quantity, self::percentage($gross, $policy[$retail ? 'retail_bps' : 'standard_bps']),
+            self::percentage($gross, $policy['processing_bps']), $policy['processing_cents']);
     }
 
     private static function percentage(int $cents, int $basisPoints): int
@@ -45,13 +79,12 @@ class MarketplaceRates
     {
         $gross = $price * $quantity;
         $processing = $processingPercent + $orderShare;
-        $items = 20 * $quantity;
-        $maker = $gross - $marketplace - $processing - $items;
+        $maker = $gross - $marketplace - $processing;
         if ($price <= 0 || $quantity <= 0 || $maker < 0) {
             throw ValidationException::withMessages(['rate' => 'The item price must cover the applicable seller fees.']);
         }
 
-        return ['marketplace_cents' => $marketplace, 'processing_cents' => $processing, 'sold_item_cents' => $items, 'maker_cents' => $maker];
+        return ['marketplace_cents' => $marketplace, 'processing_cents' => $processing, 'sold_item_cents' => 0, 'maker_cents' => $maker];
     }
 
     public function resolve(Listing $listing): RateAgreement
@@ -67,10 +100,15 @@ class MarketplaceRates
 
     public function amounts(int $price, RateAgreement $rate, bool $retail = false): array
     {
-        if ($rate->kind === self::US_STANDARD) {
-            $fees = self::saleFees($price, 1, $retail);
+        if ($rate->kind === self::STANDARD) {
+            $policy = PilotPolicy::current();
+            $this->requireCurrentTerms($rate, $policy);
+            $fees = self::saleFees($price, 1, $retail, $policy);
 
             return ['price_cents' => $price, 'fee_cents' => $price - $fees['maker_cents'], 'maker_cents' => $fees['maker_cents'], 'rate_id' => $rate->id, 'retail_benefit' => $retail];
+        }
+        if ($rate->kind === self::US_STANDARD) {
+            throw ValidationException::withMessages(['rate' => 'Review the current seller terms.']);
         }
         $fee = $rate->kind === 'percentage' ? intdiv($price * $rate->value + 5000, 10000) : $rate->value;
         if ($price < 1 || $fee < 0 || $fee > $price || ($rate->kind === 'percentage' && $rate->value > 10000)) {
@@ -80,9 +118,16 @@ class MarketplaceRates
         return ['price_cents' => $price, 'fee_cents' => $fee, 'maker_cents' => $price - $fee, 'rate_id' => $rate->id];
     }
 
+    private function requireCurrentTerms(RateAgreement $rate, array $policy): void
+    {
+        if ($rate->kind !== self::STANDARD || $rate->terms !== self::terms($policy)) {
+            throw ValidationException::withMessages(['rate' => 'The seller terms changed. Review the current agreement.']);
+        }
+    }
+
     public function checkoutAmounts(Listing $listing, RateAgreement $rate): array
     {
-        if ($rate->kind !== self::US_STANDARD) {
+        if ($rate->kind !== self::STANDARD) {
             return $this->amounts($listing->price_cents, $rate);
         }
 
@@ -91,7 +136,17 @@ class MarketplaceRates
 
     public function allocateOrderFees(array $lines): array
     {
+        $policy = PilotPolicy::current();
         $ordinary = array_filter($lines, fn ($line) => array_key_exists('retail_benefit', $line));
+        // Never use new economics with an old seller acceptance mid-checkout.
+        foreach (array_unique(array_column($ordinary, 'rate_id')) as $rateId) {
+            $this->requireCurrentTerms(RateAgreement::findOrFail($rateId), $policy);
+        }
+        foreach ($lines as $key => $line) {
+            if (isset($line['pickup_terms'])) {
+                $lines[$key]['pickup_reward_bps'] = $policy['pickup_reward_bps'];
+            }
+        }
         uasort($ordinary, fn ($a, $b) => $a['listing_id'] <=> $b['listing_id']);
         $eligible = array_sum(array_map(fn ($line) => $line['price_cents'] * $line['quantity'], $ordinary));
         $before = 0;
@@ -100,10 +155,10 @@ class MarketplaceRates
             $gross = $line['price_cents'] * $line['quantity'];
             $after = $before + $gross;
             // Allocate cumulative rounded cents in listing order, including the single fixed fee.
-            $percent = self::percentage($after, 300) - self::percentage($before, 300);
-            $fixed = intdiv($after * 25, $eligible) - intdiv($before * 25, $eligible);
+            $percent = self::percentage($after, $policy['processing_bps']) - self::percentage($before, $policy['processing_bps']);
+            $fixed = intdiv($after * $policy['processing_cents'], $eligible) - intdiv($before * $policy['processing_cents'], $eligible);
             $makerId = $line['maker_id'];
-            $basisPoints = $line['retail_benefit'] ? 500 : 650;
+            $basisPoints = $policy[$line['retail_benefit'] ? 'retail_bps' : 'standard_bps'];
             $prior = $makerGross[$makerId][$basisPoints] ?? 0;
             $makerGross[$makerId][$basisPoints] = $prior + $gross;
             $commission = self::percentage($prior + $gross, $basisPoints) - self::percentage($prior, $basisPoints);
@@ -111,7 +166,7 @@ class MarketplaceRates
             $lines[$key]['maker_total_cents'] = $fees['maker_cents'];
             $lines[$key]['maker_cents'] = intdiv($fees['maker_cents'], $line['quantity']);
             $lines[$key]['fee_cents'] = $line['price_cents'] - $lines[$key]['maker_cents'];
-            $lines[$key]['fees'] = [...$fees, 'order_share_cents' => $fixed];
+            $lines[$key]['fees'] = [...$fees, 'order_share_cents' => $fixed, 'commission_bps' => $basisPoints, 'policy_version' => $policy['version']];
             $before = $after;
         }
         foreach (array_diff_key($lines, $ordinary) as $key => $line) {
@@ -145,6 +200,10 @@ class MarketplaceRates
         abort_unless(Membership::query()->where('maker_id', $maker->id)->where('identity_id', $identity->id)->where('role', 'owner')->where('active', true)->exists(), 403);
         $listingOwned = str_starts_with($rate->scope_key, 'listing:') && $maker->listings()->whereKey((int) substr($rate->scope_key, 8))->exists();
         abort_unless(in_array($rate->scope_key, ['global', 'maker:'.$maker->id], true) || $listingOwned, 403);
+        $latest = $rate->scope_key === 'global' ? $this->global() : RateAgreement::where('scope_key', $rate->scope_key)->latest('version')->first();
+        if (! $rate->is($latest)) {
+            throw ValidationException::withMessages(['rate' => 'The seller terms changed. Review the current agreement.']);
+        }
         RateAcceptance::query()->firstOrCreate(['maker_id' => $maker->id, 'rate_id' => $rate->id], ['identity_id' => $identity->id]);
     }
 

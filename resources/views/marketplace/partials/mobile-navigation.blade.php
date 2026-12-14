@@ -72,6 +72,9 @@
             <details class="mobile-support menu-help" name="{{ $desktopMenu ? 'desktop' : 'mobile' }}-sections">
                 <summary>Help &amp; more</summary>
                 <div>
+                    @if($showWelcome ?? false)
+                        <button hidden type="button" data-show-welcome>Show welcome</button>
+                    @endif
                     <a href="{{ $marketRoot }}/get-app">Get the app</a>
                     <a href="{{ $marketRoot }}/help">Help &amp; support</a>
                     <a href="{{ $marketRoot }}/policies/shipping">Shipping &amp; pickup</a>

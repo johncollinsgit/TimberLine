@@ -11,7 +11,7 @@
             @csrf
             <label>Placement
                 <select name="kind" required>
-                    @foreach(['editorial'=>'Free editorial pick','sponsored'=>'Reviewed sponsorship · $25–$75','perk'=>'Pre-funded perk'] as $kind => $label)
+                    @foreach(['editorial'=>'Free editorial pick','sponsored'=>'Reviewed sponsorship','perk'=>'Pre-funded perk'] as $kind => $label)
                         <option value="{{ $kind }}" @selected(old('kind',$selected ? 'sponsored' : 'editorial') === $kind)>{{ $label }}</option>
                     @endforeach
                 </select>
@@ -40,7 +40,7 @@
                         @endforeach
                     </select>
                 </label>
-                <label>Agreed placement fee (USD cents, 2500–7500)<input type="number" step="1" min="2500" max="7500" name="placement_cents" value="{{ old('placement_cents') }}"></label>
+                <label>Single spot fee in cents<input type="number" step="1" min="1" max="10000000" name="placement_cents" value="{{ old('placement_cents',$selected?->budget_cents ?? \App\Services\Marketplace\PilotPolicy::current()['monday_cents']) }}"></label>
                 <small>The linked maker’s name replaces the sponsor label. Record verified results separately in Advertising inquiries.</small>
             </section>
             <section data-kinds="perk" class="stack">

@@ -46,20 +46,81 @@
         @endforeach
         {{ $records->links('marketplace.partials.pagination') }}
     </section>
-    <section class="panel">
-        <span class="eyebrow">Optional organizer pilot</span>
-        <h2>{{ $quote['free'] ? 'Your first event is free' : 'Your event estimate' }}</h2>
-        <p>Pay $1 per fully paid, confirmed booth, up to $40 per event. Paid Everbranch members with verified billing pay 75¢ per booth, up to $30. Waived spaces are free.</p>
-        <p>{{ $quote['paid'] }} paid booths · <strong>${{ number_format($quote['cents']/100,2) }}</strong> estimated · ${{ number_format($quote['cap']/100,2) }} maximum</p>
-        @if($quote['enrolled'])
-            <p>You’re enrolled. This estimate is separate from the fees vendors pay you.</p>
-        @elseif($market->starts_at->isFuture() && in_array($market->status,['draft','published']))
+    @php
+        $money = \App\Services\Marketplace\MarketCloseout::money(...);
+        $payers = \App\Services\Marketplace\BoothFees::PAYERS;
+        $legacy = ($quote['terms'] ?? 'pilot-1') === 'pilot-1';
+    @endphp
+    <section class="panel" id="booking-fees">
+        <span class="eyebrow">{{ $quote['enrolled'] ? 'Enrolled' : 'Optional' }} · {{ $quote['discount'] ? 'Everbranch' : 'Standard' }} pilot</span>
+        <h2>{{ $quote['free'] ? 'Your first event is free' : $money($quote['cents']).' estimated booking fees' }}</h2>
+        @if(!$quote['free'])
+            <p>{{ $quote['paid'] }} paid, confirmed booths · {{ $money($quote['cap']) }} event cap</p>
+            @if($legacy)
+                <p>Your original rate is {{ $money($quote['discount'] ? 75 : 100) }} per booth. Waived booths are free.</p>
+            @else
+                <p><strong>{{ rtrim(rtrim(number_format($quote['bps']/100,2), '0'), '.') }}% online</strong>{{ $quote['enrolled'] ? ' · '.$payers[$quote['payer']] : '' }}.
+                    The organizer covers {{ $money($quote['offline_cents']) }} per booth paid elsewhere. Waived booths are free.</p>
+                <p>At closeout, everyone shares any credit above the cap in proportion to their fee. Square processing is separate.</p>
+                @if($quote['gross'] > $quote['cap'])
+                    <details>
+                        <summary>Estimated credits · {{ $money($quote['vendor_credit']) }} vendors · {{ $money($quote['organizer_credit']) }} organizer</summary>
+                        <p>{{ $money($quote['gross']) }} before the cap. No credits have been issued.</p>
+                        @foreach($credits as $id => $row)
+                            <p>{{ $names[$id] ?? 'Booth #'.$id }} · {{ $money($row['vendor']) }} fee · {{ $money($row['vendor_credit']) }} credit</p>
+                        @endforeach
+                    </details>
+                @endif
+                @if($closeout && $closeout->result['rows'] !== $quote['rows'])
+                    <p role="alert">Payments changed. Save the final day again to update the booking estimate.</p>
+                @endif
+            @endif
+        @endif
+        <p>Estimates only. Square invoices collect booth rent without a platform fee.</p>
+        @if(!$quote['enrolled'] && $market->starts_at->isFuture() && in_array($market->status,['draft','published']))
             <form method="post" class="stack">@csrf
                 <input type="hidden" name="maximum" value="{{ $quote['cap'] }}">
-                <label><input type="checkbox" name="agree" value="1" required> I agree to this event’s pilot price and maximum. I’ll review the total before paying.</label>
+                <input type="hidden" name="fingerprint" value="{{ $quote['fingerprint'] }}">
+                @if($quote['cap'] && $quote['bps'])
+                    <label>Online booking fee
+                        <select name="payer" required>
+                            @foreach($payers as $value => $label)
+                                <option value="{{ $value }}" @selected($value === $quote['payer'])>{{ $label }}</option>
+                            @endforeach
+                        </select>
+                    </label>
+                @else
+                    <input type="hidden" name="payer" value="{{ $quote['payer'] }}">
+                @endif
+                <label><input type="checkbox" name="agree" value="1" required> Lock these rates for this event. No charge today.</label>
                 <button class="button secondary" name="action" value="enroll">Enroll this event</button>
             </form>
         @endif
     </section>
+    @if($sandbox)
+        <details class="panel">
+            <summary>Square Sandbox · Test bookings</summary>
+            <p>Use fictional vendors only. Test payments change reservations. No real money moves.</p>
+            @foreach($testVendors as $testVendor)
+                @php($parts = \App\Services\Marketplace\BoothFees::charge($quote, $testVendor->fee_cents, true))
+                <form method="post" class="stack">@csrf
+                    <input type="hidden" name="vendor_id" value="{{ $testVendor->id }}">
+                    <input type="hidden" name="revision" value="{{ $testVendor->revision }}">
+                    <label><input type="checkbox" name="test" value="1" required> {{ $testVendor->name }} · {{ $money($testVendor->fee_cents) }} rent + {{ $money($parts['vendor']) }} vendor fee · {{ $money($parts['organizer']) }} from organizer</label>
+                    <button class="button secondary" name="action" value="sandbox-pay">Test payment</button>
+                </form>
+            @endforeach
+            @foreach($testCredits as $credit)
+                <p>Vendor #{{ $credit->payload['vendor_id'] }} · {{ $money($credit->payload['cents']) }} credit · {{ ucfirst($credit->status) }}</p>
+                @if($credit->status !== 'refunded' && $market->ends_at->isPast())
+                    <form method="post" class="stack">@csrf
+                        <input type="hidden" name="credit_id" value="{{ $credit->id }}">
+                        <label><input type="checkbox" name="test" value="1" required> Return the excess test fee</label>
+                        <button class="button secondary" name="action" value="sandbox-refund">Test refund</button>
+                    </form>
+                @endif
+            @endforeach
+        </details>
+    @endif
 </div>
 @endsection

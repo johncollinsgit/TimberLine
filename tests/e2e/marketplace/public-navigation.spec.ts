@@ -85,18 +85,38 @@ for (const demo of ['market', 'soap']) {
 
 test('first-time visitors can browse and join without a gate', async ({ page }) => {
     await loadPublicPages(page, false);
-    const intro = page.getByRole('complementary', {name: 'About Markets and Makers'});
+    const intro = page.locator('[data-market-intro]');
     await expect(page.getByRole('dialog')).toHaveCount(0);
-    await expect(intro.getByRole('heading', {name: 'Made near you'})).toBeVisible();
-    for (const width of [1440, 390, 320]) {
+    await expect(intro).toHaveCount(1);
+    await expect(intro.getByRole('heading', {name: /Your local market,\s*all week long\./})).toBeVisible();
+    await expect(intro).toContainText('small businesses');
+    await expect(page.getByText('Around you', {exact:true})).toBeVisible();
+    await expect(page.getByRole('link', {name: 'Upstate SC'})).toHaveAttribute('href', /\/markets#map$/);
+    await expect(page.getByRole('navigation', {name:'Posts', exact:true})).toBeHidden();
+    const shop = intro.getByRole('link', {name: 'Shop local', exact:true});
+    const markets = intro.getByRole('link', {name: 'Find a market', exact:true});
+    await expect(shop).toHaveAttribute('href', /\/shop$/);
+    await expect(markets).toHaveAttribute('href', /\/markets$/);
+    await page.evaluate(() => document.fonts.ready);
+    for (const width of [1440, 768, 390, 320]) {
         await page.setViewportSize({width, height: 800});
         expect(await intro.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width + 1);
+        await expect(shop).toBeInViewport({ratio: 1});
+        await expect(markets).toBeInViewport({ratio: 1});
+        const first = page.locator('#feed article').first();
+        await expect(first).toBeInViewport();
+        expect((await first.boundingBox())!.y).toBeGreaterThanOrEqual(await intro.evaluate(el => el.getBoundingClientRect().bottom - 1));
     }
-    await intro.getByRole('link', {name: 'Join the community'}).click();
+    await shop.click();
+    await expect(page).toHaveURL('/shop');
+    await page.goBack();
+    const nav = await openMainNavigation(page);
+    await nav.getByRole('link', {name:'Join', exact:true}).click();
     await expect(page).toHaveURL('/join');
     await page.getByRole('link', {name: 'Browse as a guest'}).click();
     await expect(page).toHaveURL('/');
-    await intro.getByRole('link', {name: 'Find a market'}).click();
+    await markets.click();
     await expect(page).toHaveURL('/markets');
     await expect(page.getByRole('dialog')).toHaveCount(0);
 });
@@ -123,22 +143,43 @@ test('ordinary browsing works without cookies or local storage, including old pr
     });
     await loadPublicPages(page, false, '/?preview=community');
     await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page.locator('[data-market-intro]')).toHaveCount(0);
+    await page.goto('/');
+    await page.locator('.market-intro-dismiss').click();
+    await expect(page.locator('[data-market-intro]')).toBeHidden();
     const navigation = await openMainNavigation(page);
     await navigation.getByRole('link', { name: 'Markets', exact: true }).click();
     await expect(page).toHaveURL('/markets');
     await expect(page.getByRole('dialog')).toHaveCount(0);
 });
 
-test('visitors may hide the optional introduction', async ({ page }) => {
+test('the welcome stays dismissed and can be restored once from Help on phones and desktop', async ({ page }) => {
     await loadPublicPages(page, false);
-    await page.getByRole('button', { name: 'Hide introduction' }).click();
-    await page.reload();
-    await expect(page.locator('[data-market-intro]')).toBeHidden();
-    await expect(page.getByRole('dialog')).toHaveCount(0);
+    const intro = page.locator('[data-market-intro]');
+    for (const width of [390, 1360]) {
+        await page.setViewportSize({width, height:844});
+        await intro.locator('.market-intro-dismiss').click();
+        await expect(intro).toBeHidden();
+        await expect(page.getByRole('navigation', {name:'Posts', exact:true})).toBeVisible();
+        await page.reload();
+        await expect(intro).toBeHidden();
+        await expect(page.getByRole('dialog')).toHaveCount(0);
+        const menu = page.getByRole('navigation', {name:width < 701 ? 'Mobile navigation' : 'More pages'});
+        await menu.locator('[data-market-menu] > summary').click();
+        await menu.getByText('Help & more', {exact:true}).click();
+        await menu.locator('[data-show-welcome]').click();
+        await expect(intro).toHaveCount(1);
+        await expect(intro).toBeVisible();
+        await expect(page.locator('#feed [data-market-intro]')).toHaveCount(0);
+        await page.reload();
+        await expect(intro).toBeVisible();
+    }
 });
 
 test('anchored visits and crawlers can read the site directly', async ({ page }) => {
     await loadPublicPages(page, false, '/#feed');
+    await expect(page.locator('[data-market-intro]')).toBeHidden();
+    await expect(page.getByRole('link', {name:'Market updates', exact:true})).toBeVisible();
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await page.addInitScript(() => Object.defineProperty(navigator, 'userAgent', { value: 'Googlebot' }));
     await page.goto('/');
@@ -428,9 +469,11 @@ test('market photos share a row and map switching retains the search and visit d
     await expect(map).toBeVisible();
 });
 
-test('feed starts with a post and moves Following into the phone menu', async ({ page }) => {
+test('returning visitors see a post immediately and find Following in the phone menu', async ({ page }) => {
     for (const signedIn of [false, true]) {
         await loadPublicPages(page, signedIn);
+        if (!signedIn) await page.locator('.market-intro-dismiss').click();
+        await expect(page.locator('[data-market-intro]')).toBeHidden();
         const feed = page.locator('#feed');
         await expect(page.locator('.feed-tabs, .mobile-shortcuts, .painted-feed')).toHaveCount(0);
         for (const width of [278, 320, 390, 430]) {
@@ -721,7 +764,7 @@ test('Become a Maker opens a focused signup and fees in place without scrolling'
     await expect(guide.getByRole('link', {name:'Watch the makers'})).toHaveJSProperty('href',new URL('/watch',page.url()).href);
     await guide.getByText('See selling fees').click();
     await expect(guide.locator('.selling-rates')).toBeVisible();
-    await expect(guide.locator('.selling-rates')).toContainText('6.5%');
+    await expect(guide.locator('.selling-rates')).toContainText('10%');
     await page.keyboard.press('Escape');
     await guide.getByRole('link', {name:'Become a Maker'}).click();
     await expect(guide.getByLabel('Email address')).toBeVisible();

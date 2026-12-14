@@ -5,6 +5,7 @@ namespace App\Services\Marketplace;
 use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\MakerApplication;
 use App\Models\Marketplace\Market;
+use App\Models\Marketplace\MarketCall;
 use App\Models\Marketplace\VendorAccount;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -23,6 +24,9 @@ class VendorRoster
             return;
         }
         $match = [mb_strtolower(trim($booth))];
+        $mapped = MarketCall::find($market->id)?->details['layout_labels'] ?? null;
+        abort_if($mapped !== null && ! in_array($match[0], array_map('mb_strtolower', $mapped), true),
+            409, 'Choose a booth on the saved map or add it in Booth map first.');
         $occupied = DB::table('marketplace_market_makers')->where('market_id', $market->id)
             ->when($makerId, fn ($q) => $q->where('maker_id', '!=', $makerId))
             ->whereIn('status', ['approved', 'invited'])->whereRaw('LOWER(TRIM(booth)) = ?', $match)->exists();
@@ -45,6 +49,9 @@ class VendorRoster
     // Keep the existing dashboard, staff roster editor and public booth map in sync.
     public function legacyChange(Market $market, Maker $maker, string $status, ?string $booth): void
     {
+        if ($status !== 'approved') {
+            app(MarketLayout::class)->clearArrival($market->id, 'm'.$maker->id);
+        }
         $vendor = $this->account($market->id, $maker->id);
         if (! $vendor) {
             return;
@@ -158,6 +165,9 @@ class VendorRoster
     {
         app(BoothInvoices::class)->assertChangeAllowed($vendor);
         abort_if($vendor->paid_cents > 0 && $vendor->status !== 'confirmed', 409, 'Review and refund the payment before releasing this place.');
+        if (! $vendor->maker_id) {
+            app(MarketLayout::class)->clearArrival($vendor->market_id, 'v'.$vendor->id);
+        }
         $vendor->update(['status' => $status, 'booth' => null, 'hold_until' => null, 'invite_token' => null, 'revision' => $vendor->revision + 1]);
     }
 

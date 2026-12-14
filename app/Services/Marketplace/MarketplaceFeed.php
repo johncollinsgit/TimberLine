@@ -7,6 +7,7 @@ use App\Models\Marketplace\Identity;
 use App\Models\Marketplace\Listing;
 use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\MakerVideo;
+use App\Models\Marketplace\Market;
 use App\Models\Marketplace\Membership;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Query\Builder;
@@ -24,6 +25,35 @@ class MarketplaceFeed
     private const FIRST_INVITE = 12;
 
     private const INVITE_INTERVAL = 24;
+
+    /** Resolve the first-visit feature from active public records. No demo prices, IDs or dates. */
+    public function welcome(): ?array
+    {
+        $profiles = collect(config('marketplace-makers', []))->filter(fn ($profile) => isset($profile['welcome']));
+        $maker = Maker::where('status', 'approved')->whereIn('slug', $profiles->keys())->orderBy('id')->first();
+        if (! $maker) {
+            return null;
+        }
+
+        $profile = $profiles[$maker->slug];
+        $film = MakerVideo::published()->where('maker_id', $maker->id)
+            ->where('title', $profile['welcome']['film'])->latest('publish_at')->first();
+        if ($film && ! $film->isPlayable()) {
+            $film = null;
+        }
+        $good = app(EditorialShopCatalog::class)->reviewedFor($maker)->first(fn ($item) => filled($item['photo_url']) && isset($item['price_cents']) && ($item['purchase_mode'] ?? '') !== 'quote');
+
+        $bounds = config('marketplace.discovery_bounds');
+        $market = Market::whereNull('superseded_by_market_id')->where('status', 'published')->where('ends_at', '>', now())
+            ->whereHas('source', fn ($source) => $source->whereBetween('latitude', [$bounds['south'], $bounds['north']])
+                ->whereBetween('longitude', [$bounds['west'], $bounds['east']]))
+            ->with('source')->orderBy('starts_at')->orderBy('id')->first();
+        if ($market) {
+            app(MarketCovers::class)->attach($market->newCollection([$market]));
+        }
+
+        return compact('maker', 'profile', 'film', 'good', 'market');
+    }
 
     // Count real posts, not the intro or our own invitations. Never replace
     // a maker's slot, or tack a promotion onto the end of the feed.

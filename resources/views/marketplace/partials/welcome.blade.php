@@ -1,10 +1,19 @@
 <aside class="market-intro" data-market-intro aria-label="About Markets and Makers">
-    <button class="market-intro-dismiss" type="button" aria-label="Hide introduction" hidden>×</button>
-    <h2>Made near you</h2>
-    <p>See how a piece was made, ask the maker a question or find their next market.</p>
-    <div class="inline-actions">
-        <a class="button compact" href="{{ route('marketplace.public.join') }}">Join the community</a>
-        <a class="text-link" href="{{ route('marketplace.public.markets') }}">Find a market</a>
+    <div class="welcome-scene">
+        <div class="welcome-copy">
+            <h1>Your local market, <br><em>all week long.</em></h1>
+            <p>Shop handmade goods from small businesses, watch the makers at work, and meet them at local markets.</p>
+            <div class="welcome-actions">
+                <a href="{{ route('marketplace.public.shop') }}">@include('marketplace.partials.icon', ['name' => 'bag']) Shop local</a>
+                <a href="{{ route('marketplace.public.markets') }}">@include('marketplace.partials.icon', ['name' => 'pin']) Find a market</a>
+            </div>
+        </div>
+        <button class="market-intro-dismiss" type="button" aria-label="Hide introduction" hidden>
+            <svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-linecap="round" stroke-width="2.1"><path d="m6 6 12 12M6 18 18 6"/></svg>
+        </button>
+    </div>
+    <div class="welcome-region">
+        <h2>Around you</h2>
+        <a href="{{ route('marketplace.public.markets') }}#map">@include('marketplace.partials.icon', ['name' => 'pin']) Upstate SC</a>
     </div>
 </aside>
-@vite('resources/js/marketplace-welcome.js')

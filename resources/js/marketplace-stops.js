@@ -74,7 +74,8 @@ export function attachMarketStops(root, showMap) {
     const openPlan = () => {
         planner.querySelector('details').open = true;
         summary.focus({preventScroll: true});
-        summary.scrollIntoView({block: 'start'});
+        // Keep reorder buttons still for the next tap while the plan opens.
+        summary.scrollIntoView({block: 'start', behavior: 'instant'});
     };
     const indexOf = path => stops.findIndex(stop => stop.path === path);
     const announce = message => { status.textContent = message; };

@@ -37,6 +37,7 @@ return [
     'enabled' => (bool) env('MARKETPLACE_ENABLED', false),
     // Separate from in-person Pay, storefront checkout and customer marketing.
     'booth_invoices' => (bool) env('MARKETPLACE_BOOTH_INVOICES', false),
+    'booth_sandbox_fees' => (bool) env('MARKETPLACE_BOOTH_SANDBOX_FEES', false),
     'booth_live_verified' => (bool) env('MARKETPLACE_BOOTH_LIVE_VERIFIED', false),
     'booth_signature_key' => env('MARKETPLACE_BOOTH_SIGNATURE_KEY'),
     'booth_deposits' => (bool) env('MARKETPLACE_BOOTH_DEPOSITS', false),

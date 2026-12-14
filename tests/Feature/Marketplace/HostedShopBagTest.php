@@ -65,7 +65,7 @@ it('keeps two connected shops independent through checkout, payment reconciliati
                 'variant_id' => (string) $variant, 'title' => $title, 'checked_at' => now(), 'visible' => true, 'snapshot' => ['option' => 'Small', 'price_cents' => (int) $prices[$variant] * 100, 'available' => true, 'stock' => 4]]);
             $products[$variant] = $row;
             $this->post($host.'/shop/store/'.$row->id.'/bag', ['quantity' => 1])->assertStatus(423);
-            $this->withSession(['marketplace_identity' => $owner->id])->post($host.'/maker/'.$maker->id.'/selected-catalog/'.$row->id.'/fulfillment', ['accept' => 1])->assertRedirect();
+            $this->withSession(['marketplace_identity' => $owner->id])->post($host.'/maker/'.$maker->id.'/selected-catalog/'.$row->id.'/fulfillment', ['accept' => 1, 'terms' => \App\Services\Marketplace\StoreOrderChannels::terms()])->assertRedirect()->assertSessionHasNoErrors();
         }
     }
     $this->withSession(['marketplace_identity' => $buyer->id]);
@@ -117,7 +117,7 @@ it('keeps two connected shops independent through checkout, payment reconciliati
     $orders['paper.myshopify.com']['lineItems']['nodes'][1]['currentQuantity'] = 0;
     app(HostedOrderReceipt::class)->reconcile('paper.myshopify.com', $orders['paper.myshopify.com']['id']);
     app(HostedOrderReceipt::class)->reconcile('paper.myshopify.com', $orders['paper.myshopify.com']['id']);
-    expect($paper->fresh()->provider_cart['receipt']['fee_cents'])->toBe(150)->and($clay->fresh()->provider_cart)->toBe($clayBefore)
+    expect($paper->fresh()->provider_cart['receipt']['fee_cents'])->toBe(200)->and($clay->fresh()->provider_cart)->toBe($clayBefore)
         ->and(Operation::where('kind', MarketplaceHostedShopify::FEE)->count())->toBe(2)->and(Operation::where('kind', 'mm_direct_commission')->count())->toBe(0);
     $this->get($paperUrl)->assertOk()->assertSee('Refunded $10.00')->assertSee('Fulfilled');
     $this->get($host.'/account/shop-orders/'.$clay->uuid)->assertOk()->assertSee('Unfulfilled')->assertDontSee('Note card');

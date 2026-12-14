@@ -187,19 +187,6 @@
     margin-top: 3px;
 }
 .discovery-grid .post-share :is(input, button) { width: 100%; min-height: 36px; }
-.discovery-grid .market-intro {
-    border: 0;
-    background: linear-gradient(#fff3, #fffdf6 65%), url('/images/marketplace/welcome/maker.webp') center top / cover;
-    border-radius: var(--radius);
-    margin: 0;
-    align-self: stretch;
-    padding: 18% 7% 6%;
-    align-content: end;
-}
-.discovery-grid .market-intro h2 { font-size: clamp(18px,1.7vw,26px); }
-.discovery-grid .market-intro p { font: 500 14px/1.3 var(--sans); margin: 6px 0; }
-.discovery-grid .market-intro .inline-actions { gap: 1px 8px; }
-.discovery-grid .market-intro .inline-actions a { min-height: 38px; font: 600 13px/1.15 var(--sans); white-space: normal; padding: 5px; }
 .discovery-grid .feed-local-ad { margin: 0; padding: 10px; min-width: 0; overflow-wrap: anywhere; }
 .discovery-grid .feed-local-ad > a { display: block; }
 .discovery-grid .feed-local-ad img { width: 100%; height: auto; }
@@ -218,7 +205,6 @@
     .discovery-grid .craft-post > :is(.post-media, .post-clip, .post-monogram) { aspect-ratio: 1/1.06; }
     .discovery-grid .post-copy .post-title { display: block; }
     .discovery-grid .post-author strong { font-size: 12px; }
-    .discovery-grid .market-intro p { font-size: 13px; }
     .discovery-grid .post-title > strong { display: block; margin-top: 4px; }
     .discovery-grid .post-clip small { font-size: 11px; }
     .discovery-grid .post-share summary { width: 33px; height: 33px; }

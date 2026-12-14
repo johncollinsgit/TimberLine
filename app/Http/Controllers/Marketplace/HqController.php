@@ -12,6 +12,12 @@ class HqController extends Controller
     {
         $days = $request->validate(['days' => 'sometimes|integer|in:7,30,90,365'])['days'] ?? 30;
 
-        return response()->view('marketplace.hq', $hq->dashboard((int) $days))->header('Cache-Control', 'private, no-store');
+        $messageReports = collect();
+        if (app(\App\Services\Marketplace\MarketplaceAccess::class)->canConfirmOrganizer($request->user())) {
+            $messageReports = \App\Models\Marketplace\Operation::whereIn('id', \App\Models\Marketplace\Audit::where('action', 'market.message_reported')->select('subject_id'))
+                ->oldest('id')->limit(20)->get()->filter(fn ($entry) => str_starts_with($entry->kind, 'mm_room_'));
+        }
+
+        return response()->view('marketplace.hq', $hq->dashboard((int) $days) + compact('messageReports'))->header('Cache-Control', 'private, no-store');
     }
 }

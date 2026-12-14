@@ -26,7 +26,7 @@ class AdvertisingController extends Controller
         $campaigns = $maker ? DB::table('marketplace_ad_requests')->where('maker_id', $maker->id)->latest('id')->paginate(10)->withQueryString() : null;
 
         return response()->view('marketplace.advertising', [
-            'memberships' => $memberships, 'maker' => $maker,
+            'memberships' => $memberships, 'maker' => $maker, 'prices' => MarketplaceAdvertising::prices(), 'rateVersion' => \App\Services\Marketplace\PilotPolicy::current()['version'],
             'hasFilms' => $memberships->isNotEmpty() && $library->catalog(),
             'campaigns' => $campaigns, ...$this->pilotReports($campaigns?->pluck('id') ?? []),
         ])->header('Cache-Control', 'private, no-store');
@@ -39,14 +39,25 @@ class AdvertisingController extends Controller
         $data = $request->validate([
             'placement' => ['required', Rule::in(array_keys(MarketplaceAdvertising::PLACEMENTS))],
             'title' => 'required|string|max:120', 'brief' => 'required|string|max:2000',
-            'budget' => $request->input('placement') === 'mondays' ? 'required|integer|between:25,75' : 'required|integer|min:0|max:100000',
+            'budget' => 'required|numeric|decimal:0,2|min:0|max:100000', 'version' => 'sometimes|integer',
             'desired_start' => 'required|date_format:Y-m-d|after_or_equal:today',
         ]);
-        DB::table('marketplace_ad_requests')->insert([
-            'maker_id' => $id, 'title' => $data['title'], 'placement' => $data['placement'], 'brief' => $data['brief'],
-            'budget_cents' => $data['budget'] * 100, 'desired_start' => $data['desired_start'],
-            'status' => 'requested', 'created_at' => now(), 'updated_at' => now(),
-        ]);
+        $budget = (int) round($data['budget'] * 100);
+        $rates = \App\Services\Marketplace\PilotPolicy::current();
+        abort_if(isset($data['version']) && (int) $data['version'] !== $rates['version'], 409, 'Prices changed. Review the new offer.');
+        $price = MarketplaceAdvertising::prices()[$data['placement']];
+        if ($budget < $price || ($data['placement'] === 'mondays' && $budget !== $price)) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['budget' => 'A single '.MarketplaceAdvertising::PLACEMENTS[$data['placement']].' placement costs $'.number_format($price / 100, 2).'.']);
+        }
+        DB::transaction(function () use ($id, $data, $budget, $price, $rates, $request, $access) {
+            $ad = DB::table('marketplace_ad_requests')->insertGetId([
+                'maker_id' => $id, 'title' => $data['title'], 'placement' => $data['placement'], 'brief' => $data['brief'],
+                'budget_cents' => $budget, 'desired_start' => $data['desired_start'],
+                'status' => 'requested', 'created_at' => now(), 'updated_at' => now(),
+            ]);
+
+            Audit::create(['identity_id' => $access->identity($request)?->id, 'action' => 'advertising.quoted', 'subject_id' => $ad, 'details' => ['version' => $rates['version'], 'price_cents' => $price, 'max_cents' => $budget]]);
+        });
 
         return redirect()->route('marketplace.public.advertising', ['maker' => $id])->with('status', 'Your advertising inquiry is with the market team.');
     }

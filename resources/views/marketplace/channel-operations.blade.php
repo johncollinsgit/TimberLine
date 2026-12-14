@@ -6,7 +6,7 @@
     <p>Shopify pays these makers directly. These balances show Markets &amp; Makers fees on their confirmed channel orders.</p>
     <form method="get" class="inline-actions">
         <label>Show<select name="state"><option value="">All receipts</option>
-            @foreach(['receivable'=>'Commission owed','reversed'=>'Refunded','review'=>'Needs review','test'=>'Test receipts'] as $state=>$label)
+            @foreach(['receivable'=>'Commission owed','reversed'=>'Refunded','review'=>'Allocation review','correction'=>'Refund credit review','test'=>'Test receipts'] as $state=>$label)
                 <option value="{{ $state }}" @selected(($filters['state'] ?? '') === $state)>{{ $label }}</option>
             @endforeach
         </select></label><button class="button compact">Filter</button>
@@ -15,10 +15,13 @@
         <article class="panel"><h2>{{ $makers[$receipt->subject_id] ?? 'Maker' }} · {{ $receipt->result['number'] }}</h2>
             <p>{{ $receipt->result['test'] ? 'Test receipt · ' : '' }}{{ ucfirst($receipt->status) }} · Net merchandise
                 &#36;{{ number_format($receipt->result['merchandise_cents'] / 100, 2) }}</p>
-            <p>{{ $receipt->result['fee_cents'] === null ? 'Verify the allocation before billing.' : 'Commission and unit fees $'.number_format($receipt->result['fee_cents'] / 100, 2) }}</p>
+            <p>{{ $receipt->result['fee_cents'] === null ? 'Verify the allocation before billing.' : 'Agreed fees $'.number_format($receipt->result['fee_cents'] / 100, 2) }}</p>
             @if(!($receipt->result['test'] ?? true) && in_array($receipt->status,['receivable','reversed'],true))
                 @php($balance=$balances[$receipt->id] ?? [])
                 <p>Submitted {{ '$'.number_format(($balance['submitted'] ?? 0)/100,2) }} · Invoiced {{ '$'.number_format(($balance['billed'] ?? 0)/100,2) }} · Received {{ '$'.number_format(($balance['collected'] ?? 0)/100,2) }}</p>
+                @if($balance['review'] ?? false)
+                    <p class="notice">Refund needs review. We couldn’t verify the original charge and refund in the same Shopify billing cycle. Check the Partner statement for any credit due before recording evidence.</p>
+                @endif
                 @if($balance)
                 <details><summary>Match Partner evidence</summary>
                     @foreach($balance['records'] ?? [] as $record)

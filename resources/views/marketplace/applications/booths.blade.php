@@ -3,11 +3,13 @@
     $occupied = $occupied->union($held->keyBy(fn ($vendor) => strtoupper(trim($vendor->booth))));
     $confirmed = $roster->filter(fn ($shop) => $shop->pivot->status === 'approved' && $shop->status === 'approved');
     $spaces = $call->booths();
-    $available = array_diff($spaces, $occupied->keys()->all());
+    $available = array_filter($spaces, fn ($space) => ! $occupied->has(strtoupper($space)));
 @endphp
 <section id="booths" class="paper">
     <h2>Booth map</h2>
+    <a class="button compact secondary" href="{{ route('marketplace.public.organizer.layout', $market->id) }}">Open map &amp; check-in</a>
     <p>{{ $confirmed->count() }} confirmed shops · {{ count($available) }} unassigned spaces. Invitations can hold a space. Set capacity above or <a class="text-link" href="{{ route('marketplace.public.organizer.vendors', $market->id) }}">manage private reservations</a>.</p>
+    @unless(isset($call->details['layout_labels']))
     <div class="floor" role="region" aria-label="Booth layout" tabindex="0">
         <div class="floor-grid" style="--cols:{{ (int) ($call->details['columns'] ?? 6) }}">
             @foreach($spaces as $space)
@@ -18,9 +20,10 @@
             @endforeach
         </div>
     </div>
+    @endunless
     @if($confirmed->isEmpty())
         <p>Once a maker confirms a space you can assign a booth here.</p>
-    @elseif($editable)
+    @elseif($editable && ! isset($call->details['layout_labels']))
         <label id="space-maker" hidden>Place this shop
             <select>@foreach($confirmed as $shop)<option value="{{ $shop->id }}">{{ $shop->name }}</option>@endforeach</select>
         </label>

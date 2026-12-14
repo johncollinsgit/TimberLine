@@ -85,7 +85,7 @@ beforeEach(function () {
             'HTTP_X_SHOPIFY_TOPIC' => 'orders/updated', 'HTTP_X_SHOPIFY_EVENT_ID' => $id ?? (string) Str::uuid(), 'HTTP_X_SHOPIFY_HMAC_SHA256' => base64_encode(hash_hmac('sha256', $raw, $secret, true))], $raw);
     };
     $this->buy = function () {
-        $this->withSession(['marketplace_identity' => $this->owner->id])->post($this->base.'/maker/'.$this->maker->id.'/selected-catalog/'.$this->row->id.'/fulfillment', ['accept' => 1])->assertRedirect();
+        $this->withSession(['marketplace_identity' => $this->owner->id])->post($this->base.'/maker/'.$this->maker->id.'/selected-catalog/'.$this->row->id.'/fulfillment', ['accept' => 1, 'terms' => \App\Services\Marketplace\StoreOrderChannels::terms()])->assertRedirect()->assertSessionHasNoErrors();
 
         return $this->withSession(['marketplace_identity' => $this->buyer->id])->post($this->base.'/shop/store/'.$this->row->id.'/checkout', ['key' => $this->key, 'quantity' => 2]);
     };
@@ -101,7 +101,7 @@ it('continues from the selected store option to its own authorized Shopify cart'
     $preview = $this->base.'/shop/store/'.$large->id;
     $card->assertSee($preview.'"', false)->assertDontSee($this->base.'/shop/store/'.$this->row->id.'"', false);
     $this->get($preview)->assertOk()->assertSee('save it to your favorites')->assertDontSee('Continue to Shopify checkout');
-    $this->withSession(['marketplace_identity' => $this->owner->id])->post($this->base.'/maker/'.$this->maker->id.'/selected-catalog/'.$large->id.'/fulfillment', ['accept' => 1])->assertRedirect();
+    $this->withSession(['marketplace_identity' => $this->owner->id])->post($this->base.'/maker/'.$this->maker->id.'/selected-catalog/'.$large->id.'/fulfillment', ['accept' => 1, 'terms' => \App\Services\Marketplace\StoreOrderChannels::terms()])->assertRedirect()->assertSessionHasNoErrors();
     $this->withSession(['marketplace_identity' => $this->buyer->id])->get($preview)->assertOk()->assertSee($preview.'/checkout', false);
     $this->post($preview.'/checkout', ['key' => $this->key, 'quantity' => 2])->assertRedirect('https://connected-channel.myshopify.com/checkout/fixture');
     expect($this->state->carts)->toBe(1); // The provider fixture verifies merchandiseId is variant 88.
@@ -121,14 +121,14 @@ it('takes an attributed Shopify checkout only with maker terms and recognizes on
     ($this->send)($event)->assertNoContent();
     ($this->send)($event)->assertNoContent();
     $commission = Operation::where('kind', MarketplaceHostedShopify::FEE)->sole();
-    expect($commission->result['fee_cents'])->toBe(300)->and($commission->status)->toBe('test')->and(Order::count())->toBe(0);
+    expect($commission->result['fee_cents'])->toBe(400)->and($commission->status)->toBe('test')->and(Order::count())->toBe(0);
     $this->get($receipt)->assertOk()->assertSee('#100')->assertSee('$44.50');
     $this->state->payment = 'PARTIALLY_REFUNDED';
     $this->state->units = 1;
     $this->state->refunded = '20.00';
     $this->state->subtotal = '20.00';
     ($this->send)()->assertNoContent();
-    expect($commission->fresh()->result['fee_cents'])->toBe(150);
+    expect($commission->fresh()->result['fee_cents'])->toBe(200);
     $this->state->payment = 'REFUNDED';
     $this->state->units = 0;
     $this->state->refunded = '44.50';
@@ -164,4 +164,52 @@ it('includes confirmed merchant-collected sales once in the maker report and onl
     expect($summary['current']['orders'])->toBe(1)->and($summary['current']['net_cents'])->toBe(4000)
         ->and(Operation::where('kind', MarketplaceHostedShopify::FEE)->sole()->status)->toBe('receivable');
     expect(Order::count())->toBe(0);
+});
+
+it('binds Shopify acceptance to the two published rates and uses the original rate after a later change', function () {
+    $channels = app(\App\Services\Marketplace\StoreOrderChannels::class);
+    $actor = \App\Models\User::factory()->create();
+    $old = $channels::terms();
+    $url = $this->base.'/maker/'.$this->maker->id.'/selected-catalog/'.$this->row->id.'/fulfillment';
+    ($this->buy)()->assertRedirect();
+    expect($channels->configured($this->row))->toBeTrue()
+        ->and(Checkout::sole()->snapshot)->toMatchArray(['unit_fee' => 0, 'commission_bps' => 1000, 'terms' => $old]);
+    \App\Services\Marketplace\PilotPolicy::publish(['processing_bps' => 225, 'sponsor_cents' => 22200], 1, $actor);
+    expect($channels->configured($this->row))->toBeTrue()->and($channels::terms())->toBe($old);
+    \App\Services\Marketplace\PilotPolicy::publish(['standard_bps' => 1100], 2, $actor);
+    expect($channels->configured($this->row))->toBeFalse();
+    $this->withSession(['marketplace_identity' => $this->owner->id])->post($url, ['accept' => 1, 'terms' => $old])->assertSessionHasErrors('terms');
+    $this->post($url, ['accept' => 1, 'terms' => $channels::terms()])->assertSessionHasNoErrors();
+    expect($channels->configured($this->row))->toBeTrue()->and(Operation::where('kind', 'hosted_store_terms')->count())->toBe(2);
+    ($this->send)()->assertNoContent();
+    expect(Operation::where('kind', MarketplaceHostedShopify::FEE)->sole()->result['fee_cents'])->toBe(400);
+});
+
+it('settles a legacy hosted checkout and a partial refund using only its signed snapshot', function () {
+    ($this->buy)()->assertRedirect();
+    $checkout = Checkout::sole();
+    $checkout->update(['snapshot' => [...$checkout->snapshot, 'terms' => 'shopify-hosted-v1', 'commission_bps' => 650, 'unit_fee' => 20]]);
+    ($this->send)()->assertNoContent();
+    $receipt = Operation::where('kind', MarketplaceHostedShopify::FEE)->sole();
+    expect($receipt->result['fee_cents'])->toBe(300);
+    $this->state->payment = 'PARTIALLY_REFUNDED';
+    $this->state->units = 1;
+    $this->state->refunded = '20.00';
+    $this->state->subtotal = '20.00';
+    ($this->send)()->assertNoContent();
+    expect($receipt->fresh()->result['fee_cents'])->toBe(150);
+});
+
+it('shows held billing corrections separately from order allocation issues to HQ only', function () {
+    $user = \App\Models\User::factory()->create(['is_active' => true, 'email_verified_at' => now()]);
+    config(['marketplace.checkout_provider' => 'shopify', 'marketplace.operator_user_ids' => [$user->id]]);
+    $url = 'https://app.theeverbranch.test/marketplace/operations/channel-commissions?state=correction';
+    foreach (['held', 'unrelated'] as $name) {
+        $receipt = Operation::create(['uuid' => (string) Str::uuid(), 'kind' => MarketplaceHostedShopify::FEE, 'subject_id' => $this->maker->id,
+            'status' => 'reversed', 'payload' => [], 'result' => ['test' => false, 'fee_cents' => 0, 'merchandise_cents' => 0, 'number' => '#'.$name]]);
+        Operation::create(['uuid' => (string) Str::uuid(), 'kind' => 'mm_direct_commission', 'subject_id' => $receipt->id,
+            'status' => $name === 'held' ? 'review' : 'submitted', 'payload' => [], 'result' => ['submitted_cents' => $name === 'held' ? 400 : 0]]);
+    }
+    $this->actingAs(\App\Models\User::factory()->create())->get($url)->assertForbidden();
+    $this->actingAs($user)->get($url)->assertOk()->assertSee('Refund needs review')->assertSee('#held')->assertDontSee('#unrelated');
 });

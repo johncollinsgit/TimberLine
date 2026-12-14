@@ -17,7 +17,9 @@
             @if(isset($fees['marketplace_cents'], $fees['processing_cents'], $fees['sold_item_cents']))
                 <dt>Marketplace fee</dt><dd>&minus;${{ number_format($fees['marketplace_cents'] / 100, 2) }}</dd>
                 <dt>Payment processing including this line’s order fee share</dt><dd>&minus;${{ number_format($fees['processing_cents'] / 100, 2) }}</dd>
-                <dt>Sold-item fees</dt><dd>&minus;${{ number_format($fees['sold_item_cents'] / 100, 2) }}</dd>
+                @if($fees['sold_item_cents'] > 0)
+                    <dt>Sold-item fees</dt><dd>&minus;${{ number_format($fees['sold_item_cents'] / 100, 2) }}</dd>
+                @endif
             @else
                 <dt>Agreed seller fees</dt><dd>&minus;${{ number_format(($gross - $original) / 100, 2) }}</dd>
             @endif

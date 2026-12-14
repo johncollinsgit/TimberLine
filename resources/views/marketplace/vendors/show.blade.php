@@ -7,6 +7,9 @@
     <p>Private booth details · {{ $vendor->name }}</p>
     <h1>{{ $market->name }}</h1>
     <p>{{ $market->dateLabel() }}<br>{{ $market->address }}</p>
+    @if($vendor->maker_id && $vendor->status === 'confirmed' && $market->status === 'published' && $vendor->maker?->status === 'approved')
+        <a class="text-link" href="{{ route('marketplace.public.organizer.messages', ['marketId' => $market->id, 'channel' => 'vendors']) }}">Vendor messages</a>
+    @endif
     <section class="paper">
         <div class="vd-record">
             <strong>{{ $vendor->booth ? 'Booth '.$vendor->booth : 'Space to be assigned' }}</strong>

@@ -14,7 +14,7 @@ Shop owners can save a private draft. Sending requires an approved shop and expl
 
 The organizer can score submissions, request changes, waitlist, decline or offer a space. An offer reserves capacity. Only maker confirmation adds a hosted applicant to the public roster. Invitations also hold capacity. The organizer assigns booths after confirmation. If two editors attempt to place different makers in the same booth, refresh the map and choose another space. Use the regular roster to release a confirmed shop or withdraw from a confirmed date. A release can affect paid pickups and should be reviewed immediately.
 
-The pilot does not bill. The estimate counts confirmed hosted applications at $2 each, capped at $99 per published event and $149 per calendar month. It groups dates by the identity that first configured the event and each event’s local start month. Direct invitations, external applications, waitlists and withdrawn entries are excluded. Organizers collect their own booth fees separately.
+An organizer can enroll a date under **Booth payments** before the event starts. The estimate counts each confirmed reservation with a positive fee once the balance clears, including outside vendors. Waived, unpaid, partly paid and released spaces are excluded. The organizer chooses who covers online fees. The event keeps its accepted terms when HQ changes rates. See [booking estimates and closeout](markets-and-makers.md#booking-estimates-and-closeout) for caps and credits. Enrollment makes no charge.
 
 ## Pickup
 

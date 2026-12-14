@@ -2,22 +2,37 @@
 @section('title', 'The maker feed')
 @push('head') @vite('resources/js/marketplace-videos.js') @endpush
 @section('masthead-title', 'feed-title')
+@if($showWelcome)
+    @push('head')
+        {{-- Respect a remembered dismissal and direct post links before the first paint. --}}
+        <script>
+            (() => {
+                let skip = !!location.hash;
+                try { skip ||= localStorage.getItem('mm_welcome_seen') === '1'; } catch {}
+                if (skip) document.documentElement.classList.add('skip-market-welcome');
+            })();
+        </script>
+        @vite('resources/js/marketplace-welcome.js')
+    @endpush
+@endif
 @section('content')
 <div class="maker-discovery">
+    @if($showWelcome)
+        @include('marketplace.partials.welcome')
+    @endif
     @include('marketplace.partials.feed-switch', ['markets' => false])
     <section id="feed" aria-labelledby="feed-title" class="craft-feed discovery-grid" data-feed-page="{{ $posts->currentPage() }}" data-feed-scope="{{ $feedScope }}">
         @if($following)
             <div class="feed-filter"><strong>Following</strong><a class="text-link" href="{{ route('marketplace.public.home') }}#feed">All makers</a></div>
         @endif
-        @php($showWelcome = !$identity && !request()->query() && !session('marketplace_cart') && !session('marketplace_shop_bag') && !session('marketplace_challenge'))
+        @if($welcome)
+            @include('marketplace.partials.welcome-picks', $welcome)
+        @endif
         @if($posts->previousPageUrl())
             <a class="feed-page-link" rel="prev" href="{{ $posts->previousPageUrl() }}">Newer posts</a>
         @endif
         @include('marketplace.partials.feed-entries')
         @if($posts->isEmpty())
-            @if($showWelcome)
-                @include('marketplace.partials.welcome')
-            @endif
             <div class="craft-empty"><h2>{{ $following ? 'Your followed makers' : 'The first workbench is opening soon.' }}</h2>
                 @if($following)<p>{{ $identity ? 'Follow a maker from their shop to see their updates here.' : 'Sign in to follow makers and see their latest work here.' }}</p>
                     <a class="button" href="{{ route($identity ? 'marketplace.public.makers' : 'marketplace.public.account') }}">{{ $identity ? 'Find makers' : 'Sign in to follow makers' }}</a>

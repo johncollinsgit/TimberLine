@@ -1,6 +1,6 @@
 # Markets & Makers
 
-**Seller pilot guide · December 13, 2026** · [Done and outstanding by area](launch-checklist.md) · [PR #815](https://github.com/johncollinsgit/TimberLine/pull/815)
+**Seller pilot guide · December 13, 2026** · [Done and outstanding by area](launch-checklist.md) · [Live discovery release](https://github.com/johncollinsgit/TimberLine/pull/820)
 
 The site connects people with local makers through public profiles, market dates, conversations, videos and shopping. Public discovery, Studio access, paid orders, carrier labels and organizer billing have separate switches. Allow creative participation while payment options are closed.
 
@@ -43,7 +43,29 @@ Missed pickup terms allow 24 to 168 hours in daily steps, default 48. Freeze the
 | Booth sales and invoices | Participating makers receive their own in-person sales. The organizer receives booth fees. Keep customer checkout, organizer invoices, benefit tracking and cash closeout separate. |
 | Shop Pay and PayPal | Prove each merchant, domain, callback, tax and refund path independently. The existing wallet is separate from Shopify commission collection. The FedEx pilot uses Stripe cards. |
 
-Standard US native terms are 6.5% of merchandise, or 5% with a verified Retail benefit, plus 20¢ per unit and 3% plus 25¢ once per paid order. Allocate processing by merchandise value. Apply accepted negotiated exceptions and preserve the original per-line amounts for refunds. Hosted fees exclude native processing. Eligible confirmed event handoffs can earn a 2% organizer share capped by available commission. Track shipping, tax, liabilities, paid sponsorships and actual cash separately. HQ contribution estimates exclude overhead.
+### Controls for new agreements
+
+Open **Everbranch → Markets & Makers HQ → Rates & program settings** at /marketplace/operations/pilot with owner access. Review the two $100 sale examples and the booth example, confirm and publish. A conflicting edit returns 409. Review the latest terms before submitting again. History lets the owner copy an earlier version into a new publication. The original actor, timestamp, changed fields and snapshot remain available. Payment activation is separate.
+
+| Program | Initial policy | What changes |
+|---|---|---|
+| Standard / verified Retail | 10% / 7.5% on merchandise, no item or listing fee | New applicable sales need acceptance. Native processing starts at 3% plus $0.25 once per paid order. Shopify handles processing for hosted orders. Shipping and taxes are excluded. |
+| Pickup | 2% of eligible merchandise, limited to available commission | Handoff uses the order snapshot. Reconcile no-shows, late refunds and organizer failures independently. |
+| Booth | 2.5% capped at $75 / 2% capped at $50. Offline $1 / $0.75 per paid booth | The first enrolled event is free by default. Standard online payer is the vendor. The organizer may absorb or split. Original event terms survive changes. Verify the actual merchant account, payer consent and refund settlement separately. |
+| Promotion | $25 boost, $50 Monday, $75 market week, $200 regional month | Each inquiry carries a quoted price and budget. Existing quotes survive a new price. Advertising purchases and billing stay closed. |
+| Maker Plus | $15 per month proposed, 30 days trial | Trial length applies to new grants. No automatic charge. Private films require current access. |
+| Wholesale | 20% minimum quoted margin by default | Use **Wholesale partners** for private quotes. Supplier sets cost and freight per variant, stock and lead time. Owner sets retail. Both approve a snapshot. Practice orders have no payment, warehouse or fulfillment effects. |
+| Costs | No allocated overhead until entered | HQ shows direct contribution plus matched Shopify receipts less allocated operating costs. Monthly amounts use 30 days. Allocate only actual marketplace use of shared Codex costs. Do not add estimates, outstanding fees, test invoices or Everbranch subscription revenue to cash. |
+
+Processing is allocated by merchandise value. Apply negotiated terms where accepted. Refunds retain the original supplier share. Review **Shopify → Refund credit review** for usage outside the correction window. A change in an unrelated advertising budget does not require another checkout acceptance.
+
+### Event operations and access
+
+The organizer dashboard links to dates, applications, vendor accounts, the booth map, payments, messages, and closeout. Copying a map to another date leaves vendors behind. Review each recurring date independently. Check assignment conflicts and reconcile attendance before closing the day. See [market applications](../operations/marketplace-applications.md).
+
+Approved organizers can use the Team room. Confirmed linked shop owners have access to All vendors and their own private conversation with organizers. A private offer URL alone never grants message access. File downloads repeat the access check. Search covers one 40-message page at a time. Only send fictional data for rehearsals. Revoke membership and verify that a saved download link stops working.
+
+The [native iPhone project](https://github.com/johncollinsgit/TimberLine/pull/822) consumes the v1 guest endpoint. The installable website remains available for maker and organizer work.
 
 ### Carrier and exception handling
 

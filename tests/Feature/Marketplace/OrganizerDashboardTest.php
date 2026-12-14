@@ -34,6 +34,22 @@ beforeEach(function (): void {
     $this->other = Identity::create(['email' => 'other-host@example.test', 'active' => true]);
 });
 
+test('weekly proposals retain the local opening time across daylight saving, require review and deduplicate replays', function () {
+    $url = $this->host.'/organizer/date-requests';
+    $fields = ['request_id' => (string) Str::uuid(), 'name' => 'QA Sunday Paper Market', 'address' => '42 Paper Lane', 'timezone' => 'America/New_York',
+        'starts_at' => '2040-03-04T09:00', 'ends_at' => '2040-03-04T14:00', 'context' => 'I coordinate this fictional fair.', 'occurrences' => 3, 'weeks' => 1];
+    $this->withSession(['marketplace_identity' => $this->organizer->id])->get($this->host.'/organizer/setup?action=propose')->assertOk()->assertSee('Repeat this market');
+    $this->postJson($url, [...$fields, 'starts_at' => '2040-03-04T02:30'])->assertUnprocessable();
+    $this->postJson($url, [...$fields, 'market_id' => 1])->assertUnprocessable();
+    $this->postJson($url, [...$fields, 'occurrences' => 13])->assertUnprocessable();
+    $this->post($url, $fields)->assertRedirect()->assertSessionHasNoErrors();
+    $this->post($url, $fields)->assertRedirect()->assertSessionHasNoErrors();
+    $this->post($url, [...$fields, 'weeks' => 2])->assertConflict();
+    $dates = \App\Models\Marketplace\Operation::where('kind', 'market_date_request')->where('status', 'requested')->orderBy('id')->get();
+    expect($dates->pluck('payload.starts_at')->all())->toBe(['2040-03-04T14:00:00+00:00', '2040-03-11T13:00:00+00:00', '2040-03-18T13:00:00+00:00'])
+        ->and(Market::count())->toBe(0);
+});
+
 test('an organizer proposes one private date and staff create a draft before granting access or publishing', function () {
     $url = $this->host.'/organizer/date-requests';
     $fields = ['request_id' => (string) Str::uuid(), 'name' => 'QA Saturday Paper Market', 'address' => '42 Paper Lane', 'timezone' => 'America/New_York',
@@ -84,6 +100,25 @@ function organizerGrant(Identity $identity, Market $market, User $staff): void
     MarketOrganizer::create(['market_id' => $market->id, 'identity_id' => $identity->id,
         'requested_name' => $market->name, 'status' => 'approved', 'reviewed_by' => $staff->id]);
 }
+
+test('one selected date carries its own roster and can preview only another authorized layout', function () {
+    $first = organizerMarket('First market');
+    $second = organizerMarket('Second market');
+    $private = organizerMarket('Other organizer market');
+    organizerGrant($this->organizer, $first, $this->staff);
+    organizerGrant($this->organizer, $second, $this->staff);
+    organizerGrant($this->other, $private, $this->staff);
+    $maker = Maker::create(['name' => 'Sunday Studio', 'slug' => 'sunday-studio', 'status' => 'approved', 'city' => 'Easley', 'story' => 'Clay']);
+    $first->makers()->attach($maker->id, ['status' => 'approved', 'booth' => 'Door']);
+    $base = $this->host.'/organizer/markets/';
+    $cells = [['x' => 2, 'y' => 3, 'kind' => 'booth', 'label' => 'Door']];
+    $this->withSession(['marketplace_identity' => $this->organizer->id])->postJson($base.$first->id.'/layout', ['revision' => 0, 'cells' => $cells])->assertOk();
+    $this->get($this->host.'/organizer?date='.$second->id)->assertOk()->assertSee($base.$second->id.'/layout')->assertDontSee($maker->name);
+    $this->get($this->host.'/organizer?date='.$private->id)->assertNotFound();
+    $this->get($base.$second->id.'/layout?copy='.$first->id)->assertOk()->assertViewHas('preview', $cells)->assertDontSee($maker->name);
+    $this->get($base.$second->id.'/layout?copy='.$private->id)->assertNotFound();
+    expect(\App\Models\Marketplace\MarketCall::count())->toBe(1);
+});
 
 function organizerPickupOrder(int $pickup, Maker $maker, int $quantity, bool $test = false): Order
 {

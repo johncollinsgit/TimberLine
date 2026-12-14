@@ -19,10 +19,12 @@ class EventPickupSettlement
         $gross = $line->unit_price_cents * $line->quantity;
         $net = max(0, $gross - $line->discount_cents);
         $platformCommission = $snapshot['fees']['marketplace_cents'] ?? ($gross - $line->makerTotalCents());
-        $organizer = min(intdiv($net * 200 + 5000, 10000), max(0, $platformCommission - $line->discount_cents));
+        // Checkouts predating policy snapshots promised a 2% organizer share.
+        $rewardBps = $snapshot['pickup_reward_bps'] ?? 200;
+        $organizer = min(intdiv($net * $rewardBps + 5000, 10000), max(0, $platformCommission - $line->discount_cents));
         EventPickupLine::firstOrCreate(['order_line_id' => $line->id], [
             'market_id' => $terms['market_id'], 'organizer_assignment_id' => $terms['organizer_assignment_id'],
-            'organizer_identity_id' => $terms['organizer_identity_id'], 'status' => 'reserved', 'terms' => [...$terms, 'organizer_total_cents' => $organizer],
+            'organizer_identity_id' => $terms['organizer_identity_id'], 'status' => 'reserved', 'terms' => [...$terms, 'pickup_reward_bps' => $rewardBps, 'organizer_total_cents' => $organizer],
             'reminder_at' => Carbon::parse($terms['starts_at'])->subDay(), 'resolve_at' => Carbon::parse($terms['ends_at'])->addHours($terms['policy']['hours'] ?? 48),
         ]);
     }

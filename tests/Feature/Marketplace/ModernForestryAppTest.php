@@ -208,12 +208,12 @@ it('opens a private photo picker once, remembers the visited shop and forgets re
 it('keeps fee details behind a link and accepts a profile with no catalog', function () {
     $site = 'https://marketsandmakers.test';
     $this->get($site.'/sell')->assertOk()->assertSee('Become a Maker')->assertSee('Free to list.')
-        ->assertSee('/seller-fees')->assertSeeInOrder(['data-guide-step="fees" hidden', '6.5%'], false)->assertDontSee('data-eb-volume');
+        ->assertSee('/seller-fees')->assertSeeInOrder(['data-guide-step="fees" hidden', '10%'], false)->assertDontSee('data-eb-volume');
     $new = Identity::create(['email' => 'new@example.test', 'active' => true]);
     $this->withSession(['marketplace_identity' => $new->id])->get($site.'/maker/switch')->assertRedirect($site.'/sell');
     $this->get($site.'/sell')->assertOk()->assertSee('Enter details by hand')
         ->assertSee('Fill from my website')->assertSee('Our community promise')
-        ->assertSeeInOrder(['data-guide-step="fees" hidden', '6.5%'], false)->assertDontSee('data-eb-volume')->assertDontSee('Watch shorts');
+        ->assertSeeInOrder(['data-guide-step="fees" hidden', '10%'], false)->assertDontSee('data-eb-volume')->assertDontSee('Watch shorts');
     $data = ['name' => 'Blue Glass', 'city' => 'Easley', 'story' => 'Fused glass magnets.'];
     $this->post($site.'/sell', $data)->assertSessionHasErrors('maker_promise');
     $response = $this->post($site.'/sell', [...$data, 'maker_promise' => 1]);

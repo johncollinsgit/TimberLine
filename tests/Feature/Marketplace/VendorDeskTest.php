@@ -54,6 +54,72 @@ beforeEach(function (): void {
     Queue::fake();
 });
 
+it('keeps organizer maps private, revisioned and consistent with the public and outside rosters', function () {
+    $url = dirname($this->url).'/layout';
+    $cells = [
+        ['label' => 'A1', 'x' => 0, 'y' => 1, 'kind' => 'booth'],
+        ['label' => 'Oak 2', 'x' => 2, 'y' => 1, 'kind' => 'booth'],
+        ['label' => 'Entrance', 'x' => 1, 'y' => 0, 'kind' => 'landmark'],
+    ];
+    $save = ['revision' => 0, 'cells' => $cells];
+    $this->get($url)->assertForbidden();
+    $this->withSession($this->owner)->get($url)->assertNotFound();
+    $this->postJson($url, $save)->assertNotFound();
+    $this->withSession($this->org)->post($this->url, $this->guest)->assertSessionHasNoErrors();
+    $this->postJson($url, ['revision' => 0, 'cells' => [$cells[1]]])->assertConflict();
+    foreach ([['label' => 'a1'], ['x' => 0], ['y' => -1], ['kind' => 'car']] as $change) {
+        $this->postJson($url, ['revision' => 0, 'cells' => [$cells[0], [...$cells[1], ...$change]]])->assertUnprocessable();
+    }
+    $this->postJson($url, $save)->assertOk();
+    $this->postJson($url, $save)->assertConflict();
+    expect(Operation::where('kind', 'market_booth_layout')->sole()->getRawOriginal('payload'))->not->toContain('Entrance');
+    $this->get($url)->assertOk()->assertViewHas('cells', $cells)->assertSee('River Soap')->assertDontSee('river@example.test')
+        ->assertDontSee(VendorAccount::sole()->invite_token)->assertSee('Unconfirmed');
+    $this->post(dirname($this->url).'/applications/settings', ['mode' => 'listing', 'revision' => 1])->assertSessionHasNoErrors();
+    expect(MarketCall::sole()->booths())->toBe(['A1', 'Oak 2']);
+    $this->post($this->participant, ['action' => 'invite', 'maker_id' => $this->shop->id, 'booth' => 'Entrance'])->assertConflict();
+    $this->market->makers()->attach($this->shop->id, ['status' => 'approved']);
+    $assignment = ['key' => 'm'.$this->shop->id, 'revision' => 2, 'booth' => 'Oak 2'];
+    $this->post($url.'/assign', [...$assignment, 'booth' => 'A1'])->assertConflict();
+    $this->post($url.'/assign', $assignment)->assertRedirect()->assertSessionHasNoErrors();
+    $this->post($url.'/assign', $assignment)->assertConflict();
+    expect($this->market->makers()->first()->pivot->booth)->toBe('Oak 2');
+    $this->postJson($url, ['revision' => 2, 'cells' => [$cells[0]]])->assertConflict();
+    $this->get($this->host.'/organizer?date='.$this->market->id)->assertOk()->assertSee($url)->assertSee('0 of 1 here');
+    $row = $this->get($url)->viewData('roster')[$assignment['key']];
+    $check = ['key' => $assignment['key'], 'version' => $row['version'], 'admission' => $row['admission'], 'present' => 1];
+    $this->post($url.'/check-in', $check)->assertRedirect();
+    $this->get($url)->assertSee('1 of 1 here');
+    $this->post($this->participant, ['maker_id' => $this->shop->id, 'action' => 'decline'])->assertRedirect();
+    $this->market->makers()->updateExistingPivot($this->shop->id, ['status' => 'approved']);
+    $this->get($url)->assertSee('0 of 1 here');
+    $this->post($url.'/check-in', $check)->assertConflict();
+});
+
+it('allows a date organizer to place and check in confirmed guests without publishing them or moving money', function () {
+    $url = dirname($this->url).'/layout';
+    $this->withSession($this->org)->post($this->url, [...$this->guest, 'fee' => '0'])->assertSessionHasNoErrors();
+    $guest = VendorAccount::sole();
+    $check = ['key' => 'v'.$guest->id, 'version' => 0, 'present' => 1];
+    $admission = fn () => $this->get($url)->assertOk()->viewData('roster')[$check['key']]['admission'];
+    $this->post($url.'/check-in', [...$check, 'admission' => $admission()])->assertConflict();
+    $this->post($guest->privateUrl(), $this->accept)->assertSessionHasNoErrors()->assertRedirect();
+    $this->post($url.'/assign', ['key' => $check['key'], 'revision' => 0, 'vendor_revision' => $guest->refresh()->revision,
+        'previous' => 'A1', 'booth' => 'B3'])->assertRedirect()->assertSessionHasNoErrors();
+    expect($guest->refresh()->booth)->toBe('B3')->and($guest->paid_cents)->toBe(0);
+    $check['admission'] = $admission();
+    $this->post($url.'/check-in', $check)->assertSessionHasNoErrors()->assertRedirect();
+    $this->post($url.'/check-in', $check)->assertConflict();
+    $this->get($url)->assertSee('1 of 1 here')->assertSee('Undo check-in');
+    $this->get($this->host.'/markets/'.$this->market->slug)->assertDontSee($guest->name);
+    $undo = [...$check, 'version' => 1, 'present' => 0];
+    $this->withSession($this->owner)->post($url.'/check-in', $undo)->assertNotFound();
+    $this->withSession($this->org)->post($url.'/check-in', $undo)->assertRedirect();
+    $this->get($url)->assertSee('0 of 1 here');
+    $this->market->update(['ends_at' => now()->subMinute()]);
+    $this->post($url.'/check-in', [...$check, 'version' => 2])->assertConflict();
+});
+
 it('keeps guest offers off the public roster and isolates each date and invitation', function () {
     $this->get($this->url)->assertForbidden();
     $this->withSession($this->owner)->get($this->url)->assertNotFound();
