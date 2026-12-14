@@ -1,7 +1,7 @@
 ## Markets & Makers Home and Stories
 
-Videos in Real Local Stories use Watch’s dark colors and show the entire cover
-at its original proportions. On phones the preview fills the width of the feed.
+All posts in Real Local Stories line up with the Discover and Following tabs.
+Videos use Watch’s dark colors and show the entire cover at its original proportions.
 Reactions, views and the maker link share a row when space allows. A single
 divider replaces the empty strip between posts.
 

@@ -28,10 +28,11 @@ counts in a 44-pixel row without extra vertical padding. Desktop keeps text
 labels. Reporting sits behind a three-dot control. Maker introductions use their
 small profile icon rather than enlarging a logo into a photo post.
 
-Video posts use Watch’s dark colors. Each preview follows the proportions of its
-cover, including a landscape cover on a Short. On phones the image spans the
-feed and a single four-pixel divider separates adjacent posts. On larger screens
-Shorts have a narrower, centered card. The cover and title open the same
+The heading, tabs and all posts share one column. On desktop the column is
+sized for a portrait cover and stays the same width as you scroll. Video posts
+use Watch’s dark colors. Each preview fills the column at the proportions of
+its cover, including a landscape cover on a Short. On phones a single
+four-pixel divider separates adjacent posts. The cover and title open the same
 `/watch/{id}` link. A native Short opens first in the full-screen viewer.
 
 A failed like retains its prior state and
