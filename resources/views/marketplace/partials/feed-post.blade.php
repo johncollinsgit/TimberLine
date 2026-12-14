@@ -20,7 +20,7 @@
     };
     $byline = collect([$label, $maker->city])->filter()->implode(' · ');
 @endphp
-<article class="craft-post" id="{{ $anchor }}">
+<article class="craft-post{{ $kind === 'video' && ($welcome['film']->id ?? null) === $record->id ? ' welcome-repeat' : '' }}" id="{{ $anchor }}">
     @if($kind === 'video')
         <a class="post-clip" href="{{ $url }}" aria-label="Watch {{ $record->title }}{{ $clip ? ' in Shorts' : '' }}">
             <img class="post-clip-backdrop" src="{{ $picture }}" alt="" loading="lazy">

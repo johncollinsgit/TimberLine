@@ -59,6 +59,7 @@ export function mountFeed(feed, mountStage) {
     const next = feed.querySelector('[data-feed-next]');
     if (!next) return;
     const status = feed.querySelector('[data-feed-status]');
+    const featured = feed.querySelector('[data-welcome-post]')?.dataset.welcomePost;
     let page = Number(feed.dataset.feedPage);
     let busy = false, failures = 0, observer;
 
@@ -96,6 +97,7 @@ export function mountFeed(feed, mountStage) {
                 // A newly published item can push the last post onto the next page.
                 if (!post.matches('article.craft-post[id], article.community-entry[id]') ||
                     document.getElementById(post.id) || batch.getElementById(post.id)) continue;
+                if (post.id === featured) post.classList.add('welcome-repeat');
                 post.dataset.feedPage = String(data.page);
                 post.querySelectorAll('[data-share-post]').forEach(mountShare);
                 post.querySelectorAll('[data-film-stage]').forEach(mountStage);

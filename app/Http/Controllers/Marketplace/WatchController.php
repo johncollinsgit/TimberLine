@@ -29,19 +29,12 @@ class WatchController extends Controller
         return [$scope, app(VideoEngagement::class)->summary($videos, $identity)];
     }
 
-    private function playable(MakerVideo $video): bool
-    {
-        return $video->source_type === MakerVideo::YOUTUBE
-            ? $video->youtubeFilm() !== null
-            : Storage::disk('marketplace_video')->exists($video->render_path);
-    }
-
     // Only public metadata is returned. The browser never sends playback positions.
     public function library(Request $request)
     {
         $data = $request->validate(['ids' => 'required|array|list|min:1|max:48', 'ids.*' => 'required|integer|distinct|min:1']);
         $videos = MakerVideo::published()->with('maker')->whereIn('id', $data['ids'])->get()
-            ->filter(fn ($video) => $this->playable($video))->keyBy('id');
+            ->filter(fn ($video) => $video->isPlayable())->keyBy('id');
         $items = collect($data['ids'])->map(fn ($id) => $videos->get((int) $id))->filter()
             ->map(fn ($video) => [
                 'id' => $video->id, 'revision' => $video->revision, 'title' => $video->title, 'maker' => $video->maker->name,
@@ -85,12 +78,12 @@ class WatchController extends Controller
         // Keep the full-length library paginated independently of the Shorts shelves.
         $videos = (clone $collection)->when($format || $search === null, fn ($q) => $q->where('format', $format ?? 'long'))
             ->paginate(12)->withQueryString();
-        $videos->setCollection($videos->getCollection()->filter(fn ($video) => $this->playable($video))->values());
+        $videos->setCollection($videos->getCollection()->filter(fn ($video) => $video->isPlayable())->values());
         [$scope, $reactions] = $this->audience($request, $videos->getCollection());
         $shorts = collect();
         if (! $format && $search === null && $videos->onFirstPage()) {
             $shorts = (clone $collection)->where('format', 'short')->limit(16)->get()
-                ->filter(fn ($video) => $this->playable($video))->values();
+                ->filter(fn ($video) => $video->isPlayable())->values();
         }
 
         return response()->view('marketplace.videos.watch', compact('videos', 'filters', 'maker', 'scope', 'reactions', 'shorts'))
@@ -109,7 +102,7 @@ class WatchController extends Controller
         $selection = $request->integer('comments') ?: $request->integer('first');
         if (! $first && $selection > 0) {
             $selected = (clone $query)->with('maker')->find($selection);
-            if ($selected && $this->playable($selected)) {
+            if ($selected && $selected->isPlayable()) {
                 $first = $selected;
                 $filters['first'] = $first->id;
             }
@@ -124,7 +117,7 @@ class WatchController extends Controller
             $videos = (clone $query)->cursorPaginate(6, cursor: $cursor)->appends($filters);
             $cursor = $videos->nextCursor();
             $items = $videos->getCollection()->loadMissing('maker')
-                ->filter(fn ($item) => $this->playable($item))->values();
+                ->filter(fn ($item) => $item->isPlayable())->values();
         } while ($items->isEmpty() && $cursor);
         $videos->setCollection($items);
         // Preserve the selected short as a deep link, but never replay it on the next page.
@@ -155,7 +148,7 @@ class WatchController extends Controller
     {
         $liveShows = $stream->visible();
         $recording = $liveShows->isEmpty() ? MakerVideo::published()->with('maker')->latest('publish_at')->latest('id')
-            ->limit(12)->get()->first(fn ($video) => $this->playable($video)) : null;
+            ->limit(12)->get()->first(fn ($video) => $video->isPlayable()) : null;
 
         $reactions = $recording ? $engagement->summary(collect([$recording]), $access->identity($request)) : [];
 
@@ -166,7 +159,7 @@ class WatchController extends Controller
     public function show(Request $request, int $videoId, MakerVideoCatalog $catalog)
     {
         $video = MakerVideo::published()->with('maker')->findOrFail($videoId);
-        $available = $this->playable($video);
+        $available = $video->isPlayable();
         if ($available && $video->format === 'short') {
             // Keep a filtered grid's scope without letting a mismatched query
             // silently insert another maker's film into that maker's feed.
@@ -197,7 +190,7 @@ class WatchController extends Controller
             ->when($video->studio_options['playlist'] ?? null, fn ($q, $list) => $q->orderByRaw("case when maker_id = ? and json_extract(studio_options, '$.playlist') = ? then 0 else 1 end", [$video->maker_id, $list]))
             ->orderByRaw('case when maker_id = ? then 0 when theme = ? then 1 else 2 end', [$video->maker_id, $video->theme])
             ->orderByDesc('publish_at')->orderByDesc('id')->limit(18)->get()
-            ->filter(fn ($item) => $this->playable($item))->take(4)->values();
+            ->filter(fn ($item) => $item->isPlayable())->take(4)->values();
         [$scope, $reactions] = $this->audience($request, collect([$video])->concat($next));
         $response = response()->view('marketplace.videos.player', compact('video', 'cards', 'next', 'scope', 'reactions', 'available', 'featuredMarkets'))
             ->header('Cache-Control', 'private, no-store');
@@ -254,7 +247,7 @@ class WatchController extends Controller
         $state = DB::transaction(function () use ($viewer, $data, $videoId) {
             $member = Identity::where('active', true)->lockForUpdate()->findOrFail($viewer->id);
             $video = MakerVideo::published()->lockForUpdate()->findOrFail($videoId);
-            abort_unless($this->playable($video), 404);
+            abort_unless($video->isPlayable(), 404);
             abort_unless($video->revision === (int) $data['video_revision'], 409);
             $edition = DB::table('marketplace_video_likes')->where(['video_id' => $video->id, 'video_revision' => $video->revision]);
             $mine = (clone $edition)->where('identity_id', $member->id);
@@ -279,7 +272,7 @@ class WatchController extends Controller
     public function viewed(Request $request, int $videoId)
     {
         $video = MakerVideo::published()->where('source_type', '!=', MakerVideo::YOUTUBE)->findOrFail($videoId);
-        abort_unless($this->playable($video), 404);
+        abort_unless($video->isPlayable(), 404);
         $key = 'mm:video:play:'.$video->id.':'.hash('sha256', $request->session()->getId());
         if (Cache::add($key, true, now()->addDay())) {
             $video->increment('views');

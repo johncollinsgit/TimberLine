@@ -19,6 +19,7 @@ return [
         'why' => 'To explore how independent work can leave room for the life you want to live.',
     ],
     'modern-forestry-nmeiji' => [
+        'welcome' => ['film' => 'From an Empty Booth to a Candle Shop', 'profile' => 'Meet John and Sarah'],
         'cover_image' => '/images/marketplace/modern-forestry-story-cover.webp',
         'gallery' => [
             ['src' => '/images/marketplace/modern-forestry/pouring-candles.webp', 'alt' => 'Sarah at the candle bench at Modern Forestry'],

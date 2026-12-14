@@ -90,11 +90,14 @@ test('public shopping guides respect each saved operator policy and leave checko
     $this->get($site.'unknown')->assertNotFound();
 });
 
-test('the guest introduction stays inline on the home feed and leaves discovery and checkout open', function (): void {
+test('the guest welcome precedes the home feed and leaves discovery and checkout open', function (): void {
     $site = 'https://marketsandmakers.test';
     $marker = 'data-market-intro';
     $fixture = marketsFixture();
-    $this->get($site.'/')->assertOk()->assertSee($marker)->assertSeeText('Made near you')->assertDontSee('community-prompt');
+    $home = $this->get($site.'/')->assertOk()
+        ->assertSeeInOrder([$marker, 'Your local market,', 'all week long.', 'Shop local', 'Find a market', 'id="feed"'], false)
+        ->assertSeeText('small businesses')->assertSee('data-show-welcome')->assertDontSee('community-prompt');
+    expect(substr_count($home->getContent(), $marker))->toBe(1);
     foreach (['/markets', '/makers', '/shop', '/watch', '/watch/live', '/market-feed', '/?preview=community'] as $path) {
         $this->get($site.$path)->assertOk()->assertDontSee($marker)->assertDontSee('community-prompt');
     }
@@ -102,10 +105,43 @@ test('the guest introduction stays inline on the home feed and leaves discovery 
         $this->get($site.$path)->assertOk()->assertDontSee($marker);
     }
     $this->post($site.'/cart/add', ['listing_id' => $fixture['listing']->id, 'quantity' => 1, 'group' => 'shipping'])->assertRedirect('/cart');
+    $this->get($site.'/')->assertOk()->assertDontSee($marker);
     $this->get($site.'/cart')->assertOk()->assertSee($fixture['listing']->title)->assertDontSee($marker);
     $this->get($site.'/shop')->assertOk()->assertDontSee($marker);
     $this->withSession(['marketplace_cart' => [], 'marketplace_identity' => $fixture['identity']->id])
         ->get($site.'/')->assertOk()->assertDontSee($marker);
+});
+
+test('welcome picks link to active maker, film, local event and reviewed product only', function (): void {
+    $site = 'https://marketsandmakers.test/';
+    $maker = marketsFixture()['maker'];
+    $maker->update(['slug' => 'modern-forestry-nmeiji', 'name' => 'Modern Forestry', 'city' => 'Powdersville']);
+    $film = \App\Models\Marketplace\MakerVideo::create([
+        'maker_id' => $maker->id, 'title' => 'From an Empty Booth to a Candle Shop', 'format' => 'short',
+        'source_path' => 'private/source.mp4', 'source_type' => 'video/mp4', 'render_path' => 'final.mp4',
+        'duration' => 32, 'status' => 'approved', 'publish_at' => now(),
+    ]);
+    $event = \App\Models\Marketplace\Market::create([
+        'name' => 'Saturday Makers Market', 'slug' => 'saturday-makers-market', 'status' => 'published',
+        'address' => 'Sample SC', 'starts_at' => now()->addWeek(), 'ends_at' => now()->addWeek()->addHour(), 'created_by' => 1,
+    ]);
+    $event->source()->create([
+        'source_key' => 'fixture:event', 'source_url' => 'https://organizer.example.test/calendar',
+        'verified_on' => now()->toDateString(), 'latitude' => 34.96, 'longitude' => -82.44, 'content_hash' => hash('sha256', 'fixture-event'),
+    ]);
+    $disk = \Illuminate\Support\Facades\Storage::fake('marketplace_video');
+    $this->get($site)->assertOk()->assertDontSee('data-welcome-post');
+    $disk->put('final.mp4', 'published fixture');
+    $home = $this->get($site)->assertOk()
+        ->assertSeeInOrder(['class="welcome-pick"', '/watch/'.$film->id, $film->title, '/markets/'.$event->slug, $event->name, 'Christmas Garland', 'Meet John and Sarah'], false);
+    expect(substr_count($home->getContent(), 'class="welcome-pick"'))->toBe(4);
+    $home->assertSee('data-welcome-post="post-video-'.$film->id.'"', false)->assertSee('class="craft-post welcome-repeat"', false);
+    $event->update(['status' => 'cancelled']);
+    $film->update(['publish_at' => now()->addDay()]);
+    $home = $this->get($site)->assertOk()->assertDontSeeText($event->name)->assertDontSeeText($film->title);
+    expect(substr_count($home->getContent(), 'class="welcome-pick"'))->toBe(2);
+    $maker->update(['status' => 'pending']);
+    $this->get($site)->assertOk()->assertDontSee('class="welcome-pick"', false)->assertDontSeeText('Meet John and Sarah');
 });
 
 function marketsCheckout(array $fixture, int $quantity = 1, string $group = 'shipping'): Checkout

@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 
 class MakerVideo extends Model
 {
@@ -98,6 +99,13 @@ class MakerVideo extends Model
             }
         })->where('publish_at', '<=', now())
             ->whereHas('maker', fn (Builder $maker) => $maker->where('status', 'approved'));
+    }
+
+    public function isPlayable(): bool
+    {
+        return $this->source_type === self::YOUTUBE
+            ? $this->youtubeFilm() !== null
+            : filled($this->render_path) && Storage::disk('marketplace_video')->exists($this->render_path);
     }
 
     public function youtubeFilm(): ?array

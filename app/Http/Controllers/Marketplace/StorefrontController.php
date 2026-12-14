@@ -52,13 +52,16 @@ class StorefrontController extends Controller
         if ($request->wantsJson()) {
             $response = response()->json([
                 'page' => $posts->currentPage(), 'scope' => $feedScope, 'next' => $posts->nextPageUrl(),
-                'html' => view('marketplace.partials.feed-entries', $data + ['showWelcome' => false])->render(),
+                'html' => view('marketplace.partials.feed-entries', $data)->render(),
             ]);
         } else {
             $makers = Maker::query()->where('status', 'approved')->orderBy('name')->orderBy('id')->limit(4)->get();
             $localAd = ! $following && $posts->onFirstPage() && $posts->isNotEmpty()
                 ? app(\App\Services\Marketplace\MarketplaceLocalAds::class)->placement($request) : null;
-            $response = response()->view('marketplace.home', $data + compact('makers', 'localAd'));
+            $showWelcome = ! $identity && ! $request->query() && ! $request->session()->get('marketplace_challenge')
+                && ! $request->session()->get('marketplace_cart') && ! $request->session()->get('marketplace_shop_bag');
+            $welcome = $showWelcome ? $feed->welcome() : null;
+            $response = response()->view('marketplace.home', $data + compact('makers', 'localAd', 'welcome', 'showWelcome'));
         }
 
         return $response->header('Cache-Control', 'private, no-store')->header('Vary', 'Accept');
