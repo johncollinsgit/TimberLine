@@ -63,11 +63,27 @@
 .stories-stream .post-media img { width: 100%; height: auto; aspect-ratio: 4/3; max-height: 440px; object-fit: cover; }
 .stories-stream [id^="post-maker-"] :is(.post-media,.post-monogram) { display: none; }
 .stories-stream [id^="post-maker-"] .post-copy { padding-top: 0; }
-.stories-stream .post-clip { position: relative; display: grid; place-items: center; width: 100%; aspect-ratio: 16/9; background: #0c100d; overflow: hidden; }
-.stories-stream .post-clip > img:not(.post-clip-backdrop) { width: 100%; height: 100%; max-height: 350px; object-fit: contain; position: absolute; inset: 0; }
-.stories-stream .post-clip-backdrop { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; filter: blur(16px) brightness(.4); }
-.stories-stream .post-clip > svg { position: relative; width: 42px; height: 42px; color: white; filter: drop-shadow(0 2px 4px #0008); }
+/* Use the poster's own proportions, including custom covers. Only the controls overlay it. */
+.stories-stream .post-clip { display: block; width: 100%; aspect-ratio: auto; max-height: none; }
+.stories-stream .post-clip > img { position: static; width: 100%; height: auto; }
+.stories-stream .post-clip-backdrop { display: none; }
+.stories-stream .post-clip > svg { position: absolute; inset: 0; margin: auto; width: 48px; height: 48px; padding: 11px; color: white; filter: drop-shadow(0 2px 4px #0008); }
 .stories-stream .post-clip > small { position: absolute; right: 10px; bottom: 10px; background: #000b; color: white; border-radius: 5px; padding: 3px 6px; font-size: 12px; }
+.stories-stream .story-video > header { padding: 8px 56px 8px 14px; }
+.stories-stream .story-video .post-author { overflow-wrap: anywhere; }
+.stories-stream .story-video .follow-action { min-width: 44px; min-height: 44px; border-radius: 50%; background: var(--cream); border-color: var(--line); color: var(--ink); font-size: 18px; }
+.stories-stream .story-video .post-share { top: 8px; right: 8px; }
+.stories-stream .story-video .post-share > summary { color: var(--ink); }
+.stories-stream .story-video .post-share[open] { background: var(--white); }
+.stories-stream .story-video .post-copy { display: flex; flex-wrap: wrap; align-items: center; column-gap: 10px; padding-block: 10px 4px; }
+.stories-stream .story-video .post-title { flex-basis: 100%; }
+.stories-stream .story-video .video-social { flex: 1 0 auto; column-gap: 6px; }
+.stories-stream .story-video .text-link { display: inline-flex; align-items: center; min-height: 44px; color: var(--leaf); font-weight: 600; }
+.stories-stream .story-video :focus-visible { outline-color: var(--leaf); }
+.stories-stream .post-clip:focus-visible { outline-offset: -3px; }
+@media (min-width:701px) {
+    .stories-stream > .story-short { max-width: clamp(340px,43svh,460px); margin-inline: auto; }
+}
 .stories-stream .post-share { position: absolute; top: 10px; right: 10px; z-index: 2; }
 .stories-stream .post-share > summary { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; list-style: none; cursor: pointer; }
 .stories-stream .post-share > summary::-webkit-details-marker { display: none; }
@@ -150,7 +166,9 @@
     .community-actions .story-action-label { display: none; }
     .stories-stream .community-actions { column-gap: 16px; }
     .stories-stream .community-entry > p { margin-bottom: 8px; }
-    .stories-stream > :is(.craft-post,.community-entry) { border-radius: 0; border-left: 0; border-right: 0; margin-bottom: 8px; }
+    .stories-stream > :is(.craft-post,.community-entry) { border-radius: 0; border-inline: 0; margin-bottom: 8px; }
+    .craft-feed.stories-stream > :is(.craft-post,.community-entry) { border: 0; margin-bottom: 0; }
+    .craft-feed.stories-stream > :is(.craft-post,.community-entry) + :is(.craft-post,.community-entry) { border-top: 4px solid #c7d0cb; }
     .stories-stream .community-photo { max-height: 420px; }
     .stories-stream .craft-empty { padding: 18px; }
 }

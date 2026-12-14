@@ -1,5 +1,10 @@
 ## Markets & Makers Home and Stories
 
+Videos in Real Local Stories use Watch’s dark colors and show the entire cover
+at its original proportions. On phones the preview fills the width of the feed.
+Reactions, views and the maker link share a row when space allows. A single
+divider replaces the empty strip between posts.
+
 Home keeps the watercolor welcome above six photo choices. Four customer choices
 share a row on desktop, with smaller maker and organizer actions below; phones use
 two columns. Signed-in visitors get compact My Orders and Saved Finds shortcuts.

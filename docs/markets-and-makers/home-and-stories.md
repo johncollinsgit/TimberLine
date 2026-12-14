@@ -27,6 +27,13 @@ existing endpoints and ownership rules. Phone actions use icons and nonzero
 counts in a 44-pixel row without extra vertical padding. Desktop keeps text
 labels. Reporting sits behind a three-dot control. Maker introductions use their
 small profile icon rather than enlarging a logo into a photo post.
+
+Video posts use Watch’s dark colors. Each preview follows the proportions of its
+cover, including a landscape cover on a Short. On phones the image spans the
+feed and a single four-pixel divider separates adjacent posts. On larger screens
+Shorts have a narrower, centered card. The cover and title open the same
+`/watch/{id}` link. A native Short opens first in the full-screen viewer.
+
 A failed like retains its prior state and
 offers a retry; counts come from the server. Infinite loading preserves scope and
 the existing paged Back behavior.
