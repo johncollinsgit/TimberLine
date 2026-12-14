@@ -51,7 +51,9 @@
     @yield('content')
 </main>
 @unless($guestAccount)
-@include('marketplace.partials.footer')
+    @sectionMissing('hide-footer')
+        @include('marketplace.partials.footer')
+    @endif
 @endunless
 @stack('scripts')
 </body></html>

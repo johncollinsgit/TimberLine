@@ -22,17 +22,15 @@ class ClipShopController extends Controller
         $products = $video->tags()->where('active', true)->orderBy('start_seconds')->orderBy('id')
             ->get()->unique('product_key')->map(function ($tag) use ($video, $catalog) {
                 $card = $catalog->resolve($video->maker, $tag->product_key);
-                if (empty($card['available']) || empty($card['href'])) {
+                if (empty($card['preview_url']) && (empty($card['available']) || empty($card['href']))) {
                     return null;
                 }
 
                 return ['tag' => $tag, 'card' => $card];
             })->filter();
-        $listings = $video->maker->listings()->publiclyVisible()
-            ->whereKey($products->pluck('card.listing_id')->filter()->values()->all())->get()->keyBy('id');
 
         return response()->json([
-            'html' => view('marketplace.videos.clip-shop-items', compact('video', 'products', 'listings', 'markets'))->render(),
+            'html' => view('marketplace.videos.clip-shop-items', compact('video', 'products', 'markets'))->render(),
         ])->header('Cache-Control', 'private, no-store');
     }
 }

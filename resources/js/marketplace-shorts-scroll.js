@@ -30,10 +30,9 @@ export function swipeDirection(distance, velocity, height) {
 
 export function shortsPager(track, items, reduced, loadPage = null, hasNextPage = () => false) {
     let frame, settle, target, drag, wheel, advance;
-    let generation = 0;
+    let request = 0;
     const nearest = () => clamp(Math.round(track.scrollTop / track.clientHeight), 0, items.length - 1);
     function interrupt() {
-        generation++;
         cancelAnimationFrame(frame);
         clearTimeout(settle);
         advance = undefined;
@@ -67,18 +66,19 @@ export function shortsPager(track, items, reduced, loadPage = null, hasNextPage 
         settle = setTimeout(() => finish(index), motion.duration + 100);
     }
     async function step(direction, from = target ?? nearest(), velocity = 0) {
+        const intent = ++request;
         const index = from + direction;
         if (!items[index] && direction > 0 && hasNextPage()) {
-            const before = generation;
             await loadPage();
-            if (generation !== before) return;
+            // Finishing the previous glide should not cancel a queued Next,
+            // but a newer gesture or key press should.
+            if (intent !== request) return;
+            if (document.hidden || track.querySelector('dialog[open]')) return finish(from);
         }
         glide(items[index] ? index : from, velocity);
     }
     function skip(element) {
-        const details = element.closest('[data-short-details]');
-        return document.fullscreenElement || element.closest('dialog,input,select,textarea,[contenteditable],.mm-settings')
-            || (details && details.scrollHeight > details.clientHeight + 1);
+        return document.fullscreenElement || element.closest('dialog,input,select,textarea,[contenteditable],.mm-settings');
     }
     // A wheel burst gets one destination. Extend the glide with the cadence of
     // subsequent deltas, without starting over from rest or paging on inertia.
@@ -113,6 +113,7 @@ export function shortsPager(track, items, reduced, loadPage = null, hasNextPage 
     }, {passive:false});
 
     function begin(x, y, time) {
+        request++;
         wheel = null;
         const grabbed = target !== undefined;
         if (grabbed) {
@@ -158,10 +159,14 @@ export function shortsPager(track, items, reduced, loadPage = null, hasNextPage 
         const pause = event.timeStamp - last.time;
         const velocity = (first.y - last.y) / Math.max(8, last.time - first.time);
         const speed = velocity * clamp((150 - pause) / 90, 0, 1);
-        const distance = track.scrollTop - items[gesture.from].offsetTop;
+        // At the end of a loaded page scrollTop can't move any farther.
+        // A slow drag still counts when the next cursor is waiting.
+        const distance = gesture.from === items.length - 1 && hasNextPage()
+            ? gesture.top + gesture.y - last.y - items[gesture.from].offsetTop
+            : track.scrollTop - items[gesture.from].offsetTop;
         step(swipeDirection(distance, speed, track.clientHeight), gesture.from, speed);
     }
-    const control = element => skip(element) || element.closest('.mm-controls,button,a:not([data-load-film])');
+    const control = element => skip(element) || element.closest('.mm-controls,button,a:not(.film-cover)');
     track.addEventListener('touchstart', event => {
         if (event.touches.length !== 1 || control(event.target)) return release(event, true);
         const p = event.touches[0];

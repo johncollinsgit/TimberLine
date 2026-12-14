@@ -6,7 +6,7 @@
 @else
     <link rel="manifest" href="/images/marketplace/{{ $forestryApp ? 'modern-forestry' : 'app' }}.webmanifest">
 @endif
-<meta name="theme-color" content="#153f31">
+<meta name="theme-color" content="@yield('theme-color', '#153f31')">
 <meta name="apple-mobile-web-app-title" content="{{ $forestryApp ? 'Modern Forestry' : ($organizerApp ? 'Market Desk' : 'Markets & Makers') }}">
 <meta name="mobile-web-app-capable" content="yes">
 <script>

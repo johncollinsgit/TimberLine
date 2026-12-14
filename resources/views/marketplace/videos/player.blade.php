@@ -68,11 +68,15 @@
                                     </button>
                                 @endif
                             </div>
-                            @if(!empty($card['variant']))<p>{{ $card['variant'] }}</p>@endif
-                            @if(!empty($card['check_on_click']) || (!empty($card['available']) && !empty($card['href'])))
-                                @if($card['affiliate'] ?? false)
-                                    <p class="fine-print">Markets &amp; Makers may earn a commission on your purchase. Check that <strong>markets-and-makers</strong> appears in the referral field on your quote.</p>
-                                @endif
+                            @if(!empty($card['variant']) || !empty($card['price']))
+                                <p>{{ implode(' · ', array_filter([$card['variant'] ?? null, $card['price'] ?? null])) }}</p>
+                            @endif
+                            @if($card['affiliate'] ?? false)
+                                <p class="fine-print">Markets &amp; Makers may earn a commission on your purchase. Check that <strong>markets-and-makers</strong> appears in the referral field on your quote.</p>
+                            @endif
+                            @if(!empty($card['preview_url']))
+                                <a class="button compact" href="{{ $card['preview_url'] }}">View product</a>
+                            @elseif(!empty($card['check_on_click']) || (!empty($card['available']) && !empty($card['href'])))
                                 <form action="{{ route('marketplace.public.watch.shop', [$video->id, $tag->id]) }}" method="post">@csrf
                                     <button class="button compact">{{ !empty($card['check_on_click']) ? 'Check availability' : match ($card['lane']) { 'maker_quote' => 'Request a quote', 'marketplace' => 'Shop on Markets & Makers', default => 'Preview product' } }}</button>
                                 </form>

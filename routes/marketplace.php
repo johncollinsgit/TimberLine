@@ -115,7 +115,7 @@ if (config('marketplace.host')) {
             });
         Route::get('/watch/live/{session}/player', [\App\Http\Controllers\Marketplace\MakerLiveController::class, 'player'])->whereUuid('session')->middleware('throttle:90,1,mm-live-player')->name('live.player');
         Route::get('/watch', [WatchController::class, 'index'])->name('watch');
-        Route::get('/watch/clips', [WatchController::class, 'clips'])->name('watch.clips');
+        Route::get('/watch/clips', [WatchController::class, 'index'])->name('watch.clips');
         Route::get('/watch/{videoId}/shop', \App\Http\Controllers\Marketplace\ClipShopController::class)->whereNumber('videoId')->middleware('throttle:30,1,mm-clip-shop')->name('watch.clip-shop');
         Route::get('/watch/live', [WatchController::class, 'live'])->name('watch.live');
         Route::get('/watch/{videoId}', [WatchController::class, 'show'])->whereNumber('videoId')->name('watch.show');

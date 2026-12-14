@@ -62,7 +62,7 @@ class VideoReviewController extends Controller
     public function show(int $videoId, MakerVideoCatalog $catalog)
     {
         $video = MakerVideo::with('maker')->findOrFail($videoId);
-        $cards = $video->tags()->where('active', true)->get()->map(fn ($tag) => ['tag' => $tag, 'card' => $catalog->resolve($video->maker, $tag->product_key)]);
+        $cards = $video->tags()->where('active', true)->get()->map(fn ($tag) => ['tag' => $tag, 'card' => $catalog->resolve($video->maker, $tag->product_key, deferShopify: true)]);
 
         return view('marketplace.videos.review', compact('video', 'cards'));
     }

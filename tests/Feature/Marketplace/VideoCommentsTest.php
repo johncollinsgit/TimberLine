@@ -126,7 +126,13 @@ test('older comments stay on their clip and invalid reports return privately to 
     $clips = $this->host.'/watch/clips?maker=clay';
     $page = $this->host.'/watch/clips?comments='.$this->film->id.'&maker=clay&comments_page=2#clip-'.$this->film->id;
     ($this->asMember)($this->other)->get($clips)->assertOk()->assertSee($page)->assertDontSeeText('Comment number 1.');
-    $second = $this->get($page)->assertOk()->assertSeeText('Comment number 1.')->assertDontSeeText('Comment number 11.');
+    // The discussion link must still select this clip after it falls beyond the first batch.
+    foreach (range(1, 7) as $index) {
+        $this->film->replicate()->fill(['title' => 'Newer demo '.$index])->save();
+    }
+    $this->get($clips)->assertOk()->assertDontSee('id="clip-'.$this->film->id.'"', false);
+    $second = $this->get($page)->assertOk()->assertSeeText('Comment number 1.')->assertDontSeeText('Comment number 11.')
+        ->assertSeeInOrder(['id="clip-'.$this->film->id.'"', 'id="video-comments-'.$this->film->id.'"', 'Newer demo 7'], false);
     preg_match('/name="clip_origin" value="([^"]+)"/', $second->getContent(), $matches);
     $response = $this->post($this->postUrl.'/'.$oldest.'/report', ['topic' => 'invalid', 'reason' => 'Only for review',
         'comments_page' => 2, 'clip_origin' => $matches[1]]);
@@ -153,7 +159,8 @@ test('native views come from playback, stay deduplicated and never count a previ
     $this->film->update(['format' => $format, 'views' => 107]);
     $this->get($this->host.'/makers/clay')->assertOk()->assertSee('href="'.$this->page.'"', false)
         ->assertSee($this->page.'/poster.jpg')->assertDontSee('data-video-views=')->assertDontSee('data-video-like=')->assertDontSee('data-video-comment=');
-    foreach ([$this->host, $this->page, $this->host.'/watch/live', $format === 'short' ? $this->host.'/watch/clips' : $this->host.'/watch'] as $url) {
+    $feeds = $format === 'short' ? [$this->host.'/watch/clips', $this->host.'/watch?format=short'] : [$this->host.'/watch'];
+    foreach ([$this->host, $this->page, $this->host.'/watch/live', ...$feeds] as $url) {
         $this->get($url)->assertOk()->assertSee('data-video-views="'.$this->film->id.'"', false)
             ->assertSeeText('107 views')->assertSee('Sign in to like this video')->assertSee('data-video-comment="'.$this->film->id.'"', false);
     }
@@ -174,7 +181,7 @@ test('public video likes belong to a signed-in member and an exact edition indep
     ($this->asMember)($this->shopper)->postJson($url, [])->assertUnprocessable();
     $this->postJson($url, $like)->assertExactJson(['liked' => true, 'likes' => 1]);
     $this->postJson($url, $like)->assertExactJson(['liked' => true, 'likes' => 1]);
-    foreach ([$this->page, $this->host.'/watch/clips', $this->host] as $target) {
+    foreach ([$this->page, $this->host.'/watch/clips', $this->host.'/watch?format=short', $this->host] as $target) {
         $this->get($target)->assertOk()->assertSee('aria-label="Unlike video"', false)->assertDontSee('Private personal name');
     }
     ($this->asMember)($this->other)->get($this->page)->assertSee('aria-label="Like video"', false);

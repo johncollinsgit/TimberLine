@@ -73,3 +73,23 @@ it('loads only live tagged products on demand and confirms public market attenda
     expect($this->getJson($this->shop)->assertOk()->json('html'))->not->toContain('Handmade cup');
     Http::assertNothingSent();
 });
+
+it('links reviewed goods and public in-stock previews locally without exposing a purchase action', function () {
+    $this->maker->update(['slug' => 'modern-forestry-nmeiji']);
+    $listing = $this->maker->listings()->create(['slug' => 'winter-candle', 'title' => 'Winter candle', 'category' => 'Candles',
+        'description' => 'Pine', 'variant_label' => 'Pine', 'price_cents' => 1450, 'images' => ['/pine.jpg'], 'status' => 'approved', 'stock_quantity' => 2]);
+    $this->mock(MarketplaceRates::class)->shouldReceive('accepted')->andReturnTrue();
+    $this->mock(MarketplaceCheckout::class)->shouldReceive('blockers')->andReturn(['Checkout disabled']);
+    foreach (['marketplace:'.$listing->id, 'editorial:1', 'editorial:3'] as $key) {
+        $this->clip->tags()->create(['product_key' => $key, 'label' => 'Stale label']);
+    }
+    $html = $this->getJson($this->shop)->assertOk()->json('html');
+    expect($html)->toContain('Winter candle', '/pine.jpg', '$14.50', 'Pine', 'href="/products/winter-candle"',
+        'Christmas Garland', '16oz Cotton Wick', '$30.00', 'href="/shop/goods/modern-forestry-nmeiji/christmas-garland"')
+        ->not->toContain('<form', 'Stale label', 'Lift Barrel', 'theforestrystudio.com/products/');
+    $listing->update(['stock_quantity' => 0]);
+    expect($this->getJson($this->shop)->assertOk()->json('html'))->not->toContain('Winter candle');
+    $listing->update(['stock_quantity' => 2, 'status' => 'draft']);
+    expect($this->getJson($this->shop)->assertOk()->json('html'))->not->toContain('Winter candle');
+    Http::assertNothingSent();
+});
