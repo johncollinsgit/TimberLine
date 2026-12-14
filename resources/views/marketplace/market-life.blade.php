@@ -36,6 +36,17 @@
     <div class="mm-life-grid">
         <div>
             <section class="panel">
+                <h2>Going</h2>
+                @forelse($plans as $market)
+                    <div class="inline-actions">
+                        <a href="{{ route('marketplace.public.markets.show', $market->slug) }}">{{ $market->name }} · {{ $market->dateLabel() }}</a>
+                        @include('marketplace.partials.going', ['planner'=>$identity, 'going'=>true])
+                    </div>
+                @empty
+                    <a class="text-link" href="{{ route('marketplace.public.markets') }}">Find a market</a>
+                @endforelse
+            </section>
+            <section class="panel">
                 <h2>Saved dates</h2>
                 @forelse($saved as $event)
                     <div class="inline-actions">

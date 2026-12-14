@@ -462,15 +462,19 @@ test('a customer can start a business workspace on the same account and an exist
 test('individual shoppers join by email and keep a private profile and followed makers without a seller membership', function (): void {
     $f = marketsFixture();
     $base = 'https://marketsandmakers.test';
-    $this->get($base.'/join')->assertOk()->assertSee('Email me a link to join');
+    $this->get($base.'/join')->assertOk()->assertSee('href="'.$base.'/join/shopper"', false);
+    $this->get($base.'/join/shopper')->assertOk()->assertSee('action="'.$base.'/join/shopper"', false)->assertSee('Continue with email');
     $this->post($base.'/account/profile', ['name' => 'Guest'])->assertForbidden();
     $this->get($base.'/account/photo')->assertForbidden();
     \Illuminate\Support\Facades\Mail::fake();
-    $this->post($base.'/account/link', ['email' => 'collector@example.test', 'role' => 'customer'])->assertRedirect('/account');
+    $this->post($base.'/join/shopper', ['email' => 'collector@example.test'])->assertRedirect('/account');
     $mail = \Illuminate\Support\Facades\Mail::sent(\App\Mail\MarketplaceSignInMail::class)->first();
     $this->get($mail->signInUrl)->assertOk();
     expect(Identity::where('email', 'collector@example.test')->exists())->toBeFalse();
-    $this->post($mail->signInUrl)->assertRedirect('/account');
+    $this->post($mail->signInUrl)->assertRedirect($base.'/account/set-password');
+    $password = 'a fictional collector password';
+    $this->post($base.'/account/set-password', ['password' => $password, 'password_confirmation' => $password])
+        ->assertRedirect($base.'/account');
     $shopper = Identity::where('email', 'collector@example.test')->firstOrFail();
     expect($shopper->memberships()->count())->toBe(0);
     $this->post($base.'/account/profile', ['name' => 'Clay Collector', 'town' => 'Easley', 'bio' => 'I collect handmade cups.'])->assertRedirect();

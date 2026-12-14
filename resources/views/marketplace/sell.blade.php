@@ -8,7 +8,7 @@
         !$identity && session('maker_link_sent') => 'sent',
         !$identity && $errors->has('email') => 'email',
         !$identity => 'welcome',
-        $errors->hasAny(['website', 'permission', 'shop_preview']) => 'website',
+        $errors->hasAny(['website', 'file', 'permission', 'shop_preview']) => 'website',
         $errors->hasAny(['name', 'city', 'story', 'category']) => 'profile',
         $errors->has('maker_promise') => 'review',
         $preview !== null || $errors->any() => 'profile',
@@ -21,7 +21,7 @@
         <section data-guide-step="welcome" @if($first !== 'welcome') hidden @endif>
             <h1>Sell what you make.</h1>
             <p>Give neighbors a place to shop your work and find you at local markets.</p>
-            <a class="guide-primary" data-guide-go="email" href="{{ route('marketplace.public.join', ['role' => 'maker']) }}">
+            <a class="guide-primary" data-guide-go="email" href="{{ route('marketplace.public.join.path', 'maker') }}">
                 Become a Maker
             </a>
             <div class="guide-cost">Free to list. <a href="{{ route('marketplace.public.fees') }}" data-guide-go="fees">See selling fees</a></div>
@@ -35,7 +35,7 @@
             @include('marketplace.partials.guide-progress', ['number' => 1, 'back' => 'welcome'])
             <h1>Let’s get you started.</h1>
             <p>We’ll email a link to verify your address. Then you can bring in your shop or start from scratch.</p>
-            <form action="{{ route('marketplace.public.account.link') }}" method="post">
+            <form action="{{ route('marketplace.public.join.submit', 'maker') }}" method="post">
                 @csrf
                 <input type="hidden" name="entry" value="signup">
                 <input type="hidden" name="role" value="maker">
@@ -52,7 +52,7 @@
             <section data-guide-step="sent">
                 <h1>Check your email.</h1>
                 <p>Open the link we sent to <strong>{{ old('email') }}</strong> within 15 minutes. Choose a password, then we’ll help you set up your shop.</p>
-                <a class="guide-link" data-guide-go="email" href="{{ route('marketplace.public.join', ['role' => 'maker']) }}">Change email or send again</a>
+                <a class="guide-link" data-guide-go="email" href="{{ route('marketplace.public.join.path', 'maker') }}">Change email or send again</a>
             </section>
         @endif
     @else
@@ -76,15 +76,19 @@
                 <button type="button" class="guide-primary" data-guide-go="website">Add another maker page</button>
             </section>
         @endif
-        <form action="{{ route('marketplace.public.apply') }}" method="post" data-maker-form>
+        <form action="{{ route('marketplace.public.apply') }}" method="post" enctype="multipart/form-data" data-maker-form>
             @csrf
             <section data-guide-step="website">
                 @include('marketplace.partials.guide-progress', ['number' => 2, 'back' => $returning ? 'shops' : null])
                 <h1>Have a shop online?</h1>
-                <p>Paste your shop or collection link to fill in your page. You choose which products to add.</p>
+                <p>Use your shop link or a product export. You choose what comes over.</p>
                 <label>Shop website <small>(optional)</small><input name="website" value="{{ old('website') }}" inputmode="url" autocomplete="url" autocapitalize="none" maxlength="1800" placeholder="yourshop.com"></label>
+                <details class="guide-upload" @if($errors->has('file')) open @endif>
+                    <summary>Use a Shopify or other product CSV</summary>
+                    <label>Product file (up to 5 MB)<input name="file" type="file" accept=".csv,text/csv"></label>
+                </details>
                 <button type="submit" class="guide-primary" formaction="{{ route('marketplace.public.sell.website') }}" formnovalidate name="permission" value="1">Fill from my website</button>
-                <small>Only use a site you manage and have permission to copy.</small>
+                <small>Use only a shop or file you have permission to copy.</small>
                 <button type="button" class="guide-link" data-guide-go="profile" data-skip-website>Enter details by hand</button>
             </section>
             <section data-guide-step="profile">
@@ -95,7 +99,7 @@
                         <input type="hidden" name="shop_preview" value="{{ old('shop_preview') }}">
                         @if($preview['profile']['logo'])<img alt="" src="{{ $preview['profile']['logo'] }}" width="42" height="42" referrerpolicy="no-referrer">@endif
                         <small>{{ $preview['profile']['name'] ?: $preview['label'] }} · {{ $preview['platform'] }}
-                            @if(count($preview['items'])) · {{ count($preview['items']) }} product options to review after applying.@endif
+                            @if(count($preview['items'])) · {{ count($preview['items']) }} product options.@endif
                             Private preview for 20 minutes.
                         </small>
                     </div>
@@ -107,6 +111,32 @@
                     <summary>Default product category (optional)</summary>
                     <label>Category for imports without one<input name="category" value="{{ old('category') }}" maxlength="80" placeholder="Pottery, jewelry, woodwork…"></label>
                 </details>
+                @if(!empty($preview['items']))
+                    <div data-product-picker>
+                        <strong>Choose products</strong><br>
+                        <small>Only checked options become private drafts. You can choose later.</small>
+                        @if(!empty($preview['skipped']))<small>{{ $preview['skipped'] }} rows skipped. Check visibility, prices and duplicates.</small>@endif
+                        <div class="guide-options">
+                            @foreach(collect($preview['items'])->groupBy('product') as $options)
+                                <details @if($loop->count === 1) open @endif>
+                                    <summary>
+                                        @if($options->first()['photo'])<img src="{{ $options->first()['photo'] }}" width="44" height="44" loading="lazy" referrerpolicy="no-referrer" alt="">@endif
+                                        <span>{{ $options->first()['title'] }} ({{ $options->count() }})</span>
+                                    </summary>
+                                    @if($options->count() > 1)<button type="button" class="guide-link" data-select-group>Select all options</button>@endif
+                                    @foreach($options as $item)
+                                        <label>
+                                            <input type="checkbox" name="selected[]" value="{{ $item['key'] }}" @checked(in_array($item['key'], (array)old('selected', []), true))>
+                                            <span>{{ filled($item['option']) ? $item['option'] : $item['title'] }}@if(($item['reference']['quantity'] ?? null) === 0) · 0 in stock @endif</span>
+                                            <b>${{ number_format($item['price']/100,2) }}</b>
+                                        </label>
+                                    @endforeach
+                                </details>
+                            @endforeach
+                        </div>
+                        <small data-selection-count aria-live="polite"></small>
+                    </div>
+                @endif
                 <button type="button" class="guide-primary" data-guide-go="review">Review my page</button>
             </section>
             <section data-guide-step="review">
@@ -115,6 +145,7 @@
                 <div class="guide-review" hidden>
                     <strong data-guide-name></strong><span data-guide-city></span>
                     <p data-guide-story></p>
+                    <span data-review-count></span>
                 </div>
                 @include('marketplace.partials.maker-promise')
                 <div class="guide-cost">Free to list. <a href="{{ route('marketplace.public.fees') }}" data-guide-go="fees">See selling fees</a></div>

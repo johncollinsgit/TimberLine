@@ -24,6 +24,10 @@
             @endif</strong></p>
             <p>{{ $market->address }}</p>
             <a class="button" href="https://www.google.com/maps/dir/?api=1&amp;destination={{ rawurlencode($market->address) }}">Get directions</a>
+            @if($market->ends_at->isFuture())
+                @php($planner = app(\App\Services\Marketplace\MarketplaceAccess::class)->identity(request()))
+                @include('marketplace.partials.going', ['going'=>$planner && DB::table('marketplace_market_rsvps')->where(['identity_id'=>$planner->id,'market_id'=>$market->id])->exists()])
+            @endif
             @include('marketplace.plus.save')
             @if($market->ends_at->isFuture())
                 <a class="text-link" rel="external" href="https://calendar.google.com/calendar/render?{{ $calendar }}">Add to Google Calendar</a>

@@ -18,24 +18,30 @@
 }
 .market-guest-account #main > .notice { align-self: start; margin: 0 0 1rem; max-width: 34rem; }
 .account-entry { width: min(100%, 26rem); color: #19382c; }
-.account-entry h1 { margin: 0; font: 500 clamp(2.65rem, 3.9vw, 4.75rem)/1 Georgia, serif; letter-spacing: -.055em; text-wrap: balance; }
+.account-entry h1 { margin: 0; font: 500 clamp(2.15rem, 3.2vw, 3.4rem)/1 Georgia, serif; letter-spacing: -.055em; text-wrap: balance; }
 .account-entry .account-entry-note { margin: .8rem 0 1.15rem; line-height: 1.45; color: #314737; }
-.workspace-choice { min-width: 0; margin: 0 0 .45rem; padding: 0; border: 0; }
-.workspace-choice legend { margin-bottom: .45rem; font-weight: 650; }
-.workspace-choice > div { display: flex; flex-wrap: wrap; gap: .45rem; }
-.account-entry .workspace-choice label { display: inline-flex; flex-direction: row; align-items: center; gap: .45rem; min-height: 44px; padding: .45rem .72rem; border: 1px solid #929d8e; border-radius: .5rem; background: #fffdf7; font-size: .92rem; cursor: pointer; }
-.account-entry .workspace-choice input[type="radio"] { appearance: auto; width: 1rem; height: 1rem; min-height: 0; margin: 0; accent-color: var(--market-pine); }
-.workspace-choice label:has(:checked) { outline: 2px solid var(--market-pine); outline-offset: -2px; }
-.workspace-choice label:focus-within { outline: 3px solid #97531f; outline-offset: 2px; }
+.join-path-list { display: grid; gap: .65rem; }
+.join-path-card { display: flex; align-items: center; gap: 1rem; background: #fffdf8; padding: .5rem; border: 1px solid #214a3629; border-radius: 1rem; text-decoration: none; color: #42584b; font-size: .92rem; line-height: 1.3; }
+.join-path-card strong { display: block; font-size: 1.25rem; color: #163c2b; }
+.join-path-card img { width: clamp(58px, 17vw, 76px); height: auto; aspect-ratio: 1; object-fit: cover; border-radius: .65rem; }
+.join-path-card:is(:hover,:focus-visible) { border-color: var(--market-pine); box-shadow: 0 4px 12px #1e3f2c1a; }
+.join-demo-link { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; }
+.join-demo-link { margin: -.9rem 0 .5rem; }
+.account-entry details.more-login { margin: 0; padding: 0; border: 0; background: none; }
+.account-entry .more-login summary { font-size: 1rem; min-height: 44px; }
+.more-login summary { line-height: 1.3; padding: .8rem 0; cursor: pointer; text-align: center; font-weight: 600; color: #214a36; }
+.account-entry .stack label.join-photo { display: flex; align-items: center; flex-direction: row; min-height: 44px; }
+.account-entry .stack label.join-photo input { width: 20px; height: 20px; min-height: 0; }
 .account-entry .stack { gap: .65rem; margin: 0; }
 .account-entry .stack label { color: #203729; font-weight: 600; }
 .account-entry .stack input, .account-entry .stack .button { min-height: 48px; }
 .account-entry .stack .fine-print { margin: 0; color: #354937; }
-.account-entry-links { display: flex; flex-wrap: wrap; gap: .25rem 1.5rem; margin-top: .6rem; }
+.account-entry-links { display: flex; flex-wrap: wrap; gap: 0 1.15rem; margin-top: .6rem; }
 .account-entry-links a { display: inline-flex; align-items: center; min-height: 44px; color: #203d2e; font-weight: 600; text-decoration: underline; text-underline-offset: .22em; }
 .account-entry-links a:last-child { font-size: .85rem; font-weight: 500; }
 .email-divider { display: flex; align-items: center; gap: .75rem; margin: .85rem 0; font-size: .84rem; color: #39473b; }
 .email-divider::before, .email-divider::after { content: ''; flex: 1; border-top: 1px solid #7e8b7385; }
+.shopper-facebook { margin-bottom: .8rem; }
 .social-login { display: grid; gap: .65rem; }
 .social-login .social-login-choice {
     position: relative; display: flex; align-items: center; justify-content: center; min-height: 48px;

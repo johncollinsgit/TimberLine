@@ -185,6 +185,11 @@ if (config('marketplace.host')) {
             Route::post('/shopify/connect/{handle}', 'authorizeLink')->where('handle', '[A-Za-z0-9]{56}')->name('channel.authorize');
         });
         Route::get('/join', [AccountController::class, 'index'])->name('join');
+        Route::get('/join/{path}', [AccountController::class, 'index'])->whereIn('path', array_keys(AccountController::PATHS))->name('join.path');
+        Route::post('/join/{path}', [AccountController::class, 'sendForPath'])->whereIn('path', array_keys(AccountController::PATHS))->middleware('throttle:marketplace-sign-in-links')->name('join.submit');
+        Route::post('/join/{path}/auth/{provider}', [CommunityLoginController::class, 'signup'])
+            ->whereIn('path', array_keys(AccountController::PATHS))->whereIn('provider', ['facebook', 'google'])
+            ->middleware('throttle:12,10,mm-social-start')->name('join.oauth');
         Route::post('/account/profile', [\App\Http\Controllers\Marketplace\CustomerProfileController::class, 'save'])->middleware('throttle:30,1')->name('account.profile');
         Route::get('/account/photo', [\App\Http\Controllers\Marketplace\CustomerProfileController::class, 'photo'])->name('account.photo');
         Route::get('/account', [AccountController::class, 'index'])->name('account');

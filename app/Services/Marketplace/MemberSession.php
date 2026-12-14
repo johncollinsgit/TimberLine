@@ -6,6 +6,7 @@ use App\Models\Marketplace\Identity;
 use App\Models\Marketplace\IdentityFactor;
 use App\Models\Marketplace\LoginLink;
 use App\Models\Marketplace\Maker;
+use App\Models\Marketplace\Market;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -33,6 +34,16 @@ class MemberSession
         }
 
         return ($intent['action'] ?? null) === 'propose' ? ['role' => 'market', 'action' => 'propose'] : [];
+    }
+
+    public static function marketIntent(array $intent): array
+    {
+        $id = $intent['market'] ?? null;
+        if ((is_int($id) || is_string($id)) && filter_var($id, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) !== false) {
+            return ['market' => (int) $id];
+        }
+
+        return [];
     }
 
     public function clear(Request $request): void
@@ -65,9 +76,20 @@ class MemberSession
     public function signIn(Request $request, Identity $identity, int $version, array $destination): RedirectResponse
     {
         if ($binding = $destination['social_login'] ?? null) {
+            $login = ['provider' => $binding['provider'], 'subject' => $binding['subject']];
             $logins = DB::table('marketplace_social_logins');
-            $logins->insertOrIgnore([...$binding, 'identity_id' => $identity->id, 'created_at' => now(), 'updated_at' => now()]);
-            abort_unless((int) $logins->where($binding)->value('identity_id') === $identity->id, 409);
+            $logins->insertOrIgnore([...$login, 'identity_id' => $identity->id, 'created_at' => now(), 'updated_at' => now()]);
+            abort_unless((int) $logins->where($login)->value('identity_id') === $identity->id, 409);
+            if ($destination['role'] === 'customer') {
+                if (filled($binding['name'] ?? null) && blank($identity->name)) {
+                    Identity::whereKey($identity->id)->where(fn ($query) => $query->whereNull('name')->orWhere('name', ''))
+                        ->update(['name' => $binding['name']]);
+                    $identity->refresh();
+                }
+                if ($login['provider'] === 'facebook' && isset($binding['photo'])) {
+                    app(MarketplacePortrait::class)->importFacebook($identity->id, $binding['photo']);
+                }
+            }
         }
         $this->clear($request);
         $request->session()->put(['marketplace_identity' => $identity->id, 'marketplace_factor_version' => $version,
@@ -128,6 +150,14 @@ class MemberSession
             $workspaces = app(MakerWorkspaces::class);
 
             return redirect()->to($workspaces->home($identity, $workspaces->owned($identity), $destination['maker'] ?? null));
+        }
+        if ($destination['role'] === 'customer' && ($marketId = self::marketIntent($destination)['market'] ?? null)) {
+            $market = Market::where('status', 'published')->whereNull('superseded_by_market_id')
+                ->where('ends_at', '>', now())->find($marketId);
+            if ($market) {
+                return redirect()->route('marketplace.public.markets.show', $market->slug)
+                    ->with('status', 'You’re signed in. Tap Going to add this market to your plans.');
+            }
         }
 
         return redirect('/account')->with('status', 'You’re signed in.');

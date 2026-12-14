@@ -1,7 +1,7 @@
 @php
     $publicMarket = app(\App\Services\Marketplace\MarketplaceAccess::class)->publicHost(request()->getHost());
     $marketRoot = $publicMarket ? '' : rtrim(route('marketplace.public.home'), '/');
-    $guestAccount = request()->routeIs('marketplace.public.account', 'marketplace.public.join', 'marketplace.public.facebook.email', 'marketplace.public.password.setup') && !isset($identity);
+    $guestAccount = request()->routeIs('marketplace.public.account', 'marketplace.public.join*', 'marketplace.public.facebook.email', 'marketplace.public.password.setup') && !isset($identity);
 @endphp
 <!doctype html>
 <html lang="en" class="market-public-site">
@@ -13,6 +13,9 @@
     <link rel="icon" type="image/png" href="/images/marketplace/markets-makers-mark.png?v=tent">
     @if($publicMarket)
         @include('marketplace.partials.app-head')
+        @if(request()->routeIs('marketplace.public.home', 'marketplace.public.join*', 'marketplace.public.sell'))
+            @include('marketplace.partials.share-preview', ['audience' => request()->routeIs('marketplace.public.sell') ? 'maker' : ($role ?? null)])
+        @endif
     @endif
     @vite(['resources/css/marketplace.css', 'resources/js/marketplace-mobile-menu.js'])
     @stack('head')
@@ -54,7 +57,7 @@
     </nav>
     <div class="header-actions">
         @if($showJoin)
-            <a class="join-market" href="{{ $marketRoot }}/join" @if(request()->routeIs('marketplace.public.join')) aria-current="page" @endif>Join</a>
+            <a class="join-market" href="{{ $marketRoot }}/join" @if(request()->routeIs('marketplace.public.join*')) aria-current="page" @endif>Join</a>
         @endif
         @unless($visitor ?? false)
             @include('marketplace.partials.notification-bell')
