@@ -17,7 +17,7 @@ use Illuminate\Support\Str;
 
 beforeEach(function (): void {
     $this->operator = User::factory()->create(['is_active' => true, 'email_verified_at' => now()]);
-    config(['marketplace.enabled' => true, 'marketplace.host' => 'community-market.test', 'marketplace.checkout_provider' => 'shopify',
+    config(['marketplace.customer_posts' => true, 'marketplace.enabled' => true, 'marketplace.host' => 'community-market.test', 'marketplace.checkout_provider' => 'shopify',
         'app.url' => 'https://app.community.test', 'marketplace.operator_user_ids' => [$this->operator->id]]);
     Route::middleware('web')->group(base_path('routes/marketplace.php'));
     $routes = new RouteCollection;
@@ -209,7 +209,7 @@ test('a submitted customer photo is reviewed before publication and separately r
     $this->withSession(['marketplace_identity' => $this->shopper->id])->post($consent, ['allowed' => 1])->assertRedirect();
     $this->post($decision, ['action' => 'feature'])->assertRedirect();
     $this->get($this->community.'/featured')->assertOk()->assertSee($featuredPhoto, false);
-    $this->get($this->community)->assertSee($featuredPhoto, false);
+    $this->get($this->community)->assertSee($photo, false);
     $this->get($featuredPhoto)->assertOk()->assertHeader('Content-Type', 'image/jpeg');
     $this->post($consent, ['allowed' => 0])->assertRedirect();
     $this->get($this->community.'/featured')->assertDontSee($featuredPhoto, false);
@@ -254,7 +254,7 @@ test('maker attribution requires approved ownership and published posts enter th
     $this->actingAs($this->operator)->post($this->review.'/'.$post->id, ['action' => 'approve'])->assertConflict();
     $member->update(['active' => true]);
     $this->post($this->review.'/'.$post->id, ['action' => 'approve'])->assertRedirect();
-    $this->get($this->market.'/')->assertOk()->assertSee('Fresh from the press');
+    $this->get($this->market.'/stories')->assertOk()->assertSee('Fresh from the press');
     $this->get($this->community.'?maker=maple-studio')->assertSee('Fresh from the press')->assertDontSee('False brand');
     $this->get($this->market.'/makers/maple-studio')->assertOk()->assertSee('Fresh from the press')->assertSee($thread.'#comments', false);
     $this->withSession(['marketplace_identity' => $this->other->id]);

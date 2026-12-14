@@ -1,5 +1,8 @@
 <svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
     @switch($icon)
+        @case('stories')
+            <path d="M21 11a8 8 0 0 1-8 8H5l-3 3V11a8 8 0 0 1 8-8h3a8 8 0 0 1 8 8Z"/><path d="M7 8h9M7 12h6"/>
+            @break
         @case('home')
             <path d="M3 11 12 3l9 8M5 10v10h5v-6h4v6h5V10M16 6V4h2v4"/>
             @break

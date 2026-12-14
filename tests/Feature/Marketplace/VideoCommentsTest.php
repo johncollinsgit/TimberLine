@@ -160,7 +160,7 @@ test('native views come from playback, stay deduplicated and never count a previ
     $this->get($this->host.'/makers/clay')->assertOk()->assertSee('href="'.$this->page.'"', false)
         ->assertSee($this->page.'/poster.jpg')->assertDontSee('data-video-views=')->assertDontSee('data-video-like=')->assertDontSee('data-video-comment=');
     $feeds = $format === 'short' ? [$this->host.'/watch/clips', $this->host.'/watch?format=short'] : [$this->host.'/watch'];
-    foreach ([$this->host, $this->page, $this->host.'/watch/live', ...$feeds] as $url) {
+    foreach ([$this->host.'/stories', $this->page, $this->host.'/watch/live', ...$feeds] as $url) {
         $this->get($url)->assertOk()->assertSee('data-video-views="'.$this->film->id.'"', false)
             ->assertSeeText('107 views')->assertSee('Sign in to like this video')->assertSee('data-video-comment="'.$this->film->id.'"', false);
     }
@@ -181,7 +181,7 @@ test('public video likes belong to a signed-in member and an exact edition indep
     ($this->asMember)($this->shopper)->postJson($url, [])->assertUnprocessable();
     $this->postJson($url, $like)->assertExactJson(['liked' => true, 'likes' => 1]);
     $this->postJson($url, $like)->assertExactJson(['liked' => true, 'likes' => 1]);
-    foreach ([$this->page, $this->host.'/watch/clips', $this->host.'/watch?format=short', $this->host] as $target) {
+    foreach ([$this->page, $this->host.'/watch/clips', $this->host.'/watch?format=short', $this->host.'/stories'] as $target) {
         $this->get($target)->assertOk()->assertSee('aria-label="Unlike video"', false)->assertDontSee('Private personal name');
     }
     ($this->asMember)($this->other)->get($this->page)->assertSee('aria-label="Like video"', false);
@@ -221,7 +221,7 @@ test('only visible replies count, with no discussion shortcut when a maker has d
     $comment = CommunityEntry::sole();
     $this->get($this->page)->assertSee('class="video-total">0</span>', false);
     $comment->update(['status' => 'published', 'published_at' => now()]);
-    foreach ([$this->host, $this->page, $this->host.'/watch/clips'] as $url) {
+    foreach ([$this->host.'/stories', $this->page, $this->host.'/watch/clips'] as $url) {
         $this->get($url)->assertSee('class="video-total">1</span>', false);
     }
     $comment->update(['status' => 'reported']);

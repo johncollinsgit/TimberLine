@@ -55,7 +55,7 @@ class CommunityController extends Controller
         }
         $discovery = ! $maker && ! $market && $posts->isEmpty() ? $photography->discover() : collect();
 
-        return view('marketplace.community.feed', [...compact('viewer', 'posts', 'maker', 'market', 'cover', 'discovery'), 'authors' => $viewer ? $this->authors->choices($viewer) : collect()]);
+        return view('marketplace.community.feed', [...compact('viewer', 'posts', 'maker', 'market', 'cover', 'discovery'), 'authors' => $viewer ? $this->authors->postChoices($viewer) : collect()]);
     }
 
     public function show(Request $request, int $entry)
@@ -193,6 +193,9 @@ class CommunityController extends Controller
                 }
             } else {
                 abort_if(! empty($data['recommended_maker_id']), 422);
+            }
+            if ($entry === null && ! $circle && $actor['kind'] === 'customer' && ! config('marketplace.customer_posts')) {
+                throw ValidationException::withMessages(['actor' => 'For now, public posts come from approved makers and market organizers. You can still comment on their stories.']);
             }
             if ($entry !== null) {
                 CommunityEntry::visible()->whereNull('parent_id')->lockForUpdate()->findOrFail($entry);

@@ -3,15 +3,16 @@
     $shorts = request()->is('watch/clips');
     $menuGuest = ($visitor ?? false) || !session('marketplace_identity');
     $mainLinks = [
-        [($theater ?? false) ? 'Feed' : 'Home', '/', ['/'], 'home'],
-        ['Markets', '/markets', ['markets', 'markets/*'], 'markets'],
-        ['Shop', '/shop', ['shop', 'shop/*', 'products/*', 'cart', 'checkout/*'], 'shop'],
-        ['Watch', '/watch', $shorts || request()->is('watch/live', 'watch/live/*') ? [] : ['watch', 'watch/*'], 'watch'],
+        ['Home', '/', ['/'], 'home'],
+        ['Shop Local', '/markets', ['markets', 'markets/*'], 'markets'],
+        ['Shop Online', '/shop', ['shop', 'shop/*', 'products/*', 'cart', 'checkout/*'], 'shop'],
+        ['Real Local Stories', '/stories', ['stories'], 'stories'],
+        ['Watch Videos', '/watch', $shorts || request()->is('watch/live', 'watch/live/*') ? [] : ['watch', 'watch/*'], 'watch'],
         ['Shorts', '/watch/clips', ['watch/clips'], 'watch.clips'],
         ['Your account', '/account', request()->is('account/orders','account/favorites') ? [] : ['account', 'account/*'], 'user'],
     ];
     $explore = [
-        ['Following', '/?feed=following#feed', []],
+        ['Following', '/stories?feed=following#feed', []],
         ['Market Feed', '/market-feed', ['market-feed']],
         ['Makers', '/makers', ['makers', 'makers/*']],
         ['Community', '/community/network', ['community', 'community/*']],
@@ -19,8 +20,8 @@
         ['Watch Live', '/watch/live', ['watch/live', 'watch/live/*']],
     ];
     $business = [
-        [$desktopMenu ? 'Sell' : 'Start your maker page', '/sell', ['sell', 'seller-fees', 'advertising']],
-        ['Add your own Market', '/organizer/setup', ['organizer/setup']],
+        ['Become a Maker', '/sell', ['sell', 'seller-fees', 'advertising']],
+        ['Add Your Market', '/organizer/setup', ['organizer/setup']],
         ['Invite a maker', '/invite', ['invite']],
         ['Invite an organizer', '/invite/market', ['invite/market']],
         ['Selling fees', '/seller-fees', []],
@@ -29,9 +30,9 @@
     if ($showOrganizerApp ?? (!$menuGuest && app(\App\Services\Marketplace\MarketplaceAccess::class)->canUseOrganizerApp(request()))) {
         array_unshift($business, ['Organizer app', '/organizer/app', ['organizer/app']]);
     }
-    $accountLinks = [['Your orders', '/account/orders', ['account/orders']]];
+    $accountLinks = [['My Orders', '/account/orders', ['account/orders']]];
     if (!$menuGuest) {
-        $accountLinks[] = ['Favorites & Top 8', '/account/favorites', ['account/favorites']];
+        $accountLinks[] = ['Saved Finds', '/account/favorites', ['account/favorites']];
     } elseif (!$desktopMenu) {
         $accountLinks[] = ['Join', '/join', ['join']];
     }

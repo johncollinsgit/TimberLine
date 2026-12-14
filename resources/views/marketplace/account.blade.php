@@ -6,7 +6,7 @@
     <section class="account-entry" aria-labelledby="account-entry-title">
         @php($accessMode = in_array(request('access'), ['reset', 'email'], true) ? request('access') : null)
         @php($context = [...request()->only('role', 'maker', 'follow', 'security'), ...\App\Services\Marketplace\MemberSession::organizerIntent(request()->only('role', 'claim_market', 'action'))])
-        <h1 id="account-entry-title">{{ $joining ? 'Create your account' : match ($accessMode) { 'reset' => 'Set or reset your password', 'email' => 'Sign in with an email link', default => 'Sign in to Markets & Makers' } }}</h1>
+        <h1 id="account-entry-title">{{ $joining ? ($role === 'market' ? 'Add your market' : 'Create your account') : match ($accessMode) { 'reset' => 'Set or reset your password', 'email' => 'Sign in with an email link', default => 'Sign in to Markets & Makers' } }}</h1>
         @if($joining && $role === 'maker')
             <p class="account-entry-note">Start your free maker page. Choose a few favorites from your shop, or come back to add products later.</p>
         @endif

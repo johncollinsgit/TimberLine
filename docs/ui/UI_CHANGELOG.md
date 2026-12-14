@@ -1,3 +1,13 @@
+## Markets & Makers Home and Stories
+
+Home keeps the watercolor welcome above six photo choices. Four customer choices
+share a row on desktop, with smaller maker and organizer actions below; phones use
+two columns. Signed-in visitors get compact My Orders and Saved Finds shortcuts.
+Real Local Stories has a single-column reading layout with maker and market
+updates, readable photos and compact reactions. Customers can comment and react;
+public standalone customer posts remain off. See the
+[source and rollout notes](../markets-and-makers/home-and-stories.md).
+
 ## Markets & Makers Shorts
 
 The menu, Play all, saved videos and shared Shorts open the same full-screen player. A selected Short plays first. Swiping keeps the maker, theme and playlist filters, loads further clips in place and leaves one browser history entry. Back returns to the referring page when available or to Watch.
@@ -16,7 +26,7 @@ Use Studio to tag a product and set the seconds when it appears. One tag at a ti
 
 ## Markets & Makers discovery
 
-Home opens with two cards across on phones and up to five on desktop. The first page draws from different recent makers before repeating a shop. Following keeps its time order. Maker posts and Market updates link to separate feeds under Home. The pine header keeps five destinations visible on desktop and a left menu with a centered logo on phones.
+Real Local Stories draws from different recent makers before repeating a shop. Following keeps its time order. The separate Market Feed remains available from Explore. The pine header keeps five destinations visible on desktop and a left menu with a centered logo on phones.
 
 Markets groups events by local start date. Search, the date picker and the list/map switch stay together. A link ending in `/markets#map` opens the map directly. Event addresses open Google Maps. The directory only loads map tiles when visitors choose the map, a pin or a mapped itinerary. Place suggestions are available separately from the list.
 
