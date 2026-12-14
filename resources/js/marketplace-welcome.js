@@ -3,7 +3,7 @@ import '../css/marketplace-welcome.css';
 const intro = document.querySelector('[data-market-intro]');
 if (intro) {
     const dismiss = intro.querySelector('.market-intro-dismiss');
-    const preference = 'mm_welcome_seen';
+    const preference = 'mm_home_welcome_v2';
     function showWelcome(show) {
         document.documentElement.classList.toggle('skip-market-welcome', !show);
         try {

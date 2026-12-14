@@ -58,8 +58,8 @@ class StorefrontController extends Controller
             $makers = Maker::query()->where('status', 'approved')->orderBy('name')->orderBy('id')->limit(4)->get();
             $localAd = ! $following && $posts->onFirstPage() && $posts->isNotEmpty()
                 ? app(\App\Services\Marketplace\MarketplaceLocalAds::class)->placement($request) : null;
-            $showWelcome = ! $identity && ! $request->query() && ! $request->session()->get('marketplace_challenge')
-                && ! $request->session()->get('marketplace_cart') && ! $request->session()->get('marketplace_shop_bag');
+            // Home is shared by guests and members. Keep purposeful feed visits at their destination.
+            $showWelcome = ! $request->hasAny(['posts', 'feed', 'preview']) && ! $request->session()->get('marketplace_challenge');
             $welcome = $showWelcome ? $feed->welcome() : null;
             $response = response()->view('marketplace.home', $data + compact('makers', 'localAd', 'welcome', 'showWelcome'));
         }

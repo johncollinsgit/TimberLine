@@ -90,7 +90,7 @@ test('public shopping guides respect each saved operator policy and leave checko
     $this->get($site.'unknown')->assertNotFound();
 });
 
-test('the guest welcome precedes the home feed and leaves discovery and checkout open', function (): void {
+test('the welcome appears on Home for members and shoppers with a bag without interrupting other routes', function (): void {
     $site = 'https://marketsandmakers.test';
     $marker = 'data-market-intro';
     $fixture = marketsFixture();
@@ -105,11 +105,16 @@ test('the guest welcome precedes the home feed and leaves discovery and checkout
         $this->get($site.$path)->assertOk()->assertDontSee($marker);
     }
     $this->post($site.'/cart/add', ['listing_id' => $fixture['listing']->id, 'quantity' => 1, 'group' => 'shipping'])->assertRedirect('/cart');
-    $this->get($site.'/')->assertOk()->assertDontSee($marker);
+    $this->get($site.'/')->assertOk()->assertSee($marker);
     $this->get($site.'/cart')->assertOk()->assertSee($fixture['listing']->title)->assertDontSee($marker);
     $this->get($site.'/shop')->assertOk()->assertDontSee($marker);
     $this->withSession(['marketplace_cart' => [], 'marketplace_identity' => $fixture['identity']->id])
-        ->get($site.'/')->assertOk()->assertDontSee($marker);
+        ->get($site.'/')->assertOk()->assertSee($marker);
+    $this->get($site.'/?welcome=1')->assertOk()->assertSee($marker);
+    $this->get($site.'/?utm_source=market')->assertOk()->assertSee($marker);
+    $this->get($site.'/?posts=2')->assertOk()->assertDontSee($marker);
+    $this->get($site.'/?feed=following&welcome=1')->assertOk()->assertDontSee($marker);
+    $this->withSession(['marketplace_challenge' => 'active'])->get($site.'/')->assertOk()->assertDontSee($marker);
 });
 
 test('welcome picks link to active maker, film, local event and reviewed product only', function (): void {

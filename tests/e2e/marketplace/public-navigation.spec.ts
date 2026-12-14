@@ -13,7 +13,7 @@ const destinations = [
 ];
 
 async function loadPublicPages(page: Page, seenWelcome = true, landing = '/') {
-    if (seenWelcome) await page.addInitScript(() => localStorage.setItem('mm_welcome_seen', '1'));
+    if (seenWelcome) await page.addInitScript(() => localStorage.setItem('mm_home_welcome_v2', '1'));
     const paths = new Set([...destinations.map(({ path }) => path), '/shop', '/join', '/account', '/cart', '/markets/fixture-market-3', '/demo/market', '/demo/soap', '/makers/modern-forestry-nmeiji']);
     await page.route('**/*', async route => {
         const request = route.request();
@@ -154,6 +154,24 @@ test('ordinary browsing works without cookies or local storage, including old pr
     await navigation.getByRole('link', { name: 'Markets', exact: true }).click();
     await expect(page).toHaveURL('/markets');
     await expect(page.getByRole('dialog')).toHaveCount(0);
+});
+
+test('the old feed dismissal cannot hide Home and an explicit welcome link restores it', async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('mm_welcome_seen', '1'));
+    await loadPublicPages(page, false);
+    const intro = page.locator('[data-market-intro]');
+    await expect(intro).toBeVisible();
+    await intro.getByRole('button', {name: 'Hide introduction'}).click();
+    await page.reload();
+    await expect(intro).toBeHidden();
+    await page.goto('/?welcome=1&utm_source=market');
+    await expect(intro).toBeVisible();
+    await expect(page).toHaveURL('/?utm_source=market');
+    await page.goto('/');
+    await expect(intro).toBeVisible();
+    await page.goto('/#feed');
+    await page.reload();
+    await expect(intro).toBeHidden();
 });
 
 test('the welcome stays dismissed and can be restored once from Help on phones and desktop', async ({ page }) => {
