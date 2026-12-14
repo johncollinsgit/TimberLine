@@ -1,3 +1,8 @@
+## Watershed family lookup
+
+Applications now open above registration settings. Leaders can filter by name,
+email, phone or payment and see labeled household contacts and signed releases.
+
 ## Markets & Makers signup and return visits
 
 Three photo links lead to dedicated signup forms. Shopper signup offers

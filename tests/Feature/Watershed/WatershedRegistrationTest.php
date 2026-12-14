@@ -559,3 +559,26 @@ it('delivers Watershed email even with a full backlog of Community web push jobs
     Mail::assertSent(WatershedMail::class, fn ($mail) => $mail->hasTo($this->family->email));
     expect($this->s->query('deliveries', $tenant)->where('status', 'pending')->count())->toBeGreaterThan(0);
 });
+
+it('shows searchable household contacts and actual invoice state only to leadership', function () {
+    $leader = User::factory()->create(['email' => config('watershed.leaders')[0], 'is_active' => true, 'role' => 'admin']);
+    $leader->tenants()->attach($this->tenant, ['role' => 'admin', 'membership_active' => true]);
+    $tenant = $this->tenant->id;
+    $this->shared->query('families', $tenant)->where('id', $this->fid)->update(['profile' => $this->shared->encrypt([
+        ...$this->shared->decrypt($this->family->profile),
+        'motherName' => 'Morgan Example', 'motherPhone' => '(864) 555-0101',
+        'fatherName' => 'Jordan Example', 'fatherPhone' => '864-555-0102',
+    ])]);
+    $this->svc->preapprove($tenant, $this->fid, true, $leader->id);
+    $id = $this->svc->submit($tenant, $this->family, $this->submission);
+    $url = route('watershed.workspace', ['tenant' => $this->tenant->slug]);
+    $response = $this->actingAs($leader)->get($url)->assertOk()
+        ->assertSeeText('Search registrants')->assertSee('data-payment="Unpaid"', false)
+        ->assertSeeTextInOrder(['Mother', 'Morgan Example', 'Father', 'Jordan Example'])
+        ->assertSee('tel:8645550101')->assertSee('tel:8645550102')->assertSeeText('$91.00');
+    expect($response->headers->get('Cache-Control'))->toContain('no-store');
+    preg_match('/data-registrant="([^"]+)"/', $response->getContent(), $matches);
+    expect(json_decode(html_entity_decode($matches[1]), true))->toContain('Example Child', 'Morgan Example', 'Jordan Example', 'fictional@example.com');
+    $this->s->query('invoices', $tenant)->where('application_id', $id)->update(['status' => 'paid', 'paid_at' => now()]);
+    $this->get($url)->assertSee('data-payment="Paid"', false);
+});
