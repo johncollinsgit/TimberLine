@@ -7,8 +7,16 @@
         {{-- Respect a remembered dismissal and direct post links before the first paint. --}}
         <script>
             (() => {
-                let skip = !!location.hash;
-                try { skip ||= localStorage.getItem('mm_welcome_seen') === '1'; } catch {}
+                // A dismissal of the retired feed card must not hide the new homepage.
+                const url = new URL(location.href);
+                let skip = !!url.hash;
+                if (!skip && url.searchParams.get('welcome') === '1') {
+                    url.searchParams.delete('welcome');
+                    try { localStorage.removeItem('mm_home_welcome_v2'); } catch {}
+                    history.replaceState(history.state, '', url);
+                } else {
+                    try { skip ||= localStorage.getItem('mm_home_welcome_v2') === '1'; } catch {}
+                }
                 if (skip) document.documentElement.classList.add('skip-market-welcome');
             })();
         </script>
