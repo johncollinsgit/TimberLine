@@ -6,12 +6,14 @@ use App\Http\Controllers\Controller;
 use App\Models\Marketplace\Audit;
 use App\Models\Marketplace\Identity;
 use App\Models\Marketplace\Maker;
+use App\Models\Marketplace\MakerApplication;
 use App\Models\Marketplace\Market;
 use App\Models\Marketplace\MarketOrganizer;
 use App\Models\Marketplace\OrderLine;
 use App\Models\Marketplace\Setting;
 use App\Services\Marketplace\MakerPlusDashboard;
 use App\Services\Marketplace\MarketApplications;
+use App\Services\Marketplace\MarketLayout;
 use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\MarketplaceMarkets;
 use Illuminate\Http\Request;
@@ -117,19 +119,30 @@ class OrganizerController extends Controller
         if (! $owned->exists()) {
             return redirect()->route('marketplace.public.organizer.setup');
         }
-        $filters = $request->validate(['when' => 'nullable|in:upcoming,past', 'search' => 'nullable|string|max:160']);
+        $filters = $request->validate(['when' => 'nullable|in:upcoming,past', 'date' => 'nullable|integer|min:1', 'search' => 'nullable|string|max:160']);
         $past = ($filters['when'] ?? '') === 'past';
-        $markets = Market::whereIn('id', $owned->select('market_id'))->where('ends_at', $past ? '<' : '>=', now())
+        $dates = Market::whereNull('superseded_by_market_id')->whereIn('id', $owned->select('market_id'))->where('ends_at', $past ? '<' : '>=', now());
+        $page = null;
+        if (! empty($filters['date'])) {
+            $target = (clone $dates)->findOrFail($filters['date']);
+            $ahead = (clone $dates)->where(fn ($q) => $q->where('starts_at', $past ? '>' : '<', $target->starts_at)
+                ->orWhere(fn ($q) => $q->where('starts_at', $target->starts_at)->where('id', '<', $target->id)))->count();
+            $page = intdiv($ahead, 10) + 1;
+        }
+        $markets = $dates
             ->with(['pickupLocation:id,active', 'pickupProgram', 'organizers' => fn ($q) => $q->where('status', 'approved')
                 ->whereHas('identity', fn ($identity) => $identity->where('active', true))->select('id', 'market_id', 'identity_id')])
-            ->orderBy('starts_at', $past ? 'desc' : 'asc')->orderBy('id')->paginate(10)->withQueryString();
+            ->orderBy('starts_at', $past ? 'desc' : 'asc')->orderBy('id')->paginate(10, page: $page)->appends($request->only('when'));
+        $selected = isset($target) ? $markets->firstWhere('id', $target->id) : $markets->first();
+        $attendance = $selected ? app(MarketLayout::class)->roster($selected) : collect();
+        $submitted = $selected ? MakerApplication::where('market_id', $selected->id)->where('status', 'submitted')->count() : 0;
         $rosters = DB::table('marketplace_market_makers as participation')->join('marketplace_makers as maker', 'maker.id', '=', 'participation.maker_id')
-            ->whereIn('participation.market_id', $markets->pluck('id'))->where('maker.status', 'approved')
+            ->where('participation.market_id', $selected?->id)->where('maker.status', 'approved')
             ->whereIn('participation.status', ['approved', 'applied', 'invited'])
             ->orderBy('maker.name')->get(['participation.market_id', 'participation.status', 'participation.booth', 'maker.id', 'maker.name'])
             ->groupBy('market_id');
         // Orders retain a pickup location, not an event ID. Shared locations cannot establish event ownership.
-        $pickupIds = Market::whereIn('pickup_location_id', $markets->pluck('pickup_location_id')->filter())
+        $pickupIds = Market::whereIn('pickup_location_id', array_filter([$selected?->pickup_location_id]))
             ->groupBy('pickup_location_id')->havingRaw('count(*) = 1')->pluck('pickup_location_id');
         $pickupGroups = $pickupIds->map(fn ($id) => 'pickup:'.$id);
         $pickups = OrderLine::join('marketplace_orders as orders', 'orders.id', '=', 'marketplace_order_lines.order_id')
@@ -150,7 +163,7 @@ class OrganizerController extends Controller
 
         $plusFeature = $plus->organizer($identity);
 
-        return view('marketplace.organizer-dashboard', compact('identity', 'statements', 'unsettled', 'markets', 'past', 'rosters', 'pickups', 'pickupIds', 'search', 'candidates', 'support', 'plusFeature'));
+        return view('marketplace.organizer-dashboard', compact('identity', 'statements', 'unsettled', 'markets', 'selected', 'attendance', 'submitted', 'past', 'rosters', 'pickups', 'pickupIds', 'search', 'candidates', 'support', 'plusFeature'));
     }
 
     public function participant(Request $request, int $marketId, MarketplaceAccess $access, MarketplaceMarkets $service)
@@ -161,7 +174,7 @@ class OrganizerController extends Controller
         DB::transaction(function () use ($identity, $marketId, $data, $service): void {
             MarketOrganizer::where('identity_id', $identity->id)->where('market_id', $marketId)->where('status', 'approved')
                 ->lockForUpdate()->firstOrFail();
-            $market = Market::lockForUpdate()->findOrFail($marketId);
+            $market = Market::whereNull('superseded_by_market_id')->lockForUpdate()->findOrFail($marketId);
             abort_if($market->ends_at->isPast() || ! in_array($market->status, ['draft', 'published'], true), 409, 'This event is closed.');
             $maker = Maker::where('status', 'approved')->lockForUpdate()->findOrFail($data['maker_id']);
             $entry = DB::table('marketplace_market_makers')->where('market_id', $marketId)->where('maker_id', $maker->id);

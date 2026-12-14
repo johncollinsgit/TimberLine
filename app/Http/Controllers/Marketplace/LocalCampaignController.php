@@ -45,7 +45,7 @@ class LocalCampaignController extends Controller
             'starts_at' => 'required|date_format:Y-m-d\TH:i', 'ends_at' => 'required|date_format:Y-m-d\TH:i|after:starts_at',
             'reviewed' => 'accepted',
             'sponsor' => 'exclude_if:kind,editorial|required|string|max:100',
-            'placement_cents' => 'exclude_unless:kind,sponsored|required|integer|between:2500,7500',
+            'placement_cents' => 'exclude_unless:kind,sponsored|required|integer|between:1,10000000',
             'request_id' => 'exclude_unless:kind,sponsored|nullable|integer|min:1',
             'cost_cents' => 'exclude_unless:kind,perk|required|integer|min:1|max:100000000',
             'funded_cents' => 'exclude_unless:kind,perk|required|integer|gte:cost_cents|max:100000000',
@@ -66,6 +66,10 @@ class LocalCampaignController extends Controller
                 }
                 if ($end <= now() || $end <= $start || $end > $market->ends_at) {
                     throw ValidationException::withMessages(['ends_at' => 'End the placement after now and no later than the end of the event.']);
+                }
+                $quote = empty($data['request_id']) ? null : Audit::where('action', 'advertising.quoted')->where('subject_id', $data['request_id'])->first()?->details;
+                if ($data['kind'] === 'sponsored' && (int) $data['placement_cents'] !== ($quote['price_cents'] ?? \App\Services\Marketplace\PilotPolicy::current()['monday_cents'])) {
+                    throw ValidationException::withMessages(['placement_cents' => 'Use the quoted single-spot fee.']);
                 }
                 $reference = $data['kind'] === 'perk' ? 'perk:'.Str::lower($proof) : null;
                 if (! empty($data['request_id'])) {

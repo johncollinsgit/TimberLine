@@ -16,6 +16,9 @@
         <section class="paper">
             <h2>{{ \App\Models\Marketplace\MakerApplication::STATES[$entry->status] }}</h2>
             @if($entry->feedback)<p class="call-note">{{ $entry->feedback }}</p>@endif
+            @if($vendor?->status === 'confirmed' && $market->status === 'published' && $maker?->status === 'approved')
+                <a class="text-link" href="{{ route('marketplace.public.organizer.messages', ['marketId' => $market->id, 'channel' => 'vendors']) }}">Vendor messages</a>
+            @endif
             @if($vendor)
                 <a class="button compact" href="{{ $vendor->privateUrl() }}">Review booth offer &amp; forms · {{ $vendor->rosterStatus() }}</a>
             @elseif($entry->status === 'offered')

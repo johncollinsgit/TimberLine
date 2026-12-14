@@ -2,7 +2,7 @@
 @section('title', 'Shopify sales and commissions')
 @section('content')
 <main class="page-shell"><h1>Shopify sales and commissions</h1>
-    <p>Your Shopify store collected these payments. Markets &amp; Makers records your agreed commission and sold-unit fees here.</p>
+    <p>Your Shopify store collected these payments. Markets &amp; Makers records the fees agreed at checkout.</p>
     @forelse($receipts as $entry)
         <article class="panel"><h2>{{ $entry->result['number'] }}</h2>
             <p>{{ str($entry->result['payment'])->replace('_', ' ')->lower()->ucfirst() }} · {{ str($entry->result['fulfillment'])->replace('_', ' ')->lower()->ucfirst() }}</p>

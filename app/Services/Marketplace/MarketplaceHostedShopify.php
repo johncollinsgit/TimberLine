@@ -80,16 +80,19 @@ class MarketplaceHostedShopify
         abort_unless($rows->count() === count($items), 409, 'An item has changed. Please review your bag.');
         $row = $rows->get(array_key_first($items));
         $owner = app(MarketplaceCheckout::class)->owner($request);
+        $policy = PilotPolicy::current();
+        $terms = StoreOrderChannels::terms($policy);
         $lines = [];
         foreach ($items as $id => $quantity) {
             $item = $rows->get($id);
             abort_unless($quantity >= 1 && $quantity <= 99 && $item->maker_id === $row->maker_id
                 && $item->shopify_store_id === $row->shopify_store_id && $item->channel_installation_id === $row->channel_installation_id
                 && $item->shop_domain === $row->shop_domain, 422);
-            abort_unless(app(StoreOrderChannels::class)->ready($item), 423, 'This product is available to preview and save.');
+            abort_unless(app(StoreOrderChannels::class)->ready($item, $terms), 423, 'This product is available to preview and save.');
             $lines[] = ['selection_id' => $item->id, 'title' => $item->title, 'option' => $item->snapshot['option'] ?? null, 'variant' => 'gid://shopify/ProductVariant/'.$item->variant_id,
                 'unit_cents' => (int) $item->snapshot['price_cents'], 'quantity' => $quantity];
         }
+        abort_unless($terms === StoreOrderChannels::terms(), 409, 'The seller terms changed. Review your bag.');
         abort_if($group !== null && $group !== app(HostedShopBag::class)->groupKey($row), 409);
         $settings = $this->settings($row->shop_domain);
         $first = $lines[0];
@@ -98,8 +101,8 @@ class MarketplaceHostedShopify
             'status' => 'creating', 'identity_id' => app(MarketplaceAccess::class)->identity($request)?->id, 'expires_at' => now()->addDay(),
             'snapshot' => [...$first, 'lines' => $lines, 'title' => count($lines) === 1 ? $first['title'] : $row->maker->name.' shop order',
                 'quantity' => array_sum($items), 'maker_id' => $row->maker_id, 'maker' => $row->maker->name, 'domain' => $row->shop_domain,
-                'app_id' => $settings['app_id'], 'mode' => $settings['mode'], 'nonce' => Str::random(40), 'commission_bps' => $row->maker->hasRetailFeeBenefit() ? 500 : 650,
-                'unit_fee' => 20, 'commission_shop_gid' => $row->channel_installation_id ? $settings['shop_gid'] : null, 'terms' => StoreOrderChannels::TERMS, 'video_tag_id' => (($attribution['expires'] ?? 0) > now()->timestamp ? $attribution['tag'] : null)]]);
+                'app_id' => $settings['app_id'], 'mode' => $settings['mode'], 'nonce' => Str::random(40), 'commission_bps' => $policy[$row->maker->hasRetailFeeBenefit() ? 'retail_bps' : 'standard_bps'],
+                'unit_fee' => 0, 'policy_version' => $policy['version'], 'commission_shop_gid' => $row->channel_installation_id ? $settings['shop_gid'] : null, 'terms' => $terms, 'video_tag_id' => (($attribution['expires'] ?? 0) > now()->timestamp ? $attribution['tag'] : null)]]);
         if ($checkout->wasRecentlyCreated && $attribution) {
             $request->session()->forget('marketplace.channel_video_tags.'.$row->id);
         }

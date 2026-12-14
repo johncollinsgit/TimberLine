@@ -44,7 +44,7 @@
                         @csrf
                         <input type="hidden" name="source" value="dashboard">
                         <button class="mp-request" type="submit">Request an invite</button>
-                        <small>Your free 30 days start when Market Monday is ready and the team grants your trial. No card required.</small>
+                        <small>Your free {{ \App\Services\Marketplace\PilotPolicy::current()['trial_days'] }} days start when Market Monday is ready and the team grants your trial. No card required.</small>
                     </form>
                 @endif
             @elseif($available->isEmpty())

@@ -40,9 +40,9 @@ class SelectedCatalogController extends Controller
     public function enableOrders(Request $request, int $id, int $selection, MarketplaceAccess $access)
     {
         $maker = $access->maker($request, $id);
-        $request->validate(['accept' => 'accepted']);
+        $data = $request->validate(['accept' => 'accepted', 'terms' => 'required|string|max:80']);
         $row = ChannelVariant::publiclyVisible()->where('maker_id', $maker->id)->findOrFail($selection);
-        app(\App\Services\Marketplace\StoreOrderChannels::class)->accept($row, $access->identity($request)->id);
+        app(\App\Services\Marketplace\StoreOrderChannels::class)->accept($row, $access->identity($request)->id, $data['terms']);
 
         return redirect()->route('marketplace.public.selected-catalog', $maker->id)->with('status', 'Marketplace orders are connected to this variant.');
     }

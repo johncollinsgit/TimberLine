@@ -34,7 +34,7 @@ class BoothInvoices
 
     // The original organizer must still administer the same verified workspace. Receiving
     // an already-issued payment may be reconciled even after a membership is revoked.
-    private function authorizedBinding(int $marketId, array $terms): bool
+    public function authorizedBinding(int $marketId, array $terms): bool
     {
         $binding = $this->binding($marketId);
         if (! $binding?->actor_user_id) {
@@ -57,6 +57,10 @@ class BoothInvoices
 
     public function assertChangeAllowed(VendorAccount $vendor): void
     {
+        if (BoothFeeSandbox::enabled() && Operation::where(['kind' => 'booth_sandbox_payment', 'subject_id' => $vendor->id])
+            ->whereIn('status', ['pending', 'review'])->exists()) {
+            throw ValidationException::withMessages(['invoice' => 'Reconcile the sandbox payment before changing this reservation.']);
+        }
         if (BoothInvoice::where('open_vendor', $vendor->id)->exists()) {
             throw ValidationException::withMessages(['invoice' => 'An invoice is outstanding. Verify or cancel it before changing this reservation.']);
         }

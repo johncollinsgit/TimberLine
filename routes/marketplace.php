@@ -56,6 +56,12 @@ if (config('marketplace.host')) {
         require __DIR__.'/marketplace-alerts.php';
         require __DIR__.'/marketplace-customer-favorites.php';
         require __DIR__.'/marketplace-organizers.php';
+        require __DIR__.'/marketplace-layout.php';
+        Route::prefix('/organizer/markets/{marketId}/messages')->whereNumber('marketId')->controller(\App\Http\Controllers\Marketplace\MarketMessagesController::class)->group(function (): void {
+            Route::get('/', 'index')->name('organizer.messages');
+            Route::post('/', 'send')->middleware('throttle:30,1,mm-room')->name('organizer.messages.send');
+            Route::get('/{entry}/file', 'file')->whereNumber('entry')->name('organizer.messages.file');
+        });
         require __DIR__.'/marketplace-applications.php';
         require __DIR__.'/marketplace-bring.php';
         require __DIR__.'/marketplace-purchases.php';
@@ -259,6 +265,9 @@ Route::middleware(['auth', MarketplaceAppHost::class.':operator'])->prefix('mark
     require __DIR__.'/marketplace-campaigns.php';
     require __DIR__.'/marketplace-program-hq.php';
     Route::get('/hq', \App\Http\Controllers\Marketplace\HqController::class)->name('hq');
+    Route::get('/pilot', [\App\Http\Controllers\Marketplace\PilotController::class, 'index'])->name('pilot');
+    Route::post('/market-messages/{entry}/review', [\App\Http\Controllers\Marketplace\MarketMessagesController::class, 'review'])->whereNumber('entry')->name('market-messages.review');
+    Route::post('/pilot', [\App\Http\Controllers\Marketplace\PilotController::class, 'update'])->name('pilot.update');
     Route::post('/stripe-sandbox', [OperatorController::class, 'stripeSandbox'])->middleware('throttle:6,1')->name('stripe-sandbox');
     Route::post('/market-organizers/{assignmentId}', [\App\Http\Controllers\Marketplace\OrganizerController::class, 'review'])->whereNumber('assignmentId')->name('markets.organizers');
     Route::get('/advertising', [\App\Http\Controllers\Marketplace\AdvertisingController::class, 'inbox'])->name('advertising');
@@ -304,3 +313,5 @@ Route::post('/webhooks/marketplace/store-catalog/shopify', \App\Http\Controllers
 Route::post('/webhooks/marketplace/paypal', [\App\Http\Controllers\Marketplace\PayPalWebhookController::class, 'receive'])->withoutMiddleware([\Illuminate\Foundation\Http\Middleware\VerifyCsrfToken::class])->middleware('throttle:240,1')->name('marketplace.paypal.webhook');
 
 Route::post('/webhooks/marketplace/channel-orders/shopify', [\App\Http\Controllers\Marketplace\ChannelCheckoutController::class, 'webhook'])->withoutMiddleware([\Illuminate\Foundation\Http\Middleware\VerifyCsrfToken::class])->name('marketplace.hosted-shopify.webhook');
+
+require __DIR__.'/marketplace-wholesale.php';

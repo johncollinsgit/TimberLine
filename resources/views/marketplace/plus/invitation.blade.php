@@ -10,7 +10,7 @@
             <input type="hidden" name="source" value="films">
         @endif
         <strong>{{ $shop->name }}</strong>
-        <p>Maker Plus is by invitation. Request one now. Your free 30 days start only when Market Monday is ready and the team grants your trial. No card or automatic charge.</p>
+        <p>Maker Plus is by invitation. Request one now. Your free {{ \App\Services\Marketplace\PilotPolicy::current()['trial_days'] }} days start only when Market Monday is ready and the team grants your trial. Planned price &#36;{{ number_format(\App\Services\Marketplace\PilotPolicy::current()['plus_cents']/100,2) }}/month. No card or automatic charge.</p>
         <button class="button compact">Request an invite<span class="sr-only"> for {{ $shop->name }}</span></button>
     </form>
 @endif

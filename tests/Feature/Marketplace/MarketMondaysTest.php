@@ -38,7 +38,7 @@ beforeEach(function () {
     ])]);
     $this->base = ['market_id' => $this->events['SC']->id, 'title' => 'The potter’s wheel', 'description' => 'Watch a clay demo.',
         'starts_at' => '2027-01-04T08:00', 'ends_at' => '2027-01-07T12:00', 'reviewed' => '1'];
-    $this->sponsor = ['kind' => 'sponsored', 'placement_cents' => 4500, 'sponsor' => 'Clay Co.'] + $this->base;
+    $this->sponsor = ['kind' => 'sponsored', 'placement_cents' => 5000, 'sponsor' => 'Clay Co.'] + $this->base;
     $this->member = Identity::create(['active' => true, 'email' => 'sample@example.test']);
 });
 
@@ -93,11 +93,11 @@ it('requires a reviewed, in-budget sponsorship and confirmed attendance for a li
     DB::table('marketplace_ad_requests')->where('id', $id)->update(['status' => 'reviewing']);
     $this->post($this->ops, $placement)->assertSessionHasErrors('request_id');
     $this->events['SC']->makers()->attach($maker->id, ['status' => 'approved']);
-    $this->post($this->ops, ['placement_cents' => 5100] + $placement)->assertSessionHasErrors('request_id');
+    $this->post($this->ops, ['placement_cents' => 5100] + $placement)->assertSessionHasErrors('placement_cents');
     $this->post($this->ops, $placement)->assertRedirect();
     $this->post($this->ops, $placement)->assertSessionHasErrors();
     $this->get($this->host.'/mondays')->assertOk()->assertSee('Sponsored by River Clay');
-    expect(LocalCampaign::sole()->placement_cents)->toBe(4500);
+    expect(LocalCampaign::sole()->placement_cents)->toBe(5000);
     Http::assertNothingSent();
 });
 

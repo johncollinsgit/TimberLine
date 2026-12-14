@@ -12,6 +12,7 @@ use App\Models\Marketplace\Membership;
 use App\Models\Marketplace\Operation;
 use App\Services\Marketplace\MarketCloseout;
 use App\Services\Marketplace\MarketplaceAccess;
+use App\Services\Marketplace\MarketPlan;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -35,6 +36,9 @@ class MarketCloseoutController extends Controller
             abort_unless($state['editable'], 409, 'Close days in order. Only the latest saved day can be corrected.');
             abort_unless((string) $request->input('version') === (string) $state['version'], 409, 'Another closeout was saved. Reload to see the current balances.');
             $values = $this->calculator->balance($request->post(), $state['maker']?->id, $state['vendors'], $state['previous'], $state['values']);
+            if (! $state['maker']) {
+                app(MarketPlan::class)->close($state['market'], $state['identity'], $state['day']);
+            }
             $prior = $state['record'];
             if ($prior && $prior->result === $values) {
                 return $state;

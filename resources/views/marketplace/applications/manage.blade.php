@@ -3,7 +3,7 @@
 @include('marketplace.applications.style')
 @section('content')
 <div class="page-shell mm-call">
-    <a class="text-link" href="{{ route('marketplace.public.organizer.dashboard') }}">Market dashboard</a>
+    <a class="text-link" href="{{ route('marketplace.public.organizer.dashboard', ['date' => $market->id, 'when' => $market->ends_at->isPast() ? 'past' : null]) }}">Market dashboard</a>
     <h1>{{ $market->name }}</h1>
     <p>{{ $market->dateLabel() }} · {{ $market->address }}</p>
     <nav class="feed-tabs" aria-label="Plan this date">
@@ -36,8 +36,12 @@
                 @include('marketplace.applications.question-builder')
                 <label data-mode="hosted" class="full">Booth fees (optional)<input name="fee" maxlength="180" placeholder="For example, $45 for a 10 × 10 space" value="{{ old('fee', $details['fee'] ?? '') }}"><small>Show the cost up front. Set each offer’s amount in the vendor desk.</small></label>
                 <label data-mode="hosted" class="full">Terms and setup instructions<textarea name="terms" rows="4" maxlength="4000">{{ old('terms', $details['terms'] ?? '') }}</textarea></label>
-                <label>Rows of booths<input type="number" name="rows" min="1" max="26" value="{{ old('rows', $details['rows'] ?? 4) }}"></label>
-                <label>Booths in each row<input type="number" name="columns" min="1" max="30" value="{{ old('columns', $details['columns'] ?? 6) }}"></label>
+                @if(isset($details['layout_labels']))
+                    <a class="text-link full" href="{{ route('marketplace.public.organizer.layout', $market->id) }}">Edit booth map</a>
+                @else
+                    <label>Rows of booths<input type="number" name="rows" min="1" max="26" value="{{ old('rows', $details['rows'] ?? 4) }}"></label>
+                    <label>Booths in each row<input type="number" name="columns" min="1" max="30" value="{{ old('columns', $details['columns'] ?? 6) }}"></label>
+                @endif
                 <div class="full inline-actions"><button class="button compact">Save this date</button>
                     @if($market->status === 'published' && $call->mode === 'hosted')<a class="text-link" href="{{ route('marketplace.public.applications.apply', $market->id) }}">View maker application</a>@endif
                 </div>
@@ -103,11 +107,11 @@
     </section>
     @include('marketplace.applications.booths')
     <section class="paper">
-        <h2>Optional organizer pilot</h2>
+        <h2>{{ $estimate['enrolled'] ? 'Booking estimate' : 'Optional organizer pilot' }}</h2>
         <p>{{ $estimate['paid'] }} fully paid, confirmed {{ $estimate['paid'] === 1 ? 'booth' : 'booths' }} ·
             <strong>{{ '$'.number_format($estimate['cents'] / 100, 2) }}</strong> estimated for this date.
             {{ $estimate['free'] ? 'Your first enrolled event is free.' : 'The maximum for this date is $'.number_format($estimate['cap'] / 100, 2).'.' }}</p>
-        <a class="text-link" href="{{ route('marketplace.public.organizer.payments', $market->id) }}">Review pricing &amp; booth payments</a>
+        <a class="text-link" href="{{ route('marketplace.public.organizer.payments', $market->id) }}#booking-fees">Review pricing &amp; booth payments</a>
     </section>
 </div>
 @endsection

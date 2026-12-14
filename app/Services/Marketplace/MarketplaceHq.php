@@ -105,6 +105,10 @@ class MarketplaceHq
         $to = CarbonImmutable::now(config('marketplace.timezone', 'America/New_York'));
         $from = $to->startOfDay()->subDays($days - 1);
         $earnings = $this->earnings($from->utc(), $to->utc());
+        $terms = PilotPolicy::current();
+        $earnings['development'] = (int) round($terms['codex_cents'] * $days / 30);
+        $earnings['overhead'] = (int) round($terms['overhead_cents'] * $days / 30);
+        $earnings['after_costs'] = $earnings['contribution'] + $earnings['billing']['collected'] - $earnings['development'] - $earnings['overhead'];
         $traffic = DB::table('marketplace_invite_visits')->whereBetween('opened_at', [$from->utc(), $to->utc()]);
         $organizerVisits = DB::table('marketplace_audits')->where('action', OrganizerInvites::OPENED)
             ->whereBetween('created_at', [$from->utc(), $to->utc()]);

@@ -32,6 +32,8 @@
         </section>
     @endif
     <section class="panel"><h2>Shared variants</h2>
+        @php($policy = \App\Services\Marketplace\PilotPolicy::current())
+        @php($prices = \App\Services\Marketplace\MarketplaceRates::labels($policy))
         @forelse($selected as $item)
             <form method="post" action="{{ route('marketplace.public.selected-catalog.remove', [$maker->id, $item->id]) }}">@csrf @method('DELETE')
                 <p><strong>{{ $item->title ?: 'Variant '.$item->variant_id }}</strong> {{ $item->snapshot['option'] ?? '' }}
@@ -40,7 +42,8 @@
             </form>
             @if((!$item->channel_installation_id || config('evergrove_channel.paid_enabled')) && in_array($item->shop_domain, $enabledShops, true) && $item->visible && $item->checked_at?->greaterThanOrEqualTo(now()->subHour()))
                 <form method="post" action="{{ route('marketplace.public.selected-catalog.fulfillment', [$maker->id, $item->id]) }}">@csrf
-                    <label class="check"><input type="checkbox" name="accept" value="1" required>Accept the Shopify checkout terms for this variant. Shopify pays my store and charges its payment processing fees. I owe Markets &amp; Makers 6.5% of net merchandise (5% with a verified Retail benefit) plus $0.20 per unit sold. Refunded merchandise reduces the commission. No additional marketplace processing charge applies.</label>
+                    <input type="hidden" name="terms" value="{{ \App\Services\Marketplace\StoreOrderChannels::terms($policy) }}">
+                    <label class="check"><input type="checkbox" name="accept" value="1" required>Accept the Shopify checkout terms for this variant. Shopify pays my store and charges its payment processing fees. I owe Markets &amp; Makers {{ $prices['standard'] }} of net merchandise ({{ $prices['retail'] }} with a verified Retail benefit). No per-item fee. Refunded merchandise reduces the commission. No additional marketplace processing charge applies.</label>
                     <button class="button secondary">Enable Shopify checkout</button>
                 </form>
             @endif

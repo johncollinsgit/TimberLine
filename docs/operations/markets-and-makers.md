@@ -16,9 +16,25 @@ publishing and dropshipping remain phase two.
 - Only an active account with an approved market organizer assignment can install Market Desk at `/organizer/app`. Its manifest at `/organizer/app/manifest` requires the same signed-in session. The installed app opens `/organizer`, where the dashboard checks current access again. A chosen account role or a pending claim grants no organizer access.
 - A listing can remain public without hosted applications. Organizer status and claim review still control access. In the vendor list, an approved organizer can invite an existing maker or give an outside vendor a private offer. Share private links only with their intended recipient. The list tracks form and license status and links to the organizer’s portal. Keep documents in that portal.
 - Paid offers default to a 72-hour hold after acceptance, bounded by the start of the event. The organizer can change confirmation, duration and expiry handling. Manual review is the default. Open invoices and payments under review prevent automatic release. The reminder task runs every 15 minutes. Event schedules require explicit opt-in. Email delivery also requires the existing marketplace email configuration. Outgoing reminders recheck the missing items.
-- Optional pilot terms apply only after enrollment. The first event is free. Each later confirmed, fully paid booth with a positive fee adds $1 up to $40 per event, or $0.75 up to $30 for a qualifying paid Everbranch subscription. The enrollment stores the terms. HQ reports an estimate. The app does not charge the organizer for pilot enrollment.
+- **Booth payments** offers optional enrollment for each date. The [booking estimate](#booking-estimates-and-closeout) uses the terms accepted for that event. HQ keeps platform estimates separate from rent paid to organizers.
 - Organizers receive booth payments in their own Square location. Customer card sales remain with the selling maker. Online orders retain the storefront checkout. Manual payments and waivers stay available separately. For closeout, compare counted cash to expected cash and reconcile direct EBT, market tokens and vendor reimbursements separately. Record totals only. Never enter card numbers, PINs or customer benefit account details.
 - The private `/account/my-markets` passport accepts verified Pay sales from reviewed links or eligible collected pickups. Sponsor reservations use the event budget. The organizer checks one-use codes and current transaction eligibility at redemption. Existing maker rewards are independent. Market Mondays and sponsored offers have separate opt-ins. The public roundup is at `/mondays`. HQ can review event links, placements, budgets and operational exceptions.
+
+### Booking estimates and closeout
+
+The first enrolled event is free by default. Later events use the rates in effect at enrollment. The initial standard offer is 2.5% online, $1 per booth paid elsewhere and a $75 combined event cap. A connected organizer with a verified current paid Everbranch receipt qualifies for 2%, $0.75 and a $50 cap. HQ can change these defaults. Existing pilot-1 dates keep their original $1 or $0.75 per booth and $40 or $30 maximum.
+
+Count each fully paid, confirmed booth once. An outstanding net Square payment on the reservation selects the online rate on the booth price, including a deposit followed by a balance. Otherwise the organizer covers the fixed outside-payment fee. Online fees default to the vendor. An organizer can cover them or split them evenly, taking any odd cent. Processor charges are separate.
+
+Saving the final organizer day stores a separate booking estimate. The event cap applies across all contributions. Retained cents are allocated proportionally, with leftover cents going to the largest fractional remainders and ties resolved by reservation ID and payer. For 100 vendors paying $100 each at 2.5%, the estimated $250 becomes $75 after $1.75 in credits per vendor. If a payment changes later, review the HQ alert and save the final day again. Earlier calculations remain in the audit trail.
+
+**Collection is off.** Existing Square invoices collect rent only. Normal closeout issues no financial transactions. The sandbox workflow below supports verification with fictional data. Live collection still requires vendor disclosure and consent, confirmed merchant and application fee settlement, organizer credits, outside-payment billing and a verified refund and dispute process.
+
+#### Square sandbox rehearsal
+
+1. In an isolated local or test environment, use a fictional market and the Square sandbox with the existing invoicing connection. `MARKETPLACE_BOOTH_SANDBOX_FEES` defaults off. Enabling it exposes optional [application fee permission](https://developer.squareup.com/docs/payments-api/take-payments-and-collect-fees) during Square connection. Reconnect with that permission for a rehearsal.
+2. Enroll a chargeable date. Accept a fictional offer with no partial payment or open invoice. In **Booth payments**, open **Square Sandbox**. Test payment uses a [Square sandbox token](https://developer.squareup.com/docs/devtools/sandbox/payments) and ignores user-supplied card data. Match the confirmed reservation to rent and the application fee to the separate test payment. An ambiguous result requires review of the original request.
+3. Set a low test cap before enrollment to exercise vendor credits. Save the final organizer closeout, then after the event ends use **Test refund** for a queued credit. Only verified sandbox application fees can generate those requests. Check the credit against [Square refund details](https://developer.squareup.com/reference/square/objects/PaymentRefund). Rent should stay fully paid. Never retry with a new payment intent. Restore the flag to off when testing is complete.
 
 ### Activation and recovery
 
@@ -307,9 +323,9 @@ Paid groups are cleared once while other groups remain. Pending changed terms
 cannot create an overlapping replacement checkout. Unknown outcomes stay visible
 for reconciliation rather than assuming payment failed.
 
-The U.S. standard agreement charges 6.5% of merchandise before marketplace-funded
-discounts, or 5% during a verified active Retail benefit. Processing adds 3% plus
-$0.25 once per paid order. Each unit sold costs $0.20. Listings are free. Tax and
+The default U.S. agreement charges 10% of merchandise before marketplace-funded
+discounts, or 7.5% during a verified active Retail benefit. Native processing starts at 3% plus
+$0.25 once per paid order. Listings and units carry no additional charge. Tax and
 shipping are excluded. The checkout allocates processing across ordinary lines
 by merchandise value in listing-ID order. Negotiated listing terms take priority
 over maker terms and then the global rate. Negotiated lines retain their agreed

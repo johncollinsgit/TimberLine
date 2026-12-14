@@ -9,7 +9,17 @@ use Illuminate\Support\Str;
 test('usage retries keep one idempotency key and a partial or full refund only reverses the difference', function () {
     Http::preventStrayRequests();
     $events = [];
-    Http::fake(function ($request) use (&$events) {
+    $cycleStart = now()->subDay();
+    config(['evergrove_channel.paid_enabled' => true, 'evergrove_channel.partner_id' => '111', 'evergrove_channel.partner_token' => 'fixture']);
+    Http::fake(function ($request) use (&$events, &$cycleStart) {
+        if (str_starts_with($request->url(), 'https://partners.shopify.com/')) {
+            return Http::response(['data' => ['activeSubscription' => [
+                'shop' => ['id' => 'gid://shopify/Shop/1', 'myshopifyDomain' => 'sample.myshopify.com'],
+                'currentBillingCycle' => ['startTime' => $cycleStart->toISOString(), 'endTime' => now()->addMonth()->toISOString()],
+                'items' => [['handle' => ShopifyChannelCommission::METER, 'discount' => null, 'price' => ['currency' => 'USD', 'active' => true,
+                    'tiers' => [['upTo' => null, 'amount' => '0', 'amountPerUnit' => '0.01']]]]],
+            ]]]);
+        }
         if ($request->url() === 'https://api.shopify.com/auth/access_token') {
             return Http::response(['access_token' => 'fixture-app-events']);
         }
@@ -20,7 +30,7 @@ test('usage retries keep one idempotency key and a partial or full refund only r
     });
     $receipt = Operation::create(['uuid' => Str::uuid(), 'kind' => MarketplaceHostedShopify::FEE, 'subject_id' => 1, 'status' => 'receivable',
         'payload' => [], 'result' => ['test' => false, 'fee_cents' => 215, 'provider_updated_at' => now()->toISOString()]]);
-    $bill = Operation::create(['uuid' => Str::uuid(), 'kind' => 'mm_direct_commission', 'subject_id' => $receipt->id, 'status' => 'pending', 'payload' => ['shop_id' => 'gid://shopify/Shop/1']]);
+    $bill = Operation::create(['uuid' => Str::uuid(), 'kind' => 'mm_direct_commission', 'subject_id' => $receipt->id, 'status' => 'pending', 'payload' => ['shop_id' => 'gid://shopify/Shop/1', 'domain' => 'sample.myshopify.com', 'app_id' => 'gid://shopify/App/9']]);
     $run = fn () => app(ShopifyChannelCommission::class)->reconcile($bill->id);
     expect($run)->toThrow(\Illuminate\Http\Client\RequestException::class);
     $run();
@@ -33,6 +43,18 @@ test('usage retries keep one idempotency key and a partial or full refund only r
     $run();
     expect(array_column(array_column($events, 'attributes'), 'value'))->toBe([215, 215, -65, -150])
         ->and($bill->fresh()->result['submitted_cents'])->toBe(0)->and($bill->fresh()->status)->toBe('submitted');
+
+    $receipt->update(['status' => 'receivable', 'result' => [...$receipt->result, 'fee_cents' => 215]]);
+    $run();
+    $cycleStart = now()->addDay();
+    $this->travel(2)->days();
+    $receipt->update(['status' => 'reversed', 'result' => [...$receipt->result, 'fee_cents' => 0, 'provider_updated_at' => now()->toISOString()]]);
+    $run();
+    $run();
+    expect($events)->toHaveCount(5)->and($bill->fresh()->status)->toBe('review')
+        ->and($bill->fresh()->result['held_correction']['attributes']['value'])->toBe(-215)
+        ->and($bill->fresh()->result['submitted_cents'])->toBe(215);
+
 });
 
 test('the paid switch needs an active shop-specific commission meter before allowing checkout', function () {

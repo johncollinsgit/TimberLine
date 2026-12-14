@@ -39,6 +39,10 @@ class MarketCall extends Model
 
     public function booths(): array
     {
+        if (isset($this->details['layout_labels'])) {
+            return $this->details['layout_labels'];
+        }
+
         $labels = [];
         for ($row = 0; $row < ($this->details['rows'] ?? 4); $row++) {
             for ($column = 1; $column <= ($this->details['columns'] ?? 6); $column++) {

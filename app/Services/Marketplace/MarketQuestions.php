@@ -52,6 +52,9 @@ class MarketQuestions
     {
         $current = $call->details ?? [];
         $settings = array_intersect_key($data, array_flip(['url', 'terms', 'categories', 'question', 'rows', 'columns', 'fee']));
+        if (isset($current['layout_labels'])) {
+            $settings['layout_labels'] = $current['layout_labels'];
+        }
         if ($data['mode'] !== 'hosted') {
             // Retain the last form for invited revisions without opening the call to new submissions.
             return array_replace($settings, array_intersect_key($current, array_flip(['terms', 'categories', 'question', 'fee', 'requirements', 'extra_questions'])));

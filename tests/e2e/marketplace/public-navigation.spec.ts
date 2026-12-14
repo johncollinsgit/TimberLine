@@ -707,7 +707,7 @@ test('Become a Maker opens a focused signup and fees in place without scrolling'
     await expect(guide.getByRole('link', {name:'Watch the makers'})).toHaveJSProperty('href',new URL('/watch',page.url()).href);
     await guide.getByText('See selling fees').click();
     await expect(guide.locator('.selling-rates')).toBeVisible();
-    await expect(guide.locator('.selling-rates')).toContainText('6.5%');
+    await expect(guide.locator('.selling-rates')).toContainText('10%');
     await page.keyboard.press('Escape');
     await guide.getByRole('link', {name:'Become a Maker'}).click();
     await expect(guide.getByLabel('Email address')).toBeVisible();

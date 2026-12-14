@@ -1,14 +1,29 @@
 # Markets & Makers launch checklist
 
-December 13, 2026 · [Project guide](README.md) · [Development build](https://github.com/johncollinsgit/TimberLine/pull/815)
+December 13, 2026 · [Project guide](README.md) · [Live discovery release](https://github.com/johncollinsgit/TimberLine/pull/820)
 
 **Invite a small group to try profiles, posts and video under supervision. Keep paid checkout closed.** The next financial milestone is a fulfilled order that ties the buyer’s payment to the maker’s earnings, the marketplace’s cash and any shipping cost.
 
 **What was live at inspection** — four approved makers with Studio invitations, 52 public Shorts, 11 long videos and 59 geolocated market dates. The inspection found no approved native listings, connected Shopify installations, pickup locations or paid marketplace orders. Payment acceptance and payouts were unavailable. Recheck these counts and account states after deployment.
 
-**How to read this list** — Done means implemented in the reviewed code, including work awaiting release in PR #815. The last column names the remaining test, operating process or missing feature. Verification depends on the maker’s channel. A pickup seller doesn’t need a shipping test. A profile-only maker doesn’t need a payment account. The sequence is a recommendation, not a new requirement for sellers.
+**How to read this list** — Done means implemented in the reviewed code, including pilot changes awaiting their own release. The last column names the remaining test, operating process or missing feature. Verification depends on the maker’s channel. A pickup seller doesn’t need a shipping test. A profile-only maker doesn’t need a payment account. The sequence is a recommendation, not a new requirement for sellers.
 
 **First sale** — pick one route. For an existing Shopify store, prove Shopify collected and disbursed the fee. For marketplace checkout, prove a card payment, one maker statement and the corresponding bank transfers. In either case, rehearse a refund. Expand to shared carts and shipping only after confirming those paths separately.
+
+## Current release evidence
+
+| Work | Evidence | Before expansion |
+|---|---|---|
+| Black Shorts and discovery grids | **Deployed** in 6308d00b. Direct clip, Play all and menu requests return the black viewer for iPhone Safari. Both checkout switches were off. | Verify a physical iPhone Home Screen launch, swipe momentum, interruptions and Back on a slow connection. |
+| Market squares, banner and compact menu | **Implemented** in the next change. The two-column phone grid shows name and date. Map and stop actions live behind the three dots. | Verify the release revision and live phone layout. |
+| Owner pricing and agreements | **Tested locally** for access, stale submissions, version restoration, separate processing, preserved historical terms and billing exceptions. | Confirm provider settlement, real money movement and partial refunds separately. |
+| Organizer desk | **Tested locally** with editable layouts, duplicate and stale edits, check-in, recurring date submissions, persistent conversations and revocation. | Rehearse weather changes, reminders and outside vendor paperwork at one actual market. |
+| Booth payments | **Tested with HTTP doubles**. 100 equal $100 booths leave $75 and allocate $175 across 100 credits. | Prove provider authorization, settlement and credit delivery. Sandbox-only refund work needs review. Organizer, split and offline charges stay uncollected. |
+| Wholesale | **Tested privately** for invitations, quotes, pricing and practice orders. | Obtain written brand, cost and freight authority before taking Stave & Rise orders. Build supplier dispatch, returns, payment and tracking proof. |
+| Promotion and membership | **Implemented** for inquiry pricing, trial terms and cost estimates. | Delivery guarantees, credits, billing and sponsored consent need independent validation. |
+| iPhone | **Implemented** guest API and SwiftUI source. | Build in Xcode, verify actual devices and Universal Links before distributing. |
+
+No program in this change is financially verified. Automatic supplier orders, card charges, commission activation, label purchasing and ad buying remain outside this release. Advanced global shipping, moderation, discovery and notification settings still need implementation. Keep podcast work and the vendor guide on the separate media checklist.
 
 ## Accounts & trust
 
@@ -58,11 +73,11 @@ December 13, 2026 · [Project guide](README.md) · [Development build](https://g
 
 | Area | Done in code | Not done or still to prove |
 |---|---|---|
-| **Discovery map** · Regional rollout | Date and maker filters, area search, clustered markers, distance choices and an optional Google place search are built. Directory fallback remains. | Configure restricted Google Maps access. Verify real address lookup, location permission denial, quota failure and results around state lines. Provider behavior was simulated. |
+| **Discovery map** · Regional rollout | Date and maker filters, area search, clustered markers, distance choices and an optional Google place search are built. Directory fallback remains. | Maps and Places are configured. Verify real address lookup, location permission denial, quota failure and results around state lines. Provider behavior was simulated. |
 | **Venue and booth maps** · Pickup | Approved organizers can move venue pins. Significant moves can require HQ review. Vendor booth placement has its own editor. | Verify a real venue entrance and booth layout. Rehearse vendor reassignment, an address correction and moving a paid event. Confirm affected buyers and vendors are notified. |
 | **Attendance and applications** · Pickup | A market can list dates without taking applications. Maker planning and organizer confirmation are distinct. Invitations and application workflows exist. | Run a real organizer through forms, outside vendors, waitlists, duplicate applications, acceptance, deadline changes, withdrawal and cancellation. |
 | **Vendor billing** · Regional rollout | Organizer-directed Square payments, fee holds, paperwork tracking and reminders have implementation paths. | Use an organizer test account to verify an external invitation, paid reservation, expired hold, pending verification, refund, register reconciliation and reminders. |
-| **Team communication** · Later | Vendor notices, reminders and direct customer-to-maker messaging exist. | TRFM example conversations only persist in the current tab. Build durable organizer and vendor channels, role access, attachments and delivery history before promising team messaging. |
+| **Team communication** · Later | Persistent organizer, all-vendor and private linked-shop rooms include replies, pins, reactions, attachments and read markers. | Validate on independent phones. Outside vendors still use private offers. Complete mentions, delivery notifications, blocking and full-history search. |
 | **On-site payments and benefits** · Regional rollout | Verified booth sales, passport perks, transaction records, cash closeout and separate central-token and direct EBT entries exist. | Reconcile an actual market day. Separate sales, cash, benefits and incentives. Tracking records alone do not authorize or process EBT payments. |
 
 ## Checkout & your money
