@@ -79,6 +79,19 @@ it('serves a session-free invite, a distinct booth code and only records invitat
         ->and(DB::table('marketplace_memberships')->count())->toBe(0);
 });
 
+it('reopens each public invitation on its own QR without installing the private organizer desk', function () {
+    foreach (['/invite' => 'invite', '/invite/market' => 'invite-market'] as $path => $file) {
+        $manifest = '/images/marketplace/'.$file.'.webmanifest';
+        $this->get($this->site.$path)->assertOk()->assertHeader('X-Marketplace-Card', 'public')
+            ->assertSee('rel="manifest" href="'.$manifest.'"', false)->assertDontSee('/organizer/app/manifest');
+        $data = json_decode(file_get_contents(public_path($manifest)), true, flags: JSON_THROW_ON_ERROR);
+        expect($data['start_url'])->toBe($path)->and($data['id'])->toBe($path)->and($data['display'])->toBe('standalone');
+    }
+    $this->get($this->site.'/invite/booth/'.$this->shop->id)->assertHeader('X-Marketplace-Card', 'personalized')
+        ->assertDontSee('rel="manifest"', false);
+    $this->get($this->site.'/organizer/app/manifest')->assertForbidden();
+});
+
 it('only offers the organizer app and its manifest to active members with an approved market', function () {
     $app = $this->site.'/organizer/app';
     $manifest = $app.'/manifest';

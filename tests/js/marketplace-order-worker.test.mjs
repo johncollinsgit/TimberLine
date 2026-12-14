@@ -29,12 +29,42 @@ test('marketplace offline cache leaves buyer orders and receipts entirely to the
     let installation;
     listeners.install({ waitUntil: work => { installation = work; } });
     await installation;
-    assert.ok(cached.includes('/invite/market'));
+    for (const path of ['/invite', '/invite/market', '/images/marketplace/invite.webmanifest', '/images/marketplace/invite-market.webmanifest']) {
+        assert.ok(cached.includes(path));
+    }
     assert.ok(cached.every(path => ['/invite', '/invite/market'].includes(path) || path.startsWith('/images/marketplace/')));
-    for (const path of ['/account', '/account/orders', '/account/orders?page=2', '/account/orders/47', '/organizer/app/manifest']) {
+    for (const path of ['/account', '/account/orders', '/account/orders?page=2', '/account/orders/47', '/organizer/app/manifest', '/invite?market=31', '/invite/booth/42']) {
         listeners.fetch({
             request: { url: origin + path, method: 'GET', mode: 'navigate' },
             respondWith: () => assert.fail('Worker intercepted private path ' + path),
         });
+    }
+});
+
+test('a saved invitation opens the matching public card offline, never the other role', async () => {
+    const origin = 'https://marketsandmakers.test';
+    const listeners = {};
+    const worker = readFileSync(new URL('../../resources/js/marketplace-worker.js', import.meta.url), 'utf8');
+    runInNewContext(worker, {
+        URL,
+        location: { origin },
+        self: { addEventListener: (key, fn) => { listeners[key] = fn; } },
+        fetch: async () => { throw new Error('offline'); },
+        caches: { open: async () => ({ match: async key => typeof key === 'string' ? key : new URL(key.url).pathname }) },
+    });
+    for (const name of ['invite', 'invite-market']) {
+        const manifest = '/images/marketplace/' + name + '.webmanifest';
+        const app = JSON.parse(readFileSync(new URL('../../public' + manifest, import.meta.url), 'utf8'));
+        const path = name === 'invite' ? '/invite' : '/invite/market';
+        assert.equal(app.id, path);
+        assert.equal(app.start_url, path);
+        for (const url of [app.start_url, manifest]) {
+            let response;
+            listeners.fetch({
+                request: { url: origin + url, method: 'GET', mode: url === manifest ? 'cors' : 'navigate' },
+                respondWith: work => { response = work; },
+            });
+            assert.equal(await response, url);
+        }
     }
 });
