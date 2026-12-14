@@ -38,6 +38,13 @@ html:not(.skip-market-welcome) .market-intro ~ #feed .welcome-repeat,
                 linear-gradient(0deg,#fff9eb55,transparent 45%);
 }
 .welcome-copy { padding: 19px 16px 16px; }
+.market-intro .welcome-tagline {
+    display: block;
+    width: clamp(198px, 53vw, 284px);
+    max-width: calc(100% - 38px);
+    height: auto;
+    margin-bottom: 9px;
+}
 .market-intro .welcome-copy h1 {
     color: #123d2e;
     font: 800 clamp(32px,8.7vw,43px)/.99 var(--market-display);
