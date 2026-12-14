@@ -32,6 +32,7 @@ const editor = [
 
 test('a failed Google script keeps the directory, entrance pin and manual editing usable', async ({page}) => {
     await directory(page, false);
+    await page.locator('.market-options summary').first().click();
     await expect(page.locator('[data-locate]').first()).toBeVisible();
     await page.locator('[data-map-view]').click();
     await expect(page.locator('[data-market-map]')).toHaveAttribute('data-provider', 'osm');
@@ -103,6 +104,7 @@ test('listing markets, planning stops and opening Places require no Google map l
     page.on('request', request => { if (new URL(request.url()).hostname === 'maps.googleapis.com') scripts++; });
     await directory(page, true, true, false);
     const canvas = page.locator('[data-market-map]');
+    await page.locator('.market-options summary').first().click();
     await page.locator('[data-add-stop]').first().click();
     await expect(page.locator('[data-add-stop]').first()).toHaveAttribute('aria-pressed', 'true');
     expect(scripts).toBe(0);
@@ -125,6 +127,7 @@ test('returning to the list while the map loads does not reopen a stale location
     const gate = new Promise<void>(resolve => {release = resolve;});
     await directory(page, true, true, false, gate);
     const canvas = page.locator('[data-market-map]');
+    await page.locator('.market-options summary').first().click();
     await page.locator('[data-locate]').first().click();
     await expect(canvas).toBeVisible();
     await page.locator('[data-list-view]').click();

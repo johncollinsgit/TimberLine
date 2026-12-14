@@ -23,12 +23,14 @@ test('stops span directory pages, can be reordered and export only public detail
     });
     await directory(page);
     const planner = page.getByRole('region', {name:'Weekend planner'});
+    await page.locator('.market-options summary').first().click();
     const first = page.locator('[data-add-stop]').first();
     await first.focus();
     await page.keyboard.press('Enter');
     await expect(first).toHaveAttribute('aria-pressed', 'true');
     await page.goto('/markets?page=2&q=private-search');
     await expect(page.locator('[data-event-link]')).toHaveCount(2);
+    await page.locator('.market-options summary').last().click();
     await page.locator('[data-add-stop]').last().click();
     await page.locator('[data-open-stops]').last().click();
     const rows = planner.locator('li');
@@ -65,6 +67,7 @@ test('stops span directory pages, can be reordered and export only public detail
 test('a shared pin offers the right dates, handles blocked storage and preserves keyboard access', async ({page}) => {
     await page.addInitScript(() => Object.defineProperty(window, 'localStorage', { get() { throw new DOMException('Disabled', 'SecurityError'); } }));
     await directory(page);
+    await page.locator('.market-options summary').first().click();
     await page.getByRole('button', {name:'Show on map'}).first().click();
     const popup = page.locator('.leaflet-popup-content');
     await popup.getByRole('button', {name:/Add stop · Fixture market 2/}).click();
@@ -80,6 +83,7 @@ test('a shared pin offers the right dates, handles blocked storage and preserves
 
 test('reopening an older page does not overwrite a newer listing from another tab', async ({page}) => {
     await directory(page);
+    await page.locator('.market-options summary').first().click();
     await page.locator('[data-add-stop]').first().click();
     await page.evaluate(() => {
         const key = 'mm-public-stops-v1';

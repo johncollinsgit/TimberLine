@@ -35,18 +35,7 @@
             <p>We collected these dates from public announcements. Organizers can claim a date to manage it and post updates.</p>
             <div class="organizer-post-grid discovery-grid">
                 @foreach($bulletins as $market)
-                    <article class="organizer-card">
-                        <header><span>{{ $market->dateLabel() }}</span>
-                            <h3><a href="{{ route('marketplace.public.markets.show', $market->slug) }}">{{ $market->name }}</a></h3>
-                        </header>
-                        @include('marketplace.partials.event-cover', ['size' => 'card', 'discovery' => true])
-                        <p>{{ $market->description }}</p>
-                        <p><small>{{ $market->address }} · <a class="text-link" href="{{ $market->source->source_url }}" rel="external">Source</a></small></p>
-                        <footer>
-                            <a class="organizer-event" href="{{ route('marketplace.public.markets.show', $market->slug) }}">See details and save</a>
-                            <a class="organizer-source" href="{{ route('marketplace.public.organizer.setup', ['claim_market' => $market->id]) }}">Claim this date</a>
-                        </footer>
-                    </article>
+                    <article>@include('marketplace.partials.market-square', ['bulletinTile'=>true])</article>
                 @endforeach
             </div>
         </section>
@@ -93,10 +82,7 @@
     @if($nearby->isNotEmpty())
         <section class="market-nearby"><h2>Explore nearby markets</h2>
             <div>@foreach($nearby as $market)
-                <article>@include('marketplace.partials.event-cover', ['size' => 'card', 'discovery' => true])
-                    <small>{{ $market->dateLabel() }}</small>
-                    <h3><a href="{{ route('marketplace.public.markets.show', $market->slug) }}">{{ $market->name }}</a></h3>
-                </article>
+                <article>@include('marketplace.partials.market-square')</article>
             @endforeach</div>
         </section>
     @endif

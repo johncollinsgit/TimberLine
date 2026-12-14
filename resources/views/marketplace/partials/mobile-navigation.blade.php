@@ -1,39 +1,39 @@
 @php
     $desktopMenu = $desktopMenu ?? false;
     $shorts = request()->is('watch/clips');
+    $menuGuest = ($visitor ?? false) || !session('marketplace_identity');
     $mainLinks = [
-        [($theater ?? false) ? 'Feed' : 'Home', '/', ['/']],
-        ['Shop', '/shop', ['shop', 'shop/*', 'products/*', 'cart', 'checkout/*']],
-        ['Markets', '/markets', ['markets', 'markets/*']],
-        ['Shorts', '/watch/clips', ['watch/clips']],
-        ['Watch', '/watch', $shorts || request()->is('watch/live', 'watch/live/*') ? [] : ['watch', 'watch/*']],
+        [($theater ?? false) ? 'Feed' : 'Home', '/', ['/'], 'home'],
+        ['Markets', '/markets', ['markets', 'markets/*'], 'markets'],
+        ['Shop', '/shop', ['shop', 'shop/*', 'products/*', 'cart', 'checkout/*'], 'shop'],
+        ['Watch', '/watch', $shorts || request()->is('watch/live', 'watch/live/*') ? [] : ['watch', 'watch/*'], 'watch'],
+        ['Shorts', '/watch/clips', ['watch/clips'], 'watch.clips'],
+        ['Your account', '/account', request()->is('account/orders','account/favorites') ? [] : ['account', 'account/*'], 'user'],
     ];
-    $links = [
-        ...($desktopMenu ? [] : $mainLinks),
-        ['Watch Live', '/watch/live', ['watch/live', 'watch/live/*']],
-        [$desktopMenu ? 'Sell' : 'Start your maker page', '/sell', ['sell', 'seller-fees', 'advertising']],
+    $explore = [
         ['Following', '/?feed=following#feed', []],
         ['Market Feed', '/market-feed', ['market-feed']],
         ['Makers', '/makers', ['makers', 'makers/*']],
         ['Community', '/community/network', ['community', 'community/*']],
         ['Market Mondays', '/mondays', ['mondays']],
-        ['Invite a maker', '/invite', ['invite']],
-        ['Get the app', '/get-app', ['get-app']],
+        ['Watch Live', '/watch/live', ['watch/live', 'watch/live/*']],
     ];
-    if (!$desktopMenu) {
-        $links[] = ['Your account', '/account', request()->is('account/orders') ? [] : ['account', 'account/*']];
+    $business = [
+        [$desktopMenu ? 'Sell' : 'Start your maker page', '/sell', ['sell', 'seller-fees', 'advertising']],
+        ['Add your own Market', '/organizer/setup', ['organizer/setup']],
+        ['Invite a maker', '/invite', ['invite']],
+        ['Invite an organizer', '/invite/market', ['invite/market']],
+        ['Selling fees', '/seller-fees', []],
+        ['Advertise', '/advertising', []],
+    ];
+    if ($showOrganizerApp ?? (!$menuGuest && app(\App\Services\Marketplace\MarketplaceAccess::class)->canUseOrganizerApp(request()))) {
+        array_unshift($business, ['Organizer app', '/organizer/app', ['organizer/app']]);
     }
-    $links[] = ['Your orders', '/account/orders', ['account/orders']];
-    if ($showOrganizerApp ?? (!($visitor ?? false) && app(\App\Services\Marketplace\MarketplaceAccess::class)->canUseOrganizerApp(request()))) {
-        $links[] = ['Organizer app', '/organizer/app', ['organizer/app']];
-    }
-    if (($visitor ?? false) || !session('marketplace_identity')) {
-        if (!$desktopMenu) {
-            $links[] = ['Join', '/join', ['join']];
-        }
-        $links[] = ['Organize a market', '/join?role=market', []];
-    } else {
-        $links[] = ['Favorites & Top 8', '/account/favorites', []];
+    $accountLinks = [['Your orders', '/account/orders', ['account/orders']]];
+    if (!$menuGuest) {
+        $accountLinks[] = ['Favorites & Top 8', '/account/favorites', ['account/favorites']];
+    } elseif (!$desktopMenu) {
+        $accountLinks[] = ['Join', '/join', ['join']];
     }
 @endphp
 <nav class="{{ $desktopMenu ? 'market-more-nav' : 'market-phone-nav' }}" aria-label="{{ $desktopMenu ? 'More pages' : 'Mobile navigation' }}">
@@ -44,26 +44,39 @@
             </svg>
         </summary>
         <div class="market-phone-menu-links">
-            @if($desktopMenu)<strong class="menu-heading">More to explore</strong>@endif
-            @foreach($links as [$label, $path, $patterns])
-                <a href="{{ $marketRoot }}{{ $path }}" @if(!$desktopMenu && $path === '/sell') class="menu-start-maker" @endif
-                    @if($patterns && request()->is(...$patterns)) aria-current="{{ request()->is(ltrim($path, '/') ?: '/') ? 'page' : 'location' }}" @endif>
-                    @if(!$desktopMenu && $path === '/sell')
-                        <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M11 4h2v7h7v2h-7v7h-2v-7H4v-2h7z"/></svg>
-                    @endif
-                    {{ $label }}
-                </a>
+            @if($desktopMenu)<strong class="menu-heading">More to explore</strong>
+            @else
+                @foreach($mainLinks as [$label, $path, $patterns, $icon])
+                    <a class="menu-destination" href="{{ $marketRoot }}{{ $path }}"
+                        @if($patterns && request()->is(...$patterns)) aria-current="{{ request()->is(ltrim($path,'/') ?: '/') ? 'page' : 'location' }}" @endif>
+                        @if($icon === 'user') @include('marketplace.partials.icon', ['name' => $icon])
+                        @else @include('marketplace.partials.header-icon', ['icon' => $icon]) @endif
+                        {{ $label }}
+                    </a>
+                @endforeach
+            @endif
+            @foreach($accountLinks as [$label,$path,$patterns])
+                <a class="menu-personal" href="{{ $marketRoot }}{{ $path }}" @if(request()->is(...$patterns)) aria-current="page" @endif>{{ $label }}</a>
             @endforeach
-            <details class="mobile-support">
+            @foreach(['Explore' => $explore, 'Sell & organize' => $business] as $heading => $items)
+                <details class="mobile-support menu-group" name="{{ $desktopMenu ? 'desktop' : 'mobile' }}-sections">
+                    <summary>{{ $heading }}</summary>
+                    <div>
+                        @foreach($items as [$label,$path,$patterns])
+                            <a href="{{ $marketRoot }}{{ $path }}" @if(!$desktopMenu && $path === '/sell') class="menu-start-maker" @endif
+                                @if($patterns && request()->is(...$patterns)) aria-current="{{ request()->is(ltrim($path, '/') ?: '/') ? 'page' : 'location' }}" @endif>{{ $label }}</a>
+                        @endforeach
+                    </div>
+                </details>
+            @endforeach
+            <details class="mobile-support menu-help" name="{{ $desktopMenu ? 'desktop' : 'mobile' }}-sections">
                 <summary>Help &amp; more</summary>
                 <div>
+                    <a href="{{ $marketRoot }}/get-app">Get the app</a>
                     <a href="{{ $marketRoot }}/help">Help &amp; support</a>
                     <a href="{{ $marketRoot }}/policies/shipping">Shipping &amp; pickup</a>
                     <a href="{{ $marketRoot }}/policies/return">Returns</a>
                     <a href="{{ $marketRoot }}/policies/privacy">Privacy</a>
-                    <a href="{{ $marketRoot }}/seller-fees">Selling fees</a>
-                    <a href="{{ $marketRoot }}/advertising">Advertise</a>
-                    <a href="{{ $marketRoot }}/invite/market">Invite an organizer</a>
                     <a href="https://evergrovesoftware.com/">Evergrove Software</a>
                 </div>
             </details>

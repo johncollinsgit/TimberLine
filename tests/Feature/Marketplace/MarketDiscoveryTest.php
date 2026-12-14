@@ -37,9 +37,16 @@ test('public calendar notes use a single date per location and retire when that 
     $this->travelTo(Carbon::parse('2026-12-11 16:00:00 UTC'));
     $this->artisan('marketplace:import-market-events', $this->apply + ['--file' => resource_path('data/marketplace/southeast-2026-12.json')])->assertSuccessful();
     $market = Market::where('name', 'Neely Farm Market')->sole();
+    if (getenv('MARKETPLACE_CONSOLE_FIXTURES')) {
+        $this->withVite();
+        $dir = storage_path('framework/testing/marketplace-console');
+        \Illuminate\Support\Facades\File::ensureDirectoryExists($dir);
+        file_put_contents($dir.'/regional-dates.html', $this->get($this->base.'/markets?area=all')->assertOk()->getContent());
+        $this->withoutVite();
+    }
     $path = $this->base.'/market-feed?q=Neely';
     $view = $this->get($path)->assertOk()->assertSeeText('From the Markets & Makers calendar')
-        ->assertSee($market->description)->assertSee($market->source->source_url)->assertSee('claim_market='.$market->id)
+        ->assertSee($market->name)->assertDontSee($market->description)->assertSee($market->source->source_url)->assertSee('claim_market='.$market->id)
         ->assertDontSee('<iframe', false)->assertDontSeeText('No market posts here yet');
     expect($view->viewData('bulletins'))->toHaveCount(1);
     $owner = Identity::create(['email' => 'host@example.test', 'active' => true]);

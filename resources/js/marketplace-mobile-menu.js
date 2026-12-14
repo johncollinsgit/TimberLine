@@ -1,7 +1,10 @@
 import './marketplace-event-crops.js';
 
-for (const menu of document.querySelectorAll('[data-market-menu], [data-footer-menu]')) {
+for (const menu of document.querySelectorAll('[data-market-menu], [data-footer-menu], .market-options')) {
     const toggle = menu.querySelector('summary');
+    menu.addEventListener('toggle', () => {
+        if (!menu.open) for (const group of menu.querySelectorAll('details[open]')) group.open = false;
+    });
     document.addEventListener('keydown', event => {
         if (event.key === 'Escape' && menu.open) {
             menu.open = false;
