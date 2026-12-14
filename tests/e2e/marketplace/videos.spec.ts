@@ -289,6 +289,27 @@ test('shorts respect reduced motion and still allow moving through the feed', as
     expect(errors).toEqual([]);
 });
 
+test('a size notification during native scrolling only realigns Shorts when slide height changes', async ({page}) => {
+    await page.emulateMedia({reducedMotion:'reduce'});
+    const errors = await loadVideoFixture(page, 'shorts');
+    const {stack, title} = shortViewer(page);
+    await expect(title).toHaveText('Making a cup 8');
+    // Force a real observer notification in the same frame as a native scroll,
+    // just as when WebKit delivers the first measurement after the first swipe.
+    await stack.evaluate(track => {
+        track.style.width = '98%';
+        track.scrollTop = track.clientHeight;
+    });
+    await expect(title).toHaveText('Making a cup 7');
+    const originalHeight = await stack.evaluate(track => track.clientHeight);
+    await stack.evaluate(track => { track.style.height = '85%'; });
+    await expect.poll(() => stack.evaluate(track => track.clientHeight)).toBeLessThan(originalHeight);
+    await expect.poll(() => stack.evaluate(track => Math.abs(track.scrollTop - track.clientHeight))).toBeLessThanOrEqual(1);
+    await expect(title).toHaveText('Making a cup 7');
+    await expect(page.locator('video')).toHaveCount(0);
+    expect(errors).toEqual([]);
+});
+
 test('a shared moment starts the chosen short at that time only', async ({page}) => {
     const errors = await loadVideoFixture(page, 'shorts');
     const {cards, title, current, video} = shortViewer(page);

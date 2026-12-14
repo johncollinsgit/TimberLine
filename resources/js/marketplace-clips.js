@@ -374,14 +374,6 @@ export function mountClips(root, recordPlay) {
         }
     });
     list.addEventListener('mm:settled',event=>activate(event.detail));
-    // Keep the same clip aligned when the address bar, viewport, or orientation changes.
-    const sizeObserver=new ResizeObserver(()=>{
-        const item=frames[current];
-        if (!item || list.hasAttribute('data-scrolling')) return;
-        clearTimeout(scrollTimer);
-        list.scrollTop=item.offsetTop;
-    });
-    sizeObserver.observe(list);
     list.addEventListener('scroll',()=>{
         clearTimeout(scrollTimer);
         if (list.hasAttribute('data-scrolling')) return;
@@ -409,6 +401,19 @@ export function mountClips(root, recordPlay) {
     window.addEventListener('pagehide',suspend);
     window.addEventListener('pageshow',restore);
     root.classList.add('clip-enhanced');
+    // The first measurement can arrive after a native swipe but before its
+    // scroll event settles. Only a change in slide height needs realignment.
+    let slideHeight=list.clientHeight;
+    const sizeObserver=new ResizeObserver(()=>{
+        const height=list.clientHeight;
+        if (!height || height===slideHeight) return;
+        slideHeight=height;
+        const item=frames[current];
+        if (!item || list.hasAttribute('data-scrolling')) return;
+        clearTimeout(scrollTimer);
+        list.scrollTop=item.offsetTop;
+    });
+    sizeObserver.observe(list);
     const comments=params.get('comments');
     const selected=location.hash.match(/^#(?:clip-|video-comments-)(\d+)$/)?.[1] || comments || params.get('first');
     const initial=Math.max(0,frames.findIndex(frame=>frame.dataset.clipId===selected));
