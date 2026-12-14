@@ -11,6 +11,11 @@ use Illuminate\Support\Collection;
 
 class CommunityAuthors
 {
+    public function postChoices(Identity $identity): Collection
+    {
+        return $this->choices($identity)->filter(fn ($actor) => $actor['kind'] !== 'customer' || config('marketplace.customer_posts'));
+    }
+
     public function choices(Identity $identity): Collection
     {
         $choices = collect(['customer' => ['kind' => 'customer', 'name' => 'Yourself', 'maker_id' => null, 'market_id' => null]]);

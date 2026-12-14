@@ -23,9 +23,9 @@
             <p>Give neighbors a place to shop your work and find you at local markets.</p>
             <a class="guide-primary" data-guide-go="email" href="{{ route('marketplace.public.join', ['role' => 'maker']) }}">
                 Become a Maker
-                <svg width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M4 12h16m-7-7 7 7-7 7"/></svg>
             </a>
             <div class="guide-cost">Free to list. <a href="{{ route('marketplace.public.fees') }}" data-guide-go="fees">See selling fees</a></div>
+            <a class="guide-link" href="{{ route('marketplace.public.demo.soap') }}">Explore a demo shop</a>
             <a class="guide-watch" href="{{ route('marketplace.public.watch') }}">
                 <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="1.6" fill="none"/><path d="M10 7.5v9l7-4.5z" fill="currentColor"/></svg>
                 Watch the makers

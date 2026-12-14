@@ -17,7 +17,7 @@
     @vite(['resources/css/marketplace.css', 'resources/js/marketplace-mobile-menu.js'])
     @stack('head')
 </head>
-<body class="@yield('body-mode'){{ $guestAccount ? 'market-guest-account' : '' }} {{ request()->routeIs('marketplace.operator.*', 'marketplace.workspace.*', 'marketplace.public.maker.*') ? 'workspace-screen' : '' }}">
+<body class="@yield('page-class') @yield('body-mode'){{ $guestAccount ? 'market-guest-account' : '' }} {{ request()->routeIs('marketplace.operator.*', 'marketplace.workspace.*', 'marketplace.public.maker.*') ? 'workspace-screen' : '' }}">
 <a class="skip-link" href="#main">Skip to content</a>
 @if(config('marketplace.demo') && app()->environment('local'))<div class="demo-notice">Local preview · Example makers, products, and markets · Checkout is off</div>@endif
 @sectionMissing('body-mode')
@@ -27,11 +27,11 @@
     $bagCount = ($visitor ?? false) ? 0 : array_sum(array_column(session('marketplace_cart', []), 'quantity'))
         + collect(session('marketplace_shop_bag', []))->sum(fn ($group) => array_sum($group['items']));
     $primaryPages = [
-        ['Home', '/', 'home', ['marketplace.public.market-feed']],
+        ['Home', '/', 'home', []],
         ['Markets', '/markets', 'markets', ['marketplace.public.markets.*']],
         ['Shop', '/shop', 'shop', ['marketplace.public.shop.*', 'marketplace.public.product', 'marketplace.public.cart', 'marketplace.public.checkout.*']],
         ['Watch', '/watch', 'watch', ['marketplace.public.watch.show', 'marketplace.public.watch.live']],
-        ['Shorts', '/watch/clips', 'watch.clips', []],
+        ['Stories', '/stories', 'stories', ['marketplace.public.market-feed', 'marketplace.public.community.*']],
     ];
 @endphp
 <div class="market-masthead{{ request()->routeIs('marketplace.public.sell') ? ' market-masthead-sell' : '' }}">

@@ -92,7 +92,12 @@ class MarketplaceFeed
         $profiles = (clone $makers)->selectRaw("'maker' as kind, id, id as maker_id, coalesce(approved_at, created_at) as posted_at");
         $goods = (clone $listings)->selectRaw("'listing' as kind, id, maker_id, created_at as posted_at");
         $films = (clone $videos)->selectRaw("'video' as kind, id, maker_id, publish_at as posted_at");
-        $community = CommunityEntry::published()->whereNull('parent_id')->where('actor_kind', 'maker')->whereNotNull('maker_id');
+        $community = CommunityEntry::published()->whereNull('parent_id')->where('published_at', '<=', now())
+            // Circle conversations stay inside their circle, even for a member.
+            ->whereNotIn('id', DB::table('marketplace_circle_posts')->select('entry_id'))
+            ->where(fn ($q) => $q->where(fn ($maker) => $maker->where('actor_kind', 'maker')->whereNotNull('maker_id'))
+                ->orWhere(fn ($market) => $market->where('actor_kind', 'market')->whereNotNull('market_id'))
+                ->when(config('marketplace.customer_posts'), fn ($q) => $q->orWhere('actor_kind', 'customer')));
         $updates = (clone $community)->selectRaw("'community' as kind, id, maker_id, published_at as posted_at");
         $query = DB::query()->fromSub($profiles->unionAll($goods)->unionAll($films)->unionAll($updates), 'posts');
         if ($following) {

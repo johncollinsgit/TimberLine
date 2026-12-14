@@ -1,4 +1,7 @@
 import './marketplace-event-crops.js';
+import './marketplace-story-actions.js';
+
+if (document.querySelector('[data-share-post]')) import('./marketplace-feed.js');
 
 for (const menu of document.querySelectorAll('[data-market-menu], [data-footer-menu], .market-options')) {
     const toggle = menu.querySelector('summary');

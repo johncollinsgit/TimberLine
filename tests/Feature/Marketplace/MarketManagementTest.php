@@ -285,14 +285,15 @@ test('export marketplace management browser fixtures', function (): void {
             $event->update(['cover_photo' => ['instagram' => ['handle' => 'fixturemarket', 'post' => 'fixtureMedia', 'type' => 'p', 'title' => 'Organizer gallery']]]);
         }
     }
-    foreach (['/', '/market-feed', '/markets', '/markets/fixture-market-3', '/makers', '/community/network', '/watch', '/watch/live', '/sell', '/seller-fees', '/shop', '/join', '/account', '/cart', '/demo/market', '/demo/soap'] as $path) {
+    foreach (['/', '/stories', '/market-feed', '/markets', '/markets/fixture-market-3', '/makers', '/community/network', '/watch', '/watch/live', '/sell', '/seller-fees', '/shop', '/join', '/account', '/cart', '/demo/market', '/demo/soap'] as $path) {
         $response = $this->get('https://marketsandmakers.test'.$path)->assertOk();
         $fixture = $path === '/' ? 'shopper' : 'public-'.str_replace('/', '-', ltrim($path, '/'));
         file_put_contents($directory.'/'.$fixture.'.html', $response->getContent());
     }
     file_put_contents($directory.'/maker-invite.html', $this->get('https://marketsandmakers.test/join?role=maker&via=invite')->assertOk()->getContent());
+    file_put_contents($directory.'/organizer-signup.html', $this->get('https://marketsandmakers.test/join?role=market')->assertOk()->getContent());
     file_put_contents($directory.'/community-preview.html', $this->get('https://marketsandmakers.test/?preview=community')->assertOk()->getContent());
-    file_put_contents($directory.'/member-feed.html', $this->withSession(['marketplace_identity' => $f['identity']->id])->get('https://marketsandmakers.test/')->assertOk()->getContent());
+    file_put_contents($directory.'/member-feed.html', $this->withSession(['marketplace_identity' => $f['identity']->id])->get('https://marketsandmakers.test/stories')->assertOk()->getContent());
     $applicant = Identity::create(['email' => 'applicant@fixture.test', 'active' => true]);
     file_put_contents($directory.'/applicant.html', $this->withSession(['marketplace_identity' => $applicant->id])->get('https://marketsandmakers.test/sell')->assertOk()->getContent());
     $this->withSession(['marketplace_identity' => $f['identity']->id]);
@@ -382,7 +383,13 @@ test('export marketplace management browser fixtures', function (): void {
             'render_path' => 'demo.mp4', 'status' => 'approved', 'publish_at' => now(), 'duration' => 38, 'views' => 1011,
         ]);
     }
-    file_put_contents($directory.'/media-grid.html', $this->get('https://marketsandmakers.test/')->assertOk()->getContent());
+    file_put_contents($directory.'/media-grid.html', $this->get('https://marketsandmakers.test/stories')->assertOk()->getContent());
+
+    // A signed-in customer's reactions on a market post; never send a real message.
+    \App\Models\Marketplace\CommunityEntry::create(['identity_id' => $organizer->id, 'request_key' => (string) \Illuminate\Support\Str::uuid(),
+        'actor_kind' => 'market', 'market_id' => $hosted->id, 'public_name' => $hosted->name,
+        'body' => 'See you at the market this Saturday.', 'status' => 'published', 'published_at' => now()]);
+    file_put_contents($directory.'/member-stories-reactions.html', $this->withSession(['marketplace_identity' => $f['identity']->id])->get('https://marketsandmakers.test/stories')->assertOk()->getContent());
 
     config(['marketplace.account_preview_user_ids' => [$f['owner']->id], 'marketplace.enabled' => false, 'marketplace.checkout_enabled' => false, 'marketplace.host' => '']);
     foreach (array_keys(array_merge(...array_values(\App\Services\Marketplace\MarketplaceManagementPresentation::groups()))) as $tab) {

@@ -1,4 +1,5 @@
 import {mountShare} from './marketplace-feed.js';
+import {mountStoryActions} from './marketplace-story-actions.js';
 
 // Keep a real page URL for Back, even when the browser discards the feed DOM.
 // Store only the post's position, never a copy of a signed-in feed.
@@ -104,6 +105,7 @@ export function mountFeed(feed, mountStage) {
                 batch.append(post);
             }
             prepareInvitations(batch);
+            mountStoryActions(batch);
             const posts = [...batch.children];
             if (batch.querySelector('[data-photo-group]')) {
                 import('./marketplace-gallery.js').then(({mountPhotos}) => posts.forEach(mountPhotos));
