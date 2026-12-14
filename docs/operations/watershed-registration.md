@@ -132,3 +132,16 @@ tenant admin membership and the Wren entitlement. Site source URLs are origin/pa
 allowlisted, redirects rejected, and responses use private no-store/no-referrer.
 Prefill checks signed releases across both Wren seasons, then applies canonical
 reviewed medical profile fields. Fresh consent/signatures are still required.
+
+## Finding a family
+
+In Watershed Co-op, search Applications by parent, signer, child, email or phone.
+The list covers all application states for the current semester. A possible
+spelling match means a single omitted letter was allowed after no direct match.
+Confirm the household before calling. Clear filters restores the semester list.
+Counts and rosters remain semester-wide.
+
+The leadership view uses the shared family name and email, submitted contact
+snapshot and placements, and the Watershed invoice for each application.
+Checkout pending and payment review need confirmation. Medical information
+remains in the protected signed releases. Search stays in the browser.
