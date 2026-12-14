@@ -12,6 +12,7 @@ use App\Models\Marketplace\OrderLine;
 use App\Models\Marketplace\Statement;
 use App\Services\Billing\TenantPaymentsReadinessService;
 use App\Services\ManagedWebsite\WebsiteStripeService;
+use Illuminate\Database\ConcurrencyErrorDetector;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -96,7 +97,7 @@ class MarketplaceNativeCheckout
         abort_unless(isset($groups[$group]) && count($groups[$group]['lines']) <= 90, 422, 'This checkout group is empty or too large.');
         $owner = $cart->owner($request);
         $merchant = $this->merchant();
-        $checkout = DB::transaction(function () use ($request, $groups, $group, $uuid, $owner, $merchant, $provider): Checkout {
+        $reserve = function () use ($request, $groups, $group, $uuid, $owner, $merchant, $provider): Checkout {
             app(MarketplaceAccess::class)->settings();
             DB::table('marketplace_settings')->where('id', 1)->lockForUpdate()->first();
             $rates = app(MarketplaceRates::class);
@@ -196,9 +197,21 @@ class MarketplaceNativeCheckout
             }
 
             return $checkout;
-        });
+        };
 
-        return $checkout;
+        // Translate contention before leaving the reservation so even a nested savepoint rolls back.
+        // Never retry here or handle errors from any subsequent payment request.
+        return DB::transaction(function () use ($reserve): Checkout {
+            try {
+                return $reserve();
+            } catch (\PDOException $error) {
+                if (! (new ConcurrencyErrorDetector)->causedByConcurrencyError($error->getPrevious() ?? $error)) {
+                    throw $error;
+                }
+
+                throw ValidationException::withMessages(['checkout' => 'Stock is changing. Review your bag and try again.'])->redirectTo('/cart');
+            }
+        });
     }
 
     public function begin(Request $request, string $group, string $uuid): Checkout

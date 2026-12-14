@@ -140,6 +140,42 @@ test('native checkout reserves only allocated stock and pays the dedicated merch
         ->assertOk()->assertSee('Ready in five days')->assertDontSee('Ready in September');
 });
 
+test('another shopper taking the last unit returns the loser to their own unchanged bag', function (): void {
+    $f = nativeMarketFixture();
+    $url = 'https://marketsandmakers.test';
+    $f['listing']->update(['stock_quantity' => 1]);
+    InventoryLevel::where('listing_id', $f['listing']->id)->update(['quantity' => 1]);
+    $this->post($url.'/cart/add', ['listing_id' => $f['listing']->id, 'quantity' => 1, 'group' => 'shipping'])->assertRedirect('/cart');
+    $otherBag = session('marketplace_cart');
+    $this->flushSession();
+    nativeMarketFake($f);
+    $winner = nativeMarketBegin($this, $f);
+    $this->flushSession();
+    $this->withSession(['marketplace_cart' => $otherBag, 'marketplace_cart_owner' => Str::random(64)])
+        ->post($url.'/checkout', ['group' => 'shipping', 'uuid' => (string) Str::uuid()])
+        ->assertRedirect('/cart')->assertSessionHasErrors('checkout')->assertSessionHas('marketplace_cart', $otherBag);
+    $this->get($url.'/cart')->assertOk()->assertSeeText('sold out or reserved')->assertSeeText($f['listing']->title);
+    expect(Checkout::sole()->id)->toBe($winner->id)->and(InventoryLevel::sum('quantity'))->toBe(0)
+        ->and(StockReservation::sole()->checkout_id)->toBe($winner->id);
+    Http::assertSentCount(1);
+});
+
+test('reservation contention offers a bag review before the first payment request', function (): void {
+    $f = nativeMarketFixture();
+    $url = 'https://marketsandmakers.test';
+    $this->post($url.'/cart/add', ['listing_id' => $f['listing']->id, 'quantity' => 1, 'group' => 'shipping'])->assertRedirect('/cart');
+    $bag = session('marketplace_cart');
+    $this->mock(\App\Services\Marketplace\MarketplaceStock::class, function ($mock) {
+        $mock->makePartial();
+        $mock->shouldReceive('reserve')->once()->andThrow(new \PDOException('database is locked'));
+    });
+    $this->post($url.'/checkout', ['group' => 'shipping', 'uuid' => (string) Str::uuid()])
+        ->assertRedirect('/cart')->assertSessionHasErrors('checkout')->assertSessionHas('marketplace_cart', $bag);
+    $this->get($url.'/cart')->assertOk()->assertSeeText('Stock is changing.');
+    expect(Checkout::count())->toBe(0)->and(StockReservation::count())->toBe(0)->and(InventoryLevel::sum('quantity'))->toBe(5);
+    Http::assertNothingSent();
+});
+
 test('a maker return confirms the original refund once through the operator preview and buyer receipt', function (): void {
     $f = nativeMarketFixture();
     $refunds = [];
