@@ -8,12 +8,12 @@ use Illuminate\Pagination\LengthAwarePaginator;
 
 class StoreProductCards
 {
-    public function paginate(Builder $visible, int $selectedId): LengthAwarePaginator
+    public function paginate(Builder $visible, int $selectedId, ?int $page = null): LengthAwarePaginator
     {
         $keys = ['maker_id', 'shop_domain', 'product_id'];
         $products = (clone $visible)->select($keys)->selectRaw('MIN(title) AS product_title, MIN(id) AS first_variant_id')
             ->groupBy(...$keys)->orderBy('product_title')->orderBy('first_variant_id')
-            ->paginate(12, ['*'], 'store_page')->withQueryString();
+            ->paginate(12, ['*'], 'store_page', $page)->withQueryString();
 
         if ($products->isEmpty()) {
             return $products;

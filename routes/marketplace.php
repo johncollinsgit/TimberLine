@@ -24,6 +24,7 @@ Route::get('/marketplace/preview', \App\Http\Controllers\Marketplace\AccountPrev
 if (config('marketplace.host')) {
     Route::domain(config('marketplace.host'))->middleware(MarketplacePublicHost::class)->name('marketplace.public.')->group(function (): void {
         Route::get('/', [StorefrontController::class, 'index'])->name('home');
+        Route::get('/api/v1/browse', [\App\Http\Controllers\Marketplace\GuestBrowseController::class, '__invoke'])->middleware('throttle:90,1,mm-browse')->name('guest.browse');
         Route::get('/market-feed', [\App\Http\Controllers\Marketplace\MarketController::class, 'feed'])->name('market-feed');
         Route::get('/makers', [StorefrontController::class, 'makers'])->name('makers');
         Route::get('/help', [\App\Http\Controllers\Marketplace\HelpController::class, 'show'])->name('help');
