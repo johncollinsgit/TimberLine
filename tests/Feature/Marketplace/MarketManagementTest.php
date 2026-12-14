@@ -5,6 +5,7 @@ use App\Models\Marketplace\CommunityEntry;
 use App\Models\Marketplace\Identity;
 use App\Models\Marketplace\Listing;
 use App\Models\Marketplace\Maker;
+use App\Models\Marketplace\MakerVideo;
 use App\Models\Marketplace\Market;
 use App\Models\Marketplace\Membership;
 use App\Models\Marketplace\Order;
@@ -372,6 +373,16 @@ test('export marketplace management browser fixtures', function (): void {
         file_put_contents($directory.'/feed-page-'.$number.'.html', $this->get($url)->assertOk()->getContent());
         file_put_contents($directory.'/feed-batch-'.$number.'.json', $this->getJson($url)->assertOk()->getContent());
     }
+
+    // Test compact media controls alongside listings and maker cards without writing any media.
+    foreach (['short', 'long'] as $format) {
+        MakerVideo::create([
+            'maker_id' => $f['maker']->id, 'title' => 'Finishing a tumbler on the wheel before firing it in the kiln',
+            'format' => $format, 'source_type' => 'video/mp4', 'source_path' => 'demo.mp4',
+            'render_path' => 'demo.mp4', 'status' => 'approved', 'publish_at' => now(), 'duration' => 38, 'views' => 1011,
+        ]);
+    }
+    file_put_contents($directory.'/media-grid.html', $this->get('https://marketsandmakers.test/')->assertOk()->getContent());
 
     config(['marketplace.account_preview_user_ids' => [$f['owner']->id], 'marketplace.enabled' => false, 'marketplace.checkout_enabled' => false, 'marketplace.host' => '']);
     foreach (array_keys(array_merge(...array_values(\App\Services\Marketplace\MarketplaceManagementPresentation::groups()))) as $tab) {

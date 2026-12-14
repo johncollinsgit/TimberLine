@@ -209,6 +209,24 @@ test('the quiet market feed suggests three distinct upcoming markets in the Upst
     $this->get($this->base.'/market-feed?page=2')->assertDontSeeText('Explore nearby markets');
 });
 
+test('the directory groups local dates once and keeps each market searchable with its own Google Maps destination', function (): void {
+    foreach (['Green' => '2026-12-11 14:00', 'Mill' => '2026-12-12 01:00', 'Grove' => '2026-12-12 14:00'] as $name => $time) {
+        $start = Carbon::parse($time, 'UTC');
+        Market::create([
+            'name' => $name.' Market', 'slug' => strtolower($name).'-market', 'status' => 'published',
+            'timezone' => 'America/New_York', 'address' => '42 '.$name.' Rd, Greenville, SC',
+            'starts_at' => $start, 'ends_at' => $start->copy()->addHour(), 'created_by' => $this->staff->id,
+        ]);
+    }
+
+    $directory = $this->get($this->base.'/markets?area=all')->assertOk();
+    $directory->assertSeeInOrder(['id="date-2026-12-11"', 'Green Market', 'Mill Market', 'id="date-2026-12-12"', 'Grove Market'], false)
+        ->assertSee('https://www.google.com/maps/search/?api=1&amp;query=42%20Green%20Rd%2C%20Greenville%2C%20SC', false);
+    expect(substr_count($directory->getContent(), 'class="market-day"'))->toBe(2);
+    $this->get($this->base.'/markets?day=2026-12-11&q=Mill')->assertOk()
+        ->assertSeeText('Mill Market')->assertDontSeeText('Green Market')->assertDontSeeText('Grove Market');
+});
+
 test('markets start near the Upstate while name search and map bounds reach other regions', function (): void {
     $this->artisan('marketplace:import-market-events', $this->apply)->assertSuccessful();
     $local = Market::where('name', 'Very Merry Christmas Market')->sole();

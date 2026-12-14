@@ -69,9 +69,7 @@ async function initializeDirectory(root) {
     const groups = new Map();
     const params = new URLSearchParams(location.search);
     panel.hidden = false;
-    // Size the desktop grid before Leaflet computes its center and zoom.
-    // On phones the map is initialized while visible, then hidden for List.
-    if (!mobile.matches) root.classList.add('map-ready');
+    // Fit while the map has a size, then switch to the directory or the linked map.
     const map = await createMarketMap(root, canvas, status, true);
     nearby(root, map);
     if (params.has('south')) {
@@ -95,6 +93,15 @@ async function initializeDirectory(root) {
         root.classList.toggle('show-map', showMap);
         listButton.setAttribute('aria-pressed', String(!showMap));
         mapButton.setAttribute('aria-pressed', String(showMap));
+        const form = root.querySelector('.market-discovery-search');
+        const action = new URL(form.action);
+        action.hash = showMap ? 'map' : '';
+        form.action = action.href;
+        const url = new URL(location.href);
+        if (showMap || url.hash === '#map') {
+            url.hash = action.hash;
+            history.replaceState(history.state, '', url);
+        }
         map.resize();
     }
     const planner = attachMarketStops(root, map, () => changeView(true));
@@ -129,16 +136,17 @@ async function initializeDirectory(root) {
             const locate = card.querySelector('[data-locate]');
             locate.hidden = false;
             locate.addEventListener('click', () => {
-                if (mobile.matches) changeView(true);
+                changeView(true);
                 marker.open();
                 selectCard(card);
+                panel.scrollIntoView({block: 'nearest'});
             });
             const showCard = document.createElement('button');
             showCard.type = 'button';
             showCard.textContent = 'Show in list';
             showCard.setAttribute('aria-label', 'Show ' + link.textContent + ' in the list');
             showCard.addEventListener('click', () => {
-                if (mobile.matches) changeView(false);
+                changeView(false);
                 selectCard(card);
                 source.focus();
                 card.scrollIntoView({ block: 'center' });
@@ -148,6 +156,8 @@ async function initializeDirectory(root) {
         }
     }
     root.classList.add('map-ready');
+    changeView(location.hash === '#map');
+    window.addEventListener('hashchange', () => changeView(location.hash === '#map'));
     planner?.ready();
     root.querySelector('.map-switch').hidden = false;
     listButton.addEventListener('click', () => changeView(false));

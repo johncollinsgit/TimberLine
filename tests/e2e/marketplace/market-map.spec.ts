@@ -43,10 +43,10 @@ test('a failed Google script keeps the directory, entrance pin and manual editin
     await expect(page.locator('[name=longitude]')).toHaveValue('');
 });
 
-test('Google search centers on a place and the organizer can adjust the matched entrance', async ({page,isMobile}) => {
+test('Google search centers on a place and the organizer can adjust the matched entrance', async ({page}) => {
     await directory(page, true);
     await expect(page.locator('[data-market-map]')).toHaveAttribute('data-provider','google');
-    if (isMobile) await page.getByRole('button', {name:'Map',exact:true}).click();
+    await page.getByRole('button', {name:'Map',exact:true}).click();
     await expect(page.locator('[data-market-pin]').first()).toBeVisible();
     await expect(page.getByRole('button', {name:'Zoom into 2 market locations'})).toHaveClass(/market-cluster/);
     await page.locator('[name=address]').fill('33 East Street');
@@ -54,7 +54,7 @@ test('Google search centers on a place and the organizer can adjust the matched 
     await expect(page.locator('[name=latitude]')).toHaveValue('34.852300');
     await page.locator('[data-venue-map]').click();
     await expect(page.locator('[name=longitude]')).toHaveValue('-82.410000');
-    if (isMobile) await page.getByRole('button', {name:'List',exact:true}).click();
+    await page.getByRole('button', {name:'List',exact:true}).click();
     await page.locator('#market-search').fill('Greenville');
     await page.locator('[data-near-place]').click();
     await expect(page).toHaveURL(/near=1&south=34.487681/);

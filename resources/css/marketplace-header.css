@@ -1,0 +1,201 @@
+/* The public masthead is separate from the Watch and Studio bars. */
+.market-public-site .market-masthead .site-header {
+    --header-pine: #142f26;
+    --header-gold: #ffcf80;
+    background: var(--header-pine);
+    color: #fffcf4;
+    border: 0;
+}
+.market-masthead .site-header :focus-visible {
+    outline-color: var(--header-gold);
+    outline-offset: -3px;
+}
+.site-header .header-actions > a:is(:hover, [aria-current]),
+.site-header .market-phone-menu > summary:hover,
+.site-header .market-phone-menu[open] > summary {
+    color: var(--header-gold);
+    text-decoration: none;
+}
+.site-header .market-phone-menu > summary { color: inherit; }
+.site-header .market-phone-menu[open] > summary { background: #ffffff10; }
+.market-masthead .site-header .header-actions :is(.bag-count, .notice-bell > span) {
+    display: block;
+    position: absolute;
+    top: 1px;
+    right: 0;
+    min-width: 17px;
+    padding: 0 4px;
+    border-radius: 12px;
+    background: var(--header-gold);
+    color: var(--header-pine);
+    text-align: center;
+    font: 700 11px/17px var(--sans);
+}
+.market-masthead .site-header .market-phone-menu-links :focus-visible {
+    outline-color: #97531f;
+}
+.site-header .header-actions .market-more-nav { display: none; }
+
+@media (min-width: 701px) {
+    .market-public-site body:not(.workspace-screen) .site-header {
+        display: grid;
+        grid-template-columns: minmax(max-content, 1fr) minmax(0, 565px) minmax(max-content, 1fr);
+        min-height: 83px;
+        padding: 0 max(2vw, (100% - 1320px) / 2);
+        gap: 10px;
+    }
+    .market-masthead .site-header .wordmark { justify-self: start; }
+    .market-masthead .site-header .market-wordmark {
+        width: clamp(130px, 18vw, 193px);
+    }
+    .market-masthead .site-header .market-tabs {
+        align-self: stretch;
+        align-items: stretch;
+        flex-wrap: nowrap;
+        order: 0;
+        gap: 1px;
+        border: 0;
+    }
+    .market-masthead .site-header .market-tabs > a {
+        position: relative;
+        flex: 1;
+        flex-direction: column;
+        gap: 4px;
+        padding: 9px 2px;
+        border-radius: 0;
+        font: 600 clamp(14px, 1.64vw, 17px)/1.15 var(--sans);
+    }
+    .market-masthead .site-header .market-tabs > a:is(:hover, [aria-current]) {
+        color: var(--header-gold);
+        background: linear-gradient(0deg, #ffffff12, transparent);
+        text-decoration: none;
+    }
+    .site-header .market-tabs > a[aria-current]::after {
+        content: "";
+        position: absolute;
+        bottom: 0;
+        width: 70%;
+        height: 4px;
+        background: currentColor;
+        border-radius: 5px 5px 0 0;
+    }
+    .market-masthead .site-header .header-actions { gap: 1px; }
+    .market-masthead .site-header .header-actions > a {
+        position: relative;
+        padding: 0;
+        min-width: 44px;
+        min-height: 44px;
+    }
+    .market-masthead .site-header .header-actions svg { width: 22px; height: 22px; }
+    .market-masthead .site-header .header-actions .join-market {
+        margin-right: 4px;
+        padding-inline: 15px;
+        border-radius: 11px;
+        background: var(--header-gold);
+        color: var(--header-pine);
+        font: 700 16px/1.2 var(--sans);
+    }
+    .site-header .header-actions .join-market:is(:hover, :focus-visible, [aria-current]) {
+        background: white;
+        text-decoration: none;
+        outline-color: var(--header-pine);
+    }
+    .site-header .header-actions .market-more-nav {
+        display: block;
+        position: relative;
+        flex: none;
+        order: 0;
+        border: 0;
+        z-index: 46;
+    }
+    .market-more-nav .market-phone-menu,
+    .market-more-nav .mobile-support { margin: 0; padding: 0; border: 0; }
+    .market-more-nav summary { list-style: none; }
+    .market-more-nav summary::-webkit-details-marker { display: none; }
+    .market-more-nav .market-phone-menu > summary {
+        display: grid;
+        place-items: center;
+        width: 44px;
+        height: 44px;
+        border-radius: 50%;
+    }
+    .market-more-nav .market-phone-menu-links {
+        position: absolute;
+        inset: calc(100% + 8px) 0 auto auto;
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 4px;
+        padding: 16px;
+        width: min(410px, 95vw);
+        max-height: calc(100dvh - 96px);
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        border: 1px solid var(--line);
+        border-radius: 16px;
+        background: var(--white);
+        color: var(--header-pine);
+        box-shadow: 0 24px 64px #0c271d44, 0 2px 10px #0c271d1a;
+    }
+    .market-more-nav .menu-heading {
+        grid-column: 1/-1;
+        padding: 0 8px 10px;
+        margin-bottom: 5px;
+        border-bottom: 1px solid var(--line);
+        font: 700 25px/1.15 var(--market-display);
+    }
+    .site-header .market-more-nav .market-phone-menu-links a,
+    .market-more-nav .mobile-support > summary {
+        display: flex;
+        justify-content: flex-start;
+        align-items: center;
+        padding: 6px 9px;
+        min-height: 44px;
+        border-radius: 8px;
+        font: 600 15px/1.25 var(--sans);
+        white-space: normal;
+        overflow-wrap: anywhere;
+    }
+    .site-header .market-more-nav .market-phone-menu-links a:is(:hover, [aria-current], :focus-visible),
+    .market-more-nav .mobile-support > summary:hover {
+        background: #e6ebdc;
+        color: var(--header-pine);
+        text-decoration: none;
+    }
+    .market-more-nav .mobile-support {
+        grid-column: 1/-1;
+        border-top: 1px solid var(--line);
+        padding-top: 4px;
+    }
+    .market-more-nav .mobile-support > summary::after {
+        content: "+";
+        margin-left: auto;
+        font-size: 20px;
+    }
+    .market-more-nav .mobile-support[open] > summary::after { content: "−"; }
+    .market-more-nav .mobile-support > div {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    /* Existing workspace headers only offer Shop and account actions. */
+    .workspace-screen .site-header .market-tabs {
+        display: flex;
+        flex: 1;
+        justify-content: flex-end;
+    }
+    .workspace-screen .market-masthead .site-header .market-tabs > .market-shop-tab {
+        flex: none;
+        padding-inline: 10px;
+    }
+    .workspace-screen .site-header .market-tabs > :not(.market-shop-tab),
+    .workspace-screen .site-header .market-tabs svg,
+    .workspace-screen .site-header .header-actions .market-more-nav { display: none; }
+}
+@media (min-width: 701px) and (max-width: 830px) {
+    .market-public-site body:not(.workspace-screen) .site-header { min-height: 76px; gap: 6px; }
+    .market-masthead .site-header .header-actions .join-market { padding-inline: 10px; }
+}
+@media (min-width: 701px) and (prefers-reduced-motion: no-preference) {
+    .market-tabs svg { transition: transform .18s ease; }
+    .market-tabs a:hover svg { transform: translateY(-2px); }
+}

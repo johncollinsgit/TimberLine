@@ -1,20 +1,17 @@
 @extends('marketplace.layout')
 @section('title', 'Market Feed')
 @section('content')
-<div class="page-shell community-page market-social-feed">
-    <header class="market-feed-heading">
-        <h1>Market Feed</h1>
-        <p>Photos and stories shared by farmers markets and show organizers. Meet the people, see what is happening, and join the conversation.</p>
-    </header>
+<div class="page-shell community-page market-social-feed discovery-updates">
+    @include('marketplace.partials.feed-switch', ['markets' => true])
     <form class="market-feed-search" method="get" action="{{ route('marketplace.public.market-feed') }}" role="search">
         @if(request('area') === 'all')<input type="hidden" name="area" value="all">@endif
-        <label for="market-feed-query">Search market posts</label>
+        <label class="sr-only" for="market-feed-query">Search market posts</label>
         <div><input id="market-feed-query" type="search" name="q" maxlength="160" value="{{ request('q') }}" placeholder="Market, maker, or story"><button class="button compact">Search</button></div>
     </form>
     <nav class="feed-tabs" aria-label="Market feed area">
         <a href="{{ route('marketplace.public.market-feed') }}" @if(empty($filters['area']) && empty($filters['q'])) aria-current="page" @endif>Upstate &amp; nearby</a>
         <a href="{{ route('marketplace.public.market-feed', ['area' => 'all']) }}" @if(($filters['area'] ?? null) === 'all') aria-current="page" @endif>All markets</a>
-        <a href="{{ route('marketplace.public.markets') }}">Find markets on the map</a>
+        <a href="{{ route('marketplace.public.markets') }}#map">Find markets on the map</a>
     </nav>
     @if($authors->isNotEmpty())
         <details id="share" class="community-compose" @if($errors->any() || request('compose') === 'market') open @endif>
@@ -36,13 +33,13 @@
         <section class="organizer-dispatches" aria-labelledby="calendar-note-title">
             <div class="organizer-dispatch-heading"><h2 id="calendar-note-title">From the Markets &amp; Makers calendar</h2></div>
             <p>We collected these dates from public announcements. Organizers can claim a date to manage it and post updates.</p>
-            <div class="organizer-post-grid">
+            <div class="organizer-post-grid discovery-grid">
                 @foreach($bulletins as $market)
                     <article class="organizer-card">
                         <header><span>{{ $market->dateLabel() }}</span>
                             <h3><a href="{{ route('marketplace.public.markets.show', $market->slug) }}">{{ $market->name }}</a></h3>
                         </header>
-                        @include('marketplace.partials.event-cover', ['size' => 'card'])
+                        @include('marketplace.partials.event-cover', ['size' => 'card', 'discovery' => true])
                         <p>{{ $market->description }}</p>
                         <p><small>{{ $market->address }} · <a class="text-link" href="{{ $market->source->source_url }}" rel="external">Source</a></small></p>
                         <footer>
@@ -59,7 +56,7 @@
             <div class="organizer-dispatch-heading">
                 <h2 id="organizer-post-title">From the organizers</h2>
             </div>
-            <div class="organizer-post-grid">
+            <div class="organizer-post-grid discovery-grid">
                 @foreach($organizerPosts as ['market' => $market, 'post' => $post, 'photo' => $photo])
                     @php($permalink = 'https://www.instagram.com/'.($post['type'] ?? 'p').'/'.$post['post'].'/')
                     <article class="organizer-card" data-organizer-account="{{ $post['handle'] }}">
@@ -70,7 +67,7 @@
                                 <figcaption>@include('marketplace.partials.event-credit', ['cover' => $photo])</figcaption>
                             </figure>
                         @else
-                            @include('marketplace.partials.event-bill')
+                            @include('marketplace.partials.event-cover', ['size' => 'card', 'discovery' => true, 'hidePost' => true])
                         @endif
                         @if($market->description)
                             <p>{{ Str::limit($market->description, 175) }}</p>
@@ -96,7 +93,7 @@
     @if($nearby->isNotEmpty())
         <section class="market-nearby"><h2>Explore nearby markets</h2>
             <div>@foreach($nearby as $market)
-                <article>@include('marketplace.partials.event-cover', ['size' => 'card'])
+                <article>@include('marketplace.partials.event-cover', ['size' => 'card', 'discovery' => true])
                     <small>{{ $market->dateLabel() }}</small>
                     <h3><a href="{{ route('marketplace.public.markets.show', $market->slug) }}">{{ $market->name }}</a></h3>
                 </article>
