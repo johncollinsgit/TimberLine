@@ -1,13 +1,14 @@
 @extends('marketplace.layout')
 @section('title', 'Market organizer setup')
+@include('marketplace.partials.organizer-style')
 @if($change || request('action') === 'propose')
     @push('head') @vite('resources/js/marketplace-map.js') @endpush
 @endif
 @section('content')
-<div class="page-shell organizer-setup">
+<div class="page-shell organizer-setup event-desk">
     <a class="text-link" href="{{ route('marketplace.public.account') }}">Your account</a>
     <h1>Market organizer setup</h1>
-    <nav class="feed-tabs" aria-label="Organizer setup">
+    <nav class="desk-tabs" aria-label="Organizer setup">
         <a href="{{ route('marketplace.public.organizer.setup') }}" @if(! $change && request('action') !== 'propose') aria-current="page" @endif>Claim a market</a>
         <a href="{{ route('marketplace.public.organizer.setup', ['action'=>'propose']) }}" @if(! $change && request('action') === 'propose') aria-current="page" @endif>Propose a date</a>
         @if($claims->isNotEmpty() || $proposals->isNotEmpty())<a href="#requests">Your requests</a>@endif
@@ -31,8 +32,42 @@
                 <label>Ends<input type="datetime-local" name="ends_at" required value="{{ old('ends_at', $change?->ends_at?->timezone($change->timezone)->format('Y-m-d\TH:i')) }}"></label>
             </div>
             <label>Time zone<input name="timezone" required value="{{ old('timezone', $change?->timezone ?? config('marketplace.timezone')) }}"></label>
+            @unless($change)
+                <details class="desk-box" id="repeat-dates" @if(old('occurrences', 1) > 1) open @endif>
+                    <summary>Repeat this market</summary>
+                    <div class="form-grid">
+                        <label>How often<select name="weeks">
+                            @foreach([1 => 'Weekly', 2 => 'Every two weeks', 4 => 'Every four weeks'] as $weeks => $label)
+                                <option value="{{ $weeks }}" @selected((int)old('weeks', 1) === $weeks)>{{ $label }}</option>
+                            @endforeach
+                        </select></label>
+                        <label>Total dates, including the first<input type="number" name="occurrences" min="1" max="12" inputmode="numeric" value="{{ old('occurrences', 1) }}"></label>
+                    </div>
+                    <p id="repeat-preview" aria-live="polite"></p>
+                    <p>Each date keeps the same local time and gets its own review and roster.</p>
+                </details>
+                @push('scripts')
+                    <script>
+                    (() => {
+                        const form = document.getElementById('repeat-dates').closest('form');
+                        const preview = document.getElementById('repeat-preview');
+                        const format = new Intl.DateTimeFormat('en-US', {weekday:'short',month:'short',day:'numeric',timeZone:'UTC'});
+                        function refresh() {
+                            const start = new Date(form.elements.starts_at.value.slice(0,10) + 'T00:00:00Z');
+                            const count = Math.min(12, Number(form.elements.occurrences.value) || 1);
+                            const days = 7 * Number(form.elements.weeks.value);
+                            preview.textContent = !Number.isFinite(start.getTime()) ? 'Choose a start date first.' :
+                                Array.from({length: count}, (_, i) => format.format(start.getTime() + i * days * 86400000)).join(' · ');
+                            document.getElementById('send-dates').textContent = count > 1 ? 'Submit ' + count + ' dates' : 'Send date proposal';
+                        }
+                        form.addEventListener('input', refresh);
+                        refresh();
+                    })();
+                    </script>
+                @endpush
+            @endunless
             <label>{{ $change ? 'Notes for staff (optional)' : 'How can staff verify your role?' }}<textarea name="context" maxlength="1500" rows="2" @required(! $change)>{{ old('context') }}</textarea></label>
-            <button class="button">{{ $change ? 'Save changes' : 'Send date proposal' }}</button>
+            <button class="button" id="send-dates">{{ $change ? 'Save changes' : 'Send date proposal' }}</button>
         </form>
     @else
     <form class="panel stack" method="post" action="{{ route('marketplace.public.organizer.claim') }}">@csrf
@@ -90,7 +125,9 @@
             @foreach($claims as $claim)
                 <div class="heading-row"><strong>{{ $claim->requested_name }}</strong><span class="badge">{{ match ($claim->status) { 'requested' => 'Awaiting review', 'matched' => 'Matched to existing event', default => ucfirst($claim->status) } }}</span></div>
                 @if($claim->market)<p>{{ $claim->market->dateLabel() }}</p>@endif
-                @if($claim->status === 'approved')<a class="text-link" href="{{ route('marketplace.public.organizer.dashboard') }}">Open market dashboard</a>@endif
+                @if($claim->status === 'approved' && $claim->market)
+                    <a class="text-link" href="{{ route('marketplace.public.organizer.dashboard', ['date' => $claim->market->id, 'when' => $claim->market->ends_at->isPast() ? 'past' : null]) }}">Open market dashboard</a>
+                @endif
             @endforeach
             {{ $claims->links('marketplace.partials.pagination') }}
         </section>

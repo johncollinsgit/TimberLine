@@ -15,6 +15,12 @@
         <span><b>{{ $programMoney($programs['pilot_estimate']) }}</b>Estimated platform pilot fees</span>
     </div>
     <p class="muted">Booth payments include organizer records after refunds. Platform pilot collections are not recorded. The estimate uses {{ $programs['paid_booths'] }} fully paid, confirmed booths across {{ $programs['enrollments'] }} enrolled dates, with discounts and caps applied.</p>
+    @if($programs['pilot_vendor_credits'] || $programs['pilot_organizer_credits'])
+        <div class="row"><span>Estimated cap credits</span><b>{{ $programMoney($programs['pilot_vendor_credits']) }} vendors · {{ $programMoney($programs['pilot_organizer_credits']) }} organizers</b></div>
+    @endif
+    @if($programs['pilot_review'])
+        <div class="row"><span>Booking totals changed after closeout</span><b>{{ $programs['pilot_review'] }} to review</b></div>
+    @endif
     <div class="row"><span>Unsettled booth invoices · {{ $programs['invoice_review'] }} need review</span><b>{{ $programs['open_invoices'] }}</b></div>
     <div class="row"><span>Past-due booth holds</span><b>{{ $programs['overdue'] }}</b></div>
     <div class="row"><span>Vendor reimbursements still owed</span><b>{{ $programMoney($programs['reimbursements']) }}</b></div>

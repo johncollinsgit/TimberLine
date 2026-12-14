@@ -13,7 +13,7 @@
             <form method="post" action="{{ route('marketplace.operator.plus.grant',$maker->id) }}" class="stack">@csrf
                 <label><input type="checkbox" name="digest_confirmed" value="1" required> I verified the Market Monday sender and delivery receipts. The weekly email is ready.</label>
                 <p>Grant this shop its only trial, starting today. No card or automatic charge.</p>
-                <button class="button">Start 30-day trial</button>
+                <button class="button">Start {{ \App\Services\Marketplace\PilotPolicy::current()['trial_days'] }}-day trial</button>
             </form>
         @else
             <p>Trials are on hold until Market Monday email delivery is configured and enabled. Requests stay in the queue.</p>

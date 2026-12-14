@@ -229,7 +229,7 @@ test('an independent shop connects from Shopify and only its published variants 
     $channel = 'shopify:'.$settings['installation_id'];
     expect($launch->options()[$channel]['blockers'])->not->toBeEmpty();
     Operation::create(['uuid' => $orders->receiptKey($row), 'subject_id' => $row->maker_id, 'kind' => 'hosted_store_terms', 'status' => 'accepted',
-        'payload' => ['selection' => $row->id, 'terms' => $orders::TERMS, 'domain' => $row->shop_domain, 'app_id' => 'gid://shopify/App/'.config('evergrove_channel.app_id')]]);
+        'payload' => ['selection' => $row->id, 'terms' => $orders::terms(), 'domain' => $row->shop_domain, 'app_id' => 'gid://shopify/App/'.config('evergrove_channel.app_id')]]);
     expect($orders->ready($row))->toBeFalse()->and($launch->options()[$channel]['blockers'])->toBe([]);
     $launch->apply([$channel], $launch->revision($switch), $actor->id);
     expect($orders->ready($row))->toBeTrue()->and($switch->fresh()->checkout_enabled)->toBeFalse();

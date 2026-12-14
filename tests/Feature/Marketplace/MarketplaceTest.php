@@ -160,8 +160,8 @@ test('only the independently configured marketplace host serves the storefront a
 test('selling fees describe both checkout paths without quoting examples or accepting pricing input', function () {
     $site = 'https://marketsandmakers.test';
     foreach (['/sell', '/seller-fees', '/seller-fees?price[]=19.99&quantity=3&plan=retail'] as $path) {
-        $this->get($site.$path)->assertOk()->assertSee('6.5% per sale')->assertSee('3% + 25¢ per order')
-            ->assertSee('20¢')->assertSee('5% marketplace fee')->assertDontSee('name="price"', false)
+        $this->get($site.$path)->assertOk()->assertSee('10% per sale')->assertSee('3% + 25¢ per order')
+            ->assertSee('No per-item fee')->assertDontSee('20¢')->assertSee('7.5% marketplace fee')->assertDontSee('name="price"', false)
             ->assertDontSee('calculator')->assertDontSee('Your estimate');
     }
     $this->get($site.'/seller-fees')->assertSee('When shoppers pay your Shopify store')
@@ -315,7 +315,7 @@ test('a guest can begin an idempotent server-priced Shopify cart without an acco
     $uuid = (string) Str::uuid();
     $this->post('https://marketsandmakers.test/checkout', ['group' => 'shipping', 'uuid' => $uuid, 'price_cents' => 1])->assertRedirect('https://mm-fixture.myshopify.com/checkouts/fixture');
     $this->post('https://marketsandmakers.test/checkout', ['group' => 'shipping', 'uuid' => $uuid])->assertRedirect('https://mm-fixture.myshopify.com/checkouts/fixture');
-    expect(Checkout::count())->toBe(1)->and(Checkout::first()->snapshot['lines'][0]['maker_total_cents'])->toBe(8985)->and(Order::count())->toBe(0);
+    expect(Checkout::count())->toBe(1)->and(Checkout::first()->snapshot['lines'][0]['maker_total_cents'])->toBe(8675)->and(Order::count())->toBe(0);
     Http::assertSentCount(2);
     Http::assertSent(fn ($request) => str_contains($request['query'], 'MarketplaceCart') && $request['variables']['input']['lines'][0]['quantity'] === 2 && ! isset($request['variables']['input']['lines'][0]['price']));
     $checkout = Checkout::sole();
@@ -337,7 +337,7 @@ test('rate precedence and acceptance preserve immutable old checkout earnings', 
     expect($rates->amounts(5000, $makerRate)['maker_cents'])->toBe(4500);
     $productRate = $rates->revise('listing:'.$f['listing']->id, 'fixed', 300, 'Three dollar marketplace fee per unit', 1);
     $rates->accept($f['maker'], $f['identity'], $productRate);
-    expect($rates->resolve($f['listing'])->id)->toBe($productRate->id)->and($rates->amounts(5000, $productRate)['maker_cents'])->toBe(4700)->and($checkout->fresh()->snapshot['lines'][0]['maker_cents'])->toBe(4480);
+    expect($rates->resolve($f['listing'])->id)->toBe($productRate->id)->and($rates->amounts(5000, $productRate)['maker_cents'])->toBe(4700)->and($checkout->fresh()->snapshot['lines'][0]['maker_cents'])->toBe(4325);
 });
 
 test('old signed supplier terms cannot authorize a new rate and old paid snapshots retain their refund basis', function (): void {
@@ -374,8 +374,8 @@ test('mixed agreements share order processing only across ordinary lines and fre
     $standard = ['listing_id' => 2, 'maker_id' => $f['maker']->id + 1, 'quantity' => 1, 'price_cents' => 5000, 'retail_benefit' => false];
     $negotiated = ['listing_id' => 4, 'quantity' => 1, 'price_cents' => 5000, 'fee_cents' => 300, 'maker_cents' => 4700];
     $allocated = $rates->allocateOrderFees([$retail, $negotiated, $standard]);
-    expect($allocated[0]['maker_total_cents'])->toBe(9143)->and($allocated[0]['fees']['order_share_cents'])->toBe(17)
-        ->and($allocated[2]['maker_total_cents'])->toBe(4497)->and($allocated[2]['fees']['order_share_cents'])->toBe(8)
+    expect($allocated[0]['maker_total_cents'])->toBe(8933)->and($allocated[0]['fees']['order_share_cents'])->toBe(17)
+        ->and($allocated[2]['maker_total_cents'])->toBe(4342)->and($allocated[2]['fees']['order_share_cents'])->toBe(8)
         ->and($allocated[1])->toBe([...$negotiated, 'maker_total_cents' => 4700])
         ->and($rates->allocateOrderFees([$standard, $retail, $negotiated]))->toBe([$allocated[2], $allocated[0], $allocated[1]]);
     $this->travel(2)->days();
@@ -388,7 +388,7 @@ test('mixed agreements share order processing only across ordinary lines and fre
 
 test('fees cannot exceed the item and money calculations avoid floating point rounding', function (): void {
     $f = marketsFixture();
-    expect(MarketplaceShopify::cents('10.01'))->toBe(1001)->and(MarketplaceShopify::decimal(1001))->toBe('10.01')->and(app(MarketplaceRates::class)->amounts(101, $f['rate'])['fee_cents'])->toBe(55);
+    expect(MarketplaceShopify::cents('10.01'))->toBe(1001)->and(MarketplaceShopify::decimal(1001))->toBe('10.01')->and(app(MarketplaceRates::class)->amounts(101, $f['rate'])['fee_cents'])->toBe(38);
     expect(fn () => MarketplaceShopify::cents('1.001'))->toThrow(\Illuminate\Validation\ValidationException::class);
     $rate = $f['rate']->replicate()->fill(['kind' => 'fixed', 'value' => 5001]);
     expect(fn () => app(MarketplaceRates::class)->amounts(5000, $rate))->toThrow(\Illuminate\Validation\ValidationException::class);
@@ -659,7 +659,7 @@ test('paid order reconciliation is idempotent preserves maker earnings through p
     $orders = app(MarketplaceOrders::class);
     $order = $orders->sync($f['connection'], $provider);
     $orders->sync($f['connection'], $provider);
-    expect(Order::count())->toBe(1)->and(OrderLine::count())->toBe(1)->and(LedgerEntry::where('kind', 'merchandise')->sum('amount_cents'))->toBe(4480)->and($order->review_required)->toBeFalse()->and($checkout->fresh()->status)->toBe('paid')->and(LegacyOrder::count())->toBe($before);
+    expect(Order::count())->toBe(1)->and(OrderLine::count())->toBe(1)->and(LedgerEntry::where('kind', 'merchandise')->sum('amount_cents'))->toBe(4325)->and($order->review_required)->toBeFalse()->and($checkout->fresh()->status)->toBe('paid')->and(LegacyOrder::count())->toBe($before);
     expect(DB::table('marketplace_orders')->first()->customer)->not->toContain('buyer@example.test');
 });
 
@@ -696,12 +696,12 @@ test('fulfilled supplier earnings can be reviewed and recorded paid only once wi
     $service = app(MarketplaceOrders::class);
     $service->sync($f['connection'], marketsFulfilled(marketsProvider(marketsCheckout($f))));
     $statement = $service->statement($f['maker']->id, 1);
-    expect($statement->amount_cents)->toBe(5080)->and($statement->status)->toBe('review');
+    expect($statement->amount_cents)->toBe(4925)->and($statement->status)->toBe('review');
     $service->approveStatement($statement, 1);
-    $service->recordPayment($statement, 1, 'BANK-REFERENCE-1001', 5080);
-    $service->recordPayment($statement, 1, 'BANK-REFERENCE-1001', 5080);
+    $service->recordPayment($statement, 1, 'BANK-REFERENCE-1001', 4925);
+    $service->recordPayment($statement, 1, 'BANK-REFERENCE-1001', 4925);
     expect($statement->fresh()->status)->toBe('paid')->and(Statement::count())->toBe(1);
-    expect(fn () => $service->recordPayment($statement, 1, 'CHANGED', 5080))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+    expect(fn () => $service->recordPayment($statement, 1, 'CHANGED', 4925))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
 });
 
 test('partial refunds reverse the original supplier agreement once and block an approved unpaid batch', function (): void {
@@ -715,13 +715,13 @@ test('partial refunds reverse the original supplier agreement once and block an 
     $refund = marketsRefund($provider);
     $service->sync($f['connection'], $refund);
     $service->sync($f['connection'], $refund);
-    expect(OrderLine::first()->refunded_quantity)->toBe(1)->and(LedgerEntry::where('kind', 'refund')->sum('amount_cents'))->toBe(-4492)->and($statement->fresh()->status)->toBe('review');
+    expect(OrderLine::first()->refunded_quantity)->toBe(1)->and(LedgerEntry::where('kind', 'refund')->sum('amount_cents'))->toBe(-4337)->and($statement->fresh()->status)->toBe('review');
     expect(fn () => $service->recordPayment($statement, 1, 'BANK', $statement->amount_cents))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
     $refund['refunds'][] = [...$refund['refunds'][0], 'id' => 'gid://shopify/Refund/1101'];
     $service->sync($f['connection'], $refund);
     $service->sync($f['connection'], $refund);
     expect(OrderLine::first()->refunded_quantity)->toBe(2)
-        ->and(LedgerEntry::where('kind', 'refund')->orderBy('id')->pluck('amount_cents')->all())->toBe([-4492, -4493]);
+        ->and(LedgerEntry::where('kind', 'refund')->orderBy('id')->pluck('amount_cents')->all())->toBe([-4337, -4338]);
 });
 
 test('signed webhooks bind the merchant deduplicate event IDs and continue reconciliation with checkout disabled', function (): void {
@@ -776,7 +776,7 @@ test('partial cancellation before shipping cannot debit earnings that were never
     expect(LedgerEntry::whereNotNull('eligible_at')->count())->toBe(0);
     $provider = marketsRefund(marketsFulfilled($provider));
     $service->sync($f['connection'], $provider);
-    expect(LedgerEntry::whereNotNull('eligible_at')->sum('amount_cents'))->toBe(5093);
+    expect(LedgerEntry::whereNotNull('eligible_at')->sum('amount_cents'))->toBe(4938);
 });
 
 test('full cancellation before fulfillment nets out the original supplier obligation', function (): void {
@@ -784,8 +784,8 @@ test('full cancellation before fulfillment nets out the original supplier obliga
     $service = app(MarketplaceOrders::class);
     $provider = marketsRefund(marketsProvider(marketsCheckout($f)));
     $service->sync($f['connection'], $provider);
-    expect(LedgerEntry::where('kind', 'merchandise')->sum('amount_cents'))->toBe(4480)
-        ->and(LedgerEntry::where('kind', 'refund')->sum('amount_cents'))->toBe(-4480)
+    expect(LedgerEntry::where('kind', 'merchandise')->sum('amount_cents'))->toBe(4325)
+        ->and(LedgerEntry::where('kind', 'refund')->sum('amount_cents'))->toBe(-4325)
         ->and(LedgerEntry::whereNotNull('eligible_at')->sum('amount_cents'))->toBe(0)
         ->and(LedgerEntry::where('kind', 'shipping')->whereNotNull('eligible_at')->count())->toBe(0);
 });
@@ -805,8 +805,8 @@ test('multiple makers share a shipping order but shipping credits require an exp
     $lines = $order->lines()->get();
     expect(fn () => $service->allocateShipping($order, [$lines[0]->id => 600, $lines[1]->id => 600], 0, 1))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
     $service->allocateShipping($order, [$lines[0]->id => 200, $lines[1]->id => 400], 0, 1);
-    expect(LedgerEntry::where('maker_id', $a['maker']->id)->whereNotNull('eligible_at')->sum('amount_cents'))->toBe(4693)
-        ->and(LedgerEntry::where('maker_id', $b['maker']->id)->whereNotNull('eligible_at')->sum('amount_cents'))->toBe(4892);
+    expect(LedgerEntry::where('maker_id', $a['maker']->id)->whereNotNull('eligible_at')->sum('amount_cents'))->toBe(4538)
+        ->and(LedgerEntry::where('maker_id', $b['maker']->id)->whereNotNull('eligible_at')->sum('amount_cents'))->toBe(4737);
 });
 
 test('shipping refunds reopen bank review and cannot reverse maker credits twice', function (): void {
@@ -836,12 +836,12 @@ test('refunds after bank payment carry forward without rewriting the historical 
     $service->sync($f['connection'], $provider);
     $statement = $service->statement($f['maker']->id, 1);
     $service->approveStatement($statement, 1);
-    $service->recordPayment($statement, 1, 'HISTORICAL-BANK', 5080);
+    $service->recordPayment($statement, 1, 'HISTORICAL-BANK', 4925);
     $service->sync($f['connection'], marketsRefund($provider));
-    expect($statement->fresh()->status)->toBe('paid')->and($statement->fresh()->amount_cents)->toBe(5080)
-        ->and(LedgerEntry::whereNull('statement_id')->whereNotNull('eligible_at')->sum('amount_cents'))->toBe(-4480);
+    expect($statement->fresh()->status)->toBe('paid')->and($statement->fresh()->amount_cents)->toBe(4925)
+        ->and(LedgerEntry::whereNull('statement_id')->whereNotNull('eligible_at')->sum('amount_cents'))->toBe(-4325);
     $adjustment = $service->statement($f['maker']->id, 1);
-    expect($adjustment->amount_cents)->toBe(-4480)->and($adjustment->status)->toBe('review');
+    expect($adjustment->amount_cents)->toBe(-4325)->and($adjustment->status)->toBe('review');
 });
 
 test('expired links and inactive maker memberships cannot grant portal access', function (): void {
@@ -967,7 +967,7 @@ test('maker earnings exclude test money and display original fees and cumulative
     $line = $order->lines()->sole();
     expect($orders->unassignedEarnings($f['maker']->id))->toBe(['pending' => 0, 'eligible' => $line->retainedMakerCents() + $shipping]);
     $this->withSession(['marketplace_identity' => $f['identity']->id])->get('https://marketsandmakers.test/maker/'.$f['maker']->id.'?tab=orders')
-        ->assertOk()->assertSee('Marketplace fee')->assertSee('Payment processing')->assertSee('Sold-item fees')
+        ->assertOk()->assertSee('Marketplace fee')->assertSee('Payment processing')->assertDontSee('Sold-item fees')
         ->assertSee('Merchandise reversed for 1 refunded unit')->assertSee('$'.number_format($line->retainedMakerCents() / 100, 2));
     $orders->statement($f['maker']->id, 1);
     expect($orders->unassignedEarnings($f['maker']->id))->toBe(['pending' => 0, 'eligible' => 0]);
@@ -1073,4 +1073,33 @@ test('an operator rehearses launch and pause with one click, guarded by current 
     $this->post($url, ['channels' => ['marketplace'], 'revision' => $launch->revision($settings->fresh())])->assertSessionHasErrors('channels');
     $this->post(str_replace('/launch', '/settings', $url), ['promotion_subsidy_limit' => '0', 'checkout_enabled' => '1'])->assertRedirect();
     expect($settings->fresh()->checkout_enabled)->toBeFalse();
+});
+
+test('ordinary terms require fresh consent only for native economic changes and preserve the original checkout', function () {
+    $legacy = \App\Models\Marketplace\RateAgreement::create(['scope_key' => 'global', 'version' => 1, 'kind' => MarketplaceRates::US_STANDARD, 'value' => 650, 'terms' => 'Prior per-item fee']);
+    $fixture = marketsFixture();
+    $rates = app(MarketplaceRates::class);
+    $actor = User::factory()->create();
+    $maker = $fixture['maker'];
+    $owner = $fixture['identity'];
+    $rate = $fixture['rate'];
+    $listing = $fixture['listing'];
+    expect($rate->version)->toBe(2)
+        ->and($legacy->fresh()->terms)->toBe('Prior per-item fee')
+        ->and(fn () => $rates->accept($maker, $owner, $legacy))->toThrow(\Illuminate\Validation\ValidationException::class);
+    $checkout = marketsCheckout($fixture, 2);
+    expect($checkout->snapshot['lines'][0]['fees'])->toMatchArray(['marketplace_cents' => 1000, 'processing_cents' => 325, 'sold_item_cents' => 0, 'maker_cents' => 8675, 'policy_version' => 1])
+        ->and(MarketplaceRates::saleFees(1000, 10, true))->toBe(['marketplace_cents' => 750, 'processing_cents' => 325, 'sold_item_cents' => 0, 'maker_cents' => 8925]);
+    \App\Services\Marketplace\PilotPolicy::publish(['boost_cents' => 5600, 'pickup_reward_bps' => 150], 1, $actor);
+    expect($rates->global()->is($rate))->toBeTrue()->and($rates->accepted($listing))->toBeTrue();
+    \App\Services\Marketplace\PilotPolicy::publish(['standard_bps' => 1125, 'retail_bps' => 825, 'processing_cents' => 19, 'processing_bps' => 285], 2, $actor);
+    $new = $rates->global();
+    expect($new->version)->toBe(3)->and($rates->accepted($listing))->toBeFalse()
+        ->and(fn () => $rates->allocateOrderFees($checkout->snapshot['lines']))->toThrow(\Illuminate\Validation\ValidationException::class)
+        ->and(fn () => $rates->accept($maker, $owner, $rate))->toThrow(\Illuminate\Validation\ValidationException::class);
+    $rates->accept($maker, $owner, $new);
+    expect($rates->accepted($listing))->toBeTrue()
+        ->and(marketsCheckout($fixture, 2)->snapshot['lines'][0]['fees'])->toMatchArray(['marketplace_cents' => 1125, 'processing_cents' => 304, 'policy_version' => 3])
+        ->and($checkout->fresh()->snapshot['lines'][0]['maker_total_cents'])->toBe(8675);
+    $this->get('https://marketsandmakers.test/seller-fees')->assertOk()->assertSee('11.25% per sale')->assertSee('8.25% marketplace fee')->assertSee('2.85% + 19¢ per order');
 });

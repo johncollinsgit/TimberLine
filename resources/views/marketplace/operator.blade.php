@@ -13,13 +13,13 @@
 <section class="panel"><h2>Launch the marketplace</h2><p>Check which shops can take payments and open the pilot when you’re ready.</p><a class="button" href="{{ route('marketplace.operator.launch') }}">Open launch controls</a> <a class="text-link" href="{{ route('marketplace.operator.sellers') }}">Seller readiness</a></section>
 <details class="mm-readiness"><summary>Checkout readiness · {{ count($blockers) ? count($blockers).' checks need attention' : 'Configured checks pass' }}</summary>@if($blockers)<ul class="status-list">@foreach($blockers as $blocker)<li>{{ $blocker }}</li>@endforeach</ul>@else<p>All configured launch checks pass. Provider and device availability still apply.</p>@endif<a class="text-link" href="?tab=payments">Review payment setup</a></details>
 @include('marketplace.partials.merchant-overview')
-<div class="operator-grid"><section class="panel"><h2>Terms before every sale</h2><p>Standard U.S. marketplace fee of 6.5%, or 5% with verified Retail. Processing is 3% plus $0.25 per paid order, with $0.20 per unit sold. Listings are free.</p><a class="text-link" href="?tab=rates">Maker terms</a></section><section class="panel"><h2>Reviewed supplier payments</h2><p>Review fulfilled earnings, approve a statement, transfer through the bank separately, then record its reference.</p><a class="text-link" href="?tab=statements">Supplier statements</a></section></div>
+<div class="operator-grid"><section class="panel"><h2>Terms before every sale</h2><p>@php($feeLabels = \App\Services\Marketplace\MarketplaceRates::labels())Standard fee of {{ $feeLabels['standard'] }}, or {{ $feeLabels['retail'] }} with verified Retail. Native processing is {{ $feeLabels['processing'] }} per paid order. No listing or per-item fee.</p><a class="text-link" href="?tab=rates">Maker terms</a></section><section class="panel"><h2>Reviewed supplier payments</h2><p>Review fulfilled earnings, approve a statement, transfer through the bank separately, then record its reference.</p><a class="text-link" href="?tab=statements">Supplier statements</a></section></div>
 <a href="{{ route('marketplace.operator.videos') }}">Review uploads and trusted publishers</a>
 @break
 @case('makers')
 <section class="panel" id="plus-requests">
     <h2>Maker Plus invitation requests</h2>
-    <p>Review the shop before starting a trial. Requesting an invitation never starts the 30 days.</p>
+    <p>Review the shop before starting a trial. Requesting an invitation never starts the {{ \App\Services\Marketplace\PilotPolicy::current()['trial_days'] }} days.</p>
     @forelse($plusRequests as $shop)
         <p><a class="text-link" href="{{ route('marketplace.operator.maker.detail',$shop->id) }}#maker-plus">{{ $shop->name }}</a>
             · Requested {{ \Illuminate\Support\Carbon::parse($shop->requested_at)->format('M j, Y') }}</p>

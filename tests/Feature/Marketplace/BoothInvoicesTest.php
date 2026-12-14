@@ -5,8 +5,13 @@ use App\Models\Marketplace\Identity;
 use App\Models\Marketplace\Market;
 use App\Models\Marketplace\MarketOrganizer;
 use App\Models\Marketplace\Operation;
+use App\Models\StripeWebhookEvent;
 use App\Models\Tenant;
+use App\Models\TenantBillingReceipt;
 use App\Models\User;
+use App\Services\Marketplace\MarketPlan;
+use App\Services\Marketplace\MarketProgramHq;
+use App\Services\Marketplace\PilotPolicy;
 use App\Services\Marketplace\VendorDesk;
 use App\Services\Pos\PosStore;
 use Illuminate\Database\Schema\Blueprint;
@@ -112,6 +117,16 @@ beforeEach(function (): void {
             $state->version++;
         }
         $payload = match ($path) {
+            '/oauth2/token/status' => ['merchant_id' => 'SHOP', 'scopes' => $state->scopes ?? ['PAYMENTS_READ', 'PAYMENTS_WRITE', 'PAYMENTS_WRITE_ADDITIONAL_RECIPIENTS']],
+            '/v2/payments' => ['payment' => ['id' => 'BOOKING']],
+            '/v2/payments/BOOKING' => ['payment' => ['id' => 'BOOKING', 'status' => 'COMPLETED',
+                'location_id' => $state->paymentLocation, 'reference_id' => $state->calls['/v2/payments'][0]['reference_id'],
+                'amount_money' => ['amount' => 7175, 'currency' => $state->paymentCurrency],
+                'app_fee_money' => ['amount' => $state->appFee ?? 175, 'currency' => 'USD']]],
+            '/v2/refunds' => ['refund' => ['id' => 'CREDIT']],
+            '/v2/refunds/CREDIT' => ['refund' => ['id' => 'CREDIT', 'payment_id' => 'BOOKING', 'status' => $state->refundState ?? 'COMPLETED',
+                'location_id' => 'LOCATION', 'amount_money' => ['amount' => 75, 'currency' => 'USD'],
+                'app_fee_money' => ['amount' => 75, 'currency' => 'USD']]],
             '/v2/locations/LOCATION' => ['location' => ['id' => 'LOCATION', 'merchant_id' => 'SHOP', 'status' => 'ACTIVE', 'currency' => 'USD',
                 'country' => 'US', 'capabilities' => ['CREDIT_CARD_PROCESSING']]],
             '/v2/merchants/SHOP' => ['merchant' => ['id' => 'SHOP', 'status' => 'ACTIVE']],
@@ -264,4 +279,90 @@ it('suppresses links after workspace revocation but still records payment alread
     $s->paid = 7000;
     ($this->postHook)()->assertNoContent();
     expect($this->vendor->refresh()->paid_cents)->toBe(7000);
+});
+
+it('locks the verified paid workspace rate to the enrolled event only', function () {
+    $tenant = $this->binding->payload['tenant_id'];
+    $actor = User::findOrFail($this->binding->actor_user_id);
+    PilotPolicy::publish(['first_event_free' => false], 1, $actor);
+    TenantBillingReceipt::create(['tenant_id' => $tenant, 'provider' => 'stripe', 'provider_receipt_id' => 'in_fixture',
+        'invoice_number' => 'TEST-1', 'status' => 'paid', 'currency' => 'USD', 'source_event_id' => 'evt_fixture',
+        'billing_period_starts_at' => now()->subDay(), 'billing_period_ends_at' => now()->addDay(),
+        'subtotal_amount_cents' => 5000, 'tax_amount_cents' => 0, 'total_amount_cents' => 5000, 'paid_at' => now()]);
+    $plans = app(MarketPlan::class);
+    $quote = fn () => $plans->quote($this->market->id, $this->organizer->id);
+    expect($quote())->toMatchArray(['discount' => false, 'bps' => 250, 'cap' => 7500, 'offline_cents' => 100]);
+    StripeWebhookEvent::create(['event_id' => 'evt_fixture', 'event_type' => 'invoice.paid', 'status' => 'processed',
+        'tenant_id' => $tenant, 'livemode' => true, 'processed_at' => now()]);
+    expect($quote())->toMatchArray(['discount' => true, 'bps' => 200, 'cap' => 5000, 'offline_cents' => 75]);
+    $plans->enroll($this->market->id, $this->organizer, 5000, $quote()['fingerprint'], 'organizer');
+    $this->travel(2)->days();
+    expect($quote())->toMatchArray(['payer' => 'organizer', 'discount' => true, 'bps' => 200, 'cap' => 5000, 'offline_cents' => 75]);
+    Http::assertNothingSent();
+});
+
+it('refuses sandbox actions while disabled, in production, outside organizer access and without fee scopes', function () {
+    $request = ['action' => 'sandbox-pay', 'test' => 1] + $this->issue;
+    $this->withSession($this->org)->post($this->payments, $request)->assertForbidden();
+    config(['marketplace.booth_sandbox_fees' => true, 'pos_live.square_environment' => 'production']);
+    $this->post($this->payments, $request)->assertForbidden();
+    $this->post($this->payments, ['action' => 'sandbox-refund', 'credit_id' => 1, 'test' => 1])->assertForbidden();
+    config(['pos_live.square_environment' => 'sandbox']);
+    $this->withSession(['marketplace_identity' => $this->member->id])->post($this->payments, $request)->assertNotFound();
+    $this->withSession($this->org)->post($this->payments, $request)->assertNotFound();
+    Http::assertNothingSent();
+    PilotPolicy::publish(['first_event_free' => false], 1, User::findOrFail($this->binding->actor_user_id));
+    $plans = app(MarketPlan::class);
+    $quote = $plans->quote($this->market->id, $this->organizer->id);
+    $plans->enroll($this->market->id, $this->organizer, $quote['cap'], $quote['fingerprint'], 'vendor');
+    $this->provider->scopes = ['PAYMENTS_WRITE', 'PAYMENTS_READ'];
+    $this->post($this->payments, $request)->assertConflict();
+    expect($this->provider->calls)->not->toHaveKey('/v2/payments');
+    expect($this->vendor->refresh()->paid_cents)->toBe(0);
+});
+
+it('verifies a sandbox application fee and refunds only the vendor excess once without reducing booth rent', function () {
+    config(['marketplace.booth_sandbox_fees' => true]);
+    PilotPolicy::publish(['first_event_free' => false, 'booth_cap_cents' => 100, 'booth_retail_cap_cents' => 100],
+        1, User::findOrFail($this->binding->actor_user_id));
+    $plans = app(MarketPlan::class);
+    $quote = $plans->quote($this->market->id, $this->organizer->id);
+    $plans->enroll($this->market->id, $this->organizer, 100, $quote['fingerprint'], 'vendor');
+    $this->withSession($this->org)->get($this->payments)->assertOk()->assertSee('Square Sandbox')->assertSee('$1.75 vendor fee');
+    $request = ['action' => 'sandbox-pay', 'test' => 1, 'source_id' => 'ignored', 'amount_money' => 1] + $this->issue;
+    $provider = $this->provider;
+    $provider->appFee = 99;
+    $this->post($this->payments, $request)->assertConflict();
+    expect($this->vendor->refresh()->paid_cents)->toBe(0);
+    $this->post($this->payments, $this->issue)->assertSessionHasErrors('invoice');
+    $provider->appFee = 175;
+    $this->post($this->payments, $request)->assertRedirect()->assertSessionHasNoErrors();
+    $this->post($this->payments, $request)->assertConflict();
+    expect($provider->calls['/v2/payments'])->toHaveCount(2)
+        ->and($provider->calls['/v2/payments'][0])->toBe($provider->calls['/v2/payments'][1])
+        ->toMatchArray(['source_id' => 'cnon:card-nonce-ok', 'amount_money' => ['amount' => 7175, 'currency' => 'USD'],
+            'app_fee_money' => ['amount' => 175, 'currency' => 'USD']])
+        ->and($this->vendor->refresh()->paid_cents)->toBe(7000)->and($this->vendor->status)->toBe('confirmed')
+        ->and(BoothInvoice::count())->toBe(0);
+    $this->travelTo($this->market->ends_at->copy()->addHour());
+    $day = $this->market->ends_at->copy()->setTimezone('America/New_York')->toDateString();
+    $close = ['day' => $day, 'complete' => 1, 'opening' => 0, 'counted' => 0, 'version' => 0, 'source' => 'report'];
+    $this->post($this->base.'/closeout', $close)->assertRedirect()->assertSessionHasNoErrors();
+    $close['version'] = Operation::where('kind', 'mm_closeout_organizer')->sole()->id;
+    $this->post($this->base.'/closeout', $close)->assertRedirect()->assertSessionHasNoErrors();
+    $credit = Operation::where('kind', 'booth_sandbox_credit')->sole();
+    expect($credit->status)->toBe('queued')->and($credit->payload['cents'])->toBe(75)
+        ->and($provider->calls)->not->toHaveKey('/v2/refunds')
+        ->and(app(MarketProgramHq::class)->snapshot())->toMatchArray(['pilot_estimate' => 100, 'pilot_vendor_credits' => 75, 'pilot_collected' => null]);
+    $refund = ['action' => 'sandbox-refund', 'credit_id' => $credit->id, 'test' => 1, 'amount' => 7000];
+    $provider->refundState = 'PENDING';
+    $this->post($this->payments, $refund)->assertConflict();
+    expect($credit->refresh()->status)->toBe('review');
+    $provider->refundState = 'COMPLETED';
+    $this->post($this->payments, $refund)->assertRedirect()->assertSessionHasNoErrors();
+    $this->post($this->payments, $refund)->assertConflict();
+    expect($provider->calls['/v2/refunds'])->toHaveCount(2)
+        ->and($provider->calls['/v2/refunds'][0])->toBe($provider->calls['/v2/refunds'][1])
+        ->toMatchArray(['payment_id' => 'BOOKING', 'amount_money' => ['amount' => 75, 'currency' => 'USD'], 'app_fee_money' => ['amount' => 75, 'currency' => 'USD']])
+        ->and($credit->refresh()->status)->toBe('refunded')->and($this->vendor->refresh()->balanceCents())->toBe(0);
 });

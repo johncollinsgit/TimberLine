@@ -9,7 +9,12 @@ use Ramsey\Uuid\Uuid;
 
 class StoreOrderChannels
 {
-    public const TERMS = 'shopify-hosted-v1';
+    public static function terms(?array $policy = null): string
+    {
+        $policy ??= PilotPolicy::current();
+
+        return 'shopify-hosted-v2-'.$policy['standard_bps'].'-'.$policy['retail_bps'];
+    }
 
     public function editorialCheckout(Maker $maker, array $item): ?string
     {
@@ -27,33 +32,39 @@ class StoreOrderChannels
         return $row && $this->ready($row) ? route('marketplace.public.selected-catalog.visit', $row->id) : null;
     }
 
-    public function receiptKey(ChannelVariant $row): string
+    public function receiptKey(ChannelVariant $row, ?string $terms = null): string
     {
-        return Uuid::uuid5(Uuid::NAMESPACE_URL, 'marketsandmakers:hosted-sale:'.$row->maker_id.':'.$row->id)->toString();
+        return Uuid::uuid5(Uuid::NAMESPACE_URL, 'marketsandmakers:hosted-sale:'.$row->maker_id.':'.$row->id.':'.$row->shop_domain.':'.$row->channel_installation_id.':'.($terms ?? self::terms()))->toString();
     }
 
-    public function accept(ChannelVariant $row, int $identityId): void
+    public function accept(ChannelVariant $row, int $identityId, string $terms): void
     {
+        $policy = PilotPolicy::current();
+        if ($terms !== self::terms($policy)) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['terms' => 'The Shopify terms changed. Review them again before accepting.']);
+        }
         $shop = app(MarketplaceHostedShopify::class)->verify($row->shop_domain, $row->maker_id);
-        Operation::updateOrCreate(['uuid' => $this->receiptKey($row)], ['subject_id' => $row->maker_id, 'kind' => 'hosted_store_terms', 'status' => 'accepted',
-            'payload' => ['selection' => $row->id, 'terms' => self::TERMS, 'identity' => $identityId, 'domain' => $row->shop_domain,
+        abort_unless($terms === self::terms(), 409, 'The seller terms changed. Refresh the page to review the new terms.');
+        Operation::firstOrCreate(['uuid' => $this->receiptKey($row, $terms)], ['subject_id' => $row->maker_id, 'kind' => 'hosted_store_terms', 'status' => 'accepted',
+            'payload' => ['selection' => $row->id, 'terms' => $terms, 'policy_version' => $policy['version'], 'identity' => $identityId, 'domain' => $row->shop_domain,
                 'app_id' => $shop['app_id'], 'accepted_at' => now()->toIso8601String()]]);
     }
 
-    public function ready(ChannelVariant $row): bool
+    public function ready(ChannelVariant $row, ?string $terms = null): bool
     {
         if ($row->channel_installation_id && ! in_array((int) $row->channel_installation_id, app(MarketplaceAccess::class)->settings()->readiness['live_shopify_installations'] ?? [], true)) {
             return false;
         }
 
-        return app(SellerLaunch::class)->hosted($row) && $this->configured($row);
+        return app(SellerLaunch::class)->hosted($row) && $this->configured($row, $terms);
     }
 
-    public function configured(ChannelVariant $row): bool
+    public function configured(ChannelVariant $row, ?string $version = null): bool
     {
-        $terms = Operation::where('kind', 'hosted_store_terms')->where('subject_id', $row->maker_id)->where('uuid', $this->receiptKey($row))->where('status', 'accepted')->first()?->payload;
+        $version ??= self::terms();
+        $terms = Operation::where('kind', 'hosted_store_terms')->where('subject_id', $row->maker_id)->where('uuid', $this->receiptKey($row, $version))->where('status', 'accepted')->first()?->payload;
 
-        if (($terms['terms'] ?? null) !== self::TERMS) {
+        if (($terms['terms'] ?? null) !== $version) {
             return false;
         }
         try {
@@ -71,6 +82,6 @@ class StoreOrderChannels
             return false;
         }
 
-        return ($terms['terms'] ?? null) === self::TERMS && $terms['domain'] === $row->shop_domain && $terms['app_id'] === $settings['app_id'];
+        return $terms['domain'] === $row->shop_domain && $terms['app_id'] === $settings['app_id'];
     }
 }

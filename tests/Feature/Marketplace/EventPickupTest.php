@@ -723,3 +723,20 @@ test('bag offers the later of two markets if this variant cannot be made before 
     $this->post($this->base.'/cart/delivery', ['choice' => $valid[0]['token'], 'accept' => 1])->assertRedirect('/cart');
     $this->get($this->base.'/cart')->assertOk()->assertSeeText('Pickup · River market')->assertDontSeeText('Winter market');
 });
+
+test('a pickup uses the organizer share frozen at checkout and older snapshots retain their original share', function () {
+    $offer = enrolledPickup($this);
+    $legacy = paidPickup($this, $offer);
+    $rates = app(MarketplaceRates::class);
+    \App\Services\Marketplace\PilotPolicy::publish(['pickup_reward_bps' => 350], 1, $this->staff);
+    $line = ['listing_id' => $this->listing->id, 'maker_id' => $this->maker->id, 'quantity' => 3,
+        'pickup_terms' => app(EventPickupOffers::class)->snapshot($offer), ...$rates->checkoutAmounts($this->listing, $rates->global())];
+    $snapshot = $rates->allocateOrderFees([$line])[0];
+    \App\Services\Marketplace\PilotPolicy::publish(['pickup_reward_bps' => 0], 2, $this->staff);
+    $next = $legacy->line->replicate()->fill(['provider_line_gid' => 'li_'.Str::random(10)]);
+    $next->save();
+    app(EventPickupSettlement::class)->register($next, $snapshot);
+    expect($legacy->fresh()->terms['organizer_total_cents'])->toBe(180)
+        ->and(EventPickupLine::findOrFail($next->id)->terms['organizer_total_cents'])->toBe(315)
+        ->and($rates->allocateOrderFees([$line])[0]['pickup_reward_bps'])->toBe(0);
+});

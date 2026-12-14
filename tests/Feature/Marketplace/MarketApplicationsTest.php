@@ -7,10 +7,14 @@ use App\Models\Marketplace\Market;
 use App\Models\Marketplace\MarketCall;
 use App\Models\Marketplace\MarketOrganizer;
 use App\Models\Marketplace\Membership;
+use App\Models\Marketplace\Operation;
 use App\Models\Marketplace\VendorAccount;
 use App\Models\User;
+use App\Services\Marketplace\BoothFees;
 use App\Services\Marketplace\MarketApplications;
 use App\Services\Marketplace\MarketPlan;
+use App\Services\Marketplace\MarketProgramHq;
+use App\Services\Marketplace\PilotPolicy;
 use Illuminate\Routing\RouteCollection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
@@ -325,7 +329,8 @@ test('only fully paid confirmed booths enter the opt-in event estimate with the 
     $this->withSession($this->org)->post($this->manage.'/settings', $this->settings)->assertSessionHasNoErrors();
     $plan = app(MarketPlan::class);
     $this->get($this->manage)->assertOk()->assertSee('Your first enrolled event is free.')->assertDontSee('$149');
-    $plan->enroll($this->market->id, $this->organizer, 0);
+    $offer = $plan->quote($this->market->id, $this->organizer->id);
+    $plan->enroll($this->market->id, $this->organizer, 0, $offer['fingerprint'], $offer['payer']);
     $second = $this->market->replicate();
     $second->slug = 'second-fair';
     $second->save();
@@ -338,7 +343,90 @@ test('only fully paid confirmed booths enter the opt-in event estimate with the 
         VendorAccount::create(['market_id' => $second->id, 'name' => 'Shop '.$id, 'status' => 'confirmed', 'fee_cents' => 1000, 'paid_cents' => 1000]);
     }
     $quote = $plan->quote($second->id, $this->organizer->id);
-    expect($quote['paid'])->toBe(52)->and($quote['cents'])->toBe(4000)->and($quote['cap'])->toBe(4000)
+    expect($quote['paid'])->toBe(52)->and($quote['cents'])->toBe(5200)->and($quote['cap'])->toBe(7500)
         ->and(MarketPlan::price(52, true, false))->toBe(3000)->and(MarketPlan::price(2, true, false))->toBe(150);
-    $this->get($this->host.'/organizer/markets/'.$second->id.'/applications')->assertOk()->assertSee('$40.00');
+    $this->get($this->host.'/organizer/markets/'.$second->id.'/applications')->assertOk()->assertSee('$52.00')->assertSee('$75.00');
+});
+
+test('booking offers reject stale terms even when the cap is unchanged and preserve enrollment after HQ updates', function () {
+    $actor = User::factory()->create();
+    PilotPolicy::publish(['first_event_free' => false], 1, $actor);
+    $url = $this->host.'/organizer/markets/'.$this->market->id.'/payments';
+    $plans = app(MarketPlan::class);
+    $quote = fn () => $plans->quote($this->market->id, $this->organizer->id);
+    $this->withSession($this->org)->get($url)->assertOk()->assertSee('2.5% online')->assertSee('Vendor pays')->assertSee('$75.00');
+    $form = ['action' => 'enroll', 'agree' => 1, 'maximum' => 7500, 'payer' => 'split', 'fingerprint' => $quote()['fingerprint']];
+    $this->post($url, ['payer' => 'other'] + $form)->assertSessionHasErrors('payer');
+    PilotPolicy::publish(['booth_bps' => 300], 2, $actor);
+    $this->post($url, $form)->assertConflict();
+    $form['fingerprint'] = $quote()['fingerprint'];
+    $this->withSession($this->owner)->post($url, $form)->assertNotFound();
+    $this->withSession($this->org)->post($url, $form)->assertRedirect()->assertSessionHasNoErrors();
+    $this->post($url, $form)->assertConflict();
+    PilotPolicy::publish(['booth_bps' => 350, 'booth_cap_cents' => 9000, 'offline_cents' => 135], 3, $actor);
+    expect($quote())->toMatchArray(['terms' => 'pilot-2', 'version' => 3, 'payer' => 'split', 'bps' => 300, 'cap' => 7500, 'offline_cents' => 100]);
+    $this->get($url)->assertOk()->assertSee('3% online')->assertSee('Split equally')->assertDontSee('Enroll this event');
+});
+
+test('one hundred online bookings share one cap across deposits and balances without booking revenue', function () {
+    PilotPolicy::publish(['first_event_free' => false], 1, User::factory()->create());
+    $market = $this->market->id;
+    $plans = app(MarketPlan::class);
+    $terms = $plans->quote($market, $this->organizer->id);
+    $plans->enroll($market, $this->organizer, 7500, $terms['fingerprint'], $terms['payer']);
+    foreach (range(1, 100) as $i) {
+        VendorAccount::create(['market_id' => $market, 'name' => 'Craft '.$i, 'status' => 'confirmed',
+            'fee_cents' => 10000, 'paid_cents' => 10000, 'ledger' => [
+                ['kind' => 'payment', 'method' => 'square', 'cents' => 2500],
+                ['kind' => 'payment', 'method' => 'square', 'cents' => 7500],
+            ]]);
+    }
+    $quote = $plans->quote($market, $this->organizer->id);
+    expect($quote)->toMatchArray(['paid' => 100, 'cents' => 7500, 'gross' => 25000, 'vendor_credit' => 17500, 'organizer_credit' => 0])
+        ->and(array_unique(array_column($quote['rows'], 'vendor_credit')))->toBe([175])
+        ->and(app(MarketProgramHq::class)->snapshot())->toMatchArray(['volume' => 1000000, 'pilot_estimate' => 7500, 'pilot_collected' => null, 'pilot_vendor_credits' => 17500]);
+    $this->withSession($this->org)->get($this->host.'/organizer/markets/'.$market.'/payments')
+        ->assertOk()->assertSee('$175.00 vendors')->assertSee('Craft 25')->assertSee('$1.75 credit')->assertSee('No credits have been issued.');
+    expect(Operation::where('kind', 'booth_sandbox_credit')->exists())->toBeFalse();
+});
+
+test('a pilot-1 enrollment stays on its original rate even for verified online payments', function () {
+    $market = $this->market->id;
+    Operation::create(['uuid' => (string) Str::uuid(), 'kind' => 'event_pilot', 'subject_id' => $market, 'status' => 'enrolled',
+        'payload' => ['identity_id' => $this->organizer->id, 'key' => 'organizer-'.$this->organizer->id,
+            'discount' => false, 'free' => false, 'terms' => 'pilot-1', 'cap' => 4000]]);
+    VendorAccount::create(['market_id' => $market, 'name' => 'Craft', 'status' => 'confirmed',
+        'paid_cents' => 10000, 'fee_cents' => 10000, 'ledger' => [['kind' => 'payment', 'method' => 'square', 'cents' => 10000]]]);
+    expect(app(MarketPlan::class)->quote($market, $this->organizer->id))->toMatchArray(['cents' => 100, 'cap' => 4000, 'vendor_credit' => 0]);
+    $this->withSession($this->org)->get($this->host.'/organizer/markets/'.$market.'/payments')
+        ->assertOk()->assertSee('Your original rate is $1.00')->assertSee('$40.00')->assertDontSee('2.5% online');
+});
+
+test('mixed tender credits stay proportional to the cent regardless of query order or payment splits', function () {
+    $terms = ['terms' => 'pilot-2', 'free' => false, 'cap' => 250, 'bps' => 250, 'offline_cents' => 100, 'payer' => 'vendor'];
+    $booths = [];
+    foreach ([1 => 10000, 2 => 6000, 3 => 10000] as $id => $fee) {
+        $ledger = [['kind' => 'payment', 'method' => 'square', 'cents' => $fee]];
+        if ($id === 3) {
+            $ledger[] = ['kind' => 'refund', 'method' => 'square', 'cents' => $fee];
+            $ledger[] = ['kind' => 'payment', 'method' => 'cash', 'cents' => $fee];
+        }
+        $booths[] = new VendorAccount(['id' => $id, 'fee_cents' => $fee, 'ledger' => $ledger]);
+    }
+    $fees = BoothFees::estimate($terms, $booths);
+    expect($fees)->toMatchArray(['cents' => 250, 'gross' => 500, 'vendor_credit' => 200, 'organizer_credit' => 50])
+        ->and(array_column($fees['rows'], 'vendor_credit'))->toBe([125, 75, 0])
+        ->and(BoothFees::charge(['payer' => 'split'] + $terms, 7000, true))->toBe(['vendor' => 87, 'organizer' => 88])
+        ->and(BoothFees::charge(['payer' => 'organizer'] + $terms, 7000, true))->toBe(['vendor' => 0, 'organizer' => 175])
+        ->and(BoothFees::estimate(['free' => true] + $terms, $booths)['gross'])->toBe(0)
+        ->and(BoothFees::estimate(['cap' => 0] + $terms, $booths)['gross'])->toBe(0);
+    foreach (array_keys(BoothFees::PAYERS) as $payer) {
+        foreach ([1, 23, 127, 251, 499, 510] as $cap) {
+            $policy = compact('payer', 'cap') + $terms;
+            $fees = BoothFees::estimate($policy, $booths);
+            expect($fees)->toBe(BoothFees::estimate($policy, array_reverse($booths)))
+                ->and($fees['cents'])->toBe(min(500, $cap))
+                ->and($fees['vendor_credit'] + $fees['organizer_credit'])->toBe(500 - $fees['cents']);
+        }
+    }
 });

@@ -23,15 +23,24 @@ final class MarketProgramHq
         $vendors = VendorAccount::query()->selectRaw("SUM(paid_cents) AS volume,
             SUM(CASE WHEN status IN ('invited','confirmed') AND fee_cents > paid_cents THEN fee_cents-paid_cents ELSE 0 END) AS outstanding,
             SUM(CASE WHEN status = 'invited' AND hold_until <= ? AND fee_cents > paid_cents THEN 1 ELSE 0 END) AS overdue", [now()])->first();
-        $confirmed = VendorAccount::where('status', 'confirmed')->where('fee_cents', '>', 0)->whereColumn('paid_cents', '>=', 'fee_cents')
-            ->groupBy('market_id')->selectRaw('market_id, count(*) AS booths')->pluck('booths', 'market_id');
-        $pilotEstimate = $paidBooths = $enrollments = 0;
-        foreach (Operation::where('kind', 'event_pilot')->where('status', 'enrolled')->cursor() as $plan) {
-            $terms = $plan->payload;
-            $count = (int) ($confirmed[$plan->subject_id] ?? 0);
-            $paidBooths += $count;
-            $pilotEstimate += MarketPlan::price($count, $terms['discount'], $terms['free']);
-            $enrollments++;
+        $pilotEstimate = $paidBooths = $enrollments = $vendorCredits = $organizerCredits = $review = 0;
+        $plans = Operation::where('kind', 'event_pilot')->where('status', 'enrolled');
+        foreach ($plans->lazyById(50)->chunk(50) as $batch) {
+            $ids = $batch->pluck('subject_id')->all();
+            $confirmed = BoothFees::paidBooths()->whereIn('market_id', $ids)->get()->groupBy('market_id');
+            $closed = Operation::where(['kind' => 'booth_fee_closeout', 'status' => 'estimated'])
+                ->whereIn('subject_id', $ids)->get()->keyBy('subject_id');
+            foreach ($batch as $plan) {
+                $estimate = BoothFees::estimate($plan->payload, $confirmed[$plan->subject_id] ?? []);
+                $paidBooths += $estimate['paid'];
+                $pilotEstimate += $estimate['cents'];
+                $vendorCredits += $estimate['vendor_credit'];
+                $organizerCredits += $estimate['organizer_credit'];
+                if (isset($closed[$plan->subject_id]) && $closed[$plan->subject_id]->result !== $estimate) {
+                    $review++;
+                }
+                $enrollments++;
+            }
         }
         $desk = [];
         $due = $checks = $snapChecks = $unreported = 0;
@@ -69,6 +78,7 @@ final class MarketProgramHq
             'open_invoices' => BoothInvoice::whereNotNull('open_vendor')->count(),
             'invoice_review' => BoothInvoice::whereNotNull('open_vendor')->where('state', 'review')->count(),
             'paid_booths' => $paidBooths, 'pilot_estimate' => $pilotEstimate, 'enrollments' => $enrollments,
+            'pilot_vendor_credits' => $vendorCredits, 'pilot_organizer_credits' => $organizerCredits, 'pilot_review' => $review,
             // Enrollment and booth receipts are not evidence of a payment to the platform.
             'pilot_collected' => null,
             'reimbursements' => $due, 'checks' => $checks, 'snap_checks' => $snapChecks, 'unreported' => $unreported, 'organizers' => $desk,

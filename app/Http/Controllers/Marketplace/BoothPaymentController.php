@@ -5,6 +5,9 @@ namespace App\Http\Controllers\Marketplace;
 use App\Http\Controllers\Controller;
 use App\Models\Marketplace\BoothInvoice;
 use App\Models\Marketplace\Operation;
+use App\Models\Marketplace\VendorAccount;
+use App\Services\Marketplace\BoothFees;
+use App\Services\Marketplace\BoothFeeSandbox;
 use App\Services\Marketplace\BoothInvoices;
 use App\Services\Marketplace\MarketApplications;
 use App\Services\Marketplace\MarketplaceAccess;
@@ -14,6 +17,7 @@ use App\Services\Pos\SquareClient;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 
 class BoothPaymentController extends Controller
 {
@@ -35,19 +39,46 @@ class BoothPaymentController extends Controller
         $available = $this->invoices->enabled();
         $quote = $plans->quote($marketId, $identity->id);
         $records = BoothInvoice::where('market_id', $marketId)->latest('id')->paginate(30);
+        $closeout = Operation::where(['kind' => 'booth_fee_closeout', 'subject_id' => $marketId, 'status' => 'estimated'])->first();
+        $credits = array_filter($quote['rows'], fn ($row) => $row['vendor_credit'] > 0);
+        $names = $credits ? VendorAccount::where('market_id', $marketId)->whereIn('id', array_keys($credits))->pluck('name', 'id') : [];
+        $sandbox = BoothFeeSandbox::enabled() && $binding && $binding->payload['identity_id'] === $identity->id
+            && $quote['enrolled'] && ($quote['terms'] ?? null) === 'pilot-2' && $quote['cap'] && $quote['bps'];
+        $testVendors = $sandbox && $market->ends_at->isFuture()
+            ? VendorAccount::where('market_id', $marketId)->whereIn('status', VendorAccount::ACTIVE)
+                ->whereNotNull('accepted_at')->where('paid_cents', 0)->where('fee_cents', '>', 0)
+                ->whereNotIn('id', BoothInvoice::whereNotNull('open_vendor')->select('open_vendor'))->get() : [];
+        $testCredits = $sandbox ? Operation::where(['kind' => 'booth_sandbox_credit', 'subject_id' => $marketId])
+            ->whereIn('status', ['queued', 'review', 'pending', 'refunded'])->get() : [];
 
-        return view('marketplace.booth-payments', compact('market', 'binding', 'available', 'quote', 'records', 'identity'));
+        return response()->view('marketplace.booth-payments', compact('market', 'binding', 'available', 'quote', 'records',
+            'identity', 'closeout', 'credits', 'names', 'sandbox', 'testVendors', 'testCredits'))->header('Cache-Control', 'private, no-store');
     }
 
     public function update(Request $request, int $marketId, MarketPlan $plans)
     {
         $identity = $this->member($request);
-        $action = $request->validate(['action' => 'required|in:connect,enroll,issue,verify,cancel,retry'])['action'];
+        $action = $request->validate(['action' => 'required|in:connect,enroll,issue,verify,cancel,retry,sandbox-pay,sandbox-refund'])['action'];
         if ($action === 'enroll') {
-            $request->validate(['agree' => 'accepted', 'maximum' => 'required|integer|min:0|max:4000']);
-            $plans->enroll($marketId, $identity, $request->integer('maximum'));
+            $data = $request->validate(['agree' => 'accepted', 'maximum' => 'required|integer|min:0|max:10000000',
+                'fingerprint' => 'required|string|size:64', 'payer' => ['required', Rule::in(array_keys(BoothFees::PAYERS))]]);
+            $plans->enroll($marketId, $identity, $request->integer('maximum'), $data['fingerprint'], $data['payer']);
 
             return back()->with('status', 'Enrolled for this event. No charge has been made.');
+        }
+        if (in_array($action, ['sandbox-pay', 'sandbox-refund'], true)) {
+            abort_unless(BoothFeeSandbox::enabled(), 403);
+            $request->validate(['test' => 'accepted']);
+            $sandbox = app(BoothFeeSandbox::class);
+            if ($action === 'sandbox-pay') {
+                $request->validate(['vendor_id' => 'required|integer|min:1', 'revision' => 'required|integer|min:1']);
+                $sandbox->pay($marketId, $identity, $request->integer('vendor_id'), $request->integer('revision'));
+            } else {
+                $request->validate(['credit_id' => 'required|integer|min:1']);
+                $sandbox->refund($marketId, $identity, $request->integer('credit_id'));
+            }
+
+            return back()->with('status', 'Sandbox transaction verified. No real money moved.');
         }
         abort_unless($this->invoices->enabled(), 403);
         if ($action === 'connect') {

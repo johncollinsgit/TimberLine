@@ -103,7 +103,7 @@ class MakerPlus
         abort_unless($this->digestReady(), 409, 'Market Monday must be ready before a trial can start.');
 
         return (bool) DB::table('maker_plus_trials')->insertOrIgnore([
-            'maker_id' => $maker, 'started_at' => now(), 'ends_at' => now()->addDays(30),
+            'maker_id' => $maker, 'started_at' => now(), 'ends_at' => now()->addDays(PilotPolicy::current()['trial_days']),
         ]);
     }
 

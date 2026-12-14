@@ -20,6 +20,9 @@
             <form method="post" action="/pos/setup/square" class="stack">@csrf
                 <input type="hidden" name="tenant_id" value="{{ $tenant->id }}">
                 <input type="hidden" name="booth_invoices" value="1">
+                @if(\App\Services\Marketplace\BoothFeeSandbox::enabled())
+                    <label><input type="checkbox" name="booth_sandbox_fees" value="1"> Allow application fee testing in Square Sandbox</label>
+                @endif
                 <p>Square needs permission to manage invoice recipients, orders and invoices. After approval, return to your market to choose the verified location.</p>
                 <button class="button secondary">Authorize Square invoicing</button>
             </form>

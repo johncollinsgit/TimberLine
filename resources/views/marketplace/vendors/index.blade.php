@@ -11,9 +11,10 @@
 @endphp
 <div class="page-shell mm-call vendor-desk">
     <nav class="inline-actions" aria-label="Manage this date">
-        <a class="text-link" href="{{ route('marketplace.public.organizer.dashboard') }}">Market dashboard</a>
+        <a class="text-link" href="{{ route('marketplace.public.organizer.dashboard', ['date' => $market->id, 'when' => $market->ends_at->isPast() ? 'past' : null]) }}">Market dashboard</a>
         <a class="text-link" href="{{ route('marketplace.public.applications.manage', $market->id) }}#review">Applications</a>
-        <a class="text-link" href="{{ route('marketplace.public.applications.manage', $market->id) }}#booths">Booth map</a>
+        <a class="text-link" href="{{ route('marketplace.public.organizer.layout', $market->id) }}">Booth map</a>
+        <a class="text-link" href="{{ route('marketplace.public.organizer.messages', ['marketId' => $market->id, 'channel' => 'vendors']) }}">Vendor messages</a>
     </nav>
     <h1>Vendor desk</h1>
     <p><strong>{{ $market->name }}</strong> · {{ $market->dateLabel() }}</p>

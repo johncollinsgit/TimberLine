@@ -24,6 +24,10 @@
 @section('content')
 @php($usd = static fn($v) => ($v<0?'−':'').'$'.number_format(abs($v)/100,2))
 <div class="hq">
+    @if(app(\App\Services\Marketplace\MarketplaceAccess::class)->canConfirmOrganizer(auth()->user()))
+    <a class="text-link" href="{{ route('marketplace.operator.pilot') }}">Rates &amp; program settings</a>
+    @if(Route::has('marketplace.operator.wholesale'))<a class="text-link" href="{{ route('marketplace.operator.wholesale') }}">Wholesale partners</a>@endif
+    @endif
     <div class="heading-row">
         <div><span class="eyebrow">{{ $from->format('M j, Y') }} – {{ $to->format('M j, Y') }} · Eastern</span><h1>Markets &amp; Makers HQ</h1></div>
         <nav class="period" aria-label="Reporting period">@foreach([7,30,90,365] as $n)<a href="?days={{ $n }}" @if($days === $n) aria-current="page" @endif>{{ $n }} days</a>@endforeach</nav>
@@ -48,10 +52,34 @@
             @endforeach
         </section>
         <section class="box"><h2>Needs your attention</h2><p class="muted">Open items across all dates</p>
+            @if(($messageReports ?? collect())->isNotEmpty())
+                <details><summary>Reported event messages ({{ $messageReports->count() }})</summary>
+                @foreach($messageReports as $report)
+                    <form method="post" action="{{ route('marketplace.operator.market-messages.review',$report->id) }}">@csrf
+                        <strong>Event #{{ $report->subject_id }} · {{ $report->payload['name'] }}</strong>
+                        <p style="overflow-wrap:anywhere">{{ $report->payload['body'] }}</p>
+                        @if($report->payload['attachment'])<p>Includes a private attachment</p>@endif
+                        <button class="button compact secondary" name="decision" value="keep">Keep</button>
+                        <button class="button compact" name="decision" value="hide">Hide message</button>
+                    </form>
+                @endforeach
+                </details>
+            @endif
             @foreach($attention as [$label,$count,$url])<a href="{{ $url }}" @class(['row','todo'=>$count>0])><span>{{ $label }}</span><b>{{ $count }}</b></a>@endforeach
             <p class="muted"><a href="{{ route('marketplace.operator.launch') }}">Checkout readiness</a> · <a href="{{ route('marketplace.operator.sellers') }}">Seller readiness</a> · <a href="{{ route('marketplace.operator.support') }}">Support inbox</a> · <a href="{{ route('marketplace.operator.videos') }}">Video review</a></p>
         </section>
     </div>
+    <section class="box">
+        <h2>After operating costs</h2>
+        @if($earnings['development'] || $earnings['overhead'])
+        <div class="row"><span>Allocated Codex costs</span><b>{{ $usd($earnings['development']) }}</b></div>
+        <div class="row"><span>Other overhead</span><b>{{ $usd($earnings['overhead']) }}</b></div>
+        <div class="row"><span>Estimated balance</span><b>{{ $usd($earnings['after_costs']) }}</b></div>
+        <p>Direct contribution plus matched Shopify payments, less current monthly costs prorated over 30 days. Excludes other programs and unverified amounts.</p>
+        @else
+        <p>Set the monthly Codex allocation and overhead in program settings for a cost estimate.</p>
+        @endif
+    </section>
     @if($earnings['orders'])
     @php($ceiling=max(1,max(array_column($earnings['trend'],'net'))))
     <section class="box" style="margin-bottom:18px">

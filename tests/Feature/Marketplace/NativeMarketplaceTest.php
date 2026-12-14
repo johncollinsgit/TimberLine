@@ -130,7 +130,7 @@ test('native checkout reserves only allocated stock and pays the dedicated merch
     $f['listing']->update(['lead_time' => 'Ready in September']);
     $order = app(MarketplaceNativeCheckout::class)->reconcile($checkout);
     app(MarketplaceNativeCheckout::class)->reconcile($checkout->fresh());
-    expect(Order::count())->toBe(1)->and($order->merchandise_cents)->toBe(5000)->and($order->discount_cents)->toBe(500)->and($order->lines()->first()->maker_unit_cents)->toBe(4480)->and($order->processing_cost_cents)->toBe(188)->and(StockReservation::first()->committed_at)->not->toBeNull()->and(InventoryLevel::sum('quantity'))->toBe(4)->and(LedgerEntry::whereNotNull('eligible_at')->count())->toBe(0);
+    expect(Order::count())->toBe(1)->and($order->merchandise_cents)->toBe(5000)->and($order->discount_cents)->toBe(500)->and($order->lines()->first()->maker_unit_cents)->toBe(4325)->and($order->processing_cost_cents)->toBe(188)->and(StockReservation::first()->committed_at)->not->toBeNull()->and(InventoryLevel::sum('quantity'))->toBe(4)->and(LedgerEntry::whereNotNull('eligible_at')->count())->toBe(0);
     $buyer = Identity::create(['email' => 'buyer@native.example.test', 'active' => true]);
     $this->withSession(['marketplace_identity' => $buyer->id])->get('https://marketsandmakers.test/account/orders/'.$order->id)
         ->assertOk()->assertSee('Ready in five days')->assertDontSee('Ready in September');
@@ -186,7 +186,7 @@ test('a video sale uses the accepted native fee, commits stock once and credits 
     $order = $service->reconcile($checkout);
     $service->reconcile($checkout->fresh());
     $line = $order->lines()->sole();
-    expect($line->video_tag_id)->toBe($tag->id)->and($line->maker_unit_cents)->toBe(4480)
+    expect($line->video_tag_id)->toBe($tag->id)->and($line->maker_unit_cents)->toBe(4325)
         ->and($sales->forTags($f['maker'], [$tag->id]))->toBe([])->and(InventoryLevel::sum('quantity'))->toBe(4);
     // The reporting fixture now represents a verified live payment. Provider calls remain faked.
     $order->update(['test_mode' => false, 'review_required' => false]);
@@ -224,7 +224,7 @@ test('native refunds include verified tax and reverse original supplier terms wi
     $uuid = (string) Str::uuid();
     $service->refund($line, 1, 600, 5457, $uuid, 1);
     $service->refund($line, 1, 600, 5457, $uuid, 1);
-    expect(count($refunds))->toBe(1)->and($line->fresh()->refunded_quantity)->toBe(1)->and(LedgerEntry::where('kind', 'refund')->sum('amount_cents'))->toBe(-4480)->and(InventoryLevel::sum('quantity'))->toBe(4)->and($order->fresh()->shipping_refunds['re_nativefixture']['status'])->toBe('review');
+    expect(count($refunds))->toBe(1)->and($line->fresh()->refunded_quantity)->toBe(1)->and(LedgerEntry::where('kind', 'refund')->sum('amount_cents'))->toBe(-4325)->and(InventoryLevel::sum('quantity'))->toBe(4)->and($order->fresh()->shipping_refunds['re_nativefixture']['status'])->toBe('review');
 });
 
 test('an approved supplier statement checks the original Stripe dispute history before recording a bank payment', function (): void {
@@ -445,7 +445,7 @@ test('canonical Wallet receipts settle native stock once and post tax before sup
     config(['marketplace.checkout_enabled' => false, 'marketplace.shop_pay_enabled' => false]);
     $order = $wallet->reconcile($checkout->fresh());
     $wallet->reconcile($checkout->fresh());
-    expect(Order::count())->toBe(1)->and($order->provider)->toBe('shop_pay')->and($order->review_required)->toBeFalse()->and($order->discount_cents)->toBe(500)->and($order->lines()->first()->maker_unit_cents)->toBe(4480)->and(StockReservation::first()->committed_at)->not->toBeNull()->and(InventoryLevel::sum('quantity'))->toBe(4)->and(\App\Models\Marketplace\Operation::where('kind', 'wallet_tax_sale')->count())->toBe(1);
+    expect(Order::count())->toBe(1)->and($order->provider)->toBe('shop_pay')->and($order->review_required)->toBeFalse()->and($order->discount_cents)->toBe(500)->and($order->lines()->first()->maker_unit_cents)->toBe(4325)->and(StockReservation::first()->committed_at)->not->toBeNull()->and(InventoryLevel::sum('quantity'))->toBe(4)->and(\App\Models\Marketplace\Operation::where('kind', 'wallet_tax_sale')->count())->toBe(1);
     Http::assertSent(fn ($r) => str_contains($r->url(), 'create_from_calculation') && $r['calculation'] === 'taxcalc_walletfixture');
 });
 
@@ -535,7 +535,7 @@ test('signed Wallet callbacks work with checkout off and refunded supplier and t
     $provider['refunds'] = [['id' => 'gid://shopify/Refund/850', 'totalRefundedSet' => ['shopMoney' => ['amount' => '48.15']], 'refundLineItems' => ['nodes' => [['quantity' => 1, 'lineItem' => ['id' => 'gid://shopify/LineItem/801']]], 'pageInfo' => ['hasNextPage' => false]], 'refundShippingLines' => ['nodes' => [], 'pageInfo' => ['hasNextPage' => false]], 'transactions' => ['nodes' => [['kind' => 'REFUND', 'status' => 'SUCCESS', 'amountSet' => ['shopMoney' => ['amount' => '48.15']]]], 'pageInfo' => ['hasNextPage' => false]]]];
     $wallet->reconcile($checkout->fresh());
     $wallet->reconcile($checkout->fresh());
-    expect(Order::first()->lines()->first()->refunded_quantity)->toBe(1)->and(LedgerEntry::where('kind', 'refund')->sum('amount_cents'))->toBe(-4480)->and(\App\Models\Marketplace\Operation::where('kind', 'wallet_tax_refund')->count())->toBe(1);
+    expect(Order::first()->lines()->first()->refunded_quantity)->toBe(1)->and(LedgerEntry::where('kind', 'refund')->sum('amount_cents'))->toBe(-4325)->and(\App\Models\Marketplace\Operation::where('kind', 'wallet_tax_refund')->count())->toBe(1);
     Http::assertSent(fn ($r) => str_contains($r->url(), 'create_reversal') && $r['flat_amount'] === -4815);
 });
 
@@ -697,7 +697,7 @@ test('PayPal approval captures only server-priced merchant orders and preserves 
     $service = app(\App\Services\Marketplace\MarketplacePayPal::class);
     $order = $service->capture($checkout);
     $service->capture($checkout->fresh());
-    expect($state['captures'])->toBe(1)->and(Order::count())->toBe(1)->and($order->provider)->toBe('paypal')->and($order->review_required)->toBeFalse()->and($order->processing_cost_cents)->toBe(190)->and($order->lines()->first()->maker_unit_cents)->toBe(4480)->and(InventoryLevel::sum('quantity'))->toBe(4)->and(StockReservation::first()->committed_at)->not->toBeNull();
+    expect($state['captures'])->toBe(1)->and(Order::count())->toBe(1)->and($order->provider)->toBe('paypal')->and($order->review_required)->toBeFalse()->and($order->processing_cost_cents)->toBe(190)->and($order->lines()->first()->maker_unit_cents)->toBe(4325)->and(InventoryLevel::sum('quantity'))->toBe(4)->and(StockReservation::first()->committed_at)->not->toBeNull();
 });
 test('PayPal merchant delivery or price changes fail before capture', function (): void {
     $f = nativePayPalFixture();
@@ -754,7 +754,7 @@ test('original PayPal refunds reconcile lost responses with tax and supplier rev
     expect($order->fresh()->review_required)->toBeTrue()->and(\App\Models\Marketplace\Operation::where('uuid', $uuid)->value('status'))->toBe('unknown');
     $service->reconcile($checkout->fresh());
     $service->refund($line->fresh(), 1, 600, 5457, $uuid, 1);
-    expect($state['refund_calls'])->toBe(1)->and($line->fresh()->refunded_quantity)->toBe(1)->and(LedgerEntry::where('kind', 'refund')->sum('amount_cents'))->toBe(-4480)->and($order->fresh()->shipping_refunds['REFUNDFIXTURE01']['amount_cents'])->toBe(600)->and(InventoryLevel::sum('quantity'))->toBe(4);
+    expect($state['refund_calls'])->toBe(1)->and($line->fresh()->refunded_quantity)->toBe(1)->and(LedgerEntry::where('kind', 'refund')->sum('amount_cents'))->toBe(-4325)->and($order->fresh()->shipping_refunds['REFUNDFIXTURE01']['amount_cents'])->toBe(600)->and(InventoryLevel::sum('quantity'))->toBe(4);
     Http::assertSent(fn ($r) => str_contains($r->url(), 'create_reversal') && $r['flat_amount'] === -5457);
 });
 test('PayPal verified callbacks deduplicate while collection is off and reject invalid verification', function (): void {
@@ -836,7 +836,7 @@ test('multiple maker PayPal shipping has one charge and balanced maker obligatio
     $checkout->refresh();
     $state['provider']['status'] = 'APPROVED';
     $order = app(\App\Services\Marketplace\MarketplacePayPal::class)->capture($checkout);
-    expect($order->lines()->count())->toBe(2)->and($state['captures'])->toBe(1)->and($order->shipping_cents)->toBe(1200)->and($order->lines()->sum('shipping_credit_cents'))->toBe(1200)->and(LedgerEntry::where('kind', 'merchandise')->sum('amount_cents'))->toBe(8985)->and($order->total_cents)->toBe(10914);
+    expect($order->lines()->count())->toBe(2)->and($state['captures'])->toBe(1)->and($order->shipping_cents)->toBe(1200)->and($order->lines()->sum('shipping_credit_cents'))->toBe(1200)->and(LedgerEntry::where('kind', 'merchandise')->sum('amount_cents'))->toBe(8675)->and($order->total_cents)->toBe(10914);
 });
 test('PayPal pickup uses the frozen market address for tax instead of the buyers billing location', function (): void {
     $f = nativePayPalFixture();
