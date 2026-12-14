@@ -38,9 +38,20 @@ class WatershedWorkspaceController extends Controller
         $shared = app(SoccerStore::class);
         $term = app(WatershedRegistration::class)->term($t->id);
         $families = $shared->query('families', $t->id)->get()->mapWithKeys(fn ($f) => [$f->id => ['id' => $f->id, 'email' => $f->email, 'name' => $shared->decrypt($f->profile)['parentName'] ?? $f->email, 'preapproved' => (bool) $s->query('family_states', $t->id)->where('family_id', $f->id)->value('preapproved')]]);
-        $apps = $s->query('applications', $t->id)->where('term_id', $term->id)->latest('created_at')->get()->map(fn ($a) => [...(array) $a, 'data' => $s->decrypt($a->payload), 'releases' => $s->query('releases', $t->id)->where('application_id', $a->id)->get(['id', 'player_id', 'signed_at'])]);
+        $rows = $s->query('applications', $t->id)->where('term_id', $term->id)->latest('created_at')->get();
+        $invoices = $s->query('invoices', $t->id)->whereIn('application_id', $rows->pluck('id'))
+            ->get(['application_id', 'status', 'amount_cents', 'paid_at'])->keyBy('application_id');
+        $releases = $s->query('releases', $t->id)->whereIn('application_id', $rows->pluck('id'))
+            ->get(['application_id', 'id', 'player_id', 'signed_at'])->groupBy('application_id');
+        $apps = $rows->map(fn ($a) => [
+            ...(array) $a,
+            'data' => $s->decrypt($a->payload),
+            'invoice' => $invoices->get($a->id),
+            'releases' => $releases->get($a->id, collect()),
+        ]);
 
-        return view('watershed.workspace', ['tenant' => $t, 'term' => $term, 'families' => $families, 'applications' => $apps, 'classes' => WatershedPlacement::CLASSES, 'maximum' => app(WatershedPlacement::class)->maximum($term->school_year), 'imports' => $s->query('imports', $t->id)->whereNull('family_id')->get()->map(fn ($x) => ['id' => $x->id, ...$s->decrypt($x->payload)]), 'deliveries' => $s->query('deliveries', $t->id)->select('status')->get()->countBy('status')]);
+        return response()->view('watershed.workspace', ['tenant' => $t, 'term' => $term, 'families' => $families, 'applications' => $apps, 'classes' => WatershedPlacement::CLASSES, 'maximum' => app(WatershedPlacement::class)->maximum($term->school_year), 'imports' => $s->query('imports', $t->id)->whereNull('family_id')->get()->map(fn ($x) => ['id' => $x->id, ...$s->decrypt($x->payload)]), 'deliveries' => $s->query('deliveries', $t->id)->select('status')->get()->countBy('status')])
+            ->header('Cache-Control', 'private, no-store');
     }
 
     public function action(Request $r, string $action)
