@@ -62,7 +62,8 @@ test('clips open muted, swipe between films and load comments, saves and shoppin
     const toggle=active.locator('button.clip-more');
     const comment=active.locator('button.clip-comment');
     const like = active.locator('[data-video-like]');
-    await expect(active.locator('[data-video-views]')).toBeVisible();
+    await expect(active.locator('[data-video-views]')).toBeHidden();
+    await expect(page.locator('.market-masthead,.site-footer')).toHaveCount(0);
     await expect(like).toBeHidden();
     await page.route('**/watch/*/like', route => route.fulfill({json:{liked:true, likes:1}}));
     await expect(comment).toBeHidden();
@@ -101,10 +102,47 @@ test('clips open muted, swipe between films and load comments, saves and shoppin
     await expect(page.locator('body')).toHaveAttribute('data-shared-clip', (await active.getAttribute('data-share-url'))!);
     await toggle.click();
     await active.locator('button.clip-info').click();
+    await expect(active.locator('[data-video-views]')).toBeVisible();
     await expect(active.locator('[data-mm-view="chapters"]')).toBeVisible();
     await page.keyboard.press('Escape');
     await page.keyboard.press('ArrowUp');
     await expect(active.locator('[data-watch-save]')).toHaveAttribute('aria-pressed','true');
+    expect(errors).toEqual([]);
+});
+
+test('one timed product opens a small drawer and keeps a paused Short in place', async ({page}) => {
+    const {errors, shopLoads} = await openGuide(page, false, true);
+    const active = page.locator('[data-clip][data-current]');
+    await page.keyboard.press('ArrowDown');
+    await expect(active.locator('.clip-name')).toHaveText('Throwing a cup');
+    const video = active.locator('video[data-watch-player]');
+    await expectPlayback(video);
+    await video.evaluate((v:HTMLVideoElement) => { v.pause(); v.currentTime = 1; });
+    const tag = active.locator('[data-clip-cues]');
+    await expect(tag).toBeHidden();
+    await video.evaluate((v:HTMLVideoElement) => v.currentTime = 2.5);
+    await expect(tag).toBeVisible();
+    await expect(tag).toContainText('Studio test cup');
+    await expect(tag).toContainText('$20.00');
+    await expect(tag.locator('img')).toBeVisible();
+    expect((await tag.boundingBox())!.y).toBeLessThan((await active.locator('.clip-maker').boundingBox())!.y);
+    expect(shopLoads()).toBe(0);
+    const id = await active.locator('[data-clip-product]').getAttribute('id');
+    await page.route('**/watch/*/shop', route => route.fulfill({json:{html:
+        '<div id="'+id+'" data-clip-product><a href="/products/studio-test-cup"><strong>Studio test cup</strong> 8 oz</a></div>'}}));
+    await tag.click();
+    const drawer = active.locator('dialog[data-sheet="shop"]');
+    await expect(drawer.getByRole('link', {name:/8 oz/})).toBeVisible();
+    await expect(drawer.locator('.clip-shop-maker')).toBeHidden();
+    await expect(video).toHaveJSProperty('paused', true);
+    await page.keyboard.press('Escape');
+    await expect(video).toHaveJSProperty('paused', true);
+    await video.evaluate((v:HTMLVideoElement) => v.currentTime = 4.5);
+    await expect(tag).toBeHidden();
+    await active.locator('button.clip-more').click();
+    await active.locator('button.clip-shop').click();
+    await expect(drawer.getByRole('link', {name:/8 oz/})).toBeVisible();
+    await expect(drawer.locator('.clip-shop-maker')).toBeVisible();
     expect(errors).toEqual([]);
 });
 

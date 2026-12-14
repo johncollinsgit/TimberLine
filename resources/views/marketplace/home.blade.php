@@ -3,12 +3,9 @@
 @push('head') @vite('resources/js/marketplace-videos.js') @endpush
 @section('masthead-title', 'feed-title')
 @section('content')
-<h1 id="feed-title" class="sr-only">The maker feed</h1>
-<div class="craft-floor community-floor">
-    <aside class="community-rail">
-        <div class="desktop-shortcuts"><h2>Your market</h2>@include('marketplace.partials.community-shortcuts')</div>
-    </aside>
-    <section id="feed" aria-labelledby="feed-title" class="craft-feed" data-feed-page="{{ $posts->currentPage() }}" data-feed-scope="{{ $feedScope }}">
+<div class="maker-discovery">
+    @include('marketplace.partials.feed-switch', ['markets' => false])
+    <section id="feed" aria-labelledby="feed-title" class="craft-feed discovery-grid" data-feed-page="{{ $posts->currentPage() }}" data-feed-scope="{{ $feedScope }}">
         @if($following)
             <div class="feed-filter"><strong>Following</strong><a class="text-link" href="{{ route('marketplace.public.home') }}#feed">All makers</a></div>
         @endif
@@ -32,15 +29,14 @@
             <span class="sr-only" data-feed-status role="status"></span>
         @endif
     </section>
-    <aside class="craft-board" aria-label="Maker and market directory">
+    <aside class="discovery-directory" aria-label="Maker and market directory">
         <section class="board-section" id="makers"><div class="board-heading"><h2>Maker directory</h2><a href="{{ route('marketplace.public.makers') }}">View all</a></div>
             @foreach($makers as $maker)
                 <a class="board-maker" href="{{ route('marketplace.public.maker', $maker->slug) }}">@include('marketplace.partials.craft-avatar')<span><strong>{{ $maker->name }}</strong>@if($maker->city)<small>{{ $maker->city }}</small>@endif</span></a>
             @endforeach
             @if($makers->isEmpty())<a href="{{ route('marketplace.public.sell') }}">Apply to sell</a>@endif
         </section>
-        <a class="calendar-link" id="shop" href="{{ route('marketplace.public.shop') }}">Shop handmade goods</a>
-        <a class="calendar-link" href="{{ route('marketplace.public.markets') }}">Markets</a>
+        <div class="desktop-shortcuts" id="shop">@include('marketplace.partials.community-shortcuts')</div>
     </aside>
 </div>
 @endsection

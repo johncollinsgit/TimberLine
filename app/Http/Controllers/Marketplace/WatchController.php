@@ -63,6 +63,10 @@ class WatchController extends Controller
         if (! $maker) {
             unset($filters['playlist']);
         }
+        if ($request->routeIs('marketplace.public.watch.clips')) {
+            $filters['format'] = 'short';
+            unset($filters['q']);
+        }
         $search = $filters['q'] ?? null;
         $format = $filters['format'] ?? null;
         if ($format === 'short' && $search === null) {
@@ -93,28 +97,26 @@ class WatchController extends Controller
             ->header('Cache-Control', 'private, no-store');
     }
 
-    public function clips(Request $request)
-    {
-        $filters = $request->validate(['maker' => 'nullable|string|max:160']);
-        $maker = isset($filters['maker']) ? Maker::where('status', 'approved')->where('slug', $filters['maker'])->firstOrFail() : null;
-        $clips = MakerVideo::published()->with('maker')->where('source_type', '!=', MakerVideo::YOUTUBE)
-            ->where('format', 'short')->when($maker, fn ($q) => $q->where('maker_id', $maker->id))
-            ->latest('publish_at')->latest('id')->simplePaginate(12)->withQueryString();
-        $clips->setCollection($clips->getCollection()->filter(fn ($clip) => $this->playable($clip))->values());
-        [$scope, $reactions] = $this->audience($request, $clips->getCollection());
-
-        return response()->view('marketplace.videos.clips', compact('clips', 'scope', 'reactions', 'maker'))
-            ->header('Cache-Control', 'private, no-store');
-    }
-
     private function shorts(Request $request, MakerVideoCatalog $catalog, array $filters, ?Maker $maker = null, ?MakerVideo $first = null)
     {
         $query = MakerVideo::published()->where('format', 'short')
             ->when($filters['playlist'] ?? null, fn ($q, $list) => $q->where('studio_options->playlist', $list))
-            ->when($first, fn ($q) => $q->whereKeyNot($first->id))
             ->when($maker, fn ($q) => $q->where('maker_id', $maker->id))
             ->when($filters['theme'] ?? null, fn ($q, $theme) => $q->where('theme', $theme))
             ->orderByDesc('publish_at')->orderByDesc('id');
+        // Comment returns and older clip links can target a film beyond the first page.
+        // Resolve it within the same public, filtered collection as the rest of the feed.
+        $selection = $request->integer('comments') ?: $request->integer('first');
+        if (! $first && $selection > 0) {
+            $selected = (clone $query)->with('maker')->find($selection);
+            if ($selected && $this->playable($selected)) {
+                $first = $selected;
+                $filters['first'] = $first->id;
+            }
+        }
+        if ($first) {
+            $query->whereKeyNot($first->id);
+        }
         // A removed render must not produce a broken player or strand the feed
         // on an empty page when an older batch still has playable shorts.
         $cursor = null;
@@ -145,7 +147,7 @@ class WatchController extends Controller
         $marketsByVideo = WatchMarkets::forVideos($items);
         [$scope, $reactions] = $this->audience($request, $items);
 
-        return response()->view('marketplace.videos.shorts', compact('videos', 'cardsByVideo', 'marketsByVideo', 'filters', 'maker', 'scope', 'reactions'))
+        return response()->view('marketplace.videos.clips', compact('videos', 'cardsByVideo', 'marketsByVideo', 'filters', 'maker', 'scope', 'reactions'))
             ->header('Cache-Control', 'private, no-store');
     }
 
@@ -186,7 +188,7 @@ class WatchController extends Controller
         }
         $featuredMarkets = WatchMarkets::forVideos(collect([$video]))->get($video->id);
         $cards = $video->tags()->where('active', true)->orderBy('start_seconds')->orderBy('id')->get()
-            ->map(fn ($tag) => ['tag' => $tag, 'card' => $catalog->resolve($video->maker, $tag->product_key)]);
+            ->map(fn ($tag) => ['tag' => $tag, 'card' => $catalog->resolve($video->maker, $tag->product_key, deferShopify: true)]);
 
         $next = MakerVideo::published()->with('maker')->whereKeyNot($videoId)
             ->where(fn ($q) => $q->where('format', $video->format)

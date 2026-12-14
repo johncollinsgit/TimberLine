@@ -133,94 +133,142 @@ test('the phone player keeps navigation and theater controls clear of the center
     }
 });
 
-test('shorts scroll through a single feed and keep just the visible movie playing', async ({page}) => {
+function shortViewer(page: Page) {
+    const root = page.locator('[data-clips]');
+    const stack = root.locator('.clip-stack');
+    const cards = stack.locator(':scope > [data-clip]');
+    const current = stack.locator('[data-clip][data-current]');
+    const video = current.locator('video[data-watch-player]');
+    const stage = current.locator('[data-film-stage]');
+    const title = current.locator('.clip-name');
+    const sound = stage.locator('[data-mm-action="mute"]');
+    const next = root.locator('.clip-nav .clip-next');
+    return {root, stack, cards, current, video, stage, title, sound, next};
+}
+
+test('shorts scroll through a single feed and keep just the visible movie playing', async ({page, isMobile}) => {
+    test.setTimeout(60_000);
     await page.addInitScript(() => {
         Object.defineProperty(navigator, 'share', {value: async ({url}: ShareData) => {
             document.body.dataset.sharedShort = url ?? '';
         }});
     });
+    const cursors: string[] = [];
+    const shops: string[] = [];
+    page.on('request', request => {
+        const url = new URL(request.url());
+        if (url.pathname === '/watch' && url.searchParams.has('cursor')) cursors.push(url.href);
+        if (url.pathname.endsWith('/shop')) shops.push(url.pathname);
+    });
     const errors = await loadVideoFixture(page, 'shorts');
-    const cards = page.locator('[data-short-item]');
-    const active = page.locator('[data-short-active]');
-    const next = page.getByRole('button', {name:'Next short'});
+    const {root, stack, cards, current, title, video, next, stage, sound} = shortViewer(page);
+    const advance = () => isMobile ? page.keyboard.press('ArrowDown') : next.click();
+    const initialHistory = await page.evaluate(() => history.length);
+    await expect(root).toHaveClass(/clip-enhanced/);
+    await expect(page.locator('body.shorts-viewer')).toHaveCSS('background-color', 'rgb(0, 0, 0)');
+    await expect(page.locator('.site-header:visible, .mobile-dock:visible, .site-footer:visible, .cinema-bar:visible')).toHaveCount(0);
     await expect(cards).toHaveCount(6);
-    await expect(active.locator('h2')).toHaveText('Making a cup 8');
+    await expect(title).toHaveText('Making a cup 8');
     await expect(page.locator('video')).toHaveCount(1);
-    const first = active.locator('video');
-    await expectPlayback(first);
-    await expect.poll(() => first.evaluate((v: HTMLVideoElement) =>
+    await expectPlayback(video);
+    await expect.poll(() => video.evaluate((v: HTMLVideoElement) =>
         v.readyState >= 2 && v.videoWidth > 0 && v.videoHeight > 0 && !v.error
         && new URL(v.currentSrc).pathname === '/qa/clock.mp4')).toBe(true);
-    await expect(first.locator('track')).not.toHaveAttribute('default', '');
-    if (await page.evaluate(() => matchMedia('(max-width:720px) and (orientation:portrait)').matches)) {
-        const back = page.locator('.shorts-back');
+    await expect(video.locator('track')).not.toHaveAttribute('default', '');
+    const back = root.locator('.clip-back');
+    await expect(back).toHaveAttribute('href', /\/watch$/);
+    if (isMobile) {
         const arrow = back.locator(':scope > svg');
         await expect(arrow).toHaveCSS('width', '24px');
         await expect(arrow).toHaveCSS('height', '24px');
         await expect(arrow).toHaveCSS('color', 'rgb(255, 255, 255)');
-        await expect(back).toHaveCSS('background-color', await active.locator('[data-short-share]').evaluate(el => getComputedStyle(el).backgroundColor));
+        await expect(back).toHaveCSS('background-color', await current.locator('.clip-share').evaluate(el => getComputedStyle(el).backgroundColor));
         await expect(back.locator('.watch-tent')).toBeHidden();
-        const frame = await active.locator('[data-short-stage]').boundingBox();
-        expect(frame!.x).toBeCloseTo(0, 0);
-        expect(frame!.width).toBeCloseTo(page.viewportSize()!.width, 0);
-        await expect(active.locator('[data-mm-fit]')).toHaveValue(await first.evaluate(el => getComputedStyle(el).objectFit));
+        const frame = (await current.locator('.clip-screen').boundingBox())!;
+        expect(frame.x).toBeCloseTo(0, 0);
+        expect(frame.width).toBeCloseTo(page.viewportSize()!.width, 0);
+        await expect(stage.locator('[data-mm-fit]')).toHaveValue(await video.evaluate(el => getComputedStyle(el).objectFit));
     }
-    await expect(first).toHaveJSProperty('muted', true);
-    await page.keyboard.press('m');
-    await expect(active.locator('[data-short-sound]')).toHaveAttribute('aria-pressed', 'true');
-    await page.keyboard.press('m');
-    await expect(active.locator('[data-short-sound]')).toHaveAttribute('aria-pressed', 'false');
-    const sound = active.locator('[data-short-sound]');
+    await expect(video).toHaveJSProperty('muted', true);
+    await stage.press('m');
+    await expect(sound).toHaveAccessibleName('Mute (M)');
+    await stage.press('m');
+    await expect(sound).toHaveAccessibleName('Unmute (M)');
     await sound.click();
-    await expect(first).toHaveJSProperty('muted', false);
-    const level = await first.evaluate((v: HTMLVideoElement) => {
+    await expect(video).toHaveJSProperty('muted', false);
+    const level = await video.evaluate((v: HTMLVideoElement) => {
         v.volume = 0.36;
         return v.volume;
     });
-    const cc = active.locator('[data-mm-action="captions"]');
-    await active.locator('[data-short-stage]').press('c');
+    const cc = stage.locator('[data-mm-action="captions"]');
+    await stage.press('c');
     await expect(cc).toHaveAttribute('aria-pressed', 'true');
-    await next.click();
-    await expect(active.locator('h2')).toHaveText('Making a cup 7');
+    await advance();
+    await expect(title).toHaveText('Making a cup 7');
     await expect(cc).toHaveAttribute('aria-pressed', 'true');
-    await expect.poll(() => cards.nth(0).locator('video').evaluate((video: HTMLVideoElement) => video.paused)).toBe(true);
-    await expect.poll(() => active.locator('video').evaluate((video: HTMLVideoElement) => !video.paused)).toBe(true);
+    await expect(cards.first().locator('video')).toHaveJSProperty('paused', true);
+    await expectPlayback(video);
     await page.keyboard.press('ArrowUp');
-    await expect(active.locator('h2')).toHaveText('Making a cup 8');
+    await expect(title).toHaveText('Making a cup 8');
     for (let index = 7; index > 0; index--) {
-        await next.click();
-        await expect(active.locator('h2')).toHaveText('Making a cup ' + index);
+        await advance();
+        await expect(title).toHaveText('Making a cup ' + index);
     }
     await expect(next).toBeDisabled();
-    await expect(sound).toHaveAttribute('aria-pressed', 'true');
-    await expect(first).toHaveJSProperty('muted', false);
-    await expect(first).toHaveJSProperty('volume', level);
-    await expectPlayback(first);
+    await expect(sound).toHaveAccessibleName('Mute (M)');
+    await expect(video).toHaveJSProperty('muted', false);
+    await expect(video).toHaveJSProperty('volume', level);
+    await expect(cc).toHaveAttribute('aria-pressed', 'true');
+    await expectPlayback(video);
     await expect.poll(() => page.locator('video').evaluateAll(videos =>
         videos.filter(video => !(video as HTMLVideoElement).paused).length)).toBe(1);
     await expect(cards).toHaveCount(8);
+    expect(cursors).toHaveLength(1);
+    expect(new Set(await cards.evaluateAll(list => list.map(card => card.getAttribute('data-clip-id')))).size).toBe(8);
     expect(await page.locator('video').count()).toBeLessThanOrEqual(3);
-    // Activation happens at 55% visibility, before the last glide finishes.
-    // Compare Share with the film that is settled on screen when tapped.
-    await expect(page.locator('[data-shorts-track]')).not.toHaveAttribute('data-scrolling', '');
-    await expect(active.locator('h2')).toHaveText('Making a cup 1');
-    const share = active.getByRole('button', {name:'Share video', exact:true});
+    await expect(stack).not.toHaveAttribute('data-scrolling', '');
+    const id = await current.getAttribute('data-clip-id');
+    const url = new URL('/watch/' + id, page.url());
+    await expect(page).toHaveURL(new URL('/qa/video#clip-' + id, page.url()).href);
+    expect(await page.evaluate(() => history.length)).toBe(initialHistory);
+    const share = current.locator('.clip-top').getByRole('button', {name:'Share video', exact:true});
     await expect(share).toBeInViewport();
-    const profile = active.locator('.short-maker');
-    await expect(active.locator('.short-rail a')).toHaveCount(0);
-    await expect(active.locator('.short-maker .craft-avatar')).toBeVisible();
+    const profile = current.locator('.clip-maker');
+    await expect(current.locator('.clip-top a')).toHaveCount(0);
+    await expect(profile.locator('.craft-avatar')).toBeVisible();
     await expect(profile).toHaveAttribute('href', /\/makers\//);
     expect((await profile.boundingBox())!.y).toBeGreaterThan((await share.boundingBox())!.y);
-    const url = new URL((await active.locator('h2 a').getAttribute('href'))!);
     await share.click();
-    await expect(active.locator('h2')).toHaveText('Making a cup 1');
-    await expect(page.locator('body')).toHaveAttribute('data-shared-short', url.origin + url.pathname);
-    const details = active.locator('[data-short-expand]');
-    if (await details.isVisible()) await details.click();
-    await expect(active.getByRole('link', {name:/River Fair/})).toBeVisible();
-    await active.locator('[data-share-post] summary').click();
-    await expect(active.getByRole('textbox', {name:'Video link'})).toHaveValue(url.origin + url.pathname);
-    await expect(page).toHaveURL(/\/qa\/video$/);
+    await expect(title).toHaveText('Making a cup 1');
+    await expect(page.locator('body')).toHaveAttribute('data-shared-short', url.href);
+    // Exercise a newly appended frame, including its dynamically bound tools.
+    await current.locator('.clip-tools .clip-more').click();
+    const save = current.locator('[data-watch-save]');
+    await save.click();
+    await expect(save).toHaveAttribute('aria-pressed', 'true');
+    expect(shops).toEqual([]);
+    const shop = current.locator('dialog[data-sheet="shop"]');
+    await current.locator('.clip-tools button.clip-shop').click();
+    await expect(shop).toBeVisible();
+    await expect(shop.getByRole('link', {name:/River Fair/})).toHaveAttribute('href', /\/markets\/river-fair$/);
+    await expect(shop.locator('[data-clip-shop-items]')).toContainText('Saturday booth');
+    expect(shops).toEqual(['/watch/' + id + '/shop']);
+    await page.keyboard.press('Escape');
+    await expect(shop).toBeHidden();
+    await page.keyboard.press('Escape');
+    await title.click();
+    const details = current.locator('dialog[data-sheet="more"]');
+    await expect(details).toBeVisible();
+    await expect(details.locator('[data-video-views]')).toBeVisible();
+    await details.locator('[data-mm-view="transcript"]').click();
+    await expect(details.locator('[data-mm-cues]')).toContainText('Clay & water.');
+    await details.locator('[data-open-library]').click();
+    const library = root.locator('[data-clip-library]');
+    await expect(library).toBeVisible();
+    await library.locator('[data-panel="queue"]').click();
+    await expect(library.locator('[data-list="queue"]')).toContainText('Making a cup 1');
+    await page.keyboard.press('Escape');
+    await expect(title).toHaveText('Making a cup 1');
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
     expect(errors).toEqual([]);
 });
@@ -228,32 +276,67 @@ test('shorts scroll through a single feed and keep just the visible movie playin
 test('shorts respect reduced motion and still allow moving through the feed', async ({page}) => {
     await page.emulateMedia({reducedMotion:'reduce'});
     const errors = await loadVideoFixture(page, 'shorts');
-    await expect(page.locator('[data-short-active] h2')).toHaveText('Making a cup 8');
-    await page.locator('[data-shorts-track]').evaluate(track => track.scrollTop = track.clientHeight);
-    await expect(page.locator('[data-short-active] h2')).toHaveText('Making a cup 7');
+    const {stack, title, current, video} = shortViewer(page);
+    await expect(title).toHaveText('Making a cup 8');
+    await stack.evaluate(track => track.scrollTop = track.clientHeight);
+    await expect(title).toHaveText('Making a cup 7');
     await expect(page.locator('video')).toHaveCount(0);
-    await page.getByRole('link', {name:'Play Making a cup 7'}).click();
-    await expect.poll(() => page.locator('video').evaluate((video: HTMLVideoElement) => !video.paused)).toBe(true);
+    await current.getByRole('link', {name:'Play Making a cup 7'}).click();
+    await expectPlayback(video);
+    await page.keyboard.press('ArrowDown');
+    await expect(title).toHaveText('Making a cup 6');
+    await expect(video).toHaveCount(0);
     expect(errors).toEqual([]);
 });
+
+test('a size notification during native scrolling only realigns Shorts when slide height changes', async ({page}) => {
+    await page.emulateMedia({reducedMotion:'reduce'});
+    const errors = await loadVideoFixture(page, 'shorts');
+    const {stack, title} = shortViewer(page);
+    await expect(title).toHaveText('Making a cup 8');
+    // Force a real observer notification in the same frame as a native scroll,
+    // just as when WebKit delivers the first measurement after the first swipe.
+    await stack.evaluate(track => {
+        track.style.width = '98%';
+        track.scrollTop = track.clientHeight;
+    });
+    await expect(title).toHaveText('Making a cup 7');
+    const originalHeight = await stack.evaluate(track => track.clientHeight);
+    await stack.evaluate(track => { track.style.height = '85%'; });
+    await expect.poll(() => stack.evaluate(track => track.clientHeight)).toBeLessThan(originalHeight);
+    await expect.poll(() => stack.evaluate(track => Math.abs(track.scrollTop - track.clientHeight))).toBeLessThanOrEqual(1);
+    await expect(title).toHaveText('Making a cup 7');
+    await expect(page.locator('video')).toHaveCount(0);
+    expect(errors).toEqual([]);
+});
+
 test('a shared moment starts the chosen short at that time only', async ({page}) => {
     const errors = await loadVideoFixture(page, 'shorts');
-    await page.goto('/qa/video?t=5');
-    const video = page.locator('[data-short-active] video');
+    const {cards, title, current, video} = shortViewer(page);
+    const selected = await cards.nth(1).getAttribute('data-clip-id');
+    // Serve the rendered fixture at a real clip path so replacement of the
+    // address and cleanup of the original time can be tested together.
+    await page.route(/\/watch\/clips\?/, async route => {
+        const response = await route.fetch({url: new URL('/qa/video', route.request().url()).href});
+        await route.fulfill({response});
+    });
+    await page.goto('/watch/clips?first=' + selected + '&t=5');
+    await expect(title).toHaveText('Making a cup 7');
     await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime), {timeout:3500}).toBeGreaterThanOrEqual(5);
-    await page.getByRole('button', {name:'Next short'}).click();
-    await expect(page.locator('[data-short-active] h2')).toHaveText('Making a cup 7');
-    await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime)).toBeGreaterThan(0);
+    await page.keyboard.press('ArrowDown');
+    await expect(title).toHaveText('Making a cup 6');
+    const id = await current.getAttribute('data-clip-id');
+    await expect(page).toHaveURL(new URL('/watch/' + id + '#clip-' + id, page.url()).href);
+    await expectPlayback(video);
     expect(await video.evaluate((v: HTMLVideoElement) => v.currentTime)).toBeLessThan(5);
     expect(errors).toEqual([]);
 });
 
 test('a swipe or wheel gesture settles on one film and rapid key presses reach the intended one', async ({page, isMobile}) => {
     const errors = await loadVideoFixture(page, 'shorts');
-    const track = page.locator('[data-shorts-track]');
-    const active = page.locator('[data-short-active] h2');
-    await expect(active).toHaveText('Making a cup 8');
-    const frame = page.locator('[data-short-active] .short-frame');
+    const {stack, title, current} = shortViewer(page);
+    await expect(title).toHaveText('Making a cup 8');
+    const frame = current.locator('.clip-screen');
     if (isMobile) {
         // WebKit has no Playwright swipe primitive. Exercise the same touch
         // handlers with a drag and release on the active frame.
@@ -270,13 +353,13 @@ test('a swipe or wheel gesture settles on one film and rapid key presses reach t
         await page.mouse.wheel(0, 58);
         await page.mouse.wheel(0, 19);
     }
-    await expect(active).toHaveText('Making a cup 7');
-    await expect(track).not.toHaveAttribute('data-scrolling', '');
+    await expect(title).toHaveText('Making a cup 7');
+    await expect(stack).not.toHaveAttribute('data-scrolling', '');
     await page.keyboard.press('ArrowDown');
     await page.keyboard.press('ArrowDown');
-    await expect(active).toHaveText('Making a cup 5');
-    await expect(track).not.toHaveAttribute('data-scrolling', '');
-    await expect.poll(() => track.evaluate(el => Math.abs(el.scrollTop - (el.querySelector<HTMLElement>('[data-short-active]')?.offsetTop ?? -1)))).toBeLessThan(1);
+    await expect(title).toHaveText('Making a cup 5');
+    await expect(stack).not.toHaveAttribute('data-scrolling', '');
+    await expect.poll(() => stack.evaluate(el => Math.abs(el.scrollTop - (el.querySelector<HTMLElement>('[data-clip][data-current]')?.offsetTop ?? -1)))).toBeLessThan(1);
     expect(errors).toEqual([]);
 });
 
@@ -372,24 +455,23 @@ test('only the selected inline upload plays and sharing keeps its watch address'
 
 test('sound follows native controls, can be muted again and starts muted on a fresh visit', async ({page}) => {
     const errors = await loadVideoFixture(page, 'shorts');
-    const active = page.locator('[data-short-active]');
-    const player = active.locator('video');
-    const sound = active.locator('[data-short-sound]');
-    await expect(player).toHaveJSProperty('muted', true);
+    const {video, title, sound, stage} = shortViewer(page);
+    await expect(video).toHaveJSProperty('muted', true);
+    await stage.focus();
     await sound.click();
-    await expect(player).toHaveJSProperty('muted', false);
-    await player.evaluate((v: HTMLVideoElement) => { v.muted = true; });
-    await expect(sound).toHaveAttribute('aria-pressed', 'false');
-    await page.getByRole('button', {name:'Next short'}).click();
-    await expect(active.locator('h2')).toHaveText('Making a cup 7');
-    await expect(player).toHaveJSProperty('muted', true);
-    await page.keyboard.press('m');
-    await expect(player).toHaveJSProperty('muted', false);
+    await expect(video).toHaveJSProperty('muted', false);
+    await video.evaluate((v: HTMLVideoElement) => { v.muted = true; });
+    await expect(sound).toHaveAccessibleName('Unmute (M)');
+    await page.keyboard.press('ArrowDown');
+    await expect(title).toHaveText('Making a cup 7');
+    await expect(video).toHaveJSProperty('muted', true);
+    await stage.press('m');
+    await expect(video).toHaveJSProperty('muted', false);
     await page.keyboard.press('ArrowUp');
-    await expect(active.locator('h2')).toHaveText('Making a cup 8');
-    await expect(player).toHaveJSProperty('muted', false);
+    await expect(title).toHaveText('Making a cup 8');
+    await expect(video).toHaveJSProperty('muted', false);
     await page.reload();
-    await expect(player).toHaveJSProperty('muted', true);
+    await expect(video).toHaveJSProperty('muted', true);
     expect(errors).toEqual([]);
 });
 
@@ -432,10 +514,20 @@ test('the long player counts actual playback, updates likes separately from save
 
 test('shared Short can open its own comments without advancing to another video', async ({page}) => {
     const errors = await loadVideoFixture(page, 'shorts');
-    const card = page.locator('[data-short-active]');
-    const first = await card.getAttribute('data-short-item');
-    await card.locator('[data-video-comment]').click();
-    await expect(card.locator('[data-video-thread] .film-comments')).toBeInViewport();
-    await expect(card).toHaveAttribute('data-short-item',first!);
+    const {cards, current, title} = shortViewer(page);
+    const id = await cards.nth(1).getAttribute('data-clip-id');
+    await page.goto('/qa/video?comments=' + id + '#clip-' + id);
+    const dialog = current.locator('dialog[data-sheet="comment"]');
+    await expect(title).toHaveText('Making a cup 7');
+    await expect(dialog.locator('#video-comments-' + id)).toBeInViewport();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await current.locator('.clip-tools .clip-more').click();
+    await current.locator('[data-video-comment]').click();
+    await expect(dialog.locator('.film-comments')).toBeInViewport();
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await expect(current).toHaveAttribute('data-clip-id', id!);
     expect(errors).toEqual([]);
 });

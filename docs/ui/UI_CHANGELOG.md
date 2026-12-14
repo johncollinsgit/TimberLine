@@ -1,3 +1,11 @@
+## Markets & Makers Shorts
+
+The menu, Play all, saved videos and shared Shorts open the same full-screen player. A selected Short plays first. Swiping keeps the maker, theme and playlist filters, loads further clips in place and leaves one browser history entry. Back returns to the referring page when available or to Watch.
+
+Tap the title for details, view count and transcript. The three-dot button reveals comments, likes, Watch later and shopping. Market dates and tagged products open over the film. Search results and long videos retain their own layouts.
+
+Use Studio to tag a product and set the seconds when it appears. One tag at a time shows above the maker. An untimed tag appears briefly near the start. The tag opens the featured product and its tagged options. All products stay in the shopping drawer. A product preview does not enable paid checkout.
+
 ## Markets & Makers seller pilot and delivery
 
 **Shop setup** now fits four choices in two rows. The maker menu uses two columns on phones. Choose a default preparation time under **Pickup & shipping** and override it per option. Configure one delivery method or both, and test only the ones you offer.
@@ -5,6 +13,12 @@
 **Delivery** brings shipping, shop pickup and dated markets together. The bag shows preparation time, pickup deadlines and separate payments. Choose a common market when all items qualify, or change one item at a time. The buyer reviews each maker’s terms.
 
 **Seller readiness** in HQ collects channel checks, postage exceptions and evidence for each maker. See the [launch checklist](../markets-and-makers/launch-checklist.md) for outstanding live gates.
+
+## Markets & Makers discovery
+
+Home opens with two cards across on phones and up to five on desktop. The first page draws from different recent makers before repeating a shop. Following keeps its time order. Maker posts and Market updates link to separate feeds under Home. The pine header keeps five destinations visible on desktop and a left menu with a centered logo on phones.
+
+Markets groups events by local start date. Search, the date picker and the list/map switch stay together. A link ending in `/markets#map` opens the map directly. Event addresses open Google Maps. The directory only loads map tiles when visitors choose the map, a pin or a mapped itinerary. Place suggestions are available separately from the list.
 
 ## Markets & Makers orders, imports and market dates
 

@@ -1,4 +1,8 @@
-@php($publicMarket = app(\App\Services\Marketplace\MarketplaceAccess::class)->publicHost(request()->getHost()))
+@php
+    $publicMarket = app(\App\Services\Marketplace\MarketplaceAccess::class)->publicHost(request()->getHost());
+    $marketRoot = $publicMarket ? '' : rtrim(route('marketplace.public.home'), '/');
+    $guestAccount = request()->routeIs('marketplace.public.account', 'marketplace.public.join', 'marketplace.public.facebook.email', 'marketplace.public.password.setup') && !isset($identity);
+@endphp
 <!doctype html>
 <html lang="en" class="market-public-site">
 <head>
@@ -13,12 +17,23 @@
     @vite(['resources/css/marketplace.css', 'resources/js/marketplace-mobile-menu.js'])
     @stack('head')
 </head>
-@php($marketRoot = $publicMarket ? '' : rtrim(route('marketplace.public.home'),'/'))
-@php($guestAccount = request()->routeIs('marketplace.public.account', 'marketplace.public.join', 'marketplace.public.facebook.email', 'marketplace.public.password.setup') && !isset($identity))
 <body class="@yield('body-mode'){{ $guestAccount ? 'market-guest-account' : '' }} {{ request()->routeIs('marketplace.operator.*', 'marketplace.workspace.*', 'marketplace.public.maker.*') ? 'workspace-screen' : '' }}">
 <a class="skip-link" href="#main">Skip to content</a>
 @if(config('marketplace.demo') && app()->environment('local'))<div class="demo-notice">Local preview · Example makers, products, and markets · Checkout is off</div>@endif
 @sectionMissing('body-mode')
+@php
+    $showOrganizerApp = !($visitor ?? false) && app(\App\Services\Marketplace\MarketplaceAccess::class)->canUseOrganizerApp(request());
+    $showJoin = ($visitor ?? false) || !session('marketplace_identity');
+    $bagCount = ($visitor ?? false) ? 0 : array_sum(array_column(session('marketplace_cart', []), 'quantity'))
+        + collect(session('marketplace_shop_bag', []))->sum(fn ($group) => array_sum($group['items']));
+    $primaryPages = [
+        ['Home', '/', 'home', ['marketplace.public.market-feed']],
+        ['Markets', '/markets', 'markets', ['marketplace.public.markets.*']],
+        ['Shop', '/shop', 'shop', ['marketplace.public.shop.*', 'marketplace.public.product', 'marketplace.public.cart', 'marketplace.public.checkout.*']],
+        ['Watch', '/watch', 'watch', ['marketplace.public.watch.show', 'marketplace.public.watch.live']],
+        ['Shorts', '/watch/clips', 'watch.clips', []],
+    ];
+@endphp
 <div class="market-masthead{{ request()->routeIs('marketplace.public.sell') ? ' market-masthead-sell' : '' }}">
 <header class="site-header">
     @include('marketplace.partials.mobile-navigation')
@@ -28,17 +43,31 @@
             <img class="market-wordmark" src="/images/marketplace/markets-makers-wordmark.png?v=tent" width="800" height="270" alt="Markets &amp; Makers">
         </picture>
     </a>
-    <nav aria-label="Main navigation">
-        <a href="{{ $marketRoot }}/market-feed" @if(request()->routeIs('marketplace.public.market-feed')) aria-current="page" @endif>Market Feed</a>
-        <a href="{{ $marketRoot }}/" @if(request()->routeIs('marketplace.public.home')) aria-current="page" @endif>Maker Feed</a>
-        <a href="{{ $marketRoot }}/markets" @if(request()->routeIs('marketplace.public.markets')) aria-current="page" @elseif(request()->routeIs('marketplace.public.markets.*')) aria-current="location" @endif>Markets</a>
-        <a href="{{ $marketRoot }}/makers" @if(request()->routeIs('marketplace.public.makers')) aria-current="page" @endif>Makers</a>
-        <a href="{{ $marketRoot }}/community/network" @if(request()->routeIs('marketplace.public.social.*', 'marketplace.public.community.*')) aria-current="page" @endif>Community</a>
-        <a href="{{ $marketRoot }}/watch" @if(request()->routeIs('marketplace.public.watch')) aria-current="page" @elseif(request()->routeIs('marketplace.public.watch.show')) aria-current="location" @endif>Watch</a>
-        <a href="{{ $marketRoot }}/watch/live" @if(request()->routeIs('marketplace.public.watch.live')) aria-current="page" @endif>Watch Live</a>
-        <a href="{{ $marketRoot }}/sell" @if(request()->routeIs('marketplace.public.sell')) aria-current="page" @endif>Sell</a>
+    <nav class="market-tabs" aria-label="Main navigation">
+        @foreach($primaryPages as [$label, $path, $route, $children])
+            <a href="{{ $marketRoot }}{{ $path }}" @if($route === 'shop') class="market-shop-tab" @endif
+                @if(request()->routeIs('marketplace.public.'.$route)) aria-current="page" @elseif($children && request()->routeIs(...$children)) aria-current="location" @endif>
+                @include('marketplace.partials.header-icon', ['icon' => $route])
+                {{ $label }}
+            </a>
+        @endforeach
     </nav>
-    <div class="header-actions"><a href="{{ $marketRoot }}/shop" @if(request()->routeIs('marketplace.public.shop', 'marketplace.public.shop.category')) aria-current="page" @endif>Shop</a>@if(($visitor ?? false) || !session('marketplace_identity'))<a class="join-market" href="{{ $marketRoot }}/join">Join</a>@endif @unless($visitor ?? false)@include('marketplace.partials.notification-bell')@endunless<a href="{{ $marketRoot }}/account" aria-label="Your account">@include('marketplace.partials.icon', ['name'=>'user'])<span>Account</span></a><a href="{{ $marketRoot }}/cart" class="bag-link" aria-label="Shopping bag">@include('marketplace.partials.icon', ['name'=>'bag'])<span class="bag-count">{{ ($visitor ?? false) ? 0 : array_sum(array_column(session('marketplace_cart', []), 'quantity')) + collect(session('marketplace_shop_bag', []))->sum(fn ($group) => array_sum($group['items'])) }}</span></a></div>
+    <div class="header-actions">
+        @if($showJoin)
+            <a class="join-market" href="{{ $marketRoot }}/join" @if(request()->routeIs('marketplace.public.join')) aria-current="page" @endif>Join</a>
+        @endif
+        @unless($visitor ?? false)
+            @include('marketplace.partials.notification-bell')
+        @endunless
+        <a href="{{ $marketRoot }}/account" aria-label="Your account" title="{{ $showJoin ? 'Sign in' : 'Your account' }}" @if(request()->routeIs('marketplace.public.account')) aria-current="page" @endif>
+            @include('marketplace.partials.icon', ['name' => 'user'])
+        </a>
+        <a href="{{ $marketRoot }}/cart" class="bag-link" aria-label="Shopping bag" title="Shopping bag" @if(request()->routeIs('marketplace.public.cart')) aria-current="page" @endif>
+            @include('marketplace.partials.icon', ['name' => 'bag'])
+            @if($bagCount)<span class="bag-count">{{ $bagCount }}</span>@endif
+        </a>
+        @include('marketplace.partials.mobile-navigation', ['desktopMenu' => true])
+    </div>
 </header>
 @yield('masthead')
 </div>
@@ -51,7 +80,9 @@
     @yield('content')
 </main>
 @unless($guestAccount)
-@include('marketplace.partials.footer')
+    @sectionMissing('hide-footer')
+        @include('marketplace.partials.footer')
+    @endif
 @endunless
 @stack('scripts')
 </body></html>

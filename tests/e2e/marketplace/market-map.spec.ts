@@ -2,18 +2,19 @@ import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 
 // Exercise both branches offline. Never send a key, location or address to a provider.
-async function directory(page: Page, google: boolean, places = false) {
+async function directory(page: Page, google: boolean, places = false, includeEditor = true, gate?: Promise<void>) {
     const source = readFileSync('storage/framework/testing/marketplace-console/public-markets.html', 'utf8');
     await page.route('**/*', async route => {
         const url = new URL(route.request().url());
         if (url.hostname === 'maps.googleapis.com' && google) {
+            if (gate) await gate;
             return route.fulfill({contentType: 'text/javascript', body: providerDouble});
         }
         if (url.hostname !== '127.0.0.1') return route.abort();
         if (url.pathname !== '/markets') return route.continue();
         const html = source.replaceAll('https://marketsandmakers.test', url.origin).replaceAll('http://localhost', url.origin)
             .replace('data-market-directory', 'data-market-directory data-google-maps="qa-key"')
-            .replace('</body>', editor + '</body>')
+            .replace('</body>', (includeEditor ? editor : '') + '</body>')
             .replaceAll('data-google-maps="qa-key"', places ? 'data-google-maps="qa-key" data-places-enabled' : 'data-google-maps="qa-key"');
         return route.fulfill({contentType: 'text/html', body: html});
     });
@@ -31,8 +32,9 @@ const editor = [
 
 test('a failed Google script keeps the directory, entrance pin and manual editing usable', async ({page}) => {
     await directory(page, false);
-    await expect(page.locator('[data-market-map]')).toHaveAttribute('data-provider', 'osm');
     await expect(page.locator('[data-locate]').first()).toBeVisible();
+    await page.locator('[data-map-view]').click();
+    await expect(page.locator('[data-market-map]')).toHaveAttribute('data-provider', 'osm');
     const canvas = page.locator('[data-venue-map]');
     await expect(canvas).toHaveAttribute('data-provider', 'osm');
     await canvas.click({position:{x:120,y:90}});
@@ -43,10 +45,10 @@ test('a failed Google script keeps the directory, entrance pin and manual editin
     await expect(page.locator('[name=longitude]')).toHaveValue('');
 });
 
-test('Google search centers on a place and the organizer can adjust the matched entrance', async ({page,isMobile}) => {
+test('Google search centers on a place and the organizer can adjust the matched entrance', async ({page}) => {
     await directory(page, true);
+    await page.getByRole('button', {name:'Map',exact:true}).click();
     await expect(page.locator('[data-market-map]')).toHaveAttribute('data-provider','google');
-    if (isMobile) await page.getByRole('button', {name:'Map',exact:true}).click();
     await expect(page.locator('[data-market-pin]').first()).toBeVisible();
     await expect(page.getByRole('button', {name:'Zoom into 2 market locations'})).toHaveClass(/market-cluster/);
     await page.locator('[name=address]').fill('33 East Street');
@@ -54,7 +56,7 @@ test('Google search centers on a place and the organizer can adjust the matched 
     await expect(page.locator('[name=latitude]')).toHaveValue('34.852300');
     await page.locator('[data-venue-map]').click();
     await expect(page.locator('[name=longitude]')).toHaveValue('-82.410000');
-    if (isMobile) await page.getByRole('button', {name:'List',exact:true}).click();
+    await page.getByRole('button', {name:'List',exact:true}).click();
     await page.locator('#market-search').fill('Greenville');
     await page.locator('[data-near-place]').click();
     await expect(page).toHaveURL(/near=1&south=34.487681/);
@@ -96,6 +98,44 @@ test('a Places failure keeps manual address and geocoding controls', async ({pag
     await expect(markets.locator('#market-search')).toBeEditable();
 });
 
+test('listing markets, planning stops and opening Places require no Google map loads', async ({page}) => {
+    let scripts = 0;
+    page.on('request', request => { if (new URL(request.url()).hostname === 'maps.googleapis.com') scripts++; });
+    await directory(page, true, true, false);
+    const canvas = page.locator('[data-market-map]');
+    await page.locator('[data-add-stop]').first().click();
+    await expect(page.locator('[data-add-stop]').first()).toHaveAttribute('aria-pressed', 'true');
+    expect(scripts).toBe(0);
+    await page.locator('[data-start-places]').click();
+    await expect(page.locator('qa-place button')).toBeVisible();
+    expect(scripts).toBe(1);
+    await expect(canvas).not.toHaveAttribute('data-map-loads');
+    await page.locator('[data-start-places]').click();
+    await page.locator('[data-map-view]').click();
+    await expect(canvas).toHaveAttribute('data-visible-on-load', 'true');
+    await expect(canvas).toHaveAttribute('data-provider', 'google');
+    await page.locator('[data-list-view]').click();
+    await page.locator('[data-map-view]').click();
+    await expect(canvas).toHaveAttribute('data-map-loads', '1');
+    expect(scripts).toBe(1);
+});
+
+test('returning to the list while the map loads does not reopen a stale location', async ({page}) => {
+    let release!: () => void;
+    const gate = new Promise<void>(resolve => {release = resolve;});
+    await directory(page, true, true, false, gate);
+    const canvas = page.locator('[data-market-map]');
+    await page.locator('[data-locate]').first().click();
+    await expect(canvas).toBeVisible();
+    await page.locator('[data-list-view]').click();
+    release();
+    await expect(canvas).toBeHidden();
+    await page.locator('[data-map-view]').click();
+    await expect(canvas).toHaveAttribute('data-visible-on-load', 'true');
+    await expect(canvas).toHaveAttribute('data-map-loads', '1');
+    await expect(page.locator('[data-market-card].is-selected')).toHaveCount(0);
+});
+
 const providerDouble = [
     'class Picker extends HTMLElement { connectedCallback(){',
     'const button=document.createElement("button"); button.type="button"; button.textContent="Choose venue";',
@@ -103,7 +143,9 @@ const providerDouble = [
     'async fetchFields(){this.location={lat:()=>34.852322,lng:()=>-82.44};this.formattedAddress="42 River Road"}',
     '}}}}));this.append(button); }} customElements.define("qa-place",Picker);',
     'window.google = { maps: {',
-    'Map: class { constructor(el) {this.el = el} setZoom(){} getZoom(){return 9} setCenter(){} fitBounds(){}',
+    'Map: class { constructor(el) {this.el = el; const rect=el.getBoundingClientRect();',
+    'el.dataset.visibleOnLoad=String(rect.width>0 && rect.bottom>0 && rect.top<innerHeight);',
+    'el.dataset.mapLoads=String(Number(el.dataset.mapLoads||0)+1)} setZoom(){} getZoom(){return 9} setCenter(){} fitBounds(){}',
     'addListener(event,cb){this.el.addEventListener(event,()=>cb({latLng:{lat:()=>34.87,lng:()=>-82.41}}))} },',
     'importLibrary(){return {PlaceAutocompleteElement:Picker,AdvancedMarkerElement:class { addListener(){} }}},',
     'InfoWindow: class { close(){} }, LatLngBounds: class {extend(){}}, LatLng: class {},',

@@ -1,9 +1,16 @@
-<div class="clip-shop" data-clip-shop-url="{{ route('marketplace.public.watch.clip-shop', $video->id) }}">
+<div class="clip-shop" @unless($video->youtubeFilm()) data-clip-shop-url="{{ route('marketplace.public.watch.clip-shop', $video->id) }}" @endunless>
     <a class="clip-shop-row clip-shop-maker" href="{{ route('marketplace.public.maker', ['slug' => $video->maker->slug, 'section' => 'products']) }}#maker-goods">
         @include('marketplace.partials.craft-avatar', ['maker' => $video->maker])
         <span><strong>{{ $video->maker->name }}</strong><small>Visit shop</small></span>
     </a>
-    <div data-clip-shop-items aria-live="polite"></div>
+    @foreach($markets ?? [] as $market)
+        <a class="clip-shop-row" href="{{ $market['href'] }}">{{ $market['label'] }}</a>
+    @endforeach
+    <div data-clip-shop-items aria-live="polite">
+        @foreach($cards ?? [] as ['tag' => $tag, 'card' => $card])
+            @include('marketplace.videos.clip-product')
+        @endforeach
+    </div>
 </div>
 
 @pushOnce('head', 'clip-shop-styles')
@@ -23,31 +30,4 @@
         .clip-shop form{margin:0;padding:0}
         .clip-shop h3{font:650 14px/1.3 system-ui,sans-serif;text-transform:none;letter-spacing:0;color:inherit;margin:16px 8px 4px;padding-top:14px;border-top:1px solid color-mix(in srgb,currentColor 14%,transparent)}
     </style>
-@endPushOnce
-@pushOnce('scripts', 'clip-shop-loader')
-    <script type="module">
-        for (const shop of document.querySelectorAll('[data-clip-shop-url]')) {
-            const sheet = shop.closest('dialog');
-            const items = shop.querySelector('[data-clip-shop-items]');
-            if (!sheet || !items) continue;
-            let request;
-            async function refresh() {
-                request?.abort();
-                items.replaceChildren();
-                if (!sheet.open) return;
-                const {signal} = request = new AbortController();
-                items.textContent = 'Checking products and dates…';
-                try {
-                    const response = await fetch(shop.dataset.clipShopUrl, {signal, mode:'same-origin', cache:'no-store', headers:{Accept:'application/json'}});
-                    if (!response.ok) throw new Error();
-                    const {html} = await response.json();
-                    if (!signal.aborted) items.innerHTML = html;
-                } catch {
-                    if (!signal.aborted) items.textContent = 'Products and dates couldn’t load. Reopen to try again.';
-                }
-            }
-            new MutationObserver(refresh).observe(sheet, {attributes:true, attributeFilter:['open']});
-            if (sheet.open) refresh();
-        }
-    </script>
 @endPushOnce

@@ -58,7 +58,7 @@ async function initializeProductMarkets(root) {
     map.fit(cards.map(card => [Number(card.dataset.lat), Number(card.dataset.lng)]), 11);
 }
 
-async function initializeDirectory(root) {
+function initializeDirectory(root) {
     const panel = root.querySelector('.market-map-panel');
     const canvas = root.querySelector('[data-market-map]');
     const status = root.querySelector('[data-map-status]');
@@ -66,96 +66,128 @@ async function initializeDirectory(root) {
     const mapButton = root.querySelector('[data-map-view]');
     const mobile = matchMedia('(max-width: 760px)');
     const cards = [...root.querySelectorAll('[data-market-card][data-lat][data-lng]')];
-    const groups = new Map();
-    const params = new URLSearchParams(location.search);
+    const markers = new Map();
+    const planner = attachMarketStops(root, () => changeView(true));
+    const tools = root.querySelector('.market-map-tools');
+    let pending;
+    let selection = 0;
+
+    // The list, Places and saved stops are usable without loading map tiles.
+    nearby(root);
+    planner?.ready();
     panel.hidden = false;
-    // Size the desktop grid before Leaflet computes its center and zoom.
-    // On phones the map is initialized while visible, then hidden for List.
-    if (!mobile.matches) root.classList.add('map-ready');
-    const map = await createMarketMap(root, canvas, status, true);
-    nearby(root, map);
-    if (params.has('south')) {
-        map.fit([[Number(params.get('south')), Number(params.get('west'))], [Number(params.get('north')), Number(params.get('east'))]]);
-    } else if ((params.has('q') || params.get('area') === 'all' || params.has('maker') || params.has('market')) && cards.length) {
-        map.fit(cards.map(card => [Number(card.dataset.lat), Number(card.dataset.lng)]), 11);
-    } else {
-        const bounds = JSON.parse(root.dataset.defaultBounds);
-        map.fit([[bounds.south, bounds.west], [bounds.north, bounds.east]]);
-    }
+    root.classList.add('map-ready');
+    root.querySelector('.map-switch').hidden = false;
+    listButton.addEventListener('click', () => changeView(false));
+    mapButton.addEventListener('click', () => changeView(true));
+    window.addEventListener('hashchange', () => changeView(location.hash === '#map'));
     for (const card of cards) {
-        const key = card.dataset.lat + ',' + card.dataset.lng;
-        if (!groups.has(key)) groups.set(key, []);
-        groups.get(key).push(card);
+        const locate = card.querySelector('[data-locate]');
+        locate.hidden = false;
+        locate.addEventListener('click', async () => {
+            if (!await changeView(true)) return;
+            markers.get(card).open();
+            selectCard(card);
+        });
     }
+    if (location.hash === '#map') changeView(true);
+
     function selectCard(card) {
         root.querySelector('.is-selected')?.classList.remove('is-selected');
         card.classList.add('is-selected');
     }
-    function changeView(showMap) {
+    async function changeView(showMap) {
         root.classList.toggle('show-map', showMap);
         listButton.setAttribute('aria-pressed', String(!showMap));
         mapButton.setAttribute('aria-pressed', String(showMap));
-        map.resize();
-    }
-    const planner = attachMarketStops(root, map, () => changeView(true));
-    const fit = root.querySelector('[data-fit-events]');
-    fit.hidden = !cards.length;
-    fit.addEventListener('click', () => {
-        map.fit(cards.map(card => [Number(card.dataset.lat), Number(card.dataset.lng)]), 13);
-        status.textContent = groups.size + (groups.size === 1 ? ' location' : ' locations') + ' on this page. Select a pin to see its dates.';
-    });
-    for (const items of groups.values()) {
-        const first = items[0];
-        const position = [Number(first.dataset.lat), Number(first.dataset.lng)];
-        const range = first.dataset.range;
-        const label = items.length === 1 ? (range || '1 date') : items.length + ' dates';
-        const title = first.querySelector('[data-event-link]').textContent;
-        const popup = document.createElement('div');
-        const marker = map.pin(position, title + ' · ' + label, label, popup, () => selectCard(first));
-        popup.className = 'market-map-popup';
-        const cover = first.querySelector('.event-photo');
-        if (cover && !cover.classList.contains('event-photo-artwork')) popup.append(cover.cloneNode(true));
-        for (const card of items) {
-            const source = card.querySelector('[data-event-link]');
-            const link = document.createElement('a');
-            link.href = source.href;
-            link.textContent = source.textContent + ' · ' + card.querySelector('[data-date]').textContent;
-            popup.append(link);
-            const highlight = enabled => marker.highlight(enabled);
-            card.addEventListener('pointerenter', () => highlight(true));
-            card.addEventListener('pointerleave', () => highlight(false));
-            card.addEventListener('focusin', () => highlight(true));
-            card.addEventListener('focusout', () => highlight(false));
-            const locate = card.querySelector('[data-locate]');
-            locate.hidden = false;
-            locate.addEventListener('click', () => {
-                if (mobile.matches) changeView(true);
-                marker.open();
-                selectCard(card);
-            });
-            const showCard = document.createElement('button');
-            showCard.type = 'button';
-            showCard.textContent = 'Show in list';
-            showCard.setAttribute('aria-label', 'Show ' + link.textContent + ' in the list');
-            showCard.addEventListener('click', () => {
-                if (mobile.matches) changeView(false);
-                selectCard(card);
-                source.focus();
-                card.scrollIntoView({ block: 'center' });
-            });
-            popup.append(showCard);
-            planner?.popup(card, popup);
+        const form = root.querySelector('.market-discovery-search');
+        const action = new URL(form.action);
+        action.hash = showMap ? 'map' : '';
+        form.action = action.href;
+        const url = new URL(location.href);
+        if (showMap || url.hash === '#map') {
+            url.hash = action.hash;
+            history.replaceState(history.state, '', url);
         }
+        const request = ++selection;
+        if (!showMap) return null;
+
+        // Google defers tiles for offscreen canvases. Expose and position the
+        // panel first, including when a visitor picked a card far down the list.
+        panel.scrollIntoView({block: 'nearest'});
+        pending ??= loadDirectoryMap();
+        const map = await pending;
+        if (request !== selection) return null;
+        map.resize();
+        return map;
     }
-    root.classList.add('map-ready');
-    planner?.ready();
-    root.querySelector('.map-switch').hidden = false;
-    listButton.addEventListener('click', () => changeView(false));
-    mapButton.addEventListener('click', () => changeView(true));
-    mobile.addEventListener('change', () => map.resize());
-    map.resize();
-    root.querySelector('[data-search-area]').addEventListener('click', () => {
-        const bounds = map.bounds();
-        if (bounds) searchArea(bounds);
-    });
+
+    async function loadDirectoryMap() {
+        panel.setAttribute('aria-busy', 'true');
+        tools.hidden = true;
+        const map = await createMarketMap(root, canvas, status, true);
+        const groups = new Map();
+        const params = new URLSearchParams(location.search);
+        if (params.has('south')) {
+            map.fit([[Number(params.get('south')), Number(params.get('west'))], [Number(params.get('north')), Number(params.get('east'))]]);
+        } else if ((params.has('q') || params.get('area') === 'all' || params.has('maker') || params.has('market')) && cards.length) {
+            map.fit(cards.map(card => [Number(card.dataset.lat), Number(card.dataset.lng)]), 11);
+        } else {
+            const bounds = JSON.parse(root.dataset.defaultBounds);
+            map.fit([[bounds.south, bounds.west], [bounds.north, bounds.east]]);
+        }
+        for (const card of cards) {
+            const key = card.dataset.lat + ',' + card.dataset.lng;
+            if (!groups.has(key)) groups.set(key, []);
+            groups.get(key).push(card);
+        }
+        const fit = root.querySelector('[data-fit-events]');
+        fit.hidden = !cards.length;
+        fit.addEventListener('click', () => {
+            map.fit(cards.map(card => [Number(card.dataset.lat), Number(card.dataset.lng)]), 13);
+            status.textContent = groups.size + (groups.size === 1 ? ' location' : ' locations') + ' on this page. Select a pin to see its dates.';
+        });
+        for (const items of groups.values()) {
+            const first = items[0];
+            const position = [Number(first.dataset.lat), Number(first.dataset.lng)];
+            const range = first.dataset.range;
+            const label = items.length === 1 ? (range || '1 date') : items.length + ' dates';
+            const title = first.querySelector('[data-event-link]').textContent;
+            const popup = document.createElement('div');
+            const marker = map.pin(position, title + ' · ' + label, label, popup, () => selectCard(first));
+            popup.className = 'market-map-popup';
+            const cover = first.querySelector('.event-photo');
+            if (cover && !cover.classList.contains('event-photo-artwork')) popup.append(cover.cloneNode(true));
+            for (const card of items) {
+                const source = card.querySelector('[data-event-link]');
+                const link = document.createElement('a');
+                link.href = source.href;
+                link.textContent = source.textContent + ' · ' + card.querySelector('[data-date]').textContent;
+                popup.append(link);
+                markers.set(card, marker);
+                const showCard = document.createElement('button');
+                showCard.type = 'button';
+                showCard.textContent = 'Show in list';
+                showCard.setAttribute('aria-label', 'Show ' + link.textContent + ' in the list');
+                showCard.addEventListener('click', () => {
+                    changeView(false);
+                    selectCard(card);
+                    source.focus();
+                    card.scrollIntoView({ block: 'center' });
+                });
+                popup.append(showCard);
+                planner?.popup(card, popup);
+            }
+        }
+        mobile.addEventListener('change', () => map.resize());
+        root.querySelector('[data-search-area]').addEventListener('click', () => {
+            const bounds = map.bounds();
+            if (bounds) searchArea(bounds);
+        });
+        // Set the saved state on newly mounted popup controls as well.
+        planner?.ready();
+        tools.hidden = false;
+        panel.removeAttribute('aria-busy');
+        return map;
+    }
 }

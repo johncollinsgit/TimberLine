@@ -8,11 +8,19 @@ use App\Models\Marketplace\Listing;
 use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\MakerVideo;
 use App\Models\Marketplace\Membership;
+use Carbon\CarbonImmutable;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 
 class MarketplaceFeed
 {
+    private const PAGE_SIZE = 8;
+
+    private const DISCOVERY_PAGES = 8;
+
+    private const DISCOVERY_DAYS = 14;
+
     private const FIRST_INVITE = 12;
 
     private const INVITE_INTERVAL = 24;
@@ -54,13 +62,14 @@ class MarketplaceFeed
         $profiles = (clone $makers)->selectRaw("'maker' as kind, id, id as maker_id, coalesce(approved_at, created_at) as posted_at");
         $goods = (clone $listings)->selectRaw("'listing' as kind, id, maker_id, created_at as posted_at");
         $films = (clone $videos)->selectRaw("'video' as kind, id, maker_id, publish_at as posted_at");
-        $community = CommunityEntry::published()->whereNull('parent_id')->where('actor_kind', 'maker');
+        $community = CommunityEntry::published()->whereNull('parent_id')->where('actor_kind', 'maker')->whereNotNull('maker_id');
         $updates = (clone $community)->selectRaw("'community' as kind, id, maker_id, published_at as posted_at");
         $query = DB::query()->fromSub($profiles->unionAll($goods)->unionAll($films)->unionAll($updates), 'posts');
         if ($following) {
             $query->whereIn('maker_id', DB::table('marketplace_maker_follows')->select('maker_id')->where('identity_id', $identity?->id ?? 0));
         }
-        $page = $query->orderByDesc('posted_at')->orderBy('kind')->orderByDesc('id')->paginate(8, ['*'], 'posts')->withQueryString()->fragment('feed');
+        $query->orderByDesc('posted_at')->orderBy('kind')->orderByDesc('id');
+        $page = $this->paginate($query, $following)->withQueryString()->fragment('feed');
         $groups = $page->getCollection()->groupBy('kind');
         $records = [];
         foreach (['maker' => $makers, 'listing' => $listings->with('maker'), 'video' => $videos->with('maker')] as $kind => $source) {
@@ -78,5 +87,37 @@ class MarketplaceFeed
         $page->setCollection($posts);
 
         return $page;
+    }
+
+    private function paginate(Builder $query, bool $following): LengthAwarePaginator
+    {
+        $number = LengthAwarePaginator::resolveCurrentPage('posts');
+        if ($following || $number > self::DISCOVERY_PAGES) {
+            return $query->paginate(self::PAGE_SIZE, ['*'], 'posts', $number);
+        }
+
+        // Mix only the opening page. Rebuild the same bounded sequence of IDs
+        // before slicing any affected page so promoted posts don't appear twice.
+        $limit = self::PAGE_SIZE * self::DISCOVERY_PAGES;
+        $rows = (clone $query)->limit($limit)->get();
+        $total = $rows->count() < $limit ? $rows->count() : $query->getCountForPagination();
+        $opening = collect();
+        if ($newest = $rows->first()?->posted_at) {
+            // Anchor freshness to the newest post so time alone can't shift page boundaries.
+            $since = CarbonImmutable::parse($newest)->subDays(self::DISCOVERY_DAYS)->toDateTimeString();
+            $recent = $rows->takeWhile(fn ($row) => $row->posted_at >= $since);
+            while ($recent->isNotEmpty() && $opening->count() < self::PAGE_SIZE) {
+                $round = $recent->unique('maker_id')->take(self::PAGE_SIZE - $opening->count());
+                $opening = $opening->union($round);
+                $recent = $recent->except($round->keys());
+            }
+        }
+
+        // Original row offsets are unique across all kinds, even when their IDs overlap.
+        $items = $opening->union($rows)->values()->forPage($number, self::PAGE_SIZE);
+
+        return new LengthAwarePaginator($items, $total, self::PAGE_SIZE, $number, [
+            'path' => LengthAwarePaginator::resolveCurrentPath(), 'pageName' => 'posts',
+        ]);
     }
 }

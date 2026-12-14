@@ -95,6 +95,24 @@ function loadMaps(key) {
     return loader;
 }
 
+// Address lookup and autocomplete do not require constructing a billable map.
+function googleSearch(getMaps) {
+    return {
+        async places() {
+            const maps = await getMaps();
+            const {PlaceAutocompleteElement} = await maps.importLibrary('places');
+            return new PlaceAutocompleteElement({includedRegionCodes:['us']});
+        },
+        async geocode(address) {
+            const maps = await getMaps();
+            const {results} = await new maps.Geocoder().geocode({address,region:'US'});
+            const result = results[0];
+            if (!result) throw new Error();
+            return {point:position(result.geometry.location),address:result.formatted_address};
+        },
+    };
+}
+
 async function googleMap(canvas, maps, mapId, cluster) {
     const map = new maps.Map(canvas, {center:coords(center),zoom:9,minZoom:3,maxZoom:19,
         gestureHandling:'cooperative',streetViewControl:false,mapTypeControl:false,fullscreenControl:false,
@@ -175,16 +193,7 @@ async function googleMap(canvas, maps, mapId, cluster) {
     layer.setMap(map);
     return {
         canvas,fit,
-        async places() {
-            const {PlaceAutocompleteElement} = await maps.importLibrary('places');
-            return new PlaceAutocompleteElement({includedRegionCodes:['us']});
-        },
-        async geocode(address) {
-            const {results} = await new maps.Geocoder().geocode({address,region:'US'});
-            const result = results[0];
-            if (!result) throw new Error();
-            return {point:position(result.geometry.location),address:result.formatted_address};
-        },
+        ...googleSearch(() => maps),
         resize: () => maps.event.trigger(map,'resize'),
         bounds() {
             const area = map.getBounds();
@@ -231,11 +240,26 @@ async function googleMap(canvas, maps, mapId, cluster) {
     };
 }
 
+// A visitor can return to List while Google is loading. Never construct a
+// directory map below the viewport or while it has no rendered dimensions.
+function waitForDirectory(canvas) {
+    if (!('IntersectionObserver' in window)) return;
+    return new Promise(resolve => {
+        const observer = new IntersectionObserver(entries => {
+            if (!entries.some(entry => entry.isIntersecting)) return;
+            observer.disconnect();
+            resolve();
+        });
+        observer.observe(canvas);
+    });
+}
+
 export async function createMarketMap(root, canvas, status=null, cluster=false) {
     canvas.tabIndex = 0;
     if (root.dataset.googleMaps) {
         try {
             const maps = await loadMaps(root.dataset.googleMaps);
+            if (cluster) await waitForDirectory(canvas);
             const provider = await googleMap(canvas,maps,root.dataset.mapId,cluster);
             canvas.dataset.provider = 'google';
             return provider;
@@ -342,7 +366,8 @@ function placePicker(root,map,status,onSelect,revision = () => 0) {
     });
 }
 
-export function nearby(root,map) {
+export function nearby(root) {
+    const map = root.dataset.googleMaps ? googleSearch(() => loadMaps(root.dataset.googleMaps)) : {};
     const tools = root.querySelector('[data-nearby]');
     const status = tools.querySelector('[data-near-status]');
     const params = new URLSearchParams(location.search);

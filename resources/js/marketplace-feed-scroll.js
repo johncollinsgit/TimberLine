@@ -142,7 +142,7 @@ export function mountFeed(feed, mountStage) {
     if ('IntersectionObserver' in window && !navigator.connection?.saveData) {
         observer = new IntersectionObserver(entries => {
             if (entries.some(entry => entry.isIntersecting) && !failures) append(false);
-        }, {rootMargin: '0px 0px 600px'});
+        }, {rootMargin: '0px 0px 240px'});
         observer.observe(next);
     }
 }
