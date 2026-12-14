@@ -57,7 +57,8 @@ function action(text, label, handler) {
     return button;
 }
 
-export function attachMarketStops(root, map, showMap) {
+export function attachMarketStops(root, showMap) {
+    let map;
     const planner = root.querySelector('[data-stop-planner]');
     if (!planner) return;
     const find = name => planner.querySelector('[data-' + name + ']');
@@ -135,7 +136,6 @@ export function attachMarketStops(root, map, showMap) {
         }
         plotted = true;
         if (!fit) return;
-        showMap();
         map.fit(stops.filter(stop => stop.point).map(stop => stop.point), 14);
         const canvas = map.canvas;
         canvas.focus({preventScroll:true});
@@ -247,8 +247,14 @@ export function attachMarketStops(root, map, showMap) {
             catch (error) { if (error.name !== 'AbortError') announce('Sharing is unavailable. Copy the plan instead.'); }
         });
     }
-    find('fit-stops').addEventListener('click', () => drawPins(true));
-    root.querySelector('[data-fit-events]').addEventListener('click', () => { plotted = false; map.clearStops(); });
+    find('fit-stops').addEventListener('click', async () => {
+        const active = await showMap();
+        if (active) {
+            map = active;
+            drawPins(true);
+        }
+    });
+    root.querySelector('[data-fit-events]').addEventListener('click', () => { plotted = false; map?.clearStops(); });
 
     function wire(stop, button, view) {
         controls.get(stop).push({button, view});

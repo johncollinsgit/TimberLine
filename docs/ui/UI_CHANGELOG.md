@@ -10,7 +10,7 @@
 
 Home opens with two cards across on phones and up to five on desktop. The first page draws from different recent makers before repeating a shop. Following keeps its time order. Maker posts and Market updates link to separate feeds under Home. The pine header keeps five destinations visible on desktop and a left menu with a centered logo on phones.
 
-Markets groups events by local start date. Search, the date picker and the list/map switch stay together. A link ending in `/markets#map` opens the map directly. Event addresses open Google Maps. The in-page map still needs the configured Google provider key or uses its existing fallback.
+Markets groups events by local start date. Search, the date picker and the list/map switch stay together. A link ending in `/markets#map` opens the map directly. Event addresses open Google Maps. The directory only loads map tiles when visitors choose the map, a pin or a mapped itinerary. Place suggestions are available separately from the list.
 
 ## Markets & Makers orders, imports and market dates
 
