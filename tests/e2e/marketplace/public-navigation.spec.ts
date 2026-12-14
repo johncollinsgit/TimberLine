@@ -852,8 +852,16 @@ test('signed-in makers can skip import, edit their work and review the promise w
     await guide.getByText('Submit application').click();
     const request = await submission;
     expect(new URL(request.url()).pathname).toBe('/sell');
-    expect(request.postDataJSON()).toMatchObject({name:'Blue Ridge', city:'Easley', maker_promise:'1', website:''});
-    expect(request.postDataJSON()).not.toHaveProperty('permission');
+    // The optional product CSV makes even a manual application multipart.
+    const body = request.postDataBuffer();
+    if (!body) throw new Error('Missing maker application body');
+    const fields = await new Response(new Uint8Array(body), {
+        headers: { 'Content-Type': request.headers()['content-type'] },
+    }).formData();
+    expect(Object.fromEntries(fields)).toMatchObject({
+        name: 'Blue Ridge', city: 'Easley', story: 'Turned bowls', maker_promise: '1', website: '',
+    });
+    expect(fields.has('permission')).toBe(false);
 });
 
 test('feed permits manual loading when saving data and never stacks pages on a different account', async ({page}) => {
