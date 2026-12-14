@@ -440,13 +440,36 @@ test('Stories presents playable posters, profiles and products in a readable str
     await page.goto('/');
     const clips = page.locator('.post-clip');
     await expect(clips).toHaveCount(2);
-    for (const width of [320, 390, 700, 1000, 1440]) {
+    const short = page.locator('.story-short .post-clip');
+    await expect(short).toHaveAccessibleName(/in Shorts$/);
+    await expect(short).toHaveAttribute('href', /\/watch\/\d+$/);
+    await expect(page.locator('.story-short h2 a')).toHaveAttribute('href', (await short.getAttribute('href'))!);
+    // A maker can use a portrait cover with proportions other than 9:16.
+    await short.locator('img:not(.post-clip-backdrop)').evaluate(async (img: HTMLImageElement) => {
+        img.loading = 'eager';
+        img.src = '/images/marketplace/events/asheville-pack-square.jpg';
+        await img.decode();
+    });
+    for (const width of [320, 390, 700, 701, 1000, 1001, 1440]) {
         await page.setViewportSize({width, height: 844});
         const grid = page.locator('#feed');
         await expect(grid).toHaveCSS('display', 'block');
         expect(await grid.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+        const edges = await page.locator('.stories-filter, #feed > article').evaluateAll(items => items.map(item => {
+            const {left, right} = item.getBoundingClientRect();
+            return [left, right];
+        }));
+        expect(edges.length).toBeGreaterThan(2);
+        for (const card of edges.slice(1)) expect(card).toEqual(edges[0]);
         await expect(grid.locator('[data-video-like]').first()).toBeVisible();
         await expect(grid.locator('.post-share').first()).toBeVisible();
+        await expect(grid.locator('.story-video').first()).toHaveCSS('color-scheme', 'dark');
+        for (const clip of await clips.all()) {
+            const frame = await clip.boundingBox();
+            const ratio = await clip.locator('img:not(.post-clip-backdrop)').evaluate((img: HTMLImageElement) => img.naturalHeight / img.naturalWidth);
+            expect(Math.abs(frame!.height - frame!.width * ratio)).toBeLessThan(1);
+            if (width <= 700) expect(frame!.width).toBeGreaterThanOrEqual(width - 1);
+        }
     }
     await expect(clips.first()).toHaveAttribute('href', /\/watch\/\d+$/);
     await expect(page.locator('#feed video')).toHaveCount(0);

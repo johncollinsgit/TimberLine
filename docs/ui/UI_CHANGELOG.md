@@ -5,6 +5,11 @@ email, phone or payment and see labeled household contacts and signed releases.
 
 ## Markets & Makers Home and Stories
 
+All posts in Real Local Stories line up with the Discover and Following tabs.
+Videos use Watch’s dark colors and show the entire cover at its original proportions.
+Reactions, views and the maker link share a row when space allows. A single
+divider replaces the empty strip between posts.
+
 Home keeps the watercolor welcome above six photo choices. Four customer choices
 share a row on desktop, with smaller maker and organizer actions below; phones use
 two columns. Signed-in visitors get compact My Orders and Saved Finds shortcuts.

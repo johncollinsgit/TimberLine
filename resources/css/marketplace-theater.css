@@ -1,5 +1,5 @@
 /* Watch shares the real player and library with the rest of Markets & Makers. */
-body.cinema-page {
+body.cinema-page, .stories-stream > .craft-post.story-video {
     color-scheme:dark;
     --ink:#f8f7ee; --muted:#b9bdba; --line:#ffffff21; --leaf:#f4c676;
     --paper:#101211; --white:#1b1d1c; --cream:#262826;
