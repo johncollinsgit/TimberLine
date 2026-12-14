@@ -170,13 +170,13 @@ test('unlinked Google still requires email proof and returns a multi-shop owner 
 });
 
 test('new members choose a workspace for email and either social provider before credentials are issued', function () {
-    $this->get($this->site.'/join')->assertOk()->assertSee('How will you use the market?')->assertDontSee('required checked', false);
+    $this->get($this->site.'/join')->assertOk()->assertSee('What brings you here?')->assertDontSee('required checked', false);
     $this->post($this->site.'/account/link', ['email' => 'undecided@example.test'])->assertSessionHasErrors('role');
     foreach (['google', 'facebook'] as $provider) {
         $choice = $this->site.'/join?'.http_build_query(['provider' => $provider, 'maker' => 'example-maker', 'follow' => '1']);
         $this->get($this->site.'/account/auth/'.$provider.'?maker=example-maker&follow=1')
             ->assertRedirect($choice)->assertSessionMissing('marketplace_oauth');
-        $this->get($choice)->assertOk()->assertSee('Choose your workspace to continue with '.ucfirst($provider))
+        $this->get($choice)->assertOk()->assertSee('Continue with '.ucfirst($provider))
             ->assertSee('Sign up with '.ucfirst($provider))->assertDontSee('Email me a link to join');
     }
     Mail::assertNothingSent();
@@ -228,7 +228,7 @@ test('retry after a sign-in email delivery failure keeps the selected workspace'
     Mail::shouldReceive('to')->once()->with($email)->andThrow(new RuntimeException('Unavailable'));
     $this->from($this->site.'/join')->post($this->site.'/account/link', ['email' => $email, 'role' => 'maker'])
         ->assertRedirect($this->site.'/join')->assertSessionHasErrors('email')->assertSessionHas('_old_input.role', 'maker');
-    $this->get($this->site.'/join')->assertSee('value="maker" required checked', false);
+    $this->get($this->site.'/join')->assertSee('name="role" value="maker"', false);
     $this->assertDatabaseMissing('marketplace_login_links', ['email' => $email]);
 });
 
@@ -301,8 +301,8 @@ test('email enrollment verifies ownership before setting a market password and p
     $email = 'returning-maker@example.test';
     $password = 'my long fictional password';
     $this->get($this->site.'/account')->assertSeeInOrder(['Email address', 'Password', 'Forgot password?', 'Sign in with Google', 'Sign in with Facebook'])
-        ->assertDontSee('How will you use the market?')->assertDontSee('Everbranch team sign-in');
-    $this->get($this->site.'/join')->assertSee('How will you use the market?')->assertDontSee('Forgot password?');
+        ->assertDontSee('What brings you here?')->assertDontSee('Everbranch team sign-in');
+    $this->get($this->site.'/join')->assertSee('What brings you here?')->assertDontSee('Forgot password?');
     $this->post($this->site.'/account/set-password', ['password' => $password, 'password_confirmation' => $password])->assertRedirect();
     $this->post($this->site.'/account/link', ['email' => $email, 'role' => 'maker', 'entry' => 'signup'])->assertRedirect('/account');
     $link = Mail::sent(MarketplaceSignInMail::class)->sole()->signInUrl;
@@ -353,4 +353,40 @@ test('guided sign up keeps the maker role through email verification and returns
     Mail::assertSent(MarketplaceSignInMail::class, fn ($mail) => $mail->hasTo($data['email']) && str_contains($mail->signInUrl, 'role=maker') && str_contains($mail->signInUrl, 'password_setup=1'));
     $this->get($sell)->assertSee('data-maker-guide="sent"', false)->assertSee('Check your email.')->assertSee($data['email']);
     $this->get($sell)->assertDontSee($data['email'])->assertSee('data-maker-guide="welcome"', false);
+});
+
+test('each signup URL binds its role and link previews use the branded landscape card', function () {
+    $this->get($this->site.'/join')->assertOk()->assertDontSee('type="radio"', false)
+        ->assertSee('Find us between Saturdays')->assertSee($this->site.'/images/marketplace/between-saturdays.jpg');
+    foreach (['shopper' => 'customer', 'maker' => 'maker', 'organizer' => 'market'] as $path => $role) {
+        $url = $this->site.'/join/'.$path;
+        $this->get($url.'?role=market')->assertOk()->assertSee('action="'.$url.'"', false)
+            ->assertSee('More ways to sign in')->assertSee($url.'/auth/google')->assertDontSee('type="radio"', false);
+        $this->post($url.'/auth/google', ['role' => 'customer'])->assertRedirect()->assertSessionHas('marketplace_oauth.intent.role', $role);
+    }
+    $this->get($this->site.'/join/staff')->assertNotFound();
+});
+
+test('shopper facebook suggestions require email proof and leave existing profile fields intact', function () {
+    $url = $this->site.'/join/shopper/auth/facebook';
+    $photo = 'https://static.xx.fbcdn.net/avatar.jpg';
+    $http = new Client(['handler' => HandlerStack::create(new MockHandler([
+        new Response(200, [], json_encode(['access_token' => 'fixture'])),
+        new Response(200, [], json_encode(['id' => 'fixture-205', 'name' => 'Jo Evans', 'email' => 'jo@example.test', 'picture' => ['data' => ['url' => $photo, 'is_silhouette' => false]]])),
+    ]))]);
+    Socialite::shouldReceive('buildProvider')->andReturnUsing(fn ($class, $config) => (new $class(request(), $config['client_id'], $config['client_secret'], $config['redirect']))->setHttpClient($http));
+    $start = $this->post($url, ['role' => 'maker'])->assertRedirect();
+    parse_str(parse_url($start->headers->get('Location'), PHP_URL_QUERY), $params);
+    expect($params['scope'])->toContain('email');
+    $this->get($this->site.'/account/auth/facebook/callback?'.http_build_query(['state' => $params['state'], 'code' => 'example']))->assertRedirect($this->site.'/account/facebook/email');
+    $this->get($this->site.'/account/facebook/email')->assertOk()->assertSee('Jo Evans')->assertSee('jo@example.test')->assertSee('Use my Facebook photo');
+    $this->post($this->site.'/account/facebook/email', ['email' => 'jo@example.test', 'name' => 'Jo', 'use_photo' => 1])->assertRedirect();
+    $this->assertDatabaseMissing('marketplace_social_logins', ['subject' => 'fixture-205']);
+    $this->assertDatabaseMissing('marketplace_identities', ['email' => 'jo@example.test']);
+    $avatar = \Illuminate\Http\UploadedFile::fake()->image('photo.jpg', 100, 150);
+    \Illuminate\Support\Facades\Http::fake([$photo => \Illuminate\Support\Facades\Http::response($avatar->get())]);
+    $this->post(Mail::sent(MarketplaceSignInMail::class)->sole()->signInUrl)->assertRedirect($this->site.'/account');
+    $user = Identity::where('email', 'jo@example.test')->sole();
+    expect($user->name)->toBe('Jo')->and(DB::table('marketplace_customer_profiles')->where('identity_id', $user->id)->value('photo'))->not->toBeEmpty();
+    $this->get($this->site.'/account')->assertOk()->assertSee('Jo');
 });

@@ -154,6 +154,7 @@ class ShopImportWebsite
                     $this->plain($product['type'] ?? '', 80), $this->plain($product['description'] ?? '', 10000),
                     $this->image($variant['featured_image'] ?? $photo, $host), $this->plain($variant['sku'] ?? '', 160));
                 if ($item) {
+                    $item = ShopImportFile::identify($item, $product['id'] ?? null, $variant['id'] ?? null);
                     $item['reference'] = ShopImportFile::reference($product['id'] ?? null, $variant['id'] ?? null,
                         $variant['sku'] ?? null, $variant['inventory_quantity'] ?? null);
                     if (($variant['requires_shipping'] ?? true) !== false) {

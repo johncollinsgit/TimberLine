@@ -24,7 +24,7 @@ use Illuminate\Support\Str;
 
 class MarketController extends Controller
 {
-    public function index(Request $request)
+    public function index(Request $request, MarketplaceAccess $access)
     {
         $filters = $this->discoveryFilters($request);
         $extra = $request->validate([
@@ -44,7 +44,12 @@ class MarketController extends Controller
 
         app(MarketCovers::class)->attach($markets->getCollection());
 
-        return view('marketplace.markets', compact('markets', 'filters'));
+        $planner = $access->identity($request);
+        $goingIds = $planner ? DB::table('marketplace_market_rsvps')->where('identity_id', $planner->id)
+            ->whereIn('market_id', $markets->pluck('id'))->pluck('market_id')->all() : [];
+
+        return response()->view('marketplace.markets', compact('markets', 'filters', 'planner', 'goingIds'))
+            ->header('Cache-Control', 'private, no-store');
     }
 
     public function show(string $slug)

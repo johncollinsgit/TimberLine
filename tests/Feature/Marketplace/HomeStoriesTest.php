@@ -38,6 +38,8 @@ beforeEach(function () {
 
 it('offers six destinations without a welcome gate and reserves personal shortcuts for signed-in customers', function () {
     $home = $this->get($this->base)->assertOk()->assertSee('data-home-choices')->assertDontSee('id="feed"', false)->assertDontSee('data-market-intro');
+    $home->assertSee('property="og:image" content="'.$this->base.'/images/marketplace/between-saturdays.jpg"', false);
+    expect(array_slice(getimagesize(public_path('images/marketplace/between-saturdays.jpg')), 0, 2))->toBe([1200, 630]);
     foreach (['/shop', '/markets', '/stories', '/watch', '/sell', '/organizer/setup'] as $path) {
         $home->assertSee('href="'.$this->base.$path.'"', false);
     }

@@ -15,7 +15,7 @@ const destinations = [
 
 async function loadPublicPages(page: Page, seenWelcome = true, landing = '/') {
     if (seenWelcome) await page.addInitScript(() => localStorage.setItem('mm_home_welcome_v2', '1'));
-    const paths = new Set([...destinations.map(({ path }) => path), '/shop', '/organizer/setup', '/join', '/account', '/cart', '/markets/fixture-market-3', '/demo/market', '/demo/soap', '/makers/modern-forestry-nmeiji']);
+    const paths = new Set([...destinations.map(({ path }) => path), '/shop', '/organizer/setup', '/join', '/join/maker', '/join/shopper', '/join/organizer', '/account', '/cart', '/markets/fixture-market-3', '/demo/market', '/demo/soap', '/makers/modern-forestry-nmeiji']);
     await page.route('**/*', async route => {
         const request = route.request();
         const url = new URL(request.url());
@@ -115,7 +115,7 @@ test('first-time visitors choose a clear destination without a welcome gate', as
     const nav = await openMainNavigation(page);
     await nav.getByRole('link', {name:'Join', exact:true}).click();
     await expect(page).toHaveURL('/join');
-    await page.getByRole('link', {name: 'Browse as a guest'}).click();
+    await page.getByRole('link', {name: 'Browse first'}).click();
     await expect(page).toHaveURL('/');
     await choices.locator('[data-home-path=markets]').click();
     await expect(page).toHaveURL('/markets');
@@ -123,15 +123,20 @@ test('first-time visitors choose a clear destination without a welcome gate', as
 
 test('signup explicitly collects a workspace before starting a social account', async ({ page }) => {
     await loadPublicPages(page, false, '/join');
-    const choice = page.getByRole('group', { name: 'How will you use the market?' });
-    await expect(choice.locator('input:checked')).toHaveCount(0);
+    const choice = page.getByRole('navigation', { name: 'Choose how to join' });
+    await expect(choice.getByRole('link')).toHaveCount(3);
+    await expect(page.getByRole('radio')).toHaveCount(0);
+    await choice.getByRole('link', { name: /^Shopper/ }).click();
+    await expect(page).toHaveURL('/join/shopper');
+    await expect(page.getByRole('button', { name: 'Sign up with Facebook' })).toBeVisible();
+    await expect(page.locator('.social-login-google')).toBeHidden();
+    await page.getByRole('link', { name: 'Change role' }).click();
+    await choice.getByRole('link', { name: /^Maker / }).click();
+    await expect(page).toHaveURL('/join/maker');
     const google = page.getByRole('button', { name: 'Sign up with Google' });
-    await google.click();
-    await expect(page).toHaveURL('/join');
-    await expect(choice.getByRole('radio', { name: 'Customer', exact: true })).toBeFocused();
-    await choice.getByRole('radio', { name: 'Maker', exact: true }).check();
-    await page.route('**/account/auth/google', route => route.fulfill({ body: 'Provider handoff' }));
-    const request = page.waitForRequest(req => req.method() === 'POST' && new URL(req.url()).pathname === '/account/auth/google');
+    await page.getByText('More ways to sign in').click();
+    await page.route('**/join/maker/auth/google', route => route.fulfill({ body: 'Provider handoff' }));
+    const request = page.waitForRequest(req => req.method() === 'POST' && new URL(req.url()).pathname === '/join/maker/auth/google');
     await google.click();
     expect(new URLSearchParams((await request).postData() ?? '').get('role')).toBe('maker');
 });
@@ -140,9 +145,9 @@ test('Add Your Market keeps organizer intent and offers the market demo before s
     await loadPublicPages(page);
     await page.locator('[data-home-path="organizer.setup"]').click();
     await expect(page).toHaveURL('/join?role=market');
-    await expect(page.getByRole('heading', {name:'Add your market'})).toBeVisible();
-    await expect(page.getByRole('radio', {name:'Market organizer',exact:true})).toBeChecked();
-    await page.getByRole('link', {name:'Try a market dashboard'}).click();
+    await expect(page.getByRole('heading', {name:'Organize a market'})).toBeVisible();
+    await expect(page.locator('form#community-access')).toHaveAttribute('action', /\/join\/organizer$/);
+    await page.getByRole('link', {name:'Preview a market workspace'}).click();
     await expect(page).toHaveURL('/demo/market');
     await page.locator('[data-view="workspace"]').click();
     await expect(page.locator('[data-panel="workspace"]')).toBeVisible();

@@ -8,6 +8,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
     <title>{{ $organizerInvitation ? 'Organize a market' : ($organizerApp ? 'Organizer app' : 'Get the app') }} · Markets &amp; Makers</title>
+    @include('marketplace.partials.share-preview', ['audience' => $appRole])
     @if($forOrganizers)
         <meta name="description" content="Manage applications, booth assignments and vendor payments with Markets &amp; Makers.">
     @else
@@ -52,7 +53,7 @@
             <a class="join" href="{{ route($organizerApp ? 'marketplace.public.organizer.dashboard' : 'marketplace.public.account') }}">{{ $organizerApp ? 'Open my market dashboard' : 'Open my account' }}</a>
         @else
             <div class="maker">
-                <a class="join" href="{{ session('marketplace_identity') ? route('marketplace.public.organizer.setup') : route('marketplace.public.join', ['role' => $appRole]) }}">{{ $organizerInvitation ? 'Claim or create a market' : 'Start my maker page' }}</a>
+                <a class="join" href="{{ session('marketplace_identity') ? route('marketplace.public.organizer.setup') : route('marketplace.public.join.path', $forOrganizers ? 'organizer' : 'maker') }}">{{ $organizerInvitation ? 'Claim or create a market' : 'Start my maker page' }}</a>
                 <p>{{ $organizerInvitation ? 'We review each claim before opening the organizer app for your market.' : 'Join free and bring over just the products you choose.' }}</p>
             </div>
             @unless(session('marketplace_identity'))

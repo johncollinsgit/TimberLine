@@ -60,6 +60,8 @@
                 <label>Public name<input name="public_name" maxlength="100" value="{{ old('public_name',$prefs?->public_name) }}"></label>
                 @include('marketplace.social.style-profile')
                 <label class="check"><input type="checkbox" name="discoverable" value="1" @checked($prefs?->discoverable)> Show my community profile so people can find and friend me.</label>
+                <input type="hidden" name="share_activity" value="0">
+                <label class="check"><input type="checkbox" name="share_activity" value="1" @checked($prefs?->share_activity ?? true)> Show Marketplace totals on my public profile (items, markets visited and pickups). Orders and plans stay private.</label>
                 <label class="check"><input type="checkbox" name="share_passport" value="1" @checked($prefs?->share_passport)> Show earned Market Passport stamps on my public profile, including pickup milestones and any Top 8 I’ve chosen to share.</label>
                 <small>Order details, dates, locations and saved products stay private. You can turn off sharing at any time.</small>
                 <label class="check"><input type="checkbox" name="recognition" value="1" @checked($prefs?->recognition)> Show my public name among a maker’s Top Supporters. Published contributions and qualifying orders count. My purchases and spending stay private.</label>

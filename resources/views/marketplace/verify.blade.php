@@ -8,6 +8,9 @@
     <form method="post" action="/account/verify/{{ $token }}">@csrf <input type="hidden" name="role" value="{{ $role }}">
         @if(request()->boolean('password_setup'))<input type="hidden" name="password_setup" value="1">@endif
         @if(request()->boolean('remember_workspace'))<input type="hidden" name="remember_workspace" value="1">@endif
+        @foreach(\App\Services\Marketplace\MemberSession::marketIntent(request()->only('market')) as $key => $value)
+            <input type="hidden" name="{{ $key }}" value="{{ $value }}">
+        @endforeach
         @if(request()->boolean('returning'))<input type="hidden" name="returning" value="1">@endif
         @foreach(Arr::except(\App\Services\Marketplace\MemberSession::organizerIntent(request()->only('role', 'claim_market', 'action')), 'role') as $key => $value)
             <input type="hidden" name="{{ $key }}" value="{{ $value }}">

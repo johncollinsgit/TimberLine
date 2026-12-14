@@ -1,5 +1,8 @@
 # Marketplace image provenance
 
+The 1200 × 630 between-saturdays.jpg link card combines welcome/makers-meadow.webp,
+markets-makers-wordmark.png and the lettering from between-saturdays.svg.
+
 `welcome/blue-ridge-email.jpg` is a panoramic JPEG crop of the existing `welcome/blue-ridge.webp` landscape for email clients.
 
 The category directory uses licensed photographs as editorial illustrations. Published product cards use their maker's actual listing photos. The four category photographs are cropped for small screens under the [Pexels License](https://www.pexels.com/license/).

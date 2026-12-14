@@ -43,6 +43,7 @@ beforeEach(function () {
             $this->state->created++;
         }
         $data = match ($request['query']) {
+            \App\Services\Marketplace\DirectShopifyCatalog::OPTIONS => ['product' => $this->state->pages[$request['variables']['after']]],
             \App\Services\Marketplace\DirectShopifyCatalog::PAGE => [
                 'shop' => ['myshopifyDomain' => $this->shop, 'currencyCode' => 'USD'],
                 'publication' => ['id' => $request['variables']['pub'], 'products' => ['nodes' => $this->state->published, 'pageInfo' => ['hasNextPage' => false]]]],
@@ -249,4 +250,49 @@ test('an independent shop connects from Shopify and only its published variants 
     $run();
     expect(\App\Models\Marketplace\ChannelVariant::whereNotNull('snapshot')->count())->toBe(0);
     expect(\App\Models\Marketplace\ChannelVariant::publiclyVisible()->count())->toBe(0);
+});
+
+test('a second page keeps exact variant choices, weights and availability even when SKUs repeat', function () {
+    \Illuminate\Support\Facades\Queue::fake();
+    $this->maker->update(['tenant_id' => null]);
+    $this->store->delete();
+    $owner = \App\Models\Marketplace\Identity::create(['email' => 'independent@example.test', 'active' => true]);
+    \App\Models\Marketplace\Membership::create(['identity_id' => $owner->id, 'maker_id' => $this->maker->id, 'active' => true, 'role' => 'owner']);
+    $token = mmHostedSession($this->shop);
+    $handle = $this->install->startFromShopify($token);
+    $this->install->prepareDirect($handle, $this->maker, $owner->id);
+    $this->postJson($this->url.'/connect', [], ['Authorization' => 'Bearer '.mmHostedSession($this->shop, ['sub' => '999'])])->assertForbidden();
+    $this->postJson($this->url.'/connect', [], ['Authorization' => 'Bearer '.$token])->assertOk();
+    $settings = $this->install->settings($this->shop);
+    expect($settings)->toMatchArray(['enabled' => true, 'direct' => true, 'maker_id' => $this->maker->id]);
+    expect(ShopifyStore::count())->toBe(0);
+    $catalog = app(\App\Services\Marketplace\DirectShopifyCatalog::class);
+    $base = ['id' => 'gid://shopify/Product/83', 'legacyResourceId' => '83', 'title' => 'Glaze Sampler', 'status' => 'ACTIVE',
+        'productType' => 'Mugs', 'description' => 'Thrown by hand', 'publishedOnPublication' => true];
+    $options = [];
+    foreach (['Fog', 'Cobalt', 'Juniper', 'Rose'] as $color) {
+        foreach (['6 oz', '10 oz', '14 oz'] as $size) {
+            foreach (['Left', 'Right'] as $hand) {
+                $id = 101 + count($options);
+                $options[] = ['legacyResourceId' => (string) $id, 'title' => "$color / $size / $hand",
+                    'selectedOptions' => [['name' => 'Glaze', 'value' => $color], ['name' => 'Capacity', 'value' => $size], ['name' => 'Hand', 'value' => $hand]],
+                    'sku' => $id % 2 ? '00017' : null, 'price' => $id === 124 ? '33.75' : '19.99', 'availableForSale' => $id !== 124,
+                    'sellableOnlineQuantity' => $id === 124 ? 0 : 1, 'inventoryItem' => ['tracked' => true, 'requiresShipping' => true,
+                        'measurement' => ['weight' => ['value' => $id === 124 ? 2 : 1, 'unit' => 'POUNDS']]]];
+            }
+        }
+    }
+    $this->state->published = [$base + ['variants' => ['nodes' => array_slice($options, 0, 20), 'pageInfo' => ['hasNextPage' => true, 'endCursor' => 'last-four']]]];
+    $this->state->pages = ['last-four' => $base + ['variants' => ['nodes' => array_slice($options, 20), 'pageInfo' => ['hasNextPage' => false]]]];
+    $catalog->sync($settings['installation_id']);
+    $install = $catalog->connections($this->maker)->sole();
+    $items = $catalog->preview($install)['items'];
+    expect($items)->toHaveCount(24)->and($items[23])->toMatchArray(['key' => '124', 'option' => 'Rose / 14 oz / Right', 'category' => 'Mugs', 'available' => false, 'price' => 3375])
+        ->and((float) $items[23]['weight_oz'])->toBe(32.0)->and($items[23]['options'][2]['value'])->toBe('Right');
+    $catalog->share($install, ['include' => ['121', '123'], 'exclude' => [], 'future' => false]);
+    $catalog->sync($settings['installation_id']);
+    expect(\App\Models\Marketplace\ChannelVariant::publiclyVisible()->orderBy('variant_id')->pluck('variant_id')->all())->toBe(['121', '123']);
+    $this->state->published[0]['status'] = 'DRAFT';
+    $catalog->sync($settings['installation_id']);
+    expect($catalog->preview($install)['items'])->toBeEmpty();
 });

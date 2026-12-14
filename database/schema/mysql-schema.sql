@@ -6965,6 +6965,7 @@ CREATE TABLE `marketplace_customer_profiles` (
   `town` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `bio` varchar(320) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `photo` mediumtext CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
+  `interests` json DEFAULT NULL,
   PRIMARY KEY (`identity_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
@@ -7394,6 +7395,16 @@ CREATE TABLE `marketplace_market_preferences` (
   `updated_at` timestamp NULL DEFAULT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `mm_local_member` (`identity_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `marketplace_market_rsvps`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `marketplace_market_rsvps` (
+  `identity_id` bigint unsigned NOT NULL,
+  `market_id` bigint unsigned NOT NULL,
+  `going_at` timestamp NOT NULL,
+  PRIMARY KEY (`identity_id`,`market_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `marketplace_market_sources`;
@@ -7827,6 +7838,7 @@ CREATE TABLE `marketplace_social_people` (
   `cover_subject` varchar(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `spotlight_id` bigint unsigned DEFAULT NULL,
   `profile_revision` int unsigned NOT NULL DEFAULT '1',
+  `share_activity` tinyint(1) NOT NULL DEFAULT '1',
   PRIMARY KEY (`identity_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
@@ -16173,3 +16185,6 @@ INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (393,'2026_12_12_15
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (394,'2026_12_12_180000_add_maker_video_studio_options',88);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (395,'2026_12_13_001500_create_marketplace_video_likes',89);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (396,'2026_12_08_110000_create_marketplace_local_ads',90);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (397,'2026_12_14_010000_add_share_activity_to_marketplace_social_people',91);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (398,'2026_12_14_010100_create_marketplace_market_rsvps',91);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (399,'2026_12_14_010200_add_marketplace_shopper_interests',91);

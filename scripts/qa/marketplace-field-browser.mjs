@@ -29,14 +29,14 @@ for (const browser of [chromium, webkit]) {
                 await page.goto('https://marketsandmakers.test/'+path);
                 if (name === 'invite') {
                     await page.locator('#code').evaluate(img=>img.decode());
-                    assert.match(await page.locator('#target').getAttribute('href'), /join\?role=maker&via=invite/);
+                    assert.match(await page.locator('#target').getAttribute('href'), /join\/maker\?via=invite/);
                     await page.locator('#big').click();
                     assert.equal(await page.locator('#big').getAttribute('aria-pressed'),'true');
                     await page.locator('#big').click();
                 } else if (name === 'organizer-invite') {
                     assert.equal(await page.locator('#install, link[rel="manifest"]').count(), 0);
                     assert.match(await page.locator('.explore').getAttribute('href'), /\/demo\/market$/);
-                    assert.match(await page.locator('.join').getAttribute('href'), /\/join\?role=market$/);
+                    assert.match(await page.locator('.join').getAttribute('href'), /\/join\/organizer$/);
                 } else {
                     assert.match(await page.locator('.hq .total').innerText(),/\$2.25/);
                 }

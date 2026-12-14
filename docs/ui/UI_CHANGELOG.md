@@ -1,3 +1,13 @@
+## Markets & Makers signup and return visits
+
+Three photo links lead to dedicated signup forms. Shopper signup offers
+Facebook prefill with an optional photo. Google sits in More ways to sign in.
+The profile puts interests, the next market and purchase history near the top.
+Going is independent of reminders and verified visits. Makers can select
+individual products and variants during setup and see the option on each
+draft. Home and invitation links include a watercolor preview headed
+“Find us between Saturdays”.
+
 ## Markets & Makers Home and Stories
 
 Home keeps the watercolor welcome above six photo choices. Four customer choices

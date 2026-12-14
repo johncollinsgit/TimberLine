@@ -15,6 +15,9 @@
             <h3><a data-event-link href="{{ route('marketplace.public.markets.show', $market->slug) }}">{{ $market->name }}</a></h3>
         </div>
     </div>
+    @if(($directoryTile ?? false) && isset($goingIds) && $market->ends_at->isFuture())
+        @include('marketplace.partials.going', ['going'=>in_array($market->id, $goingIds)])
+    @endif
     @if(($directoryTile ?? false) || ($bulletinTile ?? false) || isset($cover['credit']) || $sourcePost)
     <details class="market-options" name="market-options">
         <summary aria-label="Options for {{ $market->name }}">

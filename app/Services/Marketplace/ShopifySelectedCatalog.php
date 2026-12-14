@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\Http;
 
 class ShopifySelectedCatalog
 {
-    public const FIELDS = 'legacyResourceId title sku price availableForSale sellableOnlineQuantity inventoryPolicy inventoryItem { legacyResourceId tracked requiresShipping measurement { weight { value unit } } } media(first: 1) { nodes { ... on MediaImage { image { url } } } } product { legacyResourceId title status onlineStoreUrl featuredMedia { ... on MediaImage { image { url } } } }';
+    public const FIELDS = 'legacyResourceId title selectedOptions { name value } sku price availableForSale sellableOnlineQuantity inventoryPolicy inventoryItem { legacyResourceId tracked requiresShipping measurement { weight { value unit } } } media(first: 1) { nodes { ... on MediaImage { image { url } } } } product { legacyResourceId title productType description(truncateAt: 2000) status onlineStoreUrl featuredMedia { ... on MediaImage { image { url } } } }';
 
     public function store(Maker $maker): ShopifyStore
     {
@@ -113,7 +113,8 @@ class ShopifySelectedCatalog
 
         return ['product_id' => (string) $product['legacyResourceId'], 'inventory_item_id' => (string) $item['legacyResourceId'],
             'title' => $product['title'], 'visible' => true, 'snapshot' => ['weight_oz' => MakerShippingSetup::shopifyWeight($node), 'physical' => $item['requiresShipping'] ?? null,
-                'option' => $node['title'], 'photo' => $photo,
+                'option' => $node['title'], 'options' => $node['selectedOptions'] ?? [],
+                'category' => $product['productType'] ?? null, 'description' => $product['description'] ?? null, 'photo' => $photo,
                 'price_cents' => MarketplaceShopify::cents($node['price']), 'available' => (bool) $available,
                 'seller_reference' => ChannelVariant::sealedReference($node),
                 'url' => 'https://'.$url['host'].$url['path'].'?variant='.$id]];
