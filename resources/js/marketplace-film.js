@@ -3,13 +3,16 @@ import {receiveNext} from './marketplace-autoplay.js';
 
 let stopCurrent = null;
 
-export function mountFilm(stage, recordPlay) {
+export function mountFilm(stage, recordPlay, clip = null) {
     const cover = stage.querySelector('[data-load-film]');
     const template = stage.querySelector('[data-video-template]');
     const detail = stage.closest('[data-film-detail]');
     if (!cover || !template) return;
     let video;
     let counted = false;
+    const bindings = clip ? new AbortController() : null;
+    const params = new URL(location.href).searchParams;
+    const at = clip ? clip.start : params.get('t');
 
     function played() {
         if (!counted) {
@@ -47,9 +50,19 @@ export function mountFilm(stage, recordPlay) {
         video.preload = 'auto';
         stage.append(video);
         video.load();
+        clip?.playback.apply(video);
+        if (detail && /^\d{1,6}$/.test(at)) {
+            video.addEventListener('loadedmetadata', () => {
+                if (Number(at) < video.duration) video.currentTime = Number(at);
+            }, {once:true});
+        }
         cover.hidden = true;
         try {
-            attachPlayer(stage, video, detail, visited);
+            attachPlayer(stage, video, clip ? null : detail, visited);
+            if (clip) {
+                const help = stage.querySelector('.mm-settings details p');
+                if (help) help.textContent = 'Up and down or Page Up and Page Down change clips. Space or K plays and pauses. Left and right seek. J and L skip 10 seconds. M toggles sound. C toggles captions. F opens full screen, where up and down adjust volume. P opens picture in picture.';
+            }
             return video;
         } catch {
             // Keep accessible browser controls on devices without custom player support.
@@ -67,13 +80,14 @@ export function mountFilm(stage, recordPlay) {
         return video;
     }
 
-    stage.addEventListener('mm:clip-play', event => {
-        const player = nativeVideo();
-        player.muted = event.detail.muted;
-        player.play().catch(() => {
-            if (player.paused) player.dispatchEvent(new Event('mm:blocked'));
+    function play(player) {
+        if (!clip) return player.play().catch(() => {});
+        const current = () => stage.isConnected && detail.hasAttribute('data-current') && !document.hidden;
+        if (!current() || player.hidden) return;
+        clip.playback.play(player, current).then(() => {
+            if (current() && player.paused) player.dispatchEvent(new Event('mm:blocked'));
         });
-    });
+    }
 
     cover.addEventListener('click', event => {
         if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0 || cover.dataset.fallback) return;
@@ -82,7 +96,7 @@ export function mountFilm(stage, recordPlay) {
         const player = nativeVideo();
         if (stage.classList.contains('mm-ready')) stage.focus({preventScroll: true});
         else player.focus();
-        player.play().catch(() => {});
+        play(player);
     });
 
     if (detail && template) {
@@ -93,24 +107,17 @@ export function mountFilm(stage, recordPlay) {
             const seek = () => { player.currentTime = Math.min(seconds, Math.max(0, player.duration - .1)); };
             if (player.readyState) seek();
             else player.addEventListener('loadedmetadata', seek, {once: true});
-            player.play().catch(() => {});
+            play(player);
         }
-        const params = new URL(location.href).searchParams;
-        const at = params.get('t');
         if (at && /^\d{1,6}$/.test(at)) {
             const stamp = document.createElement('small');
             stamp.className = 'mm-start';
             stamp.textContent = 'Play from '+clock(Number(at));
             cover.append(stamp);
-            cover.addEventListener('click', e => {
-                if (!e.defaultPrevented || !video || video.readyState) return;
-                video.addEventListener('loadedmetadata', () => {
-                    if (Number(at) < video.duration) video.currentTime = Number(at);
-                }, {once:true});
-            }, {once:true});
         }
-        detail.addEventListener('mm:seek', event => playMoment(event.detail?.seconds));
-        if (params.get('play') === 'next') {
+        const options = bindings ? {signal: bindings.signal} : undefined;
+        detail.addEventListener('mm:seek', event => playMoment(event.detail?.seconds), options);
+        if (!clip && params.get('play') === 'next') {
             const url = new URL(location.href);
             const scope = detail.closest('.watch-channel')?.querySelector('[data-watch-tools]')?.dataset.scope;
             let visited;
@@ -127,7 +134,19 @@ export function mountFilm(stage, recordPlay) {
         }
         for (const button of detail.querySelectorAll('[data-seek]')) {
             button.hidden = false;
-            button.addEventListener('click', () => playMoment(Number(button.dataset.seek)));
+            button.addEventListener('click', () => playMoment(Number(button.dataset.seek)), options);
         }
     }
+    if (clip) return {
+        play: () => play(nativeVideo()),
+        release() {
+            bindings.abort();
+            if (stopCurrent === stop) stopCurrent = null;
+            if (!video) return;
+            video.pause();
+            video.removeAttribute('src');
+            video.querySelectorAll('source,track').forEach(node => node.remove());
+            video.load();
+        },
+    };
 }

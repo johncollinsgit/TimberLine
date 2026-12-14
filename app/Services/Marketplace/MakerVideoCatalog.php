@@ -21,6 +21,11 @@ class MakerVideoCatalog
         foreach ($maker->listings()->where('status', 'approved')->orderBy('title')->get() as $listing) {
             $cards[] = $this->listingCard($maker, $listing);
         }
+        foreach (app(EditorialShopCatalog::class)->reviewedFor($maker) as $item) {
+            if ($item['preference_id'] !== null) {
+                $cards[] = $this->editorialCard($maker, $item);
+            }
+        }
         foreach (VideoCatalogSource::where('maker_id', $maker->id)->orderBy('id')->get() as $source) {
             foreach ($source->selections ?? [] as $id => $snapshot) {
                 if ($source->provider === 'shopify') {
@@ -37,6 +42,12 @@ class MakerVideoCatalog
 
     public function resolve(Maker $maker, string $key, bool $deferShopify = false): ?array
     {
+        if (preg_match('/^editorial:([1-9][0-9]{0,18})$/D', $key, $parts)) {
+            $item = app(EditorialShopCatalog::class)->reviewedFor($maker)
+                ->first(fn (array $item) => (string) $item['preference_id'] === $parts[1]);
+
+            return $item ? $this->editorialCard($maker, $item) : null;
+        }
         if (preg_match('/^marketplace:([1-9][0-9]{0,18})$/D', $key, $parts)) {
             $listing = $maker->listings()->where('status', 'approved')->find($parts[1]);
 
@@ -65,13 +76,26 @@ class MakerVideoCatalog
             }
         });
         if ($deferShopify && $live === null) {
-            return ['check_on_click' => true, 'available' => false, 'href' => null];
+            $snapshot = $source->selections[$id];
+
+            return [...$this->card($maker, $key, $snapshot['label'], $snapshot['variant'], false, null), 'check_on_click' => true];
         }
         if (! $live) {
             return null;
         }
 
-        return $this->card($maker, $key, $live['label'], $live['variant'], $live['available'], $live['href']);
+        return $this->card($maker, $key, $live['label'], $live['variant'], $live['available'], $live['href'],
+            price: $live['price'] ?? null, image: $this->photo([$live['image'] ?? null]));
+    }
+
+    private function editorialCard(Maker $maker, array $item): array
+    {
+        $price = $this->usd($item['price_cents'] ?? null);
+        $card = $this->card($maker, 'editorial:'.$item['preference_id'], $item['title'], $item['variant_label'] ?? '', false, null, 'preview',
+            price: $price !== null && $item['price_is_from'] ? 'From '.$price : $price, image: $this->photo([$item['photo_url']]),
+            previewUrl: route('marketplace.public.shop.good', [$maker->slug, $item['slug']], false));
+
+        return [...$card, 'affiliate' => $item['affiliate'] ?? false];
     }
 
     private function nativeCard(Maker $maker, VideoCatalogSource $source, int $id): ?array
@@ -104,7 +128,9 @@ class MakerVideoCatalog
                 $url = str_replace('#order', '&ref=markets-and-makers#order', $url);
             }
 
-            return [...$this->card($maker, $key, $variant->product->title, $variant->title, $available, $url, 'maker_quote'), 'affiliate' => $affiliate];
+            $image = $available ? $this->photo($variant->product->media ?? [], 'https://'.parse_url($url, PHP_URL_HOST)) : null;
+
+            return [...$this->card($maker, $key, $variant->product->title, $variant->title, $available, $url, 'maker_quote', image: $image), 'affiliate' => $affiliate];
         }
         if ($consentedQuote !== null || data_get($site->publishedSiteVersion?->settings ?? $site->settings, 'domain_choice') === 'everbranch_subdomain') {
             return null;
@@ -126,7 +152,8 @@ class MakerVideoCatalog
             && app(WebsiteCommerceService::class)->checkoutReadiness($site->tenant)['ready']
             && $variant->is_available && (! $product->track_inventory || $variant->inventory_quantity === null || $variant->inventory_quantity > 0);
 
-        return $this->card($maker, $key, $product->title, $variant->title, (bool) $available, 'https://'.$host.'/products/'.rawurlencode($product->handle).'?variant='.$id);
+        return $this->card($maker, $key, $product->title, $variant->title, (bool) $available, 'https://'.$host.'/products/'.rawurlencode($product->handle).'?variant='.$id,
+            price: $this->usd($variant->price_cents), image: $available ? $this->photo($product->media ?? [], 'https://'.$host) : null);
     }
 
     /** Return an exact product page whose public quote form is backed by the current site and product. */
@@ -175,16 +202,45 @@ class MakerVideoCatalog
             $available = $listing->shopify_variant_gid && $listing->published_revision === $listing->revision
                 && (int) $listing->connection_id === (int) app(MarketplaceAccess::class)->settings()->connection_id;
         }
-        $card = $this->card($maker, 'marketplace:'.$listing->id, $listing->title, $listing->variant_label ?? '', (bool) $available, 'https://'.config('marketplace.host').'/products/'.rawurlencode($listing->slug));
+        $path = '/products/'.rawurlencode($listing->slug);
+        $preview = ! $available && ! $quoteSource && $maker->status === 'approved' && $listing->stock_quantity > 0;
+        $card = $this->card($maker, 'marketplace:'.$listing->id, $listing->title, $listing->variant_label ?? '', (bool) $available, 'https://'.config('marketplace.host').$path,
+            price: $this->usd($listing->price_cents), image: $this->photo($listing->images ?? []), previewUrl: $preview ? $path : null);
 
         return [...$card, 'lane' => 'marketplace', 'listing_id' => $listing->id];
     }
 
-    private function card(Maker $maker, string $key, string $label, string $variant, bool $available, ?string $href, string $lane = 'maker_store'): array
+    private function usd(?int $cents): ?string
+    {
+        return $cents !== null && $cents >= 0 ? '$'.number_format($cents / 100, 2) : null;
+    }
+
+    private function photo(array $images, string $origin = ''): ?string
+    {
+        foreach ($images as $url) {
+            if (! is_string($url) || preg_match('/[\x00-\x20\\\\]/', $url)) {
+                continue;
+            }
+            if (str_starts_with($url, '/') && ! str_starts_with($url, '//')) {
+                return $origin.$url;
+            }
+            $parts = parse_url($url);
+            if (filter_var($url, FILTER_VALIDATE_URL) && ($parts['scheme'] ?? null) === 'https'
+                && ! isset($parts['user']) && ! isset($parts['port']) && ! empty($parts['path'])) {
+                return $url;
+            }
+        }
+
+        return null;
+    }
+
+    private function card(Maker $maker, string $key, string $label, string $variant, bool $available, ?string $href, string $lane = 'maker_store',
+        ?string $price = null, ?string $image = null, ?string $previewUrl = null): array
     {
         $available = $available && $maker->status === 'approved';
 
         return ['key' => $key, 'label' => $label, 'variant' => $variant, 'seller' => $maker->name,
-            'available' => $available, 'href' => $available ? $href : null, 'lane' => $lane];
+            'available' => $available, 'href' => $available ? $href : null, 'lane' => $lane,
+            'price' => $price, 'image' => $image, 'preview_url' => $previewUrl];
     }
 }

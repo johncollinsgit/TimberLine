@@ -9,7 +9,7 @@ const headers = () => ({'X-CSRF-TOKEN': token(), Accept: 'application/json'});
 export async function recordPlay(stage) {
     const url = stage.dataset.playUrl;
     if (!token() || !url || new URL(url, location.href).origin !== location.origin) return;
-    const container = stage.closest('[data-short-item], [data-watch-card], .craft-post');
+    const container = stage.closest('[data-watch-card], .craft-post');
     try {
         const response = await fetch(url, {method: 'POST', headers: headers(), credentials: 'same-origin', redirect: 'error'});
         const count = response.headers.get('X-Video-Views');

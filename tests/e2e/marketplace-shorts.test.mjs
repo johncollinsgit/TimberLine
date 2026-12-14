@@ -1,6 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {shortsPlayback} from '../../resources/js/marketplace-shorts-playback.js';
+import {productAt} from '../../resources/js/marketplace-clip-products.js';
+
+test('product tags respect timing, seeking and overlapping maker choices', () => {
+    const base = {id:1, start:null, end:null};
+    const cues = [base, {id:2, start:3, end:7}, {id:3, start:4, end:5}];
+    const at = time => productAt(cues, time, 15)?.id;
+    assert.deepEqual([0,2,3,4,5,7,4.3,15].map(at), [undefined,1,2,3,2,undefined,3,undefined]);
+    assert.equal(productAt([base], 6, 15), undefined);
+    assert.equal(productAt([], 2, 15), undefined);
+});
 
 const clip = () => ({muted: false, volume: 1, textTracks: [{mode: 'disabled'}]});
 

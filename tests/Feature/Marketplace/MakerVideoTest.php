@@ -7,6 +7,7 @@ use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\MakerVideo;
 use App\Models\Marketplace\Membership;
 use App\Models\Marketplace\Store;
+use App\Models\Marketplace\VideoCatalogSource;
 use App\Models\Tenant;
 use App\Models\TenantSite;
 use App\Models\User;
@@ -324,6 +325,7 @@ it('exports the maker editor and shoppable player for the isolated browser fixtu
     $second->title = 'Second studio film';
     $second->save();
     // The two-clip fixture uses the same IDs and product tags as the long player.
+    $listing->update(['stock_quantity' => 2, 'images' => ['/images/marketplace/studio.jpg']]);
     MakerVideo::whereKey([$video->id, $second->id])->update(['format' => 'short']);
     file_put_contents($directory.'/video-clips.html', $this->get($this->published.'/watch/clips')->assertOk()->getContent());
     MakerVideo::whereKey([$video->id, $second->id])->update(['format' => 'long']);
@@ -452,6 +454,32 @@ it('invites a maker, processes only the submitted revision, schedules review and
     $this->post($this->studio.'/'.$video->id, [...$this->draft, 'revision' => 1])->assertConflict();
 });
 
+it('keeps local product previews and deferred store checks distinct in Studio, review and long videos', function () {
+    $this->maker->update(['slug' => 'modern-forestry-nmeiji']);
+    mmEnableVideoMaker($this->maker);
+    $this->withSession(['marketplace_identity' => $this->identity->id])->get($this->studio.'/new')
+        ->assertOk()->assertSee('Christmas Garland 16oz Cotton Wick · Product details')->assertDontSee('Lift Barrel');
+    $draft = [...$this->draft, 'format' => 'long', 'action' => 'draft', 'source' => UploadedFile::fake()->create('film.mp4', 20, 'video/mp4')];
+    $this->post($this->studio, [...$draft, 'tags' => [['key' => 'editorial:3']]])->assertSessionHasErrors('tags');
+    $this->post($this->studio, [...$draft, 'tags' => [['key' => 'editorial:1', 'start' => 3]]])->assertSessionHasNoErrors();
+    $film = MakerVideo::sole();
+    $tag = $film->tags()->sole();
+    $source = VideoCatalogSource::create(['maker_id' => $this->maker->id, 'provider' => 'shopify', 'reference' => 'candles.myshopify.com',
+        'selections' => [123 => ['label' => 'Pine', 'variant' => '8 oz']]]);
+    $external = $film->tags()->create(['product_key' => 'shopify:'.$source->id.':123', 'label' => 'Old name']);
+    $film->update(['render_path' => 'render.mp4', 'status' => 'approved', 'publish_at' => now()]);
+    $watch = $this->published.'/watch/'.$film->id;
+    $this->get($watch)->assertOk()->assertSee('href="/shop/goods/modern-forestry-nmeiji/christmas-garland"', false)
+        ->assertSee('href="#watch-product-'.$tag->id.'"', false)->assertSee('16oz Cotton Wick · $30.00')
+        ->assertDontSee($watch.'/products/'.$tag->id)->assertSee('Pine')->assertSee('8 oz')->assertSee('Check availability')
+        ->assertSee($watch.'/products/'.$external->id)->assertDontSee('candles.myshopify.com');
+    $this->post($watch.'/products/'.$tag->id)->assertRedirect($watch)->assertSessionMissing('marketplace.video_tags');
+    expect((int) $tag->fresh()->clicks)->toBe(0);
+    $this->actingAs($this->operator)->get($this->reviews.'/'.$film->id)->assertOk()
+        ->assertSee('Product details')->assertSee('Availability checked on request');
+    Http::assertNothingSent();
+});
+
 it('hands a single made-to-order option to its authorized published seller without checkout, stock movement or sales attribution', function (): void {
     mmEnableVideoMaker($this->maker);
     $tenant = Tenant::create(['name' => 'Carolina Barrel Co.', 'slug' => 'carolina-barrel-co']);
@@ -475,7 +503,7 @@ it('hands a single made-to-order option to its authorized published seller witho
     $this->get($manager)->assertOk()->assertSee('Convertible Lift Barrel Bar')->assertDontSee('Create marketplace draft');
     $this->post($manager.'/video-variants', $select)->assertRedirect()->assertSessionHasNoErrors();
     $destination = ConnectedWebsiteService::ORIGIN.'/products/convertible-lift-barrel-bar?variant='.$variant->id.'#order';
-    expect($catalog->resolve($this->maker, $key))->toMatchArray(['available' => true, 'lane' => 'maker_quote', 'href' => $destination])->not->toHaveKeys(['price', 'price_cents', 'listing_id']);
+    expect($catalog->resolve($this->maker, $key))->toMatchArray(['available' => true, 'lane' => 'maker_quote', 'href' => $destination, 'price' => null])->not->toHaveKeys(['price_cents', 'listing_id']);
     $video = MakerVideo::create(['maker_id' => $this->maker->id, 'title' => 'Motorized lift', 'format' => 'short', 'source_path' => 'private/raw.mp4', 'source_type' => 'video/mp4', 'render_path' => 'render.mp4', 'status' => 'approved', 'publish_at' => now()]);
     $tag = $video->tags()->create(['product_key' => $key, 'label' => 'Convertible Lift Barrel Bar']);
     $player = $this->published.'/watch/'.$video->id;

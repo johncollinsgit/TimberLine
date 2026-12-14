@@ -82,39 +82,65 @@ it('offers relevant full-length recommendations and separate browser storage sco
     expect($primary->refresh()->views)->toBe(0);
 });
 
-it('starts every short muted with optional captions and sends grid viewers into the same feed', function () {
+it('opens the same muted viewer with optional captions from Clips, Shorts and a shared film', function () {
     $captions = "WEBVTT\n\n00:00.000 --> 00:01.500\nThe clay.";
     $first = watchFixtureFilm($this->maker, 'Close up', compact('captions'));
     watchFixtureFilm($this->other, 'At the wheel', compact('captions'));
     $this->get($this->host)->assertOk()->assertSee('cinema-frame')->assertDontSeeText('Watch in Shorts')->assertDontSee('data-video-template');
-    foreach ([$this->host.'?format=short', $this->host.'/'.$first->id] as $url) {
-        $html = $this->get($url)->assertOk()->assertSee('data-shorts-track')->assertSee('data-short-sound')
-            ->assertSee('aria-pressed="false"', false)->assertDontSee('data-film-stage')->getContent();
-        expect(preg_match_all('/<video\b[^>]*\smuted\b[^>]*\scontrols\b[^>]*\splaysinline\b/', $html))->toBe(2);
+    $shared = $this->host.'/'.$first->id;
+    foreach ([$this->host.'/clips', $this->host.'?format=short', $shared] as $url) {
+        $html = $this->get($url)->assertOk()->assertViewIs('marketplace.videos.clips')
+            ->assertSee('data-clips')->assertDontSee('data-shorts-feed')->assertSee('data-clip-library')
+            ->assertSee('data-watch-save')->assertSee('data-share-url="'.$shared.'"', false)
+            ->assertSee('data-play-url="'.$shared.'/play"', false)->assertSee('data-video-like="'.$first->id.'"', false)
+            ->assertSee('data-sheet="comment"', false)->assertSee('data-video-comment="'.$first->id.'"', false)
+            ->assertSee('data-sheet="more"', false)->assertSee('data-captions-url="'.$shared.'/captions.vtt"', false)
+            ->getContent();
+        expect(preg_match_all('/<video\b[^>]*>/', $html, $players))->toBe(2);
+        foreach ($players[0] as $player) {
+            expect($player)->toMatch('/\smuted\b/')->toMatch('/\scontrols\b/')->toMatch('/\splaysinline\b/');
+        }
         expect(preg_match_all('/<track\b[^>]*kind="captions"[^>]*>/', $html))->toBe(2);
         expect($html)->not->toMatch('/<track\b[^>]*\sdefault\b/');
     }
     expect((int) MakerVideo::sum('views'))->toBe(0);
 });
 
-it('keeps a shared short first and advances without repeating it or leaking another format', function () {
+it('keeps short searches in the results grid and long films in their own player', function () {
+    $short = watchFixtureFilm($this->maker, 'Clay glaze');
+    $long = watchFixtureFilm($this->maker, 'Clay workshop', ['format' => 'long']);
+    watchFixtureFilm($this->maker, 'Other subject');
+    $this->get($this->host.'?format=short&q=glaze')->assertOk()->assertViewIs('marketplace.videos.watch')
+        ->assertSee('href="'.$this->host.'/'.$short->id.'"', false)->assertDontSee('data-clips')
+        ->assertDontSee('Other subject')->assertDontSee($long->title);
+    $this->get($this->host.'/'.$long->id)->assertOk()->assertViewIs('marketplace.videos.player')
+        ->assertDontSee('data-clips')->assertSee('data-film-stage');
+});
+
+it('keeps shared shorts and legacy clip links first without repeating a selection on the next cursor', function () {
     $first = watchFixtureFilm($this->maker, 'Picked short');
+    $others = [];
     for ($i = 1; $i <= 9; $i++) {
-        watchFixtureFilm($this->other, 'Other short '.$i);
+        $others[] = watchFixtureFilm($this->other, 'Other short '.$i)->id;
     }
     watchFixtureFilm($this->other, 'A private draft', ['status' => 'draft']);
+    watchFixtureFilm($this->other, 'An unlisted short', ['status' => 'unlisted']);
     watchFixtureFilm($this->other, 'Premiere tomorrow', ['publish_at' => now()->addDay()]);
     watchFixtureFilm($this->maker, 'Separate feature', ['format' => 'long']);
     $this->get($this->host)->assertOk()->assertSee('cinema-frame')->assertDontSeeText('Watch in Shorts');
-    $one = $this->get($this->host.'/'.$first->id)->assertOk()
-        ->assertViewIs('marketplace.videos.shorts')->assertSee('data-shorts-feed', false)
-        ->assertSee('Picked short')->assertDontSee('A private draft')->assertDontSee('Premiere tomorrow')
-        ->assertDontSee('Separate feature')->assertDontSee('private/raw.mp4');
-    $films = $one->viewData('videos');
-    expect($films->first()->id)->toBe($first->id);
-    $two = $this->get($films->nextPageUrl())->assertOk()->assertDontSee('Picked short');
-    $ids = $films->pluck('id')->concat($two->viewData('videos')->pluck('id'));
-    expect($ids)->toHaveCount(10)->and($ids->unique())->toHaveCount(10)->and((int) MakerVideo::sum('views'))->toBe(0);
+    foreach (['/', '/clips?first=', '/clips?comments='] as $path) {
+        $one = $this->get($this->host.$path.$first->id)->assertOk()->assertViewIs('marketplace.videos.clips')
+            ->assertSee('Picked short')->assertDontSee('A private draft')->assertDontSee('An unlisted short')
+            ->assertDontSee('Premiere tomorrow')->assertDontSee('Separate feature')->assertDontSee('private/raw.mp4');
+        $next = $one->viewData('videos')->nextPageUrl();
+        expect($next)->toContain('cursor=');
+        $one->assertSee($next);
+        $two = $this->get($next)->assertOk()->assertViewIs('marketplace.videos.clips')->assertDontSee('Picked short');
+        preg_match_all('/data-clip-id="(\d+)"/', $one->getContent().$two->getContent(), $matches);
+        expect(array_map('intval', $matches[1]))->toBe([$first->id, ...array_reverse($others)]);
+        expect($two->viewData('videos')->nextPageUrl())->toBeNull();
+    }
+    expect((int) MakerVideo::sum('views'))->toBe(0);
 });
 
 it('skips an entire batch of missing renders while keeping the selected short and its discussion', function () {
@@ -130,28 +156,35 @@ it('skips an entire batch of missing renders while keeping the selected short an
     expect($feed->viewData('videos')->pluck('id')->all())->toBe([$first->id, $second->id]);
 });
 
-it('retains maker and theme filters across the next batch of shorts', function () {
+it('retains maker, theme and playlist across the next batch of shorts', function () {
+    $playlist = ['studio_options' => ['playlist' => 'Kiln notes']];
     foreach (range(1, 9) as $number) {
-        watchFixtureFilm($this->maker, 'Porcelain '.$number);
+        watchFixtureFilm($this->maker, 'Porcelain '.$number, $playlist);
     }
-    watchFixtureFilm($this->other, 'Unrelated maker');
-    watchFixtureFilm($this->maker, 'Unrelated topic', ['theme' => 'starting-a-business']);
-    $one = $this->get($this->host.'?format=short&maker=white-stone&theme=behind-the-scenes')
-        ->assertOk()->assertDontSee('Unrelated maker')->assertDontSee('Unrelated topic');
-    $films = $one->viewData('videos');
-    expect($films)->toHaveCount(6);
-    $next = $this->get($films->nextPageUrl())->assertOk()->assertDontSee('Unrelated maker')->assertDontSee('Unrelated topic');
-    expect($next->viewData('videos'))->toHaveCount(3);
+    watchFixtureFilm($this->other, 'Unrelated maker', $playlist);
+    watchFixtureFilm($this->maker, 'Unrelated topic', [...$playlist, 'theme' => 'starting-a-business']);
+    watchFixtureFilm($this->maker, 'Unrelated playlist', ['studio_options' => ['playlist' => 'Glazing']]);
+    $filters = 'maker=white-stone&theme=behind-the-scenes&playlist=Kiln%20notes';
+    foreach (['?format=short&', '/clips?'] as $path) {
+        $one = $this->get($this->host.$path.$filters)->assertOk()->assertDontSee('Unrelated maker')
+            ->assertDontSee('Unrelated topic')->assertDontSee('Unrelated playlist');
+        $films = $one->viewData('videos');
+        expect($films)->toHaveCount(6);
+        $next = $this->get($films->nextPageUrl())->assertOk()->assertDontSee('Unrelated maker')
+            ->assertDontSee('Unrelated topic')->assertDontSee('Unrelated playlist');
+        expect($next->viewData('videos'))->toHaveCount(3);
+    }
     $this->get($this->host.'?format=short&maker=paper-goods&theme=starting-a-business')->assertOk()->assertDontSee('Porcelain');
 
     $first = $films->last();
-    $grid = $this->get($this->host.'?maker=white-stone&theme=behind-the-scenes')->assertOk();
+    $grid = $this->get($this->host.'?'.$filters)->assertOk();
     $link = route('marketplace.public.watch.show', [$first->id, ...$grid->viewData('filters')]);
     $grid->assertSee('href="'.e($link).'"', false);
     $feed = $this->get($link)->assertOk()->assertDontSee('Unrelated maker')->assertDontSee('Unrelated topic')
-        ->assertSee('value="'.$this->host.'/'.$first->id.'"', false);
+        ->assertDontSee('Unrelated playlist')->assertSee('data-share-url="'.$this->host.'/'.$first->id.'"', false);
     expect($feed->viewData('videos')->first()->id)->toBe($first->id);
-    $this->get($feed->viewData('videos')->nextPageUrl())->assertOk()->assertDontSee('Unrelated maker')->assertDontSee('Unrelated topic');
+    $this->get($feed->viewData('videos')->nextPageUrl())->assertOk()->assertDontSee('Unrelated maker')
+        ->assertDontSee('Unrelated topic')->assertDontSee('Unrelated playlist');
     $mismatch = $this->get($this->host.'/'.$first->id.'?maker=paper-goods&theme=starting-a-business')->assertOk();
     expect($mismatch->viewData('filters'))->toBe(['format' => 'short']);
 });
@@ -160,14 +193,18 @@ it('checks uncached Shopify stock only when a shopper asks and keeps tags tied t
     $source = VideoCatalogSource::create(['maker_id' => $this->maker->id, 'provider' => 'shopify', 'reference' => 'white-stone.myshopify.com',
         'selections' => [871 => ['label' => 'Studio cup', 'variant' => '8 oz']]]);
     $key = 'shopify:'.$source->id.':871';
-    $one = watchFixtureFilm($this->maker, 'First firing');
+    $one = watchFixtureFilm($this->maker, 'First firing', ['description' => "A look inside the kiln.\n0:06 Glaze details"]);
     $other = watchFixtureFilm($this->other, 'Papermaking');
-    $tag = $one->tags()->create(['product_key' => $key, 'label' => 'Cup']);
+    $tag = $one->tags()->create(['product_key' => $key, 'label' => 'Cup', 'start_seconds' => 6, 'end_seconds' => 10]);
     $wrong = $other->tags()->create(['product_key' => $key, 'label' => 'Not their cup']);
-    $this->get($this->host.'?format=short')->assertOk()->assertSee('Check availability')->assertSee('Currently unavailable')
-        ->assertSee(route('marketplace.public.watch.shop', [$one->id, $tag->id]))
-        ->assertDontSee(route('marketplace.public.watch.shop', [$other->id, $wrong->id]))
-        ->assertDontSee($source->reference);
+    foreach (['?format=short', '/clips', '/'.$one->id] as $path) {
+        $this->get($this->host.$path)->assertOk()->assertSee('Check availability')->assertSee('Currently unavailable')
+            ->assertSeeText('A look inside the kiln.')->assertSee('data-mm-chapter')->assertSee('data-mm-moment')
+            ->assertSee('href="#watch-product-'.$tag->id.'"', false)->assertSee('id="watch-product-'.$tag->id.'"', false)
+            ->assertSee(route('marketplace.public.watch.shop', [$one->id, $tag->id]))
+            ->assertDontSee(route('marketplace.public.watch.shop', [$other->id, $wrong->id]))
+            ->assertDontSee($source->reference);
+    }
     Http::assertNothingSent();
     $source->delete();
     $this->post(route('marketplace.public.watch.shop', [$one->id, $tag->id]))
@@ -189,7 +226,11 @@ it('shows only explicitly linked, published local markets alongside the correct 
         ->assertSee('href="https://marketsandmakers.test/markets/river-fair"', false)
         ->assertDontSee('Hidden market')->assertDontSee('Unrelated market');
     expect($feature->viewData('featuredMarkets'))->toHaveCount(1);
-    $feed = $this->get($this->host.'?format=short')->assertOk()->assertSee('River Fair');
-    $groups = $feed->viewData('marketsByVideo');
-    expect($groups->get($short->id))->toHaveCount(1)->and($groups->get($plain->id))->toBeEmpty();
+    foreach (['?format=short', '/clips', '/'.$short->id] as $path) {
+        $feed = $this->get($this->host.$path)->assertOk()->assertSee('River Fair')
+            ->assertSee('href="https://marketsandmakers.test/markets/river-fair"', false)
+            ->assertDontSee('Hidden market')->assertDontSee('Unrelated market');
+        $groups = $feed->viewData('marketsByVideo');
+        expect($groups->get($short->id))->toHaveCount(1)->and($groups->get($plain->id))->toBeEmpty();
+    }
 });
