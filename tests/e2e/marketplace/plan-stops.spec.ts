@@ -36,7 +36,8 @@ test('stops span directory pages, can be reordered and export only public detail
     const rows = planner.locator('li');
     await expect(rows).toHaveCount(2);
     await expect(rows.first()).toContainText('Fixture market 1');
-    await rows.last().getByRole('button', {name:/earlier/}).click();
+    // The same button must stay under a finger from press to release as the plan opens.
+    await rows.last().getByRole('button', {name:/earlier/}).click({delay: 65});
     await expect(rows.first()).toContainText('Fixture market 3');
     await expect(rows.first().getByRole('link').first()).toBeFocused();
     await expect(rows.first().getByRole('link', {name:/Directions/})).toHaveAttribute('href', /^https:\/\/www\.google\.com\/maps\/dir\/\?api=1&destination=/);
