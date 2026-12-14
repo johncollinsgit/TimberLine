@@ -3,8 +3,8 @@
 @push('head') @vite('resources/js/marketplace-map.js') @endpush
 @section('content')
 <div class="page-shell market-discovery" data-market-directory @include('marketplace.partials.map-provider') data-default-bounds='@json(config("marketplace.discovery_bounds"))'>
-    <header class="heading-row"><h1>Markets</h1>
-        <nav class="map-switch" aria-label="Market display" hidden><button type="button" data-list-view aria-pressed="true">List</button><button type="button" data-map-view aria-pressed="false">Map</button></nav>
+    <header class="heading-row market-banner"><h1>Markets</h1>
+        <a class="market-create" href="{{ route('marketplace.public.organizer.setup') }}">Add your own Market</a>
     </header>
     <form class="market-discovery-search" method="get" action="{{ route('marketplace.public.markets') }}" role="search">
         @foreach(request()->only(['maker', 'south', 'north', 'west', 'east', 'area', 'near', 'distance']) as $field => $value)
@@ -37,6 +37,7 @@
     </nav>
     </div>
     <div class="directory-tools">
+        <nav class="map-switch" aria-label="Market display" hidden><button type="button" data-list-view aria-pressed="true">List</button><button type="button" data-map-view aria-pressed="false">Map</button></nav>
     <div class="market-discovery-summary">
         <strong>{{ $markets->total() }} {{ Str::plural('date', $markets->total()) }}{{ !empty($filters['distance']) ? ' within '.$filters['distance'].' mi' : '' }}@if(!empty($filters['day'])) on {{ \Illuminate\Support\Carbon::parse($filters['day'])->format('M j, Y') }}@endif</strong>
         @if(request()->hasAny(['q', 'area', 'maker', 'south', 'market', 'day']))
@@ -48,8 +49,8 @@
     <div class="market-explorer">
         <section class="market-results" aria-label="Upcoming market dates" data-market-list>
             @forelse($markets->getCollection()->groupBy(fn ($event) => $event->starts_at->timezone($event->timezone)->toDateString()) as $date => $events)
-            <section class="market-day" style="--on-day: {{ $events->count() }}" aria-labelledby="date-{{ $date }}">
-                <h2 id="date-{{ $date }}"><time datetime="{{ $date }}">{{ $events->first()->starts_at->timezone($events->first()->timezone)->format('D, M j, Y') }}</time></h2>
+            <section class="market-day" aria-labelledby="date-{{ $date }}">
+                <h2 hidden id="date-{{ $date }}"><time datetime="{{ $date }}">{{ $events->first()->starts_at->timezone($events->first()->timezone)->format('D, M j, Y') }}</time></h2>
                 @foreach($events as $market)
                 @php($start = $market->starts_at->timezone($market->timezone))
                 @php($end = $market->ends_at->timezone($market->timezone))
@@ -60,19 +61,7 @@
                     @if($market->source?->latitude !== null && $market->source?->longitude !== null)
                         data-lat="{{ $market->source->latitude }}" data-lng="{{ $market->source->longitude }}"
                     @endif>
-                    @include('marketplace.partials.event-cover', ['size' => 'card', 'discovery' => true])
-                    <time class="sr-only" datetime="{{ $start->toIso8601String() }}" data-date>{{ $market->dateLabel() }}</time>
-                    <div class="market-hours">{{ $start->format('g:i a') }} – {{ $end->format($start->isSameDay($end) ? 'g:i a T' : 'M j, g:i a T') }}</div>
-                    <h3><a data-event-link href="{{ route('marketplace.public.markets.show', $market->slug) }}">{{ $market->name }}</a></h3>
-                    <p data-event-address><a href="https://www.google.com/maps/search/?api=1&amp;query={{ rawurlencode($market->address) }}" title="Open in Google Maps" rel="noopener" target="_blank">{{ $market->address }}</a></p>
-                    @if($market->makers->isNotEmpty())
-                        <details class="market-lineup"><summary>{{ $market->makers->count() }} {{ Str::plural('maker', $market->makers->count()) }}</summary>@foreach($market->makers as $maker)<a class="text-link" href="{{ route('marketplace.public.maker', $maker->slug) }}">{{ $maker->name }}</a>{{ $loop->last ? '.' : ', ' }}@endforeach</details>
-                    @endif
-                    <div class="inline-actions">
-                        <button type="button" class="button compact secondary" data-add-stop hidden>Add stop</button>
-                        <button type="button" class="text-button" data-open-stops hidden>View plan</button>
-                        @if($market->source?->latitude !== null && $market->source?->longitude !== null)<button type="button" class="text-button" data-locate hidden>Show on map</button>@endif
-                    </div>
+                    @include('marketplace.partials.market-square', ['directoryTile'=>true])
                 </article>
                 @endforeach
             </section>
@@ -92,7 +81,7 @@
     </div>
     <div class="inline-actions">
         <a class="text-link" href="{{ route('marketplace.public.markets.venue', 'travelers-rest-farmers-market') }}">Travelers Rest Farmers Market</a>
-        <a class="button compact secondary" href="{{ route('marketplace.public.organizer.setup') }}">List or claim a market</a>
+
     </div>
 </div>
 @endsection

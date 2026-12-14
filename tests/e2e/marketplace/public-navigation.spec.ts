@@ -174,6 +174,8 @@ test('visitors can navigate between every public destination and return to their
     }
     await menu.press('Enter');
     await expect(navigation.getByRole('link', { name: 'Shorts' })).toHaveAttribute('href', /\/watch\/clips$/);
+    if (mobile) await expect(navigation.getByRole('link')).toHaveCount(8);
+    await additional.getByText('Explore', {exact:true}).click();
     await expect(additional.getByRole('link', { name: 'Watch Live' })).toHaveAttribute('href', /\/watch\/live$/);
     await expect(additional.getByRole('link', { name: 'Favorites & Top 8' })).toBeVisible();
     await page.keyboard.press('Escape');
@@ -189,6 +191,7 @@ test('visitors can navigate between every public destination and return to their
             await library.getByRole('link', { name: 'Watch live', exact: true }).click();
         } else {
             if (mobile || more) await menu.click();
+            if (more) await section.getByText(label === 'Sell' ? 'Sell & organize' : 'Explore', {exact:true}).click();
             await section.getByRole('link', { name: text, exact: true }).click();
         }
         await expect(page).toHaveURL(path);
@@ -291,6 +294,7 @@ test('phone navigation sits left of the centered logo and leaves the foot of the
             [path === '/watch' ? 'Feed' : 'Home', '/'], ['Shop', '/shop'], ['Markets', '/markets'], ['Shorts', '/watch/clips'],
             ['Start your maker page', '/sell'], ['Your account', '/account'], ['Your orders', '/account/orders'],
         ]) {
+            if (href === '/sell') await nav.getByText('Sell & organize',{exact:true}).click();
             const link = nav.getByRole('link', {name, exact: true});
             await expect(link).toHaveJSProperty('href', new URL(href, page.url()).href);
         }
@@ -339,6 +343,7 @@ test('the market feed links organizer credits without loading Instagram frames',
 
 test('nearby locations cluster and visitors can see organizer credits without embeds', async ({ page }) => {
     await loadPublicPages(page, true, '/markets');
+    await page.getByLabel('Options for Fixture market 3').click();
     const post = page.getByRole('link', { name: 'View @fixturemarket on Instagram' });
     await expect(post).toHaveAttribute('href', 'https://www.instagram.com/p/fixtureMedia/');
     await expect(page.locator('iframe[src*="instagram.com"]')).toHaveCount(0);
@@ -353,6 +358,7 @@ test('market list and map select the same dates at a shared location', async ({ 
     await loadPublicPages(page);
     const nav = await openMainNavigation(page);
     await nav.getByRole('link', { name: 'Markets', exact: true }).click();
+    await page.locator('.market-options summary').first().click();
     await page.getByRole('button', { name: 'Show on map' }).first().click();
     const popup = page.locator('.leaflet-popup-content');
     await expect(popup.getByRole('link')).toHaveCount(2);
@@ -396,6 +402,9 @@ test('market photos share a row and map switching retains the search and visit d
     await expect(map).toBeVisible();
     await page.locator('[data-list-view]').click();
     await expect(map).toBeHidden();
+    await expect(page.getByRole('link', {name:'Add your own Market'})).toHaveAttribute('href', /organizer\/setup$/);
+    await expect(page.locator('.market-square').first()).not.toContainText('View plan', {useInnerText:true});
+    await expect(page.locator('.market-caption time').first()).toBeVisible();
     const day = page.locator('#market-day');
     const date = await day.getAttribute('min');
     await day.fill(date!);
@@ -438,6 +447,7 @@ test('feed starts with a post and moves Following into the phone menu', async ({
         }
         const nav = page.getByRole('navigation', {name: 'Mobile navigation'});
         await nav.locator('[data-market-menu] > summary').click();
+        await nav.getByText('Explore',{exact:true}).click();
         await expect(nav.getByRole('link', {name: 'Following'})).toHaveAttribute('href', /\/\?feed=following#feed$/);
         await expect(nav.getByRole('link', {name: 'Watch', exact: true})).toBeVisible();
         await expect(nav.getByRole('link', {name: 'Community', exact: true})).toBeVisible();
@@ -680,9 +690,13 @@ test('phones keep help in Menu and desktop keeps the small footer', async ({page
             await expect(footer).toBeHidden();
             const nav = await openMainNavigation(page);
             await expect(nav.getByRole('link', {name: 'Organizer app'})).toHaveCount(0);
-            const support = nav.locator('.mobile-support');
+            await nav.getByText('Sell & organize',{exact:true}).click();
+            for (const name of ['Selling fees','Invite an organizer','Advertise']) {
+                await expect(nav.getByRole('link',{name,exact:true})).toBeVisible();
+            }
+            const support = nav.locator('.menu-help');
             if (!(await support.evaluate((d: HTMLDetailsElement) => d.open))) await support.locator('summary').click();
-            for (const name of ['Help & support', 'Your orders', 'Shipping & pickup', 'Returns', 'Privacy', 'Selling fees', 'Invite an organizer', 'Advertise']) {
+            for (const name of ['Help & support', 'Your orders', 'Shipping & pickup', 'Returns', 'Privacy', 'Get the app']) {
                 await expect(nav.getByRole('link', {name, exact:true})).toBeVisible();
             }
             await page.keyboard.press('Escape');
