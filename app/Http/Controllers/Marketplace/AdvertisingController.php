@@ -7,6 +7,7 @@ use App\Models\Marketplace\Audit;
 use App\Services\Marketplace\MakerPlusFilms;
 use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\MarketplaceAdvertising;
+use App\Services\Marketplace\PilotPolicy;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -25,8 +26,10 @@ class AdvertisingController extends Controller
 
         $campaigns = $maker ? DB::table('marketplace_ad_requests')->where('maker_id', $maker->id)->latest('id')->paginate(10)->withQueryString() : null;
 
+        $rates = PilotPolicy::current();
+
         return response()->view('marketplace.advertising', [
-            'memberships' => $memberships, 'maker' => $maker, 'prices' => MarketplaceAdvertising::prices(), 'rateVersion' => \App\Services\Marketplace\PilotPolicy::current()['version'],
+            'memberships' => $memberships, 'maker' => $maker, 'prices' => MarketplaceAdvertising::prices($rates), 'rateVersion' => $rates['version'],
             'hasFilms' => $memberships->isNotEmpty() && $library->catalog(),
             'campaigns' => $campaigns, ...$this->pilotReports($campaigns?->pluck('id') ?? []),
         ])->header('Cache-Control', 'private, no-store');
@@ -43,9 +46,9 @@ class AdvertisingController extends Controller
             'desired_start' => 'required|date_format:Y-m-d|after_or_equal:today',
         ]);
         $budget = (int) round($data['budget'] * 100);
-        $rates = \App\Services\Marketplace\PilotPolicy::current();
+        $rates = PilotPolicy::current();
         abort_if(isset($data['version']) && (int) $data['version'] !== $rates['version'], 409, 'Prices changed. Review the new offer.');
-        $price = MarketplaceAdvertising::prices()[$data['placement']];
+        $price = MarketplaceAdvertising::prices($rates)[$data['placement']];
         if ($budget < $price || ($data['placement'] === 'mondays' && $budget !== $price)) {
             throw \Illuminate\Validation\ValidationException::withMessages(['budget' => 'A single '.MarketplaceAdvertising::PLACEMENTS[$data['placement']].' placement costs $'.number_format($price / 100, 2).'.']);
         }
@@ -69,12 +72,31 @@ class AdvertisingController extends Controller
 
         $listings = \App\Models\Marketplace\Listing::publiclyVisible()->whereIn('maker_id', $requests->pluck('maker_id'))->orderBy('title')->get(['id', 'maker_id', 'title'])->groupBy('maker_id');
 
-        return view('marketplace.advertising-inbox', [...compact('requests', 'listings'), ...$this->pilotReports($requests->pluck('id'))]);
+        $rates = PilotPolicy::current();
+
+        return response()->view('marketplace.advertising-inbox', [...compact('requests', 'listings'),
+            'prices' => MarketplaceAdvertising::prices($rates), 'rateVersion' => $rates['version'],
+            ...$this->pilotReports($requests->pluck('id'))])->header('Cache-Control', 'private, no-store');
+    }
+
+    public function rehearse(Request $request)
+    {
+        $data = $request->validate([
+            'placement' => ['required', Rule::in(array_keys(MarketplaceAdvertising::PLACEMENTS))],
+            'promised' => 'required|integer|min:1|max:1000000000', 'delivered' => 'required|integer|min:0|max:1000000000',
+            'elapsed' => 'required|integer|min:1|max:366|lte:duration', 'duration' => 'required|integer|min:1|max:366',
+            'version' => 'required|integer',
+        ]);
+        $policy = PilotPolicy::current();
+        abort_unless((int) $data['version'] === $policy['version'], 409, 'Refresh to review the current rates.');
+
+        return redirect()->route('marketplace.operator.advertising')
+            ->with('ad_preview', MarketplaceAdvertising::rehearse($data, $policy));
     }
 
     private function pilotReports($ids): array
     {
-        return ['pilots' => \App\Models\Marketplace\LocalAd::with('listing', 'maker')->whereIn('request_id', $ids)->get()->keyBy('request_id'),
+        return ['balances' => MarketplaceAdvertising::balances($ids), 'pilots' => \App\Models\Marketplace\LocalAd::with('listing', 'maker')->whereIn('request_id', $ids)->get()->keyBy('request_id'),
             'delivery' => DB::table('marketplace_local_ad_days')->whereIn('request_id', $ids)->select('request_id')
                 ->selectRaw('SUM(views) AS views, SUM(clicks) AS clicks')->groupBy('request_id')->get()->keyBy('request_id')];
     }
@@ -111,7 +133,7 @@ class AdvertisingController extends Controller
             abort_if($data['report_date'] < $record->desired_start, 422, 'Report dates must be on or after the requested start.');
             $key = ['request_id' => $campaign, 'report_date' => $data['report_date']];
             $prior = DB::table('marketplace_ad_reports')->where($key)->first();
-            $values = collect(['impressions', 'clicks', 'spend_cents', 'attributed_sales_cents'])->mapWithKeys(fn ($key) => [$key => $data[$key] ?? null])->all();
+            $values = MarketplaceAdvertising::dailyValues($record, $data, $prior);
             DB::table('marketplace_ad_reports')->upsert([array_merge($key, $values, ['evidence' => $data['evidence'],
                 'reviewer_id' => $request->user()->id, 'updated_at' => now(), 'created_at' => $prior?->created_at ?? now()])],
                 ['request_id', 'report_date'], [...array_keys($values), 'evidence', 'reviewer_id', 'updated_at']);

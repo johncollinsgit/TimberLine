@@ -397,6 +397,10 @@ test('confirmed collected lines accrue an organizer share, proportionately rever
     $statement = OrganizerPickupStatement::sole();
     expect($statement->amount_cents)->toBe(120)->and($statement->status)->toBe('approved');
     $payment = ['reference' => 'External settlement 563', 'amount_cents' => 120];
+    \App\Models\Marketplace\Statement::create(['uuid' => (string) Str::uuid(), 'maker_id' => $this->maker->id,
+        'status' => 'paid', 'paid_at' => now(), 'bank_reference' => 'Supplier-345', 'amount_cents' => 120]);
+    $this->post($this->ops.'/statements/'.$statement->id.'/paid', ['reference' => 'supplier-345', 'amount_cents' => 120])->assertConflict();
+    expect($statement->fresh()->status)->toBe('approved');
     $line->update(['refunded_quantity' => 2]);
     $service->sync($line);
     $url = $this->ops.'/statements/'.$statement->id;
@@ -739,4 +743,75 @@ test('a pickup uses the organizer share frozen at checkout and older snapshots r
     expect($legacy->fresh()->terms['organizer_total_cents'])->toBe(180)
         ->and(EventPickupLine::findOrFail($next->id)->terms['organizer_total_cents'])->toBe(315)
         ->and($rates->allocateOrderFees([$line])[0]['pickup_reward_bps'])->toBe(0);
+});
+
+test('a hundred dollar verified handoff earns two dollars once and canceled events cannot earn new shares', function () {
+    $offer = enrolledPickup($this);
+    $service = app(EventPickupSettlement::class);
+    foreach (['published', 'cancelled'] as $status) {
+        $record = paidPickup($this, $offer);
+        $line = $record->line;
+        $line->update(['unit_price_cents' => 10000, 'maker_unit_cents' => 9000, 'quantity' => 1]);
+        $line->order->update(['total_cents' => 10000, 'merchandise_cents' => 10000]);
+        $terms = $record->terms;
+        $record->delete();
+        $service->register($line, ['pickup_terms' => $terms, 'pickup_reward_bps' => 200, 'fees' => ['marketplace_cents' => 1000]]);
+        $this->market->update(['status' => $status]);
+        $service->sync($line);
+        expect($line->eventPickup->organizer_accrued_cents)->toBe(0);
+        $key = (string) Str::uuid();
+        $handoff = ['collector_name' => 'Customer', 'maker_identity_id' => $this->seller->id];
+        $service->beginCollection($line, $handoff, $key);
+        $service->beginCollection($line, $handoff, $key);
+        $line->update(['fulfillment_status' => 'fulfilled', 'fulfilled_at' => now()]);
+        $service->sync($line);
+        $service->sync($line);
+        expect($line->eventPickup->fresh()->organizer_accrued_cents)->toBe($status === 'published' ? 200 : 0);
+        $line->update(['refunded_quantity' => 1]);
+        $service->sync($line);
+        $service->sync($line);
+    }
+    expect(DB::table('marketplace_pickup_organizer_entries')->pluck('amount_cents')->all())->toBe([200, -200]);
+    Http::assertNothingSent();
+});
+
+test('a return after a paid organizer week offsets the next week and references cannot be reused', function () {
+    $offer = enrolledPickup($this);
+    $service = app(EventPickupSettlement::class);
+    $records = [paidPickup($this, $offer), paidPickup($this, $offer)];
+    $this->actingAs($this->staff);
+    foreach ($records as $i => $record) {
+        $line = $record->line;
+        $service->beginCollection($line, ['collector_name' => 'Customer', 'maker_identity_id' => $this->seller->id], (string) Str::uuid());
+        $line->update(['fulfillment_status' => 'fulfilled', 'fulfilled_at' => now()]);
+        $service->sync($line);
+        if (! $i) {
+            // Issue the first statement after Sunday. The second pickup gets its own extended pickup window.
+            $records[1]->update(['resolve_at' => now()->addDays(5)]);
+            $this->travelTo(Carbon::parse('2026-12-14 15:00:00', 'UTC'));
+        } else {
+            $this->travelTo(Carbon::parse('2026-12-21 15:00:00', 'UTC'));
+        }
+        $this->post($this->ops.'/statements', ['identity_id' => $this->host->id, 'week_ending' => $i ? '2026-12-20' : '2026-12-13'])->assertRedirect();
+        $statement = OrganizerPickupStatement::latest('id')->firstOrFail();
+        expect($statement->amount_cents)->toBe(180);
+        $url = $this->ops.'/statements/'.$statement->id;
+        if (! $i) {
+            $this->post($url.'/paid', ['reference' => 'Bank-07', 'amount_cents' => 180])->assertRedirect();
+
+            continue;
+        }
+        $this->post($url.'/paid', ['reference' => ' bank-07 ', 'amount_cents' => 180])->assertConflict();
+        $records[0]->line->update(['refunded_quantity' => 1]);
+        $service->sync($records[0]->line);
+        $this->post($url.'/paid', ['reference' => 'Bank-08', 'amount_cents' => 180])->assertConflict();
+        $this->post($url.'/refresh')->assertRedirect();
+        expect($statement->fresh()->amount_cents)->toBe(120);
+        $this->post($url.'/paid', ['reference' => 'Bank-08', 'amount_cents' => 180])->assertConflict();
+        $this->post($url.'/paid', ['reference' => 'Bank-08', 'amount_cents' => 120])->assertRedirect();
+        $this->post($url.'/paid', ['reference' => 'Bank-08', 'amount_cents' => 120])->assertRedirect();
+    }
+    expect(OrganizerPickupStatement::where('status', 'paid')->sum('amount_cents'))->toBe(300)
+        ->and(\App\Models\Marketplace\Audit::where('action', 'pickup.payment_recorded')->count())->toBe(2);
+    Http::assertNothingSent();
 });

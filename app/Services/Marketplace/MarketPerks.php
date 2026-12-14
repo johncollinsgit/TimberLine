@@ -112,6 +112,10 @@ final class MarketPerks
             $this->consent($identityId);
             $claimed = DB::table(self::CLAIMS)->where('campaign_id', $campaignId)->lockForUpdate()->get();
             if ($prior = $claimed->firstWhere('identity_id', $identityId)) {
+                if (! $prior->redeemed_at && ($claimed->sum('cost_cents') > $campaign->funded_cents || ! $this->supported($prior, $campaign, true))) {
+                    throw ValidationException::withMessages(['perk' => 'The original reservation needs review.']);
+                }
+
                 return $prior;
             }
             if ($claimed->sum('cost_cents') + $campaign->cost_cents > $campaign->funded_cents) {
@@ -158,13 +162,9 @@ final class MarketPerks
                 return false;
             }
             // Opting out of future stamps must not confiscate a funded, previously issued perk.
-            abort_unless(Identity::where('active', true)->whereKey($claim->identity_id)->lockForUpdate()->first()
-                && (int) $claim->cost_cents === $campaign->cost_cents, 409);
-            $audit = Audit::where('action', 'market.perk_claimed')->where('subject_id', $claim->id)->where('identity_id', $claim->identity_id)->first();
-            $ids = $audit?->details['stamps'] ?? [];
-            $stamps = DB::table(self::STAMPS)->where('identity_id', $claim->identity_id)->where('market_id', $marketId)
-                ->whereIn('id', $ids)->whereNull('voided_at')->lockForUpdate()->get();
-            if ($stamps->count() !== $campaign->threshold || ! $stamps->every(fn ($stamp) => $this->current($stamp))) {
+            abort_unless(Identity::where('active', true)->whereKey($claim->identity_id)->lockForUpdate()->first(), 409);
+            $committed = DB::table(self::CLAIMS)->where('campaign_id', $campaign->id)->lockForUpdate()->pluck('cost_cents')->sum();
+            if ($committed > $campaign->funded_cents || ! $this->supported($claim, $campaign, true)) {
                 throw ValidationException::withMessages(['perk' => 'This perk can’t be verified for redemption.']);
             }
             $updated = DB::table(self::CLAIMS)->where('id', $claim->id)->whereNull('redeemed_at')
@@ -175,6 +175,64 @@ final class MarketPerks
 
             return $updated === 1;
         }, 3);
+    }
+
+    /** Recheck only the original evidence. New stamps cannot replace a refunded purchase. */
+    private function supported(object $claim, LocalCampaign $campaign, bool $lock = false): bool
+    {
+        if ((int) $claim->campaign_id !== $campaign->id || (int) $claim->cost_cents !== $campaign->cost_cents || $campaign->threshold < 1) {
+            return false;
+        }
+        $audit = Audit::where('action', 'market.perk_claimed')->where('subject_id', $claim->id)->where('identity_id', $claim->identity_id)->first();
+        $ids = $audit?->details['stamps'] ?? [];
+        if (! is_array($ids) || count($ids) !== $campaign->threshold) {
+            return false;
+        }
+        $stamps = DB::table(self::STAMPS)->where('identity_id', $claim->identity_id)->where('market_id', $campaign->market_id)
+            ->whereIn('id', $ids)->whereNull('voided_at')->when($lock, fn ($query) => $query->lockForUpdate())->get();
+
+        return $stamps->count() === $campaign->threshold && $stamps->every(fn ($stamp) => $this->current($stamp));
+    }
+
+    public function showCode(object $claim, LocalCampaign $campaign, int $committed): bool
+    {
+        $this->member((int) $claim->identity_id);
+
+        return ! $claim->redeemed_at && $committed <= $campaign->funded_cents
+            && $this->funded($campaign) && $this->supported($claim, $campaign);
+    }
+
+    /** Read-only HQ inspection. Never make spent funds available again, even after a refund. */
+    public function review(): array
+    {
+        abort_unless($this->access->canConfirmOrganizer(request()->user()), 403);
+        $claims = DB::table(self::CLAIMS)->orderByDesc('id')
+            ->paginate(25, ['id', 'campaign_id', 'identity_id', 'cost_cents', 'redeemed_at'])->appends(['perks' => 1]);
+        $ids = $claims->pluck('campaign_id');
+        $campaigns = LocalCampaign::with('market')->where('kind', 'perk')->whereIn('id', $ids)->get()->keyBy('id');
+        $budgets = DB::table(self::CLAIMS)->whereIn('campaign_id', $ids)->groupBy('campaign_id')
+            ->selectRaw('campaign_id, sum(cost_cents) as committed, sum(case when redeemed_at is not null then cost_cents else 0 end) as spent')
+            ->get()->keyBy('campaign_id');
+        $claims->through(function ($claim) use ($campaigns, $budgets) {
+            $offer = $campaigns->get($claim->campaign_id);
+            $budget = $budgets->get($claim->campaign_id);
+            $expired = $offer && ($offer->ends_at->lte(now()) || $offer->market?->ends_at->lte(now()));
+            $funding = $offer && $budget && $this->funded($offer) && $budget->committed <= $offer->funded_cents;
+            $state = match (true) {
+                (bool) $claim->redeemed_at => $funding && $this->supported($claim, $offer) ? 'Redeemed' : 'Redeemed · review source',
+                $expired => 'Expired unused',
+                ! $funding => 'Review funding',
+                (bool) $offer->paused_at => 'Paused',
+                ! $this->supported($claim, $offer) => 'Review source',
+                default => 'Reserved',
+            };
+
+            return ['id' => $claim->id, 'title' => $offer?->title, 'market' => $offer?->market?->name,
+                'cost' => (int) $claim->cost_cents, 'state' => $state, 'spent' => (int) ($budget->spent ?? 0),
+                'funded' => $offer?->funded_cents, 'committed' => (int) ($budget->committed ?? 0)];
+        });
+
+        return compact('claims');
     }
 
     private function member(int $identityId): void
@@ -200,11 +258,19 @@ final class MarketPerks
     {
         $campaign = LocalCampaign::active()->where('kind', 'perk')->when($marketId !== null, fn ($q) => $q->where('market_id', $marketId))
             ->lockForUpdate()->findOrFail($id);
-        abort_unless($campaign->cost_cents > 0 && $campaign->threshold > 0 && $campaign->funded_cents >= $campaign->cost_cents
-            && filled($campaign->reference_hash) && filled($campaign->funding_reference)
-            && hash_equals($campaign->reference_hash, hash_hmac('sha256', 'perk:'.Str::lower($campaign->funding_reference), config('app.key'))), 409);
+        abort_unless($this->funded($campaign), 409);
+        abort_if($campaign->ends_at->lte(now()) || $campaign->starts_at->isFuture()
+            || ! Market::whereKey($campaign->market_id)->where('status', 'published')->whereNull('superseded_by_market_id')
+                ->where('ends_at', '>', now())->lockForUpdate()->first(), 409);
 
         return $campaign;
+    }
+
+    private function funded(LocalCampaign $campaign): bool
+    {
+        return $campaign->cost_cents > 0 && $campaign->threshold > 0 && $campaign->funded_cents >= $campaign->cost_cents
+            && filled($campaign->reference_hash) && filled($campaign->funding_reference)
+            && hash_equals($campaign->reference_hash, hash_hmac('sha256', 'perk:'.Str::lower($campaign->funding_reference), config('app.key')));
     }
 
     private function fingerprint(string $kind, string $id): string

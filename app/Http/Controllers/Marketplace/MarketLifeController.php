@@ -64,7 +64,7 @@ class MarketLifeController extends Controller
             ]);
 
         // Already claimed codes stay available if the customer later stops collecting stamps.
-        $claims = DB::table('marketplace_perk_claims')->where('identity_id', $member)->get(['campaign_id', 'code', 'redeemed_at'])->keyBy('campaign_id');
+        $claims = DB::table('marketplace_perk_claims')->where('identity_id', $member)->get()->keyBy('campaign_id');
         $offers = LocalCampaign::active()->with('market')->where('kind', 'perk')->where('cost_cents', '>', 0)
             ->where('threshold', '>', 0)->whereNotNull('reference_hash')->whereNotNull('funding_reference')
             ->where(fn ($query) => $query->whereIn('id', $claims->keys())->orWhereIn('market_id', array_keys($counts)))
@@ -73,6 +73,13 @@ class MarketLifeController extends Controller
             ->groupBy('campaign_id')->selectRaw('campaign_id, sum(cost_cents) as reserved')->pluck('reserved', 'campaign_id');
         $offers = $offers->filter(fn ($offer) => isset($claims[$offer->id])
             || $offer->funded_cents >= $offer->cost_cents + ($reserved[$offer->id] ?? 0));
+        $claims = $claims->only($offers->modelKeys());
+        foreach ($offers as $offer) {
+            $claim = $claims->get($offer->id);
+            if ($claim && ! $perks->showCode($claim, $offer, (int) ($reserved[$offer->id] ?? 0))) {
+                $claim->code = null;
+            }
+        }
 
         return response()->view('marketplace.market-life', compact('identity', 'preferences', 'areas', 'delivery', 'saved',
             'choices', 'counts', 'markets', 'stamps', 'claims', 'offers'))
@@ -152,7 +159,10 @@ class MarketLifeController extends Controller
     public function claim(Request $request, int $campaignId, MarketPerks $perks)
     {
         $member = $this->member($request);
-        $perks->claim($member->id, $campaignId);
+        $claim = $perks->claim($member->id, $campaignId);
+        if ($claim->redeemed_at) {
+            return $this->home('This perk has already been redeemed.')->withFragment('perk-'.$campaignId);
+        }
 
         return $this->home('Your perk is reserved. Show the private code to the market organizer.')->withFragment('perk-'.$campaignId);
     }

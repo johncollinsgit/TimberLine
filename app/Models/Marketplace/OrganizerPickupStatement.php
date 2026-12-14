@@ -13,7 +13,7 @@ class OrganizerPickupStatement extends Model
 
     protected function casts(): array
     {
-        return ['week_ending' => 'date', 'paid_at' => 'datetime', 'payment_reference' => 'encrypted'];
+        return ['amount_cents' => 'integer', 'identity_id' => 'integer', 'week_ending' => 'date', 'paid_at' => 'datetime', 'payment_reference' => 'encrypted'];
     }
 
     public function identity(): BelongsTo

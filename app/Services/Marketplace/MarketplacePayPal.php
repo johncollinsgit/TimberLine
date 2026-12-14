@@ -303,7 +303,7 @@ class MarketplacePayPal
         return $order->fresh();
     }
 
-    public function refund(OrderLine $line, int $quantity, int $shipping, int $expected, string $uuid, ?int $actor): void
+    public function refund(OrderLine $line, int $quantity, int $shipping, int $expected, string $uuid, ?int $actor, ?int $shippingBalance = null): void
     {
         abort_unless(Str::isUuid($uuid), 422);
         $checkout = $line->order->checkout;
@@ -317,18 +317,11 @@ class MarketplacePayPal
         $preview = app(MarketplaceNativeCheckout::class)->refundPreview($line, $quantity, $shipping);
         abort_unless($expected > 0 && $expected === $preview['amount_cents'], 409, 'Review the current original-payment refund.');
         $payload = ['merchant' => $checkout->snapshot['paypal'], 'capture' => $checkout->provider_payment_ref, 'quantity' => $quantity, 'shipping_cents' => $shipping, 'expected_cents' => $expected];
-        DB::transaction(function () use ($line, $uuid, $payload, $actor, $quantity, $shipping, $expected): void {
+        DB::transaction(function () use ($line, $uuid, $payload, $actor, $quantity, $shipping, $expected, $shippingBalance): void {
             Setting::whereKey(1)->lockForUpdate()->firstOrFail();
             $locked = OrderLine::query()->lockForUpdate()->findOrFail($line->id);
-            abort_unless($quantity <= $locked->quantity - $locked->refunded_quantity, 409);
-            abort_if(Operation::where('kind', 'paypal_refund')->whereIn('subject_id', $locked->order->lines()->pluck('id'))->whereIn('status', ['prepared', 'sending', 'unknown'])->exists(), 409, 'Reconcile the earlier refund first.');
-            foreach (Operation::where('kind', 'paypal_refund')->whereIn('subject_id', $locked->order->lines()->pluck('id'))->where('status', 'completed')->get() as $prior) {
-                abort_unless(in_array($prior->result['status'] ?? '', ['COMPLETED', 'FAILED', 'CANCELLED'], true), 409, 'The earlier refund is pending.');
-                if (($prior->result['status'] ?? '') === 'COMPLETED') {
-                    abort_unless(LedgerEntry::where('source_key', 'paypal-refund:'.$prior->result['id'].':'.$prior->subject_id)->exists(), 409, 'Reconcile the earlier supplier adjustment.');
-                }
-            }
-            abort_unless(app(MarketplaceNativeCheckout::class)->refundAmounts($locked, $quantity, $shipping)['amount_cents'] === $expected, 409, 'The original refundable allocation changed.');
+            abort_if(Operation::where('uuid', $uuid)->exists() || app(MarketplaceOrders::class)->providerWorkPending($locked->order), 409, 'Reconcile the earlier refund first.');
+            abort_unless(app(MarketplaceNativeCheckout::class)->refundAmounts($locked, $quantity, $shipping, $shippingBalance)['amount_cents'] === $expected, 409, 'The original refundable allocation changed.');
             Operation::create(['uuid' => $uuid, 'connection_id' => null, 'kind' => 'paypal_refund', 'subject_id' => $line->id, 'status' => 'prepared', 'actor_user_id' => $actor, 'payload' => $payload]);
             $locked->order->update(['review_required' => true, 'review_reason' => 'PayPal refund needs reconciliation.']);
         });
@@ -373,6 +366,15 @@ class MarketplacePayPal
             app(MarketplaceTax::class)->refund($checkout, $refund['id'], $op->payload['expected_cents'], $tax);
             DB::transaction(function () use ($order, $op, $refund): void {
                 Setting::whereKey(1)->lockForUpdate()->firstOrFail();
+                $locked = Order::query()->lockForUpdate()->findOrFail($order->id);
+                if ($op->payload['quantity'] === 0) {
+                    $posted = app(MarketplaceOrders::class)->recordShippingOnlyRefund($locked, $op);
+                    if ($posted && $locked->review_reason === 'PayPal refund needs reconciliation.') {
+                        $locked->update(['review_required' => false, 'review_reason' => null]);
+                    }
+
+                    return;
+                }
                 $line = OrderLine::query()->lockForUpdate()->findOrFail($op->subject_id);
                 $key = 'paypal-refund:'.$refund['id'].':'.$line->id;
                 if (LedgerEntry::where('source_key', $key)->exists()) {
@@ -382,7 +384,6 @@ class MarketplacePayPal
                 $eligible = LedgerEntry::where('source_key', 'sale:'.$line->id)->whereNotNull('eligible_at')->exists();
                 LedgerEntry::create(['source_key' => $key, 'maker_id' => $line->maker_id, 'order_line_id' => $line->id, 'kind' => 'refund', 'amount_cents' => -$line->makerRefundCents($quantity), 'eligible_at' => ! $order->test_mode && $eligible ? now() : null]);
                 $line->increment('refunded_quantity', $quantity);
-                $locked = Order::query()->lockForUpdate()->findOrFail($order->id);
                 if ($op->payload['shipping_cents'] > 0) {
                     $locked->update(['shipping_refunds' => [...($locked->shipping_refunds ?? []), $refund['id'] => ['amount_cents' => $op->payload['shipping_cents'], 'status' => 'review']]]);
                 }if ($locked->review_reason === 'PayPal refund needs reconciliation.') {

@@ -209,6 +209,8 @@ test('no-charge Local Ad needs independent review and exact maker approval, expi
     $this->withHeader('User-Agent', 'Mozilla/5.0 LocalTest')->actingAs($this->staff);
     $this->post($ops, [...$proposal, 'listing_id' => $otherListing->id])->assertNotFound();
     $this->post($ops, $proposal)->assertRedirect();
+    $this->post($this->ops.'/advertising/'.$campaign.'/report', ['report_date' => '2026-12-07',
+        'evidence' => 'Example invoice', 'spend_cents' => 1])->assertSessionHasErrors('spend_cents');
     $ad = \App\Models\Marketplace\LocalAd::findOrFail($campaign);
     $owner = \App\Models\User::factory()->create();
     $this->actingAs($owner)->get($this->host.'/')->assertDontSee('A bowl for broth');
@@ -267,4 +269,49 @@ test('no-charge Local Ad needs independent review and exact maker approval, expi
     $this->travel(2)->days();
     $this->get($this->host.'/')->assertDontSee('A bowl for broth');
     expect(DB::table('marketplace_ad_reports')->count())->toBe(0)->and(\App\Models\Marketplace\Order::count())->toBe(0);
+});
+
+test('a corrected campaign day preserves prior measurements and cannot overspend across days', function () {
+    $id = DB::table('marketplace_ad_requests')->insertGetId(['maker_id' => $this->maker->id, 'placement' => 'market', 'title' => 'Opening week', 'brief' => 'Spring market', 'budget_cents' => 7500,
+        'desired_start' => today()->subDays(2)->toDateString(), 'status' => 'reviewing', 'created_at' => now(), 'updated_at' => now()]);
+    $url = $this->ops.'/advertising/'.$id.'/report';
+    $day = ['report_date' => today()->subDay()->toDateString(), 'evidence' => 'Internal report 1'];
+    $next = ['report_date' => today()->toDateString(), 'evidence' => 'Internal report 2'];
+    $this->actingAs($this->staff)->post($url, $day + ['spend_cents' => 6000, 'impressions' => 12])->assertSessionHasNoErrors();
+    $this->post($url, $day + ['clicks' => 3, 'spend_cents' => ''])->assertSessionHasNoErrors();
+    $this->post($url, $next + ['spend_cents' => 1501])->assertSessionHasErrors('spend_cents');
+    $this->post($url, $next + ['impressions' => 9])->assertSessionHasNoErrors();
+    $this->get($this->ops.'/advertising')->assertOk()->assertSeeText('60.00 reported spend')->assertSeeText('1 day awaiting verification');
+    $this->post($url, $next + ['spend_cents' => 1500])->assertSessionHasNoErrors();
+    $this->post($url, $day + ['spend_cents' => 6001])->assertSessionHasErrors('spend_cents');
+    foreach ([1, 2] as $attempt) {
+        $this->post($url, $day + ['spend_cents' => 5500])->assertSessionHasNoErrors();
+    }
+    $reports = DB::table('marketplace_ad_reports')->orderBy('report_date')->get();
+    expect($reports)->toHaveCount(2)->and($reports->sum('spend_cents'))->toBe(7000)
+        ->and($reports->first()->impressions)->toBe(12)->and($reports->first()->clicks)->toBe(3);
+    $this->withSession(['marketplace_identity' => $this->owner->id])->get($this->host.'/advertising')
+        ->assertOk()->assertSeeText('70.00 reported spend')->assertDontSeeText('Internal report')->assertDontSeeText('awaiting verification');
+});
+
+test('operators can rehearse four rates and proportional credits without booking, billing or changing reports', function () {
+    $endpoint = $this->ops.'/advertising/rehearse';
+    $data = ['version' => 1, 'promised' => 100, 'delivered' => 80, 'elapsed' => 7, 'duration' => 7];
+    $this->actingAs(User::factory()->create())->post($endpoint, $data + ['placement' => 'shop'])->assertForbidden();
+    $this->actingAs($this->staff);
+    foreach (['shop' => 2500, 'mondays' => 5000, 'market' => 7500, 'region' => 20000] as $key => $price) {
+        $this->post($endpoint, $data + ['placement' => $key, 'price' => 1])->assertRedirect()
+            ->assertSessionHas('ad_preview.price', $price)->assertSessionHas('ad_preview.credit', intdiv($price, 5))
+            ->assertSessionHas('ad_preview.net', $price - intdiv($price, 5));
+        $this->get($this->ops.'/advertising')->assertOk()->assertSeeText('Suggested credit')->assertSeeText('80 views');
+    }
+    $form = $data + ['placement' => 'market'];
+    $this->post($endpoint, ['version' => 99] + $form)->assertConflict();
+    $this->post($endpoint, ['elapsed' => 8] + $form)->assertSessionHasErrors('elapsed');
+    $this->post($endpoint, ['elapsed' => 3, 'delivered' => 40] + $form)
+        ->assertSessionHas('ad_preview', fn ($preview) => $preview['behind'] === 3 && $preview['credit'] === null);
+    $this->post($endpoint, ['delivered' => 200] + $form)->assertSessionHas('ad_preview.credit', 0);
+    $this->post($endpoint, ['delivered' => 0] + $form)->assertSessionHas('ad_preview.net', 0);
+    expect(DB::table('marketplace_ad_reports')->count())->toBe(0)->and(DB::table('marketplace_ad_requests')->count())->toBe(0)
+        ->and(\App\Models\Marketplace\Order::count())->toBe(0);
 });

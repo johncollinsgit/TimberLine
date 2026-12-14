@@ -1,13 +1,43 @@
 @extends('marketplace.management-layout', ['consoleRole' => 'operator', 'consoleContext' => 'Markets & Makers', 'consoleTab' => 'advertising', 'consoleTitle' => 'Advertising inquiries', 'consoleBase' => '/marketplace/operations'])
 @section('title', 'Advertising inquiries')
 @section('content')
-<div class="page-shell"><h1>Advertising inquiries</h1><p>Review requests and respond to makers. Record delivered results from verified campaign reports.</p>
+<div class="page-shell"><h1 class="sr-only">Advertising inquiries</h1>
+@php($preview = session('ad_preview'))
+<details class="panel" @if($preview) open @endif>
+    <summary>Check delivery and credits</summary>
+    @if($preview)
+        <div role="status">
+            <strong>{{ $preview['name'] }} · &#36;{{ number_format($preview['price']/100, 2) }} practice placement</strong>
+            <p>{{ number_format($preview['delivered']) }} views · {{ number_format($preview['target']) }} expected by now</p>
+            @if($preview['credit'] === null)
+                <p>{{ $preview['behind'] ? number_format($preview['behind']).' views behind pace' : 'On pace' }}. Check the credit on the final day.</p>
+            @else
+                <p>Suggested credit &#36;{{ number_format($preview['credit']/100, 2) }} · Net &#36;{{ number_format($preview['net']/100, 2) }}</p>
+            @endif
+        </div>
+    @endif
+    <form class="stack" method="post" action="{{ route('marketplace.operator.advertising.rehearse') }}">@csrf
+        <input type="hidden" name="version" value="{{ $rateVersion }}">
+        <label>Practice placement<select name="placement">
+            @foreach($prices as $key => $price)
+                <option value="{{ $key }}" @selected(($preview['placement'] ?? null) === $key)>{{ \App\Services\Marketplace\MarketplaceAdvertising::PLACEMENTS[$key] }} · &#36;{{ number_format($price/100, 2) }}</option>
+            @endforeach
+        </select></label>
+        <label>Promised views<input name="promised" value="{{ $preview['promised'] ?? '' }}" type="number" min="1" max="1000000000" required></label>
+        <label>Verified views so far<input name="delivered" value="{{ $preview['delivered'] ?? '' }}" type="number" min="0" max="1000000000" required></label>
+        <label>Days completed<input name="elapsed" value="{{ $preview['elapsed'] ?? 1 }}" type="number" min="1" max="366" required></label>
+        <label>Days booked<input name="duration" value="{{ $preview['duration'] ?? 1 }}" type="number" min="1" max="366" required></label>
+        <p>Practice only. Credits reflect missed views. No money moves.</p>
+        <button class="button secondary">Check delivery</button>
+    </form>
+</details>
 @forelse($requests as $ad)
 <details class="panel"><summary><strong>{{ $ad->title }}</strong> · {{ $ad->maker_name }} · {{ ucfirst($ad->status) }}</summary>
     @if($ad->placement === 'mondays' && $ad->status === 'reviewing')
         <a class="text-link" href="{{ route('marketplace.operator.campaigns', ['request_id' => $ad->id]) }}">Review Market Mondays placement</a>
     @endif
     <p>{{ \App\Services\Marketplace\MarketplaceAdvertising::PLACEMENTS[$ad->placement] }} · Requested {{ $ad->desired_start }} · Budget ${{ number_format($ad->budget_cents/100, 2) }}</p><p>{{ $ad->brief }}</p>
+    @include('marketplace.partials.ad-balance', ['campaign' => $ad])
     <form class="stack" method="post" action="{{ route('marketplace.operator.advertising.review', $ad->id) }}">@csrf
         <label>Review status<select name="status">@foreach(['reviewing','declined','closed'] as $status)<option @selected($ad->status === $status)>{{ $status }}</option>@endforeach</select></label>
         <label>Response to maker<textarea name="response" maxlength="1500" required>{{ $ad->response }}</textarea></label><button class="button">Save response</button>

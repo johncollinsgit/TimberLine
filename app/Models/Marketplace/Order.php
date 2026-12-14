@@ -44,6 +44,33 @@ class Order extends Model
         return $this->belongsTo(Checkout::class, 'checkout_id');
     }
 
+    public function remainingShippingCents(): int
+    {
+        return $this->shipping_cents - (int) collect($this->shipping_refunds ?? [])->sum('amount_cents');
+    }
+
+    public function shippingRefundTaxCents(int $shipping): int
+    {
+        if ($shipping === 0) {
+            return 0;
+        }
+        // Cumulative rounding gives the last partial refund the exact remaining tax.
+        $originalTax = (int) ($this->checkout->provider_cart['shipping_tax_cents'] ?? 0);
+        $refunded = $this->shipping_cents - $this->remainingShippingCents();
+
+        return intdiv($originalTax * ($refunded + $shipping), $this->shipping_cents)
+            - intdiv($originalTax * $refunded, $this->shipping_cents);
+    }
+
+    public function canRefundShippingOnly(): bool
+    {
+        return $this->group_key === 'shipping' && $this->status === 'paid' && $this->currency === 'USD'
+            && in_array($this->provider, ['stripe', 'paypal'], true)
+            && ! $this->review_required && ! isset($this->fulfillment_details['stripe_disputes'])
+            && empty($this->fulfillment_details['unallocated_refunds'])
+            && $this->remainingShippingCents() > 0;
+    }
+
     public function pickupDetails(): array
     {
         if (! empty($this->fulfillment_details['pickup'])) {

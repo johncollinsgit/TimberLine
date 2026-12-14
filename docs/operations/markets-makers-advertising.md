@@ -8,7 +8,7 @@ The pilot delivers one **Local Ad** at a time on the public All makers feed. An 
 
 The browser measures a view when at least half the card stays on screen in a visible tab for one continuous second. A real product-link activation after that view can count as a click. Filtering excludes common bot, preview and prefetch requests, the advertiser’s members and marketplace staff. One session contributes at most one view and one click per campaign per local day. A rotating campaign-specific hash deduplicates events. The daily cleanup removes recent session hashes after the deduplication period. The private maker and operator pages report aggregate browser-confirmed counts. Script-disabled browsing still opens the product, and contributes no measured view or click. A click alone supplies no evidence of a sale.
 
-Separate operator-entered reports retain the source report or invoice reference. Use blank for unknown and zero only for measured zero. Record billed spend in cents; deduct credits from the corresponding reported period. Attribute net merchandise sales only from campaign-linked, paid, non-test order lines after refunds. Do not count the same sale in two campaigns. Keep order details with the operator. Makers see only their own aggregate measures; there is no charge per click or automatic claim against a maker payout.
+Separate operator-entered reports retain the source report or invoice reference. Use blank for unknown and zero only for measured zero. Record billed spend in cents and deduct credits from the corresponding reported period. Attribute net merchandise sales only from campaign-linked, paid, non-test order lines after refunds. Do not count the same sale in two campaigns. Keep order details with the operator. Makers see only their own aggregate measures; there is no charge per click or automatic claim against a maker payout.
 
 ## Next delivery milestones
 
@@ -16,19 +16,13 @@ Category and event placements require separate inventory review. A market-day pl
 
 After the pilot has reconciled signed bookings, delivery evidence, invoices and credits, add self-service creative approval and budget pacing. Keep charging, spend limits and payout accounting independently verifiable before enabling automated billing.
 
-## Prices to test
+## Offer pricing and practice
 
-These examples are for planning. The owner has not set a public ad rate card.
+Everbranch HQ controls the active prices. The defaults are $25 for a boost, $50 for a Market Mondays placement, $75 for market week and $200 for a monthly regional sponsor. A maker inquiry snapshots the offer and maximum budget. A no-charge Local Ad has a $0 limit even when the maker originally requested a larger budget.
 
-| Offer | Proposed price | What the advertiser gets |
-| --- | --- | --- |
-| Product visits | Up to $15 | Up to 50 qualified product visits at 30¢ each. Bill for confirmed visits up to the cap. Exclude bots, staff previews and repeated taps from the same visitor on the same day. |
-| Market week | $75 | A dated local feature with a link to a confirmed booth, event or product. Quote the minimum viewable impressions after measuring inventory. Prorate any shortfall. |
-| Local presenting sponsor | $375 per month | A named sponsor placement on participating event pages, the agreed audience area and dates, and a monthly delivery report. Obtain organizer approval for each event and specify any organizer revenue share in the quote. |
+Use **Advertising inquiries → Check delivery and credits** for a practice placement. Enter the view goal from the proposed agreement, verified delivery and elapsed and booked days. The exercise compares actual delivery with a uniform daily target. On the final day it estimates a proportional credit for missed views, rounded once to the nearest cent and capped at the quoted practice price. Actual terms require approval. The exercise writes no report and has no effect on payments or revenue.
 
-At $8 contribution per incremental sale after product costs and selling fees, two additional sales cover a $15 boost. An attributed sale can come from an existing customer. Compare campaign results with ordinary sales and track repeat bookings before expanding the offer.
-
-Twenty full boosts, six market-week placements and six monthly sponsorships would generate $3,000 gross. At $900 combined organizer shares, payment costs, creative labor and support, contribution would be $2,100 before overhead. Use actual traffic to set available inventory and actual staff time to decide whether each package earns its keep.
+For a verified daily report, enter net spend after confirmed credits. A correction replaces only populated metrics on that date. Leave a field empty to preserve earlier evidence. Enter zero to document a measured zero. HQ enforces the campaign limit across all days and retains corrections in the audit history. Unknown spend stays separate from verified zero. An invoice or paid receipt still requires independent reconciliation.
 
 ## Possible local insights subscription
 

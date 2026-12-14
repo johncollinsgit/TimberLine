@@ -745,6 +745,35 @@ test('fulfilled supplier earnings can be reviewed and recorded paid only once wi
     expect(fn () => $service->recordPayment($statement, 1, 'CHANGED', 4925))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
 });
 
+test('a supplier approval requires the reviewed amount and one bank transfer cannot pay two statements', function (): void {
+    $f = marketsFixture();
+    $service = app(MarketplaceOrders::class);
+    $staff = User::factory()->create(['is_active' => true, 'email_verified_at' => now()]);
+    config(['marketplace.operator_user_ids' => [$staff->id]]);
+    $url = 'https://app.theeverbranch.test/marketplace/operations/statements';
+    $service->sync($f['connection'], marketsFulfilled(marketsProvider(marketsCheckout($f))));
+    $first = $service->statement($f['maker']->id, $staff->id);
+    $approval = ['action' => 'approve', 'statement_id' => $first->id];
+    $this->actingAs($staff)->post($url, $approval)->assertSessionHasErrors('expected_cents');
+    $this->post($url, [...$approval, 'expected_cents' => $first->amount_cents + 1])->assertConflict();
+    expect($first->fresh()->status)->toBe('review');
+    $this->post($url, [...$approval, 'expected_cents' => $first->amount_cents])->assertRedirect();
+    $service->recordPayment($first, $staff->id, ' BANK-VERIFY-1 ', $first->amount_cents);
+    $service->recordPayment($first, $staff->id, 'BANK-VERIFY-1', $first->amount_cents);
+    $next = marketsFulfilled(marketsProvider(marketsCheckout($f)));
+    $next['id'] = 'gid://shopify/Order/901';
+    $next['name'] = '#MM1002';
+    $service->sync($f['connection'], $next);
+    $second = $service->statement($f['maker']->id, $staff->id);
+    $service->approveStatement($second, $staff->id, $second->amount_cents);
+    $payment = ['action' => 'paid', 'statement_id' => $second->id, 'expected_cents' => $second->amount_cents];
+    $this->post($url, [...$payment, 'bank_reference' => 'bank-verify-1'])->assertConflict();
+    expect($second->fresh()->status)->toBe('approved')->and($second->fresh()->bank_reference)->toBeNull();
+    $this->post($url, [...$payment, 'bank_reference' => 'BANK-VERIFY-2'])->assertRedirect();
+    expect($second->fresh()->status)->toBe('paid')
+        ->and(\App\Models\Marketplace\Audit::where('action', 'statement.payment_recorded')->count())->toBe(2);
+});
+
 test('partial refunds reverse the original supplier agreement once and block an approved unpaid batch', function (): void {
     $f = marketsFixture();
     $checkout = marketsCheckout($f, 2);

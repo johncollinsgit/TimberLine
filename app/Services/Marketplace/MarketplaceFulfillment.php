@@ -99,18 +99,20 @@ class MarketplaceFulfillment
         return ['line_id' => $line->id, 'quantity' => $quantity, 'shipping_cents' => $shipping, 'amount_cents' => MarketplaceShopify::cents($suggested['amountSet']['shopMoney']['amount']), 'suggested' => $suggested, 'lines' => $input];
     }
 
-    public function refund(OrderLine $line, int $quantity, int $shipping, int $expected, string $uuid, ?int $actor): void
+    public function refund(OrderLine $line, int $quantity, int $shipping, int $expected, string $uuid, ?int $actor, ?int $shippingBalance = null): void
     {
         if ($line->order->provider === 'paypal') {
-            app(MarketplacePayPal::class)->refund($line, $quantity, $shipping, $expected, $uuid, $actor);
+            app(MarketplacePayPal::class)->refund($line, $quantity, $shipping, $expected, $uuid, $actor, $shippingBalance);
 
             return;
         }
         if ($line->order->provider === 'stripe') {
-            app(MarketplaceNativeCheckout::class)->refund($line, $quantity, $shipping, $expected, $uuid, $actor);
+            app(MarketplaceNativeCheckout::class)->refund($line, $quantity, $shipping, $expected, $uuid, $actor, $shippingBalance);
 
             return;
         }
+        // The Shopify and Shop Pay adapters only reconcile item-based refunds.
+        abort_unless($quantity > 0, 422, 'This provider requires an item refund.');
         abort_unless(Str::isUuid($uuid), 422);
         $connection = Connection::query()->findOrFail($line->order->connection_id);
         if ($prior = Operation::query()->where('uuid', $uuid)->first()) {

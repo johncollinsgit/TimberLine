@@ -11,8 +11,13 @@ use App\Services\Marketplace\HostedShopBag;
 use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\MarketplaceCheckout;
 use App\Services\Marketplace\MarketplaceHostedShopify;
+use App\Services\Marketplace\MarketplaceRates;
+use App\Services\Marketplace\PilotPolicy;
+use App\Services\Marketplace\ShopifyCommissionReport;
+use App\Services\Marketplace\ShopifyFeeEvidence;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Throwable;
 
 class ChannelCheckoutController extends Controller
@@ -89,28 +94,29 @@ class ChannelCheckoutController extends Controller
         return response()->view('marketplace.channel-statement', compact('maker', 'receipts'))->header('Cache-Control', 'private, no-store');
     }
 
-    public function operations(Request $request)
+    public function operations(Request $request, ShopifyCommissionReport $report)
     {
-        $filters = $request->validate(['state' => 'nullable|in:receivable,reversed,review,test,correction', 'maker' => 'nullable|integer|min:1']);
-        $receipts = Operation::where('kind', MarketplaceHostedShopify::FEE)
-            ->when($filters['state'] ?? null, fn ($q, $value) => $value === 'correction'
-                ? $q->whereIn('id', Operation::select('subject_id')->where('kind', 'mm_direct_commission')->where('status', 'review'))
-                : $q->where('status', $value))
-            ->when($filters['maker'] ?? null, fn ($q, $value) => $q->where('subject_id', $value))
-            ->latest('id')->paginate(30)->withQueryString();
-        $makers = \App\Models\Marketplace\Maker::whereIn('id', $receipts->pluck('subject_id'))->pluck('name', 'id');
+        $filters = $request->validate(['state' => ['nullable', Rule::in(array_keys(ShopifyCommissionReport::FILTERS))],
+            'maker' => 'nullable|integer|min:1']);
+        $policy = PilotPolicy::current();
+        $labels = MarketplaceRates::labels($policy);
+        $examples = [];
+        foreach (['standard' => 'Standard', 'retail' => 'Everbranch Retail'] as $key => $label) {
+            // A read-only $100 illustration. Actual receipt amounts always use the accepted terms.
+            $fee = $policy[$key.'_bps'];
+            $remaining = intdiv(6000 * $fee + 5000, 10000);
+            $examples[] = ['label' => $label, 'rate' => $labels[$key], 'fee' => $fee, 'credit' => $fee - $remaining, 'remaining' => $remaining];
+        }
 
-        $balances = app(\App\Services\Marketplace\ShopifyFeeEvidence::class)->balances($receipts->pluck('id')->all());
-
-        return response()->view('marketplace.channel-operations', compact('receipts', 'makers', 'filters', 'balances'))->header('Cache-Control', 'private, no-store');
+        return response()->view('marketplace.channel-operations', $report->page($filters) + compact('examples'))->header('Cache-Control', 'private, no-store');
     }
 
-    public function matchFee(Request $request, int $receipt, \App\Services\Marketplace\ShopifyFeeEvidence $evidence)
+    public function matchFee(Request $request, int $receipt, ShopifyFeeEvidence $evidence)
     {
         $data = $request->validate(['stage' => 'required|in:billed,collected', 'amount' => ['required', 'string', 'regex:/^-?\d{1,7}(?:\.\d{1,2})?$/D'],
-            'reference' => 'required|string|min:5|max:120', 'verified' => 'required|accepted']);
+            'reference' => 'required|string|min:5|max:120', 'verified' => 'required|accepted', 'fingerprint' => 'required|string|size:64']);
         $cents = \App\Services\Marketplace\MarketplaceShopify::cents(ltrim($data['amount'], '-'));
-        $evidence->record($receipt, $data['stage'], str_starts_with($data['amount'], '-') ? -$cents : $cents, $data['reference'], $request->user()->id);
+        $evidence->record($receipt, $data['stage'], str_starts_with($data['amount'], '-') ? -$cents : $cents, $data['reference'], $request->user()->id, $data['fingerprint']);
 
         return back()->with('status', 'Partner statement evidence recorded.');
     }

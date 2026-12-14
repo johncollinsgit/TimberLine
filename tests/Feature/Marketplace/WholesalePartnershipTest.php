@@ -2,6 +2,8 @@
 
 use App\Models\Marketplace\Checkout;
 use App\Models\Marketplace\Identity;
+use App\Models\Marketplace\InventoryLevel;
+use App\Models\Marketplace\LedgerEntry;
 use App\Models\Marketplace\Listing;
 use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\Membership;
@@ -78,6 +80,57 @@ test('the two private roles approve exact variant prices and rehearse fulfillmen
     $this->withSession(['marketplace_identity' => $other->id])->get($this->makerUrl)->assertForbidden();
     Http::assertNothingSent();
 });
+
+test('practice cancellations, shipment and disputed credits preserve the signed quote and never move money or inventory', function (string $reason) {
+    $hqPage = $this->hq.'?maker='.$this->shop->id;
+    $this->actingAs($this->owner)->post($this->update, ['action' => 'invite', 'revision' => 0])->assertRedirect();
+    $this->withSession(['marketplace_identity' => $this->supplier->id])->post($this->makerUrl, [...$this->quote, 'revision' => 1])->assertRedirect();
+    $this->post($this->update, [...$this->offer, 'revision' => 2])->assertRedirect();
+    $this->post($this->makerUrl, ['action' => 'approve', 'revision' => 3, 'accept' => 1])->assertRedirect();
+    $terms = Operation::where('kind', 'mm_wholesale_terms')->sole();
+    $start = ['action' => 'sample', 'line' => 0, 'units' => 2, 'supplier_cents' => 1, 'commission_cents' => 1000];
+    $this->post($this->makerUrl, [...$start, 'revision' => 4])->assertForbidden();
+    $this->post($this->update, [...$start, 'revision' => 4])->assertRedirect();
+    $this->get($this->makerUrl)->assertOk()->assertSee('Cancel practice order');
+    $this->post($this->makerUrl, ['action' => 'cancel', 'revision' => 5])->assertRedirect();
+    $this->post($this->makerUrl, ['action' => 'ship', 'revision' => 5])->assertConflict();
+    $this->get($hqPage)->assertOk()->assertSee('Practice order cancelled')->assertSee('Start practice order');
+    $cancelled = Operation::where('kind', 'mm_wholesale_practice')->sole();
+    expect($cancelled->payload['sample']['result'])->toBe(['retail_cents' => 0, 'supplier_cents' => 0, 'margin_cents' => 0, 'commission_cents' => 0]);
+    $this->post($this->update, [...$start, 'revision' => 6])->assertRedirect();
+    $this->post($this->makerUrl, ['action' => 'ship', 'revision' => 7, 'tracking' => 'external'])->assertRedirect();
+    $this->get($hqPage)->assertOk()->assertSee('PRACTICE-'.$terms->id.'-7')->assertSee('Confirm practice delivery');
+    $this->post($this->update, ['action' => 'cancel', 'revision' => 8])->assertConflict();
+    $this->post($this->update, ['action' => 'received', 'revision' => 8])->assertRedirect();
+    $this->get($hqPage)->assertOk()->assertSee('Practice a return or damage claim');
+    $issue = ['action' => 'issue', 'reason' => $reason, 'revision' => 9, 'affected' => 1, 'customer_refund' => '17.50', 'supplier_credit' => '14.00'];
+    $this->post($this->update, [...$issue, 'affected' => 3])->assertSessionHasErrors('affected');
+    $this->post($this->update, [...$issue, 'supplier_credit' => '14.01'])->assertSessionHasErrors('affected');
+    $this->post($this->update, [...$issue, 'customer_refund' => '17.51'])->assertSessionHasErrors('affected');
+    $this->post($this->update, $issue)->assertRedirect()->assertSessionHasNoErrors();
+    $this->get($this->makerUrl)->assertOk()->assertSee('Approve practice credit')->assertDontSee('gross margin');
+    $this->post($this->update, ['action' => 'settle', 'revision' => 10, 'accept' => 1])->assertConflict();
+    $this->post($this->update, ['action' => 'approve_credit', 'revision' => 10, 'accept' => 1])->assertForbidden();
+    $this->post($this->makerUrl, ['action' => 'revise_credit', 'revision' => 10])->assertRedirect();
+    $this->post($this->update, [...$issue, 'revision' => 11, 'supplier_credit' => '12.00'])->assertRedirect();
+    $this->post($this->makerUrl, ['action' => 'approve_credit', 'revision' => 10, 'accept' => 1])->assertConflict();
+    $this->post($this->makerUrl, ['action' => 'approve_credit', 'revision' => 12, 'accept' => 1])->assertRedirect();
+    $this->get($hqPage)->assertOk()->assertSee('Supplier $16.00')->assertSee('Margin $1.50');
+    $settle = ['action' => 'settle', 'revision' => 13, 'accept' => 1];
+    $this->post($this->makerUrl, $settle)->assertForbidden();
+    $this->post($this->update, $settle)->assertRedirect();
+    $this->post($this->update, $settle)->assertConflict();
+    $this->get($hqPage)->assertOk()->assertSee('Practice settlement complete');
+    $this->post($this->update, ['action' => 'close', 'revision' => 14])->assertRedirect();
+    $finished = Operation::where('kind', 'mm_wholesale_practice')->where('status', 'settled')->sole();
+    expect($finished->payload['agreement_id'])->toBe($terms->id)
+        ->and($finished->payload['sample'])->toMatchArray(['retail_cents' => 3500, 'freight_cents' => 400, 'supplier_cents' => 2800, 'margin_cents' => 700])
+        ->and($finished->payload['sample']['result'])->toBe(['retail_cents' => 1750, 'supplier_cents' => 1600, 'margin_cents' => 150, 'commission_cents' => 0])
+        ->and($terms->fresh()->payload)->toBe($terms->payload)
+        ->and(Operation::where('kind', 'mm_wholesale_practice')->count())->toBe(2)
+        ->and(Listing::count() + Checkout::count() + Order::count() + InventoryLevel::count() + LedgerEntry::count())->toBe(0);
+    Http::assertNothingSent();
+})->with(['damage', 'return']);
 
 test('supplier edits invalidate approval and a changed floor requires fresh review', function () {
     $this->actingAs($this->owner)->post($this->update, ['action' => 'invite', 'revision' => 0])->assertRedirect();

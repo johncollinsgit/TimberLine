@@ -28,6 +28,26 @@
         @endif
         @if($paymentUrl)
             <a class="button compact" href="{{ $paymentUrl }}" rel="noopener noreferrer nofollow">Pay with Square</a>
+        @elseif($booking['paid'] ?? false)
+            <details>
+                <summary>Sandbox receipt · {{ \App\Services\Marketplace\MarketCloseout::money($booking['total']) }}</summary>
+                <p>Booking fee {{ \App\Services\Marketplace\MarketCloseout::money($booking['fee']) }} included · Square location ending {{ $booking['location'] }}</p>
+                <p class="mono">{{ $booking['receipt'] }}</p>
+            </details>
+        @elseif($booking)
+            @php($money = \App\Services\Marketplace\MarketCloseout::money(...))
+            <form method="post" class="stack" action="{{ $vendor->privateUrl() }}">@csrf
+                <input type="hidden" name="revision" value="{{ $vendor->revision }}">
+                <input type="hidden" name="offer" value="{{ $booking['signature'] }}">
+                <strong>Square Sandbox · No real money moves</strong>
+                <p>{{ $market->name }} · Square location ending {{ $booking['location'] }}<br>
+                    Booth {{ $money($vendor->fee_cents) }} · Booking fee {{ $money($booking['fee']) }}</p>
+                @if($booking['fee'])
+                    <p class="call-note">If event fees exceed {{ $money($booking['cap']) }}, your share of the excess is calculated at closeout.</p>
+                @endif
+                <label class="check"><input type="checkbox" name="fee_consent" value="1" required> I authorize this test payment of {{ $money($booking['total']) }}, including the booking fee.</label>
+                <button class="button compact" name="action" value="sandbox-pay">{{ $booking['retry'] ? 'Check original test payment' : 'Test payment' }} · {{ $money($booking['total']) }}</button>
+            </form>
         @elseif($vendor->balanceCents())
             <p>Arrange payment directly with the organizer if you don’t have an invoice.</p>
         @endif

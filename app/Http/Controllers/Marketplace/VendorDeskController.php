@@ -8,11 +8,14 @@ use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\MakerApplication;
 use App\Models\Marketplace\Operation;
 use App\Models\Marketplace\VendorAccount;
+use App\Services\Marketplace\BoothFeeSandbox;
 use App\Services\Marketplace\BoothInvoices;
 use App\Services\Marketplace\MarketApplications;
 use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\VendorDesk;
 use App\Services\Marketplace\VendorNotices;
+use App\Services\Pos\PosException;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
@@ -141,13 +144,16 @@ class VendorDeskController extends Controller
     {
         $identity = $this->access->identity($request);
         $vendor = VendorAccount::with('market')->findOrFail($vendorId);
-        $this->desk->authorizeVendor($vendor, $identity, is_string($request->query('key')) ? $request->query('key') : null);
+        $key = is_string($request->query('key')) ? $request->query('key') : null;
+        $this->desk->authorizeVendor($vendor, $identity, $key);
         $market = $vendor->market;
         $links = $this->desk->settings($market->id)['links'];
         $paymentUrl = app(BoothInvoices::class)->paymentUrl($vendor);
+        $booking = BoothFeeSandbox::enabled() ? app(BoothFeeSandbox::class)->offer($vendor, $identity, $key) : null;
         $application = $vendor->maker_id ? MakerApplication::find(MakerApplication::keyFor($market->id, $vendor->maker_id)) : null;
 
-        return response()->view('marketplace.vendors.show', compact('vendor', 'market', 'links', 'paymentUrl', 'application', 'identity'))
+        return response()->view('marketplace.vendors.show', compact('vendor', 'market', 'links', 'paymentUrl', 'application', 'identity', 'booking'))
+            ->header('Cache-Control', 'private, no-store')
             ->header('Referrer-Policy', 'no-referrer')->header('X-Robots-Tag', 'noindex, nofollow, noarchive');
     }
 
@@ -157,6 +163,18 @@ class VendorDeskController extends Controller
         $identity = $this->access->identity($request);
         $key = is_string($request->query('key')) ? $request->query('key') : null;
         $this->desk->authorizeVendor($vendor, $identity, $key);
+        if ($request->input('action') === 'sandbox-pay') {
+            abort_unless(BoothFeeSandbox::enabled(), 403);
+            $data = $request->validate(['revision' => 'required|integer|min:1', 'fee_consent' => 'required|accepted',
+                'offer' => 'required|string|size:64']);
+            try {
+                app(BoothFeeSandbox::class)->pay($vendor, $identity, $key, (int) $data['revision'], $data['offer']);
+            } catch (PosException|ConnectionException) {
+                return redirect()->to($vendor->privateUrl())->withErrors(['payment' => 'Square could not confirm this test. Check the original payment here before using another method.']);
+            }
+
+            return redirect()->to($vendor->privateUrl())->with('status', 'Sandbox payment verified. No real money moved.');
+        }
         $data = $request->validate(['action' => 'required|in:accept,decline', 'revision' => 'required|integer|min:1', 'agreement' => 'accepted_if:action,accept']);
         $this->desk->respond($vendor, $identity, $key, $data);
 

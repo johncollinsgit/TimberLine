@@ -5,7 +5,11 @@
     $state = $deal?->status ?? 'new';
     $data = $deal?->payload ?? [];
     $money = fn ($amount) => '$'.number_format($amount / 100, 2);
-    $labels = ['new'=>'No invitation', 'requested'=>'Interest received', 'invited'=>'Invited', 'quoted'=>'Awaiting retail price', 'offered'=>'Awaiting supplier approval', 'approved'=>'Terms approved', 'sample'=>'Practice order ready', 'shipped'=>'Practice shipment ready', 'rehearsed'=>'Rehearsal complete', 'closed'=>'Closed'];
+    $labels = ['new'=>'No invitation', 'requested'=>'Interest received', 'invited'=>'Invited', 'quoted'=>'Awaiting retail price',
+        'offered'=>'Awaiting supplier approval', 'approved'=>'Terms approved', 'sample'=>'Practice order ready',
+        'shipped'=>'Practice shipment sent', 'rehearsed'=>'Rehearsal complete', 'closed'=>'Closed', 'cancelled'=>'Practice order cancelled',
+        'return_review'=>'Supplier review', 'revision_requested'=>'Credit revision requested',
+        'credit_approved'=>'Practice credit approved', 'settled'=>'Practice settlement complete'];
 @endphp
 <style>
 .mm-console .partner{max-width:820px;margin:auto;padding:16px;display:grid;gap:14px}
@@ -90,21 +94,77 @@
                 @endif
                 @if(isset($data['agreement_id']))
                     <p>Agreement #{{ $data['agreement_id'] }} · both parties approved</p>
-                    @if($hq && $state === 'approved')
+                    @if(isset($data['sample']))
+                        @php
+                            $sample = $data['sample'];
+                            $issue = $sample['issue'] ?? null;
+                            $summary = \App\Services\Marketplace\WholesalePartnership::summary($sample);
+                        @endphp
+                        <div class="partner-row">
+                            <div>
+                                <strong>{{ $sample['units'] }} × {{ $sample['sku'] }}</strong>
+                                @if($state === 'sample') · Ship by {{ $sample['due'] }}@endif
+                                @if(isset($sample['tracking']))<p>Practice tracking · {{ $sample['tracking'] }}</p>@endif
+                                @if($issue)
+                                    <p>{{ $issue['reason'] === 'damage' ? 'Damage' : 'Return' }} · {{ $issue['units'] }} affected</p>
+                                    <p>Customer refund {{ $money($issue['customer_refund_cents']) }} · Supplier credit {{ $money($issue['supplier_credit_cents']) }}</p>
+                                @endif
+                            </div>
+                            <div>
+                                <strong>{{ in_array($state, ['return_review', 'revision_requested'], true) ? 'Before adjustments' : 'Practice totals' }}</strong>
+                                <p>Supplier {{ $money($summary['supplier_cents']) }}
+                                    @if($hq) · Net retail {{ $money($summary['retail_cents']) }} · Margin {{ $money($summary['margin_cents']) }}@endif
+                                </p>
+                            </div>
+                        </div>
+                        @if($state === 'sample')
+                            <div class="inline-actions">
+                                @if(!$hq)<button class="button" name="action" value="ship">Simulate shipment</button>@endif
+                                <button class="button secondary" name="action" value="cancel">Cancel practice order</button>
+                            </div>
+                        @elseif($hq && $state === 'shipped')
+                            <button class="button" name="action" value="received">Confirm practice delivery</button>
+                        @elseif(!$hq && $state === 'return_review')
+                            <label class="check"><input type="checkbox" name="accept" value="1" required> I reviewed this practice credit against the agreed terms.</label>
+                            <div class="inline-actions">
+                                <button class="button" name="action" value="approve_credit">Approve practice credit</button>
+                                <button class="button secondary" name="action" value="revise_credit" formnovalidate>Request revision</button>
+                            </div>
+                        @elseif($hq && in_array($state, ['rehearsed', 'credit_approved'], true))
+                            <label class="check"><input type="checkbox" name="accept" value="1" required> I checked the supplier amount, freight and margin.</label>
+                            <button class="button" name="action" value="settle">Confirm practice settlement</button>
+                        @endif
+                    @endif
+                    @if($hq && in_array($state, ['approved', 'cancelled', 'settled'], true))
                         <div class="partner-grid">
                             <label>Variant<select name="line">@foreach($data['lines'] as $i=>$line)<option value="{{ $i }}">{{ $line['sku'] }}</option>@endforeach</select></label>
                             <label>Units<input name="units" type="number" value="1" min="1" required></label>
                         </div>
                         <button class="button" name="action" value="sample">Start practice order</button>
-                    @elseif(isset($data['sample']))
-                        @php($sample=$data['sample'])
-                        <p>{{ $sample['units'] }} × {{ $sample['sku'] }} · Ship by {{ $sample['due'] }} · Supplier {{ $money($sample['supplier_cents']) }} @if($hq) · Margin {{ $money($sample['margin_cents']) }}@endif</p>
-                        @if(!$hq && $state === 'sample')<button class="button" name="action" value="ship">Simulate shipment</button>@endif
-                        @if($hq && $state === 'shipped')<button class="button" name="action" value="received">Confirm practice delivery</button>@endif
                     @endif
                 @endif
             @endif
         </form>
+        @if($hq && in_array($state, ['rehearsed', 'revision_requested'], true))
+            <details @if($state === 'revision_requested' || $errors->any()) open @endif>
+                <summary>Practice a return or damage claim</summary>
+                <form method="post" action="{{ $url }}" class="stack">
+                    @csrf
+                    <input type="hidden" name="revision" value="{{ $data['revision'] }}">
+                    <p>Enter totals for the affected units under the approved terms. Use zero if no credit applies.</p>
+                    <div class="partner-grid">
+                        <label>Reason<select name="reason" required>
+                            <option value="return">Return</option>
+                            <option value="damage" @selected(($issue['reason'] ?? '') === 'damage')>Damage</option>
+                        </select></label>
+                        <label>Units affected<input name="affected" type="number" min="1" max="{{ $sample['units'] }}" value="{{ $issue['units'] ?? 1 }}" required></label>
+                        <label>Customer refund ($)<input name="customer_refund" type="number" min="0" step="0.01" inputmode="decimal" required></label>
+                        <label>Supplier credit ($)<input name="supplier_credit" type="number" min="0" step="0.01" inputmode="decimal" required></label>
+                    </div>
+                    <button class="button secondary" name="action" value="issue">Send for supplier review</button>
+                </form>
+            </details>
+        @endif
         @if($editing)
             <details @if($state === 'invited' || $errors->any()) open @endif>
                 <summary>{{ $state === 'invited' ? 'Quote a product' : 'Revise quote and reset approvals' }}</summary>

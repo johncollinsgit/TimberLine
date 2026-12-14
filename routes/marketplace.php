@@ -266,12 +266,16 @@ Route::middleware(['auth', MarketplaceAppHost::class.':operator'])->prefix('mark
     require __DIR__.'/marketplace-campaigns.php';
     require __DIR__.'/marketplace-program-hq.php';
     Route::get('/hq', \App\Http\Controllers\Marketplace\HqController::class)->name('hq');
+    Route::get('/hq/pilot-checks', [\App\Http\Controllers\Marketplace\PilotReviewController::class, 'index'])->name('pilot-checks');
+    Route::post('/hq/pilot-checks/{area}/{key}/{stage}', [\App\Http\Controllers\Marketplace\PilotReviewController::class, 'store'])
+        ->whereNumber('stage')->middleware('throttle:60,1,mm-pilot-checks')->name('pilot-checks.record');
     Route::get('/pilot', [\App\Http\Controllers\Marketplace\PilotController::class, 'index'])->name('pilot');
     Route::post('/market-messages/{entry}/review', [\App\Http\Controllers\Marketplace\MarketMessagesController::class, 'review'])->whereNumber('entry')->name('market-messages.review');
     Route::post('/pilot', [\App\Http\Controllers\Marketplace\PilotController::class, 'update'])->name('pilot.update');
     Route::post('/stripe-sandbox', [OperatorController::class, 'stripeSandbox'])->middleware('throttle:6,1')->name('stripe-sandbox');
     Route::post('/market-organizers/{assignmentId}', [\App\Http\Controllers\Marketplace\OrganizerController::class, 'review'])->whereNumber('assignmentId')->name('markets.organizers');
     Route::get('/advertising', [\App\Http\Controllers\Marketplace\AdvertisingController::class, 'inbox'])->name('advertising');
+    Route::post('/advertising/rehearse', [\App\Http\Controllers\Marketplace\AdvertisingController::class, 'rehearse'])->name('advertising.rehearse');
     Route::post('/advertising/{campaign}', [\App\Http\Controllers\Marketplace\AdvertisingController::class, 'review'])->whereNumber('campaign')->name('advertising.review');
     Route::post('/advertising/{campaign}/proposal', [\App\Http\Controllers\Marketplace\LocalAdController::class, 'propose'])->whereNumber('campaign')->name('advertising.propose');
     Route::post('/advertising/{campaign}/report', [\App\Http\Controllers\Marketplace\AdvertisingController::class, 'report'])->whereNumber('campaign')->name('advertising.report');

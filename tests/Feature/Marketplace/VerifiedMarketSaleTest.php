@@ -103,7 +103,7 @@ it('requires a reviewed marketplace assignment, tenant, event stock and confirme
     expect($this->check->verify(...$this->args))->toBeFalse();
 });
 
-it('binds a Pay stamp to the private receipt and rejects its funded perk if refunded before collection', function () {
+it('keeps one private Pay receipt bound to its sponsor reservation before and after refunds', function (bool $redeemed) {
     $member = $this->identity->id;
     $host = Identity::create(['email' => 'local-host@example.test', 'active' => true]);
     MarketOrganizer::create(['identity_id' => $host->id, 'market_id' => $this->market->id, 'requested_name' => 'Creek', 'status' => 'approved']);
@@ -117,13 +117,23 @@ it('binds a Pay stamp to the private receipt and rejects its funded perk if refu
         'market_id' => $this->market->id, 'maker_id' => $this->maker->id, 'stamped' => false]]);
     $perks->stamp($member, $this->market->id, $this->maker->id, 'pos', $this->sale);
     $claim = $perks->claim($member, $campaign->id);
+    if ($redeemed) {
+        request()->session()->put('marketplace_identity', $host->id);
+        expect($perks->redeem($host->id, $this->market->id, $claim->code))->toBeTrue();
+        request()->session()->put('marketplace_identity', $member);
+    }
     $this->store->event($this->tenant, $this->sale, 'square_refund_observed', ['refund_id' => 'test_2', 'payment_id' => 'test_payment', 'amount_minor' => 20]);
     expect($perks->counts($member))->toBeEmpty();
     request()->session()->put('marketplace_identity', $host->id);
-    expect(fn () => $perks->redeem($host->id, $this->market->id, $claim->code))->toThrow(ValidationException::class);
-    expect(DB::table('marketplace_perk_claims')->find($claim->id)->redeemed_at)->toBeNull();
+    if ($redeemed) {
+        expect($perks->redeem($host->id, $this->market->id, $claim->code))->toBeFalse()
+            ->and(DB::table('marketplace_perk_claims')->whereNotNull('redeemed_at')->sum('cost_cents'))->toBe(100);
+    } else {
+        expect(fn () => $perks->redeem($host->id, $this->market->id, $claim->code))->toThrow(ValidationException::class);
+        expect(DB::table('marketplace_perk_claims')->find($claim->id)->redeemed_at)->toBeNull();
+    }
     Http::assertNothingSent();
-});
+})->with(['refund before redemption' => [false], 'refund after redemption' => [true]]);
 
 it('rejects invalid or conflicting identities without using email as a receipt', function () {
     expect($this->check->verify(...[...$this->args, 3 => 'bad']))->toBeFalse();
