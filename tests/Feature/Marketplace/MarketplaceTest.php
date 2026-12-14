@@ -95,7 +95,7 @@ test('the guest welcome precedes the home feed and leaves discovery and checkout
     $marker = 'data-market-intro';
     $fixture = marketsFixture();
     $home = $this->get($site.'/')->assertOk()
-        ->assertSeeInOrder([$marker, 'Your local market,', 'all week long.', 'Shop local', 'Find a market', 'id="feed"'], false)
+        ->assertSeeInOrder([$marker, 'Find us between Saturdays', 'Your local market,', 'all week long.', 'Shop local', 'Find a market', 'id="feed"'], false)
         ->assertSeeText('small businesses')->assertSee('data-show-welcome')->assertDontSee('community-prompt');
     expect(substr_count($home->getContent(), $marker))->toBe(1);
     foreach (['/markets', '/makers', '/shop', '/watch', '/watch/live', '/market-feed', '/?preview=community'] as $path) {

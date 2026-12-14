@@ -89,6 +89,9 @@ test('first-time visitors can browse and join without a gate', async ({ page }) 
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect(intro).toHaveCount(1);
     await expect(intro.getByRole('heading', {name: /Your local market,\s*all week long\./})).toBeVisible();
+    const tagline = intro.getByRole('img', {name: 'Find us between Saturdays'});
+    await expect(tagline).toBeVisible();
+    await expect.poll(() => tagline.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
     await expect(intro).toContainText('small businesses');
     await expect(page.getByText('Around you', {exact:true})).toBeVisible();
     await expect(page.getByRole('link', {name: 'Upstate SC'})).toHaveAttribute('href', /\/markets#map$/);

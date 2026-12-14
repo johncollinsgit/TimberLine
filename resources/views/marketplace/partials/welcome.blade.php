@@ -1,6 +1,7 @@
 <aside class="market-intro" data-market-intro aria-label="About Markets and Makers">
     <div class="welcome-scene">
         <div class="welcome-copy">
+            <img class="welcome-tagline" src="/images/marketplace/between-saturdays.svg" width="1349" height="78" alt="Find us between Saturdays">
             <h1>Your local market, <br><em>all week long.</em></h1>
             <p>Shop handmade goods from small businesses, watch the makers at work, and meet them at local markets.</p>
             <div class="welcome-actions">
