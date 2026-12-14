@@ -1,3 +1,8 @@
+## Watershed family lookup
+
+Applications now open above registration settings. Leaders can filter by name,
+email, phone or payment and see labeled household contacts and signed releases.
+
 ## Markets & Makers Home and Stories
 
 All posts in Real Local Stories line up with the Discover and Following tabs.
