@@ -107,7 +107,15 @@ test('first-time visitors choose a clear destination without a welcome gate', as
         const tiles = await choices.locator('a').evaluateAll(links => links.map(link => link.getBoundingClientRect().toJSON()));
         expect(tiles[0].y).toBe(tiles[1].y);
         expect(tiles[0].width).toBeGreaterThan(140);
-        expect(tiles[4].height).toBeGreaterThan(90);
+        await expect(page.getByRole('searchbox')).toBeInViewport({ ratio: 1 });
+        expect(tiles[5].bottom).toBeLessThanOrEqual(844);
+        expect(tiles[4].y).toBe(width >= 1001 ? tiles[0].y : tiles[5].y);
+        expect(tiles[4].height).toBeGreaterThanOrEqual(72);
+        if (width >= 1001) expect(tiles[5].bottom).toBeCloseTo(tiles[0].bottom, 0);
+        if (width <= 700) {
+            await expect(home.getByRole('heading', {name:'What brings you by?'})).toBeHidden();
+            await expect(page.locator('.home-products .shop-maker-photo').first()).toBeInViewport();
+        }
     }
     await choices.locator('[data-home-path=shop]').click();
     await expect(page).toHaveURL('/shop');
@@ -119,6 +127,26 @@ test('first-time visitors choose a clear destination without a welcome gate', as
     await expect(page).toHaveURL('/');
     await choices.locator('[data-home-path=markets]').click();
     await expect(page).toHaveURL('/markets');
+});
+
+test('home product rows scroll by a page and the search keeps the requested phrase', async ({ page }) => {
+    await page.setViewportSize({width: 1366, height: 768});
+    await loadPublicPages(page);
+    const track = page.locator('.home-products');
+    await page.evaluate(() => {
+        const row = document.querySelector('.home-products')!;
+        const item = row.firstElementChild!;
+        while (row.children.length < 12) row.appendChild(item.cloneNode(true));
+    });
+    await page.setViewportSize({width: 1280, height: 720});
+    await expect(page.locator('[data-home-path="organizer.setup"]')).toBeInViewport({ ratio: 1 });
+    await page.getByRole('button', {name: 'Next products'}).click();
+    await expect.poll(() => track.evaluate(el => el.scrollLeft >= el.clientWidth)).toBe(true);
+    await page.getByRole('button', {name: 'Previous products'}).click();
+    await expect.poll(() => track.evaluate(el => el.scrollLeft)).toBe(0);
+    await page.getByRole('searchbox').fill('Clay cup');
+    await page.getByRole('searchbox').press('Enter');
+    await expect(page).toHaveURL(/find=Clay(\+|%20)cup/);
 });
 
 test('signup explicitly collects a workspace before starting a social account', async ({ page }) => {
@@ -229,7 +257,8 @@ test('business choices stay reachable without crowding the four customer choices
         await expect(business.first()).toHaveAttribute('href', /\/sell$/);
         await expect(business.last()).toHaveAttribute('href', /\/organizer\/setup$/);
         const box = (await business.first().boundingBox())!;
-        expect(box.height).toBeGreaterThan(100);
+        expect(box.height).toBeGreaterThanOrEqual(72);
+        await expect(business.last()).toBeInViewport({ratio: 1});
         expect(box.height).toBeLessThan(200);
         await expect(page.locator('[data-show-welcome]')).toHaveCount(0);
     }
@@ -262,14 +291,13 @@ test('an existing checkout opens directly to its order confirmation', async ({ p
 test('visitors can navigate every public destination and return to Home', async ({ page }) => {
     await loadPublicPages(page);
     const mobile = await page.getByRole('navigation', { name: 'Mobile navigation' }).isVisible();
-    if (!mobile) await expect(page.getByRole('navigation', {name: 'Main navigation'}).getByRole('link'))
-        .toHaveText(['Home', 'Markets', 'Shop', 'Watch', 'Stories']);
+    await expect(page.getByRole('searchbox')).toBeVisible();
     for (const { label, mobileLabel, path, more } of destinations) {
         await page.goto('/');
-        const navigation = page.getByRole('navigation', {name: mobile ? 'Mobile navigation' : more ? 'More pages' : 'Main navigation'});
-        if (mobile || more) await navigation.locator('[data-market-menu] > summary').click();
+        const navigation = page.getByRole('navigation', {name: mobile ? 'Mobile navigation' : 'More pages'});
+        await navigation.locator('[data-market-menu] > summary').click();
         if (more) await navigation.getByText(path === '/sell' ? 'Sell & organize' : 'Explore', {exact:true}).click();
-        const link = navigation.getByRole('link', {name: mobile ? mobileLabel ?? label : label, exact:true});
+        const link = navigation.getByRole('link', {name: mobileLabel ?? label, exact:true});
         await link.click();
         await expect(page).toHaveURL(path);
         await expect(page.getByRole('heading', {level:1}).first()).toBeVisible();
@@ -301,7 +329,9 @@ test('the tent is lit immediately with reduced motion and opens once otherwise',
 });
 
 test('header navigation fits narrow phones, tablets and desktop windows', async ({ page }) => {
-    await loadPublicPages(page);
+    await loadPublicPages(page, false, '/shop');
+    await expect(page.getByRole('navigation', {name: 'Main navigation', includeHidden: true}).locator('a'))
+        .toHaveText(['Home', 'Markets', 'Shop', 'Watch', 'Stories']);
     const header = page.getByRole('banner');
     for (const width of [320, 390, 700, 701, 768, 901, 1024, 1440]) {
         await page.setViewportSize({ width, height: 900 });
@@ -417,8 +447,7 @@ test('nearby locations cluster and visitors can see organizer credits without em
 
 test('market list and map select the same dates at a shared location', async ({ page }) => {
     await loadPublicPages(page);
-    const nav = await openMainNavigation(page);
-    await nav.getByRole('link', { name: (await page.getByRole('navigation', {name:'Mobile navigation'}).isVisible()) ? 'Shop Local' : 'Markets', exact: true }).click();
+    await page.locator('[data-home-path=markets]').click();
     await page.locator('.market-options summary').first().click();
     await page.getByRole('button', { name: 'Show on map' }).first().click();
     const popup = page.locator('.leaflet-popup-content');

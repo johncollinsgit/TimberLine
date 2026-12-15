@@ -1,0 +1,59 @@
+<?php
+
+namespace App\Services\Marketplace;
+
+use App\Models\Marketplace\ChannelVariant;
+use App\Models\Marketplace\Listing;
+use App\Models\Marketplace\Maker;
+use App\Models\Marketplace\MakerVideo;
+use App\Models\Marketplace\Market;
+use Illuminate\Pagination\Paginator;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+
+class PublicDiscovery
+{
+    public function makers(string $term, int $page = 1, int $limit = 24): Paginator
+    {
+        $rows = Maker::where('status', 'approved')
+            ->when($term !== '', fn ($q) => $q->where(fn ($q) => $q->whereLike('name', "%$term%")->orWhereLike('city', "%$term%")))
+            ->orderBy('name')->orderBy('id')->simplePaginate($limit, page: $page);
+
+        return $rows;
+    }
+
+    public function markets(string $term, int $page = 1, int $limit = 36): Paginator
+    {
+        $rows = Market::whereNull('superseded_by_market_id')->where('status', 'published')->where('ends_at', '>=', now())
+            ->when($term !== '', fn ($q) => $q->where(fn ($q) => $q->whereLike('name', "%$term%")->orWhereLike('address', "%$term%")))
+            ->with('source')->orderBy('starts_at')->orderBy('id')->simplePaginate($limit, page: $page);
+        $covers = app(MarketCovers::class);
+        $covers->attach($rows->getCollection());
+
+        return $rows;
+    }
+
+    public function videos(string $term, int $page = 1, ?string $format = null, int $limit = 20): array
+    {
+        $rows = MakerVideo::published()->with('maker')->when($format, fn ($q) => $q->where('format', $format))
+            ->when($term !== '', fn ($q) => $q->where(fn ($q) => $q->whereLike('title', "%$term%")
+                ->orWhereHas('maker', fn ($q) => $q->whereLike('name', "%$term%"))))
+            ->latest('publish_at')->latest('id')->simplePaginate($limit, page: $page);
+        $visible = $rows->getCollection()->filter(fn ($v) => $v->releaseStatus() === 'approved' && ($v->source_type === MakerVideo::YOUTUBE
+            ? $v->youtubeFilm() !== null : Storage::disk('marketplace_video')->exists($v->render_path)));
+
+        return [$visible, $rows->hasMorePages()];
+    }
+
+    public function products(string $term, int $page = 1): array
+    {
+        $matching = fn ($q) => $q->where(fn ($q) => $q->whereLike('title', "%$term%")
+            ->orWhereHas('maker', fn ($q) => $q->whereLike('name', "%$term%")));
+        $rows = Listing::publiclyVisible()->with('maker')->when($term !== '', $matching)->latest('id')->simplePaginate(12, page: $page);
+        $store = app(StoreProductCards::class)->paginate(ChannelVariant::publiclyVisible()->when($term !== '', $matching), 0, $page);
+        $editorial = app(EditorialShopCatalog::class)->items()->filter(fn ($item) => $term === ''
+            || Str::contains($item['title'].' '.$item['maker_name'], $term, ignoreCase: true));
+
+        return [$rows, $store, $editorial];
+    }
+}

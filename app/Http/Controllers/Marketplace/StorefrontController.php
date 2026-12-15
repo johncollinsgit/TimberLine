@@ -19,6 +19,7 @@ use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\MarketplaceCheckout;
 use App\Services\Marketplace\MarketplaceFeed;
 use App\Services\Marketplace\MarketplaceShopCategories;
+use App\Services\Marketplace\PublicDiscovery;
 use App\Services\Marketplace\StoreProductCards;
 use App\Services\Marketplace\VideoEngagement;
 use Illuminate\Http\Request;
@@ -33,7 +34,23 @@ class StorefrontController extends Controller
             return $this->index($request, $feed, $access);
         }
 
-        return response()->view('marketplace.landing', ['identity' => $access->identity($request)])
+        $term = trim($request->validate(['find' => 'nullable|string|max:100'])['find'] ?? '');
+        $identity = $access->identity($request);
+        $discovery = app(PublicDiscovery::class);
+        [$listings, $store, $goods] = $discovery->products($term);
+        [$videos] = $discovery->videos($term, limit: 8);
+        $markets = $discovery->markets($term, limit: 8);
+        $makers = $discovery->makers($term, limit: 8);
+        $storeProducts = $store->getCollection()->filter(fn ($card) => $card['selected'] !== null);
+        $savedListings = $identity ? DB::table('marketplace_product_preferences')
+            ->where(['identity_id' => $identity->id, 'kind' => 'saved'])
+            ->whereIn('listing_id', $listings->pluck('id'))->pluck('listing_id') : collect();
+
+        return response()->view('marketplace.landing', compact('term', 'identity', 'markets', 'makers', 'videos', 'listings', 'storeProducts', 'savedListings') + [
+            'goods' => $goods->sortBy(fn ($item) => $item['home_order'] ?? PHP_INT_MAX)->take(12),
+            'shopIdentity' => $identity,
+            'savedReferralIds' => app(CustomerFavorites::class)->savedReferralIds($identity),
+        ])
             ->header('Cache-Control', 'private, no-store')->header('Vary', 'Accept');
     }
 
@@ -157,8 +174,12 @@ class StorefrontController extends Controller
     {
         $identity = $access->identity($request);
 
+        $term = trim($request->validate(['q' => 'nullable|string|max:100'])['q'] ?? '');
+
         return response()->view('marketplace.makers', [
-            'makers' => Maker::query()->where('status', 'approved')->orderBy('name')->orderBy('id')->paginate(8),
+            'makers' => Maker::query()->where('status', 'approved')
+                ->when($term !== '', fn ($q) => $q->where(fn ($q) => $q->whereLike('name', "%$term%")->orWhereLike('city', "%$term%")))
+                ->orderBy('name')->orderBy('id')->paginate(8)->appends(['q' => $term ?: null]),
             'identity' => $identity,
             'followedMakers' => $identity ? DB::table('marketplace_maker_follows')->where('identity_id', $identity->id)->pluck('maker_id')->flip() : collect(),
         ])->header('Cache-Control', 'private, no-store');

@@ -273,7 +273,7 @@ it('publishes the verified Modern Forestry film as a separate reversible post wi
     $this->get($watch.'/film')->assertNotFound();
     $this->get($watch.'/poster.jpg')->assertOk()->assertHeader('Content-Type', 'image/webp');
     $this->get($this->published.'/')->assertOk()->assertSee('data-home-choices', false)
-        ->assertDontSee($film->title)->assertDontSee($old->title);
+        ->assertSee($film->title)->assertDontSee($old->title);
     foreach (['/makers/'.$this->maker->slug, '/watch?format=long'] as $path) {
         $this->get($this->published.$path)->assertOk()->assertSee($film->title)->assertDontSee($old->title);
     }
@@ -375,6 +375,7 @@ it('keeps English CC selectable in Watch and review but only defaults it on for 
 
 it('lets customers and organizers discover business ideas and featured makers while only invited approved maker owners may publish', function () {
     $maker = $this->maker;
+    Storage::fake('marketplace_video')->put('render.mp4', 'published video fixture');
     $create = fn ($title, $theme, $format) => MakerVideo::create(['maker_id' => $maker->id, 'title' => $title, 'theme' => $theme, 'format' => $format, 'source_path' => 'private/raw.mp4', 'source_type' => 'video/mp4', 'render_path' => 'render.mp4', 'duration' => 12, 'status' => 'approved', 'publish_at' => now()]);
     $start = $create('Starting a pottery studio', 'starting-a-business', 'long');
     $create('Pricing a first collection', 'starting-a-business', 'short');
@@ -383,7 +384,7 @@ it('lets customers and organizers discover business ideas and featured makers wh
     $create('Unreleased workshop tour', 'behind-the-scenes', 'short')->update(['status' => 'review']);
     $create('Scheduled film', 'maker-showcases', 'long')->update(['publish_at' => now()->addDay()]);
     $this->get($this->published.'/')->assertOk()->assertSee('data-home-choices', false)
-        ->assertDontSee('Starting a pottery studio')->assertDontSee('Trimming the foot')
+        ->assertSee('Starting a pottery studio')->assertSee('Trimming the foot')
         ->assertDontSee('Unreleased workshop tour')->assertDontSee('Scheduled film');
     $this->get($this->published.'/makers/'.$maker->slug)->assertOk()
         ->assertSee('Watch Starting a pottery studio')->assertSee('Watch Trimming the foot')

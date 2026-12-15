@@ -3,21 +3,20 @@
 namespace App\Http\Controllers\Marketplace;
 
 use App\Http\Controllers\Controller;
-use App\Models\Marketplace\ChannelVariant;
 use App\Models\Marketplace\Listing;
 use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\MakerVideo;
 use App\Models\Marketplace\Market;
-use App\Services\Marketplace\EditorialShopCatalog;
 use App\Services\Marketplace\MarketCovers;
-use App\Services\Marketplace\StoreProductCards;
+use App\Services\Marketplace\PublicDiscovery;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 class GuestBrowseController extends Controller
 {
+    public function __construct(private PublicDiscovery $discovery) {}
+
     public function __invoke(Request $request): JsonResponse
     {
         $input = $request->validate([
@@ -40,9 +39,7 @@ class GuestBrowseController extends Controller
 
     private function makers(string $term, int $page): array
     {
-        $rows = Maker::where('status', 'approved')
-            ->when($term !== '', fn ($q) => $q->where(fn ($q) => $q->whereLike('name', "%$term%")->orWhereLike('city', "%$term%")))
-            ->orderBy('name')->orderBy('id')->simplePaginate(24, page: $page);
+        $rows = $this->discovery->makers($term, $page);
 
         return [$rows->getCollection()->map(fn (Maker $maker) => [
             'id' => 'maker-'.$maker->id, 'title' => $maker->name, 'subtitle' => (string) $maker->city,
@@ -53,11 +50,8 @@ class GuestBrowseController extends Controller
 
     private function markets(string $term, int $page): array
     {
-        $rows = Market::whereNull('superseded_by_market_id')->where('status', 'published')->where('ends_at', '>=', now())
-            ->when($term !== '', fn ($q) => $q->where(fn ($q) => $q->whereLike('name', "%$term%")->orWhereLike('address', "%$term%")))
-            ->with('source')->orderBy('starts_at')->orderBy('id')->simplePaginate(36, page: $page);
+        $rows = $this->discovery->markets($term, $page);
         $covers = app(MarketCovers::class);
-        $covers->attach($rows->getCollection());
 
         return [$rows->getCollection()->map(fn (Market $market) => [
             'id' => 'market-'.$market->id, 'title' => $market->name, 'subtitle' => $market->dateLabel(),
@@ -70,9 +64,7 @@ class GuestBrowseController extends Controller
 
     private function products(string $term, int $page): array
     {
-        $matching = fn ($q) => $q->where(fn ($q) => $q->whereLike('title', "%$term%")
-            ->orWhereHas('maker', fn ($q) => $q->whereLike('name', "%$term%")));
-        $rows = Listing::publiclyVisible()->with('maker')->when($term !== '', $matching)->latest('id')->simplePaginate(12, page: $page);
+        [$rows, $store, $editorial] = $this->discovery->products($term, $page);
         $items = $rows->getCollection()->map(fn (Listing $listing) => [
             'id' => 'listing-'.$listing->id, 'title' => $listing->title, 'subtitle' => $listing->maker->name,
             'priceCents' => $listing->price_cents, 'image' => $this->image($listing->images[0] ?? null),
@@ -80,7 +72,6 @@ class GuestBrowseController extends Controller
         ]);
 
         // Keep variant choices together and hand off to the web product card. No checkout or referral is started here.
-        $store = app(StoreProductCards::class)->paginate(ChannelVariant::publiclyVisible()->when($term !== '', $matching), 0, $page);
         foreach ($store as $card) {
             if (! ($variant = $card['selected'])) {
                 continue;
@@ -93,8 +84,6 @@ class GuestBrowseController extends Controller
             ]);
         }
 
-        $editorial = app(EditorialShopCatalog::class)->items()->filter(fn ($item) => $term === ''
-            || Str::contains($item['title'].' '.$item['maker_name'], $term, ignoreCase: true));
         foreach ($editorial->forPage($page, 12) as $item) {
             $items->push([
                 'id' => 'goods-'.$item['id'], 'title' => $item['title'], 'subtitle' => $item['maker_name'],
@@ -108,19 +97,14 @@ class GuestBrowseController extends Controller
 
     private function videos(string $term, int $page, ?string $format): array
     {
-        $rows = MakerVideo::published()->with('maker')->when($format, fn ($q) => $q->where('format', $format))
-            ->when($term !== '', fn ($q) => $q->where(fn ($q) => $q->whereLike('title', "%$term%")
-                ->orWhereHas('maker', fn ($q) => $q->whereLike('name', "%$term%"))))
-            ->latest('publish_at')->latest('id')->simplePaginate(20, page: $page);
-        $visible = $rows->getCollection()->filter(fn ($v) => $v->releaseStatus() === 'approved' && ($v->source_type === MakerVideo::YOUTUBE
-            ? $v->youtubeFilm() !== null : Storage::disk('marketplace_video')->exists($v->render_path)));
+        [$visible, $more] = $this->discovery->videos($term, $page, $format);
 
         return [$visible->map(fn (MakerVideo $clip) => [
             'id' => 'video-'.$clip->id, 'title' => $clip->title, 'subtitle' => $clip->maker->name, 'format' => $clip->format,
             'image' => route('marketplace.public.watch.poster', $clip->id, false),
             'path' => route('marketplace.public.watch.show', $clip->id, false),
             'stream' => $clip->source_type === MakerVideo::YOUTUBE ? null : route('marketplace.public.watch.file', $clip->id, false),
-        ]), $rows->hasMorePages()];
+        ]), $more];
     }
 
     private function image(mixed $src): ?string

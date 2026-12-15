@@ -44,9 +44,13 @@ class CustomerFavoritesController extends Controller
     {
         $identity = $this->access->identity($request);
         abort_unless($identity, 403);
-        $request->validate(['selected' => 'required|boolean', 'from' => 'sometimes|in:favorites']);
+        $request->validate(['selected' => 'required|boolean', 'from' => 'sometimes|in:favorites,home', 'find' => 'nullable|string|max:100']);
         $listing = Listing::publiclyVisible()->where('slug', $slug)->firstOrFail();
         $this->favorites->setPreference($identity, $listing, $kind, $request->boolean('selected'));
+
+        if ($request->input('from') === 'home') {
+            return redirect()->route('marketplace.public.home', ['find' => $request->input('find')])->withFragment('home-listing-'.$listing->id);
+        }
 
         return $request->input('from') === 'favorites'
             ? redirect()->route('marketplace.public.account.favorites')
@@ -58,7 +62,7 @@ class CustomerFavoritesController extends Controller
         $identity = $this->access->identity($request);
         abort_unless($identity, 403);
         $data = $request->validate([
-            'selected' => 'required|boolean', 'from' => 'required|in:shop,product,favorites,profile',
+            'selected' => 'required|boolean', 'from' => 'required|in:shop,product,favorites,profile,home', 'find' => 'nullable|string|max:100',
             'profile_slug' => 'required_if:from,profile|alpha_dash|max:160', 'profile_section' => 'required_if:from,profile|in:overview,products',
             'category_slug' => 'nullable|alpha_dash|max:100', 'filters' => 'sometimes|array:q,city,delivery,budget,category,page',
             'filters.q' => 'nullable|string|max:100', 'filters.city' => 'nullable|string|max:100', 'filters.category' => 'nullable|string|max:80',
@@ -68,6 +72,9 @@ class CustomerFavoritesController extends Controller
         abort_unless(is_int($item['preference_id'] ?? null) && $item['preference_id'] > 0, 404);
         $this->favorites->saveReferral($identity, $item['preference_id'], $request->boolean('selected'));
 
+        if ($data['from'] === 'home') {
+            return redirect()->route('marketplace.public.home', ['find' => $data['find'] ?? null])->withFragment('shop-good-'.$item['preference_id']);
+        }
         if ($data['from'] === 'favorites') {
             return redirect()->route('marketplace.public.account.favorites')->withFragment('saved-products');
         }

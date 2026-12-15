@@ -1,3 +1,11 @@
+## Markets & Makers homepage · December 15, 2026
+
+The home header offers cross-category search. At phone widths search follows
+the watercolor banner, with four shopper choices and two compact business links.
+Desktop groups both business links beside the four main cards. Public discovery
+rows use the app's catalog visibility rules. Signed-in bookmarks return to the
+same search and product. Other pages keep their existing navigation.
+
 ## Everbranch carved serif logo · December 14, 2026
 
 Use the approved December 12 artwork for the website, sign-in, shared

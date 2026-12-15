@@ -45,7 +45,7 @@
             </svg>
         </summary>
         <div class="market-phone-menu-links">
-            @if($desktopMenu)<strong class="menu-heading">More to explore</strong>
+            @if($desktopMenu && !($homeSearch ?? false))<strong class="menu-heading">More to explore</strong>
             @else
                 @foreach($mainLinks as [$label, $path, $patterns, $icon])
                     <a class="menu-destination" href="{{ $marketRoot }}{{ $path }}"

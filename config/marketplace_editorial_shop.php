@@ -25,6 +25,8 @@ return [
         ],
         [
             'preference_id' => 2,
+            'home_order' => 1,
+            'home_title' => 'Holiday Tree Candle',
             'slug' => 'holiday-tree-collection-river-birch-candle',
             'title' => 'Holiday Tree Candle – River Birch',
             'category' => 'Candles',
@@ -56,6 +58,7 @@ return [
         ],
         [
             'preference_id' => 4,
+            'home_order' => 3,
             'slug' => 'new-room-spray',
             'title' => 'Room Spray',
             'category' => 'Home Fragrance',
@@ -71,6 +74,8 @@ return [
         ],
         [
             'preference_id' => 5,
+            'home_order' => 2,
+            'home_title' => 'White Christmas',
             'slug' => 'white-christmas-amber-jar-candle',
             'title' => 'White Christmas Amber Jar Candle',
             'category' => 'Candles',
@@ -86,6 +91,8 @@ return [
         ],
         [
             'preference_id' => 6,
+            'home_order' => 4,
+            'home_title' => 'Gingerbread Warmer',
             'slug' => 'gingerbread-cookie-jar-wax-melt-warmer',
             'title' => 'Gingerbread Cookie Jar Wax Melt Warmer',
             'category' => 'Wax Warmers',
@@ -131,6 +138,8 @@ return [
         ],
         [
             'preference_id' => 9,
+            'home_order' => 5,
+            'home_title' => 'Forest Candle Trio',
             'slug' => 'forest-bundle-3-candles',
             'title' => 'Forest Bundle (3 Candles)',
             'category' => 'Candle Sets',
@@ -161,6 +170,8 @@ return [
         ],
         [
             'preference_id' => 11,
+            'home_order' => 6,
+            'home_title' => 'Fire Pit Warmer',
             'slug' => 'fire-pit-wax-melt-warmer',
             'title' => 'Fire Pit Wax Melt Warmer',
             'category' => 'Wax Warmers',
