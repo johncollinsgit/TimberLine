@@ -142,8 +142,8 @@ test('photo uploads generate a public gallery for approved makers and removal re
 });
 
 test('maker recruitment uses the approved invitation and first party editorial starting points', function () {
-    $this->get($this->host.'/')->assertOk()->assertSeeText('Start your maker page')
-        ->assertDontSee('data-maker-invitation')->assertSeeText('by Evergrove Software')->assertDontSeeText('Keep your website');
+    $this->get($this->host.'/')->assertOk()->assertSeeText('Become a Maker')
+        ->assertDontSee('data-maker-invitation')->assertSeeText('Add Your Market')->assertDontSeeText('Keep your website');
     $this->get($this->host.'/sell')->assertOk()->assertSeeText('Become a Maker')->assertSeeText('Watch the makers')
         ->assertSeeText('by Evergrove Software')->assertDontSeeText('Keep your website');
     $this->maker->update(['slug' => 'free-range-humanity-d8xcnj']);
@@ -211,20 +211,20 @@ test('no-charge Local Ad needs independent review and exact maker approval, expi
     $this->post($ops, $proposal)->assertRedirect();
     $ad = \App\Models\Marketplace\LocalAd::findOrFail($campaign);
     $owner = \App\Models\User::factory()->create();
-    $this->actingAs($owner)->get($this->host.'/')->assertDontSee('A bowl for broth');
+    $this->actingAs($owner)->get($this->host.'/stories')->assertDontSee('A bowl for broth');
     $this->withSession(['marketplace_identity' => $this->owner->id])->get($this->host.'/advertising?maker='.$this->maker->id)->assertSee('Approve Local Ad')->assertSee('maximum charge');
     $this->post($decide, ['decision' => 'approve', 'revision' => (string) Str::uuid(), 'consent' => '1'])->assertConflict();
     $this->post($decide, ['decision' => 'approve', 'revision' => $ad->revision])->assertSessionHasErrors('consent');
     $this->post($decide, ['decision' => 'approve', 'revision' => $ad->revision, 'consent' => '1'])->assertRedirect();
-    $this->get($this->host.'/')->assertDontSee('A bowl for broth');
+    $this->get($this->host.'/stories')->assertDontSee('A bowl for broth');
     $this->withSession(['marketplace_identity' => null])->get($this->host.'/?feed=following')->assertDontSee('A bowl for broth');
-    $this->withHeader('User-Agent', 'PreviewBot')->get($this->host.'/')->assertDontSee('A bowl for broth');
+    $this->withHeader('User-Agent', 'PreviewBot')->get($this->host.'/stories')->assertDontSee('A bowl for broth');
     foreach (range(1, 8) as $number) {
         $otherListing->replicate()->fill(['slug' => 'extra-'.$number])->save();
     }
     $this->withHeader('User-Agent', 'Mozilla/5.0 LocalTest')->get($this->host.'/?posts=2')->assertOk()->assertDontSee('A bowl for broth');
     $this->getJson($this->host.'/?posts=2')->assertOk()->assertJsonPath('page', 2)->assertDontSee('A bowl for broth');
-    $home = $this->get($this->host.'/')->assertOk()->assertSeeInOrder(['Local Ad', 'River Maker', 'A bowl for broth'])->assertSee('/products/pilot-bowl');
+    $home = $this->get($this->host.'/stories')->assertOk()->assertSeeInOrder(['Local Ad', 'River Maker', 'A bowl for broth'])->assertSee('/products/pilot-bowl');
     expect(substr_count($home->getContent(), 'data-local-ad-link'))->toBe(1);
     $ticket = $home->viewData('localAd');
     $this->withCookie(config('session.cookie'), session()->getId());
@@ -243,7 +243,7 @@ test('no-charge Local Ad needs independent review and exact maker approval, expi
     $this->post($visit, $click)->assertRedirect($this->host.'/products/pilot-bowl');
     $this->post($visit, $click)->assertRedirect($this->host.'/products/pilot-bowl');
     expect((int) DB::table('marketplace_local_ad_days')->value('views'))->toBe(1)->and((int) DB::table('marketplace_local_ad_days')->value('clicks'))->toBe(1);
-    $this->get($this->host.'/')->assertDontSee('A bowl for broth');
+    $this->get($this->host.'/stories')->assertDontSee('A bowl for broth');
     $this->defaultCookies = [];
     $this->withSession(['marketplace_identity' => $this->owner->id])->get($this->host.'/advertising?maker='.$this->maker->id)->assertSee('1 measured view')->assertDontSee('viewer_key');
     $this->actingAs($this->staff)->post($ops, [...$proposal, 'copy' => 'New review needed'])->assertRedirect();
@@ -251,9 +251,9 @@ test('no-charge Local Ad needs independent review and exact maker approval, expi
     $this->actingAs($owner)->post($decide, ['decision' => 'approve', 'revision' => $ad->revision, 'consent' => '1'])->assertConflict();
     $this->post($decide, ['decision' => 'approve', 'revision' => $ad->fresh()->revision, 'consent' => '1'])->assertRedirect();
     $this->travel(1)->day();
-    $this->withSession(['marketplace_identity' => null])->get($this->host.'/')->assertSee('A bowl for broth');
+    $this->withSession(['marketplace_identity' => null])->get($this->host.'/stories')->assertSee('A bowl for broth');
     $listing->update(['images' => ['https://example.test/different.jpg']]);
-    $this->get($this->host.'/')->assertDontSee('A bowl for broth');
+    $this->get($this->host.'/stories')->assertDontSee('A bowl for broth');
     $listing->update(['images' => ['https://example.test/original-bowl.jpg']]);
     $other = DB::table('marketplace_ad_requests')->insertGetId(['maker_id' => $this->maker->id, 'placement' => 'maker_feed', 'title' => 'Second placement', 'brief' => 'Alternate booking', 'budget_cents' => 0, 'desired_start' => '2026-12-08', 'status' => 'reviewing', 'created_at' => now(), 'updated_at' => now()]);
     $this->actingAs($this->staff)->post($this->ops.'/advertising/'.$other.'/proposal', [...$proposal, 'starts_on' => '2026-12-08'])->assertRedirect();
@@ -261,10 +261,10 @@ test('no-charge Local Ad needs independent review and exact maker approval, expi
     $otherDecision = $this->host.'/maker/'.$this->maker->id.'/advertising/'.$other.'/decision';
     $this->actingAs($owner)->withSession(['marketplace_identity' => $this->owner->id])->post($otherDecision, ['decision' => 'approve', 'revision' => $otherAd->revision, 'consent' => '1'])->assertConflict();
     $this->post($decide, ['decision' => 'withdraw', 'revision' => $ad->fresh()->revision])->assertRedirect();
-    $this->withSession(['marketplace_identity' => null])->get($this->host.'/')->assertDontSee('A bowl for broth');
+    $this->withSession(['marketplace_identity' => null])->get($this->host.'/stories')->assertDontSee('A bowl for broth');
     $this->withSession(['marketplace_identity' => $this->owner->id])->post($otherDecision, ['decision' => 'approve', 'revision' => $otherAd->revision, 'consent' => '1'])->assertRedirect();
-    $this->withSession(['marketplace_identity' => null])->get($this->host.'/')->assertSee('A bowl for broth');
+    $this->withSession(['marketplace_identity' => null])->get($this->host.'/stories')->assertSee('A bowl for broth');
     $this->travel(2)->days();
-    $this->get($this->host.'/')->assertDontSee('A bowl for broth');
+    $this->get($this->host.'/stories')->assertDontSee('A bowl for broth');
     expect(DB::table('marketplace_ad_reports')->count())->toBe(0)->and(\App\Models\Marketplace\Order::count())->toBe(0);
 });

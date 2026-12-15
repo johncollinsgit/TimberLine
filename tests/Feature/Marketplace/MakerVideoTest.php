@@ -272,7 +272,9 @@ it('publishes the verified Modern Forestry film as a separate reversible post wi
         ->assertHeader('Referrer-Policy', 'strict-origin-when-cross-origin')->assertDontSee('<video ', false);
     $this->get($watch.'/film')->assertNotFound();
     $this->get($watch.'/poster.jpg')->assertOk()->assertHeader('Content-Type', 'image/webp');
-    foreach (['/', '/makers/'.$this->maker->slug, '/watch?format=long'] as $path) {
+    $this->get($this->published.'/')->assertOk()->assertSee('data-home-choices', false)
+        ->assertDontSee($film->title)->assertDontSee($old->title);
+    foreach (['/makers/'.$this->maker->slug, '/watch?format=long'] as $path) {
         $this->get($this->published.$path)->assertOk()->assertSee($film->title)->assertDontSee($old->title);
     }
     $this->get($this->published.'/watch/'.$old->id)->assertNotFound();
@@ -380,11 +382,14 @@ it('lets customers and organizers discover business ideas and featured makers wh
     $create('A first collection', 'maker-showcases', 'long');
     $create('Unreleased workshop tour', 'behind-the-scenes', 'short')->update(['status' => 'review']);
     $create('Scheduled film', 'maker-showcases', 'long')->update(['publish_at' => now()->addDay()]);
-    $this->get($this->published.'/')->assertOk()
-        ->assertSee('Starting a pottery studio')->assertSee('Trimming the foot')
+    $this->get($this->published.'/')->assertOk()->assertSee('data-home-choices', false)
+        ->assertDontSee('Starting a pottery studio')->assertDontSee('Trimming the foot')
+        ->assertDontSee('Unreleased workshop tour')->assertDontSee('Scheduled film');
+    $this->get($this->published.'/makers/'.$maker->slug)->assertOk()
+        ->assertSee('Watch Starting a pottery studio')->assertSee('Watch Trimming the foot')
         ->assertDontSee('Unreleased workshop tour')->assertDontSee('Scheduled film');
     $url = $this->published.'/watch';
-    $this->get($url)->assertOk()->assertSee('cinema-lead')->assertSee('cinema-shorts')->assertSee('Trimming the foot')
+    $this->get($url)->assertOk()->assertSee('cinema-lead')->assertSee('cinema-shorts')->assertSee('Starting a pottery studio')->assertSee('Trimming the foot')
         ->assertDontSee('Scheduled film')->assertDontSee('Unreleased workshop tour');
     $this->get($url.'?q=Pilot%20maker')->assertOk()->assertSee('A first collection')->assertSee('Pricing a first collection')
         ->assertDontSee('Scheduled film')->assertDontSee('Unreleased workshop tour');

@@ -1,9 +1,11 @@
 @extends('marketplace.layout')
-@section('title', 'Community post')
+@section('title', 'Story and comments')
+@section('page-class', 'stories-page')
+@section('hide-footer', true)
 @section('content')
-<div class="page-shell community-page">
-    <a class="back-link" href="{{ route('marketplace.public.community.index') }}">Community</a>
-    <h1>Community post</h1>
+<div class="page-shell community-page story-thread">
+    <a class="back-link" href="{{ route('marketplace.public.stories') }}#community-{{ $post->id }}">Back to stories</a>
+    <h1 class="sr-only">Story and comments</h1>
     @include('marketplace.community.entry', ['entry' => $post])
     <section id="comments">
         <h2>Comments</h2>

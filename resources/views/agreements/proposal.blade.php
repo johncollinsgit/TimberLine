@@ -24,7 +24,7 @@
 <body class="ep-page">
 <a href="#proposal-main" class="ep-skip">Skip to agreement</a>
 <header class="ep-header"><div class="ep-container ep-header-inner">
-    <a href="https://theeverbranch.com" aria-label="{{ $product }} home"><img class="ep-logo" src="{{ asset(config('everbranch.brand_assets.lockup')) }}" alt="{{ $product }}"></a>
+    <a href="https://theeverbranch.com" aria-label="{{ $product }} home"><img class="ep-logo" src="{{ asset(config('everbranch.brand_assets.lockup')) }}?v={{ config('everbranch.brand_assets.cache_tag') }}" alt="{{ $product }}"></a>
     <a class="ep-help" href="mailto:{{ $support }}">Questions? Get in touch <span aria-hidden="true">↗</span></a>
 </div></header>
 <main id="proposal-main" class="ep-container ep-main">

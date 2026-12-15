@@ -17,6 +17,9 @@ class ShopImportFile
         $stream = fopen($file->getRealPath(), 'rb');
         try {
             $header = fgetcsv($stream, escape: '');
+            if ($header && isset($header[0])) {
+                $header[0] = ltrim($header[0], "\xEF\xBB\xBF");
+            }
             if (! $header || count($header) > 400) {
                 $this->invalid();
             }
@@ -97,14 +100,21 @@ class ShopImportFile
                     }
                 }
                 $item = $this->item($title ?: ($base['title'] ?? ''), $option, $price, $category ?: ($base['category'] ?? ''), $description ?: ($base['description'] ?? ''), $image ?: ($base['image'] ?? ''), $sku);
-                if (! $item || isset($items[$item['key']])) {
+                if (! $item) {
+                    $skipped++;
+
+                    continue;
+                }
+                $variantId = $read('variantid', 'variantidoptional', 'variationid', 'productvariantid');
+                $item = self::identify($item, $id, $variantId);
+                if (isset($items[$item['key']])) {
                     $skipped++;
 
                     continue;
                 }
                 $item['reference'] = self::reference(
                     $read('productid', 'itemid') ?: ($base['productId'] ?? $read('handle', 'urlhandle', 'handleid')),
-                    $read('variantid', 'variantidoptional', 'variationid', 'productvariantid'), $sku,
+                    $variantId, $sku,
                     $read('variantinventoryqty', 'variantinventoryquantity', 'inventoryquantity', 'availablequantity', 'quantity', 'stock', 'stockquantity')
                 );
                 if (! in_array(strtolower($read('variantrequiresshipping', 'requiresshipping')), ['0', 'false', 'no'], true)) {
@@ -160,6 +170,20 @@ class ShopImportFile
         $key = hash('sha256', $sku !== '' ? 'sku:'.$sku : $product.'|'.mb_strtolower($option));
 
         return compact('key', 'product', 'title', 'option', 'price', 'category', 'description', 'photo');
+    }
+
+    /** Merchants may omit or reuse a SKU. Prefer the original product and variant IDs. */
+    public static function identify(array $item, mixed $productId, mixed $variantId): array
+    {
+        $ref = self::reference($productId, $variantId, null, null);
+        if (isset($ref['product_id'])) {
+            $item['product'] = hash('sha256', 'product:'.$ref['product_id']);
+        }
+        $item['previous_key'] = $item['key'];
+        $variant = isset($ref['variant_id']) ? 'variant:'.$ref['variant_id'] : 'option:'.$item['option'].'|'.$item['key'];
+        $item['key'] = hash('sha256', $item['product'].'|'.$variant);
+
+        return $item;
     }
 
     /** Keep identifiers as text so leading zeros and long provider IDs survive. */

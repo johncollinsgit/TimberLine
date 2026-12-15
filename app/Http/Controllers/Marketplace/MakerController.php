@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Marketplace;
 
 use App\Http\Controllers\Controller;
+use App\Models\Marketplace\Audit;
 use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\OrderLine;
 use App\Models\Marketplace\PickupLocation;
@@ -18,6 +19,7 @@ use App\Services\Marketplace\MarketplaceFulfillment;
 use App\Services\Marketplace\MarketplaceOrders;
 use App\Services\Marketplace\MarketplaceRates;
 use App\Services\Marketplace\MarketplaceShopify;
+use App\Services\Marketplace\ShopImportFile;
 use App\Services\Marketplace\ShopImportWebsite;
 use App\Services\Marketplace\ShopIntake;
 use Illuminate\Http\Request;
@@ -42,12 +44,17 @@ class MakerController extends Controller
     {
         $identity = $access->identity($request);
         abort_unless($identity, 403);
-        $data = $request->validate(['website' => 'required|string|max:1800', 'permission' => 'required|accepted',
+        $data = $request->validate(['website' => 'nullable|required_without:file|string|max:1800', 'file' => 'nullable|file|max:5120|extensions:csv', 'permission' => 'required|accepted',
             'name' => 'nullable|string|max:160', 'city' => 'nullable|string|max:100', 'story' => 'nullable|string|max:5000', 'category' => 'nullable|string|max:80']);
-        $source = $web->preview($data['website'], true);
+        if ($request->hasFile('file')) {
+            $source = app(ShopImportFile::class)->preview($data['file']);
+            $source += ['platform' => 'CSV', 'url' => null, 'profile' => ['name' => null, 'logo' => null]];
+        } else {
+            $source = $web->preview($data['website'], true);
+        }
         $fields = ['website' => $source['url'], 'shop_preview' => $intake->preview($identity, $source)];
         foreach (['name', 'city', 'story', 'category'] as $key) {
-            $fields[$key] = ($data[$key] ?? '') ?: $source['profile'][$key];
+            $fields[$key] = ($data[$key] ?? '') ?: ($source['profile'][$key] ?? null);
         }
 
         return redirect()->route('marketplace.public.sell')->withInput($fields);
@@ -58,7 +65,8 @@ class MakerController extends Controller
         $identity = $access->identity($request);
         abort_unless($identity, 403);
         $data = $request->validate(['name' => 'required|string|max:160', 'city' => 'required|string|max:100', 'story' => 'required|string|max:5000',
-            'website' => 'nullable|string|max:1800', 'category' => 'nullable|string|max:80', 'shop_preview' => 'nullable|uuid', 'maker_promise' => 'required|accepted']);
+            'website' => 'nullable|string|max:1800', 'category' => 'nullable|string|max:80', 'shop_preview' => 'nullable|uuid', 'selected' => 'sometimes|array|list|max:'.ShopImportFile::LIMIT,
+            'selected.*' => 'string|size:64|distinct:strict', 'maker_promise' => 'required|accepted']);
         $preview = $intake->read($identity, $data['shop_preview'] ?? null);
         if ($request->filled('website')) {
             $data['private_details'] = ['bring_website' => ShopImportWebsite::address($data['website'])];
@@ -69,14 +77,23 @@ class MakerController extends Controller
         if ($preview && $preview['url'] !== ($data['private_details']['bring_website'] ?? null)) {
             $preview = null;
         }
+        $selected = $data['selected'] ?? [];
+        unset($data['selected']);
+        if (($request->filled('shop_preview') && ! $preview) || array_diff($selected, array_column($preview['items'] ?? [], 'key'))) {
+            throw ValidationException::withMessages(['shop_preview' => 'Your preview expired or changed. Preview your shop again to confirm the products.']);
+        }
         if (! empty($preview['profile']['logo'])) {
             $data['private_details']['bring_logo'] = $preview['profile']['logo'];
         }
         unset($data['website'], $data['category'], $data['shop_preview'], $data['maker_promise']);
-        $maker = DB::transaction(function () use ($catalog, $identity, $data, $intake, $preview) {
+        $maker = DB::transaction(function () use ($catalog, $identity, $data, $intake, $preview, $selected) {
             $maker = $catalog->apply($identity, $data);
             app(MakerPromise::class)->sign($identity, $maker);
-            if (! empty($preview['items'])) {
+            if ($selected) {
+                $count = $intake->createDrafts($maker, $preview, $selected);
+                Audit::create(['identity_id' => $identity->id, 'subject_id' => $maker->id, 'action' => 'maker.import_confirmed',
+                    'details' => ['source' => $preview['type'], 'count' => $count, 'future' => false]]);
+            } elseif (! empty($preview['items'])) {
                 $intake->stage($intake->draft($maker), $preview, $maker);
             }
 
@@ -90,7 +107,12 @@ class MakerController extends Controller
             return redirect()->route('marketplace.public.channel.link', $handle);
         }
 
-        if ($request->filled('website')) {
+        if ($selected) {
+            return redirect()->route('marketplace.public.maker.dashboard', ['id' => $maker->id, 'tab' => 'products'])
+                ->with('status', 'Application received. Your selected products are private drafts.')->with('shop_imported', $maker->id);
+        }
+
+        if ($request->filled('website') || ! empty($preview['items'])) {
             return redirect()->route('marketplace.public.bring', $maker->id)
                 ->with('status', 'Application received. Choose what to bring while we review it.');
         }

@@ -1,0 +1,62 @@
+# Home and Real Local Stories
+
+Source change, December 14, 2026. Deployment must be verified separately.
+
+Home is a decision page, with the approved watercolor welcome and six destinations:
+
+| Choice | Destination |
+| --- | --- |
+| Shop Online | `/shop` — goods and their existing checkout choices |
+| Shop Local | `/markets` — dates, search and the existing map |
+| Real Local Stories | `/stories` — maker and market updates, products and videos |
+| Watch Videos | `/watch` — the existing theater and Shorts viewer |
+| Become a Maker | `/sell` — guided signup, import and the demo shop |
+| Add Your Market | `/organizer/setup` — organizer onboarding with claim review |
+
+Desktop gives the four customer choices equal square photos, with two compact
+business choices below. Phones use two columns. My Orders and Saved Finds are
+smaller personal shortcuts after sign-in. Home has no dismissible welcome gate,
+bottom navigation or large footer. The short watercolor introduction remains.
+
+Stories uses one reading column on phones, with discovery links alongside it on
+desktop. Discover includes published maker and market organizer posts. Following
+currently follows makers; it does not claim to follow organizers. Circle posts,
+pending content, scheduled posts and private videos remain outside Discover.
+Comments, likes, photo viewing, sharing, reporting and moderation keep their
+existing endpoints and ownership rules. Phone actions use icons and nonzero
+counts in a 44-pixel row without extra vertical padding. Desktop keeps text
+labels. Reporting sits behind a three-dot control. Maker introductions use their
+small profile icon rather than enlarging a logo into a photo post.
+
+The heading, tabs and all posts share one column. On desktop the column is
+sized for a portrait cover and stays the same width as you scroll. Video posts
+use Watch’s dark colors. Each preview fills the column at the proportions of
+its cover, including a landscape cover on a Short. On phones a single
+four-pixel divider separates adjacent posts. The cover and title open the same
+`/watch/{id}` link. A native Short opens first in the full-screen viewer.
+
+A failed like retains its prior state and
+offers a retry; counts come from the server. Infinite loading preserves scope and
+the existing paged Back behavior.
+
+`MARKETPLACE_CUSTOMER_POSTS` defaults to false. Approved maker owners and approved
+organizers can submit public root posts for review. Customers can still comment
+and react. The POST endpoint enforces this restriction independently of the UI.
+Existing circle participation remains available inside circles, and existing
+permalinks are retained. The flag is not a moderation or payment bypass.
+
+Legacy `/?posts=`, `/?feed=following` and preview URLs still serve the feed.
+Bookmarked Home anchors for posts redirect to Stories. Saved product searches and
+maker directory links retain their destination. Public personalized responses are
+private/no-store and vary on Accept.
+
+The existing marketplace identity/session and membership services remain the
+access authority. No customer master, purchase history, rewards ledger, provider
+credentials or financial settings are copied or changed. Paid checkout remains
+independently disabled during this work.
+
+Verification: `HomeStoriesTest`, the affected marketplace/community/feed tests,
+and `public-navigation.spec.ts`. The browser uses rendered fictional fixtures and
+blocks external requests. These checks establish layout, routing and access
+behavior; they do not establish real email delivery, OAuth, payment or shipping
+acceptance. Use a physical phone for final production acceptance after deployment.

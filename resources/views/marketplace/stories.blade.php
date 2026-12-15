@@ -1,0 +1,62 @@
+@extends('marketplace.layout')
+@section('title', 'Real Local Stories')
+@section('page-class', 'stories-page')
+@section('masthead-title', 'feed-title')
+@section('hide-footer', true)
+@push('head') @vite('resources/js/marketplace-videos.js') @endpush
+@section('content')
+<div class="stories-layout">
+    <aside class="stories-shortcuts" aria-label="Explore">
+        <a href="{{ route('marketplace.public.home') }}">Home</a>
+        <a href="{{ route('marketplace.public.shop') }}">Shop Online</a>
+        <a href="{{ route('marketplace.public.markets') }}">Shop Local</a>
+        <a href="{{ route('marketplace.public.watch') }}">Watch Videos</a>
+        <a href="{{ route('marketplace.public.social.hub') }}">Circles & friends</a>
+        @if($identity)
+            <a href="{{ route('marketplace.public.account.orders') }}">My Orders</a>
+            <a href="{{ route('marketplace.public.account.favorites') }}">Saved Finds</a>
+        @endif
+    </aside>
+    <div class="stories-main">
+        <header class="stories-heading"><div><h1 id="feed-title">Real Local Stories</h1><p>Only good news.</p></div>
+            <details class="stories-options"><summary>Explore</summary><nav aria-label="More stories">
+                <a href="{{ route('marketplace.public.market-feed') }}">Market updates</a>
+                <a href="{{ route('marketplace.public.social.hub') }}">Circles & friends</a>
+                @if($identity)<a href="{{ route('marketplace.public.community.mine') }}">My posts</a>@endif
+            </nav></details>
+        </header>
+        <nav class="stories-filter" aria-label="Story selection">
+            <a href="{{ route('marketplace.public.stories') }}" @unless($following) aria-current="page" @endunless>Discover</a>
+            <a href="{{ route('marketplace.public.stories', ['feed' => 'following']) }}" @if($following) aria-current="page" @endif>Following</a>
+        </nav>
+        @if($authors->isNotEmpty())
+            <details class="community-compose stories-compose" @if($errors->any()) open @endif>
+                <summary>Share something good</summary>
+                @include('marketplace.community.form', ['viewer' => $identity, 'replyTo' => null, 'preferredActor' => $authors->keys()->first() ?? 'customer'])
+            </details>
+        @endif
+        <section id="feed" class="craft-feed stories-stream" aria-labelledby="feed-title" data-feed-page="{{ $posts->currentPage() }}" data-feed-scope="{{ $feedScope }}">
+            @if($posts->previousPageUrl())<a class="feed-page-link" rel="prev" href="{{ $posts->previousPageUrl() }}">Newer stories</a>@endif
+            @include('marketplace.partials.feed-entries')
+            @if($posts->isEmpty())
+                <div class="craft-empty"><h2>{{ $following ? 'Find your people.' : 'No stories yet.' }}</h2>
+                    <p>{{ $following ? 'Follow makers to keep up with their latest work.' : 'Meet the makers and find a market near you.' }}</p>
+                    <a class="button" href="{{ route('marketplace.public.makers') }}">Meet the makers</a>
+                    @if($following && !$identity)<a class="text-link" href="{{ route('marketplace.public.account') }}">Sign in to see who you follow</a>@endif
+                </div>
+            @endif
+            @if($posts->nextPageUrl())
+                <a class="feed-page-link" data-feed-next rel="next" href="{{ $posts->nextPageUrl() }}">Load more</a>
+                <span class="sr-only" data-feed-status role="status"></span>
+            @endif
+        </section>
+    </div>
+    <aside class="stories-neighbors" aria-label="Meet the makers">
+        <div class="board-heading"><h2>Meet your makers</h2><a href="{{ route('marketplace.public.makers') }}">All makers</a></div>
+        @foreach($makers as $maker)
+            <a class="board-maker" href="{{ route('marketplace.public.maker', $maker->slug) }}">@include('marketplace.partials.craft-avatar')<span><strong>{{ $maker->name }}</strong>@if($maker->city)<small>{{ $maker->city }}</small>@endif</span></a>
+        @endforeach
+        <a class="stories-market-link" href="{{ route('marketplace.public.markets') }}"><img src="/images/marketplace/welcome/market.webp" width="500" height="300" alt="" loading="lazy"><strong>See you at the market.</strong><span>Find your next local stop</span></a>
+    </aside>
+</div>
+@endsection

@@ -152,7 +152,7 @@
                         <label class="bring-option">
                             @if(!$review)<input type="checkbox" name="selected[]" value="{{ $choice['key'] }}" @checked(in_array($choice['key'], $selected, true))>@endif
                             @if($choice['photo'] && $choice['photo'] !== $photo)<img loading="lazy" referrerpolicy="no-referrer" src="{{ $choice['photo'] }}" alt="">@endif
-                            <span>{{ $choice['option'] && $choice['option'] !== 'Default Title' ? $choice['option'] : ($review ? 'Standard' : 'Choose') }}@if(!empty($choice['weight_oz'])) · {{ $choice['weight_oz'] }} oz @endif</span>
+                            <span>@if(!empty($choice['options']) && $choice['option'] !== 'Default Title')@foreach($choice['options'] as $pair){{ $pair['name'] }} {{ $pair['value'] }}@unless($loop->last) · @endunless @endforeach @else{{ filled($choice['option']) && $choice['option'] !== 'Default Title' ? $choice['option'] : ($review ? 'Standard' : 'Choose') }}@endif@if(($choice['available'] ?? true) === false) · Sold out @elseif(($choice['reference']['quantity'] ?? null) === 0) · 0 in stock @endif @if(!empty($choice['weight_oz'])) · {{ $choice['weight_oz'] }} oz @endif</span>
                             <strong>{{ is_null($choice['price']) ? 'Quote' : '$'.number_format($choice['price']/100, 2) }}</strong>
                         </label>
                     @endforeach

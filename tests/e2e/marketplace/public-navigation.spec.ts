@@ -4,24 +4,28 @@ import { readFileSync } from 'node:fs';
 const destinations = [
     { label: 'Market Feed', path: '/market-feed', more: true },
     { label: 'Home', path: '/' },
-    { label: 'Markets', path: '/markets' },
+    { label: 'Markets', mobileLabel: 'Shop Local', path: '/markets' },
     { label: 'Makers', path: '/makers', more: true },
     { label: 'Community', path: '/community/network', more: true },
-    { label: 'Watch', path: '/watch' },
+    { label: 'Watch', mobileLabel: 'Watch Videos', path: '/watch' },
+    { label: 'Stories', mobileLabel: 'Real Local Stories', path: '/stories' },
     { label: 'Watch Live', path: '/watch/live', more: true },
-    { label: 'Sell', path: '/sell', more: true },
+    { label: 'Become a Maker', path: '/sell', more: true },
 ];
 
 async function loadPublicPages(page: Page, seenWelcome = true, landing = '/') {
     if (seenWelcome) await page.addInitScript(() => localStorage.setItem('mm_home_welcome_v2', '1'));
-    const paths = new Set([...destinations.map(({ path }) => path), '/shop', '/join', '/account', '/cart', '/markets/fixture-market-3', '/demo/market', '/demo/soap', '/makers/modern-forestry-nmeiji']);
+    const paths = new Set([...destinations.map(({ path }) => path), '/shop', '/organizer/setup', '/join', '/join/maker', '/join/shopper', '/join/organizer', '/account', '/cart', '/markets/fixture-market-3', '/demo/market', '/demo/soap', '/makers/modern-forestry-nmeiji']);
     await page.route('**/*', async route => {
         const request = route.request();
         const url = new URL(request.url());
         if (url.hostname !== '127.0.0.1') return route.abort();
         if (!request.isNavigationRequest() || !paths.has(url.pathname)) return route.continue();
 
-        const name = url.pathname === '/makers/modern-forestry-nmeiji' ? 'member-products' : url.pathname === '/' ? (url.searchParams.has('preview') ? 'community-preview' : (seenWelcome ? 'member-feed' : 'shopper')) : 'public-' + url.pathname.slice(1).replaceAll('/', '-');
+        // The PHP test verifies the 302. Start a document navigation here so the
+        // redirected page is also intercepted by this fixture-only browser.
+        if (url.pathname === '/organizer/setup') return route.fulfill({contentType:'text/html',body:'<script>location.replace("/join?role=market")</script>'});
+        const name = url.pathname === '/join' && url.searchParams.get('role') === 'market' ? 'organizer-signup' : url.pathname === '/makers/modern-forestry-nmeiji' ? 'member-products' : url.pathname === '/' ? (url.searchParams.has('preview') ? 'community-preview' : 'shopper') : 'public-' + url.pathname.slice(1).replaceAll('/', '-');
         const html = readFileSync('storage/framework/testing/marketplace-console/' + name + '.html', 'utf8')
             .replaceAll('https://marketsandmakers.test', url.origin)
             .replaceAll('http://localhost', url.origin);
@@ -83,60 +87,113 @@ for (const demo of ['market', 'soap']) {
     });
 }
 
-test('first-time visitors can browse and join without a gate', async ({ page }) => {
+test('first-time visitors choose a clear destination without a welcome gate', async ({ page }) => {
     await loadPublicPages(page, false);
-    const intro = page.locator('[data-market-intro]');
+    const home = page.locator('[data-home-choices]');
     await expect(page.getByRole('dialog')).toHaveCount(0);
-    await expect(intro).toHaveCount(1);
-    await expect(intro.getByRole('heading', {name: /Your local market,\s*all week long\./})).toBeVisible();
-    const tagline = intro.getByRole('img', {name: 'Find us between Saturdays'});
+    await expect(home.getByRole('heading', {name: /Your local market,\s*all week long\./})).toBeVisible();
+    const tagline = home.getByRole('img', {name: 'Find us between Saturdays'});
     await expect(tagline).toBeVisible();
     await expect.poll(() => tagline.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
-    await expect(intro).toContainText('small businesses');
-    await expect(page.getByText('Around you', {exact:true})).toBeVisible();
-    await expect(page.getByRole('link', {name: 'Upstate SC'})).toHaveAttribute('href', /\/markets#map$/);
-    await expect(page.getByRole('navigation', {name:'Posts', exact:true})).toBeHidden();
-    const shop = intro.getByRole('link', {name: 'Shop local', exact:true});
-    const markets = intro.getByRole('link', {name: 'Find a market', exact:true});
-    await expect(shop).toHaveAttribute('href', /\/shop$/);
-    await expect(markets).toHaveAttribute('href', /\/markets$/);
-    await page.evaluate(() => document.fonts.ready);
+    const choices = home.getByRole('navigation', {name: 'Explore Markets and Makers'});
+    await expect(choices.getByRole('link')).toHaveCount(6);
+    await expect(choices).toContainText('Only good news');
+    await expect(page.locator('#feed')).toHaveCount(0);
     for (const width of [1440, 768, 390, 320]) {
-        await page.setViewportSize({width, height: 800});
-        expect(await intro.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+        await page.setViewportSize({width, height: 844});
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width + 1);
-        await expect(shop).toBeInViewport({ratio: 1});
-        await expect(markets).toBeInViewport({ratio: 1});
-        const first = page.locator('#feed article').first();
-        await expect(first).toBeInViewport();
-        expect((await first.boundingBox())!.y).toBeGreaterThanOrEqual(await intro.evaluate(el => el.getBoundingClientRect().bottom - 1));
+        await expect(choices.locator('[data-home-path=shop]')).toBeInViewport({ratio: 1});
+        await expect(choices.locator('[data-home-path=markets]')).toBeInViewport({ratio: 1});
+        const tiles = await choices.locator('a').evaluateAll(links => links.map(link => link.getBoundingClientRect().toJSON()));
+        expect(tiles[0].y).toBe(tiles[1].y);
+        expect(tiles[0].width).toBeGreaterThan(140);
+        expect(tiles[4].height).toBeGreaterThan(90);
     }
-    await shop.click();
+    await choices.locator('[data-home-path=shop]').click();
     await expect(page).toHaveURL('/shop');
     await page.goBack();
     const nav = await openMainNavigation(page);
     await nav.getByRole('link', {name:'Join', exact:true}).click();
     await expect(page).toHaveURL('/join');
-    await page.getByRole('link', {name: 'Browse as a guest'}).click();
+    await page.getByRole('link', {name: 'Browse first'}).click();
     await expect(page).toHaveURL('/');
-    await markets.click();
+    await choices.locator('[data-home-path=markets]').click();
     await expect(page).toHaveURL('/markets');
-    await expect(page.getByRole('dialog')).toHaveCount(0);
 });
 
 test('signup explicitly collects a workspace before starting a social account', async ({ page }) => {
     await loadPublicPages(page, false, '/join');
-    const choice = page.getByRole('group', { name: 'How will you use the market?' });
-    await expect(choice.locator('input:checked')).toHaveCount(0);
+    const choice = page.getByRole('navigation', { name: 'Choose how to join' });
+    await expect(choice.getByRole('link')).toHaveCount(3);
+    await expect(page.getByRole('radio')).toHaveCount(0);
+    await choice.getByRole('link', { name: /^Shopper/ }).click();
+    await expect(page).toHaveURL('/join/shopper');
+    await expect(page.getByRole('button', { name: 'Sign up with Facebook' })).toBeVisible();
+    await expect(page.locator('.social-login-google')).toBeHidden();
+    await page.getByRole('link', { name: 'Change role' }).click();
+    await choice.getByRole('link', { name: /^Maker / }).click();
+    await expect(page).toHaveURL('/join/maker');
     const google = page.getByRole('button', { name: 'Sign up with Google' });
-    await google.click();
-    await expect(page).toHaveURL('/join');
-    await expect(choice.getByRole('radio', { name: 'Customer', exact: true })).toBeFocused();
-    await choice.getByRole('radio', { name: 'Maker', exact: true }).check();
-    await page.route('**/account/auth/google', route => route.fulfill({ body: 'Provider handoff' }));
-    const request = page.waitForRequest(req => req.method() === 'POST' && new URL(req.url()).pathname === '/account/auth/google');
+    await page.getByText('More ways to sign in').click();
+    await page.route('**/join/maker/auth/google', route => route.fulfill({ body: 'Provider handoff' }));
+    const request = page.waitForRequest(req => req.method() === 'POST' && new URL(req.url()).pathname === '/join/maker/auth/google');
     await google.click();
     expect(new URLSearchParams((await request).postData() ?? '').get('role')).toBe('maker');
+});
+
+test('Add Your Market keeps organizer intent and offers the market demo before signup', async ({page}) => {
+    await loadPublicPages(page);
+    await page.locator('[data-home-path="organizer.setup"]').click();
+    await expect(page).toHaveURL('/join?role=market');
+    await expect(page.getByRole('heading', {name:'Organize a market'})).toBeVisible();
+    await expect(page.locator('form#community-access')).toHaveAttribute('action', /\/join\/organizer$/);
+    await page.getByRole('link', {name:'Preview a market workspace'}).click();
+    await expect(page).toHaveURL('/demo/market');
+    await page.locator('[data-view="workspace"]').click();
+    await expect(page.locator('[data-panel="workspace"]')).toBeVisible();
+});
+
+test('story reactions stay compact and use confirmed counts with retry after a failure', async ({page}) => {
+    let fail = false;
+    await page.route('**/*', async route => {
+        const request = route.request(), url = new URL(request.url());
+        if (url.hostname !== '127.0.0.1') return route.abort();
+        if (request.method() === 'POST' && url.pathname.endsWith('/like')) {
+            return fail ? route.fulfill({status:503}) : route.fulfill({json:{liked:true,likes:3}});
+        }
+        if (request.isNavigationRequest()) return route.fulfill({contentType:'text/html',body:readFileSync('storage/framework/testing/marketplace-console/member-stories-reactions.html','utf8')
+            .replaceAll('https://marketsandmakers.test',url.origin).replaceAll('http://localhost',url.origin)});
+        return route.continue();
+    });
+    await page.goto('/stories');
+    const post = page.locator('.stories-stream > .community-entry').first();
+    const action = post.locator('[data-community-like] button');
+    await expect(post.locator('[data-like-count]')).toBeHidden();
+    for (const width of [320,390,1360]) {
+        await page.setViewportSize({width,height:844});
+        expect((await post.locator('.community-actions').boundingBox())!.height).toBeLessThanOrEqual(46);
+        expect(await post.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
+        const gap = await post.evaluate(el=>parseFloat(getComputedStyle(el).marginBottom));
+        expect(gap).toBeLessThanOrEqual(12);
+        if (width <= 700) await expect(post.locator('.story-like [data-like-label]')).toBeHidden();
+        else await expect(post.locator('.story-like [data-like-label]')).toBeVisible();
+    }
+    await action.click();
+    await expect(action).toHaveAttribute('aria-pressed','true');
+    await expect(post.locator('[data-like-count]')).toHaveText('3');
+    await expect(post.locator('[data-like-count]')).toBeVisible();
+    await expect(action).toHaveAttribute('aria-description','3 likes');
+    fail = true;
+    await action.click();
+    await expect(post.locator('[data-community-status]')).toContainText('Please try again');
+    await expect(action).toBeEnabled();
+    await expect(post.locator('[data-like-count]')).toHaveText('3');
+    await post.locator('.story-share > summary').click();
+    await expect(post.getByRole('button',{name:'Share link'})).toBeVisible();
+    await post.locator('.story-share > summary').click();
+    await expect(post.locator('.story-report > summary')).toHaveAccessibleName('Report this post');
+    await post.locator('.story-report > summary').click();
+    await expect(post.getByRole('button',{name:'Send report'})).toBeVisible();
 });
 
 test('ordinary browsing works without cookies or local storage, including old preview links', async ({page}) => {
@@ -145,67 +202,47 @@ test('ordinary browsing works without cookies or local storage, including old pr
         Object.defineProperty(document, 'cookie', { get() { return ''; }, set() { throw new DOMException('Disabled', 'SecurityError'); } });
     });
     await loadPublicPages(page, false, '/?preview=community');
+    await expect(page.locator('#feed')).toBeVisible();
     await expect(page.getByRole('dialog')).toHaveCount(0);
-    await expect(page.locator('[data-market-intro]')).toHaveCount(0);
     await page.goto('/');
-    await page.locator('.market-intro-dismiss').click();
-    await expect(page.locator('[data-market-intro]')).toBeHidden();
-    const navigation = await openMainNavigation(page);
-    await navigation.getByRole('link', { name: 'Markets', exact: true }).click();
+    await expect(page.locator('[data-home-choices]')).toBeVisible();
+    await page.locator('[data-home-path=markets]').click();
     await expect(page).toHaveURL('/markets');
-    await expect(page.getByRole('dialog')).toHaveCount(0);
 });
 
-test('the old feed dismissal cannot hide Home and an explicit welcome link restores it', async ({ page }) => {
-    await page.addInitScript(() => localStorage.setItem('mm_welcome_seen', '1'));
-    await loadPublicPages(page, false);
-    const intro = page.locator('[data-market-intro]');
-    await expect(intro).toBeVisible();
-    await intro.getByRole('button', {name: 'Hide introduction'}).click();
-    await page.reload();
-    await expect(intro).toBeHidden();
-    await page.goto('/?welcome=1&utm_source=market');
-    await expect(intro).toBeVisible();
-    await expect(page).toHaveURL('/?utm_source=market');
-    await page.goto('/');
-    await expect(intro).toBeVisible();
-    await page.goto('/#feed');
-    await page.reload();
-    await expect(intro).toBeHidden();
-});
-
-test('the welcome stays dismissed and can be restored once from Help on phones and desktop', async ({ page }) => {
-    await loadPublicPages(page, false);
-    const intro = page.locator('[data-market-intro]');
-    for (const width of [390, 1360]) {
-        await page.setViewportSize({width, height:844});
-        await intro.locator('.market-intro-dismiss').click();
-        await expect(intro).toBeHidden();
-        await expect(page.getByRole('navigation', {name:'Posts', exact:true})).toBeVisible();
-        await page.reload();
-        await expect(intro).toBeHidden();
-        await expect(page.getByRole('dialog')).toHaveCount(0);
-        const menu = page.getByRole('navigation', {name:width < 701 ? 'Mobile navigation' : 'More pages'});
-        await menu.locator('[data-market-menu] > summary').click();
-        await menu.getByText('Help & more', {exact:true}).click();
-        await menu.locator('[data-show-welcome]').click();
-        await expect(intro).toHaveCount(1);
-        await expect(intro).toBeVisible();
-        await expect(page.locator('#feed [data-market-intro]')).toHaveCount(0);
-        await page.reload();
-        await expect(intro).toBeVisible();
+test('legacy welcome preferences cannot hide the new homepage', async ({ page }) => {
+    await page.addInitScript(() => { localStorage.setItem('mm_welcome_seen', '1'); localStorage.setItem('mm_home_welcome_v2', '1'); });
+    await loadPublicPages(page);
+    for (const path of ['/', '/?welcome=1&utm_source=market', '/']) {
+        await page.goto(path);
+        await expect(page.locator('[data-home-choices]')).toBeVisible();
+        await expect(page.locator('[data-home-path]')).toHaveCount(6);
     }
 });
 
-test('anchored visits and crawlers can read the site directly', async ({ page }) => {
+test('business choices stay reachable without crowding the four customer choices', async ({ page }) => {
+    await loadPublicPages(page);
+    for (const width of [390, 1360]) {
+        await page.setViewportSize({width, height:900});
+        const business = page.locator('.home-choice-business');
+        await expect(business).toHaveCount(2);
+        await expect(business.first()).toHaveAttribute('href', /\/sell$/);
+        await expect(business.last()).toHaveAttribute('href', /\/organizer\/setup$/);
+        const box = (await business.first().boundingBox())!;
+        expect(box.height).toBeGreaterThan(100);
+        expect(box.height).toBeLessThan(200);
+        await expect(page.locator('[data-show-welcome]')).toHaveCount(0);
+    }
+});
+
+test('bookmarked feed anchors reach Stories and crawlers can read Home directly', async ({ page }) => {
     await loadPublicPages(page, false, '/#feed');
-    await expect(page.locator('[data-market-intro]')).toBeHidden();
-    await expect(page.getByRole('link', {name:'Market updates', exact:true})).toBeVisible();
+    await expect(page).toHaveURL('/stories#feed');
+    await expect(page.locator('#feed')).toBeVisible();
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await page.addInitScript(() => Object.defineProperty(navigator, 'userAgent', { value: 'Googlebot' }));
     await page.goto('/');
-    await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
-    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page.locator('[data-home-choices]')).toBeVisible();
 });
 
 test('an existing checkout opens directly to its order confirmation', async ({ page }) => {
@@ -222,71 +259,31 @@ test('an existing checkout opens directly to its order confirmation', async ({ p
     await expect(page.getByRole('link', { name: /Your orders/ }).first()).toBeVisible();
 });
 
-test('visitors can navigate between every public destination and return to their previous page', async ({ page }) => {
+test('visitors can navigate every public destination and return to Home', async ({ page }) => {
     await loadPublicPages(page);
     const mobile = await page.getByRole('navigation', { name: 'Mobile navigation' }).isVisible();
-    const navigation = page.getByRole('navigation', { name: mobile ? 'Mobile navigation' : 'Main navigation' });
-    const additional = mobile ? navigation : page.getByRole('navigation', { name: 'More pages' });
-    const menu = additional.locator('[data-market-menu] > summary');
-    if (mobile) {
-        await expect(navigation.getByRole('link')).toHaveCount(0);
-    } else {
-        await expect(navigation.getByRole('link')).toHaveText(['Home', 'Markets', 'Shop', 'Watch', 'Shorts']);
-        await expect(navigation.locator('a > svg[aria-hidden="true"]')).toHaveCount(5);
-    }
-    await menu.press('Enter');
-    await expect(navigation.getByRole('link', { name: 'Shorts' })).toHaveAttribute('href', /\/watch\/clips$/);
-    if (mobile) await expect(navigation.getByRole('link')).toHaveCount(8);
-    await additional.getByText('Explore', {exact:true}).click();
-    await expect(additional.getByRole('link', { name: 'Watch Live' })).toHaveAttribute('href', /\/watch\/live$/);
-    await expect(additional.getByRole('link', { name: 'Favorites & Top 8' })).toBeVisible();
-    await page.keyboard.press('Escape');
-    await expect(menu).toBeFocused();
-    await expect(additional.getByRole('link')).toHaveCount(0);
-
-    const headings = new Set<string>();
-    for (const { label, path, more } of destinations) {
-        const text = mobile && label === 'Sell' ? 'Start your maker page' : label;
-        const section = more ? additional : navigation;
-        const library = page.getByRole('navigation', { name: 'Browse videos' });
-        if (!mobile && label === 'Watch Live') {
-            await library.getByRole('link', { name: 'Watch live', exact: true }).click();
-        } else {
-            if (mobile || more) await menu.click();
-            if (more) await section.getByText(label === 'Sell' ? 'Sell & organize' : 'Explore', {exact:true}).click();
-            await section.getByRole('link', { name: text, exact: true }).click();
-        }
+    if (!mobile) await expect(page.getByRole('navigation', {name: 'Main navigation'}).getByRole('link'))
+        .toHaveText(['Home', 'Markets', 'Shop', 'Watch', 'Stories']);
+    for (const { label, mobileLabel, path, more } of destinations) {
+        await page.goto('/');
+        const navigation = page.getByRole('navigation', {name: mobile ? 'Mobile navigation' : more ? 'More pages' : 'Main navigation'});
+        if (mobile || more) await navigation.locator('[data-market-menu] > summary').click();
+        if (more) await navigation.getByText(path === '/sell' ? 'Sell & organize' : 'Explore', {exact:true}).click();
+        const link = navigation.getByRole('link', {name: mobile ? mobileLabel ?? label : label, exact:true});
+        await link.click();
         await expect(page).toHaveURL(path);
-        if (path === '/watch') {
-            await expect(page.getByRole('link', { name: 'Markets and Makers home' }).first()).toHaveJSProperty('href', new URL('/', page.url()).href);
-            await page.locator('.cinema-library > summary').click();
-            await expect(library.locator('a[aria-current="page"]')).toHaveText(text);
-            if (mobile) await page.keyboard.press('Escape');
-        } else {
-            await expect(section.locator('a[aria-current="page"]')).toHaveText(text);
-            if (!mobile && path === '/market-feed') await expect(navigation.locator('[aria-current="location"]')).toHaveText('Home');
+        await expect(page.getByRole('heading', {level:1}).first()).toBeVisible();
+        if (path !== '/') {
+            await page.goBack();
+            await expect(page).toHaveURL('/');
+            await expect(page.locator('[data-home-choices]')).toBeVisible();
         }
-        const heading = page.getByRole('heading', { level: 1 });
-        await expect(heading).toBeVisible();
-        headings.add(await heading.innerText());
     }
-
-    const shop = navigation.getByRole('link', { name: 'Shop', exact: true });
-    if (mobile) await menu.click();
-    await shop.click();
-    await expect(page).toHaveURL('/shop');
-    if (mobile) await menu.click();
-    await expect(shop).toHaveAttribute('aria-current', 'page');
-    if (mobile) await page.keyboard.press('Escape');
-    await expect(navigation.locator('[aria-current]')).toHaveCount(1);
-    const shopTitle = page.getByRole('main').getByRole('heading', { level: 1 });
-    await expect(shopTitle).toBeVisible();
-    headings.add(await shopTitle.innerText());
-    expect(headings.size).toBe(destinations.length + 1);
-
-    await page.goBack();
-    await expect(page).toHaveURL('/sell');
-    await expect(additional.locator('a[aria-current="page"]')).toHaveText(mobile ? 'Start your maker page' : 'Sell');
+    const menu = page.getByRole('navigation', {name: mobile ? 'Mobile navigation' : 'More pages'});
+    await menu.locator('[data-market-menu] > summary').click();
+    await page.keyboard.press('Escape');
+    await expect(menu.locator('[data-market-menu] > summary')).toBeFocused();
+    await expect(menu.getByRole('link')).toHaveCount(0);
 });
 
 test('the tent is lit immediately with reduced motion and opens once otherwise', async ({ page }) => {
@@ -299,6 +296,7 @@ test('the tent is lit immediately with reduced motion and opens once otherwise',
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     await expect.poll(src).toContain('/tent-opening.webp');
     expect(await mark.boundingBox()).toEqual(bounds);
+    await page.goto('/shop');
     await expect(page.locator('footer .footer-home img')).toHaveAttribute('src', /markets-makers-mark\.png$/);
 });
 
@@ -319,7 +317,7 @@ test('header navigation fits narrow phones, tablets and desktop windows', async 
             expect(new Set(tabs).size, 'Single row at ' + width).toBe(1);
         }
         await expect(header.getByRole('link', { name: 'Shopping bag' })).toBeInViewport({ ratio: 1 });
-        await expect((mobile ? nav : header).getByRole('link', { name: 'Shop', exact: true })).toBeInViewport({ ratio: 1 });
+        await expect((mobile ? nav : header).getByRole('link', { name: mobile ? 'Shop Online' : 'Shop', exact: true })).toBeInViewport({ ratio: 1 });
         if (mobile) await page.keyboard.press('Escape');
         expect(await page.evaluate(() => document.documentElement.scrollWidth), 'page width at ' + width).toBeLessThanOrEqual(width + 1);
     }
@@ -353,8 +351,8 @@ test('phone navigation sits left of the centered logo and leaves the foot of the
         expect(reserved, 'Obsolete space below ' + path).toBeLessThan(44);
         await toggle.click();
         for (const [name, href] of [
-            [path === '/watch' ? 'Feed' : 'Home', '/'], ['Shop', '/shop'], ['Markets', '/markets'], ['Shorts', '/watch/clips'],
-            ['Start your maker page', '/sell'], ['Your account', '/account'], ['Your orders', '/account/orders'],
+            ['Home', '/'], ['Shop Online', '/shop'], ['Shop Local', '/markets'], ['Shorts', '/watch/clips'],
+            ['Become a Maker', '/sell'], ['Your account', '/account'], ['My Orders', '/account/orders'],
         ]) {
             if (href === '/sell') await nav.getByText('Sell & organize',{exact:true}).click();
             const link = nav.getByRole('link', {name, exact: true});
@@ -364,7 +362,8 @@ test('phone navigation sits left of the centered logo and leaves the foot of the
         await last.scrollIntoViewIfNeeded();
         await expect(last).toBeInViewport({ratio: 1});
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(321);
-        await page.mouse.click(318, 1);
+        // The rightmost pixels can be the native scrollbar on Windows.
+        await page.mouse.click(2, 1);
         await expect(nav.getByRole('link')).toHaveCount(0);
     }
 });
@@ -419,7 +418,7 @@ test('nearby locations cluster and visitors can see organizer credits without em
 test('market list and map select the same dates at a shared location', async ({ page }) => {
     await loadPublicPages(page);
     const nav = await openMainNavigation(page);
-    await nav.getByRole('link', { name: 'Markets', exact: true }).click();
+    await nav.getByRole('link', { name: (await page.getByRole('navigation', {name:'Mobile navigation'}).isVisible()) ? 'Shop Local' : 'Markets', exact: true }).click();
     await page.locator('.market-options summary').first().click();
     await page.getByRole('button', { name: 'Show on map' }).first().click();
     const popup = page.locator('.leaflet-popup-content');
@@ -433,7 +432,7 @@ test('market list and map select the same dates at a shared location', async ({ 
     await expect(page).toHaveURL(/\/markets\?south=/);
 });
 
-test('Home mixes playable posters, profiles and products without stretching media controls', async ({page}) => {
+test('Stories presents playable posters, profiles and products in a readable stream', async ({page}) => {
     await page.route('**/*', route => {
         const url = new URL(route.request().url());
         if (url.hostname !== '127.0.0.1') return route.abort();
@@ -446,13 +445,36 @@ test('Home mixes playable posters, profiles and products without stretching medi
     await page.goto('/');
     const clips = page.locator('.post-clip');
     await expect(clips).toHaveCount(2);
-    for (const [width, columns] of [[320, 2], [390, 2], [700, 3], [1000, 4], [1440, 5]]) {
+    const short = page.locator('.story-short .post-clip');
+    await expect(short).toHaveAccessibleName(/in Shorts$/);
+    await expect(short).toHaveAttribute('href', /\/watch\/\d+$/);
+    await expect(page.locator('.story-short h2 a')).toHaveAttribute('href', (await short.getAttribute('href'))!);
+    // A maker can use a portrait cover with proportions other than 9:16.
+    await short.locator('img:not(.post-clip-backdrop)').evaluate(async (img: HTMLImageElement) => {
+        img.loading = 'eager';
+        img.src = '/images/marketplace/events/asheville-pack-square.jpg';
+        await img.decode();
+    });
+    for (const width of [320, 390, 700, 701, 1000, 1001, 1440]) {
         await page.setViewportSize({width, height: 844});
         const grid = page.locator('#feed');
-        expect(await grid.evaluate(el => getComputedStyle(el).gridTemplateColumns.split(' ').length)).toBe(columns);
+        await expect(grid).toHaveCSS('display', 'block');
         expect(await grid.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+        const edges = await page.locator('.stories-filter, #feed > article').evaluateAll(items => items.map(item => {
+            const {left, right} = item.getBoundingClientRect();
+            return [left, right];
+        }));
+        expect(edges.length).toBeGreaterThan(2);
+        for (const card of edges.slice(1)) expect(card).toEqual(edges[0]);
         await expect(grid.locator('[data-video-like]').first()).toBeVisible();
         await expect(grid.locator('.post-share').first()).toBeVisible();
+        await expect(grid.locator('.story-video').first()).toHaveCSS('color-scheme', 'dark');
+        for (const clip of await clips.all()) {
+            const frame = await clip.boundingBox();
+            const ratio = await clip.locator('img:not(.post-clip-backdrop)').evaluate((img: HTMLImageElement) => img.naturalHeight / img.naturalWidth);
+            expect(Math.abs(frame!.height - frame!.width * ratio)).toBeLessThan(1);
+            if (width <= 700) expect(frame!.width).toBeGreaterThanOrEqual(width - 1);
+        }
     }
     await expect(clips.first()).toHaveAttribute('href', /\/watch\/\d+$/);
     await expect(page.locator('#feed video')).toHaveCount(0);
@@ -490,33 +512,25 @@ test('market photos share a row and map switching retains the search and visit d
     await expect(map).toBeVisible();
 });
 
-test('returning visitors see a post immediately and find Following in the phone menu', async ({ page }) => {
-    for (const signedIn of [false, true]) {
-        await loadPublicPages(page, signedIn);
-        if (!signedIn) await page.locator('.market-intro-dismiss').click();
-        await expect(page.locator('[data-market-intro]')).toBeHidden();
-        const feed = page.locator('#feed');
-        await expect(page.locator('.feed-tabs, .mobile-shortcuts, .painted-feed')).toHaveCount(0);
-        for (const width of [278, 320, 390, 430]) {
-            await page.setViewportSize({ width, height: 844 });
-            await page.evaluate(() => document.fonts.ready);
-            await expect(page.locator('.community-rail')).toBeHidden();
-            const first = await feed.locator('article').first().boundingBox();
-            expect(first!.y, 'First post at ' + width).toBeLessThanOrEqual(118);
-            expect(first!.width).toBeGreaterThanOrEqual(width / 2 - 17);
-            expect(first!.width).toBeLessThan(width / 2);
-            await expect(feed).toHaveCSS('display', 'grid');
-            await expect(page.getByRole('link', {name: 'Market updates', exact: true})).toBeVisible();
-            expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width + 1);
-        }
-        const nav = page.getByRole('navigation', {name: 'Mobile navigation'});
-        await nav.locator('[data-market-menu] > summary').click();
-        await nav.getByText('Explore',{exact:true}).click();
-        await expect(nav.getByRole('link', {name: 'Following'})).toHaveAttribute('href', /\/\?feed=following#feed$/);
-        await expect(nav.getByRole('link', {name: 'Watch', exact: true})).toBeVisible();
-        await expect(nav.getByRole('link', {name: 'Community', exact: true})).toBeVisible();
-        await page.keyboard.press('Escape');
+test('Stories starts with readable posts and Following is reachable on phones', async ({ page }) => {
+    await loadPublicPages(page, true, '/stories');
+    const feed = page.locator('#feed');
+    for (const width of [320, 390, 430]) {
+        await page.setViewportSize({ width, height: 844 });
+        await page.evaluate(() => document.fonts.ready);
+        const first = (await feed.locator('article').first().boundingBox())!;
+        expect(first.y).toBeLessThan(280);
+        expect(first.width).toBeGreaterThanOrEqual(width - 2);
+        await expect(feed).toHaveCSS('display', 'block');
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width + 1);
     }
+    const nav = page.getByRole('navigation', {name: 'Mobile navigation'});
+    await nav.locator('[data-market-menu] > summary').click();
+    await nav.getByText('Explore',{exact:true}).click();
+    await expect(nav.getByRole('link', {name: 'Following'})).toHaveAttribute('href', /\/stories\?feed=following#feed$/);
+    await expect(nav.getByRole('link', {name: 'Watch Videos', exact: true})).toBeVisible();
+    await expect(nav.getByRole('link', {name: 'Community', exact: true})).toBeVisible();
+    await page.keyboard.press('Escape');
 });
 
 test('product grids align prices and preserve three independent tap targets', async ({ page }) => {
@@ -745,7 +759,7 @@ test('continuous feed retries on demand and hides dismissed invitations on retur
 });
 
 test('phones keep help in Menu and desktop keeps the small footer', async ({page}) => {
-    await loadPublicPages(page, false);
+    await loadPublicPages(page, false, '/shop');
     const footer = page.locator('footer.market-footer');
     const toggle = footer.locator('summary');
     for (const width of [320, 390, 1360]) {
@@ -760,7 +774,7 @@ test('phones keep help in Menu and desktop keeps the small footer', async ({page
             }
             const support = nav.locator('.menu-help');
             if (!(await support.evaluate((d: HTMLDetailsElement) => d.open))) await support.locator('summary').click();
-            for (const name of ['Help & support', 'Your orders', 'Shipping & pickup', 'Returns', 'Privacy', 'Get the app']) {
+            for (const name of ['Help & support', 'My Orders', 'Shipping & pickup', 'Returns', 'Privacy', 'Get the app']) {
                 await expect(nav.getByRole('link', {name, exact:true})).toBeVisible();
             }
             await page.keyboard.press('Escape');
@@ -838,8 +852,16 @@ test('signed-in makers can skip import, edit their work and review the promise w
     await guide.getByText('Submit application').click();
     const request = await submission;
     expect(new URL(request.url()).pathname).toBe('/sell');
-    expect(request.postDataJSON()).toMatchObject({name:'Blue Ridge', city:'Easley', maker_promise:'1', website:''});
-    expect(request.postDataJSON()).not.toHaveProperty('permission');
+    // The optional product CSV makes even a manual application multipart.
+    const body = request.postDataBuffer();
+    if (!body) throw new Error('Missing maker application body');
+    const fields = await new Response(new Uint8Array(body), {
+        headers: { 'Content-Type': request.headers()['content-type'] },
+    }).formData();
+    expect(Object.fromEntries(fields)).toMatchObject({
+        name: 'Blue Ridge', city: 'Easley', story: 'Turned bowls', maker_promise: '1', website: '',
+    });
+    expect(fields.has('permission')).toBe(false);
 });
 
 test('feed permits manual loading when saving data and never stacks pages on a different account', async ({page}) => {
@@ -857,5 +879,5 @@ test('feed permits manual loading when saving data and never stacks pages on a d
     await expect(page.locator('#feed > article')).toHaveCount(8);
     await next.click();
     await expect(page).toHaveURL('/?posts=2#feed');
-    await expect(page.locator('[rel=prev]')).toHaveText('Newer posts');
+    await expect(page.locator('[rel=prev]')).toHaveText('Newer stories');
 });

@@ -22,6 +22,7 @@ if (guide) {
             for (const field of ['name', 'city', 'story']) {
                 review.querySelector('[data-guide-' + field + ']').textContent = application.elements.namedItem(field).value.trim();
             }
+            review.querySelector('[data-review-count]').textContent = application.querySelector('[data-selection-count]')?.textContent ?? '';
             review.hidden = false;
         }
         if (focus) {
@@ -74,6 +75,8 @@ if (guide) {
         if (next === 'review' && !profileValid()) return;
         if (link.hasAttribute('data-skip-website')) {
             application.elements.namedItem('website').value = '';
+            application.elements.namedItem('file').value = '';
+            application.querySelector('[data-product-picker]')?.remove();
             application.querySelector('[data-website-preview]')?.remove();
         }
         go(next === 'return' ? previous : next);
@@ -90,12 +93,48 @@ if (guide) {
         // Without JS this remains one ordinary server-validated form. In guided
         // mode validate the active panel, including implicit submits via Enter.
         application.noValidate = true;
+        const file = application.elements.namedItem('file');
+        application.elements.namedItem('website').addEventListener('input', () => {
+            if (file.files.length) {
+                file.value = '';
+                application.querySelector('[name=permission]').textContent = 'Fill from my website';
+            }
+        });
+        file.addEventListener('change', () => {
+            const url = application.elements.namedItem('website');
+            url.setCustomValidity('');
+            if (file.files.length) url.value = '';
+            application.querySelector('[name=permission]').textContent = file.files.length ? 'Preview products' : 'Fill from my website';
+        });
+        const picker = application.querySelector('[data-product-picker]');
+        if (picker) {
+            for (const photo of picker.querySelectorAll('img')) {
+                if (photo.complete && !photo.naturalWidth && photo.loading !== 'lazy') photo.hidden = true;
+                photo.addEventListener('error', () => {photo.hidden = true;});
+            }
+            const refresh = () => {
+                const count = picker.querySelectorAll('input:checked').length;
+                picker.querySelector('[data-selection-count]').textContent = count ? count + ' selected for private drafts' : 'Choose products later';
+                for (const button of picker.querySelectorAll('[data-select-group]')) {
+                    button.textContent = button.closest('details').querySelector('input:not(:checked)') ? 'Select all options' : 'Clear selection';
+                }
+            };
+            picker.addEventListener('change', refresh);
+            picker.addEventListener('click', event => {
+                const group = event.target.closest('[data-select-group]')?.closest('details');
+                if (!group) return;
+                const check = !!group.querySelector('input:not(:checked)');
+                for (const input of group.querySelectorAll('input')) input.checked = check;
+                refresh();
+            });
+            refresh();
+        }
         application.addEventListener('input', event => event.target.setCustomValidity?.(''));
         application.addEventListener('submit', event => {
             if (transitioning) return event.preventDefault();
             if (step === 'website') {
                 const url = application.elements.namedItem('website');
-                if (!url.value.trim()) url.setCustomValidity('Add a shop link or enter details by hand.');
+                if (!url.value.trim() && !file.files.length) url.setCustomValidity('Add a shop link or enter details by hand.');
                 if (!url.reportValidity() || event.submitter?.name !== 'permission') event.preventDefault();
                 return;
             }

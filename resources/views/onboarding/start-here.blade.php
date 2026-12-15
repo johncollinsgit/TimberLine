@@ -47,7 +47,6 @@
     $showGuidedFirstLogin = $showElectricianTutorial && ! $onboardingComplete;
     $completionRedirectUrl = (string) ($completionRedirectUrl ?? route('dashboard', absolute: false));
     $brandAssetVersion = (string) config('everbranch.brand_assets.cache_tag', 'eb1');
-    $brandMark = asset((string) config('everbranch.brand_assets.mark', 'brand/everbranch-mark.svg')).'?v='.$brandAssetVersion;
 @endphp
 
 <x-layouts::app.sidebar title="Start Here">
@@ -58,11 +57,8 @@
                 <section class="mb-6 grid gap-6 xl:grid-cols-[minmax(0,_0.82fr)_minmax(0,_1.18fr)]" data-first-login-welcome="true">
                     <article class="fb-panel p-6 md:p-8">
                         <div class="flex items-center gap-4">
-                            <div class="flex size-14 shrink-0 items-center justify-center rounded-lg border border-zinc-200 bg-white">
-                                <img src="{{ $brandMark }}" alt="" class="size-8" />
-                            </div>
                             <div>
-                                <div class="text-[11px] font-semibold uppercase tracking-[0.24em] text-emerald-800">Everbranch</div>
+                                <x-everbranch.logo class="mb-3" />
                                 <h1 class="mt-1 text-3xl font-semibold tracking-[-0.04em] text-zinc-950 md:text-4xl">One clear first step.</h1>
                             </div>
                         </div>

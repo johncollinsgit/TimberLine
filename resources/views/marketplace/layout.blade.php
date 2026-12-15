@@ -1,7 +1,7 @@
 @php
     $publicMarket = app(\App\Services\Marketplace\MarketplaceAccess::class)->publicHost(request()->getHost());
     $marketRoot = $publicMarket ? '' : rtrim(route('marketplace.public.home'), '/');
-    $guestAccount = request()->routeIs('marketplace.public.account', 'marketplace.public.join', 'marketplace.public.facebook.email', 'marketplace.public.password.setup') && !isset($identity);
+    $guestAccount = request()->routeIs('marketplace.public.account', 'marketplace.public.join*', 'marketplace.public.facebook.email', 'marketplace.public.password.setup') && !isset($identity);
 @endphp
 <!doctype html>
 <html lang="en" class="market-public-site">
@@ -13,11 +13,14 @@
     <link rel="icon" type="image/png" href="/images/marketplace/markets-makers-mark.png?v=tent">
     @if($publicMarket)
         @include('marketplace.partials.app-head')
+        @if(request()->routeIs('marketplace.public.home', 'marketplace.public.join*', 'marketplace.public.sell'))
+            @include('marketplace.partials.share-preview', ['audience' => request()->routeIs('marketplace.public.sell') ? 'maker' : ($role ?? null)])
+        @endif
     @endif
     @vite(['resources/css/marketplace.css', 'resources/js/marketplace-mobile-menu.js'])
     @stack('head')
 </head>
-<body class="@yield('body-mode'){{ $guestAccount ? 'market-guest-account' : '' }} {{ request()->routeIs('marketplace.operator.*', 'marketplace.workspace.*', 'marketplace.public.maker.*') ? 'workspace-screen' : '' }}">
+<body class="@yield('page-class') @yield('body-mode'){{ $guestAccount ? 'market-guest-account' : '' }} {{ request()->routeIs('marketplace.operator.*', 'marketplace.workspace.*', 'marketplace.public.maker.*') ? 'workspace-screen' : '' }}">
 <a class="skip-link" href="#main">Skip to content</a>
 @if(config('marketplace.demo') && app()->environment('local'))<div class="demo-notice">Local preview · Example makers, products, and markets · Checkout is off</div>@endif
 @sectionMissing('body-mode')
@@ -27,11 +30,11 @@
     $bagCount = ($visitor ?? false) ? 0 : array_sum(array_column(session('marketplace_cart', []), 'quantity'))
         + collect(session('marketplace_shop_bag', []))->sum(fn ($group) => array_sum($group['items']));
     $primaryPages = [
-        ['Home', '/', 'home', ['marketplace.public.market-feed']],
+        ['Home', '/', 'home', []],
         ['Markets', '/markets', 'markets', ['marketplace.public.markets.*']],
         ['Shop', '/shop', 'shop', ['marketplace.public.shop.*', 'marketplace.public.product', 'marketplace.public.cart', 'marketplace.public.checkout.*']],
         ['Watch', '/watch', 'watch', ['marketplace.public.watch.show', 'marketplace.public.watch.live']],
-        ['Shorts', '/watch/clips', 'watch.clips', []],
+        ['Stories', '/stories', 'stories', ['marketplace.public.market-feed', 'marketplace.public.community.*']],
     ];
 @endphp
 <div class="market-masthead{{ request()->routeIs('marketplace.public.sell') ? ' market-masthead-sell' : '' }}">
@@ -54,7 +57,7 @@
     </nav>
     <div class="header-actions">
         @if($showJoin)
-            <a class="join-market" href="{{ $marketRoot }}/join" @if(request()->routeIs('marketplace.public.join')) aria-current="page" @endif>Join</a>
+            <a class="join-market" href="{{ $marketRoot }}/join" @if(request()->routeIs('marketplace.public.join*')) aria-current="page" @endif>Join</a>
         @endif
         @unless($visitor ?? false)
             @include('marketplace.partials.notification-bell')

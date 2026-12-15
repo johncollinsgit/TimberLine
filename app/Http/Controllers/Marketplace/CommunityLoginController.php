@@ -7,6 +7,7 @@ use App\Models\Marketplace\Identity;
 use App\Models\Marketplace\Maker;
 use App\Services\Marketplace\CommunityGoogleProvider;
 use App\Services\Marketplace\CommunityLogin;
+use App\Services\Marketplace\MarketplacePortrait;
 use App\Services\Marketplace\MemberSession;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -17,19 +18,32 @@ use Laravel\Socialite\Two\FacebookProvider;
 
 class CommunityLoginController extends Controller
 {
-    private function driver(string $provider): AbstractProvider
+    public function signup(Request $request, string $path, string $provider): RedirectResponse
+    {
+        $request->merge(['role' => AccountController::PATHS[$path], 'entry' => 'signup']);
+
+        return $this->start($request, $provider);
+    }
+
+    private function driver(string $provider, bool $shopper): AbstractProvider
     {
         abort_unless(CommunityLogin::available($provider), 404);
         $driver = Socialite::buildProvider($provider === 'google' ? CommunityGoogleProvider::class : FacebookProvider::class, CommunityLogin::config($provider));
 
-        return $provider === 'facebook' ? $driver->usingGraphVersion('v27.0')->fields(['id'])->setScopes([]) : $driver->enablePKCE()->setScopes(['openid', 'email']);
+        if ($provider === 'facebook') {
+            return $driver->usingGraphVersion('v27.0')
+                ->fields($shopper ? ['id', 'name', 'email', 'picture.width(256).height(256)'] : ['id'])
+                ->setScopes($shopper ? ['public_profile', 'email'] : []);
+        }
+
+        return $driver->enablePKCE()->setScopes(['openid', 'email']);
     }
 
     public function start(Request $request, string $provider): RedirectResponse
     {
         $request->session()->forget('marketplace_facebook_email');
-        $driver = $this->driver($provider);
-        $intent = $request->validate(['role' => 'nullable|in:maker,market,customer', 'entry' => 'nullable|in:signin,signup', 'maker' => 'nullable|string|max:160', 'follow' => 'nullable|boolean', 'claim_market' => 'nullable|integer|min:1']);
+        $driver = $this->driver($provider, $request->input('role') === 'customer');
+        $intent = $request->validate(['role' => 'nullable|in:maker,market,customer', 'entry' => 'nullable|in:signin,signup', 'maker' => 'nullable|string|max:160', 'follow' => 'nullable|boolean', 'claim_market' => 'nullable|integer|min:1', 'market' => 'nullable|integer|min:1']);
         if (($intent['role'] ?? null) === 'market' && $request->input('action') === 'propose') {
             $intent['action'] = 'propose';
         }
@@ -53,11 +67,12 @@ class CommunityLoginController extends Controller
         }
 
         try {
-            $user = $this->driver($provider)->user();
+            $user = $this->driver($provider, ($attempt['intent']['role'] ?? '') === 'customer')->user();
         } catch (\Exception) {
             return $this->retry($attempt);
         }
         $subject = (string) $user->getId();
+        $name = $this->profileName($user->getName());
         if ($subject === '' || strlen($subject) > 191) {
             return $this->retry($attempt);
         }
@@ -70,18 +85,25 @@ class CommunityLoginController extends Controller
             return $sessions->afterPrimary($request, $identity, null, [
                 'role' => $intent['role'] ?? $identity->returningRole(), 'remember_workspace' => ($intent['entry'] ?? '') === 'signup', 'maker' => $maker?->slug,
                 'claim_market' => $intent['claim_market'] ?? null,
+                ...MemberSession::marketIntent($intent),
                 'action' => $intent['action'] ?? null,
                 'follow_id' => ! empty($intent['follow']) ? $maker?->id : null, 'security' => false,
             ]);
         }
 
         if (empty($intent['role'])) {
-            return redirect()->route('marketplace.public.join', ['provider' => $provider, ...array_intersect_key($intent, array_flip(['maker', 'follow', 'claim_market']))])
+            return redirect()->route('marketplace.public.join', ['provider' => $provider, ...array_intersect_key($intent, array_flip(['maker', 'follow', 'claim_market', 'market']))])
                 ->with('status', 'Choose a workspace to connect this provider to your market account.');
         }
 
         if ($provider === 'facebook') {
-            $request->session()->put('marketplace_facebook_email', ['subject' => $subject, 'intent' => $intent, 'expires' => now()->addMinutes(10)->timestamp]);
+            $shopper = $intent['role'] === 'customer';
+            $picture = $shopper ? data_get($user->getRaw(), 'picture.data') : null;
+            $request->session()->put('marketplace_facebook_email', [
+                'subject' => $subject, 'intent' => $intent, 'expires' => now()->addMinutes(10)->timestamp,
+                'name' => $shopper ? $name : null, 'email' => $shopper ? $user->getEmail() : null,
+                'photo' => empty($picture['is_silhouette']) ? MarketplacePortrait::facebookUrl($picture['url'] ?? null) : null,
+            ]);
 
             return redirect()->route('marketplace.public.facebook.email');
         }
@@ -93,7 +115,7 @@ class CommunityLoginController extends Controller
 
         $request->replace($intent);
 
-        return $accounts->sendLink($request, $email, ['provider' => $provider, 'subject' => $subject]);
+        return $accounts->sendLink($request, $email, ['provider' => $provider, 'subject' => $subject, 'name' => ($intent['role'] ?? null) === 'customer' ? $name : null]);
     }
 
     public function facebookEmail(Request $request, AccountController $accounts)
@@ -106,26 +128,40 @@ class CommunityLoginController extends Controller
         }
 
         if ($request->isMethod('get')) {
-            return response()->view('marketplace.facebook-email')->header('Cache-Control', 'private, no-store');
+            return response()->view('marketplace.facebook-email', ['shopper' => $pending['intent']['role'] === 'customer',
+                'name' => $pending['name'] ?? null, 'email' => $pending['email'] ?? null, 'photo' => $pending['photo'] ?? null])->header('Cache-Control', 'private, no-store');
         }
 
-        $email = strtolower(trim($request->validate(['email' => 'required|email:rfc|max:254'])['email']));
+        $data = $request->validate(['email' => 'required|email:rfc|max:254', 'name' => 'nullable|string|max:100', 'use_photo' => 'sometimes|boolean']);
+        $email = strtolower(trim($data['email']));
         $request->session()->forget('marketplace_facebook_email');
         $request->replace($pending['intent']);
 
-        return $accounts->sendLink($request, $email, ['provider' => 'facebook', 'subject' => $pending['subject']]);
+        return $accounts->sendLink($request, $email, ['provider' => 'facebook', 'subject' => $pending['subject'],
+            'photo' => ! empty($data['use_photo']) ? ($pending['photo'] ?? null) : null,
+            'name' => ($pending['intent']['role'] ?? null) === 'customer' ? $this->profileName($data['name'] ?? null) : null]);
     }
 
     private function retry(?array $attempt): RedirectResponse
     {
         $intent = $attempt['intent'] ?? [];
         $role = $intent['role'] ?? null;
-        $destination = $role === 'maker' && ($intent['entry'] ?? null) === 'signin'
-            ? ['role' => 'maker', ...MemberSession::makerIntent($intent)]
-            : MemberSession::organizerIntent($intent);
+        $destination = $role === 'customer' && MemberSession::marketIntent($intent)
+            ? ['role' => 'customer', ...MemberSession::marketIntent($intent)]
+            : ($role === 'maker' && ($intent['entry'] ?? null) === 'signin'
+                ? ['role' => 'maker', ...MemberSession::makerIntent($intent)]
+                : MemberSession::organizerIntent($intent));
 
         return redirect()->route('marketplace.public.account', $destination)
             ->withInput(['role' => $role])
             ->with('status', 'Social sign-in did not finish. Try again or use an email link.');
+    }
+
+    private function profileName(?string $name): ?string
+    {
+        $name = preg_replace('/\s+/u', ' ', trim((string) $name));
+        $name = mb_substr($name, 0, 100);
+
+        return $name === '' ? null : $name;
     }
 }

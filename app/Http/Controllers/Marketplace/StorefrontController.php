@@ -26,6 +26,17 @@ use Illuminate\Support\Facades\DB;
 
 class StorefrontController extends Controller
 {
+    public function home(Request $request, MarketplaceFeed $feed, MarketplaceAccess $access)
+    {
+        // Preserve saved feed pages and the original storefront's search links.
+        if ($request->wantsJson() || $request->hasAny(['posts', 'feed', 'preview', 'makers', 'q', 'category', 'delivery', 'city', 'page'])) {
+            return $this->index($request, $feed, $access);
+        }
+
+        return response()->view('marketplace.landing', ['identity' => $access->identity($request)])
+            ->header('Cache-Control', 'private, no-store')->header('Vary', 'Accept');
+    }
+
     public function index(Request $request, MarketplaceFeed $feed, MarketplaceAccess $access)
     {
         // Keep saved searches and directory pages from the combined storefront usable.
@@ -58,10 +69,8 @@ class StorefrontController extends Controller
             $makers = Maker::query()->where('status', 'approved')->orderBy('name')->orderBy('id')->limit(4)->get();
             $localAd = ! $following && $posts->onFirstPage() && $posts->isNotEmpty()
                 ? app(\App\Services\Marketplace\MarketplaceLocalAds::class)->placement($request) : null;
-            // Home is shared by guests and members. Keep purposeful feed visits at their destination.
-            $showWelcome = ! $request->hasAny(['posts', 'feed', 'preview']) && ! $request->session()->get('marketplace_challenge');
-            $welcome = $showWelcome ? $feed->welcome() : null;
-            $response = response()->view('marketplace.home', $data + compact('makers', 'localAd', 'welcome', 'showWelcome'));
+            $authors = $identity ? app(\App\Services\Marketplace\CommunityAuthors::class)->postChoices($identity) : collect();
+            $response = response()->view('marketplace.stories', $data + compact('makers', 'localAd', 'authors'));
         }
 
         return $response->header('Cache-Control', 'private, no-store')->header('Vary', 'Accept');
@@ -243,7 +252,7 @@ class StorefrontController extends Controller
             $params = array_filter(['feed' => $context['feed'] === 'following' ? 'following' : null, 'posts' => $context['posts'] ?? null]);
             $fragment = $context['feed'] === 'following' && ! $request->boolean('following') ? 'feed' : ($context['post_anchor'] ?? 'feed');
 
-            return redirect()->to(route('marketplace.public.home', $params).'#'.$fragment);
+            return redirect()->to(route('marketplace.public.stories', $params).'#'.$fragment);
         }
 
         return redirect()->route('marketplace.public.maker', $maker->slug);

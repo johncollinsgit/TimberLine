@@ -21,12 +21,22 @@ use Illuminate\Support\Str;
 
 class AccountController extends Controller
 {
+    public const PATHS = ['shopper' => 'customer', 'maker' => 'maker', 'organizer' => 'market'];
+
     public function index(Request $request, MarketplaceAccess $access, MakerWorkspaces $workspaces)
     {
         $identity = $access->identity($request);
 
-        $joining = $request->routeIs('marketplace.public.join');
-        $role = in_array($request->query('role'), ['customer', 'maker', 'market'], true) ? $request->query('role') : null;
+        $joining = $request->routeIs('marketplace.public.join*');
+        $role = self::PATHS[$request->route('path')] ?? (in_array($request->query('role'), self::PATHS, true) ? $request->query('role') : null);
+        // Older printed invitations and follow links should open their original destination directly.
+        if ($joining && ! $role && $request->hasAny(['maker', 'follow', 'market'])) {
+            $role = 'customer';
+        }
+        if ($joining && ! $role && $request->session()->has('errors') && in_array(old('role'), self::PATHS, true)) {
+            $role = old('role');
+        }
+        $joinPath = array_search($role, self::PATHS, true);
         $invitation = $joining && $role === 'maker' && $request->query('via') === 'invite';
         if ($invitation && ! $identity && ! $request->isMethod('HEAD') && ! $request->session()->has('mm_invite_visit')) {
             $market = $request->integer('event');
@@ -38,13 +48,16 @@ class AccountController extends Controller
             $request->session()->put('mm_invite_visit', $visit);
         }
         $pendingProvider = in_array($request->query('provider'), ['google', 'facebook'], true) ? $request->query('provider') : null;
+        if ($pendingProvider && ! \App\Services\Marketplace\CommunityLogin::available($pendingProvider)) {
+            $pendingProvider = null;
+        }
         $followMaker = ! $identity && $request->boolean('follow') ? $this->returnMaker($request) : null;
         $organizerInvitation = $joining && $role === 'market' && in_array($request->query('via'), [OrganizerInvites::LINK['via'], 'organizer_invite'], true)
             && ! $request->hasAny(['claim_market', 'action']);
         if ($organizerInvitation && ! $identity) {
             OrganizerInvites::opened($request);
         }
-        if (($invitation || $organizerInvitation) && ! $pendingProvider && ! $followMaker && ! $request->session()->has('errors')) {
+        if (($invitation || $organizerInvitation) && ! $request->filled('provider') && ! $followMaker && ! $request->session()->has('errors')) {
             if ($organizerInvitation && $access->canUseOrganizerApp($request)) {
                 return redirect()->route('marketplace.public.organizer.app');
             }
@@ -52,25 +65,45 @@ class AccountController extends Controller
             return response()->view('marketplace.get-app', compact('organizerInvitation'))->header('Cache-Control', 'private, no-store');
         }
 
+        if ($identity && $joining && $role === 'market') {
+            $intent = MemberSession::organizerIntent(['role' => $role, ...$request->only('claim_market', 'action')]);
+            unset($intent['role']);
+
+            return redirect()->route('marketplace.public.organizer.setup', $intent);
+        }
         $shops = $identity ? $workspaces->owned($identity) : collect();
         $makerHome = $identity ? $workspaces->home($identity, $shops) : null;
+        if ($identity && $joining && $role === 'maker') {
+            return redirect()->to($makerHome);
+        }
         $organizes = $identity && MarketOrganizer::where('identity_id', $identity->id)->where('status', 'approved')->exists();
         $profile = $identity ? DB::table('marketplace_customer_profiles')->where('identity_id', $identity->id)
-            ->select('town', 'bio')->selectRaw('photo is not null as has_photo')->first() : null;
+            ->select('town', 'bio', 'interests')->selectRaw('photo is not null as has_photo')->first() : null;
         $followed = $identity ? Maker::where('status', 'approved')
             ->whereIn('id', DB::table('marketplace_maker_follows')->where('identity_id', $identity->id)->select('maker_id'))
             ->orderBy('name')->paginate(12, ['*'], 'makers')->withQueryString()->fragment('following') : null;
 
+        $activity = $identity ? app(\App\Services\Marketplace\ShopperActivity::class)->forMember($identity) : null;
+        $categories = $identity ? app(\App\Services\Marketplace\MarketplaceShopCategories::class)->all()->pluck('name', 'slug') : collect();
+        $interests = $categories->only(json_decode($profile?->interests ?? '[]', true));
         $passport = $identity ? app(\App\Services\Marketplace\MarketPassport::class)->forMember($identity) : null;
 
-        return response()->view('marketplace.account', compact('identity', 'joining', 'role', 'shops', 'makerHome', 'organizes', 'profile', 'followed', 'followMaker', 'pendingProvider', 'passport'))->header('Cache-Control', 'private, no-store');
+        return response()->view('marketplace.account', compact('identity', 'activity', 'categories', 'interests', 'joining', 'role', 'joinPath', 'shops', 'makerHome', 'organizes', 'profile', 'followed', 'followMaker', 'pendingProvider', 'passport'))->header('Cache-Control', 'private, no-store');
+    }
+
+    public function sendForPath(Request $request, string $path)
+    {
+        $role = self::PATHS[$path];
+        $request->merge(['role' => $role, 'entry' => 'signup']);
+
+        return $this->send($request);
     }
 
     public function send(Request $request)
     {
         $email = strtolower(trim($request->validate([
             'email' => 'required|email:rfc|max:254', 'role' => 'required_unless:entry,signin|nullable|in:customer,maker,market', 'entry' => 'nullable|in:signin,signup',
-        ], ['role.required' => 'Choose Customer, Maker, or Market organizer to continue.'])['email']));
+        ], ['role.required_unless' => 'Choose Shopper, Maker, or Market organizer to continue.'])['email']));
 
         if ($request->input('entry') === 'signin' && ! Identity::where('email', $email)->where('active', true)->exists()) {
             return redirect()->route('marketplace.public.account', MemberSession::makerIntent($request->only('role', 'maker')))
@@ -90,7 +123,9 @@ class AccountController extends Controller
             $url = $request->getSchemeAndHttpHost().'/account/verify/'.$token;
         }
         $maker = $this->returnMaker($request)?->slug;
-        $retryIntent = MemberSession::makerIntent($request->only('role', 'maker'));
+        $retryIntent = [...MemberSession::makerIntent($request->only('role', 'maker')),
+            ...MemberSession::organizerIntent($request->only('role', 'claim_market', 'action')),
+            ...MemberSession::marketIntent($request->only('market'))];
         $context = array_filter([
             'remember_workspace' => $request->input('entry') === 'signup' ? 1 : null,
             'returning' => $request->input('entry') === 'signin' && ! $request->filled('role') ? 1 : null,
@@ -98,6 +133,7 @@ class AccountController extends Controller
             'maker' => $maker,
             'role' => $this->role($request) !== 'customer' ? $this->role($request) : null,
             'security' => $request->boolean('security') ? 1 : null,
+            'market' => MemberSession::marketIntent($request->only('market'))['market'] ?? null,
             ...MemberSession::organizerIntent($request->only('role', 'claim_market', 'action')),
         ]);
         if ($maker && $request->boolean('follow')) {
@@ -166,6 +202,7 @@ class AccountController extends Controller
             'password_setup' => $request->boolean('password_setup'), 'remember_workspace' => $request->boolean('remember_workspace'),
             'social_login' => $this->socialLogin($request, $link),
             ...MemberSession::organizerIntent($request->only('role', 'claim_market', 'action')),
+            ...MemberSession::marketIntent($request->only('market')),
             'role' => $request->boolean('returning') ? $identity->returningRole() : $this->role($request), 'maker' => $this->returnMaker($request)?->slug, 'follow_id' => $this->requestedFollow($request, $token)?->id, 'security' => $request->boolean('security'),
         ]);
     }
@@ -182,6 +219,7 @@ class AccountController extends Controller
                 'security' => $request->boolean('security') ? 1 : null,
                 'provider' => $this->socialLogin($request, $link)['provider'] ?? null,
                 ...MemberSession::organizerIntent($request->only('role', 'claim_market', 'action')),
+                ...MemberSession::marketIntent($request->only('market')),
             ]);
         }
 
@@ -199,8 +237,15 @@ class AccountController extends Controller
     {
         $pending = $request->session()->get('marketplace_link_provider');
 
-        return $pending && hash_equals($pending['hash'], $link->token_hash)
-            ? ['provider' => $pending['provider'], 'subject' => $pending['subject']] : null;
+        if (! $pending || ! hash_equals($pending['hash'], $link->token_hash)) {
+            return null;
+        }
+
+        return array_filter([
+            'provider' => $pending['provider'], 'subject' => $pending['subject'],
+            'photo' => $pending['photo'] ?? null,
+            'name' => isset($pending['name']) && is_string($pending['name']) ? Str::squish(Str::limit($pending['name'], 100, '')) : null,
+        ], fn ($value) => $value !== null && $value !== '');
     }
 
     private function followKey(string $token, string $maker): string

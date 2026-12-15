@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#fcfaf2">
 <title>{{ $booth ? $label : ($organizer ? 'Invite an organizer' : 'Invite a maker') }} · Markets &amp; Makers</title>
+@unless($booth)@include('marketplace.partials.share-preview', ['audience' => $organizer ? 'market' : 'maker'])@endunless
 @if(!$booth && !$label)
 <meta name="apple-mobile-web-app-title" content="{{ $organizer ? 'Market QR' : 'Maker QR' }}">
 <link rel="manifest" href="/images/marketplace/{{ $organizer ? 'invite-market' : 'invite' }}.webmanifest">

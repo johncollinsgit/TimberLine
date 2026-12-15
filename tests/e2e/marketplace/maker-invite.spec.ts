@@ -6,7 +6,7 @@ test('the maker QR offers guest discovery and device instructions before signup'
     await page.goto('/qa/maker-invite');
     await expect(page.locator('link[rel=manifest]')).toHaveAttribute('href', '/images/marketplace/app.webmanifest');
     await expect(page.getByRole('link', { name: 'Explore first' })).toHaveJSProperty('href', new URL('/', page.url()).href);
-    await expect(page.getByRole('link', { name: 'Start my maker page' })).toHaveAttribute('href', /\/join\?role=maker$/);
+    await expect(page.getByRole('link', { name: 'Start my maker page' })).toHaveAttribute('href', /\/join\/maker$/);
     await expect(page.locator('input[type=email]')).toHaveCount(0);
     for (const path of ['markets', 'makers', 'watch']) {
         await expect(page.getByRole('navigation').locator('a[href$="/' + path + '"]')).toBeVisible();

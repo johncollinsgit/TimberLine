@@ -16,9 +16,52 @@
 </div>
 @endif
 
-<section><h2 id="registration">Registration</h2><p>{{ $term->registration_open?'Open for applications':'Closed for applications' }}. Leadership controls admissions; classes have no capacity limits.</p><form method="post" action="{{ $actionUrl('term') }}">@csrf<input type="hidden" name="term_id" value="{{ $term->id }}"><input type="hidden" name="open" value="{{ $term->registration_open?'0':'1' }}"><button>{{ $term->registration_open?'Close registration':'Open registration' }}</button></form><details><summary>Create the next semester</summary><form method="post" action="{{ $actionUrl('new-term') }}">@csrf<label>School year starting in <input type="number" name="year" min="2026" max="2040" value="{{ $term->school_year }}" required></label><label>Semester <select name="semester"><option value="fall">Fall</option><option value="spring">Spring of the following calendar year</option></select></label><button>Create closed semester</button></form></details></section>
-<section>
+<section x-data="{
+    query: '', payment: '', approximate: false, count: {{ $applications->count() }},
+    normalize(value) {
+        return value.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/[^\p{L}\p{N}]/gu, '')
+    },
+    filter() {
+        const needle = this.normalize(this.query)
+        const rows = Array.from(this.$el.querySelectorAll('[data-registrant]'))
+        const candidates = rows.filter(row => !this.payment || row.dataset.payment === this.payment)
+        const matching = predicate => candidates.filter(row =>
+            JSON.parse(row.dataset.registrant).some(value => predicate(this.normalize(value)))
+        )
+        let results = matching(value => value.includes(needle))
+        this.approximate = false
+        if (!results.length && /^\p{L}{5,}$/u.test(needle)) {
+            // Accept one omitted letter only when a direct search found nothing.
+            const patterns = Array.from(needle).slice(1).map((_, i) =>
+                new RegExp(needle.slice(0, i + 1) + '\\p{L}' + needle.slice(i + 1), 'u')
+            )
+            results = matching(value => patterns.some(pattern => pattern.test(value)))
+            this.approximate = results.length > 0
+        }
+        const visible = new Set(results)
+        for (const row of rows) row.hidden = !visible.has(row)
+        this.count = visible.size
+    }
+}" x-effect="filter()">
     <h2 id="applications">Applications</h2>
+    @if ($applications->isNotEmpty())
+        <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:end;margin-bottom:12px">
+            <label style="flex:1 1 280px;min-width:0">Search registrants
+                <input type="search" maxlength="80" style="display:block;width:100%" placeholder="Parent, child, email or phone" autocomplete="off" x-model="query">
+            </label>
+            <label>Payment
+                <select style="display:block" x-model="payment">
+                    <option value="">All payments</option>
+                    @foreach (['Paid', 'Unpaid', 'No charge', 'No invoice', 'Payment review', 'Checkout pending'] as $label)
+                        <option>{{ $label }}</option>
+                    @endforeach
+                </select>
+            </label>
+            <button type="button" @click="query = ''; payment = ''">Clear filters</button>
+        </div>
+        <p role="status" x-text="count ? (approximate ? 'Possible spelling match · ' : '') + count + ' of {{ $applications->count() }} applications shown' : 'No matching families. Try a shorter name or clear the filters.'"></p>
+    @endif
+    <p class="quiet">{{ $term->name }} totals</p>
     <div class="grid">
         @foreach (['pending', 'accepted', 'registered', 'declined'] as $status)
             <p><b>{{ $status === 'pending' ? $applications->whereIn('status', ['pending', 'needs_parent_review'])->count() : $applications->where('status', $status)->count() }}</b> {{ ucwords(str_replace('_', ' ', $status)) }}</p>
@@ -28,9 +71,25 @@
         <p class="notice"><strong>{{ $placementCount }} {{ Str::plural('placement request', $placementCount) }} to review</strong></p>
     @endif
     @forelse ($applications->sortByDesc(fn ($application) => $inReview($application) && $pendingPlacements($application) > 0) as $a)
-        <article>
-            <h3>{{ $families[$a['family_id']]['name'] ?? 'Family' }}</h3>
-            <p>{{ $families[$a['family_id']]['email'] ?? '' }} · {{ $a['status'] === 'needs_parent_review' ? 'Pending leadership approval' : ucwords(str_replace('_', ' ', $a['status'])) }} · ${{ number_format($a['amount_cents'] / 100, 2) }}</p>
+        @php
+            $family = $families->get($a['family_id']);
+            $contact = $a['data']['contact'] ?? [];
+            $invoice = $a['invoice'];
+            $payment = match ($invoice?->status) {
+                'paid' => 'Paid',
+                'unpaid' => 'Unpaid',
+                'open', 'creating' => 'Checkout pending',
+                null => $a['status'] === 'registered' && ! $a['amount_cents'] ? 'No charge' : 'No invoice',
+                default => 'Payment review',
+            };
+            $searchFields = array_filter([
+                $family['name'] ?? '', $family['email'] ?? '', $a['data']['guardianSignature'] ?? '',
+                ...array_column($a['data']['children'], 'name'),
+                ...\Illuminate\Support\Arr::only($contact, ['parentName', 'motherName', 'fatherName', 'spouseName', 'phone', 'motherPhone', 'fatherPhone', 'spousePhone']),
+            ], 'is_string');
+        @endphp
+        <article data-registrant="{{ json_encode(array_values($searchFields)) }}" data-payment="{{ $payment }}" style="overflow-wrap:anywhere">
+            @include('watershed.family-contact')
             @foreach (collect($a['data']['children'])->sortByDesc(fn ($child) => $child['placement_status'] === 'pending') as $child)
                 @include('watershed.application-placement', ['application' => $a, 'reviewable' => $inReview($a)])
             @endforeach
@@ -54,6 +113,7 @@
         <p>No applications yet.</p>
     @endforelse
 </section>
+<section><h2 id="registration">Registration</h2><p>{{ $term->registration_open?'Open for applications':'Closed for applications' }}. Leadership controls admissions; classes have no capacity limits.</p><form method="post" action="{{ $actionUrl('term') }}">@csrf<input type="hidden" name="term_id" value="{{ $term->id }}"><input type="hidden" name="open" value="{{ $term->registration_open?'0':'1' }}"><button>{{ $term->registration_open?'Close registration':'Open registration' }}</button></form><details><summary>Create the next semester</summary><form method="post" action="{{ $actionUrl('new-term') }}">@csrf<label>School year starting in <input type="number" name="year" min="2026" max="2040" value="{{ $term->school_year }}" required></label><label>Semester <select name="semester"><option value="fall">Fall</option><option value="spring">Spring of the following calendar year</option></select></label><button>Create closed semester</button></form></details></section>
 <section><h2 id="class-rosters">Class rosters</h2><div class="grid">@foreach($classes as $key=>$name)<div><h3>{{ $name }}</h3>@foreach($applications->whereIn('status',['accepted','registered']) as $a)@foreach($a['data']['children'] as $c)@if($c['class']===$key)<p>{{ $c['name'] }}<span class="quiet"> · {{ $a['status']==='registered'?'Complete':'Awaiting payment' }}</span></p>
 @endif
 

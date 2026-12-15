@@ -18,7 +18,7 @@
     ];
 @endphp
 <div class="notice" style="margin:12px 0;{{ $decisionPending ? 'background:#fff7e5;border:1px solid #e2bf76' : '' }}">
-    <p><strong>{{ $child['name'] }}</strong> · {{ $classes[$child['class']] }} · {{ $gradeLabel($child['grade']) }}</p>
+    <p><strong>{{ $child['name'] }}</strong> @if ($birthday) · Born {{ $birthday }} @endif · {{ $classes[$child['class']] }} · {{ $gradeLabel($child['grade']) }}</p>
     @if ($age !== null && $birthday > $assessment['cutoff'])
         <p class="quiet">Born after the September 1, {{ $term->school_year }} cutoff</p>
     @elseif ($age !== null)

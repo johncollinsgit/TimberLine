@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1734" height="907" viewBox="0 0 1734 907" role="img">
+  <title>Everbranch · A development partner who gets to know your business.</title>
+  <defs>
+    <linearGradient id="paper">
+      <stop offset="0" stop-color="#fff9eb"/>
+      <stop offset=".38" stop-color="#fff9eb" stop-opacity=".95"/>
+      <stop offset=".75" stop-color="#fff9eb" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <image href="watercolor-home/blue-ridge.webp" width="1734" height="907" preserveAspectRatio="xMidYMid slice"/>
+  <rect width="1734" height="907" fill="url(#paper)"/>
+  <image href="everbranch-lockup.svg" x="98" y="86" width="384" height="65"/>
+  <g fill="#173d31">
+    <text x="96" y="299" font-family="Georgia,serif" font-weight="bold" font-size="84" letter-spacing="-3">
+      <tspan x="96">A development partner</tspan>
+      <tspan x="96" dy="92">who gets to know</tspan>
+      <tspan x="96" dy="92">your business.</tspan>
+    </text>
+    <text x="100" y="590" font-family="Arial,sans-serif" font-size="40">
+      <tspan x="100">Custom software, websites and automation</tspan>
+      <tspan x="100" dy="52">built around your people, your needs</tspan>
+      <tspan x="100" dy="52">and the way you work.</tspan>
+    </text>
+    <text x="100" y="818" font-family="Arial,sans-serif" font-size="26" font-weight="bold">theeverbranch.com  |  Built by Evergrove Software</text>
+  </g>
+</svg>

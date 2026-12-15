@@ -20,9 +20,15 @@ class CustomerProfileController extends Controller
             'town' => 'nullable|string|max:100',
             'bio' => 'nullable|string|max:320',
             'photo' => 'nullable|file|mimes:jpeg,jpg,png,webp|max:4096|dimensions:max_width=6000,max_height=6000',
+            'interest_picker' => 'sometimes|boolean',
+            'interests' => 'sometimes|array|max:24',
+            'interests.*' => ['string', 'distinct', \Illuminate\Validation\Rule::in(app(\App\Services\Marketplace\MarketplaceShopCategories::class)->all()->pluck('slug')->all())],
             'remove_photo' => 'sometimes|boolean',
         ]);
         $fields = ['town' => $data['town'] ?? null, 'bio' => $data['bio'] ?? null];
+        if ($request->boolean('interest_picker') || isset($data['interests'])) {
+            $fields['interests'] = json_encode(array_values($data['interests'] ?? []), JSON_THROW_ON_ERROR);
+        }
         if ($request->hasFile('photo')) {
             $fields['photo'] = app(MarketplacePortrait::class)->croppedJpeg($request->file('photo'));
         } elseif ($request->boolean('remove_photo')) {

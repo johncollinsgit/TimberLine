@@ -90,63 +90,15 @@ test('public shopping guides respect each saved operator policy and leave checko
     $this->get($site.'unknown')->assertNotFound();
 });
 
-test('the welcome appears on Home for members and shoppers with a bag without interrupting other routes', function (): void {
+test('home presents destinations while legacy feed links keep their original intent', function (): void {
     $site = 'https://marketsandmakers.test';
-    $marker = 'data-market-intro';
     $fixture = marketsFixture();
-    $home = $this->get($site.'/')->assertOk()
-        ->assertSeeInOrder([$marker, 'Find us between Saturdays', 'Your local market,', 'all week long.', 'Shop local', 'Find a market', 'id="feed"'], false)
-        ->assertSeeText('small businesses')->assertSee('data-show-welcome')->assertDontSee('community-prompt');
-    expect(substr_count($home->getContent(), $marker))->toBe(1);
-    foreach (['/markets', '/makers', '/shop', '/watch', '/watch/live', '/market-feed', '/?preview=community'] as $path) {
-        $this->get($site.$path)->assertOk()->assertDontSee($marker)->assertDontSee('community-prompt');
+    $this->get($site.'/')->assertOk()->assertSee('data-home-choices')->assertSee('Real Local Stories')->assertDontSee('id="feed"', false);
+    foreach (['/stories', '/?feed=following', '/?posts=2', '/?preview=community'] as $path) {
+        $this->get($site.$path)->assertOk()->assertSee('id="feed"', false)->assertDontSee('data-home-choices');
     }
-    foreach (['/cart', '/account', '/join', '/products/'.$fixture['listing']->slug, '/makers/'.$fixture['maker']->slug, '/?feed=following'] as $path) {
-        $this->get($site.$path)->assertOk()->assertDontSee($marker);
-    }
-    $this->post($site.'/cart/add', ['listing_id' => $fixture['listing']->id, 'quantity' => 1, 'group' => 'shipping'])->assertRedirect('/cart');
-    $this->get($site.'/')->assertOk()->assertSee($marker);
-    $this->get($site.'/cart')->assertOk()->assertSee($fixture['listing']->title)->assertDontSee($marker);
-    $this->get($site.'/shop')->assertOk()->assertDontSee($marker);
-    $this->withSession(['marketplace_cart' => [], 'marketplace_identity' => $fixture['identity']->id])
-        ->get($site.'/')->assertOk()->assertSee($marker);
-    $this->get($site.'/?welcome=1')->assertOk()->assertSee($marker);
-    $this->get($site.'/?utm_source=market')->assertOk()->assertSee($marker);
-    $this->get($site.'/?posts=2')->assertOk()->assertDontSee($marker);
-    $this->get($site.'/?feed=following&welcome=1')->assertOk()->assertDontSee($marker);
-    $this->withSession(['marketplace_challenge' => 'active'])->get($site.'/')->assertOk()->assertDontSee($marker);
-});
-
-test('welcome picks link to active maker, film, local event and reviewed product only', function (): void {
-    $site = 'https://marketsandmakers.test/';
-    $maker = marketsFixture()['maker'];
-    $maker->update(['slug' => 'modern-forestry-nmeiji', 'name' => 'Modern Forestry', 'city' => 'Powdersville']);
-    $film = \App\Models\Marketplace\MakerVideo::create([
-        'maker_id' => $maker->id, 'title' => 'From an Empty Booth to a Candle Shop', 'format' => 'short',
-        'source_path' => 'private/source.mp4', 'source_type' => 'video/mp4', 'render_path' => 'final.mp4',
-        'duration' => 32, 'status' => 'approved', 'publish_at' => now(),
-    ]);
-    $event = \App\Models\Marketplace\Market::create([
-        'name' => 'Saturday Makers Market', 'slug' => 'saturday-makers-market', 'status' => 'published',
-        'address' => 'Sample SC', 'starts_at' => now()->addWeek(), 'ends_at' => now()->addWeek()->addHour(), 'created_by' => 1,
-    ]);
-    $event->source()->create([
-        'source_key' => 'fixture:event', 'source_url' => 'https://organizer.example.test/calendar',
-        'verified_on' => now()->toDateString(), 'latitude' => 34.96, 'longitude' => -82.44, 'content_hash' => hash('sha256', 'fixture-event'),
-    ]);
-    $disk = \Illuminate\Support\Facades\Storage::fake('marketplace_video');
-    $this->get($site)->assertOk()->assertDontSee('data-welcome-post');
-    $disk->put('final.mp4', 'published fixture');
-    $home = $this->get($site)->assertOk()
-        ->assertSeeInOrder(['class="welcome-pick"', '/watch/'.$film->id, $film->title, '/markets/'.$event->slug, $event->name, 'Christmas Garland', 'Meet John and Sarah'], false);
-    expect(substr_count($home->getContent(), 'class="welcome-pick"'))->toBe(4);
-    $home->assertSee('data-welcome-post="post-video-'.$film->id.'"', false)->assertSee('class="craft-post welcome-repeat"', false);
-    $event->update(['status' => 'cancelled']);
-    $film->update(['publish_at' => now()->addDay()]);
-    $home = $this->get($site)->assertOk()->assertDontSeeText($event->name)->assertDontSeeText($film->title);
-    expect(substr_count($home->getContent(), 'class="welcome-pick"'))->toBe(2);
-    $maker->update(['status' => 'pending']);
-    $this->get($site)->assertOk()->assertDontSee('class="welcome-pick"', false)->assertDontSeeText('Meet John and Sarah');
+    $this->withSession(['marketplace_identity' => $fixture['identity']->id])->get($site.'/')->assertSee('data-home-choices');
+    $this->get($site.'/?q=mug')->assertRedirect($site.'/shop?q=mug');
 });
 
 function marketsCheckout(array $fixture, int $quantity = 1, string $group = 'shipping'): Checkout
@@ -190,7 +142,7 @@ function marketsRefund(array $provider, int $quantity = 1): array
 
 test('only the independently configured marketplace host serves the storefront and isolates app routes', function (): void {
     marketsFixture();
-    $this->get('https://marketsandmakers.test/')->assertOk()->assertSee('The maker feed')->assertSee('Fictional ceramic mug');
+    $this->get('https://marketsandmakers.test/')->assertOk()->assertSee('data-home-choices')->assertSee('Shop Online');
     $this->get('https://marketsandmakers.test/login')->assertNotFound();
     $this->get('https://marketsandmakers.test/marketplace/operations')->assertNotFound();
     $this->get('https://unrelated.invalid/products/ceramic-mug')->assertNotFound();
@@ -290,7 +242,7 @@ test('a shopper can move between goods, the public people behind a maker, approv
     $this->get($base.'/products/'.$listing->slug)->assertOk()->assertSee('data-product-market-map', false)
         ->assertSee('data-lng="-82.4375', false)->assertSee('/markets/december-market', false);
     $this->get($base.'/markets/december-market')->assertOk()->assertSee($profile, false);
-    $this->withSession(['marketplace_identity' => null])->get($base.'/community?maker='.$maker->slug)->assertOk()->assertSee('Sign in to post, comment or like');
+    $this->withSession(['marketplace_identity' => null])->get($base.'/community?maker='.$maker->slug)->assertOk()->assertSee('Sign in to comment or like');
     $market->makers()->updateExistingPivot($maker, ['status' => 'requested']);
     $this->withSession(['marketplace_identity' => $owner->id])->post($personSetting, ['mode' => 'off'])->assertRedirect();
     $this->get($base.$good)->assertOk()->assertDontSee('/markets/december-market', false)->assertDontSee('/makers/'.$person->slug, false);
@@ -510,15 +462,19 @@ test('a customer can start a business workspace on the same account and an exist
 test('individual shoppers join by email and keep a private profile and followed makers without a seller membership', function (): void {
     $f = marketsFixture();
     $base = 'https://marketsandmakers.test';
-    $this->get($base.'/join')->assertOk()->assertSee('Email me a link to join');
+    $this->get($base.'/join')->assertOk()->assertSee('href="'.$base.'/join/shopper"', false);
+    $this->get($base.'/join/shopper')->assertOk()->assertSee('action="'.$base.'/join/shopper"', false)->assertSee('Continue with email');
     $this->post($base.'/account/profile', ['name' => 'Guest'])->assertForbidden();
     $this->get($base.'/account/photo')->assertForbidden();
     \Illuminate\Support\Facades\Mail::fake();
-    $this->post($base.'/account/link', ['email' => 'collector@example.test', 'role' => 'customer'])->assertRedirect('/account');
+    $this->post($base.'/join/shopper', ['email' => 'collector@example.test'])->assertRedirect('/account');
     $mail = \Illuminate\Support\Facades\Mail::sent(\App\Mail\MarketplaceSignInMail::class)->first();
     $this->get($mail->signInUrl)->assertOk();
     expect(Identity::where('email', 'collector@example.test')->exists())->toBeFalse();
-    $this->post($mail->signInUrl)->assertRedirect('/account');
+    $this->post($mail->signInUrl)->assertRedirect($base.'/account/set-password');
+    $password = 'a fictional collector password';
+    $this->post($base.'/account/set-password', ['password' => $password, 'password_confirmation' => $password])
+        ->assertRedirect($base.'/account');
     $shopper = Identity::where('email', 'collector@example.test')->firstOrFail();
     expect($shopper->memberships()->count())->toBe(0);
     $this->post($base.'/account/profile', ['name' => 'Clay Collector', 'town' => 'Easley', 'bio' => 'I collect handmade cups.'])->assertRedirect();
@@ -555,9 +511,9 @@ test('the feed mixes approved makers and goods and follows stay scoped to the si
     $this->post($followUrl, ['following' => 1])->assertForbidden();
     $this->withSession(['marketplace_identity' => $one['identity']->id]);
     $this->post($followUrl, ['following' => 1, 'feed' => 'all', 'posts' => 1, 'post_anchor' => 'post-maker-'.$one['maker']->id])
-        ->assertRedirect(route('marketplace.public.home', ['posts' => 1]).'#post-maker-'.$one['maker']->id);
+        ->assertRedirect(route('marketplace.public.stories', ['posts' => 1]).'#post-maker-'.$one['maker']->id);
     $this->post($followUrl, ['following' => 1])->assertRedirect();
-    $page = $this->get($following)->assertOk()->assertSeeText('All makers')->assertDontSee('class="feed-tabs"', false)->viewData('posts')->getCollection();
+    $page = $this->get($following)->assertOk()->assertSeeText('Discover')->assertDontSee('class="feed-tabs"', false)->viewData('posts')->getCollection();
     expect($page->pluck('kind')->sort()->values()->all())->toBe(['listing', 'maker'])
         ->and($page->pluck('maker.id')->unique()->values()->all())->toBe([$one['maker']->id]);
     $this->withSession(['marketplace_identity' => $two['identity']->id]);
@@ -589,7 +545,7 @@ test('feed continuation preserves the followed audience, real fallback links and
     expect($data->headers->get('Cache-Control'))->toContain('private', 'no-store');
     expect($data->json('html'))->toContain('Ceramic 7', 'Ceramic 8', 'name="posts" value="2"')
         ->not->toContain('<footer', 'data-market-intro', $other['maker']->slug);
-    $this->get($next)->assertOk()->assertSeeText('Newer posts')->assertDontSee('data-feed-next');
+    $this->get($next)->assertOk()->assertSeeText('Newer stories')->assertDontSee('data-feed-next');
     $this->withSession(['marketplace_identity' => $other['identity']->id]);
     $empty = $this->getJson($url)->assertOk()->assertJsonPath('next', null);
     expect(trim($empty->json('html')))->toBe('')
