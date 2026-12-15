@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Marketplace\Audit;
 use App\Models\Marketplace\BoothInvoice;
 use App\Models\Marketplace\Identity;
 use App\Models\Marketplace\Market;
@@ -47,7 +48,7 @@ beforeEach(function (): void {
     Http::preventStrayRequests();
     Queue::fake();
     config(['marketplace.booth_invoices' => true, 'pos_live.enabled' => true, 'pos_live.square_environment' => 'sandbox',
-        'pos_live.runtime_id' => 'market_qa_2026', 'marketplace.booth_signature_key' => 'fake-hook-key', 'enterprise.runtime' => false,
+        'pos_live.runtime_id' => 'market_qa_2026', 'pos_live.square_application_id' => 'TEST-APP', 'marketplace.booth_signature_key' => 'fake-hook-key', 'enterprise.runtime' => false,
         'marketplace.booth_deposits' => true, 'marketplace_alerts.email_enabled' => false,
         'database.connections.booth_pos_test' => ['driver' => 'sqlite', 'database' => ':memory:', 'prefix' => '']]);
 
@@ -117,11 +118,14 @@ beforeEach(function (): void {
             $state->version++;
         }
         $payload = match ($path) {
-            '/oauth2/token/status' => ['merchant_id' => 'SHOP', 'scopes' => $state->scopes ?? ['PAYMENTS_READ', 'PAYMENTS_WRITE', 'PAYMENTS_WRITE_ADDITIONAL_RECIPIENTS']],
+            '/oauth2/token/status' => ['merchant_id' => $state->merchant ?? 'SHOP', 'client_id' => $state->app ?? 'TEST-APP',
+                'scopes' => $state->scopes ?? ['PAYMENTS_READ', 'PAYMENTS_WRITE', 'PAYMENTS_WRITE_ADDITIONAL_RECIPIENTS']],
             '/v2/payments' => ['payment' => ['id' => 'BOOKING']],
             '/v2/payments/BOOKING' => ['payment' => ['id' => 'BOOKING', 'status' => 'COMPLETED',
                 'location_id' => $state->paymentLocation, 'reference_id' => $state->calls['/v2/payments'][0]['reference_id'],
-                'amount_money' => ['amount' => 7175, 'currency' => $state->paymentCurrency],
+                'application_details' => ['application_id' => $state->paymentApp ?? 'TEST-APP'], 'source_type' => 'CARD',
+                'total_money' => ['amount' => $state->total ?? 7175, 'currency' => $state->paymentCurrency],
+                'amount_money' => ['amount' => $state->total ?? 7175, 'currency' => $state->paymentCurrency],
                 'app_fee_money' => ['amount' => $state->appFee ?? 175, 'currency' => 'USD']]],
             '/v2/refunds' => ['refund' => ['id' => 'CREDIT']],
             '/v2/refunds/CREDIT' => ['refund' => ['id' => 'CREDIT', 'payment_id' => 'BOOKING', 'status' => $state->refundState ?? 'COMPLETED',
@@ -301,22 +305,42 @@ it('locks the verified paid workspace rate to the enrolled event only', function
     Http::assertNothingSent();
 });
 
-it('refuses sandbox actions while disabled, in production, outside organizer access and without fee scopes', function () {
-    $request = ['action' => 'sandbox-pay', 'test' => 1] + $this->issue;
+it('rejects organizer-initiated payments, disabled paths, stale terms and the wrong sandbox shop or app', function () {
+    $offer = $this->vendor->privateUrl();
+    $request = ['action' => 'sandbox-pay', 'fee_consent' => 1, 'revision' => $this->vendor->revision, 'offer' => str_repeat('a', 64)];
     $this->withSession($this->org)->post($this->payments, $request)->assertForbidden();
+    $this->post($offer, $request)->assertForbidden();
     config(['marketplace.booth_sandbox_fees' => true, 'pos_live.square_environment' => 'production']);
-    $this->post($this->payments, $request)->assertForbidden();
+    $this->post($offer, $request)->assertForbidden();
     $this->post($this->payments, ['action' => 'sandbox-refund', 'credit_id' => 1, 'test' => 1])->assertForbidden();
     config(['pos_live.square_environment' => 'sandbox']);
-    $this->withSession(['marketplace_identity' => $this->member->id])->post($this->payments, $request)->assertNotFound();
-    $this->withSession($this->org)->post($this->payments, $request)->assertNotFound();
+    $this->post($this->payments, $request)->assertForbidden();
+    $this->post($offer, $request)->assertConflict();
     Http::assertNothingSent();
     PilotPolicy::publish(['first_event_free' => false], 1, User::findOrFail($this->binding->actor_user_id));
     $plans = app(MarketPlan::class);
     $quote = $plans->quote($this->market->id, $this->organizer->id);
     $plans->enroll($this->market->id, $this->organizer, $quote['cap'], $quote['fingerprint'], 'vendor');
+    $this->post($offer, $request)->assertConflict();
+    $request['offer'] = $this->get($offer)->assertOk()->viewData('booking')['signature'];
+    $this->post($this->host.'/vendor-offer/'.$this->vendor->id, $request)->assertNotFound();
+    $this->post($offer, ['fee_consent' => 0] + $request)->assertSessionHasErrors('fee_consent');
+    $this->post($offer, ['revision' => 1] + $request)->assertConflict();
+    $this->post(($this->offer)('Other')->privateUrl(), $request)->assertConflict();
+    $original = $this->binding->payload;
+    $this->binding->update(['payload' => ['merchant' => 'CHANGED'] + $original]);
+    $this->post($offer, $request)->assertConflict();
+    $this->binding->update(['payload' => $original]);
+    Http::assertNothingSent();
+    $this->provider->merchant = 'UNRELATED';
+    $this->post($offer, $request)->assertConflict();
+    $this->provider->merchant = 'SHOP';
+    $this->provider->app = 'UNRELATED';
+    $this->post($offer, $request)->assertConflict();
+    $this->provider->app = 'TEST-APP';
     $this->provider->scopes = ['PAYMENTS_WRITE', 'PAYMENTS_READ'];
-    $this->post($this->payments, $request)->assertConflict();
+    $this->post($offer, $request)->assertConflict();
+    expect(Operation::where('kind', 'booth_sandbox_payment')->count())->toBe(0);
     expect($this->provider->calls)->not->toHaveKey('/v2/payments');
     expect($this->vendor->refresh()->paid_cents)->toBe(0);
 });
@@ -329,18 +353,26 @@ it('verifies a sandbox application fee and refunds only the vendor excess once w
     $quote = $plans->quote($this->market->id, $this->organizer->id);
     $plans->enroll($this->market->id, $this->organizer, 100, $quote['fingerprint'], 'vendor');
     $this->withSession($this->org)->get($this->payments)->assertOk()->assertSee('Square Sandbox')->assertSee('$1.75 vendor fee');
-    $request = ['action' => 'sandbox-pay', 'test' => 1, 'source_id' => 'ignored', 'amount_money' => 1] + $this->issue;
+    $offer = $this->vendor->privateUrl();
+    $booking = $this->get($offer)->assertOk()->assertSee('Booking fee $1.75')->assertSee('Test payment · $71.75')->viewData('booking');
+    $request = ['action' => 'sandbox-pay', 'fee_consent' => 1, 'offer' => $booking['signature'], 'revision' => $this->vendor->revision,
+        'source_id' => 'ignored', 'amount_money' => 1, 'location_id' => 'UNRELATED'];
     $provider = $this->provider;
     $provider->appFee = 99;
-    $this->post($this->payments, $request)->assertConflict();
+    $this->post($offer, $request)->assertConflict();
     expect($this->vendor->refresh()->paid_cents)->toBe(0);
     $this->post($this->payments, $this->issue)->assertSessionHasErrors('invoice');
     $provider->appFee = 175;
-    $this->post($this->payments, $request)->assertRedirect()->assertSessionHasNoErrors();
-    $this->post($this->payments, $request)->assertConflict();
-    expect($provider->calls['/v2/payments'])->toHaveCount(2)
-        ->and($provider->calls['/v2/payments'][0])->toBe($provider->calls['/v2/payments'][1])
-        ->toMatchArray(['source_id' => 'cnon:card-nonce-ok', 'amount_money' => ['amount' => 7175, 'currency' => 'USD'],
+    $provider->paymentApp = 'WRONG';
+    $this->post($offer, $request)->assertConflict();
+    $provider->paymentApp = 'TEST-APP';
+    $this->post($offer, $request)->assertRedirect()->assertSessionHasNoErrors();
+    $this->post($offer, $request)->assertConflict();
+    expect(Audit::where('action', 'market.booking_consent')->count())->toBe(1)
+        ->and(Operation::where('kind', 'booth_sandbox_payment')->sole()->result)->toMatchArray(['organizer_before_processing_cents' => 7000, 'app_fee_cents' => 175])
+        ->and($provider->calls['/v2/payments'])->toHaveCount(1)
+        ->and($provider->calls['/v2/payments/BOOKING'])->toHaveCount(3)
+        ->and($provider->calls['/v2/payments'][0])->toMatchArray(['location_id' => 'LOCATION', 'source_id' => 'cnon:card-nonce-ok', 'amount_money' => ['amount' => 7175, 'currency' => 'USD'],
             'app_fee_money' => ['amount' => 175, 'currency' => 'USD']])
         ->and($this->vendor->refresh()->paid_cents)->toBe(7000)->and($this->vendor->status)->toBe('confirmed')
         ->and(BoothInvoice::count())->toBe(0);
@@ -361,8 +393,41 @@ it('verifies a sandbox application fee and refunds only the vendor excess once w
     $provider->refundState = 'COMPLETED';
     $this->post($this->payments, $refund)->assertRedirect()->assertSessionHasNoErrors();
     $this->post($this->payments, $refund)->assertConflict();
-    expect($provider->calls['/v2/refunds'])->toHaveCount(2)
-        ->and($provider->calls['/v2/refunds'][0])->toBe($provider->calls['/v2/refunds'][1])
+    expect($provider->calls['/v2/refunds'])->toHaveCount(1)
+        ->and($provider->calls['/v2/refunds/CREDIT'])->toHaveCount(2)
+        ->and($provider->calls['/v2/refunds'][0])
         ->toMatchArray(['payment_id' => 'BOOKING', 'amount_money' => ['amount' => 75, 'currency' => 'USD'], 'app_fee_money' => ['amount' => 75, 'currency' => 'USD']])
         ->and($credit->refresh()->status)->toBe('refunded')->and($this->vendor->refresh()->balanceCents())->toBe(0);
 });
+
+it('routes the agreed shares to the original sandbox location and reuses one intent after a lost response', function (string $payer, int $total, int $merchant, int $credit) {
+    config(['marketplace.booth_sandbox_fees' => true]);
+    PilotPolicy::publish(['first_event_free' => false, 'booth_cap_cents' => 100, 'booth_retail_cap_cents' => 100], 1, User::findOrFail($this->binding->actor_user_id));
+    $plans = app(MarketPlan::class);
+    $terms = $plans->quote($this->market->id, $this->organizer->id);
+    $plans->enroll($this->market->id, $this->organizer, $terms['cap'], $terms['fingerprint'], $payer);
+    $offer = $this->vendor->privateUrl();
+    $quote = $this->get($offer)->assertOk()->viewData('booking');
+    expect($quote)->toMatchArray(['total' => $total, 'fee' => $total - 7000, 'location' => 'TION']);
+    $body = ['action' => 'sandbox-pay', 'fee_consent' => 1, 'offer' => $quote['signature'], 'revision' => $this->vendor->revision];
+    $this->provider->total = $total;
+    $this->provider->failed = '/v2/payments';
+    $this->post($offer, $body)->assertRedirect()->assertSessionHasErrors('payment');
+    $this->get($offer)->assertOk()->assertSee('Check original test payment');
+    $this->provider->failed = null;
+    $this->post($offer, $body)->assertRedirect()->assertSessionHasNoErrors();
+    $this->get($offer)->assertOk()->assertSee('Sandbox receipt')->assertDontSee('name="fee_consent"', false);
+    $attempts = $this->provider->calls['/v2/payments'];
+    expect($attempts)->toHaveCount(2)->and($attempts[0])->toBe($attempts[1])
+        ->and($attempts[0])->toMatchArray(['location_id' => 'LOCATION', 'amount_money' => ['amount' => $total, 'currency' => 'USD'],
+            'app_fee_money' => ['amount' => 175, 'currency' => 'USD']])
+        ->and(Operation::where('kind', 'booth_sandbox_payment')->sole()->result['organizer_before_processing_cents'])->toBe($merchant)
+        ->and($this->vendor->refresh()->paid_cents)->toBe(7000);
+    $this->travelTo($this->market->ends_at->copy()->addHour());
+    $day = $this->market->ends_at->copy()->setTimezone('America/New_York')->toDateString();
+    $this->withSession($this->org)->post($this->base.'/closeout', ['day' => $day, 'complete' => 1, 'opening' => 0,
+        'counted' => 0, 'version' => 0, 'source' => 'report'])->assertRedirect()->assertSessionHasNoErrors();
+    expect(Operation::where('kind', 'booth_sandbox_organizer_credit')->sole()->payload['cents'])->toBe($credit)
+        ->and(Operation::where('kind', 'booth_sandbox_credit')->first()?->payload['cents'] ?? 0)->toBe(75 - $credit);
+    $this->get($this->payments)->assertOk()->assertSee('Organizer credit');
+})->with([['split', 7087, 6912, 38], ['organizer', 7000, 6825, 75]]);

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Marketplace;
 
+use App\Models\Marketplace\LedgerEntry;
 use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\Operation;
 use App\Models\Marketplace\Order;
@@ -30,15 +31,25 @@ class MarketplaceLabelController
     {
         [$maker,$order,$boxes] = $this->context($request, $id, $order);
         $lines = $order->lines()->where('maker_id', $id)->get()->keyBy('listing_id');
+        $shippingCredit = $lines->sum('shipping_credit_cents') + LedgerEntry::where('maker_id', $id)
+            ->whereIn('order_line_id', $lines->pluck('id'))->where('kind', 'shipping_refund')->sum('amount_cents');
         $history = Operation::where('kind', MarketplaceLabels::KIND)->whereIn('subject_id', $lines->pluck('id'))->get();
         $adjustments = Operation::where('kind', 'fedex_adjustment')->whereIn('subject_id', $history->pluck('id'))->get();
         $blocked = ! $order->test_mode && $this->labels->blocked($id);
-        $buy = $maker->status === 'approved' && ! $blocked && ! $order->review_required && ! $lines->contains(fn ($line) => $line->fulfilled_at || $line->refunded_quantity)
+        $matches = $this->labels->contentsMatch($lines, $boxes);
+        $eligible = $maker->status === 'approved' && ! $blocked && ! $order->review_required && $order->status === 'paid'
+            && ! $lines->contains(fn ($line) => $line->fulfilled_at)
             && config('marketplace.fedex.labels') && app(MarketplaceFedEx::class)->configured()
             && ($order->test_mode || config('marketplace.fedex.live_verified'))
             && ! $boxes->contains(fn ($box) => in_array($box['operation']?->status, MarketplaceLabels::HOLDS, true));
 
-        return response()->view('marketplace.labels', compact('maker', 'order', 'boxes', 'lines', 'adjustments', 'blocked', 'buy', 'history'))->header('Cache-Control', 'private, no-store');
+        $buy = $eligible && $matches;
+        $repack = ! $matches && $eligible && ! $this->labels->active($lines->first())
+            && $lines->contains(fn ($line) => $line->refunded_quantity > 0)
+            && $lines->contains(fn ($line) => $line->quantity > $line->refunded_quantity)
+            ? $this->labels->repackVersion($lines, $boxes) : null;
+
+        return response()->view('marketplace.labels', compact('maker', 'order', 'boxes', 'lines', 'adjustments', 'blocked', 'buy', 'history', 'matches', 'repack', 'shippingCredit'))->header('Cache-Control', 'private, no-store');
     }
 
     public function update(Request $request, int $id, int $order): RedirectResponse
@@ -46,10 +57,13 @@ class MarketplaceLabelController
         [, $order,$boxes] = $this->context($request, $id, $order);
         $identity = $this->access->identity($request)->id;
         $input = $request->validate([
-            'handoff' => 'nullable|string|size:64', 'quote' => 'nullable|uuid', 'action' => 'required|in:buy,void,refresh,ship,replace', 'index' => 'required_unless:action,ship|integer|min:0',
+            'handoff' => 'nullable|string|size:64', 'quote' => 'nullable|uuid', 'action' => 'required|in:buy,void,refresh,ship,replace,repack',
+            'version' => 'required_if:action,repack|string|size:64', 'index' => 'required_unless:action,ship,repack|integer|min:0',
             'accepted' => 'required_if:action,buy|integer|min:1', 'confirm' => 'required_if:action,void,ship|accepted_if:action,void,ship',
         ]);
-        if ($input['action'] === 'ship') {
+        if ($input['action'] === 'repack') {
+            $this->labels->repack($order, $id, $identity, $input['version']);
+        } elseif ($input['action'] === 'ship') {
             $this->labels->dispatch($order, $id, $identity, $input['handoff'] ?? null);
         } else {
             $box = $boxes->get($input['index']);
@@ -74,11 +88,12 @@ class MarketplaceLabelController
         $box = $boxes->get($index);
         abort_unless($box, 404);
         abort_if($order->review_required || $order->status !== 'paid', 409, 'Review this shipment before packing.');
-        $lines = $order->lines()->where('maker_id', $id)->whereIn('listing_id', array_keys($box['items']))->get()->keyBy('listing_id');
+        $lines = $order->lines()->where('maker_id', $id)->get()->keyBy('listing_id');
+        abort_unless($this->labels->contentsMatch($lines, $boxes), 409, 'Repack the remaining items before printing.');
         $items = [];
         foreach ($box['items'] as $listingId => $quantity) {
             $line = $lines->get($listingId);
-            abort_unless($line && $quantity > 0 && $quantity <= $line->quantity && ! $line->refunded_quantity, 409, 'Reconcile changed items before packing.');
+            abort_unless($line && $quantity > 0 && $quantity <= $line->quantity - $line->refunded_quantity, 409, 'Reconcile changed items before packing.');
             $items[] = ['name' => $line->title, 'quantity' => $quantity];
         }
         abort_unless($items, 409);
@@ -93,7 +108,8 @@ class MarketplaceLabelController
 
     public function print(Request $request, int $id, int $order, int $index): Response
     {
-        [,,$boxes] = $this->context($request, $id, $order);
+        [, $order, $boxes] = $this->context($request, $id, $order);
+        abort_unless($this->labels->contentsMatch($order->lines()->where('maker_id', $id)->get(), $boxes), 409, 'Review the changed order before printing.');
         $op = $boxes->get($index)['operation'] ?? null;
         abort_unless($op, 404);
 

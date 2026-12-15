@@ -80,7 +80,8 @@ function mmFedExOrder(bool $live = false): object
             return Http::response('%PDF-1.4 test');
         }
         if ($request->url() === 'https://api.easypost.com/v2/shipments') {
-            expect($request->data()['shipment']['parcel'])->toBe($parcel);
+            expect($request->data()['shipment']['parcel'])->toEqual($provider->repacked ?? $parcel);
+            expect($request->data()['shipment']['to_address'])->toBe($address);
 
             return Http::response(['id' => 'shp_box3', 'mode' => 'test', 'rates' => [['id' => 'rate_box3', 'carrier' => 'FedEx', 'carrier_account_id' => 'ca_testfixture', 'currency' => 'USD', 'service' => 'FEDEX_GROUND', 'rate' => '7.10']]]);
         }
@@ -100,7 +101,7 @@ function mmFedExOrder(bool $live = false): object
         }
         $rate = ['id' => 'rate_box'.$i, 'carrier' => 'FedEx', 'carrier_account_id' => 'ca_testfixture', 'currency' => 'USD', 'service' => 'FEDEX_GROUND', 'rate' => $i === '3' ? '7.10' : '6.25'];
         $shipment = ['id' => 'shp_box'.$i, 'mode' => $live ? 'production' : 'test', 'from_address' => $address, 'to_address' => $address, 'return_address' => $address,
-            'parcel' => $parcel, 'rates' => [$rate], 'status' => $provider->state[$i] ?? 'pre_transit', 'refund_status' => $provider->refund];
+            'parcel' => $i === '3' ? ($provider->repacked ?? $parcel) : $parcel, 'rates' => [$rate], 'status' => $provider->state[$i] ?? 'pre_transit', 'refund_status' => $provider->refund];
         if (in_array($i, $provider->bought, true)) {
             $shipment += ['selected_rate' => $rate, 'tracking_code' => '123456789'.$i, 'postage_label' => ['id' => 'pl_box'.$i, 'label_url' => $provider->url]];
         }
@@ -366,5 +367,102 @@ it('does not imply a carrier scan when a maker entered their own tracking', func
     $this->get($history.'/'.$f->order->id)->assertOk()->assertSee('MANUAL123')->assertSee('Handoff reported by maker');
     $this->travel(45)->minutes();
     $this->artisan('marketplace:fedex-tracking')->assertSuccessful();
+    Http::assertNothingSent();
+});
+
+function mmRepackSettings(object $f): void
+{
+    $address = $f->checkout->snapshot['carrier']['destination'];
+    $id = $f->line->listing_id;
+    \App\Models\Marketplace\Listing::create([
+        'id' => $id, 'maker_id' => $f->maker->id, 'slug' => 'cedar-candle', 'title' => $f->line->title, 'category' => 'Candles',
+        'description' => 'Test candle', 'images' => [], 'price_cents' => 1000, 'stock_quantity' => 4,
+        'shipping' => true, 'status' => 'approved', 'revision' => 1, 'published_revision' => 1,
+    ]);
+    $f->maker->update(['private_details' => ['delivery' => [
+        'shipping' => true, 'origin' => $address,
+        'packages' => ['small' => ['length' => 10, 'width' => 7, 'height' => 5, 'capacity' => 2, 'weight' => 2]],
+        'items' => [$id => ['package' => 'small', 'length' => 4, 'width' => 2, 'height' => 2, 'weight' => 8]],
+    ]]]);
+    $f->provider->repacked = ['weight' => 10, 'length' => 10, 'width' => 7, 'height' => 5];
+}
+
+it('repackages only remaining paid units after a confirmed void and keeps every other maker unchanged', function () {
+    $f = mmFedExOrder();
+    mmRepackSettings($f);
+    $receipt = $f->checkout->snapshot;
+    $op = $this->labels->buy($f->order, $f->maker->id, 0, 625, $f->owner->id);
+    $f->line->update(['refunded_quantity' => 1]);
+    $this->withSession(['marketplace_identity' => $f->owner->id]);
+    $this->get($f->url)->assertOk()->assertSee('Order changed')->assertSee('Do not use')->assertDontSee('labels ready')->assertDontSee('Repack and check')->assertDontSee('Open printable PDF');
+    $this->get($f->url.'/0/print')->assertStatus(409);
+    $this->get($f->url.'/0/slip')->assertStatus(409);
+    $op = $this->labels->requestVoid($op, $f->owner->id);
+    $this->post($f->url, ['action' => 'repack', 'version' => str_repeat('a', 64)])->assertSessionHasErrors('shipping');
+    $f->provider->refund = 'refunded';
+    $this->labels->refresh($op);
+    $f->provider->refund = null;
+    $page = $this->get($f->url)->assertOk()->assertSee('Repack and check FedEx rates');
+    preg_match('/name="version" value="([a-f0-9]{64})"/', $page->getContent(), $version);
+    $data = ['action' => 'repack', 'version' => $version[1], 'destination' => 'Forged', 'quantity' => 3];
+    $this->post($f->url, $data)->assertRedirect()->assertSessionHasNoErrors();
+    $this->post($f->url, $data)->assertSessionHasErrors('shipping');
+    $this->get($f->url)->assertOk()->assertSee('7.10')->assertSee('10 oz')->assertDontSee('Order changed');
+    $boxes = $this->labels->boxes($f->order, $f->maker->id);
+    $plan = $boxes->first()['quote'];
+    expect($boxes)->toHaveCount(1)
+        ->and($boxes->first()['items'])->toBe([$f->line->listing_id => 1])
+        ->and($plan->kind)->toBe('fedex_repack')
+        ->and($this->labels->boxes($f->order, $f->other->id)->first()['shipment_id'])->toBe('shp_box1')
+        ->and($f->checkout->fresh()->snapshot)->toBe($receipt)
+        ->and($f->provider->bought)->toBe(['0']);
+    $this->get($f->url.'/0/slip')->assertOk()->assertSee('Box 1 of 1')->assertSee('<td>1</td>', false)->assertDontSee('Soap');
+    $this->post($f->url, ['action' => 'buy', 'index' => 0, 'accepted' => 625])->assertStatus(409);
+    $this->post($f->url, ['action' => 'buy', 'index' => 0, 'accepted' => 710, 'quote' => $plan->uuid])->assertRedirect()->assertSessionHasNoErrors();
+    $boxes = $this->labels->boxes($f->order, $f->maker->id);
+    $this->post($f->url, ['action' => 'ship', 'confirm' => '1', 'handoff' => MarketplaceLabels::handoff($boxes)])->assertSessionHasNoErrors();
+    expect($f->provider->bought)->toBe(['0', '3'])
+        ->and($f->line->fresh()->fulfilled_at)->not->toBeNull()
+        ->and($f->order->lines()->where('maker_id', $f->other->id)->first()->fulfilled_at)->toBeNull()
+        ->and(LedgerEntry::whereIn('kind', ['postage', 'postage_void'])->sum('amount_cents'))->toBe(-710);
+});
+
+it('shows only the remaining shipping credit for this shop after a shipping refund', function () {
+    $f = mmFedExOrder();
+    foreach ($f->order->lines as $line) {
+        LedgerEntry::create(['source_key' => 'shiprefund:test:'.$line->id, 'maker_id' => $line->maker_id, 'order_line_id' => $line->id,
+            'kind' => 'shipping_refund', 'amount_cents' => -300]);
+    }
+    $this->withSession(['marketplace_identity' => $f->owner->id])->get($f->url)->assertOk()
+        ->assertSee('9.50 shipping credit')->assertDontSee('12.50 shipping credit');
+    expect($f->line->fresh()->shipping_credit_cents)->toBe(1250);
+});
+
+it('refuses repacking on a carrier account using the wrong mode', function () {
+    $f = mmFedExOrder(true);
+    mmRepackSettings($f);
+    $f->line->update(['refunded_quantity' => 1]);
+    $version = $this->labels->repackVersion($f->order->lines()->where('maker_id', $f->maker->id)->get(), $this->labels->boxes($f->order, $f->maker->id));
+    $this->withSession(['marketplace_identity' => $f->owner->id])->post($f->url, ['action' => 'repack', 'version' => $version])->assertSessionHasErrors('shipping');
+    Http::assertNothingSent();
+});
+
+it('rejects stale, foreign, unpaid, fully canceled or disputed repacks before asking for rates', function () {
+    $f = mmFedExOrder();
+    mmRepackSettings($f);
+    $f->line->update(['refunded_quantity' => 1]);
+    $revision = fn () => $this->labels->repackVersion(collect([$f->line]), $this->labels->boxes($f->order, $f->maker->id));
+    $version = $revision();
+    $this->withSession(['marketplace_identity' => $f->buyer->id])->post($f->url, ['action' => 'repack', 'version' => $version])->assertForbidden();
+    $this->withSession(['marketplace_identity' => $f->owner->id])->post($f->url, ['action' => 'repack', 'version' => str_repeat('0', 64)])->assertSessionHasErrors('shipping');
+    foreach ([['status' => 'pending'], ['status' => 'paid', 'review_required' => true]] as $changes) {
+        $f->order->update($changes);
+        $this->post($f->url, ['action' => 'repack', 'version' => $version])->assertSessionHasErrors('shipping');
+    }
+    $f->order->update(['review_required' => false]);
+    $f->line->update(['refunded_quantity' => 2]);
+    $this->post($f->url, ['action' => 'repack', 'version' => $revision()])->assertSessionHasErrors('shipping');
+    $this->get($f->url)->assertOk()->assertSee('No items remain')->assertDontSee('Repack and check');
+    expect(Operation::where('kind', 'fedex_repack')->count())->toBe(0);
     Http::assertNothingSent();
 });

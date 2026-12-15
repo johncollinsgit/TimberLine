@@ -45,7 +45,7 @@
     $update = route('marketplace.public.maker.labels.update',[$maker->id,$order->id]);
     $destination = $order->checkout->snapshot['carrier']['destination'];
     $next = $buy ? $boxes->filter(fn ($box) => ! $box['operation'] || $box['operation']->status === 'voided')->keys()->first() : null;
-    $ready = $boxes->every(fn ($box) => $box['operation']?->status === 'purchased');
+    $ready = $matches && $boxes->every(fn ($box) => $box['operation']?->status === 'purchased');
     $count = $boxes->filter(fn ($box) => in_array($box['operation']?->status,['purchased','shipped','delivered'],true))->count();
 @endphp
 <div class="fedex-desk">
@@ -59,8 +59,8 @@
         <p>{{ implode(', ',array_filter([$destination['street1'],$destination['street2'] ?? null,$destination['city']])) }}, {{ $destination['state'] }} {{ $destination['zip'] }}</p>
     </div>
     <div class="balance">
-        <strong>{{ $count }} of {{ $boxes->count() }} labels ready &middot; &#36;{{ number_format($lines->sum('shipping_credit_cents')/100,2) }} shipping credit</strong>
-        <progress value="{{ $count }}" max="{{ $boxes->count() }}" aria-label="Labels ready"></progress>
+        <strong>@if($matches){{ $count }} of {{ $boxes->count() }} labels ready &middot; @endif &#36;{{ number_format($shippingCredit/100,2) }} shipping credit</strong>
+        @if($matches)<progress value="{{ $count }}" max="{{ $boxes->count() }}" aria-label="Labels ready"></progress>@endif
     </div>
     @if($order->test_mode)
         <span class="stamp">Test only. Do not ship.</span>
@@ -76,15 +76,36 @@
         <p>FedEx {{ $adjustment->payload['delta'] > 0 ? 'credit' : 'charge' }} &middot; &#36;{{ number_format(abs($adjustment->payload['delta'])/100,2) }} &middot; {{ $adjustment->payload['reference'] }}</p>
     @endforeach
 </section>
+@if(! $matches && ! $lines->contains(fn ($line) => $line->fulfilled_at))
+<section class="panel wide">
+    <h2>Order changed</h2>
+    @php($remaining = $lines->filter(fn ($line) => $line->quantity > $line->refunded_quantity))
+    @if($remaining->isEmpty())
+        <p>No items remain to ship. Void any unused labels.</p>
+    @else
+        <ul>@foreach($remaining as $line)<li>{{ $line->quantity - $line->refunded_quantity }} &times; {{ $line->title }}</li>@endforeach</ul>
+        @if($repack)
+            <p>Use your saved box sizes for the remaining items. Check the new price before buying a label. Your customer pays nothing extra.</p>
+            <form action="{{ $update }}" method="post">@csrf
+                <input type="hidden" name="version" value="{{ $repack }}">
+                <button class="button" name="action" value="repack">Repack and check FedEx rates</button>
+            </form>
+        @else
+            <p>Void any unused labels and resolve pending reviews before repacking.</p>
+        @endif
+    @endif
+</section>
+@endif
 @foreach($boxes as $index => $box)
+    @continue(! $matches && ! $box['operation'])
     @php($op = $box['operation'])
     <section class="panel">
         <div class="box-title"><h2>Box {{ $loop->iteration }} &middot; {{ str_replace('Fedex','FedEx',ucwords(strtolower(str_replace('_',' ',$box['service'])))) }}</h2>
-            <span>{{ match($op?->status){'purchased'=>'Label ready','void_pending'=>'Void pending','sending'=>'Checking',null=>'Needs label',default=>ucfirst($op->status)} }}</span>
+            <span>{{ match($op?->status){'purchased'=> $matches ? 'Label ready' : 'Do not use','void_pending'=>'Void pending','sending'=>'Checking',null=>'Needs label',default=>ucfirst($op->status)} }}</span>
         </div>
         <div class="bar">
             <p>{{ $box['parcel']['length'] }} &times; {{ $box['parcel']['width'] }} &times; {{ $box['parcel']['height'] }} in &middot; {{ $box['parcel']['weight'] }} oz</p>
-            @if(! $order->review_required && ! $lines->contains(fn ($line) => $line->refunded_quantity))
+            @if(! $order->review_required && $matches)
                 <a class="text-link" target="_blank" rel="noopener" href="{{ route('marketplace.public.maker.labels.slip',[$maker->id,$order->id,$index]) }}">Packing slip</a>
             @endif
         </div>
@@ -123,11 +144,13 @@
                 @endif
             @endif
             @if(in_array($op->status,['purchased','shipped','delivered'],true))
+                @if($matches)
                 <a class="button secondary" target="_blank" rel="noopener" href="{{ route('marketplace.public.maker.labels.print',[$maker->id,$order->id,$index]) }}">
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M6 8V3h12v5M6 17H3v-7a2 2 0 012-2h14a2 2 0 012 2v7h-3M6 14h12v7H6zM16 11h2"/></svg>
                     Open printable PDF
                 </a>
                 <p class="muted">Actual size &middot; 4 &times; 6 or letter paper</p>
+                @endif
                 <div class="tools">
                     @if($op->result['refund'] === 'rejected')
                         <p>The carrier declined the void. Contact support before using this label.</p>

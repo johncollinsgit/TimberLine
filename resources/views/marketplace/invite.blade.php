@@ -6,7 +6,10 @@
 <meta name="theme-color" content="#fcfaf2">
 <title>{{ $booth ? $label : ($organizer ? 'Invite an organizer' : 'Invite a maker') }} · Markets &amp; Makers</title>
 @unless($booth)@include('marketplace.partials.share-preview', ['audience' => $organizer ? 'market' : 'maker'])@endunless
-<link rel="manifest" href="/images/marketplace/invite.webmanifest">
+@if(!$booth && !$label)
+<meta name="apple-mobile-web-app-title" content="{{ $organizer ? 'Market QR' : 'Maker QR' }}">
+<link rel="manifest" href="/images/marketplace/{{ $organizer ? 'invite-market' : 'invite' }}.webmanifest">
+@endif
 <link rel="apple-touch-icon" href="/images/marketplace/app-192.png">
 <style>
 *{box-sizing:border-box}body{margin:0;background:#fcfaf2;color:#183f31;text-align:center;font:16px/1.4 system-ui,sans-serif;min-height:100svh;display:grid;place-items:center;padding:calc(1.4rem + env(safe-area-inset-top)) 16px calc(2rem + env(safe-area-inset-bottom))}
@@ -38,7 +41,7 @@ body.large #big{position:fixed;inset:0;background:white;width:100%;height:100%;z
 @elseif(!$booth)
 <label>Where are you meeting makers?<select id="event"><option value="">Any market</option></select></label>
 <p>Choosing a market only records where the invitation started. Makers apply for events separately.</p>
-<p>Save this invitation to your home screen to show the code offline. Makers can scan it to explore the app, install it or join for free. They’ll need a connection.</p>
+<p>@if($label)Use Save QR to keep this market’s code in your photos.@else Save this invitation to your home screen to show the code offline.@endif Makers can scan it to explore the app, install it or join for free. They’ll need a connection.</p>
 <a href="/makers">Show a maker profile</a> · <a href="/markets">Browse markets</a>
 @else
 <p>Print this sign for your booth or tap the code to fill your screen. Visitors can browse before joining.</p>

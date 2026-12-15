@@ -2,18 +2,68 @@
 
 namespace App\Services\Marketplace;
 
+use App\Models\Marketplace\LocalAd;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class MarketplaceAdvertising
 {
     public const PLACEMENTS = ['maker_feed' => 'Maker Feed spotlight', 'shop' => 'Shop category feature', 'market' => 'Market week', 'mondays' => 'Market Mondays', 'region' => 'Monthly regional sponsorship'];
 
-    public static function prices(): array
+    public static function prices(?array $policy = null): array
     {
-        $policy = PilotPolicy::current();
+        $policy ??= PilotPolicy::current();
 
         return ['maker_feed' => $policy['boost_cents'], 'shop' => $policy['boost_cents'], 'mondays' => $policy['monday_cents'], 'market' => $policy['week_cents'], 'region' => $policy['sponsor_cents']];
+    }
+
+    /** Practice only. A reported invoice and an issued credit must be checked separately. */
+    public static function rehearse(array $input, array $policy): array
+    {
+        $placement = $input['placement'];
+        $price = self::prices($policy)[$placement];
+        $goal = (int) $input['promised'];
+        $delivered = (int) $input['delivered'];
+        $elapsed = (int) $input['elapsed'];
+        $length = (int) $input['duration'];
+        $target = intdiv($goal * $elapsed + $length - 1, $length);
+        $shortfall = max(0, $goal - $delivered);
+        // One final rounding on the total shortfall. Never manufacture an issued credit.
+        $credit = $elapsed === $length ? intdiv($price * $shortfall + intdiv($goal, 2), $goal) : null;
+
+        return [
+            'placement' => $placement, 'promised' => $goal, 'elapsed' => $elapsed, 'duration' => $length,
+            'name' => self::PLACEMENTS[$placement], 'price' => $price, 'delivered' => $delivered,
+            'behind' => max(0, $target - $delivered), 'target' => $target, 'credit' => $credit,
+            'net' => $credit === null ? null : $price - $credit,
+        ];
+    }
+
+    /** Call with the campaign locked. The same date corrects a row instead of spending twice. */
+    public static function dailyValues(object $campaign, array $input, ?object $prior): array
+    {
+        $values = [];
+        foreach (['impressions', 'clicks', 'spend_cents', 'attributed_sales_cents'] as $key) {
+            $values[$key] = isset($input[$key]) ? (int) $input[$key] : $prior?->$key;
+        }
+        if (isset($input['spend_cents'])) {
+            $already = (int) DB::table('marketplace_ad_reports')->where('request_id', $campaign->id)
+                ->where('report_date', '!=', $input['report_date'])->sum('spend_cents');
+            $limit = LocalAd::whereKey($campaign->id)->exists() ? 0 : $campaign->budget_cents;
+            if ($already + $values['spend_cents'] > $limit) {
+                throw ValidationException::withMessages(['spend_cents' => 'The revised spend exceeds this campaign’s $'.number_format($limit / 100, 2).' limit. Check the invoice and credits.']);
+            }
+        }
+
+        return $values;
+    }
+
+    public static function balances($ids)
+    {
+        return DB::table('marketplace_ad_reports')->whereIn('request_id', $ids)->groupBy('request_id')
+            ->selectRaw('request_id, count(*) as days, count(spend_cents) as verified_days, sum(spend_cents) as cents')
+            ->get()->keyBy('request_id');
     }
 
     public function summary(int $makerId, CarbonImmutable $from, CarbonImmutable $until): array

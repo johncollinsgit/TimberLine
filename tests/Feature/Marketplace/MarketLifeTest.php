@@ -143,6 +143,45 @@ it('uses private verified receipts, keeps a reserved perk after opt out and lets
     $this->withSession($this->memberSession)->get($this->page)->assertOk()->assertSee('Redeemed')->assertDontSee($shown);
 });
 
+it('hides unverified reservations and never replaces their original purchase with another stamp', function () {
+    $this->withSession($this->memberSession)->post($this->page.'/preferences', ['section' => 'passport', 'passport' => 1])->assertRedirect();
+    $receipt = $this->get($this->page)->viewData('stamps')->sole()['receipt'];
+    $this->post($this->page.'/stamp', compact('receipt'))->assertRedirect();
+    $url = $this->page.'/perks/'.$this->campaign->id;
+    $this->post($url)->assertRedirect();
+    $issued = DB::table('marketplace_perk_claims')->sole();
+    $this->order->update(['status' => 'refunded']);
+    $this->get($this->page)->assertOk()->assertSee('Reservation on hold')
+        ->assertDontSee(implode(' ', str_split($issued->code, 4)))->assertDontSee('Show private code');
+    $this->post($url)->assertSessionHasErrors('perk');
+    expect(DB::table('marketplace_perk_claims')->sole()->redeemed_at)->toBeNull();
+});
+
+it('preserves a redeemed sponsor cost after a refund and limits source review to HQ without disclosing the code', function () {
+    $this->campaign->update(['funded_cents' => 100]);
+    $this->withSession($this->memberSession)->post($this->page.'/preferences', ['section' => 'passport', 'passport' => 1])->assertRedirect();
+    $receipt = $this->get($this->page)->viewData('stamps')->sole()['receipt'];
+    $this->post($this->page.'/stamp', compact('receipt'))->assertRedirect();
+    $url = $this->page.'/perks/'.$this->campaign->id;
+    $this->post($url)->assertRedirect();
+    $issued = DB::table('marketplace_perk_claims')->sole();
+    $redeem = $this->site.'/organizer/markets/'.$this->event->id.'/perks/redeem';
+    $this->withSession(['marketplace_identity' => $this->host->id])->post($redeem, ['code' => $issued->code])->assertSessionHasNoErrors();
+    $this->order->update(['status' => 'refunded']);
+    $this->post($redeem, ['code' => $issued->code])->assertSessionHasErrors('perk');
+    $this->withSession($this->memberSession)->post($url)->assertSessionHas('status', 'This perk has already been redeemed.');
+    $owner = User::factory()->create(['is_active' => true, 'email_verified_at' => now()]);
+    config(['marketplace.operator_user_ids' => [$owner->id]]);
+    $hq = 'https://app.theeverbranch.test/marketplace/operations/programs?perks=1';
+    $this->actingAs(User::factory()->create())->get($hq)->assertForbidden();
+    $report = $this->actingAs($owner)->get($hq)->assertOk()->assertSee('Redeemed · review source')->assertSee('Spent $1.00')
+        ->assertDontSee($issued->code)->assertDontSee($this->member->email)->assertDontSee('proof-123');
+    expect($report->headers->get('Cache-Control'))->toContain('no-store')
+        ->and(DB::table('marketplace_perk_claims')->sole()->redeemed_at)->not->toBeNull()
+        ->and(Audit::where('action', 'market.perk_redeemed')->count())->toBe(1);
+    Http::assertNothingSent();
+});
+
 it('keeps plans private, idempotent and distinct from verified visits and reminder choices', function () {
     $url = $this->page.'/going/'.$this->event->id;
     $this->post($url, ['going' => 1])->assertForbidden();

@@ -12,6 +12,7 @@ use App\Models\Marketplace\OrderLine;
 use App\Models\Marketplace\Statement;
 use App\Services\Billing\TenantPaymentsReadinessService;
 use App\Services\ManagedWebsite\WebsiteStripeService;
+use Illuminate\Database\ConcurrencyErrorDetector;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -96,7 +97,7 @@ class MarketplaceNativeCheckout
         abort_unless(isset($groups[$group]) && count($groups[$group]['lines']) <= 90, 422, 'This checkout group is empty or too large.');
         $owner = $cart->owner($request);
         $merchant = $this->merchant();
-        $checkout = DB::transaction(function () use ($request, $groups, $group, $uuid, $owner, $merchant, $provider): Checkout {
+        $reserve = function () use ($request, $groups, $group, $uuid, $owner, $merchant, $provider): Checkout {
             app(MarketplaceAccess::class)->settings();
             DB::table('marketplace_settings')->where('id', 1)->lockForUpdate()->first();
             $rates = app(MarketplaceRates::class);
@@ -196,9 +197,21 @@ class MarketplaceNativeCheckout
             }
 
             return $checkout;
-        });
+        };
 
-        return $checkout;
+        // Translate contention before leaving the reservation so even a nested savepoint rolls back.
+        // Never retry here or handle errors from any subsequent payment request.
+        return DB::transaction(function () use ($reserve): Checkout {
+            try {
+                return $reserve();
+            } catch (\PDOException $error) {
+                if (! (new ConcurrencyErrorDetector)->causedByConcurrencyError($error->getPrevious() ?? $error)) {
+                    throw $error;
+                }
+
+                throw ValidationException::withMessages(['checkout' => 'Stock is changing. Review your bag and try again.'])->redirectTo('/cart');
+            }
+        });
     }
 
     public function begin(Request $request, string $group, string $uuid): Checkout
@@ -424,6 +437,7 @@ class MarketplaceNativeCheckout
         if (($session['payment_status'] ?? '') !== 'paid' || ! is_array($pi) || ($pi['status'] ?? '') !== 'succeeded') {
             return null;
         }
+        abort_unless(is_string($pi['id'] ?? null) && $pi['id'] !== '', 422, 'The payment reference is missing.');
         abort_unless(data_get($session, 'automatic_tax.status') === 'complete', 422, 'Payment tax calculation needs reconciliation.');
         if ($checkout->group_key !== 'shipping') {
             foreach ($checkout->snapshot['pickup']['tax_address'] as $key => $value) {
@@ -475,6 +489,17 @@ class MarketplaceNativeCheckout
             DB::table('marketplace_settings')->where('id', 1)->lockForUpdate()->first();
             $checkout = Checkout::query()->lockForUpdate()->findOrFail($checkout->id);
             abort_if(in_array($checkout->status, ['expired', 'cancelled'], true), 409, 'A late payment needs operator stock review.');
+            abort_if(($checkout->provider_session_ref && $checkout->provider_session_ref !== $session['id'])
+                || ($checkout->provider_payment_ref && $checkout->provider_payment_ref !== $pi['id']),
+                409, 'Reconcile the original checkout and charge before updating this order.');
+            if ($checkout->status === 'paid') {
+                $original = $checkout->provider_cart;
+                abort_unless(($original['payment_intent_id'] ?? null) === $pi['id']
+                    && ($original['shipping_tax_cents'] ?? null) === data_get($session, 'shipping_cost.amount_tax', 0)
+                    && collect($mapped)->every(fn ($item, $key) => ($original['settled_lines'][$key]['id'] ?? null) === $item['id']
+                        && ($original['settled_lines'][$key]['amount_total'] ?? null) === $item['amount_total']),
+                    409, 'The original item or shipping tax allocation changed. Reconcile the payment before continuing.');
+            }
             $order = Order::firstOrCreate(['checkout_id' => $checkout->id], ['provider' => 'stripe', 'connection_id' => null, 'provider_order_gid' => $session['id'], 'number' => 'MM-'.str_pad((string) $checkout->id, 5, '0', STR_PAD_LEFT), 'identity_id' => $checkout->identity_id, 'customer' => ['email' => $email, 'shipping_address' => ['name' => $address['name'] ?? $session['customer_details']['name'] ?? '', 'address1' => data_get($address, 'address.line1'), 'address2' => data_get($address, 'address.line2'), 'city' => data_get($address, 'address.city'), 'provinceCode' => data_get($address, 'address.state'), 'zip' => data_get($address, 'address.postal_code'), 'countryCodeV2' => data_get($address, 'address.country')]], 'email_hash' => hash('sha256', $email), 'group_key' => $checkout->group_key, 'merchandise_cents' => $gross, 'discount_cents' => $gross - $net, 'shipping_cents' => $shipping, 'tax_cents' => $tax, 'total_cents' => $session['amount_total'], 'test_mode' => ! $merchant['livemode'], 'status' => 'paid']);
             foreach ($checkout->snapshot['lines'] as $snapshot) {
                 $line = OrderLine::firstOrCreate(['order_id' => $order->id, 'provider_line_gid' => $mapped[$snapshot['listing_id']]['id']], ['video_tag_id' => $snapshot['video_tag_id'] ?? null, 'maker_id' => $snapshot['maker_id'], 'listing_id' => $snapshot['listing_id'], 'title' => $snapshot['title'], 'quantity' => $snapshot['quantity'], 'unit_price_cents' => $snapshot['price_cents'], 'maker_unit_cents' => $snapshot['maker_cents'], 'maker_total_cents' => $snapshot['maker_total_cents'] ?? null, 'rate_id' => $snapshot['rate_id'], 'discount_cents' => $snapshot['discount_unit_cents'] * $snapshot['quantity']]);
@@ -560,63 +585,75 @@ class MarketplaceNativeCheckout
 
     public function refundPreview(OrderLine $line, int $quantity, int $shipping): array
     {
-        if ($line->order->provider === 'paypal') {
-            app(MarketplacePayPal::class)->reconcile($line->order->checkout);
-        } else {
-            $this->reconcile($line->order->checkout);
-        }
+        abort_unless($quantity > 0 || ($quantity === 0 && $shipping > 0 && $line->order->canRefundShippingOnly()), 422, 'Choose an item or refundable shipping.');
+        $checkout = $line->order->checkout;
+        $paid = $line->order->provider === 'paypal'
+            ? app(MarketplacePayPal::class)->reconcile($checkout)
+            : $this->reconcile($checkout);
+        abort_unless($paid?->id === $line->order_id, 409, 'Verify the original payment before refunding it.');
 
         return $this->refundAmounts($line, $quantity, $shipping);
     }
 
-    public function refundAmounts(OrderLine $line, int $quantity, int $shipping): array
+    public function refundAmounts(OrderLine $line, int $quantity, int $shipping, ?int $shippingBalance = null): array
     {
         $line = $line->fresh();
-        $checkout = $line->order->checkout;
-        abort_unless($quantity > 0 && $quantity <= $line->quantity - $line->refunded_quantity && $shipping >= 0 && $shipping <= $line->order->shipping_cents, 422);
+        $order = $line->order;
+        $checkout = $order->checkout;
+        abort_unless($quantity >= 0 && $quantity <= $line->quantity - $line->refunded_quantity && $shipping >= 0 && $shipping <= $order->shipping_cents, 422);
+        $remaining = $order->remainingShippingCents();
+        abort_if($shippingBalance !== null && $shippingBalance !== $remaining, 409, 'The shipping balance changed. Review a new preview.');
+        $alreadyShipping = $order->shipping_cents - $remaining;
+        abort_unless($alreadyShipping >= 0 && $shipping <= $remaining, 422, 'Shipping was already refunded.');
+        if ($quantity === 0) {
+            abort_unless($shipping > 0 && $order->canRefundShippingOnly(), 422, 'Choose a refundable shipping amount.');
+            abort_if(app(MarketplaceOrders::class)->providerWorkPending($order), 409, 'Reconcile the previous refund first.');
+            $this->verifyShippingPayment($order);
+        }
         $settled = $checkout->provider_cart['settled_lines'][$line->listing_id];
         $itemAmount = intdiv($settled['amount_total'] * ($line->refunded_quantity + $quantity), $line->quantity) - intdiv($settled['amount_total'] * $line->refunded_quantity, $line->quantity);
-        $alreadyShipping = (int) collect($line->order->shipping_refunds ?? [])->sum('amount_cents');
-        abort_unless($shipping <= $line->order->shipping_cents - $alreadyShipping, 422, 'Shipping was already refunded.');
-        $originalShippingTax = (int) ($checkout->provider_cart['shipping_tax_cents'] ?? 0);
-        $shippingTax = $shipping ? intdiv($originalShippingTax * ($alreadyShipping + $shipping), max(1, $line->order->shipping_cents)) - intdiv($originalShippingTax * $alreadyShipping, max(1, $line->order->shipping_cents)) : 0;
+        $shippingTax = $order->shippingRefundTaxCents($shipping);
 
-        return ['line_id' => $line->id, 'quantity' => $quantity, 'shipping_cents' => $shipping, 'amount_cents' => $itemAmount + $shipping + $shippingTax, 'suggested' => [], 'lines' => []];
+        return ['line_id' => $line->id, 'quantity' => $quantity, 'shipping_cents' => $shipping,
+            'remaining_shipping_cents' => $remaining, 'shipping_tax_cents' => $shippingTax,
+            'amount_cents' => $itemAmount + $shipping + $shippingTax, 'suggested' => [], 'lines' => []];
     }
 
-    public function refund(OrderLine $line, int $quantity, int $shipping, int $expected, string $uuid, ?int $actor): void
+    private function verifyShippingPayment(Order $order): void
+    {
+        $checkout = $order->checkout;
+        $tax = $checkout->provider_cart['shipping_tax_cents'] ?? null;
+        $settled = $checkout->provider_cart['settled_lines'] ?? [];
+        abort_unless($checkout->provider === $order->provider && $checkout->status === 'paid' && $checkout->group_key === 'shipping'
+            && ($checkout->snapshot['shipping_cents'] ?? null) === $order->shipping_cents
+            && is_int($tax) && $tax >= 0 && $tax <= $order->tax_cents
+            && count($settled) === $order->lines()->count()
+            && array_sum(array_column($settled, 'amount_total')) + $order->shipping_cents + $tax === $order->total_cents,
+            409, 'Reconcile the original shipping and tax before issuing a shipping refund.');
+    }
+
+    public function refund(OrderLine $line, int $quantity, int $shipping, int $expected, string $uuid, ?int $actor, ?int $shippingBalance = null): void
     {
         abort_unless(Str::isUuid($uuid), 422);
         $checkout = $line->order->checkout;
         if ($old = Operation::where('uuid', $uuid)->first()) {
             abort_unless($old->kind === 'native_refund' && $old->subject_id === $line->id && ($old->payload['expected_cents'] ?? null) === $expected && ($old->payload['quantity'] ?? null) === $quantity && ($old->payload['shipping_cents'] ?? null) === $shipping, 409);
-            if ($old->status === 'completed') {
-                $this->reconcileRefunds($line->order);
+            // A lost response can be recovered by reading the original intent, never by resending the refund.
+            $this->reconcileRefunds($line->order);
+            $old->refresh();
+            abort_unless($old->status === 'completed' && ($old->result['status'] ?? '') === 'succeeded'
+                && ! app(MarketplaceOrders::class)->providerWorkPending($line->order->fresh()),
+                409, 'This refund needs reconciliation before another request.');
 
-                return;
-            }
-            abort(409, 'This refund needs reconciliation before another request.');
+            return;
         }
         $preview = $this->refundPreview($line, $quantity, $shipping);
         abort_unless($expected > 0 && $expected === $preview['amount_cents'], 409, 'Review the updated refund amount.');
-        $operation = DB::transaction(function () use ($line, $checkout, $quantity, $shipping, $expected, $uuid, $actor): Operation {
+        $operation = DB::transaction(function () use ($line, $checkout, $quantity, $shipping, $expected, $uuid, $actor, $shippingBalance): Operation {
             DB::table('marketplace_settings')->where('id', 1)->lockForUpdate()->first();
             $line = OrderLine::query()->lockForUpdate()->findOrFail($line->id);
-            abort_unless($quantity <= $line->quantity - $line->refunded_quantity, 409, 'The remaining refundable quantity changed. Review the refund again.');
-            foreach (Operation::where('kind', 'native_refund')->whereIn('subject_id', $line->order->lines()->pluck('id'))->get() as $prior) {
-                abort_if(in_array($prior->status, ['prepared', 'sending', 'unknown'], true) || ($prior->status === 'completed' && ! in_array($prior->result['status'] ?? '', ['succeeded', 'failed', 'canceled'], true)), 409, 'An earlier refund needs reconciliation.');
-            }
-            foreach (Operation::where('kind', 'native_refund')->where('subject_id', $line->id)->where('status', 'completed')->get() as $prior) {
-                if (($prior->result['status'] ?? '') === 'succeeded') {
-                    abort_unless(LedgerEntry::where('source_key', 'native-refund:'.$prior->result['id'].':'.$line->id)->exists(), 409, 'Reconcile the earlier refund before another request.');
-                }
-            }
-            $refundedShipping = (int) collect($line->order->shipping_refunds ?? [])->sum('amount_cents');
-            $settled = $checkout->provider_cart['settled_lines'][$line->listing_id];
-            $originalShippingTax = (int) ($checkout->provider_cart['shipping_tax_cents'] ?? 0);
-            $currentAmount = intdiv($settled['amount_total'] * ($line->refunded_quantity + $quantity), $line->quantity) - intdiv($settled['amount_total'] * $line->refunded_quantity, $line->quantity) + $shipping + intdiv($originalShippingTax * ($refundedShipping + $shipping), max(1, $line->order->shipping_cents)) - intdiv($originalShippingTax * $refundedShipping, max(1, $line->order->shipping_cents));
-            abort_unless($currentAmount === $expected, 409, 'Review the changed refund allocation before confirming.');
-            abort_unless($shipping <= $line->order->shipping_cents - $refundedShipping, 422, 'Shipping was already refunded.');
+            abort_if(Operation::where('uuid', $uuid)->exists() || app(MarketplaceOrders::class)->providerWorkPending($line->order), 409, 'Reconcile the earlier refund first.');
+            abort_unless($this->refundAmounts($line, $quantity, $shipping, $shippingBalance)['amount_cents'] === $expected, 409, 'Review the changed refund allocation before confirming.');
 
             return Operation::create(['uuid' => $uuid, 'connection_id' => null, 'kind' => 'native_refund', 'subject_id' => $line->id, 'status' => 'sending', 'actor_user_id' => $actor, 'payload' => ['merchant' => $checkout->snapshot['merchant'], 'quantity' => $quantity, 'shipping_cents' => $shipping, 'expected_cents' => $expected, 'payment_intent' => $checkout->provider_cart['payment_intent_id']]]);
         });
@@ -635,7 +672,7 @@ class MarketplaceNativeCheckout
     {
         $checkout = $order->checkout;
         $response = $this->client($checkout->snapshot['merchant'])->get('https://api.stripe.com/v1/refunds', ['payment_intent' => $checkout->provider_cart['payment_intent_id'], 'limit' => 100]);
-        abort_unless($response->successful() && ! $response->json('has_more'), 422, 'Refund history needs review.');
+        abort_unless($response->successful() && $response->json('has_more') === false && is_array($response->json('data')), 422, 'Refund history needs review.');
         DB::transaction(function () use ($order, $response, $checkout): void {
             DB::table('marketplace_settings')->where('id', 1)->lockForUpdate()->first();
             $order = Order::query()->lockForUpdate()->findOrFail($order->id);
@@ -648,12 +685,19 @@ class MarketplaceNativeCheckout
 
                     continue;
                 }
-                abort_unless($refund['amount'] === $operation->payload['expected_cents'] && $refund['currency'] === 'usd' && $refund['payment_intent'] === $operation->payload['payment_intent'], 422);
+                abort_unless($refund['amount'] === $operation->payload['expected_cents'] && $refund['currency'] === 'usd' && $refund['payment_intent'] === $operation->payload['payment_intent']
+                    && ($refund['metadata']['marketplace_checkout'] ?? null) === $checkout->uuid && is_string($refund['id'] ?? null) && $refund['id'] !== '', 422);
+                abort_if(isset($operation->result['id']) && $operation->result['id'] !== $refund['id'], 409, 'Multiple refunds share one operation and require merchant review.');
                 $operation->forceFill(['status' => 'completed', 'result' => $refund])->save();
                 if ($refund['status'] !== 'succeeded') {
                     continue;
                 }
                 $line = $order->lines()->findOrFail($operation->subject_id);
+                if ($operation->payload['quantity'] === 0) {
+                    app(MarketplaceOrders::class)->recordShippingOnlyRefund($order, $operation);
+
+                    continue;
+                }
                 $key = 'native-refund:'.$refund['id'].':'.$line->id;
                 if (LedgerEntry::where('source_key', $key)->exists()) {
                     continue;

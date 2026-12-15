@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Services\Marketplace\DirectShopifyCatalog;
 use App\Services\Marketplace\EverbranchShopCollection;
 use App\Services\Marketplace\MarketplaceAccess;
+use App\Services\Marketplace\PilotReviews;
 use App\Services\Marketplace\ShopImportFile;
 use App\Services\Marketplace\ShopImportWebsite;
 use App\Services\Marketplace\ShopIntake;
@@ -120,17 +121,27 @@ class BringShopController extends Controller
             'collection' => 'nullable|integer|min:0', 'store' => 'required_if:source,shopify|nullable|integer|min:1',
             'permission' => 'exclude_unless:source,website,csv|required|accepted',
         ]);
-        $source = match ($request->input('source')) {
-            'website' => $this->web->preview($request->input('website')),
-            'csv' => $this->files->preview($request->file('file')),
-            'everbranch' => $this->everbranch($maker, $request->integer('collection')),
-            'shopify' => $this->shopify->preview($this->shopify->connections($maker)->findOrFail($request->integer('store'))),
-        };
-        if (! $source['items']) {
-            throw ValidationException::withMessages(['source' => 'No current products found. Check which products you’ve published to this channel or try a product file.']);
-        }
-        if (strlen(json_encode($source, JSON_THROW_ON_ERROR)) > 4500000) {
-            $this->files->tooMany();
+        try {
+            $source = match ($request->input('source')) {
+                'website' => $this->web->preview($request->input('website')),
+                'csv' => $this->files->preview($request->file('file')),
+                'everbranch' => $this->everbranch($maker, $request->integer('collection')),
+                'shopify' => $this->shopify->preview($this->shopify->connections($maker)->findOrFail($request->integer('store'))),
+            };
+            if (! $source['items']) {
+                throw ValidationException::withMessages(['source' => 'No current products found. Check which products you’ve published to this channel or try a product file.']);
+            }
+            if (strlen(json_encode($source, JSON_THROW_ON_ERROR)) > 4500000) {
+                $this->files->tooMany();
+            }
+        } catch (ValidationException|\Illuminate\Http\Client\ConnectionException|HttpExceptionInterface $error) {
+            // Record only the source type and category. Never retain website input, upload content or provider errors.
+            if (! ($error instanceof HttpExceptionInterface) || $error->getStatusCode() >= 500) {
+                Audit::create(['subject_id' => $id, 'action' => PilotReviews::IMPORT_FAILURE, 'details' => [
+                    'source' => $request->input('source'), 'category' => $error instanceof ValidationException ? 'catalog' : 'connection',
+                ]]);
+            }
+            throw $error;
         }
         DB::transaction(function () use ($id, $request, $source) {
             $maker = $this->owner($request, $id, true);
@@ -139,6 +150,7 @@ class BringShopController extends Controller
                 $request->validate(['replace' => 'required|accepted']);
             }
             $this->intake->stage($draft, $source, $maker);
+            Audit::create(['subject_id' => $id, 'action' => PilotReviews::IMPORT_SUCCESS, 'details' => ['source' => $request->input('source')]]);
         });
 
         return redirect()->route('marketplace.public.bring', $id);

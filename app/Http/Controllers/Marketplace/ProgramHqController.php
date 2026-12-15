@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\Market;
 use App\Models\Marketplace\Operation;
+use App\Services\Marketplace\MarketPerks;
 use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\MarketProgramHq;
 use Illuminate\Http\Request;
@@ -17,6 +18,10 @@ class ProgramHqController extends Controller
     public function index(Request $request)
     {
         abort_unless($this->access->canConfirmOrganizer($request->user()), 403);
+        if ($request->boolean('perks')) {
+            return response()->view('marketplace.perks-hq', app(MarketPerks::class)->review())
+                ->header('Cache-Control', 'private, no-store');
+        }
         $input = $request->validate(['market_id' => 'nullable|integer|min:1', 'maker_id' => 'nullable|integer|min:1', 'search' => 'nullable|string|max:120']);
         $search = trim($input['search'] ?? '');
         $published = Market::where('status', 'published')->whereNull('superseded_by_market_id');

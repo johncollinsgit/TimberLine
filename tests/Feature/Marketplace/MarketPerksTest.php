@@ -119,3 +119,28 @@ it('rejects an issued code after a refund or organizer revocation and rechecks t
     expect(fn () => $this->perks->redeem($this->host->id, $this->market->id, $claim->code))->toThrow(HttpException::class);
     expect(DB::table('marketplace_perk_claims')->sole()->redeemed_at)->toBeNull();
 });
+
+it('closes both claim and redemption at the earlier event or campaign deadline', function (string $source) {
+    $this->perks->stamp(...$this->args);
+    $claim = $this->perks->claim($this->member->id, $this->campaign->id);
+    $end = now()->addMinutes(10)->startOfSecond();
+    $this->{$source}->update(['ends_at' => $end]);
+    $this->travelTo($end);
+    expect(fn () => $this->perks->claim($this->member->id, $this->campaign->id))->toThrow(ModelNotFoundException::class);
+    request()->session()->put('marketplace_identity', $this->host->id);
+    expect(fn () => $this->perks->redeem($this->host->id, $this->market->id, $claim->code))->toThrow(ModelNotFoundException::class)
+        ->and(DB::table('marketplace_perk_claims')->sole()->redeemed_at)->toBeNull();
+})->with(['campaign', 'market']);
+
+it('holds a reservation if sponsor funds no longer cover the full set of commitments', function () {
+    $this->perks->stamp(...$this->args);
+    $this->campaign->update(['funded_cents' => 200]);
+    $claim = $this->perks->claim($this->member->id, $this->campaign->id);
+    DB::table('marketplace_perk_claims')->insert(['campaign_id' => $this->campaign->id, 'identity_id' => $this->host->id,
+        'cost_cents' => 100, 'code' => 'FUNDING-RESERVED']);
+    $this->campaign->update(['funded_cents' => 100]);
+    expect(fn () => $this->perks->claim($this->member->id, $this->campaign->id))->toThrow(ValidationException::class);
+    request()->session()->put('marketplace_identity', $this->host->id);
+    expect(fn () => $this->perks->redeem($this->host->id, $this->market->id, $claim->code))->toThrow(ValidationException::class)
+        ->and(DB::table('marketplace_perk_claims')->whereNotNull('redeemed_at')->count())->toBe(0);
+});

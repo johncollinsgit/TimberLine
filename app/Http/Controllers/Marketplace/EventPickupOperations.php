@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Marketplace;
 
 use App\Http\Controllers\Controller;
+use App\Models\Marketplace\Audit;
 use App\Models\Marketplace\EventPickupLine;
 use App\Models\Marketplace\Identity;
 use App\Models\Marketplace\Market;
@@ -10,6 +11,8 @@ use App\Models\Marketplace\MarketOrganizer;
 use App\Models\Marketplace\OrderLine;
 use App\Models\Marketplace\OrganizerPickupStatement;
 use App\Models\Marketplace\PickupProgram;
+use App\Models\Marketplace\Setting;
+use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\MarketplaceOrders;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -63,7 +66,7 @@ class EventPickupOperations extends Controller
                 ->where('created_at', '<=', $end->copy()->utc())->lockForUpdate()->get();
             $total = (int) $entries->sum('amount_cents');
             abort_unless($total > 0, 422, 'No positive organizer balance is payable for this week. Credits and reversals carry forward.');
-            $this->verifyLines($entries->pluck('order_line_id'));
+            $this->verifyLines($entries, $identity->id);
             $statement = OrganizerPickupStatement::create(['identity_id' => $identity->id, 'week_ending' => $period, 'amount_cents' => $total,
                 'status' => 'approved', 'reviewed_by' => $request->user()->id]);
             DB::table('marketplace_pickup_organizer_entries')->whereIn('id', $entries->pluck('id'))->update(['statement_id' => $statement->id]);
@@ -76,9 +79,10 @@ class EventPickupOperations extends Controller
     {
         DB::transaction(function () use ($request, $statementId): void {
             $statement = OrganizerPickupStatement::where('status', 'approved')->lockForUpdate()->findOrFail($statementId);
-            $entries = DB::table('marketplace_pickup_organizer_entries')->where('statement_id', $statement->id)->get();
-            $this->verifyLines($entries->pluck('order_line_id'));
-            $reversals = $this->pendingReversals($statement, $entries->pluck('order_line_id'));
+            $entries = DB::table('marketplace_pickup_organizer_entries')->where('statement_id', $statement->id)->lockForUpdate()->get();
+            $reversals = $this->pendingReversals($statement);
+            $this->verifyLines($entries->concat($reversals), $statement->identity_id);
+            abort_unless((int) $entries->sum('amount_cents') === $statement->amount_cents, 409, 'Reconcile the original statement entries first.');
             if ($reversals->isEmpty()) {
                 return;
             }
@@ -94,16 +98,19 @@ class EventPickupOperations extends Controller
         return back()->with('status', 'Organizer statement reviewed against current returns.');
     }
 
-    private function pendingReversals(OrganizerPickupStatement $statement, $lineIds)
+    private function pendingReversals(OrganizerPickupStatement $statement)
     {
         return DB::table('marketplace_pickup_organizer_entries')->where('identity_id', $statement->identity_id)
-            ->whereNull('statement_id')->whereIn('order_line_id', $lineIds)->where('amount_cents', '<', 0)->lockForUpdate()->get();
+            ->whereNull('statement_id')->where('amount_cents', '<', 0)->lockForUpdate()->get();
     }
 
     public function paid(Request $request, int $statementId)
     {
         $data = $request->validate(['reference' => 'required|string|max:180', 'amount_cents' => 'required|integer|min:1']);
+        $data['reference'] = trim($data['reference']);
+        app(MarketplaceAccess::class)->settings();
         DB::transaction(function () use ($request, $statementId, $data): void {
+            Setting::whereKey(1)->lockForUpdate()->firstOrFail();
             $statement = OrganizerPickupStatement::lockForUpdate()->findOrFail($statementId);
             abort_unless((int) $data['amount_cents'] === (int) $statement->amount_cents, 409, 'Review the updated statement amount before recording payment.');
             if ($statement->status === 'paid') {
@@ -111,20 +118,28 @@ class EventPickupOperations extends Controller
 
                 return;
             }
-            $entries = DB::table('marketplace_pickup_organizer_entries')->where('statement_id', $statementId)->get();
-            $this->verifyLines($entries->pluck('order_line_id'));
-            abort_if($this->pendingReversals($statement, $entries->pluck('order_line_id'))->isNotEmpty(), 409, 'Apply new returns and review the revised statement before payment.');
+            app(MarketplaceOrders::class)->assertUnusedTransfer($data['reference']);
+            $entries = DB::table('marketplace_pickup_organizer_entries')->where('statement_id', $statementId)->lockForUpdate()->get();
+            $this->verifyLines($entries, $statement->identity_id);
+            abort_if($this->pendingReversals($statement)->isNotEmpty(), 409, 'Apply new returns and review the revised statement before payment.');
             abort_unless($statement->status === 'approved' && $statement->amount_cents > 0 && $entries->sum('amount_cents') === $statement->amount_cents, 409);
             $statement->update(['status' => 'paid', 'paid_at' => now(), 'paid_by' => $request->user()->id, 'payment_reference' => $data['reference']]);
-        });
+            Audit::create(['actor_user_id' => $request->user()->id, 'action' => 'pickup.payment_recorded',
+                'subject_id' => $statement->id, 'details' => ['amount_cents' => $statement->amount_cents]]);
+        }, 3);
 
         return back()->with('status', 'Organizer payment recorded.');
     }
 
-    private function verifyLines($ids): void
+    private function verifyLines($entries, int $organizer): void
     {
-        foreach (OrderLine::with('order')->whereKey($ids->unique()->values()->all())->lockForUpdate()->get() as $line) {
+        $ids = $entries->pluck('order_line_id')->unique()->values();
+        $lines = OrderLine::with('order')->whereKey($ids->all())->lockForUpdate()->get();
+        abort_unless($entries->isNotEmpty() && $lines->count() === $ids->count()
+            && $entries->every(fn ($entry) => $entry->identity_id === $organizer), 409, 'Reconcile the statement with the original organizer entries.');
+        foreach ($lines as $line) {
             $record = EventPickupLine::whereKey($line->id)->lockForUpdate()->firstOrFail();
+            abort_unless($record->organizer_identity_id === $organizer && $record->collected_at && $line->fulfilled_at, 409, 'Verify the original handoff for this organizer.');
             abort_if($line->order->test_mode || app(MarketplaceOrders::class)->financialReviewPending($line->order), 409, 'Resolve the original payment review before paying the organizer.');
             abort_unless(MarketOrganizer::whereKey($record->organizer_assignment_id)->where('market_id', $record->market_id)
                 ->where('identity_id', $record->organizer_identity_id)->where('status', 'approved')->whereHas('identity', fn ($q) => $q->where('active', true))->exists(), 409, 'Reverify the organizer’s event assignment.');

@@ -89,7 +89,11 @@ function nativeMarketFake(array $f, array &$refunds = [], string &$state = 'comp
             return Http::response(['has_more' => false, 'data' => $refunds]);
         }
         if ($request->method() === 'POST' && str_ends_with($request->url(), '/v1/refunds')) {
-            $refunds[] = ['id' => 're_nativefixture', 'status' => 'succeeded', 'currency' => 'usd', 'payment_intent' => 'pi_nativefixture', 'amount' => $request['amount'], 'metadata' => $request['metadata']];
+            $refunds[] = ['id' => 're_nativefixture'.($refunds ? count($refunds) : ''), 'status' => 'succeeded', 'currency' => 'usd', 'payment_intent' => 'pi_nativefixture', 'amount' => $request['amount'], 'metadata' => $request['metadata']];
+            if ($state === 'refund_lost') {
+                $state = 'complete';
+                throw new \Illuminate\Http\Client\ConnectionException('Fictional lost card refund response');
+            }
 
             return Http::response(end($refunds));
         }
@@ -134,6 +138,42 @@ test('native checkout reserves only allocated stock and pays the dedicated merch
     $buyer = Identity::create(['email' => 'buyer@native.example.test', 'active' => true]);
     $this->withSession(['marketplace_identity' => $buyer->id])->get('https://marketsandmakers.test/account/orders/'.$order->id)
         ->assertOk()->assertSee('Ready in five days')->assertDontSee('Ready in September');
+});
+
+test('another shopper taking the last unit returns the loser to their own unchanged bag', function (): void {
+    $f = nativeMarketFixture();
+    $url = 'https://marketsandmakers.test';
+    $f['listing']->update(['stock_quantity' => 1]);
+    InventoryLevel::where('listing_id', $f['listing']->id)->update(['quantity' => 1]);
+    $this->post($url.'/cart/add', ['listing_id' => $f['listing']->id, 'quantity' => 1, 'group' => 'shipping'])->assertRedirect('/cart');
+    $otherBag = session('marketplace_cart');
+    $this->flushSession();
+    nativeMarketFake($f);
+    $winner = nativeMarketBegin($this, $f);
+    $this->flushSession();
+    $this->withSession(['marketplace_cart' => $otherBag, 'marketplace_cart_owner' => Str::random(64)])
+        ->post($url.'/checkout', ['group' => 'shipping', 'uuid' => (string) Str::uuid()])
+        ->assertRedirect('/cart')->assertSessionHasErrors('checkout')->assertSessionHas('marketplace_cart', $otherBag);
+    $this->get($url.'/cart')->assertOk()->assertSeeText('sold out or reserved')->assertSeeText($f['listing']->title);
+    expect(Checkout::sole()->id)->toBe($winner->id)->and(InventoryLevel::sum('quantity'))->toBe(0)
+        ->and(StockReservation::sole()->checkout_id)->toBe($winner->id);
+    Http::assertSentCount(1);
+});
+
+test('reservation contention offers a bag review before the first payment request', function (): void {
+    $f = nativeMarketFixture();
+    $url = 'https://marketsandmakers.test';
+    $this->post($url.'/cart/add', ['listing_id' => $f['listing']->id, 'quantity' => 1, 'group' => 'shipping'])->assertRedirect('/cart');
+    $bag = session('marketplace_cart');
+    $this->mock(\App\Services\Marketplace\MarketplaceStock::class, function ($mock) {
+        $mock->makePartial();
+        $mock->shouldReceive('reserve')->once()->andThrow(new \PDOException('database is locked'));
+    });
+    $this->post($url.'/checkout', ['group' => 'shipping', 'uuid' => (string) Str::uuid()])
+        ->assertRedirect('/cart')->assertSessionHasErrors('checkout')->assertSessionHas('marketplace_cart', $bag);
+    $this->get($url.'/cart')->assertOk()->assertSeeText('Stock is changing.');
+    expect(Checkout::count())->toBe(0)->and(StockReservation::count())->toBe(0)->and(InventoryLevel::sum('quantity'))->toBe(5);
+    Http::assertNothingSent();
 });
 
 test('a maker return confirms the original refund once through the operator preview and buyer receipt', function (): void {
@@ -225,6 +265,142 @@ test('native refunds include verified tax and reverse original supplier terms wi
     $service->refund($line, 1, 600, 5457, $uuid, 1);
     $service->refund($line, 1, 600, 5457, $uuid, 1);
     expect(count($refunds))->toBe(1)->and($line->fresh()->refunded_quantity)->toBe(1)->and(LedgerEntry::where('kind', 'refund')->sum('amount_cents'))->toBe(-4325)->and(InventoryLevel::sum('quantity'))->toBe(4)->and($order->fresh()->shipping_refunds['re_nativefixture']['status'])->toBe('review');
+});
+
+test('support refunds shipping only through the original charge with cumulative tax and no item changes', function (): void {
+    $f = nativeMarketFixture();
+    $refunds = [];
+    nativeMarketFake($f, $refunds);
+    $checkout = nativeMarketBegin($this, $f);
+    $service = app(MarketplaceNativeCheckout::class);
+    $order = $service->reconcile($checkout);
+    $line = $order->lines()->sole();
+    $staff = User::factory()->create(['is_active' => true, 'email_verified_at' => now()]);
+    $desk = 'https://app.theeverbranch.test/marketplace/operations';
+    $endpoint = $desk.'/refunds/'.$line->id;
+    $request = ['quantity' => 0, 'shipping_amount' => '1.99'];
+    $this->actingAs($staff)->post($endpoint.'/preview', $request)->assertForbidden();
+    $staff->tenants()->attach($f['tenant']->id, ['role' => 'owner', 'membership_active' => true]);
+    $report = $desk.'?tab=orders&include_test=1';
+    $this->get($report)->assertOk()->assertSee('Refund shipping only')->assertSee('$6.00 remaining');
+    $preview = $this->post($endpoint.'/preview', $request)->assertOk()
+        ->assertSee('Shipping $1.99')->assertSee('Tax $0.13')->assertSee('Issue $2.12 refund');
+    preg_match('/name="uuid" value="([^"]+)"/', $preview->getContent(), $matches);
+    $confirm = ['quantity' => 0, 'shipping_cents' => 199, 'remaining_shipping_cents' => 600, 'expected_cents' => 212, 'uuid' => $matches[1], 'confirm' => '1'];
+    $this->post($endpoint, [...$confirm, 'expected_cents' => 213])->assertConflict();
+    $this->post($endpoint, [...$confirm, 'return_id' => 1])->assertUnprocessable();
+    $this->post($endpoint.'/preview', ['quantity' => 0, 'shipping_amount' => '0.00'])->assertUnprocessable();
+    $this->post($endpoint.'/preview', ['quantity' => 0, 'shipping_amount' => '6.01'])->assertUnprocessable();
+    expect($refunds)->toBeEmpty();
+    $this->post($endpoint, $confirm)->assertRedirect();
+    $this->post($endpoint, $confirm)->assertRedirect();
+    $this->post($endpoint, [...$confirm, 'shipping_cents' => 200])->assertConflict();
+    $orders = app(\App\Services\Marketplace\MarketplaceOrders::class);
+    expect($refunds)->toHaveCount(1)->and($refunds[0]['amount'])->toBe(212)
+        ->and($order->fresh()->shipping_refunds['re_nativefixture']['tax_cents'])->toBe(13)
+        ->and($orders->providerWorkPending($order->fresh()))->toBeFalse()
+        ->and($orders->financialReviewPending($order->fresh()))->toBeTrue();
+    $this->get($report)->assertOk()->assertSee('Review refunded shipping')->assertSee('$4.01 remaining');
+    $orders->allocateShippingRefund($order, 're_nativefixture', [$line->id => 100], 99, $staff->id);
+    $this->post($endpoint, ['quantity' => 0, 'shipping_cents' => 100, 'remaining_shipping_cents' => 600, 'expected_cents' => 107, 'uuid' => (string) Str::uuid(), 'confirm' => '1'])->assertConflict();
+    $this->post($endpoint.'/preview', ['quantity' => 0, 'shipping_amount' => '4.02'])->assertUnprocessable();
+    $service->refund($line->fresh(), 0, 401, 430, (string) Str::uuid(), $staff->id);
+    $this->post($endpoint, $confirm)->assertRedirect();
+    $this->get($report)->assertOk()->assertDontSee('Refund shipping only');
+    $this->post($endpoint.'/preview', $request)->assertUnprocessable();
+    $buyer = Identity::create(['email' => 'buyer@native.example.test', 'active' => true]);
+    $this->withSession(['marketplace_identity' => $buyer->id])->get('https://marketsandmakers.test/account/orders/'.$order->id)
+        ->assertOk()->assertSeeText('Shipping refunded $6.42 including $0.42 tax')->assertDontSee($matches[1]);
+    expect(array_sum(array_column($refunds, 'amount')))->toBe(642)
+        ->and($order->fresh()->shipping_refunds['re_nativefixture']['status'])->toBe('allocated')
+        ->and($order->fresh()->remainingShippingCents())->toBe(0)
+        ->and($line->fresh()->refunded_quantity)->toBe(0)
+        ->and(LedgerEntry::where('kind', 'refund')->count())->toBe(0)
+        ->and(LedgerEntry::where('kind', 'shipping_refund')->sum('amount_cents'))->toBe(-100)
+        ->and(InventoryLevel::sum('quantity'))->toBe(4);
+});
+
+test('shipping only can follow a full item refund and rejects unsupported or unverified allocations', function (): void {
+    $f = nativeMarketFixture();
+    $refunds = [];
+    nativeMarketFake($f, $refunds);
+    $checkout = nativeMarketBegin($this, $f);
+    $service = app(MarketplaceNativeCheckout::class);
+    $order = $service->reconcile($checkout);
+    $line = $order->lines()->sole();
+    $service->refund($line, 1, 0, 4815, (string) Str::uuid(), 1);
+    $order->update(['review_required' => true]);
+    expect(fn () => $service->refundPreview($line->fresh(), 0, 600))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+    $order->update(['review_required' => false, 'group_key' => 'pickup:1']);
+    expect(fn () => $service->refundPreview($line->fresh(), 0, 600))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+    $order->update(['group_key' => 'shipping', 'provider' => 'shop_pay']);
+    expect(fn () => app(\App\Services\Marketplace\MarketplaceFulfillment::class)->refund($line->fresh(), 0, 600, 642, (string) Str::uuid(), 1))
+        ->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+    $order->update(['provider' => 'stripe']);
+    $snapshot = $checkout->fresh()->provider_cart;
+    $checkout->update(['provider_cart' => [...$snapshot, 'shipping_tax_cents' => 43]]);
+    expect(fn () => $service->refundAmounts($line->fresh(), 0, 600))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+    expect(fn () => $service->refundPreview($line->fresh(), 0, 600))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+    $checkout->update(['provider_cart' => $snapshot]);
+    $service->refund($line->fresh(), 0, 600, 642, (string) Str::uuid(), 1);
+    expect($refunds)->toHaveCount(2)->and(array_sum(array_column($refunds, 'amount')))->toBe($order->total_cents)
+        ->and($line->fresh()->refunded_quantity)->toBe(1)->and(InventoryLevel::sum('quantity'))->toBe(4)
+        ->and(LedgerEntry::where('kind', 'refund')->count())->toBe(1);
+});
+
+test('a shipping reversal after bank recording leaves the paid statement intact and carries the debit once', function (): void {
+    $f = nativeMarketFixture();
+    $refunds = [];
+    nativeMarketFake($f, $refunds);
+    $checkout = nativeMarketBegin($this, $f);
+    $payments = app(MarketplaceNativeCheckout::class);
+    $orders = app(\App\Services\Marketplace\MarketplaceOrders::class);
+    $order = $payments->reconcile($checkout);
+    // Exercise the live-only ledger paths with a fictional order, isolated inventory and HTTP fakes.
+    $order->update(['test_mode' => false]);
+    $line = $order->lines()->sole();
+    $line->update(['fulfilled_at' => now(), 'fulfillment_status' => 'fulfilled']);
+    $orders->releaseEarnings($order);
+    $statement = $orders->statement($f['maker']->id, 1);
+    $orders->approveStatement($statement, 1, $statement->amount_cents);
+    $orders->recordPayment($statement, 1, 'FICTIONAL-PAID-SHIPMENT', $statement->amount_cents);
+    $uuid = (string) Str::uuid();
+    $payments->refund($line, 0, 600, 642, $uuid, 1);
+    $allocate = fn () => $orders->allocateShippingRefund($order, 're_nativefixture', [$line->id => 500], 100, 1);
+    $allocate();
+    $payments->refund($line->fresh(), 0, 600, 642, $uuid, 1);
+    expect($allocate)->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class)
+        ->and($statement->fresh()->status)->toBe('paid')
+        ->and($statement->fresh()->amount_cents)->toBe(4925)
+        ->and($orders->unassignedEarnings($f['maker']->id))->toBe(['pending' => 0, 'eligible' => -500])
+        ->and($order->fresh()->shipping_refunds['re_nativefixture']['platform_cost_cents'])->toBe(100)
+        ->and($refunds)->toHaveCount(1);
+});
+
+test('a lost card refund response is resolved against its original payment without sending another request', function (): void {
+    $f = nativeMarketFixture();
+    $refunds = [];
+    $state = 'complete';
+    nativeMarketFake($f, $refunds, $state);
+    $checkout = nativeMarketBegin($this, $f);
+    $service = app(MarketplaceNativeCheckout::class);
+    $order = $service->reconcile($checkout);
+    $line = $order->lines()->sole();
+    $uuid = (string) Str::uuid();
+    $state = 'refund_lost';
+    $submit = fn () => $service->refund($line->fresh(), 0, 600, 642, $uuid, 1);
+    expect($submit)->toThrow(\Illuminate\Validation\ValidationException::class);
+    $original = array_pop($refunds);
+    expect($submit)->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+    $refunds[] = [...$original, 'metadata' => [...$original['metadata'], 'marketplace_checkout' => (string) Str::uuid()]];
+    expect($submit)->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class)
+        ->and($order->fresh()->remainingShippingCents())->toBe(600);
+    $refunds = [$original];
+    $submit();
+    $submit();
+    expect($refunds)->toHaveCount(1)->and($order->fresh()->remainingShippingCents())->toBe(0)
+        ->and($line->fresh()->refunded_quantity)->toBe(0)
+        ->and(\App\Models\Marketplace\Operation::where('uuid', $uuid)->value('status'))->toBe('completed');
 });
 
 test('an approved supplier statement checks the original Stripe dispute history before recording a bank payment', function (): void {
@@ -757,6 +933,29 @@ test('original PayPal refunds reconcile lost responses with tax and supplier rev
     expect($state['refund_calls'])->toBe(1)->and($line->fresh()->refunded_quantity)->toBe(1)->and(LedgerEntry::where('kind', 'refund')->sum('amount_cents'))->toBe(-4325)->and($order->fresh()->shipping_refunds['REFUNDFIXTURE01']['amount_cents'])->toBe(600)->and(InventoryLevel::sum('quantity'))->toBe(4);
     Http::assertSent(fn ($r) => str_contains($r->url(), 'create_reversal') && $r['flat_amount'] === -5457);
 });
+test('PayPal shipping only recovers an uncertain response and reverses only shipping and its tax once', function (): void {
+    $f = nativePayPalFixture();
+    $state = [];
+    nativePayPalFake($state);
+    $checkout = nativePayPalBegin($this, $f);
+    nativePayPalCreate($this, $checkout);
+    $state['provider']['status'] = 'APPROVED';
+    $service = app(\App\Services\Marketplace\MarketplacePayPal::class);
+    $order = $service->capture($checkout->fresh());
+    $line = $order->lines()->sole();
+    $uuid = (string) Str::uuid();
+    $state['mode'] = 'refund_lost';
+    expect(fn () => $service->refund($line, 0, 600, 642, $uuid, 1))->toThrow(\Illuminate\Http\Client\ConnectionException::class);
+    $service->refund($line->fresh(), 0, 600, 642, $uuid, 1);
+    $service->reconcile($checkout->fresh());
+    expect($state['refund_calls'])->toBe(1)->and($order->fresh()->review_required)->toBeFalse()
+        ->and($order->fresh()->shipping_refunds['REFUNDFIXTURE01']['tax_cents'])->toBe(42)
+        ->and($line->fresh()->refunded_quantity)->toBe(0)->and(InventoryLevel::sum('quantity'))->toBe(4)
+        ->and(LedgerEntry::where('kind', 'refund')->count())->toBe(0)
+        ->and(app(\App\Services\Marketplace\MarketplaceOrders::class)->providerWorkPending($order->fresh()))->toBeFalse();
+    Http::assertSent(fn ($r) => str_contains($r->url(), 'create_reversal') && $r['flat_amount'] === -642);
+});
+
 test('PayPal verified callbacks deduplicate while collection is off and reject invalid verification', function (): void {
     $f = nativePayPalFixture();
     $state = [];

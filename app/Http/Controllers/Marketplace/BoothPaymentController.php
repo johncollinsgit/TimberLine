@@ -50,9 +50,11 @@ class BoothPaymentController extends Controller
                 ->whereNotIn('id', BoothInvoice::whereNotNull('open_vendor')->select('open_vendor'))->get() : [];
         $testCredits = $sandbox ? Operation::where(['kind' => 'booth_sandbox_credit', 'subject_id' => $marketId])
             ->whereIn('status', ['queued', 'review', 'pending', 'refunded'])->get() : [];
+        $organizerCredit = $sandbox ? Operation::where(['kind' => 'booth_sandbox_organizer_credit', 'subject_id' => $marketId, 'status' => 'review'])
+            ->first()?->payload['cents'] ?? 0 : 0;
 
         return response()->view('marketplace.booth-payments', compact('market', 'binding', 'available', 'quote', 'records',
-            'identity', 'closeout', 'credits', 'names', 'sandbox', 'testVendors', 'testCredits'))->header('Cache-Control', 'private, no-store');
+            'identity', 'closeout', 'credits', 'names', 'sandbox', 'testVendors', 'testCredits', 'organizerCredit'))->header('Cache-Control', 'private, no-store');
     }
 
     public function update(Request $request, int $marketId, MarketPlan $plans)
@@ -66,17 +68,11 @@ class BoothPaymentController extends Controller
 
             return back()->with('status', 'Enrolled for this event. No charge has been made.');
         }
-        if (in_array($action, ['sandbox-pay', 'sandbox-refund'], true)) {
+        abort_if($action === 'sandbox-pay', 403, 'Only a vendor can authorize a test payment through the private offer.');
+        if ($action === 'sandbox-refund') {
             abort_unless(BoothFeeSandbox::enabled(), 403);
-            $request->validate(['test' => 'accepted']);
-            $sandbox = app(BoothFeeSandbox::class);
-            if ($action === 'sandbox-pay') {
-                $request->validate(['vendor_id' => 'required|integer|min:1', 'revision' => 'required|integer|min:1']);
-                $sandbox->pay($marketId, $identity, $request->integer('vendor_id'), $request->integer('revision'));
-            } else {
-                $request->validate(['credit_id' => 'required|integer|min:1']);
-                $sandbox->refund($marketId, $identity, $request->integer('credit_id'));
-            }
+            $request->validate(['test' => 'accepted', 'credit_id' => 'required|integer|min:1']);
+            app(BoothFeeSandbox::class)->refund($marketId, $identity, $request->integer('credit_id'));
 
             return back()->with('status', 'Sandbox transaction verified. No real money moved.');
         }

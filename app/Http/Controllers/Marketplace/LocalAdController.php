@@ -24,6 +24,8 @@ class LocalAdController extends Controller
         DB::transaction(function () use ($request, $campaign, $data): void {
             $record = DB::table('marketplace_ad_requests')->where('id', $campaign)->lockForUpdate()->first();
             abort_unless($record && $record->placement === 'maker_feed' && $record->status === 'reviewing', 409, 'Review the Maker Feed inquiry first.');
+            abort_if(DB::table('marketplace_ad_reports')->where('request_id', $campaign)->where('spend_cents', '>', 0)->exists(),
+                409, 'A paid campaign cannot become a no-charge placement. Start a separate inquiry.');
             $listing = Listing::publiclyVisible()->where('maker_id', $record->maker_id)->findOrFail($data['listing_id']);
             $ad = LocalAd::updateOrCreate(['request_id' => $campaign], [...$data, 'maker_id' => $record->maker_id, 'revision' => (string) Str::uuid(),
                 'status' => 'proposed', 'photo_url' => $listing->images[0] ?? null, 'approved_by' => null, 'approved_at' => null, 'reviewer_id' => $request->user()->id]);

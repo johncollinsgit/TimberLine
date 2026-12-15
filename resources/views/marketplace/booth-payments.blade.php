@@ -100,15 +100,13 @@
     @if($sandbox)
         <details class="panel">
             <summary>Square Sandbox · Test bookings</summary>
-            <p>Use fictional vendors only. Test payments change reservations. No real money moves.</p>
+            <p>Use fictional vendors only. Each vendor reviews the fee and authorizes the test from their private invitation. No real money moves.</p>
+            @if($organizerCredit)
+                <p role="status"><strong>Organizer credit · {{ $money($organizerCredit) }}</strong> · Review separately. Vendor card refunds exclude your share.</p>
+            @endif
             @foreach($testVendors as $testVendor)
                 @php($parts = \App\Services\Marketplace\BoothFees::charge($quote, $testVendor->fee_cents, true))
-                <form method="post" class="stack">@csrf
-                    <input type="hidden" name="vendor_id" value="{{ $testVendor->id }}">
-                    <input type="hidden" name="revision" value="{{ $testVendor->revision }}">
-                    <label><input type="checkbox" name="test" value="1" required> {{ $testVendor->name }} · {{ $money($testVendor->fee_cents) }} rent + {{ $money($parts['vendor']) }} vendor fee · {{ $money($parts['organizer']) }} from organizer</label>
-                    <button class="button secondary" name="action" value="sandbox-pay">Test payment</button>
-                </form>
+                <p>{{ $testVendor->name }} · {{ $money($testVendor->fee_cents) }} rent + {{ $money($parts['vendor']) }} vendor fee · {{ $money($parts['organizer']) }} from organizer</p>
             @endforeach
             @foreach($testCredits as $credit)
                 <p>Vendor #{{ $credit->payload['vendor_id'] }} · {{ $money($credit->payload['cents']) }} credit · {{ ucfirst($credit->status) }}</p>

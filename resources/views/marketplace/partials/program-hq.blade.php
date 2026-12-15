@@ -28,6 +28,9 @@
     <div class="row"><span>SNAP activity without a terminal comparison</span><b>{{ $programs['unreported'] }}</b></div>
     <div class="row"><span>Active passport stamps</span><b>{{ $programs['stamps'] }}</b></div>
     <div class="row"><span>Perks redeemed / claimed</span><b>{{ $programs['redeemed'] }} / {{ $programs['claims'] }}</b></div>
+    @if($programs['claims'] && app(\App\Services\Marketplace\MarketplaceAccess::class)->canConfirmOrganizer(auth()->user()))
+        <a class="text-link" href="{{ route('marketplace.operator.programs', ['perks'=>1]) }}">Review funded perks</a>
+    @endif
     @if($programs['organizers'])
         <details>
             <summary>Review by organizer</summary>

@@ -79,6 +79,7 @@ class EventPickupSettlement
             }
             if ($delta > 0) {
                 $verified = MarketOrganizer::where('market_id', $record->market_id)->where('identity_id', $record->organizer_identity_id)
+                    ->whereHas('market', fn ($market) => $market->whereIn('status', ['published', 'completed']))
                     ->where('status', 'approved')->whereHas('identity', fn ($q) => $q->where('active', true))->whereKey($record->organizer_assignment_id)->exists();
                 if (! $verified) {
                     return;

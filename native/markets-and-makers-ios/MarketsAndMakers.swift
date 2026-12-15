@@ -19,6 +19,13 @@ struct MarketsAndMakers: App {
     }
 }
 
+private struct Playback: Identifiable {
+    let card: GuestCard
+    let url: URL
+    let shorts: [GuestCard]
+    var id: String { card.id }
+}
+
 private struct BrowseShelf: View {
     let shelf: Shelf
     @State private var term = ""
@@ -30,7 +37,7 @@ private struct BrowseShelf: View {
     @State private var failed = false
     @State private var current = UUID()
     @State private var selected: GuestCard?
-    @State private var playing: GuestCard?
+    @State private var playing: Playback?
 
     private var key: String { shelf.rawValue + "/" + format + "/" + term }
     private var pins: [GuestCard] { cards.filter { $0.pin != nil } }
@@ -69,7 +76,13 @@ private struct BrowseShelf: View {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 146, maximum: 280), spacing: 12, alignment: .top)], spacing: 18) {
                     ForEach(cards) { item in
                         Button {
-                            if item.filmURL != nil { playing = item } else { selected = item }
+                            if let url = item.filmURL {
+                                // A shelf refresh must not remove the active Short or change its neighbors.
+                                let clips = cards.filter { $0.format == "short" && $0.filmURL != nil }
+                                playing = Playback(card: item, url: url, shorts: clips)
+                            } else {
+                                selected = item
+                            }
                         } label: {
                             VStack(alignment: .leading, spacing: 4) {
                                 Cover(card: item, shelf: shelf)
@@ -119,11 +132,11 @@ private struct BrowseShelf: View {
             await fetch(page: 1)
         }
         .sheet(item: $selected) { card in Detail(card: card, shelf: shelf) }
-        .fullScreenCover(item: $playing) { card in
-            if card.format == "short" {
-                ShortTheater(cards: cards.filter { $0.format == "short" && $0.filmURL != nil }, start: card.id)
-            } else if let url = card.filmURL {
-                Film(card: card, url: url)
+        .fullScreenCover(item: $playing) { playback in
+            if playback.card.format == "short" {
+                ShortTheater(cards: playback.shorts, start: playback.id)
+            } else {
+                Film(card: playback.card, url: playback.url)
             }
         }
     }
@@ -204,6 +217,22 @@ private struct Detail: View {
     }
 }
 
+private struct PlaybackBar: View {
+    let card: GuestCard?
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        HStack {
+            Button("Done") { dismiss() }.frame(minHeight: 44)
+            Spacer()
+            if let link = card?.webURL { ShareLink(item: link) }
+        }
+        .padding(.horizontal)
+        .background(.black)
+        .tint(.white)
+    }
+}
+
 private struct ShortTheater: View {
     let cards: [GuestCard]
     @State private var visible: String?
@@ -233,6 +262,9 @@ private struct ShortTheater: View {
         .scrollTargetBehavior(.paging)
         .scrollPosition(id: $visible)
         .scrollIndicators(.hidden)
+        .safeAreaInset(edge: .top, spacing: 0) {
+            PlaybackBar(card: cards.first { $0.id == visible })
+        }
         .background(.black)
         .preferredColorScheme(.dark)
     }
@@ -241,17 +273,12 @@ private struct ShortTheater: View {
 private struct Film: View {
     let card: GuestCard
     let url: URL
-    @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var phase
     @State private var player: AVPlayer?
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
-                Button("Done") { dismiss() }
-                Spacer()
-                if let link = card.webURL { ShareLink(item: link) }
-            }.padding(.horizontal).frame(minHeight: 44)
+            if card.format != "short" { PlaybackBar(card: card) }
             VideoPlayer(player: player)
             HStack {
                 VStack(alignment: .leading, spacing: 4) {

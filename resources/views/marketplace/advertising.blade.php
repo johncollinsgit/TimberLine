@@ -32,6 +32,7 @@
         </form>
         <h2>Your inquiries</h2>
         @forelse($campaigns as $campaign)<article class="panel"><strong>{{ $campaign->title }}</strong><p>{{ ucfirst($campaign->status) }} · {{ \App\Services\Marketplace\MarketplaceAdvertising::PLACEMENTS[$campaign->placement] }}</p>@if($campaign->response)<p>{{ $campaign->response }}</p>@endif
+        @include('marketplace.partials.ad-balance')
         @include('marketplace.partials.local-ad-proposal')</article>@empty<p>Your first inquiry will appear here.</p>@endforelse
         {{ $campaigns->links('marketplace.partials.pagination') }}
         <a class="text-link" href="{{ route('marketplace.public.maker.stats', $maker->id) }}">View your Stats</a>

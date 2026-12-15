@@ -24,6 +24,7 @@
 @section('content')
 @php($usd = static fn($v) => ($v<0?'−':'').'$'.number_format(abs($v)/100,2))
 <div class="hq">
+    <a class="text-link" href="{{ route('marketplace.operator.pilot-checks') }}">Daily review &amp; pilot checklist</a>
     @if(app(\App\Services\Marketplace\MarketplaceAccess::class)->canConfirmOrganizer(auth()->user()))
     <a class="text-link" href="{{ route('marketplace.operator.pilot') }}">Rates &amp; program settings</a>
     @if(Route::has('marketplace.operator.wholesale'))<a class="text-link" href="{{ route('marketplace.operator.wholesale') }}">Wholesale partners</a>@endif

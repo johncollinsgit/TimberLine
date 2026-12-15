@@ -1,6 +1,6 @@
 # Markets & Makers
 
-**Seller pilot guide · December 13, 2026** · [Done and outstanding by area](launch-checklist.md) · [Live discovery release](https://github.com/johncollinsgit/TimberLine/pull/820)
+**Seller pilot guide · December 14, 2026** · [Done and outstanding by area](launch-checklist.md) · [HQ pilot checks](pilot-review.md) · [Home release](https://github.com/johncollinsgit/TimberLine/pull/826)
 
 The site connects people with local makers through public profiles, market dates, conversations, videos and shopping. Public discovery, Studio access, paid orders, carrier labels and organizer billing have separate switches. Allow creative participation while payment options are closed.
 

@@ -89,7 +89,10 @@
                             <strong>Redeemed</strong>
                         @else
                             <small>Use by {{ $deadline->format('M j, Y · g:i a T') }}</small>
-                            @if($claim)
+                            @if($claim && ! $claim->code)
+                                <strong>Reservation on hold</strong>
+                                <p>We couldn’t confirm the original purchase or funding. Ask the market desk for help.</p>
+                            @elseif($claim)
                                 <details>
                                     <summary>Reserved · Show private code</summary>
                                     <code>{{ implode(' ', str_split($claim->code, 4)) }}</code>

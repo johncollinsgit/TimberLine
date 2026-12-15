@@ -1,6 +1,10 @@
 @extends('marketplace.layout')
 @section('title', 'Order '.$order->number)
 @section('content')<div class="page-shell narrow"><a href="{{ route('marketplace.public.account.orders') }}" class="back-link">Your orders</a><h1>Order {{ $order->number }}</h1><p>{{ $order->created_at->format('F j, Y') }} · ${{ number_format($order->total_cents/100,2) }} {{ $order->test_mode ? '· Test order' : '' }}</p>@if($order->review_required)<div class="notice">{{ $order->heldForPickupChange() ? 'The market date, location or availability changed. Your payment is recorded and fulfillment is paused. Check your pickup arrangements below.' : 'Payment received. We’re checking your order details before fulfillment.' }}</div>@endif @php($checkoutLines = collect($order->checkout?->snapshot['lines'] ?? [])->keyBy('listing_id'))
+@php($shippingOnly = collect($order->shipping_refunds ?? [])->whereNotNull('operation_uuid'))
+@if($shippingOnly->isNotEmpty())
+    <p>Shipping refunded <strong>${{ number_format(($shippingOnly->sum('amount_cents') + $shippingOnly->sum('tax_cents')) / 100, 2) }}</strong> including ${{ number_format($shippingOnly->sum('tax_cents') / 100, 2) }} tax</p>
+@endif
 @foreach($order->lines as $line)<section class="panel"><h2>{{ $line->title }}</h2><p>Made by @include('marketplace.partials.order-maker', ['maker' => $line->maker]) · Quantity {{ $line->quantity }} {{ $line->refunded_quantity ? '· '.$line->refunded_quantity.' refunded' : '' }}</p>@php($leadTime = $checkoutLines->get($line->listing_id)['lead_time'] ?? null)
 @if($line->eventPickup)
     <p>Market pickup · @include('marketplace.partials.order-market', ['market' => $line->eventPickup->market, 'name' => $line->eventPickup->terms['market'] ?? null])</p>

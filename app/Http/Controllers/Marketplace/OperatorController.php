@@ -293,7 +293,7 @@ class OperatorController extends Controller
 
     public function previewRefund(Request $request, int $id, MarketplaceFulfillment $fulfillment)
     {
-        $data = $request->validate(['quantity' => 'required|integer|min:1|max:99', 'shipping_amount' => ['required', 'regex:/^[0-9]{1,5}(\.[0-9]{1,2})?$/']]);
+        $data = $request->validate(['quantity' => 'required|integer|min:0|max:99', 'shipping_amount' => ['required', 'regex:/^[0-9]{1,5}(\.[0-9]{1,2})?$/']]);
         $line = OrderLine::query()->with('order')->findOrFail($id);
         $case = $this->returnCase($request, $line, (int) $data['quantity']);
         $preview = $fulfillment->refundPreview($line, $data['quantity'], MarketplaceShopify::cents($data['shipping_amount']));
@@ -303,12 +303,20 @@ class OperatorController extends Controller
 
     public function refund(Request $request, int $id, MarketplaceFulfillment $fulfillment)
     {
-        $data = $request->validate(['quantity' => 'required|integer|min:1|max:99', 'shipping_cents' => 'required|integer|min:0', 'expected_cents' => 'required|integer|min:1', 'uuid' => 'required|uuid', 'confirm' => 'required|accepted']);
+        $data = $request->validate([
+            'quantity' => 'required|integer|min:0|max:99', 'shipping_cents' => 'required|integer|min:0',
+            'remaining_shipping_cents' => 'required_if:quantity,0|integer|min:1',
+            'expected_cents' => 'required|integer|min:1', 'uuid' => 'required|uuid', 'confirm' => 'required|accepted',
+        ]);
         $line = OrderLine::query()->findOrFail($id);
         $case = $this->returnCase($request, $line, (int) $data['quantity']);
-        $fulfillment->refund($line, $data['quantity'], $data['shipping_cents'], $data['expected_cents'], $case?->refundKey() ?? $data['uuid'], $request->user()->id);
+        $fulfillment->refund($line, $data['quantity'], $data['shipping_cents'], $data['expected_cents'], $case?->refundKey() ?? $data['uuid'], $request->user()->id, $data['remaining_shipping_cents'] ?? null);
 
-        return redirect('/marketplace/operations?tab=orders')->with('status', 'Refund sent to the original provider. Supplier adjustments follow verified refund completion.');
+        $notice = (int) $data['quantity'] === 0
+            ? 'Shipping refund submitted. After confirmation, allocate the shipping credit on this order.'
+            : 'Refund sent to the original provider. Supplier adjustments follow verified refund completion.';
+
+        return redirect('/marketplace/operations?tab=orders')->with('status', $notice);
     }
 
     private function returnCase(Request $request, OrderLine $line, int $quantity): ?\App\Models\Marketplace\MakerReturn
@@ -316,6 +324,7 @@ class OperatorController extends Controller
         if (! $request->has('return_id')) {
             return null;
         }
+        abort_unless($quantity > 0, 422, 'A shipping refund cannot close a merchandise return.');
         $id = $request->validate(['return_id' => 'required|integer|min:1'])['return_id'];
         $case = $line->returns()->where('status', 'received')->findOrFail($id);
         abort_unless($case->quantity === $quantity, 409, 'The quantity must match the items received by the maker.');
@@ -325,13 +334,13 @@ class OperatorController extends Controller
 
     public function statement(Request $request, MarketplaceOrders $orders)
     {
-        $data = $request->validate(['action' => 'required|in:create,approve,paid', 'maker_id' => 'nullable|integer', 'statement_id' => 'nullable|integer', 'bank_reference' => 'nullable|string|max:160', 'expected_cents' => 'nullable|integer']);
+        $data = $request->validate(['action' => 'required|in:create,approve,paid', 'maker_id' => 'nullable|integer', 'statement_id' => 'required_if:action,approve,paid|integer', 'bank_reference' => 'required_if:action,paid|string|max:160', 'expected_cents' => 'required_if:action,approve,paid|integer|min:1']);
         if ($data['action'] === 'create') {
             $orders->statement(Maker::query()->findOrFail($data['maker_id'] ?? 0)->id, $request->user()->id);
         } else {
             $statement = Statement::query()->findOrFail($data['statement_id'] ?? 0);
             if ($data['action'] === 'approve') {
-                $orders->approveStatement($statement, $request->user()->id);
+                $orders->approveStatement($statement, $request->user()->id, $data['expected_cents']);
             } else {
                 $orders->recordPayment($statement, $request->user()->id, $data['bank_reference'] ?? '', $data['expected_cents'] ?? 0);
             }
