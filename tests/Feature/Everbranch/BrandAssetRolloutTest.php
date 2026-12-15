@@ -19,6 +19,9 @@ test('Everbranch brand assets are configured and available', function (): void {
         'public/brand/everbranch-mark.svg',
         'public/brand/everbranch-lockup.svg',
         'public/brand/everbranch-auth.svg',
+        'public/brand/everbranch-lockup.png',
+        'public/brand/everbranch-lockup-light.png',
+        'public/brand/everbranch-wordmark.svg',
         'public/brand/everbranch-favicon.svg',
         'public/favicon.png',
         'public/favicon.ico',
@@ -27,6 +30,12 @@ test('Everbranch brand assets are configured and available', function (): void {
         'public/og-image-v2.png',
     ] as $path) {
         expect(file_exists(base_path($path)))->toBeTrue();
+    }
+
+    $master = file_get_contents(public_path($assets['lockup']));
+    expect($master)->toContain('id="lettering"')->not->toContain('<text');
+    foreach ([$assets['auth'], 'field/brand/everbranch-lockup.svg'] as $copy) {
+        expect(file_get_contents(public_path($copy)))->toBe($master);
     }
 
     foreach ([
@@ -59,6 +68,7 @@ test('public and auth surfaces render Everbranch logo assets and refreshed metad
     $this->get(route('login'))
         ->assertOk()
         ->assertSee('brand/everbranch-auth.svg?v='.$cacheTag, false)
+        ->assertDontSee('#svgView(', false)
         ->assertSee('brand/everbranch-favicon.svg?v='.$cacheTag, false)
         ->assertSee('og-image-v2.png?v='.$cacheTag, false)
         ->assertDontSee('brand/forestry-backstage-auth.svg?v=fb2', false);
@@ -75,7 +85,7 @@ test('shared logo components use config backed Everbranch assets', function (): 
     $icon = trim((string) $this->blade('<x-app-logo-icon class="size-8" />'));
     $reviewEmail = (string) file_get_contents(resource_path('views/emails/product-review-submitted.blade.php'));
 
-    expect($logo)->toContain('brand/everbranch-mark.svg?v='.$cacheTag)
+    expect($logo)->toContain('brand/everbranch-lockup.svg?v='.$cacheTag)
         ->and($logo)->toContain('Everbranch')
         ->and($icon)->toContain('brand/everbranch-mark.svg?v='.$cacheTag)
         ->and($icon)->not->toContain('brand/forestry-backstage-mark.svg')

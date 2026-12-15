@@ -59,7 +59,7 @@
                 @if($showcaseWorkspace)
                     <div class="eb-photo-header__brandline">
                         <span class="eb-photo-header__context">{{ $workspacePresentation['collection'] }}</span>
-                        <span class="eb-photo-header__brand"><img src="{{ asset('brand/everbranch-mark.svg') }}" alt="" width="15" height="16"> everbranch</span>
+                        <span class="eb-photo-header__brand"><x-everbranch.logo width="106" /></span>
                     </div>
                 @endif
                 @if($productionHome)
