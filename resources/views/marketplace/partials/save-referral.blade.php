@@ -5,6 +5,9 @@
             @csrf
             <input type="hidden" name="selected" value="{{ $selected ? 0 : 1 }}">
             <input type="hidden" name="from" value="{{ $referralSource ?? 'shop' }}">
+            @if(($referralSource ?? 'shop') === 'home' && filled($term ?? null))
+                <input type="hidden" name="find" value="{{ $term }}">
+            @endif
             @if(($referralSource ?? 'shop') === 'profile')
                 <input type="hidden" name="profile_slug" value="{{ $maker->slug }}">
                 <input type="hidden" name="profile_section" value="{{ $section }}">

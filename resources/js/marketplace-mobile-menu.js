@@ -25,3 +25,5 @@ for (const menu of document.querySelectorAll('[data-market-menu], [data-footer-m
 if (document.querySelector('[data-photo-group], [data-product-photo], [data-product-photos] img')) {
     import('./marketplace-gallery.js');
 }
+
+if (document.querySelector('[data-home-choices]')) import('./marketplace-home.js');

@@ -25,6 +25,7 @@
 @if(config('marketplace.demo') && app()->environment('local'))<div class="demo-notice">Local preview · Example makers, products, and markets · Checkout is off</div>@endif
 @sectionMissing('body-mode')
 @php
+    $homeSearch = View::hasSection('home-search');
     $showOrganizerApp = !($visitor ?? false) && app(\App\Services\Marketplace\MarketplaceAccess::class)->canUseOrganizerApp(request());
     $showJoin = ($visitor ?? false) || !session('marketplace_identity');
     $bagCount = ($visitor ?? false) ? 0 : array_sum(array_column(session('marketplace_cart', []), 'quantity'))
@@ -46,6 +47,9 @@
             <img class="market-wordmark" src="/images/marketplace/markets-makers-wordmark.png?v=tent" width="800" height="270" alt="Markets &amp; Makers">
         </picture>
     </a>
+    @if($homeSearch)
+        <div class="home-desktop-search">@yield('home-search')</div>
+    @else
     <nav class="market-tabs" aria-label="Main navigation">
         @foreach($primaryPages as [$label, $path, $route, $children])
             <a href="{{ $marketRoot }}{{ $path }}" @if($route === 'shop') class="market-shop-tab" @endif
@@ -55,16 +59,24 @@
             </a>
         @endforeach
     </nav>
+    @endif
     <div class="header-actions">
+        @if($homeSearch)
+            <a href="{{ $marketRoot }}/account/favorites" class="home-bookmark" aria-label="Saved finds" title="Saved finds">
+                <svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-width="1.7"><path d="M5 3h14v18l-7-4-7 4z"/></svg>
+            </a>
+        @endif
         @if($showJoin)
             <a class="join-market" href="{{ $marketRoot }}/join" @if(request()->routeIs('marketplace.public.join*')) aria-current="page" @endif>Join</a>
         @endif
         @unless($visitor ?? false)
             @include('marketplace.partials.notification-bell')
         @endunless
+        @unless($homeSearch && $showJoin)
         <a href="{{ $marketRoot }}/account" aria-label="Your account" title="{{ $showJoin ? 'Sign in' : 'Your account' }}" @if(request()->routeIs('marketplace.public.account')) aria-current="page" @endif>
             @include('marketplace.partials.icon', ['name' => 'user'])
         </a>
+        @endunless
         <a href="{{ $marketRoot }}/cart" class="bag-link" aria-label="Shopping bag" title="Shopping bag" @if(request()->routeIs('marketplace.public.cart')) aria-current="page" @endif>
             @include('marketplace.partials.icon', ['name' => 'bag'])
             @if($bagCount)<span class="bag-count">{{ $bagCount }}</span>@endif

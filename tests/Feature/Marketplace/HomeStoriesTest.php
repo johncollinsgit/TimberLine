@@ -49,6 +49,42 @@ it('offers six destinations without a welcome gate and reserves personal shortcu
     expect(config('marketplace.checkout_enabled'))->toBeFalse();
 });
 
+it('searches across public shelves and keeps a shopper on the matched product when saving', function () {
+    $this->get($this->base.'/?find=Greenville')->assertOk()->assertSee('Example Clay Studio')->assertSee('Example Saturday Market');
+    $this->market->update(['status' => 'cancelled']);
+    $this->maker->update(['status' => 'pending']);
+    $this->get($this->base.'/?find=Greenville')->assertOk()->assertSee('No matches')->assertDontSee('Example Clay Studio')->assertDontSee('Example Saturday Market');
+    $this->maker->update(['status' => 'approved']);
+    $listing = Listing::create(['maker_id' => $this->maker->id, 'slug' => 'cup', 'title' => 'Clay cup', 'category' => 'Ceramics',
+        'description' => 'Clay', 'images' => ['/images/marketplace/studio.jpg'], 'price_cents' => 1800, 'stock_quantity' => 2, 'shipping' => true, 'status' => 'approved', 'revision' => 1]);
+    $this->withSession(['marketplace_identity' => $this->customer->id]);
+    $this->get($this->base.'/?find=cup')->assertOk()->assertSee('Clay cup')->assertSee('$18.00');
+    $this->post($this->base.'/products/cup/preferences/saved', ['selected' => 1, 'from' => 'home', 'find' => 'cup'])
+        ->assertRedirect(route('marketplace.public.home', ['find' => 'cup']).'#home-listing-'.$listing->id);
+    $this->get($this->base.'/?find=cup')->assertSee('aria-pressed="true" aria-label="Save Clay cup"', false);
+    $listing->update(['status' => 'draft']);
+    $this->get($this->base.'/?find=cup')->assertSee('No matches')->assertDontSee('Clay cup');
+});
+
+it('shows reviewed products in homepage order and preserves the exact saved referral on search', function () {
+    $item = config('marketplace_editorial_shop.products.0');
+    $this->maker->update(['slug' => $item['maker_slug']]);
+    if (getenv('MARKETPLACE_CONSOLE_FIXTURES')) {
+        $this->withVite();
+    }
+    $home = $this->get($this->base)->assertOk()->assertSeeInOrder(['Holiday Tree Candle', 'White Christmas', 'Room Spray'])
+        ->assertSee('Sign in to save '.$item['title'])->assertDontSee($item['product_url']);
+    if (getenv('MARKETPLACE_CONSOLE_FIXTURES')) {
+        File::ensureDirectoryExists(storage_path('framework/testing/marketplace-console'));
+        File::put(storage_path('framework/testing/marketplace-console/home-catalog.html'), $home->getContent());
+    }
+    $this->withSession(['marketplace_identity' => $this->customer->id]);
+    $this->post($this->base.'/shop/goods/'.$item['maker_slug'].'/'.$item['slug'].'/save', [
+        'from' => 'home', 'find' => $item['title'], 'selected' => 1,
+    ])->assertRedirect(route('marketplace.public.home', ['find' => $item['title']]).'#shop-good-'.$item['preference_id']);
+    $this->get($this->base.'/?find='.urlencode($item['title']))->assertOk()->assertSee('Saved · Remove');
+});
+
 it('keeps maker and organizer posts together while withholding customer posts and nonpublic updates', function () {
     $customerPost = CommunityEntry::create(['identity_id' => $this->customer->id, 'request_key' => Str::uuid(), 'actor_kind' => 'customer', 'public_name' => 'Neighbor', 'body' => 'Customer standalone post', 'status' => 'published', 'published_at' => now()]);
     $pending = $this->note->replicate();

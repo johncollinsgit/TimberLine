@@ -87,5 +87,6 @@ it('excludes unpublished stock, organizer information, obsolete markets and nonp
         ['publish_at' => now(), 'render_path' => 'missing.mp4']] as $changes) {
         $video->update($changes);
         $this->getJson($url)->assertJsonCount(0, 'items');
+        $this->get('https://marketsandmakers.test/?find=wheel')->assertOk()->assertDontSee('On the wheel');
     }
 });
