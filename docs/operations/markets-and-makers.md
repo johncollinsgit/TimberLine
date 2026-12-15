@@ -1,5 +1,38 @@
 # Markets and Makers
 
+## Joining, profiles and seller imports
+
+- /join offers Shopper, Maker and Market organizer. /join/shopper, /join/maker
+  and /join/organizer set the role server-side for email and OAuth. Legacy role
+  links and printed QR invitations still work. A path identifies a destination.
+  Shop ownership and organizer approval are checked separately.
+- Email verification and any second factor precede provider linking. Shopper
+  Facebook signup can suggest an editable name and email. Importing a profile
+  picture requires a separate check. Only a resized, private JPEG is saved,
+  with no replacement of an existing portrait. Google remains in More ways to sign in.
+- Going saves a private plan in My Markets. It never grants attendance,
+  alerts, ad consent, points or a stamp. Private history uses eligible paid
+  order lines, unrefunded Shopify receipts and verified, signed-in booth
+  receipts. Plans are separate from verified visits. Only discoverable
+  profiles with activity sharing enabled show Marketplace item, market and
+  pickup totals. These exclude private booth records. Change this setting in
+  Community preferences. Passport sharing has its own switch.
+- A maker can use a public shop page, a product CSV or manual setup. Select
+  specific options before submission to create only private, pending drafts.
+  No selection keeps the existing review flow. The encrypted preview expires
+  after 20 minutes and belongs to the signed-in person. Shopify channel sync is
+  separate and requires a connected store, publication and maker selection.
+  Never use a SKU alone as a variant identifier. A file is a snapshot and
+  does not make stock sellable. Recheck source images, price, weight, quantity
+  and delivery before publishing. This change does not enable payment.
+- Smoke-test a shop with reused and empty SKUs, three option axes, mixed
+  weights and more than 20 variants. Confirm a second page imports, excluded
+  variants stay hidden and a withdrawn source disappears. Exercise draft and
+  unpublished exclusion separately from positive fixtures. Use test data only.
+- The home link preview uses /images/marketplace/between-saturdays.jpg
+  (1200 × 630). Verify the absolute image URL in the initial HTML and check
+  the JPEG directly after deployment. Messaging apps can cache old previews.
+
 Start with the [seller pilot guide](../markets-and-makers/README.md) and [launch checklist](../markets-and-makers/launch-checklist.md) for channel choice, implementation status and evidence. Native checkout is the site provider. Connected Shopify sellers can use the independent hosted channel with metered fees, subject to its own launch gates.
 
 Markets and Makers is a dedicated Everbranch merchant workspace and independent

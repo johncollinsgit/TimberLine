@@ -19,14 +19,14 @@ class FieldController extends Controller
     public function invite(Request $request)
     {
         $market = $request->filled('market') ? $this->events()->findOrFail($request->integer('market')) : null;
-        $url = route('marketplace.public.join', array_filter(['role' => 'maker', 'via' => 'invite', 'event' => $market?->id]));
+        $url = route('marketplace.public.join.path', array_filter(['path' => 'maker', 'via' => 'invite', 'event' => $market?->id]));
 
         return $this->card($url, $market?->name, false);
     }
 
     public function organizerCard()
     {
-        return $this->card(route('marketplace.public.join', OrganizerInvites::LINK), null, false, true);
+        return $this->card(route('marketplace.public.join.path', ['path' => 'organizer', 'via' => OrganizerInvites::LINK['via']]), null, false, true);
     }
 
     public function organizerApp(Request $request, MarketplaceAccess $access)

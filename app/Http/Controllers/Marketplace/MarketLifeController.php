@@ -81,9 +81,27 @@ class MarketLifeController extends Controller
             }
         }
 
-        return response()->view('marketplace.market-life', compact('identity', 'preferences', 'areas', 'delivery', 'saved',
+        $plans = app(\App\Services\Marketplace\ShopperActivity::class)->plans($identity);
+
+        return response()->view('marketplace.market-life', compact('identity', 'plans', 'preferences', 'areas', 'delivery', 'saved',
             'choices', 'counts', 'markets', 'stamps', 'claims', 'offers'))
             ->header('Cache-Control', 'private, no-store')->header('X-Robots-Tag', 'noindex, nofollow');
+    }
+
+    public function going(Request $request, int $marketId)
+    {
+        $member = $this->member($request);
+        $request->validate(['going' => 'required|boolean']);
+        $key = ['identity_id' => $member->id, 'market_id' => $marketId];
+        if ($request->boolean('going')) {
+            Market::where('status', 'published')->whereNull('superseded_by_market_id')
+                ->where('ends_at', '>', now())->findOrFail($marketId);
+            DB::table('marketplace_market_rsvps')->insertOrIgnore([...$key, 'going_at' => now()]);
+        } else {
+            DB::table('marketplace_market_rsvps')->where($key)->delete();
+        }
+
+        return back()->with('status', $request->boolean('going') ? 'Added to My Markets.' : 'Removed from your plans.');
     }
 
     public function preferences(Request $request)

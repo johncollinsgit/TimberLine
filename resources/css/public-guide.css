@@ -109,7 +109,7 @@
     .eb-studio-body :is(.eb-studio-industries, .eb-studio-story, .eb-studio-modules) { padding: 58px 0; }
 }
 @media (max-width: 480px) {
-    .eb-studio-brand img { width: 125px; }
+    .eb-studio-brand img { width: clamp(96px, calc(100vw - 222px), 125px); }
     .eb-studio-nav__links { font-size: 13px; }
     .eb-studio-nav { gap: 12px; }
     .eb-guide__heading { gap: 12px; align-items: start; }

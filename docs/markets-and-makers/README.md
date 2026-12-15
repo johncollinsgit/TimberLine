@@ -15,9 +15,13 @@ The checklist distinguishes the production inspection from local development. Th
 
 ## Workflows
 
+The [Home and Real Local Stories change](home-and-stories.md) gives visitors six
+clear photo choices and a separate social stream for makers and organizers.
+It is a source change until its release is verified; payment activation is separate.
+
 | Who | Start here | Boundaries |
 |---|---|---|
-| Customer | Menu, Feed, Watch, Shop, Markets, Your orders | Discover and save before purchasing. Receipts and pickup codes are private. Purchases do not opt a buyer into sponsored offers. |
+| Customer | Home choices, Real Local Stories, Watch Videos, Shop Online, Shop Local, My Orders | Discover and save before purchasing. Receipts and pickup codes are private. Purchases do not opt a buyer into sponsored offers. |
 | Maker | Shop setup at `/maker/{id}/launch`, then Products, Pickup & shipping and Studio | Owner chooses profile only, Shopify, marketplace or both. Choose a method, accept applicable terms, complete its checks, preview and submit. Only HQ verifies. |
 | Organizer | Approved organizer workspace, event details, applications and venue | Directory-only markets can opt out of applications. A maker’s planned visit does not confirm a vendor space or constitute a pickup offer. Staff confirm organizer claims. |
 | Operator | Everbranch HQ, `/marketplace/operations/sellers`, Orders, Watch review, support | Review each seller, proof, unresolved payments, label deficits and content separately. Do not enable commerce to fix a visibility issue. |

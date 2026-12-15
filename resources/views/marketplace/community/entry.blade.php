@@ -1,3 +1,7 @@
+@php
+    $storyLikes = (int) $entry->likes_count;
+    $storyComments = (int) $entry->replies_count;
+@endphp
 <article class="community-entry{{ $entry->parent_id ? ' community-reply' : '' }}" id="community-{{ $entry->id }}">
     <header class="community-byline">
         @if($entry->maker)
@@ -33,16 +37,24 @@
         </a>
     @endif
     <div class="inline-actions community-actions">
-        @if($viewer)<form method="post" action="{{ route('marketplace.public.community.like', $entry->id) }}">
+        @if($viewer)<form method="post" data-community-like action="{{ route('marketplace.public.community.like', $entry->id) }}">
             @csrf<input type="hidden" name="liked" value="{{ $entry->viewer_likes ? 0 : 1 }}">
-            <button class="text-button" aria-pressed="{{ $entry->viewer_likes ? 'true' : 'false' }}">{{ $entry->viewer_likes ? 'Unlike' : 'Like' }}</button>
-        </form>@endif
-        <span data-like-count>{{ $entry->likes_count }} {{ Str::plural('like', $entry->likes_count) }}</span>
+            <button class="text-button story-like" aria-label="{{ $entry->viewer_likes ? 'Unlike post' : 'Like post' }}" aria-description="{{ $storyLikes }} {{ Str::plural('like', $storyLikes) }}" aria-pressed="{{ $entry->viewer_likes ? 'true' : 'false' }}">
+        @else<a class="text-link story-like" href="{{ route('marketplace.public.account') }}" aria-label="Sign in to like this post" aria-description="{{ $storyLikes }} {{ Str::plural('like', $storyLikes) }}">@endif
+            @include('marketplace.partials.story-action-icon', ['actionIcon' => 'like'])
+            <span class="story-action-label" data-like-label>{{ $entry->viewer_likes ? 'Unlike' : 'Like' }}</span>
+            <span data-like-count data-count="{{ $storyLikes }}">{{ number_format($storyLikes) }}</span>
+        @if($viewer)</button></form>@else</a>@endif
         @unless($entry->parent_id)
-            <a class="text-link" href="{{ route('marketplace.public.community.show', $entry->id) }}#comments">{{ $entry->replies_count }} {{ Str::plural('comment', $entry->replies_count) }}</a>
+            <a class="text-link story-comment" aria-label="Comments" aria-description="{{ $storyComments }} {{ Str::plural('comment', $storyComments) }}" href="{{ route('marketplace.public.community.show', $entry->id) }}#comments">
+                @include('marketplace.partials.story-action-icon', ['actionIcon' => 'comment'])
+                <span class="story-action-label">Comment</span><span data-comment-count data-count="{{ $storyComments }}">{{ number_format($storyComments) }}</span>
+            </a>
+            <details data-share-post class="story-share"><summary aria-label="Share post">@include('marketplace.partials.story-action-icon', ['actionIcon' => 'share'])<span class="story-action-label">Share</span></summary><div><label>Link<input type="url" readonly value="{{ route('marketplace.public.community.show', $entry->id) }}"></label><button type="button" hidden data-title="{{ $entry->public_name }}">Share link</button><small role="status"></small></div></details>
         @endunless
-        @if($viewer && $viewer->id !== $entry->identity_id)
-            @include('marketplace.social.report', ['reportKind' => 'entry', 'reportId' => $entry->id, 'commentReport' => (bool) $entry->parent_id])
-        @endif
+        <small data-community-status role="status"></small>
     </div>
+    @if($viewer && $viewer->id !== $entry->identity_id)
+        @include('marketplace.social.report', ['reportKind' => 'entry', 'reportId' => $entry->id, 'commentReport' => (bool) $entry->parent_id, 'compactReport' => true])
+    @endif
 </article>

@@ -12,9 +12,9 @@ class DirectShopifyCatalog
 {
     public const MEASUREMENTS = ' sku sellableOnlineQuantity inventoryItem { tracked requiresShipping measurement { weight { value unit } } }';
 
-    private const VARIANT = 'legacyResourceId title price availableForSale'.self::MEASUREMENTS.' media(first:1) { nodes { ... on MediaImage { image { url } } } }';
+    private const VARIANT = 'legacyResourceId title selectedOptions { name value } price availableForSale'.self::MEASUREMENTS.' media(first:1) { nodes { ... on MediaImage { image { url } } } }';
 
-    private const PRODUCT = 'id legacyResourceId title status publishedOnPublication(publicationId:$pub) featuredMedia { ... on MediaImage { image { url } } }';
+    private const PRODUCT = 'id legacyResourceId title productType description(truncateAt: 2000) status publishedOnPublication(publicationId:$pub) featuredMedia { ... on MediaImage { image { url } } }';
 
     public const PAGE = 'query DirectChannelProducts($pub:ID!,$after:String) { shop { myshopifyDomain currencyCode } publication(id:$pub) { id products(first:6,after:$after) { nodes { '.self::PRODUCT.' variants(first:20) { nodes { '.self::VARIANT.' } pageInfo { hasNextPage endCursor } } } pageInfo { hasNextPage endCursor } } } }';
 
@@ -44,6 +44,7 @@ class DirectShopifyCatalog
                 abort_unless(data_get($data, 'shop.myshopifyDomain') === $domain && data_get($data, 'shop.currencyCode') === 'USD' && data_get($data, 'publication.id') === $pub, 503);
                 $page = $data['publication']['products'];
                 foreach ($page['nodes'] as $product) {
+                    $visited = [];
                     $productId = $product['id'];
                     while ($product && $product['status'] === 'ACTIVE' && $product['publishedOnPublication'] === true) {
                         foreach ($product['variants']['nodes'] as $variant) {
@@ -54,7 +55,10 @@ class DirectShopifyCatalog
                         if ($after === null) {
                             break;
                         }
+                        abort_if(isset($visited[$after]), 503);
+                        $visited[$after] = true;
                         $product = $this->api->graph($domain, $settings, self::OPTIONS, ['pub' => $pub, 'id' => $productId, 'after' => $after])['product'];
+                        abort_if($product && $product['id'] !== $productId, 503);
                     }
                 }
                 $cursor = $this->next($page);
@@ -121,7 +125,9 @@ class DirectShopifyCatalog
             $row->fill([
                 'shop_domain' => $domain, 'maker_id' => $install->subject_id, 'product_id' => (string) $product['legacyResourceId'],
                 'title' => $product['title'], 'visible' => $visible, 'checked_at' => now(), 'snapshot' => [
-                    'option' => $variant['title'], 'price_cents' => MarketplaceShopify::cents($variant['price']),
+                    'option' => $variant['title'], 'options' => $variant['selectedOptions'] ?? [],
+                    'description' => $product['description'] ?? null, 'category' => $product['productType'] ?? null,
+                    'price_cents' => MarketplaceShopify::cents($variant['price']),
                     'weight_oz' => MakerShippingSetup::shopifyWeight($variant), 'physical' => $variant['inventoryItem']['requiresShipping'] ?? null,
                     'available' => (bool) $variant['availableForSale'], 'photo' => $image, 'url' => null,
                     'seller_reference' => ChannelVariant::sealedReference($variant),
@@ -151,7 +157,8 @@ class DirectShopifyCatalog
         $items = $rows->map(fn ($row) => [
             'key' => (string) $row->variant_id, 'product' => (string) $row->product_id, 'title' => $row->title,
             'option' => $row->snapshot['option'], 'price' => $row->snapshot['price_cents'],
-            'photo' => $row->snapshot['photo'] ?? null, 'category' => 'Shopify',
+            'photo' => $row->snapshot['photo'] ?? null, 'category' => ($row->snapshot['category'] ?? null) ?: 'Shopify',
+            'options' => $row->snapshot['options'] ?? [], 'available' => $row->snapshot['available'] ?? false,
             'weight_oz' => $row->snapshot['weight_oz'] ?? null,
         ])->all();
 

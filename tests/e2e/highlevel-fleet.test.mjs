@@ -8,6 +8,12 @@ const manifest = JSON.parse(readFileSync('public/build/manifest.json', 'utf8'));
 const entry = manifest['resources/js/highlevel/fleet.js'];
 const styleFiles = node => [...(node.css||[]), ...(node.imports||[]).flatMap(key=>styleFiles(manifest[key]))];
 const styles = [...new Set(styleFiles(entry))];
+function serveFleetLogo(req, res) {
+  if (req.method !== 'GET' || req.url !== '/brand/everbranch-lockup.svg?v=carved1') return false;
+  res.writeHead(200, {'Content-Type':'image/svg+xml', 'Cache-Control':'public, max-age=3600'});
+  res.end(readFileSync('public/brand/everbranch-lockup.svg'));
+  return true;
+}
 const fixture = {
   workspace:{name:'Pilot fleet'}, vehicles:Array.from({length:100}, (_,i)=>({id:i+1,device_id:`imei-${i+1}`,name:`Van ${i+1}`,location:{latitude:34.5+i/1000,longitude:-82,reported_at:new Date(Date.now()-3600000).toISOString(),older_reading:true}})),
   connection:{status:'connected',label:'Pilot Bouncie',health:{status:'connected'}},
@@ -20,6 +26,7 @@ for (const browserType of [chromium, webkit]) {
     let origin, parentOrigin, exchanges=0, apiCalls=0, bodyData;
     const server=createServer(async(req,res)=>{
       res.setHeader('Content-Type','application/json');
+      if(serveFleetLogo(req,res))return;
       if(req.url==='/parent'){
         res.setHeader('Content-Type','text/html');
         return res.end(`<iframe title="Everbranch" src="${origin}/launch" style="width:100%;height:100vh;border:0"></iframe><script>addEventListener('message',e=>{if(e.origin==='${origin}'&&e.data.message==='REQUEST_USER_DATA')e.source.postMessage({message:'REQUEST_USER_DATA_RESPONSE',payload:'fixture-encrypted-context'},e.origin)})</script>`);
@@ -106,6 +113,7 @@ for (const browserType of [chromium, webkit]) {
 for (const browserType of [chromium, webkit]) {
   test(`${browserType.name()} shows the complete isolated demo and keeps changes off real APIs`, async()=>{
     let calls=0;const server=createServer((req,res)=>{
+      if(serveFleetLogo(req,res))return;
       if(req.url==='/demo'){
         res.setHeader('Content-Type','text/html');return res.end(`<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><div id="fleet-app"></div><script id="fleet-config" type="application/json">{"demo":true,"parentOrigins":[]}</script>${styles.map(css=>`<link rel="stylesheet" href="/build/${css}">`).join('')}<script type="module" src="/build/${entry.file}"></script>`);
       }
@@ -117,6 +125,7 @@ for (const browserType of [chromium, webkit]) {
       const page=await browser.newPage({viewport:{width:1440,height:1000}});const errors=[],writes=[];page.on('pageerror',e=>errors.push(e.message));page.on('request',r=>{if(!['GET','HEAD','OPTIONS'].includes(r.method()))writes.push(r.url());});
       await page.goto(`http://127.0.0.1:${server.address().port}/demo`);
       await page.getByText('DEMO · Fictional fleet data',{exact:true}).waitFor();
+      await page.locator('.brand img[alt="Everbranch"]').evaluate(img=>img.decode());
       assert.equal(await page.locator('.vehicle-row').count(),6);
       await page.getByRole('heading',{name:'See the whole fleet',exact:true}).waitFor();
       if(process.env.HIGHLEVEL_SCREENSHOT_DIR && browserType.name()==='chromium'){mkdirSync(process.env.HIGHLEVEL_SCREENSHOT_DIR,{recursive:true});await page.screenshot({path:`${process.env.HIGHLEVEL_SCREENSHOT_DIR}/demo-guided-tour.png`,fullPage:true});}

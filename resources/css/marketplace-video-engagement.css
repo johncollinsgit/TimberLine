@@ -13,7 +13,7 @@
 .video-views { margin-left: auto; font-size: 13px; color: inherit; opacity: .8; }
 .video-heart[aria-busy] { opacity: .7; }
 .video-heart[aria-pressed="true"] svg { fill: currentColor; color: #c82c47; }
-:is(.cinema, .clip-room) .video-heart[aria-pressed="true"] svg { color: #ff8190; }
+:is(.cinema, .clip-room, .stories-stream) .video-heart[aria-pressed="true"] svg { color: #ff8190; }
 .video-like-status:not(:empty) {
     position: absolute; z-index: 3; bottom: 100%; left: 0; width: max-content; max-width: 100%;
     padding: 9px 14px; border-radius: 12px; background: #252826; color: white; box-shadow: 0 4px 14px #0002;

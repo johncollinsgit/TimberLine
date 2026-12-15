@@ -173,12 +173,9 @@
     <main class="shell" role="main">
         <section class="hero">
             <div class="brand">
-                <div class="brand-badge" aria-hidden="true">
-                    <img src="{{ $brandMark }}" alt="" width="26" height="26" />
-                </div>
                 <div>
                     <p class="kicker">{{ config('everbranch.ecosystem_name', 'Evergrove') }}</p>
-                    <h1>{{ config('everbranch.product_name', 'Everbranch') }}</h1>
+                    <h1><x-everbranch.logo width="220" /></h1>
                 </div>
             </div>
 

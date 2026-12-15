@@ -96,9 +96,12 @@ class SocialController extends Controller
             'public_portrait' => 'nullable|file|mimes:jpeg,jpg,png,webp|max:4096|dimensions:max_width=6000,max_height=6000',
             'remove_portrait' => 'sometimes|boolean',
             'spotlight_id' => 'nullable|integer|min:1',
-            'recognition' => 'sometimes|boolean', 'discoverable' => 'sometimes|boolean', 'share_passport' => 'sometimes|boolean',
+            'recognition' => 'sometimes|boolean', 'discoverable' => 'sometimes|boolean', 'share_passport' => 'sometimes|boolean', 'share_activity' => 'sometimes|boolean',
             'notify_circle' => 'sometimes|boolean', 'notify_recommendation' => 'sometimes|boolean', 'notify_friend' => 'sometimes|boolean']);
         $values = ['public_name' => $data['public_name'] ?? null, 'share_passport' => $request->boolean('discoverable') && $request->boolean('share_passport')];
+        if (array_key_exists('share_activity', $data)) {
+            $values['share_activity'] = $request->boolean('share_activity');
+        }
         foreach (['recognition', 'discoverable', 'notify_circle', 'notify_recommendation', 'notify_friend'] as $flag) {
             $values[$flag] = $request->boolean($flag);
         }
@@ -164,7 +167,9 @@ class SocialController extends Controller
             : null;
 
         $person = $kind === 'person' ? $this->social->people()->where('p.identity_id', $target)->where('p.discoverable', true)
-            ->firstOrFail(['p.public_intro', 'p.cover_subject', 'p.public_portrait', 'p.spotlight_id']) : null;
+            ->firstOrFail(['p.public_intro', 'p.cover_subject', 'p.public_portrait', 'p.spotlight_id', 'p.share_activity']) : null;
+        $activity = $person?->share_activity
+            ? app(\App\Services\Marketplace\ShopperActivity::class)->publicCounts(Identity::where('active', true)->findOrFail($target)) : null;
         $backdrop = $this->covers($photography)[$person?->cover_subject ?? 'ridge'] ?? $this->covers($photography)['ridge'];
         $highlight = $person?->spotlight_id ? $this->highlights($target)->with('photo')->find($person->spotlight_id) : null;
         $preview = $person && $ownProfile && $request->boolean('visitor');
@@ -172,7 +177,7 @@ class SocialController extends Controller
             $connections = collect();
         }
 
-        return response()->view('marketplace.social.profile', compact('person', 'backdrop', 'highlight', 'preview', 'cover', 'discovery', 'craft', 'viewer', 'kind', 'target', 'name', 'maker', 'circles', 'markets', 'names', 'connections', 'ownProfile', 'passport'))
+        return response()->view('marketplace.social.profile', compact('person', 'activity', 'backdrop', 'highlight', 'preview', 'cover', 'discovery', 'craft', 'viewer', 'kind', 'target', 'name', 'maker', 'circles', 'markets', 'names', 'connections', 'ownProfile', 'passport'))
             ->header('Cache-Control', 'private, no-store');
     }
 

@@ -20,11 +20,16 @@
     };
     $byline = collect([$label, $maker->city])->filter()->implode(' · ');
 @endphp
-<article class="craft-post{{ $kind === 'video' && ($welcome['film']->id ?? null) === $record->id ? ' welcome-repeat' : '' }}" id="{{ $anchor }}">
+<article @class([
+    'craft-post',
+    'story-video' => $kind === 'video',
+    'story-short' => $clip,
+    'welcome-repeat' => $kind === 'video' && ($welcome['film']->id ?? null) === $record->id,
+]) id="{{ $anchor }}">
     @if($kind === 'video')
         <a class="post-clip" href="{{ $url }}" aria-label="Watch {{ $record->title }}{{ $clip ? ' in Shorts' : '' }}">
             <img class="post-clip-backdrop" src="{{ $picture }}" alt="" loading="lazy">
-            <img src="{{ $picture }}" alt="" width="720" height="1280" @if($loop->first) fetchpriority="high" @else loading="lazy" @endif>
+            <img src="{{ $picture }}" alt="" width="720" height="{{ $clip ? 1280 : 405 }}" @if($loop->first) fetchpriority="high" @else loading="lazy" @endif>
             <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M7 4v16l13-8z" fill="currentColor"/></svg>
             @if($record->duration > 0)<small>{{ gmdate($record->duration >= 3600 ? 'G:i:s' : 'i:s', (int) $record->duration) }}</small>@endif
         </a>

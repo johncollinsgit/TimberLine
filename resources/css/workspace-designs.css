@@ -182,7 +182,7 @@ html[data-eb-design="workbench"] body.mf-app-shell[data-eb-workspace] {
   font: 600 clamp(1.4rem,1.98vw,1.82rem)/1.14 var(--eb-book); letter-spacing: -.045em;
 }
 [data-eb-design] [data-eb-landlord] #app-sidebar .eb-rail-logo-tile { background: transparent; width: 30px; height: 30px; padding: 0; }
-:is([data-eb-design="studio"],[data-eb-design="workbench"]) [data-eb-landlord] #app-sidebar .eb-rail-logo-tile {
+:is([data-eb-design="studio"],[data-eb-design="workbench"]) [data-eb-landlord] #app-sidebar :is(.eb-rail-logo-tile, .eb-carved-name img) {
   filter: brightness(0) invert(1);
 }
 [data-eb-design] [data-eb-workspace] #app-sidebar .mf-sidebar-pin-btn {

@@ -41,7 +41,7 @@ beforeEach(function () {
 
 it('serves a session-free invite, a distinct booth code and only records invitation opens once per session', function () {
     $this->withVite();
-    $card = $this->get($this->site.'/invite')->assertOk()->assertHeader('X-Marketplace-Card', 'public')->assertSee('data:image/svg+xml;base64,', false)->assertSee('join?role=maker&amp;via=invite', false)->assertDontSee('csrf-token');
+    $card = $this->get($this->site.'/invite')->assertOk()->assertHeader('X-Marketplace-Card', 'public')->assertSee('data:image/svg+xml;base64,', false)->assertSee('join/maker?via=invite', false)->assertDontSee('csrf-token');
     if (getenv('MARKETPLACE_CONSOLE_FIXTURES')) {
         $directory = storage_path('framework/testing/marketplace-console');
         Illuminate\Support\Facades\File::ensureDirectoryExists($directory);
@@ -58,19 +58,19 @@ it('serves a session-free invite, a distinct booth code and only records invitat
     $this->get($this->site.'/get-app')->assertOk()->assertSee('/images/marketplace/app.webmanifest')->assertDontSee('invite.webmanifest');
     $this->assertDatabaseCount('marketplace_invite_visits', 0);
     $this->get($this->site.'/join?role=maker&via=invite')->assertOk()
-        ->assertSee('Add to Home Screen')->assertSee('Explore first')->assertSee('/join?role=maker')
+        ->assertSee('Add to Home Screen')->assertSee('Explore first')->assertSee('/join/maker')
         ->assertSee('Start my maker page')->assertDontSee('community-access');
     $this->get($this->site.'/join?role=maker&via=invite')->assertOk();
     $this->get($this->site.'/join?role=maker')->assertOk()->assertSee('community-access')
-        ->assertSee('value="maker" required checked', false)->assertDontSee('Add to Home Screen');
+        ->assertSee('name="role" value="maker"', false)->assertDontSee('Add to Home Screen');
     $this->get($this->site.'/join?role=market&via=invite')->assertOk()
         ->assertSee('Run your market')->assertSee('Try the market demo')->assertSee('/demo/market')
-        ->assertSee('Claim or create a market')->assertSee('/join?role=market')
+        ->assertSee('Claim or create a market')->assertSee('/join/organizer')
         ->assertDontSee('rel="manifest"', false)->assertDontSee('Add to Home Screen')->assertDontSee('community-access');
-    $this->get($this->site.'/join?role=market')->assertOk()->assertSee('value="market" required checked', false)->assertSee('/demo/soap')
+    $this->get($this->site.'/join?role=market')->assertOk()->assertSee('name="role" value="market"', false)->assertSee('/demo/market')->assertDontSee('/demo/soap')
         ->assertSee('/images/marketplace/app.webmanifest')->assertDontSee('Market Desk')->assertDontSeeText('Organizer app');
     $this->get($this->site.'/invite/market')->assertOk()->assertHeader('X-Marketplace-Card', 'public')
-        ->assertSee('join?role=market&amp;via=invite', false)->assertDontSee('Open the organizer app')->assertDontSee('csrf-token');
+        ->assertSee('join/organizer?via=invite', false)->assertDontSee('Open the organizer app')->assertDontSee('csrf-token');
     $this->get($this->site.'/organizer/app')->assertRedirect($this->site.'/account?role=market');
     $this->get($this->site.'/join?role=market&via=invite&claim_market=42')->assertSee('community-access');
     $this->get($this->site.'/join?role=maker&via=invite&provider=google')->assertOk()->assertSee('community-access');
@@ -83,6 +83,8 @@ it('reopens each public invitation on its own QR without installing the private 
     foreach (['/invite' => 'invite', '/invite/market' => 'invite-market'] as $path => $file) {
         $manifest = '/images/marketplace/'.$file.'.webmanifest';
         $this->get($this->site.$path)->assertOk()->assertHeader('X-Marketplace-Card', 'public')
+            ->assertSee('property="og:title" content="'.($path === '/invite' ? 'Start your maker page' : 'Organize a market').' · Markets &amp; Makers"', false)
+            ->assertSee('name="apple-mobile-web-app-title" content="'.($path === '/invite' ? 'Maker QR' : 'Market QR').'"', false)
             ->assertSee('rel="manifest" href="'.$manifest.'"', false)->assertDontSee('/organizer/app/manifest');
         $data = json_decode(file_get_contents(public_path($manifest)), true, flags: JSON_THROW_ON_ERROR);
         expect($data['start_url'])->toBe($path)->and($data['id'])->toBe($path)->and($data['display'])->toBe('standalone');

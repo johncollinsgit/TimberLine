@@ -325,3 +325,28 @@ it('normalizes common product export headings', function ($csv, $expected) {
     'WooCommerce' => ["Type,Name,Regular price,Categories,Images\nsimple,Tie,14,Clothes,https://img.example.test/tie.png", ['title' => 'Tie', 'price' => 1400, 'category' => 'Clothes']],
     'Square' => ["Item Name,Variation Name,Price,Category\nTee,Small,20,Clothing", ['title' => 'Tee', 'option' => 'Small', 'price' => 2000]],
 ]);
+
+it('selects only requested Shopify CSV variants during setup even with duplicate and missing SKUs', function () {
+    $url = 'https://marketsandmakers.test/sell';
+    $csv = "Handle,Title,Option1 Value,Option2 Value,Option3 Value,Variant SKU,Variant Price,Variant Grams,Variant Inventory Qty,Variant ID,Status\n".
+        "jar,Studio Candle,8 oz,Café / Fig,Cotton,0017,12.75,120,2,21,active\n".
+        "jar,,8 oz,Café / Fig,Wood,0017,13.25,150,0,22,\n".
+        "jar,,16 oz,Cedar,Cotton,,23,450,1,23,\n".
+        "print,Print,A4,Paper,,0017,11,60,8,24,active\n".
+        "draft,Draft,8 oz,Fig,Cotton,,11,60,8,25,draft\n";
+    $this->post($url.'/website', ['permission' => 1, 'file' => UploadedFile::fake()->createWithContent('products.csv', $csv)])
+        ->assertSessionHasNoErrors()->assertRedirect($url);
+    $token = session()->getOldInput('shop_preview');
+    $options = $this->get($url)->assertOk()->assertSee('4 product options')->assertSee('Select all options')->viewData('preview')['items'];
+    expect(array_unique(array_column($options, 'key')))->toHaveCount(4);
+    $data = ['name' => 'Test Shop', 'city' => 'Salem', 'story' => 'Handmade', 'shop_preview' => $token, 'maker_promise' => 1];
+    $this->post($url, $data + ['selected' => [str_repeat('0', 64)]])->assertSessionHasErrors('shop_preview');
+    $this->post($url, $data + ['selected' => [$options[1]['key'], $options[3]['key']]])->assertSessionHasNoErrors()->assertRedirect();
+    $maker = Maker::where('name', 'Test Shop')->sole();
+    expect($maker->listings()->count())->toBe(2);
+    $draft = $maker->listings()->where('title', 'Studio Candle')->sole();
+    expect($draft->price_cents)->toBe(1325)->and($draft->variant_label)->toBe('8 oz · Café / Fig · Wood')
+        ->and($draft->status)->toBe('pending')->and($maker->private_details['import_references'][$draft->id])
+        ->toMatchArray(['sku' => '0017', 'quantity' => 0, 'variant_id' => '22']);
+    $this->post($url, $data + ['selected' => [$options[0]['key']]])->assertSessionHasErrors('shop_preview');
+});

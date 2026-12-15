@@ -112,7 +112,7 @@ it('completes an identified cashier HTTP transaction once with a private frozen 
             'external_http_requests' => 0, 'physical_reader_verified' => false, 'physical_printer_verified' => false];
         file_put_contents($directory.'/identified-transaction.json', json_encode($report, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)."\n");
         foreach (['identified-receipt' => $receipt, 'identified-history' => $history, 'walkthrough-cash-receipt' => $cashReceipt] as $name => $response) {
-            $html = str_replace(asset('brand/everbranch-mark.svg'), 'file://'.public_path('brand/everbranch-mark.svg'), $response->getContent());
+            $html = str_replace(asset('brand/everbranch-lockup-light.png'), 'file://'.public_path('brand/everbranch-lockup-light.png'), $response->getContent());
             file_put_contents($directory.'/'.$name.'.html', $html);
         }
         file_put_contents($directory.'/identified-transaction.html', '<!doctype html><html lang="en"><meta charset="utf-8"><title>Fictional POS transaction evidence</title><h1>Zero-real-money transaction evidence</h1><p>Pure local provider simulation, not Stripe sandbox or hardware acceptance.</p><pre>'.htmlspecialchars(json_encode($report, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES), ENT_QUOTES, 'UTF-8').'</pre></html>');

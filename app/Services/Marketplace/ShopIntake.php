@@ -5,9 +5,11 @@ namespace App\Services\Marketplace;
 use App\Models\Marketplace\Identity;
 use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\Operation;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Ramsey\Uuid\Uuid;
 
 class ShopIntake
@@ -18,9 +20,11 @@ class ShopIntake
         $content = Crypt::encrypt($source);
         // Keep short-lived previews bounded even on cache backends with small value limits.
         if (strlen($content) > 800000) {
-            $content = Crypt::encrypt([...$source, 'items' => []]);
+            throw ValidationException::withMessages(['shop_preview' => 'This preview is too large. Try a smaller collection or split your product file.']);
         }
-        Cache::put($this->key($owner, $token), $content, now()->addMinutes(20));
+        if (! Cache::put($this->key($owner, $token), $content, now()->addMinutes(20))) {
+            throw ValidationException::withMessages(['shop_preview' => 'Preview unavailable. Try again or enter your details by hand.']);
+        }
 
         return $token;
     }
@@ -53,6 +57,13 @@ class ShopIntake
 
     public function stage(Operation $draft, array $source, Maker $maker): void
     {
+        $draft->fill(['status' => 'draft', 'payload' => $this->defaults($source, $maker), 'result' => [
+            'revision' => (string) Str::uuid(), 'selected' => [], 'future' => false,
+        ]])->save();
+    }
+
+    private function defaults(array $source, Maker $maker): array
+    {
         $category = $maker->private_details['bring_category'] ?? null;
         if ($category && in_array($source['type'], ['website', 'csv'], true)) {
             foreach ($source['items'] as $index => $item) {
@@ -61,8 +72,51 @@ class ShopIntake
                 }
             }
         }
-        $draft->fill(['status' => 'draft', 'payload' => $source, 'result' => [
-            'revision' => (string) Str::uuid(), 'selected' => [], 'future' => false,
-        ]])->save();
+
+        return $source;
+    }
+
+    /** Site and CSV previews can only create private drafts, never connected inventory. */
+    public function createDrafts(Maker $maker, array $source, array $selected): int
+    {
+        abort_unless(in_array($source['type'], ['website', 'csv'], true), 422);
+        $source = $this->defaults($source, $maker);
+        $id = $maker->id;
+        $slugFor = fn ($key) => 'brought-'.hash('sha256', $id.'|'.$source['label'].'|'.$key);
+        $legacy = $maker->listings()->whereIn('slug', array_map($slugFor, array_column($source['items'], 'previous_key')))
+            ->get(['slug', 'title', 'variant_label'])->keyBy('slug');
+        $added = 0;
+        $measures = $references = [];
+        foreach ($source['items'] as $item) {
+            if (! in_array($item['key'], $selected, true)) {
+                continue;
+            }
+            $prior = isset($item['previous_key']) ? $legacy->get($slugFor($item['previous_key'])) : null;
+            if ($prior && $prior->title === $item['title'] && (string) $prior->variant_label === $item['option']) {
+                continue;
+            }
+            $slug = $slugFor($item['key']);
+            $listing = $maker->listings()->firstOrCreate(['slug' => $slug], [
+                'title' => $item['title'], 'variant_label' => filled($item['option']) ? $item['option'] : null, 'description' => $item['description'],
+                'category' => $item['category'], 'images' => $item['photo'] ? [$item['photo']] : [], 'price_cents' => $item['price'],
+                'shipping' => false, 'status' => 'pending',
+            ]);
+            $added += (int) $listing->wasRecentlyCreated;
+            if ($listing->wasRecentlyCreated && ! empty($item['reference'])) {
+                $references[$listing->id] = $item['reference'];
+            }
+            $physical = array_filter(['weight' => $item['weight_oz'] ?? null, ...Arr::only($item, ['length', 'width', 'height'])]);
+            if ($listing->wasRecentlyCreated && $physical) {
+                $measures[$listing->id] = $physical;
+            }
+        }
+        if ($measures || $references) {
+            $details = $maker->private_details ?? [];
+            $details['import_measures'] = $measures + ($details['import_measures'] ?? []);
+            $details['import_references'] = $references + ($details['import_references'] ?? []);
+            $maker->update(['private_details' => $details]);
+        }
+
+        return $added;
     }
 }

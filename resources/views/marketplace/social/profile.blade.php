@@ -25,6 +25,9 @@
             <small role="status"></small>
         </div>
     </details>
+    @if($activity && array_sum($activity))
+        @include('marketplace.partials.shopper-counts')
+    @endif
     @if($passport)
         @include('marketplace.partials.market-passport')
     @elseif($ownProfile && $kind === 'person' && ! $preview)

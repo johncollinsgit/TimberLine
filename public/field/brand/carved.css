@@ -1,0 +1,11 @@
+/* The Field web shell ships separately from the mobile client. Keep its loading icon. */
+.auth-screen .auth-brand img { display: none; }
+.auth-screen .auth-brand span {
+  display: block;
+  width: 166px;
+  height: 29px;
+  background: currentColor;
+  -webkit-mask: url('/field/brand/everbranch-lockup.svg?v=carved1') left center / contain no-repeat;
+  mask: url('/field/brand/everbranch-lockup.svg?v=carved1') left center / contain no-repeat;
+  font-size: 0;
+}

@@ -181,3 +181,45 @@ it('preserves a redeemed sponsor cost after a refund and limits source review to
         ->and(Audit::where('action', 'market.perk_redeemed')->count())->toBe(1);
     Http::assertNothingSent();
 });
+
+it('keeps plans private, idempotent and distinct from verified visits and reminder choices', function () {
+    $url = $this->page.'/going/'.$this->event->id;
+    $this->post($url, ['going' => 1])->assertForbidden();
+    $this->get($this->site.'/markets')->assertOk()->assertSee('/join/shopper?market='.$this->event->id);
+    $this->withSession(['marketplace_identity' => $this->host->id]);
+    $this->post($url, ['going' => 1, 'identity_id' => $this->member->id])->assertRedirect();
+    $this->post($url, ['going' => 1])->assertRedirect();
+    $this->assertDatabaseCount('marketplace_market_rsvps', 1);
+    $this->assertDatabaseCount('marketplace_saved_events', 0);
+    $this->get($this->site.'/markets')->assertSee('✓ Going');
+    $this->get($this->page)->assertOk()->assertSee('✓ Going');
+    $activity = $this->get($this->site.'/account')->assertOk()->viewData('activity');
+    expect($activity['plans'])->toHaveCount(1)->and($activity['markets'])->toBe(0);
+    $this->withSession($this->memberSession)->post($url, ['going' => 0])->assertRedirect();
+    $this->assertDatabaseCount('marketplace_market_rsvps', 1);
+    $this->withSession(['marketplace_identity' => $this->host->id])->post($url, ['going' => 0])->assertRedirect();
+    $this->assertDatabaseCount('marketplace_market_rsvps', 0);
+    $this->event->update(['ends_at' => now()->subMinute()]);
+    $this->post($url, ['going' => 1])->assertNotFound();
+});
+
+it('only shows aggregate activity on opted-in public pages and respects the activity switch', function () {
+    $this->withSession($this->memberSession);
+    $url = $this->site.'/account';
+    $this->post($url.'/profile', ['name' => 'Pat', 'interests' => ['bogus']])->assertSessionHasErrors('interests.0');
+    $this->post($url.'/profile', ['name' => 'Pat', 'interests' => ['ceramics']])->assertSessionHasNoErrors();
+    $private = $this->get($url)->assertOk()->assertSee('Shop your interests')->assertSee('Most purchased')->viewData('activity');
+    expect([$private['products'], $private['markets'], $private['pickups']])->toBe([1, 1, 1]);
+    $network = $this->site.'/community/network';
+    $person = $network.'/profiles/person/'.$this->member->id;
+    $this->get($person)->assertNotFound();
+    $prefs = ['public_name' => 'Pat', 'discoverable' => 1];
+    $this->post($network.'/preferences', $prefs)->assertSessionHasNoErrors();
+    $this->withSession(['marketplace_identity' => $this->host->id])->get($person)->assertOk()->assertSee('Items bought')
+        ->assertDontSee('Brushwood Market')->assertDontSee('Most purchased')->assertDontSee($this->member->email)
+        ->assertViewHas('activity', ['products' => 1, 'markets' => 1, 'pickups' => 1]);
+    $this->withSession($this->memberSession)->post($network.'/preferences', $prefs + ['share_activity' => 0])->assertRedirect();
+    $this->get($person)->assertOk()->assertDontSee('Items bought');
+    $this->order->lines()->update(['refunded_quantity' => 1]);
+    $this->get($url)->assertOk()->assertDontSee('Most purchased')->assertDontSee('Items bought');
+});
