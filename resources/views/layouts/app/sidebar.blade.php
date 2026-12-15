@@ -152,7 +152,7 @@
     @endif
     <a href="{{ $hrefDashboard }}" wire:navigate class="mf-global-brand-link" aria-label="Open Everbranch home">
       <span class="mf-global-brand-mark" aria-hidden="true"><img src="{{ asset('brand/everbranch-mark.svg') }}" alt="" /></span>
-      <span>Everbranch</span>
+      <span class="eb-carved-name"><img src="{{ asset('brand/everbranch-wordmark.svg') }}" width="125" height="21" alt="Everbranch"></span>
     </a>
     <div class="eb-location">
       <a href="{{ $workspaceHome }}" wire:navigate>{{ $isLandlordShell ? 'Organizer' : ($workspaceName ?: $activeTenant?->name ?: 'Workspace') }}</a>
@@ -249,7 +249,10 @@
                 <img class="eb-nav-photo-logo" src="{{ $brandMarkSrc }}" width="16" height="16" alt="" decoding="async">
               </span>
             @endif
-            @if($brandHasFullLogo)
+            @if(!$workspaceNavPhoto && !$brandHasFullLogo && !$tenantBrand['themed'] && $brandWordmark === 'Everbranch')
+              <img src="{{ $brandMarkSrc }}" alt="" class="mf-sidebar-brand-mark-image eb-rail-logo-tile" />
+              <span class="mf-sidebar-brand-wordmark eb-carved-name"><img src="{{ asset('brand/everbranch-wordmark.svg') }}" width="125" height="21" alt="Everbranch"></span>
+            @elseif($brandHasFullLogo)
               <img src="{{ $brandDarkLogoSrc }}" alt="{{ $brandWordmark }}" class="mf-sidebar-brand-mark-image mf-sidebar-brand-mark-image--full {{ $brandDarkLogoSrc === $brandLightLogoSrc ? 'eb-rail-logo-tile' : '' }}" loading="eager" decoding="async" />
             @else
               @unless($workspaceNavPhoto)

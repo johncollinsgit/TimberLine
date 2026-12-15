@@ -386,7 +386,7 @@ body.mf-app-shell[data-eb-workspace], body.mf-app-shell[data-eb-landlord], body.
   border-bottom: 3px solid #aabb91;
 }
 .eb-signin-masthead a { display: block; max-width: 1120px; margin: auto; padding: 12px clamp(24px, 5vw, 72px); }
-.eb-signin-masthead img { display: block; width: 100%; height: auto; filter: brightness(0) invert(1); }
+.eb-signin-masthead img { display: block; width: min(100%, 190px); height: auto; margin: auto; filter: brightness(0) invert(1); }
 .fb-auth-body .eb-photo-shell { min-height: auto; }
 @media (max-width: 900px) {
   .eb-signin-masthead a { max-width: 640px; padding: 6px 22px; }
@@ -415,7 +415,7 @@ body.mf-app-shell[data-eb-workspace], body.mf-app-shell[data-eb-landlord], body.
 }
 .eb-login-wordmark { margin-bottom: 1.1rem; }
 .eb-login-wordmark a { display: inline-flex; align-items: center; min-height: 44px; }
-.eb-login-wordmark img { display: block; width: clamp(8rem, 11vw, 10rem); height: auto; }
+.eb-login-wordmark img { display: block; width: min(100%, 176px); height: auto; }
 [data-scenic-login] .fb-auth-eyebrow { display: none; }
 body[data-scenic-login] .fb-auth-title { margin: 0; font: 500 clamp(2.2rem, 3.2vw, 2.9rem)/1.1 Fraunces, Georgia, serif; letter-spacing: -.045em; }
 @media (max-width: 760px) {

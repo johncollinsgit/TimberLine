@@ -13,7 +13,13 @@
     $productName = (string) $brandPresentation['display_name'];
 @endphp
 
-@if($sidebar)
+@if(!$logoSrc && !$brandPresentation['themed'] && $productName === 'Everbranch')
+    @if($attributes->has('href'))
+        <a {{ $attributes }}><x-everbranch.logo class="eb-header-logo" /></a>
+    @else
+        <x-everbranch.logo {{ $attributes }} />
+    @endif
+@elseif($sidebar)
     <flux:sidebar.brand name="{{ $productName }}" {{ $attributes }}>
         <x-slot name="logo" class="flex aspect-square size-8 items-center justify-center rounded-md overflow-hidden">
             <img

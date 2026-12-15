@@ -606,7 +606,7 @@ test('proposal invitation is branded and never includes the legacy access code',
     $sent = sentAgreement(agreementTenant('collins-electric'));
     $mail = new \App\Mail\AgreementProposalMail($sent['agreement'], $sent['url'], $sent['password']);
     $html = $mail->render();
-    expect($html)->toContain('brand/everbranch-mark.png', 'Review your agreement', 'No password needed', $sent['url'])
+    expect($html)->toContain('brand/everbranch-lockup.png', 'Review your agreement', 'No password needed', $sent['url'])
         ->not->toContain($sent['password'], 'Proposal password:', '🌿');
 });
 

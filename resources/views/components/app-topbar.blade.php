@@ -76,16 +76,20 @@
                 data-embedded-prefetch-link="1"
                 data-prefetch-priority="normal"
             >
-                <img
-                    src="{{ $brandMarkUrl }}"
-                    alt="{{ $productName }}"
-                    class="app-topbar-brand-mark"
-                    loading="eager"
-                    decoding="async"
-                />
-                <div class="app-topbar-brand-copy">
-                    <strong>{{ $productName }}</strong>
-                </div>
+                @if(!$brandPresentation['themed'] && $productName === 'Everbranch')
+                    <x-everbranch.logo width="133" />
+                @else
+                    <img
+                        src="{{ $brandMarkUrl }}"
+                        alt="{{ $productName }}"
+                        class="app-topbar-brand-mark"
+                        loading="eager"
+                        decoding="async"
+                    />
+                    <div class="app-topbar-brand-copy">
+                        <strong>{{ $productName }}</strong>
+                    </div>
+                @endif
             </a>
             <nav class="app-topbar-nav" aria-label="Primary navigation">
                 @foreach($navigation as $item)

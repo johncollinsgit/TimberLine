@@ -15,7 +15,7 @@ test('the password reset email renders Everbranch branding', function (): void {
 
     // Everbranch branding is present.
     expect($html)->toContain('Everbranch');                 // wordmark / salutation / footer
-    expect($html)->toContain('everbranch-mark.png');        // leaf logo image
+    expect($html)->toContain('everbranch-lockup.png');
     expect($html)->toContain('#123c43');                    // brand-green CTA button (inlined theme)
 });
 

@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-1 0 666 111" role="img" aria-label="Everbranch">
+  <title>Everbranch</title>
+  <g fill="#173d31" fill-rule="evenodd" stroke-linejoin="round" stroke-linecap="round">
+    <path transform="translate(0 0) rotate(-1 27 72)" d="M2 10 Q35 9 71 4 L74 33 L70 34 Q63 14 33 20 L33 51 C46 51 52 49 54 39 L59 39 L59 72 L54 72 Q51 57 33 60 L33 92 Q66 97 76 71 L81 73 L74 104 Q51 100 2 103 L2 98 Q13 97 13 90 L13 22 Q13 16 2 15 Z" />
+    <path transform="translate(74 0) rotate(-1 27 72)" d="M0 39 L34 39 L34 44 Q24 44 29 56 L39 82 L50 54 Q53 44 43 44 L43 39 L67 39 L67 44 Q62 44 57 56 L37 103 L27 106 L8 54 Q5 44 0 44Z" />
+    <path transform="translate(137 0) rotate(-2 27 72)" d="M58 66 L20 74 C23 94 47 94 55 79 L59 82 C46 117 0 108 1 70 C2 29 58 19 58 66 Z M19 66 L40 60 C39 34 17 37 19 66 Z" />
+    <path transform="translate(198 0) rotate(0 27 72)" d="M0 46 Q13 43 24 36 L27 38 L27 54 Q35 36 45 36 C63 36 56 64 42 56 Q35 49 28 64 L28 89 Q28 98 40 98 L40 103 L0 103 L0 98 Q8 97 8 89 L8 59 Q8 51 0 51Z" />
+    <path transform="translate(251 -1) rotate(0 27 72)" d="M0 13 Q15 9 25 3 L28 5 L28 45 C53 23 75 43 69 74 C65 101 41 112 19 101 L8 104 L9 28 Q9 18 0 18 Z M28 54 L28 82 C28 103 50 106 50 73 C50 47 39 43 28 54Z" />
+    <path transform="translate(325 0) rotate(0.45 27 72)" d="M0 46 Q13 43 24 36 L27 38 L27 54 Q35 36 45 36 C63 36 56 64 42 56 Q35 49 28 64 L28 89 Q28 98 40 98 L40 103 L0 103 L0 98 Q8 97 8 89 L8 59 Q8 51 0 51Z" />
+    <path transform="translate(380 0) rotate(-1.1 27 72)" d="M4 55 C1 34 56 24 56 58 L55 87 Q56 95 63 89 L66 93 C58 107 43 109 38 96 C22 113 1 105 2 86 C3 72 19 67 37 62 L37 52 C37 38 23 39 21 51 C20 66 4 64 4 55Z M37 69 C16 73 18 104 36 90Z" />
+    <path transform="translate(447 0) rotate(0 27 72)" d="M0 46 Q11 43 24 36 L27 38 L27 48 C38 32 65 30 65 57 L64 89 Q64 98 72 98 L72 103 L39 103 L39 98 Q45 97 45 89 L45 60 Q44 40 27 56 L27 89 Q27 98 34 98 L34 103 L0 103 L0 98 Q8 98 8 89 L8 57 Q8 50 0 51Z" />
+    <path transform="translate(520 0.25) rotate(0.5 27 72)" d="M58 51 C58 65 39 64 39 52 C39 37 18 39 20 68 C22 94 45 97 55 80 L59 83 C45 118 -1 107 1 69 C3 32 54 26 58 51Z" />
+    <path transform="translate(579 0) rotate(1 27 72)" d="M1 13 Q14 10 25 3 L28 5 L28 49 C44 29 67 34 66 58 L65 88 Q65 101 79 94 L81 98 Q67 116 50 102 Q45 98 46 84 L46 61 C46 48 39 45 28 56 L28 89 Q28 98 35 98 L35 103 L1 103 L1 98 Q9 98 9 89 L9 26 Q9 17 1 18Z" />
+  </g>
+</svg>

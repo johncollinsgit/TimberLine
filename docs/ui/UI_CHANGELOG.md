@@ -1,3 +1,11 @@
+## Everbranch carved serif logo · December 14, 2026
+
+Use the approved December 12 artwork for the website, sign-in, shared
+workspace navigation, product web headers and transactional email. The
+standalone leaf, tenant artwork, Teams and Enterprise keep their identities.
+The signup and legal headers now have explicit sizes. Run
+`node scripts/generate-everbranch-og.js` to render the two share cards.
+
 ## Watershed family lookup
 
 Applications now open above registration settings. Leaders can filter by name,
