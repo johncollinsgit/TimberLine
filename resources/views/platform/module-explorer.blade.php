@@ -16,18 +16,19 @@
         'title' => $selectedModule ? ($selectedModule['display_name'].' module') : 'Choose your Everbranch branches',
         'description' => 'Browse Everbranch modules by business outcome, setup effort, integration, and industry without joining a workspace.',
     ])
+    <link rel="stylesheet" href="{{ asset('css/branch-gallery.css') }}?v=5">
 </head>
 <body class="fb-public-body eb-explorer-body eb-studio-support-body">
-    @include('platform.partials.ask-everbranch')
+
     <a class="eb-skip-link" href="#module-catalog">Skip to module catalog</a>
 
     <header class="eb-explorer-nav">
-        <a href="{{ route('platform.promo') }}" class="eb-explorer-brand" aria-label="Everbranch home">
+        <a href="{{ url('/') }}" class="eb-explorer-brand" aria-label="Everbranch home">
             <img src="{{ asset(config('everbranch.brand_assets.lockup')) }}?v={{ config('everbranch.brand_assets.cache_tag') }}" width="784" height="133" alt="Everbranch" />
         </a>
         <nav aria-label="Branch explorer navigation">
             <a href="{{ route('platform.modules.explore') }}" aria-current="page">Branches</a>
-            <a href="{{ route('platform.contact', ['intent' => 'walkthrough']) }}">Guided walkthrough</a>
+            <a href="{{ route('platform.contact', ['intent' => 'walkthrough', 'offer'=>'private']) }}">Work with a developer</a>
             <a href="{{ route('platform.plans') }}">Plans</a>
             <a href="{{ route('login') }}">Sign in</a>
         </nav>
@@ -37,14 +38,10 @@
         <section class="eb-explorer-hero" aria-labelledby="explorer-title">
             <div>
                 <p class="eb-explorer-kicker">Branch Explorer</p>
-                <h1 id="explorer-title">Choose the branches that make your day easier.</h1>
-                <p>A Branch is a workspace tool for one job, like managing customers. Pick a template to get started. In an active workspace, open <strong>Branches → Add software</strong> to review setup and request access.</p>
-                <p>{{ config('product_surfaces.public_offer.premium_note') }}</p>
-                <p data-public-offer>{{ config('product_surfaces.public_offer.summary') }}</p>
+                <h1 id="explorer-title">Tools for your business</h1>
             </div>
             <div class="eb-explorer-hero-actions">
-                <a class="fb-btn fb-btn-primary" href="{{ route('platform.contact', ['intent' => 'walkthrough']) }}">Request a guided walkthrough</a>
-                <a class="fb-btn fb-btn-secondary" href="{{ route('platform.start') }}">Choose a template</a>
+                <a class="fb-btn fb-btn-primary" href="{{ route('platform.start', ['intent' => 'store']) }}">Start an online store</a>
             </div>
         </section>
 
@@ -54,11 +51,13 @@
                 <input
                     type="search"
                     value="{{ $filters['query'] ?? '' }}"
-                    placeholder="Try “calendar,” “customers,” or “invoices”"
+                    placeholder="Search Branches"
                     autocomplete="off"
                     data-explorer-search
                 />
             </label>
+            <details class="branch-filters" @if(collect($filters)->except(['query','sort'])->filter()->isNotEmpty()) open @endif>
+                <summary>Filters</summary><div>
             <label>
                 <span>Business area</span>
                 <select data-explorer-filter="category">
@@ -103,14 +102,15 @@
                     <option value="effort" @selected(($filters['sort'] ?? '') === 'effort')>Setup effort</option>
                 </select>
             </label>
+            </div></details>
         </section>
 
-        <div class="eb-explorer-layout">
+        <div class="eb-explorer-layout {{ $selectedModule ? 'has-selection' : '' }}">
             <section id="module-catalog" class="eb-explorer-catalog" aria-labelledby="catalog-heading">
                 <div class="eb-explorer-section-head">
                     <div>
                         <p class="eb-explorer-kicker">Catalog</p>
-                        <h2 id="catalog-heading"><span data-explorer-count>{{ count($modules) }}</span> modules ready to explore</h2>
+                        <h2 id="catalog-heading"><span data-explorer-count>{{ count($modules) }}</span> Branches</h2>
                     </div>
                     <button type="button" class="eb-explorer-clear" data-explorer-clear>Clear filters</button>
                 </div>
@@ -143,23 +143,21 @@
                         >
                             <a href="{{ route('platform.modules.show', ['module' => $module['key']]) }}">
                                 <div class="eb-module-row-main">
-                                    <div class="eb-module-monogram" aria-hidden="true">{{ strtoupper(substr((string) ($module['display_name'] ?? 'E'), 0, 1)) }}</div>
+                                    <img class="branch-preview" src="{{ asset('images/branch-covers/gallery/'.$module['key'].'.webp') }}" alt="" width="506" height="335" loading="{{ $position < 3 ? 'eager' : 'lazy' }}">
                                     <div>
                                         <div class="eb-module-row-title">
-                                            <h3><x-everbranch.action-leaf />{{ $module['display_name'] }}</h3>
-                                            <span>{{ $module['category_label'] }}</span>
+                                            <h3>{{ $module['display_name'] }}</h3>
                                         </div>
-                                        <p>{{ $buyerSetup['outcome'] ?? $module['short_description'] ?? $module['description'] }}</p>
+                                        <p>{{ config('branch_examples.'.$module['key'], $module['short_description']) }}</p>
                                         <div class="eb-module-row-meta">
-                                            <span>{{ $module['setup_effort_label'] }}</span>
-                                            <span>{{ $module['required_integrations_label'] }}</span>
-                                            <span>{{ data_get($module, 'purchase.price_display', $module['pricing_impact_label']) }}</span>
-                                            <span>{{ $module['is_standalone'] ? 'Works on its own' : 'Builds on '.implode(', ', (array) $module['dependencies']) }}</span>
+                                            <span class="branch-plan-full">{{ $module['pricing_impact_label'] }}</span>
+                                            <span class="branch-plan-short">{{ in_array($module['key'], config('module_catalog.offers.store.included_module_keys', []), true) ? 'Included in Store' : 'Separate access' }}</span>
+                                            @if($module['key'] === 'everbranch_billing')<span>Approval required</span>
+                                            @elseif($module['status'] === 'beta')<span>Beta</span>@endif
                                         </div>
                                     </div>
                                 </div>
                             </a>
-                            <a href="{{ route('platform.start') }}" class="fb-btn fb-btn-secondary eb-explorer-add">Choose template</a>
                         </article>
                     @endforeach
                 </div>
@@ -176,31 +174,32 @@
                 @if($selectedModule)
                     @php $buyerSetup = is_array($selectedModule['buyer_setup'] ?? null) ? $selectedModule['buyer_setup'] : []; @endphp
                     <div class="eb-module-detail-head">
-                        <a href="{{ route('platform.modules.explore', request()->only(['q', 'category', 'integration', 'setup', 'industry', 'sort'])) }}" class="eb-module-detail-back">← All branches</a>
-                        <span class="eb-module-status">{{ $selectedModule['lifecycle_label'] }}</span>
+                        <a href="{{ route('platform.modules.explore', request()->only(['q', 'category', 'integration', 'setup', 'industry', 'sort'])) }}" class="eb-module-detail-back">All branches</a>
+                        @if($selectedKey === 'everbranch_billing' || $selectedModule['status'] === 'beta')
+                            <span class="eb-module-status">{{ $selectedKey === 'everbranch_billing' ? 'Approval required' : 'Beta' }}</span>
+                        @endif
                     </div>
-                    <p class="eb-explorer-kicker">{{ $selectedModule['category_label'] }}</p>
+                    <img class="branch-preview" src="{{ asset('images/branch-covers/gallery/'.$selectedKey.'.webp') }}" alt="" width="506" height="335">
                     <h2>{{ $selectedModule['display_name'] }}</h2>
-                    <p class="eb-module-detail-lead">{{ $buyerSetup['outcome'] ?? $selectedModule['long_description'] ?? $selectedModule['description'] }}</p>
-
+                    <p class="eb-module-detail-lead">{{ config('branch_examples.'.$selectedKey, $selectedModule['short_description']) }}</p>
+                    <p class="branch-inclusion">
+                        @if(in_array($selectedKey, ['field_service', 'documents'], true))
+                            @include('onboarding.partials.store-access')
+                        @else
+                            {{ data_get($selectedModule, 'purchase.price_display', $selectedModule['pricing_impact_label']) }}
+                        @endif
+                    </p>
+                    @if(in_array($selectedKey, config('module_catalog.offers.store.included_module_keys', []), true))
+                        <a class="fb-btn fb-btn-primary" href="{{ route('platform.start', ['intent' => 'store', 'branch' => $selectedKey]) }}">Start an online store</a>
+                    @else
+                        <a class="fb-btn fb-btn-primary" href="{{ route('platform.contact', ['intent' => 'walkthrough', 'module' => $selectedKey, 'offer' => 'private']) }}">Work with a developer</a>
+                    @endif
+                    <details><summary>Setup and data</summary>
                     <dl class="eb-module-facts">
-                        <div><dt>Best for</dt><dd>{{ $buyerSetup['best_for'] ?? 'Small teams that want clearer, connected daily work.' }}</dd></div>
                         <div><dt>Setup</dt><dd>{{ $selectedModule['setup_effort_label'] }}</dd></div>
                         <div><dt>Integrations</dt><dd>{{ $selectedModule['required_integrations_label'] }}</dd></div>
-                        <div><dt>Mobile</dt><dd>{{ $selectedModule['mobile_relevance_label'] }}</dd></div>
-                        <div><dt>Access</dt><dd>{{ $selectedModule['entitlement_requirement_label'] }}</dd></div>
-                        <div><dt>Included</dt><dd>{{ data_get($selectedModule, 'purchase.price_display', $selectedModule['pricing_impact_label']) }}</dd></div>
                         <div><dt>Dependencies</dt><dd>{{ $selectedModule['is_standalone'] ? 'Standalone' : implode(', ', (array) $selectedModule['dependencies']) }}</dd></div>
                     </dl>
-
-                    <section class="eb-module-detail-section">
-                        <h3>What you can do</h3>
-                        <ul>
-                            @foreach((array) ($selectedModule['primary_actions'] ?? []) as $action)
-                                <li>{{ $action }}</li>
-                            @endforeach
-                        </ul>
-                    </section>
 
                     <section class="eb-module-detail-section">
                         <h3>Data it uses</h3>
@@ -216,23 +215,14 @@
                         <p>{{ $buyerSetup['next_step'] ?? 'Everbranch opens the module in your workspace and guides you through the required setup.' }}</p>
                     </section>
 
-                    <div class="eb-module-detail-actions">
-                        <a class="fb-btn fb-btn-primary" href="{{ route('platform.start') }}">
-                            Choose your template
-                        </a>
-                        <a class="fb-btn fb-btn-secondary" href="{{ route('platform.contact', ['intent' => 'walkthrough', 'module' => $selectedModule['key']]) }}">See it in a guided walkthrough</a>
-                        <a class="eb-module-contact" href="{{ route('platform.contact', ['module' => $selectedModule['key']]) }}">Ask Everbranch a question</a>
-                    </div>
-                @else
-                    <div class="eb-module-detail-placeholder">
-                        <div class="eb-module-monogram" aria-hidden="true">E</div>
-                        <h2>Choose a branch to see how it works.</h2>
-                        <p>You’ll see the business outcome, setup effort, data used, integrations, what is included, and the first steps after enabling it.</p>
-                        <a href="{{ route('platform.contact', ['intent' => 'walkthrough']) }}" class="fb-btn fb-btn-secondary">Request a guided walkthrough</a>
-                    </div>
+                    </details>
                 @endif
             </aside>
         </div>
+            <footer class="branch-prices"><a href="{{ route('platform.plans') }}">Compare plans</a>
+            <p data-public-offer>{{ config('product_surfaces.public_offer.summary') }}</p>
+            <p>{{ config('product_surfaces.public_offer.premium_note') }}</p>
+        </footer>
     </main>
 
     <script>
@@ -272,6 +262,7 @@
                 });
                 sorted.forEach(row => list?.appendChild(row));
 
+                root.querySelectorAll('[data-explorer-clear]').forEach(button => { button.hidden = !query && !Object.values(values).some(Boolean) && mode === 'recommended'; });
                 if (count) count.textContent = String(visible);
                 if (empty) empty.hidden = visible !== 0;
 

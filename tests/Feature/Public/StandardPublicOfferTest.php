@@ -34,9 +34,28 @@ test('trial acquisition discloses no-card private access alongside explicit paid
     $this->get($path)->assertOk()
         ->assertSeeText('14 days')
         ->assertSeeText('No card. No automatic charge.')
-        ->assertSeeText('Start free trial')
+        ->assertSeeText($path === '/platform/plans' ? 'Start an online store' : 'Start free trial')
         ->assertSeeText('$499 one-time setup + $299/month. Additional text, email, and AI usage fees may apply.');
 })->with(['/platform/promo', '/platform/plans', '/platform/start']);
+
+test('Store and Private disclose different prices and route to trial and consultation respectively', function (): void {
+    config()->set(['self_service.trial_enabled' => true, 'self_service.registration_enabled' => true, 'self_service_purchase.store_enabled' => false]);
+    $this->get('/platform/plans')->assertOk()
+        ->assertSeeTextInOrder(['Everbranch Store', '$24/month per business', 'No setup fee', 'Store checkout is not open yet', 'Start an online store',
+            'Everbranch Private', '$299/month per business', '$499 one-time setup', 'Two hours of private developer time each month', 'Work with a developer'])
+        ->assertSee('href="/platform/start?intent=store"', false)
+        ->assertSee('href="/platform/contact?intent=walkthrough&amp;offer=private"', false);
+
+    $catalog = collect($this->getJson('/platform/catalog')->assertOk()->json('modules'))->keyBy('key');
+    expect($catalog->filter(fn ($row) => in_array('store', $row['included_in_plans'], true))->keys()->sort()->values()->all())
+        ->toBe(['customers', 'managed_website', 'messaging', 'reviews', 'rewards', 'wishlist'])
+        ->and($catalog['sms']['pricing_impact_label'])->toBe('Discuss with Everbranch Private');
+
+    config()->set('self_service.trial_enabled', false);
+    $this->get('/platform/plans')->assertOk()->assertDontSeeText('No card. No automatic charge.')
+        ->assertDontSeeText('Start an online store')->assertSeeText('Ask about Store');
+    Http::assertNothingSent();
+});
 
 test('disabling trial enrollment removes its public promise without changing paid pricing', function (): void {
     config()->set('self_service.trial_enabled', false);

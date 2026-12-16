@@ -43,6 +43,22 @@ afterEach(function (): void {
     Http::assertNothingSent();
 });
 
+test('renamed active products and collections redirect to current handles and retain owned variant selections', function () {
+    $this->product->update(['service_details' => ['handle_history' => ['earlier-shirt']]]);
+    $variant = $this->variants[1]->id;
+    $this->get($this->origin.'/products/earlier-shirt?variant='.$variant)
+        ->assertStatus(301)->assertRedirect($this->origin.'/products/linen-shirt?variant='.$variant);
+    $this->get($this->origin.'/products/earlier-shirt?variant=999999')->assertNotFound();
+    $collection = WebsiteCollection::query()->create(['tenant_id' => $this->tenant->id, 'tenant_site_id' => $this->site->id,
+        'title' => 'Shirts', 'handle' => 'new-shirts', 'status' => 'active', 'seo' => ['handle_history' => ['old-shirts']]]);
+    $this->get($this->origin.'/shop?collection=old-shirts&q=linen')->assertStatus(301)
+        ->assertRedirect($this->origin.'/shop?collection=new-shirts&q=linen');
+    $collection->update(['status' => 'draft']);
+    $this->product->update(['status' => 'archived']);
+    $this->get($this->origin.'/shop?collection=old-shirts')->assertNotFound();
+    $this->get($this->origin.'/products/earlier-shirt')->assertNotFound();
+});
+
 test('both public designs select a sellable variant and support explicit unavailable options without client prices', function (string $theme): void {
     $this->websites->applyTheme($this->site->fresh(), $theme, $this->actor);
     $this->websites->publish($this->site->fresh(), $this->actor);
@@ -165,6 +181,7 @@ test('an approved direct custom host keeps browsing without offering prohibited 
         'managed_website.custom_domain_tenant_ids' => [$this->tenant->id]]);
     TenantSiteDomain::query()->create(['tenant_id' => $this->tenant->id, 'tenant_site_id' => $this->site->id, 'hostname' => $hostname, 'status' => 'active', 'is_primary' => true, 'verification_token' => 'fictional-proof', 'verified_at' => now(), 'activated_at' => now()]);
     $this->get('https://'.$hostname.'/products/linen-shirt?variant='.$this->variants[1]->id)->assertOk()->assertViewHas('cartEnabled', false)
+        ->assertSee('data-secure-variant href="'.$this->origin.'/products/linen-shirt?variant='.$this->variants[1]->id.'"', false)
         ->assertSee('Contact us to order.')->assertDontSee('data-variant-cart-form', false)->assertDontSee('>Account</a>', false);
     $this->post('https://'.$hostname.'/cart/items/'.$this->variants[1]->id, ['product_id' => $this->product->id, 'quantity' => 1])->assertNotFound();
     expect(WebsiteCart::query()->count())->toBe(0);

@@ -1,6 +1,6 @@
 @once
-<link rel="stylesheet" href="{{ asset('css/ask-everbranch.css') }}?v=recap">
-<button class="eb-ask-launch" type="button" data-ask-everbranch-open aria-haspopup="dialog"><x-everbranch.action-leaf />Ask Everbranch</button>
+<link rel="stylesheet" href="{{ asset('css/ask-everbranch.css') }}?v=store-1">
+<button class="eb-ask-launch" type="button" data-ask-everbranch-open aria-haspopup="dialog"><span class="ask-full">Ask Everbranch</span><span class="ask-short">Help</span></button>
 <dialog class="eb-ask-dialog" id="ask-everbranch" aria-labelledby="ask-everbranch-title" data-endpoint="{{ route('platform.bud.conversations', [], false) }}" data-finish-endpoint="{{ route('platform.bud.conversations.finish', [], false) }}">
     <div class="eb-ask-heading"><h2 id="ask-everbranch-title">Ask Everbranch</h2><button type="button" data-ask-everbranch-close aria-label="Close help">×</button></div>
     <p class="eb-ask-intro">A little help finding your next step.</p>

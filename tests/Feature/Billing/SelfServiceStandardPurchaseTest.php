@@ -29,11 +29,22 @@ function standardIntent(Tenant $tenant): array
     return (array) data_get(TenantCommercialOverride::withoutGlobalScopes()->where('tenant_id', $tenant->id)->first()->billing_mapping, 'self_service_purchase');
 }
 
+function storeOfferBuyer(): array
+{
+    [$tenant, $actor] = standardBuyer();
+    TenantAccessProfile::query()->where('tenant_id', $tenant->id)->update([
+        'plan_key' => 'base', 'metadata' => ['self_service_registration' => true, 'self_service_offer' => 'store'],
+    ]);
+    $actor->forceFill(['role' => 'admin'])->save();
+
+    return [$tenant, $actor];
+}
+
 function standardSession(array $intent, bool $paid = true): array
 {
     return ['id' => 'cs_standard', 'object' => 'checkout.session', 'url' => 'https://checkout.stripe.com/c/pay/fixture',
         'mode' => 'subscription', 'status' => $paid ? 'complete' : 'open', 'payment_status' => $paid ? 'paid' : 'unpaid',
-        'client_reference_id' => $intent['id'], 'currency' => 'usd', 'amount_subtotal' => 79800, 'livemode' => false,
+        'client_reference_id' => $intent['id'], 'currency' => 'usd', 'amount_subtotal' => ($intent['quote']['offer_key'] ?? '') === 'store' ? 2400 : 79800, 'livemode' => $intent['livemode'] ?? false,
         'customer' => $paid ? 'cus_standard' : null, 'invoice' => $paid ? 'in_standard' : null, 'subscription' => $paid ? 'sub_standard' : null,
         'metadata' => ['purpose' => 'self_service_standard', 'purchase_id' => $intent['id'], 'quote_hash' => $intent['quote']['quote_hash'], 'tenant_id' => (string) $intent['quote']['tenant_id']],
     ];
@@ -56,10 +67,10 @@ function standardProvider(Tenant $tenant, array $overrides = []): void
         }
         if ($path === '/v1/subscriptions/sub_standard') {
             return Http::response([
-                'id' => 'sub_standard', 'object' => 'subscription', 'status' => $overrides['subscription_status'] ?? 'active', 'livemode' => false,
+                'id' => 'sub_standard', 'object' => 'subscription', 'status' => $overrides['subscription_status'] ?? 'active', 'livemode' => $overrides['livemode'] ?? false,
                 'customer' => 'cus_standard', 'latest_invoice' => $overrides['latest_invoice'] ?? 'in_standard', 'current_period_end' => now()->addMonth()->timestamp,
                 'metadata' => ['purchase_id' => $intent['id']],
-                'items' => ['data' => [['quantity' => 1, 'price' => ['currency' => 'usd', 'unit_amount' => 29900, 'recurring' => ['interval' => 'month', 'interval_count' => 1]]]]],
+                'items' => ['data' => [['quantity' => 1, 'price' => ['currency' => 'usd', 'unit_amount' => $overrides['monthly_cents'] ?? 29900, 'recurring' => ['interval' => 'month', 'interval_count' => 1]]]]],
             ]);
         }
         if ($path === '/v1/invoices/in_standard') {
@@ -124,6 +135,203 @@ beforeEach(function (): void {
     config()->set('services.stripe.account_id', 'acct_standard');
     config()->set('services.stripe.webhook_secret', 'whsec_standard');
     config()->set('services.stripe.api_base', 'https://api.stripe.com');
+});
+
+test('Store stays private with no checkout request while the independent rollout is closed', function (): void {
+    [$tenant, $actor] = storeOfferBuyer();
+    config()->set('self_service_purchase.store_enabled', false);
+    Http::fake();
+    $this->withoutVite()->actingAs($actor)
+        ->withSession(['tenant_id' => $tenant->id, 'everbranch.branch_selection' => ['sms', 'campaigns']])
+        ->get(route('self-service.purchase', ['tenant' => $tenant->slug]))
+        ->assertOk()->assertSeeText('Everbranch Store')->assertSeeText('$24.00')->assertSeeText('No setup fee')
+        ->assertSeeText('Store checkout is not open yet')->assertDontSeeText('$499')->assertDontSeeText('$299')
+        ->assertDontSee('name="terms_accepted"', false);
+    expect(startStandard($tenant, $actor)['ok'])->toBeFalse()
+        ->and(TenantBillingFulfillment::withoutGlobalScopes()->count())->toBe(0);
+    $legacy = app(\App\Services\Billing\StripeHostedBillingService::class);
+    expect($legacy->createAddonCheckoutSession($tenant, $actor, 'managed_website')['ok'])->toBeFalse()
+        ->and($legacy->createCheckoutSession($tenant, $actor, [])['ok'])->toBeFalse();
+    Http::assertNothingSent();
+});
+
+test('Store activation charges only its monthly line and grants just the six included tools after verification', function (): void {
+    [$tenant, $actor] = storeOfferBuyer();
+    config()->set('self_service_purchase.store_enabled', true);
+    standardProvider($tenant, [
+        'monthly_cents' => 2400,
+        'invoice' => ['subtotal' => 2400, 'total' => 2400, 'amount_paid' => 2400],
+        'payment' => ['amount_received' => 2400],
+    ]);
+    $service = app(SelfServiceStandardPurchaseService::class);
+    $quote = $service->quote($tenant, $actor, []);
+    expect($quote['offer_key'])->toBe('store')->and($quote['quote_hash_version'])->toBe(3)
+        ->and($quote['monthly_cents'])->toBe(2400)->and($quote['setup_cents'])->toBe(0)
+        ->and($quote['subtotal_cents'])->toBe(2400)
+        ->and($quote['branches'])->toBe(['customers', 'managed_website', 'messaging', 'reviews', 'rewards', 'wishlist']);
+    expect(fn () => $service->quote($tenant, $actor, ['sms']))->toThrow(\Illuminate\Validation\ValidationException::class);
+    expect(startStandard($tenant, $actor)['ok'])->toBeTrue();
+    Http::assertSent(fn ($request): bool => $request->method() === 'POST'
+        && $request['line_items[0][price_data][unit_amount]'] === 2400
+        && $request['line_items[0][price_data][recurring][interval]'] === 'month'
+        && ! isset($request['line_items[1][price_data][unit_amount]']));
+    expect($service->quoteForReview($tenant, $actor, [])['quote_hash'])->toBe($quote['quote_hash'])
+        ->and(app(SelfServicePurchaseEligibility::class)->paidForTenant($tenant))->toBeFalse();
+    expect(confirmStandard($tenant)['ok'])->toBeTrue()
+        ->and(confirmStandard($tenant)['ok'])->toBeTrue()
+        ->and(app(SelfServicePurchaseEligibility::class)->paidForTenant($tenant))->toBeTrue()
+        ->and(TenantBillingSubscription::withoutGlobalScopes()->sole()->purchase_key)->toBe('offer.store')
+        ->and(TenantBillingReceipt::withoutGlobalScopes()->sole()->subtotal_amount_cents)->toBe(2400)
+        ->and(TenantBillingFulfillment::withoutGlobalScopes()->sole()->desired_plan_key)->toBe('store')
+        ->and(TenantModuleEntitlement::withoutGlobalScopes()->orderBy('module_key')->pluck('module_key')->all())->toBe($quote['branches']);
+    $access = app(\App\Services\Tenancy\TenantModuleAccessResolver::class);
+    foreach ($quote['branches'] as $key) {
+        expect($access->canAccess($tenant->id, $key))->toBeTrue($key);
+    }
+    foreach (['field_service', 'reporting', 'campaigns', 'bulk_email_marketing', 'sms'] as $key) {
+        expect($access->canAccess($tenant->id, $key))->toBeFalse($key);
+    }
+    expect(fn () => $service->activateIncludedBranches($tenant, $actor, ['campaigns']))->toThrow(\Illuminate\Validation\ValidationException::class);
+    $catalog = app(\App\Services\Tenancy\TenantModuleCatalogService::class);
+    expect($catalog->activateModuleForTenant($tenant->id, 'sms', $actor->id)['ok'])->toBeFalse()
+        ->and(collect($catalog->tenantStorePayload($tenant->id, 'marketing')['modules'])->pluck('purchase')->filter()->all())->toBe([]);
+    expect(confirmStandard($tenant, 'customer.subscription.deleted', 'evt_store_canceled')['ok'])->toBeTrue()
+        ->and(app(SelfServicePurchaseEligibility::class)->paidForTenant($tenant))->toBeFalse()
+        ->and(app(SelfServicePurchaseEligibility::class)->hasVerifiedPurchase($tenant))->toBeTrue();
+});
+
+test('a paid Store needs publication, setup, rehearsal, pilot approval and owner confirmation before taking orders', function (): void {
+    $this->withoutVite();
+    [$tenant, $actor] = storeOfferBuyer();
+    config()->set([
+        'self_service_purchase.store_enabled' => true, 'services.stripe.secret' => 'sk_live_fictional_pilot_only',
+        'tenant_payments.setup_enabled' => true, 'tenant_payments.self_service_setup_enabled' => true,
+        'tenant_payments.self_service_collection_enabled' => true, 'tenant_payments.stripe_direct_webhooks_verified' => true,
+        'managed_website.editor_enabled' => true, 'managed_website.publishing_enabled' => true, 'managed_website.public_render_enabled' => true,
+        'managed_website.commerce_enabled' => true, 'managed_website.commerce_operations_enabled' => true,
+        'managed_website.commerce_operations_tenant_ids' => [], 'managed_website.screenshot_enabled' => false,
+        'managed_website.order_notifications_enabled' => true, 'managed_website.order_notifications_sender_approved' => true,
+        'managed_website.order_notifications_mailer' => 'native_test', 'managed_website.order_notifications_from_address' => 'orders@everbranch.example',
+        'managed_website.order_notifications_from_name' => 'Everbranch order updates', 'mail.mailers.native_test' => ['transport' => 'array'],
+        'tenancy.domains.canonical.base_domain' => 'theeverbranch.com', 'managed_website.stripe_connect_webhook_secret' => 'whsec_fictional_pilot',
+        'commercial.billing_readiness.tenant_payments' => ['enabled' => true, 'tenant_slugs' => [], 'connect_webhooks_verified' => true,
+            'automatic_tax_enabled' => true, 'tax_decision_confirmed' => true],
+    ]);
+    standardProvider($tenant, [
+        'monthly_cents' => 2400, 'livemode' => true,
+        'invoice' => ['subtotal' => 2400, 'total' => 2400, 'amount_paid' => 2400, 'livemode' => true],
+        'payment' => ['amount_received' => 2400, 'livemode' => true],
+    ]);
+    expect(startStandard($tenant, $actor)['ok'])->toBeTrue()
+        ->and(confirmStandard($tenant, changes: ['livemode' => true])['ok'])->toBeTrue();
+    Http::fake();
+    $launch = app(App\Services\ManagedWebsite\StoreReadiness::class);
+    $commerce = app(App\Services\ManagedWebsite\WebsiteCommerceService::class);
+    $websites = app(App\Services\ManagedWebsite\ManagedWebsiteService::class);
+    $site = $websites->createSite($tenant, $actor);
+    expect($launch->forTenant($tenant)['state'])->toBe('Private draft');
+    app(App\Services\ManagedWebsite\WebsitePilotService::class)->saveSetup($tenant, $site, [
+        'contact_name' => $tenant->name, 'contact_email' => 'pilot@example.test',
+    ], $actor);
+    $websites->publish($site->fresh(), $actor);
+    expect($launch->forTenant($tenant)['state'])->toBe('Website published');
+    App\Models\TenantPaymentAccount::query()->create(['tenant_id' => $tenant->id, 'provider_account_id' => 'acct_FictionalPilot',
+        'status' => 'ready', 'charges_enabled' => true, 'payouts_enabled' => true, 'details_submitted' => true, 'metadata' => ['routing_mode' => 'direct']]);
+    app(App\Services\ManagedWebsite\WebsiteShippingSetupService::class)->saveLocation($site, [
+        'name' => 'Pickup', 'street1' => '101 Example St', 'city' => 'Raleigh', 'state' => 'NC', 'zip' => '27601', 'is_default' => 1,
+    ], $actor);
+    $product = $commerce->saveProduct($site, ['title' => 'Cup', 'status' => 'active', 'product_type' => 'physical',
+        'track_inventory' => true, 'inventory_quantity' => 3, 'price' => '12.50']);
+    expect($launch->forTenant($tenant)['state'])->toBe('Checkout ready')
+        ->and($commerce->checkoutReadiness($tenant)['ready'])->toBeFalse();
+    $url = route('managed-website.store-launch', ['tenant' => $tenant->slug]);
+    $this->actingAs($actor)->get(route('managed-website.commerce.shipping', ['tenant' => $tenant->slug]))
+        ->assertOk()->assertSeeText('Pickup locations')->assertDontSeeText('Carrier services and destinations')
+        ->assertDontSeeText('Reviewed package presets')->assertDontSeeText('Review product weights');
+    $this->actingAs($actor)->post($url, ['action' => 'review', 'variant_id' => $product->variants()->firstOrFail()->id,
+        'quantity' => 1, 'fulfillment' => 'pickup'])->assertRedirect();
+    $ticket = ['test_id' => $launch->settings($site)['test']['id']];
+    $this->post($url, ['action' => 'place'] + $ticket)->assertRedirect();
+    $this->post($url, ['action' => 'fulfill'] + $ticket)->assertRedirect();
+    $open = ['action' => 'open', 'confirm_open' => 1] + $ticket;
+    $this->post($url, $open)->assertForbidden();
+    config()->set('managed_website.commerce_operations_tenant_ids', [$tenant->id]);
+    $this->post($url, $open)->assertForbidden();
+    config()->set('managed_website.store_sales_enabled', true);
+    $this->post($url, ['action' => 'open'] + $ticket)->assertSessionHasErrors('confirm_open');
+    $this->post($url, $open)->assertRedirect();
+    expect($launch->forTenant($tenant)['state'])->toBe('Accepting orders')
+        ->and($commerce->checkoutReadiness($tenant)['ready'])->toBeTrue();
+    Http::assertNothingSent();
+    $host = 'https://'.$site->subdomain.'.theeverbranch.com';
+    $email = 'shopper@example.test';
+    $token = Illuminate\Support\Str::random(64);
+    Illuminate\Support\Facades\Cache::put('website-shopper-link:'.hash('sha256', $token),
+        ['tenant_id' => $tenant->id, 'site_id' => $site->id, 'email' => $email], now()->addMinutes(15));
+    $this->post($host.'/account/verify/'.$token)->assertRedirect()->assertSessionHas('website_verification_'.$site->id);
+    $customer = App\Models\WebsiteCustomer::query()->forTenant($tenant)->where('email', $email)->firstOrFail();
+    $identity = app(App\Services\ManagedWebsite\WebsiteShopperIdentity::class);
+    $session = session()->driver();
+    expect($identity->checkoutEvidence($session, $site, $customer, $email))->toBe([]);
+    $profile = App\Models\MarketingProfile::query()->create(['tenant_id' => $tenant->id, 'first_name' => 'Shopper', 'email' => $email]);
+    $link = app(App\Services\Marketing\CustomerCommerceLinkService::class)
+        ->link($actor, $tenant->id, $profile, 'website_customer', (string) $customer->id, 'Owner verified this association in person.');
+    expect($identity->checkoutEvidence($session, $site, $customer, 'other@example.test'))->toBe([]);
+    $other = clone $site;
+    $other->tenant_id = $tenant->id + 1;
+    expect($identity->checkoutEvidence($session, $other, $customer, $email))->toBe([]);
+    $actor->tenants()->updateExistingPivot($tenant->id, ['membership_active' => false]);
+    expect($identity->checkoutEvidence($session, $site, $customer, $email))->toBe([]);
+    $actor->tenants()->updateExistingPivot($tenant->id, ['membership_active' => true]);
+    Http::swap(new Illuminate\Http\Client\Factory);
+    Http::fake([...Tests\Support\WebsiteStripeFixture::support(),
+        'https://api.stripe.com/v1/checkout/sessions' => Http::response(['id' => 'cs_pilot', 'url' => 'https://checkout.stripe.com/cs_pilot']),
+    ]);
+    $cart = $commerce->addToCart($commerce->cartFor($site, null), $product->variants()->firstOrFail(), 1);
+    $buyer = ['name' => 'Shopper', 'email' => $email, 'fulfillment_method' => 'pickup', 'reviewed_identity' => ['link_id' => 999]];
+    $checkout = app(App\Services\ManagedWebsite\WebsiteCheckoutService::class);
+    $result = $checkout->begin($cart, $buyer, $host.'/success', $host.'/cart', 'stripe', $session);
+    expect(data_get($result['order']->fresh()->service_request, 'reviewed_identity'))->toMatchArray([
+        'tenant_id' => $tenant->id, 'site_id' => $site->id, 'customer_id' => $customer->id,
+        'profile_id' => $profile->id, 'link_id' => $link->id,
+    ])->and(App\Models\CandleCashTransaction::query()->count())->toBe(0);
+    $this->post($host.'/account/logout')->assertRedirect()->assertSessionMissing('website_verification_'.$site->id);
+    expect($identity->checkoutEvidence(session()->driver(), $site, $customer, $email))->toBe([]);
+    $retry = $checkout->begin($cart, $buyer, $host.'/success', $host.'/cart', 'stripe', session()->driver());
+    expect($retry['order']->id)->toBe($result['order']->id)
+        ->and(data_get($retry['order']->service_request, 'reviewed_identity.link_id'))->toBe($link->id);
+    Http::assertSentCount(2);
+    Http::assertNotSent(fn ($request) => str_contains($request->body(), 'reviewed_identity'));
+    config()->set('commercial.billing_readiness.tenant_payments.tax_decision_confirmed', false);
+    expect($launch->forTenant($tenant)['state'])->toBe('Website published')
+        ->and($commerce->checkoutReadiness($tenant)['ready'])->toBeFalse();
+    $this->post($url, ['action' => 'pause'])->assertRedirect();
+    config()->set('commercial.billing_readiness.tenant_payments.tax_decision_confirmed', true);
+    expect($launch->forTenant($tenant)['state'])->toBe('Checkout ready')
+        ->and($commerce->checkoutReadiness($tenant)['ready'])->toBeFalse();
+    expect(fn () => $checkout->begin($cart, $buyer, $host.'/success', $host.'/cart', 'stripe', session()->driver()))
+        ->toThrow(Symfony\Component\HttpKernel\Exception\HttpException::class);
+    Http::assertSentCount(2);
+});
+
+test('Store rejects a legacy quote, a changed setup fee and the wrong monthly charge', function (): void {
+    [$tenant, $actor] = standardBuyer();
+    $service = app(SelfServiceStandardPurchaseService::class);
+    $standard = $service->quote($tenant, $actor, ['managed_website']);
+    TenantAccessProfile::query()->where('tenant_id', $tenant->id)->update(['metadata' => ['self_service_registration' => true, 'self_service_offer' => 'store']]);
+    config()->set('self_service_purchase.store_enabled', true);
+    standardProvider($tenant);
+    expect(fn () => $service->checkout($tenant, $actor, [], ['terms_accepted' => true, 'quote_hash' => $standard['quote_hash']]))
+        ->toThrow(\Illuminate\Validation\ValidationException::class);
+    Http::assertNothingSent();
+    expect(startStandard($tenant, $actor)['ok'])->toBeTrue()
+        ->and(confirmStandard($tenant)['ok'])->toBeFalse()
+        ->and(app(SelfServicePurchaseEligibility::class)->paidForTenant($tenant))->toBeFalse();
+    $override = TenantCommercialOverride::withoutGlobalScopes()->where('tenant_id', $tenant->id)->firstOrFail();
+    $mapping = $override->billing_mapping;
+    $mapping['self_service_purchase']['quote']['setup_cents'] = 49900;
+    $override->forceFill(['billing_mapping' => $mapping])->save();
+    expect(fn () => $service->quoteForReview($tenant, $actor, []))->toThrow(\Illuminate\Validation\ValidationException::class);
 });
 
 test('an inactive owner membership cannot quote or resume a pending purchase', function (): void {

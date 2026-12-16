@@ -16,9 +16,9 @@
     <a class="eb-skip-link" href="#example-system">Skip to the example system</a>
 
     <header class="eb-industry-page-header">
-        <a class="eb-industry-page-back" href="{{ route('platform.promo') }}#industries"><span aria-hidden="true">←</span> Back to Everbranch</a>
+        <a class="eb-industry-page-back" href="{{ route('platform.promo') }}#industries">Back to Everbranch</a>
         <a class="eb-industry-page-brand" href="{{ route('platform.promo') }}" aria-label="Everbranch home"><img src="{{ asset($brandLockupPath) }}?v={{ $brandAssetVersion }}" alt="Everbranch" /></a>
-        <a class="eb-industry-page-cta" href="{{ route('platform.start') }}"><x-everbranch.action-leaf />Get started</a>
+        <a class="eb-industry-page-cta" href="{{ route('platform.start', $discipline === 'retail' ? ['intent' => 'store'] : []) }}"><x-everbranch.action-leaf />{{ $discipline === 'retail' ? 'Start an online store' : 'Get started' }}</a>
         <section class="eb-industry-page-controls" aria-label="Example controls">
             <div class="eb-industry-page-control-group">
                 <span>Example business type</span>

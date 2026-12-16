@@ -1400,3 +1400,48 @@ footer .footer-links { flex-wrap: wrap; justify-content: flex-end; gap: 8px 18px
 @media (max-width: 360px) {
   #opening .home-actions .journey { padding-inline: .6rem; font-size: .875rem; }
 }
+
+/* Store entry stays available as the illustrated stories change. */
+.topbar .store-link { display:inline-flex; align-items:center; min-height:42px; padding:8px 17px; border-radius:30px; text-decoration:none; background:#164836; color:#fff; font:600 16px/1.15 'Source Sans 3',Arial,sans-serif; white-space:nowrap }
+.topbar .store-link:hover { background:#0e3326 }
+.topbar :is(.store-link,.login-link):focus-visible { outline:3px solid #93552a; outline-offset:3px }
+@media (min-width:1001px) and (max-width:1460px) {
+ .topbar {padding-inline:1.5vw; gap:12px}
+ .topbar .primary-links {gap:1.1vw}
+ .topbar .primary-links a {font-size:clamp(.8rem,1.2vw,1rem)}
+ .topbar .founder-link {padding-left:1vw}
+ .topbar .mast-identity img {width:11vw}
+ .topbar .header-actions a {font-size:14px;padding-inline:12px}
+}
+@media(max-width:600px) {
+ .topbar {gap:5px;padding-inline:12px 5px}
+ .topbar .mast-identity img {width:min(29vw,128px)}
+ .topbar .header-actions {gap:3px}
+ .topbar .store-link {font-size:14px;padding-inline:11px}
+ .topbar .header-actions .login-link {border:0;padding:10px 4px;font-size:14px}
+ #opening .home-actions .journey {padding-inline:12px;font-size:14px}
+}
+@media(max-width:420px) {
+ .topbar .mast-identity img {width:24vw}
+ .topbar .store-link{font-size:13px;padding-inline:8px}
+ #opening .home-actions .journey {font-size:13px;padding-inline:9px}
+}
+@media(max-width:355px) {
+ .topbar .mast-identity img {width:20vw}
+ .topbar .header-actions {gap:0}
+ .topbar .store-link {font-size:12px}
+ #opening .home-actions {gap:4px}
+ #opening .home-actions .journey {font-size:12px;padding-inline:7px}
+}
+
+.topbar .header-actions :is(.store-link,.login-link),.topbar #menu-toggle {min-height:44px}
+@media(max-width:475px) {
+ #opening .hero-message .home-actions {display:grid;grid-template-columns:1fr;gap:8px;max-width:350px;width:100%}
+ #opening .hero-message .home-actions .journey {display:flex;font-size:16px;min-height:46px;line-height:1.25;justify-content:center;padding:10px 14px}
+ #opening .hero-message {top:10%}
+ .topbar .header-actions :is(.store-link,.login-link) {display:inline-flex;align-items:center;justify-content:center}
+}
+@media(max-width:370px) {
+ .topbar .header-actions .store-link {font-size:13px}
+ .topbar #menu-toggle {min-width:44px}
+}

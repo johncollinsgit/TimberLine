@@ -132,6 +132,7 @@ class FirstLoginWorkspaceProvisioner
                 $profile->refresh()->forceFill(['metadata' => [
                     ...(array) $profile->metadata,
                     'self_service_registration' => true,
+                    ...(($guideAnswers['store_start'] ?? false) === true ? ['self_service_offer' => 'store'] : []),
                     'self_service_owner_id' => (int) $user->id,
                     'self_service_registered_at' => now()->toIso8601String(),
                 ]])->save();

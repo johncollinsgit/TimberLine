@@ -105,9 +105,9 @@ for (const width of [390, 820, 1440]) {
                 ? page.getByRole("button", { name: "Start free trial", exact: true })
                 : ["/platform/demo", "/platform/contact"].includes(path)
                     ? page.locator('main button[type="submit"]').first()
-                    : ["/platform/promo", "/platform/plans"].includes(path)
+                    : path === "/platform/promo"
                         ? page.getByRole("link", { name: "Start free trial", exact: true }).first()
-                        : page.getByRole("link", { name: /get started|create a workspace|choose a template/i }).first();
+                        : page.getByRole("link", { name: /start an online store|get started|create a workspace|choose a template/i }).first();
             await action.scrollIntoViewIfNeeded();
             await expect(action).toBeVisible();
             const box = await action.boundingBox();
@@ -135,9 +135,17 @@ test("the current offer and conditional fees are visible before requesting acces
     await page.emulateMedia({ reducedMotion: "reduce" });
     for (const path of ["/platform/promo", "/platform/plans", "/platform/start", "/explore/modules"]) {
         await page.goto(path);
-        const disclosure = page.getByText(offer, { exact: true })
-            .or(page.getByText(`To activate: ${offer}`, { exact: true }));
+        const disclosure = page.getByText(offer);
         await expect(disclosure.filter({ visible: true }).first()).toBeVisible();
+        if (path === "/platform/plans") {
+            const store = page.getByRole("article", { name: "Everbranch Store" });
+            await expect(store).toContainText("$24/month per business");
+            await expect(store).toContainText("No setup fee");
+            await expect(store.getByRole("link", { name: "Start an online store" })).toHaveAttribute("href", "/platform/start?intent=store");
+            const guided = page.getByRole("article", { name: "Everbranch Private" });
+            await expect(guided).toContainText("Two hours of private developer time each month");
+            await expect(guided.getByRole("link", { name: "Work with a developer" })).toHaveAttribute("href", "/platform/contact?intent=walkthrough&offer=private");
+        }
     }
     await page.goto("/platform/start");
     const summary = page.getByRole("complementary", { name: "Your setup" });
@@ -181,13 +189,63 @@ test("the parent site presents the same offer at phone, tablet and desktop width
 });
 
 
-test("branch discovery starts with a business template", async ({ page }) => {
+test("Store Branch discovery keeps the selected Branch and skips template selection", async ({ page }) => {
     await page.goto("/explore/modules/messaging");
-    await expect(page.getByText("Included with Everbranch Simple", { exact: true }).filter({ visible: true }).first()).toBeVisible();
+    await expect(page.getByText("Included with Everbranch Store", { exact: true }).filter({ visible: true }).first()).toBeVisible();
     await expect(page.locator("main")).not.toContainText("$19.99");
-    await page.getByRole("link", { name: "Choose your template", exact: true }).click();
-    await expect(page).toHaveURL(/\/platform\/start$/);
-    await expect(page.getByRole("radio", { name: "General business", exact: true })).toBeVisible();
-    await expect(page.locator('input[name="branches[]"]')).toHaveCount(0);
-    await expect(page.getByRole("complementary", { name: "Your setup" })).toContainText("Everbranch Simple");
+    const action = page.locator('a[href*="intent=store"][href*="branch=messaging"]').first();
+    await expect(action).toHaveAccessibleName("Start an online store");
+    await action.click();
+    await expect(page).toHaveURL(/\/platform\/signup$/);
+    await expect(page.getByRole("heading", { name: "Create account" })).toBeVisible();
+});
+
+test("pricing and actions fit narrow mobile screens", async ({ page }) => {
+    await page.goto("/platform/plans");
+    for (const width of [320, 375, 390, 430]) {
+        await page.setViewportSize({ width, height: 880 });
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width + 1);
+        for (const name of ["Everbranch Store", "Everbranch Private"]) {
+            const card = page.getByRole("article", { name });
+            const action = await card.getByRole("link").boundingBox();
+            const price = await card.locator(".eb-price").boundingBox();
+            expect(action!.height).toBeGreaterThanOrEqual(48);
+            expect(action!.width).toBeGreaterThan(width * 0.70);
+            expect(action!.x + action!.width).toBeLessThanOrEqual(width);
+            expect(Math.abs(action!.x - price!.x)).toBeLessThanOrEqual(1);
+        }
+    }
+});
+
+test("phones show two illustrated Branches per row with full-size actions", async ({ page }, testInfo) => {
+    await page.goto("/explore/modules");
+    for (const width of [320, 360, 375, 390, 430]) {
+        await page.setViewportSize({ width, height: 820 });
+        const tiles = page.locator("[data-module-row]:visible");
+        await expect(tiles.first()).toBeVisible();
+        expect(await tiles.count()).toBeGreaterThanOrEqual(23);
+        const bounds = await tiles.evaluateAll(cards => cards.map(card => {
+            const box = card.getBoundingClientRect();
+            return { x: box.x, y: box.y, right: box.right, clipped: card.scrollWidth > card.clientWidth + 1 };
+        }));
+        expect(new Set(bounds.map(box => box.x)).size).toBe(2);
+        expect(bounds[0].y).toBe(bounds[1].y);
+        expect(bounds[0].right).toBeLessThan(bounds[1].x);
+        expect(bounds.every(box => !box.clipped && box.right <= width + 1)).toBe(true);
+        await expect.poll(() => tiles.first().locator("img").evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+        if (width === 390) {
+            await page.screenshot({path: testInfo.outputPath("public-branches-390.png"), scale: "css"});
+        }
+    }
+    await page.getByRole("heading", { name: "Customers", exact: true }).click();
+    const back = page.getByRole("link", { name: "All branches", exact: true });
+    await expect(back).toBeVisible();
+    expect((await back.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    const detail = page.getByRole("complementary", { name: "Branch details" });
+    const start = detail.getByRole("link", { name: "Start an online store", exact: true });
+    expect((await start.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await start.click();
+    await expect(page.getByRole("heading", { name: "Create account" })).toBeVisible();
+    await expect(page.getByText("Template", { exact: true })).toHaveCount(0);
+    await expect(page.locator("form button[type=submit]").first()).toBeInViewport();
 });

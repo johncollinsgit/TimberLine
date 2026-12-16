@@ -82,7 +82,9 @@ class WebsiteStarterCatalog
             // starter records, invented availability or example product photos.
             $catalog = ['type' => 'product_grid', 'heading' => 'Shop', 'body' => '', 'cta_label' => 'View all', 'cta_url' => '/shop'];
             $pages[0]['blocks'][1] = $catalog;
-            $pages[1]['blocks'] = [$this->hero('Collections', 'Explore our current catalog.', $detail), $catalog, $this->contact()];
+            // Leave room for the owner's pages. Shop and product URLs already
+            // come from the catalog and need no editable placeholder page.
+            $pages = [$pages[0], $pages[3], $pages[5]];
         }
         foreach ($pages as &$page) {
             $page['seo'] = ['title' => $page['title'].' · '.$name, 'description' => $data['intro']];
@@ -90,7 +92,7 @@ class WebsiteStarterCatalog
         unset($page);
 
         return [
-            'key' => 'starter-'.$preset, 'name' => $data['name'], 'description' => 'Six private pages. Your business, your photos.',
+            'key' => 'starter-'.$preset, 'name' => $data['name'], 'description' => $retail ? 'Home, About and Contact, with a shop for your products.' : 'Six private pages. Your business, your photos.',
             'thumbnail' => $photo['url'], 'recommended' => $preset === $this->preset($tenant),
             'settings' => ['theme_key' => 'starter-'.$preset, 'theme_name' => $name, 'theme_palette' => ['ink' => '#183f35', 'brand' => '#246a55', 'surface' => '#fffefa', 'soft' => '#f0f4ee', 'accent' => '#e5c18a'], 'typography' => 'sans', 'corners' => 'rounded', 'content_width' => 'wide', 'announcement' => ['enabled' => false, 'text' => '', 'url' => '/contact'], 'footer' => ['copyright' => '© '.now()->year.' '.$name, 'tagline' => ''], 'social_links' => []],
             'pages' => $pages,

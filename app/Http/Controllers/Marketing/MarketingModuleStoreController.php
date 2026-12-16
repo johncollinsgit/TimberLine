@@ -5,7 +5,11 @@ namespace App\Http\Controllers\Marketing;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Marketing\TenantModuleStoreActionRequest;
 use App\Models\Tenant;
+use App\Services\Billing\SelfServiceOffer;
+use App\Services\Billing\SelfServicePurchaseEligibility;
 use App\Services\Billing\TenantBillingNextStepResolver;
+use App\Services\Navigation\BranchMenuPreferences;
+use App\Services\Navigation\UnifiedAppNavigationService;
 use App\Services\Operations\OperatorAlertService;
 use App\Services\Tenancy\TenantFinancialAccess;
 use App\Services\Tenancy\TenantModuleCatalogService;
@@ -33,8 +37,26 @@ class MarketingModuleStoreController extends Controller
         $canRequestSoftware = $request->user()->isAdmin() || $request->user()->isManager() || $request->user()->isMarketingManager();
 
         $premiumSummary = $premiumSummaryService->forTenant($tenantId, $request->user());
+        $tenant = $request->attributes->get('current_tenant');
+        $offer = SelfServiceOffer::forTenant($tenantId);
+        $personal = $tenant instanceof Tenant && $request->user()->tenants()->whereKey($tenantId)->wherePivot('membership_active', true)->exists();
+        $owner = $personal && $request->user()->tenants()->whereKey($tenantId)->wherePivot('role', 'owner')->wherePivot('membership_active', true)->exists();
+        $eligibility = app(SelfServicePurchaseEligibility::class);
+        $planLink = $offer && $owner ? route('self-service.purchase', ['tenant' => $tenant->slug]) : null;
+        $billingPortal = null;
+        if ($offer && $owner && $eligibility->hasVerifiedPurchase($tenantId)) {
+            $billingPortal = route('self-service.purchase.portal', ['tenant' => $tenant->slug]);
+        } elseif (! $offer && $personal && $canRequestSoftware && $financialAccess->allows($request->user(), $tenantId) && ($billingStep['mode'] ?? null) === 'billing_portal') {
+            $billingPortal = route('billing.portal', ['tenant' => $tenant->slug]);
+        }
 
         return view('marketing.modules', [
+            'branchTenant' => $tenant,
+            'offerName' => $offer['name'] ?? null,
+            'planLink' => $planLink,
+            'billingPortal' => $billingPortal,
+            'branchMenu' => $personal ? (app(UnifiedAppNavigationService::class)->build($request)['branch_destinations'] ?? []) : [],
+            'hiddenBranches' => $personal ? app(BranchMenuPreferences::class)->hidden($request->user(), $tenant) : [],
             'currentSectionKey' => 'modules',
             'currentSection' => $sections['modules'],
             'sections' => $this->buildNavigation($sections),
@@ -47,6 +69,21 @@ class MarketingModuleStoreController extends Controller
             'premiumProducts' => $premiumSummary['products'],
             'premiumSummaryKnown' => $premiumSummary['known'],
         ]);
+    }
+
+    public function menu(Request $request, string $moduleKey, BranchMenuPreferences $preferences, UnifiedAppNavigationService $navigation): RedirectResponse
+    {
+        $tenantId = $this->requireTenantId($request);
+        Gate::authorize('view-tenant-module-store', $tenantId);
+        $tenant = $request->attributes->get('current_tenant');
+        abort_unless($tenant instanceof Tenant && $tenant->id === $tenantId, 403);
+        $input = $request->validate(['hide' => 'required|boolean']);
+        $destinations = $navigation->build($request)['branch_destinations'] ?? [];
+        abort_unless(isset($destinations[$moduleKey]), 404);
+        $preferences->setHidden($request->user(), $tenant, $moduleKey, (bool) $input['hide']);
+
+        return redirect()->route('marketing.modules', ['tenant' => $tenant->slug, 'tab' => 'branches', 'module' => $moduleKey])
+            ->with('toast', ['style' => 'success', 'message' => $input['hide'] ? 'Hidden from your menu. Access and billing are unchanged.' : 'Restored to your menu.']);
     }
 
     public function activate(

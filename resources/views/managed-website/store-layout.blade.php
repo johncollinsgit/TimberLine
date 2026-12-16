@@ -38,6 +38,20 @@ body{background:{{ $storeColor('surface', '#fffefa') }};color:{{ $storeColor('in
 .store-hero h1,.store-product h1,.store-heading h2{font-family:inherit;font-weight:750;max-width:24ch;font-size:clamp(28px,5vw,48px)}
 .store-button{background:{{ $storeColor('brand', '#246a55') }};border-radius:12px}.store-card{background:#fff;border-color:#dbe3dc}.store-card__image{background:{{ $storeColor('soft', '#f0f4ee') }}}.store-preview{background:#fff5cf;color:#443402;margin:0;padding:12px 24px;font-size:14px;text-align:center}.store-preview a{margin-left:12px;font-weight:700}.store-nav{gap:16px;min-height:68px;height:auto;flex-wrap:wrap;padding-top:16px;padding-bottom:16px}
 </style>@endif
+@if($starterStore && $storePreview)
+<style>
+ .store-hero {padding:24px 14px}
+ .store-shell:not(.store-nav) {padding-block:20px}
+ .store-hero h1 {line-height:1.2}
+ .store-shell .store-grid {margin-top:14px}
+ .store-preview a {display:inline-flex;align-items:center;min-height:44px;padding-inline:8px}
+ .store-card__image:has(>span:only-child) {height:80px;min-height:0;aspect-ratio:auto;display:grid;place-items:center}
+ .store-card-photo:has(.store-card__image>span:only-child) {min-height:0;height:auto;text-decoration:none}
+ .store-shell .store-card {min-height:0}
+ .store-preview {display:flex;flex-wrap:wrap;gap:4px 12px;justify-content:center;align-items:center;background:#ecf1e7;color:#244331;line-height:1.35}
+ .store-preview a {color:inherit}
+</style>
+@endif
 </head><body>
 @if($storePreview)<p class="store-preview" role="status">Private catalog preview. Shopping and payment are disabled.<a href="{{ route('managed-website.index', ['tenant' => $site->tenant->slug]) }}#retail-setup">Back to Website</a></p>@endif<nav class="store-nav"><a href="{{ $homeUrl ?? '/' }}">{{ $storeName }}</a>@if(data_get($storeSettings, 'domain_choice') === 'everbranch_subdomain' && ! $storePreview)<a href="{{ ($shopUrl ?? route('managed-website.store.index')) }}">Services</a>@else<div style="display:flex;gap:18px"><a href="{{ $shopUrl ?? route('managed-website.store.index') }}">Shop</a>@if($storeAccountEnabled)<a href="{{ route('managed-website.store.account') }}">Account</a>@endif
 @if($storeCartEnabled)<a href="{{ route('managed-website.store.cart') }}">Cart</a>@endif</div>@endif</nav>@yield('store-content')</body></html>

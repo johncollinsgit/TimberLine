@@ -145,7 +145,7 @@ test('connected customer renderers cannot be replaced by a native private catalo
     Http::assertNothingSent();
 });
 
-test('active and expired trials may inspect retained catalog without obtaining catalog writes or purchase controls', function (bool $expired): void {
+test('active and expired trials may inspect retained catalog without activation or purchase controls', function (bool $expired): void {
     $actor = User::factory()->create(['is_active' => true, 'email_verified_at' => now(), 'role' => 'self_service_pending',
         'requested_via' => 'self_service_registration', 'onboarding_guide_answers' => ['business_template' => 'apparel']]);
     $this->actingAs($actor)->post(route('workspace.first-login.store'), ['workspace_name' => 'Fictional preview trial', 'template_key' => 'generic', 'start_path' => 'self'])->assertRedirect();
@@ -159,7 +159,7 @@ test('active and expired trials may inspect retained catalog without obtaining c
     }
     $this->get(route('managed-website.preview.shop', ['tenant' => $tenant->slug]))->assertOk()
         ->assertViewHas('storePreview', true)->assertViewHas('cartEnabled', false);
-    $this->postJson(route('managed-website.products.store', ['tenant' => $tenant->slug]), [])->assertStatus(423);
+    $this->postJson(route('managed-website.products.store', ['tenant' => $tenant->slug]), ['title' => 'Not public', 'status' => 'active'])->assertStatus(423);
     expect($tenant->accessProfile->fresh()->metadata['self_service_trial'])->toBe($clock)
         ->and($site->fresh()->published_site_version_id)->toBeNull()->and($site->fresh()->public_enabled)->toBeFalse();
     Http::assertNothingSent();

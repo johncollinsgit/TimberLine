@@ -9,7 +9,10 @@
                 @include('onboarding.partials.account-steps', ['currentStep' => 'template'])
             @endif
             <h1>Choose a template.</h1>
-            <p>A <strong>Branch</strong> is a workspace tool for one job, like keeping customer records. Pick a template to see which Branches we suggest. You’ll choose your website design separately.</p>
+            <p>You’ll choose your website design separately.</p>
+            @guest
+                <a class="fb-btn fb-btn-secondary mt-3 min-h-12 w-full sm:w-auto" href="{{ route('platform.start', ['intent' => 'store']) }}">Start an online store · $24/month</a>
+            @endguest
         </header>
         @if(session('status'))<p role="status">{{ session('status') }}</p>@endif
         @if($errors->any())<div role="alert">{{ $errors->first() }}</div>@endif

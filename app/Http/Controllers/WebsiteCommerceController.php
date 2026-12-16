@@ -131,6 +131,8 @@ class WebsiteCommerceController extends Controller
         }
         $customerQuery = (string) ($request->validate(['q' => ['nullable', 'string', 'max:190']])['q'] ?? '');
         $customers = WebsiteCustomer::query()->forTenant($tenant)
+            ->withCount(['orders' => fn ($q) => $q->where('tenant_id', $tenant->id)->where('tenant_site_id', $site->id)])
+            ->withMax(['orders' => fn ($q) => $q->where('tenant_id', $tenant->id)->where('tenant_site_id', $site->id)], 'created_at')
             ->when(filled($customerQuery), function ($query) use ($customerQuery): void {
                 $like = '%'.addcslashes($customerQuery, '%_\\').'%';
                 $query->where(function ($customers) use ($like): void {
@@ -158,9 +160,22 @@ class WebsiteCommerceController extends Controller
         $tenant = $this->tenant($request);
         abort_unless((int) $customer->tenant_id === (int) $tenant->id, 404);
         app(\App\Services\ManagedWebsite\WebsiteCatalogService::class)->assertEditor($this->site($tenant), $request->user());
-        $orders = WebsiteOrder::query()->withoutPosSimulation()->forTenant($tenant)->where('website_customer_id', $customer->id)->latest()->paginate(20);
+        $site = $this->site($tenant);
+        $orders = WebsiteOrder::query()->withoutPosSimulation()->forTenant($tenant)->where('tenant_site_id', $site->id)
+            ->where('website_customer_id', $customer->id)->latest()->paginate(20)->withQueryString();
+        $canLink = app(\App\Services\Marketing\CustomerCommerceLinkService::class)->canLink($request->user(), $tenant->id);
+        $snapshot = $canLink ? app(\App\Services\Marketing\CustomerCommerceSnapshotService::class)->forWebsiteCustomer($customer, $tenant->id) : null;
+        $query = trim($request->validate(['profile_search' => 'nullable|string|max:120'])['profile_search'] ?? '');
+        $matches = collect();
+        if ($canLink && ! $snapshot && mb_strlen($query) >= 2) {
+            $like = '%'.str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $query).'%';
+            $matches = \App\Models\MarketingProfile::query()->forTenant($tenant)->whereNull('merged_into_profile_id')
+                ->where(fn ($q) => $q->whereRaw("first_name LIKE ? ESCAPE '!'", [$like])->orWhereRaw("last_name LIKE ? ESCAPE '!'", [$like])
+                    ->orWhereRaw("phone LIKE ? ESCAPE '!'", [$like])->orWhereRaw("email LIKE ? ESCAPE '!'", [$like]))
+                ->orderBy('id')->limit(10)->get(['id', 'first_name', 'last_name', 'email', 'phone']);
+        }
 
-        return view('managed-website.commerce.customer', compact('customer', 'orders') + ['site' => $this->site($tenant)]);
+        return view('managed-website.commerce.customer', compact('site', 'customer', 'orders', 'canLink', 'snapshot', 'query', 'matches'));
     }
 
     public function storeCustomer(Request $request, WebsiteCommerceService $commerce, WebsiteQuoteAttributionService $quotes): RedirectResponse
@@ -517,7 +532,7 @@ class WebsiteCommerceController extends Controller
         return redirect()->route('managed-website.commerce.imports')->with('status', "Mapping report #{$run->id} created. No source data was changed.");
     }
 
-    public function shop(Request $request, ManagedWebsiteService $websites): View
+    public function shop(Request $request, ManagedWebsiteService $websites): View|RedirectResponse
     {
         [$tenant, $site] = $this->publicSite($request, $websites);
         $publicSettings = $site->publishedSiteVersion?->settings ?? $site->settings;
@@ -527,7 +542,12 @@ class WebsiteCommerceController extends Controller
         $category = $isSawyer ? (string) ($filters['category'] ?? 'all') : 'all';
         $collection = (string) ($filters['collection'] ?? '');
         $collectionQuery = WebsiteCollection::query()->forTenant($tenant)->where('tenant_site_id', $site->id)->where('status', 'active');
-        $selectedCollection = $collection !== '' ? (clone $collectionQuery)->where('handle', $collection)->firstOrFail() : null;
+        $selectedCollection = $collection !== '' ? (clone $collectionQuery)->where('handle', $collection)->first() : null;
+        if ($collection !== '' && ! $selectedCollection) {
+            $moved = (clone $collectionQuery)->whereJsonContains('seo->handle_history', $collection)->firstOrFail();
+
+            return redirect()->to('/shop?'.http_build_query(['collection' => $moved->handle] + $filters), 301);
+        }
         $collections = $collectionQuery->orderBy('title')->limit(100)->get();
         if ($selectedCollection && ! $collections->contains('id', $selectedCollection->id)) {
             $collections->push($selectedCollection);
@@ -559,13 +579,21 @@ class WebsiteCommerceController extends Controller
         ]);
     }
 
-    public function showProduct(Request $request, string $handle, ManagedWebsiteService $websites): View
+    public function showProduct(Request $request, string $handle, ManagedWebsiteService $websites): View|RedirectResponse
     {
         [$tenant, $site] = $this->publicSite($request, $websites);
         $publicSettings = $site->publishedSiteVersion?->settings ?? $site->settings;
-        $product = WebsiteProduct::query()->forTenant($tenant)->where('tenant_site_id', $site->id)->where('handle', $handle)->where('status', 'active')
+        $catalog = WebsiteProduct::query()->forTenant($tenant)->where('tenant_site_id', $site->id)->where('status', 'active')
             ->when(data_get($publicSettings, 'domain_choice') === 'everbranch_subdomain', fn ($query) => $query->where('product_type', 'quote'))
-            ->with(['variants' => fn ($query) => $query->where('tenant_id', $tenant->id)])->firstOrFail();
+            ->with(['variants' => fn ($query) => $query->where('tenant_id', $tenant->id)]);
+        $product = (clone $catalog)->where('handle', $handle)->first();
+        if (! $product) {
+            $moved = $catalog->whereJsonContains('service_details->handle_history', $handle)->firstOrFail();
+            $variant = $request->query('variant');
+            abort_if($variant !== null && (! is_string($variant) || ! ctype_digit($variant) || ! $moved->variants->contains('id', (int) $variant)), 404);
+
+            return redirect()->to('/products/'.rawurlencode($moved->handle).($variant !== null ? '?variant='.(int) $variant : ''), 301);
+        }
         $input = $request->validate(['variant' => ['nullable', 'integer', 'min:1']]);
         $variantChoices = $product->variants->map(function (WebsiteProductVariant $variant) use ($product): array {
             $tracked = $product->track_inventory && $variant->inventory_quantity !== null;
@@ -599,12 +627,15 @@ class WebsiteCommerceController extends Controller
         $cart = $commerce->cartFor($site, $request->session()->get($this->cartSessionKey($site)));
         $request->session()->put($this->cartSessionKey($site), $cart->token);
 
-        return view('managed-website.cart', compact('site', 'cart') + [
-            'checkoutAttempt' => app(\App\Services\ManagedWebsite\WebsiteCheckoutService::class)->activePayment($cart),
-            'shippingEnabled' => $shipping->enabledFor($tenant) && $cart->loadMissing('items.variant.product')->items->contains(fn ($item) => $item->variant?->product?->product_type === 'physical'),
-            'checkoutReady' => $commerce->checkoutReadiness($tenant)['ready'],
+        $fulfillmentMethods = app(\App\Services\ManagedWebsite\StoreReadiness::class)->methods($site);
+        $attempt = app(\App\Services\ManagedWebsite\WebsiteCheckoutService::class)->activePayment($cart);
+
+        return view('managed-website.cart', compact('site', 'cart', 'fulfillmentMethods') + [
+            'checkoutAttempt' => $attempt,
+            'shippingEnabled' => in_array('ship', $fulfillmentMethods, true) && $shipping->enabledFor($tenant) && $cart->loadMissing('items.variant.product')->items->contains(fn ($item) => $item->variant?->product?->product_type === 'physical'),
+            'checkoutReady' => $commerce->checkoutReadiness($tenant, $attempt)['ready'],
             'requiresFreight' => $cart->loadMissing('items.variant.product')->items->contains(fn ($item) => $item->variant?->product?->product_type === 'physical' && data_get($item->variant?->options, 'shipping_mode', 'parcel') !== 'parcel'),
-            'shopPayReady' => app(\App\Services\ManagedWebsite\ShopPayWalletConnectionService::class)->availableFor($tenant, $site),
+            'shopPayReady' => app(\App\Services\ManagedWebsite\ShopPayWalletConnectionService::class)->availableFor($tenant, $site, $attempt),
             'missingShippingWeights' => app(\App\Services\ManagedWebsite\WebsiteShippingReadinessService::class)->missingCartWeights($cart),
         ]);
     }
@@ -670,7 +701,7 @@ class WebsiteCommerceController extends Controller
             'shipping_address' => ['nullable', 'array', 'required_if:fulfillment_method,ship,local_delivery'], 'shipping_address.name' => ['nullable', 'string', 'max:190'], 'shipping_address.street1' => ['nullable', 'string', 'max:190'], 'shipping_address.street2' => ['nullable', 'string', 'max:190'], 'shipping_address.city' => ['nullable', 'string', 'max:120'], 'shipping_address.state' => ['nullable', 'string', 'size:2'], 'shipping_address.zip' => ['nullable', 'string', 'max:10'], 'shipping_address.country' => ['nullable', 'string', 'size:2'], 'shipping_address.residential' => ['sometimes', 'boolean'], 'shipping_address.phone' => ['nullable', 'string', 'max:40'],
             'preferred_at' => ['nullable', 'string', 'max:80'], 'notes' => ['nullable', 'string', 'max:2000'],
         ]);
-        $result = app(\App\Services\ManagedWebsite\WebsiteCheckoutService::class)->begin($cart, $data + ['first_name' => Str::before($data['name'], ' '), 'last_name' => Str::after($data['name'], ' ')], route('managed-website.store.success'), route('managed-website.store.cart'), $data['payment_provider'] ?? 'stripe');
+        $result = app(\App\Services\ManagedWebsite\WebsiteCheckoutService::class)->begin($cart, $data + ['first_name' => Str::before($data['name'], ' '), 'last_name' => Str::after($data['name'], ' ')], route('managed-website.store.success'), route('managed-website.store.cart'), $data['payment_provider'] ?? 'stripe', $request->session());
 
         return redirect()->away($result['url']);
     }
@@ -685,9 +716,13 @@ class WebsiteCommerceController extends Controller
         $payment = $checkout->activePayment($cart);
         abort_unless($payment, 422, 'No open checkout was found.');
         if ($payment->provider === 'shop_pay') {
+            if (app(\App\Services\ManagedWebsite\StoreReadiness::class)->isStore($tenant)) {
+                abort_unless($commerce->checkoutReadiness($tenant, $payment)['ready'], 423, 'Website checkout is not ready.');
+            }
+
             return redirect(app(\App\Services\ManagedWebsite\WebsiteShopPayCheckoutService::class)->url($payment));
         }
-        abort_unless($commerce->checkoutReadiness($tenant)['ready'], 423, 'Website checkout is not ready.');
+        abort_unless($commerce->checkoutReadiness($tenant, $payment)['ready'], 423, 'Website checkout is not ready.');
         abort_if(in_array($payment->status, ['paid_review', 'payment_review'], true), 422, 'This payment needs staff review. Contact the store.');
         abort_unless($tenant->paymentAccount()->value('provider_account_id') === data_get($payment->metadata, 'account_id'), 423, 'The merchant payment account changed. Contact the store.');
 
@@ -741,6 +776,7 @@ class WebsiteCommerceController extends Controller
     {
         [$tenant, $site] = $this->publicSite($request, $websites);
         $this->requireCommerce($tenant, $commerce);
+        abort_unless(in_array('ship', app(\App\Services\ManagedWebsite\StoreReadiness::class)->methods($site), true), 423);
         $cart = $commerce->cartFor($site, $request->session()->get($this->cartSessionKey($site)));
         $data = $request->validate(['shipping_address' => ['required', 'array'], 'shipping_address.name' => ['required', 'string', 'max:190'], 'shipping_address.street1' => ['required', 'string', 'max:190'], 'shipping_address.street2' => ['nullable', 'string', 'max:190'], 'shipping_address.city' => ['required', 'string', 'max:120'], 'shipping_address.state' => ['required', 'string', 'size:2'], 'shipping_address.zip' => ['required', 'string', 'max:10'], 'shipping_address.country' => ['required', 'string', 'size:2'], 'shipping_address.residential' => ['sometimes', 'boolean'], 'shipping_address.phone' => ['nullable', 'string', 'max:40']]);
         $quotes = $shipping->quote($cart, $data['shipping_address']);

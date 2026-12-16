@@ -1,7 +1,7 @@
 <x-layouts::app.sidebar :title="'Freight · '.$order->number">
     <flux:main>
         <div class="mx-auto max-w-5xl space-y-6 pb-12">
-            <header><a class="text-sm font-semibold text-emerald-800 underline" href="{{ route('managed-website.orders.show', $order) }}">← {{ $order->number }}</a><h1 class="mt-4 text-3xl font-bold">Freight quotes and booking records</h1><p class="mt-2 text-sm text-zinc-600">Plan domestic LTL, compare provider quotes, and approve the exact cost. Connect a ShipStation freight account to request rates and book an approved shipment here, or retain records from your existing provider.</p></header>
+            <header><a class="text-sm font-semibold text-emerald-800 underline" href="{{ route('managed-website.orders.show', $order) }}" data-return-link>{{ $order->number }}</a><h1 class="mt-4 text-3xl font-bold">Freight quotes and booking records</h1><p class="mt-2 text-sm text-zinc-600">Plan domestic LTL, compare provider quotes, and approve the exact cost. Connect a ShipStation freight account to request rates and book an approved shipment here, or retain records from your existing provider.</p></header>
             @if(session('status'))<p role="status" class="rounded-xl bg-emerald-50 p-4 text-sm">{{ session('status') }}</p>@endif
             @if($errors->any())<div role="alert" class="rounded-xl bg-amber-50 p-4 text-sm">@foreach($errors->all() as $error)<p>{{ $error }}</p>@endforeach</div>@endif
             @php($version = (int) ($plan['version'] ?? 0))

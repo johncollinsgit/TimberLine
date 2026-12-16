@@ -30,6 +30,7 @@ return [
     // their own gate and allowlist. Enabling the Website editor or a legacy
     // Shopify connection can never implicitly enable one of these lanes.
     'commerce_operations_enabled' => $bool('MANAGED_WEBSITE_COMMERCE_OPERATIONS_ENABLED'),
+    'store_sales_enabled' => $bool('EVERBRANCH_STORE_SALES_ENABLED'),
     'commerce_operations_tenant_ids' => $tenantIds('MANAGED_WEBSITE_COMMERCE_OPERATIONS_TENANT_IDS'),
     'commerce_shipping_enabled' => $bool('MANAGED_WEBSITE_COMMERCE_SHIPPING_ENABLED'),
     'commerce_shipping_tenant_ids' => $tenantIds('MANAGED_WEBSITE_COMMERCE_SHIPPING_TENANT_IDS'),

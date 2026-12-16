@@ -6,38 +6,53 @@ $contactDomain = $contactDomain !== '' ? $contactDomain : 'theeverbranch.com';
 $salesContact = 'sales@'.$contactDomain;
 $upgradesContact = 'upgrades@'.$contactDomain;
 $helloContact = 'hello@'.$contactDomain;
-$standardOffer = (require __DIR__.'/module_catalog.php')['offers']['standard'];
+$offers = (require __DIR__.'/module_catalog.php')['offers'];
+$standardOffer = $offers['standard'];
+$storeOffer = $offers['store'];
 $money = static fn (int $cents): string => '$'.number_format($cents / 100, $cents % 100 === 0 ? 0 : 2);
 $monthly = $money($standardOffer['monthly_cents']);
 $setup = $money($standardOffer['setup_cents']);
+$storeMonthly = $money($storeOffer['monthly_cents']);
 $usageFeesNote = $standardOffer['usage_fees_note'];
 $offerSummary = $setup.' one-time setup + '.$monthly.'/month. '.$usageFeesNote;
 
 return [
     'public_offer' => [
-        'summary' => $offerSummary,
-        'included_note' => 'Choose the core branches your business needs. They are included in the simple plan.',
+        'summary' => 'Everbranch Store costs '.$storeMonthly.'/month with no setup fee. Everbranch Private includes a guided launch and two hours of developer time each month. '.$offerSummary,
+        'included_note' => 'Store includes a website, catalog, orders, customers, rewards, wishlists, reviews and direct messages. Ask about additional Branches and advanced services.',
         'premium_note' => 'Teams, Trajectory, and Markets & Makers are separate premium software with separate pricing.',
     ],
     // Public acquisition copy is separate from existing tenant plan presentation.
     'public_plans' => [
         'headline' => 'Everbranch pricing',
-        'subtitle' => $offerSummary,
-        'billing_note' => 'We review your selected branches and any connections with you before activation. Premium software and custom development are priced separately. Existing customer agreements retain their terms.',
-        'recommended_plan_key' => 'standard',
-        'plan_order' => ['standard'],
+        'subtitle' => 'Build your own online store or work directly with a developer.',
+        'billing_note' => 'Larger custom projects and advanced services are quoted separately. Existing customers keep their agreed terms.',
+        'recommended_plan_key' => 'store',
+        'plan_order' => ['store', 'private'],
         'cards' => [
-            'standard' => [
-                'name' => $standardOffer['name'],
-                'price_display' => $monthly.'/month per business',
-                'summary' => 'One workspace for your customers, work, messages, files, and next steps.',
+            'store' => [
+                'name' => $storeOffer['name'],
+                'price_display' => $storeMonthly.'/month per business',
+                'summary' => 'No setup fee. Build your website and manage your products, orders and customers in one place.',
                 'highlights' => [
-                    $setup.' one-time setup',
-                    $usageFeesNote,
-                    'Your choice of included core branches',
-                    'Premium software and custom development priced separately',
+                    'Products, photos, variants, inventory and collections',
+                    'Website design, private previews and an included Everbranch address',
+                    'Customers, rewards, wishlists, reviews and direct messages',
+                    'SMS and marketing campaigns are separate.',
+                    $storeOffer['usage_fees_note'],
                 ],
-                'cta' => ['label' => 'Get started', 'href' => '/platform/start'],
+                'cta' => ['label' => 'Start an online store', 'href' => '/platform/start?intent=store'],
+            ],
+            'private' => [
+                'name' => 'Everbranch Private',
+                'price_display' => $monthly.'/month per business',
+                'summary' => $offerSummary,
+                'highlights' => [
+                    'A guided launch with your developer',
+                    'Review your workflows, Branches and connections together',
+                    'Larger custom projects and advanced services are quoted separately.',
+                ],
+                'cta' => ['label' => 'Work with a developer', 'href' => '/platform/contact?intent=walkthrough&offer=private'],
             ],
         ],
     ],
@@ -105,7 +120,7 @@ return [
                 'description' => 'Your team gets a simple place to see what is ready, what needs setup, and what to do next.',
             ],
         ],
-        'plan_order' => ['standard'],
+        'plan_order' => ['store', 'private'],
         'ctas' => [
             'install' => [
                 'label' => 'Shopify setup',

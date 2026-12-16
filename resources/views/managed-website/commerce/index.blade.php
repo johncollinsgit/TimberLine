@@ -5,7 +5,7 @@
             @if(session('status'))<div class="border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-950" role="status">{{ session('status') }}</div>@endif
             @if($errors->any())<div class="border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-950" role="alert">{{ $errors->first() }}</div>@endif
 
-            <x-ui.operational-header :title="str($screen)->headline()" :back="['href' => route('managed-website.index'), 'label' => 'Website']" :description="$screen === 'orders' ? 'Native Website Commerce only. Shopify and legacy orders remain separate.' : ($screen === 'customers' ? 'Website customers are separate from your marketing and provider records.' : 'Products and services used by your native Website storefront.')">
+            <x-ui.operational-header :title="str($screen)->headline()" :back="['href' => route('managed-website.index'), 'label' => 'Website']" :description="$screen === 'orders' ? 'Native Website Commerce only. Shopify and legacy orders remain separate.' : ($screen === 'customers' ? 'Find contacts, orders and verified purchase history.' : 'Products and services used by your native Website storefront.')">
                 @if($screen === 'orders')<a class="fb-btn fb-btn-secondary" href="{{ route('managed-website.quotes.index') }}">Quotes</a>@if(app(\App\Services\ManagedWebsite\WebsiteCommerceService::class)->enabledFor($tenant))<a class="fb-btn fb-btn-primary" href="{{ route('managed-website.orders.create') }}">Create draft order</a>@endif
                 @elseif($screen === 'customers')<a class="fb-btn fb-btn-primary" href="{{ route('managed-website.customers.create') }}">Add customer</a>
                 @else
@@ -35,8 +35,32 @@
 
             @elseif($screen === 'customers')
                 <section class="overflow-hidden border border-zinc-200 bg-white">
-                    <x-ui.operational-toolbar><form class="flex w-full max-w-md gap-2" method="GET" action="{{ route('managed-website.customers.index') }}"><label class="flex-1 text-sm text-zinc-600">Search customers<input name="q" type="search" value="{{ $customerQuery ?? '' }}" class="mt-1 block w-full rounded-md border-zinc-300 text-sm" placeholder="Name, email, or phone"></label><button class="fb-btn fb-btn-secondary mt-6" type="submit">Search</button></form><span class="text-xs text-zinc-500">{{ $customers->total() }} customers</span></x-ui.operational-toolbar>
-                    <div class="overflow-x-auto"><table id="website-customers" class="min-w-full text-left text-sm"><thead class="border-b border-zinc-200 bg-zinc-50 text-xs font-medium text-zinc-500"><tr><th class="px-4 py-3">Customer</th><th class="px-4 py-3">Email</th><th class="px-4 py-3">Phone</th><th class="px-4 py-3">Created</th><th class="px-4 py-3"></th></tr></thead><tbody class="divide-y divide-zinc-100">@forelse($customers as $customer)<tr class="hover:bg-zinc-50"><td class="px-4 py-3 font-medium text-zinc-950">{{ trim($customer->first_name.' '.$customer->last_name) ?: 'Website shopper' }}</td><td class="px-4 py-3 text-zinc-700">{{ $customer->email ?: '—' }}</td><td class="px-4 py-3 text-zinc-700">{{ $customer->phone ?: '—' }}</td><td class="px-4 py-3 text-zinc-500">{{ $customer->created_at->format('M j, Y') }}</td><td class="px-4 py-3 text-right"><a class="text-sm font-medium text-emerald-800 hover:underline" href="{{ route('managed-website.customers.show', $customer) }}">Open</a></td></tr>@empty<tr><td colspan="5"><x-ui.operational-empty-state title="No Website customers yet" description="Customers created here stay separate from marketing and connected platforms." action-label="Add customer" :action-href="route('managed-website.customers.create')" /></td></tr>@endforelse</tbody></table></div>
+                    <x-ui.operational-toolbar><form class="flex w-full max-w-md gap-2" method="GET" action="{{ route('managed-website.customers.index') }}"><input type="hidden" name="tenant" value="{{ $tenant->slug }}"><label class="min-w-0 flex-1 text-sm text-zinc-600">Search customers<input name="q" type="search" value="{{ $customerQuery ?? '' }}" class="mt-1 min-h-11 block w-full rounded-md border-zinc-300 text-sm" placeholder="Name, email, or phone"></label><button class="fb-btn fb-btn-secondary mt-6 min-h-11" type="submit">Search</button></form><span class="text-xs text-zinc-500">{{ $customers->total() }} customers</span></x-ui.operational-toolbar>
+                    <div id="website-customers" class="divide-y divide-zinc-200">
+                        <div class="hidden grid-cols-[1.5fr_1fr_auto] gap-4 bg-zinc-50 px-4 py-3 text-sm font-medium text-zinc-600 sm:grid">
+                            <span>Customer</span><span>Phone</span><span>Last order</span>
+                        </div>
+                        @forelse($customers as $customer)
+                            <a href="{{ route('managed-website.customers.show', ['customer'=>$customer, 'tenant'=>$tenant->slug]) }}"
+                                class="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 px-4 py-3 text-sm text-zinc-700 hover:bg-zinc-50 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-700 sm:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_auto]">
+                                <div class="min-w-0 break-words">
+                                    <strong class="block font-semibold text-emerald-900">{{ trim($customer->first_name.' '.$customer->last_name) ?: 'Website shopper' }}</strong>
+                                    <span class="break-all">{{ $customer->email }}</span>
+                                </div>
+                                <span class="col-start-1 row-start-2 break-all sm:col-start-auto sm:row-start-auto">{{ $customer->phone ?: '' }}</span>
+                                <div class="col-start-2 row-span-2 row-start-1 text-right sm:col-start-auto sm:row-span-1 sm:row-start-auto">
+                                    <span class="block font-medium">{{ $customer->orders_count }} {{ $customer->orders_count === 1 ? 'order' : 'orders' }}</span>
+                                    @if($customer->orders_max_created_at)<time class="text-zinc-500">{{ \Illuminate\Support\Carbon::parse($customer->orders_max_created_at)->format('M j, Y') }}</time>@endif
+                                </div>
+                            </a>
+                        @empty
+                            @if(filled($customerQuery))
+                                <p class="p-5 text-center text-sm">No customers match this search. <a class="font-semibold underline" href="{{ route('managed-website.customers.index', ['tenant'=>$tenant->slug]) }}">Clear search</a></p>
+                            @else
+                                <x-ui.operational-empty-state title="No Website customers yet" description="Add a customer or wait for the first order." action-label="Add customer" :action-href="route('managed-website.customers.create')" />
+                            @endif
+                        @endforelse
+                    </div>
                     <div class="border-t border-zinc-200 px-4 py-3">{{ $customers->links() }}</div>
                 </section>
 

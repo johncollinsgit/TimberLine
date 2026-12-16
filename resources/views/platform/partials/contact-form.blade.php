@@ -24,6 +24,7 @@
         </label>
     </div>
 
+    @unless($privateOffer ?? false)
     <div class="fb-contact-form__grid">
         <label>
             Company
@@ -36,6 +37,14 @@
         </label>
     </div>
 
+    @endunless
+    @if($privateOffer ?? false)
+    <label>
+        What would you like to build?
+        <textarea name="pain_point" rows="3" class="fb-input" required>{{ old('pain_point', 'Everbranch Private'.($branch ? ' · '.$branch : '').' — ') }}</textarea>
+        @error('pain_point') <span>{{ $message }}</span> @enderror
+    </label>
+    @else
     <label>
         What should be easier?
         <textarea name="pain_point" rows="5" class="fb-input" placeholder="Customers, jobs, messages, files, tasks, follow-ups...">{{ old('pain_point') }}</textarea>
@@ -47,5 +56,6 @@
         <input name="current_tools" type="text" value="{{ old('current_tools') }}" class="fb-input" placeholder="Texts, email, spreadsheets, Shopify, QuickBooks..." />
     </label>
 
-    <button type="submit" class="fb-btn fb-btn-primary">{{ $submitLabel }}</button>
+    @endif
+    <button type="submit" class="fb-btn fb-btn-primary min-h-12 w-full">{{ $submitLabel }}</button>
 </form>

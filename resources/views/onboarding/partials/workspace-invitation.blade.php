@@ -24,7 +24,7 @@
         <h2 id="workspace-invitation-title">Set up your workspace</h2>
         <p class="eb-invite-copy" id="workspace-invitation-copy">
             @if(app(\App\Services\Tenancy\WorkspaceSettingsService::class)->canManage($tenant, auth()->user()))
-                Tell us about your business and choose a first task. You can skip these questions and explore now. Return anytime from Settings → Setup guide.
+                Tell us about your business and choose a first task. You can skip these questions and explore now. Return anytime from Settings / Setup guide.
             @else
                 Choose your table spacing and set a reminder for this workspace. You can change both in Settings anytime.
             @endif

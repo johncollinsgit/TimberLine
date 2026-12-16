@@ -19,8 +19,9 @@ test('anonymous visitors can browse only public safe modules without tenant data
         ->assertOk()
         ->assertSeeText('Branch Explorer')
         ->assertSeeText('Workflow Automations')
-        ->assertSeeText('Request a guided walkthrough')
-        ->assertSee('/platform/contact?intent=walkthrough', false)
+        ->assertSeeText('Start an online store')
+        ->assertSee('/platform/start?intent=store', false)
+        ->assertSee('gallery/workflow_automations.webp', false)
         ->assertDontSeeText('Secret Customer Workspace')
         ->assertDontSeeText('Sensitive Customer')
         ->assertDontSee('sensitive.customer@example.test')
@@ -31,14 +32,27 @@ test('public module detail explains price dependencies data and next steps', fun
     $this->get(route('platform.modules.show', ['module' => 'workflow_automations']))
         ->assertOk()
         ->assertSeeText('Workflow Automations')
-        ->assertSeeText('Included')
-        ->assertSeeText('Included with Everbranch Simple')
+        ->assertSeeText('Setup and data')
+        ->assertSeeText('Discuss with Everbranch Private')
         ->assertSeeText('Google Calendar')
         ->assertSeeText('Data it uses')
         ->assertSeeText('Workflow run history')
         ->assertSeeText('What happens after you add it')
-        ->assertSeeText('See it in a guided walkthrough');
+        ->assertSeeText('Work with a developer');
 });
+
+test('Website details describe building a store without quoting legacy pilot charges', function (): void {
+    $this->get('/explore/modules/managed_website')->assertOk()
+        ->assertSeeText('Choose a design, add your products or services and preview your site.')
+        ->assertDontSeeText('Request Website Branch')
+        ->assertDontSeeText('$99/month + $499 setup pilot');
+});
+
+test('Store explains which uploads are included and where separate access applies', function (string $path): void {
+    $this->get($path)->assertOk()
+        ->assertSeeText('Product and website photos are included.')
+        ->assertSeeText('Field Service jobs and the Documents library require separate access.');
+})->with(['/platform/plans', '/explore/modules/field_service', '/explore/modules/documents']);
 
 test('internal and placeholder modules cannot be opened through the public explorer', function (string $module): void {
     $this->get(route('platform.modules.show', ['module' => $module]))
@@ -64,4 +78,28 @@ test('public catalog response includes product exploration metadata without tena
             'primary_actions',
             'purchase',
         ]);
+});
+
+test('every public Branch has a distinct illustrated outcome and a contextual destination', function (): void {
+    $modules = $this->getJson(route('platform.catalog.feed'))->assertOk()->json('modules');
+    $keys = array_column($modules, 'key');
+    $gallery = $this->get(route('platform.modules.explore'))->assertOk();
+    expect(count($keys))->toBeGreaterThanOrEqual(23);
+    foreach ($keys as $key) {
+        $gallery->assertSee('gallery/'.$key.'.webp', false);
+        $detail = $this->get(route('platform.modules.show', ['module' => $key]))->assertOk();
+        $detail->assertSeeText(config('branch_examples.'.$key))->assertDontSeeText('← All branches');
+        if (in_array($key, config('module_catalog.offers.store.included_module_keys'), true)) {
+            $detail->assertSee('intent=store&amp;branch='.$key, false);
+        } else {
+            $detail->assertSee('module='.$key.'&amp;offer=private', false);
+        }
+    }
+    $hashes = [];
+    foreach (array_keys(config('branch_examples')) as $key) {
+        $image = public_path('images/branch-covers/gallery/'.$key.'.webp');
+        expect(is_file($image))->toBeTrue();
+        $hashes[] = hash_file('sha256', $image);
+    }
+    expect(array_unique($hashes))->toHaveCount(count($hashes));
 });

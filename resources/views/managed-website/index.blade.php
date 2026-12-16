@@ -167,17 +167,14 @@
                 @endif
 
                 @if($retailGuide ?? null)@include('managed-website.retail-setup')@endif
+                @if(app(\App\Services\ManagedWebsite\StoreReadiness::class)->isStore($tenant))
+                    @include('managed-website.store-launch')
+                @endif
 
-                <section id="website-pages" class="eb-admin-panel" aria-labelledby="website-pages-heading">
-                    <div class="eb-admin-panel-heading"><h2 id="website-pages-heading">Pages</h2><span>{{ $pages->count() }}</span></div>
-                    <div class="eb-admin-rows">@foreach($pages as $websitePage)<div class="eb-admin-row"><a class="eb-admin-row-main" href="{{ $isEditorEnabled ? route('managed-website.editor', ['page' => $websitePage]) : route('managed-website.editor.preview.site', ['page' => $websitePage]) }}"><span class="eb-admin-row-icon"><flux:icon.document-text class="size-4" /></span><span><strong>{{ $websitePage->title }}</strong><small>{{ $websitePage->slug }}</small></span></a><div class="eb-admin-row-actions"><span data-website-version-history data-history-url="{{ route('managed-website.history.index', ['page' => $websitePage]) }}" data-label="History for {{ $websitePage->title }}"></span><a href="{{ $isEditorEnabled ? route('managed-website.editor', ['page' => $websitePage]) : route('managed-website.editor.preview.site', ['page' => $websitePage]) }}">{{ $isEditorEnabled ? 'Edit' : 'Preview' }}</a>@if($isEditorEnabled && $websitePage->slug !== '/')<form method="POST" action="{{ route('managed-website.pages.destroy', ['page' => $websitePage]) }}" onsubmit="return confirm('Permanently delete this page and its entire version history? If published, it will disappear from the live site without another publish. This cannot be undone.')">@csrf @method('DELETE')<button type="submit">Delete</button></form>@endif</div></div>@endforeach</div>
-                    @if($isEditorEnabled)<details class="eb-admin-inline-create"><summary>Add page</summary><form method="POST" action="{{ route('managed-website.pages.store') }}">@csrf<input required name="title" placeholder="Page title"><input required name="slug" placeholder="page-address"><select name="page_type"><option value="landing">Landing page</option><option value="services">Services</option><option value="about">About</option><option value="contact">Contact</option><option value="faq">FAQ</option></select><button class="eb-admin-button eb-admin-button--primary" type="submit">Add page</button></form></details>@endif
-                </section>
-
+                @include('managed-website.page-addresses')
                 @unless($privateTrial)@include('managed-website.domain-guide')@endunless
-
                 @if($isEditorEnabled)
-                <section aria-labelledby="theme-library-heading"><div class="eb-section-heading"><div><h2 id="theme-library-heading">Designs</h2><p>Replacing a design replaces matching draft pages. Your live site changes only after publishing.</p></div></div><div class="eb-theme-list">@foreach($themes as $theme)<article class="eb-theme-row"><img src="{{ $theme['thumbnail'] }}" alt="{{ $theme['name'] }} starter theme preview"><div><strong>{{ $theme['name'] }}</strong><small>{{ $theme['description'] }}</small></div><form method="POST" action="{{ route('managed-website.themes.apply') }}" class="space-y-2">@csrf<input type="hidden" name="theme_key" value="{{ $theme['key'] }}"><label class="flex gap-2 text-xs"><input type="checkbox" name="replace_confirmed" value="1" required>Replace draft content</label><button class="eb-admin-button" type="submit">Replace design</button></form></article>@endforeach</div></section>
+                    @include('managed-website.design-library')
                 @endif
             @endif
         </div>

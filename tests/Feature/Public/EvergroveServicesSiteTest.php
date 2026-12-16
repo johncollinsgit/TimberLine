@@ -69,7 +69,7 @@ test('everbranch public host keeps the everbranch product surface', function ():
     $this->get('http://theeverbranch.com/')
         ->assertOk()
         ->assertViewIs('platform.watercolor-home')
-        ->assertSeeText('A companion for your business')
+        ->assertSeeText('Your business, all in one place.')
         ->assertDontSeeText('Website and software project estimate');
 });
 

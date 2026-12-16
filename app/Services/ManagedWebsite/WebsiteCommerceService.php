@@ -13,6 +13,7 @@ use App\Models\WebsiteInventoryMovement;
 use App\Models\WebsiteOrder;
 use App\Models\WebsiteOrderEvent;
 use App\Models\WebsiteOrderLine;
+use App\Models\WebsitePayment;
 use App\Models\WebsiteProduct;
 use App\Models\WebsiteProductVariant;
 use App\Models\WebsiteShippingRateQuote;
@@ -41,7 +42,7 @@ class WebsiteCommerceService
     }
 
     /** @return array{ready:bool,blockers:array<int,string>} */
-    public function checkoutReadiness(Tenant $tenant): array
+    public function checkoutReadiness(Tenant $tenant, ?WebsitePayment $attempt = null): array
     {
         if (! (bool) config('managed_website.commerce_enabled', false)) {
             return ['ready' => false, 'blockers' => ['Website checkout is not enabled.']];
@@ -50,7 +51,13 @@ class WebsiteCommerceService
             return ['ready' => false, 'blockers' => ['Website Commerce is not enabled for this workspace.']];
         }
 
-        return $this->paymentReadiness($tenant);
+        $result = $this->paymentReadiness($tenant);
+        $launch = app(StoreReadiness::class);
+        if ($result['ready'] && $launch->isStore($tenant) && ! $launch->forTenant($tenant, $attempt)['accepting']) {
+            return ['ready' => false, 'blockers' => ['This store is not accepting orders yet.']];
+        }
+
+        return $result;
     }
 
     /** Read the actual launch blockers without creating or refreshing a provider account. */

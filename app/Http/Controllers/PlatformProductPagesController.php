@@ -154,7 +154,7 @@ class PlatformProductPagesController extends Controller
         ]);
     }
 
-    public function start(Request $request, \App\Services\Onboarding\BranchSelectionService $selection): Response
+    public function start(Request $request, \App\Services\Onboarding\BranchSelectionService $selection): Response|\Illuminate\Http\RedirectResponse
     {
         return app(\App\Http\Controllers\Onboarding\BranchSelectionController::class)->show($request, $selection);
     }

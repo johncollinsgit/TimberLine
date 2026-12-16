@@ -32,6 +32,9 @@ class StripeHostedBillingService
      */
     public function createCheckoutSession(Tenant $tenant, User $actor, array $billingInterest): array
     {
+        if (SelfServiceOffer::forTenant($tenant) !== []) {
+            return ['ok' => false, 'url' => null, 'session_id' => null, 'message' => 'Use Your plan to review this workspace’s subscription.'];
+        }
         if (! $this->hostedBillingEnabled()) {
             return ['ok' => false, 'url' => null, 'session_id' => null, 'message' => 'Hosted billing is not enabled.'];
         }
@@ -206,6 +209,11 @@ class StripeHostedBillingService
      */
     public function createAddonCheckoutSession(Tenant $tenant, User $actor, string $addonKey): array
     {
+        $offer = SelfServiceOffer::forTenant($tenant);
+        $modules = (array) config('module_catalog.addons.'.strtolower(trim($addonKey)).'.modules', []);
+        if (\App\Support\Tenancy\CatalogPurchasePolicy::conflictsWithOffer($offer, addonKey: $addonKey)) {
+            return ['ok' => false, 'url' => null, 'session_id' => null, 'message' => 'Review this Branch in Your plan before changing your subscription.'];
+        }
         if (! $this->hostedBillingEnabled()) {
             return ['ok' => false, 'url' => null, 'session_id' => null, 'message' => 'Hosted billing is not enabled.'];
         }
@@ -238,6 +246,15 @@ class StripeHostedBillingService
 
         if (TenantAccessAddon::query()->where('tenant_id', $tenantId)->where('addon_key', $addonKey)->where('enabled', true)->exists()) {
             return ['ok' => false, 'url' => null, 'session_id' => null, 'message' => 'This add-on is already active.'];
+        }
+        // An enabled plan or individually granted branch can exist without a legacy addon row.
+        $primary = in_array($addonKey, $modules, true) ? [$addonKey] : $modules;
+        if ($primary !== []) {
+            $states = app(\App\Services\Tenancy\TenantModuleAccessResolver::class)->resolveForTenant($tenantId, $primary)['modules'];
+            if (collect($primary)->every(fn ($key) => ! empty($states[$key]['enabled'])
+                || (! empty($states[$key]['has_recorded_access']) && ($states[$key]['billing_status'] ?? null) !== 'pending_billing'))) {
+                return ['ok' => false, 'url' => null, 'session_id' => null, 'message' => 'This workspace already has access. Review your agreement before changing billing.'];
+            }
         }
 
         $lookupKey = strtolower(trim((string) data_get($addon, 'stripe.recurring_price_lookup_key', '')));

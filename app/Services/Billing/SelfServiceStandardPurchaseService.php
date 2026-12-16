@@ -13,6 +13,7 @@ use App\Models\TenantCommercialOverride;
 use App\Models\User;
 use App\Services\Tenancy\LandlordCommercialConfigService;
 use App\Services\Tenancy\LandlordOperatorActionAuditService;
+use App\Services\Tenancy\TenantModuleAccessResolver;
 use App\Services\Tenancy\TenantModuleCatalogService;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -32,9 +33,12 @@ class SelfServiceStandardPurchaseService
         private TenantBillingReceiptLedger $receipts,
     ) {}
 
-    public function readiness(): array
+    public function readiness(string $offerKey = 'standard'): array
     {
         $reasons = [];
+        if ($offerKey === 'store' && ! config('self_service_purchase.store_enabled', false)) {
+            $reasons[] = 'Store checkout is not open yet. Your private work stays saved.';
+        }
         if (! config('self_service_purchase.enabled')) {
             $reasons[] = 'Self service purchases are not enabled.';
         }
@@ -99,11 +103,12 @@ class SelfServiceStandardPurchaseService
     {
         $this->assertOwner($tenant, $actor);
         abort_unless(app(SelfServicePurchaseEligibility::class)->paidForTenant($tenant), 403, 'A confirmed active Everbranch purchase is required.');
-        $keys = $this->branches($branches);
 
-        return DB::transaction(function () use ($tenant, $actor, $keys): array {
+        return DB::transaction(function () use ($tenant, $actor, $branches): array {
             Tenant::query()->whereKey($tenant->id)->lockForUpdate()->firstOrFail();
             abort_unless(app(SelfServicePurchaseEligibility::class)->paidForTenant($tenant), 403);
+            $offer = SelfServiceOffer::forTenant($tenant);
+            $keys = $this->branches($branches, $offer);
             foreach ($keys as $key) {
                 $existing = \App\Models\TenantModuleEntitlement::withoutGlobalScopes()->where('tenant_id', $tenant->id)->where('module_key', $key)->first();
                 if ($existing && $existing->entitlement_source !== 'self_service_purchase') {
@@ -111,7 +116,7 @@ class SelfServiceStandardPurchaseService
                 }
                 $this->commercial->setTenantModuleEntitlement($tenant->id, $key, [
                     'availability_status' => 'available', 'enabled_status' => 'enabled', 'billing_status' => 'included',
-                    'entitlement_source' => 'self_service_purchase', 'price_source' => 'standard_offer',
+                    'entitlement_source' => 'self_service_purchase', 'price_source' => $offer['key'].'_offer',
                     'metadata' => (array) $existing?->metadata,
                 ], $actor->id);
                 if (! \App\Models\TenantModuleState::withoutGlobalScopes()->where('tenant_id', $tenant->id)->where('module_key', $key)->exists()) {
@@ -119,24 +124,32 @@ class SelfServiceStandardPurchaseService
                 }
             }
 
-            return $keys;
+            // Re-read access after applying the grant. Independent restrictions and channel
+            // prerequisites can still prevent an apparently included Branch from opening.
+            $states = app(TenantModuleAccessResolver::class)->resolveForTenant($tenant->id, $keys)['modules'];
+
+            return array_values(array_filter($keys, fn (string $key): bool => ($states[$key]['has_access'] ?? false) === true));
         });
     }
 
     public function quote(Tenant $tenant, User $actor, array $branches): array
     {
         $this->assertOwner($tenant, $actor);
-        $selected = $this->branches($branches);
-        $offer = (array) config('module_catalog.offers.standard', []);
+        $offer = SelfServiceOffer::forTenant($tenant);
+        $selected = $this->branches($branches, $offer, true);
+        $store = $offer['key'] === 'store';
         $quote = [
             'tenant_id' => (int) $tenant->id, 'actor_id' => (int) $actor->id,
-            'offer_version' => (string) $offer['version'], 'terms_version' => (string) config('self_service_purchase.terms_version'),
+            'offer_version' => (string) $offer['version'], 'terms_version' => (string) config($store ? 'self_service_purchase.store_terms_version' : 'self_service_purchase.terms_version'),
             'currency' => strtolower((string) $offer['currency']), 'setup_cents' => (int) $offer['setup_cents'],
             'monthly_cents' => (int) $offer['monthly_cents'], 'branches' => $selected,
             'usage_note' => (string) $offer['usage_fees_note'],
         ];
         $quote['subtotal_cents'] = $quote['setup_cents'] + $quote['monthly_cents'];
-        $quote['quote_hash_version'] = 2;
+        if ($store) {
+            $quote['offer_key'] = 'store';
+        }
+        $quote['quote_hash_version'] = $store ? 3 : 2;
         $quote['quote_hash'] = $this->canonicalQuoteHash($quote);
 
         return $quote;
@@ -186,14 +199,22 @@ class SelfServiceStandardPurchaseService
     {
         $legacyOrder = ['tenant_id', 'actor_id', 'offer_version', 'terms_version', 'currency', 'setup_cents', 'monthly_cents', 'branches', 'usage_note', 'subtotal_cents'];
         $version = $quote['quote_hash_version'] ?? null;
-        $expected = [...$legacyOrder, 'quote_hash', ...($version === 2 ? ['quote_hash_version'] : [])];
+        $store = $version === 3;
+        $expected = [...$legacyOrder, 'quote_hash', ...($version !== null ? ['quote_hash_version'] : []), ...($store ? ['offer_key'] : [])];
         $actual = array_keys($quote);
         sort($actual);
         sort($expected);
-        if ($actual !== $expected || ($version !== null && $version !== 2)) {
+        if ($actual !== $expected || SelfServiceOffer::keyForQuote($quote) === '') {
             return false;
         }
         foreach (['tenant_id', 'actor_id', 'setup_cents', 'monthly_cents', 'subtotal_cents'] as $key) {
+            if ($store && $key === 'setup_cents') {
+                if ($quote[$key] !== 0) {
+                    return false;
+                }
+
+                continue;
+            }
             if (! is_int($quote[$key]) || $quote[$key] <= 0) {
                 return false;
             }
@@ -210,7 +231,7 @@ class SelfServiceStandardPurchaseService
             || count(array_unique($quote['branches'])) !== count($quote['branches'])) {
             return false;
         }
-        if ($version === 2) {
+        if ($version === 2 || $store) {
             return hash_equals($quote['quote_hash'], $this->canonicalQuoteHash($quote));
         }
         // Compatibility is exact original source order, never a re-quoted offer.
@@ -226,21 +247,25 @@ class SelfServiceStandardPurchaseService
     public function checkout(Tenant $tenant, User $actor, array $branches, array $evidence): array
     {
         $quote = $this->quoteForReview($tenant, $actor, $branches);
-        if ($this->branches($branches) !== $quote['branches']) {
+        $offer = SelfServiceOffer::forTenant($tenant);
+        $offerKey = SelfServiceOffer::keyForQuote($quote);
+        if (($offer['key'] ?? null) !== $offerKey || $this->branches($branches, $offer, true) !== $quote['branches']) {
             throw ValidationException::withMessages(['branches' => 'Resume your saved selection before changing branches. Included branches can be added after payment.']);
         }
         if (! ($evidence['terms_accepted'] ?? false) || ! hash_equals($quote['quote_hash'], (string) ($evidence['quote_hash'] ?? ''))) {
             throw ValidationException::withMessages(['terms' => 'Review the current offer and accept its terms before paying.']);
         }
-        if (! $this->readiness()['ready']) {
-            return $this->failure(implode(' ', $this->readiness()['reasons']));
+        $readiness = $this->readiness($offerKey);
+        if (! $readiness['ready']) {
+            return $this->failure(implode(' ', $readiness['reasons']));
         }
 
         return Cache::lock('self-service-purchase:'.$tenant->id, 120)->block(5, function () use ($tenant, $actor, $quote, $evidence): array {
             $intent = DB::transaction(function () use ($tenant, $actor, $quote, $evidence): array {
                 Tenant::query()->whereKey($tenant->id)->lockForUpdate()->firstOrFail();
                 $profile = TenantAccessProfile::withoutGlobalScopes()->where('tenant_id', $tenant->id)->first();
-                if (($profile?->metadata['self_service_registration'] ?? false) !== true) {
+                if (($profile?->metadata['self_service_registration'] ?? false) !== true
+                    || ($profile->metadata['self_service_offer'] ?? 'standard') !== SelfServiceOffer::keyForQuote($quote)) {
                     throw ValidationException::withMessages(['purchase' => 'This account keeps its existing service agreement. Contact Everbranch to change it.']);
                 }
                 $override = TenantCommercialOverride::withoutGlobalScopes()->firstOrCreate(['tenant_id' => $tenant->id]);
@@ -267,7 +292,7 @@ class SelfServiceStandardPurchaseService
                 ];
                 $fulfillment = TenantBillingFulfillment::withoutGlobalScopes()->create([
                     'tenant_id' => $tenant->id, 'provider' => 'stripe', 'state_hash' => hash('sha256', $intent['id']),
-                    'desired_plan_key' => 'standard', 'desired_addon_keys' => [], 'desired_operating_mode' => 'direct',
+                    'desired_plan_key' => SelfServiceOffer::keyForQuote($quote), 'desired_addon_keys' => [], 'desired_operating_mode' => 'direct',
                     'status' => 'checkout_pending', 'triggered_by' => 'self_service', 'actor_user_id' => $actor->id,
                     'attempted_at' => now(),
                 ]);
@@ -279,8 +304,8 @@ class SelfServiceStandardPurchaseService
 
                 return $intent;
             });
-            if (($intent['status'] ?? '') === 'paid') {
-                return $this->failure('This workspace has already purchased Everbranch Simple.');
+            if (($intent['status'] ?? '') !== 'pending') {
+                return $this->failure('Review the existing subscription before making a change.');
             }
             if (! $this->sameAccount($intent)) {
                 return $this->failure('The payment account changed. Contact Everbranch to recover the original purchase.');
@@ -432,6 +457,10 @@ class SelfServiceStandardPurchaseService
                 'event_type' => $event['type'], 'status' => 'received', 'livemode' => $intent['livemode'], 'tenant_id' => $tenantId, 'checkout_session_id' => $session['id'], 'payload' => $event,
             ]);
             $fulfillment = TenantBillingFulfillment::withoutGlobalScopes()->where('tenant_id', $tenantId)->findOrFail($intent['fulfillment_id']);
+            $offerKey = SelfServiceOffer::keyForQuote($intent['quote']);
+            if ($offerKey === '' || $fulfillment->desired_plan_key !== $offerKey || ! $this->validFrozenQuote($intent['quote'])) {
+                throw new \RuntimeException('The original offer cannot be verified.');
+            }
             if ($fulfillment->applied_at === null && $active) {
                 foreach ($intent['quote']['branches'] as $module) {
                     $existingEntitlement = \App\Models\TenantModuleEntitlement::withoutGlobalScopes()->where('tenant_id', $tenantId)->where('module_key', $module)->first();
@@ -440,7 +469,7 @@ class SelfServiceStandardPurchaseService
                     }
                     $this->commercial->setTenantModuleEntitlement($tenantId, $module, [
                         'availability_status' => 'available', 'enabled_status' => 'enabled', 'billing_status' => 'included',
-                        'entitlement_source' => 'self_service_purchase', 'price_source' => 'standard_offer', 'currency' => 'USD',
+                        'entitlement_source' => 'self_service_purchase', 'price_source' => $offerKey.'_offer', 'currency' => 'USD',
                         'metadata' => ['fulfillment_id' => $fulfillment->id, 'purchase_id' => $intent['id']],
                     ], $intent['actor_id']);
                     if (! \App\Models\TenantModuleState::withoutGlobalScopes()->where('tenant_id', $tenantId)->where('module_key', $module)->exists()) {
@@ -462,8 +491,8 @@ class SelfServiceStandardPurchaseService
                     'metadata' => ['self_service_purchase_id' => $intent['id'], 'account_id' => $intent['account_id'], 'livemode' => $intent['livemode'], 'fulfillment_id' => $fulfillment->id, 'quote_hash' => $intent['quote']['quote_hash']],
                 ]);
             }
-            TenantBillingSubscription::withoutGlobalScopes()->updateOrCreate(['tenant_id' => $tenantId, 'provider' => 'stripe', 'provider_subscription_reference' => $subscription['id'], 'purchase_key' => 'offer.standard'], [
-                'status' => $active ? 'active' : (string) ($subscription['status'] ?? 'canceled'), 'purchase_key' => 'offer.standard',
+            TenantBillingSubscription::withoutGlobalScopes()->updateOrCreate(['tenant_id' => $tenantId, 'provider' => 'stripe', 'provider_subscription_reference' => $subscription['id'], 'purchase_key' => 'offer.'.$offerKey], [
+                'status' => $active ? 'active' : (string) ($subscription['status'] ?? 'canceled'), 'purchase_key' => 'offer.'.$offerKey,
                 'provider_customer_reference' => $session['customer'], 'last_event_id' => $event['id'], 'last_event_type' => $event['type'],
                 'started_at' => $paidAt, 'current_period_ends_at' => \Illuminate\Support\Carbon::createFromTimestamp((int) ($subscription['current_period_end'] ?? data_get($subscription, 'items.data.0.current_period_end'))),
                 'metadata' => ['self_service_purchase_id' => $intent['id'], 'account_id' => $intent['account_id'], 'livemode' => $intent['livemode']],
@@ -497,14 +526,17 @@ class SelfServiceStandardPurchaseService
             $payload['metadata['.$key.']'] = $value;
             $payload['subscription_data[metadata]['.$key.']'] = $value;
         }
-        foreach (['setup' => $quote['setup_cents'], 'monthly' => $quote['monthly_cents']] as $key => $amount) {
-            $index = $key === 'setup' ? 0 : 1;
+        $store = SelfServiceOffer::keyForQuote($quote) === 'store';
+        $lines = $store ? ['monthly' => $quote['monthly_cents']] : ['setup' => $quote['setup_cents'], 'monthly' => $quote['monthly_cents']];
+        $index = 0;
+        foreach ($lines as $key => $amount) {
             $prefix = 'line_items['.$index.']';
+            $index++;
             $payload[$prefix.'[quantity]'] = 1;
             $payload[$prefix.'[price_data][currency]'] = $quote['currency'];
             $payload[$prefix.'[price_data][unit_amount]'] = $amount;
             $payload[$prefix.'[price_data][tax_behavior]'] = 'exclusive';
-            $payload[$prefix.'[price_data][product_data][name]'] = $key === 'setup' ? 'Everbranch Simple setup' : 'Everbranch Simple';
+            $payload[$prefix.'[price_data][product_data][name]'] = $store ? 'Everbranch Store' : ($key === 'setup' ? 'Everbranch Simple setup' : 'Everbranch Simple');
             if ($key === 'monthly') {
                 $payload[$prefix.'[price_data][recurring][interval]'] = 'month';
             }
@@ -556,9 +588,16 @@ class SelfServiceStandardPurchaseService
         }
     }
 
-    private function branches(array $selected): array
+    private function branches(array $selected, array $offer, bool $initialPurchase = false): array
     {
+        if (empty($offer['included_module_keys'])) {
+            throw ValidationException::withMessages(['purchase' => 'Contact Everbranch to review this workspace’s agreement.']);
+        }
         $available = array_column($this->catalog->publicCatalogPayload()['modules'], null, 'key');
+        $available = array_intersect_key($available, array_flip($offer['included_module_keys']));
+        if ($initialPurchase && $offer['key'] === 'store') {
+            $selected = array_merge($selected, $offer['included_module_keys']);
+        }
         $result = [];
         $visit = function (string $key) use (&$visit, &$result, $available): void {
             if (in_array($key, $result, true)) {
@@ -622,7 +661,7 @@ class SelfServiceStandardPurchaseService
             $intent['created_at'] = now()->toIso8601String();
             $fulfillment = TenantBillingFulfillment::withoutGlobalScopes()->create([
                 'tenant_id' => $tenant->id, 'provider' => 'stripe', 'state_hash' => hash('sha256', $intent['id']),
-                'desired_plan_key' => 'standard', 'desired_addon_keys' => [], 'desired_operating_mode' => 'direct',
+                'desired_plan_key' => SelfServiceOffer::keyForQuote($intent['quote']), 'desired_addon_keys' => [], 'desired_operating_mode' => 'direct',
                 'status' => 'checkout_pending', 'triggered_by' => 'self_service', 'actor_user_id' => $actor->id, 'attempted_at' => now(),
             ]);
             $intent['fulfillment_id'] = (int) $fulfillment->id;

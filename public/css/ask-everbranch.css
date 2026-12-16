@@ -4,3 +4,21 @@
 .eb-ask-form input[type=email]{box-sizing:border-box;display:block;width:100%;min-height:44px;border:1px solid #cbd6c9;border-radius:12px;padding:10px 11px;color:inherit;background:white;font:inherit}
 .eb-ask-email p{margin:5px 0 0;color:#68766b;font-size:12px}
 .eb-ask-dialog input:focus-visible{outline:3px solid #b99045;outline-offset:3px}
+
+.ask-short { display:none }
+.eb-studio-support-nav .eb-ask-launch {position:static;min-height:44px;background:transparent;color:#21503c;border:1px solid #cad8cf;padding:9px 16px;box-shadow:none;white-space:nowrap}
+.eb-studio-support-nav>div {margin-left:auto}
+@media(max-width:800px){
+ .eb-ask-launch .ask-full {display:none}
+ .eb-ask-launch .ask-short {display:inline}
+ .eb-studio-support-nav-wrap .eb-studio-support-nav {gap:8px;display:flex;align-items:center}
+ .eb-studio-support-nav .eb-ask-launch {padding:8px 12px}
+ .eb-studio-support-nav .eb-studio-support-nav__cta {padding-inline:14px}
+ .eb-studio-support-nav__cta svg {display:none}
+ .eb-studio-support-nav-wrap .eb-studio-support-nav>a img {width:min(34vw,140px)}
+ .eb-studio-support-body .fb-contact-shell {padding-block:14px}
+ .eb-studio-support-body .fb-contact-panel--page {gap:16px;padding:16px}
+ .eb-studio-support-body .fb-contact-panel--page .fb-contact-form {padding:0;border:0;box-shadow:none}
+ .fb-contact-panel--page .fb-contact-form button {width:100%;min-height:48px}
+ .fb-contact-panel--page .fb-contact-summary {font-size:15px;line-height:1.45}
+}

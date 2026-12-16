@@ -1,0 +1,110 @@
+/* Shared studio and account surfaces. Keep merchant storefront themes independent. */
+@font-face {font-family:"Everbranch Book";src:url("/brand/watercolor-home/baskervville.woff2") format("woff2");font-display:swap}
+body.fb-public-body.eb-studio-support-body,body.fb-auth-body:has(.eb-account-steps) {
+ background-color:#faf8ee;
+ background-image:linear-gradient(180deg,#fff9ea40,#fbf9ef19 190px,#fbf9efed 500px,#fbf9ef 630px),url('/brand/watercolor-home/blue-ridge.webp');
+ background-repeat:no-repeat;background-size:100% 100%,cover;background-position:center top,center 31%;background-attachment:fixed;
+}
+body.eb-studio-support-body :is(.eb-builder-heading h1,.fb-contact-title,.eb-explorer-hero h1,.eb-module-detail h2,.eb-module-row h3),
+.fb-auth-card:has(.eb-account-steps) .fb-auth-title,.eb-store-guide h2 {font-family:"Everbranch Book",Georgia,serif;font-weight:500;line-height:1.12;color:#173a2b;letter-spacing:-.03em}
+body.eb-studio-support-body .eb-module-row h3 {font-size:1.5rem}
+body.eb-studio-support-body .eb-explorer-hero h1 {font-size:clamp(1.95rem,3.7vw,3.6rem)}
+body.eb-studio-support-body .eb-explorer-hero,body.eb-studio-support-body .eb-builder-heading {text-shadow:0 1px 6px #fffdf2}
+body.eb-studio-support-body .eb-plans .fb-contact-overview {background:none;box-shadow:none;border:0}
+body.eb-studio-support-body :is(.eb-studio-support-nav-wrap,.eb-explorer-nav) {background-color:#fffdf4ee}
+body.eb-studio-support-body .eb-explorer-controls,body.eb-studio-support-body .eb-explorer-catalog {background:#fffdf6f5;border:1px solid #f5ecd5;padding:14px 18px;border-radius:16px}
+body.eb-studio-support-body .eb-explorer-controls label,body.eb-studio-support-body .eb-explorer-controls summary {color:#1c4133}
+body.eb-studio-support-body .eb-module-detail,body.eb-studio-support-body .eb-module-row {background-color:#fffef9}
+body.eb-studio-support-body .eb-module-detail .eb-module-detail-lead {line-height:1.45;margin:8px 0}
+body.eb-studio-support-body .fb-btn,body .eb-store-guide .fb-btn {min-height:48px;justify-content:center;white-space:normal;text-align:center;line-height:1.25}
+body a[data-return-link] {display:inline-flex;justify-content:center;align-items:center;min-height:44px;border:1px solid #9aaf99;padding:.5rem 1rem;border-radius:1.5rem;font-size:.95rem;color:#20432f;background:#fffef8;font-weight:600;text-decoration:none}
+body .eb-account-steps {margin-bottom:14px}
+body.fb-auth-body:has(.eb-account-steps) .fb-auth-card {background:#fffef8fa}
+body .eb-account-steps+ .fb-auth-title {margin-bottom:8px}
+body[data-eb-workspace] #app-main:has(.eb-store-guide,.eb-product-form,nav[aria-label="Store management"],.branch-directory,#retail-setup,.eb-trial-status) {
+ background-color:#f9f8ef;
+ background-image:linear-gradient(105deg,#fffcedf5 3%,#fffcedcf 35%,#fffced15),linear-gradient(0deg,#f9f8ef,transparent 78%),url('/brand/watercolor-home/blue-ridge.webp');
+ background-repeat:no-repeat;background-size:100% 230px,100% 230px,100% 230px;background-position:center top,center top,right top;
+}
+
+body[data-eb-workspace] nav[aria-label="Store management"] a {display:inline-flex;align-items:center;justify-content:center;min-height:44px;border-radius:12px}
+@media(max-width:700px) {
+ body.fb-public-body.eb-studio-support-body,body.fb-auth-body:has(.eb-account-steps) {background-attachment:scroll;background-size:100% 100%,auto 700px;background-position:top center,54% top}
+ body.eb-studio-support-body .eb-explorer-controls {padding:10px 12px;margin-bottom:12px}
+ body.eb-studio-support-body .eb-explorer-catalog {padding:0 0 10px;background:none;border:0}
+ body.eb-studio-support-body .eb-explorer-section-head {padding:0 12px;background:#fffdf5ed;border-radius:12px}
+ body.eb-studio-support-body .eb-explorer-hero-actions {margin-top:0}
+ body.eb-studio-support-body .eb-explorer-hero h1 {font-size:clamp(1.65rem,8.25vw,2.2rem)}
+ body.eb-studio-support-body .eb-explorer-hero {gap:6px;padding-block:6px 12px}
+ body.eb-studio-support-body .eb-explorer-shell {padding-top:12px}
+ body.eb-studio-support-body .eb-module-detail h2 {font-size:2rem}
+ body.eb-studio-support-body .eb-module-detail .branch-preview {margin:10px 0}
+ body[data-eb-workspace] nav[aria-label="Store management"] {flex-wrap:nowrap;overflow-x:auto;gap:.25rem}
+ body[data-eb-workspace] nav[aria-label="Store management"] a {flex:none;padding-inline:12px;white-space:nowrap}
+}
+
+.eb-store-guide {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px;align-items:start;margin-block:16px}
+.eb-store-guide .eb-store-preview,.eb-store-guide ol {background:#fffef7;border-radius:18px;overflow:hidden;box-shadow:0 4px 20px #20382c0e;border:1px solid #e3e3d3}
+.eb-store-guide .eb-store-preview img {width:100%;height:clamp(115px,18vw,230px);object-fit:cover}
+.eb-store-guide .eb-store-preview>div {padding:12px 18px}
+.eb-store-guide .eb-store-preview h2 {font-size:1.5rem;overflow-wrap:anywhere}
+.eb-store-guide .eb-store-preview .fb-btn {display:flex;margin:0 14px 14px}
+.eb-store-guide ol {list-style:none;padding:8px}
+.eb-store-guide li>:is(a,div) {display:flex;align-items:center;gap:.5rem;justify-content:space-between;min-height:54px;padding:10px 14px;font-size:1rem;line-height:1.3;color:#1e4935;font-weight:600;border-radius:11px}
+.eb-store-guide li>div {color:#5f665f;font-weight:400}
+.eb-store-guide small {font-size:.84rem;font-weight:500}
+.eb-store-guide li a:hover {background:#e8efdc}
+.eb-store-guide li a.eb-store-next {background:#173c2c;color:white}
+.eb-store-guide li a.eb-store-next:hover {background:#265941}
+@media(max-width:680px){.eb-store-guide {grid-template-columns:minmax(0,1fr);gap:12px}.eb-store-guide li>:is(a,div) {min-height:48px;padding-inline:9px}.eb-store-guide li small {text-align:right}}
+
+body[data-eb-workspace] .eb-product-form>header {gap:10px;align-items:center;margin-top:0}
+body[data-eb-workspace] .eb-product-form>header h1 {font:500 clamp(1.8rem,4vw,2.5rem)/1.15 "Everbranch Book", Georgia,serif;color:#103f2b;overflow-wrap:anywhere}
+body[data-eb-workspace] .eb-product-form>header>div:empty {display:none}
+body[data-eb-workspace] .eb-product-form :is(button,.fb-btn,summary){min-height:44px;line-height:1.35}
+body[data-eb-workspace] .eb-product-form :is(input:not([type=checkbox],[type=radio],[type=hidden]),select){min-height:44px}
+body[data-eb-workspace] .eb-product-form summary,.eb-catalog-limits summary{cursor:pointer;line-height:1.45}
+body[data-eb-workspace] .eb-product-form footer {z-index:3;padding:10px 0 max(10px, env(safe-area-inset-bottom));background:#fffef8}
+body[data-eb-workspace] .eb-product-form footer button {min-height:48px}
+body[data-eb-workspace] .eb-product-form :is(input,textarea,select){scroll-margin-block:90px;font-size:16px}
+body[data-eb-workspace] .eb-product-form details:not([open]) {padding-block:5px}
+.eb-product-saved {display:flex;gap:12px;align-items:center}
+.eb-product-saved a {display:inline-flex;align-items:center;justify-content:center;min-height:46px;color:#154633;font-weight:600}
+.eb-product-saved .fb-btn {color:white}
+body .eb-catalog-limits {background:#fffef6ed;padding:0 14px;border-radius:12px;font-size:14px;color:#1a422d}
+body .eb-catalog-limits summary {padding:12px 0;min-height:44px;font-weight:600}
+body .eb-catalog-limits a {display:inline-flex;min-height:44px;align-items:center}
+body[data-eb-workspace] #app-main nav[aria-label="Store management"] {background-color:#fffef6ef;padding:5px;border-radius:14px;flex-wrap:wrap;gap:4px}
+body[data-eb-workspace] #app-main nav[aria-label="Store management"] a {padding:9px 12px;color:#214530}
+body[data-eb-workspace] #app-main nav[aria-label="Store management"] a[aria-current] {background:#184434;color:white}
+@media(max-width:620px) {
+ body[data-eb-workspace] #app-main nav[aria-label="Store management"] {display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+ body[data-eb-workspace] #app-main nav[aria-label="Store management"] a {padding:7px;white-space:normal;line-height:1.2;text-align:center}
+ .eb-product-saved {display:grid;grid-template-columns:1.15fr 1fr;gap:6px;font-size:14px}
+ .eb-product-saved .fb-btn {padding:10px;white-space:normal}
+ body[data-eb-workspace] .eb-product-form [role=status]:not(:empty) {padding:9px 12px}
+ body[data-eb-workspace] .eb-product-form [role=status]:empty {display:none}
+ body[data-eb-workspace] .eb-product-form form section {padding:14px}
+ body[data-eb-workspace] .eb-product-form form section label {margin-bottom:8px}
+ body[data-eb-workspace] .eb-product-form :is(button,.fb-btn) {white-space:normal}
+}
+
+.eb-plan-branches {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.eb-plan-branch {isolation:isolate;position:relative;border-radius:16px;overflow:hidden;min-width:0;display:flex;align-items:end;min-height:clamp(148px,17vw,235px);background:#173e31;text-decoration:none}
+.eb-plan-branch img {position:absolute;width:100%;height:100%;inset:0;object-fit:cover;z-index:-1}
+.eb-plan-branch h3 {font:700 clamp(1rem,1.6vw,1.3rem)/1.15 system-ui,sans-serif;letter-spacing:-.02em;margin:0;overflow-wrap:anywhere;width:100%;padding:52px 14px 14px;background:linear-gradient(transparent,#09261cf5);color:white}
+.eb-plan-branch:focus-visible {outline:3px solid #214f34;outline-offset:4px}
+.eb-guide__card .eb-guide-example {width:100%;aspect-ratio:1.8;height:auto;object-fit:cover;border-radius:12px}
+body .eb-product-form summary,body .eb-catalog-limits summary {list-style:none;display:flex;justify-content:space-between;gap:10px;align-items:center}
+body .eb-product-form summary::-webkit-details-marker,body .eb-catalog-limits summary::-webkit-details-marker {display:none}
+body .eb-product-form summary:after,body .eb-catalog-limits summary:after {content:"+";font:600 22px/1 system-ui}
+body .eb-product-form details[open]>summary:after,body .eb-catalog-limits[open]>summary:after {content:"−"}
+@media(max-width:760px){
+ .eb-plan-branches,body .eb-guide__panel .eb-guide__cards {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+ .eb-plan-branch {min-height:clamp(138px,41vw,216px)}
+ .eb-plan-branch h3 {font-size:clamp(.97rem,4.15vw,1.2rem);padding:46px 9px 12px}
+ body .eb-guide__panel .eb-guide__card {min-width:0;padding:9px;gap:6px;overflow-wrap:anywhere}
+ body .eb-guide__panel .eb-guide__card h3 {font-size:1.06rem}
+ body .eb-guide__panel .eb-guide__card p {font-size:.92rem;line-height:1.38}
+ body .eb-guide__panel .eb-guide__card .eb-guide__included {white-space:normal}
+}

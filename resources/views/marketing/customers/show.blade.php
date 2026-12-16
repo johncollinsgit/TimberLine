@@ -7,6 +7,7 @@
 @php
     $tenantId = request()?->attributes->get('current_tenant_id');
     $resolvedTenantId = is_numeric($tenantId) ? (int) $tenantId : null;
+    $outreach = app(\App\Services\Marketing\StoreMarketingAccess::class)->permissions($resolvedTenantId);
     $resolvedLabels = app(\App\Services\Tenancy\TenantDisplayLabelResolver::class)->resolve($resolvedTenantId);
     $displayLabels = is_array($resolvedLabels['labels'] ?? null) ? (array) $resolvedLabels['labels'] : [];
     $rewardsLabel = trim((string) ($displayLabels['rewards_label'] ?? $displayLabels['rewards'] ?? 'Rewards'));
@@ -41,7 +42,7 @@
                     <div class="mt-1 text-xs text-zinc-500">Marketing Profile #{{ $profile->id }}</div>
                 </div>
                 <div class="flex flex-wrap justify-end gap-2">
-                    @if(auth()->user()?->canAccessMarketing())
+                    @if($outreach['sms'] && auth()->user()?->canAccessMarketing())
                         @if(filled($profile->phone) || filled($profile->normalized_phone))
                             <a href="{{ route('marketing.messages.send', ['profile_id' => $profile->id]) }}" class="inline-flex rounded-full border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-950 hover:bg-blue-100">
                                 Text customer
@@ -67,7 +68,7 @@
                 </div>
             </div>
 
-            <p class="mt-3 text-xs text-zinc-500">Texts use Everbranch consent and delivery controls. Email opens your device email app and is not tracked by Everbranch.</p>
+            <p class="mt-3 text-xs text-zinc-500">@if($outreach['sms'])Texts use Everbranch consent and delivery controls. @endif Email opens your device email app and is not tracked by Everbranch.</p>
 
             <div class="mt-5 grid gap-4 md:grid-cols-2 xl:grid-cols-5">
                 <article class="rounded-2xl border border-zinc-200 bg-zinc-50 p-4">
@@ -1325,8 +1326,10 @@
             </article>
         </section>
 
+        @if($outreach['campaigns'] || $outreach['sms'] || $outreach['email'])
         <section class="rounded-3xl border border-zinc-200 bg-zinc-50 p-5 sm:p-6 space-y-4">
             <h3 class="text-sm font-semibold text-zinc-950">Quick Actions</h3>
+            @if($outreach['campaigns'])
             <x-admin.help-hint tone="neutral" title="Action safety">
                 Quick actions create recommendations or queue campaign recipients. They do not directly send provider messages.
             </x-admin.help-hint>
@@ -1354,8 +1357,10 @@
                 </div>
             </article>
 
+            @endif
             <div class="grid gap-4 lg:grid-cols-2">
                 <div class="space-y-3">
+                    @if($outreach['campaigns'])
                     <form method="POST" action="{{ route('marketing.recommendations.create-for-profile', $profile) }}">
                         @csrf
                         <input type="hidden" name="redirect_to" value="profile" />
@@ -1363,14 +1368,20 @@
                             Create One-Off Recommendation
                         </button>
                     </form>
+                    @endif
+                    @if($outreach['sms'])
                     <a href="{{ route('marketing.message-templates.create', ['channel' => 'sms', 'profile_id' => $profile->id]) }}" wire:navigate class="inline-flex rounded-full border border-zinc-300 bg-zinc-50 px-4 py-2 text-sm font-semibold text-zinc-800">
                         Open Prefilled SMS Draft
                     </a>
+                    @endif
+                    @if($outreach['email'])
                     <a href="{{ route('marketing.message-templates.create', ['channel' => 'email', 'profile_id' => $profile->id]) }}" wire:navigate class="inline-flex rounded-full border border-zinc-300 bg-zinc-50 px-4 py-2 text-sm font-semibold text-zinc-800">
                         Open Prefilled Email Draft
                     </a>
+                    @endif
                 </div>
 
+                @if($outreach['campaigns'])
                 <div class="space-y-3">
                     <form method="POST" action="{{ route('marketing.campaigns.add-profile', ['campaign' => ($campaignOptions->first()?->id ?? 0)]) }}" class="grid gap-2">
                         @csrf
@@ -1389,8 +1400,10 @@
                         </button>
                     </form>
                 </div>
+                @endif
             </div>
 
+            @if($outreach['campaigns'])
             <div class="grid gap-4 lg:grid-cols-2">
                 <article class="rounded-2xl border border-zinc-200 bg-zinc-50 p-4">
                     <h4 class="text-sm font-semibold text-zinc-950">Matching Segments</h4>
@@ -1417,10 +1430,13 @@
                     <pre class="mt-3 whitespace-pre-wrap text-xs text-zinc-700">{{ json_encode(($latestScore?->reasons_json ?? $scoreResult['reasons'] ?? []), JSON_PRETTY_PRINT) }}</pre>
                 </article>
             </div>
+            @endif
         </section>
+        @endif
 
         <script>
             (() => {
+                @if($outreach['campaigns'])
                 const form = document.querySelector('form[action*="/marketing/campaigns/"][action*="/add-profile"]');
                 const select = document.getElementById('campaign_select');
                 if (!form || !select) return;
@@ -1431,6 +1447,7 @@
                 };
                 select.addEventListener('change', updateAction);
                 updateAction();
+                @endif
 
                 const groupForm = document.getElementById('add_to_group_form');
                 const groupSelect = document.getElementById('customer_group_select');

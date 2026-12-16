@@ -2,7 +2,7 @@
     <flux:main>
         <div class="mx-auto max-w-6xl space-y-6 pb-12">
             <header class="fb-panel p-7">
-                <a class="text-sm font-semibold text-emerald-800 hover:text-emerald-950 hover:underline" href="{{ route('managed-website.products.index') }}">← Website Commerce</a>
+                <a class="text-sm font-semibold text-emerald-800 hover:text-emerald-950 hover:underline" href="{{ route('managed-website.products.index') }}" data-return-link>Website Commerce</a>
                 <p class="mt-6 text-xs font-bold uppercase tracking-[.16em] text-emerald-800">Connected operations</p>
                 <h1 class="mt-2 text-3xl font-bold tracking-tight">Bring context over before you move anything.</h1>
                 <p class="mt-3 max-w-3xl text-sm leading-6 text-zinc-600">This wizard creates a mapping report first. It stores no data in native Website Commerce, never writes back to a source, and never enrolls imported contacts in email or text marketing.</p>

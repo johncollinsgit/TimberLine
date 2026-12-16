@@ -2,6 +2,8 @@
 
 use App\Models\Order;
 use App\Models\Tenant;
+use App\Models\TenantAccessProfile;
+use App\Models\TenantCommercialOverride;
 use App\Models\TenantModuleEntitlement;
 use App\Models\TenantPaymentAccount;
 use App\Models\User;
@@ -11,7 +13,9 @@ use App\Models\WebsiteOrder;
 use App\Models\WebsiteOrderNotification;
 use App\Models\WebsitePayment;
 use App\Models\WebsiteStripeWebhookEvent;
+use App\Services\Billing\SelfServicePurchaseEligibility;
 use App\Services\ManagedWebsite\ManagedWebsiteService;
+use App\Services\ManagedWebsite\StoreReadiness;
 use App\Services\ManagedWebsite\WebsiteCheckoutService;
 use App\Services\ManagedWebsite\WebsiteCommerceService;
 use App\Services\ManagedWebsite\WebsitePaymentService;
@@ -133,6 +137,67 @@ beforeEach(function (): void {
 
         return $order->fresh();
     };
+});
+
+test('only the original Store checkout resumes its last unit with current launch approval', function (): void {
+    // The local HTTP fixture above rejects every unrecognized provider request.
+    config()->set([
+        'services.stripe.secret' => 'sk_live_fictional_offline_fixture', 'managed_website.publishing_enabled' => true,
+        'managed_website.store_sales_enabled' => true, 'managed_website.commerce_operations_enabled' => true,
+        'managed_website.commerce_operations_tenant_ids' => [$this->tenant->id],
+        'managed_website.order_notifications_enabled' => true, 'managed_website.order_notifications_tenant_ids' => [$this->tenant->id],
+        'managed_website.order_notifications_sender_approved' => true, 'managed_website.order_notifications_mailer' => 'native_test',
+        'managed_website.order_notifications_from_address' => 'orders@everbranch.example', 'managed_website.order_notifications_from_name' => 'Test shop',
+        'mail.mailers.native_test' => ['transport' => 'array'], 'tenancy.domains.canonical.base_domain' => 'theeverbranch.com',
+    ]);
+    $websites = app(ManagedWebsiteService::class);
+    $websites->applyTheme($this->site, 'outdoor-elements', $this->actor);
+    $websites->publish($this->site->fresh(), $this->actor);
+    $this->site->refresh();
+    $purchases = Mockery::mock(SelfServicePurchaseEligibility::class);
+    $purchases->shouldReceive('paidForTenant')->andReturn(true);
+    $purchases->shouldReceive('hasVerifiedPurchase')->andReturn(true);
+    app()->instance(SelfServicePurchaseEligibility::class, $purchases);
+    $metadata = ['self_service_registration' => true, 'self_service_offer' => 'store',
+        'store_launch' => ['site_id' => $this->site->id, 'method' => 'pickup', 'opened_at' => now()->toIso8601String(),
+            'test' => ['method' => 'pickup', 'stage' => 'fulfilled']]];
+    $profile = TenantAccessProfile::updateOrCreate(['tenant_id' => $this->tenant->id], [
+        'plan_key' => 'base', 'operating_mode' => 'direct', 'metadata' => $metadata,
+    ]);
+    TenantCommercialOverride::updateOrCreate(['tenant_id' => $this->tenant->id], [
+        'billing_mapping' => ['self_service_purchase' => ['livemode' => true]],
+    ]);
+    $launch = app(StoreReadiness::class);
+    expect($launch->forTenant($this->tenant))->toMatchArray(['inventory' => true, 'ready' => true, 'accepting' => true]);
+    $other = $this->commerce->addToCart($this->commerce->cartFor($this->site, null), $this->variant, 1);
+    $first = ($this->begin)();
+    $payment = $first['order']->payments()->sole();
+    $session = 'website_cart_'.$this->site->id;
+    $resume = 'https://'.$this->site->subdomain.'.theeverbranch.com/checkout/website/resume';
+    expect($launch->forTenant($this->tenant))->toMatchArray(['inventory' => false, 'accepting' => false])
+        ->and($this->commerce->checkoutReadiness($this->tenant, $payment)['ready'])->toBeTrue()
+        ->and(($this->begin)()['url'])->toBe($first['url']);
+    $this->withSession([$session => $this->cart->token])->post($resume)->assertRedirect($first['url']);
+    $this->withSession([$session => $other->token])->post($resume)->assertUnprocessable();
+    expect(fn () => $this->commerce->beginCheckout($other, $this->buyer, 'https://pilot.test/success', 'https://pilot.test/cart'))
+        ->toThrow(HttpException::class);
+    $this->withSession([$session => $this->cart->token]);
+    config(['managed_website.store_sales_enabled' => false]);
+    $this->post($resume)->assertStatus(423);
+    config(['managed_website.store_sales_enabled' => true]);
+    $paused = $metadata;
+    unset($paused['store_launch']['opened_at']);
+    $profile->update(['metadata' => $paused]);
+    $this->post($resume)->assertStatus(423);
+    $profile->update(['metadata' => $metadata]);
+    $first['order']->update(['fulfillment_method' => 'ship']);
+    $this->post($resume)->assertStatus(423);
+    $first['order']->update(['fulfillment_method' => 'pickup']);
+    $this->post($resume)->assertRedirect($first['url']);
+    WebsiteInventoryReservation::query()->where('website_order_id', $first['order']->id)->update(['status' => 'released']);
+    $this->post($resume)->assertStatus(423);
+    expect(WebsiteOrder::count())->toBe(1)->and(WebsitePayment::count())->toBe(1)
+        ->and(WebsiteInventoryReservation::count())->toBe(1)->and($this->sessionRequests)->toHaveCount(1);
 });
 
 test('duplicate checkout requests reuse one frozen order payment and stock hold', function (): void {

@@ -31,6 +31,15 @@ for (const width of [390, 820, 1440]) {
         await expect(page.getByRole('tab', { name: 'Your branches', exact: true })).toBeFocused();
         await expect(page).toHaveURL(/tab=branches/);
         await page.getByRole('tab', { name: 'Add software', exact: true }).click();
+        if (width === 390) {
+            const tiles = page.locator('[data-branch-card]:visible');
+            await expect(tiles.nth(1)).toBeVisible();
+            await expect.poll(() => tiles.nth(1).locator("img").evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+            const [first, second] = await tiles.evaluateAll(cards => cards.slice(0, 2).map(card => card.getBoundingClientRect().toJSON()));
+            expect(first.y).toEqual(second.y);
+            expect(second.x).toBeGreaterThan(first.right);
+            await page.screenshot({path: testInfo.outputPath("workspace-branches-390.png"), scale: "css"});
+        }
         await expect(page.getByRole('heading', { name: 'Separate premium software' })).toBeVisible();
         await expect(page.locator('.branch-directory__premium')).toHaveCount(3);
         await page.getByRole('tab', { name: 'Setup', exact: true }).click();
@@ -44,14 +53,10 @@ for (const width of [390, 820, 1440]) {
             await page.keyboard.press('Tab');
             expect(await dialog.evaluate(el => el.contains(document.activeElement)), JSON.stringify({errors, state: await page.evaluate(() => ({active: document.activeElement?.outerHTML.slice(0,300)}))})).toBe(true);
         }
-        await expect(dialog.getByText('Step 1 of 3 · Your choice')).toBeVisible();
-        await expect(dialog.locator('form')).toHaveCount(0);
-        await dialog.getByRole('button', { name: 'Continue', exact: true }).click();
-        await expect(dialog.getByText('Step 2 of 3 · Prepare')).toBeVisible();
-        await dialog.getByRole('button', { name: 'Continue', exact: true }).click();
+        await expect(dialog.getByRole('button', { name: 'Continue', exact: true })).toHaveCount(0);
         await expect(dialog.getByText('Your request is awaiting review.', { exact: false })).toBeVisible();
         await expect(dialog.locator('form')).toHaveCount(0);
-        await dialog.getByRole('button', { name: 'Back', exact: true }).click();
+        await expect(dialog.getByRole('heading').first()).toBeVisible();
         await page.keyboard.press('Escape');
         await expect(dialog).toHaveCount(0); await expect(opener).toBeFocused();
         expect(posts).toEqual([]); expect(errors).toEqual([]);
@@ -71,7 +76,7 @@ test('member guides expose no final mutation action', async ({ page }) => {
     const opener = page.getByRole('button', { name: 'View setup guide', exact: true }).first();
     await opener.click();
     const dialog = page.locator('dialog[open]');
-    for (let i=0; i<2; i++) await dialog.getByRole('button', { name: 'Continue', exact: true }).click();
+    await expect(dialog.getByRole('button', { name: 'Continue', exact: true })).toHaveCount(0);
     await expect(dialog.locator('form')).toHaveCount(0);
     await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
     await expect(opener).toBeFocused(); expect(posts).toEqual([]); expect(errors).toEqual([]);

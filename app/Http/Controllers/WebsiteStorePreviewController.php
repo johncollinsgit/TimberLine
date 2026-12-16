@@ -42,6 +42,8 @@ class WebsiteStorePreviewController extends Controller
             $query->whereHas('collections', fn ($groups) => $groups->where('website_collections.id', $selectedCollection->id)
                 ->where('website_collections.tenant_id', $tenant->id)->where('website_collection_products.tenant_id', $tenant->id)
                 ->where('tenant_site_id', $site->id)->whereIn('status', ['draft', 'active']));
+            $query->orderBy(\Illuminate\Support\Facades\DB::table('website_collection_products')->select('position')
+                ->whereColumn('website_product_id', 'website_products.id')->where('website_collection_id', $selectedCollection->id)->where('tenant_id', $tenant->id)->limit(1));
         }
         if ($search !== '') {
             $like = '%'.str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $search).'%';

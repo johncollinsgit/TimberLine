@@ -242,3 +242,46 @@ test('coming soon and hard dependencies still restrict a real private trial', fu
         ->and($this->websites->draftViewingEnabledFor($this->tenant))->toBeFalse();
     $this->get(($this->url)('/website/editor/'.$this->home->id.'/preview-site'))->assertForbidden();
 })->with(['coming soon', 'dependency']);
+
+test('a Store trial can rehearse a real catalog item with no charges, live orders, holds or outreach', function (): void {
+    $profile = App\Models\TenantAccessProfile::query()->where('tenant_id', $this->tenant->id)->firstOrFail();
+    $profile->forceFill(['metadata' => array_merge($profile->metadata, ['self_service_offer' => 'store'])])->save();
+    $readiness = app(App\Services\ManagedWebsite\StoreReadiness::class);
+    $product = app(App\Services\ManagedWebsite\WebsiteCommerceService::class)->saveProduct($this->site, [
+        'title' => 'Travel cup', 'status' => 'draft', 'product_type' => 'physical',
+        'track_inventory' => true, 'inventory_quantity' => 3, 'price' => '12.50',
+    ]);
+    $variant = $product->variants()->firstOrFail();
+    $url = ($this->url)('/website/store-launch');
+    $page = ($this->url)('/website');
+    $this->get($page)->assertOk()->assertSeeText('Private test order')->assertSeeText('Review test order')
+        ->assertSeeText('Pickup address')->assertDontSeeText('Package dimensions and weight limits');
+    $review = ['action' => 'review', 'variant_id' => $variant->id, 'quantity' => 2, 'fulfillment' => 'pickup', 'price_cents' => 1];
+    $this->post($url, ['variant_id' => 999999] + $review)->assertNotFound();
+    $this->post($url, ['fulfillment' => 'ship'] + $review)->assertStatus(422);
+    $this->post($url, ['quantity' => 4] + $review)->assertSessionHasErrors('variant_id');
+    $this->post($url, $review)->assertRedirect();
+    $this->get($page)->assertOk()->assertSeeText('USD 25.00')->assertSeeText('Place test order');
+    $ticket = ['test_id' => $readiness->settings($this->site)['test']['id']];
+    $this->post($url, ['action' => 'fulfill'] + $ticket)->assertSessionHasErrors('action');
+    $variant->update(['price_cents' => 2000]);
+    $this->post($url, ['action' => 'place'] + $ticket)->assertSessionHasErrors('variant_id');
+    $this->post($url, $review)->assertRedirect();
+    $this->post($url, ['action' => 'place'] + $ticket)->assertSessionHasErrors('test_id');
+    $ticket = ['test_id' => $readiness->settings($this->site)['test']['id']];
+    $this->post($url, ['action' => 'place'] + $ticket)->assertRedirect();
+    $this->get($page)->assertOk()->assertSeeText('Mark test order picked up');
+    $this->post($url, ['action' => 'fulfill'] + $ticket)->assertRedirect();
+    $this->get($page)->assertOk()->assertSeeText('Test order complete')->assertDontSeeText('Start accepting orders');
+    expect($readiness->forTenant($this->tenant))->toMatchArray(['state' => 'Private draft', 'ready' => false, 'rehearsed' => true, 'accepting' => false]);
+    $this->post($url, ['action' => 'open', 'confirm_open' => 1] + $ticket)->assertForbidden();
+    $this->post($url, ['action' => 'method', 'method' => 'ship'])->assertRedirect();
+    $this->get($page)->assertOk()->assertSeeText('Package dimensions and weight limits')->assertDontSeeText('Test order complete');
+    expect($readiness->methods($this->site))->toBe(['ship'])
+        ->and($readiness->forTenant($this->tenant)['rehearsed'])->toBeFalse()
+        ->and($variant->fresh()->inventory_quantity)->toBe(3)
+        ->and(App\Models\WebsiteOrder::query()->count())->toBe(0)
+        ->and(App\Models\WebsitePayment::query()->count())->toBe(0)
+        ->and(App\Models\WebsiteInventoryReservation::query()->count())->toBe(0);
+    Http::assertNothingSent();
+});

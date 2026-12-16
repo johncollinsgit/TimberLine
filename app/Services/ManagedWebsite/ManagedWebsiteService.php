@@ -229,18 +229,23 @@ class ManagedWebsiteService
     }
 
     /** @param array<string,mixed> $input */
-    public function saveSiteDraft(TenantSite $site, array $input, ?User $actor): TenantSiteVersion
+    public function saveSiteDraft(TenantSite $site, array $input, ?User $actor, ?array $pageAddresses = null): TenantSiteVersion
     {
-        return $this->withDraftWriteLock($site, fn (): TenantSiteVersion => $this->writeSiteDraft($site, $input, $actor));
+        return $this->withDraftWriteLock($site, fn (): TenantSiteVersion => $this->writeSiteDraft($site, $input, $actor, $pageAddresses));
     }
 
-    protected function writeSiteDraft(TenantSite $site, array $input, ?User $actor): TenantSiteVersion
+    protected function writeSiteDraft(TenantSite $site, array $input, ?User $actor, ?array $pageAddresses): TenantSiteVersion
     {
         $current = $this->siteVersion($site, true);
         $settings = $this->sanitizeSettings(array_replace((array) ($current?->settings ?? $site->settings ?? []), (array) ($input['settings'] ?? [])));
         // This legacy restriction is server-owned. Ordinary theme/menu edits
         // cannot remove it, and client settings cannot introduce one.
         $trustedSite = TenantSite::query()->whereKey($site->id)->where('tenant_id', $site->tenant_id)->firstOrFail();
+        // Only address management can set these. Editor and imported settings cannot.
+        $pageAddresses ??= $trustedSite->settings['page_addresses'] ?? [];
+        if ($pageAddresses !== []) {
+            $settings['page_addresses'] = $pageAddresses;
+        }
         $quoteOnly = data_get($trustedSite->settings, 'domain_choice') === 'everbranch_subdomain'
             || TenantSiteVersion::query()->where('tenant_id', $site->tenant_id)->where('tenant_site_id', $site->id)
                 ->whereIn('id', array_filter([$trustedSite->draft_site_version_id, $trustedSite->published_site_version_id]))
@@ -351,6 +356,9 @@ class ManagedWebsiteService
             abort_unless($siteDraft instanceof TenantSiteVersion, 422, 'Save your website theme before publishing.');
 
             foreach ($pages as $page) {
+                if (! WebsitePageAddresses::publish($site, $page, $siteDraft->settings['page_addresses'] ?? [])) {
+                    continue;
+                }
                 $draft = $page->draftVersion;
                 if (! $draft) {
                     continue;
@@ -434,6 +442,12 @@ class ManagedWebsiteService
         }
         $slug = trim('/'.trim($path, '/'), '/');
         $slug = $slug === '' ? '/' : $slug;
+        foreach ($site->publishedSiteVersion?->settings['page_addresses'] ?? [] as $id => $entry) {
+            if (! $entry['removed'] && in_array($slug, $entry['aliases'], true)
+                && $site->pages()->whereKey($id)->where('tenant_id', $site->tenant_id)->where('slug', $entry['slug'])->whereNotNull('published_version_id')->exists()) {
+                return ['site' => $site, 'redirect' => '/'.$entry['slug']];
+            }
+        }
         $cacheKey = 'managed-website:public:'.$site->id.':'.sha1($slug);
 
         return Cache::remember($cacheKey, (int) config('managed_website.cache_seconds', 300), function () use ($site, $slug): ?array {
@@ -531,7 +545,9 @@ class ManagedWebsiteService
             return false;
         }
 
-        return str_starts_with($value, '/') || str_starts_with($value, '#') || preg_match('/^(tel|mailto):/i', $value) === 1 || filter_var($value, FILTER_VALIDATE_URL);
+        return (str_starts_with($value, '/') && ! str_starts_with($value, '//'))
+            || str_starts_with($value, '#') || preg_match('/^(tel|mailto):/i', $value) === 1
+            || (preg_match('#^https?://#i', $value) === 1 && filter_var($value, FILTER_VALIDATE_URL));
     }
 
     /** @param array<string,mixed> $settings @return array<string,mixed> */

@@ -3,6 +3,7 @@
 namespace App\Services\Tenancy;
 
 use App\Models\TenantModuleAccessRequest;
+use App\Services\Billing\SelfServiceOffer;
 use App\Support\Tenancy\TenantModuleActionPresenter;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
@@ -30,6 +31,13 @@ class TenantModuleCatalogService
             default => 'app_store',
         };
         $moduleDefinitions = $this->storeVisibleModuleDefinitions($visibilityKey);
+        $selfService = $tenantId ? SelfServiceOffer::forTenant($tenantId) : [];
+        // The signed-in Store directory also manages included core tools which
+        // are deliberately absent from the general add-on marketplace.
+        if ($surface === 'marketing' && ($selfService['key'] ?? null) === 'store') {
+            $moduleDefinitions += array_intersect_key($this->storeVisibleModuleDefinitions('public_site'),
+                array_flip($selfService['included_module_keys'] ?? []));
+        }
         $websiteSales = app(TenantExperienceProfileService::class)->workspaceFocusForTenant($tenantId) === 'website_sales';
         $soccerFocus = app(TenantExperienceProfileService::class)->workspaceFocusForTenant($tenantId) === 'soccer';
         if ($soccerFocus) {
@@ -66,7 +74,20 @@ class TenantModuleCatalogService
             }
 
             $productMetadata = $this->moduleProductMetadata($moduleKey, $definition, $moduleState);
+            $included = in_array($moduleKey, $selfService['included_module_keys'] ?? [], true);
             $purchaseMetadata = $this->modulePurchaseMetadata($moduleKey);
+            $offerConflict = \App\Support\Tenancy\CatalogPurchasePolicy::conflictsWithOffer($selfService, $moduleKey, $purchaseMetadata['addon_key'] ?? '');
+            $alreadyGranted = ! empty($moduleState['enabled']) || (! empty($moduleState['has_recorded_access']) && ($moduleState['billing_status'] ?? null) !== 'pending_billing');
+            if ($offerConflict || $alreadyGranted) {
+                $purchaseMetadata = [];
+                if (in_array($presented['cta'] ?? null, ['add', 'upgrade', 'request'], true)) {
+                    // An included or already assigned product cannot enter the legacy activation flow.
+                    $presented = array_replace($presented, ['cta' => 'none', 'cta_label' => '', 'cta_href' => null, 'self_serve_eligible' => false]);
+                }
+            }
+            if ($selfService !== []) {
+                $productMetadata['pricing_impact_label'] = $included ? 'Included with '.$selfService['name'] : 'Review separate pricing';
+            }
 
             $modules[] = [
                 'module_key' => $moduleKey,
@@ -92,6 +113,10 @@ class TenantModuleCatalogService
                 'product_summary' => (string) ($productMetadata['product_summary'] ?? ''),
                 'buyer_setup' => is_array($productMetadata['buyer_setup'] ?? null) ? (array) $productMetadata['buyer_setup'] : [],
                 'purchase' => $purchaseMetadata,
+                'included_in_offer' => $included,
+                'requires_plan_review' => $offerConflict && ! $included,
+                'has_recorded_access' => $alreadyGranted,
+                'is_separate_addon' => ! $included && (($moduleState['source'] ?? null) === 'addon' || in_array($moduleState['billing_status'] ?? '', ['paid', 'active', 'pending_billing'], true)),
                 'blueprint_display_state' => 'unavailable',
                 'blueprint_display_state_label' => 'Unavailable',
                 'blueprint_recommendation_reason' => 'Catalog display state only.',
@@ -168,7 +193,7 @@ class TenantModuleCatalogService
             'surface' => $surface,
             'current_plan' => [
                 'key' => $planKey,
-                'label' => (string) ($planDefinition['display_name'] ?? $planDefinition['label'] ?? Str::title($planKey)),
+                'label' => (string) ($selfService['name'] ?? $planDefinition['display_name'] ?? $planDefinition['label'] ?? Str::title($planKey)),
                 'operating_mode' => (string) ($resolved['operating_mode'] ?? config('module_catalog.defaults.operating_mode', 'shopify')),
             ],
             'modules' => $modules,
@@ -223,7 +248,9 @@ class TenantModuleCatalogService
             return '/images/branch-covers/everbranch/field-service-electrical.png';
         }
 
-        return '/images/branch-covers/everbranch/customers.png';
+        return array_key_exists($moduleKey, config('branch_examples', []))
+            ? '/images/branch-covers/gallery/'.$moduleKey.'.webp'
+            : '/images/branch-covers/customer-operations.png';
     }
 
     protected function storeDisplayName(string $surface, string $displayName): string
@@ -242,6 +269,7 @@ class TenantModuleCatalogService
     public function publicCatalogPayload(): array
     {
         $offer = (array) config('module_catalog.offers.standard', []);
+        $store = (array) config('module_catalog.offers.store', []);
         $includedKeys = (array) ($offer['included_module_keys'] ?? []);
         $modules = [];
         foreach ($this->storeVisibleModuleDefinitions('public_site') as $moduleKey => $definition) {
@@ -249,6 +277,7 @@ class TenantModuleCatalogService
                 continue;
             }
             $productMetadata = $this->moduleProductMetadata($moduleKey, $definition);
+            $inStore = in_array($moduleKey, $store['included_module_keys'] ?? [], true);
 
             $modules[] = [
                 'key' => $moduleKey,
@@ -265,8 +294,8 @@ class TenantModuleCatalogService
                 'required_integrations_label' => (string) ($productMetadata['required_integrations_label'] ?? 'No required integration'),
                 'mobile_relevance' => (string) ($productMetadata['mobile_relevance'] ?? 'not_mobile_specific'),
                 'mobile_relevance_label' => (string) ($productMetadata['mobile_relevance_label'] ?? 'Not mobile-specific'),
-                'pricing_impact_label' => 'Included with Everbranch Simple',
-                'entitlement_requirement_label' => 'Included core branch; enable it during workspace setup',
+                'pricing_impact_label' => $inStore ? 'Included with Everbranch Store' : 'Discuss with Everbranch Private',
+                'entitlement_requirement_label' => $inStore ? 'Included with an active Store plan' : 'Confirm setup and pricing with your developer',
                 'buyer_setup' => is_array($productMetadata['buyer_setup'] ?? null) ? (array) $productMetadata['buyer_setup'] : [],
                 'dependencies' => $this->publicDependencyLabels((array) ($definition['dependencies'] ?? [])),
                 'is_standalone' => ((array) ($definition['dependencies'] ?? [])) === [],
@@ -277,13 +306,17 @@ class TenantModuleCatalogService
                 'status' => strtolower(trim((string) ($definition['status'] ?? 'disabled'))),
                 'billing_mode' => strtolower(trim((string) ($definition['billing_mode'] ?? 'unavailable'))),
                 'channels' => array_values(array_map('strval', (array) ($definition['channels'] ?? []))),
-                'included_in_plans' => ['standard'],
+                'included_in_plans' => $inStore ? ['standard', 'store'] : ['standard'],
                 'market_state' => strtoupper(trim((string) ($definition['market_state'] ?? 'INTERNAL_ONLY'))),
                 'cta_routing' => strtolower(trim((string) ($definition['cta_routing'] ?? 'none'))),
             ];
         }
 
         $plans = [[
+            'key' => 'store',
+            'display_name' => $store['name'],
+            'included_modules' => array_column(array_filter($modules, fn (array $row): bool => in_array('store', $row['included_in_plans'], true)), 'display_name'),
+        ], [
             'key' => 'standard',
             'display_name' => (string) ($offer['name'] ?? 'Everbranch Simple'),
             'included_modules' => array_column($modules, 'display_name'),
@@ -423,6 +456,10 @@ class TenantModuleCatalogService
     public function activateModuleForTenant(int $tenantId, string $moduleKey, ?int $actorId = null, string $source = 'tenant_app_store'): array
     {
         $normalizedModuleKey = $this->canonicalModuleKey($moduleKey);
+        $offer = SelfServiceOffer::forTenant($tenantId);
+        if (\App\Support\Tenancy\CatalogPurchasePolicy::conflictsWithOffer($offer, $normalizedModuleKey, $this->modulePurchaseMetadata($normalizedModuleKey)['addon_key'] ?? '')) {
+            return ['ok' => false, 'message' => 'Review this Branch in Your plan. Your workspace owner can confirm access there.'];
+        }
         if ($normalizedModuleKey === 'managed_website' && ! (bool) config('managed_website.commerce_enabled', false)) {
             return [
                 'ok' => false,
@@ -500,6 +537,9 @@ class TenantModuleCatalogService
     public function requestModuleAccessForTenant(int $tenantId, string $moduleKey, ?int $actorId = null, string $source = 'tenant_app_store_request'): array
     {
         $normalizedModuleKey = $this->canonicalModuleKey($moduleKey);
+        if (\App\Support\Tenancy\CatalogPurchasePolicy::conflictsWithOffer(SelfServiceOffer::forTenant($tenantId), $normalizedModuleKey, $this->modulePurchaseMetadata($normalizedModuleKey)['addon_key'] ?? '')) {
+            return ['ok' => false, 'message' => 'Review this Branch with your workspace owner. Existing access is unchanged.'];
+        }
         try {
             $validatedAction = $this->validateSelfServeModuleAction($tenantId, $normalizedModuleKey, 'request');
         } catch (ValidationException $exception) {

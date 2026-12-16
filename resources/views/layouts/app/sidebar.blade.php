@@ -135,7 +135,7 @@
     <flux:sidebar.toggle class="lg:hidden mf-global-sidebar-toggle" icon="bars-2" />
     @if($contextBackHref)
       <a href="{{ $contextBackHref }}" wire:navigate class="eb-context-back" aria-label="Back to {{ request()->routeIs('field-service.jobs.show') ? 'jobs' : 'customers' }}">
-        <flux:icon.chevron-left class="size-5" aria-hidden="true" />
+        <span class="font-semibold">Back</span>
       </a>
     @endif
     @if($workspaceNavPhoto)
@@ -597,6 +597,7 @@
 @if(request()->routeIs('app.start', 'dashboard', 'marketing.overview', 'field-service.index', 'account-help.index', 'pouring.index', 'workspace.guide', 'client.projects.index', 'soccer.workspace', 'watershed.fellowship')
     || (request()->routeIs('workspace-settings.index') && $user && $invitationTenant instanceof \App\Models\Tenant && \App\Support\Auth\HomeRedirect::needsPersonalSetupLanding($user, $invitationTenant)))
     @if($invitationTenant instanceof \App\Models\Tenant && $user && !\App\Support\Auth\HomeRedirect::isPlatformOperator($user)
+        && data_get($invitationTenant->accessProfile?->metadata, 'self_service_offer') !== 'store'
         && app(\App\Services\Onboarding\WorkspaceSetupInvitation::class)->pending($invitationTenant, $user))
         @include('onboarding.partials.workspace-invitation', ['tenant' => $invitationTenant])
     @endif

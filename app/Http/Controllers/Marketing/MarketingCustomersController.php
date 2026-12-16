@@ -655,6 +655,16 @@ class MarketingCustomersController extends Controller
             $marketingProfile = $canonical;
         }
 
+        // Store trials admit contact details only. Return before loading field jobs
+        // or building the paid marketing and loyalty sections of the full profile.
+        if ($tenantId && (\App\Services\Billing\SelfServiceOffer::forTenant($tenantId)['key'] ?? null) === 'store'
+            && app(\App\Services\Onboarding\SelfServiceTrialService::class)->unpaidTrialForTenant($tenantId)) {
+            return view('marketing.customers.operational-show', [
+                'profile' => $marketingProfile, 'isArchived' => $marketingProfile->archived_at !== null,
+                'showJobs' => false,
+            ]);
+        }
+
         if ($this->usesOperationalCustomerDirectory($request)) {
             $jobs = FieldServiceJob::query()
                 ->forTenantId((int) $tenantId)

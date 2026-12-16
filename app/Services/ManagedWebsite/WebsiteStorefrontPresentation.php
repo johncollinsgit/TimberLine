@@ -112,12 +112,14 @@ class WebsiteStorefrontPresentation
         $access = app(TenantPaymentSetupAccess::class);
         $unpaid = app(ManagedWebsiteSelfServicePolicy::class)->unpaidTrial($site->tenant);
         $actor = $request->user();
-        $canManageCatalog = ! $unpaid && app(ManagedWebsiteService::class)->editorEnabledFor($site->tenant)
+        $canManageCatalog = app(ManagedWebsiteService::class)->editorEnabledFor($site->tenant)
             && $actor instanceof User && $actor->is_active
             && $actor->tenants()->whereKey($site->tenant_id)->wherePivot('membership_active', true)
                 ->wherePivotIn('role', ['owner', 'tenant_owner', 'admin', 'manager', 'marketing_manager'])->exists();
 
         return [
+            'draft_products' => (clone $products)->where('status', 'draft')->count(),
+            'draft_collections' => WebsiteCollection::query()->forTenantId($site->tenant_id)->where('tenant_site_id', $site->id)->where('status', 'draft')->count(),
             'product_count' => $count, 'active_products' => $activeCount, 'missing_photos' => $missingPhotos,
             'collections' => $collections, 'missing_collection_photos' => $missingCollectionPhotos, 'unlinked_collections' => $unlinkedCollections,
             'collections_ready' => $collections > 0 && $missingCollectionPhotos === 0 && $unlinkedCollections === 0,

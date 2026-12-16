@@ -5,6 +5,18 @@ namespace App\Support\Tenancy;
 /** Commercial availability is separate from approved pricing and existing access. */
 class CatalogPurchasePolicy
 {
+    /** A packaged plan cannot be charged again through overlapping legacy products. */
+    public static function conflictsWithOffer(array $offer, string $moduleKey = '', string $addonKey = ''): bool
+    {
+        if ($offer === []) {
+            return false;
+        }
+        $modules = $addonKey === '' ? [] : (array) config('module_catalog.addons.'.strtolower(trim($addonKey)).'.modules', []);
+
+        return ($offer['key'] ?? null) === 'store'
+            || array_intersect([$moduleKey, ...$modules], $offer['included_module_keys'] ?? []) !== [];
+    }
+
     public static function addonEnabled(string $addonKey): bool
     {
         $definition = config('module_catalog.addons.'.strtolower(trim($addonKey)));

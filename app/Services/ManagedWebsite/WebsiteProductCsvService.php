@@ -52,8 +52,8 @@ class WebsiteProductCsvService
         }, $filename, ['Content-Type' => 'text/csv; charset=UTF-8']);
     }
 
-    /** @return array{created:int,updated:int} */
-    public function import(TenantSite $site, UploadedFile $file): array
+    /** @return array{created:int,updated:int,active?:int,rows?:int} */
+    public function import(TenantSite $site, UploadedFile $file, bool $preview = false): array
     {
         $handle = fopen($file->getRealPath(), 'rb');
         if ($handle === false) {
@@ -70,11 +70,12 @@ class WebsiteProductCsvService
         }
 
         try {
-            return DB::transaction(function () use ($site, $handle, $columns): array {
+            return DB::transaction(function () use ($site, $handle, $columns, $preview): array {
                 TenantSite::query()->forTenantId($site->tenant_id)->whereKey($site->id)->lockForUpdate()->firstOrFail();
                 $createdIds = [];
                 $updatedIds = [];
                 $rowNumber = 1;
+                $active = [];
 
                 while (($values = fgetcsv($handle)) !== false) {
                     $rowNumber++;
@@ -91,12 +92,19 @@ class WebsiteProductCsvService
                     $type = trim((string) ($row['product_type'] ?? 'physical')) ?: 'physical';
                     $status = trim((string) ($row['status'] ?? 'draft')) ?: 'draft';
                     $slug = Str::slug(trim((string) ($row['handle'] ?? '')) ?: $title);
-                    if ($title === '' || $slug === '' || ! is_numeric($retail) || (float) $retail < 0 || ! in_array($type, ['physical', 'service', 'quote'], true) || ! in_array($status, ['draft', 'active', 'archived'], true)) {
+                    if ($title === '' || mb_strlen($title) > 190 || $slug === '' || strlen($slug) > 160
+                        || ! preg_match('/^\d+(?:\.\d{1,2})?$/', $retail) || (float) $retail > 1000000 || ! in_array($type, ['physical', 'service', 'quote'], true) || ! in_array($status, ['draft', 'active', 'archived'], true)) {
                         throw ValidationException::withMessages(['catalog' => "Row {$rowNumber} has an invalid title, price, type, or status."]);
                     }
 
                     $product = WebsiteProduct::query()->forTenantId($site->tenant_id)->where('tenant_site_id', $site->id)->where('handle', $slug)->first();
+                    if (! $product) {
+                        app(WebsiteCatalogRules::class)->aliases($site, new WebsiteProduct, $slug);
+                    }
+                    $status = $row['status'] ?? $product?->status ?? 'draft';
+                    $status = trim($status) ?: $product?->status ?? 'draft';
                     if ($product?->status === 'active' || $status === 'active') {
+                        $active[$slug] = true;
                         abort_unless(app(ManagedWebsiteService::class)->publishingEnabled(), 423, 'Publishing is paused. Active products cannot change right now.');
                     }
                     $variantId = trim((string) ($row['variant_id'] ?? ''));
@@ -111,6 +119,10 @@ class WebsiteProductCsvService
                         $variant = $product->variants()->forTenantId($site->tenant_id)
                             ->where('title', $variantTitle)->when($sku !== '', fn ($query) => $query->where('sku', $sku))->first();
                     }
+                    $variant ??= $product && $variantTitle === '' ? $product->variants()->first() : null;
+                    if (filled($row['inventory_quantity'] ?? null) && (! ctype_digit(trim($row['inventory_quantity'])) || (int) $row['inventory_quantity'] > 1000000)) {
+                        throw ValidationException::withMessages(['catalog' => "Row {$rowNumber} has an invalid stock quantity."]);
+                    }
                     $data = [
                         'handle' => $slug,
                         'title' => $title,
@@ -120,11 +132,24 @@ class WebsiteProductCsvService
                         'price' => $retail,
                         'wholesale_price' => $this->optionalMoney($row['wholesale_price'] ?? null, $rowNumber),
                         'sku' => $sku,
-                        'media' => $this->imageMedia($row['image_url'] ?? null, $rowNumber),
+                        'media' => filled($row['image_url'] ?? null) ? [app(WebsiteMediaUrls::class)->validatedImage($site, $row['image_url'], 'catalog')] : [],
                         'track_inventory' => $this->boolean($row['track_inventory'] ?? false),
                         'inventory_quantity' => max(0, (int) ($row['inventory_quantity'] ?? 0)),
                         'is_available' => $this->boolean($row['is_available'] ?? true, true),
                     ];
+                    if ($product) {
+                        foreach (['product_type' => $product->product_type, 'description' => $product->description, 'sku' => $variant?->sku,
+                            'track_inventory' => $product->track_inventory, 'inventory_quantity' => $variant?->inventory_quantity,
+                            'is_available' => $variant?->is_available ?? true, 'wholesale_price' => $variant?->wholesale_price_cents === null ? null : $variant->wholesale_price_cents / 100] as $field => $savedValue) {
+                            if (! array_key_exists($field, $row)) {
+                                $data[$field] = $savedValue;
+                            }
+                        }
+                        if (! array_key_exists('image_url', $row)) {
+                            $data['media'] = $product->media ?? [];
+                        }
+                        $data['compare_at_price'] = $variant?->compare_at_price_cents === null ? null : $variant->compare_at_price_cents / 100;
+                    }
                     // The CSV's single cover image must not discard the rest
                     // of an existing gallery when the exported cover is unchanged.
                     if ($product && $data['media'] === array_slice((array) $product->media, 0, 1)) {
@@ -165,12 +190,30 @@ class WebsiteProductCsvService
                     if ($product) {
                         $data['id'] = $product->id;
                     }
+                    if ($preview) {
+                        if ($product) {
+                            $updatedIds[$slug] = true;
+                        } else {
+                            $createdIds[$slug] = true;
+                        }
+
+                        continue;
+                    }
                     $saved = $this->commerce->saveProduct($site, $data);
+                    // The legacy writer only keeps absolute URLs. These relative
+                    // references have already passed the owned catalog validator.
+                    if ($saved->media !== $data['media']) {
+                        $saved->update(['media' => $data['media']]);
+                    }
                     if ($product) {
                         $updatedIds[$saved->id] = true;
                     } else {
                         $createdIds[$saved->id] = true;
                     }
+                }
+
+                if ($preview) {
+                    return ['created' => count($createdIds), 'updated' => count($updatedIds), 'active' => count($active), 'rows' => $rowNumber - 1];
                 }
 
                 return ['created' => count($createdIds), 'updated' => count(array_diff_key($updatedIds, $createdIds))];
@@ -201,19 +244,5 @@ class WebsiteProductCsvService
         }
 
         return in_array($value, ['1', 'true', 'yes', 'y', 'on'], true);
-    }
-
-    /** @return array<int,string> */
-    private function imageMedia(mixed $value, int $rowNumber): array
-    {
-        $value = trim((string) $value);
-        if ($value === '') {
-            return [];
-        }
-        if (! filter_var($value, FILTER_VALIDATE_URL) || ! in_array(parse_url($value, PHP_URL_SCHEME), ['http', 'https'], true)) {
-            throw ValidationException::withMessages(['catalog' => "Row {$rowNumber} has an invalid image URL."]);
-        }
-
-        return [$value];
     }
 }

@@ -25,13 +25,17 @@
                     <img src="{{ asset('images/public-site/guide-'.$group['photo'].'.webp') }}" width="960" height="800" alt="" loading="lazy" decoding="async">
                     <div><h3>{{ $group['title'] }}</h3><p>{{ $group['summary'] }}</p></div>
                 </div>
+                @if($key === 'websites')
+                    <a class="fb-btn fb-btn-primary" href="{{ route('platform.start', ['intent' => 'store']) }}">Start an online store</a>
+                @endif
                 <div class="eb-guide__cards">
                     @foreach($group['keys'] as $moduleKey)
                         @if($module = $guideModules->get($moduleKey))
                             <a class="eb-guide__card" href="{{ route('platform.modules.show', ['module' => $moduleKey]) }}">
-                                <span class="eb-guide__included">Included</span>
+                                <img src="{{ asset('images/branch-covers/gallery/'.$moduleKey.'.webp') }}" class="eb-guide-example" width="506" height="335" loading="lazy" alt="">
+                                <span class="eb-guide__included">{{ in_array($moduleKey, config('module_catalog.offers.store.included_module_keys', []), true) ? 'Included in Store' : 'Ask about Private' }}</span>
                                 <h3>{{ $module['display_name'] }}</h3>
-                                <p>{{ $module['short_description'] }}</p>
+                                <p>{{ config('branch_examples.'.$moduleKey, $module['short_description']) }}</p>
                                 <span class="eb-guide__action"><x-everbranch.action-leaf />Explore</span>
                             </a>
                         @endif

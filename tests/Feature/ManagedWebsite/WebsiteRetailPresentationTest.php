@@ -48,7 +48,7 @@ afterEach(function (): void {
 });
 
 test('a paid retail starter has a complete empty catalog guide without example products prices or stock', function (): void {
-    expect($this->site->pages()->count())->toBe(6)
+    expect($this->site->pages()->count())->toBe(3)
         ->and(WebsiteProduct::query()->where('tenant_id', $this->tenant->id)->count())->toBe(0)
         ->and(WebsiteCollection::query()->where('tenant_id', $this->tenant->id)->count())->toBe(0)
         ->and(WebsiteOrder::query()->where('tenant_id', $this->tenant->id)->count())->toBe(0);
@@ -226,7 +226,7 @@ test('published native and Sawyer child pages retain real host capabilities with
     expect($countActions($private))->toBe(0);
 })->with(['starter-apparel', 'sawyer-naturals']);
 
-test('a real active or expired retail trial offers activation and saved preview without denied catalog actions', function (bool $expired): void {
+test('a real retail trial offers private catalog editing only until expiry', function (bool $expired): void {
     config()->set(['self_service.trial_enabled' => true]);
     $actor = User::factory()->create(['is_active' => true, 'email_verified_at' => now(), 'role' => 'self_service_pending',
         'requested_via' => 'self_service_registration', 'onboarding_guide_answers' => ['business_template' => 'apparel']]);
@@ -244,10 +244,11 @@ test('a real active or expired retail trial offers activation and saved preview 
     $response = $this->get(route('managed-website.index', ['tenant' => $tenant->slug]))->assertOk()->assertSeeText('Your shop')
         ->assertSeeText('Activate plan')->assertSeeText('Preview shop')
         ->assertSee(route('self-service.purchase', ['tenant' => $tenant->slug]).'#activate-plan', false);
-    expect($response->viewData('retailGuide')['can_manage_catalog'])->toBeFalse();
+    expect($response->viewData('retailGuide')['can_manage_catalog'])->toBe(! $expired);
     $document = new DOMDocument;
     @$document->loadHTML($response->getContent());
-    expect((new DOMXPath($document))->query('//a[contains(@href,"/website/products") or contains(@href,"/website/collections")]')->length)->toBe(0);
+    $links = (new DOMXPath($document))->query('//a[contains(@href,"/website/products/create") or contains(@href,"/website/collections/create")]');
+    expect($links->length > 0)->toBe(! $expired);
     $this->get(route('managed-website.preview.shop', ['tenant' => $tenant->slug]))->assertOk();
     expect($tenant->fresh()->accessProfile->metadata['self_service_trial'])->toBe($clock);
 })->with([false, true]);

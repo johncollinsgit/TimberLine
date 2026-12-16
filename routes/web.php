@@ -827,6 +827,8 @@ Route::get('/shop', [WebsiteCommerceController::class, 'shop'])->name('managed-w
 Route::get('/products/{handle}', [WebsiteCommerceController::class, 'showProduct'])->name('managed-website.store.products.show');
 Route::post('/products/{handle}/quote', [WebsiteCommerceController::class, 'requestQuote'])->middleware('throttle:6,1')->name('managed-website.store.products.quote');
 Route::get('/cart', [WebsiteCommerceController::class, 'cart'])->name('managed-website.store.cart');
+require __DIR__.'/store-reviews.php';
+require __DIR__.'/store-wishlist.php';
 Route::get('/account', [WebsiteShopperAccountController::class, 'index'])->name('managed-website.store.account');
 Route::post('/account/link', [WebsiteShopperAccountController::class, 'requestLink'])->middleware('throttle:5,1')->name('managed-website.store.account.link');
 Route::get('/account/verify/{token}', [WebsiteShopperAccountController::class, 'verify'])->middleware('throttle:20,1')->name('managed-website.store.account.verify');
@@ -953,6 +955,10 @@ Route::middleware(['auth', 'verified'])->group(function () {
             Route::post('/connected/restore', [\App\Http\Controllers\ConnectedWebsiteController::class, 'restore'])->name('connected.restore');
             Route::post('/', [ManagedWebsiteController::class, 'create'])->name('create');
             Route::post('/setup', [ManagedWebsiteController::class, 'saveSetup'])->name('setup.save');
+            Route::post('/store-launch', \App\Http\Controllers\StoreLaunchController::class)->middleware('throttle:20,1')->name('store-launch');
+            Route::get('/store-reviews', [\App\Http\Controllers\WebsiteProductReviewController::class, 'index'])->name('store-reviews.index');
+            Route::post('/store-reviews/{review}', [\App\Http\Controllers\WebsiteProductReviewController::class, 'moderate'])
+                ->whereNumber('review')->middleware('throttle:30,1')->name('store-reviews.moderate');
             Route::post('/mobile-previewed', [ManagedWebsiteController::class, 'markMobilePreviewed'])->name('mobile-previewed');
             Route::get('/leads', [ManagedWebsiteController::class, 'leads'])->name('leads.index');
             Route::get('/services', [WebsiteCommerceController::class, 'services'])->name('services.index');
@@ -979,6 +985,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
             Route::get('/media', [ManagedWebsiteController::class, 'media'])->name('media.index');
             Route::post('/media', [ManagedWebsiteController::class, 'storeMedia'])->name('media.store');
             Route::get('/thumbnails/{siteVersion}', [ManagedWebsiteController::class, 'showThumbnail'])->name('thumbnails.show');
+            require __DIR__.'/store-catalog.php';
+            require __DIR__.'/store-themes.php';
+            require __DIR__.'/store-inbox.php';
             Route::get('/products', [\App\Http\Controllers\WebsiteCatalogController::class, 'index'])->name('products.index');
             Route::get('/products/create', [\App\Http\Controllers\WebsiteCatalogController::class, 'create'])->name('products.create');
             Route::get('/products/{product}/edit', [\App\Http\Controllers\WebsiteCatalogController::class, 'edit'])->name('products.edit');
@@ -1634,6 +1643,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->name('marketing.')
         ->group(function (): void {
             Route::get('/modules', [MarketingModuleStoreController::class, 'index'])->name('modules');
+            Route::put('/modules/{moduleKey}/menu', [MarketingModuleStoreController::class, 'menu'])
+                ->where('moduleKey', '[a-z0-9_]+')->name('modules.menu');
         });
 
     // Marketing
@@ -1665,7 +1676,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
                 Route::post('/customers/{marketingProfile}/candle-cash/redemptions/{redemption}/cancel', [MarketingCustomersController::class, 'cancelCandleCashRedemption'])
                     ->name('customers.candle-cash.redemptions.cancel');
             });
-            Route::middleware(['role:admin,marketing_manager'])->group(function (): void {
+            Route::middleware(['role:admin,marketing_manager', \App\Http\Middleware\EnsureStoreMarketingAccess::class])->group(function (): void {
                 Route::get('/', [MarketingPagesController::class, 'show'])
                     ->defaults('section', 'overview')
                     ->name('overview');
@@ -2814,6 +2825,10 @@ Route::any('/{managedWebsiteFallbackPath}', function (Request $request, ManagedW
 
     $payload = $managedWebsites->publicPage($context->tenant, $request->path());
     abort_unless($payload !== null && $managedWebsites->publicHostAllowed($payload['site'], $request->getHost()), 404);
+
+    if (isset($payload['redirect'])) {
+        return redirect()->to($payload['redirect'], 301);
+    }
 
     return view('managed-website.public', $payload + ['tenant' => $context->tenant]);
 })->where('managedWebsiteFallbackPath', '.*')

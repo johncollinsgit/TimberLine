@@ -4,6 +4,44 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
+it('recovers Store product reviews after interrupted MySQL index DDL without publishing or losing submissions', function (): void {
+    $db = DB::connection();
+    if ($db->getDriverName() !== 'mysql') {
+        $this->markTestSkipped('This recovery contract requires disposable MySQL.');
+    }
+    if (! app()->environment('testing') || ! preg_match('/(^|_)(ci|test|testing)(_|$)/i', $db->getDatabaseName())
+        || ! in_array($db->getConfig('host'), ['127.0.0.1', 'localhost'], true)) {
+        throw new RuntimeException('Refusing Store review recovery outside local disposable MySQL.');
+    }
+    $migration = require database_path('migrations/2026_12_16_190002_create_website_product_reviews_table.php');
+    $migration->up();
+    $review = \App\Models\WebsiteProductReview::query()->create([
+        'tenant_id' => 999123, 'tenant_site_id' => 999123, 'website_product_id' => 999123, 'website_customer_id' => 999123,
+        'website_order_id' => 999123, 'rating' => 4, 'body' => 'Fictional unpublished review.',
+    ]);
+    try {
+        $before = (array) DB::table('website_product_reviews')->where('id', $review->id)->first();
+        DB::statement('ALTER TABLE website_product_reviews DROP INDEX wpr_customer_product_uq, DROP INDEX wpr_public_idx');
+        $migration->up();
+        $migration->down();
+        $migration->up();
+        expect((array) DB::table('website_product_reviews')->where('id', $review->id)->first())->toBe($before)
+            ->and($review->fresh()->status)->toBe('pending')
+            ->and($review->fresh()->body)->toBe('Fictional unpublished review.')
+            ->and(Schema::hasIndex('website_product_reviews', 'wpr_public_idx'))->toBeTrue()
+            ->and(Schema::hasIndex('website_product_reviews', 'wpr_moderation_idx'))->toBeTrue();
+        expect(fn () => $review->replicate()->save())->toThrow(\Illuminate\Database\QueryException::class);
+        DB::statement('ALTER TABLE website_product_reviews DROP INDEX wpr_customer_product_uq, ADD INDEX wpr_customer_product_uq (tenant_id)');
+        expect(fn () => $migration->up())->toThrow(RuntimeException::class, 'Unexpected Store review index');
+    } finally {
+        $review->delete();
+        if (Schema::hasIndex('website_product_reviews', 'wpr_customer_product_uq')) {
+            DB::statement('ALTER TABLE website_product_reviews DROP INDEX wpr_customer_product_uq');
+        }
+        $migration->up();
+    }
+});
+
 it('resumes fundraiser encrypted storage repair after a partial MySQL conversion', function (): void {
     if (DB::connection()->getDriverName() !== 'mysql') {
         $this->markTestSkipped('This recovery contract requires MySQL.');
@@ -1718,4 +1756,59 @@ it('posts only the exact case-sensitive pending Trajectory source and retains it
     DB::table('trajectory_transactions')->where('account_id', $account->id)->delete();
     DB::table('trajectory_accounts')->where('id', $account->id)->delete();
     DB::table('trajectory_spaces')->where('id', $space->id)->delete();
+});
+
+it('repairs missing wishlist indexes and constraints without losing saved items', function (): void {
+    $db = DB::connection();
+    if ($db->getDriverName() !== 'mysql') {
+        $this->markTestSkipped('Requires disposable MySQL.');
+    }
+    if (! app()->environment('testing') || ! preg_match('/(^|_)(ci|test|testing)(_|$)/i', $db->getDatabaseName())
+        || ! in_array($db->getConfig('host'), ['127.0.0.1', 'localhost'], true)) {
+        throw new RuntimeException('Refusing wishlist recovery outside local disposable MySQL.');
+    }
+    foreach (['tenants', 'tenant_sites', 'website_customers', 'website_products'] as $parent) {
+        if (! Schema::hasTable($parent)) {
+            Schema::create($parent, fn (Blueprint $table) => $table->id());
+        }
+    }
+    $migration = require database_path('migrations/2026_12_16_190001_create_website_wishlist_items.php');
+    $migration->up();
+    $key = 'wishlist-'.bin2hex(random_bytes(6));
+    $insert = static fn (string $table, array $values) => DB::table($table)->insertGetId(
+        array_intersect_key($values, array_flip(Schema::getColumnListing($table)))
+    );
+    $tenant = $insert('tenants', ['name' => 'Fictional wishlist', 'slug' => $key]);
+    $site = $insert('tenant_sites', ['tenant_id' => $tenant, 'subdomain' => $key, 'status' => 'draft', 'public_enabled' => false]);
+    $customer = $insert('website_customers', ['tenant_id' => $tenant, 'email' => $key.'@example.test']);
+    $product = $insert('website_products', ['tenant_id' => $tenant, 'tenant_site_id' => $site, 'handle' => $key, 'title' => 'Linen shirt']);
+    $name = 'website_wishlist_items';
+    try {
+        $row = ['tenant_id' => $tenant, 'tenant_site_id' => $site, 'website_customer_id' => $customer,
+            'website_product_id' => $product, 'created_at' => now()];
+        DB::table($name)->insert($row);
+        $saved = DB::table($name)->where('website_customer_id', $customer);
+        $before = (array) $saved->sole();
+        Schema::table($name, function (Blueprint $table): void {
+            $table->dropForeign('wishlist_website_product_id_fk');
+            $table->dropForeign('wishlist_website_customer_id_fk');
+            $table->dropIndex('website_wishlist_product_idx');
+        });
+        expect(Schema::hasIndex($name, 'website_wishlist_product_idx'))->toBeFalse();
+        $migration->up();
+        $migration->down();
+        $migration->up();
+        expect(Schema::hasIndex($name, 'website_wishlist_product_idx'))->toBeTrue()
+            ->and(Schema::getForeignKeys($name))->toHaveCount(4)
+            ->and((array) $saved->sole())->toBe($before);
+        expect(fn () => DB::table($name)->insert($row))->toThrow(\Illuminate\Database\QueryException::class);
+        DB::table('website_customers')->where('id', $customer)->delete();
+        expect($saved->exists())->toBeFalse();
+    } finally {
+        $migration->up();
+        DB::table('website_products')->where('id', $product)->delete();
+        DB::table('website_customers')->where('id', $customer)->delete();
+        DB::table('tenant_sites')->where('id', $site)->delete();
+        DB::table('tenants')->where('id', $tenant)->delete();
+    }
 });

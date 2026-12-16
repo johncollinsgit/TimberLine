@@ -425,3 +425,14 @@ body[data-scenic-login] .fb-auth-title { margin: 0; font: 500 clamp(2.2rem, 3.2v
     padding: clamp(3.5rem, 11svh, 7rem) clamp(1rem, 5vw, 2rem) 2rem;
   }
 }
+
+/* The masthead already identifies the account flow on compact screens. */
+@media (max-width: 900px) {
+ .fb-auth-body .eb-photo-shell:has(.eb-account-steps) .fb-auth-brand-panel {display:none}
+ .fb-auth-body .eb-photo-shell:has(.eb-account-steps) .fb-auth-card-wrap {padding:0}
+ .fb-auth-body .eb-photo-shell:has(.eb-account-steps) .fb-auth-card {padding:clamp(16px,5vw,28px)}
+ .fb-auth-card:has(.eb-account-steps) form {margin-top:14px}
+ .fb-auth-card:has(.eb-account-steps) :is(input:not([type=checkbox]),button[type=submit]) {min-height:44px;font-size:16px}
+ .fb-auth-card:has(.eb-account-steps) label:has([type=checkbox]) {align-items:center;min-height:44px}
+ .fb-auth-card:has(.eb-account-steps) [type=checkbox] {width:20px;height:20px;flex-shrink:0}
+}

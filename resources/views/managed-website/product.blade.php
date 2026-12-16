@@ -21,6 +21,10 @@
         @else
             @include('managed-website.variant-picker')
         @endif
+        @if(! ($storePreview ?? false) && $product->product_type === 'physical')
+            @include('managed-website.store-wishlist')
+            @includeIf('managed-website.store-reviews')
+        @endif
     </div>
 </section>
 @endif

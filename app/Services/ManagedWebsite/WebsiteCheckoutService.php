@@ -18,23 +18,24 @@ use Illuminate\Validation\ValidationException;
 
 class WebsiteCheckoutService
 {
-    public function begin(WebsiteCart $cart, array $buyer, string $successUrl, string $cancelUrl, string $provider = 'stripe'): array
+    public function begin(WebsiteCart $cart, array $buyer, string $successUrl, string $cancelUrl, string $provider = 'stripe', ?\Illuminate\Contracts\Session\Session $session = null): array
     {
         abort_unless(in_array($provider, ['stripe', 'shop_pay'], true), 422);
         $site = TenantSite::query()->forTenantId($cart->tenant_id)->findOrFail($cart->tenant_site_id);
         $tenant = Tenant::query()->findOrFail($cart->tenant_id);
-        $readiness = app(WebsiteCommerceService::class)->checkoutReadiness($tenant);
-        abort_unless($readiness['ready'], 423, implode(' ', $readiness['blockers']));
-        if ($provider === 'shop_pay') {
-            abort_unless(app(ShopPayWalletConnectionService::class)->availableFor($tenant, $site), 423, 'Shop Pay is not ready for this business.');
-            abort_unless(in_array($buyer['fulfillment_method'] ?? '', ['ship', 'pickup'], true), 422, 'Choose shipping or pickup to use Shop Pay.');
-        }
-        $payment = DB::transaction(function () use ($cart, $site, $buyer, $successUrl, $cancelUrl, $provider): WebsitePayment {
+        $payment = DB::transaction(function () use ($cart, $site, $tenant, $buyer, $successUrl, $cancelUrl, $provider, $session): WebsitePayment {
             $site = TenantSite::query()->forTenantId($cart->tenant_id)->lockForUpdate()->findOrFail($site->id);
-            $cart = WebsiteCart::query()->lockForUpdate()->with('items.variant.product')->findOrFail($cart->id);
+            $cart = WebsiteCart::query()->forTenantId($site->tenant_id)->where('tenant_site_id', $site->id)
+                ->lockForUpdate()->with('items.variant.product')->findOrFail($cart->id);
             abort_if($cart->status !== 'active' || $cart->items->isEmpty(), 422, 'Your cart is empty or no longer active.');
-            $fingerprint = $this->fingerprint($cart, $buyer, $site);
             $existing = $this->activePayment($cart);
+            $readiness = app(WebsiteCommerceService::class)->checkoutReadiness($tenant, $existing);
+            abort_unless($readiness['ready'], 423, implode(' ', $readiness['blockers']));
+            if ($provider === 'shop_pay') {
+                abort_unless(app(ShopPayWalletConnectionService::class)->availableFor($tenant, $site, $existing), 423, 'Shop Pay is not ready for this business.');
+                abort_unless(in_array($buyer['fulfillment_method'] ?? '', ['ship', 'pickup'], true), 422, 'Choose shipping or pickup to use Shop Pay.');
+            }
+            $fingerprint = $this->fingerprint($cart, $buyer, $site);
             if ($existing) {
                 abort_unless($existing->provider === $provider, 409, 'Resume or cancel the original payment before choosing another method.');
                 if (! hash_equals((string) data_get($existing->metadata, 'fingerprint', ''), $fingerprint)) {
@@ -46,6 +47,11 @@ class WebsiteCheckoutService
             }
             $expiresAt = now()->addMinutes(35);
             $fulfillmentMethod = in_array(($buyer['fulfillment_method'] ?? ''), ['ship', 'pickup', 'local_delivery'], true) ? $buyer['fulfillment_method'] : 'pickup';
+            $launch = app(StoreReadiness::class);
+            $store = $launch->isStore($site->tenant);
+            if ($store) {
+                abort_unless(in_array($fulfillmentMethod, $launch->methods($site), true), 422, 'Choose an available fulfillment method.');
+            }
             $shippingQuote = null;
             if ($fulfillmentMethod === 'ship') {
                 abort_if(empty($buyer['shipping_address']) || ! is_array($buyer['shipping_address']), 422, 'A shipping address is required.');
@@ -61,6 +67,8 @@ class WebsiteCheckoutService
                 ['first_name' => trim((string) ($buyer['first_name'] ?? '')), 'last_name' => trim((string) ($buyer['last_name'] ?? '')), 'phone' => trim((string) ($buyer['phone'] ?? '')), 'status' => 'active']
             );
             $subtotal = 0;
+            $identity = $store && $session
+                ? app(WebsiteShopperIdentity::class)->checkoutEvidence($session, $site, $customer, $buyer['email']) : [];
             $lines = [];
             foreach ($cart->items as $item) {
                 $variant = WebsiteProductVariant::query()->forTenantId($site->tenant_id)->lockForUpdate()->with('product')->findOrFail($item->website_product_variant_id);
@@ -106,7 +114,7 @@ class WebsiteCheckoutService
                 'shipping_address' => $shippingQuote?->destination,
                 'billing_address' => null,
                 'shipping_rate_snapshot' => $shippingQuote ? app(WebsiteShippingPlanService::class)->orderSnapshot($shippingQuote, $shippingCents) : null,
-                'service_request' => ['preferred_at' => trim((string) ($buyer['preferred_at'] ?? '')), 'notes' => trim((string) ($buyer['notes'] ?? '')), 'delivery_address' => $fulfillmentMethod === 'local_delivery' ? ($buyer['shipping_address'] ?? []) : null],
+                'service_request' => ['preferred_at' => trim((string) ($buyer['preferred_at'] ?? '')), 'notes' => trim((string) ($buyer['notes'] ?? '')), 'delivery_address' => $fulfillmentMethod === 'local_delivery' ? ($buyer['shipping_address'] ?? []) : null] + $identity,
             ]);
             foreach ($lines as $line) {
                 $variant = $line['variant'];

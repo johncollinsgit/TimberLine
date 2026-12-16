@@ -31,7 +31,7 @@
       setTimeout(() => document.documentElement.classList.remove('wash-boot'), 1900);
     }
   </script>
-  <link rel="stylesheet" href="/brand/watercolor-home/home.css?v=198971f31c47">
+  <link rel="stylesheet" href="/brand/watercolor-home/home.css?v=store-20261216b">
 
 </head>
 <body>
@@ -48,6 +48,7 @@
       <a class="founder-link" href="#founder">Founder</a>
     </nav>
     <div class="header-actions">
+      <a class="store-link" href="/platform/start?intent=store">Start an online store</a>
       <a class="login-link" href="https://theeverbranch.com/login">Log in</a>
       <button id="menu-toggle" type="button" aria-expanded="false" aria-controls="primary-links" aria-label="Open navigation menu"><span></span><span></span><span></span></button>
     </div>
@@ -60,12 +61,12 @@
       <canvas id="pigment-wash" aria-hidden="true"></canvas>
       <img class="traveler" src="/brand/watercolor-home/trail-maker.webp" alt="A maker in a hiking jacket, flannel and boots, working on her laptop beside a daypack on a mountain overlook." width="1199" height="1268" fetchpriority="high">
       <div class="hero-message">
-        <p class="companion-line">A companion for your business</p>
+        <p class="companion-line">Your business, all in one place.</p>
         <h1 id="identity"><img src="/brand/everbranch-lockup.svg?v=carved1" alt="Everbranch" width="784" height="133"></h1>
-        <p class="promise">Build your website, keep track of customers and give your team <em>one place to plan the work.</em></p>
+        <p class="promise">Build your website, sell your products and <em>take care of your customers.</em></p>
         <div class="home-actions">
-          <a class="journey" href="/platform/start">Choose a template</a>
-          <a class="journey home-explore" href="#explore">Explore Everbranch</a>
+          <a class="journey" href="/platform/start?intent=store">Start an online store</a>
+          <a class="journey home-explore" href="/platform/contact?intent=walkthrough&amp;offer=private">Work with a developer</a>
         </div>
       </div>
       <div class="scene-controls" aria-label="Landscape animation controls">
@@ -126,9 +127,9 @@
         <p>Each tool in your workspace is a <strong>Branch</strong>. Start with Website to draft your homepage. Add Customers to remember who asked about a product, or Documents to keep their brief close by.</p>
       </div>
       <nav aria-label="Ways to explore Everbranch">
-        <a href="#demo-makers/sale"><span>Try a sample candle sale<small>See how a sale changes inventory and rewards.</small></span><span aria-hidden="true">→</span></a>
-        <a href="/explore/modules"><span>Browse Branches<small>Find the tools that fit your business.</small></span><span aria-hidden="true">→</span></a>
-        <a href="/platform/plans"><span>See pricing<small>Review setup, monthly costs and optional extras.</small></span><span aria-hidden="true">→</span></a>
+        <a href="#demo-makers/sale"><span>Try a sample candle sale<small>See how a sale changes inventory and rewards.</small></span></a>
+        <a href="/explore/modules"><span>Browse Branches<small>Find the tools that fit your business.</small></span></a>
+        <a href="/platform/plans"><span>See pricing<small>Review setup, monthly costs and optional extras.</small></span></a>
       </nav>
     </section>
     <section class="home-story" aria-labelledby="story-title">
@@ -275,6 +276,7 @@
         <p class="audience-name">Shops &amp; makers</p>
         <h1 id="aud-title-shops">The scent she found <em>last Saturday.</em></h1>
         <p>A shopper comes back for another Gingersnap. Ring up her candle at Modern Forestry, watch the shelf count change, and see the Candle Cash she earns on her second order.</p>
+        <a class="journey" href="/platform/start?intent=store">Start an online store</a>
         <a class="journey" href="#demo-makers">Open the Modern Forestry demo</a>
       </div>
     </header>
@@ -402,7 +404,7 @@
   </div>
 </div><div class="eb-app-foot"><span>Fictional demo. Changes stay in this browser.</span>
     <span class="eb-foot-links"><a href="#audiences-teams">Back to site</a>
-    <a href="https://evergrovesoftware.com/">Evergrove Software ↗</a></span></div></div></main>
+    <a href="https://evergrovesoftware.com/">Evergrove Software</a></span></div></div></main>
 
   <main id="demo-cafe" class="subpage eb-workspace" hidden aria-labelledby="cafe-workspace-title">
     <button class="eb-scrim" type="button" data-eb-close aria-label="Close workspace menu" tabindex="-1" hidden></button>
@@ -483,7 +485,7 @@
   </div>
 </div><div class="eb-app-foot"><span>Fictional demo. Changes stay in this browser.</span>
     <span class="eb-foot-links"><a href="#audiences-cafe">Back to site</a>
-    <a href="https://evergrovesoftware.com/">Evergrove Software ↗</a></span></div></div></main>
+    <a href="https://evergrovesoftware.com/">Evergrove Software</a></span></div></div></main>
 
   <main id="demo-makers" class="subpage eb-workspace" hidden aria-labelledby="makers-workspace-title">
     <button class="eb-scrim" type="button" data-eb-close aria-label="Close workspace menu" tabindex="-1" hidden></button>
@@ -511,6 +513,7 @@
     <div class="mk-content">
       <header class="mk-pagehead">
         <div><h1 id="makers-workspace-title">Modern Forestry candle studio</h1><p id="mk-subtitle">Ring up a candle at the market, then follow it back to the studio shelf and the shopper’s rewards.</p></div>
+        <a class="mk-primary" href="/platform/start?intent=store">Start an online store</a>
         <button class="mk-secondary" type="button" id="mk-reset">Reset demo</button>
       </header>
       <section id="mk-overview" aria-label="Studio overview">
@@ -585,7 +588,7 @@
   </div>
 </div><div class="eb-app-foot"><span>Fictional demo. Changes stay in this browser.</span>
     <span class="eb-foot-links"><a href="#audiences-shops">Back to site</a>
-    <a href="https://evergrovesoftware.com/">Evergrove Software ↗</a></span></div></div></main>
+    <a href="https://evergrovesoftware.com/">Evergrove Software</a></span></div></div></main>
 
   <main id="demo-field" class="subpage eb-workspace" hidden aria-labelledby="field-workspace-title">
     <button class="eb-scrim" type="button" data-eb-close aria-label="Close workspace menu" tabindex="-1" hidden></button>
@@ -658,7 +661,7 @@
   </div></div>
 </div><div class="eb-app-foot"><span>Fictional demo. Changes stay in this browser.</span>
     <span class="eb-foot-links"><a href="#audiences-field">Back to site</a>
-    <a href="https://evergrovesoftware.com/">Evergrove Software ↗</a></span></div></div></main>
+    <a href="https://evergrovesoftware.com/">Evergrove Software</a></span></div></div></main>
 
   <main id="demo-camp" class="subpage eb-workspace" hidden aria-labelledby="camp-workspace-title">
     <button class="eb-scrim" type="button" data-eb-close aria-label="Close workspace menu" tabindex="-1" hidden></button>
@@ -715,7 +718,7 @@
   </div></div>
 </div><div class="eb-app-foot"><span>Fictional demo. Changes stay in this browser.</span>
     <span class="eb-foot-links"><a href="#audiences-camp">Back to site</a>
-    <a href="https://evergrovesoftware.com/">Evergrove Software ↗</a></span></div></div></main>
+    <a href="https://evergrovesoftware.com/">Evergrove Software</a></span></div></div></main>
 
   <main id="founder" class="subpage" hidden aria-labelledby="founder-title">
   <article class="founder-spread">
@@ -740,7 +743,7 @@
 
   <footer>
     <a class="mast-identity" href="#opening" aria-label="Everbranch, back to top"><img src="/brand/everbranch-lockup.svg?v=carved1" alt="Everbranch" width="784" height="133"></a>
-    <nav class="footer-links" aria-label="Footer navigation"><a href="/platform/start">Start free trial</a><a href="/platform/plans">Pricing</a><a href="/explore/modules">Branches</a><a href="/platform/contact">Contact</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/sms-terms">SMS terms</a><a href="https://theeverbranch.com/login">Log in</a><a class="studio-credit" href="https://evergrovesoftware.com/">Built by Evergrove Software</a></nav>
+    <nav class="footer-links" aria-label="Footer navigation"><a href="/platform/start?intent=store">Start an online store</a><a href="/platform/start">Choose a template</a><a href="/platform/plans">Pricing</a><a href="/explore/modules">Branches</a><a href="/platform/contact">Contact</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/sms-terms">SMS terms</a><a href="https://theeverbranch.com/login">Log in</a><a class="studio-credit" href="https://evergrovesoftware.com/">Built by Evergrove Software</a></nav>
   </footer>
   <script src="/brand/watercolor-home/home.js?v=f1d83c862448"></script>
 

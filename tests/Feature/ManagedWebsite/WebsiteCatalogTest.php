@@ -39,6 +39,78 @@ test('all eligible tenants get separate lists and a product editor with photogra
     $this->get(route('managed-website.collections.create'))->assertOk();
 });
 
+test('duplicate creates a new draft without copying SKU or stock and bulk updates check revisions', function (): void {
+    $product = $this->catalog->saveProduct($this->site, null, $this->data, $this->actor);
+    $this->post(route('managed-website.products.duplicate', $product))->assertRedirect()->assertSessionHasNoErrors();
+    $copy = WebsiteProduct::query()->whereKeyNot($product->id)->sole();
+    expect($copy->status)->toBe('draft')->and($copy->variants->sole()->sku)->toBeNull()
+        ->and($copy->variants->sole()->inventory_quantity)->toBe(0)->and($copy->media)->toBe($product->media);
+    $payload = ['ids' => [$product->id, $copy->id], 'revision' => [$product->id => 1, $copy->id => 0], 'change' => 'price', 'new_price' => '47.50'];
+    $this->postJson(route('managed-website.products.bulk'), $payload)->assertStatus(409);
+    expect($product->fresh()->variants->sole()->price_cents)->toBe(12345);
+    $payload['revision'][$copy->id] = 1;
+    $this->postJson(route('managed-website.products.bulk'), $payload)->assertRedirect();
+    expect($product->fresh()->variants->sole()->price_cents)->toBe(4750)->and($copy->fresh()->variants->sole()->price_cents)->toBe(4750);
+    $payload['revision'] = [$product->id => 2, $copy->id => 2];
+    $payload['change'] = 'archived';
+    $this->postJson(route('managed-website.products.bulk'), $payload)->assertRedirect();
+    expect($copy->fresh()->status)->toBe('archived')->and($product->fresh()->variants->sole()->is_available)->toBeFalse();
+    $payload['revision'] = [$product->id => 3, $copy->id => 3];
+    $payload['change'] = 'draft';
+    $this->postJson(route('managed-website.products.bulk'), $payload)->assertRedirect();
+    expect($product->fresh()->status)->toBe('draft')->and($product->fresh()->variants->sole()->is_available)->toBeFalse();
+});
+
+test('automatic collections follow saved tags and reserve previous product and collection addresses', function (): void {
+    $this->postJson(route('managed-website.collections.store'), [
+        'title' => 'Seating', 'membership' => 'tags', 'match' => 'seats',
+    ])->assertRedirect();
+    $group = WebsiteCollection::query()->sole();
+    $data = $this->data + ['tags' => 'Home, Seats'];
+    $product = $this->catalog->saveProduct($this->site, null, $data, $this->actor);
+    expect($group->fresh()->products->sole()->id)->toBe($product->id);
+    $data['variants'][0]['id'] = $product->variants->sole()->id;
+    $data['tags'] = 'Home';
+    $data['handle'] = 'wood-chair';
+    $data['revision'] = 1;
+    $this->putJson(route('managed-website.products.update', $product), $data)->assertRedirect();
+    expect($group->fresh()->products)->toBeEmpty()->and($product->fresh()->service_details['handle_history'])->toBe(['oak-chair']);
+    $this->postJson(route('managed-website.products.store'), ['title' => 'Oak chair'])->assertUnprocessable()->assertJsonValidationErrors('handle');
+    $this->putJson(route('managed-website.collections.update', $group), [
+        'title' => 'Chairs', 'handle' => 'chairs', 'revision' => $group->fresh()->seo['catalog_revision'],
+    ])->assertRedirect();
+    expect($group->fresh()->seo['handle_history'])->toBe(['seating']);
+    $this->postJson(route('managed-website.collections.store'), ['title' => 'Seating'])->assertUnprocessable()->assertJsonValidationErrors('handle');
+});
+
+test('manual collection order and all options survive a compact form POST', function (): void {
+    $options = collect(range(1, 100))->map(fn ($i) => ['title' => 'Option '.$i, 'sku' => '', 'price' => '5.95',
+        'compare_at_price' => '', 'is_available' => '1', 'shipping_weight' => '', 'shipping_length_inches' => '', 'shipping_separately' => false]);
+    $this->postJson(route('managed-website.products.store'), ['catalog_form' => 1, 'title' => 'Coffee cups', 'variants_json' => $options->toJson()])->assertRedirect();
+    $first = WebsiteProduct::query()->sole();
+    expect($first->variants->count())->toBe(100)->and($first->variants->last()->price_cents)->toBe(595);
+    $second = $this->catalog->saveProduct($this->site, null, $this->data, $this->actor);
+    $this->postJson(route('managed-website.collections.store'), ['title' => 'Display', 'product_ids' => [$second->id, $first->id]])->assertRedirect();
+    $this->get(route('managed-website.preview.shop', ['collection' => 'display']))->assertOk()->assertSeeTextInOrder(['Oak chair', 'Coffee cups']);
+});
+
+test('CSV preview never applies updates and a partial import preserves stock and catalog photos', function (): void {
+    config()->set('managed_website.commerce_enabled', true);
+    Storage::fake('local');
+    $this->post(route('managed-website.products.store'), [
+        ...$this->data, 'retained_media' => [], 'images' => [UploadedFile::fake()->image('chair.png', 16, 16)],
+    ])->assertRedirect()->assertSessionHasNoErrors();
+    $product = WebsiteProduct::query()->sole();
+    $csv = "handle,title,retail_price\noak-chair,Oak chair,10.25\nnew-chair,New chair,2.50\n";
+    $this->postJson(route('managed-website.products.import.preview'), ['catalog' => UploadedFile::fake()->createWithContent('catalog.csv', $csv)])
+        ->assertOk()->assertJson(['created' => 1, 'updated' => 1, 'active' => 1]);
+    expect(WebsiteProduct::query()->count())->toBe(1)->and($product->fresh()->variants->sole()->price_cents)->toBe(12345);
+    $this->postJson(route('managed-website.products.import'), ['catalog' => UploadedFile::fake()->createWithContent('catalog.csv', $csv)])->assertRedirect();
+    $saved = $product->fresh();
+    expect($saved->status)->toBe('active')->and($saved->media)->toBe($product->media)->and($saved->variants->sole()->price_cents)->toBe(1025)
+        ->and($saved->track_inventory)->toBeTrue()->and($saved->variants->sole()->inventory_quantity)->toBe(5);
+});
+
 test('public shop and product keep the published design while a different private design is saved', function () {
     \Illuminate\Support\Facades\Http::preventStrayRequests();
     $websites = app(ManagedWebsiteService::class);

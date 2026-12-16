@@ -43,7 +43,11 @@ function CatalogPhotos({ root }: { root: HTMLElement }) {
   const [status, setStatus] = useState("");
   const pending = useRef(new Set<Promise<boolean>>());
   const csrf = document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')?.content || "";
-  const commit = (next: Slot[]) => { slotsRef.current = next; setSlots(next); };
+  const commit = (next: Slot[]) => {
+    slotsRef.current = next;
+    setSlots(next);
+    root.dispatchEvent(new CustomEvent("catalog-change", { bubbles: true }));
+  };
   const change = (id: string, value: PhotoValue, expected?: PhotoValue) => {
     commit(slotsRef.current.map((slot) => slot.id !== id || (expected && (slot.url !== expected.url || slot.alt !== expected.alt)) ? slot : { ...slot, ...value }));
   };
@@ -78,8 +82,15 @@ function CatalogPhotos({ root }: { root: HTMLElement }) {
       })();
     };
     const warn = (event: BeforeUnloadEvent) => { if (pending.current.size) { event.preventDefault(); event.returnValue = ""; } };
+    const restore = (event: Event) => {
+      const rows = (event as CustomEvent<PhotoValue[]>).detail;
+      if (!Array.isArray(rows) || pending.current.size) return;
+      const values = rows.filter(row => typeof row.url === "string" && (row.url.startsWith("/website-catalog-media/") || row.url.startsWith("/images/") || /^https?:\/\//.test(row.url))).slice(0, limit);
+      commit((values.length ? values : [{ url: "", alt: "" }]).map(row => ({ ...row, id: crypto.randomUUID() })));
+    };
+    form.addEventListener("catalog-restore-photos", restore);
     form.addEventListener("submit", submit); window.addEventListener("beforeunload", warn);
-    return () => { form.removeEventListener("submit", submit); window.removeEventListener("beforeunload", warn); };
+    return () => { form.removeEventListener("catalog-restore-photos", restore); form.removeEventListener("submit", submit); window.removeEventListener("beforeunload", warn); };
   }, [root]);
   const chosen = slots.filter((slot) => slot.url);
   return <div className="eb-photo-field">

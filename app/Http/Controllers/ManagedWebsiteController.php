@@ -16,8 +16,10 @@ use App\Services\ManagedWebsite\ManagedWebsiteAccessService;
 use App\Services\ManagedWebsite\ManagedWebsiteDomainService;
 use App\Services\ManagedWebsite\ManagedWebsiteService;
 use App\Services\ManagedWebsite\WebsiteCommerceService;
+use App\Services\ManagedWebsite\WebsitePageAddresses;
 use App\Services\ManagedWebsite\WebsitePilotService;
 use App\Services\ManagedWebsite\WebsiteStarterCatalog;
+use App\Services\ManagedWebsite\WebsiteThemeLibrary;
 use App\Services\Mobile\TenantMobileSupportService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -38,12 +40,16 @@ class ManagedWebsiteController extends Controller
         $checklist = $pilot->checklist($site, $setup);
         $policy = app(\App\Services\ManagedWebsite\ManagedWebsiteSelfServicePolicy::class);
         $presentation = app(\App\Services\ManagedWebsite\WebsiteStorefrontPresentation::class);
+        $library = app(WebsiteThemeLibrary::class);
 
         return view('managed-website.index', [
             'tenant' => $tenant,
             'site' => $site,
             'pages' => $site?->pages ?? collect(),
             'templates' => $this->templates(),
+            'savedDesigns' => $site ? $library->saved($site)->get() : collect(),
+            'designRevision' => $site ? $library->revision($site) : null,
+            'addressLinks' => $site ? WebsitePageAddresses::links($site) : [],
             'isEditorEnabled' => $websites->editorEnabledFor($tenant),
             'canViewDrafts' => $websites->draftViewingEnabledFor($tenant),
             'canPublishSite' => $websites->publishingEnabled() && $access->canPublish($tenant, $request->user())
@@ -149,7 +155,7 @@ class ManagedWebsiteController extends Controller
         $site = TenantSite::query()->forTenant($tenant)->with(['pages.draftVersion', 'pages.publishedVersion', 'draftSiteVersion', 'publishedSiteVersion'])->findOrFail($page->tenant_site_id);
 
         return view('managed-website.editor', compact('tenant', 'site', 'page') + [
-            'pages' => $site->pages,
+            'pages' => $site->pages->reject(fn ($item) => WebsitePageAddresses::hidden($site, $item)),
             'theme' => $websites->siteVersion($site, true),
             'isPublishingEnabled' => $websites->publishingEnabled(),
             'canPublishSite' => $websites->publishingEnabled()
@@ -158,9 +164,7 @@ class ManagedWebsiteController extends Controller
                     || app(\App\Services\ManagedWebsite\ManagedWebsiteSelfServicePolicy::class)->eligible($tenant)),
             'trial' => app(\App\Services\ManagedWebsite\ManagedWebsiteSelfServicePolicy::class)->trial($tenant),
             'relatedPhotos' => app(WebsiteStarterCatalog::class)->photos($tenant),
-            'retailShopAvailable' => app(\App\Services\ManagedWebsite\ManagedWebsiteSelfServicePolicy::class)->eligible($tenant)
-                && app(\App\Services\ManagedWebsite\WebsiteStorefrontPresentation::class)->capabilities($site, $request, true)['is_retail_starter']
-                && WebsiteProduct::query()->forTenant($tenant)->where('tenant_site_id', $site->id)->where('status', 'active')->exists(),
+            'retailShopAvailable' => WebsiteProduct::query()->forTenant($tenant)->where('tenant_site_id', $site->id)->whereIn('status', ['draft', 'active'])->exists(),
         ]);
     }
 
@@ -357,8 +361,15 @@ class ManagedWebsiteController extends Controller
         $data = $request->validate([
             'theme_key' => ['required', 'string', Rule::in(collect($websites->themes($tenant))->pluck('key')->all())],
             'replace_confirmed' => ['accepted'],
+            'revision' => ['sometimes', 'string', 'size:64'],
         ]);
-        $websites->applyTheme($site, (string) $data['theme_key'], $request->user(), $site->setup?->contact_name);
+        DB::transaction(function () use ($site, $websites, $data, $request): void {
+            $site = TenantSite::query()->whereKey($site->id)->where('tenant_id', $site->tenant_id)->lockForUpdate()->firstOrFail();
+            $library = app(WebsiteThemeLibrary::class);
+            abort_if(isset($data['revision']) && ! hash_equals($library->revision($site), $data['revision']), 409, 'Your draft changed. Reload Website to review it.');
+            $library->store($site, $request->user(), $library->snapshot($site), 'Before design change · '.now()->format('M j, H:i'));
+            $websites->applyTheme($site, (string) $data['theme_key'], $request->user(), $site->setup?->contact_name);
+        });
 
         return back()->with('status', 'Theme applied as a draft. Review it in the editor before publishing.');
     }
@@ -466,7 +477,7 @@ class ManagedWebsiteController extends Controller
         ]);
         $websites->withDraftWriteLock($site, function () use ($site, $tenant, $data, $request, $websites): void {
             $websites->assertTrialPageCapacity($site, 1);
-            abort_if($site->pages()->where('slug', $data['slug'])->exists(), 422, 'That page address is already in use.');
+            WebsitePageAddresses::assertFree($site, $data['slug']);
             $page = TenantSitePage::query()->create([
                 'tenant_id' => $tenant->id, 'tenant_site_id' => $site->id, 'slug' => $data['slug'],
                 'page_type' => $data['page_type'], 'title' => $data['title'], 'is_navigation_visible' => true,
@@ -487,9 +498,10 @@ class ManagedWebsiteController extends Controller
         abort_unless((int) $page->tenant_id === (int) $tenant->id, 404);
         abort_if($page->slug === '/', 422, 'The Home page cannot be deleted.');
         $site = TenantSite::query()->forTenant($tenant)->findOrFail($page->tenant_site_id);
-        $websites->withDraftWriteLock($site, fn () => $page->delete());
+        $data = $request->validate(['site_version' => 'required|integer|min:1']);
+        app(WebsitePageAddresses::class)->change($site, $page, $request->user(), null, true, (int) $data['site_version']);
 
-        return back()->with('status', 'Page removed.');
+        return back()->with('status', 'Page removed from your private draft. Publish to take it offline, or restore it from Pages.');
     }
 
     public function savePage(Request $request, TenantSitePage $page, ManagedWebsiteService $websites): RedirectResponse
@@ -605,9 +617,9 @@ class ManagedWebsiteController extends Controller
     protected function draftPreviewLinks(TenantSite $site): array
     {
         return $site->pages
-            ->filter(fn (TenantSitePage $candidate): bool => (int) $candidate->tenant_id === (int) $site->tenant_id)
+            ->filter(fn (TenantSitePage $candidate): bool => (int) $candidate->tenant_id === (int) $site->tenant_id && ! WebsitePageAddresses::hidden($site, $candidate))
             ->mapWithKeys(function (TenantSitePage $candidate) use ($site): array {
-                $path = trim('/'.trim((string) $candidate->slug, '/'), '/');
+                $path = trim('/'.trim(WebsitePageAddresses::slug($site, $candidate), '/'), '/');
                 $path = $path === '' ? '/' : '/'.$path;
 
                 return [$path => route('managed-website.editor.preview.site', ['page' => $candidate, 'tenant' => $site->tenant->slug])];
