@@ -90,6 +90,27 @@ test('public shopping guides respect each saved operator policy and leave checko
     $this->get($site.'unknown')->assertNotFound();
 });
 
+test('Shopify privacy disclosures and the request link remain public alongside an operator policy', function (): void {
+    $site = 'https://marketsandmakers.test';
+    $privacy = $site.'/policies/privacy';
+    $notice = 'Connecting a Shopify store';
+
+    $this->get($privacy)->assertOk()
+        ->assertSeeText($notice)
+        ->assertSeeText('IP address and a checkout reference')
+        ->assertSeeText('calculate commissions')
+        ->assertSeeText('Access and deletion requests')
+        ->assertSee('href="'.$site.'/help">Help &amp; Support</a>', false);
+    $this->get($site.'/help')->assertOk()->assertSeeText('Sign in to contact support');
+    $this->assertDatabaseCount('marketplace_settings', 0);
+
+    app(MarketplaceAccess::class)->settings()->update(['privacy_policy' => 'Our marketplace policy.']);
+    $this->get($privacy)->assertOk()->assertSeeTextInOrder(['Our marketplace policy.', $notice, 'Access and deletion requests']);
+    foreach (['shipping', 'return'] as $type) {
+        $this->get($site.'/policies/'.$type)->assertOk()->assertDontSeeText($notice);
+    }
+});
+
 test('home presents destinations while legacy feed links keep their original intent', function (): void {
     $site = 'https://marketsandmakers.test';
     $fixture = marketsFixture();

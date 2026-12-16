@@ -5,6 +5,7 @@ namespace App\Services\Marketplace;
 use App\Models\Marketplace\ChannelVariant;
 use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\Operation;
+use App\Models\Marketplace\Setting;
 use App\Models\ShopifyStore;
 use Firebase\JWT\JWT;
 use Firebase\JWT\Key;
@@ -20,6 +21,10 @@ class EvergroveChannelInstallation
     public const CHANNELS = 'query MMChannelConnections($after:String) { channels(first:50, after:$after) { nodes { id accountId specificationHandle activeRegions } pageInfo { hasNextPage endCursor } } }';
 
     public const CREATE = 'mutation MMChannelCreate($input:ChannelCreateInput!) { channelCreate(input:$input) { channel { id accountId specificationHandle activeRegions } userErrors { code } } }';
+
+    public const CONNECTION = 'query MMChannelConnection($id:ID!) { shop { id myshopifyDomain } currentAppInstallation { app { id apiKey } } channel(id:$id) { id accountId specificationHandle } }';
+
+    public const DELETE = 'mutation MMChannelDelete($id:ID!) { channelDelete(id:$id) { deletedId userErrors { code } } }';
 
     public const PUBLICATIONS = 'query MMChannelPublications($after:String) { publications(first:15, after:$after, catalogType:APP) { nodes { id channels(first:20) { nodes { id } pageInfo { hasNextPage endCursor } } } pageInfo { hasNextPage endCursor } } }';
 
@@ -80,7 +85,12 @@ class EvergroveChannelInstallation
         return $row?->status;
     }
 
-    public const PUBLISHED = 'query MarketPublished($id:ID!) { publishedProductsCount(publicationId:$id) { count precision } }';
+    public const PUBLISHED = 'query MarketPublished($id:ID!, $after:String) {
+        publishedProductsCount(publicationId:$id) { count precision }
+        publication(id:$id) { id products(first:50,after:$after) {
+            nodes { legacyResourceId } pageInfo { hasNextPage endCursor }
+        } }
+    }';
 
     /** Only public maker details are exposed in the signed admin frame. */
     public function panel(string $domain): array
@@ -92,14 +102,27 @@ class EvergroveChannelInstallation
         if (! in_array($state, ['connected', 'prepared', 'renewal_required'], true) || ($row?->payload['domain'] ?? null) !== $domain) {
             return $panel;
         }
-        $maker = Maker::where('status', 'approved')->find($row->payload['maker_id'] ?? 0);
+        $maker = Maker::find($row->payload['maker_id'] ?? 0);
         if (! $maker || ($panel['direct'] ? (int) $row->subject_id !== $maker->id : (int) ($row->payload['tenant_id'] ?? 0) !== (int) $maker->tenant_id)) {
             $panel['state'] = 'review';
 
             return $panel;
         }
+        if ($maker->status !== 'approved') {
+            $panel['state'] = $maker->status === 'pending' ? 'pending' : 'review';
+
+            return $panel;
+        }
         $panel['profile'] = ['id' => $maker->id, 'name' => $maker->name, 'slug' => $maker->slug, 'retail' => $maker->hasRetailFeeBenefit()];
         if ($state === 'connected') {
+            if (config('marketplace.host') && \Illuminate\Support\Facades\Route::has('marketplace.public.channel.disconnect')) {
+                $handle = Str::random(56);
+                cache()->put('mm-shopify-disconnect:'.hash('sha256', $handle), $this->connectionIdentity($row), now()->addMinutes(20));
+                $panel['disconnectUrl'] = route('marketplace.public.channel.disconnect', $handle);
+            }
+            if ($panel['direct']) {
+                $panel += ShopifyProductFeedback::panel($row);
+            }
             $items = ChannelVariant::publiclyVisible()->where('maker_id', $maker->id)->where('shop_domain', $domain);
             $panel['visible'] = ($panel['direct'] ? $items->where('channel_installation_id', $row->id) : $items->where('shopify_store_id', $row->subject_id))->distinct()->count('product_id');
             $panel['sandbox'] = ($row->payload['mode'] ?? null) === 'test';
@@ -109,16 +132,38 @@ class EvergroveChannelInstallation
         return $panel;
     }
 
-    public function publicationCount(string $token): array
+    public function publicationCount(string $token, ?string $after = null): array
     {
         $domain = $this->signedShop($token);
         $settings = $this->settings($domain);
         abort_unless(($settings['enabled'] ?? false) && filled($settings['publication_gid'] ?? null), 423);
-        $result = app(MarketplaceHostedShopify::class)->graph($domain, $settings, self::PUBLISHED, ['id' => $settings['publication_gid']]);
+        $result = app(MarketplaceHostedShopify::class)->graph($domain, $settings, self::PUBLISHED, ['id' => $settings['publication_gid'], 'after' => $after]);
         $count = $result['publishedProductsCount'] ?? [];
         abort_unless(is_int($count['count'] ?? null) && $count['count'] >= 0 && in_array($count['precision'] ?? null, ['EXACT', 'AT_LEAST'], true), 503);
 
-        return ['count' => $count['count'], 'exact' => $count['precision'] === 'EXACT'];
+        // Build Shopify's bulk editor link from this installation's publication only.
+        $publication = $result['publication'] ?? [];
+        $products = $publication['products'] ?? [];
+        abort_unless(($publication['id'] ?? null) === $settings['publication_gid'] && is_array($products['nodes'] ?? null), 503);
+        $ids = [];
+        foreach ($products['nodes'] as $node) {
+            $id = (string) ($node['legacyResourceId'] ?? '');
+            abort_unless(preg_match('/^[1-9][0-9]{0,19}$/D', $id), 503);
+            $ids[] = $id;
+        }
+        $next = null;
+        if ($products['pageInfo']['hasNextPage'] ?? false) {
+            $next = $products['pageInfo']['endCursor'] ?? null;
+            abort_unless(is_string($next) && filled($next) && $next !== $after && $ids, 503);
+        }
+        $store = '/store/'.Str::before($domain, '.');
+        $editor = $ids ? 'https://admin.shopify.com'.$store.'/bulk/product?'.http_build_query([
+            'resource_name' => 'Product', 'edit' => 'status,sales_channels,variants.price',
+            'return_to' => $store.'/products', 'ids' => implode(',', $ids),
+        ]) : null;
+
+        return ['count' => $count['count'], 'exact' => $count['precision'] === 'EXACT',
+            'editor' => $editor, 'size' => count($ids), 'next' => $next];
     }
 
     public function makerStatus(Maker $maker, ShopifyStore $store): string
@@ -151,7 +196,9 @@ class EvergroveChannelInstallation
     {
         $claims = $this->sessionClaims($sessionToken);
         $handle = Str::random(56);
-        cache()->put('mm-shopify-handoff:'.hash('sha256', $handle), ['domain' => $claims->shop, 'staff' => $claims->staff], now()->addMinutes(30));
+        $prior = $this->installation($claims->shop)->first()?->payload;
+        cache()->put('mm-shopify-handoff:'.hash('sha256', $handle), ['domain' => $claims->shop, 'staff' => $claims->staff,
+            'prior' => [$prior['installed_at'] ?? null, $prior['channel_gid'] ?? null]], now()->addMinutes(30));
 
         return $handle;
     }
@@ -173,6 +220,8 @@ class EvergroveChannelInstallation
             abort_unless($maker->status === 'approved' && $maker->memberships()->where('identity_id', $owner)->where('active', true)->where('role', 'owner')->exists(), 403);
             Operation::firstOrCreate(['uuid' => $this->key($domain)], ['subject_id' => $maker->id, 'kind' => 'mm_direct_store_install', 'status' => 'prepared', 'payload' => []]);
             $row = $this->installation($domain)->lockForUpdate()->firstOrFail();
+            // An earlier grant or link page must not undo a later disconnect.
+            abort_unless(($intent['prior'] ?? null) === [$row->payload['installed_at'] ?? null, $row->payload['channel_gid'] ?? null], 410);
             // An owner returning from Shopify can resume an expired workspace
             // request only for the same maker, tenant and permanent retail shop.
             if ($row->kind === 'mm_hosted_store_install') {
@@ -400,10 +449,60 @@ class EvergroveChannelInstallation
         return array_diff_key($data, array_flip(['access_token', 'refresh_token', 'storefront_token', 'expires_at', 'refresh_expires_at']));
     }
 
+    private function connectionIdentity(Operation $row): array
+    {
+        // Keep credentials out of the handoff. A replacement connection must have its own confirmation.
+        return ['installation' => $row->id, 'kind' => $row->kind, 'subject' => $row->subject_id,
+            ...array_intersect_key($row->payload, array_flip(['domain', 'maker_id', 'tenant_id', 'shop_gid', 'channel_gid', 'publication_gid', 'installed_at']))];
+    }
+
+    public function disconnectIntent(string $handle): array
+    {
+        $intent = cache()->get('mm-shopify-disconnect:'.hash('sha256', $handle));
+        abort_unless(is_array($intent), 410, 'Open Markets & Makers in Shopify to get a new confirmation link.');
+        $row = $this->installation($intent['domain'])->first();
+        abort_unless($row?->status === 'connected' && $this->connectionIdentity($row) === $intent, 410);
+
+        return $intent;
+    }
+
+    public function disconnect(string $handle, Maker $maker, int $owner): void
+    {
+        $intent = $this->disconnectIntent($handle);
+        $domain = $intent['domain'];
+        abort_unless($maker->id === (int) $intent['maker_id'] && $maker->memberships()->where('identity_id', $owner)->where('active', true)->where('role', 'owner')->exists(), 403);
+        $settings = $this->settings($domain);
+        abort_unless(($settings['enabled'] ?? false) && $settings['installation_id'] === $intent['installation']
+            && $settings['maker_id'] === $maker->id && preg_match('~^gid://shopify/Channel/[1-9][0-9]*$~D', $intent['channel_gid']), 409);
+        $id = $intent['channel_gid'];
+        $data = $this->graph($domain, $settings['admin_token'], self::CONNECTION, compact('id'));
+        abort_unless(data_get($data, 'shop.id') === $intent['shop_gid'] && data_get($data, 'shop.myshopifyDomain') === $domain
+            && data_get($data, 'currentAppInstallation.app.apiKey') === config('evergrove_channel.client_id')
+            && data_get($data, 'currentAppInstallation.app.id') === 'gid://shopify/App/'.config('evergrove_channel.app_id')
+            && array_key_exists('channel', $data), 409);
+        // A lost deletion response can leave the channel already absent on an explicit retry.
+        $channel = $data['channel'];
+        abort_unless($channel === null || (($channel['id'] ?? null) === $id && ($channel['accountId'] ?? null) === 'maker-'.$maker->id
+            && ($channel['specificationHandle'] ?? null) === config('evergrove_channel.specification')), 409);
+        DB::transaction(function () use ($maker, $owner, $intent, $domain, $settings, $id, $channel): void {
+            $launch = Setting::lockForUpdate()->find(1);
+            $row = $this->installation($domain)->lockForUpdate()->first();
+            abort_unless($row?->status === 'connected' && $this->connectionIdentity($row) === $intent
+                && $row->payload['access_token'] === $settings['admin_token'], 409);
+            abort_unless($maker->memberships()->where('identity_id', $owner)->where('active', true)->where('role', 'owner')->lockForUpdate()->first(), 403);
+            if ($channel !== null) {
+                $result = $this->graph($domain, $settings['admin_token'], self::DELETE, compact('id'))['channelDelete'] ?? [];
+                abort_unless(($result['userErrors'] ?? null) === [] && ($result['deletedId'] ?? null) === $id, 502);
+            }
+            $this->clearConnection($row, $launch, false);
+        });
+        cache()->forget('mm-shopify-disconnect:'.hash('sha256', $handle));
+    }
+
     public function revoke(string $domain, string $shopId, int $triggeredAt, bool $redact): void
     {
         DB::transaction(function () use ($domain, $shopId, $triggeredAt, $redact): void {
-            $launch = \App\Models\Marketplace\Setting::lockForUpdate()->find(1);
+            $launch = Setting::lockForUpdate()->find(1);
             $row = $this->installation($domain)->lockForUpdate()->first();
             if (! $row || ($row->payload['shop_gid'] ?? null) !== 'gid://shopify/Shop/'.$shopId || $row->payload['installed_at'] > $triggeredAt) {
                 return;
@@ -423,21 +522,26 @@ class EvergroveChannelInstallation
                     return;
                 }
             }
-            $enabled = $launch?->readiness['live_shopify_installations'] ?? [];
-            if ($row->kind === 'mm_direct_store_install') {
-                // Reinstalling a revoked shop must never reactivate the prior merchant's choices.
-                ChannelVariant::where('channel_installation_id', $row->id)->update(['visible' => false, 'snapshot' => null]);
-            }
-            if ($row->kind === 'mm_direct_store_install' && in_array((int) $row->id, $enabled, true)) {
-                $launch->update(['readiness' => [...$launch->readiness,
-                    'live_shopify_installations' => array_values(array_diff($enabled, [$row->id])),
-                    'launch_version' => 1 + ($launch->readiness['launch_version'] ?? 0)]]);
-            }
-            if ($redact) {
-                $row->delete();
-            } else {
-                $row->update(['status' => 'revoked', 'payload' => array_intersect_key($row->payload, array_flip(['shop_gid', 'installed_at']))]);
-            }
+            $this->clearConnection($row, $launch, $redact);
         });
+    }
+
+    private function clearConnection(Operation $row, ?Setting $launch, bool $redact): void
+    {
+        $enabled = $launch?->readiness['live_shopify_installations'] ?? [];
+        if ($row->kind === 'mm_direct_store_install') {
+            // Reinstalling a revoked shop must never reactivate the prior merchant's choices.
+            ChannelVariant::where('channel_installation_id', $row->id)->update(['visible' => false, 'snapshot' => null]);
+        }
+        if ($row->kind === 'mm_direct_store_install' && in_array((int) $row->id, $enabled, true)) {
+            $launch->update(['readiness' => [...$launch->readiness,
+                'live_shopify_installations' => array_values(array_diff($enabled, [$row->id])),
+                'launch_version' => 1 + ($launch->readiness['launch_version'] ?? 0)]]);
+        }
+        if ($redact) {
+            $row->delete();
+        } else {
+            $row->update(['status' => 'revoked', 'payload' => array_intersect_key($row->payload, array_flip(['shop_gid', 'installed_at']))]);
+        }
     }
 }

@@ -4,10 +4,12 @@
     $workspace = $profile ? $market.'/maker/'.$profile['id'] : $market.'/account';
     $connected = $state === 'connected' && $profile;
 @endphp
-<section class="account" aria-label="Markets & Makers account">
+<s-section accessibilityLabel="Markets & Makers account">
     <header>
         <img src="/images/marketplace/markets-makers-wordmark.png?v=tent" alt="Markets &amp; Makers" width="178" height="60">
-        <span class="status">{{ $connected ? 'Shop connected' : ($state === 'prepared' ? 'Awaiting approval' : 'Setup') }}</span>
+        <s-badge tone="{{ $connected ? 'success' : 'info' }}">{{ $connected ? 'Shop connected' : match ($state) {
+            'prepared' => 'Ready to confirm', 'pending' => 'Pending review', default => 'Setup',
+        } }}</s-badge>
     </header>
     <div class="identity">
         <h1 tabindex="-1">{{ $connected ? $profile['name'] : match($state) {
@@ -15,11 +17,18 @@
             'expired' => 'Request expired',
             'renewal_required' => 'Reconnect your shop',
             'review' => 'Check your maker profile',
+            'pending' => 'Maker application in review',
             'revoked' => 'Shop disconnected',
             default => 'Connect your shop'
         } }}</h1>
         <p class="domain">{{ $shop }}</p>
     </div>
+    @if(!$connected)
+        <s-banner tone="info" heading="Who can connect">
+            You must own an approved maker profile. Your Shopify store needs an active US market and USD as its store currency.
+            Submit your profile for review in Markets &amp; Makers. You can connect after approval.
+        </s-banner>
+    @endif
     @if($connected)
         @if($sandbox)
             <s-banner tone="info">Development store · Test orders only. {{ $visible ? 'No real payments or payouts.' : 'Choose a product to get started.' }}</s-banner>
@@ -30,10 +39,14 @@
         @endif
     @elseif($state === 'prepared' && $profile)
         <p>Link this store to <strong>{{ $profile['name'] }}</strong>. You choose what appears on your maker page. Connecting won’t turn on paid checkout.</p>
-        <button class="primary" id="connect" type="button">Confirm connection</button>
-    @elseif($state === 'review')
-        <s-banner tone="warning">An approved maker profile is required. Check your profile status in Markets &amp; Makers.</s-banner>
-        <a class="primary" target="_top" href="{{ $market }}/account">Review my account</a>
+        <s-button variant="primary" id="connect">Confirm connection</s-button>
+    @elseif(in_array($state, ['review', 'pending'], true))
+        @if($state === 'pending')
+            <s-banner tone="info">Your application is pending. Product publishing stays paused until Markets &amp; Makers approves your profile. Check your account for updates.</s-banner>
+        @else
+            <s-banner tone="warning">This maker profile is unavailable for publishing. Check your account for any changes needed before reconnecting.</s-banner>
+        @endif
+        <s-button variant="primary" target="_top" href="{{ $market }}/account">Review my account</s-button>
     @else
         @if($state === 'expired')
             <s-banner tone="warning">The 30-minute approval window ended. Start a new request for this shop.</s-banner>
@@ -45,53 +58,102 @@
             <p>Sign in and choose your approved maker profile. Then come back to Shopify to confirm. You decide which products to share.</p>
         @endif
         @if($state === 'revoked' && !$direct)
-            <a class="primary" href="{{ $market }}/account" target="_top">Open maker workspace</a>
+            <s-button variant="primary" href="{{ $market }}/account" target="_top">Open maker workspace</s-button>
         @else
-            <button id="start" class="primary" type="button" disabled>Preparing secure link…</button>
-            <a id="continue" class="primary" hidden target="_top" rel="noreferrer">{{ $state === 'expired' ? 'Start a new request' : 'Connect my maker profile' }}</a>
+            <s-button id="start" variant="primary" disabled>Preparing secure link…</s-button>
+            <span hidden><s-button id="continue" variant="primary" target="_top">{{ $state === 'expired' ? 'Start a new request' : 'Connect my maker profile' }}</s-button></span>
         @endif
     @endif
-</section>
+</s-section>
 @if($connected)
-    <div class="cards">
-        <s-section>
+    <div class="annotated">
+        <aside>
+            <h2>Products</h2>
+            <p>{{ $direct ? 'Publish products to Markets & Makers in Shopify, then choose the options to share.' : 'Check the products you want on your maker page. Publish them to this channel in Shopify for checkout.' }}</p>
+        </aside>
+        <s-section heading="Publishing">
             <div class="content">
-                <h2>Products</h2>
                 <div class="measure"><span>Published to this channel</span><strong id="published" role="status">Checking…</strong></div>
                 <div class="measure"><span>Visible on your page</span><strong>{{ $visible }}</strong></div>
-                <div id="publish-error" hidden><p>Couldn’t verify the published count. Check this channel in Shopify Products.</p><button id="refresh" type="button">Check again</button></div>
-                <p>{{ $direct ? 'Publish products to Markets & Makers in Shopify, then choose the options to share.' : 'Check the products you want on your maker page. Publish them to this channel in Shopify for checkout.' }}</p>
-                <a class="primary" href="{{ $workspace.($direct ? '/bring' : '/store-catalog') }}" target="_blank" rel="noopener">Choose products</a>
-                <a class="quiet" href="shopify://admin/products" target="_top">Manage Shopify products</a>
+                <div id="publish-error" hidden>
+                    <s-banner tone="warning">Couldn’t load published products. Check this channel in Shopify Products.</s-banner>
+                    <s-button id="refresh">Check again</s-button>
+                </div>
+                <s-banner id="no-products" tone="info" hidden>To publish your first product, select Markets &amp; Makers in the product’s sales channels and save.</s-banner>
+                @if(!$visible)
+                    <s-banner id="none-visible" tone="info" hidden>Nothing is visible to shoppers yet. Choose products for your maker page, then check seller setup.</s-banner>
+                @endif
+                @if(!empty($publishingIssues))
+                    <s-banner tone="warning">
+                        {{ $publishingIssueCount === 1 ? '1 product needs attention' : $publishingIssueCount.' products need attention' }}
+                        <ul>
+                            @foreach($publishingIssues as $productId => $message)
+                                <li><a target="_top" href="shopify://admin/products/{{ $productId }}">Product #{{ $productId }}</a> — {{ $message }}</li>
+                            @endforeach
+                        </ul>
+                        @if($publishingIssueCount > count($publishingIssues))
+                            <p>Showing the first {{ count($publishingIssues) }}. Review the remaining products in Shopify.</p>
+                        @endif
+                    </s-banner>
+                @endif
+                @if(!empty($feedbackPending))
+                    <s-banner tone="info">Shopify hasn’t confirmed all product updates. We’ll retry at the next catalog sync.</s-banner>
+                @endif
+                <s-stack direction="inline" gap="small">
+                    <s-button variant="primary" href="{{ $workspace.($direct ? '/bring' : '/store-catalog') }}" target="_blank">Choose products</s-button>
+                    <span hidden><s-button id="bulk-edit" target="_blank">Bulk edit published products</s-button></span>
+                    <span hidden><s-button id="next-page">Next products</s-button></span>
+                    <span hidden><s-button id="first-page">First products</s-button></span>
+                    <s-button variant="tertiary" href="shopify://admin/products" target="_top">Manage Shopify products</s-button>
+                </s-stack>
             </div>
         </s-section>
-        <s-section>
+    </div>
+    <div class="annotated">
+        <aside>
+            <h2>Checkout &amp; earnings</h2>
+            <p>Your store collects payment, fulfills orders and handles returns. Your processor charges card fees separately.</p>
+        </aside>
+        <s-section heading="Sales">
             <div class="content">
-                <h2>Checkout &amp; earnings</h2>
                 <div class="measure"><span>Marketplace commission</span><strong>{{ $rates[$profile['retail'] ? 'retail' : 'standard'] }}</strong></div>
-                <p>Shopify pays your store. Your processor charges card fees separately. Commission applies to merchandise after refunds, excluding shipping and tax.</p>
-                <a class="secondary" href="{{ $workspace }}/launch" target="_blank" rel="noopener">Review seller setup</a>
-                <a class="quiet" href="{{ $workspace }}/channel-orders" target="_blank" rel="noopener">Sales &amp; commissions</a>
+                <p>No monthly fee. Commission applies to merchandise after refunds, excluding shipping and tax.</p>
+                <s-stack direction="inline" gap="small">
+                <s-button href="{{ $workspace }}/launch" target="_blank">Review seller setup</s-button>
+                <s-button href="{{ $workspace }}/channel-orders" target="_blank">Sales &amp; commissions</s-button>
                 @if(config('evergrove_channel.paid_enabled'))
-                    <a class="quiet" href="https://admin.shopify.com/store/{{ Str::before($shop, '.') }}/charges/{{ config('evergrove_channel.handle') }}/pricing_plans" target="_top">Review Shopify billing</a>
+                    <s-button href="https://admin.shopify.com/store/{{ Str::before($shop, '.') }}/charges/{{ config('evergrove_channel.handle') }}/pricing_plans" target="_top">Review Shopify billing</s-button>
                 @endif
+                </s-stack>
             </div>
         </s-section>
     </div>
 @else
     <p class="fees">Commission is {{ $rates['standard'] }} on merchandise or {{ $rates['retail'] }} with verified Retail. Your processor charges card fees separately. Paid checkout requires a separate agreement.</p>
 @endif
+<s-section heading="Terms and conditions">
+    <s-stack direction="inline" gap="base">
+        <s-link target="_blank" href="{{ $market }}/seller-fees">Selling terms &amp; fees</s-link>
+        @if($profile)
+            <s-link target="_blank" href="{{ $workspace }}?tab=agreements">Your rate agreements</s-link>
+        @endif
+        <s-link target="_blank" href="{{ $market }}/policies/privacy">Privacy policy</s-link>
+    </s-stack>
+</s-section>
 <footer>
     @if($connected)
         <a target="_blank" rel="noopener" href="{{ $market }}/makers/{{ $profile['slug'] }}?section=products&amp;visitor=1">View my shop</a>
     @else
         <a target="_blank" rel="noopener" href="{{ $market }}">Explore Markets &amp; Makers</a>
     @endif
-    <a target="_blank" rel="noopener" href="{{ $market }}/seller-fees">Selling terms &amp; fees</a>
     @if($connected)
         <details>
             <summary>Connection settings</summary>
-            <p>To disconnect, select Markets &amp; Makers in Shopify settings and confirm the uninstall there. This stops new orders through this connection. Existing orders still need fulfillment.</p>
+            @if(!empty($disconnectUrl))
+                <p>The maker account owner can disconnect this shop and stop new orders. Existing orders still need fulfillment.</p>
+                <a href="{{ $disconnectUrl }}" target="_blank" rel="noopener noreferrer">Disconnect maker account</a>
+            @endif
+            <p>To uninstall the channel, select Markets &amp; Makers in Shopify settings and confirm removal.</p>
             <a href="shopify://admin/settings/apps" target="_top">Manage connection in Shopify</a>
         </details>
     @endif

@@ -7,7 +7,7 @@ embedded = true
 automatically_update_urls_on_dev = false
 
 [access_scopes]
-scopes = "read_products,read_product_listings,read_publications,read_orders,unauthenticated_read_product_listings,unauthenticated_write_checkouts,unauthenticated_read_checkouts"
+scopes = "read_products,read_product_listings,read_publications,read_orders,write_resource_feedbacks,unauthenticated_read_product_listings,unauthenticated_write_checkouts,unauthenticated_read_checkouts"
 use_legacy_install_flow = false
 
 [auth]
@@ -18,6 +18,7 @@ api_version = "2026-10"
 
 [[webhooks.subscriptions]]
 topics = ["app/uninstalled"]
+include_fields = ["id", "myshopify_domain"]
 uri = "https://app.theeverbranch.com/integrations/markets-and-makers/channel/webhooks"
 
 [[webhooks.subscriptions]]
@@ -25,7 +26,13 @@ compliance_topics = ["customers/data_request", "customers/redact", "shop/redact"
 uri = "https://app.theeverbranch.com/integrations/markets-and-makers/channel/webhooks"
 
 [[webhooks.subscriptions]]
-topics = ["orders/paid", "orders/updated", "orders/cancelled", "refunds/create"]
+topics = ["orders/paid", "orders/updated", "orders/cancelled"]
+include_fields = ["id", "updated_at", "note_attributes"]
+uri = "https://app.theeverbranch.com/webhooks/marketplace/channel-orders/shopify"
+
+[[webhooks.subscriptions]]
+topics = ["refunds/create"]
+include_fields = ["id", "order_id"]
 uri = "https://app.theeverbranch.com/webhooks/marketplace/channel-orders/shopify"
 
 [[webhooks.subscriptions]]

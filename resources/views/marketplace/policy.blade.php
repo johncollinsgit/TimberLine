@@ -49,10 +49,27 @@
                 </section>
                 <section>
                     <h2>Orders and fulfillment</h2>
-                    <p>For marketplace orders, the payment service handles checkout. The marketplace records order items, payment and fulfillment status, the checkout email and any shipping address. Makers fulfilling their items can see the contact and delivery details they need. Marketplace staff can review orders and refunds. These details stay off public maker and market pages. For a connected Shopify checkout, the maker’s store collects payment and confirms the order, refund and fulfillment status with Markets &amp; Makers. You can open the maker’s confirmation for delivery or return help.</p>
+                    <p>For marketplace orders, the payment service handles checkout. The marketplace records order items, payment and fulfillment status, the checkout email and any shipping address. Makers fulfilling their items can see the contact and delivery details they need. Marketplace staff can review orders and refunds. These details stay off public maker and market pages.</p>
                 </section>
                 @break
         @endswitch
+    @endif
+    @if($type === 'privacy')
+        <section id="shopify">
+            <h2>Connecting a Shopify store</h2>
+            <p>When you connect a store, Evergrove Software uses your Shopify store domain, store and staff IDs, and maker account to verify the connection. We store encrypted access tokens to keep your catalog and order information up to date.</p>
+            <p>You choose which products to publish to Markets &amp; Makers. We use the product descriptions, photos, options, prices and availability from Shopify to show those items to shoppers. To stop sharing an item, remove it from the channel in Shopify. Uninstalling the channel revokes its access to your store.</p>
+        </section>
+        <section>
+            <h2>Checking out with a Shopify store</h2>
+            <p>When you continue to a maker’s Shopify checkout, we send Shopify your selected items, quantities, IP address and a checkout reference to create your cart and match it to the order. The maker’s store collects payment and handles delivery and returns. Its privacy policy applies to the information you enter there.</p>
+            <p>We link the checkout to your signed-in account or guest session. We use the Shopify order number and ID, items, quantities, totals, refunds and payment and fulfillment status to show your receipt, report sales to the maker and calculate commissions. If you followed a product link in a maker’s video, we may count the sale toward that video’s sales totals.</p>
+        </section>
+        <section>
+            <h2>Access and deletion requests</h2>
+            <p>For a Shopify purchase, contact the maker using your order confirmation. When Shopify forwards a privacy request, we use the store, customer and order IDs it provides to locate the relevant records for review. If Shopify sends only an email address to identify the customer, we encrypt that address and use it to find the records.</p>
+            <p>To ask about your Markets &amp; Makers data or request a copy, correction or deletion, visit <a class="text-link" href="{{ route('marketplace.public.help') }}">Help &amp; Support</a>. Include the maker’s name and order number if your request concerns a purchase. Leave out passwords and payment details.</p>
+        </section>
     @endif
     @if($supportEmail)<p>Marketplace questions? <a class="text-link" href="mailto:{{ $supportEmail }}">{{ $supportEmail }}</a></p>@endif
     <nav class="inline-actions" aria-label="Shopping help">
