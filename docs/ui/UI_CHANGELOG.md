@@ -1,3 +1,10 @@
+## Travelers Rest Farmers Market · December 16, 2026
+
+The TR venue and event pages link to /Tr. The guide uses the market logo,
+the pavilion photo, the lawn opening toward the pavilion and a searchable
+2026 maker directory. The organizer desk, profile claim and video gallery
+share the guide's responsive layout. Video Studio supports a market date tag.
+
 ## Markets & Makers homepage · December 15, 2026
 
 The home header offers cross-category search. At phone widths search follows

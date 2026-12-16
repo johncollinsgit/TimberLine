@@ -18,6 +18,7 @@ class VideoStudioOptions
             'visibility' => 'nullable|in:public,unlisted',
             'timing' => 'nullable|in:now,schedule',
             'publish_at' => 'exclude_unless:timing,schedule|required|date_format:Y-m-d\TH:i',
+            'market_id' => ['nullable', 'integer', 'min:1', \Illuminate\Validation\Rule::exists('marketplace_markets', 'id')->where('status', 'published')->whereNull('superseded_by_market_id')],
             'playlist' => 'nullable|string|max:80', 'keywords' => 'nullable|string|max:500',
             'recorded_on' => 'nullable|date_format:Y-m-d', 'location' => 'nullable|string|max:100',
             'language' => 'nullable|in:en,es,fr,de,pt,it,other',
@@ -40,6 +41,7 @@ class VideoStudioOptions
 
         return [
             'visibility' => $data['visibility'] ?? 'public', 'scheduled_at' => $publish?->utc()->toIso8601String(),
+            'market_id' => $request->integer('market_id') ?: null,
             'playlist' => $data['playlist'] ?? null, 'keywords' => $data['keywords'] ?? null,
             'recorded_on' => $data['recorded_on'] ?? null, 'location' => $data['location'] ?? null,
             'language' => $data['language'] ?? 'en', 'comments' => $request->boolean('comments', true),

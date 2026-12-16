@@ -87,6 +87,7 @@
                         </div>
                         <small data-cover-note role="status">Leave blank for an automatic frame.</small>
                     </div>
+                    @include('marketplace.tr.picker', ['chosen'=>old('market_id',$prefs['market_id']??''),'markets'=>\App\Models\Marketplace\Market::where('status','published')->whereNull('superseded_by_market_id')->with('source')->orderByDesc('starts_at')->get(),'field'=>'market_id'])
                     <label>Playlist<input name="playlist" list="studio-playlists" maxlength="80" placeholder="Choose or create a playlist" value="{{ old('playlist', $prefs['playlist'] ?? '') }}"></label>
                     <datalist id="studio-playlists">@foreach($playlists as $list)<option value="{{ $list }}"></option>@endforeach</datalist>
                     <details class="studio-more"><summary>More options</summary>
