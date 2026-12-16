@@ -43,9 +43,21 @@ Missed pickup terms allow 24 to 168 hours in daily steps, default 48. Freeze the
 | Route | Payment and evidence |
 |---|---|
 | Shopify hosted | The connected store receives the order. Require a valid store, accepted fees and correct active billing meter. Reconcile attributed receipts, submitted usage, invoicing, cash and reversals separately at `/marketplace/operations/channel-commissions`. Evidence entry is manual. |
-| Markets & Makers | The marketplace receives native checkout funds. Use dedicated stock. Allocate fees and credit each maker separately, approve statements and record the actual bank transfer reference. A statement does not transfer funds. |
+| Markets & Makers | The marketplace receives native checkout funds. Use dedicated stock. Allocate fees and credit each maker separately, approve statements and record the actual bank transfer reference. Approval alone never transfers money. For an enrolled Stripe recipient, the owner can send the approved amount separately as described below. |
 | Booth sales and invoices | Participating makers receive their own in-person sales. The organizer receives booth fees. Keep customer checkout, organizer invoices, benefit tracking and cash closeout separate. |
 | Shop Pay and PayPal | Prove each merchant, domain, callback, tax and refund path independently. The existing wallet is separate from Shopify commission collection. The FedEx pilot uses Stripe cards. |
+
+### Checkout and maker payments
+
+A Shopify store connected through an Everbranch Retail workspace needs the same seller rehearsal, approval, publication, item agreement, active Shopify commission plan and individual launch switch as a direct installation. Match the store and maker before activating the channel. Removing the channel revokes its launch selection. Shopify collects the customer payment. Only attributed, confirmed live sales qualify for the usage meter. Never treat a usage event as collected revenue.
+
+At Markets & Makers checkout, processing is separate from the merchandise commission. Review payout entries after fulfillment and reconciliation. Keep existing negotiated agreements intact. For unconfigured makers use the verified bank process. Never send both a transfer and a manual payment for one statement.
+
+**Optional Stripe Connect transfers** are off by default. Enable only after Stripe confirms that the dedicated US merchant that received the direct charges can itself act as the transfer platform, with the supplier onboarded under that account. Verify provider and payout authority, and reconcile a sandbox exercise before enabling live transfers. The Everbranch platform balance cannot fund these payments.
+
+1. Store a restricted merchant credential in `MARKETPLACE_SUPPLIER_STRIPE_SECRET` with account read and transfer read/write access. Set `MARKETPLACE_SUPPLIER_ACCOUNTS` to a private JSON mapping of maker IDs to independently verified connected account IDs. Check the recipient's `marketplace_maker_id` Stripe metadata against the maker record. Set `MARKETPLACE_SUPPLIER_TRANSFERS` only after verification.
+2. Use **Supplier statements** for eligible live Stripe orders only. Review the balance and any refunds. Approve the statement. The marketplace owner verifies the displayed destination and separately confirms the transfer. A Stripe transfer credits the maker’s Stripe balance. Bank delivery is tracked separately by Stripe.
+3. An uncertain response reserves the statement. **Check original transfer** queries the same transfer group without creating a payment. If the provider returns no match, conflicting evidence, a reversal, or the statement reopens for review, pause and reconcile the original operation, ledger, and Stripe history with support. Never reuse the funds or clear a reservation to retry.
 
 ### Controls for new agreements
 

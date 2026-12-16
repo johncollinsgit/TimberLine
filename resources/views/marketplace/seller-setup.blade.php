@@ -88,9 +88,20 @@
             @endif
             @if($methods)
                 <details><summary><b>Getting paid</b><span>Review</span></summary>
-                    @if(isset($methods['shopify']))<p>Shopify pays your store directly. Confirm your commission plan and fee agreement in <a href="/maker/{{ $maker->id }}/store-catalog">your catalog</a>.</p>@endif
+                    @php($fees = \App\Services\Marketplace\MarketplaceRates::labels())
+                    <p>Marketplace commission is <strong>{{ $fees[$maker->hasRetailFeeBenefit() ? 'retail' : 'standard'] }}</strong> on merchandise under standard terms. Card fees are separate. <a href="{{ route('marketplace.public.fees') }}">See examples</a></p>
+                    @if(isset($methods['shopify']))
+                        <p>Customers pay your Shopify store. You pay your own processor. Accept the commission on selected items in <a href="/maker/{{ $maker->id }}/store-catalog">your catalog</a>.</p>
+                        @if(config('evergrove_channel.paid_enabled'))
+                            @foreach($billingDomains as $domain)
+                                <a class="text-link" href="https://admin.shopify.com/store/{{ Str::before($domain, '.') }}/charges/markets-makers/pricing_plans">Review Shopify billing for {{ $domain }}</a>
+                            @endforeach
+                        @elseif($connected)
+                            <p>Paid checkout opens after marketplace billing is verified.</p>
+                        @endif
+                    @endif
                     @if($native)
-                        <p>Bank transfers require private verification. <a href="/maker/{{ $maker->id }}?tab=agreements">Review your rates</a></p>
+                        <p>Markets &amp; Makers deducts commission and {{ $fees['processing'] }} processing per paid order before payout. Bank transfers require private verification. <a href="/maker/{{ $maker->id }}?tab=agreements">Review your rates</a></p>
                         @if(isset($methods['shipping']))<p>Shipping credits offset postage and adjustments. A negative balance pauses new labels until repaid.</p>@endif
                     @endif
                 </details>

@@ -4,4 +4,4 @@
     <div><dt>Marketplace fee</dt><dd>{{ $rates['standard'] }} per sale</dd></div>
     <div><dt>Payment processing</dt><dd>{{ $rates['processing'] }} per order</dd></div>
 </dl>
-<p class="selling-note">No per-item fee. Tax and shipping are excluded. Verified Everbranch Retail makers pay a {{ $rates['retail'] }} marketplace fee.</p>
+<p class="selling-note">Card processing is separate from commission. Shopify stores pay their own processor. No per-item fee. Tax and shipping are excluded. Verified Everbranch Retail makers pay a {{ $rates['retail'] }} marketplace fee.</p>
