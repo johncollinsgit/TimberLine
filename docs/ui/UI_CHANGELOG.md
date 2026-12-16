@@ -5,6 +5,12 @@ the pavilion photo, the lawn opening toward the pavilion and a searchable
 2026 maker directory. The organizer desk, profile claim and video gallery
 share the guide's responsive layout. Video Studio supports a market date tag.
 
+## Everbranch homepage company links · December 16, 2026
+
+Each company mark fills a single link with visible focus and press states.
+Phones show ten company marks in three rows of four. Both Markets & Makers links open its homepage
+in the current tab. Service and property demos stay in the examples section.
+
 ## Markets & Makers homepage · December 15, 2026
 
 The home header offers cross-category search. At phone widths search follows
