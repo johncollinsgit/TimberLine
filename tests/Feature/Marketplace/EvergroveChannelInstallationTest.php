@@ -75,6 +75,40 @@ function mmHostedSession(string $shop, array $claims = []): string
         'sub' => '12345', 'nbf' => $now - 1, 'iat' => $now - 1, 'exp' => $now + 59], $claims), config('evergrove_channel.client_secret'), 'HS256');
 }
 
+test('partner and store registrations isolate sessions, secrets and installation identities', function () {
+    $key = 'EVERGROVE_MARKET_CHANNEL_PARTNER_APP';
+    $secrets = ['EVERGROVE_MARKET_CHANNEL_CLIENT_SECRET' => 'qa-fixture', 'EVERGROVE_MARKET_CHANNEL_PARTNER_SECRET' => 'partner-fixture'];
+    $prior = array_intersect_key($_ENV, $secrets + [$key => null]);
+    try {
+        $_ENV = $secrets + $_ENV;
+        $_ENV[$key] = 'false';
+        $qa = require config_path('evergrove_channel.php');
+        $_ENV[$key] = 'true';
+        $partner = require config_path('evergrove_channel.php');
+    } finally {
+        $_ENV = $prior + array_diff_key($_ENV, $secrets + [$key => null]);
+    }
+
+    $dir = base_path('apps/markets-and-makers-channel/');
+    $qaToml = file_get_contents($dir.'shopify.app.toml');
+    $partnerToml = file_get_contents($dir.'shopify.app.partner.toml');
+    expect($partner['app_id'])->toBe('461063225345')
+        ->and($partner['client_secret'] === 'partner-fixture')->toBeTrue()
+        ->and($qa['client_secret'] === 'qa-fixture')->toBeTrue()
+        ->and($qa['app_id'])->toBe('457023356929')
+        ->and($partner['client_id'])->not->toBe($qa['client_id'])
+        ->and($partnerToml)->toContain('client_id = "'.$partner['client_id'].'"')
+        ->and($partnerToml)->toBe(str_replace($qa['client_id'], $partner['client_id'], $qaToml));
+
+    config(['evergrove_channel.client_id' => $qa['client_id']]);
+    $token = mmHostedSession($this->shop);
+    $this->install->prepare($this->maker, 17);
+    config(['evergrove_channel.client_id' => $partner['client_id'], 'evergrove_channel.app_id' => $partner['app_id']]);
+    $this->postJson($this->url.'/connect', [], ['Authorization' => 'Bearer '.$token])->assertUnauthorized();
+    $this->postJson($this->url.'/connect', [], ['Authorization' => 'Bearer '.mmHostedSession($this->shop)])->assertForbidden();
+    Http::assertNothingSent();
+});
+
 test('dedicated channel requires both the marketplace owner preparation and the correct authenticated shop and scopes', function () {
     $connect = fn ($token) => $this->postJson($this->url.'/connect', [], ['Authorization' => 'Bearer '.$token]);
     $connect(mmHostedSession($this->shop))->assertForbidden();

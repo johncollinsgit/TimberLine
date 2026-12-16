@@ -1,6 +1,13 @@
 # Markets & Makers Shopify sales channel
 
-Evergrove owns the dedicated Shopify app. Its public client ID and extension definitions live here. The app secret comes from the Everbranch runtime setting `EVERGROVE_MARKET_CHANNEL_CLIENT_SECRET`. Configure the same HTTPS app origin that Shopify uses for launch and callbacks.
+Keep these two registrations separate. Never paste client secrets in the repository or in command arguments.
+
+| Registration | Dashboard | Shopify config | Runtime |
+| --- | --- | --- | --- |
+| Existing store organization and QA | [QA app](https://dev.shopify.com/dashboard/238629026/apps/457023356929) | `shopify.app.toml` | Default, with `EVERGROVE_MARKET_CHANNEL_CLIENT_SECRET` |
+| Evergrove Partner organization | [Partner app](https://dev.shopify.com/dashboard/255342948/apps/461063225345) | `shopify.app.partner.toml` | `EVERGROVE_MARKET_CHANNEL_PARTNER_APP=true` and a dedicated `EVERGROVE_MARKET_CHANNEL_PARTNER_SECRET` |
+
+Use the Partner configuration with `--config partner` in an isolated test environment first. Set its launch and webhook URLs to that environment before testing. One deployment serves one registration. Switching registration changes the session audience, signature key and shop connection identifiers. Existing QA tokens cannot be carried across. Keep production on the existing configuration until owner verification, channel extension deployment, webhook validation and distribution approval are complete. Leave paid checkout disabled during setup. Verify both configurations locally with `shopify app config validate --json` and `shopify app config validate --config partner --json`.
 
 ## Connect a maker
 
@@ -19,7 +26,7 @@ For an attributed, verified paid receipt, the service calculates commission on n
 
 ## Shopify admin experience
 
-The embedded account card uses the marketplace wordmark. The publisher can upload the 16 × 16 monochrome `navigation-icon.svg` and the existing `public/images/marketplace/markets-makers-mark.png` account artwork. Verify both in Shopify before distribution. Keep the app name **Markets & Makers**.
+The embedded account card uses the marketplace wordmark. The app icon is the transparent monochrome tent in `navigation-icon.svg`, rendered at 1200 × 1200 as a charcoal PNG for the Dev Dashboard. Shopify adapts it to the sidebar theme. Keep the app name **Markets & Makers**.
 
 A signed admin visit shows setup, expiry, or the connected maker’s dashboard. The published count comes from [Shopify’s publication count](https://shopify.dev/docs/api/admin-graphql/2026-10/queries/publishedProductsCount) with an authenticated shop token. The visible count uses distinct products that have a current, shared variant. Unknown counts remain unavailable until a successful retry. Publishing and payment readiness are independent.
 
