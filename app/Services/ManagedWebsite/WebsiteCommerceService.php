@@ -375,21 +375,41 @@ class WebsiteCommerceService
         app(WebsitePaymentService::class)->processEvent($payload);
     }
 
-    public function fulfill(WebsiteOrder $order, User $actor, string $note = ''): WebsiteOrder
+    public function fulfill(WebsiteOrder $order, User $actor, string $note = '', bool $prepareOnly = false): WebsiteOrder
     {
         $order->assertNotPosSimulation();
+        app(WebsiteShippingAccessService::class)->authorize($actor, $order->tenant_id);
 
-        return DB::transaction(function () use ($order, $actor, $note): WebsiteOrder {
+        return DB::transaction(function () use ($order, $actor, $note, $prepareOnly): WebsiteOrder {
             TenantSite::query()->forTenantId($order->tenant_id)->lockForUpdate()->findOrFail($order->tenant_site_id);
             $order = WebsiteOrder::query()->withoutPosSimulation()->forTenantId($order->tenant_id)->lockForUpdate()->with('lines')->findOrFail($order->id);
             app(WebsitePaymentService::class)->assertFulfillable($order);
-            abort_if($order->fulfillment_status === 'fulfilled' || $order->fulfillment_method === 'ship', 422, 'Use the remaining fulfillment or shipping action for this order.');
+            abort_if($order->fulfillment_method === 'ship' || $order->order_status === 'cancelled', 422, 'Check this order before fulfilling.');
+            $preparation = $order->localPreparationStatus();
+            abort_unless($order->fulfillment_status === 'unfulfilled' || ($preparation && $order->fulfillment_status === $preparation),
+                422, 'Use the remaining fulfillment or shipping action for this order.');
+            abort_if($order->lines->isEmpty() || $order->lines->contains(fn ($line) => $line->tenant_id !== $order->tenant_id || $line->quantity < 1),
+                422, 'Check the order items before fulfilling.');
+            if ($prepareOnly) {
+                abort_unless($preparation, 422, 'Only pickup and local delivery support this step.');
+                if ($order->fulfillment_status !== $preparation) {
+                    $order->update(['fulfillment_status' => $preparation]);
+                    $this->event($order, $preparation, $preparation === 'ready_for_pickup' ? 'Ready for pickup.' : 'Out for local delivery.', $actor);
+                    app(WebsiteOrderNotificationService::class)->record($order, $preparation, $preparation);
+                }
+
+                return $order;
+            }
             $order->forceFill(['fulfillment_status' => 'fulfilled', 'fulfilled_at' => now()])->save();
             $fulfillment = WebsiteFulfillment::query()->create(['tenant_id' => $order->tenant_id, 'website_order_id' => $order->id, 'status' => 'fulfilled', 'method' => $order->fulfillment_method ?: 'pickup', 'note' => trim($note), 'fulfilled_by_user_id' => $actor->id, 'fulfilled_at' => now()]);
             foreach ($order->lines as $line) {
                 \App\Models\WebsiteFulfillmentLine::query()->create(['tenant_id' => $order->tenant_id, 'website_fulfillment_id' => $fulfillment->id, 'website_order_line_id' => $line->id, 'quantity' => $line->quantity]);
             }
             $this->event($order, 'fulfilled', 'Order marked fulfilled.'.(trim($note) !== '' ? ' '.trim($note) : ''), $actor);
+
+            if ($kind = $order->localUpdateKind()) {
+                app(WebsiteOrderNotificationService::class)->record($order, $kind, $kind);
+            }
 
             return $order->fresh('fulfillments');
         });

@@ -317,7 +317,7 @@ Route::middleware(['auth', MarketplaceAppHost::class.':operator'])->prefix('mark
     Route::post('/connection', [OperatorController::class, 'connection'])->middleware('throttle:5,10')->name('connection');
     Route::post('/makers/{id}', [OperatorController::class, 'maker'])->name('maker');
     Route::post('/listings/{id}', [OperatorController::class, 'listing'])->name('listing');
-    Route::post('/pickup', [OperatorController::class, 'pickup'])->name('pickup');
+    Route::post('/pickup', [OperatorController::class, 'pickup'])->name('pickup.store');
     Route::post('/rates', [OperatorController::class, 'rate'])->name('rate');
     Route::post('/orders/{id}', [OperatorController::class, 'order'])->name('order');
     Route::post('/refunds/{id}/preview', [OperatorController::class, 'previewRefund'])->name('refund.preview');

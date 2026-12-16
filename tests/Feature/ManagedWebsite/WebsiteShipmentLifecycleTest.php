@@ -399,3 +399,38 @@ test('existing label evidence, signed events and refunds remain available during
         ->and(fn () => $this->lifecycle->prepareReplacement($refunded, $this->actor, true))->toThrow(HttpException::class)
         ->and($this->refundCalls)->toBe(1)->and($this->buyCalls)->toBe(1)->and($this->replacementCalls)->toBe(0);
 });
+
+test('a carrier exception before acceptance blocks stale packing and handoff actions', function (string $status, bool $packed) {
+    $shipment = ($this->purchase)();
+    if ($packed) {
+        $this->lifecycle->pack($shipment, $this->actor);
+    }
+    ($this->advance)($status);
+    expect(fn () => app(\App\Services\ManagedWebsite\WebsiteLabelDocumentService::class)->assertPrintable($shipment))->toThrow(HttpException::class)
+        ->and(app(\App\Services\ManagedWebsite\WebsiteShippingInstructionsService::class)->forOrder($this->order->fresh())['heading'])->toBe('Review delivery exception');
+    $action = $packed ? 'handoff' : 'pack';
+    expect(fn () => $this->lifecycle->{$action}($shipment, $this->actor))->toThrow(HttpException::class)
+        ->and(data_get($shipment->refresh()->parcel, '_native.handed_over_at'))->toBeNull()
+        ->and($this->order->fresh()->fulfilled_at)->toBeNull()
+        ->and(WebsiteOrderNotification::query()->where('kind', 'shipped')->count())->toBe(0);
+})->with(['cancelled', 'failure', 'error'])->with([true, false]);
+
+test('a fresh pre-transit scan clears a temporary exception but cannot reactivate a cancelled label', function () {
+    $shipment = ($this->purchase)();
+    ($this->advance)('error');
+    expect($shipment->fresh()->carrierHold())->toBeTrue();
+    ($this->advance)('pre_transit');
+    expect($shipment->fresh()->carrierHold())->toBeFalse();
+    $this->lifecycle->pack($shipment, $this->actor);
+    ($this->advance)('cancelled');
+    ($this->advance)('failure');
+    ($this->advance)('error');
+    ($this->advance)('unknown');
+    ($this->advance)('pre_transit');
+    expect($shipment->fresh()->carrierHold())->toBeTrue()
+        ->and($shipment->fresh()->status)->toBe('cancelled')
+        ->and($this->order->fresh()->exception_status)->toBe('shipping_exception')
+        ->and(WebsiteOrderNotification::query()->where('kind', 'exception')->count())->toBe(2);
+    expect(fn () => $this->lifecycle->handoff($shipment, $this->actor))->toThrow(HttpException::class);
+    expect($this->buyCalls)->toBe(1)->and($this->refundCalls)->toBe(0);
+});

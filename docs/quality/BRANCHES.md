@@ -19,6 +19,8 @@ Checked December 16, 2026 in an isolated local build with fictional workspaces.
 
 With browser fixture export enabled, 71 tests passed with 1,149 assertions across the Branch tests and the adjacent catalog, commercialization, hosted billing and fulfillment suites. All 26 browser tests passed again. New Additional Channels purchases now require review. An eligible legacy workspace received a request action and a direct checkout attempt returned no URL or entitlement. Existing agreements were unchanged. The Advanced Diagnostics description now covers the verified customer email troubleshooting task.
 
+See the [follow-up verification](BRANCH_RETEST.md) for pickup links, additional stores, diagnostics, subscriptions and cross-Branch behavior.
+
 ## Limits
 
 These tests did not verify provider prices, payment, webhook fulfillment, live approval, real email delivery or physical phones. Direct hosted billing endpoints and plan rules were unchanged. The assisted review route covers setup-fee products in this directory only. A provider-side setup-fee implementation and direct-endpoint safeguards still need billing review before self-service setup-fee checkout can be advertised.

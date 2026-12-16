@@ -375,8 +375,12 @@ class WorkflowAutomationController extends Controller
     public function disconnectCommerce(Request $request, string $provider, IntegrationConnection $connection, CommerceWorkflowConnectionService $service, WorkflowProductService $workflows): RedirectResponse
     {
         $this->assertConnectionOwned($request, $connection, $provider);
-        $service->disconnect($connection);
-        $workflows->pauseForProvider($this->tenantId($request), $provider, $request->user());
+        if ($provider === 'shopify') {
+            $workflows->disconnectShopify($this->tenantId($request), (int) $connection->id, $request->user());
+        } else {
+            $service->disconnect($connection);
+            $workflows->pauseForProvider($this->tenantId($request), $provider, $request->user());
+        }
 
         return back()->with('toast', ['style' => 'success', 'message' => str($provider)->headline().' disconnected. Workflows using this account were paused.']);
     }
@@ -463,6 +467,9 @@ class WorkflowAutomationController extends Controller
     {
         if ((int) $connection->tenant_id !== $this->tenantId($request) || (string) $connection->provider !== $provider) {
             abort(404);
+        }
+        if ($provider === 'shopify' && data_get($connection->metadata, 'additional_shopify_channel')) {
+            abort_unless(app(\App\Services\Integrations\ShopifyChannelAccess::class)->canManage($this->tenantId($request), $request->user()), 403);
         }
     }
 

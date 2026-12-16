@@ -132,13 +132,14 @@ final class WebsitePurchaseRewards
         $payment->update(['metadata' => $payment->metadata + ['native_rewards' => $state]]);
     }
 
-    /** Run after complete provider refund readback in a separate transaction from payment acceptance. */
-    public function reconcile(WebsitePayment $payment): void
+    /** First awards require a complete provider refund readback. Confirmed refunds can only reduce prior awards. */
+    public function reconcile(WebsitePayment $payment, bool $reversalOnly = false): void
     {
-        if (! config('managed_website.store_rewards_enabled') || ! data_get($payment->metadata, 'native_rewards.version')) {
+        if (! data_get($payment->metadata, 'native_rewards.version')) {
             return;
         }
-        DB::transaction(function () use ($payment): void {
+        $reversalOnly = $reversalOnly || ! config('managed_website.store_rewards_enabled');
+        DB::transaction(function () use ($payment, $reversalOnly): void {
             $tenant = $payment->tenant_id;
             $site = TenantSite::query()->forTenantId($tenant)->lockForUpdate()->findOrFail(data_get($payment->metadata, 'native_rewards.site_id'));
             $order = WebsiteOrder::query()->forTenantId($tenant)->where('tenant_site_id', $site->id)->where('source', 'native')
@@ -157,6 +158,11 @@ final class WebsitePurchaseRewards
                 || ! $payment->provider_payment_intent_id || ! $payment->provider_session_id) {
                 return;
             }
+            // A rollout pause stops new credit. It cannot leave a refunded award spendable.
+            if ($reversalOnly && (! isset($state['award_transaction_id']) || $state['posted_cents'] <= 0
+                || $order->refunded_cents <= $state['refunded_cents'])) {
+                return;
+            }
             if (in_array($state['status'], ['balance_review', 'identity_review', 'ledger_review', 'not_eligible'], true)
                 || ($state['status'] !== 'pending' && $state['refunded_cents'] === $order->refunded_cents)) {
                 return;
@@ -167,7 +173,7 @@ final class WebsitePurchaseRewards
                 return;
             }
             app(CustomerAccountFence::class)->lock($tenant);
-            $state['status'] = $this->apply($site, $order, $payment, $state);
+            $state['status'] = $this->apply($site, $order, $payment, $state, $reversalOnly);
             $state['refunded_cents'] = $order->refunded_cents;
             $meta['native_rewards'] = $state;
             $payment->update(['metadata' => $meta]);
@@ -175,7 +181,7 @@ final class WebsitePurchaseRewards
     }
 
     /** The order, payment and customer account fence are locked by reconcile. */
-    private function apply(TenantSite $site, WebsiteOrder $order, WebsitePayment $payment, array &$state): string
+    private function apply(TenantSite $site, WebsiteOrder $order, WebsitePayment $payment, array &$state, bool $reversalOnly): string
     {
         $tenant = $site->tenant_id;
         $identity = (array) data_get($order->service_request, 'reviewed_identity');
@@ -227,6 +233,9 @@ final class WebsitePurchaseRewards
             : min($target, intdiv(max(0, $state['cap_cents'] * 10 - $thousandths), 10));
         $target = min($target, $state['award_cents']);
         $delta = $target - $posted;
+        if ($reversalOnly && $delta > 0) {
+            return 'ledger_review';
+        }
         if ($delta < 0 && ($available < -$delta || CandleCashTransaction::query()->where('marketing_profile_id', $profile->id)
             ->where('id', '>', $state['award_transaction_id'])->where('type', 'redeem')->lockForUpdate()->exists())) {
             // A later deposit cannot silently pay for a previously spent award.

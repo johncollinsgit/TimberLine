@@ -463,3 +463,11 @@ test('maker fulfillment pagination retains the orders section across more than t
     expect($response->viewData('lines')->total())->toBe(21)->and($response->viewData('lines')->count())->toBe(1);
     Http::assertNothingSent();
 });
+
+test('pickup operations links open the event queue independently of creating a pickup location', function (): void {
+    $routes = Route::getRoutes();
+    expect(route('marketplace.operator.pickup', [], false))->toBe('/marketplace/operations/event-pickup')
+        ->and($routes->getByName('marketplace.operator.pickup')->methods())->toContain('GET')
+        ->and(route('marketplace.operator.pickup.store', [], false))->toBe('/marketplace/operations/pickup')
+        ->and($routes->getByName('marketplace.operator.pickup.store')->methods())->toBe(['POST']);
+});

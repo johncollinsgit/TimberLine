@@ -9,6 +9,7 @@ use App\Services\ManagedWebsite\ManagedWebsiteSelfServicePolicy;
 use App\Services\ManagedWebsite\ManagedWebsiteService;
 use App\Services\ManagedWebsite\StoreReadiness;
 use App\Services\ManagedWebsite\WebsitePurchaseRewards;
+use App\Services\ManagedWebsite\WebsiteRewardRedemption;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -25,9 +26,9 @@ final class StoreLaunchController extends Controller
         abort_unless($user->tenants()->where('tenants.id', $tenant->id)->wherePivot('role', 'owner')
             ->wherePivot('membership_active', true)->exists(), 403);
         $data = $request->validate([
-            'action' => 'required|in:method,review,place,fulfill,reset,open,pause,rewards',
-            'reward_choice' => 'required_if:action,rewards|in:on,off',
-            'reward_revision' => 'required_if:action,rewards|string|size:64',
+            'action' => 'required|in:method,review,place,fulfill,reset,open,pause,rewards,redemption',
+            'reward_choice' => 'required_if:action,rewards,redemption|in:on,off',
+            'reward_revision' => 'required_if:action,rewards,redemption|string|size:64',
             'reward_rate' => ['nullable', 'regex:/^(?:100(?:\.0{1,2})?|(?:0|[1-9]\d?)(?:\.\d{1,2})?)$/D'],
             'confirm_rewards' => 'accepted_if:reward_choice,on',
             'method' => 'required_if:action,method|in:pickup,ship,both',
@@ -45,7 +46,7 @@ final class StoreLaunchController extends Controller
             abort_unless($launch->isStore($tenant) && app(ManagedWebsiteSelfServicePolicy::class)->draftEditable($tenant), 403);
             $settings = $launch->settings($site) + ['site_id' => $site->id, 'method' => 'pickup'];
             $test = $settings['test'] ?? [];
-            if (isset($settings['opened_at']) && ! in_array($action, ['pause', 'rewards'], true)) {
+            if (isset($settings['opened_at']) && ! in_array($action, ['pause', 'rewards', 'redemption'], true)) {
                 throw ValidationException::withMessages(['action' => 'Pause orders before modifying checkout.']);
             }
             if (in_array($action, ['place', 'fulfill', 'reset', 'open'], true)
@@ -55,6 +56,9 @@ final class StoreLaunchController extends Controller
             if ($action === 'rewards') {
                 $settings['native_rewards'] = app(WebsitePurchaseRewards::class)
                     ->choice($site, $user, $data['reward_choice'] === 'on', $data['reward_revision'], $data['reward_rate'] ?? null);
+            } elseif ($action === 'redemption') {
+                $settings['store_redemption'] = app(WebsiteRewardRedemption::class)
+                    ->choice($site, $user, $data['reward_choice'] === 'on', $data['reward_revision']);
             } elseif ($action === 'method' && $settings['method'] !== $data['method']) {
                 $settings['method'] = $data['method'];
                 unset($settings['test']);
@@ -96,7 +100,11 @@ final class StoreLaunchController extends Controller
                 unset($settings['opened_at']);
             }
             $profile->forceFill(['metadata' => array_merge((array) $profile->metadata, ['store_launch' => $settings])])->save();
-            $event = $action === 'rewards' ? ['enabled' => $settings['native_rewards']['enabled']] : ['method' => $settings['method']];
+            $event = match ($action) {
+                'rewards' => ['enabled' => $settings['native_rewards']['enabled']],
+                'redemption' => ['enabled' => $settings['store_redemption']['enabled']],
+                default => ['method' => $settings['method']],
+            };
             app(ManagedWebsiteService::class)->recordEvent($site, null, $user, 'store_launch.'.$action, $event);
         });
 

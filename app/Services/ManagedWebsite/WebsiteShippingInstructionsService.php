@@ -52,7 +52,7 @@ class WebsiteShippingInstructionsService
 
             return $result;
         }
-        if (in_array($shipment?->status, ['failure', 'error', 'return_to_sender', 'cancelled'], true)) {
+        if ($shipment?->carrierHold()) {
             $result['heading'] = 'Review delivery exception';
             $result['steps'] = ['Open tracking and verify the carrier’s latest exception and delivery address.', 'Contact the carrier or account owner to arrange the next action before buying replacement postage.'];
 

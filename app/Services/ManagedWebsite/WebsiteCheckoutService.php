@@ -12,6 +12,7 @@ use App\Models\WebsiteOrder;
 use App\Models\WebsiteOrderLine;
 use App\Models\WebsitePayment;
 use App\Models\WebsiteProductVariant;
+use App\Services\Marketing\CustomerAccountFence;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -21,6 +22,9 @@ class WebsiteCheckoutService
     public function begin(WebsiteCart $cart, array $buyer, string $successUrl, string $cancelUrl, string $provider = 'stripe', ?\Illuminate\Contracts\Session\Session $session = null): array
     {
         abort_unless(in_array($provider, ['stripe', 'shop_pay'], true), 422);
+        if (isset($buyer['reward_quote'])) {
+            abort_unless($provider === 'stripe' && $session && is_string($buyer['reward_quote']) && strlen($buyer['reward_quote']) === 64, 422, 'Use card checkout with a current reward offer.');
+        }
         $site = TenantSite::query()->forTenantId($cart->tenant_id)->findOrFail($cart->tenant_site_id);
         $tenant = Tenant::query()->findOrFail($cart->tenant_id);
         $payment = DB::transaction(function () use ($cart, $site, $tenant, $buyer, $successUrl, $cancelUrl, $provider, $session): WebsitePayment {
@@ -37,6 +41,7 @@ class WebsiteCheckoutService
             }
             $fingerprint = $this->fingerprint($cart, $buyer, $site);
             if ($existing) {
+                app(WebsiteRewardRedemption::class)->assertShopper($site, $existing, $session);
                 abort_unless($existing->provider === $provider, 409, 'Resume or cancel the original payment before choosing another method.');
                 if (! hash_equals((string) data_get($existing->metadata, 'fingerprint', ''), $fingerprint)) {
                     throw ValidationException::withMessages(['cart' => 'A checkout is already open for this cart. Cancel that checkout before using changed details.']);
@@ -62,6 +67,10 @@ class WebsiteCheckoutService
                 abort_unless(data_get($shippingQuote->parcel, '_shipping_plan.mode') === $paymentMode, 423, 'Shipping and payment account modes must match before checkout.');
             }
 
+            if (isset($buyer['reward_quote'])) {
+                abort_unless($store && config('managed_website.store_rewards_enabled') && app(WebsiteStripeService::class)->live(), 422, 'Reward credit is unavailable.');
+                app(CustomerAccountFence::class)->lock($site->tenant_id);
+            }
             $customer = WebsiteCustomer::query()->firstOrCreate(
                 ['tenant_id' => $site->tenant_id, 'email' => strtolower(trim((string) $buyer['email']))],
                 ['first_name' => trim((string) ($buyer['first_name'] ?? '')), 'last_name' => trim((string) ($buyer['last_name'] ?? '')), 'phone' => trim((string) ($buyer['phone'] ?? '')), 'status' => 'active']
@@ -128,6 +137,11 @@ class WebsiteCheckoutService
                 }
             }
 
+            $hold = null;
+            if (isset($buyer['reward_quote'])) {
+                $hold = app(WebsiteRewardRedemption::class)->reserve($site, $cart, $order, $identity, $lines, $buyer['reward_quote']);
+                $order->update(['discount_cents' => $hold['amount_cents'], 'total_cents' => $subtotal + $shippingCents - $hold['amount_cents']]);
+            }
             app(WebsiteStripeService::class)->event($order, 'order_created', 'Order created from native Website checkout.', ['cart_id' => $cart->id]);
             app(WebsiteQuoteAttributionService::class)->link($customer, $order);
 
@@ -145,11 +159,14 @@ class WebsiteCheckoutService
                     'fingerprint_version' => $account->routingMode() === 'direct' ? 2 : 1,
                     'platform_fingerprint' => $account->routingMode() === 'direct'
                         ? app(WebsiteStripeService::class)->accountFingerprint() : app(WebsiteStripeService::class)->fingerprint(),
-                    'application_fee_cents' => intdiv($order->total_cents * $feeBps, 10000)],
+                    'application_fee_cents' => intdiv($order->total_cents * $feeBps, 10000)] + ($hold ? ['native_redemption' => $hold] : []),
             ]);
             $this->freeze($order->load('lines'), $payment, $successUrl, $cancelUrl);
             if ($store && $identity && $provider === 'stripe') {
                 app(WebsitePurchaseRewards::class)->freeze($site, $order, $payment);
+            }
+            if ($hold) {
+                abort_unless(data_get($payment->metadata, 'native_rewards.discount_cents') === $order->discount_cents, 409);
             }
             if ($provider === 'shop_pay') {
                 app(WebsiteShopPayCheckoutService::class)->prepare($payment);
@@ -193,6 +210,9 @@ class WebsiteCheckoutService
             trim((string) ($buyer['phone'] ?? '')), $buyer['fulfillment_method'] ?? '', $address,
             (int) ($buyer['shipping_rate_quote_id'] ?? 0), $buyer['notes'] ?? '', $buyer['preferred_at'] ?? '',
             (int) data_get($site->publishedSiteVersion?->settings, 'free_shipping_threshold_cents', 0)];
+        if (isset($buyer['reward_quote'])) {
+            $value[] = ['reward_quote' => $buyer['reward_quote']];
+        }
 
         return hash_hmac('sha256', json_encode($value, JSON_THROW_ON_ERROR), (string) config('app.key'));
     }
@@ -229,13 +249,16 @@ class WebsiteCheckoutService
             $payload['metadata['.$key.']'] = $value;
             $payload['payment_intent_data[metadata]['.$key.']'] = $value;
         }
-        foreach ($order->lines as $index => $line) {
+        $lines = $order->discount_cents > 0
+            ? app(WebsiteRewardRedemption::class)->discountedLines($order)
+            : $order->lines->map(fn ($line) => [$line->title, $line->unit_price_cents, $line->quantity]);
+        foreach ($lines as $index => [$title, $price, $quantity]) {
             $prefix = 'line_items['.$index.'][price_data]';
             $payload[$prefix.'[currency]'] = $order->currency;
-            $payload[$prefix.'[product_data][name]'] = $line->title;
-            $payload[$prefix.'[unit_amount]'] = $line->unit_price_cents;
+            $payload[$prefix.'[product_data][name]'] = $title;
+            $payload[$prefix.'[unit_amount]'] = $price;
             $payload[$prefix.'[tax_behavior]'] = 'exclusive';
-            $payload['line_items['.$index.'][quantity]'] = $line->quantity;
+            $payload['line_items['.$index.'][quantity]'] = $quantity;
         }
         if ($order->fulfillment_method === 'ship') {
             $prefix = 'shipping_options[0][shipping_rate_data]';

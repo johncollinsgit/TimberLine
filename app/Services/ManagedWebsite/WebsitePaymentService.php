@@ -159,6 +159,7 @@ class WebsitePaymentService
                 if (data_get($payment->metadata, 'paid_confirmed')) {
                     return;
                 }
+                $creditReady = app(WebsiteRewardRedemption::class)->settle($order, $payment, 'capture');
                 $metadata = $payment->metadata;
                 $metadata['paid_confirmed'] = true;
                 $metadata['paid_total_cents'] = $session['amount_total'];
@@ -171,7 +172,7 @@ class WebsitePaymentService
                     'provider_fee_cents' => data_get($charge, 'balance_transaction.fee'),
                     'provider_net_cents' => data_get($charge, 'balance_transaction.net'),
                     'settlement_currency' => data_get($charge, 'balance_transaction.currency')];
-                $committed = $this->commitInventory($order);
+                $committed = $creditReady && $this->commitInventory($order);
                 $metadata['inventory_committed'] = $committed;
                 $status = $committed ? 'paid' : 'paid_review';
                 $payment->update(['provider_payment_intent_id' => data_get($session, 'payment_intent.id'), 'status' => $status,
@@ -183,9 +184,15 @@ class WebsitePaymentService
                     ->whereKey((int) data_get($metadata, 'cart_id'))->update(['status' => 'converted']);
                 $stripe->event($order, $committed ? 'paid' : 'paid_inventory_review', $committed
                     ? 'Stripe payment verified. Inventory committed once.'
-                    : 'Stripe payment verified, but inventory needs staff review. Fulfillment is blocked.');
+                    : 'Stripe payment verified, but inventory or reward credit needs staff review. Fulfillment is blocked.');
                 app(WebsiteOrderNotificationService::class)->record($order, 'order:'.$order->id.':confirmed', $committed ? 'confirmed' : 'payment_review');
             } elseif (($session['status'] ?? '') === 'expired' && ($session['payment_status'] ?? '') === 'unpaid') {
+                if (data_get($payment->metadata, 'native_redemption') && isset($session['payment_intent'])
+                    && (data_get($session, 'payment_intent.status') !== 'canceled' || data_get($session, 'payment_intent.amount_received') !== 0)) {
+                    $this->review($order, $payment, 'conflicting_expiry');
+
+                    return;
+                }
                 $this->expire($order, $payment);
             }
         });
@@ -205,6 +212,15 @@ class WebsitePaymentService
         $customer = (array) ($session['customer'] ?? []);
         $expectedCustomer = data_get($payment->metadata, 'customer_id');
         $address = data_get($order->service_request, 'checkout.tax_address');
+        $hold = data_get($payment->metadata, 'native_redemption');
+        $net = $order->subtotal_cents - $order->discount_cents;
+        if ($hold || $order->discount_cents) {
+            if (! is_array($hold) || $order->discount_cents <= 0 || $net <= 0 || $order->currency !== 'usd'
+                || ($hold['amount_cents'] ?? null) !== $order->discount_cents
+                || data_get($payment->metadata, 'native_rewards.discount_cents') !== $order->discount_cents) {
+                return false;
+            }
+        }
         $direct = data_get($payment->metadata, 'routing_mode', 'destination') === 'direct';
         $routingValid = $direct
             ? data_get($intent, 'transfer_data.destination') === null && empty($intent['on_behalf_of'])
@@ -213,10 +229,10 @@ class WebsitePaymentService
                 && data_get($session, 'automatic_tax.liability.type') === 'account' && data_get($session, 'automatic_tax.liability.account') === $account;
         if (($session['status'] ?? '') !== 'complete' || ($session['currency'] ?? '') !== $order->currency
             || ($session['client_reference_id'] ?? '') !== (string) $order->id
-            || ($session['amount_subtotal'] ?? null) !== $order->subtotal_cents
+            || ($session['amount_subtotal'] ?? null) !== $net
             || data_get($session, 'total_details.amount_shipping') !== $order->shipping_cents
             || data_get($session, 'total_details.amount_discount') !== 0
-            || ! is_int($tax) || $tax < 0 || ! is_int($total) || $total !== $order->subtotal_cents + $order->shipping_cents + $tax
+            || ! is_int($tax) || $tax < 0 || ! is_int($total) || $total !== $net + $order->shipping_cents + $tax
             || data_get($session, 'automatic_tax.enabled') !== true || data_get($session, 'automatic_tax.status') !== 'complete'
             || ! $routingValid
             || ! preg_match('/^pi_[A-Za-z0-9_]+$/', (string) ($intent['id'] ?? '')) || ($intent['status'] ?? '') !== 'succeeded'
@@ -245,10 +261,25 @@ class WebsitePaymentService
         if ($order->cancelled_at) {
             return false;
         }
-        $lines = $order->lines()->orderBy('website_product_variant_id')->get()->filter(fn ($line) => data_get($line->snapshot, 'track_inventory', false));
+        $lines = $order->lines()->orderBy('website_product_variant_id')->get();
         $locked = [];
         foreach ($lines as $line) {
+            $tracked = (bool) data_get($line->snapshot, 'track_inventory', false);
+            if (! $tracked && ($order->source !== 'native' || $line->product_type !== 'physical')) {
+                continue;
+            }
             $variant = WebsiteProductVariant::query()->forTenantId($order->tenant_id)->lockForUpdate()->find($line->website_product_variant_id);
+            if ($order->source === 'native') {
+                // A change in tracking since checkout cannot grant stock or silently bypass the original hold.
+                $product = $variant?->product()->forTenantId($order->tenant_id)->where('tenant_site_id', $order->tenant_site_id)
+                    ->lockForUpdate()->first();
+                if (! $product || $product->track_inventory !== $tracked) {
+                    return false;
+                }
+                if (! $tracked) {
+                    continue;
+                }
+            }
             $reservation = WebsiteInventoryReservation::query()->forTenantId($order->tenant_id)->where('website_order_id', $order->id)->where('website_product_variant_id', $line->website_product_variant_id)->lockForUpdate()->first();
             // Match checkout's current read under the shared variant lock,
             // including holds committed after this RR transaction first read.
@@ -276,6 +307,7 @@ class WebsitePaymentService
             return;
         }
         WebsiteInventoryReservation::query()->forTenantId($order->tenant_id)->where('website_order_id', $order->id)->where('status', 'active')->update(['status' => 'released']);
+        app(WebsiteRewardRedemption::class)->settle($order, $payment, 'release');
         $payment->update(['status' => 'expired']);
         $order->update(['payment_status' => 'expired', 'order_status' => 'cancelled', 'fulfillment_status' => 'cancelled', 'cancelled_at' => now()]);
         app(WebsiteStripeService::class)->event($order, 'checkout_expired', 'Stripe checkout ended unpaid. Stock holds released.');
@@ -439,6 +471,12 @@ class WebsitePaymentService
                 app(WebsiteStripeService::class)->event($order, 'refund_confirmed', 'Stripe confirmed a refund. Inventory was not restocked.', ['refunded_cents' => $order->refunded_cents]);
             }
             if ($refund['status'] === 'succeeded' && $order->refunded_cents > $before) {
+                app(WebsiteRewardRedemption::class)->settle($order, $payment, 'refund');
+                // Do not leave a window to spend both the restored credit and the refunded purchase's award.
+                // A subsequent refund-list read may fail after a terminal refund has left the recovery queue.
+                if (data_get($payment->metadata, 'native_rewards.posted_cents', 0) > 0) {
+                    app(WebsitePurchaseRewards::class)->reconcile($payment, reversalOnly: true);
+                }
                 app(WebsiteOrderNotificationService::class)->record($order, 'payment:'.$payment->id.':refund:'.$refund['id'], 'refund_confirmed', refundCents: $refund['amount']);
             }
         });

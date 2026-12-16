@@ -868,12 +868,12 @@ Route::post('/webhooks/bouncie', [FleetTrackingWebhookController::class, 'bounci
 
 Route::prefix('signup/classes/{tenant:slug}')
     ->name('public.classes.')
-    ->middleware('throttle:60,1')
+    ->middleware('throttle:60,1,class-pages:')
     ->group(function (): void {
         Route::get('/', [PublicClassSignupController::class, 'index'])->name('index');
         Route::get('/{class}', [PublicClassSignupController::class, 'show'])->name('show');
         Route::post('/{class}', [PublicClassSignupController::class, 'store'])
-            ->middleware('throttle:10,1')
+            ->middleware('throttle:10,1,class-signup:')
             ->name('store');
     });
 
@@ -1397,6 +1397,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
             Route::post('/{action}/snooze', 'snooze')->name('snooze');
         });
 
+    require __DIR__.'/sales-channels.php';
+
     Route::middleware(['role:admin,manager,marketing_manager', 'tenant.access', 'module:workflow_automations'])
         ->prefix('workflows')
         ->name('workflows.')
@@ -1653,6 +1655,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->name('marketing.')
         ->group(function () {
             Route::middleware(['tenant.access'])->group(function (): void {
+                require __DIR__.'/advanced-diagnostics.php';
                 Route::get('/results', [MarketingResultsController::class, 'show'])
                     ->middleware('module:reporting')
                     ->name('results');

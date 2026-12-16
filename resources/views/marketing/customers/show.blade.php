@@ -881,6 +881,8 @@
                         'date_to' => $selectedDateTo,
                         'status' => $selectedStatus,
                     ], fn ($value) => is_string($value) && trim($value) !== '');
+                    $diagnosticTenant = request()->attributes->get('current_tenant');
+                    $diagnostics = app(\App\Services\Marketing\AdvancedDiagnostics::class);
                     $timelineExportUrl = route('marketing.customers.email-deliveries.export', array_merge(
                         ['marketingProfile' => $profile],
                         $timelineExportQuery
@@ -938,6 +940,11 @@
                         @if($hasTimelineFilters)
                             <a href="{{ route('marketing.customers.show', $profile) }}" class="inline-flex rounded-full border border-zinc-300 bg-zinc-50 px-3 py-2 text-xs font-semibold text-zinc-800">
                                 Reset
+                            </a>
+                        @endif
+                        @if($diagnosticTenant && $diagnostics->available($diagnosticTenant, auth()->user()) && $diagnostics->canFilterCustomers($diagnosticTenant))
+                            <a href="{{ route('marketing.diagnostics.index', ['tenant' => $diagnosticTenant->slug, 'customer' => $profile->id]) }}" class="fb-btn fb-btn-secondary">
+                                Review delivery issues
                             </a>
                         @endif
                         <a href="{{ $timelineExportUrl }}" class="inline-flex rounded-full border border-sky-300/35 bg-sky-100 px-3 py-2 text-xs font-semibold text-sky-900">

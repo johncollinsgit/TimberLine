@@ -1,5 +1,7 @@
 <?php
 
+use App\Models\CandleCashRedemption;
+use App\Models\CandleCashReward;
 use App\Models\CandleCashTransaction;
 use App\Models\MarketingProfile;
 use App\Models\Order;
@@ -25,6 +27,7 @@ use App\Services\ManagedWebsite\WebsiteCheckoutService;
 use App\Services\ManagedWebsite\WebsiteCommerceService;
 use App\Services\ManagedWebsite\WebsitePaymentService;
 use App\Services\ManagedWebsite\WebsitePurchaseRewards;
+use App\Services\ManagedWebsite\WebsiteRewardRedemption;
 use App\Services\ManagedWebsite\WebsiteShopperIdentity;
 use App\Services\Marketing\CandleCashService;
 use App\Services\Marketing\CustomerCommerceLinkService;
@@ -35,6 +38,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\HttpException;
@@ -70,6 +74,7 @@ beforeEach(function (): void {
     $this->sessionTimeout = false;
     $this->refundTimeout = false;
     $this->refundBeforeCreationTimeout = false;
+    $this->refundReadTimeout = false;
     $this->providerDown = false;
     $this->earlyWebhook = false;
     Http::preventStrayRequests();
@@ -86,6 +91,12 @@ beforeEach(function (): void {
             $payment = WebsitePayment::query()->findOrFail($request['metadata[website_payment_id]']);
             $id = 'cs_fixture_'.$payment->id;
             $this->sessions[$id] = ['id' => $id, 'metadata' => app(App\Services\ManagedWebsite\WebsiteStripeService::class)->metadata($payment)];
+            // Read the real frozen unit prices the provider receives, independently of the local order total.
+            $subtotal = 0;
+            for ($i = 0; isset($request['line_items['.$i.'][quantity]']); $i++) {
+                $subtotal += $request['line_items['.$i.'][quantity]'] * $request['line_items['.$i.'][price_data][unit_amount]'];
+            }
+            $this->sessions[$id]['net'] = $subtotal;
             if ($this->earlyWebhook) {
                 $this->earlyWebhook = false;
                 $this->commerce->processStripeEvent(['id' => 'evt_early', 'type' => 'checkout.session.completed', 'livemode' => false, 'data' => ['object' => $this->sessions[$id]]]);
@@ -111,6 +122,11 @@ beforeEach(function (): void {
             $id = basename($path);
             $payment = WebsitePayment::query()->findOrFail((int) Str::afterLast($id, '_'));
             $session = WebsiteStripeFixture::session(WebsiteOrder::query()->findOrFail($payment->website_order_id), $this->tax);
+            if (data_get($payment->metadata, 'native_redemption')) {
+                $session['amount_subtotal'] = $this->sessions[$id]['net'];
+                $session['amount_total'] = $session['amount_subtotal'] + $session['total_details']['amount_shipping'] + $this->tax;
+                $session['payment_intent']['amount'] = $session['payment_intent']['amount_received'] = $session['amount_total'];
+            }
             $session['id'] = $id;
             $session['url'] = 'https://checkout.stripe.com/c/pay/'.$id;
             if ($this->state !== 'paid') {
@@ -119,7 +135,12 @@ beforeEach(function (): void {
                 $session['payment_intent'] = null;
             }
 
-            return Http::response(array_replace_recursive($session, $this->overrides));
+            $overrides = $this->overrides;
+            if ($this->state !== 'paid' && ($overrides['payment_intent'] ?? null) === ['livemode' => true]) {
+                unset($overrides['payment_intent']);
+            }
+
+            return Http::response(array_replace_recursive($session, $overrides));
         }
         if ($path === '/v1/refunds' && $request->method() === 'POST') {
             if ($this->refundBeforeCreationTimeout) {
@@ -138,6 +159,11 @@ beforeEach(function (): void {
             return Http::response($refund);
         }
         if ($path === '/v1/refunds' && $request->method() === 'GET') {
+            if ($this->refundReadTimeout) {
+                $this->refundReadTimeout = false;
+                throw new ConnectionException('Fixture lost refund list after a confirmed refund');
+            }
+
             return Http::response(['data' => array_values($this->refunds), 'has_more' => false]);
         }
         throw new RuntimeException('Unexpected Stripe fixture request: '.$request->method().' '.$path);
@@ -521,10 +547,13 @@ test('a signed pickup sale survives retry, fulfillment and a lost refund respons
         ->and($paid->getTextBody())->toContain('Tax: $1.50')->toContain('Total paid: $21.50 USD');
     $this->commerce->fulfill($order, $this->actor);
     expect(fn () => $this->commerce->fulfill($order, $this->actor))->toThrow(HttpException::class);
+    $work();
+    expect(WebsiteOrderNotification::query()->where('status', 'accepted')->count())->toBe(2)
+        ->and(WebsiteOrderNotification::query()->where('kind', 'picked_up')->count())->toBe(1);
     $key = (string) Str::uuid();
     $this->refundTimeout = true;
     expect(fn () => $this->commerce->refund($order->fresh(), $this->actor, 2150, '', $key))->toThrow(ValidationException::class);
-    expect(WebsiteOrderNotification::query()->count())->toBe(1)->and($order->fresh()->refunded_cents)->toBe(0);
+    expect(WebsiteOrderNotification::query()->count())->toBe(2)->and($order->fresh()->refunded_cents)->toBe(0);
     $this->payments->reconcileRefunds($order->payments()->sole());
     $this->commerce->refund($order->fresh(), $this->actor, 2150, '', $key);
     $send('evt_store_late_payment');
@@ -535,9 +564,9 @@ test('a signed pickup sale survives retry, fulfillment and a lost refund respons
         ->and(WebsitePayment::query()->count())->toBe(1)->and($this->refunds)->toHaveCount(1)
         ->and($this->variant->fresh()->inventory_quantity)->toBe(0)
         ->and(WebsiteInventoryMovement::query()->where('reason', 'website_sale')->count())->toBe(1)
-        ->and(WebsiteOrderNotification::query()->where('status', 'accepted')->count())->toBe(2)
+        ->and(WebsiteOrderNotification::query()->where('status', 'accepted')->count())->toBe(3)
         ->and(DB::table('jobs')->where('queue', 'website-order-notifications')->count())->toBe(0)
-        ->and($transport->messages())->toHaveCount(2)
+        ->and($transport->messages())->toHaveCount(3)
         ->and($transport->messages()->last()->getOriginalMessage()->getTextBody())->toContain('Refund confirmed: $21.50 USD');
 });
 
@@ -633,6 +662,375 @@ function configureOfflineRewardsStore($test, bool $optIn = true): void
         $test->payments->reconcileRefunds($order->payments()->sole());
     };
 }
+
+function configureOfflineRedemptionStore($test, bool $accept = true): void
+{
+    config(['managed_website.store_rewards_enabled' => true]);
+    configureOfflineRewardsStore($test);
+    CandleCashReward::create(['name' => 'Fictional Store credit', 'candle_cash_cost' => 10,
+        'reward_type' => 'coupon', 'reward_value' => '10USD', 'is_active' => true]);
+    $test->wallet->addRewardAmountIdempotent($test->walletOwner, 10, 'offline_fixture', 'opening');
+    $test->redemption = app(WebsiteRewardRedemption::class);
+    $test->acceptCredit = fn ($choice) => ['action' => 'redemption', 'reward_choice' => $choice,
+        'confirm_rewards' => 1, 'reward_revision' => $test->redemption->settings($test->site)['revision']];
+    $test->quoteCredit = fn () => $test->redemption->quote($test->site, $test->cart->fresh(), session()->driver());
+    $test->balance = fn () => $test->wallet->currentBalance($test->walletOwner);
+    if ($accept) {
+        $test->post($test->optUrl, ($test->acceptCredit)('on'))->assertRedirect()->assertSessionDoesntHaveErrors();
+        $quote = ($test->quoteCredit)();
+        expect($quote)->toMatchArray(['amount_cents' => 1000]);
+        $test->buyer['reward_quote'] = $quote['token'];
+    }
+}
+
+test('native redemption reserves once and earns on net goods before returning credit only after full refund', function (): void {
+    configureOfflineRedemptionStore($this);
+    $this->tax = 150;
+    $order = ($this->rewardCheckout)();
+    $status = fn () => data_get($order->payments()->sole()->metadata, 'native_redemption.status');
+    expect(($this->rewardCheckout)()->id)->toBe($order->id)
+        ->and($order->subtotal_cents)->toBe(2000)->and($order->discount_cents)->toBe(1000)->and($order->total_cents)->toBe(1000)
+        ->and($this->sessions['cs_fixture_'.$order->payments()->sole()->id]['net'])->toBe(1000)
+        ->and($order->payments()->sole()->metadata['application_fee_cents'])->toBe(20)
+        ->and($status())->toBe('reserved')->and(($this->balance)())->toBe(0.0)
+        ->and(CandleCashRedemption::sole()->status)->toBe('reserved');
+    ($this->rewardPay)($order);
+    expect($order->fresh()->payment_status)->toBe('paid')->and($order->fresh()->total_cents)->toBe(1150)
+        ->and($status())->toBe('redeemed')->and(CandleCashRedemption::sole()->status)->toBe('redeemed')
+        ->and(($this->balance)())->toBe(0.3)->and($this->variant->fresh()->inventory_quantity)->toBe(0);
+    ($this->rewardRefund)($order, 500);
+    expect($status())->toBe('partial_review')->and(($this->balance)())->toBe(0.3);
+    $this->post($this->optUrl, ($this->acceptCredit)('off'))->assertRedirect()->assertSessionDoesntHaveErrors();
+    ($this->rewardRefund)($order, 650);
+    expect($status())->toBe('restored')->and(($this->balance)())->toBe(10.0)
+        ->and(CandleCashRedemption::sole()->status)->toBe('refunded')
+        ->and(CandleCashTransaction::where('source', 'website_redemption')->count())->toBe(2)
+        ->and(CandleCashTransaction::where('source', 'website_purchase')->count())->toBe(2)
+        ->and(WebsiteInventoryMovement::where('reason', 'website_sale')->count())->toBe(1);
+});
+
+test('native redemption reverses prior earnings once on a confirmed full refund even if marketing is paused or readback fails', function (string $case): void {
+    configureOfflineRedemptionStore($this);
+    $order = ($this->rewardCheckout)();
+    ($this->rewardPay)($order);
+    expect(($this->balance)())->toBe(0.3);
+    config(['managed_website.store_rewards_enabled' => $case === 'readback']);
+    $this->refundReadTimeout = $case === 'readback';
+    $key = (string) Str::uuid();
+    $refund = fn () => $this->commerce->refund($order->fresh(), $this->actor, 1000, '', $key);
+    if ($this->refundReadTimeout) {
+        expect($refund)->toThrow(ValidationException::class, 'confirmation is delayed');
+    } else {
+        $refund();
+    }
+    expect(($this->balance)())->toBe(10.0)
+        ->and($order->fresh()->payment_status)->toBe('refunded')
+        ->and(data_get($order->payments()->sole()->metadata, 'native_rewards.status'))->toBe('refunded')
+        ->and(data_get($order->payments()->sole()->metadata, 'native_redemption.status'))->toBe('restored');
+    $refund();
+    config(['managed_website.store_rewards_enabled' => true]);
+    $this->payments->reconcileRefunds($order->payments()->sole());
+    expect(($this->balance)())->toBe(10.0)
+        ->and($this->refunds)->toHaveCount(1)
+        ->and(CandleCashTransaction::where('source', 'website_purchase')->count())->toBe(2)
+        ->and(CandleCashTransaction::where('source', 'website_redemption')->count())->toBe(2);
+})->with(['paused', 'readback']);
+
+test('native rewards do not post a first award during a pause but reverse confirmed partial refunds of posted awards', function (bool $previouslyPaid): void {
+    configureOfflineRedemptionStore($this);
+    $order = ($this->rewardCheckout)();
+    if ($previouslyPaid) {
+        ($this->rewardPay)($order);
+    }
+    config(['managed_website.store_rewards_enabled' => false]);
+    ($this->rewardPay)($order);
+    ($this->rewardRefund)($order, 500);
+    expect(($this->balance)())->toBe($previouslyPaid ? 0.15 : 0.0)
+        ->and(CandleCashTransaction::where('source', 'website_purchase')->count())->toBe($previouslyPaid ? 2 : 0);
+    ($this->rewardRefund)($order, 500);
+    expect(($this->balance)())->toBe(10.0)
+        ->and(CandleCashTransaction::where('source', 'website_purchase')->count())->toBe($previouslyPaid ? 3 : 0);
+})->with([true, false]);
+
+test('native redemption avoids restoring credit on its own if the refund award adjustment fails and recovers on readback', function (): void {
+    configureOfflineRedemptionStore($this);
+    $order = ($this->rewardCheckout)();
+    ($this->rewardPay)($order);
+    $interrupt = true;
+    CandleCashTransaction::creating(function (CandleCashTransaction $entry) use (&$interrupt): void {
+        if ($interrupt && $entry->source === 'website_purchase' && $entry->type === 'adjustment') {
+            $interrupt = false;
+            throw new RuntimeException('Simulated reward reversal interruption');
+        }
+    });
+    $key = (string) Str::uuid();
+    expect(fn () => $this->commerce->refund($order->fresh(), $this->actor, 1000, '', $key))
+        ->toThrow(RuntimeException::class, 'Simulated reward reversal interruption')
+        ->and(($this->balance)())->toBe(0.3)
+        ->and(CandleCashRedemption::sole()->status)->toBe('redeemed')
+        ->and($order->fresh()->refunded_cents)->toBe(0)
+        ->and($this->refunds)->toHaveCount(1);
+    $this->payments->reconcileRefunds($order->payments()->sole());
+    $this->payments->reconcileRefunds($order->payments()->sole());
+    expect(($this->balance)())->toBe(10.0)
+        ->and(CandleCashRedemption::sole()->status)->toBe('refunded')
+        ->and($order->fresh()->refunded_cents)->toBe(1000)
+        ->and(CandleCashTransaction::where('source', 'website_purchase')->count())->toBe(2)
+        ->and(CandleCashTransaction::where('source', 'website_redemption')->count())->toBe(2)
+        ->and($this->refunds)->toHaveCount(1);
+});
+
+test('native redemption requires separate owner consent and a verified shopper for reservation and recovery', function (): void {
+    configureOfflineRedemptionStore($this, false);
+    $host = 'https://'.$this->site->subdomain.'.theeverbranch.com';
+    $url = $host.'/checkout/website';
+    $home = route('managed-website.index', ['tenant' => $this->tenant->slug]);
+    $this->withSession(['website_cart_'.$this->site->id => $this->cart->token]);
+    $this->get($host.'/cart')->assertOk()->assertDontSee('name="reward_quote"', false);
+    $this->get($home)->assertOk()->assertSeeText('Accept reward credit at checkout');
+    $choice = ($this->acceptCredit)('on');
+    $this->post($this->optUrl, array_diff_key($choice, ['confirm_rewards' => 1]))->assertSessionHasErrors('confirm_rewards');
+    $this->actor->tenants()->updateExistingPivot($this->tenant->id, ['role' => 'admin']);
+    $this->post($this->optUrl, $choice)->assertForbidden();
+    $this->actor->tenants()->updateExistingPivot($this->tenant->id, ['role' => 'owner']);
+    $this->post($this->optUrl, $choice)->assertSessionDoesntHaveErrors();
+    $this->post($this->optUrl, $choice)->assertSessionHasErrors('reward_choice');
+    $offer = ($this->quoteCredit)();
+    $this->get($host.'/cart')->assertOk()->assertSeeText('Use $10.00 reward credit')->assertSeeText('Items after credit $10.00')
+        ->assertSee($offer['token'])->assertDontSee($this->walletOwner->email);
+    // Preserve RFC validation without contacting a DNS server for fictional addresses.
+    Validator::resolver(fn (...$arguments) => new class(...$arguments) extends Illuminate\Validation\Validator
+    {
+        public function validateEmail($attribute, $value, $parameters)
+        {
+            return parent::validateEmail($attribute, $value, array_diff($parameters, ['dns']));
+        }
+    });
+    $this->post($url, $this->buyer + ['reward_quote' => $offer['token'], 'payment_provider' => 'shop_pay'])
+        ->assertSessionHasErrors('reward_quote');
+    Http::assertNothingSent();
+    $this->post($url, $this->buyer + ['reward_quote' => $offer['token'], 'discount_cents' => 1900])->assertRedirect()->assertSessionDoesntHaveErrors();
+    $order = WebsiteOrder::sole();
+    expect($order->discount_cents)->toBe(1000);
+    $this->get($host.'/cart')->assertSeeText('Reward credit is reserved');
+    $this->post($url.'/resume')->assertRedirect('https://checkout.stripe.com/c/pay/cs_fixture_'.$order->payments()->sole()->id);
+    $this->post($host.'/account/logout')->assertRedirect();
+    $this->get($host.'/cart')->assertOk()->assertSeeText('Sign in with your original account')->assertDontSeeText('Resume secure checkout');
+    $this->post($url.'/resume')->assertForbidden();
+    $this->post($url.'/cancel')->assertForbidden();
+    expect(($this->balance)())->toBe(0.0)->and(WebsiteInventoryReservation::sole()->status)->toBe('active');
+});
+
+test('native redemption denies forged expired or incompatible cart choices before creating any hold', function (string $case): void {
+    configureOfflineRedemptionStore($this);
+    match ($case) {
+        'token' => $this->buyer['reward_quote'] = str_repeat('0', 64),
+        'price' => $this->variant->update(['price_cents' => 1900]),
+        'sale' => $this->variant->update(['compare_at_price_cents' => 2500]),
+        'account' => $this->buyer['email'] = 'other@example.test',
+        'logged out' => app(WebsiteShopperIdentity::class)->forget(session()->driver(), $this->site),
+        'link' => $this->link->delete(),
+        'wallet' => $this->wallet->addRewardAmountIdempotent($this->walletOwner, -1, 'offline_fixture', 'spent'),
+        'paused' => $this->post($this->optUrl, ($this->acceptCredit)('off'))->assertSessionDoesntHaveErrors(),
+        'excluded' => TenantMarketingSetting::query()->forTenantId($this->tenant->id)->where('key', TenantRewardsPolicyService::PROGRAM_KEY)
+            ->firstOrFail()->update(['value' => ['exclusions' => ['products' => ['foreign-product']]]]),
+        'cart' => $this->cart = $this->commerce->addToCart($this->commerce->cartFor($this->site, null), $this->variant, 1),
+    };
+    expect(fn () => ($this->rewardCheckout)())->toThrow(ValidationException::class, 'offer changed')
+        ->and(WebsiteOrder::count())->toBe(0)->and(WebsitePayment::count())->toBe(0)
+        ->and(WebsiteInventoryReservation::count())->toBe(0)->and(CandleCashRedemption::count())->toBe(0)
+        ->and(($this->balance)())->toBe($case === 'wallet' ? 9.0 : 10.0);
+    Http::assertNothingSent();
+})->with(['token', 'price', 'sale', 'account', 'logged out', 'link', 'wallet', 'paused', 'excluded', 'cart']);
+
+test('native redemption keeps holds on a lost response and releases once after authoritative cancellation even if rollout paused', function (): void {
+    configureOfflineRedemptionStore($this);
+    $this->sessionTimeout = true;
+    expect(fn () => ($this->rewardCheckout)())->toThrow(ValidationException::class, 'same checkout')
+        ->and(CandleCashRedemption::sole()->status)->toBe('reserved')->and(($this->balance)())->toBe(0.0);
+    $order = ($this->rewardCheckout)();
+    $payment = $order->payments()->sole();
+    expect(array_unique($this->sessionRequests))->toHaveCount(1)->and(WebsiteOrder::count())->toBe(1);
+    config(['managed_website.store_rewards_enabled' => false, 'managed_website.store_sales_enabled' => false]);
+    $this->providerDown = true;
+    expect(fn () => $this->checkout->cancelPayment($payment))->toThrow(ConnectionException::class)
+        ->and(CandleCashRedemption::sole()->status)->toBe('reserved')->and(($this->balance)())->toBe(0.0);
+    $this->providerDown = false;
+    $this->checkout->cancelPayment($payment);
+    $this->payments->reconcile($payment);
+    expect($order->fresh()->payment_status)->toBe('expired')
+        ->and(CandleCashRedemption::sole()->status)->toBe('released')->and(($this->balance)())->toBe(10.0)
+        ->and(CandleCashTransaction::where('source', 'website_redemption')->count())->toBe(2)
+        ->and(WebsiteInventoryReservation::sole()->status)->toBe('released')
+        ->and($this->variant->fresh()->inventory_quantity)->toBe(1);
+    config(['managed_website.store_rewards_enabled' => true, 'managed_website.store_sales_enabled' => true]);
+    expect(($this->quoteCredit)()['token'])->not->toBe($this->buyer['reward_quote'])
+        ->and(fn () => ($this->rewardCheckout)())->toThrow(ValidationException::class, 'offer changed')
+        ->and(CandleCashRedemption::count())->toBe(1)->and(WebsiteOrder::count())->toBe(1);
+});
+
+test('native redemption keeps the original reservation if an expired session contradicts a captured intent', function (): void {
+    configureOfflineRedemptionStore($this);
+    $order = ($this->rewardCheckout)();
+    $this->overrides['payment_intent'] = ['status' => 'succeeded', 'amount_received' => 1000];
+    expect(fn () => $this->checkout->cancelPayment($order->payments()->sole()))->toThrow(ValidationException::class)
+        ->and($order->fresh()->payment_status)->toBe('payment_review')
+        ->and(CandleCashRedemption::sole()->status)->toBe('reserved')->and(($this->balance)())->toBe(0.0)
+        ->and(WebsiteInventoryReservation::sole()->status)->toBe('active');
+});
+
+test('native redemption prevents payment substitution and applies each remaining cent before automatic tax', function (): void {
+    configureOfflineRedemptionStore($this);
+    expect(fn () => $this->checkout->begin($this->cart, $this->buyer, '', '', 'shop_pay', session()->driver()))->toThrow(HttpException::class);
+    config(['managed_website.store_rewards_enabled' => false]);
+    expect(fn () => ($this->rewardCheckout)())->toThrow(HttpException::class);
+    config(['managed_website.store_rewards_enabled' => true]);
+    $this->variant->update(['price_cents' => 700, 'inventory_quantity' => 3]);
+    $this->commerce->setCartQuantity($this->cart, $this->cart->items->sole()->id, 3);
+    $this->buyer['reward_quote'] = ($this->quoteCredit)()['token'];
+    $order = ($this->rewardCheckout)();
+    $payload = $order->service_request['checkout']['request'];
+    expect($payload['line_items[0][price_data][unit_amount]'])->toBe(366)->and($payload['line_items[0][quantity]'])->toBe(1)
+        ->and($payload['line_items[1][price_data][unit_amount]'])->toBe(367)->and($payload['line_items[1][quantity]'])->toBe(2)
+        ->and($payload['line_items[1][price_data][tax_behavior]'])->toBe('exclusive');
+    $this->tax = 85;
+    ($this->rewardPay)($order);
+    $order->refresh();
+    expect($order->total_cents)->toBe(1185)->and($order->tax_cents)->toBe(85)->and(($this->balance)())->toBe(0.33)
+        ->and($this->variant->fresh()->inventory_quantity)->toBe(0)
+        ->and(WebsiteOrderNotification::sole()->snapshot)->toMatchArray(['subtotal_cents' => 2100, 'discount_cents' => 1000, 'tax_cents' => 85, 'total_cents' => 1185]);
+    $host = 'https://'.$this->site->subdomain.'.theeverbranch.com';
+    $this->get($host.'/checkout/website/success?order='.$order->number.'&token='.$order->lookup_token)
+        ->assertOk()->assertSeeText('Reward credit')->assertSeeText('−$10.00')->assertSeeText('$11.85');
+    $this->actingAs($this->actor)->withSession(['active_tenant_id' => $this->tenant->id])
+        ->get($host.'/website/orders/'.$order->id)->assertOk()->assertSeeText('Applied to merchandise before tax.');
+});
+
+test('native redemption rejects a mismatched provider readback and retains holds for review', function (array $changes): void {
+    configureOfflineRedemptionStore($this);
+    $order = ($this->rewardCheckout)();
+    $this->overrides += $changes;
+    ($this->rewardPay)($order);
+    expect($order->fresh()->payment_status)->toBe('payment_review')
+        ->and(CandleCashRedemption::sole()->status)->toBe('reserved')->and(($this->balance)())->toBe(0.0)
+        ->and(WebsiteInventoryReservation::sole()->status)->toBe('active')
+        ->and($this->variant->fresh()->inventory_quantity)->toBe(1);
+})->with([
+    'original gross' => [['amount_subtotal' => 2000]],
+    'stacked discount' => [['total_details' => ['amount_discount' => 100]]],
+    'incorrect tax' => [['total_details' => ['amount_tax' => 500]]],
+]);
+
+test('native redemption respects shared storefront limits and the original wallet after a customer link change', function (): void {
+    configureOfflineRedemptionStore($this);
+    $order = ($this->rewardCheckout)();
+    $this->wallet->addRewardAmountIdempotent($this->walletOwner, 10, 'offline_fixture', 'later');
+    $attempt = $this->wallet->requestStorefrontRedemption($this->walletOwner, $this->wallet->storefrontReward($this->tenant->id));
+    expect($attempt['state'])->toBe('redemption_blocked')->and(CandleCashRedemption::count())->toBe(1);
+    $replacement = MarketingProfile::create(['tenant_id' => $this->tenant->id, 'first_name' => 'Unrelated']);
+    $this->link->update(['marketing_profile_id' => $replacement->id]);
+    ($this->rewardPay)($order);
+    expect($order->fresh()->payment_status)->toBe('paid_review')->and(($this->balance)())->toBe(10.0)
+        ->and($this->variant->fresh()->inventory_quantity)->toBe(1)
+        ->and(fn () => $this->commerce->fulfill($order->fresh(), $this->actor))->toThrow(HttpException::class);
+    ($this->rewardRefund)($order, 1000);
+    expect(($this->balance)())->toBe(20.0)->and(CandleCashRedemption::sole()->status)->toBe('refunded')
+        ->and(CandleCashTransaction::where('marketing_profile_id', $replacement->id)->count())->toBe(0)
+        ->and(WebsiteInventoryReservation::sole()->status)->toBe('released');
+});
+
+test('native redemption spends and restores only whole eligible dollars when partial redemption is enabled', function (): void {
+    configureOfflineRedemptionStore($this, false);
+    TenantMarketingSetting::query()->forTenantId($this->tenant->id)->where('key', TenantRewardsPolicyService::PROGRAM_KEY)
+        ->firstOrFail()->update(['value' => ['max_wallet_balance_dollars' => 10, 'partial_redemption_enabled' => true,
+            'minimum_purchase_dollars' => 5, 'redeem_increment_dollars' => 10, 'max_open_codes' => 1, 'max_redeemable_per_order_dollars' => 10]]);
+    $this->post($this->optUrl, ($this->acceptCredit)('on'))->assertSessionDoesntHaveErrors();
+    $this->wallet->addRewardAmountIdempotent($this->walletOwner, -4.25, 'offline_fixture', 'spent');
+    $offer = ($this->quoteCredit)();
+    expect($offer)->toMatchArray(['amount_cents' => 500, 'net_cents' => 1500]);
+    $this->buyer['reward_quote'] = $offer['token'];
+    $order = ($this->rewardCheckout)();
+    expect(($this->balance)())->toBe(0.75)->and(CandleCashRedemption::sole()->candle_cash_spent)->toBe(5);
+    ($this->rewardPay)($order);
+    expect(($this->balance)())->toBe(1.2);
+    ($this->rewardRefund)($order, 1500);
+    expect(($this->balance)())->toBe(5.75);
+});
+
+test('native redemption enforces online minimum and once daily rules even after a canceled reservation', function (): void {
+    config(['marketing.candle_cash.tenant_channel_rules.payment-pilot' => ['online_amount' => 10,
+        'online_minimum_subtotal_cents' => 2000, 'max_redemptions_per_customer_per_day' => 1, 'redemption_timezone' => 'America/New_York']]);
+    configureOfflineRedemptionStore($this);
+    $this->variant->update(['price_cents' => 1999]);
+    expect(($this->quoteCredit)())->toBeNull();
+    $this->variant->update(['price_cents' => 2000]);
+    $order = ($this->rewardCheckout)();
+    $this->checkout->cancelPayment($order->payments()->sole());
+    expect(($this->balance)())->toBe(10.0)->and(($this->quoteCredit)())->toBeNull();
+    $this->travel(26)->hours();
+    expect(($this->quoteCredit)())->toMatchArray(['amount_cents' => 1000]);
+});
+
+test('native redemption hides offers below the card minimum or unable to keep every line payable', function (): void {
+    configureOfflineRedemptionStore($this);
+    $this->variant->update(['price_cents' => 1049]);
+    expect(($this->quoteCredit)())->toBeNull();
+    $this->variant->update(['price_cents' => 1]);
+    $second = $this->commerce->saveProduct($this->site, ['title' => 'A second item', 'product_type' => 'physical',
+        'status' => 'active', 'price' => '18.00', 'track_inventory' => true, 'inventory_quantity' => 1, 'is_available' => true]);
+    $this->commerce->addToCart($this->cart, $second->variants->first(), 1);
+    expect(($this->quoteCredit)())->toBeNull()
+        ->and(fn () => ($this->rewardCheckout)())->toThrow(ValidationException::class, 'offer changed')
+        ->and(($this->balance)())->toBe(10.0)->and(CandleCashRedemption::count())->toBe(0)
+        ->and(WebsiteInventoryReservation::count())->toBe(0)->and(WebsiteOrder::count())->toBe(0)
+        ->and(CandleCashTransaction::where('source', 'website_redemption')->count())->toBe(0);
+    Http::assertNothingSent();
+});
+
+test('native redemption rolls back a failed checkout after wallet debit and permits one clean retry', function (): void {
+    configureOfflineRedemptionStore($this);
+    $broken = Mockery::mock($this->wallet);
+    $broken->shouldReceive('addRewardAmountIdempotent')->once()->andReturnUsing(function (...$args) {
+        $this->wallet->addRewardAmountIdempotent(...$args);
+        throw new RuntimeException('Fictional failure after reservation');
+    });
+    app()->instance(CandleCashService::class, $broken);
+    expect(fn () => ($this->rewardCheckout)())->toThrow(RuntimeException::class, 'Fictional failure after reservation')
+        ->and(($this->balance)())->toBe(10.0)->and(CandleCashRedemption::count())->toBe(0)
+        ->and(WebsiteInventoryReservation::count())->toBe(0)->and(WebsiteOrder::count())->toBe(0)
+        ->and(CandleCashTransaction::where('source', 'website_redemption')->count())->toBe(0);
+    Http::assertNothingSent();
+    app()->instance(CandleCashService::class, $this->wallet);
+    ($this->rewardCheckout)();
+    expect(CandleCashRedemption::sole()->status)->toBe('reserved')->and(($this->balance)())->toBe(0.0);
+});
+
+test('native redemption does not restore on an unconfirmed refund and recovers one lost provider response', function (): void {
+    configureOfflineRedemptionStore($this);
+    $order = ($this->rewardCheckout)();
+    ($this->rewardPay)($order);
+    $this->refundTimeout = true;
+    $key = (string) Str::uuid();
+    $refund = fn () => $this->commerce->refund($order->fresh(), $this->actor, 1000, '', $key);
+    expect($refund)->toThrow(ValidationException::class, 'unconfirmed')
+        ->and(($this->balance)())->toBe(0.3)->and(CandleCashRedemption::sole()->status)->toBe('redeemed');
+    $this->payments->reconcileRefunds($order->payments()->sole());
+    $refund();
+    expect(($this->balance)())->toBe(10.0)->and(CandleCashRedemption::sole()->status)->toBe('refunded')
+        ->and(CandleCashTransaction::where('source', 'website_redemption')->count())->toBe(2)
+        ->and($this->refunds)->toHaveCount(1)->and($order->fresh()->payment_status)->toBe('refunded');
+});
+
+test('native checkout sends changes to stock tracking during payment to review', function (bool $tracked): void {
+    $this->product->update(['track_inventory' => $tracked]);
+    $order = ($this->begin)()['order'];
+    $this->product->update(['track_inventory' => ! $tracked]);
+    $this->state = 'paid';
+    $this->payments->reconcile($order->payments()->sole());
+    expect($order->fresh()->payment_status)->toBe('paid_review')->and($this->variant->fresh()->inventory_quantity)->toBe(1)
+        ->and(WebsiteInventoryMovement::where('reason', 'website_sale')->count())->toBe(0)
+        ->and(fn () => $this->commerce->fulfill($order->fresh(), $this->actor))->toThrow(HttpException::class);
+})->with([true, false]);
 
 test('native rewards use the frozen merchant rate once and put an ambiguous refund into review until full confirmation', function (): void {
     config(['managed_website.store_rewards_enabled' => true]);

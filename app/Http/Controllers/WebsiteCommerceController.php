@@ -25,6 +25,7 @@ use App\Services\ManagedWebsite\WebsiteCommerceService;
 use App\Services\ManagedWebsite\WebsiteCommerceShippingService;
 use App\Services\ManagedWebsite\WebsiteProductCsvService;
 use App\Services\ManagedWebsite\WebsiteQuoteAttributionService;
+use App\Services\ManagedWebsite\WebsiteRewardRedemption;
 use App\Services\ManagedWebsite\WebsiteShipmentLifecycleService;
 use App\Services\ManagedWebsite\WebsiteShippingAccessService;
 use App\Services\ManagedWebsite\WebsiteShippingSetupService;
@@ -297,9 +298,11 @@ class WebsiteCommerceController extends Controller
         $tenant = $this->tenant($request);
         abort_unless((int) $order->tenant_id === (int) $tenant->id, 404);
         $this->requireCommerce($tenant, $commerce);
-        $commerce->fulfill($order, $request->user(), (string) $request->validate(['note' => ['nullable', 'string', 'max:1000']])['note']);
+        $data = $request->validate(['note' => ['nullable', 'string', 'max:1000'], 'step' => ['sometimes', 'in:prepare,complete']]);
+        $prepare = ($data['step'] ?? 'complete') === 'prepare';
+        $saved = $commerce->fulfill($order, $request->user(), (string) ($data['note'] ?? ''), $prepare);
 
-        return back()->with('status', 'Order marked fulfilled.');
+        return back()->with('status', $prepare ? ($saved->fulfillment_status === 'ready_for_pickup' ? 'Ready for pickup.' : 'Out for delivery.') : 'Order marked fulfilled.');
     }
 
     public function printOrder(Request $request, WebsiteOrder $order, WebsiteCommerceService $commerce)
@@ -629,11 +632,15 @@ class WebsiteCommerceController extends Controller
 
         $fulfillmentMethods = app(\App\Services\ManagedWebsite\StoreReadiness::class)->methods($site);
         $attempt = app(\App\Services\ManagedWebsite\WebsiteCheckoutService::class)->activePayment($cart);
+        $ready = $commerce->checkoutReadiness($tenant, $attempt)['ready'];
+        $redemption = app(WebsiteRewardRedemption::class);
 
         return view('managed-website.cart', compact('site', 'cart', 'fulfillmentMethods') + [
             'checkoutAttempt' => $attempt,
             'shippingEnabled' => in_array('ship', $fulfillmentMethods, true) && $shipping->enabledFor($tenant) && $cart->loadMissing('items.variant.product')->items->contains(fn ($item) => $item->variant?->product?->product_type === 'physical'),
-            'checkoutReady' => $commerce->checkoutReadiness($tenant, $attempt)['ready'],
+            'checkoutReady' => $ready,
+            'verifyToResume' => $attempt && ! $redemption->mayResume($site, $attempt, $request->session()),
+            'rewardOffer' => ! $attempt && $ready ? $redemption->quote($site, $cart, $request->session()) : null,
             'requiresFreight' => $cart->loadMissing('items.variant.product')->items->contains(fn ($item) => $item->variant?->product?->product_type === 'physical' && data_get($item->variant?->options, 'shipping_mode', 'parcel') !== 'parcel'),
             'shopPayReady' => app(\App\Services\ManagedWebsite\ShopPayWalletConnectionService::class)->availableFor($tenant, $site, $attempt),
             'missingShippingWeights' => app(\App\Services\ManagedWebsite\WebsiteShippingReadinessService::class)->missingCartWeights($cart),
@@ -696,10 +703,13 @@ class WebsiteCommerceController extends Controller
         $cart = $commerce->cartFor($site, $request->session()->get($this->cartSessionKey($site)));
         $data = $request->validate([
             'payment_provider' => ['nullable', 'in:stripe,shop_pay'],
+            'reward_quote' => ['nullable', 'string', 'size:64', 'prohibited_if:payment_provider,shop_pay'],
             'name' => ['required', 'string', 'max:190'], 'email' => ['required', 'email:rfc,dns', 'max:190'], 'phone' => ['nullable', 'string', 'max:80'],
             'fulfillment_method' => ['required', 'in:ship,pickup,local_delivery'], 'shipping_rate_quote_id' => ['nullable', 'integer', 'required_if:fulfillment_method,ship'],
             'shipping_address' => ['nullable', 'array', 'required_if:fulfillment_method,ship,local_delivery'], 'shipping_address.name' => ['nullable', 'string', 'max:190'], 'shipping_address.street1' => ['nullable', 'string', 'max:190'], 'shipping_address.street2' => ['nullable', 'string', 'max:190'], 'shipping_address.city' => ['nullable', 'string', 'max:120'], 'shipping_address.state' => ['nullable', 'string', 'size:2'], 'shipping_address.zip' => ['nullable', 'string', 'max:10'], 'shipping_address.country' => ['nullable', 'string', 'size:2'], 'shipping_address.residential' => ['sometimes', 'boolean'], 'shipping_address.phone' => ['nullable', 'string', 'max:40'],
             'preferred_at' => ['nullable', 'string', 'max:80'], 'notes' => ['nullable', 'string', 'max:2000'],
+        ], [
+            'reward_quote.prohibited_if' => 'Choose card checkout to use reward credit, or clear the credit selection to continue with Shop Pay.',
         ]);
         $result = app(\App\Services\ManagedWebsite\WebsiteCheckoutService::class)->begin($cart, $data + ['first_name' => Str::before($data['name'], ' '), 'last_name' => Str::after($data['name'], ' ')], route('managed-website.store.success'), route('managed-website.store.cart'), $data['payment_provider'] ?? 'stripe', $request->session());
 
@@ -715,6 +725,7 @@ class WebsiteCommerceController extends Controller
         $checkout = app(\App\Services\ManagedWebsite\WebsiteCheckoutService::class);
         $payment = $checkout->activePayment($cart);
         abort_unless($payment, 422, 'No open checkout was found.');
+        app(WebsiteRewardRedemption::class)->assertShopper($site, $payment, $request->session());
         if ($payment->provider === 'shop_pay') {
             if (app(\App\Services\ManagedWebsite\StoreReadiness::class)->isStore($tenant)) {
                 abort_unless($commerce->checkoutReadiness($tenant, $payment)['ready'], 423, 'Website checkout is not ready.');
@@ -738,6 +749,7 @@ class WebsiteCommerceController extends Controller
         $checkout = app(\App\Services\ManagedWebsite\WebsiteCheckoutService::class);
         $payment = $checkout->activePayment($cart);
         abort_unless($payment, 422, 'No open checkout was found.');
+        app(WebsiteRewardRedemption::class)->assertShopper($site, $payment, $request->session());
         $checkout->cancelPayment($payment);
 
         return redirect()->route('managed-website.store.cart')->with('cart_status', 'Checkout cancelled. You can update your cart.');

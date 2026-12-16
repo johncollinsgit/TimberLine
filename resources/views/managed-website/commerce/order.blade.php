@@ -1,5 +1,5 @@
 <x-layouts::app.sidebar :title="$order->number">
-    @php($fulfillmentAddress = $order->shipping_address ?: ($order->fulfillment_method === 'local_delivery' ? data_get($order->service_request, 'checkout.tax_address', data_get($order->service_request, 'delivery_address')) : null))
+    @php($fulfillmentAddress = $order->fulfillmentAddress())
     <flux:main>
         <div class="eb-order-view mx-auto max-w-6xl space-y-5 pb-10">
             @include('managed-website.catalog.nav')
@@ -10,7 +10,28 @@
                 <x-ui.status-badge :tone="$order->payment_status === 'paid' ? 'success' : 'neutral'">{{ str($order->payment_status)->headline() }}</x-ui.status-badge>
                 <x-ui.status-badge :tone="$order->fulfillment_status === 'fulfilled' ? 'success' : 'warning'">{{ str($order->fulfillment_status)->headline() }}</x-ui.status-badge>
             </x-ui.operational-header>
+            @php($showHandoff = $canManageOrders && ($canManageShipping ?? false) && $order->payment_status === 'paid'
+                && !$order->cancelled_at && $order->order_status !== 'cancelled' && $order->fulfillment_method !== 'ship'
+                && ($pendingRefunds ?? collect())->isEmpty() && ($order->fulfillment_status === 'unfulfilled'
+                    || ($order->localPreparationStatus() && $order->fulfillment_status === $order->localPreparationStatus())))
+            @if($showHandoff)
+                @include('managed-website.commerce.handoff')
+            @endif
             @foreach($order->payments as $receipt)
+                @php($redemption = data_get($receipt->metadata, 'native_redemption'))
+                @if($redemption && $receipt->tenant_id === $order->tenant_id)
+                    <section class="rounded-xl border bg-white p-5 text-sm" aria-label="Reward credit used">
+                        <h2 class="font-semibold">Reward credit · {{ '$'.number_format($redemption['amount_cents'] / 100, 2) }}</h2>
+                        <p>{{ match ($redemption['status']) {
+                            'reserved' => 'Held for checkout until payment, confirmed cancellation or expiry.',
+                            'redeemed' => 'Applied to merchandise before tax.',
+                            'released' => 'Returned after checkout ended unpaid.',
+                            'restored' => 'Returned after a confirmed full refund.',
+                            'partial_review' => 'Review the partial refund. No credit was returned. A full refund returns the entire original credit automatically.',
+                            default => 'Review needed. Compare the original wallet, payment and refund before making any adjustment.',
+                        } }}</p>
+                    </section>
+                @endif
                 @php($credit = data_get($receipt->metadata, 'native_rewards'))
                 @if($credit && $receipt->tenant_id === $order->tenant_id)
                     <section class="rounded-xl border bg-white p-5 text-sm" aria-label="Store purchase rewards">
@@ -34,10 +55,11 @@
             @if($order->order_status === 'draft')
                 <p class="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950">Draft only. No charge, stock reservation, label or message yet.</p>
             @endif
+            @php($showShipping = ($canManageShipping ?? false) && !$order->localPreparationStatus())
             <details class="eb-order-docs">
-                <summary>{{ ($canManageShipping ?? false) ? 'Packing, shipping and printing' : 'Print documents' }}</summary>
+                <summary>{{ $showShipping ? 'Packing, shipping and printing' : 'Print documents' }}</summary>
                 <div>
-                    @if($canManageShipping ?? false)
+                    @if($showShipping)
                         <a class="fb-btn fb-btn-secondary" href="{{ route('operations-orders.show', ['source' => 'native', 'order' => $order->id, 'tenant' => $tenant->id]) }}">Packing &amp; shipping</a>
                     @endif
                     <a class="fb-btn fb-btn-secondary" href="{{ route('managed-website.orders.print',['order'=>$order,'document'=>'packing-slip']) }}" target="_blank" rel="noopener noreferrer">Print packing slip</a>
@@ -46,7 +68,7 @@
                     @endif
                 </div>
             </details>
-            @if(in_array($order->source, ['native', 'staff_quote', 'staff_draft_invoice'], true) && $order->lines->contains('product_type', 'physical') && app(\App\Services\ManagedWebsite\WebsiteShippingAccessService::class)->canManage($tenant, auth()->user()) && app(\App\Services\Tenancy\TenantFinancialAccess::class)->allows(auth()->user(), $tenant))<a class="fb-btn fb-btn-secondary" href="{{ route('managed-website.orders.freight', $order) }}">Freight quotes and booking records</a>@endif
+            @if(!$order->localPreparationStatus() && in_array($order->source, ['native', 'staff_quote', 'staff_draft_invoice'], true) && $order->lines->contains('product_type', 'physical') && app(\App\Services\ManagedWebsite\WebsiteShippingAccessService::class)->canManage($tenant, auth()->user()) && app(\App\Services\Tenancy\TenantFinancialAccess::class)->allows(auth()->user(), $tenant))<a class="fb-btn fb-btn-secondary" href="{{ route('managed-website.orders.freight', $order) }}">Freight quotes and booking records</a>@endif
             @if($shippingInstructions ?? null)<section class="rounded-xl border bg-white p-5"><h2 class="font-semibold">{{ $shippingInstructions['heading'] }}</h2><p class="mt-1 text-sm">{{ $shippingInstructions['service'] }}</p><ol class="mt-3 list-decimal space-y-2 pl-5 text-sm">@foreach($shippingInstructions['steps'] as $step)<li>{{ $step }}</li>@endforeach</ol>@foreach($shippingInstructions['links'] as $label=>$url)<a href="{{ $url }}" target="_blank" rel="noopener noreferrer" class="mt-3 mr-4 inline-block text-sm underline">{{ $label }}</a>@endforeach</section>@endif
             <div class="grid gap-5 lg:grid-cols-[minmax(0,1.55fr)_minmax(280px,.75fr)]">
                 <div class="space-y-5">

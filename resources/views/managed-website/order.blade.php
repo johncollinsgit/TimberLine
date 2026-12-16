@@ -6,7 +6,7 @@
 <section class="store-shell store-order">
     <p class="store-order__eyebrow">THANK YOU</p>
     <h1>Order <span>{{ $order->number }}</span></h1>
-    <p class="store-order__status">Your payment status is <strong>{{ str($order->payment_status)->headline() }}</strong>. We will coordinate {{ str($order->fulfillment_method)->replace('_', ' ')->lower() }} directly.</p>
+    <p class="store-order__status">Your payment status is <strong>{{ str($order->payment_status)->headline() }}</strong>. {{ \App\Services\ManagedWebsite\WebsiteOrderNotificationService::handoffMessage($order) ?? ($order->payment_status === 'paid' ? 'We will coordinate '.str($order->fulfillment_method)->replace('_', ' ')->lower().' directly.' : '') }}</p>
     <section class="store-order__summary" aria-label="Order summary">
         @foreach($order->lines as $line)
             <div class="store-order__item">
@@ -17,6 +17,12 @@
                 <strong class="store-order__amount">${{ number_format($line->line_total_cents / 100, 2) }}</strong>
             </div>
         @endforeach
+        @if($order->discount_cents > 0)
+            <div class="store-order__charge">
+                <span>{{ $order->source === 'native' ? 'Reward credit' : 'Discount' }}</span>
+                <span class="store-order__amount">−{{ '$'.number_format($order->discount_cents / 100, 2) }}</span>
+            </div>
+        @endif
         @if($order->tax_cents > 0)
             <div class="store-order__charge">
                 <span>Tax</span>

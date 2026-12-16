@@ -21,16 +21,18 @@
         $canAssist = $canManage && ($canRequestSoftware ?? false);
         $eligibleAddons = $eligibleAddons ?? [];
         $branchMenu = $branchMenu ?? [];
+        $branchTools = $branchTools ?? [];
         $planLink = $planLink ?? null;
         $offerName = $offerName ?? null;
-        $moduleCards = $modules->map(function (array $module) use ($focusModule, $canManage, $canPurchase, $canAssist, $tenantArgs, $eligibleAddons, $branchMenu, $planLink, $offerName): array {
+        $moduleCards = $modules->map(function (array $module) use ($focusModule, $canManage, $canPurchase, $canAssist, $tenantArgs, $eligibleAddons, $branchMenu, $branchTools, $planLink, $offerName): array {
             $state = is_array($module['module_state'] ?? null) ? (array) $module['module_state'] : [];
             $purchase = is_array($module['purchase'] ?? null) ? (array) $module['purchase'] : [];
             $buyerSetup = is_array($module['buyer_setup'] ?? null) ? (array) $module['buyer_setup'] : [];
             $moduleKey = (string) ($module['module_key'] ?? '');
             $owned = (bool) ($state['has_access'] ?? false);
-            $ready = $owned && ($state['ui_state'] ?? '') === 'active';
-            $needsSetup = $owned && ! $ready;
+            $restrictedTool = in_array($moduleKey, ['diagnostics_advanced', 'additional_channels'], true);
+            $ready = $owned && ($restrictedTool ? isset($branchTools[$moduleKey]) : ($state['ui_state'] ?? '') === 'active');
+            $needsSetup = $owned && ! $ready && ! $restrictedTool;
             $pending = ! $owned && (bool) ($module['request_pending'] ?? false);
             $cta = (string) ($state['cta'] ?? 'none');
             $included = (bool) ($module['included_in_offer'] ?? false);
@@ -45,7 +47,9 @@
             ] : null;
             $action = null;
             if ($owned) {
-                if (isset($branchMenu[$moduleKey])) {
+                if ($restrictedTool) {
+                    $action = $branchTools[$moduleKey] ?? null;
+                } elseif (isset($branchMenu[$moduleKey])) {
                     $action = ['kind' => 'link', 'label' => $ready ? 'Open Branch' : 'Continue setup', 'url' => $branchMenu[$moduleKey]];
                 } elseif (in_array($cta, ['open', 'setup'], true) && filled($state['cta_href'] ?? null)) {
                     $action = ['kind' => 'link', 'label' => (string) ($state['cta_label'] ?? 'Open Branch'), 'url' => $state['cta_href']];
@@ -73,7 +77,7 @@
                 $pending => 'Awaiting review',
                 $ready => 'Ready',
                 $needsSetup => 'Setup needed',
-                $assigned => 'Access limited',
+                $assigned || ($owned && $restrictedTool) => 'Access limited',
                 $included => 'Included',
                 $planReview => 'Plan review',
                 $activation => 'Available',

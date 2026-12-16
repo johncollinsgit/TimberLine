@@ -58,7 +58,7 @@
 
 @vite(['resources/css/app.css', 'resources/js/app.js'])
 
-<link rel="stylesheet" href="{{ asset('css/everbranch-store.css') }}?v=store-menu-6">
+<link rel="stylesheet" href="{{ asset('css/everbranch-store.css') }}?v=store-menu-7">
 
 @fluxAppearance
 <script>

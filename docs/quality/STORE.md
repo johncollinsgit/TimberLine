@@ -2,6 +2,8 @@
 
 December 16, 2026 · Local release candidate · [Review changes in PR 840](https://github.com/johncollinsgit/TimberLine/pull/840)
 
+For the latest results across all 29 Branch entries, see the [Branch, checkout and fulfillment retest](BRANCH_RETEST.md).
+
 ## Mobile experience
 
 The Store menu opens in two columns on small screens. A customer, product or order opens in the current workspace. The active destination stays marked. The menu closes on Escape or an outside press, and the links remain available if the menu script fails. Desktop keeps the links visible.
@@ -38,8 +40,8 @@ The local tests used fictional accounts and provider responses. The browser cust
 ## Release boundaries
 
 - The private builder is ready for protected review. A production deployment has not been verified.
-- Rewards require merchant opt-in, a verified shopper and an approved customer link. New credits use the merchant rate on eligible paid merchandise after discounts. Tax and shipping are excluded. Refunded merchandise reverses credit. Spent credit and mixed refunds without a reliable breakdown require review. Live earning remains off by default. Redeeming rewards during native checkout is outstanding.
-- New Additional Channels purchases require review. The independent second-store allowance and disconnect flow remain unproven. Advanced Diagnostics has customer email-delivery evidence only. A separate general diagnostic report remains unverified.
+- Rewards require merchant opt-in, a verified shopper and an approved customer link. New credits use the merchant rate on eligible paid merchandise after discounts. Tax and shipping are excluded. Refunded merchandise reverses credit. Spent credit and mixed refunds without a reliable breakdown require review. Live earning remains off by default. [Native credit redemption](SALES.md#using-credit-at-checkout) requires separate owner approval and remains disabled by default.
+- New Additional Channels purchases require review. [Second-store access and disconnect](CHANNELS.md) passed with a simulated provider. The [diagnostic export](DIAGNOSTICS.md) covers email delivery issues.
 - Setup-fee Branch requests go to assisted review in the directory. Legacy recurring-only checkout is outside that directory flow. A self-service setup-fee handoff still needs billing review.
 - The Windows membership file command fails closed because Unix owner-only permissions cannot be confirmed there. Linux preview and apply require protected Linux execution.
 - A verified pilot still needs real provider evidence for payment, tax, inventory, fulfillment, refunds and receipt delivery. Live domain setup and rollback, physical devices and a timed first-time merchant comparison with Shopify remain outstanding. The original 29-claim audit is not a full pass.

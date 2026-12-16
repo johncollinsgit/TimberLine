@@ -1,7 +1,7 @@
 <section class="border border-zinc-200 bg-white p-4">
     <h2 class="text-sm font-semibold text-zinc-950">Fulfillment</h2>
     <p class="mt-3 text-sm text-zinc-700">{{ str($order->fulfillment_method)->headline() }}</p>
-    @if($fulfillmentAddress)<p class="mt-2 text-sm leading-5 text-zinc-600">{{ data_get($fulfillmentAddress, 'name') }}<br>{{ data_get($fulfillmentAddress, 'street1') }}@if(data_get($fulfillmentAddress, 'street2'))<br>{{ data_get($fulfillmentAddress, 'street2') }}@endif<br>{{ data_get($fulfillmentAddress, 'city') }}, {{ data_get($fulfillmentAddress, 'state') }} {{ data_get($fulfillmentAddress, 'zip') }}</p>@endif
+    @if($fulfillmentAddress && ! ($showHandoff && $order->fulfillment_method === 'local_delivery'))<p class="mt-2 text-sm leading-5 text-zinc-600">{{ data_get($fulfillmentAddress, 'name') }}<br>{{ data_get($fulfillmentAddress, 'street1') }}@if(data_get($fulfillmentAddress, 'street2'))<br>{{ data_get($fulfillmentAddress, 'street2') }}@endif<br>{{ data_get($fulfillmentAddress, 'city') }}, {{ data_get($fulfillmentAddress, 'state') }} {{ data_get($fulfillmentAddress, 'zip') }}</p>@endif
     @if($canManageShipping ?? false)<a class="mt-3 inline-block text-sm font-semibold text-emerald-800 underline" href="{{ route('managed-website.printing.settings') }}">Printer setup and test page</a>@endif
     @foreach($order->shipments as $shipment)
         @php($native = data_get($shipment->parcel, '_native', []))
@@ -14,15 +14,21 @@
             @if(isset($native['version']))
                 <p>Postage: {{ str($native['buy_state'] ?? 'review')->headline() }}@if($shipment->label_cost_cents !== null) · ${{ number_format($shipment->label_cost_cents / 100, 2) }}@endif</p>
                 @if($native['refund_state'] ?? null)<p class="text-amber-900">Unused-label refund: {{ str($native['refund_state'])->headline() }}. Retired labels must not be printed or used.</p>@endif
-                @if($native['handed_over_at'] ?? $native['carrier_accepted_at'] ?? null)<p>Carrier handoff recorded.</p>@elseif($native['packed_at'] ?? null)<p>Packed. Carrier handoff is pending.</p>@endif
+                @if($native['handed_over_at'] ?? $native['carrier_accepted_at'] ?? null)<p>Carrier handoff recorded.</p>@elseif(!$shipment->carrierHold() && ($native['packed_at'] ?? null))<p>Packed. Carrier handoff is pending.</p>@endif
                 @if($canManageShipping ?? false)
                     <form method="POST" action="{{ route('managed-website.shipments.check', $shipment) }}">@csrf<button class="fb-btn fb-btn-secondary" type="submit">Check shipment</button></form>
                     @if(($native['buy_state'] ?? '') === 'prepared' && ($shippingEnabled ?? false))<form method="POST" action="{{ route('managed-website.shipments.resume', $shipment) }}">@csrf<button class="fb-btn fb-btn-secondary" type="submit">Resume approved postage (${{ number_format(($native['approved_cost_cents'] ?? 0) / 100, 2) }})</button></form>@endif
                     @if(($native['buy_state'] ?? '') === 'purchased' && !($native['retired'] ?? false))
-                        <a class="fb-btn fb-btn-secondary" href="{{ route('managed-website.labels.show', $shipment) }}">Print or download label</a>
+                        @if($shipment->carrierHold())
+                            <p role="status" class="text-amber-900">Label on hold. Check the shipment with the carrier before using it.</p>
+                        @else
+                            <a class="fb-btn fb-btn-secondary" href="{{ route('managed-website.labels.show', $shipment) }}">Print or download label</a>
+                        @endif
                         @if(!($native['handed_over_at'] ?? $native['carrier_accepted_at'] ?? null))
+                            @unless($shipment->carrierHold())
                             @if(!($native['packed_at'] ?? null))<form method="POST" action="{{ route('managed-website.shipments.pack', $shipment) }}">@csrf<button class="fb-btn fb-btn-secondary" type="submit">Mark packed</button></form>
                             @else<form class="space-y-2" method="POST" action="{{ route('managed-website.shipments.handoff', $shipment) }}">@csrf<label class="flex items-start gap-2"><input required type="checkbox" name="confirm_handoff" value="1"><span>I handed this package to the carrier.</span></label><button class="fb-btn fb-btn-secondary" type="submit">Record carrier handoff</button></form>@endif
+                            @endunless
                             <form class="space-y-2 border-t border-zinc-100 pt-3" method="POST" action="{{ route('managed-website.shipments.void', $shipment) }}">@csrf<label class="flex items-start gap-2"><input required type="checkbox" name="confirm_unused" value="1"><span>This label is unused and will not be used.</span></label><button class="text-sm font-semibold text-rose-800 underline" type="submit">Request unused-label refund</button></form>
                         @endif
                     @endif

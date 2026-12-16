@@ -28,9 +28,6 @@
                 @endif
             </div>
         @endforeach
-        @if($canManageOrders && $order->payment_status === 'paid' && $order->fulfillment_status !== 'fulfilled' && $order->fulfillment_method !== 'ship' && ($pendingRefunds ?? collect())->isEmpty())
-            <form method="POST" action="{{ route('managed-website.orders.fulfill', $order) }}">@csrf<button class="fb-btn fb-btn-secondary w-full justify-center" type="submit">Mark fulfilled</button></form>
-        @endif
         @if(($refundableCents ?? 0) > 0 && in_array($order->payment_status, ['paid', 'partially_refunded', 'paid_review']))
             <form method="POST" action="{{ route('managed-website.orders.refund', $order) }}" class="flex gap-2">@csrf
                 <input type="hidden" name="request_id" value="{{ (string) \Illuminate\Support\Str::uuid() }}">

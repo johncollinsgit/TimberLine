@@ -205,6 +205,31 @@
                         <input type="hidden" name="reward_revision" value="{{ $rewards['revision'] }}">
                         <button class="{{ $button }}">Stop earning on new orders</button>
                     </form>
+                    @php($credit = app(\App\Services\ManagedWebsite\WebsiteRewardRedemption::class)->settings($site))
+                    <h4 class="font-semibold">Accept reward credit at checkout</h4>
+                    <p>{{ $credit['active'] ? 'On' : ($credit['enabled'] ? 'Paused' : 'Off') }} · Verified, linked shoppers can use credit on eligible physical items with card payment. Credit reduces the item price before tax. Shipping charges stay the same.</p>
+                    @if($credit['terms'])
+                        <p>{{ $credit['terms']['partial'] ? 'Up to ' : '' }}{{ '$'.$credit['terms']['unit'] }} per checkout.
+                            @if($credit['terms']['minimum_cents'])Minimum purchase {{ '$'.number_format($credit['terms']['minimum_cents'] / 100, 2) }}.@endif
+                            @if($credit['terms']['exclude_sale'])Sale items excluded.@endif
+                            At least $0.50 of merchandise must remain payable by card. Full refunds and confirmed unpaid cancellations return credit. Review partial refunds on the order.</p>
+                    @else
+                        <p>Check your Rewards program. An active storefront reward with compatible product rules is required.</p>
+                    @endif
+                    @if($credit['enabled'] || $credit['terms'])
+                        <form method="post" action="{{ $change }}" class="space-y-3">
+                            @csrf
+                            <input type="hidden" name="action" value="redemption">
+                            <input type="hidden" name="reward_choice" value="{{ $credit['enabled'] ? 'off' : 'on' }}">
+                            <input type="hidden" name="reward_revision" value="{{ $credit['revision'] }}">
+                            @if(!$credit['enabled'])
+                                <label class="block"><input type="checkbox" name="confirm_rewards" value="1" required> Accept reward credit on eligible new card checkouts when available.</label>
+                            @elseif(!$credit['active'] && $rewards['rollout'])
+                                <p>After a change to the rules, turn acceptance off and review the current terms before enabling it again.</p>
+                            @endif
+                            <button class="{{ $button }}">{{ $credit['enabled'] ? 'Stop accepting credit on new orders' : 'Accept reward credit' }}</button>
+                        </form>
+                    @endif
                 @endif
             </article>
         @endif

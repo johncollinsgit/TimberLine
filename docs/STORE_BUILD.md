@@ -2,7 +2,7 @@
 
 The first release lets a merchant build and preview a private store. Subscription checkout and live Store sales each require separate activation. See [subscription and pilot controls](operations/self-service-standard-purchase.md) and the [Branch evidence by capability](STORE_BRANCH_EVIDENCE.md).
 
-See the [December 16 mobile and commerce retest](quality/STORE.md) for the latest browser results, enabled features and release limits. The [sales and rewards checks](quality/SALES.md) cover private rehearsal, earning, refunds and outstanding pilot work.
+See the [Branch and fulfillment retest](quality/BRANCH_RETEST.md) and the [December 16 mobile and commerce retest](quality/STORE.md) for the latest browser results, enabled features and release limits. The [sales and rewards checks](quality/SALES.md) cover private rehearsal, earning, refunds and outstanding pilot work.
 
 ## What a merchant can try
 

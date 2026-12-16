@@ -8,6 +8,8 @@ use App\Models\Tenant;
 use App\Services\Billing\SelfServiceOffer;
 use App\Services\Billing\SelfServicePurchaseEligibility;
 use App\Services\Billing\TenantBillingNextStepResolver;
+use App\Services\Integrations\ShopifyChannelAccess;
+use App\Services\Marketing\AdvancedDiagnostics;
 use App\Services\Navigation\BranchMenuPreferences;
 use App\Services\Navigation\UnifiedAppNavigationService;
 use App\Services\Operations\OperatorAlertService;
@@ -54,7 +56,22 @@ class MarketingModuleStoreController extends Controller
             && (bool) data_get($billingStep, 'readiness.stripe_secret_format_valid', false);
         $canViewAgreement = $financialAccess->allows($request->user(), $tenantId) && $canRequestSoftware;
 
+        $branchTools = [];
+        if ($personal) {
+            $owned = collect($storePayload['modules'])->where('module_state.has_access', true)->pluck('module_key');
+            $scope = ['tenant' => $tenant->slug];
+            if ($owned->contains('diagnostics_advanced') && app(AdvancedDiagnostics::class)->available($tenant, $request->user())) {
+                $branchTools['diagnostics_advanced'] = ['kind' => 'link', 'label' => 'Review diagnostics',
+                    'url' => route('marketing.diagnostics.index', $scope)];
+            }
+            if ($owned->contains('additional_channels') && app(ShopifyChannelAccess::class)->canManage($tenantId, $request->user())) {
+                $branchTools['additional_channels'] = ['kind' => 'link', 'label' => 'Manage Shopify stores',
+                    'url' => route('shopify-channels.index', $scope)];
+            }
+        }
+
         return view('marketing.modules', [
+            'branchTools' => $branchTools,
             'branchTenant' => $tenant,
             'offerName' => $offer['name'] ?? null,
             'planLink' => $planLink,

@@ -38,7 +38,12 @@ final class WebsiteShopperIdentity
         if (! $request->hasSession()) {
             return null;
         }
-        $session = $request->session();
+
+        return $this->verifiedCustomer($request->session(), $site, $lock);
+    }
+
+    public function verifiedCustomer(Session $session, TenantSite $site, bool $lock = false): ?WebsiteCustomer
+    {
         $id = $session->get('website_shopper_'.$site->id);
         $proof = $session->get('website_verification_'.$site->id);
         if (! is_int($id) || $id < 1 || ! is_array($proof) || ($proof['tenant_id'] ?? null) !== $site->tenant_id

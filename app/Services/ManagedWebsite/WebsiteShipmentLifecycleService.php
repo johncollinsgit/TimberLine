@@ -455,7 +455,7 @@ class WebsiteShipmentLifecycleService
         app(WebsitePaymentService::class)->assertFulfillable($order);
         app(WebsiteEasyPostService::class)->connection($shipment);
         $this->assertReplacementOrigin($shipment);
-        abort_unless(data_get($shipment->parcel, '_native.buy_state') === 'purchased' && ! data_get($shipment->parcel, '_native.retired'), 422, 'This label is unresolved or retired.');
+        abort_unless(data_get($shipment->parcel, '_native.buy_state') === 'purchased' && ! $shipment->carrierHold(), 422, 'Review the carrier status before packing or handing over this parcel.');
     }
 
     private function tracking(WebsiteOrder $order, WebsiteShipment $shipment, array $tracker): void
@@ -488,6 +488,13 @@ class WebsiteShipmentLifecycleService
 
             return;
         }
+        // Only a positive acceptance scan can supersede a cancellation.
+        if ($shipment->status === 'cancelled' && in_array($status, ['unknown', 'pre_transit', 'failure', 'error'], true)) {
+            $this->metadata($shipment, ['carrier_updated_at' => $updated]);
+            $this->event($shipment, 'tracking_correction_review', 'Confirm the cancellation with the carrier before using this label.', ['status' => $status]);
+
+            return;
+        }
         if (data_get($shipment->parcel, '_native.carrier_accepted_at') && in_array($status, ['unknown', 'pre_transit', 'cancelled'], true)) {
             $this->metadata($shipment, ['carrier_updated_at' => $updated]);
             $this->event($shipment, 'tracking_correction_review', 'Carrier reported an earlier stage after acceptance. The accepted parcel remains recorded.', ['status' => $status]);
@@ -516,15 +523,17 @@ class WebsiteShipmentLifecycleService
                 $order->update(['exception_status' => 'none']);
             }
             $this->notify($order, 'delivered-'.$shipment->id, 'delivered', $shipment);
-        } elseif (in_array($status, ['failure', 'return_to_sender', 'error'], true)) {
+        } elseif (in_array($status, ['failure', 'return_to_sender', 'error', 'cancelled'], true)) {
             $order->update(['exception_status' => 'shipping_exception']);
             if (! data_get($shipment->parcel, '_native.exception_active')) {
                 $episode = (int) data_get($shipment->parcel, '_native.exception_episode', 0) + 1;
                 $this->metadata($shipment, ['exception_active' => true, 'exception_episode' => $episode]);
                 $this->notify($order, 'exception-'.$shipment->id.'-'.$episode, 'exception', $shipment);
             }
-        } elseif (in_array($status, ['in_transit', 'out_for_delivery', 'available_for_pickup'], true) && $order->exception_status === 'shipping_exception') {
-            $order->update(['exception_status' => 'none']);
+        } elseif (in_array($status, ['pre_transit', 'in_transit', 'out_for_delivery', 'available_for_pickup'], true) && data_get($shipment->parcel, '_native.exception_active')) {
+            if ($order->exception_status === 'shipping_exception') {
+                $order->update(['exception_status' => 'none']);
+            }
             $this->metadata($shipment, ['exception_active' => false]);
         }
     }

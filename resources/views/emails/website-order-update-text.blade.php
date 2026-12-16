@@ -8,6 +8,9 @@ Order {{ $update['order_number'] }}
 {{ $item['quantity'] }} x {{ $item['title'] }}: ${{ number_format($item['line_total_cents'] / 100, 2) }}
 @endforeach
 Subtotal: ${{ number_format($update['subtotal_cents'] / 100, 2) }}
+@if(($update['discount_cents'] ?? 0) > 0)
+Discount: −${{ number_format($update['discount_cents'] / 100, 2) }}
+@endif
 Shipping: ${{ number_format($update['shipping_cents'] / 100, 2) }}
 Tax: ${{ number_format($update['tax_cents'] / 100, 2) }}
 Total paid: ${{ number_format($update['total_cents'] / 100, 2) }} {{ strtoupper($update['currency']) }}

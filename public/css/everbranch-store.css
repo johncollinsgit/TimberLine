@@ -240,3 +240,16 @@ body[data-eb-workspace] #app-main:has(.eb-contact-overview) {background:linear-g
  body[data-eb-workspace] #app-main :is(.eb-website-overview,.eb-order-view) > :not(:last-child,:first-child) { margin-block:.75rem; }
  body[data-eb-workspace] #app-main :is(.eb-website-overview,.eb-order-view) > .eb-store-nav { margin-top:0; }
 }
+
+.eb-order-handoff { display:flex; align-items:center; flex-wrap:wrap; gap:.6rem; padding:1rem; background:#fffefa; color:#173e30; border:1px solid #d4e1db; border-radius:13px; }
+.eb-order-handoff .eb-handoff-recipient { min-width:0; margin-right:auto; overflow-wrap:anywhere; }
+.eb-order-handoff :is(summary,button) { display:flex; justify-content:center; align-items:center; min-height:48px; font-weight:650; cursor:pointer; }
+.eb-order-handoff summary { padding:.65rem .9rem; border:1px solid #c6d7cd; border-radius:11px; }
+.eb-order-handoff summary::-webkit-details-marker { display:none; }
+.eb-order-handoff summary::after { content:'+'; font:600 1.4rem/1 system-ui; margin-left:.7rem; }
+.eb-order-handoff [open] summary::after { content:'−'; }
+.eb-order-handoff details button { width:100%; margin-top:.5rem; }
+@media(max-width:700px) {
+ .eb-order-handoff { flex-direction:column; align-items:stretch; }
+ .eb-order-handoff summary { justify-content:space-between; }
+}

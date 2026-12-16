@@ -3,12 +3,15 @@
 namespace App\Services\Automation;
 
 use App\Models\IntegrationConnection;
+use App\Models\Tenant;
 use App\Models\User;
+use App\Services\Integrations\ShopifyChannelAccess;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 
@@ -21,7 +24,9 @@ class CommerceWorkflowConnectionService
     {
         $this->assertProvider($provider);
         $connection = IntegrationConnection::query()->forTenantId($tenantId)
-            ->where('provider', $provider)->latest('connected_at')->first();
+            ->where('provider', $provider)
+            ->when($provider === 'shopify', fn ($query) => $query->orderByRaw("case when status = 'connected' then 0 else 1 end"))
+            ->latest('connected_at')->first();
 
         return [
             'configured' => $this->configured($provider),
@@ -51,6 +56,11 @@ class CommerceWorkflowConnectionService
             throw new AutomationWorkflowException(Str::headline($provider).' app registration is not ready yet. Everbranch will keep this connector unavailable until its production credentials and callback are configured.');
         }
 
+        $channelSetup = $provider === 'shopify' && ($options['channel_setup'] ?? false) === true;
+        $shop = $provider === 'shopify' ? $this->shopDomain((string) ($options['shop_domain'] ?? '')) : null;
+        if ($shop !== null) {
+            app(ShopifyChannelAccess::class)->authorizeShop($tenantId, $user, $shop, $channelSetup);
+        }
         $state = Str::random(64);
         [$clientId, $clientSecret] = $this->oauthClientCredentials($provider);
         $payload = [
@@ -63,12 +73,13 @@ class CommerceWorkflowConnectionService
             'return_path' => $this->safeReturnPath((string) (
                 $options['return_path'] ?? route('workflows.connections', absolute: false)
             )),
-            'shop_domain' => $provider === 'shopify' ? $this->shopDomain((string) ($options['shop_domain'] ?? '')) : null,
+            'shop_domain' => $shop,
+            'channel_setup' => $channelSetup,
         ];
         Cache::store($this->cacheStore())->put($this->stateKey($state), $payload, now()->addMinutes(10));
 
         return match ($provider) {
-            'shopify' => $this->shopifyAuthorizationUrl($state, (string) $payload['shop_domain'], $clientId),
+            'shopify' => $this->shopifyAuthorizationUrl($state, (string) $shop, $clientId, $channelSetup),
             'square' => $this->squareAuthorizationUrl($state, $clientId),
             'squarespace' => $this->oauthAuthorizationUrl('squarespace', $state, $clientId),
             'wix' => $this->wixInstallUrl($state),
@@ -83,8 +94,10 @@ class CommerceWorkflowConnectionService
         $statePayload = $state !== '' ? Cache::store($this->cacheStore())->pull($this->stateKey($state)) : null;
         if (! is_array($statePayload)
             || (string) ($statePayload['provider'] ?? '') !== $provider
+            || (bool) ($statePayload['channel_setup'] ?? false) !== $request->routeIs('shopify-channels.callback')
             || (int) ($statePayload['user_id'] ?? 0) !== (int) $request->user()?->id
-            || (int) ($statePayload['tenant_id'] ?? 0) !== (int) $request->session()->get('tenant_id')) {
+            || (int) ($statePayload['tenant_id'] ?? 0) !== (int) $request->session()->get('tenant_id')
+            || (int) ($statePayload['tenant_id'] ?? 0) !== (int) $request->attributes->get('current_tenant_id', $request->session()->get('tenant_id'))) {
             throw new AutomationWorkflowException('The connection request expired or was already used. Start again from Connections.');
         }
         if (filled($request->query('error'))) {
@@ -92,6 +105,13 @@ class CommerceWorkflowConnectionService
         }
 
         $tenantId = (int) $statePayload['tenant_id'];
+        $channelSetup = (bool) ($statePayload['channel_setup'] ?? false);
+        if ($provider === 'shopify') {
+            if (! $this->configured('shopify')) {
+                throw new AutomationWorkflowException('Shopify connections are currently unavailable.');
+            }
+            app(ShopifyChannelAccess::class)->authorizeShop($tenantId, $request->user(), $statePayload['shop_domain'], $channelSetup);
+        }
         [$clientId, $clientSecret] = $this->cachedOAuthClientCredentials($statePayload);
         $token = match ($provider) {
             'shopify' => $this->exchangeShopify(
@@ -104,39 +124,62 @@ class CommerceWorkflowConnectionService
             'squarespace' => $this->exchangeStandardCode('squarespace', $request, $clientId, $clientSecret),
             'wix' => $this->exchangeWixInstance($request, $clientId, $clientSecret),
         };
+        if ($provider === 'shopify' && (! is_string($token['access_token'] ?? null) || blank($token['access_token']))) {
+            throw new AutomationWorkflowException('Shopify did not provide an access token.');
+        }
         $identity = $this->identity($provider, $token, $statePayload);
         $rawId = (string) $identity['id'];
-        $connection = IntegrationConnection::query()->forAllTenants()->updateOrCreate(
-            ['tenant_id' => $tenantId, 'provider' => $provider, 'external_account_id' => $this->accountHash($rawId)],
-            [
-                'external_account_secret' => $rawId,
-                'external_account_label' => (string) $identity['label'],
-                'status' => IntegrationConnection::STATUS_CONNECTED,
-                'access_token' => (string) ($token['access_token'] ?? ''),
-                'refresh_token' => $this->nullableString($token['refresh_token'] ?? null),
-                'token_type' => (string) ($token['token_type'] ?? 'Bearer'),
-                'oauth_client_id' => $clientId,
-                'oauth_client_secret' => $clientSecret,
-                'expires_at' => $this->tokenExpiresAt($token),
-                'scopes' => $this->scopes($token['scope'] ?? (
-                    $provider === 'shopify'
-                        ? config('services.shopify.automation_oauth_scopes', 'read_orders,read_fulfillments')
-                        : config("services.{$provider}.oauth_scopes", '')
-                )),
-                'metadata' => array_filter([
-                    'api_base' => config("services.{$provider}.api_base"),
-                    'shop_domain' => $provider === 'shopify' ? (string) $statePayload['shop_domain'] : null,
-                    'oauth_client_source' => (string) ($statePayload['oauth_client_source'] ?? 'global'),
-                    'legacy_coexistence' => true,
-                ]),
-                'connected_by_user_id' => $request->user()?->id,
-                'connected_at' => now(),
-                'last_synced_at' => now(),
-                'last_error_code' => null,
-                'last_error_message' => null,
-                'last_error_at' => null,
-            ]
-        );
+        $key = ['tenant_id' => $tenantId, 'provider' => $provider, 'external_account_id' => $this->accountHash($rawId)];
+        $values = [
+            'external_account_secret' => $rawId,
+            'external_account_label' => (string) $identity['label'],
+            'status' => IntegrationConnection::STATUS_CONNECTED,
+            'access_token' => (string) ($token['access_token'] ?? ''),
+            'refresh_token' => $this->nullableString($token['refresh_token'] ?? null),
+            'token_type' => (string) ($token['token_type'] ?? 'Bearer'),
+            'oauth_client_id' => $clientId,
+            'oauth_client_secret' => $clientSecret,
+            'expires_at' => $this->tokenExpiresAt($token),
+            'scopes' => $this->scopes($token['scope'] ?? (
+                $provider === 'shopify'
+                    ? config('services.shopify.automation_oauth_scopes', 'read_orders,read_fulfillments')
+                    : config("services.{$provider}.oauth_scopes", '')
+            )),
+            'metadata' => array_filter([
+                'api_base' => config("services.{$provider}.api_base"),
+                'shop_domain' => $provider === 'shopify' ? (string) $statePayload['shop_domain'] : null,
+                'oauth_client_source' => (string) ($statePayload['oauth_client_source'] ?? 'global'),
+                'legacy_coexistence' => true,
+            ]),
+            'connected_by_user_id' => $request->user()?->id,
+            'connected_at' => now(),
+            'last_synced_at' => now(),
+            'last_error_code' => null,
+            'last_error_message' => null,
+            'last_error_at' => null,
+        ];
+        if ($provider === 'shopify') {
+            // The remote exchange has finished. Serialize only the final local
+            // admission so concurrent callbacks cannot both take the last slot.
+            $connection = DB::transaction(function () use ($tenantId, $request, $rawId, $channelSetup, $key, $values) {
+                Tenant::query()->lockForUpdate()->findOrFail($tenantId);
+                $channels = app(ShopifyChannelAccess::class);
+                $extra = $channels->authorizeShop($tenantId, $request->user(), $rawId, $channelSetup);
+                $row = IntegrationConnection::query()->forTenantId($tenantId)->firstOrNew($key);
+                $isNew = ! $row->exists || $row->status === IntegrationConnection::STATUS_DISCONNECTED;
+                $metadata = (array) $row->metadata;
+                if ($isNew && $extra) {
+                    // An implicit, existing workflow must never switch to this account.
+                    $metadata['additional_shopify_channel'] = true;
+                }
+                $values['metadata'] += $metadata;
+                $row->fill($values)->save();
+
+                return $row;
+            }, 3);
+        } else {
+            $connection = IntegrationConnection::query()->forAllTenants()->updateOrCreate($key, $values);
+        }
 
         return ['connection' => $connection, 'return_path' => (string) ($statePayload['return_path'] ?? route('workflows.connections', absolute: false))];
     }
@@ -144,18 +187,41 @@ class CommerceWorkflowConnectionService
     public function test(IntegrationConnection $connection): array
     {
         $provider = (string) $connection->provider;
+        if ($provider === 'shopify') {
+            if ($connection->status === IntegrationConnection::STATUS_DISCONNECTED || blank($connection->access_token)) {
+                throw new AutomationWorkflowException('Reconnect this Shopify account before testing.');
+            }
+            $domain = $this->shopDomain((string) data_get($connection->metadata, 'shop_domain'));
+        }
         $response = match ($provider) {
-            'shopify' => Http::withHeaders(['X-Shopify-Access-Token' => (string) $connection->access_token])->acceptJson()->get('https://'.data_get($connection->metadata, 'shop_domain').'/admin/api/'.config('services.shopify.api_version', '2026-01').'/shop.json'),
+            'shopify' => Http::withHeaders(['X-Shopify-Access-Token' => (string) $connection->access_token])->withoutRedirecting()->acceptJson()->get('https://'.$domain.'/admin/api/'.config('services.shopify.api_version', '2026-01').'/shop.json'),
             'square' => Http::withToken((string) $connection->access_token)->acceptJson()->get(rtrim((string) config('services.square.api_base', 'https://connect.squareup.com'), '/').'/v2/merchants/me'),
             'squarespace' => Http::withToken((string) $connection->access_token)->acceptJson()->get(rtrim((string) config('services.squarespace.api_base', 'https://api.squarespace.com'), '/').'/1.0/authorization/website'),
             'wix' => Http::withToken((string) $this->wixAccessToken($connection))->acceptJson()->get(rtrim((string) config('services.wix.api_base', 'https://www.wixapis.com'), '/').'/site-properties/v4/properties'),
             default => throw new AutomationWorkflowException('Unsupported commerce provider.'),
         };
-        if ($response->failed()) {
-            $connection->forceFill(['status' => IntegrationConnection::STATUS_ERROR, 'last_error_code' => 'connection_test_failed', 'last_error_message' => 'Provider connection test failed with HTTP '.$response->status().'.', 'last_error_at' => now()])->save();
+        $failed = $response->failed() || ($provider === 'shopify' && (! $response->successful() || strtolower((string) $response->json('shop.myshopify_domain')) !== $domain));
+        $result = $failed
+            ? ['status' => IntegrationConnection::STATUS_ERROR, 'last_error_code' => 'connection_test_failed', 'last_error_message' => 'Provider connection test failed with HTTP '.$response->status().'.', 'last_error_at' => now()]
+            : ['status' => IntegrationConnection::STATUS_CONNECTED, 'last_synced_at' => now(), 'last_error_code' => null, 'last_error_message' => null, 'last_error_at' => null];
+        if ($provider === 'shopify') {
+            // A delayed provider response must not revive a disconnected account
+            // or overwrite the health of credentials that just changed.
+            DB::transaction(function () use ($connection, $result) {
+                $current = IntegrationConnection::query()->forTenantId($connection->tenant_id)
+                    ->where('provider', 'shopify')->lockForUpdate()->find($connection->id);
+                if (! $current || $current->status === IntegrationConnection::STATUS_DISCONNECTED
+                    || $current->getRawOriginal('access_token') !== $connection->getRawOriginal('access_token')) {
+                    throw new AutomationWorkflowException('The selected connection changed. Check it again.');
+                }
+                $current->forceFill($result)->save();
+            });
+        } else {
+            $connection->forceFill($result)->save();
+        }
+        if ($failed) {
             throw new AutomationWorkflowException(Str::headline($provider).' connection test failed. Reconnect the account and try again.');
         }
-        $connection->forceFill(['status' => IntegrationConnection::STATUS_CONNECTED, 'last_synced_at' => now(), 'last_error_code' => null, 'last_error_message' => null, 'last_error_at' => null])->save();
 
         return ['ok' => true];
     }
@@ -205,15 +271,23 @@ class CommerceWorkflowConnectionService
         string $clientSecret,
     ): array {
         $this->verifyShopifyCallback($request, $clientSecret);
+        if (! is_string($request->query('code')) || blank($request->query('code'))) {
+            throw new AutomationWorkflowException('Shopify did not return an authorization code.');
+        }
         if ($this->shopDomain((string) $request->query('shop')) !== $shop) {
             throw new AutomationWorkflowException('Shopify returned a different shop than the one that started this connection.');
         }
 
-        return $this->successfulJson(Http::asForm()->acceptJson()->post("https://{$shop}/admin/oauth/access_token", [
+        $response = Http::asForm()->withoutRedirecting()->acceptJson()->post("https://{$shop}/admin/oauth/access_token", [
             'client_id' => $clientId,
             'client_secret' => $clientSecret,
             'code' => (string) $request->query('code'),
-        ]), 'Shopify token exchange failed.');
+        ]);
+        if (! $response->successful()) {
+            throw new AutomationWorkflowException('Shopify token exchange failed.');
+        }
+
+        return $this->successfulJson($response, 'Shopify token exchange failed.');
     }
 
     /** @return array<string,mixed> */
@@ -264,8 +338,11 @@ class CommerceWorkflowConnectionService
     {
         if ($provider === 'shopify') {
             $shop = (string) $state['shop_domain'];
-            $response = Http::withHeaders(['X-Shopify-Access-Token' => (string) $token['access_token']])->acceptJson()->get('https://'.$shop.'/admin/api/'.config('services.shopify.api_version', '2026-01').'/shop.json');
+            $response = Http::withHeaders(['X-Shopify-Access-Token' => (string) $token['access_token']])->withoutRedirecting()->acceptJson()->get('https://'.$shop.'/admin/api/'.config('services.shopify.api_version', '2026-01').'/shop.json');
             $json = $this->successfulJson($response, 'Shopify shop lookup failed.');
+            if (! $response->successful() || strtolower((string) data_get($json, 'shop.myshopify_domain')) !== $shop) {
+                throw new AutomationWorkflowException('Shopify could not confirm the selected store.');
+            }
 
             return ['id' => $shop, 'label' => (string) data_get($json, 'shop.name', $shop)];
         }
@@ -284,12 +361,21 @@ class CommerceWorkflowConnectionService
         return ['id' => $id, 'label' => (string) ($json['siteTitle'] ?? 'Squarespace site')];
     }
 
-    protected function shopifyAuthorizationUrl(string $state, string $shop, string $clientId): string
+    protected function shopifyAuthorizationUrl(string $state, string $shop, string $clientId, bool $channelSetup): string
     {
+        $callback = (string) config('services.shopify.automation_redirect_uri');
+        if ($channelSetup) {
+            $host = parse_url($callback, PHP_URL_HOST);
+            if (! $host || parse_url($callback, PHP_URL_SCHEME) !== 'https') {
+                throw new AutomationWorkflowException('A secure Shopify callback must be configured before connecting stores.');
+            }
+            $callback = 'https://'.$host.route('shopify-channels.callback', absolute: false);
+        }
+
         return 'https://'.$shop.'/admin/oauth/authorize?'.http_build_query([
             'client_id' => $clientId,
             'scope' => config('services.shopify.automation_oauth_scopes', 'read_orders,read_fulfillments'),
-            'redirect_uri' => config('services.shopify.automation_redirect_uri'),
+            'redirect_uri' => $callback,
             'state' => $state,
         ]);
     }

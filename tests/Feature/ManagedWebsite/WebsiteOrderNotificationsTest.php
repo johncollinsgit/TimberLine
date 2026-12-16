@@ -485,3 +485,137 @@ test('an unpaid registration cannot acquire notification admission outside the l
     Http::assertNothingSent();
     Mail::assertNothingSent();
 });
+
+test('a manager can save a local update and finish from a refreshed page once without entering a note', function (string $method, string $ready, string $finished, string $label) {
+    config(['managed_website.commerce_enabled' => true]);
+    $this->actingAs($this->actor)->withSession(['active_tenant_id' => $this->tenant->id]);
+    $order = $this->order;
+    $order->update(['fulfillment_method' => $method]);
+    $url = route('managed-website.orders.fulfill', ['order' => $order, 'tenant' => $this->tenant->slug]);
+    $show = route('managed-website.orders.show', ['order' => $order, 'tenant' => $this->tenant->slug]);
+    $this->get($show)->assertOk()->assertSeeText($label);
+    $this->post($url, ['step' => 'prepare'])->assertRedirect()->assertSessionHasNoErrors();
+    expect($order->refresh()->fulfillment_status)->toBe($ready)->and($order->fulfilled_at)->toBeNull()
+        ->and($order->fulfillments()->count())->toBe(0);
+    $this->post($url, ['step' => 'prepare'])->assertRedirect();
+    $this->get($show)->assertOk()->assertDontSeeText($label);
+    $notice = WebsiteOrderNotification::sole();
+    expect($notice->kind)->toBe($ready);
+    $this->notifications->deliver($notice->id);
+    $this->notifications->deliver($notice->id);
+
+    $this->post($url)->assertRedirect()->assertSessionHasNoErrors();
+    $this->postJson($url)->assertUnprocessable();
+    $this->postJson($url, ['step' => 'prepare'])->assertUnprocessable();
+    expect($order->refresh()->fulfillment_status)->toBe('fulfilled')
+        ->and($order->fulfilled_at)->not->toBeNull()
+        ->and($order->fulfillments()->sole()->lines()->sole()->quantity)->toBe(2)
+        ->and($order->events()->where('event_type', $ready)->count())->toBe(1);
+    $second = WebsiteOrderNotification::where('kind', $finished)->sole();
+    $this->notifications->deliver($second->id);
+    $this->notifications->deliver($second->id);
+    Mail::assertSentCount(2);
+    Http::assertNothingSent();
+})->with([
+    ['pickup', 'ready_for_pickup', 'picked_up', 'Mark ready for pickup'],
+    ['local_delivery', 'out_for_delivery', 'local_delivered', 'Mark out for delivery'],
+]);
+
+test('a delayed ready message cannot follow pickup, cancellation or refund', function (string $next) {
+    $order = $this->order;
+    $order->update(['fulfillment_method' => 'pickup']);
+    $commerce = app(\App\Services\ManagedWebsite\WebsiteCommerceService::class);
+    $commerce->fulfill($order, $this->actor, prepareOnly: true);
+    $ready = WebsiteOrderNotification::sole();
+    if ($next === 'picked_up') {
+        $commerce->fulfill($order, $this->actor);
+    } else {
+        $order->update($next === 'refund' ? ['payment_status' => 'refunded', 'refunded_cents' => $order->total_cents] : ['cancelled_at' => now()]);
+    }
+    $this->notifications->deliver($ready->id);
+    expect($ready->fresh()->status)->toBe('superseded');
+    Mail::assertNothingSent();
+})->with(['picked_up', 'refund', 'cancelled']);
+
+test('a pending native refund defers a local invitation until reconciliation without consuming a send attempt', function (string $method, string $state, string $result) {
+    $order = $this->order;
+    $order->update(['fulfillment_method' => $method]);
+    $meta = ['checkout_version' => 1, 'paid_confirmed' => true, 'inventory_committed' => true];
+    $payment = $order->payments()->create(['tenant_id' => $order->tenant_id, 'provider' => 'stripe', 'status' => 'paid',
+        'amount_cents' => $order->total_cents, 'currency' => 'usd', 'metadata' => $meta]);
+    app(\App\Services\ManagedWebsite\WebsiteCommerceService::class)->fulfill($order, $this->actor, prepareOnly: true);
+    $ready = WebsiteOrderNotification::sole();
+    $message = WebsiteOrderNotificationService::handoffMessage($order->refresh());
+    expect($message)->not->toBeNull();
+    $order->load('payments');
+    $meta['refunds'] = ['one' => ['status' => $state, 'amount_cents' => $order->total_cents]];
+    $payment->update(['metadata' => $meta]);
+    $this->notifications->deliver($ready->id);
+    $this->notifications->deliver($ready->id);
+    expect(WebsiteOrderNotificationService::handoffMessage($order))->toBeNull()
+        ->and($ready->refresh()->status)->toBe('retry')->and($ready->failure_code)->toBe('refund_pending')
+        ->and($ready->attempts)->toBe(0)->and($ready->next_attempt_at->isFuture())->toBeTrue();
+    $this->get('https://'.$this->site->subdomain.'.theeverbranch.com/checkout/website/success?order='.$order->number.'&token='.$order->lookup_token)
+        ->assertOk()->assertDontSeeText($message);
+    Mail::assertNothingSent();
+    $meta['refunds']['one']['status'] = $result;
+    $payment->update(['metadata' => $meta]);
+    if ($result === 'succeeded') {
+        $order->update(['payment_status' => 'refunded', 'refunded_cents' => $order->total_cents]);
+    }
+    $this->travel(6)->minutes();
+    expect($this->notifications->scan()['enqueued'])->toBe(1);
+    $this->notifications->deliver($ready->id);
+    $this->notifications->deliver($ready->id);
+    if ($result === 'succeeded') {
+        expect($ready->refresh()->status)->toBe('superseded')->and($ready->attempts)->toBe(0)
+            ->and(WebsiteOrderNotificationService::handoffMessage($order))->toBeNull();
+        Mail::assertNothingSent();
+    } else {
+        expect($ready->refresh()->status)->toBe('accepted')->and($ready->attempts)->toBe(1)
+            ->and(WebsiteOrderNotificationService::handoffMessage($order))->toBe($message);
+        Mail::assertSentCount(1);
+    }
+})->with([
+    ['pickup', 'requesting', 'succeeded'],
+    ['pickup', 'pending', 'failed'],
+    ['local_delivery', 'requires_action', 'canceled'],
+    ['local_delivery', 'pending', 'succeeded'],
+]);
+
+test('shipping, unpaid and inactive operators cannot use pickup preparation', function () {
+    $order = $this->order;
+    $prepare = fn () => app(\App\Services\ManagedWebsite\WebsiteCommerceService::class)->fulfill($order, $this->actor, prepareOnly: true);
+    expect($prepare)->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+    $order->update(['fulfillment_method' => 'pickup', 'payment_status' => 'pending']);
+    expect($prepare)->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+    $order->update(['payment_status' => 'paid']);
+    $this->actor->tenants()->updateExistingPivot($this->tenant->id, ['membership_active' => false]);
+    expect($prepare)->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class)
+        ->and($order->refresh()->fulfillment_status)->toBe('unfulfilled')
+        ->and(WebsiteOrderNotification::count())->toBe(0);
+    Mail::assertNothingSent();
+});
+
+test('local handoff persists without claiming delivery when the sender is disabled', function () {
+    config(['managed_website.order_notifications_enabled' => false]);
+    $order = $this->order;
+    $order->update(['fulfillment_method' => 'local_delivery']);
+    app(\App\Services\ManagedWebsite\WebsiteCommerceService::class)->fulfill($order, $this->actor);
+    expect($order->fresh()->fulfillment_status)->toBe('fulfilled')
+        ->and(WebsiteOrderNotification::sole()->status)->toBe('blocked');
+    Mail::assertNothingSent();
+    Queue::assertNothingPushed();
+});
+
+test('a discounted receipt shows the gross items, discount, postage, tax and net amount in both bodies', function () {
+    Mail::swap($this->nativeMailManager);
+    $this->order->update(['discount_cents' => 150, 'total_cents' => 1149]);
+    ($this->record)();
+    $this->notifications->deliver(WebsiteOrderNotification::sole()->id);
+    $message = Mail::mailer('native_test')->getSymfonyTransport()->messages()->sole()->getOriginalMessage();
+    foreach ([$message->getTextBody(), $message->getHtmlBody()] as $body) {
+        expect($body)->toContain('Subtotal: $10.00', 'Discount: −$1.50', 'Shipping: $2.00', 'Tax: $0.99', 'Total paid: $11.49');
+    }
+    Http::assertNothingSent();
+});

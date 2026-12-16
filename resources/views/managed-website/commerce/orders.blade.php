@@ -2,7 +2,7 @@
     $orderScope = ['tenant' => $tenant->slug];
     $orderChoices = [
         'payment' => ['pending','paid','failed','partially_refunded','refunded'],
-        'fulfillment' => ['unfulfilled','partial','fulfilled','cancelled'],
+        'fulfillment' => ['unfulfilled','ready_for_pickup','out_for_delivery','packed','partial','fulfilled','cancelled'],
         'shipment' => ['pending','label_purchased','in_transit','delivered','failure','voided'],
         'source' => ['native','staff_draft'],
         'risk' => ['normal','low','medium','high'],
