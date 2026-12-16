@@ -60,6 +60,8 @@ final class MarketBranding
             ...$this->palette($data['color'] ?? $defaultColor),
             'logo' => isset($data['logo']) ? 'data:image/png;base64,'.$data['logo'] : $defaultLogo,
             'fallback_logo' => $defaultLogo,
+            'banners' => app(MarketBanners::class)->display($data['banners'] ?? []),
+            'visit' => $data['visit'] ?? [],
             'display_name' => $data['display_name'] ?? '',
             'about' => $data['about'] ?? '',
             'has_logo' => isset($data['logo']),
@@ -83,19 +85,23 @@ final class MarketBranding
             'reset' => 'sometimes|boolean',
             'color' => ['exclude_if:reset,1', 'sometimes', 'required', 'string', 'regex:'.self::HEX],
             'display_name' => ['exclude_if:reset,1', 'nullable', 'string', 'max:100', 'not_regex:/[<>[:cntrl:]]/'],
+            'visit' => 'exclude_if:reset,1|sometimes|array:parking,access,restrooms,pets',
+            'visit.*' => ['exclude_if:reset,1', 'nullable', 'string', 'max:200', 'not_regex:/[<>]/'],
             'about' => ['exclude_if:reset,1', 'nullable', 'string', 'max:600', 'not_regex:/<[^>]*>/'],
             'remove_logo' => 'exclude_if:reset,1|sometimes|boolean',
             'logo' => 'exclude_if:reset,1|bail|nullable|file|max:3072|mimes:jpg,jpeg,png,webp|extensions:jpg,jpeg,png,webp|prohibited_if:remove_logo,1',
         ], [
             'color.regex' => 'Use a color like #14392e.',
             'display_name.not_regex' => 'Use plain text for the display name.',
+            'visit.*.max' => 'Keep each visitor note to 200 characters or fewer.',
+            'visit.*.not_regex' => 'Use plain text for visitor notes.',
             'about.not_regex' => 'Use plain text in the welcome message.',
             'logo.prohibited_if' => 'Choose a new logo or remove the current one.',
             'logo.max' => 'Choose a logo up to 3 MB.',
         ])->validate();
         $logo = isset($data['logo']) ? $this->logo($data['logo']) : null;
 
-        DB::transaction(function () use ($key, $marketId, $identityId, $userId, $uuid, $data, $logo) {
+        DB::transaction(function () use ($key, $marketId, $identityId, $userId, $uuid, $data, $logo, $input) {
             $row = Operation::where('uuid', $uuid)->lockForUpdate()->first();
             abort_if($row && $row->kind !== self::KIND, 409);
             $payload = $row?->payload ?? ['key' => $key];
@@ -105,9 +111,16 @@ final class MarketBranding
             }
 
             $reset = $data['reset'] ?? false;
+            $payload['banners'] = app(MarketBanners::class)->save($key, $marketId, $input, $payload['banners'] ?? [], (bool) $reset);
+            app(MarketNotices::class)->save($key, $marketId, $input, (bool) $reset);
             if ($reset) {
                 $row?->delete();
             } else {
+                if (isset($data['visit'])) {
+                    $payload['visit'] = array_replace($payload['visit'] ?? [], array_map(
+                        fn ($value) => Str::squish((string) $value), $data['visit']
+                    ));
+                }
                 if (isset($data['color'])) {
                     $payload['color'] = strtolower($data['color']);
                 }

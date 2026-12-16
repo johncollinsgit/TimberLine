@@ -17,20 +17,50 @@ document.addEventListener('error',e=>{
  }
 },true)
 const motion=$('#scene-motion'), scenes=$('.market-scenes'), reduce=matchMedia('(prefers-reduced-motion: reduce)')
-function stopMotion(){scenes.classList.remove('ready');motion.hidden=true}
-function motionState(paused){
- scenes.classList.toggle('paused',paused)
+let slides=Array.from(scenes.querySelectorAll('img')), current=0, timer, paused=reduce.matches
+function paintSlide(){
+ slides.forEach((img,n)=>{
+  img.classList.toggle('current',n===current)
+  img.setAttribute('aria-hidden',String(n!==current))
+ })
+}
+function motionState(stop){
+ clearInterval(timer)
+ paused=stop
+ motion.hidden=slides.length<2
  motion.textContent=paused?'Play photos':'Pause photos'
+ scenes.classList.toggle('paused',paused)
+ if(!paused&&!motion.hidden&&!document.hidden){
+  timer=setInterval(()=>{current=(current+1)%slides.length;paintSlide()},9500)
+ }
 }
-if(scenes.querySelectorAll('img').length===3){
-motion.hidden=false
-motionState(reduce.matches)
-motion.onclick=()=>motionState(!scenes.classList.contains('paused'))
+function removeBroken(image){
+ const index=slides.indexOf(image)
+ if(index===-1)return
+ if(slides.length===1){
+  if(!image.dataset.fallback){
+   image.dataset.fallback='yes'
+   image.alt=''
+   image.src=isTr?'/images/marketplace/tr/pavilion.webp':'/images/marketplace/welcome/market.webp'
+  }
+  return
+ }
+ if(index<current)current--
+ image.remove()
+ slides.splice(index,1)
+ current%=slides.length
+ slides[0].classList.replace('scene','farmer')
+ paintSlide()
+ motionState(paused)
+}
+scenes.addEventListener('error',e=>removeBroken(e.target),true)
+slides.filter(img=>img.complete&&!img.naturalWidth).forEach(removeBroken)
+scenes.classList.add('cycling')
+paintSlide()
+motionState(paused)
+motion.onclick=()=>motionState(!paused)
+document.addEventListener('visibilitychange',()=>motionState(paused))
 reduce.addEventListener?.('change',()=>motionState(reduce.matches))
-scenes.classList.add('ready')
- scenes.addEventListener('error',stopMotion,true)
- if([...scenes.querySelectorAll('img')].some(img=>img.complete&&!img.naturalWidth))stopMotion()
-}
 const key=guide.saveKey
 let favorites=new Set(),only=false,limit=18,results=[],fromMap=false,lastFocus,active
 try{favorites=new Set(JSON.parse(localStorage.getItem(key)||'[]'))}catch{}
@@ -88,7 +118,7 @@ function calendarFile(ev){
  return 'data:text/calendar;charset=utf-8,'+encodeURIComponent(lines.map(line=>line.replace(/(.{72})(?=.)/gu,'$1\r\n ')).join('\r\n'))
 }
 function showCalendar(){
- const rows=trEvents.map(ev=>'<a href="'+prefix+ev.path+'" class="dateRow"><strong>'+safe(ev.label)+'</strong><span>'+safe(ev.name)+' · '+safe(ev.hours)+'</span></a>').join('')
+ const rows=trEvents.map(ev=>'<a href="'+prefix+ev.path+'" class="dateRow"><strong>'+safe(ev.label)+'</strong><span>'+safe(ev.name)+' · '+safe(ev.hours)+(ev.update?' · '+safe(ev.kind):'')+'</span></a>').join('')
  show(bar(safe(marketName))+'<div class="eventcopy"><h2 id="title">Market calendar</h2>'+rows+(scheduleURL&&scheduleURL.startsWith('https://')?link(scheduleURL,'View the official calendar','source'):'')+'</div>','events')
 }
 function eventDetails(ev){
@@ -96,9 +126,10 @@ function eventDetails(ev){
  show(bar(safe(marketName))+'<div class="eventcopy"><h2 id="title">'+safe(ev.name)+'</h2>'+
  '<div class="when">'+icon('cal')+'<div><strong>'+safe(ev.label)+'</strong><span>'+safe(ev.hours)+'</span></div></div>'+
  '<div class="when">'+icon('pin')+'<div>'+safe(ev.address)+'</div></div>'+
+ (ev.update?'<div class="announcement" data-kind="'+safe(ev.type)+'"><strong>'+safe(ev.kind)+'</strong> '+safe(ev.update)+'</div>':'')+
  (ev.description?'<p>'+safe(ev.description)+'</p>':'')+
  (isTr&&ev.name==='Winter Pop-Up'?'<p>Shop winter vegetables, fresh bread, cheese, handmade soaps, candles and crafts. Stay for live music and lunch from the food trucks.</p><p>The market accepts SNAP EBT and Healthy Bucks and offers a 2-for-1 SNAP match.</p>':'')+
- ev.attendance+'<div class="actions"><a class="primary" download="market-'+ev.path+'.ics" href="'+safe(calendarFile(ev))+'">Add to calendar</a>'+link(directions,'Directions','outline')+'</div>'+
+ (ev.type==='cancelled'?'':ev.attendance)+'<div class="actions">'+(ev.type==='cancelled'?'':'<a class="primary" download="market-'+ev.path+'.ics" href="'+safe(calendarFile(ev))+'">Add to calendar</a>')+link(directions,'Directions','outline')+'</div>'+
  '<div class="eventfoot"><a href="'+prefix+'calendar">All dates</a>'+link(ev.source,ev.source===ev.details?'Event details':'Official event listing','source')+'</div></div>','events')
 }
 
@@ -114,7 +145,7 @@ function route(){
  show(bar('Market information')+'<div class="sidewrap">'+content.innerHTML+'</div>','drawer')
  panel.querySelector('h1').id='title'
 }else if(isTr&&path==='map')marketMap()
- else if(isTr&&path==='visit')visit()
+ else if(path==='visit'&&$('#visit-plan'))visit()
  else if(m)profile(m)
  else{fromMap=false;closePanel()}
 }
@@ -136,7 +167,7 @@ function profile(m){
  if(contact)panel.querySelector('.profile .actions')?.append(contact.content.cloneNode(true))
 }
 function visit(){
- show(bar('Travelers Rest, SC')+'<div class="copy"><h2 id="title">Trailblazer Park</h2><p>235 Trailblazer Drive<br>Travelers Rest, SC 29690</p><p>Market dates and hours change with the season. Check the calendar before you head out.</p><div class="actions">'+'<a class="primary" href="#/Tr/calendar">Market calendar</a>'+link('https://www.google.com/maps/search/?api=1&query=Travelers+Rest+Farmers+Market+Trailblazer+Park+SC','Directions','outline')+'</div><button class="textlink" data-map>Explore the market map</button></div>','small')
+ show(bar('Plan your visit')+$('#visit-plan').innerHTML,'small')
 }
 document.addEventListener('click',e=>{
  const b=e.target.closest('button,a');if(!b)return
@@ -147,6 +178,7 @@ document.addEventListener('click',e=>{
  }
  if('close' in d)go('')
  if('map' in d)go('map')
+ if('plan' in d)go('visit')
  if('maker' in d){if(e.metaKey||e.ctrlKey)return;e.preventDefault();if(d.row)fromMap=true;go(get(d.maker)?.slug)}
 
  if('fav' in d){let m=get(d.fav);favorites.has(m.slug)?favorites.delete(m.slug):favorites.add(m.slug);try{localStorage.setItem(key,JSON.stringify([...favorites]))}catch{}
@@ -156,7 +188,7 @@ function hint(){q.placeholder=!isTr?'Search makers':innerWidth<360?'Search':inne
 window.addEventListener('resize',hint);hint();draw();route()
 
 function marketMap(){
- const roof=$('.farmer').src,lawn='/images/marketplace/tr/lawn.webp'
+ const roof='/images/marketplace/tr/pavilion.webp',lawn='/images/marketplace/tr/lawn.webp'
  const pin=(id,x,y,t)=>'<button class="zone" data-zone="'+id+'" style="left:'+x+'%;top:'+y+'%">'+t+'</button>'
  const tents=(x,y,count,dx,dy)=>Array.from({length:count},(_,i)=>'<use href="#tent" x="'+(x+i*dx)+'" y="'+(y+i*dy)+'"/>').join('')
  const map='<div class="plan"><svg viewBox="0 0 520 388" aria-hidden="true"><defs><g id="tent" stroke="#a7ad9c" stroke-width="1"><rect width="21" height="21" rx="2" fill="#fffdf6"/><path d="M0 0 21 21M21 0 0 21"/></g></defs><rect width="520" height="388" fill="#e4e3dd"/><g fill="#c9dbbb"><path d="M0 46Q50 12 129 16H220Q245 17 245 51V281Q245 306 212 306H30Q0 306 0 269Z"/><rect x="318" y="47" width="142" height="264" rx="26"/><path d="M0 0H520V26H283Q268 26 254 0Z"/></g><g fill="none" stroke="#fbfaf5" stroke-width="10"><path d="M0 306H231Q251 306 251 280V46Q251 9 210 9H110Q50 9 0 40"/><path d="M250 287H520M389 48V347M5 332H236Q275 332 275 293V78Q275 42 312 42H520"/></g><g stroke="white" stroke-width="2">'+Array.from({length:20},(_,i)=>'<path d="M'+(i*27)+' 349v38"/>').join('')+'</g><rect x="339" y="87" width="100" height="146" rx="3" fill="#426959"/><path d="M389 87H439V233H389" fill="#36594e"/><path d="M389 87V233" stroke="#8baba0"/>'+tents(22,51,8,25,0)+tents(22,76,8,0,23)+tents(22,262,7,25,0)+tents(283,99,4,0,31)+tents(476,91,5,0,30)+tents(334,297,4,29,0)+tents(325,238,1,0,0)+tents(325,262,1,0,0)+tents(430,238,1,0,0)+tents(430,262,1,0,0)+'<g text-anchor="middle" fill="#374b3b" font-family="DM" font-weight="600" font-size="15"><text x="340" y="20">Restrooms</text><text x="389" y="70">11–13</text><text x="389" y="252">Info</text><text x="389" y="378">Customer parking</text><text x="123" y="368">Trailblazer Park</text></g></svg>'+pin('lawn',23,43,'Festival Lawn')+pin('roof',74.8,41,'Pavilion')+pin('front',74.8,75,'Front tents')+'</div>'

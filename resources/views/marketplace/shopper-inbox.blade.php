@@ -4,6 +4,8 @@
 @include('marketplace.partials.chat-style')
 <div class="mm-chat chat-index">
     @include('marketplace.partials.chat-heading',['asShop'=>false,'compose'=>false,'inboxUrl'=>route('marketplace.public.account.messages')])
+    @include('marketplace.partials.organizer-conversations')
+    @unless($filter)
     @if($shops->isNotEmpty())
         <section class="chat-list">
             <h2>Shop inboxes</h2>
@@ -15,7 +17,9 @@
             @endforeach
         </section>
     @endif
-    @include('marketplace.partials.chat-list',['asShop'=>false])
+    @if($threads->total() || !$inquiries->total())
+        @include('marketplace.partials.chat-list',['asShop'=>false])
+    @endif
     @if($contacts->isNotEmpty())
     <section class="chat-list">
         <h2>Start a conversation</h2>
@@ -27,5 +31,6 @@
         {{ $contacts->links('marketplace.partials.pagination') }}
     </section>
     @endif
+    @endunless
 </div>
 @endsection

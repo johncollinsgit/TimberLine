@@ -59,7 +59,9 @@
                     <time datetime="{{ $created->toIso8601String() }}">{{ $created->diffInSeconds(now()) < 60 ? 'Just now' : $created->diffForHumans() }}</time>
                 </div>
                 <div class="inline-actions">
-                    @if(in_array($item->kind, ['pickup_ready', 'pickup_collected', 'pickup_reminder', 'pickup_option', 'return_update'], true))
+                    @if(in_array($item->kind, ['market_question', 'market_answer'], true))
+                        <a class="text-link" href="{{ route('marketplace.public.account.market-chat', $item->subject_id) }}">Open market conversation</a>
+                    @elseif(in_array($item->kind, ['pickup_ready', 'pickup_collected', 'pickup_reminder', 'pickup_option', 'return_update'], true))
                         <a class="text-link" href="{{ route('marketplace.public.account.order', $item->subject_id) }}">View order</a>
                     @elseif($item->kind === 'market_change')
                         <a class="text-link" href="{{ route('marketplace.public.markets', ['market' => $item->subject_id]) }}">View market</a>

@@ -10,6 +10,7 @@ use App\Services\Marketplace\MakerCommunity;
 use App\Services\Marketplace\MakerConversations;
 use App\Services\Marketplace\MakerFollows;
 use App\Services\Marketplace\MarketDayRequests;
+use App\Services\Marketplace\MarketOrganizerChat;
 use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\MarketplaceNotifications;
 use Illuminate\Http\Request;
@@ -74,6 +75,11 @@ class MakerConversationController extends Controller
         if ($request->boolean('new')) {
             return $this->findMaker($request, $shopper);
         }
+        $date = $request->validate(['inquiries' => 'nullable|integer|min:1'])['inquiries'] ?? null;
+        $questions = app(MarketOrganizerChat::class)->inbox($shopper, $date);
+        if ($date) {
+            return $this->page('shopper-inbox', $questions);
+        }
         $threads = DB::table('marketplace_maker_conversations as c')->join('marketplace_makers as m', 'c.maker_id', '=', 'm.id')
             ->where('c.identity_id', $shopper->id)->select('m.name');
         $threads = $this->summaries($threads, $shopper, false, 'page');
@@ -87,7 +93,7 @@ class MakerConversationController extends Controller
             ->whereNotIn('id', DB::table('marketplace_maker_conversations')->where('identity_id', $shopper->id)->select('maker_id'))
             ->orderBy('name')->paginate(10, ['id', 'name'], 'contacts')->withQueryString();
 
-        return $this->page('shopper-inbox', compact('threads', 'contacts', 'shops', 'portraits'));
+        return $this->page('shopper-inbox', $questions + compact('threads', 'contacts', 'shops', 'portraits'));
     }
 
     private function findMaker(Request $request, Identity $shopper)

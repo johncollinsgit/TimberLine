@@ -117,6 +117,7 @@ class MemberSession
     private function destination(Request $request, Identity $identity, array $destination): RedirectResponse
     {
         $venueIntent = $request->session()->pull('mm_follow_venue');
+        $contactIntent = $request->session()->pull('mm_contact_organizer');
         if ($destination['security']) {
             return redirect()->route('marketplace.public.account.security');
         }
@@ -156,6 +157,15 @@ class MemberSession
             $market = Market::where('status', 'published')->whereNull('superseded_by_market_id')
                 ->where('ends_at', '>', now())->find($marketId);
             if ($market) {
+                if (($contactIntent['date'] ?? null) === $marketId && ($contactIntent['expires'] ?? 0) > now()->timestamp) {
+                    $date = app(MarketOrganizerChat::class)->contactDate(collect([$market]), $identity);
+                    if ($date && ! $date->organizes) {
+                        return redirect()->route('marketplace.public.account.contact-organizer', $marketId);
+                    }
+
+                    return redirect()->route('marketplace.public.markets.show', $market->slug);
+                }
+
                 return redirect()->route('marketplace.public.markets.show', $market->slug)
                     ->with('status', 'You’re signed in. Tap Going to add this market to your plans.');
             }

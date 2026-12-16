@@ -22,6 +22,7 @@
 <h3>{{ $market->name }}</h3><p>{{ $market->dateLabel() }} · {{ $market->address }}</p>
 <p>{{ $vendors->where('status','confirmed')->count() }} confirmed · {{ $vendors->where('status','invited')->count() }} invited · {{ $vendors->where('status','waitlist')->count() }} waitlisted</p>
 <div class="desklinks">
+@include('marketplace.partials.organizer-inbox-link')
 @foreach(['organizer.vendors'=>'Vendor forms & reminders','organizer.payments'=>'Booth payments & invoices','applications.manage'=>'Applications & waitlist','organizer.layout'=>'Booths & check-in','organizer.messages'=>'Setup notes & messages','organizer.closeout'=>'Market closeout'] as $key=>$label)
 <a class="outline" href="{{ route('marketplace.public.'.$key,$market->id) }}">{{ $label }}</a>
 @endforeach</div>

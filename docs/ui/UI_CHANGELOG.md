@@ -1,3 +1,7 @@
+## Market day tools · December 16, 2026
+
+The market editor now shows compact controls for branding, banner photos, visitor notes and announcements. The mobile preview expands on demand. Visitors can check parking and accessibility, contact the organizer and see application options when available. Time-limited updates appear beside the affected date or above the market page. Private organizer conversations use the inbox and notification bell.
+
 ## Market pages and the Travelers Rest organizer desk · December 16, 2026
 
 Organizers can preview a market name, logo, color and welcome message alongside upcoming dates. The preview sits next to the controls on desktop and above them on phones. Market details opens directions and related event tools. Travelers Rest managers can add, edit, remove or restore makers from the directory. The reusable market page includes saved makers, follows, attendance, approved videos, inbox counts and contact options for eligible shops.

@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Marketplace\Market;
 use App\Services\Marketplace\MarketApplications;
 use App\Services\Marketplace\MarketBranding;
+use App\Services\Marketplace\MarketNotices;
 use App\Services\Marketplace\MarketPages;
 use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\TravelersRest;
@@ -80,12 +81,14 @@ class MarketBrandController extends Controller
     private function venueEditor(string $venue, string $back, bool $operator)
     {
         $profile = config('marketplace_venues')[$venue];
-        $upcoming = Market::where('status', 'published')->whereNull('superseded_by_market_id')
-            ->whereHas('source', fn ($q) => $q->where('venue_slug', $venue))->where('ends_at', '>', now())->orderBy('starts_at')->orderBy('id')->limit(3)->get();
+        $noticeDates = Market::where('status', 'published')->whereNull('superseded_by_market_id')
+            ->whereHas('source', fn ($q) => $q->where('venue_slug', $venue))->where('ends_at', '>', now())->orderBy('starts_at')->orderBy('id')->get(['id', 'name', 'starts_at', 'ends_at', 'timezone', 'address', 'cover_photo', 'image_url', 'slug', 'status']);
+        $upcoming = $noticeDates->take(3);
         $market = $upcoming->first();
         $tr = $venue === TravelersRest::VENUE;
 
         return $this->editor([
+            'noticeKey' => 'venue:'.$venue, 'noticeDates' => $noticeDates,
             'brand' => $this->pages->venueBrand($venue), 'name' => $profile['name'], 'place' => $profile['place'],
             'cover' => $tr ? ['src' => '/images/marketplace/tr/pavilion.webp'] : $this->pages->cover($market, $profile['address']),
             'back' => $back, 'operator' => $operator, 'address' => $profile['address'],
@@ -101,6 +104,7 @@ class MarketBrandController extends Controller
         abort_unless(in_array($market->status, ['published', 'draft'], true) && ($operator || $market->ends_at->isFuture()), 409);
 
         return $this->editor([
+            'noticeKey' => 'market:'.$market->id, 'noticeDates' => collect(),
             'brand' => $this->pages->dateBrand($market), 'name' => $market->name, 'place' => $market->address,
             'cover' => $this->pages->cover($market, $market->address),
             'back' => $operator ? route('marketplace.operator.index', ['tab' => 'markets']).'#market-dates' : route('marketplace.public.organizer.dashboard', ['date' => $market->id]),
@@ -119,6 +123,14 @@ class MarketBrandController extends Controller
 
     private function editor(array $data)
     {
+        $notices = app(MarketNotices::class);
+        $notice = $notices->editable($data['noticeKey']);
+        if ($data['isVenue'] && ! empty($notice['target']) && ! $data['noticeDates']->contains('id', $notice['target'])) {
+            $notice = null;
+        }
+        $data['notice'] = $notice;
+        $data['noticeZone'] = $notices->zone($data['isVenue'] ? null : $data['market']);
+
         return response()->view('marketplace.market-design', $data)->header('Cache-Control', 'private, no-store');
     }
 }

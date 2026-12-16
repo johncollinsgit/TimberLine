@@ -8,13 +8,18 @@ use Illuminate\Support\Str;
 
 final class MarketPages
 {
+    public const VISIT_LABELS = ['parking' => 'Parking', 'access' => 'Accessibility', 'restrooms' => 'Restrooms', 'pets' => 'Pet policy'];
+
     public function __construct(private MarketBranding $branding) {}
 
     public function venueBrand(string $slug): array
     {
         $tr = $slug === TravelersRest::VENUE;
 
-        return $this->branding->get('venue:'.$slug, $tr ? '#272c57' : '#14392e', $tr ? '/images/marketplace/tr/logo.jpg' : null);
+        $brand = $this->branding->get('venue:'.$slug, $tr ? '#272c57' : '#14392e', $tr ? '/images/marketplace/tr/logo.jpg' : null);
+        $brand['visit'] = array_replace(config('marketplace_venues.'.$slug.'.visit', []), $brand['visit']);
+
+        return $brand;
     }
 
     public function venue(Market $market): ?string
@@ -29,6 +34,8 @@ final class MarketPages
         $venue = $this->venue($market);
         $parent = $venue ? $this->venueBrand($venue) : null;
         $date = $this->branding->get('market:'.$market->id, $parent['color'] ?? '#14392e', $parent['logo'] ?? null);
+        $date['fallback_banners'] = $parent['banners'] ?? [];
+        $date['fallback_visit'] = $parent['visit'] ?? [];
         $date['inherited'] = $parent['custom'] ?? false;
         if (! $date['about'] && $parent) {
             $date['about'] = $parent['about'];

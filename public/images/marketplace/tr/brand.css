@@ -39,3 +39,40 @@ body[data-directory=market] .location{text-align:left}
 }
 @media(max-width:780px){.intro .logo{width:68px;max-height:72px}.intro .monogram{font-size:30px}.hero .guide-credit{margin:-14px 0 0}.mobiletitle{font-size:clamp(23px,6.2vw,31px)}}
 @media(max-width:360px){.intro .logo{width:52px;max-height:62px}.single-date .event-details time{display:none}}
+
+.guide-actions{display:flex;align-items:center;justify-content:space-between;gap:6px 16px;flex-wrap:wrap}
+.guide-actions:has(.guide-action){border-bottom:1px solid var(--line);padding-block:6px}
+.guide-action{font:600 14px/1.2 DM,Arial,sans-serif;min-height:44px;gap:7px;color:var(--ink);padding:4px 2px;text-align:center}
+.guide-action:hover,.guide-action:focus-visible{text-decoration:underline;text-underline-offset:4px}
+.guide-action svg{width:18px;height:18px}
+.guide-actions+#directory{padding-top:22px}
+.visit-plan dl{margin:18px 0 0;line-height:1.4;overflow-wrap:anywhere}
+.visit-plan dl>div{border-top:1px solid var(--line);padding:12px 0}
+.visit-plan dt{color:var(--ink);font-weight:650}
+.visit-plan dd{margin:4px 0 0;color:var(--text);font-size:15px}
+.visit-plan.copy .actions{margin:6px 0}
+.visit-plan .textlink{min-height:44px}
+.announcement{background:var(--soft);color:var(--ink);padding:12px 16px;border-radius:12px;font:450 15px/1.4 DM,Arial,sans-serif;overflow-wrap:anywhere}
+.announcement strong{margin-right:6px;font-weight:700}
+.content>.announcement{margin:0 0 14px}
+.announcement[data-kind=cancelled],.date-notice[data-kind=cancelled],.called-off{color:#822d1c;background:#fff1ec}
+.announcement[data-kind=weather],.date-notice[data-kind=weather]{color:#724000;background:#fff4d9}
+.date-notice{display:block;overflow-wrap:anywhere;font:450 13px/1.4 DM,Arial,sans-serif;background:var(--soft);color:var(--ink);margin-top:5px;padding:4px 7px;border-radius:6px}
+.date-notice b{margin-right:2px}
+.upcoming li .attendance .called-off{display:inline-flex;border-radius:9px;padding:7px 10px;font-size:14px;font-weight:600;color:#822d1c}
+@media(max-width:900px){.content>.announcement{margin:14px 0 0}.guide-actions{gap:4px}}
+@media(max-width:660px){
+ .guide-action{flex:1 1 0;min-width:0;flex-direction:column;gap:5px;padding:6px 2px;font-size:13px;text-wrap:balance}
+ .guide-action:only-child{flex-direction:row;justify-content:flex-start;gap:8px}
+ .guide-actions:has(.guide-action){align-items:start}
+ .guide-action .application-state{font-size:11px}
+ .guide-actions+#directory{padding-top:18px}
+ .upcoming li .event-details{min-width:0}
+ .upcoming li .attendance .called-off{font-size:12px}
+}
+
+@media(min-width:781px){
+ .upcoming:not(.single-date) li:not([hidden]){display:flex;flex-direction:column;align-items:stretch}
+ .upcoming:not(.single-date) li .event-details{flex:1;align-items:flex-start}
+ .upcoming:not(.single-date) li .event-details>div{padding-top:3px}
+}

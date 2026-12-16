@@ -1,4 +1,9 @@
-@php($pageName = $brand['display_name'] ?: $profile['name'])
+@php
+    $pageName = $brand['display_name'] ?: $profile['name'];
+    $photos = $brand['banners'] ?: ($brand['fallback_banners'] ?? []);
+    $visitNotes = array_filter(array_replace($brand['fallback_visit'] ?? [], array_filter($brand['visit'], 'strlen')));
+    $announcements = app(\App\Services\Marketplace\MarketNotices::class)->guide($venue, $dates, $event);
+@endphp
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -6,7 +11,7 @@
 <title>{{ $pageName }} · Markets & Makers</title>
 
 @if($brand['logo'])<link rel="icon" href="{{ $brand['logo'] }}">@endif
-<link rel="stylesheet" href="/images/marketplace/tr/market.css?v=market-guide-4"><link rel="stylesheet" href="/images/marketplace/tr/chat.css?v=1">
+<link rel="stylesheet" href="/images/marketplace/tr/market.css?v=market-guide-5"><link rel="stylesheet" href="/images/marketplace/tr/chat.css?v=1">
 @include('marketplace.tr.theme')
 </head>
 <body data-directory="{{ $isTr ? 'Tr' : 'market' }}" data-save-key="{{ $isTr ? 'tr:2026:favorites' : 'market:'.$venue.':favorites' }}" data-name="{{ $pageName }}">
@@ -34,12 +39,23 @@
 @if($canFollow) @include('marketplace.partials.follow-market') @endif
 <div class="details">
 @include('marketplace.tr.visit')
-</div></div></aside><div class="content"><section class="hero">
+</div></div></aside><div class="content">
+@foreach(array_filter([$announcements['general'], $announcements['selected']]) as $update)
+    <div class="announcement" data-kind="{{ $update['type'] }}" data-until="{{ $update['expires'] }}" role="status">
+        <strong>{{ $update['label'] }}</strong> {{ $update['text'] }}
+    </div>
+@endforeach
+<section class="hero">
 <div class="intro">@include('marketplace.tr.logo')
 <div><h1 class="mobiletitle">{{ $pageName }}</h1>
 <button class="location" id="park"><svg><use href="#pin"/></svg>{{ $isTr ? 'Trailblazer Park, Travelers Rest, SC' : $profile['place'] }}</button></div></div>
 <div class="market-scenes" role="group" aria-label="Around the market">
-    @if($isTr)
+    @if($photos)
+        @foreach($photos as $photo)
+            <img class="{{ $loop->first ? 'farmer' : 'scene' }}" src="{{ $photo['src'] }}" alt="{{ $photo['alt'] }}"
+                 fetchpriority="{{ $loop->first ? 'high' : 'low' }}" style="object-position:{{ (int)$photo['x'] }}% {{ (int)$photo['y'] }}%">
+        @endforeach
+    @elseif($isTr)
         <img class="farmer" src="/images/marketplace/tr/pavilion.webp" fetchpriority="high" width="2500" height="1667" alt="Market vendors in front of the Travelers Rest Farmers Market pavilion">
         <img class="scene" src="/images/marketplace/tr/lawn.webp" fetchpriority="low" alt="White tents and shoppers along the Festival Lawn">
         <img class="scene" src="/images/marketplace/tr/estrada-farms.webp" fetchpriority="low" alt="Baskets of bright red strawberries from Estrada Farms">
@@ -54,9 +70,9 @@
     @endif
     <button type="button" id="scene-motion" hidden>Pause photos</button>
 </div>
-@if(!$isTr && (isset($cover['credit']) || $post))
+@if(!$isTr && ((!$photos && isset($cover['credit'])) || $post))
     <small class="guide-credit">
-        @if(isset($cover['credit']))@include('marketplace.partials.event-credit')@endif
+        @if(!$photos && isset($cover['credit']))@include('marketplace.partials.event-credit')@endif
         @if($post)<a href="https://www.instagram.com/{{ $post['type'] ?? 'p' }}/{{ $post['post'] }}/">{{ $post['title'] }} · Original post from {{ '@'.$post['handle'] }}</a>@endif
     </small>
 @endif
@@ -70,6 +86,13 @@
 </div>
 </section>
 @include('marketplace.tr.schedule')
+<div class="guide-actions">
+    @if($visitNotes)
+        <button type="button" class="guide-action" data-plan aria-haspopup="dialog"><svg aria-hidden="true"><use href="#pin"/></svg>Plan your visit</button>
+    @endif
+    @include('marketplace.tr.contact-organizer')
+    @include('marketplace.tr.applications')
+</div>
 @if(!$isTr && ($brand['about'] || $profile['about']))<p class="market-about">{{ $brand['about'] ?: $profile['about'] }}</p>@endif
 @if($event) @include('marketplace.tr.date-tools') @endif
 @if($isTr && $brand['about'])<p class="market-about tr-mobile">{{ $brand['about'] }}</p>@endif
@@ -94,9 +117,12 @@
     <a href="{{ $media }}">Market videos</a>
     <a href="{{ route('marketplace.public.organizer.dashboard') }}">Organizer desk</a>
 @endif</footer>
+@if($visitNotes || $isTr)
+    @include('marketplace.tr.plan-visit')
+@endif
 <dialog id="panel" aria-labelledby="title"></dialog>
 @include('marketplace.tr.chat-actions', ['rows' => $makers])
 <script>const makers = {{ Js::from($makers) }};</script>
-<script src="/images/marketplace/tr/market.js?v=market-guide-4"></script>
+<script src="/images/marketplace/tr/market.js?v=market-guide-5"></script>
 
 </body></html>

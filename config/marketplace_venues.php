@@ -24,5 +24,11 @@ return [
         'calendar_url' => 'https://www.travelersrestfarmersmarket.com/events',
         'photos_url' => 'https://www.travelersrestfarmersmarket.com/young-entrepreneurs',
         'photos_label' => 'See photos from the Young Entrepreneurs market',
+        'visit' => [
+            'parking' => 'Use the north lot by the pavilion or the south lot by the amphitheater, off Old Buncombe Road.',
+            'access' => 'Both lots have accessible parking. The Adventure Park playground has an accessible carousel and swing.',
+            'restrooms' => 'Restrooms are available at Trailblazer Park. See the market map for the location near the pavilion.',
+            'pets' => 'Please leave pet dogs at home on market days.',
+        ],
     ],
 ];

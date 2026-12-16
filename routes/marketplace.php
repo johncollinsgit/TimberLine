@@ -21,6 +21,8 @@ use Illuminate\Support\Facades\Route;
 Route::get('/marketplace/preview', \App\Http\Controllers\Marketplace\AccountPreviewController::class)
     ->middleware('auth')->name('marketplace.preview');
 
+require __DIR__.'/marketplace-banners.php';
+
 if (config('marketplace.host')) {
     Route::domain(config('marketplace.host'))->middleware(MarketplacePublicHost::class)->name('marketplace.public.')->group(function (): void {
         Route::get('/', [StorefrontController::class, 'home'])->name('home');
@@ -59,6 +61,7 @@ if (config('marketplace.host')) {
         require __DIR__.'/marketplace-customer-favorites.php';
         require __DIR__.'/marketplace-organizers.php';
         require __DIR__.'/marketplace-tr.php';
+        require __DIR__.'/marketplace-organizer-chat.php';
 
         Route::controller(\App\Http\Controllers\Marketplace\TravelersRestController::class)->group(function (): void {
             Route::get('/Tr', 'index')->name('tr');

@@ -30,7 +30,7 @@ class NotificationController extends Controller
 
         $messages = $request->boolean('messages');
         $items = $notifications->inbox($identity)
-            ->when($messages, fn ($q) => $q->whereIn('kind', ['maker_chat', 'shopper_chat']))
+            ->when($messages, fn ($q) => $q->whereIn('kind', ['maker_chat', 'shopper_chat', 'market_question', 'market_answer']))
             ->orderByDesc('created_at')->orderByDesc('event_key')->paginate(20)->withQueryString();
 
         $chatShops = $items->getCollection()->map(fn ($item) => match ($item->kind) {
@@ -50,7 +50,7 @@ class NotificationController extends Controller
         abort_unless($identity, 403);
         $query = $notifications->inbox($identity);
         if ($request->boolean('messages')) {
-            $query->whereIn('kind', ['maker_chat', 'shopper_chat']);
+            $query->whereIn('kind', ['maker_chat', 'shopper_chat', 'market_question', 'market_answer']);
         }
         if ($key !== null) {
             $query->where('event_key', $key)->firstOrFail();

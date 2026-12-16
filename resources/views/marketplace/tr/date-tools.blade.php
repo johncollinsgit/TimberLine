@@ -1,5 +1,6 @@
 @php
     $market = $event;
+    $cancelled = ($announcements['selected']['type'] ?? null) === 'cancelled';
     $start = $market->starts_at->timezone($market->timezone);
     $end = $market->ends_at->timezone($market->timezone);
     $span = $start->isSameDay($end)
@@ -8,17 +9,16 @@
     $calendar = http_build_query(['action'=>'TEMPLATE','text'=>$market->name,'dates'=>$span,'location'=>$market->address,'details'=>route('marketplace.public.markets.show',$market->slug)]);
 @endphp
 <div class="market-tools">
-    @if($end->isFuture())
+    @if(!$cancelled && $end->isFuture())
         @include('marketplace.plus.save')
         <a href="https://calendar.google.com/calendar/render?{{ $calendar }}">Add to Google Calendar</a>
     @endif
     <a href="{{ route('marketplace.public.community.index', ['market'=>$market->slug]) }}">Organizer posts &amp; photos</a>
-    @include('marketplace.applications.invitation')
     @if(!$claimed && $end->isFuture())
         <a href="{{ route('marketplace.public.organizer.setup', ['claim_market'=>$market->id]) }}">Claim this market</a>
     @endif
 </div>
-@if($market->pickup_location_id)
+@if(!$cancelled && $market->pickup_location_id)
     <details class="pickup-info"><summary>Reserve for event pickup</summary>
         @include('marketplace.partials.event-pickup-details')
         @forelse($pickupOffers as $offer)

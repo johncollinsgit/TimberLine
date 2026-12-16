@@ -114,6 +114,73 @@ it('shows only the next three published dates and keeps each date title separate
             'venue_slug' => TravelersRest::VENUE, 'verified_on' => today(), 'content_hash' => hash('sha256', 'example'.$days)]);
     }
     $this->post($this->hq.'/markets/'.$this->event->id.'/design', ['color' => '#a3421a'])->assertRedirect();
-    $this->get($theme)->assertOk()->assertSeeTextInOrder(['Pop-up day 2', 'Pop-up day 3', 'Cedar Grove Market', 'Custom design'])
-        ->assertDontSeeText('Pop-up day -2')->assertDontSeeText('Pop-up day 1')->assertDontSeeText('Pop-up day 5');
+    $page = $this->get($theme)->assertOk()->assertDontSeeText('Pop-up day -2')->assertDontSeeText('Pop-up day 1');
+    // The announcement picker includes all upcoming dates. The preview shows the next three.
+    $page->assertSeeText('Pop-up day 5');
+    $preview = Str::after($page->getContent(), '<section class="sample-events">');
+    expect(substr_count($preview, 'class="sample-date"'))->toBe(3)
+        ->and($preview)->toContain('Pop-up day 2', 'Pop-up day 3', 'Cedar Grove Market', 'Custom design')->not->toContain('Pop-up day 5');
+});
+
+it('shows only populated visit notes and expires a weather announcement in the correct time zone', function () {
+    $this->get($this->page)->assertOk()->assertDontSee('id="visit-plan"', false)->assertDontSee('class="announcement"', false);
+    $this->withSession($this->sessionUser)->post($this->design, [
+        'visit' => ['parking' => 'Use the west lot.', 'access' => 'Ramp at entrance B.', 'pets' => ''],
+        'notice_type' => 'weather', 'notice_text' => 'Rain or shine, meet under cover.',
+        'notice_until' => now('America/New_York')->toDateString(),
+    ])->assertRedirect()->assertSessionHasNoErrors();
+    $this->get($this->page)->assertOk()->assertSee('id="visit-plan"', false)
+        ->assertSeeText('Use the west lot.')->assertSeeText('Ramp at entrance B.')->assertDontSeeText('Pet policy')
+        ->assertSeeText('Rain or shine, meet under cover.');
+    $this->get($this->site.'/Tr')->assertSeeText('Both lots have accessible parking.')->assertDontSeeText('Rain or shine, meet under cover.');
+    $this->travelTo(now('America/New_York')->addDay()->startOfDay()->addMinute());
+    $this->get($this->page)->assertDontSee('Rain or shine, meet under cover.')->assertSeeText('Use the west lot.');
+    $this->post($this->design, ['visit' => ['parking' => '', 'access' => '']])->assertSessionHasNoErrors();
+    $this->get($this->page)->assertDontSee('id="visit-plan"', false);
+});
+
+it('rejects cross-market targets, draft targets, stale revisions and unsafe notes', function () {
+    $this->withSession($this->sessionUser)->postJson($this->design, ['notice_type' => 'update', 'notice_text' => 'Too old', 'notice_until' => '2020-01-01'])->assertUnprocessable();
+    $this->postJson($this->design, ['visit' => ['parking' => '<script>bad</script>']])->assertUnprocessable();
+    $this->postJson($this->design, ['visit' => ['unrelated' => 'x']])->assertUnprocessable();
+    $this->postJson($this->design, ['notice_type' => 'update', 'notice_text' => 'fake', 'notice_for' => 9000])->assertForbidden();
+    $venue = $this->hq.'/venues/'.TravelersRest::VENUE.'/design';
+    $change = ['notice_type' => 'cancelled', 'notice_text' => 'Road closed today.'];
+    $this->actingAs($this->staff)->postJson($venue, $change)->assertUnprocessable();
+    $this->postJson($venue, $change + ['notice_for' => $this->event->id])->assertUnprocessable();
+    ($this->attachTR)();
+    $this->event->update(['status' => 'draft']);
+    $this->postJson($venue, $change + ['notice_for' => $this->event->id])->assertUnprocessable();
+    $this->event->update(['status' => 'published']);
+    $this->post($venue, $change + ['notice_for' => $this->event->id])->assertSessionHasNoErrors();
+    $this->postJson($venue, ['revision' => null, 'notice_text' => ''])->assertUnprocessable();
+    $this->get($this->site.'/Tr')->assertSeeText('Road closed today.')->assertDontSee('name="going"', false);
+    $this->get($this->page)->assertSeeText('Road closed today.')->assertDontSee('Add to Google Calendar');
+    expect($this->event->fresh()->status)->toBe('published');
+    $this->post($venue, ['notice_text' => ''])->assertSessionHasNoErrors();
+    $this->get($this->site.'/Tr')->assertDontSee('Road closed today.')->assertSee('name="going"', false);
+});
+
+it('inherits visitor information and venue photos while a claimed date can override and restore its own', function () {
+    ($this->attachTR)();
+    $venue = $this->hq.'/venues/'.TravelersRest::VENUE.'/design';
+    $banner = fn ($name) => ['file' => UploadedFile::fake()->image('photo.jpg', 750, 310), 'alt' => $name, 'x' => 35, 'y' => 74];
+    $this->actingAs($this->staff)->post($venue, [
+        'visit' => ['parking' => 'Park by the museum.', 'pets' => ''],
+        'notice_type' => 'schedule', 'notice_text' => 'Special winter hours.', 'notice_until' => now()->addDay()->toDateString(),
+        'banner_count' => 2, 'banners' => [$banner('Blue tent'), $banner('Flower stall')],
+    ])->assertSessionHasNoErrors();
+    $this->get($this->site.'/Tr')->assertSeeInOrder(['Blue tent', 'Flower stall'])->assertSeeText('Park by the museum.')->assertDontSeeText('Pet policy');
+    $this->get($this->page)->assertSee('Flower stall')->assertSeeText('Special winter hours.')->assertSeeText('Park by the museum.');
+    $this->withSession($this->sessionUser)->post($this->design, [
+        'banner_count' => 1, 'banners' => [$banner('Orchard')], 'visit' => ['parking' => 'Use the gravel lot.'],
+        'notice_type' => 'weather', 'notice_text' => 'Bring an umbrella.',
+    ])->assertSessionHasNoErrors();
+    $this->get($this->page)->assertSee('Orchard')->assertDontSee('Flower stall')->assertSeeText('Use the gravel lot.')
+        ->assertSeeText('Special winter hours.')->assertSeeText('Bring an umbrella.');
+    $this->get($this->site.'/Tr')->assertSee('Flower stall')->assertDontSee('Orchard')->assertSeeText('Park by the museum.')->assertSeeText('Bring an umbrella.');
+    $this->post($this->design, ['reset' => 1])->assertSessionHasNoErrors();
+    $this->get($this->page)->assertSee('Flower stall')->assertSeeText('Park by the museum.')->assertDontSee('Bring an umbrella.');
+    $this->post($venue, ['reset' => 1])->assertSessionHasNoErrors();
+    $this->get($this->site.'/Tr')->assertSee('pavilion.webp')->assertDontSee('Flower stall')->assertDontSee('Special winter hours.');
 });

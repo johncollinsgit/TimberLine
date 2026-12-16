@@ -49,6 +49,7 @@
                 <a href="{{ route('marketplace.public.organizer.messages', $market->id) }}"><strong>Messages</strong><span>Team &amp; vendors</span></a>
             </nav>
             <nav class="desk-tabs" aria-label="More date tools">
+                @include('marketplace.partials.organizer-inbox-link')
                 @if($editable)<a href="{{ route('marketplace.public.organizer.design', $market->id) }}">Customize page</a>@endif
                 @if($market->status === 'published')
                     <a href="{{ route('marketplace.public.organizer.closeout', $market->id) }}">Cash box &amp; SNAP</a>

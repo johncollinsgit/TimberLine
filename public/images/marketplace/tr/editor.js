@@ -11,17 +11,47 @@
         initial.textContent = Array.from(name)[0]?.toUpperCase() || '';
     };
     displayName.oninput();
-    const more = document.querySelector('.more-dates');
-    if (more) {
-        const schedule = document.querySelector('.sample-events');
-        schedule.classList.add('condensed');
-        more.hidden = false;
-        more.onclick = () => {
-            const closed = schedule.classList.toggle('condensed');
-            more.setAttribute('aria-expanded', String(!closed));
-            more.textContent = closed ? 'More dates' : 'Fewer dates';
-        };
+    const full = document.querySelector('[data-full-preview]');
+    full.hidden = false;
+    full.onclick = () => full.setAttribute('aria-expanded', String(full.getAttribute('aria-expanded') !== 'true'));
+    const text = form.elements.notice_text, type = form.elements.notice_type;
+    const applies = form.elements.notice_for, until = form.elements.notice_until;
+    const sample = document.querySelector('[data-sample-notice]');
+    function announce() {
+        const empty = !text.value.trim();
+        form.querySelector('[data-notice-settings]').hidden = empty;
+        const cancelled = type.value === 'cancelled';
+        if (applies) applies.required = cancelled && !empty;
+        until.required = !empty;
+        until.disabled = empty;
+        sample.hidden = empty;
+        sample.dataset.kind = type.value;
+        sample.querySelector('strong').textContent = type.selectedOptions[0].textContent.trim();
+        sample.querySelector('span').textContent = text.value.trim();
+        form.querySelector('[data-notice-warning]').textContent = cancelled
+            ? 'This posts a notice only. Manage the event separately to cancel bookings or notify vendors.'
+            : 'Local market time. A date notice ends when the event ends.';
     }
+    if (applies) applies.onchange = () => {
+        until.value = applies.selectedOptions[0].dataset.end || until.min;
+        announce();
+    };
+    text.oninput = type.onchange = announce;
+    form.querySelector('[data-clear-notice]').onclick = () => { text.value = ''; announce(); text.focus(); };
+    announce();
+    for (const field of form.querySelectorAll('[data-visit]')) {
+        const row = document.querySelector('[data-sample-visit="' + field.dataset.visit + '"]');
+        field.oninput = () => {
+            const value = field.value.trim() || field.placeholder;
+            row.hidden = !value;
+            row.querySelector('dd').textContent = value;
+        };
+        field.oninput();
+    }
+    form.addEventListener('invalid', event => {
+        const box = event.target.closest('details');
+        if (box) box.open = true;
+    }, true);
     const message = document.querySelector('[data-welcome]');
     const swatches = form.querySelectorAll('[data-swatch]');
     const style = document.querySelector('.example').style;
@@ -39,6 +69,7 @@
         style.setProperty('--ink', 'rgb(' + ink.join(',') + ')');
         style.setProperty('--on-brand', lum(rgb) <= .18 ? '#fff' : '#000');
         style.setProperty('--soft', 'rgb(' + tint.join(',') + ')');
+        form.querySelector('.choice-color').style.backgroundColor = value;
         picker.value = value;
         hex.value = value;
         for (const button of swatches) button.setAttribute('aria-pressed', String(button.dataset.swatch === value.toLowerCase()));
