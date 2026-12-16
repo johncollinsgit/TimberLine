@@ -72,7 +72,8 @@ it('shows reviewed products in homepage order and preserves the exact saved refe
     if (getenv('MARKETPLACE_CONSOLE_FIXTURES')) {
         $this->withVite();
     }
-    $home = $this->get($this->base)->assertOk()->assertSeeInOrder(['Holiday Tree Candle', 'White Christmas', 'Room Spray'])
+    $home = $this->get($this->base)->assertOk()->assertSeeInOrder(['Christmas Garland', 'Gingersnap', 'Room Spray'])
+        ->assertDontSeeText('Holiday Tree Candle')->assertDontSeeText('White Christmas')
         ->assertSee('Sign in to save '.$item['title'])->assertDontSee($item['product_url']);
     if (getenv('MARKETPLACE_CONSOLE_FIXTURES')) {
         File::ensureDirectoryExists(storage_path('framework/testing/marketplace-console'));

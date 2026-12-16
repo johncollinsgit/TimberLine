@@ -9,7 +9,7 @@
         ['Real Local Stories', '/stories', ['stories'], 'stories'],
         ['Watch Videos', '/watch', $shorts || request()->is('watch/live', 'watch/live/*') ? [] : ['watch', 'watch/*'], 'watch'],
         ['Shorts', '/watch/clips', ['watch/clips'], 'watch.clips'],
-        ['Your account', '/account', request()->is('account/orders','account/favorites') ? [] : ['account', 'account/*'], 'user'],
+        ['Your account', '/account', request()->is('account/orders','account/favorites','account/messages','account/messages/*','account/makers/*/messages') ? [] : ['account', 'account/*'], 'user'],
     ];
     $explore = [
         ['Following', '/stories?feed=following#feed', []],
@@ -32,6 +32,8 @@
     }
     $accountLinks = [['My Orders', '/account/orders', ['account/orders']]];
     if (!$menuGuest) {
+        $accountLinks[] = ['Inbox'.(($noticeCounts->chats ?? 0) ? ' · '.$noticeCounts->chats.' unread' : ''), '/account/messages', ['account/messages', 'account/messages/*', 'account/makers/*/messages']];
+        $accountLinks[] = ['Settings', '/account#settings', []];
         $accountLinks[] = ['Saved Finds', '/account/favorites', ['account/favorites']];
     } elseif (!$desktopMenu) {
         $accountLinks[] = ['Join', '/join', ['join']];
@@ -57,7 +59,7 @@
                 @endforeach
             @endif
             @foreach($accountLinks as [$label,$path,$patterns])
-                <a class="menu-personal" href="{{ $marketRoot }}{{ $path }}" @if(request()->is(...$patterns)) aria-current="page" @endif>{{ $label }}</a>
+                <a class="menu-personal" href="{{ $marketRoot }}{{ $path }}" @if($patterns && request()->is(...$patterns)) aria-current="page" @endif>{{ $label }}</a>
             @endforeach
             @foreach(['Explore' => $explore, 'Sell & organize' => $business] as $heading => $items)
                 <details class="mobile-support menu-group" name="{{ $desktopMenu ? 'desktop' : 'mobile' }}-sections">

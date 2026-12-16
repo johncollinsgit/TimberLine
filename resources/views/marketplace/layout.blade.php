@@ -27,6 +27,7 @@
 @php
     $homeSearch = View::hasSection('home-search');
     $showOrganizerApp = !($visitor ?? false) && app(\App\Services\Marketplace\MarketplaceAccess::class)->canUseOrganizerApp(request());
+    $noticeCounts = ($visitor ?? false) ? null : app(\App\Services\Marketplace\MarketplaceNotifications::class)->badges(request());
     $showJoin = ($visitor ?? false) || !session('marketplace_identity');
     $bagCount = ($visitor ?? false) ? 0 : array_sum(array_column(session('marketplace_cart', []), 'quantity'))
         + collect(session('marketplace_shop_bag', []))->sum(fn ($group) => array_sum($group['items']));

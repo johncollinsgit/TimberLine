@@ -1,6 +1,13 @@
 # Markets & Makers Shopify sales channel
 
-Evergrove owns the dedicated Shopify app. Its public client ID and extension definitions live here. The app secret comes from the Everbranch runtime setting `EVERGROVE_MARKET_CHANNEL_CLIENT_SECRET`. Configure the same HTTPS app origin that Shopify uses for launch and callbacks.
+Keep these two registrations separate. Never paste client secrets in the repository or in command arguments.
+
+| Registration | Dashboard | Shopify config | Runtime |
+| --- | --- | --- | --- |
+| Existing store organization and QA | [QA app](https://dev.shopify.com/dashboard/238629026/apps/457023356929) | `shopify.app.toml` | Default, with `EVERGROVE_MARKET_CHANNEL_CLIENT_SECRET` |
+| Evergrove Partner organization | [Partner app](https://dev.shopify.com/dashboard/255342948/apps/461063225345) | `shopify.app.partner.toml` | `EVERGROVE_MARKET_CHANNEL_PARTNER_APP=true` and a dedicated `EVERGROVE_MARKET_CHANNEL_PARTNER_SECRET` |
+
+Use the Partner configuration with `--config partner` in an isolated test environment first. Set its launch and webhook URLs to that environment before testing. One deployment serves one registration. Switching registration changes the session audience, signature key and shop connection identifiers. Existing QA tokens cannot be carried across. Keep production on the existing configuration until owner verification, channel extension deployment, webhook validation and distribution approval are complete. Leave paid checkout disabled during setup. Verify both configurations locally with `shopify app config validate --json` and `shopify app config validate --config partner --json`.
 
 ## Connect a maker
 
@@ -16,6 +23,14 @@ A renewed grant stays tied to the same permanent shop and maker. An uninstall cl
 Direct channel checkout defaults to discovery only. For a paid release, configure Shopify App Pricing with the USD usage meter `markets_makers_commission_cent` priced at $0.01 per unit with no flat fee, tiers, free allowance or discount. Configure the actual Partner ID and token (`MARKETPLACE_SHOPIFY_PARTNER_ID` and `MARKETPLACE_SHOPIFY_PARTNER_TOKEN`). The separate `MARKETPLACE_SHOPIFY_PAID_ENABLED` flag defaults off. Confirm the maker has accepted the correct active pricing contract before opening paid sales. Development stores remain test-only. Commercial release requires Shopify distribution and metering approval.
 
 For an attributed, verified paid receipt, the service calculates commission on net merchandise plus the per-unit fee. The usage worker posts only the delta for that receipt. Retries use the same permanent Shopify billing idempotency key. Partial and full refunds can generate negative usage. Tax-inclusive or ambiguous refunds stay in review. An App Events HTTP 202 is a submitted event. Verify the billing result in Shopify and reconcile partner payouts before recognizing cash. [Shopify App Pricing usage billing](https://shopify.dev/docs/apps/launch/billing/shopify-app-pricing/subscription-billing/setup-usage-charges)
+
+## Shopify admin experience
+
+The embedded account card uses the marketplace wordmark. The app icon is the transparent monochrome tent in `navigation-icon.svg`, rendered at 1200 × 1200 as a charcoal PNG for the Dev Dashboard. Shopify adapts it to the sidebar theme. Keep the app name **Markets & Makers**.
+
+A signed admin visit shows setup, expiry, or the connected maker’s dashboard. The published count comes from [Shopify’s publication count](https://shopify.dev/docs/api/admin-graphql/2026-10/queries/publishedProductsCount) with an authenticated shop token. The visible count uses distinct products that have a current, shared variant. Unknown counts remain unavailable until a successful retry. Publishing and payment readiness are independent.
+
+Verify that a Retail installation opens **Choose products** in the workspace catalog. Standalone installations open **Bring your shop**. Review the seller setup and the commission statement for the same maker. Verify disconnect with a disposable test installation only. Shopify owns the uninstall confirmation and the signed removal callback.
 
 ## Development store verification
 

@@ -49,6 +49,8 @@
                 <a href="{{ route('marketplace.public.organizer.messages', $market->id) }}"><strong>Messages</strong><span>Team &amp; vendors</span></a>
             </nav>
             <nav class="desk-tabs" aria-label="More date tools">
+                @include('marketplace.partials.organizer-inbox-link')
+                @if($editable)<a href="{{ route('marketplace.public.organizer.design', $market->id) }}">Customize page</a>@endif
                 @if($market->status === 'published')
                     <a href="{{ route('marketplace.public.organizer.closeout', $market->id) }}">Cash box &amp; SNAP</a>
                     <a href="{{ route('marketplace.public.markets.show', $market->slug) }}">Public page</a>
@@ -56,7 +58,7 @@
                 @if($editable)<a href="{{ route('marketplace.public.market-feed', ['compose' => 'market']) }}#share">Share a market post</a>@endif
             </nav>
             @if($editable || $market->cover_photo)
-                <details class="desk-box"><summary>Event details &amp; photos</summary>
+                <details id="event-photos" class="desk-box" @if(request()->boolean('photos')) open @endif><summary>Event details &amp; photos</summary>
                     @include('marketplace.partials.event-cover-form')
                     @if($editable)<a class="text-link" href="{{ route('marketplace.public.organizer.setup', ['change_market' => $market->id]) }}">Edit market &amp; location</a>@endif
                 </details>

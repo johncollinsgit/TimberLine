@@ -1,11 +1,10 @@
-@if(request()->routeIs('marketplace.public.*') && session('marketplace_identity'))
-    @php($viewer = app(\App\Services\Marketplace\MarketplaceAccess::class)->identity(request()))
-    @if($viewer)
-        @php($unread = app(\App\Services\Marketplace\MarketplaceNotifications::class)->inbox($viewer)->whereNull('read_at')->count())
-        <a class="notice-bell" href="{{ route('marketplace.public.account.notifications') }}" aria-label="Notifications{{ $unread ? ', '.$unread.' unread' : '' }}"
-            @if(request()->routeIs('marketplace.public.account.notifications')) aria-current="page" @endif>
-            @include('marketplace.partials.icon', ['name' => 'bell'])
-            @if($unread)<span aria-hidden="true">{{ $unread > 99 ? '99+' : $unread }}</span>@endif
-        </a>
-    @endif
+@if($noticeCounts ?? null)
+    @php($unread = $noticeCounts->total)
+    <a class="notice-bell" href="{{ route('marketplace.public.account.notifications') }}" aria-label="Notifications{{ $unread ? ', '.$unread.' unread' : '' }}"
+        data-badge-source="{{ route('marketplace.public.account.notifications.counts', ['shop' => $badgeShop ?? null]) }}"
+        data-initial-chats="{{ isset($badgeShop) ? $noticeCounts->shop_chats : $noticeCounts->chats }}"
+        @if(request()->routeIs('marketplace.public.account.notifications')) aria-current="page" @endif>
+        @include('marketplace.partials.icon', ['name' => 'bell'])
+        @if($unread)<span aria-hidden="true">{{ $unread > 99 ? '99+' : $unread }}</span>@endif
+    </a>
 @endif

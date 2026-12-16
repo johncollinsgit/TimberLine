@@ -13,8 +13,8 @@
                 <a class="text-link" href="{{ route('marketplace.public.applications.apply', $market->id) }}">Check an application</a>
             @endif
         </div>
-    @elseif($invitation?->mode === 'external')
-        <a class="button compact secondary" href="{{ $invitation->details['url'] }}" rel="nofollow noopener noreferrer" target="_blank">Apply on {{ parse_url($invitation->details['url'], PHP_URL_HOST) }}</a>
+    @elseif($invitation?->mode === 'external' && ($externalUrl = \App\Services\Marketplace\MarketApplicationLinks::externalUrl($invitation)))
+        <a class="button compact secondary" href="{{ $externalUrl }}" rel="nofollow noopener noreferrer" target="_blank">Apply on {{ parse_url($externalUrl, PHP_URL_HOST) }}</a>
     @elseif($invitation?->mode === 'invite')
         <small>Maker spaces are by invitation.</small>
     @endif

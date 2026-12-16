@@ -74,8 +74,15 @@
     @if($home['tasks'])
         <div class="mh-tasks">
             @foreach($home['tasks'] as $task)
-                <a href="{{ $task['url'] }}" @class(['mh-urgent'=>$task['urgent']])>{{ $task['label'] }} @include('marketplace.partials.maker-glyph', ['glyph'=>'next'])</a>
+                <a href="{{ $task['url'] }}" @class(['mh-urgent'=>$task['urgent']])>{{ $task['label'] }} </a>
             @endforeach
+        </div>
+    @endif
+    @if($approved || $draft)
+        <div class="mh-tools">
+            @if($approved)<a href="{{ route('marketplace.public.selected-catalog', $maker->id) }}">@include('marketplace.partials.maker-glyph', ['glyph'=>'bag']) Shopify</a>@endif
+            <a href="?tab=products">Your products</a>
+            @if($draft)<a href="{{ route('marketplace.public.maker.setup', $maker->id) }}">Shop setup</a>@endif
         </div>
     @endif
     @if($approved)
@@ -93,7 +100,7 @@
                     <a class="mh-reply" href="{{ route('marketplace.public.maker.audience', $maker->id) }}">
                         <span class="mh-initial">@include('marketplace.partials.maker-glyph', ['glyph'=>'audience'])</span>
                         <span><strong>Messages &amp; followers</strong>No replies waiting</span>
-                        @include('marketplace.partials.maker-glyph', ['glyph'=>'next'])
+
                     </a>
                 @endif
             </section>
@@ -122,22 +129,15 @@
                     <a class="mh-reply" href="{{ route('marketplace.public.markets') }}">
                         <span class="mh-initial">@include('marketplace.partials.maker-glyph', ['glyph'=>'markets'])</span>
                         <strong>Explore local markets</strong>
-                        @include('marketplace.partials.maker-glyph', ['glyph'=>'next'])
+
                     </a>
                 </section>
             @endif
         </div>
     @endif
-    @if($approved || $draft)
-        <div class="mh-tools">
-            <a href="?tab=products#new-product">@include('marketplace.partials.maker-glyph', ['glyph'=>'plus']) Add a product</a>
-            <a href="?tab=products">Your products</a>
-            <a href="{{ route('marketplace.public.maker.setup', $maker->id) }}">Shop setup</a>
-        </div>
-    @endif
     @if($approved)
         <section class="mh-week">
-            <div><h2>Last 7 days</h2><a href="{{ route('marketplace.public.maker.stats', $maker->id) }}">View maker stats @include('marketplace.partials.maker-glyph', ['glyph'=>'next'])</a></div>
+            <div><h2>Last 7 days</h2><a href="{{ route('marketplace.public.maker.stats', $maker->id) }}">View maker stats </a></div>
             <dl>
                 @foreach(['sales'=>'Sales', 'orders'=>'Orders', 'followers'=>'New follows', 'engagement'=>'Messages'] as $key => $label)
                     <div><dt>{{ $label }}</dt><dd>{{ $key === 'sales' ? '$'.number_format($home['stats'][$key]/100,2) : number_format($home['stats'][$key]) }}</dd></div>

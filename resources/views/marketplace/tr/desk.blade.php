@@ -1,6 +1,12 @@
 @extends('marketplace.tr.layout')
 @section('title','Organizer desk')
 @section('body')
+@if(app(\App\Services\Marketplace\TravelersRestManagers::class)->allowed($member))
+    <div class="desklinks">
+        <a class="primary" href="{{ route('marketplace.public.tr.roster') }}">Manage makers</a>
+        <a class="outline" href="{{ route('marketplace.public.tr.design') }}">Customize TR page</a>
+    </div>
+@endif
 @if(!$market)
 <p>Manage vendors, booth fees and setup for dates you organize. Markets &amp; Makers reviews organizer requests before granting access.</p>
 @forelse($dates as $date)
@@ -12,9 +18,11 @@
 @else
 <form method="get"><label>Market date<select name="date">@foreach($owned as $date)<option value="{{ $date->id }}" @selected($market->is($date))>{{ $date->name }} · {{ $date->dateLabel() }}</option>@endforeach</select></label>
 <button class="outline">Open date</button> <a class="outline" href="{{ route('marketplace.public.organizer.setup') }}">Request another date</a></form>
+@if($market->ends_at->isFuture())<a class="outline" href="{{ route('marketplace.public.organizer.design', $market->id) }}">Customize this date</a>@endif
 <h3>{{ $market->name }}</h3><p>{{ $market->dateLabel() }} · {{ $market->address }}</p>
 <p>{{ $vendors->where('status','confirmed')->count() }} confirmed · {{ $vendors->where('status','invited')->count() }} invited · {{ $vendors->where('status','waitlist')->count() }} waitlisted</p>
 <div class="desklinks">
+@include('marketplace.partials.organizer-inbox-link')
 @foreach(['organizer.vendors'=>'Vendor forms & reminders','organizer.payments'=>'Booth payments & invoices','applications.manage'=>'Applications & waitlist','organizer.layout'=>'Booths & check-in','organizer.messages'=>'Setup notes & messages','organizer.closeout'=>'Market closeout'] as $key=>$label)
 <a class="outline" href="{{ route('marketplace.public.'.$key,$market->id) }}">{{ $label }}</a>
 @endforeach</div>

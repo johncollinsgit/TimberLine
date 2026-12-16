@@ -40,6 +40,19 @@ final class MakerShippingSetup
         return $days ? $days.' business '.($days === 1 ? 'day' : 'days') : 'Same day';
     }
 
+    public static function plannable(Listing $listing, array $setup): bool
+    {
+        return $listing->status === 'pending' && ! $listing->shopify_product_gid && ! $listing->stock_quantity
+            && ! $listing->pickup_location_ids && ! isset($setup['items'][$listing->id]);
+    }
+
+    public static function plan(Listing $listing, array $setup): ?string
+    {
+        $plan = $setup['plans'][$listing->id] ?? null;
+
+        return $plan && self::plannable($listing, $setup) && $plan['revision'] === $listing->revision ? $plan['method'] : null;
+    }
+
     public static function revision(Maker $maker): string
     {
         return hash_hmac('sha256', json_encode([$maker->id, self::forMaker($maker), EventPickupPolicy::forMaker($maker)], JSON_THROW_ON_ERROR), config('app.key'));

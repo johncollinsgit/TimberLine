@@ -59,7 +59,7 @@ class EvergroveChannelController extends Controller
         abort_unless($hmac->verifyQuery($request->query(), config('evergrove_channel.client_secret'))
             && abs(now()->timestamp - (int) $request->query('timestamp')) <= 300 && preg_match('/^[a-z0-9][a-z0-9-]{0,62}\.myshopify\.com$/D', $shop), 403);
 
-        return response()->view('marketplace.evergrove-channel', ['clientId' => config('evergrove_channel.client_id'), 'state' => $install->state($shop)])
+        return response()->view('marketplace.evergrove-channel', ['clientId' => config('evergrove_channel.client_id'), ...$install->panel($shop)])
             ->header('Content-Security-Policy', 'frame-ancestors https://admin.shopify.com https://'.$shop."; base-uri 'none'; object-src 'none'")
             ->header('Referrer-Policy', 'no-referrer')->header('Cache-Control', 'private, no-store');
     }
@@ -69,7 +69,16 @@ class EvergroveChannelController extends Controller
         abort_unless($request->getHost() === parse_url((string) config('app.url'), PHP_URL_HOST), 404);
         $install->connect((string) $request->bearerToken());
 
-        return response()->json(['connected' => true])->header('Cache-Control', 'private, no-store');
+        $panel = $install->panel($install->signedShop((string) $request->bearerToken()));
+
+        return response()->json(['connected' => true, 'panel' => view('marketplace.partials.channel-panel', $panel)->render()])->header('Cache-Control', 'private, no-store');
+    }
+
+    public function publication(Request $request, EvergroveChannelInstallation $install)
+    {
+        abort_unless($request->getHost() === parse_url((string) config('app.url'), PHP_URL_HOST), 404);
+
+        return response()->json($install->publicationCount((string) $request->bearerToken()))->header('Cache-Control', 'private, no-store');
     }
 
     public function webhook(Request $request, EvergroveChannelInstallation $install)

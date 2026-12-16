@@ -3,6 +3,16 @@
     <a class="text-link" href="{{ route('marketplace.operator.markets.date-requests') }}">Review event date proposals</a>
     <p>Verify each organizer’s connection to the event before granting access to its maker roster and pickup counts.</p>
     @php($mayConfirm = app(\App\Services\Marketplace\MarketplaceAccess::class)->canConfirmOrganizer(request()->user()))
+    @if($mayConfirm)
+        <a class="text-link" href="{{ route('marketplace.operator.tr.roster') }}">Manage TR makers</a>
+        <details class="section-box"><summary>Market logos and colors</summary>
+            <div class="inline-actions">
+                @foreach(config('marketplace_venues', []) as $venueKey => $profile)
+                    <a class="button compact secondary" href="{{ route('marketplace.operator.venues.design',$venueKey) }}">{{ $profile['name'] }}</a>
+                @endforeach
+            </div>
+        </details>
+    @endif
     @unless($mayConfirm)<p>Only the marketplace owner can confirm or revoke organizer access.</p>@endunless
     @forelse($organizerRequests as $claim)
         <details class="section-box">

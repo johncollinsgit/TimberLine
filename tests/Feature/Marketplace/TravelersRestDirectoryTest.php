@@ -90,3 +90,54 @@ it('scopes vendor access to individually approved dates and published films to e
     $this->get($this->base.'/media?market='.$m->id)->assertNotFound();
     expect(fn () => app(VideoStudioOptions::class)->read(request()->merge(['market_id' => $m->id]), $this->maker, false))->toThrow(\Illuminate\Validation\ValidationException::class);
 });
+
+it('follows a market privately across dates without changing attendance, other accounts or alert preferences', function () {
+    $venue = TravelersRest::VENUE;
+    $url = 'https://marketsandmakers.test/markets/venues/'.$venue;
+    $follow = $url.'/follow';
+    $follows = app(\App\Services\Marketplace\MarketFollows::class);
+    $this->get($url)->assertOk()->assertSee('Follow market');
+    $this->get($this->base)->assertOk()->assertSee('Sign in to follow')->assertSee('Pause photos');
+    $this->post($follow, ['following' => 1])->assertRedirect('https://marketsandmakers.test/account?role=customer')
+        ->assertSessionHas('mm_follow_venue.slug', $venue);
+    $this->assertDatabaseCount('marketplace_operations', 0);
+    $other = Identity::create(['email' => 'second@example.test', 'active' => true]);
+    $this->withSession(['marketplace_identity' => $this->member->id]);
+    $this->postJson($follow, ['following' => 'yes'])->assertUnprocessable();
+    $this->post('https://marketsandmakers.test/markets/venues/unknown/follow', ['following' => 1])->assertNotFound();
+    foreach ([1, 2] as $attempt) {
+        $this->post($follow, ['following' => 1, 'identity_id' => $other->id])->assertRedirect($this->base);
+    }
+    expect($follows->venues($this->member))->toBe([$venue])->and($follows->venues($other))->toBe([]);
+    $this->get($url)->assertOk()->assertSee('✓ Following market');
+    $response = $this->get($this->base)->assertSee('✓ Following market');
+    expect($response->headers->get('Cache-Control'))->toContain('no-store', 'private');
+    $this->withSession(['marketplace_identity' => $other->id])->get($this->base)->assertDontSee('✓ Following market');
+    $this->post($follow, ['following' => 0])->assertRedirect();
+    expect($follows->following($this->member, $venue))->toBeTrue();
+    $this->withSession(['marketplace_identity' => $this->member->id])->post($follow, ['following' => 0])->assertRedirect();
+    expect($follows->venues($this->member))->toBe([]);
+    $this->assertDatabaseCount('marketplace_market_rsvps', 0);
+    $this->assertDatabaseCount('marketplace_saved_events', 0);
+});
+
+it('shows only upcoming published TR dates and shares private attendance with My Markets', function () {
+    $this->actingAs($this->staff)->post($this->ops.'import', ['confirmed' => 1])->assertSessionHasNoErrors();
+    $events = app(TravelersRest::class)->dates()->where('ends_at', '>', now())->orderBy('starts_at')->get();
+    expect($events)->toHaveCount(3);
+    $first = $events->first();
+    $this->get($this->base)->assertSee('Sign in to attend Winter Pop-Up on January 16, 2027')
+        ->assertSee('2027-03-20T12:00:00-04:00')->assertSee('2027-01-16T15:00:00-05:00');
+    $url = route('marketplace.public.market-life.going', $first->id);
+    $this->post($url, ['going' => 1])->assertForbidden();
+    $this->withSession(['marketplace_identity' => $this->member->id]);
+    $this->from($this->base)->post($url, ['going' => 1])->assertRedirect($this->base);
+    $this->get($this->base)->assertOk()->assertSee('✓ Attending')->assertSee('Follow market');
+    expect(app(\App\Services\Marketplace\ShopperActivity::class)->plans($this->member)->modelKeys())->toBe([$first->id]);
+    $this->post($url, ['going' => 0])->assertRedirect();
+    $this->get($this->base)->assertDontSee('✓ Attending');
+    $events[1]->update(['status' => 'draft']);
+    $this->travelTo($first->ends_at->copy()->addMinute());
+    $this->get($this->base)->assertDontSee('2027-01-16T')->assertDontSee('2027-02-20T')->assertSee('2027-03-20T');
+    $this->post($url, ['going' => 1])->assertNotFound();
+});

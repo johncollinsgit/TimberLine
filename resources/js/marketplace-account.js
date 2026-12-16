@@ -1,9 +1,52 @@
+import '../css/marketplace-account.css';
+
+for (const toggle of document.querySelectorAll('[data-password-toggle]')) {
+    const inputs = [...toggle.form.querySelectorAll('input[type=password]')];
+    toggle.hidden = false;
+    toggle.addEventListener('click', () => {
+        const show = inputs[0].type === 'password';
+        inputs.forEach(input => { input.type = show ? 'text' : 'password'; });
+        toggle.textContent = (show ? 'Hide' : 'Show') + (inputs.length > 1 ? ' passwords' : ' password');
+    });
+}
+
+const panel = document.getElementById('profile');
+if (panel) {
+    const openProfile = () => {
+        panel.open = true;
+        panel.querySelector('summary').focus({preventScroll:true});
+        panel.scrollIntoView({block:'start'});
+    };
+    document.querySelectorAll('a[href="#profile"]').forEach(link => link.addEventListener('click', openProfile));
+    const followHash = () => { if (location.hash === '#profile') openProfile(); };
+    window.addEventListener('hashchange', followHash);
+    followHash();
+}
+
+const portrait = document.querySelector('[data-portrait]');
+if (portrait) {
+    const fallback = () => {
+        portrait.hidden = true;
+        portrait.nextElementSibling.hidden = false;
+    };
+    portrait.addEventListener('error', fallback);
+    if (portrait.complete && !portrait.naturalWidth) fallback();
+}
+
 const form = document.querySelector('[data-profile-form]');
 if (form && globalThis.createImageBitmap && globalThis.DataTransfer) {
     const photo = form.elements.namedItem('photo');
     const preview = form.querySelector('[data-photo-preview]');
     const button = form.querySelector('button[type="submit"], button:not([type])');
     const status = form.querySelector('[data-photo-status]');
+    const container = form.querySelector('[data-preview-container]');
+    const remove = form.elements.namedItem('remove_photo');
+    const resetSelection = () => {
+        photo.value = '';
+        photo.dispatchEvent(new Event('change'));
+    };
+    form.querySelector('[data-cancel-photo]').addEventListener('click', resetSelection);
+    remove?.addEventListener('change', () => { if (remove.checked) resetSelection(); });
     let revision = 0;
     let previewUrl;
     photo.addEventListener('change', async () => {
@@ -14,7 +57,10 @@ if (form && globalThis.createImageBitmap && globalThis.DataTransfer) {
         status.textContent = '';
         photo.setCustomValidity('');
         button.disabled = Boolean(file);
+        container.hidden = !file;
         if (!file) return;
+        if (remove) remove.checked = false;
+        status.textContent = 'Preparing photo…';
         let bitmap;
         try {
             bitmap = await createImageBitmap(file);
@@ -35,6 +81,7 @@ if (form && globalThis.createImageBitmap && globalThis.DataTransfer) {
             previewUrl = URL.createObjectURL(blob);
             preview.src = previewUrl;
             preview.hidden = false;
+            status.textContent = 'Save profile to use this photo.';
         } catch {
             if (current === revision) {
                 status.textContent = 'Choose a JPEG, PNG or WebP image your browser can open.';

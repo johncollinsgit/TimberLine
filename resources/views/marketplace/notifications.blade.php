@@ -1,24 +1,67 @@
 @extends('marketplace.layout')
 @section('title', 'Your notifications')
 @section('content')
-<div class="page-shell customer-account favorite-page">
-    <a href="{{ route('marketplace.public.account') }}" class="back-link">Your account</a>
-    <h1>Your notifications</h1>
-    @if($items->isNotEmpty())
-        <form method="post" action="{{ route('marketplace.public.account.notifications.read-all') }}">
-            @csrf<button class="text-button">Mark all as read</button>
-        </form>
-    @endif
+@include('marketplace.partials.chat-style')
+<div class="mm-chat chat-index mm-notifications">
+    <div class="chat-title">
+        <h1>Notifications</h1>
+        <a class="chat-tool" href="{{ route('marketplace.public.account.messages') }}">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 13l3-9h12l3 9v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM3 13h5l1.5 3h5l1.5-3h5"/></svg>
+            Inbox
+        </a>
+    </div>
+    <nav class="notice-tabs" aria-label="Filter notifications">
+        <a href="{{ route('marketplace.public.account.notifications') }}" @unless($messages) aria-current="page" @endunless>All</a>
+        <a href="{{ route('marketplace.public.account.notifications',['messages'=>1]) }}" @if($messages) aria-current="page" @endif>Messages</a>
+        <a href="{{ route('marketplace.public.account.messages',['new'=>1]) }}">New message</a>
+    </nav>
     <ul class="market-notices">
         @forelse($items as $item)
+            @if(in_array($item->kind, ['maker_chat', 'shopper_chat'], true))
+                @php
+                    $toShop = $item->kind === 'maker_chat';
+                    $sender = $shops->get($toShop ? $item->maker_id : $item->subject_id);
+                    $url = $toShop ? route('marketplace.public.maker.conversation', [$item->maker_id, $item->subject_id]) : route('marketplace.public.account.maker-messages', $item->subject_id);
+                    $created = \Illuminate\Support\Carbon::parse($item->created_at);
+                @endphp
+                <li class="chat-notice">
+                    <a href="{{ $url }}">
+                        <span class="chat-photo" aria-hidden="true">
+                            @if($sender?->avatarUrl())
+                                <img alt="" width="44" height="44" src="{{ $sender->avatarUrl() }}" referrerpolicy="no-referrer">
+                            @else
+                                @include('marketplace.partials.icon',['name'=>'bell'])
+                            @endif
+                        </span>
+                        <span>
+                            <strong>{{ $sender?->name ?? 'Private message' }}</strong>
+                            <span>{{ $toShop ? $item->message : 'Sent you a message' }}</span>
+                            <time datetime="{{ $created->toIso8601String() }}">{{ $created->diffInSeconds(now()) < 60 ? 'Just now' : $created->diffForHumans() }}</time>
+                        </span>
+                    </a>
+                    @unless($item->read_at)
+                        <form method="post" action="{{ route('marketplace.public.account.notifications.read', $item->event_key) }}">
+                            @csrf
+                            @if($messages)<input type="hidden" name="messages" value="1">@endif
+                            <button type="submit" aria-label="Unread. Mark as read" title="Mark as read">
+                                <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12l5 5L20 6"/></svg>
+                            </button>
+                        </form>
+                    @endunless
+                </li>
+                @continue
+            @endif
             <li>
                 <div>
                     @unless($item->read_at)<small class="notice-unread">Unread</small>@endunless
                     <p>{{ $item->message }}</p>
-                    <time datetime="{{ \Illuminate\Support\Carbon::parse($item->created_at)->toIso8601String() }}">{{ \Illuminate\Support\Carbon::parse($item->created_at)->diffForHumans() }}</time>
+                    @php($created = \Illuminate\Support\Carbon::parse($item->created_at))
+                    <time datetime="{{ $created->toIso8601String() }}">{{ $created->diffInSeconds(now()) < 60 ? 'Just now' : $created->diffForHumans() }}</time>
                 </div>
                 <div class="inline-actions">
-                    @if(in_array($item->kind, ['pickup_ready', 'pickup_collected', 'pickup_reminder', 'pickup_option', 'return_update'], true))
+                    @if(in_array($item->kind, ['market_question', 'market_answer'], true))
+                        <a class="text-link" href="{{ route('marketplace.public.account.market-chat', $item->subject_id) }}">Open market conversation</a>
+                    @elseif(in_array($item->kind, ['pickup_ready', 'pickup_collected', 'pickup_reminder', 'pickup_option', 'return_update'], true))
                         <a class="text-link" href="{{ route('marketplace.public.account.order', $item->subject_id) }}">View order</a>
                     @elseif($item->kind === 'market_change')
                         <a class="text-link" href="{{ route('marketplace.public.markets', ['market' => $item->subject_id]) }}">View market</a>
@@ -53,7 +96,9 @@
                     @endif
                     @unless($item->read_at)
                         <form method="post" action="{{ route('marketplace.public.account.notifications.read', $item->event_key) }}">
-                            @csrf<button class="text-button">Mark as read</button>
+                            @csrf
+                            @if($messages)<input type="hidden" name="messages" value="1">@endif
+                            <button class="text-button">Mark as read</button>
                         </form>
                     @endunless
                 </div>
@@ -63,5 +108,12 @@
         @endforelse
     </ul>
     {{ $items->links('marketplace.partials.pagination') }}
+    @if($items->isNotEmpty())
+        <form class="notice-read" method="post" action="{{ route('marketplace.public.account.notifications.read-all') }}">
+            @csrf
+            @if($messages)<input type="hidden" name="messages" value="1">@endif
+            <button class="text-button">{{ $messages ? 'Mark all messages as read' : 'Mark all as read' }}</button>
+        </form>
+    @endif
 </div>
 @endsection

@@ -14,9 +14,11 @@ class DirectShopifyCatalog
 
     private const VARIANT = 'legacyResourceId title selectedOptions { name value } price availableForSale'.self::MEASUREMENTS.' media(first:1) { nodes { ... on MediaImage { image { url } } } }';
 
-    private const PRODUCT = 'id legacyResourceId title productType description(truncateAt: 2000) status publishedOnPublication(publicationId:$pub) featuredMedia { ... on MediaImage { image { url } } }';
+    private const PRODUCT = 'id legacyResourceId title productType collections(first:10) { nodes { id title image { url(transform: { maxWidth: 144, maxHeight: 144 }) } } pageInfo { hasNextPage endCursor } } description(truncateAt: 2000) status publishedOnPublication(publicationId:$pub) featuredMedia { ... on MediaImage { image { url } } }';
 
     public const PAGE = 'query DirectChannelProducts($pub:ID!,$after:String) { shop { myshopifyDomain currencyCode } publication(id:$pub) { id products(first:6,after:$after) { nodes { '.self::PRODUCT.' variants(first:20) { nodes { '.self::VARIANT.' } pageInfo { hasNextPage endCursor } } } pageInfo { hasNextPage endCursor } } } }';
+
+    public const COLLECTIONS = 'query DirectChannelCollections($id:ID!,$after:String!) { product(id:$id) { id collections(first:100,after:$after) { nodes { id title image { url(transform: { maxWidth: 144, maxHeight: 144 }) } } pageInfo { hasNextPage endCursor } } } }';
 
     public const OPTIONS = 'query DirectChannelOptions($pub:ID!,$id:ID!,$after:String!) { product(id:$id) { '.self::PRODUCT.' variants(first:100,after:$after) { nodes { '.self::VARIANT.' } pageInfo { hasNextPage endCursor } } } }';
 
@@ -46,9 +48,11 @@ class DirectShopifyCatalog
                 foreach ($page['nodes'] as $product) {
                     $visited = [];
                     $productId = $product['id'];
+                    $memberships = null;
                     while ($product && $product['status'] === 'ACTIVE' && $product['publishedOnPublication'] === true) {
+                        $memberships ??= $this->memberships($domain, $settings, $product);
                         foreach ($product['variants']['nodes'] as $variant) {
-                            $this->save($installation, $domain, $product, $variant);
+                            $this->save($installation, $domain, $product, $variant, $memberships);
                             $seen[(string) $variant['legacyResourceId']] = true;
                         }
                         $after = $this->next($product['variants']);
@@ -84,7 +88,7 @@ class DirectShopifyCatalog
             $v = $data['productVariant'];
             if ($v && $v['product']['status'] === 'ACTIVE' && $v['product']['publishedOnPublication'] === true) {
                 abort_unless((string) $v['legacyResourceId'] === $row->variant_id, 503);
-                $this->save($installation, $row->shop_domain, $v['product'], $v);
+                $this->save($installation, $row->shop_domain, $v['product'], $v, $this->memberships($row->shop_domain, $settings, $v['product']));
             } else {
                 $row->update(['visible' => false, 'snapshot' => null, 'checked_at' => now()]);
             }
@@ -102,13 +106,45 @@ class DirectShopifyCatalog
         return $cursor;
     }
 
-    private function save(Operation $install, string $domain, array $product, array $variant): void
+    private function memberships(string $domain, array $settings, array $product): array
+    {
+        $groups = $covers = [];
+        $page = $product['collections'] ?? null;
+        $seen = [];
+        while ($page) {
+            foreach ($page['nodes'] as $collection) {
+                $title = trim($collection['title']);
+                if ($title !== '' && preg_match('~^gid://shopify/Collection/([1-9][0-9]*)$~D', $collection['id'], $match)) {
+                    $key = 'shopify-'.$match[1];
+                    $groups[$key] = $title;
+                    $url = data_get($collection, 'image.url');
+                    if (is_string($url) && str_starts_with($url, 'https://cdn.shopify.com/')) {
+                        $covers[$key] = $url;
+                    }
+                }
+            }
+            if (! ($page['pageInfo']['hasNextPage'] ?? false)) {
+                break;
+            }
+            $after = $this->next($page);
+            abort_if(isset($seen[$after]), 503);
+            $seen[$after] = true;
+            $next = $this->api->graph($domain, $settings, self::COLLECTIONS, ['id' => $product['id'], 'after' => $after])['product'];
+            abort_unless(($next['id'] ?? null) === $product['id'] && isset($next['collections']['nodes']), 503);
+            $page = $next['collections'];
+        }
+        ksort($groups);
+
+        return compact('groups', 'covers');
+    }
+
+    private function save(Operation $install, string $domain, array $product, array $variant, array $memberships): void
     {
         $image = data_get($variant, 'media.nodes.0.image.url') ?? data_get($product, 'featuredMedia.image.url');
         if (parse_url((string) $image, PHP_URL_SCHEME) !== 'https' || ! in_array(parse_url((string) $image, PHP_URL_HOST), ['cdn.shopify.com', $domain], true)) {
             $image = null;
         }
-        DB::transaction(function () use ($install, $domain, $variant, $product, $image) {
+        DB::transaction(function () use ($install, $domain, $variant, $product, $image, $memberships) {
             // Re-read consent after the provider request. Late responses must respect withdrawal and new exclusions.
             $current = Operation::where('kind', 'mm_direct_store_install')->where('subject_id', $install->subject_id)
                 ->where('status', 'connected')->lockForUpdate()->find($install->id);
@@ -130,7 +166,7 @@ class DirectShopifyCatalog
                     'price_cents' => MarketplaceShopify::cents($variant['price']),
                     'weight_oz' => MakerShippingSetup::shopifyWeight($variant), 'physical' => $variant['inventoryItem']['requiresShipping'] ?? null,
                     'available' => (bool) $variant['availableForSale'], 'photo' => $image, 'url' => null,
-                    'seller_reference' => ChannelVariant::sealedReference($variant),
+                    'seller_reference' => ChannelVariant::sealedReference($variant, $memberships['groups'], $memberships['covers']),
                 ],
             ])->save();
         });
@@ -160,6 +196,7 @@ class DirectShopifyCatalog
             'photo' => $row->snapshot['photo'] ?? null, 'category' => ($row->snapshot['category'] ?? null) ?: 'Shopify',
             'options' => $row->snapshot['options'] ?? [], 'available' => $row->snapshot['available'] ?? false,
             'weight_oz' => $row->snapshot['weight_oz'] ?? null,
+            ...$row->privateCollectionData(),
         ])->all();
 
         return ['type' => 'shopify', 'label' => $install->payload['domain'], 'install_id' => $install->id,

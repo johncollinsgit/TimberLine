@@ -78,7 +78,9 @@ class MakerDeliveryController extends Controller
             }
         }
 
-        return response()->view('marketplace.maker-delivery', compact('maker', 'setup', 'steps', 'step', 'revision', 'policy', 'item', 'listings', 'values', 'locations', 'connected'))
+        $sourceGroups = $item ? [] : $this->sourceGroups($maker, $listings);
+
+        return response()->view('marketplace.maker-delivery', compact('sourceGroups', 'maker', 'setup', 'steps', 'step', 'revision', 'policy', 'item', 'listings', 'values', 'locations', 'connected'))
             ->header('Cache-Control', 'private, no-store');
     }
 
@@ -93,7 +95,7 @@ class MakerDeliveryController extends Controller
             $maker = $this->owner($request, $id, true);
             $owner = $this->access->identity($request);
             $data = $request->validate([
-                'action' => 'required|in:methods,origin,box,remove,variant,copy,stock,pack',
+                'action' => 'required|in:methods,origin,box,remove,variant,copy,stock,pack,plan',
                 'revision' => 'required|string|size:64',
             ]);
             if (! hash_equals(MakerShippingSetup::revision($maker), $data['revision'])) {
@@ -103,6 +105,10 @@ class MakerDeliveryController extends Controller
             $next = ['step' => 'items'];
             $message = 'Delivery settings saved.';
             switch ($data['action']) {
+                case 'plan':
+                    $planned = $this->plan($request, $maker, $setup);
+                    $message = 'Private plan updated for '.count($planned).' '.Str::plural('option', count($planned)).'. Stock and checkout are unchanged.';
+                    break;
                 case 'methods':
                     $options = $request->validate([
                         'method' => 'required|in:pickup,shipping,both',
@@ -212,10 +218,60 @@ class MakerDeliveryController extends Controller
             }
             $maker->update(['private_details' => [...($maker->private_details ?? []), 'delivery' => $setup]]);
             Audit::create(['identity_id' => $owner->id, 'subject_id' => $id, 'action' => 'maker.delivery_'.$data['action'],
-                'details' => ['listing' => $item->id ?? null, 'shipping' => $setup['shipping'], 'pickup' => $setup['pickup']]]);
+                'details' => ['listing' => $item->id ?? null, 'planned' => $planned ?? [], 'shipping' => $setup['shipping'], 'pickup' => $setup['pickup']]]);
 
             return redirect()->route('marketplace.public.maker.delivery', ['id' => $id, ...$next])->with('status', $message);
         }, 3);
+    }
+
+    /** Collection names stay in the owner's workspace and are never copied to a public listing. */
+    private function sourceGroups(Maker $maker, $listings): array
+    {
+        if (! $maker->tenant_id) {
+            return [];
+        }
+        $ids = $listings->pluck('source_variant_id')->filter();
+        if ($ids->isEmpty()) {
+            return [];
+        }
+        $tenant = $maker->tenant_id;
+
+        return DB::table('website_product_variants as v')
+            ->join('website_products as p', 'p.id', '=', 'v.website_product_id')
+            ->join('website_collection_products as link', 'link.website_product_id', '=', 'p.id')
+            ->join('website_collections as c', 'c.id', '=', 'link.website_collection_id')
+            ->whereIn('v.id', $ids)->where('v.tenant_id', $tenant)->where('p.tenant_id', $tenant)
+            ->where('link.tenant_id', $tenant)->where('c.tenant_id', $tenant)
+            ->whereColumn('p.tenant_site_id', 'c.tenant_site_id')->where('c.status', 'active')
+            ->get(['v.id', 'c.title'])->groupBy('id')->map(fn ($rows) => $rows->pluck('title')->unique()->values()->all())->all();
+    }
+
+    private function plan(Request $request, Maker $maker, array &$setup): array
+    {
+        $data = $request->validate([
+            'plan' => 'required|in:shipping,pickup,both,clear',
+            'choices' => 'required|array|min:1|max:800', 'choices.*' => 'required|integer|min:1',
+        ], ['choices.required' => 'Check one or more options to plan their delivery.']);
+        $method = $data['plan'];
+        $ids = array_keys($data['choices']);
+        abort_unless(collect($ids)->every(fn ($id) => is_int($id) && $id > 0), 422);
+        if (($method !== 'clear') && (($method !== 'pickup' && ! $setup['shipping']) || ($method !== 'shipping' && ! $setup['pickup']))) {
+            throw ValidationException::withMessages(['plan' => 'Turn on this delivery method in shop settings first.']);
+        }
+        $listings = $maker->listings()->whereKey($ids)->orderBy('id')->lockForUpdate()->get();
+        abort_unless($listings->count() === count($ids), 422);
+        foreach ($listings as $listing) {
+            if (! MakerShippingSetup::plannable($listing, $setup) || $listing->revision !== (int) $data['choices'][$listing->id]) {
+                throw ValidationException::withMessages(['choices' => 'One of the drafts changed. Refresh to review your selection.']);
+            }
+            if ($method === 'clear') {
+                unset($setup['plans'][$listing->id]);
+            } else {
+                $setup['plans'][$listing->id] = ['method' => $method, 'revision' => $listing->revision];
+            }
+        }
+
+        return $ids;
     }
 
     /** Reassign a box only for already measured shipping options. Never enable shipping implicitly. */
@@ -266,6 +322,7 @@ class MakerDeliveryController extends Controller
                 $setup['processing_days_by_listing'][$item->id] = (int) $data['processing_days'];
             }
         }
+        unset($setup['plans'][$item->id]);
         $ship = $request->boolean('ship');
         $pickup = array_map('intval', $data['pickup_ids'] ?? []);
         abort_if(($ship && ! $setup['shipping']) || ($pickup && ! $setup['pickup']), 422);

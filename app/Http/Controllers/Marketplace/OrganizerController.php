@@ -16,6 +16,7 @@ use App\Services\Marketplace\MarketApplications;
 use App\Services\Marketplace\MarketLayout;
 use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\MarketplaceMarkets;
+use App\Services\Marketplace\TravelersRestManagers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -102,6 +103,9 @@ class OrganizerController extends Controller
             };
             $claim->reviewed_by = $request->user()->id;
             $claim->save();
+            if ($decision === 'revoke') {
+                app(TravelersRestManagers::class)->revokeForAssignment($claim, $request->user()->id);
+            }
             Audit::create(['actor_user_id' => $request->user()->id, 'identity_id' => $claim->identity_id,
                 'action' => 'market.organizer_'.$claim->status, 'subject_id' => $claim->id, 'details' => ['market_id' => $claim->market_id]]);
         });

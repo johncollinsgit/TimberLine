@@ -14,7 +14,9 @@ use App\Models\Marketplace\StoreLink;
 use App\Services\Marketplace\CommunityAuthors;
 use App\Services\Marketplace\MarketApplications;
 use App\Services\Marketplace\MarketCovers;
+use App\Services\Marketplace\MarketFollows;
 use App\Services\Marketplace\MarketLocation;
+use App\Services\Marketplace\MarketPages;
 use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\MarketplaceNotifications;
 use Carbon\CarbonImmutable;
@@ -74,20 +76,74 @@ class MarketController extends Controller
 
         app(MarketCovers::class)->attach($market->newCollection([$market]));
 
+        $pages = app(MarketPages::class);
+        $brand = $pages->dateBrand($market);
+        $claimed = $market->organizers()->where('status', 'approved')->whereHas('identity', fn ($q) => $q->where('active', true))->exists();
+        if ($claimed || $brand['custom'] || $brand['inherited']) {
+            $scope = $pages->venue($market);
+            $profile = [
+                'name' => $market->name, 'place' => $venue['place'] ?? $market->address,
+                'address' => $market->address, 'about' => $market->description,
+                'official_url' => $market->source?->external() ? $market->source->source_url : ($venue['official_url'] ?? null),
+                'calendar_url' => $venue['calendar_url'] ?? null,
+            ];
+
+            return $this->guide($profile, $scope ?? 'market-'.$market->id, $market->newCollection([$market]), $brand, $market, $pickupOffers, $claimed);
+        }
+
         return view('marketplace.market-event', compact('market', 'venue', 'pickupOffers', 'cutoff'));
     }
 
-    public function venue(string $venue)
+    public function follow(Request $request, string $venue, MarketplaceAccess $access, MarketFollows $follows)
     {
-        $profile = config('marketplace_venues')[$venue] ?? null;
-        abort_unless($profile, 404);
-        $markets = Market::whereNull('superseded_by_market_id')->where('status', 'published')->where('ends_at', '>=', now())
+        $profile = $follows->profile($venue) ?? abort(404);
+        $request->validate(['following' => 'required|boolean']);
+        $member = $access->identity($request);
+        if (! $member) {
+            $request->session()->put('mm_follow_venue', ['slug' => $venue, 'expires' => now()->addMinutes(30)->timestamp]);
+
+            return redirect()->route('marketplace.public.account', ['role' => 'customer'])
+                ->with('status', 'Sign in to follow '.$profile['name'].'.');
+        }
+        $following = $request->boolean('following');
+        $follows->set($member, $venue, $following);
+
+        return redirect()->to($profile['url'])->with('status', ($following ? 'Following ' : 'Unfollowed ').$profile['name'].'.');
+    }
+
+    public function venue(string $venue, MarketPages $pages)
+    {
+        $profile = config('marketplace_venues')[$venue] ?? abort(404);
+        $dates = Market::whereNull('superseded_by_market_id')->where('status', 'published')->where('ends_at', '>', now())
             ->whereHas('source', fn ($query) => $query->where('venue_slug', $venue))
-            ->orderBy('starts_at')->orderBy('id')->paginate(20);
+            ->with(['source', 'makers' => fn ($q) => $q->where('marketplace_makers.status', 'approved')
+                ->where('marketplace_market_makers.status', 'approved')])
+            ->orderBy('starts_at')->orderBy('id')->get();
+        app(MarketCovers::class)->attach($dates);
 
-        app(MarketCovers::class)->attach($markets->getCollection());
+        return $this->guide($profile, $venue, $dates, $pages->venueBrand($venue));
+    }
 
-        return view('marketplace.market-venue', compact('profile', 'markets'));
+    private function guide(array $profile, string $venue, \Illuminate\Database\Eloquent\Collection $dates, array $brand,
+        ?Market $event = null, ?\Illuminate\Support\Collection $pickupOffers = null, bool $claimed = true)
+    {
+        $pages = app(MarketPages::class);
+        $planner = app(MarketplaceAccess::class)->identity(request());
+        $canFollow = $claimed || isset(config('marketplace_venues')[$venue]);
+        $following = $canFollow && $planner && app(MarketFollows::class)->following($planner, $venue);
+        $cover = $pages->cover($dates->first(), $profile['address']);
+        $post = $dates->first() ? app(MarketCovers::class)->instagram($dates->first()) : null;
+        $makers = $pages->makers($dates, $event !== null);
+        $dates = $dates->filter(fn ($date) => $date->ends_at->isFuture())->values();
+        $attending = $planner ? DB::table('marketplace_market_rsvps')->where('identity_id', $planner->id)
+            ->whereIn('market_id', $dates->modelKeys())->pluck('market_id')->all() : [];
+        $media = $event ? route('marketplace.public.markets.media', $event->slug) :
+            route('marketplace.public.markets.venue-media', $venue);
+        $isTr = false;
+
+        return response()->view('marketplace.tr.directory', compact('profile', 'venue', 'planner', 'following',
+            'makers', 'dates', 'attending', 'brand', 'cover', 'event', 'pickupOffers', 'claimed', 'canFollow', 'isTr', 'media', 'post'))
+            ->header('Cache-Control', 'private, no-store');
     }
 
     public function feed(Request $request, MarketplaceAccess $access, CommunityAuthors $communityAuthors)
