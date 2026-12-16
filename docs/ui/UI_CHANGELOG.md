@@ -1,3 +1,7 @@
+## Market pages and the Travelers Rest organizer desk · December 16, 2026
+
+Organizers can preview a market name, logo, color and welcome message alongside upcoming dates. The preview sits next to the controls on desktop and above them on phones. Market details opens directions and related event tools. Travelers Rest managers can add, edit, remove or restore makers from the directory. The reusable market page includes saved makers, follows, attendance, approved videos, inbox counts and contact options for eligible shops.
+
 ## Markets & Makers picks, visits and inbox · December 16, 2026
 
 Each collection starts collapsed with a cover photo. Open one for a two-column product grid, check a product for all variants or use the variant popup to choose individual sizes. Review the exact options before sharing. The delivery page groups private drafts by fulfillment method. The Travelers Rest photo banner has a pause control, with separate buttons to follow the market and attend a date. Inbox and New message are available to shoppers and shop owners. Replies appear newest first. The bell shows unread counts and links to a message filter. The account page groups settings, profile changes, saved markets and sign-in recovery.

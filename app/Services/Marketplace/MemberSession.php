@@ -162,13 +162,9 @@ class MemberSession
         }
 
         $venue = $venueIntent['slug'] ?? null;
-        if ($destination['role'] === 'customer' && is_string($venue) && isset(config('marketplace_venues')[$venue])
-            && ($venueIntent['expires'] ?? 0) > now()->timestamp) {
-            $redirect = $venue === TravelersRest::VENUE
-                ? redirect()->route('marketplace.public.tr')
-                : redirect()->route('marketplace.public.markets.venue', ['venue' => $venue]);
-
-            return $redirect->with('status', 'You’re signed in. Tap Follow market to save this market.');
+        if ($destination['role'] === 'customer' && is_string($venue) && ($venueIntent['expires'] ?? 0) > now()->timestamp
+            && ($profile = app(MarketFollows::class)->profile($venue))) {
+            return redirect()->to($profile['url'])->with('status', 'You’re signed in. Tap Follow market to save this market.');
         }
 
         return redirect('/account')->with('status', 'You’re signed in.');

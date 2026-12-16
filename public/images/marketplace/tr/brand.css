@@ -1,0 +1,41 @@
+.primary,.venue-follow button[aria-pressed=true],.attendance button[aria-pressed=true],.market-mail span{color:var(--on-brand);background:var(--brand);border-color:var(--ink)}
+.maker-name,.upcoming time,.content>p[role=status]{background:var(--soft)}
+.logo{object-fit:contain;max-height:124px}
+.monogram{display:grid;place-items:center;aspect-ratio:1;border-radius:30%;font:600 40px/1 Fraunces;color:var(--on-brand);background:var(--brand);margin:0 0 15px}
+.sidewrap h1,.mobiletitle,.market-about,.inforow,.trdesk .content,.details a,.location,.market-tools{overflow-wrap:anywhere;min-width:0}
+.sidewrap h1,.mobiletitle{text-wrap:balance}
+.market-about{margin-top:18px;font-size:16px;white-space:pre-line}
+.market-tools{display:flex;gap:4px 20px;flex-wrap:wrap;align-items:center;font-size:14px;margin-top:12px}
+.market-tools :is(a,button){min-height:44px;text-decoration:underline;text-underline-offset:4px}
+.market-tools .button{border:1px solid var(--line);border-radius:10px;padding:8px 15px;text-decoration:none}
+.pickup-info{border-block:1px solid var(--line);padding:12px 0;margin-top:18px}
+.pickup-info summary{cursor:pointer;list-style:none;font-weight:600;color:var(--ink);min-height:44px;display:flex;align-items:center;justify-content:space-between}
+.pickup-info summary::after{content:'+';font-size:23px}.pickup-info[open] summary::after{content:'−'}
+.guide-credit{display:block;font-size:12px;margin-top:8px;color:var(--gray);grid-column:1/-1}
+.guide-credit a{text-decoration:underline;text-underline-offset:3px}
+.upcoming.single-date ul{display:block;margin:14px 0 0}
+.upcoming.single-date li{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.upcoming.single-date li .attendance{margin:0;flex:none}
+.upcoming .event-details>div{min-width:0}
+body[data-directory=market] .location{text-align:left}
+.trdesk .sidewrap .logo{width:106px;max-height:112px}
+.trdesk .sidewrap h1{font-size:clamp(25px,2.45vw,36px)}
+.profile .copy{min-width:0;overflow-wrap:anywhere}
+.guide-credit>a{margin-left:8px}
+.trdesk .content>h2+.desklinks{margin-top:16px}
+.trdesk .content>details>summary{list-style:none;display:flex;align-items:center;justify-content:space-between;min-height:44px;gap:12px;cursor:pointer}
+.trdesk .content>details>summary::-webkit-details-marker,.pickup-info summary::-webkit-details-marker{display:none}
+.trdesk .content>details>summary::after{content:'+';font:500 23px/1 DM,Arial,sans-serif}
+.trdesk .content>details[open]>summary::after{content:'−'}
+@media(min-width:901px){.sidewrap .logo.monogram,.sidewrap .logo[src^="data:"]{margin:0 0 14px}.tr-mobile{display:none}#sidebar{max-height:calc(100vh - 36px);overflow:auto;scrollbar-width:thin}}
+@media(max-width:900px){
+ .intro .logo{max-height:84px;flex:none;margin:0}
+ .intro>div{min-width:0}
+ .market-about{font-size:15px}
+ .trdesk>aside .sidewrap{display:flex;align-items:center;gap:14px}
+ .trdesk>aside .sidewrap .logo{margin:0;width:60px;max-height:70px}
+ .trdesk>aside .details{display:none}
+ .trdesk>aside .sidewrap h1{font-size:23px}
+}
+@media(max-width:780px){.intro .logo{width:68px;max-height:72px}.intro .monogram{font-size:30px}.hero .guide-credit{margin:-14px 0 0}.mobiletitle{font-size:clamp(23px,6.2vw,31px)}}
+@media(max-width:360px){.intro .logo{width:52px;max-height:62px}.single-date .event-details time{display:none}}

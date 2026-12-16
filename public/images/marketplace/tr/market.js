@@ -1,9 +1,10 @@
+const guide=document.body.dataset, isTr=guide.directory==='Tr', marketName=guide.name, prefix='#/'+guide.directory+'/'
 const $=s=>document.querySelector(s), panel=$('#panel'), q=$('#q'),cat=$('#cat'),grid=$('#grid'),saved=$('#saved'),more=$('#more')
 const safe=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 const icon=(id,cls='')=>'<svg aria-hidden="true" class="'+cls+'"><use href="#'+id+'"/></svg>'
 const link=(url,text,cls='primary')=>'<a rel="noopener noreferrer" target="_blank" class="'+cls+'" href="'+safe(url)+'">'+safe(text)+''+'</a>'
 const get=i=>makers.find(m=>m.i===+i)
-const booth=Object.fromEntries(Object.entries({25:72,27:52,28:40,29:95,30:86,31:64}).filter(([,i])=>get(i)))
+const booth=Object.fromEntries(Object.entries(isTr?{25:72,27:52,28:40,29:95,30:86,31:64}:{}).filter(([,i])=>get(i)))
 const boothOf=m=>Object.keys(booth).find(k=>booth[k]===m.i)
 const photo=m=>m.photo?'<img src="'+safe(m.photo)+'" loading="lazy" alt="">':'<span class="maker-name">'+safe(m.name)+'</span>'
 document.addEventListener('error',e=>{
@@ -16,16 +17,21 @@ document.addEventListener('error',e=>{
  }
 },true)
 const motion=$('#scene-motion'), scenes=$('.market-scenes'), reduce=matchMedia('(prefers-reduced-motion: reduce)')
+function stopMotion(){scenes.classList.remove('ready');motion.hidden=true}
 function motionState(paused){
  scenes.classList.toggle('paused',paused)
  motion.textContent=paused?'Play photos':'Pause photos'
 }
+if(scenes.querySelectorAll('img').length===3){
 motion.hidden=false
 motionState(reduce.matches)
 motion.onclick=()=>motionState(!scenes.classList.contains('paused'))
 reduce.addEventListener?.('change',()=>motionState(reduce.matches))
 scenes.classList.add('ready')
-const key='tr:2026:favorites'
+ scenes.addEventListener('error',stopMotion,true)
+ if([...scenes.querySelectorAll('img')].some(img=>img.complete&&!img.naturalWidth))stopMotion()
+}
+const key=guide.saveKey
 let favorites=new Set(),only=false,limit=18,results=[],fromMap=false,lastFocus,active
 try{favorites=new Set(JSON.parse(localStorage.getItem(key)||'[]'))}catch{}
 function fav(m,long=false){let on=favorites.has(m.slug);return '<button class="fav '+(long?'outline':'')+'" data-fav="'+m.i+'" aria-label="Save '+safe(m.name)+'" aria-pressed="'+on+'">'+icon('heart')+(long?(on?'Saved':'Save'):'')+'</button>'}
@@ -34,12 +40,13 @@ function draw(){
  let term=normalize(q.value)
  results=makers.filter(m=>(!only||favorites.has(m.slug))&&(!cat.value||m.cat===cat.value)&&normalize([m.name,m.sub,m.detail,m.cat].join(' ')).includes(term))
  $('#heading').textContent=only?'Saved makers':'Meet the makers'
- $('#status').textContent=results.length+' maker'+(results.length===1?'':'s')+' · 2026 season'
+ $('#status').textContent=results.length+' maker'+(results.length===1?'':'s')
  $('#reset').hidden=!only&&!cat.value&&!q.value
  saved.setAttribute('aria-pressed',only)
  saved.querySelector('span').textContent='Saved'+(favorites.size?' ('+favorites.size+')':'')
  more.hidden=results.length<=limit
- grid.innerHTML=results.slice(0,limit).map(m=>'<article class="card"><a href="#/Tr/'+m.slug+'" data-maker="'+m.i+'"><div class="frame">'+photo(m)+'</div><h3>'+safe(m.name)+'</h3><p>'+safe(m.sub)+'</p></a>'+fav(m)+'</article>').join('')||'<div class="empty">'+(only&&!favorites.size?'Tap a heart to save a maker on this device.':'No matches. Try another product or category.')+'</div>'
+ if(!makers.length){grid.innerHTML='<p class="empty">The maker lineup has yet to be announced.</p>';return}
+ grid.innerHTML=results.slice(0,limit).map(m=>'<article class="card"><a href="'+prefix+safe(m.slug)+'" data-maker="'+m.i+'"><div class="frame">'+photo(m)+'</div><h3>'+safe(m.name)+'</h3><p>'+safe(m.sub)+'</p></a>'+fav(m)+'</article>').join('')||'<div class="empty">'+(only&&!favorites.size?'Tap a heart to save a maker on this device.':'No matches. Try another product or category.')+'</div>'
 }
 function filter(){limit=18;draw()}
 function reset(on=false){only=on;q.value='';cat.value='';filter()}
@@ -53,9 +60,9 @@ function show(html,cls=''){
  if(!panel.open){lastFocus=document.activeElement;panel.showModal()}
  panel.scrollTop=0;panel.querySelector('.close').focus({preventScroll:true})
 }
-function closePanel(){if(panel.open)panel.close();document.title='Travelers Rest Farmers Market · Markets & Makers';if(lastFocus?.isConnected)lastFocus.focus({preventScroll:true})}
+function closePanel(){if(panel.open)panel.close();document.title=marketName+' · Markets & Makers';if(lastFocus?.isConnected)lastFocus.focus({preventScroll:true})}
 function go(path,replace=panel.open){
- const hash=path?'#/Tr/'+path:''
+ const hash=path?prefix+path:''
  if(!path&&history.state?.tr){history.back();return}
  history[replace?'replaceState':'pushState'](path?{tr:!!history.state?.tr||!replace}:null,'',location.href.split('#')[0]+hash)
  route()
@@ -66,33 +73,33 @@ const trEvents=eventLinks.map(a=>{
  const path='event-'+a.dataset.event
  const source=a.dataset.source||a.href
  const details=a.href
- a.href='#/Tr/'+path
+ a.href=prefix+path
  a.setAttribute('aria-haspopup','dialog')
  return {...a.dataset,start,path,source,details,name:a.querySelector('strong').textContent,attendance:a.nextElementSibling.outerHTML}
 })
-const scheduleURL='https://www.travelersrestfarmersmarket.com/events'
-if(trEvents.length)document.querySelectorAll('a[href="'+scheduleURL+'"]').forEach(a=>{
- a.href='#/Tr/calendar';a.removeAttribute('target');a.setAttribute('aria-haspopup','dialog')
+const scheduleURL=$('[data-calendar]')?.getAttribute('href')
+if(trEvents.length)document.querySelectorAll('[data-calendar]').forEach(a=>{
+ a.href=prefix+'calendar';a.removeAttribute('target');a.setAttribute('aria-haspopup','dialog')
 })
 function calendarFile(ev){
  const stamp=ms=>new Date(ms).toISOString().replace(/[-:]/g,'').split('.')[0]+'Z'
  const field=value=>value.replace(/\\/g,'\\\\').replace(/[\r\n]+/g,' ').replace(/[;,]/g,'\\$&')
- const lines=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Markets and Makers//TR//EN','BEGIN:VEVENT','UID:'+ev.path+'@marketsandmakers.com','DTSTAMP:'+stamp(Date.now()),'DTSTART:'+stamp(ev.start),'DTEND:'+stamp(ev.end),'SUMMARY:'+field('Travelers Rest Farmers Market · '+ev.name),'LOCATION:'+field(ev.address),'URL:'+ev.source.replace(/[\r\n]/g,''),'END:VEVENT','END:VCALENDAR','']
+ const lines=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Markets and Makers//Markets//EN','BEGIN:VEVENT','UID:'+ev.path+'@marketsandmakers.com','DTSTAMP:'+stamp(Date.now()),'DTSTART:'+stamp(ev.start),'DTEND:'+stamp(ev.end),'SUMMARY:'+field(marketName===ev.name?ev.name:marketName+' · '+ev.name),'LOCATION:'+field(ev.address),'URL:'+ev.source.replace(/[\r\n]/g,''),'END:VEVENT','END:VCALENDAR','']
  return 'data:text/calendar;charset=utf-8,'+encodeURIComponent(lines.map(line=>line.replace(/(.{72})(?=.)/gu,'$1\r\n ')).join('\r\n'))
 }
 function showCalendar(){
- const rows=trEvents.map(ev=>'<a href="#/Tr/'+ev.path+'" class="dateRow"><strong>'+safe(ev.label)+'</strong><span>'+safe(ev.name)+' · '+safe(ev.hours)+'</span></a>').join('')
- show(bar('Travelers Rest Farmers Market')+'<div class="eventcopy"><h2 id="title">Market calendar</h2><p>Trailblazer Park</p>'+rows+link(scheduleURL,'View the official calendar','source')+'</div>','events')
+ const rows=trEvents.map(ev=>'<a href="'+prefix+ev.path+'" class="dateRow"><strong>'+safe(ev.label)+'</strong><span>'+safe(ev.name)+' · '+safe(ev.hours)+'</span></a>').join('')
+ show(bar(safe(marketName))+'<div class="eventcopy"><h2 id="title">Market calendar</h2>'+rows+(scheduleURL&&scheduleURL.startsWith('https://')?link(scheduleURL,'View the official calendar','source'):'')+'</div>','events')
 }
 function eventDetails(ev){
  const directions='https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(ev.address)
- show(bar('Travelers Rest Farmers Market')+'<div class="eventcopy"><h2 id="title">'+safe(ev.name)+'</h2>'+
+ show(bar(safe(marketName))+'<div class="eventcopy"><h2 id="title">'+safe(ev.name)+'</h2>'+
  '<div class="when">'+icon('cal')+'<div><strong>'+safe(ev.label)+'</strong><span>'+safe(ev.hours)+'</span></div></div>'+
  '<div class="when">'+icon('pin')+'<div>'+safe(ev.address)+'</div></div>'+
  (ev.description?'<p>'+safe(ev.description)+'</p>':'')+
- (ev.name==='Winter Pop-Up'?'<p>Shop winter vegetables, fresh bread, cheese, handmade soaps, candles and crafts. Stay for live music and lunch from the food trucks.</p><p>The market accepts SNAP EBT and Healthy Bucks and offers a 2-for-1 SNAP match.</p>':'')+
- ev.attendance+'<div class="actions"><a class="primary" download="TR-'+ev.path+'.ics" href="'+safe(calendarFile(ev))+'">Add to calendar</a>'+link(directions,'Directions','outline')+'</div>'+
- '<div class="eventfoot"><a href="#/Tr/calendar">All dates</a>'+link(ev.source,ev.source===ev.details?'Event details':'Official event listing','source')+'</div></div>','events')
+ (isTr&&ev.name==='Winter Pop-Up'?'<p>Shop winter vegetables, fresh bread, cheese, handmade soaps, candles and crafts. Stay for live music and lunch from the food trucks.</p><p>The market accepts SNAP EBT and Healthy Bucks and offers a 2-for-1 SNAP match.</p>':'')+
+ ev.attendance+'<div class="actions"><a class="primary" download="market-'+ev.path+'.ics" href="'+safe(calendarFile(ev))+'">Add to calendar</a>'+link(directions,'Directions','outline')+'</div>'+
+ '<div class="eventfoot"><a href="'+prefix+'calendar">All dates</a>'+link(ev.source,ev.source===ev.details?'Event details':'Official event listing','source')+'</div></div>','events')
 }
 
 function route(){
@@ -102,29 +109,31 @@ function route(){
  if(path==='calendar')return showCalendar()
  if(path==='info'){
  const content=$('.sidewrap').cloneNode(true)
- content.querySelector('#visit').removeAttribute('id')
- content.querySelector('button.primary').setAttribute('data-map','')
+ const visitButton=content.querySelector('#visit')
+ if(visitButton){visitButton.removeAttribute('id');visitButton.setAttribute('data-map','')}
  show(bar('Market information')+'<div class="sidewrap">'+content.innerHTML+'</div>','drawer')
  panel.querySelector('h1').id='title'
-}else if(path==='map')marketMap()
- else if(path==='visit')visit()
+}else if(isTr&&path==='map')marketMap()
+ else if(isTr&&path==='visit')visit()
  else if(m)profile(m)
  else{fromMap=false;closePanel()}
 }
 window.onpopstate=route
 panel.oncancel=e=>{e.preventDefault();go('')}
 panel.addEventListener('click',e=>{if(e.target===panel){let r=panel.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)go('')}})
-$('#visit').onclick=()=>{active=null;go('map')}
+if($('#visit'))$('#visit').onclick=()=>{active=null;go('map')}
 $('#park').onclick=$('#marketInfo').onclick=()=>{active=null;go('info')}
 function profile(m){
  active=m
- let list=fromMap?Object.values(booth).map(get):results.includes(m)?results:makers
+ let list=fromMap?Object.values(booth).map(get).filter(Boolean):results.includes(m)?results:makers
  const n=list.indexOf(m),b=boothOf(m)
- document.title=m.name+' · Travelers Rest Farmers Market'
- let dateInfo=m.dates.length?'Listed for '+m.dates.length+' market date'+(m.dates.length===1?'':'s')+' in 2026.':'2026 market directory'
+ document.title=m.name+' · '+marketName
+ let dateInfo=!isTr?'':m.dates.length?'Listed for '+m.dates.length+' market date'+(m.dates.length===1?'':'s')+' in 2026.':''
  let venue=b?'<button class="textlink" data-map>April 25, 2026 · Booth '+b+' on map</button>':'<small>'+dateInfo+'</small>'
- let heading=fromMap?'<button data-map>'+''+' Market map</button>':'Travelers Rest Farmers Market'
- show(bar(heading)+'<div class="profile"><div class="product">'+photo(m)+'</div><div class="copy"><p class="label">'+safe(m.sub)+'</p><h2 id="title">'+safe(m.name)+'</h2><p>'+safe(m.detail)+'</p>'+venue+'<div class="actions">'+(m.url?link(m.url,/facebook\.com|fb\.com/.test(m.url)?'Facebook':'Visit website'):'')+fav(m,true)+'</div>'+(m.unclaimed?'<p class="unsigned">this maker hasn&#39;t signed up yet</p><a class="textlink" href="/Tr/claim/'+m.id+'">Claim this profile</a>':m.approved?'<a class="textlink" href="/makers/'+m.slug+'">View maker page</a>':'')+'</div></div>'+(list.length>1?'<div class="pager"><button data-maker="'+list[(n+list.length-1)%list.length].i+'">'+''+'Previous</button><span>'+(n+1)+' of '+list.length+'</span><button data-maker="'+list[(n+1)%list.length].i+'">Next maker'+''+'</button></div>':''))
+ let heading=fromMap?'<button data-map>'+''+' Market map</button>':safe(marketName)
+ show(bar(heading)+'<div class="profile"><div class="product">'+photo(m)+'</div><div class="copy"><p class="label">'+safe(m.sub)+'</p><h2 id="title">'+safe(m.name)+'</h2><p>'+safe(m.detail)+'</p>'+venue+'<div class="actions">'+(m.url?link(m.url,/facebook\.com|fb\.com/.test(m.url)?'Facebook':'Visit website'):'')+fav(m,true)+'</div>'+(m.unclaimed?'<p class="unsigned">this maker hasn&#39;t signed up yet</p><a class="textlink" href="/Tr/claim/'+m.id+'">Claim this profile</a>':m.approved?'<a class="textlink" href="/makers/'+encodeURIComponent(m.slug)+'">View maker page</a>':'')+'</div></div>'+(list.length>1?'<div class="pager"><button data-maker="'+list[(n+list.length-1)%list.length].i+'">'+''+'Previous</button><span>'+(n+1)+' of '+list.length+'</span><button data-maker="'+list[(n+1)%list.length].i+'">Next maker'+''+'</button></div>':''))
+ const contact=document.getElementById('market-chat-'+m.id)
+ if(contact)panel.querySelector('.profile .actions')?.append(contact.content.cloneNode(true))
 }
 function visit(){
  show(bar('Travelers Rest, SC')+'<div class="copy"><h2 id="title">Trailblazer Park</h2><p>235 Trailblazer Drive<br>Travelers Rest, SC 29690</p><p>Market dates and hours change with the season. Check the calendar before you head out.</p><div class="actions">'+'<a class="primary" href="#/Tr/calendar">Market calendar</a>'+link('https://www.google.com/maps/search/?api=1&query=Travelers+Rest+Farmers+Market+Trailblazer+Park+SC','Directions','outline')+'</div><button class="textlink" data-map>Explore the market map</button></div>','small')
@@ -132,18 +141,18 @@ function visit(){
 document.addEventListener('click',e=>{
  const b=e.target.closest('button,a');if(!b)return
  const d=b.dataset
- if(b.matches('a[href^="#/Tr/event-"],a[href="#/Tr/calendar"]')){
+ if(b.matches('a')&&(b.hash?.startsWith(prefix+'event-')||b.hash===prefix+'calendar')){
   if(e.metaKey||e.ctrlKey)return
   e.preventDefault();go(b.hash.split('/')[2]);return
  }
  if('close' in d)go('')
  if('map' in d)go('map')
- if('maker' in d){if(e.metaKey||e.ctrlKey)return;e.preventDefault();if(d.row)fromMap=true;go(get(d.maker).slug)}
+ if('maker' in d){if(e.metaKey||e.ctrlKey)return;e.preventDefault();if(d.row)fromMap=true;go(get(d.maker)?.slug)}
 
  if('fav' in d){let m=get(d.fav);favorites.has(m.slug)?favorites.delete(m.slug):favorites.add(m.slug);try{localStorage.setItem(key,JSON.stringify([...favorites]))}catch{}
  draw();if(panel.open){b.outerHTML=fav(m,true);panel.querySelector('.fav').focus({preventScroll:true})}else grid.querySelector('[data-fav="'+m.i+'"]')?.focus({preventScroll:true})}
 })
-function hint(){q.placeholder=innerWidth<360?'Search':innerWidth<1000?'Search makers':'Search makers or products'}
+function hint(){q.placeholder=!isTr?'Search makers':innerWidth<360?'Search':innerWidth<1000?'Search makers':'Search makers or products'}
 window.addEventListener('resize',hint);hint();draw();route()
 
 function marketMap(){

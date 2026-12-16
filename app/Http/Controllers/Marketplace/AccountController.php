@@ -83,7 +83,7 @@ class AccountController extends Controller
             ->whereIn('id', DB::table('marketplace_maker_follows')->where('identity_id', $identity->id)->select('maker_id'))
             ->orderBy('name')->paginate(12, ['*'], 'makers')->withQueryString()->fragment('following') : null;
 
-        $followedVenues = $identity ? app(\App\Services\Marketplace\MarketFollows::class)->venues($identity) : [];
+        $followedVenues = $identity ? app(\App\Services\Marketplace\MarketFollows::class)->links($identity) : [];
         $activity = $identity ? app(\App\Services\Marketplace\ShopperActivity::class)->forMember($identity) : null;
         $categories = $identity ? app(\App\Services\Marketplace\MarketplaceShopCategories::class)->all()->pluck('name', 'slug') : collect();
         $interests = $categories->only(json_decode($profile?->interests ?? '[]', true));

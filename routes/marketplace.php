@@ -258,6 +258,14 @@ Route::middleware(['auth', MarketplaceAppHost::class])->prefix('marketplace')->n
 Route::middleware(['auth', MarketplaceAppHost::class.':operator'])->prefix('marketplace/operations')->name('marketplace.operator.')->group(function (): void {
     Route::post('/makers/{id}/plus-trial', [\App\Http\Controllers\Marketplace\MakerPlusController::class, 'grant'])->whereNumber('id')->name('plus.grant');
     require __DIR__.'/marketplace-label-operations.php';
+    Route::match(['get', 'post'], '/markets/{marketId}/design', [\App\Http\Controllers\Marketplace\MarketBrandController::class, 'operator'])
+        ->whereNumber('marketId')->middleware('throttle:45,1,mm-admin-design')->name('markets.design');
+    Route::match(['get', 'post'], '/venues/{venue}/design', [\App\Http\Controllers\Marketplace\MarketBrandController::class, 'venue'])
+        ->where('venue', '[a-z0-9-]+')->middleware('throttle:45,1,mm-venue-design')->name('venues.design');
+    Route::match(['get', 'post'], '/tr-makers', [\App\Http\Controllers\Marketplace\TravelersRestRosterController::class, 'index'])
+        ->middleware('throttle:60,1,tr-operator-directory')->name('tr.roster');
+    Route::post('/tr-makers/access', [\App\Http\Controllers\Marketplace\TravelersRestRosterController::class, 'access'])
+        ->middleware('throttle:30,1,tr-manager')->name('tr.access');
     Route::match(['get', 'post'], '/tr-claims', [\App\Http\Controllers\Marketplace\TravelersRestController::class, 'review'])->middleware('throttle:60,1,tr-review')->name('tr.claims');
     Route::post('/tr-import', [\App\Http\Controllers\Marketplace\TravelersRestController::class, 'import'])->middleware('throttle:3,10,tr-import')->name('tr.import');
     Route::get('/sellers', [\App\Http\Controllers\Marketplace\SellerLaunchController::class, 'index'])->name('sellers');

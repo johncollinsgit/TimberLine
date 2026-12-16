@@ -229,8 +229,8 @@
         @if($followedVenues)
             <h2>Markets you follow</h2>
             <nav aria-label="Markets you follow" class="account-venues">
-                @foreach($followedVenues as $venue)
-                    <a href="{{ $venue === \App\Services\Marketplace\TravelersRest::VENUE ? route('marketplace.public.tr') : route('marketplace.public.markets.venue', $venue) }}">{{ config('marketplace_venues')[$venue]['name'] }}</a>
+                @foreach($followedVenues as $followedVenue)
+                    <a href="{{ $followedVenue['url'] }}">{{ $followedVenue['name'] }}</a>
                 @endforeach
             </nav>
         @endif

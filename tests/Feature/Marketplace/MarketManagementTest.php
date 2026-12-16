@@ -318,6 +318,8 @@ test('export marketplace management browser fixtures', function (): void {
     }
     $response = $this->get('https://app.theeverbranch.test/marketplace/operations/makers/'.$f['maker']->id)->assertOk();
     file_put_contents($directory.'/operator-maker.html', $response->getContent());
+    $editor = $this->withSession(['status' => 'Earlier import'])->get('https://app.theeverbranch.test/marketplace/operations/venues/travelers-rest-farmers-market/design');
+    file_put_contents($directory.'/market-design.html', $editor->assertOk()->assertDontSeeText('Earlier import')->getContent());
     $response = $this->withSession(['marketplace_identity' => $f['identity']->id])->get('https://marketsandmakers.test/maker/'.$f['maker']->id)->assertOk();
     file_put_contents($directory.'/maker.html', $response->getContent());
     foreach (['more', 'products', 'markets', 'orders', 'agreements', 'connection', 'business-details', 'storefronts', 'earnings'] as $tab) {
