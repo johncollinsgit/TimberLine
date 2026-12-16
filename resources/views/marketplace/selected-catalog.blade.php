@@ -13,7 +13,7 @@
         <a class="button" href="https://admin.shopify.com/store/{{ Str::before($connection->payload['domain'], '.') }}/products">Manage products in Shopify</a>
 
         @if(config('evergrove_channel.paid_enabled'))
-            <a class="text-link" href="https://admin.shopify.com/store/{{ Str::before($connection->payload['domain'], '.') }}/charges/markets-makers/pricing_plans">Review marketplace billing in Shopify</a>
+            <a class="text-link" href="https://admin.shopify.com/store/{{ Str::before($connection->payload['domain'], '.') }}/charges/{{ config('evergrove_channel.handle') }}/pricing_plans">Review marketplace billing in Shopify</a>
         @else
             <p>Shoppers can discover your products. Paid checkout opens after marketplace commission billing is verified.</p>
         @endif
@@ -32,7 +32,7 @@
                 @if($channel === 'connected')
                     <p class="ms-channel"><strong>Sales channel connected</strong> · Choose products below and review their commission terms.</p>
                     @if(config('evergrove_channel.paid_enabled'))
-                        <a class="text-link" href="https://admin.shopify.com/store/{{ Str::before($domain, '.') }}/charges/markets-makers/pricing_plans">Review Shopify billing</a>
+                        <a class="text-link" href="https://admin.shopify.com/store/{{ Str::before($domain, '.') }}/charges/{{ config('evergrove_channel.handle') }}/pricing_plans">Review Shopify billing</a>
                     @else
                         <p>Paid checkout is off until Shopify billing is verified.</p>
                     @endif

@@ -96,6 +96,8 @@ test('partner and store registrations isolate sessions, secrets and installation
         ->and($partner['client_secret'] === 'partner-fixture')->toBeTrue()
         ->and($qa['client_secret'] === 'qa-fixture')->toBeTrue()
         ->and($qa['app_id'])->toBe('457023356929')
+        ->and($partner['handle'])->toBe('markets-makers-1')
+        ->and($qa['handle'])->toBe('markets-makers')
         ->and($partner['client_id'])->not->toBe($qa['client_id'])
         ->and($partnerToml)->toContain('client_id = "'.$partner['client_id'].'"')
         ->and($partnerToml)->toBe(str_replace($qa['client_id'], $partner['client_id'], $qaToml));
@@ -364,8 +366,10 @@ test('embedded channel sends the connected owner to the right shop with authenti
     $this->get($home)->assertOk()->assertSee('Confirm your shop')->assertSee('Fixture maker')->assertDontSee('fixture-admin');
     $auth = ['Authorization' => 'Bearer '.mmHostedSession($this->shop)];
     $panel = $this->postJson($this->url.'/connect', [], $auth)->assertOk()->json('panel');
-    expect($panel)->toContain('Shop connected', 'Choose products', '/maker/'.$this->maker->id.'/store-catalog', 'Checkout is off', '7.5%', 'Connection settings')
-        ->not->toContain('fixture-admin', 'Renew connection');
+    expect($panel)->toContain('Shop connected', 'Choose products', '/maker/'.$this->maker->id.'/store-catalog', 'Development store · Test orders only', '7.5%', 'Connection settings')
+        ->not->toContain('fixture-admin', 'Renew connection', 'Checkout is off');
+    config(['evergrove_channel.handle' => 'markets-makers-1', 'evergrove_channel.paid_enabled' => true]);
+    $this->get($home)->assertOk()->assertSee('/charges/markets-makers-1/pricing_plans')->assertDontSee('/charges/markets-makers/pricing_plans');
     $this->get($home)->assertOk()->assertSee('Review seller setup')->assertSee('View my shop')->assertDontSee('fixture-storefront');
     $this->postJson($this->url.'/publication')->assertUnauthorized();
     $this->postJson($this->url.'/publication', [], $auth)->assertOk()->assertExactJson(['count' => 7, 'exact' => true]);

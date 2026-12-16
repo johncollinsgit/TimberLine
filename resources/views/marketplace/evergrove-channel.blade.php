@@ -132,8 +132,12 @@
                 reopen.target = '_top';
                 reopen.textContent = 'Reopen Markets & Makers';
                 message.appendChild(reopen);
+            } else if (error.message === '409') {
+                message.textContent = 'Check which maker profile is linked to this store before reconnecting.';
+            } else if (error.message === '423') {
+                message.textContent = 'Check the channel permissions and confirm that your US market is active in Shopify.';
             } else {
-                message.textContent = 'Couldn’t confirm access. Check your Shopify permissions and try again.';
+                message.textContent = 'We couldn’t finish connecting. Try again in a moment. If this continues, reopen Markets & Makers from Shopify.';
             }
         }
     });

@@ -21,7 +21,13 @@
         <p class="domain">{{ $shop }}</p>
     </div>
     @if($connected)
-        <s-banner tone="info">{{ $sandbox ? 'Development store · Test orders only' : 'Maker approved' }} · {{ $checkoutSelected ? 'Check individual products for checkout availability.' : 'Checkout is off. '.($visible ? 'Review seller setup to continue.' : 'Choose a product to get started.') }}</s-banner>
+        @if($sandbox)
+            <s-banner tone="info">Development store · Test orders only. {{ $visible ? 'No real payments or payouts.' : 'Choose a product to get started.' }}</s-banner>
+        @elseif(!$direct && $visible && config('evergrove_channel.paid_enabled'))
+            <s-banner tone="info">Maker approved · Check individual products for checkout availability.</s-banner>
+        @else
+            <s-banner tone="info">Maker approved · {{ $checkoutSelected ? 'Check individual products for checkout availability.' : 'Checkout is off. '.($visible ? 'Review seller setup to continue.' : 'Choose a product to get started.') }}</s-banner>
+        @endif
     @elseif($state === 'prepared' && $profile)
         <p>Link this store to <strong>{{ $profile['name'] }}</strong>. You choose what appears on your maker page. Connecting won’t turn on paid checkout.</p>
         <button class="primary" id="connect" type="button">Confirm connection</button>
@@ -67,7 +73,7 @@
                 <a class="secondary" href="{{ $workspace }}/launch" target="_blank" rel="noopener">Review seller setup</a>
                 <a class="quiet" href="{{ $workspace }}/channel-orders" target="_blank" rel="noopener">Sales &amp; commissions</a>
                 @if(config('evergrove_channel.paid_enabled'))
-                    <a class="quiet" href="https://admin.shopify.com/store/{{ Str::before($shop, '.') }}/charges/markets-makers/pricing_plans" target="_top">Review Shopify billing</a>
+                    <a class="quiet" href="https://admin.shopify.com/store/{{ Str::before($shop, '.') }}/charges/{{ config('evergrove_channel.handle') }}/pricing_plans" target="_top">Review Shopify billing</a>
                 @endif
             </div>
         </s-section>
