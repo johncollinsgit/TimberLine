@@ -11,6 +11,7 @@ use App\Services\Tenancy\TenantFinancialAccess;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -18,6 +19,7 @@ class WorkspaceDocumentsController extends Controller
 {
     public function index(Request $request, Tenant $tenant, TenantFinancialAccess $financialAccess): View
     {
+        $this->authorizeWorkspace($request, $tenant);
         $owner = $financialAccess->allows($request->user(), $tenant);
         $query = trim((string) $request->query('q'));
         $assets = WorkspaceAsset::query()->forTenantId((int) $tenant->id)
@@ -42,11 +44,12 @@ class WorkspaceDocumentsController extends Controller
 
     public function store(Request $request, Tenant $tenant, WorkspaceAssetService $assets, TenantFinancialAccess $financialAccess): RedirectResponse
     {
+        $this->authorizeWorkspace($request, $tenant);
         $validated = $request->validate([
             'files' => ['required', 'array', 'min:1', 'max:20'],
             'files.*' => ['required', 'file', 'max:25600'],
             'job_ids' => ['nullable', 'array'],
-            'job_ids.*' => ['integer'],
+            'job_ids.*' => ['integer', Rule::exists('field_service_jobs', 'id')->where('tenant_id', $tenant->id)],
             'caption' => ['nullable', 'string', 'max:255'],
             'tags' => ['nullable', 'string', 'max:1000'],
             'visibility' => ['nullable', 'in:team,owner'],
@@ -119,7 +122,10 @@ class WorkspaceDocumentsController extends Controller
     public function updateLinks(Request $request, Tenant $tenant, WorkspaceAsset $asset, TenantFinancialAccess $financialAccess, WorkspaceAssetAuditService $audit): RedirectResponse
     {
         $this->authorizeAsset($request, $tenant, $asset, $financialAccess);
-        $validated = $request->validate(['job_ids' => ['nullable', 'array'], 'job_ids.*' => ['integer']]);
+        $validated = $request->validate([
+            'job_ids' => ['nullable', 'array'],
+            'job_ids.*' => ['integer', Rule::exists('field_service_jobs', 'id')->where('tenant_id', $tenant->id)],
+        ]);
         $ids = $tenant->fieldServiceJobs()->whereIn('id', (array) ($validated['job_ids'] ?? []))->pluck('id')->map(fn ($id): int => (int) $id);
         $asset->jobs()->sync($ids->mapWithKeys(fn (int $id): array => [$id => [
             'tenant_id' => (int) $tenant->id,
@@ -132,7 +138,7 @@ class WorkspaceDocumentsController extends Controller
 
     public function destroy(Request $request, Tenant $tenant, WorkspaceAsset $asset, TenantFinancialAccess $financialAccess, WorkspaceAssetAuditService $audit, FieldServiceAccessService $fieldServiceAccess): RedirectResponse
     {
-        abort_unless((int) $asset->tenant_id === (int) $tenant->id, 404);
+        $this->authorizeAsset($request, $tenant, $asset, $financialAccess);
         $owner = $financialAccess->allows($request->user(), $tenant);
         $isJobAsset = $asset->jobs()->exists();
         abort_unless($isJobAsset ? $fieldServiceAccess->canManageJobs($request->user(), $tenant) : ($owner || (int) $asset->uploaded_by_user_id === (int) $request->user()->id), 403);
@@ -149,6 +155,15 @@ class WorkspaceDocumentsController extends Controller
     protected function authorizeAsset(Request $request, Tenant $tenant, WorkspaceAsset $asset, TenantFinancialAccess $access): void
     {
         abort_unless((int) $asset->tenant_id === (int) $tenant->id, 404);
+        $this->authorizeWorkspace($request, $tenant);
         abort_if($asset->visibility === 'owner' && ! $access->allows($request->user(), $tenant), 403);
+    }
+
+    private function authorizeWorkspace(Request $request, Tenant $tenant): void
+    {
+        // The URL binds a workspace slug separately from the active workspace
+        // whose Documents entitlement and trial limits the middleware checked.
+        abort_unless((int) $request->attributes->get('current_tenant_id') === (int) $tenant->id
+            && $request->user()?->tenants()->whereKey($tenant->id)->wherePivot('membership_active', true)->exists(), 403);
     }
 }

@@ -16,7 +16,8 @@ beforeEach(function (): void {
 
 test('public acquisition surfaces agree on the current offer and conditional usage fees', function (string $path): void {
     $this->get($path)->assertOk()
-        ->assertSeeText('$499 one-time setup + $299/month. Additional text, email, and AI usage fees may apply.')
+        ->assertSeeText('Additional text, email, and AI usage fees may apply.')
+        ->assertSeeText('$499 one-time setup')->assertSeeText('$299/month')
         ->assertDontSeeText('$89/mo')
         ->assertDontSeeText('$149/mo')
         ->assertDontSeeText('$249/mo')
@@ -35,21 +36,30 @@ test('trial acquisition discloses no-card private access alongside explicit paid
         ->assertSeeText('14 days')
         ->assertSeeText('No card. No automatic charge.')
         ->assertSeeText($path === '/platform/plans' ? 'Start an online store' : 'Start free trial')
-        ->assertSeeText('$499 one-time setup + $299/month. Additional text, email, and AI usage fees may apply.');
+        ->assertSeeText('$499 one-time setup')->assertSeeText('$299/month')
+        ->assertSeeText('Additional text, email, and AI usage fees may apply.');
 })->with(['/platform/promo', '/platform/plans', '/platform/start']);
 
-test('Store and Private disclose different prices and route to trial and consultation respectively', function (): void {
+test('Store, Solo Trades and Signature disclose self-service and assisted setup prices', function (): void {
     config()->set(['self_service.trial_enabled' => true, 'self_service.registration_enabled' => true, 'self_service_purchase.store_enabled' => false]);
     $this->get('/platform/plans')->assertOk()
         ->assertSeeTextInOrder(['Everbranch Store', '$24/month per business', 'No setup fee', 'Store checkout is not open yet', 'Start an online store',
-            'Everbranch Private', '$299/month per business', '$499 one-time setup', 'Two hours of private developer time each month', 'Work with a developer'])
+            'Solo Trades', '$100/month for one person', '$150 one-time setup', 'A website and your own customized web app',
+            'For plumbers, electricians, HVAC technicians and other tradespeople working solo.',
+            'Up to 30 minutes with John each month for small changes.', 'Set up Solo Trades',
+            'Everbranch Signature', '$299/month per business', '$499 one-time setup', 'A website and your own customized web app', 'Up to two hours of private development with John each month', 'Work with a developer'])
+        ->assertSeeText('Account support included. Setup and custom changes are quoted separately.')
+        ->assertSeeText('Switching to Store ends included developer time')
+        ->assertSee('href="/platform/contact?intent=walkthrough&amp;offer=solo"', false)
         ->assertSee('href="/platform/start?intent=store"', false)
-        ->assertSee('href="/platform/contact?intent=walkthrough&amp;offer=private"', false);
+        ->assertSee('href="/platform/contact?intent=walkthrough&amp;offer=signature"', false);
 
     $catalog = collect($this->getJson('/platform/catalog')->assertOk()->json('modules'))->keyBy('key');
     expect($catalog->filter(fn ($row) => in_array('store', $row['included_in_plans'], true))->keys()->sort()->values()->all())
         ->toBe(['customers', 'managed_website', 'messaging', 'reviews', 'rewards', 'wishlist'])
-        ->and($catalog['sms']['pricing_impact_label'])->toBe('Discuss with Everbranch Private');
+        ->and($catalog['field_service']['pricing_impact_label'])->toBe('Included with Solo Trades')
+        ->and($catalog['documents']['included_in_plans'])->toContain('solo')->not->toContain('store')
+        ->and($catalog['sms']['pricing_impact_label'])->toBe('Discuss with Everbranch Signature');
 
     config()->set('self_service.trial_enabled', false);
     $this->get('/platform/plans')->assertOk()->assertDontSeeText('No card. No automatic charge.')

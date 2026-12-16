@@ -488,7 +488,12 @@ class LandlordTenantDirectoryController extends Controller
                 'default_role' => (string) $validated['role'],
             ]);
 
-            $this->applyTenantRoleAcrossMemberships($tenant, (string) $validated['role']);
+            // The directory displays an owner as "Member". Saving contact details
+            // must not silently demote that owner or replace individual staff roles.
+            if (($profile->metadata['self_service_registration'] ?? false) !== true
+                || $this->resolvedTenantRole($tenant->loadMissing('users')) !== (string) $validated['role']) {
+                $this->applyTenantRoleAcrossMemberships($tenant, (string) $validated['role']);
+            }
         });
 
         return back()->with('status', 'Tenant details updated.');

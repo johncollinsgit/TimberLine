@@ -135,16 +135,23 @@ test("the current offer and conditional fees are visible before requesting acces
     await page.emulateMedia({ reducedMotion: "reduce" });
     for (const path of ["/platform/promo", "/platform/plans", "/platform/start", "/explore/modules"]) {
         await page.goto(path);
-        const disclosure = page.getByText(offer);
+        const disclosure = page.getByText(path === "/platform/plans" ? "Additional text, email, and AI usage fees may apply." : offer);
         await expect(disclosure.filter({ visible: true }).first()).toBeVisible();
         if (path === "/platform/plans") {
             const store = page.getByRole("article", { name: "Everbranch Store" });
             await expect(store).toContainText("$24/month per business");
             await expect(store).toContainText("No setup fee");
             await expect(store.getByRole("link", { name: "Start an online store" })).toHaveAttribute("href", "/platform/start?intent=store");
-            const guided = page.getByRole("article", { name: "Everbranch Private" });
-            await expect(guided).toContainText("Two hours of private developer time each month");
-            await expect(guided.getByRole("link", { name: "Work with a developer" })).toHaveAttribute("href", "/platform/contact?intent=walkthrough&offer=private");
+            const solo = page.getByRole("article", { name: "Solo Trades" });
+            await expect(solo).toContainText("$100/month for one person");
+            await expect(solo).toContainText("$150 one-time setup");
+            await expect(solo).toContainText("For plumbers, electricians, HVAC technicians");
+            await expect(solo).toContainText("Up to 30 minutes with John");
+            await expect(solo.getByRole("link")).toHaveAttribute("href", "/platform/contact?intent=walkthrough&offer=solo");
+            const guided = page.getByRole("article", { name: "Everbranch Signature" });
+            await expect(guided).toContainText("Up to two hours of private development with John each month");
+            for (const card of [solo, guided]) await expect(card).toContainText("A website and your own customized web app");
+            await expect(guided.getByRole("link", { name: "Work with a developer" })).toHaveAttribute("href", "/platform/contact?intent=walkthrough&offer=signature");
         }
     }
     await page.goto("/platform/start");
@@ -200,12 +207,12 @@ test("Store Branch discovery keeps the selected Branch and skips template select
     await expect(page.getByRole("heading", { name: "Create account" })).toBeVisible();
 });
 
-test("pricing and actions fit narrow mobile screens", async ({ page }) => {
+test("pricing and actions fit narrow mobile screens", async ({ page }, testInfo) => {
     await page.goto("/platform/plans");
     for (const width of [320, 375, 390, 430]) {
         await page.setViewportSize({ width, height: 880 });
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width + 1);
-        for (const name of ["Everbranch Store", "Everbranch Private"]) {
+        for (const name of ["Everbranch Store", "Solo Trades", "Everbranch Signature"]) {
             const card = page.getByRole("article", { name });
             const action = await card.getByRole("link").boundingBox();
             const price = await card.locator(".eb-price").boundingBox();
@@ -214,7 +221,18 @@ test("pricing and actions fit narrow mobile screens", async ({ page }) => {
             expect(action!.x + action!.width).toBeLessThanOrEqual(width);
             expect(Math.abs(action!.x - price!.x)).toBeLessThanOrEqual(1);
         }
+        if (width === 390) await page.screenshot({path: testInfo.outputPath("plans-390.png"), scale: "css", fullPage: true});
     }
+    await page.setViewportSize({width: 1280, height: 900});
+    await page.evaluate(() => document.fonts.ready);
+    const actions = await page.locator(".eb-offer a").evaluateAll(links => links.map(a => a.getBoundingClientRect().y));
+    expect(new Set(actions).size).toBe(1);
+    await page.screenshot({path: testInfo.outputPath("plans-1280.png"), scale: "css"});
+    await page.getByRole("link", {name: "Set up Solo Trades"}).click();
+    await expect(page.getByRole("heading", { name: "Plan your setup with John" })).toBeVisible();
+    await expect(page.getByText("For plumbers, electricians, HVAC technicians", {exact: false})).toBeVisible();
+    await expect(page.getByText("No charge today.", {exact: false})).toBeVisible();
+    await expect(page.locator("input[name=source_page]")).toHaveValue("everbranch_walkthrough_solo");
 });
 
 test("phones show two illustrated Branches per row with full-size actions", async ({ page }, testInfo) => {

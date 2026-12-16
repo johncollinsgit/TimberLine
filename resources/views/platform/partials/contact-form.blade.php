@@ -24,7 +24,7 @@
         </label>
     </div>
 
-    @unless($privateOffer ?? false)
+    @unless($assisted ?? false)
     <div class="fb-contact-form__grid">
         <label>
             Company
@@ -38,10 +38,10 @@
     </div>
 
     @endunless
-    @if($privateOffer ?? false)
+    @if($assisted ?? false)
     <label>
-        What would you like to build?
-        <textarea name="pain_point" rows="3" class="fb-input" required>{{ old('pain_point', 'Everbranch Private'.($branch ? ' · '.$branch : '').' — ') }}</textarea>
+        {{ $assistedKey === 'solo' ? 'What trade are you in, and what should your app help you do?' : 'What would you like your website and app to do?' }}
+        <textarea name="pain_point" rows="3" class="fb-input" required maxlength="5000">{{ old('pain_point', $branch ? $branch.' — ' : '') }}</textarea>
         @error('pain_point') <span>{{ $message }}</span> @enderror
     </label>
     @else
@@ -56,6 +56,9 @@
         <input name="current_tools" type="text" value="{{ old('current_tools') }}" class="fb-input" placeholder="Texts, email, spreadsheets, Shopify, QuickBooks..." />
     </label>
 
+    @endif
+    @if($assisted ?? false)
+        <p class="text-sm">No charge today. We’ll confirm your setup and price before work begins.</p>
     @endif
     <button type="submit" class="fb-btn fb-btn-primary min-h-12 w-full">{{ $submitLabel }}</button>
 </form>

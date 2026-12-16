@@ -151,6 +151,8 @@ class WebsiteCommerceService
                 'tenant_id' => $site->tenant_id,
                 'website_product_id' => $product->id,
             ]);
+        $wasNew = ! $variant->exists;
+        $before = $variant->inventory_quantity;
         $variant->fill([
             'title' => trim((string) ($data['variant_title'] ?? $variant->title ?? 'Default')) ?: 'Default',
             'sku' => trim((string) ($data['sku'] ?? '')) ?: null,
@@ -173,8 +175,6 @@ class WebsiteCommerceService
             }
             $variant->options = array_merge((array) $variant->options, ['shipping_mode' => $data['shipping_mode']]);
         }
-        $wasNew = ! $variant->exists;
-        $before = $variant->inventory_quantity;
         $variant->save();
         if ($product->track_inventory && ($wasNew || $before !== $variant->inventory_quantity)) {
             WebsiteInventoryMovement::query()->create([

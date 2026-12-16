@@ -1229,6 +1229,7 @@ class TenantCommercialExperienceService
                 'label' => (string) ($cardContent['name'] ?? $planDefinition['label'] ?? Str::title(str_replace('_', ' ', $planKey))),
                 'price_display' => (string) ($cardContent['price_display'] ?? 'Custom pricing'),
                 'summary' => (string) ($cardContent['summary'] ?? ''),
+                'support' => (string) ($cardContent['support'] ?? ''),
                 'highlights' => array_values(array_map('strval', (array) ($cardContent['highlights'] ?? []))),
                 'track' => (string) ($planDefinition['track'] ?? 'shopify'),
                 'modules' => $moduleLabels,

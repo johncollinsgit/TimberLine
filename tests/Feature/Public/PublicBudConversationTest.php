@@ -9,6 +9,8 @@ use Illuminate\Support\Facades\Mail;
 
 beforeEach(function (): void {
     $this->withoutVite();
+    Http::preventStrayRequests();
+    config()->set('bud.public_generation.enabled', false);
 });
 
 test('public Bud stores support context and emails the support inbox when the conversation ends', function (): void {
@@ -132,6 +134,19 @@ test('public help uses server offer terms and ignores fabricated private context
     expect($inquiry->calculator_payload['context'])->not->toHaveKey('workspace_summary');
 });
 
+test('public Bud compares terms without granting developer time or taking prices from the visitor', function () {
+    config()->set('everbranch.bud.support_email', '');
+    $answer = $this->postJson(route('platform.bud.conversations'), [
+        'conversation_id' => 'public-plans',
+        'question' => 'What do Store, Solo Trades and Everbranch Signature cost?',
+        'context' => ['surface' => 'account_help', 'offer_key' => 'standard'],
+    ])->assertCreated()->json('reply');
+    expect($answer)->toContain(config('product_surfaces.public_offer.summary'), config('product_surfaces.public_offer.included_note'))
+        ->toContain('$24/month', '$150', '$100/month', 'Everbranch Signature', '$499', '$299/month', 'one person', '30 minutes with John', 'up to two developer hours', 'customized web app')
+        ->not->toContain('Everbranch Simple', 'Core branches are included');
+    Http::assertNothingSent();
+});
+
 test('public help remains usable if its support notification fails', function (): void {
     config()->set('everbranch.bud.support_email', 'support@theeverbranch.com');
     Mail::shouldReceive('to')->once()->andThrow(new \RuntimeException('Mailbox unavailable'));
@@ -213,7 +228,10 @@ test('public help quick questions give practical next steps', function (string $
         'context' => ['surface' => 'account_help', 'workspace_summary' => ['open_customer_loop_actions' => 500]],
     ])->assertCreated()->assertJsonPath('reply', fn (string $reply): bool => str_contains($reply, $expected) && ! str_contains($reply, 'open Customer Loop actions'));
 })->with([
-    ['Which branches are included?', 'Core branches are included'],
+    ['Which branches are included?', 'Store includes the website builder'],
+    ['What does Store include?', 'Developer work is separate'],
+    ['How much developer time is included?', 'minutes with John'],
+    ['Can I report a bug on Store?', 'available on every plan'],
     ['What is the pricing?', '$299/month'],
     ['How do I build a website?', 'choose a template'],
     ['I need setup help', 'business details'],
@@ -252,13 +270,15 @@ test('public Bud answers ownership directly after a playful exchange', function 
         ->assertJsonPath('uncertain', false);
 });
 
-test('public Bud names included branches from the public catalog', function (): void {
+test('public Bud distinguishes plan inclusions from the wider directory', function (): void {
     config()->set('everbranch.bud.support_email', '');
 
     $this->postJson(route('platform.bud.conversations'), [
         'conversation_id' => 'public-bud-branch-list',
         'question' => 'Which branches are included?',
-    ])->assertCreated()->assertJsonPath('reply', fn (string $reply): bool => str_contains($reply, 'Choose from') && str_contains($reply, 'Customers'));
+    ])->assertCreated()->assertJsonPath('reply', fn (string $reply): bool => str_contains($reply, config('product_surfaces.public_offer.included_note'))
+        && str_contains($reply, config('product_surfaces.public_offer.premium_note'))
+        && ! str_contains($reply, 'Core branches are included') && ! str_contains($reply, 'Everbranch Simple'));
 });
 
 test('public Bud sends bounded history for an open-ended reply and uses the server answer', function (): void {
@@ -290,6 +310,9 @@ test('public Bud sends bounded history for an open-ended reply and uses the serv
 
         return count($messages) === 2
             && $messages[0]['role'] === 'system'
+            && str_contains($messages[0]['content'], config('product_surfaces.public_offer.summary'))
+            && str_contains($messages[0]['content'], config('product_surfaces.public_offer.included_note'))
+            && ! str_contains($messages[0]['content'], 'Included core branches:')
             && ! str_contains(json_encode($messages), 'Private customer name')
             && ! str_contains(json_encode($messages), 'Every plan is free')
             && $input === [

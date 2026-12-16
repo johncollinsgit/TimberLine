@@ -2,6 +2,9 @@
     <main class="mx-auto max-w-4xl space-y-6 p-4 text-zinc-900 md:p-8">
         <h1 class="text-2xl font-semibold">{{ $paid ? 'Plan active' : ($purchased ? 'Your subscription' : (data_get($trial ?? [], 'state') === 'active' ? 'Your trial' : 'Review your plan')) }}</h1>
         <p class="mt-2 text-sm">{{ $offer['name'] }}</p>
+        @if($store)
+            <p class="mt-2 text-sm">{{ config('product_surfaces.public_plans.cards.store.support') }} <a class="underline" href="{{ route('platform.plans') }}">Compare plans</a></p>
+        @endif
         @if(session('status'))<p role="status">{{ session('status') }}</p>@endif
         @if(session('status_error'))<p role="alert" class="rounded-xl bg-amber-50 p-4">{{ session('status_error') }}</p>@endif
         @if($errors->any())<div role="alert" class="rounded-xl bg-amber-50 p-4">{{ $errors->first() }}</div>@endif

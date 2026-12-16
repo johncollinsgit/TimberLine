@@ -33,7 +33,7 @@
                         @if($module = $guideModules->get($moduleKey))
                             <a class="eb-guide__card" href="{{ route('platform.modules.show', ['module' => $moduleKey]) }}">
                                 <img src="{{ asset('images/branch-covers/gallery/'.$moduleKey.'.webp') }}" class="eb-guide-example" width="506" height="335" loading="lazy" alt="">
-                                <span class="eb-guide__included">{{ in_array($moduleKey, config('module_catalog.offers.store.included_module_keys', []), true) ? 'Included in Store' : 'Ask about Private' }}</span>
+                                <span class="eb-guide__included">{{ in_array($moduleKey, config('module_catalog.offers.store.included_module_keys', []), true) ? 'Included in Store' : (in_array($moduleKey, config('product_surfaces.assisted_launches.solo.module_keys'), true) ? 'Solo Trades' : 'Ask about Signature') }}</span>
                                 <h3>{{ $module['display_name'] }}</h3>
                                 <p>{{ config('branch_examples.'.$moduleKey, $module['short_description']) }}</p>
                                 <span class="eb-guide__action"><x-everbranch.action-leaf />Explore</span>

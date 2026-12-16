@@ -5,6 +5,7 @@ namespace App\Services\Bud;
 use App\Models\Tenant;
 use App\Models\TenantBudSetting;
 use App\Models\User;
+use App\Services\Billing\SelfServiceOffer;
 use App\Services\Mobile\TenantMobileSupportService;
 use App\Services\Operations\OperatorAlertService;
 
@@ -94,7 +95,7 @@ class TenantBudService
             'surface' => 'account_help',
             'workflow' => $workflow,
             'bud_tier' => 'Bud Core',
-            'offer_summary' => (string) config('product_surfaces.public_offer.summary', ''),
+            'offer_key' => SelfServiceOffer::forTenant($tenant)['key'] ?? null,
         ], $this->workspaceContext->forTenant($tenant)), $transcript);
         if (($answer['uncertain'] ?? false) === true) {
             $context = array_slice($transcript, -12);

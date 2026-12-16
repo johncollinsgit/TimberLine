@@ -27,8 +27,7 @@ class LandlordCommercialConfigService
 {
     public function __construct(
         protected LandlordOperatorActionAuditService $auditService
-    ) {
-    }
+    ) {}
 
     /**
      * @return array<int,array<string,mixed>>
@@ -189,25 +188,36 @@ class LandlordCommercialConfigService
         string $operatingMode = 'shopify',
         string $source = 'landlord_console',
         ?int $actorId = null
-    ): TenantAccessProfile
-    {
-        $before = TenantAccessProfile::query()
-            ->where('tenant_id', $tenantId)
-            ->first();
+    ): TenantAccessProfile {
+        $planKey = strtolower(trim($planKey));
+        $operatingMode = strtolower(trim($operatingMode)) ?: 'shopify';
+        [$before, $profile] = DB::transaction(function () use ($tenantId, $planKey, $operatingMode, $source): array {
+            $profile = TenantAccessProfile::query()->lockForUpdate()->firstOrNew(['tenant_id' => $tenantId]);
+            $metadata = (array) $profile->metadata;
 
-        $profile = TenantAccessProfile::query()->updateOrCreate(
-            [
-                'tenant_id' => $tenantId,
-            ],
-            [
-                'plan_key' => strtolower(trim($planKey)),
-                'operating_mode' => strtolower(trim($operatingMode)) ?: 'shopify',
+            // Directory edits resubmit the current plan. Keep enrollment, trial clock and
+            // purchase provenance intact, even on Standard accounts without an offer key.
+            if (($metadata['self_service_registration'] ?? false) === true
+                || isset($metadata['self_service_offer']) || array_key_exists('self_service_trial', $metadata)) {
+                if ($profile->plan_key !== $planKey || $profile->operating_mode !== $operatingMode) {
+                    throw ValidationException::withMessages([
+                        'plan_key' => 'Review the existing self-service agreement before changing its plan or operating mode.',
+                    ]);
+                }
+
+                return [$profile, $profile];
+            }
+
+            $before = $profile->exists ? clone $profile : null;
+            $profile->fill([
+                'plan_key' => $planKey,
+                'operating_mode' => $operatingMode,
                 'source' => $source,
-                'metadata' => [
-                    'assigned_via' => 'landlord_commercial_console',
-                ],
-            ]
-        );
+                'metadata' => array_replace($metadata, ['assigned_via' => 'landlord_commercial_console']),
+            ])->save();
+
+            return [$before, $profile];
+        });
 
         $this->auditService->record(
             tenantId: $tenantId,
@@ -217,8 +227,8 @@ class LandlordCommercialConfigService
             targetId: $profile->id,
             context: [
                 'tenant_id' => $tenantId,
-                'plan_key' => strtolower(trim($planKey)),
-                'operating_mode' => strtolower(trim($operatingMode)) ?: 'shopify',
+                'plan_key' => $planKey,
+                'operating_mode' => $operatingMode,
                 'source' => $source,
             ],
             beforeState: $before ? [
@@ -249,8 +259,7 @@ class LandlordCommercialConfigService
         bool $enabled,
         string $source = 'landlord_console',
         ?int $actorId = null
-    ): TenantAccessAddon
-    {
+    ): TenantAccessAddon {
         $normalizedAddonKey = strtolower(trim($addonKey));
         if (! is_array(config('module_catalog.addons.'.$normalizedAddonKey)) && ! is_array(config('entitlements.addons.'.$normalizedAddonKey))) {
             throw ValidationException::withMessages([
@@ -460,23 +469,16 @@ class LandlordCommercialConfigService
      */
     public function updateTenantCommercialOverride(int $tenantId, array $input, ?int $actorId = null): TenantCommercialOverride
     {
-        $before = TenantCommercialOverride::query()->where('tenant_id', $tenantId)->first();
-
-        $override = TenantCommercialOverride::query()->updateOrCreate(
-            [
-                'tenant_id' => $tenantId,
-            ],
-            [
-                'template_key' => $this->nullableString($input['template_key'] ?? null),
-                'store_channel_allowance' => $this->nullableInt($input['store_channel_allowance'] ?? null),
-                'plan_pricing_overrides' => $this->normalizeJsonArray($input['plan_pricing_overrides'] ?? []),
-                'addon_pricing_overrides' => $this->normalizeJsonArray($input['addon_pricing_overrides'] ?? []),
-                'included_usage_overrides' => $this->normalizeJsonArray($input['included_usage_overrides'] ?? []),
-                'display_labels' => $this->normalizeJsonArray($input['display_labels'] ?? []),
-                'billing_mapping' => $this->normalizeJsonArray($input['billing_mapping'] ?? []),
-                'metadata' => $this->normalizeJsonArray($input['metadata'] ?? []),
-            ]
-        );
+        [$before, $override] = $this->saveCommercialOverride($tenantId, [
+            'template_key' => $this->nullableString($input['template_key'] ?? null),
+            'store_channel_allowance' => $this->nullableInt($input['store_channel_allowance'] ?? null),
+            'plan_pricing_overrides' => $this->normalizeJsonArray($input['plan_pricing_overrides'] ?? []),
+            'addon_pricing_overrides' => $this->normalizeJsonArray($input['addon_pricing_overrides'] ?? []),
+            'included_usage_overrides' => $this->normalizeJsonArray($input['included_usage_overrides'] ?? []),
+            'display_labels' => $this->normalizeJsonArray($input['display_labels'] ?? []),
+            'billing_mapping' => $this->normalizeJsonArray($input['billing_mapping'] ?? []),
+            'metadata' => $this->normalizeJsonArray($input['metadata'] ?? []),
+        ], rejectConflicts: true);
 
         $this->auditService->record(
             tenantId: $tenantId,
@@ -502,6 +504,38 @@ class LandlordCommercialConfigService
         );
 
         return $override;
+    }
+
+    /**
+     * Only the self-service payment flow writes purchase evidence. A form or
+     * provider response can predate a webhook, so read the current row under lock.
+     *
+     * @return array{?TenantCommercialOverride,TenantCommercialOverride}
+     */
+    private function saveCommercialOverride(int $tenantId, array $attributes, bool $rejectConflicts = false): array
+    {
+        return DB::transaction(function () use ($tenantId, $attributes, $rejectConflicts): array {
+            $override = TenantCommercialOverride::query()->lockForUpdate()->firstOrNew(['tenant_id' => $tenantId]);
+            $before = $override->exists ? clone $override : null;
+            $existing = (array) $override->billing_mapping;
+            $mapping = $attributes['billing_mapping'];
+            foreach (['self_service_purchase', 'self_service_purchase_history'] as $key) {
+                if ($rejectConflicts && array_key_exists($key, $mapping)
+                    && (! array_key_exists($key, $existing) || $mapping[$key] !== $existing[$key])) {
+                    throw ValidationException::withMessages([
+                        'billing_mapping_json' => 'Self-service purchase records are read-only. Reload this workspace before saving other changes.',
+                    ]);
+                }
+                unset($mapping[$key]);
+                if (array_key_exists($key, $existing)) {
+                    $mapping[$key] = $existing[$key];
+                }
+            }
+            $attributes['billing_mapping'] = $mapping;
+            $override->fill($attributes)->save();
+
+            return [$before, $override];
+        });
     }
 
     /**
@@ -620,7 +654,7 @@ class LandlordCommercialConfigService
         $profile = TenantAccessProfile::query()->where('tenant_id', $tenantId)->first();
         $planKey = strtolower(trim((string) ($profile?->plan_key ?? config('entitlements.default_plan', 'starter'))));
 
-        $alias = config('commercial.legacy_plan_aliases.'. $planKey);
+        $alias = config('commercial.legacy_plan_aliases.'.$planKey);
         if (is_string($alias) && $alias !== '') {
             $planKey = strtolower(trim($alias));
         }
@@ -2715,13 +2749,10 @@ class LandlordCommercialConfigService
             'actor_user_id' => $actorId,
         ]);
 
-        TenantCommercialOverride::query()->updateOrCreate(
-            ['tenant_id' => $tenantId],
-            [
-                'billing_mapping' => $billingMapping,
-                'metadata' => $metadata,
-            ]
-        );
+        $this->saveCommercialOverride($tenantId, [
+            'billing_mapping' => $billingMapping,
+            'metadata' => $metadata,
+        ]);
     }
 
     /**
@@ -2764,13 +2795,10 @@ class LandlordCommercialConfigService
             'actor_user_id' => $actorId,
         ]);
 
-        TenantCommercialOverride::query()->updateOrCreate(
-            ['tenant_id' => $tenantId],
-            [
-                'billing_mapping' => $billingMapping,
-                'metadata' => $metadata,
-            ]
-        );
+        $this->saveCommercialOverride($tenantId, [
+            'billing_mapping' => $billingMapping,
+            'metadata' => $metadata,
+        ]);
     }
 
     /**
@@ -2825,12 +2853,9 @@ class LandlordCommercialConfigService
             'actor_user_id' => $actorId,
         ]);
 
-        TenantCommercialOverride::query()->updateOrCreate(
-            ['tenant_id' => $tenantId],
-            [
-                'billing_mapping' => $billingMapping,
-                'metadata' => $metadata,
-            ]
-        );
+        $this->saveCommercialOverride($tenantId, [
+            'billing_mapping' => $billingMapping,
+            'metadata' => $metadata,
+        ]);
     }
 }

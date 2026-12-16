@@ -16,43 +16,78 @@ $storeMonthly = $money($storeOffer['monthly_cents']);
 $usageFeesNote = $standardOffer['usage_fees_note'];
 $offerSummary = $setup.' one-time setup + '.$monthly.'/month. '.$usageFeesNote;
 
+// New assisted launches are scoped with the owner before billing. These terms never
+// replace a signed agreement, a Standard quote or a Store checkout.
+$launches = [
+    'solo' => [
+        'version' => 'solo-trades-v1', 'name' => 'Solo Trades',
+        'setup_cents' => 15000, 'monthly_cents' => 10000, 'seats' => 1, 'monthly_minutes' => 30,
+        'module_keys' => ['managed_website', 'customers', 'field_service', 'documents', 'uploads'],
+        'audience' => 'For plumbers, electricians, HVAC technicians and other tradespeople working solo.',
+    ],
+    'signature' => [
+        'version' => 'signature-v1', 'name' => 'Everbranch Signature',
+        'setup_cents' => 49900, 'monthly_cents' => 29900, 'monthly_minutes' => 120,
+    ],
+];
+$solo = $launches['solo'];
+$signature = $launches['signature'];
+$soloPrice = $money($solo['setup_cents']).' one-time setup + '.$money($solo['monthly_cents']).'/month';
+$signaturePrice = $money($signature['setup_cents']).' one-time setup + '.$money($signature['monthly_cents']).'/month';
+$setupIncludes = 'A website and your own customized web app';
+$soloHelp = 'Up to '.$solo['monthly_minutes'].' minutes with John each month for small changes.';
+$signatureHelp = 'Up to two hours of private development with John each month.';
+
 return [
+    'assisted_launches' => $launches,
+    'setup_includes' => $setupIncludes,
     'public_offer' => [
-        'summary' => 'Everbranch Store costs '.$storeMonthly.'/month with no setup fee. Everbranch Private includes a guided launch and two hours of developer time each month. '.$offerSummary,
-        'included_note' => 'Store includes a website, catalog, orders, customers, rewards, wishlists, reviews and direct messages. Ask about additional Branches and advanced services.',
+        'summary' => 'Self-service Store is '.$storeMonthly.'/month with no setup fee. Solo Trades for one person is '.$soloPrice.'. Everbranch Signature is '.$signaturePrice.'. '.$usageFeesNote,
+        'included_note' => 'Store includes the website builder, catalog, orders, customers, rewards, wishlists, reviews and direct messages. Developer work is separate. Both paid setups include a website and a customized web app. Solo Trades includes jobs, scheduling and files. '.$solo['audience'].' '.$soloHelp.' Signature includes up to two developer hours monthly.',
         'premium_note' => 'Teams, Trajectory, and Markets & Makers are separate premium software with separate pricing.',
     ],
     // Public acquisition copy is separate from existing tenant plan presentation.
     'public_plans' => [
         'headline' => 'Everbranch pricing',
-        'subtitle' => 'Build your own online store or work directly with a developer.',
-        'billing_note' => 'Larger custom projects and advanced services are quoted separately. Existing customers keep their agreed terms.',
+        'subtitle' => 'Build it yourself or have John set up your website and web app.',
+        'billing_note' => 'We agree on scope and collect the setup fee before work begins. Monthly help covers changes after launch. Larger projects and paid services need separate approval. Existing customers keep their agreed terms.',
         'recommended_plan_key' => 'store',
-        'plan_order' => ['store', 'private'],
+        'plan_order' => ['store', 'solo', 'signature'],
         'cards' => [
             'store' => [
                 'name' => $storeOffer['name'],
                 'price_display' => $storeMonthly.'/month per business',
-                'summary' => 'No setup fee. Build your website and manage your products, orders and customers in one place.',
+                'summary' => 'No setup fee. Build and manage your own site.',
+                'support' => 'Account support included. Setup and custom changes are quoted separately.',
                 'highlights' => [
-                    'Products, photos, variants, inventory and collections',
-                    'Website design, private previews and an included Everbranch address',
-                    'Customers, rewards, wishlists, reviews and direct messages',
-                    'SMS and marketing campaigns are separate.',
-                    $storeOffer['usage_fees_note'],
+                    'Website builder, products, inventory and orders',
+                    'Customers, messages, rewards, reviews and wishlists',
                 ],
                 'cta' => ['label' => 'Start an online store', 'href' => '/platform/start?intent=store'],
             ],
-            'private' => [
-                'name' => 'Everbranch Private',
-                'price_display' => $monthly.'/month per business',
-                'summary' => $offerSummary,
+            'solo' => [
+                'name' => $solo['name'],
+                'price_display' => $money($solo['monthly_cents']).'/month for one person',
+                'summary' => $money($solo['setup_cents']).' one-time setup. '.$setupIncludes.'.',
+                'support' => $soloHelp,
                 'highlights' => [
-                    'A guided launch with your developer',
-                    'Review your workflows, Branches and connections together',
+                    'Customer history, addresses, jobs and scheduling',
+                    'Job notes, tasks, photos, files and material costs',
+                    'Adding a crew? We’ll agree on team pricing first.',
+                ],
+                'cta' => ['label' => 'Set up Solo Trades', 'href' => '/platform/contact?intent=walkthrough&offer=solo'],
+            ],
+            'signature' => [
+                'name' => $signature['name'],
+                'price_display' => $money($signature['monthly_cents']).'/month per business',
+                'summary' => $money($signature['setup_cents']).' one-time setup. '.$setupIncludes.'.',
+                'support' => $signatureHelp,
+                'highlights' => [
+                    'Bespoke workflows and a guided launch',
+                    'Core Branches selected for your business',
                     'Larger custom projects and advanced services are quoted separately.',
                 ],
-                'cta' => ['label' => 'Work with a developer', 'href' => '/platform/contact?intent=walkthrough&offer=private'],
+                'cta' => ['label' => 'Work with a developer', 'href' => '/platform/contact?intent=walkthrough&offer=signature'],
             ],
         ],
     ],
@@ -120,7 +155,7 @@ return [
                 'description' => 'Your team gets a simple place to see what is ready, what needs setup, and what to do next.',
             ],
         ],
-        'plan_order' => ['store', 'private'],
+        'plan_order' => ['store', 'solo', 'signature'],
         'ctas' => [
             'install' => [
                 'label' => 'Shopify setup',

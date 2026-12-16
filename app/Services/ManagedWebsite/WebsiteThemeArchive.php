@@ -103,6 +103,8 @@ class WebsiteThemeArchive
                 }
                 $this->check(is_string($value), 'Invalid photo reference.');
                 if (preg_match('#^/images/[a-zA-Z0-9_./-]+$#D', $value) && ! str_contains($value, '..')) {
+                    $this->check(is_file(public_path(ltrim($value, '/'))), 'A starter image is missing. Replace '.$value.' or include the photo in assets/.');
+
                     return;
                 }
                 $name = substr($value, 6);

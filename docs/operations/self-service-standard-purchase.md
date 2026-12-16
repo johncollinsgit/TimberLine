@@ -6,7 +6,23 @@ This is Everbranch's platform subscription lane. It is separate from tenant-owne
 
 The direct Store path starts at `/platform/start?intent=store`. After verification, provisioning records `self_service_offer=store` in the new account’s access profile. The signed-in tenant’s saved profile selects the offer. Query parameters cannot reprice an existing account. Store quotes use version 3, a single USD 24 monthly line and zero setup. Website, customers, rewards, wishlist, reviews and direct messaging are included. Order management uses the native website. Marketing, SMS, paid integrations and usage charges remain separate.
 
-`EVERBRANCH_STORE_CHECKOUT_ENABLED` defaults to false. The existing purchase, webhook, account and tax checks still apply independently. With Store activation closed, owners can use their private trial. A trial never auto-converts. Keep versionless and v2 Standard quotes, receipts and subscription renewals at their original accepted terms. Everbranch Private starts with a consultation for USD 499 setup and USD 299 monthly, guided launch and two developer hours each month. Larger projects are quoted separately. The consultation itself initiates no checkout.
+`EVERBRANCH_STORE_CHECKOUT_ENABLED` defaults to false. The existing purchase, webhook, account and tax checks still apply independently. With Store activation closed, owners can use their private trial. A trial never auto-converts. Keep versionless and v2 Standard quotes, receipts and subscription renewals at their original accepted terms.
+
+## Assisted launches
+
+[Pricing and support terms](../../config/product_surfaces.php) for new inquiries are independent of the Standard billing offer. The public consultation records the selected terms on the inquiry. A request cannot activate Branches, authorize development, change an existing agreement or create a customer login. Existing offers retain their written scope.
+
+| Plan | Setup | Monthly | Scope |
+| --- | ---: | ---: | --- |
+| Everbranch Store | $0 | $24 | Self-service with account and product support. Quote hands-on setup or changes separately. |
+| Solo Trades | $150 | $100 | One tradesperson, a website and a customized web app. Up to 30 minutes with John each month for small changes after launch. Agree on team pricing before granting additional seats. |
+| Everbranch Signature | $499 | $299 | A website and customized web app, guided launch and up to two hours of private development with John each month after launch. |
+
+Confirm scope and collect the setup fee before starting the build. Record the website and app handoff separately from monthly work. Quote larger work and optional services for approval in advance. For a move to Store, review outstanding work and paid services, preserve customer records and end the included time on the agreed effective date. Manual agreements and time records govern assisted work. No automatic downgrade, extra charge, credit bank or developer time tracker is provided.
+
+For Solo Trades, confirm the one owner and the Website, Customers, Field Service, Documents and Uploads permissions in the agreement. Verify job and attachment access before handoff. Do not promise unapproved payment processing, SMS, bookkeeping sync or estimates.
+
+## Merchant sales
 
 On a Store website, `/website#store-launch` distinguishes private draft, website published, checkout ready and accepting orders. The owner can rehearse a catalog item, confirm it and simulate pickup or shipment. Rehearsal data stays in the access profile. It creates no live order, stock movement, payment, tax, postage or notification. Changing the fulfillment method clears the rehearsal.
 

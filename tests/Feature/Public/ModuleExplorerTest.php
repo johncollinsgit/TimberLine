@@ -33,7 +33,7 @@ test('public module detail explains price dependencies data and next steps', fun
         ->assertOk()
         ->assertSeeText('Workflow Automations')
         ->assertSeeText('Setup and data')
-        ->assertSeeText('Discuss with Everbranch Private')
+        ->assertSeeText('Discuss with Everbranch Signature')
         ->assertSeeText('Google Calendar')
         ->assertSeeText('Data it uses')
         ->assertSeeText('Workflow run history')
@@ -91,8 +91,10 @@ test('every public Branch has a distinct illustrated outcome and a contextual de
         $detail->assertSeeText(config('branch_examples.'.$key))->assertDontSeeText('← All branches');
         if (in_array($key, config('module_catalog.offers.store.included_module_keys'), true)) {
             $detail->assertSee('intent=store&amp;branch='.$key, false);
+        } elseif (in_array($key, config('product_surfaces.assisted_launches.solo.module_keys'), true)) {
+            $detail->assertSee('module='.$key.'&amp;offer=solo', false)->assertSeeText('Set up Solo Trades');
         } else {
-            $detail->assertSee('module='.$key.'&amp;offer=private', false);
+            $detail->assertSee('module='.$key.'&amp;offer=signature', false);
         }
     }
     $hashes = [];

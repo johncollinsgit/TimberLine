@@ -151,7 +151,7 @@
                                         <p>{{ config('branch_examples.'.$module['key'], $module['short_description']) }}</p>
                                         <div class="eb-module-row-meta">
                                             <span class="branch-plan-full">{{ $module['pricing_impact_label'] }}</span>
-                                            <span class="branch-plan-short">{{ in_array($module['key'], config('module_catalog.offers.store.included_module_keys', []), true) ? 'Included in Store' : 'Separate access' }}</span>
+                                            <span class="branch-plan-short">{{ in_array('store', $module['included_in_plans'], true) ? 'Included in Store' : (in_array('solo', $module['included_in_plans'], true) ? 'Solo Trades' : 'Separate access') }}</span>
                                             @if($module['key'] === 'everbranch_billing')<span>Approval required</span>
                                             @elseif($module['status'] === 'beta')<span>Beta</span>@endif
                                         </div>
@@ -183,16 +183,19 @@
                     <h2>{{ $selectedModule['display_name'] }}</h2>
                     <p class="eb-module-detail-lead">{{ config('branch_examples.'.$selectedKey, $selectedModule['short_description']) }}</p>
                     <p class="branch-inclusion">
-                        @if(in_array($selectedKey, ['field_service', 'documents'], true))
-                            @include('onboarding.partials.store-access')
+                        @if(in_array('solo', $selectedModule['included_in_plans'], true) && !in_array('store', $selectedModule['included_in_plans'], true))
+                            Included with Solo Trades for one person.
                         @else
                             {{ data_get($selectedModule, 'purchase.price_display', $selectedModule['pricing_impact_label']) }}
                         @endif
                     </p>
                     @if(in_array($selectedKey, config('module_catalog.offers.store.included_module_keys', []), true))
                         <a class="fb-btn fb-btn-primary" href="{{ route('platform.start', ['intent' => 'store', 'branch' => $selectedKey]) }}">Start an online store</a>
+                    @elseif(in_array('solo', $selectedModule['included_in_plans'], true))
+                        <a class="fb-btn fb-btn-primary" href="{{ route('platform.contact', ['intent' => 'walkthrough', 'module' => $selectedKey, 'offer' => 'solo']) }}">Set up Solo Trades</a>
+                        <details><summary>What about Store?</summary><p>@include('onboarding.partials.store-access')</p></details>
                     @else
-                        <a class="fb-btn fb-btn-primary" href="{{ route('platform.contact', ['intent' => 'walkthrough', 'module' => $selectedKey, 'offer' => 'private']) }}">Work with a developer</a>
+                        <a class="fb-btn fb-btn-primary" href="{{ route('platform.contact', ['intent' => 'walkthrough', 'module' => $selectedKey, 'offer' => 'signature']) }}">Work with a developer</a>
                     @endif
                     <details><summary>Setup and data</summary>
                     <dl class="eb-module-facts">

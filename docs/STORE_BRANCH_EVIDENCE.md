@@ -2,6 +2,8 @@
 
 Local audit on 2026-12-16. This records what a merchant can reasonably infer from the [29 example claims](../config/branch_examples.php) and what still needs proof.
 
+A later [set of merchant journeys](STORE_BUILD.md#merchant-tests-on-december-16-2026) covers two-business isolation, orders blocked during setup, multiple login sessions and cleanup. The counts below describe the original audit.
+
 ## Coverage
 
 The [catalog service](../app/Services/Tenancy/TenantModuleCatalogService.php) returned 23 public Branches. The [Store offer](../config/module_catalog.php) includes six of them. Three additional entries were eligible for the signed-in app directory only. Three separately offered products account for the remaining examples. Eligibility depends on the workspace, role, channel and setup. A gallery card, navigation link or enabled module is insufficient evidence of a working flow.

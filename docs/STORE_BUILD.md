@@ -4,7 +4,7 @@ The first release lets a merchant build and preview a private store. Subscriptio
 
 ## What a merchant can try
 
-1. Choose **Start an online store**. Register, verify the email address and name the store. A returning owner keeps the existing workspace. Private development requests go to a consultation.
+1. Choose **Start an online store**. Register, verify the email address and name the store. A returning owner keeps the existing workspace. Solo Trades and Everbranch Signature start with a consultation. See [assisted launch terms](operations/self-service-standard-purchase.md#assisted-launches).
 2. Enter a title, save a draft and open **Preview store**. Use photos, prices and variants to turn it into a product. The trial allows 25 products and five collections, counting drafts and archived records. Website and catalog photos share the existing media allowance. Browser recovery is local to the tab. Saving commits the record to Everbranch.
 3. Open the website editor. Save a design, download the ZIP and import it into the design library. Review conversion notes and select pages before applying a design. Only publish after checking the draft. Page address changes and removal take effect on publication.
 4. Try **Customers**. The Store trial permits private records, without field jobs, the Documents library or paid outbound tools. The Store offer includes direct inquiries, replies and order updates. SMS, bulk marketing, provider costs and larger development projects have separate terms.
@@ -27,6 +27,17 @@ The first release lets a merchant build and preview a private store. Subscriptio
 - The native MySQL exercise covered the trial clock, existing subscription quotes, private product creation, themes and draft history. Recovery tests rebuilt the two new tables for wishlists and product reviews, then checked the schema fingerprint.
 - No real provider transaction or notification was used. Before inviting a pilot merchant, verify domain routing and certificates, variant selection, tax, stock holds, release and replay, shipping rates, fulfillment, refunds, notification delivery and sender permissions. The local practice order only rehearses the steps. Native reward earning and refund allocation still need an approved policy and matched end-to-end evidence. Leave automated Store awards disabled.
 - Use the Branch evidence table for the outstanding cross-device and external checks. Keep each unverified capability out of availability claims until the saved results and failure cases pass. The complete customer import, duplicate review and archiving workflow also needs end-to-end acceptance.
+
+## Merchant tests on December 16, 2026
+
+Two fresh trial owners used the registration form, a locally signed verification link, business naming, product creation and private preview at phone and desktop widths. Both reopened the product. The second account could not open the first preview. Verification bypassed email transit. The temporary browser database, three local accounts including the earlier preview workspace, and the sessions were removed. No real customer account was touched.
+
+- [Store merchant journey](../tests/Feature/ManagedWebsite/StoreMerchantJourneyTest.php) exercises two independent businesses with a shared SKU and handle, multipart uploads, bulk changes, CSV rollback, stock limits, archival and fresh sessions. Corrected the CSV movement ledger to record the difference from stock before the update.
+- [Website journey](../tests/Feature/ManagedWebsite/StoreWebsiteJourneyTest.php) exercises five fictional merchants with scoped preview, publishing, ZIP import, edits, login return and URL history. A renamed page now preserves link parameters and anchors. Invalid starter image paths fail on import.
+- [Trades journey](../tests/Feature/FieldService/SoloTradesJourneyTest.php) exercises two businesses with identical customer emails, a crew member, owner-only files, jobs and materials. The Documents controller now checks both active workspace and membership. Moving an appointment preserves duration. Clearing its schedule clears both timestamps. Canceled jobs remain in history. Invalid job links cannot create orphan materials.
+- [Consultation requests](../tests/Feature/Public/AssistedLaunchInquiryTest.php) check invalid input, stored rates, seat count and time allowances without issuing a charge or creating a login. The tests roll back fictional data and verify cleanup. The [landlord configuration tests](../tests/Feature/Tenancy/LandlordCommercialConfigurationTest.php) cover protection of saved trial and billing evidence.
+
+These tests used simulated paid eligibility and isolated databases. They establish specific functional results. Production access history, live integration behavior and human completion rates remain unverified.
 
 ## Measurement
 

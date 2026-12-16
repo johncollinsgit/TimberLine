@@ -66,7 +66,7 @@
         <p class="promise">Build your website, sell your products and <em>take care of your customers.</em></p>
         <div class="home-actions">
           <a class="journey" href="/platform/start?intent=store">Start an online store</a>
-          <a class="journey home-explore" href="/platform/contact?intent=walkthrough&amp;offer=private">Work with a developer</a>
+          <a class="journey home-explore" href="/platform/contact?intent=walkthrough&amp;offer=signature">Work with a developer</a>
         </div>
       </div>
       <div class="scene-controls" aria-label="Landscape animation controls">
@@ -303,8 +303,9 @@
     <div class="audience-copy">
       <p class="audience-name">Everbranch Service</p>
       <h1 id="aud-title-field">The job at the end <em>of the lane.</em></h1>
-      <p>A homeowner needs a new porch light. At Collins Upstate Electric, the note about the side gate travels with the quote, the electrician’s appointment, and the follow-up after the light is on.</p>
+      <p>Plumbers, electricians and other tradespeople can keep jobs, customer history, photos and materials together.</p>
       <a class="journey" href="#demo-field">Try the service call demo</a>
+      <a class="story-link" href="/platform/plans#plan-solo">See Solo Trades pricing</a>
     </div>
   </article>
   <article class="audience-panel" data-audience="properties" aria-labelledby="aud-title-properties" hidden>

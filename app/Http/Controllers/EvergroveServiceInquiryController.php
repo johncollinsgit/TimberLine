@@ -34,6 +34,18 @@ class EvergroveServiceInquiryController extends Controller
 
         $sourcePage = $this->nullableText($validated['source_page'] ?? $request->path(), 120);
 
+        // A consultation records the terms shown. It cannot grant access, transfer
+        // a subscription or approve a charge, even if the client posts prices.
+        $key = match ($sourcePage) {
+            'everbranch_walkthrough_solo' => 'solo',
+            'everbranch_walkthrough_signature', 'everbranch_walkthrough_private' => 'signature',
+            default => null,
+        };
+        $terms = $key ? config('product_surfaces.assisted_launches.'.$key) : null;
+        if ($terms) {
+            $request->validate(['pain_point' => ['required', 'string', 'max:5000']]);
+        }
+
         $inquiry = ServiceInquiry::query()->create([
             'name' => $this->text($validated['name'] ?? '', 190),
             'email' => strtolower($this->text($validated['email'] ?? '', 190)),
@@ -45,13 +57,18 @@ class EvergroveServiceInquiryController extends Controller
             'timeline' => $this->nullableText($validated['timeline'] ?? null, 80),
             'budget_range' => $this->nullableText($validated['budget_range'] ?? null, 80),
             'source_page' => $sourcePage,
-            'calculator_payload' => $this->calculatorPayload($request->input('calculator_payload')),
+            'calculator_payload' => $terms ? ['consultation' => [
+                ...$terms, 'currency' => 'USD', 'offer' => $key, 'setup_includes' => config('product_surfaces.setup_includes'),
+            ]] : $this->calculatorPayload($request->input('calculator_payload')),
             'status' => 'new',
         ]);
 
         $product = str_contains((string) $sourcePage, 'everbranch') ? 'Everbranch' : 'Evergrove';
         if ($product === 'Everbranch') {
             $requestType = str_contains((string) $sourcePage, 'walkthrough') ? 'meeting' : 'contact';
+            if ($terms) {
+                $requestType = $terms['name'].' consultation';
+            }
             $requester = trim((string) ($inquiry->company ?: $inquiry->name ?: 'New prospect'));
 
             try {

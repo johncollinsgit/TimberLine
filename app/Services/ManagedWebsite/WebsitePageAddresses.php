@@ -74,6 +74,17 @@ class WebsitePageAddresses
         }
     }
 
+    /** Match just this local path, leaving query strings, fragments and trailing slashes intact. */
+    private static function linkSuffix(mixed $url, string $slug): ?string
+    {
+        if (! is_string($url) || ! str_starts_with($url, '/'.$slug)) {
+            return null;
+        }
+        $suffix = substr($url, strlen($slug) + 1);
+
+        return preg_match('/^\/?(?:[?#].*)?$/D', $suffix) ? $suffix : null;
+    }
+
     public function change(TenantSite $site, TenantSitePage $page, User $actor, ?string $slug, bool $remove, int $expected): void
     {
         $websites = app(ManagedWebsiteService::class);
@@ -97,31 +108,47 @@ class WebsitePageAddresses
                 $aliases[] = $page->slug;
             }
             $book[$page->id] = ['slug' => $next, 'removed' => $remove, 'aliases' => array_values(array_unique(array_diff($aliases, [$next])))];
+            $previous = $version->settings['page_addresses'][$page->id] ?? [];
             $nav = [];
-            foreach ($version->navigation ?? [] as $item) {
-                if ($item['url'] === '/'.$old) {
+            foreach ($version->navigation ?? [] as $position => $item) {
+                $suffix = self::linkSuffix($item['url'], $old);
+                if ($suffix !== null) {
                     if ($remove) {
-                        $book[$page->id]['menu_label'] = $item['label'];
+                        $book[$page->id]['menu_links'][] = ['label' => $item['label'], 'type' => $item['type'] ?? 'page',
+                            'position' => $position, 'suffix' => $suffix];
 
                         continue;
                     }
-                    $item['url'] = '/'.$next;
+                    $item['url'] = '/'.$next.$suffix;
                 }
                 $nav[] = $item;
             }
-            $previous = $version->settings['page_addresses'][$page->id] ?? [];
             if (! $remove && ! empty($previous['menu_label']) && count($nav) < 10) {
                 $nav[] = ['type' => 'page', 'url' => '/'.$next, 'label' => $previous['menu_label']];
             }
+            if (! $remove) {
+                foreach ($previous['menu_links'] ?? [] as $link) {
+                    if (count($nav) >= 10) {
+                        break;
+                    }
+                    array_splice($nav, $link['position'], 0, [['type' => $link['type'], 'label' => $link['label'], 'url' => '/'.$next.$link['suffix']]]);
+                }
+            }
+            $updates = ['navigation' => $nav];
             if ($old !== $next) {
+                $announcement = $version->settings['announcement'] ?? [];
+                $suffix = self::linkSuffix($announcement['url'] ?? null, $old);
+                if ($suffix !== null) {
+                    $updates['settings']['announcement'] = array_replace($announcement, ['url' => '/'.$next.$suffix]);
+                }
                 foreach ($site->pages()->with('draftVersion')->lockForUpdate()->get() as $other) {
                     if (! $draft = $other->draftVersion) {
                         continue;
                     }
                     $blocks = $draft->blocks;
                     array_walk_recursive($blocks, static function (&$value, $key) use ($old, $next) {
-                        if (in_array($key, ['url', 'cta_url'], true) && $value === '/'.$old) {
-                            $value = '/'.$next;
+                        if (in_array($key, ['url', 'cta_url'], true) && ($suffix = self::linkSuffix($value, $old)) !== null) {
+                            $value = '/'.$next.$suffix;
                         }
                     });
                     if ($blocks !== $draft->blocks) {
@@ -129,7 +156,7 @@ class WebsitePageAddresses
                     }
                 }
             }
-            $websites->saveSiteDraft($site, ['navigation' => $nav], $actor, $book);
+            $websites->saveSiteDraft($site, $updates, $actor, $book);
             $websites->recordEvent($site, $page, $actor, $remove ? 'page.removal_staged' : 'page.address_saved', ['from' => $old, 'to' => $next]);
         });
     }

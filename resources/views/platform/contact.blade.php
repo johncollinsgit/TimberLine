@@ -2,9 +2,14 @@
     $content = is_array($contact ?? null) ? $contact : [];
     $intentValue = in_array(($intent ?? ''), ['contact', 'sales', 'walkthrough'], true) ? (string) $intent : 'contact';
     $isWalkthrough = $intentValue === 'walkthrough';
-    $privateOffer = $isWalkthrough && request('offer') === 'private';
+    $assistedKey = $isWalkthrough ? match (request('offer')) {
+        'solo' => 'solo',
+        'signature', 'private' => 'signature',
+        default => null,
+    } : null;
+    $assisted = $assistedKey ? config('product_surfaces.public_plans.cards.'.$assistedKey) : null;
     $branchKey = request('module');
-    $branch = $privateOffer && is_string($branchKey) && array_key_exists($branchKey, config('branch_examples', []))
+    $branch = $assisted && is_string($branchKey) && array_key_exists($branchKey, config('branch_examples', []))
         ? config('module_catalog.modules.'.$branchKey.'.display_name') : null;
     $brandAssets = (array) config('everbranch.brand_assets', []);
     $brandAssetVersion = (string) ($brandAssets['cache_tag'] ?? 'eb1');
@@ -23,10 +28,12 @@
 
         <section class="fb-contact-panel fb-contact-panel--page" aria-label="Contact Everbranch" data-reveal data-premium-surface>
             <div>
-                @if($privateOffer)
-                    <p class="fb-section-kicker">Everbranch Private</p>
-                    <h1 class="fb-contact-title">Work with a developer</h1>
-                    <p class="fb-contact-summary">$499 guided launch · $299/month<br>Includes up to two hours of developer time each month. Larger projects quoted separately.</p>
+                @if($assisted)
+                    <p class="fb-section-kicker">{{ $assisted['name'] }}</p>
+                    <h1 class="fb-contact-title">{{ $assistedKey === 'solo' ? 'Plan your setup with John' : 'Work with a developer' }}</h1>
+                    @if($assistedKey === 'solo')<p class="mt-2">{{ config('product_surfaces.assisted_launches.solo.audience') }}</p>@endif
+                    <p class="fb-contact-summary"><strong>{{ $assisted['price_display'] }}</strong><br>{{ $assisted['summary'] }}</p>
+                    <p class="mt-3">{{ $assisted['support'] }} Larger projects are quoted separately.</p>
                 @else
                 <p class="fb-section-kicker">Contact</p>
                 <h1 class="fb-contact-title">{{ $isWalkthrough ? 'Let’s take a look.' : 'Let’s talk.' }}</h1>
@@ -39,8 +46,8 @@
             </div>
 
             @include('platform.partials.contact-form', [
-                'sourcePage' => $isWalkthrough ? 'everbranch_walkthrough' : 'everbranch_contact',
-                'submitLabel' => $privateOffer ? 'Request a consultation' : ($isWalkthrough ? 'Request a meeting' : 'Send message'),
+                'sourcePage' => $assistedKey ? 'everbranch_walkthrough_'.$assistedKey : ($isWalkthrough ? 'everbranch_walkthrough' : 'everbranch_contact'),
+                'submitLabel' => $assisted ? 'Request a consultation' : ($isWalkthrough ? 'Request a meeting' : 'Send message'),
             ])
         </section>
     </main>

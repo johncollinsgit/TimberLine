@@ -270,6 +270,7 @@ class TenantModuleCatalogService
     {
         $offer = (array) config('module_catalog.offers.standard', []);
         $store = (array) config('module_catalog.offers.store', []);
+        $solo = (array) config('product_surfaces.assisted_launches.solo');
         $includedKeys = (array) ($offer['included_module_keys'] ?? []);
         $modules = [];
         foreach ($this->storeVisibleModuleDefinitions('public_site') as $moduleKey => $definition) {
@@ -278,6 +279,7 @@ class TenantModuleCatalogService
             }
             $productMetadata = $this->moduleProductMetadata($moduleKey, $definition);
             $inStore = in_array($moduleKey, $store['included_module_keys'] ?? [], true);
+            $inSolo = in_array($moduleKey, $solo['module_keys'] ?? [], true);
 
             $modules[] = [
                 'key' => $moduleKey,
@@ -294,8 +296,8 @@ class TenantModuleCatalogService
                 'required_integrations_label' => (string) ($productMetadata['required_integrations_label'] ?? 'No required integration'),
                 'mobile_relevance' => (string) ($productMetadata['mobile_relevance'] ?? 'not_mobile_specific'),
                 'mobile_relevance_label' => (string) ($productMetadata['mobile_relevance_label'] ?? 'Not mobile-specific'),
-                'pricing_impact_label' => $inStore ? 'Included with Everbranch Store' : 'Discuss with Everbranch Private',
-                'entitlement_requirement_label' => $inStore ? 'Included with an active Store plan' : 'Confirm setup and pricing with your developer',
+                'pricing_impact_label' => $inStore ? 'Included with Everbranch Store' : ($inSolo ? 'Included with Solo Trades' : 'Discuss with Everbranch Signature'),
+                'entitlement_requirement_label' => $inStore ? 'Included with an active Store plan' : ($inSolo ? 'Solo Trades setup for one person' : 'Confirm setup and pricing with your developer'),
                 'buyer_setup' => is_array($productMetadata['buyer_setup'] ?? null) ? (array) $productMetadata['buyer_setup'] : [],
                 'dependencies' => $this->publicDependencyLabels((array) ($definition['dependencies'] ?? [])),
                 'is_standalone' => ((array) ($definition['dependencies'] ?? [])) === [],
@@ -306,7 +308,7 @@ class TenantModuleCatalogService
                 'status' => strtolower(trim((string) ($definition['status'] ?? 'disabled'))),
                 'billing_mode' => strtolower(trim((string) ($definition['billing_mode'] ?? 'unavailable'))),
                 'channels' => array_values(array_map('strval', (array) ($definition['channels'] ?? []))),
-                'included_in_plans' => $inStore ? ['standard', 'store'] : ['standard'],
+                'included_in_plans' => ['standard', ...($inStore ? ['store'] : []), ...($inSolo ? ['solo'] : [])],
                 'market_state' => strtoupper(trim((string) ($definition['market_state'] ?? 'INTERNAL_ONLY'))),
                 'cta_routing' => strtolower(trim((string) ($definition['cta_routing'] ?? 'none'))),
             ];
@@ -316,6 +318,10 @@ class TenantModuleCatalogService
             'key' => 'store',
             'display_name' => $store['name'],
             'included_modules' => array_column(array_filter($modules, fn (array $row): bool => in_array('store', $row['included_in_plans'], true)), 'display_name'),
+        ], [
+            'key' => 'solo',
+            'display_name' => $solo['name'],
+            'included_modules' => array_column(array_filter($modules, fn (array $row): bool => in_array('solo', $row['included_in_plans'], true)), 'display_name'),
         ], [
             'key' => 'standard',
             'display_name' => (string) ($offer['name'] ?? 'Everbranch Simple'),
