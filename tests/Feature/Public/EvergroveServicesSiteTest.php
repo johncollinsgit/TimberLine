@@ -61,7 +61,7 @@ test('evergrove public host renders the services site', function (): void {
         ->assertSee('data-clickable-details-card', false)
         ->assertSeeText('Job notes live in texts')
         ->assertSeeText('Quotes need babysitting')
-        ->assertSeeText('Website and software project estimate')
+        ->assertSeeText('Project estimator')
         ->assertDontSeeText('Less Problems. More peace. The one place to run your business.');
 });
 
@@ -70,7 +70,7 @@ test('everbranch public host keeps the everbranch product surface', function ():
         ->assertOk()
         ->assertViewIs('platform.watercolor-home')
         ->assertSeeText('A companion for your business')
-        ->assertDontSeeText('Website and software project estimate');
+        ->assertDontSeeText('Project estimator');
 });
 
 test('everbranch contact page stores messages in the landlord queue', function (): void {
@@ -165,9 +165,14 @@ test('evergrove calculator pages render by tool path', function (): void {
     $this->get('http://evergrovesoftware.com/tools/project-estimate')
         ->assertOk()
         ->assertSee('brand/evergrove-logo.png?v=eg3', false)
-        ->assertSeeText('Website and software project estimate')
+        ->assertSeeText('Project estimator')
         ->assertSee('data-tool-key="project_estimate"', false)
-        ->assertSeeText('Estimated build range');
+        ->assertSeeText('Your estimate')
+        ->assertSeeText('3D product modeling')
+        ->assertSeeText('On-site shorts')
+        ->assertSeeText('Everbranch Enterprise')
+        ->assertSeeText('Device repair')
+        ->assertDontSeeText('Example Tool');
 
     $this->get('http://evergrovesoftware.com/tools/ai-roi')
         ->assertOk()
@@ -241,4 +246,13 @@ test('landlord operator can review service messages', function (): void {
         ->get(route('landlord.messages.index'))
         ->assertOk()
         ->assertSeeText('Messages & Inquiries');
+});
+
+test('evergrove policy pages retain service navigation and support', function (): void {
+    foreach (['privacy', 'terms', 'sms-terms', 'support'] as $page) {
+        $this->get('http://evergrovesoftware.com/'.$page)->assertOk()
+            ->assertSee('href="/tools/project-estimate"', false)
+            ->assertSee('href="/support"', false);
+    }
+    $this->get('http://evergrovesoftware.com/support')->assertSeeText('Start a new request');
 });

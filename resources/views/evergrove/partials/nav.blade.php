@@ -2,7 +2,7 @@
     $brandAssets = (array) config('evergrove.brand_assets', []);
     $assetVersion = (string) ($brandAssets['cache_tag'] ?? 'eg3');
     $lockup = asset((string) ($brandAssets['lockup'] ?? 'brand/evergrove-logo.png')).'?v='.$assetVersion;
-    $navigationLinks = ['/#services' => 'What We Build', '/#everbranch' => 'Everbranch', '/book' => 'Book'];
+    $navigationLinks = ['/#services' => 'What We Build', '/#everbranch' => 'Everbranch', '/tools/project-estimate' => 'Estimate', '/book' => 'Book'];
 @endphp
 
 <header class="eg-site-header">

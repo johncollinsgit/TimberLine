@@ -1,10 +1,11 @@
 @php
     $document = $document ?? 'privacy';
+    $isEvergrove = $brandName === 'Evergrove Software';
     $isPrivacy = $document === 'privacy';
     $isSupport = $document === 'support';
     $isSms = $document === 'sms';
     $title = match ($document) {
-        'support' => 'Everbranch Support',
+        'support' => $isEvergrove ? 'Evergrove Support' : 'Everbranch Support',
         'terms' => 'Terms of Use and End-User License Agreement',
         'sms' => 'SMS Messaging Terms',
         default => 'Privacy Policy',
@@ -25,6 +26,9 @@
     ])
 </head>
 <body class="eg-public-body eg-public-body--launch eg-legal-body">
+    @if($isEvergrove)
+        @include('evergrove.partials.nav')
+    @else
     <header class="eg-legal-header">
         <a href="{{ $homeUrl }}" class="eg-legal-brand" aria-label="{{ $brandName }} home">
             <img src="{{ $lockup }}" alt="{{ $brandName }}" />
@@ -37,12 +41,17 @@
             <a href="{{ $homeUrl }}">Home</a>
         </nav>
     </header>
+    @endif
 
     <main class="eg-legal-main">
         <header class="eg-legal-intro">
             <p class="eg-kicker">Everbranch by Evergrove Software LLC</p>
             <h1>{{ $title }}</h1>
             @if($isSupport)
+                @if($isEvergrove)
+                    <p>For a website, repair, media or software project, reply to your original email or <a href="mailto:hello@evergrovesoftware.com">email John</a> with your project name. Leave out passwords and access codes.</p>
+                    <p><a href="/book">Start a new request</a></p>
+                @endif
                 <p>Help for Everbranch workspace owners, managers, and field teams.</p>
             @else
                 <p>Effective {{ $effectiveDate }}</p>
@@ -208,6 +217,9 @@
         </section>
     </main>
 
+    @if($isEvergrove)
+        @include('evergrove.partials.footer')
+    @else
     <footer class="eg-legal-footer">
         <span>&copy; {{ now()->year }} Evergrove Software LLC</span>
         <a href="{{ route('legal.support') }}">Support</a>
@@ -215,5 +227,6 @@
         <a href="{{ route('legal.terms') }}">Terms</a>
         <a href="{{ route('legal.sms') }}">SMS terms</a>
     </footer>
+    @endif
 </body>
 </html>

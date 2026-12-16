@@ -452,7 +452,7 @@
                     <h2>From practical website to working product.</h2>
                     <p>We can start with a focused website, a better handoff, or a full internal tool. Everbranch is our proof that we can take a messy operational need all the way to a usable product.</p>
                 </div>
-                <div class="eg-mini-tools" data-reveal>
+                <div id="tools" class="eg-mini-tools" data-reveal>
                     @foreach($tools as $key => $tool)
                         @php
                             $routeName = match ((string) $key) {

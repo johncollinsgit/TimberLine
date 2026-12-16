@@ -74,9 +74,9 @@ return [
     'tools' => [
         'project_estimate' => [
             'slug' => 'project-estimate',
-            'title' => 'Website and software project estimate',
-            'summary' => 'Estimate a realistic planning range for a website, custom portal, Laravel app, or automation build.',
-            'result_label' => 'Estimated build range',
+            'title' => 'Project estimator',
+            'summary' => 'Plan a website, video, product model, software project, Everbranch rollout or device repair.',
+            'result_label' => 'Your estimate',
         ],
         'ai_roi' => [
             'slug' => 'ai-roi',

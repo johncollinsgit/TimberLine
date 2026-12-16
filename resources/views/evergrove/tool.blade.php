@@ -23,7 +23,7 @@
     <main class="eg-tool-page">
         <section class="eg-tool-hero" aria-label="Calculator overview">
             <a href="/#tools" class="eg-text-link">Back to Evergrove tools</a>
-            <p class="eg-kicker">Example Tool</p>
+            <p class="eg-kicker">Planning tool</p>
             <h1>{{ $tool['title'] ?? 'Calculator' }}</h1>
             <p>{{ $tool['summary'] ?? '' }}</p>
         </section>
@@ -36,74 +36,65 @@
                             <div class="grid gap-4 md:grid-cols-2">
                                 <label class="block text-sm font-semibold text-[var(--fb-text-primary)]">
                                     Hours repeated weekly
-                                    <input data-calc-input="hours" type="number" min="0" step="1" value="8" class="fb-input mt-2" />
+                                    <input data-calc-input="hours" type="number" min="0" required max="10000" step="0.01" value="8" class="fb-input mt-2" />
                                 </label>
                                 <label class="block text-sm font-semibold text-[var(--fb-text-primary)]">
                                     Loaded hourly cost
-                                    <input data-calc-input="hourly" type="number" min="0" step="5" value="55" class="fb-input mt-2" />
+                                    <input data-calc-input="hourly" type="number" min="0" required max="10000" step="0.01" value="55" class="fb-input mt-2" />
                                 </label>
                             </div>
                             <div class="grid gap-4 md:grid-cols-2">
                                 <label class="block text-sm font-semibold text-[var(--fb-text-primary)]">
                                     Automatable percent
-                                    <input data-calc-input="percent" type="number" min="0" max="100" step="5" value="45" class="fb-input mt-2" />
+                                    <input data-calc-input="percent" type="number" min="0" required max="100" step="1" value="45" class="fb-input mt-2" />
                                 </label>
                                 <label class="block text-sm font-semibold text-[var(--fb-text-primary)]">
                                     Monthly tool cost estimate
-                                    <input data-calc-input="cost" type="number" min="0" step="25" value="250" class="fb-input mt-2" />
+                                    <input data-calc-input="cost" type="number" min="0" required max="1000000" step="0.01" value="250" class="fb-input mt-2" />
                                 </label>
                             </div>
                         @elseif($toolKey === 'automation_savings')
                             <div class="grid gap-4 md:grid-cols-2">
                                 <label class="block text-sm font-semibold text-[var(--fb-text-primary)]">
                                     Manual handoffs per week
-                                    <input data-calc-input="handoffs" type="number" min="0" step="1" value="40" class="fb-input mt-2" />
+                                    <input data-calc-input="handoffs" type="number" min="0" required max="1000000" step="1" value="40" class="fb-input mt-2" />
                                 </label>
                                 <label class="block text-sm font-semibold text-[var(--fb-text-primary)]">
                                     Minutes per handoff
-                                    <input data-calc-input="minutes" type="number" min="0" step="1" value="12" class="fb-input mt-2" />
+                                    <input data-calc-input="minutes" type="number" min="0" required max="1000000" step="0.01" value="12" class="fb-input mt-2" />
                                 </label>
                             </div>
                             <div class="grid gap-4 md:grid-cols-2">
                                 <label class="block text-sm font-semibold text-[var(--fb-text-primary)]">
                                     Loaded hourly cost
-                                    <input data-calc-input="hourly" type="number" min="0" step="5" value="45" class="fb-input mt-2" />
+                                    <input data-calc-input="hourly" type="number" min="0" required max="10000" step="0.01" value="45" class="fb-input mt-2" />
                                 </label>
                                 <label class="block text-sm font-semibold text-[var(--fb-text-primary)]">
                                     Automation coverage percent
-                                    <input data-calc-input="percent" type="number" min="0" max="100" step="5" value="55" class="fb-input mt-2" />
+                                    <input data-calc-input="percent" type="number" min="0" required max="100" step="1" value="55" class="fb-input mt-2" />
                                 </label>
                             </div>
                         @else
+                            @include('evergrove.partials.project-fields')
+                        @endif
+
+                        @if($toolKey !== 'project_estimate')
                             <div class="grid gap-4 md:grid-cols-2">
-                                <label class="block text-sm font-semibold text-[var(--fb-text-primary)]">
-                                    Pages or primary screens
-                                    <input data-calc-input="screens" type="number" min="1" step="1" value="8" class="fb-input mt-2" />
-                                </label>
-                                <label class="block text-sm font-semibold text-[var(--fb-text-primary)]">
-                                    Custom workflows
-                                    <input data-calc-input="workflows" type="number" min="0" step="1" value="3" class="fb-input mt-2" />
+                                @if($toolKey === 'automation_savings')
+                                    <label class="block text-sm font-semibold">Monthly software cost ($)
+                                        <input data-calc-input="cost" type="number" required min="0" max="1000000" step="0.01" value="0" class="fb-input mt-2" />
+                                    </label>
+                                @endif
+                                <label class="block text-sm font-semibold">One-time setup ($)
+                                    <input data-calc-input="setup" type="number" required min="0" max="10000000" step="0.01" value="0" class="fb-input mt-2" />
                                 </label>
                             </div>
-                            <div class="grid gap-4 md:grid-cols-2">
-                                <label class="block text-sm font-semibold text-[var(--fb-text-primary)]">
-                                    Integrations
-                                    <input data-calc-input="integrations" type="number" min="0" step="1" value="2" class="fb-input mt-2" />
-                                </label>
-                                <label class="block text-sm font-semibold text-[var(--fb-text-primary)]">
-                                    Data migration complexity
-                                    <select data-calc-input="complexity" class="fb-input mt-2">
-                                        <option value="1">Low</option>
-                                        <option value="1.25" selected>Medium</option>
-                                        <option value="1.6">High</option>
-                                    </select>
-                                </label>
-                            </div>
+                            <a href="/tools/project-estimate?service=software" class="eg-text-link">Estimate a custom build</a>
                         @endif
 
                         <div class="border border-[var(--fb-border)] bg-[var(--fb-surface-subtle)] p-5">
                             <p class="text-xs font-semibold uppercase tracking-[0.16em] text-[var(--fb-text-muted)]">{{ $tool['result_label'] ?? 'Estimated result' }}</p>
-                            <p data-calc-result class="mt-2 text-3xl font-semibold text-[var(--fb-text-primary)]">$0</p>
+                            <p data-calc-result aria-live="polite" class="mt-2 text-3xl font-semibold text-[var(--fb-text-primary)]">Choose your inputs</p>
                             <p data-calc-note class="mt-2 text-sm text-[var(--fb-text-secondary)]">Adjust the inputs to frame the discussion.</p>
                         </div>
                     </div>
@@ -187,76 +178,8 @@
             </div>
         </section>
     </main>
+    @include('evergrove.partials.footer')
 
-    <script>
-        (() => {
-            const root = document.querySelector('[data-evergrove-calculator]');
-            if (!root) return;
 
-            const formPayload = document.querySelector('[data-calc-payload]');
-            const resultEl = root.querySelector('[data-calc-result]');
-            const noteEl = root.querySelector('[data-calc-note]');
-            const toolKey = root.dataset.toolKey || 'project_estimate';
-
-            const money = (value) => new Intl.NumberFormat('en-US', {
-                style: 'currency',
-                currency: 'USD',
-                maximumFractionDigits: 0,
-            }).format(Math.max(0, value || 0));
-
-            const value = (key) => {
-                const input = root.querySelector(`[data-calc-input="${key}"]`);
-                return Number.parseFloat(input?.value || '0') || 0;
-            };
-
-            const calculate = () => {
-                let low = 0;
-                let high = 0;
-                let note = '';
-                const inputs = {};
-
-                root.querySelectorAll('[data-calc-input]').forEach((input) => {
-                    inputs[input.dataset.calcInput] = input.value;
-                });
-
-                if (toolKey === 'ai_roi') {
-                    const gross = value('hours') * value('hourly') * 4.33 * (value('percent') / 100);
-                    low = gross * 0.7 - value('cost');
-                    high = gross * 1.15 - value('cost');
-                    note = 'Monthly planning value after estimated tool cost.';
-                } else if (toolKey === 'automation_savings') {
-                    const hours = value('handoffs') * value('minutes') / 60;
-                    const annual = hours * value('hourly') * 52 * (value('percent') / 100);
-                    low = annual * 0.75;
-                    high = annual * 1.2;
-                    note = 'Annual labor value before implementation cost.';
-                } else {
-                    const base = 1800 + value('screens') * 350 + value('workflows') * 950 + value('integrations') * 1250;
-                    low = base * value('complexity');
-                    high = low * 1.65;
-                    note = 'Build range for planning. Discovery narrows scope.';
-                }
-
-                resultEl.textContent = `${money(low)} - ${money(high)}`;
-                noteEl.textContent = note;
-
-                if (formPayload) {
-                    formPayload.value = JSON.stringify({
-                        tool: toolKey,
-                        inputs,
-                        low: Math.round(low),
-                        high: Math.round(high),
-                        note,
-                    });
-                }
-            };
-
-            root.querySelectorAll('[data-calc-input]').forEach((input) => {
-                input.addEventListener('input', calculate);
-                input.addEventListener('change', calculate);
-            });
-            calculate();
-        })();
-    </script>
 </body>
 </html>
