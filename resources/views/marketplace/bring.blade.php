@@ -46,6 +46,8 @@
 .bring .bring-rail small{display:block;margin-top:.2rem}
 .bring .bring-rail .button{width:auto;min-height:44px}
 .bring .bring-rail [role=alert]{color:#912d22}
+.bring .bring-toggle{display:flex;flex-direction:row;align-items:center;gap:.65rem;background:#eff5ec;border:1px solid #b4cdbd;color:var(--leaf);padding:.7rem .9rem;font-weight:650;border-radius:10px;cursor:pointer}
+.bring .bring-toggle input[type=checkbox]{appearance:auto;accent-color:#153c2a;width:24px;min-width:24px;height:24px;margin:0}
 .bring .bring-action{border:none;background:none;font:inherit;font-weight:600;color:var(--leaf);padding:.6rem 0;text-decoration:underline;text-underline-offset:.24rem}
 .bring .bring-manage{border-top:1px solid var(--line);padding:1rem 0}
 .bring .bring-manage summary{cursor:pointer;font-weight:650;padding:.5rem 0}
@@ -127,8 +129,7 @@
                         <label>Show<select id="bring-show"><option value="">Everything</option><option value="yes">Chosen</option><option value="no">Left out</option></select></label>
                     </div>
                     <div class="bring-line bring-tools">
-                        <button type="button" class="bring-action" id="bring-all">Select all matching</button>
-                        <button type="button" class="bring-action" id="bring-none">Exclude matching</button>
+                        <label class="bring-toggle"><input id="bring-all" type="checkbox"> Select all shown on this page</label>
                         <button type="button" class="bring-action" id="bring-undo" disabled>Undo</button>
                         <span role="status" id="bring-matches"></span>
                     </div>

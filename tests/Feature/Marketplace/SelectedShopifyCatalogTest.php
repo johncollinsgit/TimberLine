@@ -246,7 +246,7 @@ test('owner sees catalog availability independently from channel approval and se
     config(['evergrove_channel.client_secret' => 'fixture-only']);
     $this->withSession(['marketplace_identity' => $this->owner->id]);
     $this->get($this->manage)->assertOk()->assertSeeText('Catalog connected')->assertSeeText('Connect Shopify')
-        ->assertSeeText('Handmade bowl')->assertSeeText('Select all shown on this page')->assertSee('aria-checked="false"', false)
+        ->assertSee('data-review-selection', false)->assertSeeText('Handmade bowl')->assertSeeText('Select all shown on this page')->assertSee('aria-checked="false"', false)
         ->assertSee('name="variants[]"', false)->assertSee('name="share"', false)->assertDontSee('fictional-token');
     $install = app(\App\Services\Marketplace\EvergroveChannelInstallation::class);
     $install->prepare($this->maker, $this->owner->id);
@@ -275,4 +275,16 @@ test('a maker must explicitly check variants before sharing and can never import
         $this->post($this->manage, $form + ['variants' => ['172', '177']])->assertRedirect($this->manage);
     }
     expect(ChannelVariant::orderBy('variant_id')->pluck('variant_id')->map(fn ($id) => (string) $id)->all())->toBe(['172', '177']);
+});
+
+test('a selection from another channel never changes the Retail catalog being submitted', function () {
+    config(['evergrove_channel.client_secret' => 'fixture-only']);
+    $this->withSession(['marketplace_identity' => $this->owner->id]);
+    $this->post($this->manage, ['variant' => '172', 'share' => '1'])->assertRedirect();
+    $model = ChannelVariant::where('maker_id', $this->maker->id)->firstOrFail();
+    $installation = \App\Models\Marketplace\Operation::create(['uuid' => (string) \Illuminate\Support\Str::uuid(), 'subject_id' => $this->maker->id,
+        'kind' => 'mm_direct_store_install', 'status' => 'connected', 'payload' => ['domain' => 'second.myshopify.com']]);
+    $copy = $model->replicate();
+    $copy->fill(['title' => 'ZZ other shop', 'variant_id' => '4444', 'shopify_store_id' => null, 'channel_installation_id' => $installation->id, 'shop_domain' => 'second.myshopify.com'])->save();
+    $this->get($this->manage)->assertOk()->assertViewHas('domain', 'preview.myshopify.com')->assertSeeText('ZZ other shop');
 });

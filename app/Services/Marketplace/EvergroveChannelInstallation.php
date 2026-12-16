@@ -80,6 +80,47 @@ class EvergroveChannelInstallation
         return $row?->status;
     }
 
+    public const PUBLISHED = 'query MarketPublished($id:ID!) { publishedProductsCount(publicationId:$id) { count precision } }';
+
+    /** Only public maker details are exposed in the signed admin frame. */
+    public function panel(string $domain): array
+    {
+        $row = $this->installation($domain)->first();
+        $state = $this->state($domain);
+        $panel = ['shop' => $domain, 'state' => $state, 'direct' => $row?->kind === 'mm_direct_store_install', 'profile' => null,
+            'visible' => 0, 'checkoutSelected' => false, 'sandbox' => false];
+        if (! in_array($state, ['connected', 'prepared', 'renewal_required'], true) || ($row?->payload['domain'] ?? null) !== $domain) {
+            return $panel;
+        }
+        $maker = Maker::where('status', 'approved')->find($row->payload['maker_id'] ?? 0);
+        if (! $maker || ($panel['direct'] ? (int) $row->subject_id !== $maker->id : (int) ($row->payload['tenant_id'] ?? 0) !== (int) $maker->tenant_id)) {
+            $panel['state'] = 'review';
+
+            return $panel;
+        }
+        $panel['profile'] = ['id' => $maker->id, 'name' => $maker->name, 'slug' => $maker->slug, 'retail' => $maker->hasRetailFeeBenefit()];
+        if ($state === 'connected') {
+            $items = ChannelVariant::publiclyVisible()->where('maker_id', $maker->id)->where('shop_domain', $domain);
+            $panel['visible'] = ($panel['direct'] ? $items->where('channel_installation_id', $row->id) : $items->where('shopify_store_id', $row->subject_id))->distinct()->count('product_id');
+            $panel['sandbox'] = ($row->payload['mode'] ?? null) === 'test';
+            $panel['checkoutSelected'] = config('evergrove_channel.paid_enabled') && in_array($row->id, \App\Models\Marketplace\Setting::find(1)?->readiness['live_shopify_installations'] ?? [], true);
+        }
+
+        return $panel;
+    }
+
+    public function publicationCount(string $token): array
+    {
+        $domain = $this->signedShop($token);
+        $settings = $this->settings($domain);
+        abort_unless(($settings['enabled'] ?? false) && filled($settings['publication_gid'] ?? null), 423);
+        $result = app(MarketplaceHostedShopify::class)->graph($domain, $settings, self::PUBLISHED, ['id' => $settings['publication_gid']]);
+        $count = $result['publishedProductsCount'] ?? [];
+        abort_unless(is_int($count['count'] ?? null) && $count['count'] >= 0 && in_array($count['precision'] ?? null, ['EXACT', 'AT_LEAST'], true), 503);
+
+        return ['count' => $count['count'], 'exact' => $count['precision'] === 'EXACT'];
+    }
+
     public function makerStatus(Maker $maker, ShopifyStore $store): string
     {
         $row = $this->installation($store->shop_domain)->first();
@@ -139,8 +180,8 @@ class EvergroveChannelInstallation
                 abort_unless($store->shop_domain === $domain && (int) $row->subject_id === (int) $store->id
                     && (int) ($row->payload['maker_id'] ?? 0) === (int) $maker->id
                     && (int) ($row->payload['tenant_id'] ?? 0) === (int) $maker->tenant_id
-                    && $row->status === 'prepared' && ($row->payload['confirm_by'] ?? 0) < now()->timestamp, 409);
-                $row->update(['payload' => [...$row->payload, 'owner_id' => $owner, 'staff' => $intent['staff'], 'confirm_by' => now()->addMinutes(30)->timestamp]]);
+                    && (($row->status === 'prepared' && ($row->payload['confirm_by'] ?? 0) < now()->timestamp) || $row->status === 'renewal_required'), 409);
+                $row->update(['status' => 'prepared', 'payload' => [...$row->payload, 'owner_id' => $owner, 'staff' => $intent['staff'], 'confirm_by' => now()->addMinutes(30)->timestamp]]);
 
                 return;
             }
@@ -247,7 +288,7 @@ class EvergroveChannelInstallation
                 abort_if(! empty($result['userErrors']) || blank(data_get($result, 'storefrontAccessToken.accessToken')), 423, 'Shopify could not issue channel storefront access.');
                 $storefront = $result['storefrontAccessToken']['accessToken'];
             }
-            $row->update(['status' => 'connected', 'payload' => [...$row->payload, ...$tokens, 'installed_at' => now()->timestamp,
+            $row->update(['status' => 'connected', 'payload' => [...$row->payload, ...$tokens, 'installed_at' => $row->status === 'connected' ? $row->payload['installed_at'] : now()->timestamp,
                 'storefront_token' => $storefront, 'shop_gid' => $shop['id'], 'publication_gid' => $publication, 'channel_gid' => $channel['id'],
                 'mode' => $shop['plan']['partnerDevelopment'] ? 'test' : 'live']]);
             if ($row->kind === 'mm_direct_store_install') {

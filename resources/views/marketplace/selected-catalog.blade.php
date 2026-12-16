@@ -28,9 +28,14 @@
                 </div>
                 @if($page)<strong class="ms-ok">Catalog connected</strong>@endif
             </div>
-            @if($direct->isEmpty())
+            @if($direct->isEmpty() || $page)
                 @if($channel === 'connected')
-                    <p class="ms-channel"><strong>Sales channel connected</strong> · Review checkout for each product in Shared products.</p>
+                    <p class="ms-channel"><strong>Sales channel connected</strong> · Choose products below and review their commission terms.</p>
+                    @if(config('evergrove_channel.paid_enabled'))
+                        <a class="text-link" href="https://admin.shopify.com/store/{{ Str::before($domain, '.') }}/charges/markets-makers/pricing_plans">Review Shopify billing</a>
+                    @else
+                        <p>Paid checkout is off until Shopify billing is verified.</p>
+                    @endif
                 @elseif(app(\App\Services\Marketplace\EvergroveChannelInstallation::class)->enabled())
                     <details class="ms-channel" @if(in_array($channel,['prepared','expired'], true) || !$domain || $channel === 'unlinked') open @endif>
                         <summary>Shopify sales channel <span>{{ match ($channel) { 'prepared'=>'Waiting for Shopify', 'expired'=>'Request expired', 'unavailable'=>'Check store access', default=>'Set up' } }}</span></summary>
@@ -58,7 +63,7 @@
     @endif
     @if($selected->total() || !$page)
     <details class="ms-group" @if(!$page || request()->has('selected')) open @endif>
-        <summary>Shared products <span>{{ $selected->total() }} {{ Str::plural('variant', $selected->total()) }}</span></summary>
+        <summary>Shared products &amp; drafts <span>{{ $selected->total() }} {{ Str::plural('variant', $selected->total()) }}</span></summary>
         @php
             $policy = \App\Services\Marketplace\PilotPolicy::current();
             $prices = \App\Services\Marketplace\MarketplaceRates::labels($policy);
@@ -69,12 +74,16 @@
                     · {{ $item->visible && $item->checked_at?->greaterThanOrEqualTo(now()->subHour()) ? 'Shared' : ($item->channel_installation_id && $item->snapshot && !$item->visible ? 'Private' : 'Awaiting source confirmation') }}</p>
                 @if(!$item->channel_installation_id)<button class="button compact secondary">Remove variant</button>@endif
             </form>
-            @if((!$item->channel_installation_id || config('evergrove_channel.paid_enabled')) && in_array($item->shop_domain, $enabledShops, true) && $item->visible && $item->checked_at?->greaterThanOrEqualTo(now()->subHour()))
+            @if(in_array($item->shop_domain, $enabledShops, true) && $item->visible && $item->checked_at?->greaterThanOrEqualTo(now()->subHour()))
+                @if(in_array($channels->receiptKey($item, $channels::terms($policy)), $receipts, true))
+                    <p>Commission terms accepted. <a class="text-link" href="{{ route('marketplace.public.maker.setup',$maker->id) }}">Check seller setup</a></p>
+                @else
                 <form method="post" action="{{ route('marketplace.public.selected-catalog.fulfillment', [$maker->id, $item->id]) }}">@csrf
                     <input type="hidden" name="terms" value="{{ \App\Services\Marketplace\StoreOrderChannels::terms($policy) }}">
-                    <label class="check"><input type="checkbox" name="accept" value="1" required>Accept the Shopify checkout terms for this variant. Shopify pays my store and charges its payment processing fees. I owe Markets &amp; Makers {{ $prices['standard'] }} of net merchandise ({{ $prices['retail'] }} with a verified Retail benefit). No per-item fee. Refunded merchandise reduces the commission. No additional marketplace processing charge applies.</label>
-                    <button class="button secondary">Enable Shopify checkout</button>
+                    <label class="check"><input type="checkbox" name="accept" value="1" required>Shopify pays my store. My processor charges card fees separately. I agree to a {{ $prices[$maker->hasRetailFeeBenefit() ? 'retail' : 'standard'] }} commission on net merchandise for this variant ({{ $prices['standard'] }} standard or {{ $prices['retail'] }} with verified Retail). No per-item fee. Refunded merchandise reduces the commission. No additional marketplace processing charge applies.</label>
+                    <button class="button secondary">Accept commission terms</button>
                 </form>
+                @endif
             @endif
             </div>
         @empty <p>Choose a product from your catalog to share it here.</p>
@@ -130,6 +139,7 @@
             <p hidden data-catalog-empty role="status">No matches on this page. Try another name or clear the filter.</p>
             @if($page['variants']->count() > count($shared))
                 <div class="ms-confirm">
+                    <button class="button secondary" type="button" data-review-selection hidden>Review selection</button>
                     <strong hidden data-selection-count aria-live="polite">0 selected</strong>
                     <button class="button" name="share" value="1">Share checked products</button>
                 </div>
@@ -142,6 +152,7 @@
         </section>
     @endif
     <nav class="ms-links" aria-label="Store tools">
+        <a href="{{ route('marketplace.public.maker.setup', $maker->id) }}">Seller setup</a>
         <a href="{{ route('marketplace.public.bring', $maker->id) }}">Bring your shop</a>
         <a href="{{ route('marketplace.public.channel.statement', $maker->id) }}">Shopify sales and commissions</a>
     </nav>

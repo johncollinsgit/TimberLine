@@ -38,8 +38,10 @@
         const count = selected().length;
         find('#bring-count').textContent = count + ' of ' + all.length + ' chosen';
         find('#bring-matches').textContent = matches.length ? matches.length + ' matching' : 'No matches. Try another filter.';
-        find('#bring-all').disabled = !matches.some(input => !input.checked);
-        find('#bring-none').disabled = !matches.some(input => input.checked);
+        const toggle = find('#bring-all');
+        toggle.disabled = !matches.length;
+        toggle.checked = !!matches.length && matches.every(input => input.checked);
+        toggle.indeterminate = !toggle.checked && matches.some(input => input.checked);
         find('[value=review]').disabled = count === 0;
         if (future) {
             future.disabled = count === 0;
@@ -98,8 +100,7 @@
         card.group.addEventListener('change', () => set(card.visible, card.group.checked));
         card.options.forEach(input => input.addEventListener('change', () => changed()));
     }
-    find('#bring-all').addEventListener('click', () => set(matches, true));
-    find('#bring-none').addEventListener('click', () => set(matches, false));
+    find('#bring-all').addEventListener('change', event => set(matches, event.target.checked));
     undo.addEventListener('click', () => {
         all.forEach(input => input.checked = previous.has(input.value));
         previous = null;

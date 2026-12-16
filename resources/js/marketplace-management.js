@@ -177,6 +177,8 @@ if (selection && selection.querySelector('[data-selection-count]')) {
     const all = selection.querySelector('[data-select-matching]');
     const count = selection.querySelector('[data-selection-count]');
     const submit = selection.querySelector('button[name="share"]');
+    const search = document.querySelector('[data-catalog-search]');
+    const review = selection.querySelector('[data-review-selection]');
     const shown = () => choices.filter(input => !input.closest('[data-catalog-item]').hidden);
     function refreshSelection() {
         const visible = shown();
@@ -187,12 +189,23 @@ if (selection && selection.querySelector('[data-selection-count]')) {
         all.hidden = !visible.length;
         const every = visible.length > 0 && visible.every(input => input.checked);
         all.setAttribute('aria-checked', every ? 'true' : visible.some(input => input.checked) ? 'mixed' : 'false');
-        submit.disabled = !picked.length;
+        submit.disabled = !picked.length || filtered > 0;
+        review.hidden = !filtered;
+        review.textContent = 'Clear filter and review';
     }
     all.addEventListener('click', () => {
         const checked = all.getAttribute('aria-checked') !== 'true';
         for (const input of shown()) input.checked = checked;
         refreshSelection();
+    });
+    review.addEventListener('click', () => {
+        search.value = '';
+        search.dispatchEvent(new Event('input'));
+        choices.find(input => input.checked)?.focus();
+    });
+    selection.addEventListener('submit', event => {
+        refreshSelection();
+        if (submit.disabled) event.preventDefault();
     });
     selection.addEventListener('change', refreshSelection);
     document.querySelector('[data-catalog-search]').addEventListener('input', refreshSelection);

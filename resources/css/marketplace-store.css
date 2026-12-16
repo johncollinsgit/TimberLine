@@ -103,3 +103,7 @@
     .mh-main .ms-list .ms-confirm { bottom:calc(72px + env(safe-area-inset-bottom)); padding:10px; font-size:14px; }
     .mh-main .ms-list .ms-confirm button { padding:10px; font-size:14px; min-width:0; }
 }
+
+.ms-list .ms-confirm { flex-wrap:wrap; }
+.ms-list .ms-confirm [hidden] { display:none!important; }
+.ms-status h2 { overflow-wrap:anywhere; }

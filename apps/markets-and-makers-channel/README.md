@@ -17,6 +17,14 @@ Direct channel checkout defaults to discovery only. For a paid release, configur
 
 For an attributed, verified paid receipt, the service calculates commission on net merchandise plus the per-unit fee. The usage worker posts only the delta for that receipt. Retries use the same permanent Shopify billing idempotency key. Partial and full refunds can generate negative usage. Tax-inclusive or ambiguous refunds stay in review. An App Events HTTP 202 is a submitted event. Verify the billing result in Shopify and reconcile partner payouts before recognizing cash. [Shopify App Pricing usage billing](https://shopify.dev/docs/apps/launch/billing/shopify-app-pricing/subscription-billing/setup-usage-charges)
 
+## Shopify admin experience
+
+The embedded account card uses the marketplace wordmark. The publisher can upload the 16 × 16 monochrome `navigation-icon.svg` and the existing `public/images/marketplace/markets-makers-mark.png` account artwork. Verify both in Shopify before distribution. Keep the app name **Markets & Makers**.
+
+A signed admin visit shows setup, expiry, or the connected maker’s dashboard. The published count comes from [Shopify’s publication count](https://shopify.dev/docs/api/admin-graphql/2026-10/queries/publishedProductsCount) with an authenticated shop token. The visible count uses distinct products that have a current, shared variant. Unknown counts remain unavailable until a successful retry. Publishing and payment readiness are independent.
+
+Verify that a Retail installation opens **Choose products** in the workspace catalog. Standalone installations open **Bring your shop**. Review the seller setup and the commission statement for the same maker. Verify disconnect with a disposable test installation only. Shopify owns the uninstall confirmation and the signed removal callback.
+
 ## Development store verification
 
 Use `evergrove-markets-makers-channel-qa.myshopify.com` (Shop ID `101596627251`) for QA. The app ID is `457023356929`. The existing QA connection is named `markets-and-makers-qa` and uses publication `gid://shopify/Publication/324272455987`. Its external account is the dedicated QA fixture. A live maker must authenticate their own marketplace account.

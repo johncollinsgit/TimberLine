@@ -44,7 +44,7 @@ class SelectedCatalogController extends Controller
         $row = ChannelVariant::publiclyVisible()->where('maker_id', $maker->id)->findOrFail($selection);
         app(\App\Services\Marketplace\StoreOrderChannels::class)->accept($row, $access->identity($request)->id, $data['terms']);
 
-        return redirect()->route('marketplace.public.selected-catalog', $maker->id)->with('status', 'Marketplace orders are connected to this variant.');
+        return redirect()->route('marketplace.public.selected-catalog', $maker->id)->with('status', 'Commission terms saved. Check seller setup for checkout availability.');
     }
 
     public function show(Request $request, int $id, MarketplaceAccess $access, ShopifySelectedCatalog $catalog)
@@ -74,18 +74,23 @@ class SelectedCatalogController extends Controller
         }
 
         $enabledShops = [];
-        foreach ($selected->pluck('shop_domain')->unique() as $domain) {
+        foreach ($selected->pluck('shop_domain')->unique() as $selectedDomain) {
             try {
-                $installed = app(\App\Services\Marketplace\MarketplaceHostedShopify::class)->settings($domain);
+                $installed = app(\App\Services\Marketplace\MarketplaceHostedShopify::class)->settings($selectedDomain);
                 if (($installed['enabled'] ?? false) && (int) $installed['maker_id'] === $maker->id) {
-                    $enabledShops[] = $domain;
+                    $enabledShops[] = $selectedDomain;
                 }
             } catch (ConnectionException|HttpExceptionInterface) {
                 continue;
             }
         }
 
-        return response()->view('marketplace.selected-catalog', compact('maker', 'page', 'state', 'selected', 'enabledShops', 'direct', 'channel', 'domain', 'shared'))
+        $terms = \App\Services\Marketplace\StoreOrderChannels::terms();
+        $channels = app(\App\Services\Marketplace\StoreOrderChannels::class);
+        $receipts = \App\Models\Marketplace\Operation::where('kind', 'hosted_store_terms')->where('subject_id', $maker->id)
+            ->where('status', 'accepted')->whereIn('uuid', $selected->getCollection()->map(fn ($row) => $channels->receiptKey($row, $terms)))->pluck('uuid')->all();
+
+        return response()->view('marketplace.selected-catalog', compact('maker', 'page', 'state', 'selected', 'enabledShops', 'direct', 'channel', 'domain', 'shared', 'receipts', 'channels'))
             ->header('Cache-Control', 'private, no-store');
     }
 

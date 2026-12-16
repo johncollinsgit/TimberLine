@@ -43,6 +43,7 @@ beforeEach(function () {
             $this->state->created++;
         }
         $data = match ($request['query']) {
+            EvergroveChannelInstallation::PUBLISHED => $request['variables']['id'] === 'gid://shopify/Publication/123' ? ['publishedProductsCount' => ['count' => 7, 'precision' => 'EXACT']] : [],
             \App\Services\Marketplace\DirectShopifyCatalog::OPTIONS => ['product' => $this->state->pages[$request['variables']['after']]],
             \App\Services\Marketplace\DirectShopifyCatalog::PAGE => [
                 'shop' => ['myshopifyDomain' => $this->shop, 'currencyCode' => 'USD'],
@@ -318,4 +319,22 @@ test('a signed Shopify return can recover an expired request only for its origin
     $this->postJson($this->url.'/connect', [], ['Authorization' => 'Bearer '.mmHostedSession($this->shop, ['sub' => '999'])])->assertForbidden();
     $this->postJson($this->url.'/connect', [], ['Authorization' => 'Bearer '.$token])->assertOk();
     expect($install->makerStatus($this->maker, $this->store))->toBe('connected');
+});
+
+test('embedded channel sends the connected owner to the right shop with authenticated publishing data and separate checkout', function () {
+    $this->maker->update(['private_details' => ['retail_fee_benefit' => ['verified_by' => 1, 'expires_at' => now()->addMonth()->toIso8601String()]]]);
+    $this->install->prepare($this->maker, 17);
+    $params = ['shop' => $this->shop, 'timestamp' => now()->timestamp];
+    $params['hmac'] = hash_hmac('sha256', http_build_query($params, '', '&', PHP_QUERY_RFC3986), config('evergrove_channel.client_secret'));
+    $home = $this->url.'?'.http_build_query($params);
+    $this->get($home)->assertOk()->assertSee('Confirm your shop')->assertSee('Fixture maker')->assertDontSee('fixture-admin');
+    $auth = ['Authorization' => 'Bearer '.mmHostedSession($this->shop)];
+    $panel = $this->postJson($this->url.'/connect', [], $auth)->assertOk()->json('panel');
+    expect($panel)->toContain('Shop connected', 'Choose products', '/maker/'.$this->maker->id.'/store-catalog', 'Checkout is off', '7.5%', 'Connection settings')
+        ->not->toContain('fixture-admin', 'Renew connection');
+    $this->get($home)->assertOk()->assertSee('Review seller setup')->assertSee('View my shop')->assertDontSee('fixture-storefront');
+    $this->postJson($this->url.'/publication')->assertUnauthorized();
+    $this->postJson($this->url.'/publication', [], $auth)->assertOk()->assertExactJson(['count' => 7, 'exact' => true]);
+    $this->maker->update(['status' => 'suspended']);
+    $this->get($home)->assertOk()->assertSee('Check your maker profile')->assertDontSee('Choose products');
 });
