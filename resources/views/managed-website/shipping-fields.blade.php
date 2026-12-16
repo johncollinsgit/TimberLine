@@ -2,15 +2,18 @@
     $shippingThreshold = (int) data_get($site->publishedSiteVersion?->settings, 'free_shipping_threshold_cents', 0);
     $shippingSubtotal = $cart->items->sum(fn ($item) => $item->variant->price_cents * $item->quantity);
 @endphp
-<fieldset id="website-shipping-fields" style="border:0;padding:0;margin:18px 0" data-rates-url="{{ route('managed-website.store.shipping-rates') }}" data-checkout-ready="{{ $checkoutReady ? 1 : 0 }}" data-threshold="{{ $shippingThreshold }}" data-subtotal="{{ $shippingSubtotal }}">
-    <legend style="font-weight:700;margin-bottom:12px">Delivery address</legend>
-    <label style="display:block;margin:10px 0">Recipient full name (defaults to your name)<input name="shipping_address[name]" autocomplete="shipping name" maxlength="190" style="display:block;width:100%;margin-top:5px;padding:10px;border:1px solid #b7c3b7;border-radius:5px"></label>
-    @foreach(['street1' => ['Street address', 'address-line1'], 'street2' => ['Apartment / suite', 'address-line2'], 'city' => ['City', 'address-level2'], 'state' => ['State', 'address-level1'], 'zip' => ['ZIP code', 'postal-code']] as $key => [$label, $autocomplete])
-        <label style="display:block;margin:10px 0">{{ $label }}<input @required($key !== 'street2') name="shipping_address[{{ $key }}]" autocomplete="{{ $autocomplete }}" @if($key === 'state') maxlength="2" @endif style="display:block;width:100%;margin-top:5px;padding:10px;border:1px solid #b7c3b7;border-radius:5px"></label>
+<fieldset id="website-shipping-fields" data-rates-url="{{ route('managed-website.store.shipping-rates') }}" data-checkout-ready="{{ $checkoutReady ? 1 : 0 }}" data-threshold="{{ $shippingThreshold }}" data-subtotal="{{ $shippingSubtotal }}" @if($selected === 'pickup') disabled hidden @endif>
+    <legend>Delivery address</legend>
+    <label>Recipient (if different)<input name="shipping_address[name]" autocomplete="shipping name" maxlength="190" value="{{ $fieldValue('shipping_address.name') }}"></label>
+    @foreach(['street1' => ['Street address', 'address-line1'], 'street2' => ['Apartment or suite (optional)', 'address-line2'], 'city' => ['City', 'address-level2'], 'state' => ['State', 'address-level1'], 'zip' => ['ZIP code', 'postal-code']] as $key => [$label, $autocomplete])
+        <label @class(['cart-address-half' => in_array($key, ['state', 'zip'])])>{{ $label }}
+            <input @required($key !== 'street2') name="shipping_address[{{ $key }}]" value="{{ $fieldValue('shipping_address.'.$key) }}" autocomplete="shipping {{ $autocomplete }}" @if($key === 'state') maxlength="2" autocapitalize="characters" placeholder="NY" @endif>
+        </label>
     @endforeach
-    <label style="display:block;margin:10px 0">Address type<select name="shipping_address[residential]" style="display:block;width:100%;margin-top:5px;padding:10px;border:1px solid #b7c3b7;border-radius:5px"><option value="1">Home / residential</option><option value="0">Business / commercial</option></select></label>
-    <label style="display:block;margin:10px 0">Delivery contact phone (needed for FedEx)<input type="tel" name="shipping_address[phone]" autocomplete="shipping tel" maxlength="40" style="display:block;width:100%;margin-top:5px;padding:10px;border:1px solid #b7c3b7;border-radius:5px"></label>
-    <p style="font-size:13px">Include a US phone number to compare FedEx options. Carrier transit estimates start after handoff.</p>
+    <div data-parcel-only @if($selected !== 'ship') hidden @endif>
+        <label>Address type<select name="shipping_address[residential]"><option value="1">Residential</option><option value="0" @selected($fieldValue('shipping_address.residential') === '0')>Business</option></select></label>
+        <label>Delivery phone for FedEx<input type="tel" name="shipping_address[phone]" autocomplete="shipping tel" maxlength="40" value="{{ $fieldValue('shipping_address.phone') }}"></label>
+    </div>
     <input type="hidden" name="shipping_address[country]" value="US">
     <button type="button" data-find-rates class="store-button sn-btn sn-btn-light" style="width:100%;margin-top:12px">Find shipping options</button>
     <div data-shipping-rates role="status" aria-live="polite" style="margin-top:12px"></div>
@@ -32,6 +35,8 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     function toggle() {
         reset(); fields.hidden = !delivers(); fields.disabled = !delivers(); finder.hidden = !ships();
+        form.querySelectorAll('[data-parcel-only],[data-shipping-summary]').forEach(el => el.hidden = !ships());
+        fields.querySelectorAll('[data-parcel-only] input,[data-parcel-only] select').forEach(el => el.disabled = !ships());
     }
     method.addEventListener('change', toggle);
     fields.addEventListener('input', event => { if (event.target.name?.startsWith('shipping_address[')) reset(); });

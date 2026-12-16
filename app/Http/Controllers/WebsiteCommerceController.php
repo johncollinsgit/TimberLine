@@ -630,7 +630,12 @@ class WebsiteCommerceController extends Controller
         $cart = $commerce->cartFor($site, $request->session()->get($this->cartSessionKey($site)));
         $request->session()->put($this->cartSessionKey($site), $cart->token);
 
-        $fulfillmentMethods = app(\App\Services\ManagedWebsite\StoreReadiness::class)->methods($site);
+        $launch = app(\App\Services\ManagedWebsite\StoreReadiness::class);
+        $fulfillmentMethods = $launch->methods($site);
+        // Legacy Sawyer shops offer parcel shipping only. Store plans use the merchant's saved methods.
+        if (data_get($site->publishedSiteVersion?->settings ?? $site->settings, 'theme_key') === 'sawyer-naturals' && ! $launch->isStore($tenant)) {
+            $fulfillmentMethods = ['ship'];
+        }
         $attempt = app(\App\Services\ManagedWebsite\WebsiteCheckoutService::class)->activePayment($cart);
         $ready = $commerce->checkoutReadiness($tenant, $attempt)['ready'];
         $redemption = app(WebsiteRewardRedemption::class);

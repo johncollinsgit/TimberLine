@@ -45,8 +45,9 @@ class WebsitePaymentService
         $type = (string) ($payload['type'] ?? '');
         $object = (array) data_get($payload, 'data.object', []);
         $sessionEvent = in_array($type, ['checkout.session.completed', 'checkout.session.expired', 'checkout.session.async_payment_succeeded', 'checkout.session.async_payment_failed'], true);
-        $refundEvent = in_array($type, ['charge.refunded', 'refund.created', 'refund.updated', 'refund.failed'], true);
-        if (! $sessionEvent && ! $refundEvent) {
+        $chargeEvent = in_array($type, ['charge.refunded', 'charge.dispute.created', 'charge.dispute.updated'], true);
+        $refundEvent = in_array($type, ['refund.created', 'refund.updated', 'refund.failed'], true);
+        if (! $sessionEvent && ! $chargeEvent && ! $refundEvent) {
             return; // A failed card attempt does not terminate a retryable Checkout Session.
         }
         if (! preg_match('/^evt_[A-Za-z0-9_]+$/', (string) ($payload['id'] ?? ''))) {
@@ -94,8 +95,9 @@ class WebsitePaymentService
         }
         // Failed retrievals propagate to ingress so Stripe retries. A duplicate
         // delivery may also reconcile; all financial mutations lock the payment.
-        if ($sessionEvent) {
-            $this->reconcile($payment, (string) $object['id']);
+        if ($sessionEvent || $chargeEvent) {
+            // A charge notification only requests a fresh read of the original checkout.
+            $this->reconcile($payment, $sessionEvent ? (string) $object['id'] : null);
         } else {
             $this->reconcileRefunds($payment);
         }
@@ -151,12 +153,24 @@ class WebsitePaymentService
                 $order->update(['service_request' => $details]);
             }
             if (($session['payment_status'] ?? '') === 'paid') {
+                // An unexpanded response can be retried. Keep the original payment and stock hold
+                // unchanged, and let webhook delivery retry until the charge is available.
+                $charge = data_get($session, 'payment_intent.latest_charge');
+                $required = ['id', 'payment_intent', 'currency', 'amount', 'amount_captured', 'livemode',
+                    'paid', 'captured', 'status', 'amount_refunded', 'refunded', 'disputed'];
+                abort_if($charge === null || is_string($charge) || (is_array($charge) && array_diff($required, array_keys($charge))),
+                    502, 'Stripe charge verification is incomplete. Retry the same checkout.');
                 if (! $this->validPaidSession($order, $payment, $session)) {
                     $this->review($order, $payment, 'payment_details');
 
                     return;
                 }
+                $chargeReview = $this->chargeReview($charge, $order, $session['amount_total']);
                 if (data_get($payment->metadata, 'paid_confirmed')) {
+                    if ($chargeReview) {
+                        $this->holdForChargeReview($order, $payment, $chargeReview);
+                    }
+
                     return;
                 }
                 $creditReady = app(WebsiteRewardRedemption::class)->settle($order, $payment, 'capture');
@@ -166,13 +180,15 @@ class WebsitePaymentService
                 $metadata['paid_tax_cents'] = data_get($session, 'total_details.amount_tax');
                 $metadata['paid_shipping_cents'] = data_get($session, 'total_details.amount_shipping');
                 $metadata['paid_at'] = now()->toIso8601String();
-                $charge = (array) data_get($session, 'payment_intent.latest_charge', []);
+                if ($chargeReview) {
+                    $metadata['charge_review'] = $chargeReview;
+                }
                 $metadata['receipt'] = ['charge_id' => $charge['id'] ?? null, 'transfer_id' => $charge['transfer'] ?? null,
                     'balance_transaction_id' => data_get($charge, 'balance_transaction.id'),
                     'provider_fee_cents' => data_get($charge, 'balance_transaction.fee'),
                     'provider_net_cents' => data_get($charge, 'balance_transaction.net'),
                     'settlement_currency' => data_get($charge, 'balance_transaction.currency')];
-                $committed = $creditReady && $this->commitInventory($order);
+                $committed = ! $chargeReview && $creditReady && $this->commitInventory($order);
                 $metadata['inventory_committed'] = $committed;
                 $status = $committed ? 'paid' : 'paid_review';
                 $payment->update(['provider_payment_intent_id' => data_get($session, 'payment_intent.id'), 'status' => $status,
@@ -184,7 +200,8 @@ class WebsitePaymentService
                     ->whereKey((int) data_get($metadata, 'cart_id'))->update(['status' => 'converted']);
                 $stripe->event($order, $committed ? 'paid' : 'paid_inventory_review', $committed
                     ? 'Stripe payment verified. Inventory committed once.'
-                    : 'Stripe payment verified, but inventory or reward credit needs staff review. Fulfillment is blocked.');
+                    : ($chargeReview ? 'Stripe reported a refund or dispute. Fulfillment is blocked pending review.'
+                        : 'Stripe payment verified, but inventory or reward credit needs staff review. Fulfillment is blocked.'));
                 app(WebsiteOrderNotificationService::class)->record($order, 'order:'.$order->id.':confirmed', $committed ? 'confirmed' : 'payment_review');
             } elseif (($session['status'] ?? '') === 'expired' && ($session['payment_status'] ?? '') === 'unpaid') {
                 if (data_get($payment->metadata, 'native_redemption') && isset($session['payment_intent'])
@@ -200,6 +217,33 @@ class WebsitePaymentService
         if (data_get($payment->metadata, 'paid_confirmed')) {
             $this->reconcileRefunds($payment);
         }
+    }
+
+    /** An expanded charge can show a refund before its webhook or the paginated refund list arrives. */
+    private function chargeReview(array $charge, WebsiteOrder $order, int $total): ?array
+    {
+        $refunded = ($charge['refunded'] ?? false) ? $total : ($charge['amount_refunded'] ?? 0);
+        $disputed = ($charge['disputed'] ?? false) === true;
+
+        return $disputed || $refunded > $order->refunded_cents ? ['refunded_cents' => $refunded, 'disputed' => $disputed] : null;
+    }
+
+    private function holdForChargeReview(WebsiteOrder $order, WebsitePayment $payment, array $review): void
+    {
+        $metadata = $payment->metadata;
+        $previous = $metadata['charge_review'] ?? [];
+        // A delayed checkout event must not clear newer evidence or reverse a final refund.
+        $review['refunded_cents'] = max($review['refunded_cents'], $previous['refunded_cents'] ?? 0);
+        $review['disputed'] = $review['disputed'] || ($previous['disputed'] ?? false);
+        if ($review === $previous || $payment->status === 'refunded') {
+            return;
+        }
+        $metadata['charge_review'] = $review;
+        $payment->update(['metadata' => $metadata, 'status' => $payment->status === 'paid' ? 'paid_review' : $payment->status]);
+        if ($order->payment_status === 'paid') {
+            $order->update(['payment_status' => 'paid_review']);
+        }
+        app(WebsiteStripeService::class)->event($order, 'charge_review', 'Stripe reported a refund or dispute. Check the payment before fulfillment.');
     }
 
     private function validPaidSession(WebsiteOrder $order, WebsitePayment $payment, array $session): bool
@@ -235,12 +279,31 @@ class WebsitePaymentService
             || ! is_int($tax) || $tax < 0 || ! is_int($total) || $total !== $net + $order->shipping_cents + $tax
             || data_get($session, 'automatic_tax.enabled') !== true || data_get($session, 'automatic_tax.status') !== 'complete'
             || ! $routingValid
-            || ! preg_match('/^pi_[A-Za-z0-9_]+$/', (string) ($intent['id'] ?? '')) || ($intent['status'] ?? '') !== 'succeeded'
+            || ! is_string($intent['id'] ?? null) || ! preg_match('/^pi_[A-Za-z0-9_]+$/D', $intent['id']) || ($intent['status'] ?? '') !== 'succeeded'
+            || ($payment->provider_payment_intent_id && $payment->provider_payment_intent_id !== $intent['id'])
             || ($intent['currency'] ?? '') !== $order->currency || ($intent['amount_received'] ?? null) !== $total || ($intent['amount'] ?? null) !== $total
             || ($intent['livemode'] ?? null) !== data_get($payment->metadata, 'livemode')
-            || (int) ($intent['application_fee_amount'] ?? 0) !== (int) data_get($payment->metadata, 'application_fee_cents', 0)
+            || ($intent['application_fee_amount'] ?? 0) !== data_get($payment->metadata, 'application_fee_cents', 0)
             || ! $stripe->matches($payment, (array) ($intent['metadata'] ?? []))
             || ! $expectedCustomer || ($customer['id'] ?? '') !== $expectedCustomer || ($intent['customer'] ?? '') !== $expectedCustomer) {
+            return false;
+        }
+        // Only use provider evidence consistent with the accepted session and its original intent.
+        $charge = $intent['latest_charge'] ?? null;
+        $priorCharge = data_get($payment->metadata, 'receipt.charge_id');
+        if (! is_array($charge) || ! is_string($charge['id'] ?? null) || ! preg_match('/^ch_[A-Za-z0-9_]+$/D', $charge['id'])
+            || ($priorCharge && $priorCharge !== $charge['id']) || (array_key_exists('object', $charge) && $charge['object'] !== 'charge')) {
+            return false;
+        }
+        foreach (['payment_intent' => $intent['id'], 'currency' => $order->currency, 'amount' => $total, 'amount_captured' => $total,
+            'paid' => true, 'captured' => true, 'livemode' => $intent['livemode'], 'status' => 'succeeded'] as $field => $expected) {
+            if (($charge[$field] ?? null) !== $expected) {
+                return false;
+            }
+        }
+        $refunded = $charge['amount_refunded'] ?? null;
+        if (! is_int($refunded) || $refunded < 0 || $refunded > $total
+            || ($charge['refunded'] ?? null) !== ($refunded === $total) || ! is_bool($charge['disputed'] ?? null)) {
             return false;
         }
         if ($address) {
@@ -349,6 +412,10 @@ class WebsitePaymentService
         $operation = $this->locked($payment, function ($order, $payment) use ($requestId, $amount, $actor, $reason): array {
             $metadata = $payment->metadata;
             $operations = (array) ($metadata['refunds'] ?? []);
+            if (! isset($operations[$requestId]['provider_id'])) {
+                abort_if(data_get($metadata, 'charge_review.disputed') || data_get($metadata, 'charge_review.refunded_cents', 0) > $order->refunded_cents,
+                    409, 'Reconcile the reported refund or dispute before requesting another refund.');
+            }
             if (isset($operations[$requestId])) {
                 abort_unless($operations[$requestId]['amount_cents'] === $amount, 409, 'This refund request was already used for another amount.');
 

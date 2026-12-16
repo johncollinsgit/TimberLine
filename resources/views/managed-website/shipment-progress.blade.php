@@ -10,6 +10,6 @@
         </article>
     @endforeach
 </section>
-@elseif($order->fulfillment_method === 'ship')
+@elseif($order->fulfillment_method === 'ship' && $order->payment_status === 'paid' && !$order->cancelled_at && $order->order_status !== 'cancelled')
 <p style="margin-top:24px">Shipping updates will appear here when the store prepares your package.</p>
 @endif

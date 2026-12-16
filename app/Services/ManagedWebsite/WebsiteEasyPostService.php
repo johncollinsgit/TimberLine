@@ -74,7 +74,7 @@ class WebsiteEasyPostService
         $connection = $this->connection($shipment);
 
         return Http::baseUrl((string) config('managed_website.easypost_api_base'))->withBasicAuth($connection->access_token, '')
-            ->acceptJson()->asJson()->timeout(20);
+            ->withoutRedirecting()->acceptJson()->asJson()->timeout(20);
     }
 
     public function retrieve(WebsiteShipment $shipment): array
@@ -90,7 +90,9 @@ class WebsiteEasyPostService
     public function validSignature(string $body, array $headers, string $method, string $path, string $secret): bool
     {
         $headers = array_change_key_case($headers, CASE_LOWER);
-        $get = fn ($key) => is_array($headers[$key] ?? null) ? ($headers[$key][0] ?? '') : ($headers[$key] ?? '');
+        $get = fn ($key) => is_array($headers[$key] ?? null)
+            ? (count($headers[$key]) === 1 ? ($headers[$key][0] ?? '') : '')
+            : ($headers[$key] ?? '');
         if ($secret === '') {
             return false;
         }
@@ -127,7 +129,7 @@ class WebsiteEasyPostService
 
     public function cents(mixed $value): int
     {
-        abort_unless(is_scalar($value) && preg_match('/^\d{1,7}(?:\.\d{1,6})?$/', (string) $value), 502, 'Carrier amount is invalid.');
+        abort_unless(is_scalar($value) && ! is_bool($value) && preg_match('/^\d{1,7}(?:\.\d{1,6})?$/D', (string) $value), 502, 'Carrier amount is invalid.');
         [$whole, $fraction] = array_pad(explode('.', (string) $value, 2), 2, '');
 
         return (int) $whole * 100 + (int) str_pad(substr($fraction, 0, 2), 2, '0') + ((int) ($fraction[2] ?? 0) >= 5 ? 1 : 0);

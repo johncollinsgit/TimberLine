@@ -836,15 +836,15 @@ Route::post('/account/verify/{token}', [WebsiteShopperAccountController::class, 
 Route::post('/account/logout', [WebsiteShopperAccountController::class, 'logout'])->name('managed-website.store.account.logout');
 Route::post('/account/profile', [WebsiteShopperAccountController::class, 'updateProfile'])->middleware('throttle:20,1')->name('managed-website.store.account.profile');
 Route::get('/account/orders/{number}', [WebsiteShopperAccountController::class, 'order'])->name('managed-website.store.account.orders.show');
-Route::post('/cart/items/{variant}', [WebsiteCommerceController::class, 'addCartItem'])->middleware('throttle:30,1')->name('managed-website.store.cart.items.store');
-Route::post('/cart/lines/{item}', [WebsiteCommerceController::class, 'updateCartItem'])->middleware('throttle:30,1')->name('managed-website.store.cart.lines.update');
-Route::post('/checkout/website/resume', [WebsiteCommerceController::class, 'resumeCheckout'])->middleware('throttle:10,1')->name('managed-website.store.checkout.resume');
-Route::post('/checkout/website/cancel', [WebsiteCommerceController::class, 'cancelCheckout'])->middleware('throttle:10,1')->name('managed-website.store.checkout.cancel');
-Route::post('/checkout/website', [WebsiteCommerceController::class, 'checkout'])->middleware('throttle:10,1')->name('managed-website.store.checkout');
-Route::get('/checkout/website/shop-pay/{uuid}', [\App\Http\Controllers\WebsiteShopPayController::class, 'show'])->whereUuid('uuid')->middleware('throttle:60,1')->name('managed-website.store.shop-pay');
-Route::post('/checkout/website/shop-pay/{uuid}', [\App\Http\Controllers\WebsiteShopPayController::class, 'event'])->whereUuid('uuid')->middleware('throttle:30,1')->name('managed-website.store.shop-pay.event');
-Route::post('/webhooks/website-shop-pay', [\App\Http\Controllers\WebsiteShopPayController::class, 'webhook'])->withoutMiddleware([VerifyCsrfToken::class])->middleware('throttle:120,1')->name('managed-website.store.shop-pay.webhook');
-Route::post('/cart/shipping-rates', [WebsiteCommerceController::class, 'shippingRates'])->middleware('throttle:10,1')->name('managed-website.store.shipping-rates');
+Route::post('/cart/items/{variant}', [WebsiteCommerceController::class, 'addCartItem'])->middleware('throttle:30,1,store-cart:')->name('managed-website.store.cart.items.store');
+Route::post('/cart/lines/{item}', [WebsiteCommerceController::class, 'updateCartItem'])->middleware('throttle:30,1,store-cart:')->name('managed-website.store.cart.lines.update');
+Route::post('/checkout/website/resume', [WebsiteCommerceController::class, 'resumeCheckout'])->middleware('throttle:10,1,store-checkout:')->name('managed-website.store.checkout.resume');
+Route::post('/checkout/website/cancel', [WebsiteCommerceController::class, 'cancelCheckout'])->middleware('throttle:10,1,store-checkout:')->name('managed-website.store.checkout.cancel');
+Route::post('/checkout/website', [WebsiteCommerceController::class, 'checkout'])->middleware('throttle:10,1,store-checkout:')->name('managed-website.store.checkout');
+Route::get('/checkout/website/shop-pay/{uuid}', [\App\Http\Controllers\WebsiteShopPayController::class, 'show'])->whereUuid('uuid')->middleware('throttle:60,1,store-wallet-view:')->name('managed-website.store.shop-pay');
+Route::post('/checkout/website/shop-pay/{uuid}', [\App\Http\Controllers\WebsiteShopPayController::class, 'event'])->whereUuid('uuid')->middleware('throttle:30,1,store-wallet:')->name('managed-website.store.shop-pay.event');
+Route::post('/webhooks/website-shop-pay', [\App\Http\Controllers\WebsiteShopPayController::class, 'webhook'])->withoutMiddleware([VerifyCsrfToken::class])->middleware('throttle:120,1,store-wallet-events:')->name('managed-website.store.shop-pay.webhook');
+Route::post('/cart/shipping-rates', [WebsiteCommerceController::class, 'shippingRates'])->middleware('throttle:10,1,store-shipping-quotes:')->name('managed-website.store.shipping-rates');
 Route::get('/checkout/website/success', [WebsiteCommerceController::class, 'success'])->name('managed-website.store.success');
 Route::domain(config('tenancy.domains.canonical.landlord_host'))->prefix('connected-website/carolina-barrel/invoices')
     ->middleware(\App\Http\Middleware\ProtectConnectedInvoiceResponse::class)
@@ -859,8 +859,8 @@ Route::post('/invoices/{token}/accept', [\App\Http\Controllers\WebsiteInvoicePay
 Route::post('/invoices/{token}/pay', [\App\Http\Controllers\WebsiteInvoicePaymentController::class, 'pay'])->middleware('throttle:10,1')->name('website-invoices.public.pay');
 Route::post('/invoices/{token}/refresh', [\App\Http\Controllers\WebsiteInvoicePaymentController::class, 'refresh'])->middleware('throttle:10,1')->name('website-invoices.public.refresh');
 Route::get('/orders/track', [\App\Http\Controllers\WebsiteOrderTrackingController::class, 'show'])->middleware('throttle:60,1')->name('managed-website.store.tracking');
-Route::post('/webhooks/website-stripe', [WebsiteCommerceController::class, 'webhook'])->withoutMiddleware([VerifyCsrfToken::class])->middleware('throttle:120,1')->name('managed-website.store.webhook');
-Route::post('/webhooks/website-easypost', [WebsiteCommerceController::class, 'shippingWebhook'])->withoutMiddleware([VerifyCsrfToken::class])->middleware('throttle:120,1')->name('managed-website.store.shipping-webhook');
+Route::post('/webhooks/website-stripe', [WebsiteCommerceController::class, 'webhook'])->withoutMiddleware([VerifyCsrfToken::class])->middleware('throttle:120,1,store-stripe-events:')->name('managed-website.store.webhook');
+Route::post('/webhooks/website-easypost', [WebsiteCommerceController::class, 'shippingWebhook'])->withoutMiddleware([VerifyCsrfToken::class])->middleware('throttle:120,1,store-carrier-events:')->name('managed-website.store.shipping-webhook');
 Route::post('/webhooks/subscriptions/{publicId}', \App\Http\Controllers\SubscriptionProviderWebhookController::class)
     ->whereUuid('publicId')->withoutMiddleware([VerifyCsrfToken::class])->middleware('throttle:120,1')
     ->name('subscriptions.provider.webhook');

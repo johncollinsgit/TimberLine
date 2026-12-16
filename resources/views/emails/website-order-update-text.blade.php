@@ -1,11 +1,11 @@
-{{ $update['brand'] }}
+{!! $update['brand'] !!}
 {{ $update['heading'] }}
 Order {{ $update['order_number'] }}
 
 {{ $update['message'] }}
 @if($update['kind'] === 'confirmed')
 @foreach($update['items'] as $item)
-{{ $item['quantity'] }} x {{ $item['title'] }}: ${{ number_format($item['line_total_cents'] / 100, 2) }}
+{{ $item['quantity'] }} x {!! $item['title'] !!}: ${{ number_format($item['line_total_cents'] / 100, 2) }}
 @endforeach
 Subtotal: ${{ number_format($update['subtotal_cents'] / 100, 2) }}
 @if(($update['discount_cents'] ?? 0) > 0)

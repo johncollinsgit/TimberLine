@@ -18,14 +18,18 @@ use App\Models\WebsiteOrderNotification;
 use App\Services\Billing\SelfServicePurchaseEligibility;
 use App\Services\ManagedWebsite\ManagedWebsiteService;
 use App\Services\ManagedWebsite\WebsiteInbox;
+use App\Services\Marketing\MarketingEmailUnsubscribeService;
+use App\Services\Marketing\Messaging\TenantMessagingGateway;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
+use Tests\Support\WebsiteLoopbackMailbox;
 
 beforeEach(function () {
     $this->withoutVite();
     Http::preventStrayRequests();
+    $this->nativeMailManager = app('mail.manager');
     Mail::fake();
     $this->tenant = Tenant::query()->create(['name' => 'Orchard Supply', 'slug' => 'fictional-orchard']);
     $this->foreign = Tenant::query()->create(['name' => 'Unrelated Company', 'slug' => 'unrelated-company']);
@@ -123,6 +127,105 @@ test('a public contact form reaches the right inbox once and one confirmed direc
     Mail::assertSent(WebsiteQuoteReplyMail::class, fn ($mail) => $mail->hasTo('visitor@example.test') && ! $mail->hasTo('other@example.test'));
     Mail::assertSentCount(1);
     expect($submission->fresh()->status)->toBe('responded')->and(MarketingProfile::query()->count())->toBe(0);
+    Http::assertNothingSent();
+});
+
+test('loopback SMTP captures one direct answer to an inquiry without restoring opted out marketing', function () {
+    TenantAccessProfile::updateOrCreate(['tenant_id' => $this->tenant->id], ['plan_key' => 'base', 'operating_mode' => 'direct',
+        'source' => 'test', 'metadata' => ['self_service_registration' => true, 'self_service_offer' => 'store']]);
+    $this->mock(SelfServicePurchaseEligibility::class)->shouldReceive('paidForTenant', 'hasVerifiedPurchase')->andReturn(true);
+    foreach (['customers', 'messaging'] as $key) {
+        TenantModuleEntitlement::create(['tenant_id' => $this->tenant->id, 'module_key' => $key, 'availability_status' => 'available',
+            'enabled_status' => 'enabled', 'billing_status' => 'included', 'entitlement_source' => 'self_service_purchase', 'price_source' => 'store_offer']);
+    }
+    Validator::resolver(fn (...$arguments) => new class(...$arguments) extends Illuminate\Validation\Validator
+    {
+        public function validateEmail($attribute, $value, $parameters)
+        {
+            return parent::validateEmail($attribute, $value, array_diff($parameters, ['dns']));
+        }
+    });
+    $visitor = 'orchard-visitor@example.test';
+    $customer = fn ($tenant) => MarketingProfile::factory()->create(['tenant_id' => $tenant->id, 'email' => $visitor,
+        'normalized_email' => $visitor, 'accepts_email_marketing' => true, 'accepts_sms_marketing' => true]);
+    $profile = $customer($this->tenant);
+    $foreign = $customer($this->foreign);
+    $optOut = app(MarketingEmailUnsubscribeService::class);
+    $link = $optOut->url($this->tenant->id, $visitor);
+    $this->get($link)->assertOk();
+    expect($optOut->suppressed($this->tenant->id, $visitor))->toBeFalse();
+    $this->post($link, ['confirm' => '1'])->assertOk();
+    $this->post($link, ['List-Unsubscribe' => 'One-Click'])->assertOk();
+    expect($optOut->suppressed($this->tenant->id, $visitor))->toBeTrue();
+
+    $host = 'https://'.$this->site->subdomain.'.theeverbranch.com';
+    $page = $this->site->pages()->where('slug', 'contact')->sole();
+    $body = $this->get($host.'/contact')->assertOk()->getContent();
+    expect(preg_match('/name="attempt" value="([0-9a-f-]{36})"/', $body, $matches))->toBe(1);
+    $question = ['attempt' => $matches[1], 'name' => 'Local customer', 'email' => $visitor, 'message' => 'Can I collect the blue pot on Friday?'];
+    foreach ([1, 2] as $request) {
+        $this->post($host.'/website/forms/'.$page->id, $question)->assertRedirect()->assertSessionHas('website_form_status');
+    }
+    $submission = FormSubmission::where('submitter_email', $visitor)->sole();
+    $url = ($this->url)('/inbox/'.$submission->id.'/reply');
+    $answer = ['attempt' => (string) Str::uuid(), 'subject' => 'Collecting your planter',
+        'reply' => "Friday works.\nBring your name & order number.", 'confirmed' => 1, 'recipient' => 'override@example.test'];
+    Mail::assertNothingSent();
+    Mail::swap($this->nativeMailManager);
+    $capture = WebsiteLoopbackMailbox::capture(function () use ($url, $answer, $visitor) {
+        $this->post($url, $answer)->assertRedirect()->assertSessionDoesntHaveErrors();
+        $this->postJson($url, $answer)->assertUnprocessable();
+        $this->postJson($url, ['attempt' => strtoupper($answer['attempt'])] + $answer)->assertUnprocessable();
+        foreach (['campaign', 'direct_message'] as $kind) {
+            $result = app(TenantMessagingGateway::class)->sendEmail($this->tenant->id, $visitor, 'Promotion', 'Offer', ['campaign_type' => $kind]);
+            expect($result['error_code'])->toBe('email_unsubscribed');
+        }
+    });
+    expect($capture)->toHaveCount(1)->and($capture[0]['from'])->toBe('orders@everbranch.example')
+        ->and($capture[0]['to'])->toBe([$visitor])
+        ->and(quoted_printable_decode($capture[0]['raw']))->toContain('Subject: Collecting your planter')
+        ->toContain('Content-Type: text/plain')->toContain('Content-Type: text/html')
+        ->toContain('Bring your name & order number.')->toContain('Bring your name &amp; order number.')
+        ->not->toContain('List-Unsubscribe:')->not->toContain('override@example.test')
+        ->and($profile->fresh()->accepts_email_marketing)->toBeFalse()->and($profile->fresh()->accepts_sms_marketing)->toBeTrue()
+        ->and($foreign->fresh()->accepts_email_marketing)->toBeTrue()->and($submission->fresh()->status)->toBe('responded');
+    Http::assertNothingSent();
+});
+
+test('loopback SMTP lost acknowledgment keeps an inquiry pending and blocks another attempt', function () {
+    Mail::swap($this->nativeMailManager);
+    $url = ($this->url)('/inbox/'.$this->question->id.'/reply');
+    $answer = ['attempt' => (string) Str::uuid(), 'subject' => 'Thursday pickup', 'reply' => 'We close at 4.', 'confirmed' => 1];
+    $capture = WebsiteLoopbackMailbox::capture(function () use ($url, $answer) {
+        $this->postJson($url, $answer)->assertUnprocessable()->assertJsonValidationErrors('reply');
+        $this->postJson($url, ['attempt' => (string) Str::uuid()] + $answer)->assertUnprocessable();
+    }, dropAcknowledgment: true);
+    expect($capture)->toHaveCount(1)->and($capture[0]['to'])->toBe(['buyer@example.test'])
+        ->and($this->question->fresh()->status)->toBe('submitted')
+        ->and(data_get($this->question->fresh()->metadata, 'reply_pending.attempt'))->toBe($answer['attempt'])
+        ->and($capture[0]['raw'])->toContain('<'.data_get($this->question->fresh()->metadata, 'reply_pending.message_id').'>');
+    Http::assertNothingSent();
+});
+
+test('loopback SMTP accepts a reply once after a local rendering failure without leaving it stuck pending', function () {
+    Mail::swap($this->nativeMailManager);
+    $broken = true;
+    view()->composer('emails.website-quote-reply-text', function () use (&$broken) {
+        if ($broken) {
+            throw new RuntimeException('Fictional missing plain text reply template');
+        }
+    });
+    $url = ($this->url)('/inbox/'.$this->quote->id.'/reply');
+    $answer = ['attempt' => (string) Str::uuid(), 'subject' => 'Collection time', 'reply' => 'Friday at 2.', 'confirmed' => 1];
+    $capture = WebsiteLoopbackMailbox::capture(function () use ($url, $answer, &$broken) {
+        $this->postJson($url, $answer)->assertUnprocessable()->assertJsonValidationErrors('reply');
+        expect(data_get($this->quote->fresh()->metadata, 'reply_pending'))->toBeNull();
+        $broken = false;
+        $this->post($url, $answer)->assertRedirect()->assertSessionDoesntHaveErrors();
+        $this->postJson($url, $answer)->assertUnprocessable();
+    });
+    expect($capture)->toHaveCount(1)->and($capture[0]['raw'])
+        ->toContain('<'.data_get($this->quote->fresh()->metadata, 'quote_response.message_id').'>');
     Http::assertNothingSent();
 });
 

@@ -112,7 +112,7 @@ test('order confirmations explain stored charges and retain receipt actions in b
     $title = 'Fictional packing kit with an extra-long recyclable presentation sleeve';
     WebsiteOrderLine::query()->create(['tenant_id' => $this->tenant->id, 'website_order_id' => $order->id,
         'title' => $title, 'product_type' => 'physical', 'quantity' => 2, 'unit_price_cents' => 600,
-        'line_total_cents' => 1200, 'snapshot' => []]);
+        'line_total_cents' => 1200, 'snapshot' => ['variant_title' => 'Sage / Large']]);
     $html = view('managed-website.order', ['site' => $this->site->fresh(), 'order' => $order->fresh(),
         'storefront' => ['can_account' => false, 'can_cart' => false]])->render();
     $xpath = websiteRenderedDocument($html);
@@ -124,6 +124,7 @@ test('order confirmations explain stored charges and retain receipt actions in b
     expect($html)->not->toMatch('/@(include|if|endif|endforeach)\b/')
         ->and($xpath->query('//h1/span[normalize-space(.)="'.$order->number.'"]')->length)->toBe(1)
         ->and($xpath->query($summary)->length)->toBe(1)
+        ->and($xpath->query($summary.'//span[normalize-space(.)="Sage / Large"]')->length)->toBe(1)
         ->and($xpath->query($summary.'//div[@class="'.$prefix.'-order__details"]/strong[normalize-space(.)="'.$title.'"]')->length)->toBe(1)
         ->and($xpath->query($summary.'//div[@class="'.$prefix.'-order__details"]/span[normalize-space(.)="2 × $6.00"]')->length)->toBe(1)
         ->and($xpath->query($summary.'//strong[@class="'.$prefix.'-order__amount" and normalize-space(.)="$12.00"]')->length)->toBeGreaterThanOrEqual(1)
@@ -132,7 +133,12 @@ test('order confirmations explain stored charges and retain receipt actions in b
         ->and($xpath->query($summary.'//div[contains(@class,"'.$prefix.'-order__total")]/strong[2]')->item(0)->textContent)->toBe('$'.number_format($order->total_cents / 100, 2))
         ->and($xpath->query($summary.'//a | '.$summary.'//form')->length)->toBe(0)
         ->and($xpath->query('//div[@class="'.$prefix.'-order__actions"]/a[@href="'.route('managed-website.store.index').'"]')->length)->toBe(1)
-        ->and(str_contains($html, $isSawyer ? 'Your payment is paid.' : 'Your payment status is <strong>Paid</strong>. We will coordinate '.$order->fulfillment_method.' directly.'))->toBeTrue();
+        ->and($html)->toContain('Payment received.', $shipping > 0 ? 'Shipping updates will appear' : 'Check here for pickup updates.')
+        ->not->toContain('coordinate ship', 'payment is paid');
+    $order->update(['payment_status' => 'paid_review']);
+    $review = view('managed-website.order', ['site' => $this->site->fresh(), 'order' => $order->fresh(),
+        'storefront' => ['can_account' => false, 'can_cart' => false]])->render();
+    expect($review)->toContain('Payment under review.')->not->toContain('Payment received.', 'Check here for pickup updates.', 'Shipping updates will appear');
     if ($tax > 0) {
         expect(trim($xpath->query($taxRow.'/span[2]')->item(0)->textContent))->toBe('$'.number_format($tax / 100, 2));
     }
@@ -170,3 +176,32 @@ test('published card and gallery conditions render only their own saved fields',
         ->and($xpath->query('//div[@class="gallery"]/img')->length)->toBe(1)
         ->and($xpath->query('//summary[normalize-space(.)="A fictional question"]')->length)->toBe(1);
 });
+
+test('the published theme offers configured pickup without shipping inputs and preserves a rejected buyer form', function (string $theme) {
+    $this->websites->applyTheme($this->site, $theme, $this->owner);
+    $this->websites->publish($this->site->fresh(), $this->owner);
+    $site = $this->site->fresh();
+    $product = app(WebsiteCatalogService::class)->saveProduct($site, null, [
+        'title' => 'Fictional mug', 'handle' => 'fern-mug', 'status' => 'active', 'product_type' => 'physical',
+        'track_inventory' => true, 'media' => [], 'collection_ids' => [],
+        'variants' => [['title' => 'Fern', 'price' => '24.00', 'inventory_quantity' => 3, 'is_available' => true]],
+    ], $this->owner);
+    $commerce = app(WebsiteCommerceService::class);
+    $cart = $commerce->addToCart($commerce->cartFor($site, null), $product->variants->sole(), 2);
+    request()->setLaravelSession(app('session')->driver());
+    $this->withSession(['_old_input' => ['name' => 'Avery Test', 'email' => 'invalid@', 'fulfillment_method' => 'ship']]);
+    $view = ['site' => $site, 'cart' => $cart->load('items.variant.product'), 'shippingEnabled' => false,
+        'missingShippingWeights' => $cart->items, 'fulfillmentMethods' => ['pickup'], 'checkoutReady' => true,
+        'errors' => (new ViewErrorBag)->put('default', new MessageBag(['email' => ['Check your email.']]))];
+    $html = view('managed-website.cart', $view)->render();
+    $xpath = websiteRenderedDocument($html);
+    $form = '//form[@id="website-checkout" or @id="sn-checkout"]';
+    expect($html)->toContain('Check your email.', 'Fern', '$48.00')
+        ->not->toContain('Some items are not available for shipping', 'website-shipping-fields')
+        ->and($xpath->query($form.'//input[@name="name" and @value="Avery Test"]')->length)->toBe(1)
+        ->and($xpath->query($form.'//input[@name="email" and @value="invalid@"]')->length)->toBe(1)
+        ->and($xpath->query($form.'//*[@name="fulfillment_method" and @value="pickup"]')->length)->toBe(1)
+        ->and($xpath->query($form.'//button[@type="submit" and not(@disabled)]')->length)->toBe(1);
+    $blocked = view('managed-website.cart', ['checkoutReady' => false] + $view)->render();
+    expect(websiteRenderedDocument($blocked)->query($form.'//button[@type="submit" and not(@disabled)]')->length)->toBe(0);
+})->with(['outdoor-elements', 'sawyer-naturals']);

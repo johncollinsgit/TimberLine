@@ -11,6 +11,7 @@ use App\Models\TenantSitePageVersion;
 use App\Models\TenantSitePublishEvent;
 use App\Models\TenantSiteVersion;
 use App\Models\User;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -70,6 +71,10 @@ class ManagedWebsiteService
             }
             $navigation = (array) ($theme['navigation'] ?? $navigation);
             $settings = (array) $theme['settings'];
+            // A design's sample promotion cannot change an active merchant's shipping prices.
+            if (isset($settings['free_shipping_threshold_cents']) && data_get($site->fresh()->settings, 'shipping') !== null) {
+                unset($settings['free_shipping_threshold_cents']);
+            }
             $settings['theme_thumbnail'] = $theme['thumbnail'] ?? null;
             $this->saveSiteDraft($site, ['settings' => $settings, 'navigation' => $navigation, 'source_manifest' => $theme['source_manifest'] ?? []], $actor);
             $this->event($site, null, $actor, 'site.theme_applied', ['theme_key' => $theme['key'], 'page_count' => count($navigation)]);
@@ -112,17 +117,15 @@ class ManagedWebsiteService
         return $policy->registered($tenant) ? $policy->draftViewable($tenant) : $this->editorEnabledFor($tenant);
     }
 
-    /** Serialize registered-workspace writes and recheck the clock after waiting. */
+    /** Serialize draft and shipping changes. Recheck the trial clock after waiting. */
     public function withDraftWriteLock(TenantSite $site, callable $write): mixed
     {
         $policy = app(ManagedWebsiteSelfServicePolicy::class);
-        if (! $policy->registered($site->tenant)) {
-            return $write();
-        }
+        $registered = $policy->registered($site->tenant);
 
-        return DB::transaction(function () use ($site, $write): mixed {
+        return DB::transaction(function () use ($site, $write, $registered): mixed {
             TenantSite::query()->whereKey($site->id)->where('tenant_id', $site->tenant_id)->lockForUpdate()->firstOrFail();
-            abort_unless($this->editorEnabledFor($site->tenant), 423, 'Private editing is paused. Your saved draft is available to preview. Activate a plan to continue.');
+            abort_unless(! $registered || $this->editorEnabledFor($site->tenant), 423, 'Private editing is paused. Your saved draft is available to preview. Activate a plan to continue.');
 
             return $write();
         });
@@ -242,11 +245,10 @@ class ManagedWebsiteService
 
     protected function writeSiteDraft(TenantSite $site, array $input, ?User $actor, ?array $pageAddresses): TenantSiteVersion
     {
-        $current = $this->siteVersion($site, true);
-        $settings = $this->sanitizeSettings(array_replace((array) ($current?->settings ?? $site->settings ?? []), (array) ($input['settings'] ?? [])));
-        // This legacy restriction is server-owned. Ordinary theme/menu edits
-        // cannot remove it, and client settings cannot introduce one.
-        $trustedSite = TenantSite::query()->whereKey($site->id)->where('tenant_id', $site->tenant_id)->firstOrFail();
+        // A cached relationship can predate another save, including earlier edits in this request.
+        $trustedSite = TenantSite::query()->whereKey($site->id)->where('tenant_id', $site->tenant_id)->lockForUpdate()->firstOrFail();
+        $current = $this->siteVersion($trustedSite, true);
+        $settings = $this->sanitizeSettings(array_replace((array) ($current?->settings ?? $trustedSite->settings ?? []), (array) ($input['settings'] ?? [])));
         // Only address management can set these. Editor and imported settings cannot.
         $pageAddresses ??= $trustedSite->settings['page_addresses'] ?? [];
         if ($pageAddresses !== []) {
@@ -279,10 +281,11 @@ class ManagedWebsiteService
         ]);
         $site->forceFill([
             'draft_site_version_id' => $version->id,
-            // Compatibility only. Public rendering uses publishedSiteVersion.
-            'settings' => $settings,
+            // Retain server-owned settings from the locked site, never an editor or theme version.
+            'settings' => Arr::only((array) $trustedSite->settings, ['shipping', 'connected_renderer', 'catalog_initialized']) + $settings,
             'updated_by_user_id' => $actor?->id,
         ])->save();
+        $site->setRelation('draftSiteVersion', $version);
         $this->event($site, null, $actor, 'site.draft_saved', ['site_version_id' => $version->id]);
         app(ManagedWebsiteDraftHistory::class)->pruneSite($site);
         if ((bool) config('managed_website.screenshot_enabled', false)) {

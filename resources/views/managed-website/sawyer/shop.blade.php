@@ -13,12 +13,14 @@
     <div class="sn-grid">
         @forelse($products as $product)
             @php
+                $photo = $mediaUrls->forSite($site, data_get($product->media, '0'));
+                $gift = in_array('gift-cards', (array) data_get($product->service_details, 'categories', []), true);
                 $sellable = $product->variants->filter(fn ($variant) => $variant->storefrontMaximum($product->track_inventory) > 0);
                 $variant = ($sellable->isNotEmpty() ? $sellable : $product->variants)->sortBy('price_cents')->first();
             @endphp
             <article class="sn-card">
-                <a class="sn-card-image" href="{{ ($productUrls[$product->id] ?? (($storePreview ?? false) ? route('managed-website.preview.product', ['product' => $product->id, 'tenant' => $tenant->slug]) : route('managed-website.store.products.show', ['handle' => $product->handle]))) }}">
-                    @if($mediaUrls->forSite($site, data_get($product->media, '0')))<img loading="lazy" src="{{ $mediaUrls->forSite($site, data_get($product->media, '0')) }}" alt="{{ $product->title }}">@else<span class="sn-gift-art"><span>Sawyer Naturals</span><strong>A little care<br>goes a long way.</strong><small>eGift Card</small></span>@endif
+                <a @class(['sn-card-image', 'sn-card-image--empty' => !$gift && !$photo]) href="{{ ($productUrls[$product->id] ?? (($storePreview ?? false) ? route('managed-website.preview.product', ['product' => $product->id, 'tenant' => $tenant->slug]) : route('managed-website.store.products.show', ['handle' => $product->handle]))) }}">
+                    @if($photo)<img loading="lazy" src="{{ $photo }}" alt="{{ $product->title }}">@elseif($gift)<span class="sn-gift-art"><span>Sawyer Naturals</span><strong>A little care<br>goes a long way.</strong><small>eGift Card</small></span>@else<span>{{ $product->title }}</span>@endif
                 </a>
                 @if($sellable->isEmpty())<span class="sn-card-badge">{{ in_array('gift-cards', (array) data_get($product->service_details, 'categories', []), true) ? 'Coming soon' : 'Sold out' }}</span>@elseif($variant?->compare_at_price_cents && $variant->compare_at_price_cents > $variant->price_cents)<span class="sn-card-badge">Sale</span>@endif
                 <div class="sn-card-text">

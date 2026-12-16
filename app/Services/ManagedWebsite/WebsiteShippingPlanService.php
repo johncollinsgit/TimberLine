@@ -29,7 +29,8 @@ class WebsiteShippingPlanService
         $result = [];
         foreach (['name', 'street1', 'street2', 'city', 'state', 'zip', 'country', 'phone', 'email'] as $key) {
             $value = $address[$key] ?? ($key === 'country' ? 'US' : '');
-            if (! is_scalar($value) || strlen((string) $value) > 190) {
+            if (! is_scalar($value) || is_bool($value) || strlen((string) $value) > 190
+                || preg_match('/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/', (string) $value)) {
                 throw ValidationException::withMessages([$field => 'Enter a complete US domestic shipping address.']);
             }
             $result[$key] = preg_replace('/\s+/', ' ', trim((string) $value));
@@ -61,6 +62,34 @@ class WebsiteShippingPlanService
         unset($address['residential']);
 
         return $this->fingerprint(array_map('strtolower', $address));
+    }
+
+    /** A rate response can omit details. A shipment retrieved for postage must include all three. */
+    public function matchesCarrierParcel(array $data, array $context, array $parcel, bool $ratesOnly = false): bool
+    {
+        if (! $ratesOnly || array_key_exists('parcel', $data)) {
+            foreach (['length', 'width', 'height', 'weight'] as $field) {
+                $value = data_get($data, 'parcel.'.$field);
+                if (! is_numeric($value) || ! isset($parcel[$field]) || (float) $value !== (float) $parcel[$field]) {
+                    return false;
+                }
+            }
+        }
+        foreach (['to_address' => 'destination_fingerprint', 'from_address' => 'origin_fingerprint'] as $field => $key) {
+            if ($ratesOnly && ! array_key_exists($field, $data)) {
+                continue;
+            }
+            try {
+                $address = $this->addressFingerprint((array) ($data[$field] ?? []));
+            } catch (ValidationException) {
+                return false;
+            }
+            if (! hash_equals((string) ($context[$key] ?? ''), $address)) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /** Normalize contacts for new rates without changing legacy paid fingerprints. */

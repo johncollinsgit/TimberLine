@@ -68,8 +68,13 @@ beforeEach(function (): void {
             return Http::response($this->carrierResponse);
         },
         'https://api.stripe.com/v1/checkout/sessions' => Http::response(['id' => 'cs_pilot', 'url' => 'https://checkout.stripe.com/pilot']),
-        'https://api.easypost.com/v2/shipments/shp_pilot' => fn () => Http::response(WebsiteEasyPostFixture::shipment(App\Models\WebsiteShipment::query()->where('provider_shipment_id', 'shp_pilot')->firstOrFail())),
-        'https://api.easypost.com/v2/shipments/shp_pilot/buy' => fn () => Http::response(WebsiteEasyPostFixture::shipment(App\Models\WebsiteShipment::query()->where('provider_shipment_id', 'shp_pilot')->firstOrFail(), true)),
+        'https://api.easypost.com/v2/shipments/shp_pilot' => fn () => Http::response($this->purchasedShipment ?? WebsiteEasyPostFixture::shipment(App\Models\WebsiteShipment::query()->where('provider_shipment_id', 'shp_pilot')->firstOrFail())),
+        'https://api.easypost.com/v2/shipments/shp_pilot/buy' => function () {
+            $record = App\Models\WebsiteShipment::query()->where('provider_shipment_id', 'shp_pilot')->firstOrFail();
+            $this->purchasedShipment = WebsiteEasyPostFixture::shipment($record, true);
+
+            return Http::response($this->purchasedShipment);
+        },
     ]);
 });
 
@@ -93,6 +98,29 @@ test('shipping region changes invalidate unpaid quotes and reject excluded desti
     expect(fn () => $this->plans->selectedQuote($this->cart, $quote->id, $this->destination))->toThrow(ValidationException::class);
     expect(fn () => $this->shipping->quote($this->cart, array_replace($this->destination, ['state' => 'NY', 'zip' => '10001'])))->toThrow(ValidationException::class);
     Http::assertSentCount(1);
+});
+
+test('invalid destinations never leave checkout for a rate request', function (string $field, mixed $value): void {
+    $destination = array_replace($this->destination, [$field => $value]);
+    expect(fn () => $this->shipping->quote($this->cart, $destination))->toThrow(ValidationException::class);
+    Http::assertNothingSent();
+})->with([
+    'missing street' => ['street1', true],
+    'malformed unit' => ['street2', "Unit\0A"],
+    'malformed city' => ['city', ['Austin']],
+    'incomplete ZIP+4' => ['zip', '78702-123'],
+    'unknown state' => ['state', 'XX'],
+    'foreign country' => ['country', 'CA'],
+]);
+
+test('apartment and ZIP+4 survive rating and a unit change requires a new quote', function (): void {
+    $address = array_replace($this->destination, ['street2' => ' Apt  4B ', 'state' => 'tx', 'zip' => '78702-1111']);
+    $quote = $this->shipping->quote($this->cart, $address)[0];
+    Http::assertSent(fn ($request) => $request['shipment']['to_address']['street2'] === 'Apt 4B'
+        && $request['shipment']['to_address']['state'] === 'TX' && $request['shipment']['to_address']['zip'] === '78702-1111');
+    expect($this->plans->selectedQuote($this->cart, $quote->id, $address)->id)->toBe($quote->id);
+    $address['street2'] = 'Apt 4A';
+    expect(fn () => $this->plans->selectedQuote($this->cart, $quote->id, $address))->toThrow(ValidationException::class);
 });
 
 test('freight products cannot request a parcel rate or pay through parcel checkout', function (): void {
@@ -154,9 +182,23 @@ test('rates exclude unapproved services foreign currency negative prices and wro
     $this->carrierResponse = shippingPlanResponse([
         $rate, array_replace($rate, ['id' => 'rate_express', 'service' => 'Express']), array_replace($rate, ['id' => 'rate_cad', 'currency' => 'CAD']),
         array_replace($rate, ['id' => 'rate_negative', 'rate' => '-5']), array_replace($rate, ['id' => 'rate_other', 'shipment_id' => 'shp_other']),
+        array_replace($rate, ['id' => 'rate_boolean', 'rate' => true]), array_replace($rate, ['id' => 'rate_newline', 'rate' => "5.25\n"]),
     ]);
     expect($this->shipping->quote($this->cart, $this->destination))->toHaveCount(1);
 });
+
+test('a mixed or previously purchased shipment cannot become a customer rate', function (string $change): void {
+    $plan = $this->plans->build($this->cart, $this->destination);
+    $this->carrierResponse += [
+        'object' => 'Shipment', 'to_address' => $this->destination, 'from_address' => $plan['origin'], 'parcel' => $plan['parcel'],
+    ];
+    $valid = $this->carrierResponse;
+    data_set($this->carrierResponse, $change, $change === 'parcel.weight' ? 9999 : 'unrelated');
+    expect(fn () => $this->shipping->quote($this->cart, $this->destination))->toThrow(HttpException::class);
+    expect(WebsiteShippingRateQuote::query()->count())->toBe(0);
+    $this->carrierResponse = $valid;
+    expect($this->shipping->quote($this->cart, $this->destination))->toHaveCount(1);
+})->with(['to_address.street1', 'from_address.street1', 'parcel.weight', 'object', 'postage_label.id']);
 
 test('carrier test and production modes cannot be mixed', function (): void {
     $this->carrierResponse['mode'] = 'production';
@@ -443,4 +485,23 @@ test('JSON object key reordering does not invalidate carrier or order evidence',
     $order->refresh();
     $order->update(['shipping_rate_snapshot' => $reorder($order->shipping_rate_snapshot)]);
     expect($this->shipping->purchaseLabel($order, $quote->fresh(), $this->actor)->tracking_number)->toBe('TEST9400');
+});
+
+test('theme changes and later editor saves preserve the current shipping account policy outside public versions', function () {
+    $service = app(ManagedWebsiteService::class);
+    $settings = $this->site->fresh()->settings;
+    $expected = $settings['shipping'];
+    $stale = $this->site;
+    $service->saveSiteDraft($stale, ['settings' => ['free_shipping_threshold_cents' => 8300]], $this->actor);
+    $service->applyTheme($stale, 'sawyer-naturals', $this->actor);
+    expect($stale->fresh()->settings['shipping'] ?? null)->toEqual($expected);
+    $service->publish($stale->fresh(), $this->actor);
+    expect($stale->fresh()->publishedSiteVersion->settings)->not->toHaveKey('shipping')
+        ->and($stale->fresh()->publishedSiteVersion->settings['free_shipping_threshold_cents'])->toBe(8300);
+    $this->setup->savePolicy($stale, ['mode' => 'test', 'services' => ['USPS:GroundAdvantage'], 'charge_mode' => 'calculated', 'states' => ['TX']], $this->actor);
+    $changed = $stale->fresh()->settings['shipping'];
+    $revision = $service->saveSiteDraft($stale, ['settings' => ['shipping' => ['mode' => 'production'], 'theme_name' => 'Test shop']], $this->actor);
+    expect($revision->settings)->not->toHaveKey('shipping')
+        ->and($stale->fresh()->settings['shipping'])->toEqual($changed)
+        ->and($this->shipping->quote($this->cart, $this->destination)[0]->amount_cents)->toBe(525);
 });

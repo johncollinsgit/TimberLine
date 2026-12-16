@@ -98,6 +98,9 @@ class WebsiteCheckoutService
             $freeShippingThreshold = (int) data_get($site->publishedSiteVersion?->settings, 'free_shipping_threshold_cents', 0);
             $shippingCents = $shippingQuote && ($freeShippingThreshold === 0 || $subtotal < $freeShippingThreshold)
                 ? app(WebsiteShippingPolicyService::class)->buyerCharge($site, $shippingQuote->destination['state'], $shippingQuote->amount_cents) : 0;
+            if ($provider === 'stripe' && $subtotal + $shippingCents < WebsiteStripeService::MINIMUM_USD_CENTS) {
+                throw ValidationException::withMessages(['cart' => 'Add items to reach the $0.50 card minimum before tax.']);
+            }
             $order = WebsiteOrder::query()->create([
                 'tenant_id' => $site->tenant_id,
                 'tenant_site_id' => $site->id,

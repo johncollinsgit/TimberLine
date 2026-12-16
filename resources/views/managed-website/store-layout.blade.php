@@ -52,6 +52,26 @@ body{background:{{ $storeColor('surface', '#fffefa') }};color:{{ $storeColor('in
  .store-preview a {color:inherit}
 </style>
 @endif
+<style>
+.store-nav a,.store-product .store-back {display:inline-flex;align-items:center;min-height:44px;overflow-wrap:anywhere}
+.store-nav {min-height:68px;height:auto;gap:14px}
+.store-nav>div {align-items:center;flex-wrap:wrap}
+.store-nav>div a {justify-content:center;min-width:44px}
+.store-product--text {grid-template-columns:minmax(0,1fr);max-width:660px;padding-top:20px}
+.store-product>div {min-width:0;overflow-wrap:anywhere}
+.store-product button,.store-order .store-button {min-height:46px;font-family:inherit}
+.store-product :is(input:not([type=checkbox],[type=radio]),textarea,select) {box-sizing:border-box;min-height:44px;font-size:16px}
+@media(max-width:700px) {
+ .store-nav {padding-inline:16px;min-height:58px;flex-wrap:wrap;gap:0 10px}
+ .store-nav>div {gap:10px!important}
+ .store-nav>a:first-child {flex:1 1 96px}
+ .store-shell.store-product,.store-shell.store-order {padding:16px 16px 40px;gap:12px}
+ .store-product h1,.store-order h1 {font-size:clamp(26px,7vw,36px);margin:6px 0 12px}
+ .store-product .store-copy {margin:0 0 14px}
+ .store-product .store-button {width:100%}
+ .store-order__item {padding:16px 0}
+}
+</style>
 </head><body>
 @if($storePreview)<p class="store-preview" role="status">Private catalog preview. Shopping and payment are disabled.<a href="{{ route('managed-website.index', ['tenant' => $site->tenant->slug]) }}#retail-setup">Back to Website</a></p>@endif<nav class="store-nav"><a href="{{ $homeUrl ?? '/' }}">{{ $storeName }}</a>@if(data_get($storeSettings, 'domain_choice') === 'everbranch_subdomain' && ! $storePreview)<a href="{{ ($shopUrl ?? route('managed-website.store.index')) }}">Services</a>@else<div style="display:flex;gap:18px"><a href="{{ $shopUrl ?? route('managed-website.store.index') }}">Shop</a>@if($storeAccountEnabled)<a href="{{ route('managed-website.store.account') }}">Account</a>@endif
 @if($storeCartEnabled)<a href="{{ route('managed-website.store.cart') }}">Cart</a>@endif</div>@endif</nav>@yield('store-content')</body></html>

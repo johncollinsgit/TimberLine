@@ -13,7 +13,8 @@
 </style>
 <style>
 .sn-order{max-width:820px;padding-top:64px}
-.sn-order .sn-title{margin:12px 0 20px}
+.sn-order .sn-title{margin:10px 0 14px;font-size:clamp(22px,6.35vw,42px)}
+.sn-order .sn-title span{display:inline-block;max-width:100%}
 .sn-order .sn-title span,.sn-order__details strong{overflow-wrap:anywhere}
 .sn-order__summary{margin-top:28px;padding:0 24px}
 .sn-order .sn-summary-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:baseline;gap:20px;margin:0;padding:22px 0}
@@ -25,6 +26,28 @@
 .sn-order .sn-order__total{font-size:18px}
 .sn-order__actions{display:flex;margin-top:24px}
 .sn-order__actions .sn-btn{min-height:44px;text-align:center}
-@media(max-width:480px){.sn-order{padding-top:36px}.sn-order__summary{padding:0 18px}.sn-order .sn-summary-row{gap:12px}.sn-order__actions .sn-btn{width:100%}}
+@media(max-width:480px){.sn-order{padding-top:22px}.sn-order__summary{padding:0 18px}.sn-order .sn-summary-row{gap:12px}.sn-order__actions .sn-btn{width:100%}}
+.sn-nav :is(.sn-actions a,.sn-menu summary,.sn-menu nav a,.sn-logo),.sn-breadcrumb a{display:inline-flex;align-items:center;min-height:44px;min-width:44px}
+.sn-menu summary{list-style:none;justify-content:center}
+.sn-menu summary::-webkit-details-marker{display:none}
+.sn-menu summary::after{content:"+";font:600 19px/1 system-ui;margin-left:5px}
+.sn-menu[open] summary::after{content:"−"}
+.sn-product-info{border-top:1px solid var(--line)}
+.sn-product-info summary{cursor:pointer;display:flex;justify-content:space-between;align-items:center;min-height:50px;font-weight:700;list-style:none}
+.sn-product-info summary::-webkit-details-marker{display:none}
+.sn-product-info summary::after{content:"+";font:600 22px/1 system-ui}
+.sn-product-info[open] summary::after{content:"−"}
+.sn-product--text{display:block;max-width:660px;margin:0 auto}
+.sn-card-image.sn-card-image--empty{display:grid;place-items:center;aspect-ratio:auto;min-height:68px;padding:10px;font:500 19px/1.2 var(--serif)}
+@media(max-width:760px){
+ .sn-nav{min-height:58px;padding-block:6px;gap:8px}
+ .sn-logo{white-space:normal;min-width:0;line-height:1.08}
+ .sn-actions{gap:8px}
+ .sn-actions a{justify-content:center;font-size:13px}
+ .sn-menu nav{top:100%;gap:0;padding:8px 16px}
+ .sn-breadcrumb{margin:6px 0;font-size:14px;overflow-wrap:anywhere}
+ .sn-product-details h1{font-size:32px;margin:6px 0 12px}
+ .sn-product-details .sn-btn{min-height:46px}
+}
 </style></head><body>@if($storePreview ?? false)<p class="sn-alert" role="status">Private catalog preview. Shopping and payment are disabled. <a href="{{ route('managed-website.index', ['tenant' => $site->tenant->slug]) }}#retail-setup">Back to Website</a></p>@endif<div class="sn-announce">@if((int) data_get($site->publishedSiteVersion?->settings, 'free_shipping_threshold_cents', 0) > 0)<span>Free shipping on orders of ${{ number_format((int) data_get($site->publishedSiteVersion?->settings, 'free_shipping_threshold_cents') / 100, 2) }} or more · Before tax</span>@else<span>Shipping options appear at checkout when the store is ready</span>@endif</div><header class="sn-header"><div class="sn-nav"><a class="sn-logo" href="{{ ($storePreview ?? false) ? ($homeUrl ?? '#') : '/' }}" aria-label="Sawyer Naturals home"><span>Sawyer Naturals</span></a><nav class="sn-links" aria-label="Shop navigation"><a href="{{ ($shopUrl ?? route('managed-website.store.index')) }}">Shop all</a><a href="{{ $categoryUrl('deodorant') }}">Deodorant</a><a href="{{ $categoryUrl('face-care') }}">Face care</a><a href="{{ $categoryUrl('soaps') }}">Soaps</a><a href="{{ $categoryUrl('beards') }}">Beards</a><a href="{{ ($storePreview ?? false) ? ($previewLinks['/about'] ?? '#') : '/about' }}">Our story</a></nav><div class="sn-actions">@if($storeAccountEnabled)<a href="{{ route('managed-website.store.account') }}">Account</a>@endif
 @if($storeCartEnabled)<a href="{{ route('managed-website.store.cart') }}">Bag</a>@endif</div><details class="sn-menu"><summary>Menu</summary><nav aria-label="Mobile shop navigation"><a href="{{ ($shopUrl ?? route('managed-website.store.index')) }}">Shop all</a><a href="{{ $categoryUrl('deodorant') }}">Deodorant</a><a href="{{ $categoryUrl('face-care') }}">Face care</a><a href="{{ $categoryUrl('soaps') }}">Soaps</a><a href="{{ $categoryUrl('beards') }}">Beards</a><a href="{{ ($storePreview ?? false) ? ($previewLinks['/about'] ?? '#') : '/about' }}">Our story</a></nav></details></div></header><main>@yield('store-content')</main><footer class="sn-footer"><div class="sn-footer-inner"><div><h3>Sawyer Naturals</h3><p>Natural skincare made on the homestead, for skin that dances with confidence.</p><p>Marietta, South Carolina</p></div><div><h4>Explore</h4><a href="{{ ($shopUrl ?? route('managed-website.store.index')) }}">Shop all</a><a href="{{ $categoryUrl('deodorant') }}">Deodorant</a><a href="{{ $categoryUrl('face-care') }}">Face care</a><a href="{{ $categoryUrl('apparel') }}">Apparel</a></div><div><h4>Help</h4><a href="{{ ($storePreview ?? false) ? ($previewLinks['/shipping-returns'] ?? '#') : '/shipping-returns' }}">Shipping & returns</a><a href="{{ ($storePreview ?? false) ? ($previewLinks['/contact'] ?? '#') : '/contact' }}">Contact us</a>@if($storeAccountEnabled)<a href="{{ route('managed-website.store.account') }}">My account</a>@endif</div><div><h4>Stay close</h4><p>Questions or product advice? We would love to hear from you.</p><a href="mailto:sawyernaturals@gmail.com">sawyernaturals@gmail.com</a></div></div><div class="sn-footer-bottom"><span>© {{ date('Y') }} Sawyer Naturals</span><span>Made with care in Upstate South Carolina</span></div></footer></body></html>

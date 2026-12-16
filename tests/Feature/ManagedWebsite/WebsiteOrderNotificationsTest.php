@@ -21,6 +21,7 @@ use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Tests\Support\SelfServiceWebsitePurchaseFixture;
+use Tests\Support\WebsiteLoopbackMailbox;
 
 beforeEach(function (): void {
     $this->withoutVite();
@@ -74,6 +75,130 @@ test('accepted transitions have one encrypted frozen notification and one accept
     Mail::assertSent(WebsiteOrderUpdateMail::class, fn ($mail) => $mail->hasTo('private-buyer@example.test') && $mail->update['total_cents'] === 1299 && $mail->envelope()->from->address === 'orders@everbranch.example');
     Mail::assertSentCount(1);
 });
+
+test('loopback SMTP captures one discounted receipt and both pickup updates for their original recipient', function () {
+    Mail::swap($this->nativeMailManager);
+    $this->order->update(['fulfillment_method' => 'pickup', 'discount_cents' => 250, 'total_cents' => 1049]);
+    $this->order->lines()->sole()->update(['title' => "Planter & John's stand"]);
+    $capture = WebsiteLoopbackMailbox::capture(function () {
+        ($this->record)();
+        ($this->record)();
+        $deliver = function (string $kind) {
+            $row = WebsiteOrderNotification::where('kind', $kind)->sole();
+            $this->notifications->deliver($row->id);
+            $this->notifications->deliver($row->id);
+            expect($row->fresh()->status)->toBe('accepted')->and($row->fresh()->attempts)->toBe(1);
+        };
+        $deliver('confirmed');
+        $commerce = app(\App\Services\ManagedWebsite\WebsiteCommerceService::class);
+        $commerce->fulfill($this->order, $this->actor, prepareOnly: true);
+        $deliver('ready_for_pickup');
+        $commerce->fulfill($this->order, $this->actor);
+        $deliver('picked_up');
+    });
+    expect($capture)->toHaveCount(3);
+    $ids = [];
+    foreach ($capture as $index => $mail) {
+        $mime = quoted_printable_decode($mail['raw']);
+        $link = WebsiteOrderNotification::orderBy('id')->get()[$index]->snapshot['order_url'];
+        expect($mail['from'])->toBe('orders@everbranch.example')->and($mail['to'])->toBe(['private-buyer@example.test'])
+            ->and($mime)->toContain('Content-Type: text/plain')->toContain('Content-Type: text/html')
+            ->toContain('X-Everbranch-Logical-Message-ID:')->toContain('X-SMTPAPI:')
+            ->toContain($link)->toContain('href="'.e($link).'"')->not->toContain('List-Unsubscribe:')
+            ->and(preg_match('/^Message-ID:\s*<([^>]+)>/mi', $mime, $matches))->toBe(1);
+        $ids[] = $matches[1];
+    }
+    expect(array_unique($ids))->toHaveCount(3)
+        ->and(quoted_printable_decode($capture[0]['raw']))->toContain("2 x Planter & John's stand: $10.00")
+        ->toContain('Discount: −$2.50')->toContain('Shipping: $2.00')->toContain('Tax: $0.99')->toContain('Total paid: $10.49 USD')
+        ->and(quoted_printable_decode($capture[1]['raw']))->toContain('Your order is ready for pickup.')
+        ->and(quoted_printable_decode($capture[2]['raw']))->toContain('The store marked your order as picked up.');
+    Http::assertNothingSent();
+});
+
+test('loopback SMTP excludes a premature shipment notice and an outdated carrier exception', function () {
+    Mail::swap($this->nativeMailManager);
+    $shipment = ($this->shipment)();
+    $capture = WebsiteLoopbackMailbox::capture(function () use ($shipment) {
+        ($this->record)('premature', 'shipped', $shipment);
+        $this->notifications->deliver(WebsiteOrderNotification::sole()->id);
+        ($this->record)('packed', 'preparing', $shipment);
+        $this->notifications->deliver(WebsiteOrderNotification::latest('id')->first()->id);
+        $shipment->update(['status' => 'in_transit', 'parcel' => ['_native' => ['carrier_accepted_at' => now()->toIso8601String()]]]);
+        ($this->record)('accepted', 'shipped', $shipment);
+        $this->notifications->deliver(WebsiteOrderNotification::latest('id')->first()->id);
+        foreach ([1, 2] as $episode) {
+            $shipment->update(['status' => 'failure', 'parcel' => ['_native' => ['exception_active' => true, 'exception_episode' => $episode]]]);
+            ($this->record)('exception-'.$episode, 'exception', $shipment);
+        }
+        foreach (WebsiteOrderNotification::where('kind', 'exception')->orderBy('id')->get() as $notice) {
+            $this->notifications->deliver($notice->id);
+        }
+        $shipment->update(['status' => 'delivered', 'parcel' => ['_native' => ['exception_active' => false]]]);
+        ($this->record)('delivered', 'delivered', $shipment);
+        $this->notifications->deliver(WebsiteOrderNotification::latest('id')->first()->id);
+    });
+    expect($capture)->toHaveCount(4)
+        ->and(WebsiteOrderNotification::where('status', 'superseded')->count())->toBe(2);
+    foreach (['not yet been handed', 'handed to the carrier', 'Your delivery needs attention', 'Your package was delivered'] as $index => $text) {
+        expect($capture[$index]['to'])->toBe(['private-buyer@example.test'])
+            ->and(quoted_printable_decode($capture[$index]['raw']))->toContain($text)->toContain('USPS tracking: '.$shipment->tracking_number);
+    }
+    Http::assertNothingSent();
+});
+
+test('loopback SMTP receives one receipt after the worker retries a local text rendering failure', function () {
+    Mail::swap($this->nativeMailManager);
+    $broken = true;
+    view()->composer('emails.website-order-update-text', function () use (&$broken) {
+        if ($broken) {
+            throw new RuntimeException('Fictional missing text receipt');
+        }
+    });
+    $capture = WebsiteLoopbackMailbox::capture(function () use (&$broken) {
+        ($this->record)();
+        $row = WebsiteOrderNotification::sole();
+        $this->notifications->deliver($row->id);
+        expect($row->refresh()->status)->toBe('retry')->and($row->failure_code)->toBe('local_preparation_failed')
+            ->and($this->notifications->scan()['enqueued'])->toBe(0);
+        $broken = false;
+        $this->travel(3)->minutes();
+        expect($this->notifications->scan()['enqueued'])->toBe(1);
+        $this->notifications->deliver($row->id);
+        $this->notifications->deliver($row->id);
+        expect($row->refresh()->status)->toBe('accepted')->and($row->attempts)->toBe(2);
+    });
+    expect($capture)->toHaveCount(1)->and($capture[0]['to'])->toBe(['private-buyer@example.test']);
+    Http::assertNothingSent();
+});
+
+test('loopback SMTP ambiguity preserves one captured receipt through operator resolution', function () {
+    Mail::swap($this->nativeMailManager);
+    $capture = WebsiteLoopbackMailbox::capture(function () {
+        ($this->record)();
+        $row = WebsiteOrderNotification::sole();
+        $this->notifications->deliver($row->id);
+        expect($row->fresh()->status)->toBe('unknown')->and($row->fresh()->attempts)->toBe(1)
+            ->and($this->notifications->scan()['enqueued'])->toBe(0);
+        $this->notifications->deliver($row->id);
+        $this->notifications->resolveUnknown($this->order, $row->id, $this->actor, 'accepted', 'Local fixture captured the completed DATA command.');
+        $this->notifications->deliver($row->id);
+        expect($row->fresh()->status)->toBe('accepted')->and($row->fresh()->attempts)->toBe(1);
+    }, dropAcknowledgment: true);
+    expect($capture)->toHaveCount(1)->and($capture[0]['to'])->toBe(['private-buyer@example.test']);
+    Http::assertNothingSent();
+});
+
+test('private order links and direct replies cannot be rerouted by a global destination override', function (string $setting) {
+    ($this->record)();
+    config([$setting => ['address' => 'elsewhere@example.test', 'name' => 'Override']]);
+    expect($this->notifications->readiness($this->tenant)['ready'])->toBeFalse()
+        ->and(app(\App\Services\ManagedWebsite\WebsiteInbox::class)->ready($this->site))->toBeFalse();
+    $row = WebsiteOrderNotification::sole();
+    $this->notifications->deliver($row->id);
+    expect($row->fresh()->status)->toBe('blocked')->and($row->fresh()->attempts)->toBe(0);
+    Mail::assertNothingSent();
+})->with(['mail.to', 'mail.mailers.native_test.to']);
 
 test('each recorded shipment transition remains distinct and label preparation never claims handoff', function (): void {
     $shipment = ($this->shipment)();

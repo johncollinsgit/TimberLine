@@ -262,3 +262,27 @@ test('included-address quote requests keep their original allowed submission', f
     expect(\App\Models\FormSubmission::query()->where('tenant_id', $this->tenant->id)->where('source', 'managed_website_quote')->count())->toBe(1)
         ->and(WebsiteOrder::query()->count())->toBe(0);
 });
+
+test('cart edits leave all ten checkout attempts available and never bypass the payment throttle', function () {
+    $this->post($this->origin.'/cart/items/'.$this->variants[1]->id, ['quantity' => 1])->assertRedirect();
+    $line = WebsiteCart::query()->forTenant($this->tenant)->sole()->items()->sole();
+    for ($i = 0; $i < 10; $i++) {
+        $this->post($this->origin.'/cart/lines/'.$line->id, ['quantity' => 1 + $i % 2])->assertRedirect();
+    }
+    for ($i = 0; $i < 10; $i++) {
+        $this->postJson($this->origin.'/checkout/website')->assertUnprocessable()->assertJsonValidationErrors('email');
+    }
+    $this->postJson($this->origin.'/checkout/website')->assertTooManyRequests();
+    $this->post($this->origin.'/cart/lines/'.$line->id, ['quantity' => 0])->assertRedirect();
+    expect(WebsiteOrder::query()->count())->toBe(0);
+});
+
+test('a Sawyer product without a photo uses gift art only for a gift card', function () {
+    $this->websites->applyTheme($this->site->fresh(), 'sawyer-naturals', $this->actor);
+    $this->websites->publish($this->site->fresh(), $this->actor);
+    $url = $this->origin.'/products/linen-shirt';
+    $this->get($url)->assertOk()->assertSeeText('Linen shirt')->assertDontSeeText('eGift Card');
+    $this->get($this->origin.'/shop')->assertOk()->assertSeeText('Linen shirt')->assertDontSeeText('eGift Card');
+    $this->product->update(['service_details' => ['categories' => ['gift-cards']]]);
+    $this->get($url)->assertOk()->assertSeeText('eGift Card');
+});

@@ -52,6 +52,9 @@ beforeEach(function (): void {
     $this->losePurchase = $this->unreachedPurchase = $this->loseRefund = false;
     $this->postageAlreadyExists = false;
     $this->eventAccount = 'user_parcel';
+    $this->eventOverride = $this->trackerOverride = [];
+    $this->interleaveRefund = null;
+    $this->eventUnavailable = false;
     $this->buyRefundState = null;
     $this->failPreflight = false;
     $this->interleavePreflight = null;
@@ -71,10 +74,15 @@ beforeEach(function (): void {
             return Http::response($this->remote['shp_replacement'] = $data);
         }
         if (str_starts_with($path, '/v2/events/')) {
-            return Http::response(['id' => basename($path), 'description' => 'tracker.updated', 'mode' => 'test', 'user_id' => $this->eventAccount]);
+            if ($this->eventUnavailable) {
+                return Http::response(['error' => ['code' => 'TEMPORARY']], 503);
+            }
+
+            return Http::response(array_replace_recursive(['id' => basename($path), 'object' => 'Event', 'description' => 'tracker.updated',
+                'mode' => 'test', 'user_id' => $this->eventAccount, 'result' => $this->remote['shp_parcel']['tracker']], $this->eventOverride));
         }
         if (str_starts_with($path, '/v2/trackers/')) {
-            return Http::response($this->remote[str_replace('trk_', '', basename($path))]['tracker']);
+            return Http::response(array_replace($this->remote[str_replace('trk_', '', basename($path))]['tracker'], $this->trackerOverride));
         }
         $id = explode('/', $path)[3];
         $shipment = WebsiteShipment::query()->where('provider_shipment_id', $id)->firstOrFail();
@@ -102,6 +110,10 @@ beforeEach(function (): void {
         if (str_ends_with($path, '/refund')) {
             $this->refundCalls++;
             $this->remote[$id]['refund_status'] = 'submitted';
+            if ($callback = $this->interleaveRefund) {
+                $this->interleaveRefund = null;
+                $callback();
+            }
             if ($this->loseRefund) {
                 throw new ConnectionException('Fixture refund response lost');
             }
@@ -303,6 +315,29 @@ test('carrier chronology preserves microsecond updates within the same second', 
     expect($shipment->status)->toBe('delivered')->and(data_get($shipment->parcel, '_native.carrier_updated_at'))->toBe($stamp.'.900000Z');
 });
 
+test('a lost parcel after handoff stays fulfilled without duplicate postage or an unused label refund', function (): void {
+    $shipment = ($this->purchase)();
+    $this->lifecycle->pack($shipment, $this->actor);
+    $this->lifecycle->handoff($shipment, $this->actor);
+    $fulfilledAt = DB::table('website_fulfillments')->where('id', $shipment->website_fulfillment_id)->value('fulfilled_at');
+    ($this->advance)('in_transit');
+    $this->remote['shp_parcel']['tracker']['status_detail'] = 'lost';
+    ($this->advance)('failure');
+    ($this->advance)('failure');
+    expect(fn () => $this->lifecycle->refund($shipment, $this->actor))->toThrow(HttpException::class);
+    expect(fn () => $this->lifecycle->prepareReplacement($shipment, $this->actor, true))->toThrow(HttpException::class);
+    expect($this->order->fresh()->fulfillment_status)->toBe('fulfilled')
+        ->and($this->order->fresh()->exception_status)->toBe('shipping_exception')
+        ->and($this->refundCalls)->toBe(0)->and($this->buyCalls)->toBe(1)
+        ->and(WebsiteOrderNotification::query()->where('kind', 'exception')->count())->toBe(1)
+        ->and(WebsiteOrderNotification::query()->where('kind', 'shipped')->count())->toBe(1)
+        ->and($fulfilledAt)->not->toBeNull()
+        ->and(DB::table('website_fulfillments')->where('id', $shipment->website_fulfillment_id)->value('fulfilled_at'))->toBe($fulfilledAt);
+    unset($this->remote['shp_parcel']['tracker']['status_detail']);
+    ($this->advance)('delivered');
+    expect($this->order->fresh()->exception_status)->toBe('none');
+});
+
 test('tracking cannot regress delivery and exceptions notify once per episode', function (): void {
     ($this->purchase)();
     ($this->advance)('failure');
@@ -362,6 +397,8 @@ test('v2 signatures enforce freshness path raw bytes and prevent downgrade', fun
     $headers = ['x-timestamp' => $time, 'x-path' => $path, 'x-hmac-signature-v2' => 'hmac-sha256-hex='.hash_hmac('sha256', $time.'POST'.$path.$raw, 'secret'), 'x-hmac-signature' => 'hmac-sha256-hex='.hash_hmac('sha256', $raw, 'secret')];
     expect($client->validSignature($raw, $headers, 'POST', $path, 'secret'))->toBeTrue()->and($client->validSignature($raw, $headers, 'POST', '/wrong', 'secret'))->toBeFalse()
         ->and($client->validSignature('{"weight":15}', $headers, 'POST', $path, 'secret'))->toBeFalse();
+    $duplicates = ['x-hmac-signature-v2' => [$headers['x-hmac-signature-v2'], 'tampered']] + $headers;
+    expect($client->validSignature($raw, $duplicates, 'POST', $path, 'secret'))->toBeFalse();
     $this->travel(2)->minutes();
     expect($client->validSignature($raw, $headers, 'POST', $path, 'secret'))->toBeFalse();
     $this->travelBack();
@@ -433,4 +470,106 @@ test('a fresh pre-transit scan clears a temporary exception but cannot reactivat
         ->and(WebsiteOrderNotification::query()->where('kind', 'exception')->count())->toBe(2);
     expect(fn () => $this->lifecycle->handoff($shipment, $this->actor))->toThrow(HttpException::class);
     expect($this->buyCalls)->toBe(1)->and($this->refundCalls)->toBe(0);
+});
+
+test('preflight rejects a stale or mixed rate before requesting postage', function (array $change) {
+    $this->override = ['rates' => [$change]];
+    expect(fn () => ($this->purchase)())->toThrow(HttpException::class);
+    expect($this->buyCalls)->toBe(0)
+        ->and(data_get(WebsiteShipment::query()->sole()->parcel, '_native.buy_state'))->toBe('prepared');
+    $this->override = [];
+    $this->lifecycle->resumePurchase(WebsiteShipment::query()->sole(), $this->actor);
+    expect($this->buyCalls)->toBe(1);
+})->with([
+    'different amount' => [['rate' => '18.99']],
+    'different currency' => [['currency' => 'EUR']],
+    'different approved service' => [['service' => 'Priority']],
+    'different rate' => [['id' => 'rate_other']],
+    'different parcel' => [['shipment_id' => 'shp_other']],
+    'different mode' => [['mode' => 'production']],
+]);
+
+test('a preflight address change or cancellation closes the purchase window', function (string $change) {
+    $this->interleavePreflight = function () use ($change) {
+        $this->order->update($change === 'address'
+            ? ['shipping_address' => ['street2' => 'Suite 402'] + $this->order->shipping_address]
+            : ['order_status' => 'cancelled', 'cancelled_at' => now()]);
+    };
+    expect(fn () => ($this->purchase)())->toThrow(HttpException::class);
+    expect($this->buyCalls)->toBe(0)
+        ->and(WebsiteShipment::query()->sole()->purchased_at)->toBeNull();
+})->with(['address', 'cancellation']);
+
+test('a refund confirmed by readback survives loss of the original response', function () {
+    $shipment = ($this->purchase)();
+    $this->loseRefund = true;
+    $this->interleaveRefund = function () use ($shipment) {
+        $this->remote['shp_parcel']['refund_status'] = 'refunded';
+        $this->lifecycle->reconcile($shipment);
+    };
+    expect(fn () => $this->lifecycle->refund($shipment, $this->actor))->toThrow(ConnectionException::class);
+    expect(data_get($shipment->refresh()->parcel, '_native.refund_state'))->toBe('refunded')
+        ->and($shipment->voided_at)->not->toBeNull()->and($shipment->carrierHold())->toBeTrue();
+    $this->lifecycle->refund($shipment, $this->actor);
+    expect($this->refundCalls)->toBe(1)->and($this->order->fresh()->payment_status)->toBe('paid');
+});
+
+test('a different canonical parcel cannot authorize staff actions using a stale tracker', function (string $action) {
+    $shipment = ($this->purchase)();
+    if ($action === 'handoff') {
+        $shipment = $this->lifecycle->pack($shipment, $this->actor);
+    }
+    $this->trackerOverride = ['shipment_id' => 'shp_another', 'status' => 'delivered'];
+    expect(fn () => $this->lifecycle->{$action}($shipment, $this->actor))->toThrow(HttpException::class);
+    expect($this->refundCalls)->toBe(0)->and($shipment->fresh()->voided_at)->toBeNull()
+        ->and($this->order->fresh()->fulfilled_at)->toBeNull();
+})->with(['pack', 'handoff', 'refund']);
+
+test('missing or unreadable current carrier evidence cannot approve a stale refund', function (string $issue) {
+    $shipment = ($this->purchase)();
+    $this->trackerOverride = ['status' => 'delivered'];
+    match ($issue) {
+        'label' => $this->override = ['postage_label' => null],
+        'tracking number' => $this->override = ['tracking_code' => 'UNRELATED'],
+        'unsupported status' => $this->trackerOverride['status'] = 'unrecognized',
+        'invalid time' => $this->trackerOverride['updated_at'] = 'invalid',
+        'future time' => $this->trackerOverride['updated_at'] = now()->addDay()->toIso8601String(),
+    };
+    expect(fn () => $this->lifecycle->refund($shipment, $this->actor))->toThrow(HttpException::class);
+    expect($this->refundCalls)->toBe(0)->and(data_get($shipment->fresh()->parcel, '_native.refund_state'))->toBeNull();
+})->with(['label', 'tracking number', 'unsupported status', 'invalid time', 'future time']);
+
+test('a signed carrier event retries retrieval and requires the original tracker before delivery', function () {
+    Queue::fake([ProcessWebsiteShippingEvent::class]);
+    $shipment = ($this->purchase)();
+    $this->travel(1)->minute();
+    $path = '/webhooks/website-easypost';
+    $time = now()->format('D, d M Y H:i:s O');
+    $body = json_encode(['id' => 'evt_signature', 'object' => 'Event', 'user_id' => 'user_parcel', 'mode' => 'test',
+        'description' => 'tracker.updated', 'result' => ['shipment_id' => 'shp_parcel', 'id' => 'trk_shp_parcel']], JSON_THROW_ON_ERROR);
+    $headers = ['CONTENT_TYPE' => 'application/json', 'HTTP_X_TIMESTAMP' => $time, 'HTTP_X_PATH' => $path,
+        'HTTP_X_HMAC_SIGNATURE_V2' => 'hmac-sha256-hex='.hash_hmac('sha256', $time.'POST'.$path.$body, 'carrier-secret')];
+    $this->call('POST', $path, [], [], [], $headers, $body.' ')->assertStatus(400);
+    $this->call('POST', $path, [], [], [], $headers, $body)->assertOk();
+    $event = WebsiteShipmentEvent::query()->where('event_type', 'provider_event')->sole();
+    $job = new ProcessWebsiteShippingEvent($event->id);
+    $this->eventUnavailable = true;
+    expect(fn () => $job->handle($this->lifecycle))->toThrow(HttpException::class);
+    $this->eventUnavailable = false;
+    $this->remote['shp_parcel']['tracker']['status'] = 'delivered';
+    $this->remote['shp_parcel']['tracker']['updated_at'] = now()->toIso8601String();
+    foreach ([['id' => 'trk_foreign'], ['shipment_id' => 'shp_other']] as $wrong) {
+        $this->eventOverride = ['result' => $wrong];
+        expect(fn () => $job->handle($this->lifecycle))->toThrow(HttpException::class);
+        expect($event->fresh()->status)->toBe('received')
+            ->and($shipment->fresh()->status)->toBe('label_purchased')
+            ->and(data_get($this->connection->fresh()->metadata, 'native_shipping.user_id'))->toBeNull();
+    }
+    $this->eventOverride = [];
+    $job->handle($this->lifecycle);
+    $this->call('POST', $path, [], [], [], $headers, $body)->assertOk();
+    $job->handle($this->lifecycle);
+    expect($event->fresh()->status)->toBe('processed')->and($shipment->fresh()->status)->toBe('delivered')
+        ->and(WebsiteOrderNotification::query()->where('kind', 'delivered')->count())->toBe(1)
+        ->and($this->buyCalls)->toBe(1);
 });

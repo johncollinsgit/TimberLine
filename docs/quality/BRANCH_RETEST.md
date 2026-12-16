@@ -2,6 +2,8 @@
 
 December 16, 2026 · Private Store release candidate · [Review changes](https://github.com/johncollinsgit/TimberLine/pull/840)
 
+[Follow-up checkout, shipping, messaging and mobile results](CHECKOUT_RETEST.md)
+
 ## Results
 
 Each of the 29 Branch examples has at least one mapped local test suite. All rows below have **partial** end-to-end evidence. The passing counts apply to the named suites. A passing suite cannot establish that every role, customer claim, phone and external connection works in production.

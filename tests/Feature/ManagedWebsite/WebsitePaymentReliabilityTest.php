@@ -126,6 +126,7 @@ beforeEach(function (): void {
                 $session['amount_subtotal'] = $this->sessions[$id]['net'];
                 $session['amount_total'] = $session['amount_subtotal'] + $session['total_details']['amount_shipping'] + $this->tax;
                 $session['payment_intent']['amount'] = $session['payment_intent']['amount_received'] = $session['amount_total'];
+                $session['payment_intent']['latest_charge']['amount'] = $session['payment_intent']['latest_charge']['amount_captured'] = $session['amount_total'];
             }
             $session['id'] = $id;
             $session['url'] = 'https://checkout.stripe.com/c/pay/'.$id;
@@ -140,7 +141,12 @@ beforeEach(function (): void {
                 unset($overrides['payment_intent']);
             }
 
-            return Http::response(array_replace_recursive($session, $overrides));
+            $session = array_replace_recursive($session, $overrides);
+            if (isset($this->chargeResponse)) {
+                ($this->chargeResponse)($session['payment_intent']);
+            }
+
+            return Http::response($session);
         }
         if ($path === '/v1/refunds' && $request->method() === 'POST') {
             if ($this->refundBeforeCreationTimeout) {
@@ -516,6 +522,212 @@ test('foreign account mode or tenant refund events cannot create a receipt', fun
         ->and(WebsiteOrderNotification::query()->where('kind', 'refund_confirmed')->count())->toBe(0)
         ->and($order->fresh()->refunded_cents)->toBe(0);
 })->with(['account', 'mode', 'tenant']);
+
+function paymentRetestDirectSession($test): array
+{
+    $account = 'acct_verifiedTest';
+    $secret = Str::random(40);
+    config(['services.stripe.account_id' => 'acct_testPlatform', 'tenant_payments.stripe_direct_webhooks_verified' => true,
+        'managed_website.stripe_connect_webhook_secret' => $secret]);
+    TenantPaymentAccount::sole()->update(['provider_account_id' => $account, 'metadata' => ['routing_mode' => 'direct']]);
+    $order = ($test->begin)()['order'];
+    $payment = $order->payments()->sole();
+    $test->tax = 137;
+    $test->state = 'paid';
+    $test->overrides = [
+        'automatic_tax' => ['liability' => ['type' => 'self', 'account' => null]],
+        'payment_intent' => ['on_behalf_of' => null, 'transfer_data' => null,
+            'latest_charge' => ['id' => 'ch_retest', 'object' => 'charge', 'paid' => true, 'captured' => true, 'status' => 'succeeded',
+                'livemode' => false, 'currency' => 'usd', 'payment_intent' => 'pi_fixture_'.$payment->id,
+                'amount' => 2137, 'amount_captured' => 2137, 'amount_refunded' => 0, 'refunded' => false, 'disputed' => false]],
+    ];
+    // A webhook identifies an attempt. The expanded GET determines the receipt and final tax.
+    $event = WebsiteStripeFixture::event($order, 'evt_direct_test');
+    $event['account'] = $account;
+    $event['object'] = 'event';
+    $event['data']['object']['payment_intent'] = 'pi_fixture_'.$payment->id;
+    $send = function (array $event, ?string $signWith = null) use ($test, $secret) {
+        $body = json_encode($event, JSON_THROW_ON_ERROR);
+        $timestamp = now()->timestamp;
+        $signature = hash_hmac('sha256', $timestamp.'.'.$body, $signWith ?? $secret);
+
+        return $test->call('POST', '/webhooks/website-stripe', [], [], [], [
+            'HTTP_STRIPE_SIGNATURE' => 't='.$timestamp.',v1='.$signature, 'CONTENT_TYPE' => 'application/json',
+        ], $body);
+    };
+
+    return [$order, $payment, $event, $send];
+}
+
+test('connected card webhook retries a failed read and signed out-of-order events cannot duplicate money or stock', function (): void {
+    [$order, $payment, $event, $send] = paymentRetestDirectSession($this);
+    $send($event, config('managed_website.stripe_webhook_secret'))->assertStatus(400);
+    $send(['account' => 'acct_unrelated'] + $event)->assertOk();
+    $send(['livemode' => true] + $event)->assertOk();
+    expect(WebsiteStripeWebhookEvent::count())->toBe(0);
+    $this->providerDown = true;
+    $send($event)->assertServerError();
+    expect(WebsiteStripeWebhookEvent::sole()->processed_at)->toBeNull()
+        ->and($order->fresh()->payment_status)->toBe('pending')
+        ->and(WebsiteInventoryReservation::sole()->status)->toBe('active');
+    $this->providerDown = false;
+    $send($event)->assertOk();
+    $send($event)->assertOk();
+    $send(['id' => 'evt_late_expired', 'type' => 'checkout.session.expired'] + $event)->assertOk();
+    expect($order->fresh()->payment_status)->toBe('paid')
+        ->and($order->fresh()->tax_cents)->toBe(137)->and($order->fresh()->total_cents)->toBe(2137)
+        ->and($payment->fresh()->amount_cents)->toBe(2137)
+        ->and(WebsiteInventoryMovement::where('reason', 'website_sale')->count())->toBe(1)
+        ->and($this->variant->fresh()->inventory_quantity)->toBe(0);
+    $this->commerce->refund($order->fresh(), $this->actor, 500, '', (string) Str::uuid());
+    expect($order->fresh()->refunded_cents)->toBe(500);
+    $key = (string) Str::uuid();
+    $this->refundTimeout = true;
+    expect(fn () => $this->commerce->refund($order->fresh(), $this->actor, 1637, '', $key))->toThrow(ValidationException::class);
+    $refund = ['id' => 'evt_confirmed_refund', 'type' => 'refund.updated', 'data' => ['object' => array_values($this->refunds)[1]]] + $event;
+    $send($refund)->assertOk();
+    $send($refund)->assertOk();
+    $this->commerce->refund($order->fresh(), $this->actor, 1637, '', $key);
+    $send(['id' => 'evt_delayed_checkout'] + $event)->assertOk();
+    expect($order->fresh()->payment_status)->toBe('refunded')->and($order->fresh()->refunded_cents)->toBe(2137)
+        ->and($this->refunds)->toHaveCount(2)->and(WebsiteInventoryReservation::sole()->status)->toBe('confirmed')
+        ->and($this->variant->fresh()->inventory_quantity)->toBe(0);
+    Http::assertNotSent(fn ($request) => ! $request->hasHeader('Stripe-Account', $event['account']));
+    Http::assertSent(fn ($request) => $request->method() === 'POST' && str_ends_with($request->url(), '/v1/refunds')
+        && ! isset($request['reverse_transfer']) && $request['refund_application_fee'] === 'true');
+});
+
+test('a connected refund preceding the first paid event cannot confirm stock or allow pickup while refund readback is down', function (): void {
+    [$order, $payment, $event, $send] = paymentRetestDirectSession($this);
+    $refund = ['id' => 're_early', 'amount' => 2137, 'currency' => 'usd', 'status' => 'succeeded',
+        'payment_intent' => 'pi_fixture_'.$payment->id];
+    $this->refunds[$refund['id']] = $refund;
+    $this->overrides['payment_intent']['latest_charge']['amount_refunded'] = 2137;
+    $this->overrides['payment_intent']['latest_charge']['refunded'] = true;
+    $send(['id' => 'evt_early', 'type' => 'refund.updated', 'data' => ['object' => $refund]] + $event)->assertOk();
+    $this->refundReadTimeout = true;
+    $send($event)->assertServerError();
+    expect($order->fresh()->payment_status)->toBe('paid_review')
+        ->and($order->fresh()->refunded_cents)->toBe(0)
+        ->and(WebsiteInventoryReservation::sole()->status)->toBe('active')
+        ->and(fn () => $this->commerce->fulfill($order->fresh(), $this->actor))->toThrow(HttpException::class);
+    $send($event)->assertOk();
+    $send($event)->assertOk();
+    expect($order->fresh()->payment_status)->toBe('refunded')->and($order->fresh()->refunded_cents)->toBe(2137)
+        ->and(WebsiteInventoryReservation::sole()->status)->toBe('released')
+        ->and($this->variant->fresh()->inventory_quantity)->toBe(1)
+        ->and(WebsiteInventoryMovement::where('reason', 'website_sale')->count())->toBe(0);
+});
+
+test('a direct charge contradicting its paid checkout cannot authorize the last item', function (string $field, mixed $value): void {
+    [$order, $payment, $event, $send] = paymentRetestDirectSession($this);
+    $this->overrides['payment_intent']['latest_charge'][$field] = $value;
+    $send($event)->assertOk();
+    expect($order->fresh()->payment_status)->toBe('payment_review')
+        ->and($payment->fresh()->metadata['paid_confirmed'] ?? false)->toBeFalse()
+        ->and($this->variant->fresh()->inventory_quantity)->toBe(1)
+        ->and(WebsiteInventoryReservation::sole()->status)->toBe('active');
+})->with([
+    ['currency', 'cad'], ['amount_captured', 2136], ['payment_intent', 'pi_other'],
+    ['paid', false], ['captured', false], ['livemode', true], ['amount_refunded', 2138],
+    ['id', 42], ['id', 'pi_not_a_charge'], ['status', 'pending'], ['amount', '2137'], ['amount_refunded', '0'],
+    ['refunded', 0], ['refunded', true], ['disputed', 'false'], ['object', 'invoice'],
+]);
+
+test('incomplete charge expansion leaves a signed payment retryable without selling stock or confirming pickup', function (string $case): void {
+    [$order, $payment, $event, $send] = paymentRetestDirectSession($this);
+    $this->chargeResponse = function (array &$intent) use ($case): void {
+        if ($case === 'missing') {
+            unset($intent['latest_charge']);
+        } elseif ($case === 'partial') {
+            unset($intent['latest_charge']['amount_refunded']);
+        } else {
+            $intent['latest_charge'] = match ($case) {
+                'empty' => [],
+                'id only' => 'ch_retest',
+                'null' => null,
+            };
+        }
+    };
+    $this->refundReadTimeout = true;
+    $send($event)->assertStatus(502);
+    expect($order->fresh()->payment_status)->toBe('pending')
+        ->and($payment->fresh()->status)->toBe('pending')
+        ->and(WebsiteStripeWebhookEvent::sole()->processed_at)->toBeNull()
+        ->and($this->variant->fresh()->inventory_quantity)->toBe(1)
+        ->and(WebsiteInventoryReservation::sole()->status)->toBe('active')
+        ->and(WebsiteOrderNotification::count())->toBe(0)
+        ->and(fn () => $this->commerce->fulfill($order->fresh(), $this->actor))->toThrow(HttpException::class);
+    $this->chargeResponse = null;
+    $this->refundReadTimeout = false;
+    $send($event)->assertOk();
+    $send($event)->assertOk();
+    expect($order->fresh()->payment_status)->toBe('paid')
+        ->and(data_get($payment->fresh()->metadata, 'receipt.charge_id'))->toBe('ch_retest')
+        ->and(WebsiteInventoryMovement::where('reason', 'website_sale')->count())->toBe(1)
+        ->and(WebsiteOrderNotification::where('kind', 'confirmed')->count())->toBe(1);
+})->with(['missing', 'empty', 'id only', 'partial', 'null']);
+
+test('a temporarily missing charge on a later read preserves the verified payment and its one stock movement', function (): void {
+    [$order, $payment, $event, $send] = paymentRetestDirectSession($this);
+    $send($event)->assertOk();
+    $receipt = $payment->fresh()->metadata['receipt'];
+    $this->chargeResponse = function (array &$intent): void {
+        $intent['latest_charge'] = null;
+    };
+    $later = ['id' => 'evt_duplicate_status'] + $event;
+    $send($later)->assertStatus(502);
+    expect($order->fresh()->payment_status)->toBe('paid')
+        ->and($payment->fresh()->metadata['receipt'])->toBe($receipt)
+        ->and(WebsiteInventoryReservation::sole()->status)->toBe('confirmed');
+    $this->chargeResponse = null;
+    $send($later)->assertOk();
+    expect(WebsiteInventoryMovement::where('reason', 'website_sale')->count())->toBe(1)
+        ->and(WebsiteOrderNotification::where('kind', 'confirmed')->count())->toBe(1);
+});
+
+test('an observed direct refund or dispute stops an existing paid order before pickup', function (string $case): void {
+    [$order, $payment, $event, $send] = paymentRetestDirectSession($this);
+    $send($event)->assertOk();
+    expect($order->fresh()->payment_status)->toBe('paid');
+    if ($case === 'refund') {
+        $this->overrides['payment_intent']['latest_charge']['amount_refunded'] = 500;
+        $type = 'charge.refunded';
+        $object = $this->overrides['payment_intent']['latest_charge'];
+    } else {
+        $this->overrides['payment_intent']['latest_charge']['disputed'] = true;
+        $type = 'charge.dispute.created';
+        $object = ['id' => 'dp_test', 'charge' => 'ch_retest', 'payment_intent' => 'pi_fixture_'.$payment->id];
+    }
+    $later = ['id' => 'evt_later_status', 'type' => $type, 'data' => ['object' => $object]] + $event;
+    $send($later)->assertOk();
+    $send($later)->assertOk();
+    expect($order->fresh()->payment_status)->toBe('paid_review')
+        ->and(fn () => $this->commerce->fulfill($order->fresh(), $this->actor))->toThrow(HttpException::class)
+        ->and(fn () => $this->commerce->refund($order->fresh(), $this->actor, 2137, '', (string) Str::uuid()))->toThrow(HttpException::class)
+        ->and($this->refunds)->toBe([])
+        ->and(WebsiteInventoryMovement::where('reason', 'website_sale')->count())->toBe(1);
+    if ($case === 'refund') {
+        $this->refunds['re_late'] = ['id' => 're_late', 'amount' => 500, 'currency' => 'usd', 'status' => 'succeeded',
+            'payment_intent' => 'pi_fixture_'.$payment->id];
+        $this->payments->reconcileRefunds($payment);
+        $this->commerce->refund($order->fresh(), $this->actor, 1637, '', (string) Str::uuid());
+        expect($order->fresh()->refunded_cents)->toBe(2137)->and($order->fresh()->payment_status)->toBe('refunded');
+    }
+})->with(['refund', 'dispute']);
+
+test('the Store card minimum is checked before customer creation or stock reservation', function (): void {
+    $this->variant->update(['price_cents' => 49]);
+    expect($this->begin)->toThrow(ValidationException::class, '$0.50')
+        ->and(WebsiteOrder::count())->toBe(0)
+        ->and(WebsitePayment::count())->toBe(0)
+        ->and(WebsiteCustomer::count())->toBe(0)
+        ->and(WebsiteInventoryReservation::count())->toBe(0);
+    Http::assertNothingSent();
+    $this->variant->update(['price_cents' => 50]);
+    expect(($this->begin)()['order']->total_cents)->toBe(50)
+        ->and(WebsiteInventoryReservation::sole()->status)->toBe('active');
+});
 
 test('a signed pickup sale survives retry, fulfillment and a lost refund response with two accurate receipts', function (): void {
     $work = ($this->receiptWorker)();

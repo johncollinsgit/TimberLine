@@ -160,24 +160,39 @@ class WebsiteInbox
 
     public function reply(TenantSite $site, User $actor, int $id, array $data): void
     {
-        $submission = DB::transaction(function () use ($site, $actor, $id, $data) {
+        $data['attempt'] = strtolower($data['attempt']);
+        [$to, $mailer, $mail] = DB::transaction(function () use ($site, $actor, $id, $data) {
             $submission = $this->forms($site)->lockForUpdate()->findOrFail($id);
             abort_unless($this->ready($site), 423, 'Review transactional email setup before replying.');
             $to = $submission->submitter_email;
             abort_unless(filter_var($to, FILTER_VALIDATE_EMAIL) && ! preg_match('/[\r\n]/', $to), 422);
             $meta = $submission->metadata ?? [];
-            if (! empty($meta['reply_pending']) || isset($meta['reply_history'][$data['attempt']])) {
+            $history = array_change_key_case((array) ($meta['reply_history'] ?? []));
+            if (! empty($meta['reply_pending']) || isset($history[$data['attempt']])) {
                 throw ValidationException::withMessages(['reply' => 'This reply has already been submitted. Review the conversation before sending again.']);
             }
-            $meta['reply_pending'] = ['attempt' => $data['attempt'], 'user' => $actor->id, 'started' => now()->toIso8601String()];
+            $from = trim((string) config('managed_website.order_notifications_from_address'));
+            $messageId = 'store-reply-'.hash('sha256', implode(':', [$site->tenant_id, $site->id, $id, $data['attempt']])).strrchr($from, '@');
+            try {
+                $mail = (new WebsiteQuoteReplyMail($data['subject'], $data['reply'], $messageId))
+                    ->from($from, config('managed_website.order_notifications_from_name'));
+                $mailer = Mail::mailer(trim((string) config('managed_website.order_notifications_mailer')));
+                // A local template failure cannot have reached the provider. Leave the reply editable.
+                $content = $mail->content();
+                foreach ([$content->view, $content->text] as $view) {
+                    view($view, ['reply' => $data['reply']])->render();
+                }
+            } catch (\Throwable) {
+                throw ValidationException::withMessages(['reply' => 'The reply could not be prepared. Nothing was sent. Review and try again.']);
+            }
+            $meta['reply_pending'] = ['attempt' => $data['attempt'], 'user' => $actor->id,
+                'message_id' => $messageId, 'started' => now()->toIso8601String()];
             $submission->update(['metadata' => $meta]);
 
-            return $submission;
+            return [$to, $mailer, $mail];
         });
         try {
-            $mail = (new WebsiteQuoteReplyMail($data['subject'], $data['reply']))
-                ->from(config('managed_website.order_notifications_from_address'), config('managed_website.order_notifications_from_name'));
-            $result = Mail::mailer(config('managed_website.order_notifications_mailer'))->to($submission->submitter_email)->send($mail);
+            $result = $mailer->to($to)->send($mail);
             if (! $result && ! (app()->environment('testing') && Mail::getFacadeRoot() instanceof \Illuminate\Support\Testing\Fakes\MailFake)) {
                 throw new \RuntimeException('Unconfirmed mail transport.');
             }
@@ -188,8 +203,9 @@ class WebsiteInbox
             $current = $this->forms($site)->lockForUpdate()->findOrFail($id);
             $meta = $current->metadata;
             abort_unless(data_get($meta, 'reply_pending.attempt') === $data['attempt'], 409);
+            $response = ['subject' => $data['subject'], 'reply' => $data['reply'], 'message_id' => $meta['reply_pending']['message_id'],
+                'responded_at' => now()->toIso8601String(), 'responded_by_user_id' => $actor->id];
             unset($meta['reply_pending']);
-            $response = ['subject' => $data['subject'], 'reply' => $data['reply'], 'responded_at' => now()->toIso8601String(), 'responded_by_user_id' => $actor->id];
             $meta['reply_history'][$data['attempt']] = $response;
             if ($current->source === 'managed_website_quote') {
                 $meta['quote_response'] = $response;

@@ -89,6 +89,7 @@ class WebsiteOrderNotificationService
             'items' => $order->lines->map(fn ($line) => ['title' => $liftReceipt && $line->carolinaLiftFinish() ? $line->invoiceTitle() : $line->title,
                 'quantity' => $line->quantity, 'line_total_cents' => $line->line_total_cents])->all(),
             'carrier' => $shipment?->carrier, 'tracking_number' => $shipment?->tracking_number,
+            ...($kind === 'exception' ? ['exception_episode' => data_get($shipment?->parcel, '_native.exception_episode')] : []),
             'order_url' => $readiness['public_url'] && $validToken ? $this->orderUrl($order, $readiness['public_url']) : null,
             ...$this->identity(), 'identity_fingerprint' => $this->identityFingerprint()];
         $ready = $readiness['ready'] && $validRecipient && $validToken;
@@ -117,6 +118,12 @@ class WebsiteOrderNotificationService
         $identity = $this->identity();
         $config = (array) config('mail.mailers.'.$identity['mailer'], []);
         $transport = (string) ($config['transport'] ?? '');
+        // Laravel replaces every recipient with the configured global address after building a mailable.
+        // Never send a private order link or a direct answer through that override.
+        $override = data_get($config, 'to', config('mail.to'));
+        if (isset($override['address']) || config('mail.driver')) {
+            $blockers[] = 'Use a dedicated mailer without a recipient or legacy mail driver override.';
+        }
         $allowed = ['smtp', 'sendmail', 'ses', 'ses-v2', 'postmark', 'resend', 'mailgun', 'ses_platform_confirmed'];
         if (app()->environment('testing')) {
             $allowed[] = 'array';
@@ -369,10 +376,13 @@ class WebsiteOrderNotificationService
 
         return match ($row->kind) {
             'preparing' => ! $shipment->carrierHold() && ! data_get($shipment->parcel, '_native.handed_over_at') && ! data_get($shipment->parcel, '_native.carrier_accepted_at') && in_array($shipment->status, ['label_purchased', 'packed'], true),
-            'shipped' => ! $shipment->carrierHold() && $shipment->status !== 'delivered',
-            'label_updated' => ! in_array($shipment->status, ['delivered', 'voided', 'cancelled'], true),
+            'shipped' => ! $shipment->carrierHold() && $shipment->status !== 'delivered'
+                && (data_get($shipment->parcel, '_native.handed_over_at') || data_get($shipment->parcel, '_native.carrier_accepted_at')
+                    || in_array($shipment->status, ['handed_over', 'shipped', 'in_transit', 'out_for_delivery', 'available_for_pickup'], true)),
+            'label_updated' => ! $shipment->carrierHold() && $shipment->status !== 'delivered',
             'delivered' => $shipment->status === 'delivered',
-            'exception' => (bool) data_get($shipment->parcel, '_native.exception_active') || in_array($shipment->status, ['failure', 'return_to_sender', 'error'], true),
+            'exception' => data_get($row->snapshot, 'exception_episode') === data_get($shipment->parcel, '_native.exception_episode')
+                && (data_get($shipment->parcel, '_native.exception_active') || in_array($shipment->status, ['failure', 'return_to_sender', 'error'], true)),
             default => false,
         };
     }

@@ -25,9 +25,6 @@ use Illuminate\Validation\ValidationException;
 /** One wallet reservation per native card payment. No portable promotion code is issued. */
 final class WebsiteRewardRedemption
 {
-    // Same USD floor as WebsiteQuoteOrderService. Never rely on unknown tax or shipping to meet it.
-    private const MINIMUM_CARD_CENTS = 50;
-
     public function __construct(
         private WebsitePurchaseRewards $earnings,
         private WebsiteShopperIdentity $identity,
@@ -143,7 +140,7 @@ final class WebsiteRewardRedemption
             ->when($lock, fn ($query) => $query->lockForUpdate())->first()?->balance ?? 0;
         $units = $this->wallet->availableRedemptionAmount($balance, $tenant, $terms['unit']);
         if ($terms['partial']) {
-            $units = min($units, intdiv($subtotal - self::MINIMUM_CARD_CENTS, 100));
+            $units = min($units, intdiv($subtotal - WebsiteStripeService::MINIMUM_USD_CENTS, 100));
         }
         if ($units < 1 || $balance < $units || ! $this->allocate($basis, $subtotal, $units * 100)) {
             return null;
@@ -198,7 +195,7 @@ final class WebsiteRewardRedemption
     private function allocate(array $basis, int $gross, int $discount): ?array
     {
         $net = $gross - $discount;
-        if ($net < self::MINIMUM_CARD_CENTS || $net >= $gross || $gross > intdiv(PHP_INT_MAX, $net)) {
+        if ($net < WebsiteStripeService::MINIMUM_USD_CENTS || $net >= $gross || $gross > intdiv(PHP_INT_MAX, $net)) {
             return null;
         }
         $through = $applied = 0;
