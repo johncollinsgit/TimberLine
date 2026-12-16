@@ -31,7 +31,7 @@
       setTimeout(() => document.documentElement.classList.remove('wash-boot'), 1900);
     }
   </script>
-  <link rel="stylesheet" href="/brand/watercolor-home/home.css?v=41925ec0bb97">
+  <link rel="stylesheet" href="/brand/watercolor-home/home.css?v=3354f3889a2d">
 
 </head>
 <body>
@@ -193,27 +193,21 @@
   <ul class="company-marks" role="list">
     <li><a href="https://carolinabarrelcompany.com/">
       <img class="barrel-mark" src="/brand/watercolor-home/carolina-barrel-wordmark.png" width="617" height="190" loading="lazy" alt="Carolina Barrel Company">
-      <span class="company-destination">Visit the showroom</span>
     </a></li>
-    <li><a href="https://marketsandmakers.com/makers">
+    <li><a href="https://marketsandmakers.com/">
       <img class="makers-mark" src="/brand/watercolor-home/markets-makers-logo.png?v=tent" width="800" height="270" loading="lazy" alt="Markets &amp; Makers">
-      <span class="company-destination">Browse the makers</span>
     </a></li>
-    <li><a href="#demo-field">
+    <li><a href="#demo-field" aria-label="Collins Upstate Electric service demo">
       <img class="collins-mark" src="/brand/watercolor-home/collins-electric.svg" width="900" height="310" loading="lazy" alt="Collins Upstate Electric">
-      <span class="company-destination">Try the service demo</span>
     </a></li>
     <li><a href="https://theforestrystudio.com/">
       <img class="forestry-mark" src="/brand/watercolor-home/modern-forestry-logo.png" width="1024" height="650" loading="lazy" alt="Modern Forestry">
-      <span class="company-destination">Visit the candle shop</span>
     </a></li>
-    <li><a href="https://teams-demo.theeverbranch.com/#property">
-      <span class="company-name">R+D Properties</span>
-      <span class="company-destination">Try the property demo</span>
+    <li><a href="https://teams-demo.theeverbranch.com/#property" aria-label="R+D Properties demo">
+      <span class="company-name">R+D <span>Properties</span></span>
     </a></li>
     <li><a href="https://danceandsigncamp.theeverbranch.com/">
       <img class="dance-mark" src="/brand/watercolor-home/dance-sign-camp.webp" width="800" height="258" loading="lazy" alt="Tina Collins Dance &amp; Sign Camp">
-      <span class="company-destination">Visit the camp</span>
     </a></li>
   </ul>
 </section>
@@ -283,7 +277,7 @@
           <a class="journey" href="https://carolinabarrelcompany.com/products/lift-barrel">See the Lift Barrel at the showroom</a>
         </section>
       </div>
-      <a class="story-link maker-directory" href="https://marketsandmakers.com/makers">Find both workshops on Markets &amp; Makers</a>
+      <a class="story-link maker-directory" href="https://marketsandmakers.com/">Explore Markets &amp; Makers</a>
     </div>
   </article>
   <article class="audience-panel" data-audience="field" aria-labelledby="aud-title-field" hidden>
