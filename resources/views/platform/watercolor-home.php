@@ -31,7 +31,7 @@
       setTimeout(() => document.documentElement.classList.remove('wash-boot'), 1900);
     }
   </script>
-  <link rel="stylesheet" href="/brand/watercolor-home/home.css?v=3354f3889a2d">
+  <link rel="stylesheet" href="/brand/watercolor-home/home.css?v=703f185b91ac">
 
 </head>
 <body>
@@ -208,6 +208,28 @@
     </a></li>
     <li><a href="https://danceandsigncamp.theeverbranch.com/">
       <img class="dance-mark" src="/brand/watercolor-home/dance-sign-camp.webp" width="800" height="258" loading="lazy" alt="Tina Collins Dance &amp; Sign Camp">
+    </a></li>
+    <li><a href="https://easleyfamilysoccer.com/">
+      <img class="wren-mark" src="/brand/watercolor-home/wren-crest.webp" width="280" height="280" loading="lazy" alt="Wren Family Soccer">
+    </a></li>
+    <li><a href="https://watershedfellowship.com/">
+      <img class="watershed-mark" src="/brand/watercolor-home/watershed.webp" width="298" height="280" loading="lazy" alt="The Watershed">
+    </a></li>
+    <li><a class="lockup lift-mark" href="https://onemanandalift.theeverbranch.com/">
+      <img src="/brand/watercolor-home/lift-mark.svg" width="78" height="62" loading="lazy" alt="">
+      <span>Need a Lift?</span>
+    </a></li>
+    <li><a class="lockup bob-mark" href="https://grumpybobsauto.com/">
+      <img src="/brand/watercolor-home/grumpy-bob.webp" width="262" height="280" loading="lazy" alt="">
+      <span>Grumpy Bob’s <small>Auto Parts</small></span>
+    </a></li>
+    <li><a class="lockup" href="https://the-timothy-way.john-collins-4163.chatgpt.site/">
+      <img src="/brand/watercolor-home/timothy.svg" width="64" height="64" loading="lazy" alt="">
+      <span>The Timothy Way</span>
+    </a></li>
+    <li><a class="lockup" href="https://levelfoundations.org/">
+      <img src="/brand/watercolor-home/level-foundations.webp" width="280" height="280" loading="lazy" alt="">
+      <span>Level Foundations</span>
     </a></li>
   </ul>
 </section>

@@ -1,7 +1,7 @@
 ## Everbranch homepage company links · December 16, 2026
 
 Each company mark fills a single link with visible focus and press states.
-Phones show three rows of two. Both Markets & Makers links open its homepage
+Phones show all twelve marks in three rows of four. Both Markets & Makers links open its homepage
 in the current tab. The service and property links identify their demos to screen readers.
 
 ## Markets & Makers homepage · December 15, 2026
