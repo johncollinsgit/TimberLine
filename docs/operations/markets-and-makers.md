@@ -537,3 +537,31 @@ Stage media outside the web root on the private `marketplace_video` disk in `sto
 The existing marketplace identity owns each preference. A follow, purchase, pickup or phone number supplied for an order does not enroll the customer. Market Monday groups appearances into one email per participating shopper. Texts require a shopper to confirm from their own number and opt in for the individual occurrence. The scheduler rechecks event date, cancellation, roster and consent before sending. STOP disconnects the number. Contact details are private to the platform.
 
 The email and SMS switches default off. Set MARKETPLACE_EVENT_EMAIL_ENABLED only after verifying the sender domain and delivery receipt webhook. For texts, set MARKETPLACE_EVENT_MESSAGING_SERVICE_SID and MARKETPLACE_EVENT_SMS_ENABLED after verifying the support number is an approved sender in that Twilio service and confirming inbound and status webhooks. Granting a trial does not switch on either channel. Run the existing application scheduler for delivery and video processing. It checks the dedicated maker-video queue, starts a bounded worker when work is ready, and can coexist with the supervised worker.
+
+
+## Shopify product selection on mobile
+
+Open the maker workspace and choose Shopify. Retail catalog access and the
+Markets & Makers sales-channel grant have separate statuses. A prepared request
+is waiting for Shopify. It expires in 30 minutes. If Shopify rejects a fresh
+request, check the [app's distribution settings](https://shopify.dev/docs/apps/launch/distribution/select-distribution-method)
+for that store. Do not change the distribution method to troubleshoot a link.
+A signed Shopify launch may resume an expired workspace request after the
+same maker, retail store and tenant are verified. The staff member who starts
+that return must finish it. Publishing and paid checkout retain their own gates.
+
+For an existing retail catalog, new checkboxes start clear. The select-all
+control updates only visible variants on the active page. The count includes
+checked options hidden by a subsequent filter. Share checked products saves
+only explicitly submitted options, up to 24 per page. Save before changing
+pages. Previous selections remain intact. Remove them under Shared products.
+A separate Shopify channel import uses Bring your shop for private review.
+Its future product option starts off.
+
+Shopify remains the source of stock and price. For the connected retail
+catalog, use Enable or verify updates under Shared products after sharing
+the first variant. Product and inventory notifications invalidate matching
+rows and queue fresh reads. The scheduled fallback runs every five minutes
+and queues rows older than twenty minutes. Public selections age out after
+an hour, and the item preview checks the source again. The direct channel
+uses its own publication sync. Neither picker writes Shopify stock.

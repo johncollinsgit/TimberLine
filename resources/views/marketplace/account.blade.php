@@ -99,6 +99,20 @@
         @else<span class="customer-avatar craft-initial" aria-hidden="true">{{ mb_strtoupper(mb_substr($identity->name ?: $identity->email, 0, 1)) }}</span>@endif
         <div><p class="craft-kicker">Shopper profile</p><h1>{{ $identity->name ?: 'Your profile' }}</h1>@if($profile?->town)<p>{{ $profile->town }}</p>@endif</div>
     </header>
+    @if($shops->isNotEmpty())
+        <section class="ms-account" aria-label="Maker tools">
+            @if($shops->count() > 1)
+                <a class="button" href="{{ route('marketplace.public.maker.switch') }}">Switch shops</a>
+                <span>Choose from your {{ $shops->count() }} maker pages.</span>
+            @else
+                @php($shop = $shops->first())
+                <h2>{{ $shop->name }}</h2>
+                <a class="button" href="{{ $makerHome }}">Maker dashboard</a>
+                @if($shop->status === 'approved')<a class="text-link" href="{{ route('marketplace.public.selected-catalog', $shop->id) }}">Shopify</a>@endif
+                <a class="text-link" href="{{ route('marketplace.public.maker.stats', $shop->id) }}">Stats</a>
+            @endif
+        </section>
+    @endif
     @if(array_sum(Arr::only($activity, ['products','markets','pickups'])))
         @include('marketplace.partials.shopper-counts')
     @endif
@@ -110,7 +124,7 @@
     @if($activity['plans']->isNotEmpty())
         <a class="shopper-plan" href="{{ route('marketplace.public.market-life') }}"><strong>✓ Going · {{ $activity['plans']->first()->name }}</strong> {{ $activity['plans']->first()->dateLabel() }}</a>
     @endif
-    <details id="profile" class="panel account-profile" @if(!$profile || !$identity->name || $errors->any()) open @endif>
+    <details id="profile" class="panel account-profile" @if(($shops->isEmpty() && (!$profile || !$identity->name)) || $errors->any()) open @endif>
         <summary>{{ $profile && $identity->name ? 'Edit your profile' : 'Make it yours' }}</summary>
         <form action="{{ route('marketplace.public.account.profile') }}" method="post" enctype="multipart/form-data" class="stack" data-profile-form>@csrf
             <label>Display name<input name="name" autocomplete="nickname" value="{{ old('name', $identity->name) }}" required maxlength="100"></label>
@@ -165,11 +179,6 @@
         <a href="{{ route('marketplace.public.social.hub') }}"><h2>Your community</h2></a>
         <a href="{{ route('marketplace.public.account.favorites') }}"><h2>Favorites &amp; Top 8</h2></a>
         <a href="{{ route('marketplace.public.purchases') }}"><h2>Makers I’ve bought from</h2></a>
-        @if($shops->count() > 1)
-            <a href="{{ route('marketplace.public.maker.switch') }}"><h2>Switch shops</h2><p>Choose from your {{ $shops->count() }} maker pages.</p></a>
-        @elseif($shop = $shops->first())
-            <article><h2>{{ $shop->name }}</h2><div class="hub-actions"><a href="{{ $makerHome }}">Maker dashboard</a><a href="{{ route('marketplace.public.maker.stats', $shop->id) }}">Stats</a></div></article>
-        @endif
         @if($organizes)<a href="{{ route('marketplace.public.organizer.dashboard') }}"><h2>Market dashboard</h2><p>Events, applications, and your maker lineup.</p></a>@endif
     </section>
     <nav class="feed-tabs" aria-label="Your account"><a href="#following">Following ({{ $followed->total() }})</a><a href="{{ route('marketplace.public.account.messages') }}">Messages</a><a href="{{ route('marketplace.public.social.hub') }}#preferences">Customize public profile</a><a href="#profile">Edit profile</a><a href="#orders">Orders</a><a href="{{ route('marketplace.public.account.security') }}">Sign-in security</a></nav>

@@ -72,7 +72,30 @@ class EvergroveChannelInstallation
 
     public function state(string $domain): ?string
     {
-        return $this->installation($domain)->value('status');
+        $row = $this->installation($domain)->first();
+        if ($row?->status === 'prepared' && ($row->payload['confirm_by'] ?? 0) < now()->timestamp) {
+            return 'expired';
+        }
+
+        return $row?->status;
+    }
+
+    public function makerStatus(Maker $maker, ShopifyStore $store): string
+    {
+        $row = $this->installation($store->shop_domain)->first();
+        if (! $row || $row->status === 'revoked') {
+            return 'unlinked';
+        }
+        $data = $row->payload;
+        if ($row->status === 'prepared' && ($data['confirm_by'] ?? 0) < now()->timestamp) {
+            return 'expired';
+        }
+        if ($row->kind !== 'mm_hosted_store_install' || (int) $row->subject_id !== (int) $store->id
+            || (int) ($data['maker_id'] ?? 0) !== (int) $maker->id || (int) ($data['tenant_id'] ?? 0) !== (int) $maker->tenant_id) {
+            return 'unavailable';
+        }
+
+        return $row->status;
     }
 
     public function catalogChanged(string $domain): void
@@ -109,6 +132,18 @@ class EvergroveChannelInstallation
             abort_unless($maker->status === 'approved' && $maker->memberships()->where('identity_id', $owner)->where('active', true)->where('role', 'owner')->exists(), 403);
             Operation::firstOrCreate(['uuid' => $this->key($domain)], ['subject_id' => $maker->id, 'kind' => 'mm_direct_store_install', 'status' => 'prepared', 'payload' => []]);
             $row = $this->installation($domain)->lockForUpdate()->firstOrFail();
+            // An owner returning from Shopify can resume an expired workspace
+            // request only for the same maker, tenant and permanent retail shop.
+            if ($row->kind === 'mm_hosted_store_install') {
+                $store = app(ShopifySelectedCatalog::class)->store($maker);
+                abort_unless($store->shop_domain === $domain && (int) $row->subject_id === (int) $store->id
+                    && (int) ($row->payload['maker_id'] ?? 0) === (int) $maker->id
+                    && (int) ($row->payload['tenant_id'] ?? 0) === (int) $maker->tenant_id
+                    && $row->status === 'prepared' && ($row->payload['confirm_by'] ?? 0) < now()->timestamp, 409);
+                $row->update(['payload' => [...$row->payload, 'owner_id' => $owner, 'staff' => $intent['staff'], 'confirm_by' => now()->addMinutes(30)->timestamp]]);
+
+                return;
+            }
             abort_unless($row->kind === 'mm_direct_store_install', 409, 'This Shopify store already uses a workspace connection.');
             $data = $row->payload ?? [];
             if ($row->status === 'revoked' || ($row->status === 'prepared' && ($data['confirm_by'] ?? 0) < now()->timestamp)) {
@@ -189,6 +224,8 @@ class EvergroveChannelInstallation
             } else {
                 $maker = Maker::where('status', 'approved')->where('tenant_id', $row->payload['tenant_id'])->findOrFail($row->payload['maker_id']);
                 $store = app(ShopifySelectedCatalog::class)->store($maker);
+                abort_if(isset($row->payload['staff']) && ! $maker->memberships()->where('identity_id', $row->payload['owner_id'])->where('active', true)->where('role', 'owner')->exists(), 403);
+                abort_if($row->status === 'prepared' && isset($row->payload['staff']) && ! hash_equals($row->payload['staff'], $this->sessionClaims($sessionToken)->staff), 403);
                 abort_unless($store->shop_domain === $domain && (int) $row->subject_id === (int) $store->id, 403);
             }
             $tokens = $this->exchange($domain, ['grant_type' => 'urn:ietf:params:oauth:grant-type:token-exchange', 'subject_token' => $sessionToken,

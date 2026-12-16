@@ -296,3 +296,26 @@ test('a second page keeps exact variant choices, weights and availability even w
     $catalog->sync($settings['installation_id']);
     expect($catalog->preview($install)['items'])->toBeEmpty();
 });
+
+test('a signed Shopify return can recover an expired request only for its original workspace and staff', function () {
+    $owner = \App\Models\Marketplace\Identity::create(['email' => 'channel-owner@example.test', 'active' => true]);
+    $this->maker->memberships()->create(['identity_id' => $owner->id, 'active' => true, 'role' => 'owner']);
+    $other = Maker::create(['tenant_id' => $this->maker->tenant_id, 'name' => 'Second maker', 'slug' => 'other-channel-maker',
+        'status' => 'approved', 'city' => 'Easley', 'story' => 'Fixture']);
+    $other->memberships()->create(['identity_id' => $owner->id, 'active' => true, 'role' => 'owner']);
+    $install = $this->install;
+    $install->prepare($this->maker, $owner->id);
+    expect($install->makerStatus($this->maker, $this->store))->toBe('prepared')
+        ->and($install->makerStatus($other, $this->store))->toBe('unavailable');
+    $pending = Operation::where('kind', 'mm_hosted_store_install')->sole();
+    $pending->update(['payload' => [...$pending->payload, 'confirm_by' => now()->subMinute()->timestamp]]);
+    expect($install->state($this->shop))->toBe('expired');
+    $token = mmHostedSession($this->shop);
+    $handle = $install->startFromShopify($token);
+    expect(fn () => $install->prepareDirect($handle, $other, $owner->id))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+    $install->prepareDirect($handle, $this->maker, $owner->id);
+    expect(fn () => $install->handoff($handle))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+    $this->postJson($this->url.'/connect', [], ['Authorization' => 'Bearer '.mmHostedSession($this->shop, ['sub' => '999'])])->assertForbidden();
+    $this->postJson($this->url.'/connect', [], ['Authorization' => 'Bearer '.$token])->assertOk();
+    expect($install->makerStatus($this->maker, $this->store))->toBe('connected');
+});

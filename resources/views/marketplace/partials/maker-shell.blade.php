@@ -17,7 +17,7 @@
         <a class="mh-switch" href="{{ route('marketplace.public.maker.switch') }}" aria-label="Switch shop, {{ $maker->name }}">
             @include('marketplace.partials.craft-avatar')
             <strong>{{ $maker->name }}</strong>
-            @include('marketplace.partials.maker-glyph', ['glyph'=>'down'])
+
         </a>
         <nav class="mh-tabs" aria-label="Maker workspace">
             @foreach($links as $key => [$label, $url])
@@ -38,7 +38,7 @@
             <ul>@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul>
         </div>
     @endif
-    @if($section === 'more' && $activeTab !== 'more')
+    @if($section === 'more' && !in_array($activeTab, ['more','catalog'],true))
         <a class="mh-back" href="{{ $base }}?tab=more">More</a>
     @endif
     @yield('content')

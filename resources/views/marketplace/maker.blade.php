@@ -37,11 +37,11 @@
                 @else
                     <a class="button mm-follow" href="{{ route('marketplace.public.join', ['maker' => $maker->slug, 'follow' => 1]) }}" aria-label="Sign in to follow {{ $maker->name }}">Follow</a>
                 @endif
-                <details class="mm-profile-more" name="profile-actions">
-                    <summary title="Event alerts"><span class="sr-only">Event alerts</span>
-                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 6 2.5 8h-17C3.5 15 6 15 6 9Zm4 11a2.5 2.5 0 0 0 4 0M12 3V2"/>@if($alerts)<circle cx="19" cy="5" r="4" fill="currentColor" stroke="white"/>@endif</svg>
-                    </summary>
+                <details class="mm-profile-more ms-menu" name="profile-actions">
+                    <summary>More<span class="sr-only"> profile actions</span></summary>
                     <div>
+                        <strong>Event alerts</strong>
+
                     @if(!$identity)
                         <a href="{{ route('marketplace.public.join',['maker'=>$maker->slug,'role'=>'customer']) }}">Sign in for event alerts</a>
                     @elseif($alerts)
@@ -52,26 +52,22 @@
                             <button>Get event alerts</button>
                         </form>
                     @endif
-                    </div>
-                </details>
-                <details class="mm-profile-more mm-profile-share" data-share-post name="profile-actions">
-                    <summary title="Share profile"><span class="sr-only">Share profile</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V2m-5 5 5-5 5 5M6 10H4v11h16V10h-2"/></svg></summary>
-                    <div><label>Profile link<input readonly type="url" value="{{ $makerUrl }}"></label>
+
+                        <div class="mm-profile-share" data-share-post><label>Share profile<input readonly type="url" value="{{ $makerUrl }}"></label>
                         <button type="button" hidden data-title="{{ $maker->name }}">Share link</button><small role="status"></small>
                     </div>
-                </details>
-                @if($identity)
-                    <details class="mm-profile-more" name="profile-actions"><summary title="More"><span class="sr-only">More profile actions</span>
-                        <svg viewBox="0 0 24 24" aria-hidden="true"><path stroke-width="3.5" d="M5 12h.1M12 12h.1M19 12h.1"/></svg>
-                    </summary><div>
+                        @if($identity)
+
                         @if($isFollowing)<a href="{{ route('marketplace.public.account.maker-messages', $maker->id) }}">Message maker</a>@endif
                         <form method="post" action="{{ route('marketplace.public.account.top-eight.maker', $maker->slug) }}">@csrf
                             <input type="hidden" name="action" value="{{ $inTopEight ? 'remove' : 'add' }}">
                             <button>{{ $inTopEight ? 'Remove from Top 8' : 'Add to Top 8' }}</button>
                         </form><a href="{{ route('marketplace.public.account.favorites') }}">Your Top 8</a>
                         <a href="{{ route('marketplace.public.makers') }}">Maker directory</a>
-                    </div></details>
-                @endif
+
+                        @endif
+                    </div>
+                </details>
             </div>
         </div>
         <nav class="mm-profile-nav" aria-label="Profile sections">

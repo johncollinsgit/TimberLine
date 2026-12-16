@@ -21,6 +21,7 @@ beforeEach(function (): void {
     config(['marketplace.host' => 'marketsandmakers.test', 'marketplace.enabled' => true, 'marketplace.checkout_provider' => 'everbranch',
         'services.shopify.stores.retail.client_secret' => 'signed-fixture', 'app.url' => 'https://app.theeverbranch.test']);
     Route::middleware('web')->group(base_path('routes/marketplace.php'));
+    Route::middleware('web')->group(base_path('routes/evergrove-market-channel.php'));
     $routes = new Illuminate\Routing\RouteCollection;
     foreach (collect(Route::getRoutes()->getRoutes())->sortBy(fn ($route) => str_starts_with((string) $route->getName(), 'marketplace.public.') ? 0 : 1) as $route) {
         $routes->add($route);
@@ -70,6 +71,15 @@ beforeEach(function (): void {
             }
 
             return Http::response(['data' => ['webhookSubscriptionCreate' => ['webhookSubscription' => $source->hooks[$topic], 'userErrors' => []]]]);
+        }
+        if (str_contains($query, 'SelectedCatalogChoices')) {
+            $nodes = collect($request['variables']['ids'])->map(function ($gid) use ($node) {
+                $selected = Str::afterLast($gid, '/');
+
+                return $selected === '199' ? null : array_replace($node, ['legacyResourceId' => $selected]);
+            });
+
+            return Http::response(['data' => ['shop' => $shop, 'nodes' => $nodes->all()]]);
         }
         if (str_contains($query, 'SelectedCatalogBrowse')) {
             return Http::response(['data' => ['shop' => $shop, 'productVariants' => ['nodes' => [$node], 'pageInfo' => ['hasNextPage' => false]]]]);
@@ -230,4 +240,39 @@ test('updates require separate owner permission and recover only missing subscri
     $this->post($this->manage.'/updates', ['updates' => '1'])->assertRedirect();
     $this->post($this->manage.'/updates', ['updates' => '1'])->assertRedirect();
     expect($this->provider->creates)->toBe(5)->and(array_keys($this->provider->hooks))->toBe(ShopifySelectedCatalog::TOPICS);
+});
+
+test('owner sees catalog availability independently from channel approval and selected variants', function () {
+    config(['evergrove_channel.client_secret' => 'fixture-only']);
+    $this->withSession(['marketplace_identity' => $this->owner->id]);
+    $this->get($this->manage)->assertOk()->assertSeeText('Catalog connected')->assertSeeText('Connect Shopify')
+        ->assertSeeText('Handmade bowl')->assertSeeText('Select all shown on this page')->assertSee('aria-checked="false"', false)
+        ->assertSee('name="variants[]"', false)->assertSee('name="share"', false)->assertDontSee('fictional-token');
+    $install = app(\App\Services\Marketplace\EvergroveChannelInstallation::class);
+    $install->prepare($this->maker, $this->owner->id);
+    $this->get($this->manage)->assertOk()->assertSeeText('Waiting for Shopify')->assertSeeText('Retry in Shopify');
+    $this->post($this->manage, ['variant' => '172', 'share' => '1'])->assertRedirect();
+    $this->get($this->manage)->assertOk()->assertSeeText('Shared products')->assertDontSee('name="share"', false);
+    $this->travel(31)->minutes();
+    $this->get($this->manage)->assertOk()->assertSeeText('Request expired')->assertSeeText('Catalog connected');
+    $this->provider->offline = true;
+    $this->get($this->manage)->assertOk()->assertDontSeeText('Catalog connected')->assertSeeText('Shared products');
+});
+
+test('a maker must explicitly check variants before sharing and can never import a whole page by omission', function () {
+    $form = ['catalog_page' => 'preview.myshopify.com', 'share' => '1'];
+    $this->post($this->manage, $form + ['variants' => ['172']])->assertForbidden();
+    $this->withSession(['marketplace_identity' => $this->owner->id]);
+    $this->post($this->manage, $form)->assertSessionHasErrors('variants');
+    $this->post($this->manage, ['catalog_page' => 'preview.myshopify.com', 'variants' => ['172']])->assertSessionHasErrors('share');
+    $this->postJson($this->manage, $form + ['variants' => ['172', '172']])->assertUnprocessable();
+    $this->postJson($this->manage, $form + ['variants' => array_map('strval', range(1, 25))])->assertUnprocessable();
+    $this->postJson($this->manage, ['catalog_page' => 'other.myshopify.com', 'variants' => ['172'], 'share' => '1'])->assertConflict();
+    Http::assertNothingSent();
+    $this->postJson($this->manage, $form + ['variants' => ['172', '199']])->assertUnprocessable();
+    expect(ChannelVariant::count())->toBe(0);
+    foreach ([1, 2] as $pass) {
+        $this->post($this->manage, $form + ['variants' => ['172', '177']])->assertRedirect($this->manage);
+    }
+    expect(ChannelVariant::orderBy('variant_id')->pluck('variant_id')->map(fn ($id) => (string) $id)->all())->toBe(['172', '177']);
 });

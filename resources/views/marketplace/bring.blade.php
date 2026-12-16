@@ -40,7 +40,7 @@
 .bring .bring-option:has(input:checked){background:var(--cream)}
 .bring .bring-option strong{margin-left:auto;font-variant-numeric:tabular-nums}
 .bring .bring-option img{width:32px;height:32px;border-radius:4px}
-.bring input[type=checkbox]{min-width:20px;width:20px;height:20px;accent-color:var(--leaf);margin:0;cursor:pointer}
+.bring input[type=checkbox]{appearance:auto;min-width:24px;width:24px;height:24px;border-radius:4px;accent-color:var(--leaf);margin:0;cursor:pointer}
 .bring .bring-photo>input{position:absolute;left:10px;top:10px;z-index:1;width:24px;height:24px}
 .bring .bring-rail{position:sticky;bottom:0;z-index:4;border:1px solid var(--line);border-radius:1rem 1rem 0 0;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.6rem;padding:1rem 1.25rem calc(.9rem + env(safe-area-inset-bottom));background:#fffef9;box-shadow:0 -8px 24px #172d230c}
 .bring .bring-rail small{display:block;margin-top:.2rem}
@@ -112,7 +112,7 @@
             <a class="text-link" href="{{ $base }}">Change my selection</a>
         @else
             <h1>Choose your products</h1>
-            <p>{{ $groups->count() }} products · {{ count($draft['items']) }} options. Tap a photo for all visible options, or choose one below it.</p>
+            <p>{{ $groups->count() }} products · {{ count($draft['items']) }} options. Check a photo to select its visible options, or check individual options below. Unchecked options stay private.</p>
             @if($draft['type'] === 'website')
                 <p>Only products we could read on this page are shown. For the full shop, use a product CSV or a connected store.</p>
             @endif

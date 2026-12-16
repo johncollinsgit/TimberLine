@@ -4198,3 +4198,13 @@ controls and provider actions.
 New direct accounts open Home with tasks for the work they chose. A shop can start a private site, then find products and orders as they become available. A general office can open customers and files. Field crews keep job tools and see inventory and team actions according to their access. An included module alone no longer selects the service dashboard.
 
 Website lists appear when the business has a site. Opening an old list bookmark before setup explains how to begin in that workspace. Existing permission, payment and publishing requirements still apply.
+
+
+## Mobile Shopify and maker pages · December 16, 2026
+
+The maker dashboard and account now link directly to Shopify. Shop tools
+are grouped and searchable. The public directory accepts a maker name or city.
+A single More menu on profiles contains alerts, sharing and personal actions.
+The catalog uses square checkboxes, a filter-aware page toggle and a persistent
+count with an explicit share action. Independent checkout controls stay with
+the selected products.

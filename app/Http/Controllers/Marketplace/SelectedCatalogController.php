@@ -55,9 +55,19 @@ class SelectedCatalogController extends Controller
         $direct = \App\Models\Marketplace\Operation::where('kind', 'mm_direct_store_install')->where('subject_id', $maker->id)->where('status', 'connected')->get();
         $page = null;
         $state = null;
+        $channel = null;
+        $domain = null;
+        $shared = [];
+
         try {
             if ($direct->isEmpty() || $maker->tenant_id) {
-                $page = $catalog->browse($catalog->store($maker), $cursor);
+                $store = $catalog->store($maker);
+                $domain = $store->shop_domain;
+                $channel = app(\App\Services\Marketplace\EvergroveChannelInstallation::class)->makerStatus($maker, $store);
+                $page = $catalog->browse($store, $cursor);
+                $shared = ChannelVariant::where('maker_id', $maker->id)->where('shopify_store_id', $store->id)
+                    ->where('shop_domain', $domain)->whereIn('variant_id', $page['variants']->pluck('legacyResourceId'))
+                    ->pluck('variant_id')->map(fn ($id) => (string) $id)->all();
             }
         } catch (ConnectionException|HttpExceptionInterface $e) {
             $state = 'Connect an installed USD retail Shopify store with product and inventory read access to browse variants.';
@@ -75,13 +85,26 @@ class SelectedCatalogController extends Controller
             }
         }
 
-        return response()->view('marketplace.selected-catalog', compact('maker', 'page', 'state', 'selected', 'enabledShops', 'direct'))
+        return response()->view('marketplace.selected-catalog', compact('maker', 'page', 'state', 'selected', 'enabledShops', 'direct', 'channel', 'domain', 'shared'))
             ->header('Cache-Control', 'private, no-store');
     }
 
     public function select(Request $request, int $id, MarketplaceAccess $access, ShopifySelectedCatalog $catalog)
     {
         $maker = $access->maker($request, $id);
+        if ($request->has('catalog_page')) {
+            $checked = $request->validate([
+                'catalog_page' => 'required|string|max:255',
+                'share' => 'accepted',
+                'variants' => 'required|array|list|min:1|max:24',
+                'variants.*' => ['string', 'distinct:strict', 'regex:/^[1-9][0-9]{0,19}$/D'],
+                'after' => 'nullable|string|max:2000',
+            ], ['variants.required' => 'Check at least one product to share.']);
+            $catalog->shareChecked($maker, $checked['catalog_page'], $checked['variants']);
+
+            return redirect()->route('marketplace.public.selected-catalog', ['id' => $id, 'after' => $checked['after'] ?? null])
+                ->with('status', 'Your checked products are shared on Markets & Makers.');
+        }
         $data = $request->validate(['variant' => ['required', 'string', 'regex:/^[1-9][0-9]{0,19}$/D'], 'share' => 'accepted']);
         $catalog->select($maker, $data['variant']);
 

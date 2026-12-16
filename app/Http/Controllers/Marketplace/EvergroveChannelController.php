@@ -59,7 +59,7 @@ class EvergroveChannelController extends Controller
         abort_unless($hmac->verifyQuery($request->query(), config('evergrove_channel.client_secret'))
             && abs(now()->timestamp - (int) $request->query('timestamp')) <= 300 && preg_match('/^[a-z0-9][a-z0-9-]{0,62}\.myshopify\.com$/D', $shop), 403);
 
-        return response()->view('marketplace.evergrove-channel', ['clientId' => config('evergrove_channel.client_id'), 'state' => $install->state($shop)])
+        return response()->view('marketplace.evergrove-channel', ['shop' => $shop, 'clientId' => config('evergrove_channel.client_id'), 'state' => $install->state($shop)])
             ->header('Content-Security-Policy', 'frame-ancestors https://admin.shopify.com https://'.$shop."; base-uri 'none'; object-src 'none'")
             ->header('Referrer-Policy', 'no-referrer')->header('Cache-Control', 'private, no-store');
     }

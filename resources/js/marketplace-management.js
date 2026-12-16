@@ -1,5 +1,6 @@
 import '../css/marketplace-management.css';
 import '../css/marketplace-maker-home.css';
+import '../css/marketplace-store.css';
 import './marketplace-market-plan.js';
 
 // Presentation only: no network, local storage, tenant selection or mutations.
@@ -154,3 +155,47 @@ if (document.body.dataset.mmRole === 'maker') {
     }));
 }
 document.body.dataset.mmReady = 'true';
+
+function filterMakerTools(search, rows, empty, sections = []) {
+    if (!search || !rows.length) return;
+    search.hidden = false;
+    const update = () => {
+        const term = search.value.trim().toLowerCase();
+        for (const row of rows) row.hidden = !row.textContent.toLowerCase().includes(term);
+        for (const section of sections) section.hidden = !section.querySelector('a:not([hidden])');
+        if (empty) empty.hidden = rows.some(row => !row.hidden);
+    };
+    search.addEventListener('input', update);
+    update();
+}
+filterMakerTools(document.querySelector('[data-catalog-search]'), [...document.querySelectorAll('[data-catalog-item]')], document.querySelector('[data-catalog-empty]'));
+filterMakerTools(document.querySelector('[data-tool-search]'), [...document.querySelectorAll('.mh-more a')], document.querySelector('[data-tools-empty]'), document.querySelectorAll('.mh-more section'));
+
+const selection = document.querySelector('form[data-selection]');
+if (selection && selection.querySelector('[data-selection-count]')) {
+    const choices = [...selection.querySelectorAll('input[name="variants[]"]')];
+    const all = selection.querySelector('[data-select-matching]');
+    const count = selection.querySelector('[data-selection-count]');
+    const submit = selection.querySelector('button[name="share"]');
+    const shown = () => choices.filter(input => !input.closest('[data-catalog-item]').hidden);
+    function refreshSelection() {
+        const visible = shown();
+        const picked = choices.filter(input => input.checked);
+        const filtered = picked.filter(input => !visible.includes(input)).length;
+        count.hidden = false;
+        count.textContent = picked.length + ' selected' + (filtered ? ' (' + filtered + ' hidden by filter)' : '');
+        all.hidden = !visible.length;
+        const every = visible.length > 0 && visible.every(input => input.checked);
+        all.setAttribute('aria-checked', every ? 'true' : visible.some(input => input.checked) ? 'mixed' : 'false');
+        submit.disabled = !picked.length;
+    }
+    all.addEventListener('click', () => {
+        const checked = all.getAttribute('aria-checked') !== 'true';
+        for (const input of shown()) input.checked = checked;
+        refreshSelection();
+    });
+    selection.addEventListener('change', refreshSelection);
+    document.querySelector('[data-catalog-search]').addEventListener('input', refreshSelection);
+    window.addEventListener('pageshow', refreshSelection);
+    refreshSelection();
+}

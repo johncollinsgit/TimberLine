@@ -45,7 +45,7 @@ class ShopifySelectedCatalog
 
     public function browse(ShopifyStore $store, ?string $cursor): array
     {
-        $query = 'query SelectedCatalogBrowse($after: String) { shop { myshopifyDomain currencyCode } productVariants(first: 24, after: $after, query: "published_status:published") { nodes { legacyResourceId title product { title status onlineStoreUrl } } pageInfo { hasNextPage endCursor } } }';
+        $query = 'query SelectedCatalogBrowse($after: String) { shop { myshopifyDomain currencyCode } productVariants(first: 24, after: $after, query: "published_status:published") { nodes { legacyResourceId title price availableForSale product { title status onlineStoreUrl featuredMedia { ... on MediaImage { image { url(transform: { maxWidth: 160, maxHeight: 160 }) } } } } } pageInfo { hasNextPage endCursor } } }';
         $page = $this->request($store, $query, ['after' => $cursor])['productVariants'];
         $nodes = collect($page['nodes'])->filter(fn ($v) => $v['product']['status'] === 'ACTIVE' && ! empty($v['product']['onlineStoreUrl']));
 
@@ -89,7 +89,12 @@ class ShopifySelectedCatalog
         $query = 'query SelectedCatalogVariant($id: ID!) { shop { myshopifyDomain currencyCode primaryDomain { host } } productVariant(id: $id) { '.self::FIELDS.' } }';
         $data = $this->request($store, $query, ['id' => 'gid://shopify/ProductVariant/'.$id]);
         abort_unless(array_key_exists('productVariant', $data), 503);
-        $node = $data['productVariant'];
+
+        return $this->snapshot($store, $id, $data['productVariant'], $data['shop']);
+    }
+
+    private function snapshot(ShopifyStore $store, string $id, ?array $node, array $shop): ?array
+    {
         if ($node === null || $node['product']['status'] !== 'ACTIVE' || ! $node['product']['onlineStoreUrl']) {
             return null;
         }
@@ -98,7 +103,7 @@ class ShopifySelectedCatalog
         abort_unless((string) $node['legacyResourceId'] === $id && preg_match('/^[1-9][0-9]{0,19}$/D', (string) $item['legacyResourceId'])
             && preg_match('/^[1-9][0-9]{0,19}$/D', (string) $product['legacyResourceId']), 503);
         $url = parse_url($product['onlineStoreUrl']);
-        $hosts = [$store->shop_domain, data_get($data, 'shop.primaryDomain.host')];
+        $hosts = [$store->shop_domain, data_get($shop, 'primaryDomain.host')];
         if (($url['scheme'] ?? null) !== 'https' || ! in_array($url['host'] ?? '', $hosts, true)
             || ! preg_match('~^/(?:[a-zA-Z-]{2,10}/)?products/[a-zA-Z0-9%_-]+$~D', $url['path'] ?? '')) {
             return null;
@@ -118,6 +123,38 @@ class ShopifySelectedCatalog
                 'price_cents' => MarketplaceShopify::cents($node['price']), 'available' => (bool) $available,
                 'seller_reference' => ChannelVariant::sealedReference($node),
                 'url' => 'https://'.$url['host'].$url['path'].'?variant='.$id]];
+    }
+
+    public function shareChecked(Maker $maker, string $domain, array $ids): void
+    {
+        $store = $this->store($maker);
+        abort_unless($store->shop_domain === $domain && count($ids) > 0 && count($ids) <= 24, 409);
+        $query = 'query SelectedCatalogChoices($ids: [ID!]!) { shop { myshopifyDomain currencyCode primaryDomain { host } } nodes(ids: $ids) { ... on ProductVariant { '.self::FIELDS.' } } }';
+        $data = $this->request($store, $query, ['ids' => array_map(fn ($id) => 'gid://shopify/ProductVariant/'.$id, $ids)]);
+        abort_unless(count($data['nodes'] ?? []) === count($ids), 503);
+        $items = [];
+        foreach ($ids as $index => $id) {
+            $item = $this->snapshot($store, $id, $data['nodes'][$index], $data['shop']);
+            if (! $item) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['variants' => 'A product changed in Shopify. Refresh and choose again. Nothing was shared.']);
+            }
+            $items[$id] = $item;
+        }
+
+        DB::transaction(function () use ($items, $maker, $store, $domain) {
+            $current = Maker::whereStatus('approved')->where('tenant_id', $store->tenant_id)->lockForUpdate()->findOrFail($maker->id);
+            ShopifyStore::forTenantId($current->tenant_id)->where('store_role', 'retail')->where('shop_domain', $domain)
+                ->whereNotNull('installed_at')->whereNotNull('access_token')->lockForUpdate()->findOrFail($store->id);
+            foreach ($items as $id => $snapshot) {
+                $row = ChannelVariant::lockForUpdate()->firstOrNew(['shopify_store_id' => $store->id, 'variant_id' => (string) $id]);
+                if ($row->exists) {
+                    abort_unless((int) $row->maker_id === $current->id && $row->shop_domain === $domain, 409);
+
+                    continue;
+                }
+                $row->fill([...$snapshot, 'maker_id' => $current->id, 'shop_domain' => $domain, 'checked_at' => now()])->save();
+            }
+        }, 3);
     }
 
     public function select(Maker $maker, string $id): ChannelVariant

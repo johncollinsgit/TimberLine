@@ -20,6 +20,7 @@
         @if(in_array($maker->status, ['approved','pending'], true))
             <a class="button secondary" href="{{ route('marketplace.public.bring', $maker->id) }}">Bring your shop</a>
         @endif
+        @if($maker->status === 'approved')<a class="button secondary" href="{{ route('marketplace.public.selected-catalog',$maker->id) }}">Shopify</a>@endif
         <a class="text-link" href="?tab=agreements">Review selling terms</a>
         @if($maker->status === 'approved' && Route::has('marketplace.public.maker.wholesale'))<a class="text-link" href="{{ route('marketplace.public.maker.wholesale',$maker->id) }}">Wholesale partnership</a>@endif
 <section data-mm-pane id="products">
