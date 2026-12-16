@@ -31,7 +31,7 @@
                 <label for="draft">To John Collins</label>
                 <button id="edit" type="button">Edit details</button>
             </div>
-            <textarea id="draft" name="pain_point" rows="7" maxlength="5000" required disabled></textarea>
+            <textarea id="draft" name="pain_point" rows="8" maxlength="5000" required disabled></textarea>
             <button id="send" type="submit" class="cta">Send to John</button>
             <div class="note-alternatives">
                 <button id="copy" type="button">Copy note</button>
