@@ -26,7 +26,7 @@
                 <div class="eg-field-pair"><label>Your name<input name="name" autocomplete="name" maxlength="190" required value="{{ $errors->hurdle->any() ? old('name') : '' }}"></label><label>Email address<input type="email" name="email" autocomplete="email" maxlength="190" required value="{{ $errors->hurdle->any() ? old('email') : '' }}"></label></div>
                 <label>Business name <span>(optional)</span><input name="company" autocomplete="organization" maxlength="190" value="{{ $errors->hurdle->any() ? old('company') : '' }}"></label>
                 <label>What’s the biggest thing making your business harder to run?<textarea name="pain_point" rows="3" maxlength="3000" required placeholder="Missed leads? Too much paperwork? Tools that don’t connect? Tell me in your own words.">{{ $errors->hurdle->any() ? old('pain_point') : '' }}</textarea></label>
-                <div class="eg-form-actions"><button type="submit" class="eg-button eg-button-primary">Let’s talk about my business <span aria-hidden="true">→</span></button></div>
+                <div class="eg-form-actions"><button type="submit" class="eg-button eg-button-primary">Let’s talk about my business</button></div>
                 <p class="eg-brief-note">This sends your note to Evergrove so I can respond by email. It does not book an appointment. <a href="/privacy">Privacy policy</a></p>
             </form>@endif
         </section>
@@ -78,7 +78,7 @@
                     <label>Do you have a budget range in mind? <span>(optional)</span><select name="budget_range"><option value="">No range selected</option>@foreach(($content['budget_ranges'] ?? []) as $value => $label)<option value="{{ $value }}" @selected(old('budget_range') === $value)>{{ $label }}</option>@endforeach</select></label>
                     <p class="eg-brief-note">By continuing, you’re sending this brief to Evergrove to prepare for and follow up on your consultation. Please don’t include passwords or sensitive customer information. <a href="/privacy">Privacy policy</a></p>
                 </fieldset>
-                <div class="eg-form-actions"><button type="button" class="eg-form-back" data-step-back hidden>← Back</button><button type="button" class="eg-button eg-button-primary" data-step-next hidden>Continue <span aria-hidden="true">→</span></button><button type="submit" class="eg-button eg-button-primary" data-brief-submit>{{ $bookingUrl ? 'Save my brief & choose a time' : 'Request my 30-minute video consultation' }} <span aria-hidden="true">→</span></button></div>
+                <div class="eg-form-actions"><button type="button" class="eg-form-back" data-step-back hidden>Back</button><button type="button" class="eg-button eg-button-primary" data-step-next hidden>Continue</button><button type="submit" class="eg-button eg-button-primary" data-brief-submit>{{ $bookingUrl ? 'Save my brief & choose a time' : 'Request my 30-minute video consultation' }}</button></div>
                 <p class="eg-brief-note">{{ $bookingUrl ? 'Next: choose your appointment in Google Calendar. Your meeting is confirmed only after you finish booking there.' : 'Online scheduling is being finalized. Send your brief and we’ll follow up to arrange your 30-minute video consultation.' }}</p>
             </form>
             @endif

@@ -29,40 +29,81 @@ test('evergrove public host renders the services site', function (): void {
         ->assertSee('<meta name="twitter:card" content="summary_large_image">', false)
         ->assertSee('<meta property="og:image:width" content="1200">', false)
         ->assertSee('<meta property="og:image:height" content="630">', false)
-        ->assertSeeText('Start a Project')
-        ->assertSeeText('Software built around the way your business actually works.')
-        ->assertSeeText('What we build')
-        ->assertSee('data-public-phone-demo', false)
-        ->assertSee('data-phone-tab="work"', false)
-        ->assertSee('data-phone-tab="branches"', false)
-        ->assertSee('data-phone-tab="account"', false)
-        ->assertSeeText('Job board')
-        ->assertSeeText('Growth tools')
-        ->assertSeeText('Birthday')
-        ->assertSeeText('Supplies used this month')
-        ->assertSeeText('$3,842.19')
-        ->assertSeeText('Employee spend')
-        ->assertSeeText('28% of gross revenue')
-        ->assertSeeText('Contract signed')
+        ->assertSeeText('We build websites')
+        ->assertSeeText('that grow with you.')
+        ->assertSeeText('Talk to John')
+        ->assertSeeText('What brings you by?')
+        ->assertSeeTextInOrder(['Website management', 'Media & 3D modeling', 'Custom software', 'Everbranch', 'Everbranch Enterprise', 'Device repair', 'Our work in action'])
+        ->assertSee('href="/services/website"', false)
+        ->assertSee('href="/tools/project-estimate"', false)
+        ->assertSee('href="https://marketsandmakers.com/"', false)
+        ->assertSee('href="/services/media#barrel"', false)
         ->assertSeeText('Everbranch Simple')
-        ->assertSeeText('What We Build')
-        ->assertSeeText('Digital tools with a job to do.')
-        ->assertSeeText('A real operating app, not a mockup.')
-        ->assertSeeText('Everbranch pricing')
         ->assertSeeText('$499 one-time')
         ->assertSeeText('$299/month')
         ->assertSeeText('Additional text, email, and AI usage fees may apply.')
         ->assertDontSeeText('$199/mo')
-        ->assertSeeText('$798')
-        ->assertSeeText('Where custom work helps')
-        ->assertSeeText('Evergrove Studio')
-        ->assertSeeText('Start a Project')
-        ->assertSeeText('From practical website to working product.')
-        ->assertSee('data-clickable-details-card', false)
-        ->assertSeeText('Job notes live in texts')
-        ->assertSeeText('Quotes need babysitting')
-        ->assertSeeText('Project estimator')
         ->assertDontSeeText('Less Problems. More peace. The one place to run your business.');
+});
+
+test('evergrove service pages present the selected offer on the public host', function (string $slug, string $heading): void {
+    $this->get('https://evergrovesoftware.com/services/'.$slug)
+        ->assertOk()
+        ->assertViewIs('evergrove.service')
+        ->assertSeeText($heading)
+        ->assertSee('href="/book"', false)
+        ->assertSee('href="/#work"', false)
+        ->assertSee('action="/services/inquiries"', false);
+})->with([
+    ['website', 'We’ll run your website.'],
+    ['media', 'Show your product in motion.'],
+    ['software', 'What are you still doing by hand?'],
+    ['everbranch', 'What is Everbranch?'],
+    ['enterprise', 'Your university’s custom operating system.'],
+    ['repair', 'What’s wrong with your device?'],
+    ['pricing', 'Plans & pricing'],
+    ['tools', 'Planning tools'],
+]);
+
+test('evergrove keeps the public rates, portfolio and media available', function (): void {
+    $this->get('https://evergrovesoftware.com/services/pricing')->assertOk()
+        ->assertSeeText('$798')
+        ->assertSeeText('$1,495')
+        ->assertSeeText('$350')
+        ->assertSeeText('$199')
+        ->assertSeeText('$99')
+        ->assertSeeText('Everbranch Enterprise')
+        ->assertDontSeeText('Astra');
+
+    $this->get('https://evergrovesoftware.com/services/media')->assertOk()
+        ->assertSee('id="barrel"', false)
+        ->assertSeeText('Open door')->assertSeeText('Raise barrel');
+    $portfolio = collect(config('evergrove_site.portfolio'));
+    expect($portfolio->whereNotNull('site'))->toHaveCount(11)
+        ->and($portfolio->whereNotNull('demo'))->toHaveCount(8);
+    foreach (['signature.mp4', 'barrel.glb', 'forest-concept.mp4', 'wren-concept.mp4'] as $asset) {
+        expect(public_path('brand/evergrove-site/'.$asset))->toBeFile();
+    }
+    $this->get('https://evergrovesoftware.com/services/unknown')->assertNotFound();
+    $this->get('https://theeverbranch.com/services/media')->assertNotFound();
+});
+
+test('evergrove confirms a reviewed note only after saving it in the landlord queue', function (): void {
+    $url = 'https://evergrovesoftware.com/services/inquiries';
+    $fields = [
+        'name' => 'Shop owner',
+        'email' => 'shop@example.com',
+        'source_page' => 'evergrove/site',
+        'calculator_payload' => json_encode(['tool' => 'project_estimate', 'inputs' => ['service' => 'model']]),
+    ];
+    $this->postJson($url, $fields)->assertJsonValidationErrors('pain_point');
+    $fields['pain_point'] = 'A 3D product model for our shop.';
+    $this->postJson($url, $fields + ['contact_fax' => 'spam'])->assertJsonValidationErrors('contact_fax');
+    $this->postJson($url, $fields)->assertCreated()->assertExactJson(['saved' => true]);
+    $note = ServiceInquiry::query()->sole();
+    expect($note->source_page)->toBe('evergrove/site')
+        ->and($note->pain_point)->toBe($fields['pain_point'])
+        ->and($note->calculator_payload['inputs']['service'])->toBe('model');
 });
 
 test('everbranch public host keeps the everbranch product surface', function (): void {
@@ -148,7 +189,7 @@ test('authenticated users still see evergrove surface on evergrove public host',
         ->get('http://evergrovesoftware.com/')
         ->assertOk()
         ->assertSee('brand/evergrove-logo.png?v=eg3', false)
-        ->assertSeeText('Software built around the way your business actually works.')
+        ->assertSeeText('that grow with you.')
         ->assertDontSeeText('Less Problems. More peace. The one place to run your business.');
 });
 

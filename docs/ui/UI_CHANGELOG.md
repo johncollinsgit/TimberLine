@@ -1,3 +1,11 @@
+## Evergrove Software public site · December 16, 2026
+
+The watercolor homepage leads with website management and offers six paths.
+The portfolio separates live sites and demos, with two columns on phones.
+Media includes two concept shorts and a lazy-loaded barrel viewer with a
+still-photo fallback. Service pricing and project estimates use the same
+catalog. All three planning tools can attach estimates to a reviewed inquiry.
+
 ## Evergrove service estimates and booking · December 16, 2026
 
 The estimator offers all eight service groups and keeps the chosen inputs when visitors return. Booking copy matches the 30-minute calendar. Evergrove support and policy pages share the site navigation, without changing Everbranch policy navigation.

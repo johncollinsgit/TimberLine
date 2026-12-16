@@ -45,6 +45,8 @@ export default defineConfig(() => ({
         'resources/js/team/app.js',
         'resources/js/team/show-text.js',
         'resources/js/tenant-payment-setup.js',
+        'resources/css/evergrove-site.css',
+        'resources/js/evergrove-site.js',
         'resources/css/evergrove-booking.css',
         'resources/js/evergrove-booking.js',
         'resources/js/highlevel/fleet.js',

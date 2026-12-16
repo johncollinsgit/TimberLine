@@ -4,100 +4,17 @@
 
     const tool = root.dataset.toolKey;
     const payload = document.querySelector('[data-calc-payload]');
-    const submit = payload.form.querySelector('[type="submit"]');
+    const submit = root.querySelector('[data-estimate]');
     const result = root.querySelector('[data-calc-result]');
     const note = root.querySelector('[data-calc-note]');
     const fields = root.querySelector('[data-service-fields]');
     const input = name => root.querySelector('[data-calc-input="' + name + '"]');
     const value = name => Number(input(name)?.value || 0);
     const money = amount => amount.toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });
-    const packages = {
-        "repair": [
-            {
-                "name": "Diagnostic",
-                "from": false,
-                "amount": 99,
-                "description": "Identify the problem and get a repair estimate. We apply the $99 toward approved work on the same device.",
-                "note": "We’ll confirm your model, the cost of parts and the total before repair work begins. If you decline the repair, you pay only the diagnostic fee."
-            },
-            {
-                "name": "Software repair",
-                "from": true,
-                "amount": 169,
-                "description": "Resolve a startup issue, remove unwanted software or restore performance. Includes diagnosis.",
-                "note": "We’ll confirm your model, the cost of parts and the total before repair work begins. If you decline the repair, you pay only the diagnostic fee."
-            },
-            {
-                "name": "Hardware repair",
-                "from": true,
-                "amount": 199,
-                "description": "Replace a faulty component such as a battery, drive or screen. Includes diagnosis. Parts cost extra.",
-                "note": "We’ll confirm your model, the cost of parts and the total before repair work begins. If you decline the repair, you pay only the diagnostic fee."
-            }
-        ],
-        "media": [
-            {
-                "name": "Custom promo short",
-                "from": false,
-                "amount": 199,
-                "description": "One vertical ad up to 30 seconds. We develop the concept, write the script and create up to four original scenes. Includes editing, captions and one revision round.",
-                "note": "We agree on the concept and scene list before production. Each video includes one format. We’ll quote additional scenes, new concepts, on-location filming, extra formats or further revisions for your approval before starting that work."
-            },
-            {
-                "name": "Three shorts",
-                "from": false,
-                "amount": 499,
-                "description": "Three vertical ads up to 30 seconds each, built around one concept and a shared set of scenes. Includes three scripts, editing, captions and one combined revision round.",
-                "note": "We agree on the concept and scene list before production. Each video includes one format. We’ll quote additional scenes, new concepts, on-location filming, extra formats or further revisions for your approval before starting that work."
-            },
-            {
-                "name": "Business video",
-                "from": false,
-                "amount": 1995,
-                "description": "One 60–90 second brand story for your website or campaign. Includes a concept, script, up to ten original scenes, editing, captions and two revision rounds.",
-                "note": "We agree on the concept and scene list before production. Each video includes one format. We’ll quote additional scenes, new concepts, on-location filming, extra formats or further revisions for your approval before starting that work."
-            }
-        ],
-        "onsite": [
-            {
-                "name": "One on-site short",
-                "from": false,
-                "amount": 350,
-                "description": "Up to one hour at one local location. Includes a shot plan, filming, one 30-second vertical edit, captions and one revision round.",
-                "note": "We’ll confirm the location, date and shot list before booking. Travel outside the local area, extra locations, talent and additional filming are quoted in advance."
-            },
-            {
-                "name": "Three on-site shorts",
-                "from": false,
-                "amount": 795,
-                "description": "Up to two hours at one local location. Three vertical edits up to 30 seconds each, captions and one combined revision round.",
-                "note": "We’ll confirm the location, date and shot list before booking. Travel outside the local area, extra locations, talent and additional filming are quoted in advance."
-            }
-        ],
-        "model": [
-            {
-                "name": "Studio model",
-                "from": true,
-                "amount": 299,
-                "description": "One simple product in a single finish, modeled from your measurements and photos. Includes three rendered views, a turntable video and one correction round.",
-                "note": "We’ll review references and dimensions before confirming the price. Additional finishes, more movements, room placement, source files and custom storefront integrations are scoped separately."
-            },
-            {
-                "name": "Interactive product",
-                "from": true,
-                "amount": 795,
-                "description": "Shoppers can rotate your product, zoom in and compare two finishes. Includes the model, setup on one product page and one correction round.",
-                "note": "We’ll review references and dimensions before confirming the price. Additional finishes, more movements, room placement, source files and custom storefront integrations are scoped separately."
-            },
-            {
-                "name": "3D model with moving parts",
-                "from": true,
-                "amount": 1495,
-                "description": "Let shoppers open a door or raise a shelf, as in the barrel demo. Includes a custom model, rotation, two finishes, controls for up to two movements, setup on one page and one correction round.",
-                "note": "We’ll review references and dimensions before confirming the price. Additional finishes, more movements, room placement, source files and custom storefront integrations are scoped separately."
-            }
-        ]
-    };
+    const rates = JSON.parse(root.dataset.rates);
+    const packages = Object.fromEntries(Object.entries(rates).map(([key, group]) => [
+        key, group.options.map(item => ({ ...item, note: group.note })),
+    ]));
     const saved = history.state?.evergrove?.[tool] || {};
     const service = input('service');
 
@@ -215,7 +132,7 @@
                 price = money(low) + ' / month';
                 detail = money(setup) + ' one-time setup. ' + (job === 'enterprise' ?
                     'Illustrative total for all selected departments at full activation. Migration and integration are scoped separately.' :
-                    'First month including setup is $798. Additional usage and services may cost extra.');
+                    'First month including setup is $798. Additional text, email, and AI usage fees may apply.');
             } else {
                 price = 'Custom quote';
                 detail = 'Ask John to scope your departments, devices and migration together.';
@@ -224,12 +141,14 @@
         if (low !== null && high === null) high = low * 1.65;
         result.textContent = price || (low === high ? money(low) : money(low) + ' – ' + money(high));
         note.textContent = detail;
+        submit.dataset.contact = job || 'software';
         payload.value = JSON.stringify({ tool, inputs, labels, price: result.textContent, setup,
             low: low === null ? null : Math.round(low), high: high === null ? null : Math.round(high), note: detail });
     }
 
     if (service) {
-        service.value = saved.service || (new URLSearchParams(location.search).get('service') === 'software' ? 'software' : '');
+        const selected = new URLSearchParams(location.search).get('service');
+        service.value = saved.service || (['website', 'software'].includes(selected) ? selected : '');
         rebuild();
     }
     for (const [key, raw] of Object.entries(saved)) {
@@ -243,10 +162,6 @@
             ['screens', 'workflows', 'integrations'].forEach((key, index) => input(key).value = preset[index]);
         }
         calculate();
-    });
-    payload.form.addEventListener('submit', event => {
-        calculate();
-        if (!payload.value) event.preventDefault();
     });
     calculate();
 })();

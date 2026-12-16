@@ -1,5 +1,17 @@
 # Evergrove consultation intake
 
+The public site at evergrovesoftware.com links to /book from the footer and
+the contact dialog. Talk to John sends the reviewed note to /services/inquiries
+with source_page set to evergrove/site. A 201 response confirms the database
+write in Landlord Messages. Planning tools also send calculator_payload with
+the estimate and inputs. Copy and email remain available if delivery fails.
+Opening a draft or saving an inquiry does not reserve a calendar slot.
+
+The service pages under /services, pricing and the planning tool list are
+limited to configured Evergrove hosts. Edit config/evergrove_site.php to keep
+repair, video and 3D prices aligned across pages and calculators. The public
+Everbranch Simple offer comes from the shared product catalog.
+
 `/book` on configured Evergrove hosts presents the business-owner value proposition,
 a responsive three-step business brief, and a separate short contact form for the
 visitor's main business hurdle. Both forms save to existing `service_inquiries`,
