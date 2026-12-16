@@ -58,6 +58,13 @@ if (config('marketplace.host')) {
         require __DIR__.'/marketplace-alerts.php';
         require __DIR__.'/marketplace-customer-favorites.php';
         require __DIR__.'/marketplace-organizers.php';
+        Route::controller(\App\Http\Controllers\Marketplace\TravelersRestController::class)->group(function (): void {
+            Route::get('/Tr', 'index')->name('tr');
+            Route::get('/tr', 'index')->name('tr.lower');
+            Route::get('/Tr/admin', 'desk')->name('tr.admin');
+            Route::get('/Tr/media', 'media')->name('tr.media');
+            Route::match(['get', 'post'], '/Tr/claim/{maker}', 'claim')->whereNumber('maker')->middleware('throttle:15,10,tr-claim')->name('tr.claim');
+        });
         require __DIR__.'/marketplace-layout.php';
         Route::prefix('/organizer/markets/{marketId}/messages')->whereNumber('marketId')->controller(\App\Http\Controllers\Marketplace\MarketMessagesController::class)->group(function (): void {
             Route::get('/', 'index')->name('organizer.messages');
@@ -249,6 +256,8 @@ Route::middleware(['auth', MarketplaceAppHost::class])->prefix('marketplace')->n
 Route::middleware(['auth', MarketplaceAppHost::class.':operator'])->prefix('marketplace/operations')->name('marketplace.operator.')->group(function (): void {
     Route::post('/makers/{id}/plus-trial', [\App\Http\Controllers\Marketplace\MakerPlusController::class, 'grant'])->whereNumber('id')->name('plus.grant');
     require __DIR__.'/marketplace-label-operations.php';
+    Route::match(['get', 'post'], '/tr-claims', [\App\Http\Controllers\Marketplace\TravelersRestController::class, 'review'])->middleware('throttle:60,1,tr-review')->name('tr.claims');
+    Route::post('/tr-import', [\App\Http\Controllers\Marketplace\TravelersRestController::class, 'import'])->middleware('throttle:3,10,tr-import')->name('tr.import');
     Route::get('/sellers', [\App\Http\Controllers\Marketplace\SellerLaunchController::class, 'index'])->name('sellers');
     Route::post('/sellers/{id}', [\App\Http\Controllers\Marketplace\SellerLaunchController::class, 'review'])->whereNumber('id')->name('sellers.review');
     Route::post('/channel-commissions/{receipt}', [\App\Http\Controllers\Marketplace\ChannelCheckoutController::class, 'matchFee'])->whereNumber('receipt')->name('commission.match');

@@ -3,6 +3,9 @@
 @section('content')
 <article class="page-shell event-guide">
     <a class="text-link" href="{{ route('marketplace.public.markets') }}">All markets</a>
+    @if($market->source?->venue_slug === \App\Services\Marketplace\TravelersRest::VENUE)
+        <a class="text-link" href="{{ route('marketplace.public.tr') }}">Explore the TR maker directory and map</a>
+    @endif
     @php
         $start = $market->starts_at->timezone($market->timezone);
         $end = $market->ends_at->timezone($market->timezone);
