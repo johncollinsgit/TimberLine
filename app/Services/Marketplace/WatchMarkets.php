@@ -31,16 +31,18 @@ final class WatchMarkets
         $slugs = $videos->mapWithKeys(static function ($video) use ($pattern) {
             preg_match_all($pattern, (string) $video->description, $matches);
 
-            return [$video->id => collect($matches[1])->unique()->take(4)];
+            $tag = $video->studio_options['market_id'] ?? null;
+
+            return [$video->id => collect($matches[1])->when($tag, fn ($links) => $links->prepend((int) $tag))->uniqueStrict()->take(4)];
         });
         if ($slugs->flatten()->isEmpty()) {
             return $slugs;
         }
         $markets = Market::where('status', 'published')->whereNull('superseded_by_market_id')
-            ->whereIn('slug', $slugs->flatten()->unique())->get(['slug', 'name'])->keyBy('slug');
+            ->where(fn ($q) => $q->whereIn('slug', $slugs->flatten()->filter(fn ($v) => is_string($v))->unique())->orWhereIn('id', $slugs->flatten()->filter(fn ($v) => is_int($v))->unique()))->get(['id', 'slug', 'name']);
 
-        return $slugs->map(fn ($links) => $links->map(fn ($slug) => $markets->get($slug))
-            ->filter()->values()->map(fn ($market) => [
+        return $slugs->map(fn ($links) => $links->map(fn ($slug) => $markets->firstWhere(is_int($slug) ? 'id' : 'slug', '===', $slug))
+            ->filter()->unique('id')->values()->map(fn ($market) => [
                 'label' => $market->name,
                 'href' => route('marketplace.public.markets.show', $market->slug),
             ]));

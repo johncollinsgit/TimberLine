@@ -1,0 +1,1748 @@
+{
+    "events": [
+        {
+            "source_key": "asana:1211666430500498",
+            "source_url": "https://greenvillefallfestival.com/",
+            "verified_on": "2026-12-16",
+            "name": "GCA Fall Festival & Holiday Market",
+            "kind": "market",
+            "address": "Greenville Classical Academy - 400 Brookfield Pkwy, Greenville, SC 29607",
+            "timezone": "America/New_York",
+            "starts_at": "2026-11-07 10:00",
+            "ends_at": "2026-11-07 15:00",
+            "confirmed_makers": [
+                {
+                    "maker_slug": "modern-forestry-nmeiji",
+                    "confirmation": "confirmed_booking"
+                }
+            ]
+        },
+        {
+            "source_key": "asana:1219229826846146",
+            "source_url": "https://jinglemingleholidaymarket.com/",
+            "verified_on": "2026-12-16",
+            "name": "Jingle Mingle Holiday Market",
+            "kind": "market",
+            "address": "T. Ed Garrison Expo Center - 1101 W Queen St, Pendleton, SC 29670",
+            "timezone": "America/New_York",
+            "starts_at": "2026-11-07 10:00",
+            "ends_at": "2026-11-08 17:00",
+            "confirmed_makers": [
+                {
+                    "maker_slug": "modern-forestry-nmeiji",
+                    "confirmation": "confirmed_booking"
+                }
+            ]
+        },
+        {
+            "source_key": "asana:1215797451936733",
+            "source_url": "https://www.camperdowngreenville.com/event/its-the-camperdown-plaza-holiday-market/",
+            "verified_on": "2026-12-16",
+            "name": "Camperdown Plaza Holiday Market",
+            "kind": "market",
+            "address": "20 E. Broad Street, Greenville, SC 29601",
+            "timezone": "America/New_York",
+            "starts_at": "2026-11-29 11:30",
+            "ends_at": "2026-11-29 15:30",
+            "confirmed_makers": [
+                {
+                    "maker_slug": "modern-forestry-nmeiji",
+                    "confirmation": "confirmed_booking"
+                }
+            ]
+        },
+        {
+            "source_key": "asana:1212395459217953",
+            "source_url": "https://meetgcc.com/holiday-fair/",
+            "verified_on": "2026-12-16",
+            "name": "Holiday Fair",
+            "kind": "market",
+            "address": "Greenville Convention Center - One Exposition Drive, Greenville, SC 29607",
+            "timezone": "America/New_York",
+            "starts_at": "2026-12-03 10:00",
+            "ends_at": "2026-12-05 20:00",
+            "confirmed_makers": [
+                {
+                    "maker_slug": "modern-forestry-nmeiji",
+                    "confirmation": "confirmed_booking"
+                }
+            ]
+        },
+        {
+            "source_key": "asana:1212502151921746",
+            "source_url": "https://www.travelersrestfarmersmarket.com/events",
+            "verified_on": "2026-12-16",
+            "name": "Travelers Rest Small Business Saturday",
+            "kind": "market",
+            "address": "Trailblazer Park, 235 Trailblazer Drive, Travelers Rest, SC 29690",
+            "timezone": "America/New_York",
+            "starts_at": "2026-11-28 12:00",
+            "ends_at": "2026-11-28 15:00",
+            "venue_slug": "travelers-rest-farmers-market",
+            "confirmed_makers": [
+                {
+                    "maker_slug": "modern-forestry-nmeiji",
+                    "confirmation": "confirmed_booking"
+                }
+            ]
+        },
+        {
+            "source_key": "asana:1217542368689188",
+            "source_url": "https://www.facebook.com/events/87-winding-hollow-rd-fountain-inn-sc-united-states-south-carolina-29644/greenpond-volunteer-fire-department-4th-annual-fall-festival/912828748500534/",
+            "verified_on": "2026-12-16",
+            "name": "Greenpond Fire Dept Fall Festival",
+            "kind": "market",
+            "address": "Greenpond Volunteer Fire Department - 87 Winding Hollow Road, Fountain Inn, SC 29644",
+            "timezone": "America/New_York",
+            "starts_at": "2026-09-26 14:00",
+            "ends_at": "2026-09-26 18:00",
+            "confirmed_makers": [
+                {
+                    "maker_slug": "modern-forestry-nmeiji",
+                    "confirmation": "confirmed_booking"
+                }
+            ]
+        },
+        {
+            "source_key": "asana:1217542019999569",
+            "source_url": "https://www.travelersrestfarmersmarket.com/events",
+            "verified_on": "2026-12-16",
+            "name": "Travelers Rest Harvest Market",
+            "kind": "market",
+            "address": "Trailblazer Park, 235 Trailblazer Drive, Travelers Rest, SC 29690",
+            "timezone": "America/New_York",
+            "starts_at": "2026-10-08 17:30",
+            "ends_at": "2026-10-08 20:00",
+            "venue_slug": "travelers-rest-farmers-market",
+            "confirmed_makers": [
+                {
+                    "maker_slug": "modern-forestry-nmeiji",
+                    "confirmation": "confirmed_booking"
+                }
+            ]
+        },
+        {
+            "source_key": "asana:1217542019999571",
+            "source_url": "https://www.travelersrestfarmersmarket.com/events",
+            "verified_on": "2026-12-16",
+            "name": "Travelers Rest Harvest Market",
+            "kind": "market",
+            "address": "Trailblazer Park, 235 Trailblazer Drive, Travelers Rest, SC 29690",
+            "timezone": "America/New_York",
+            "starts_at": "2026-10-15 17:30",
+            "ends_at": "2026-10-15 20:00",
+            "venue_slug": "travelers-rest-farmers-market",
+            "confirmed_makers": [
+                {
+                    "maker_slug": "modern-forestry-nmeiji",
+                    "confirmation": "confirmed_booking"
+                }
+            ]
+        },
+        {
+            "source_key": "asana:1217542019999573",
+            "source_url": "https://www.travelersrestfarmersmarket.com/events",
+            "verified_on": "2026-12-16",
+            "name": "Travelers Rest Harvest Market",
+            "kind": "market",
+            "address": "Trailblazer Park, 235 Trailblazer Drive, Travelers Rest, SC 29690",
+            "timezone": "America/New_York",
+            "starts_at": "2026-10-22 17:30",
+            "ends_at": "2026-10-22 20:00",
+            "venue_slug": "travelers-rest-farmers-market",
+            "confirmed_makers": [
+                {
+                    "maker_slug": "modern-forestry-nmeiji",
+                    "confirmation": "confirmed_booking"
+                }
+            ]
+        },
+        {
+            "source_key": "asana:1217542019999575",
+            "source_url": "https://www.travelersrestfarmersmarket.com/events",
+            "verified_on": "2026-12-16",
+            "name": "Travelers Rest Harvest Market",
+            "kind": "market",
+            "address": "Trailblazer Park, 235 Trailblazer Drive, Travelers Rest, SC 29690",
+            "timezone": "America/New_York",
+            "starts_at": "2026-10-29 17:30",
+            "ends_at": "2026-10-29 20:00",
+            "venue_slug": "travelers-rest-farmers-market",
+            "confirmed_makers": [
+                {
+                    "maker_slug": "modern-forestry-nmeiji",
+                    "confirmation": "confirmed_booking"
+                }
+            ]
+        },
+        {
+            "source_key": "asana:1212664416969757",
+            "source_url": "https://www.travelersrestfarmersmarket.com/events",
+            "verified_on": "2026-12-16",
+            "name": "Travelers Rest Harvest Market",
+            "kind": "market",
+            "address": "Trailblazer Park, 235 Trailblazer Drive, Travelers Rest, SC 29690",
+            "timezone": "America/New_York",
+            "starts_at": "2026-10-01 17:30",
+            "ends_at": "2026-10-01 20:00",
+            "venue_slug": "travelers-rest-farmers-market",
+            "confirmed_makers": [
+                {
+                    "maker_slug": "modern-forestry-nmeiji",
+                    "confirmation": "confirmed_booking"
+                }
+            ]
+        },
+        {
+            "source_key": "asana:1217454185771168",
+            "source_url": "https://www.swamprabbitcafe.com/events",
+            "verified_on": "2026-12-16",
+            "name": "Swamp Rabbit Holiday Flea",
+            "kind": "market",
+            "address": "Swamp Rabbit Cafe & Grocery - 205 Cedar Lane Rd, Greenville, SC 29611",
+            "timezone": "America/New_York",
+            "starts_at": "2026-12-05 10:00",
+            "ends_at": "2026-12-05 15:00",
+            "confirmed_makers": [
+                {
+                    "maker_slug": "modern-forestry-nmeiji",
+                    "confirmation": "confirmed_booking"
+                }
+            ]
+        },
+        {
+            "source_key": "asana:1212700195915524",
+            "source_url": "https://brevardnc.org/event/halloweenfest/",
+            "verified_on": "2026-12-16",
+            "name": "Brevard's Halloweenfest",
+            "kind": "market",
+            "address": "Downtown Brevard, NC",
+            "timezone": "America/New_York",
+            "starts_at": "2026-10-24 10:00",
+            "ends_at": "2026-10-24 17:00",
+            "confirmed_makers": [
+                {
+                    "maker_slug": "modern-forestry-nmeiji",
+                    "confirmation": "confirmed_booking"
+                }
+            ]
+        },
+        {
+            "source_key": "asana:1216715855704149",
+            "source_url": "https://villagewgvl.com/holidayvillagemarket",
+            "verified_on": "2026-12-16",
+            "name": "The Village Holiday Market",
+            "kind": "market",
+            "address": "1186 Pendleton Street, Greenville, SC 29611",
+            "timezone": "America/New_York",
+            "starts_at": "2026-12-05 11:00",
+            "ends_at": "2026-12-05 19:00",
+            "confirmed_makers": [
+                {
+                    "maker_slug": "modern-forestry-nmeiji",
+                    "confirmation": "confirmed_booking"
+                }
+            ]
+        },
+        {
+            "source_key": "asana:1215797480165304",
+            "source_url": "https://villagewgvl.com/holidayvillagemarket",
+            "verified_on": "2026-12-16",
+            "name": "The Village Holiday Market",
+            "kind": "market",
+            "address": "1186 Pendleton Street, Greenville, SC 29611",
+            "timezone": "America/New_York",
+            "starts_at": "2026-11-27 12:00",
+            "ends_at": "2026-11-29 18:00",
+            "confirmed_makers": [
+                {
+                    "maker_slug": "modern-forestry-nmeiji",
+                    "confirmation": "confirmed_booking"
+                }
+            ]
+        },
+        {
+            "source_key": "asana:1215718250344145",
+            "source_url": "https://www.facebook.com/profile.php?id=100087760635144",
+            "verified_on": "2026-12-16",
+            "name": "Neely Farms Market",
+            "kind": "market",
+            "address": "105 Farm Club Drive, Simpsonville, SC",
+            "timezone": "America/New_York",
+            "starts_at": "2026-10-24 13:00",
+            "ends_at": "2026-10-24 17:00",
+            "confirmed_makers": [
+                {
+                    "maker_slug": "modern-forestry-nmeiji",
+                    "confirmation": "confirmed_booking"
+                }
+            ]
+        },
+        {
+            "source_key": "asana:1213377043189405",
+            "source_url": "https://brmaa.org/event-item/arts-in-the-park/",
+            "verified_on": "2026-12-16",
+            "name": "Fall Arts in the Park",
+            "kind": "market",
+            "address": "The Arts Center - 420 West Main Street, Blue Ridge, GA 30513",
+            "timezone": "America/New_York",
+            "starts_at": "2026-10-11 10:00",
+            "ends_at": "2026-10-11 17:00",
+            "confirmed_makers": [
+                {
+                    "maker_slug": "modern-forestry-nmeiji",
+                    "confirmation": "confirmed_booking"
+                }
+            ]
+        },
+        {
+            "source_key": "asana:1212700195915516",
+            "source_url": "https://www.townofpendleton.org/Community-Life/Public-Events/Fall-Harvest-Festival",
+            "verified_on": "2026-12-16",
+            "name": "Pendleton Fall Harvest Festival",
+            "kind": "market",
+            "address": "Riverside Middle School, 7324 SC-187, Anderson, SC",
+            "timezone": "America/New_York",
+            "starts_at": "2026-10-10 10:00",
+            "ends_at": "2026-10-10 17:00",
+            "confirmed_makers": [
+                {
+                    "maker_slug": "modern-forestry-nmeiji",
+                    "confirmation": "confirmed_booking"
+                }
+            ]
+        },
+        {
+            "source_key": "asana:1212664416969761",
+            "source_url": "https://midlandcrafters.wixsite.com/mca-craft-shows",
+            "verified_on": "2026-12-16",
+            "name": "Midlands Christmas Arts & Crafts Market",
+            "kind": "market",
+            "address": "3483 Charleston Hwy, West Columbia, SC 29172",
+            "timezone": "America/New_York",
+            "starts_at": "2026-11-07 09:00",
+            "ends_at": "2026-11-08 16:00",
+            "confirmed_makers": [
+                {
+                    "maker_slug": "modern-forestry-nmeiji",
+                    "confirmation": "confirmed_booking"
+                }
+            ]
+        },
+        {
+            "source_key": "asana:1210403932564389",
+            "source_url": "https://lovelyasheville.com/",
+            "verified_on": "2026-12-16",
+            "name": "Lovely Asheville Fall Festival",
+            "kind": "market",
+            "address": "Pack Square Park (Roger McGuire Green & Reuter Terrace) - 80 Court Plaza, Asheville, NC 28806",
+            "timezone": "America/New_York",
+            "starts_at": "2026-11-14 10:00",
+            "ends_at": "2026-11-15 18:00",
+            "confirmed_makers": [
+                {
+                    "maker_slug": "modern-forestry-nmeiji",
+                    "confirmation": "confirmed_booking"
+                }
+            ]
+        },
+        {
+            "source_key": "asana:1212395459217957",
+            "source_url": "https://www.autumnleavesfestival.com/",
+            "verified_on": "2026-12-16",
+            "name": "Autumn Leaves",
+            "kind": "market",
+            "address": "200 North Main Street, Mount Airy, NC 27030",
+            "timezone": "America/New_York",
+            "starts_at": "2026-10-09 09:00",
+            "ends_at": "2026-10-11 18:00",
+            "confirmed_makers": [
+                {
+                    "maker_slug": "modern-forestry-nmeiji",
+                    "confirmation": "confirmed_booking"
+                }
+            ]
+        },
+        {
+            "source_key": "asana:1215963423268546",
+            "source_url": "https://brevardnc.org/event/2026-brevard-plein-air/",
+            "verified_on": "2026-12-16",
+            "name": "Brevard's Plein Air Makers Market",
+            "kind": "market",
+            "address": "West Main Street and West Jordan Street, Brevard, NC",
+            "timezone": "America/New_York",
+            "starts_at": "2026-09-19 10:00",
+            "ends_at": "2026-09-19 17:00",
+            "confirmed_makers": [
+                {
+                    "maker_slug": "modern-forestry-nmeiji",
+                    "confirmation": "confirmed_booking"
+                }
+            ]
+        },
+        {
+            "source_key": "asana:1212395459217948",
+            "source_url": "https://festivalinthepark.org/festival-in-the-park/",
+            "verified_on": "2026-12-16",
+            "name": "Festival in the Park",
+            "kind": "market",
+            "address": "Freedom Park - 1908 East Boulevard, Charlotte, NC 28203",
+            "timezone": "America/New_York",
+            "starts_at": "2026-09-25 16:00",
+            "ends_at": "2026-09-27 17:00",
+            "confirmed_makers": [
+                {
+                    "maker_slug": "modern-forestry-nmeiji",
+                    "confirmation": "confirmed_booking"
+                }
+            ]
+        },
+        {
+            "source_key": "asana:1213313702546560",
+            "source_url": "https://www.yorkscsummerfest.com/",
+            "verified_on": "2026-12-16",
+            "name": "York Summerfest",
+            "kind": "market",
+            "address": "10 N. Roosevelt Street, York, SC 29745",
+            "timezone": "America/New_York",
+            "starts_at": "2026-08-22 10:00",
+            "ends_at": "2026-08-22 17:00",
+            "confirmed_makers": [
+                {
+                    "maker_slug": "modern-forestry-nmeiji",
+                    "confirmation": "confirmed_booking"
+                }
+            ]
+        },
+        {
+            "source_key": "asana:1212700195915509",
+            "source_url": "https://www.nclivermushfestival.com/",
+            "verified_on": "2026-12-16",
+            "name": "NC Liver Mush Festival: Mush, Music & Mutts",
+            "kind": "market",
+            "address": "118 South Washington Street, Shelby, NC 28150",
+            "timezone": "America/New_York",
+            "starts_at": "2026-10-17 09:00",
+            "ends_at": "2026-10-17 16:00",
+            "confirmed_makers": [
+                {
+                    "maker_slug": "modern-forestry-nmeiji",
+                    "confirmation": "confirmed_booking"
+                }
+            ]
+        },
+        {
+            "source_key": "asana:1212395448716828",
+            "source_url": "https://www.hollyjollyholidayfair.com/",
+            "verified_on": "2026-12-16",
+            "name": "Holly Jolly",
+            "kind": "market",
+            "address": "Civic Center of Anderson - 3027 Martin Luther King Jr. Boulevard, Anderson, SC 29625",
+            "timezone": "America/New_York",
+            "starts_at": "2026-11-13 15:00",
+            "ends_at": "2026-11-15 17:00",
+            "confirmed_makers": [
+                {
+                    "maker_slug": "modern-forestry-nmeiji",
+                    "confirmation": "confirmed_booking"
+                }
+            ]
+        },
+        {
+            "source_key": "asana:1211734285232165",
+            "source_url": "https://business.haywoodchamber.com/calendar/Details/apple-harvest-festival-2026-booths-are-sold-out-sponsorships-available-1620053?sourceTypeId=Website",
+            "verified_on": "2026-12-16",
+            "name": "Apple Harvest Festival",
+            "kind": "market",
+            "address": "Downtown Waynesville Main St. - Main Street, Waynesville, NC 28786",
+            "timezone": "America/New_York",
+            "starts_at": "2026-10-17 10:00",
+            "ends_at": "2026-10-17 17:00",
+            "confirmed_makers": [
+                {
+                    "maker_slug": "modern-forestry-nmeiji",
+                    "confirmation": "confirmed_booking"
+                }
+            ]
+        },
+        {
+            "source_key": "asana:1212795632790119",
+            "source_url": "https://www.shelton-house.org/events",
+            "verified_on": "2026-12-16",
+            "name": "BRHW Arts and Crafts Fair",
+            "kind": "market",
+            "address": "Shelton House - 49 Shelton Street, Waynesville, NC 28786",
+            "timezone": "America/New_York",
+            "starts_at": "2026-08-08 09:00",
+            "ends_at": "2026-08-09 16:00",
+            "confirmed_makers": [
+                {
+                    "maker_slug": "modern-forestry-nmeiji",
+                    "confirmation": "confirmed_booking"
+                }
+            ]
+        },
+        {
+            "source_key": "asana:1212678322705092",
+            "source_url": "https://www.greerartsandeats.com/",
+            "verified_on": "2026-12-16",
+            "name": "Greer Arts and Eats",
+            "kind": "market",
+            "address": "111 Trade Street, Greer, SC 29651",
+            "timezone": "America/New_York",
+            "starts_at": "2026-10-24 11:00",
+            "ends_at": "2026-10-24 20:00",
+            "confirmed_makers": [
+                {
+                    "maker_slug": "modern-forestry-nmeiji",
+                    "confirmation": "confirmed_booking"
+                }
+            ]
+        },
+        {
+            "source_key": "asana:1210868797121506",
+            "source_url": "https://townofbannerelk.org/art-on-the-greene/",
+            "verified_on": "2026-12-16",
+            "name": "Labor Day Art on the Greene Banner Elk, NC",
+            "kind": "market",
+            "address": "The Historic Banner Elk School - 185 Azalea Way, Banner Elk, NC 28604",
+            "timezone": "America/New_York",
+            "starts_at": "2026-09-05 10:00",
+            "ends_at": "2026-09-06 17:00",
+            "confirmed_makers": [
+                {
+                    "maker_slug": "modern-forestry-nmeiji",
+                    "confirmation": "confirmed_booking"
+                }
+            ]
+        },
+        {
+            "source_key": "asana:1210868797121504",
+            "source_url": "https://townofbannerelk.org/art-on-the-greene/",
+            "verified_on": "2026-12-16",
+            "name": "August Art on the Greene Banner Elk, NC",
+            "kind": "market",
+            "address": "The Historic Banner Elk School - 185 Azalea Way, Banner Elk, NC 28604",
+            "timezone": "America/New_York",
+            "starts_at": "2026-08-01 10:00",
+            "ends_at": "2026-08-02 17:00",
+            "confirmed_makers": [
+                {
+                    "maker_slug": "modern-forestry-nmeiji",
+                    "confirmation": "confirmed_booking"
+                }
+            ]
+        },
+        {
+            "source_key": "asana:1213402782068102",
+            "source_url": "https://www.travelersrestfarmersmarket.com/events",
+            "verified_on": "2026-12-16",
+            "name": "Travelers Rest Farmers Market",
+            "kind": "market",
+            "address": "Trailblazer Park, 235 Trailblazer Drive, Travelers Rest, SC 29690",
+            "timezone": "America/New_York",
+            "starts_at": "2026-07-04 08:30",
+            "ends_at": "2026-07-04 12:00",
+            "venue_slug": "travelers-rest-farmers-market",
+            "confirmed_makers": [
+                {
+                    "maker_slug": "modern-forestry-nmeiji",
+                    "confirmation": "confirmed_booking"
+                }
+            ]
+        },
+        {
+            "source_key": "asana:1210868797121502",
+            "source_url": "https://townofbannerelk.org/art-on-the-greene/",
+            "verified_on": "2026-12-16",
+            "name": "Fourth of July Art on the Greene Banner Elk, NC",
+            "kind": "market",
+            "address": "The Historic Banner Elk School - 185 Azalea Way, Banner Elk, NC 28604",
+            "timezone": "America/New_York",
+            "starts_at": "2026-07-04 10:00",
+            "ends_at": "2026-07-05 17:00",
+            "confirmed_makers": [
+                {
+                    "maker_slug": "modern-forestry-nmeiji",
+                    "confirmation": "confirmed_booking"
+                }
+            ]
+        },
+        {
+            "source_key": "asana:1210583618595288",
+            "source_url": "https://townofbannerelk.org/art-on-the-greene/",
+            "verified_on": "2026-12-16",
+            "name": "Memorial Day Art on the Greene Banner Elk, NC",
+            "kind": "market",
+            "address": "The Historic Banner Elk School - 185 Azalea Way, Banner Elk, NC 28604",
+            "timezone": "America/New_York",
+            "starts_at": "2026-05-23 10:00",
+            "ends_at": "2026-05-24 17:00",
+            "confirmed_makers": [
+                {
+                    "maker_slug": "modern-forestry-nmeiji",
+                    "confirmation": "confirmed_booking"
+                }
+            ]
+        },
+        {
+            "source_key": "asana:1210583753770286",
+            "source_url": "https://saluda.com/saluda-arts-festival/",
+            "verified_on": "2026-12-16",
+            "name": "Saluda Arts Festival",
+            "kind": "market",
+            "address": "20 W Main Street, Saluda, NC 28773",
+            "timezone": "America/New_York",
+            "starts_at": "2026-05-16 10:00",
+            "ends_at": "2026-05-16 16:00",
+            "confirmed_makers": [
+                {
+                    "maker_slug": "modern-forestry-nmeiji",
+                    "confirmation": "confirmed_booking"
+                }
+            ]
+        },
+        {
+            "source_key": "asana:1210583618595298",
+            "source_url": "https://www.travelersrestfarmersmarket.com/events",
+            "verified_on": "2026-12-16",
+            "name": "Travelers Rest Farmers Market",
+            "kind": "market",
+            "address": "Trailblazer Park, 235 Trailblazer Drive, Travelers Rest, SC 29690",
+            "timezone": "America/New_York",
+            "starts_at": "2026-04-25 08:30",
+            "ends_at": "2026-04-25 12:00",
+            "venue_slug": "travelers-rest-farmers-market",
+            "confirmed_makers": [
+                {
+                    "maker_slug": "modern-forestry-nmeiji",
+                    "confirmation": "confirmed_booking"
+                }
+            ]
+        },
+        {
+            "source_key": "asana:1213420449728564",
+            "source_url": "https://www.travelersrestfarmersmarket.com/events",
+            "verified_on": "2026-12-16",
+            "name": "Travelers Rest Farmers Market",
+            "kind": "market",
+            "address": "Trailblazer Park, 235 Trailblazer Drive, Travelers Rest, SC 29690",
+            "timezone": "America/New_York",
+            "starts_at": "2026-05-02 08:30",
+            "ends_at": "2026-05-02 12:00",
+            "venue_slug": "travelers-rest-farmers-market",
+            "confirmed_makers": [
+                {
+                    "maker_slug": "modern-forestry-nmeiji",
+                    "confirmation": "confirmed_booking"
+                }
+            ]
+        },
+        {
+            "source_key": "asana:1213420449728566",
+            "source_url": "https://www.travelersrestfarmersmarket.com/events",
+            "verified_on": "2026-12-16",
+            "name": "Travelers Rest Farmers Market",
+            "kind": "market",
+            "address": "Trailblazer Park, 235 Trailblazer Drive, Travelers Rest, SC 29690",
+            "timezone": "America/New_York",
+            "starts_at": "2026-05-09 08:30",
+            "ends_at": "2026-05-09 12:00",
+            "venue_slug": "travelers-rest-farmers-market",
+            "confirmed_makers": [
+                {
+                    "maker_slug": "modern-forestry-nmeiji",
+                    "confirmation": "confirmed_booking"
+                }
+            ]
+        },
+        {
+            "source_key": "asana:1213420449728568",
+            "source_url": "https://www.travelersrestfarmersmarket.com/events",
+            "verified_on": "2026-12-16",
+            "name": "Travelers Rest Farmers Market",
+            "kind": "market",
+            "address": "Trailblazer Park, 235 Trailblazer Drive, Travelers Rest, SC 29690",
+            "timezone": "America/New_York",
+            "starts_at": "2026-05-16 08:30",
+            "ends_at": "2026-05-16 12:00",
+            "venue_slug": "travelers-rest-farmers-market",
+            "confirmed_makers": [
+                {
+                    "maker_slug": "modern-forestry-nmeiji",
+                    "confirmation": "confirmed_booking"
+                }
+            ]
+        },
+        {
+            "source_key": "asana:1210583618595292",
+            "source_url": "https://brevardnc.org/event/2026-white-squirrel-weekend-fri/",
+            "verified_on": "2026-12-16",
+            "name": "White Squirrel Weekend, NC",
+            "kind": "market",
+            "address": "Downtown Brevard - 43 South Broad Street Suite 103, Brevard, NC",
+            "timezone": "America/New_York",
+            "starts_at": "2026-05-23 10:00",
+            "ends_at": "2026-05-24 17:00",
+            "confirmed_makers": [
+                {
+                    "maker_slug": "modern-forestry-nmeiji",
+                    "confirmation": "confirmed_booking"
+                }
+            ]
+        },
+        {
+            "source_key": "asana:1213420449728572",
+            "source_url": "https://www.travelersrestfarmersmarket.com/events",
+            "verified_on": "2026-12-16",
+            "name": "Travelers Rest Farmers Market",
+            "kind": "market",
+            "address": "Trailblazer Park, 235 Trailblazer Drive, Travelers Rest, SC 29690",
+            "timezone": "America/New_York",
+            "starts_at": "2026-05-23 08:30",
+            "ends_at": "2026-05-23 12:00",
+            "venue_slug": "travelers-rest-farmers-market",
+            "confirmed_makers": [
+                {
+                    "maker_slug": "modern-forestry-nmeiji",
+                    "confirmation": "confirmed_booking"
+                }
+            ]
+        },
+        {
+            "source_key": "asana:1213420449728574",
+            "source_url": "https://www.travelersrestfarmersmarket.com/events",
+            "verified_on": "2026-12-16",
+            "name": "Travelers Rest Farmers Market",
+            "kind": "market",
+            "address": "Trailblazer Park, 235 Trailblazer Drive, Travelers Rest, SC 29690",
+            "timezone": "America/New_York",
+            "starts_at": "2026-05-30 08:30",
+            "ends_at": "2026-05-30 12:00",
+            "venue_slug": "travelers-rest-farmers-market",
+            "confirmed_makers": [
+                {
+                    "maker_slug": "modern-forestry-nmeiji",
+                    "confirmation": "confirmed_booking"
+                }
+            ]
+        },
+        {
+            "source_key": "asana:1213420449728576",
+            "source_url": "https://www.travelersrestfarmersmarket.com/events",
+            "verified_on": "2026-12-16",
+            "name": "Travelers Rest Farmers Market",
+            "kind": "market",
+            "address": "Trailblazer Park, 235 Trailblazer Drive, Travelers Rest, SC 29690",
+            "timezone": "America/New_York",
+            "starts_at": "2026-06-06 08:30",
+            "ends_at": "2026-06-06 12:00",
+            "venue_slug": "travelers-rest-farmers-market",
+            "confirmed_makers": [
+                {
+                    "maker_slug": "modern-forestry-nmeiji",
+                    "confirmation": "confirmed_booking"
+                }
+            ]
+        },
+        {
+            "source_key": "asana:1213420449728578",
+            "source_url": "https://www.travelersrestfarmersmarket.com/events",
+            "verified_on": "2026-12-16",
+            "name": "Travelers Rest Farmers Market",
+            "kind": "market",
+            "address": "Trailblazer Park, 235 Trailblazer Drive, Travelers Rest, SC 29690",
+            "timezone": "America/New_York",
+            "starts_at": "2026-06-13 08:30",
+            "ends_at": "2026-06-13 12:00",
+            "venue_slug": "travelers-rest-farmers-market",
+            "confirmed_makers": [
+                {
+                    "maker_slug": "modern-forestry-nmeiji",
+                    "confirmation": "confirmed_booking"
+                }
+            ]
+        },
+        {
+            "source_key": "asana:1213420449728580",
+            "source_url": "https://www.travelersrestfarmersmarket.com/events",
+            "verified_on": "2026-12-16",
+            "name": "Travelers Rest Farmers Market",
+            "kind": "market",
+            "address": "Trailblazer Park, 235 Trailblazer Drive, Travelers Rest, SC 29690",
+            "timezone": "America/New_York",
+            "starts_at": "2026-06-20 08:30",
+            "ends_at": "2026-06-20 12:00",
+            "venue_slug": "travelers-rest-farmers-market",
+            "confirmed_makers": [
+                {
+                    "maker_slug": "modern-forestry-nmeiji",
+                    "confirmation": "confirmed_booking"
+                }
+            ]
+        },
+        {
+            "source_key": "asana:1213402782068100",
+            "source_url": "https://www.travelersrestfarmersmarket.com/events",
+            "verified_on": "2026-12-16",
+            "name": "Travelers Rest Farmers Market",
+            "kind": "market",
+            "address": "Trailblazer Park, 235 Trailblazer Drive, Travelers Rest, SC 29690",
+            "timezone": "America/New_York",
+            "starts_at": "2026-06-27 08:30",
+            "ends_at": "2026-06-27 12:00",
+            "venue_slug": "travelers-rest-farmers-market",
+            "confirmed_makers": [
+                {
+                    "maker_slug": "modern-forestry-nmeiji",
+                    "confirmation": "confirmed_booking"
+                }
+            ]
+        },
+        {
+            "source_key": "asana:1213402782068104",
+            "source_url": "https://www.travelersrestfarmersmarket.com/events",
+            "verified_on": "2026-12-16",
+            "name": "Travelers Rest Farmers Market",
+            "kind": "market",
+            "address": "Trailblazer Park, 235 Trailblazer Drive, Travelers Rest, SC 29690",
+            "timezone": "America/New_York",
+            "starts_at": "2026-07-11 08:30",
+            "ends_at": "2026-07-11 12:00",
+            "venue_slug": "travelers-rest-farmers-market",
+            "confirmed_makers": [
+                {
+                    "maker_slug": "modern-forestry-nmeiji",
+                    "confirmation": "confirmed_booking"
+                }
+            ]
+        },
+        {
+            "source_key": "asana:1213402782068106",
+            "source_url": "https://www.travelersrestfarmersmarket.com/events",
+            "verified_on": "2026-12-16",
+            "name": "Travelers Rest Farmers Market",
+            "kind": "market",
+            "address": "Trailblazer Park, 235 Trailblazer Drive, Travelers Rest, SC 29690",
+            "timezone": "America/New_York",
+            "starts_at": "2026-07-18 08:30",
+            "ends_at": "2026-07-18 12:00",
+            "venue_slug": "travelers-rest-farmers-market",
+            "confirmed_makers": [
+                {
+                    "maker_slug": "modern-forestry-nmeiji",
+                    "confirmation": "confirmed_booking"
+                }
+            ]
+        },
+        {
+            "source_key": "asana:1213402782068108",
+            "source_url": "https://www.travelersrestfarmersmarket.com/events",
+            "verified_on": "2026-12-16",
+            "name": "Travelers Rest Farmers Market",
+            "kind": "market",
+            "address": "Trailblazer Park, 235 Trailblazer Drive, Travelers Rest, SC 29690",
+            "timezone": "America/New_York",
+            "starts_at": "2026-07-25 08:30",
+            "ends_at": "2026-07-25 12:00",
+            "venue_slug": "travelers-rest-farmers-market",
+            "confirmed_makers": [
+                {
+                    "maker_slug": "modern-forestry-nmeiji",
+                    "confirmation": "confirmed_booking"
+                }
+            ]
+        },
+        {
+            "source_key": "asana:1213402782068110",
+            "source_url": "https://www.travelersrestfarmersmarket.com/events",
+            "verified_on": "2026-12-16",
+            "name": "Travelers Rest Farmers Market",
+            "kind": "market",
+            "address": "Trailblazer Park, 235 Trailblazer Drive, Travelers Rest, SC 29690",
+            "timezone": "America/New_York",
+            "starts_at": "2026-08-01 08:30",
+            "ends_at": "2026-08-01 12:00",
+            "venue_slug": "travelers-rest-farmers-market",
+            "confirmed_makers": [
+                {
+                    "maker_slug": "modern-forestry-nmeiji",
+                    "confirmation": "confirmed_booking"
+                }
+            ]
+        },
+        {
+            "source_key": "asana:1213402782068112",
+            "source_url": "https://www.travelersrestfarmersmarket.com/events",
+            "verified_on": "2026-12-16",
+            "name": "Travelers Rest Farmers Market",
+            "kind": "market",
+            "address": "Trailblazer Park, 235 Trailblazer Drive, Travelers Rest, SC 29690",
+            "timezone": "America/New_York",
+            "starts_at": "2026-08-08 08:30",
+            "ends_at": "2026-08-08 12:00",
+            "venue_slug": "travelers-rest-farmers-market",
+            "confirmed_makers": [
+                {
+                    "maker_slug": "modern-forestry-nmeiji",
+                    "confirmation": "confirmed_booking"
+                }
+            ]
+        },
+        {
+            "source_key": "asana:1213402782068114",
+            "source_url": "https://www.travelersrestfarmersmarket.com/events",
+            "verified_on": "2026-12-16",
+            "name": "Travelers Rest Farmers Market",
+            "kind": "market",
+            "address": "Trailblazer Park, 235 Trailblazer Drive, Travelers Rest, SC 29690",
+            "timezone": "America/New_York",
+            "starts_at": "2026-08-15 08:30",
+            "ends_at": "2026-08-15 12:00",
+            "venue_slug": "travelers-rest-farmers-market",
+            "confirmed_makers": [
+                {
+                    "maker_slug": "modern-forestry-nmeiji",
+                    "confirmation": "confirmed_booking"
+                }
+            ]
+        },
+        {
+            "source_key": "asana:1213402782068118",
+            "source_url": "https://www.travelersrestfarmersmarket.com/events",
+            "verified_on": "2026-12-16",
+            "name": "Travelers Rest Farmers Market",
+            "kind": "market",
+            "address": "Trailblazer Park, 235 Trailblazer Drive, Travelers Rest, SC 29690",
+            "timezone": "America/New_York",
+            "starts_at": "2026-08-22 08:30",
+            "ends_at": "2026-08-22 12:00",
+            "venue_slug": "travelers-rest-farmers-market",
+            "confirmed_makers": [
+                {
+                    "maker_slug": "modern-forestry-nmeiji",
+                    "confirmation": "confirmed_booking"
+                }
+            ]
+        },
+        {
+            "source_key": "asana:1213402782068120",
+            "source_url": "https://www.travelersrestfarmersmarket.com/events",
+            "verified_on": "2026-12-16",
+            "name": "Travelers Rest Farmers Market",
+            "kind": "market",
+            "address": "Trailblazer Park, 235 Trailblazer Drive, Travelers Rest, SC 29690",
+            "timezone": "America/New_York",
+            "starts_at": "2026-08-29 08:30",
+            "ends_at": "2026-08-29 12:00",
+            "venue_slug": "travelers-rest-farmers-market",
+            "confirmed_makers": [
+                {
+                    "maker_slug": "modern-forestry-nmeiji",
+                    "confirmation": "confirmed_booking"
+                }
+            ]
+        },
+        {
+            "source_key": "asana:1213402782068122",
+            "source_url": "https://www.travelersrestfarmersmarket.com/events",
+            "verified_on": "2026-12-16",
+            "name": "Travelers Rest Farmers Market",
+            "kind": "market",
+            "address": "Trailblazer Park, 235 Trailblazer Drive, Travelers Rest, SC 29690",
+            "timezone": "America/New_York",
+            "starts_at": "2026-09-05 08:30",
+            "ends_at": "2026-09-05 12:00",
+            "venue_slug": "travelers-rest-farmers-market",
+            "confirmed_makers": [
+                {
+                    "maker_slug": "modern-forestry-nmeiji",
+                    "confirmation": "confirmed_booking"
+                }
+            ]
+        },
+        {
+            "source_key": "asana:1213402782068124",
+            "source_url": "https://www.travelersrestfarmersmarket.com/events",
+            "verified_on": "2026-12-16",
+            "name": "Travelers Rest Farmers Market",
+            "kind": "market",
+            "address": "Trailblazer Park, 235 Trailblazer Drive, Travelers Rest, SC 29690",
+            "timezone": "America/New_York",
+            "starts_at": "2026-09-12 08:30",
+            "ends_at": "2026-09-12 12:00",
+            "venue_slug": "travelers-rest-farmers-market",
+            "confirmed_makers": [
+                {
+                    "maker_slug": "modern-forestry-nmeiji",
+                    "confirmation": "confirmed_booking"
+                }
+            ]
+        },
+        {
+            "source_key": "asana:1213402782068126",
+            "source_url": "https://www.travelersrestfarmersmarket.com/events",
+            "verified_on": "2026-12-16",
+            "name": "Travelers Rest Farmers Market",
+            "kind": "market",
+            "address": "Trailblazer Park, 235 Trailblazer Drive, Travelers Rest, SC 29690",
+            "timezone": "America/New_York",
+            "starts_at": "2026-09-19 08:30",
+            "ends_at": "2026-09-19 12:00",
+            "venue_slug": "travelers-rest-farmers-market",
+            "confirmed_makers": [
+                {
+                    "maker_slug": "modern-forestry-nmeiji",
+                    "confirmation": "confirmed_booking"
+                }
+            ]
+        },
+        {
+            "source_key": "asana:1212664416969750",
+            "source_url": "https://woollyworm.com/",
+            "verified_on": "2026-12-16",
+            "name": "Woolly Worm",
+            "kind": "market",
+            "address": "the Historic Banner Elk Elementary School - 185 Azalea Circle, Banner Elk, NC 28604",
+            "timezone": "America/New_York",
+            "starts_at": "2026-10-17 09:00",
+            "ends_at": "2026-10-18 16:00",
+            "confirmed_makers": [
+                {
+                    "maker_slug": "modern-forestry-nmeiji",
+                    "confirmation": "confirmed_booking"
+                }
+            ]
+        },
+        {
+            "source_key": "asana:1212395459217964",
+            "source_url": "https://www.aikenchamber.net/aikens-makin/",
+            "verified_on": "2026-12-16",
+            "name": "Aiken's Makin'",
+            "kind": "market",
+            "address": "University of South Carolina - Aiken Convocation Center - 375 Robert M. Bell Parkway, Graniteville, SC 29829",
+            "timezone": "America/New_York",
+            "starts_at": "2026-09-11 09:00",
+            "ends_at": "2026-09-12 17:00",
+            "confirmed_makers": [
+                {
+                    "maker_slug": "modern-forestry-nmeiji",
+                    "confirmation": "confirmed_booking"
+                }
+            ]
+        },
+        {
+            "source_key": "asana:1209988939134010",
+            "source_url": "https://festivalonponce.com/",
+            "verified_on": "2026-12-16",
+            "name": "Spring Festival on the Ponce",
+            "kind": "market",
+            "address": "The Olmstead Linear Park - Oak Grove Park - 1451 Ponce de Leon Avenue, Atlanta, GA 30307",
+            "timezone": "America/New_York",
+            "starts_at": "2026-04-11 10:00",
+            "ends_at": "2026-04-12 17:00",
+            "confirmed_makers": [
+                {
+                    "maker_slug": "modern-forestry-nmeiji",
+                    "confirmation": "confirmed_booking"
+                }
+            ]
+        },
+        {
+            "source_key": "asana:1210570062339733",
+            "source_url": "https://www.cavespringhistoricalsociety.com/events",
+            "verified_on": "2026-12-16",
+            "name": "Cave Spring Arts Festival",
+            "kind": "market",
+            "address": "Rolater Park - 13 Cedartown Street, Cave Spring, GA",
+            "timezone": "America/New_York",
+            "starts_at": "2026-06-13 09:00",
+            "ends_at": "2026-06-14 17:00",
+            "confirmed_makers": [
+                {
+                    "maker_slug": "modern-forestry-nmeiji",
+                    "confirmation": "confirmed_booking"
+                }
+            ]
+        },
+        {
+            "source_key": "asana:1210868797121489",
+            "source_url": "https://saluda.com/coon-dog-day/",
+            "verified_on": "2026-12-16",
+            "name": "Coon Dog Day Festival",
+            "kind": "market",
+            "address": "20 W. Main Street Suite 1, Saluda, NC 28773",
+            "timezone": "America/New_York",
+            "starts_at": "2026-07-11 09:00",
+            "ends_at": "2026-07-11 17:00",
+            "confirmed_makers": [
+                {
+                    "maker_slug": "modern-forestry-nmeiji",
+                    "confirmation": "confirmed_booking"
+                }
+            ]
+        },
+        {
+            "source_key": "asana:1212395448716836",
+            "source_url": "https://villagegreencashiersnc.com/cashiers-valley-leaf-festival/",
+            "verified_on": "2026-12-16",
+            "name": "Cashiers Valley Leaf Festival",
+            "kind": "market",
+            "address": "Village Green, 35 US-64 Cashiers, NC 28717",
+            "timezone": "America/New_York",
+            "starts_at": "2026-10-09 10:00",
+            "ends_at": "2026-10-09 17:00",
+            "confirmed_makers": [
+                {
+                    "maker_slug": "modern-forestry-nmeiji",
+                    "confirmation": "confirmed_booking"
+                }
+            ]
+        },
+        {
+            "source_key": "asana:1211641593713251",
+            "source_url": "https://www.happycowcreamery.com/events",
+            "verified_on": "2026-12-16",
+            "name": "Happy Cow Spring Shindig",
+            "kind": "market",
+            "address": "332 McKelvey Road, Pelzer, SC 29669",
+            "timezone": "America/New_York",
+            "starts_at": "2026-04-18 09:00",
+            "ends_at": "2026-04-18 16:00",
+            "confirmed_makers": [
+                {
+                    "maker_slug": "modern-forestry-nmeiji",
+                    "confirmation": "confirmed_booking"
+                }
+            ]
+        },
+        {
+            "source_key": "asana:1212502151921752",
+            "source_url": "https://gilmoreshows.com/columbia-1-2/",
+            "verified_on": "2026-12-16",
+            "name": "Fall Gilmore Classics Columbia",
+            "kind": "market",
+            "address": "SC State Fairgrounds, 1200 Rosewood Drive, Columbia, SC 29201",
+            "timezone": "America/New_York",
+            "starts_at": "2026-11-13 10:00",
+            "ends_at": "2026-11-15 16:00",
+            "confirmed_makers": [
+                {
+                    "maker_slug": "modern-forestry-nmeiji",
+                    "confirmation": "confirmed_booking"
+                }
+            ]
+        },
+        {
+            "source_key": "asana:1212502151129635",
+            "source_url": "https://gilmoreshows.com/charleston-sc-holiday-market/",
+            "verified_on": "2026-12-16",
+            "name": "Fall Gilmore Classics Charleston",
+            "kind": "market",
+            "address": "N. Charleston Coliseum Convention Center - 5001 Coliseum Drive, N. Charleston, SC 29418",
+            "timezone": "America/New_York",
+            "starts_at": "2026-11-20 10:00",
+            "ends_at": "2026-11-22 16:00",
+            "confirmed_makers": [
+                {
+                    "maker_slug": "modern-forestry-nmeiji",
+                    "confirmation": "confirmed_booking"
+                }
+            ]
+        },
+        {
+            "source_key": "asana:1210570064097053",
+            "source_url": "https://pickensazaleafestival.com/",
+            "verified_on": "2026-12-16",
+            "name": "Pickens Azalea Festival",
+            "kind": "market",
+            "address": "208 Johnson St, Pickens, SC 29671",
+            "timezone": "America/New_York",
+            "starts_at": "2026-04-25 10:00",
+            "ends_at": "2026-04-25 22:00",
+            "confirmed_makers": [
+                {
+                    "maker_slug": "modern-forestry-nmeiji",
+                    "confirmation": "confirmed_booking"
+                }
+            ]
+        },
+        {
+            "source_key": "asana:1212552011556163",
+            "source_url": "https://blacksburgsteppinout.com/",
+            "verified_on": "2026-12-16",
+            "name": "Blacksburg Steppin' Out",
+            "kind": "market",
+            "address": "North Main Street, Blacksburg, VA 24060",
+            "timezone": "America/New_York",
+            "starts_at": "2026-08-07 10:00",
+            "ends_at": "2026-08-08 23:00",
+            "confirmed_makers": [
+                {
+                    "maker_slug": "modern-forestry-nmeiji",
+                    "confirmation": "confirmed_booking"
+                }
+            ]
+        },
+        {
+            "source_key": "asana:1211536398045048",
+            "source_url": "https://affps.com/",
+            "verified_on": "2026-12-16",
+            "name": "Piedmont Park Arts Festival",
+            "kind": "market",
+            "address": "Piedmont Park - Midtown Atlanta - 1071 Piedmont Ave, Atlanta, GA 30309",
+            "timezone": "America/New_York",
+            "starts_at": "2026-08-15 10:00",
+            "ends_at": "2026-08-16 17:00",
+            "confirmed_makers": [
+                {
+                    "maker_slug": "modern-forestry-nmeiji",
+                    "confirmation": "confirmed_booking"
+                }
+            ]
+        },
+        {
+            "source_key": "asana:1209949510031371",
+            "source_url": "https://www.travelersrestfarmersmarket.com/events",
+            "verified_on": "2026-12-16",
+            "name": "Travelers Rest Winter Pop Up",
+            "kind": "market",
+            "address": "Trailblazer Park, 235 Trailblazer Drive, Travelers Rest, SC 29690",
+            "timezone": "America/New_York",
+            "starts_at": "2026-03-14 12:00",
+            "ends_at": "2026-03-14 15:00",
+            "venue_slug": "travelers-rest-farmers-market",
+            "confirmed_makers": [
+                {
+                    "maker_slug": "modern-forestry-nmeiji",
+                    "confirmation": "confirmed_booking"
+                }
+            ]
+        },
+        {
+            "source_key": "asana:1209949510031379",
+            "source_url": "https://www.travelersrestfarmersmarket.com/events",
+            "verified_on": "2026-12-16",
+            "name": "Travelers Rest Winter Pop Up",
+            "kind": "market",
+            "address": "Trailblazer Park, 235 Trailblazer Drive, Travelers Rest, SC 29690",
+            "timezone": "America/New_York",
+            "starts_at": "2026-02-14 12:00",
+            "ends_at": "2026-02-14 15:00",
+            "venue_slug": "travelers-rest-farmers-market",
+            "confirmed_makers": [
+                {
+                    "maker_slug": "modern-forestry-nmeiji",
+                    "confirmation": "confirmed_booking"
+                }
+            ]
+        },
+        {
+            "source_key": "asana:1209949510031429",
+            "source_url": "https://summervilleymca.org/flowertown/",
+            "verified_on": "2026-12-16",
+            "name": "Flowertown Festival, SC",
+            "kind": "market",
+            "address": "Historic Downtown Summerville - 611 South Main Street, Summerville, SC 29483",
+            "timezone": "America/New_York",
+            "starts_at": "2026-03-27 09:00",
+            "ends_at": "2026-03-29 16:00",
+            "confirmed_makers": [
+                {
+                    "maker_slug": "modern-forestry-nmeiji",
+                    "confirmation": "confirmed_booking"
+                }
+            ]
+        },
+        {
+            "source_key": "asana:1209111578775331",
+            "source_url": "https://andersonarts.org/signature-programs/soiree/",
+            "verified_on": "2026-12-16",
+            "name": "Anderson Soirée",
+            "kind": "market",
+            "address": "401 S Main St, Anderson, SC 29625",
+            "timezone": "America/New_York",
+            "starts_at": "2026-04-24 16:00",
+            "ends_at": "2026-04-25 20:00",
+            "confirmed_makers": [
+                {
+                    "maker_slug": "modern-forestry-nmeiji",
+                    "confirmation": "confirmed_booking"
+                }
+            ]
+        },
+        {
+            "source_key": "asana:1211290536309386",
+            "source_url": "https://stonemountainpark.com/yellow-daisy-festival/",
+            "verified_on": "2026-12-16",
+            "name": "Yellow Daisy Festival",
+            "kind": "market",
+            "address": "Yellow Daisy Event Area, Old Hugh Howell Rd, Stone Mountain Park, Stone Mountain, GA 30083",
+            "timezone": "America/New_York",
+            "starts_at": "2026-09-10 09:00",
+            "ends_at": "2026-09-13 17:00",
+            "confirmed_makers": [
+                {
+                    "maker_slug": "modern-forestry-nmeiji",
+                    "confirmation": "confirmed_booking"
+                }
+            ]
+        },
+        {
+            "source_key": "asana:1211666431964808",
+            "source_url": "https://madeinthesouthshows.com/columbus-setup-letter",
+            "verified_on": "2026-12-16",
+            "name": "Made in the South Columbus, GA",
+            "kind": "market",
+            "address": "Columbus Convention and Trade Center - Historic Iron Works - 801 Front Avenue, Columbus, GA 31901",
+            "timezone": "America/New_York",
+            "starts_at": "2026-10-30 10:00",
+            "ends_at": "2026-11-01 17:00",
+            "confirmed_makers": [
+                {
+                    "maker_slug": "modern-forestry-nmeiji",
+                    "confirmation": "confirmed_booking"
+                }
+            ]
+        },
+        {
+            "source_key": "asana:1211666431964803",
+            "source_url": "https://madeinthesouthshows.com/greater-charlotte-detail",
+            "verified_on": "2026-12-16",
+            "name": "Made in the South Charlotte, NC",
+            "kind": "market",
+            "address": "The Cabarrus Arena & Events Center - 4751 US Highway 49 North, Concord, NC 28025",
+            "timezone": "America/New_York",
+            "starts_at": "2026-10-23 10:00",
+            "ends_at": "2026-10-25 17:00",
+            "confirmed_makers": [
+                {
+                    "maker_slug": "modern-forestry-nmeiji",
+                    "confirmation": "confirmed_booking"
+                }
+            ]
+        },
+        {
+            "source_key": "asana:1211666431964823",
+            "source_url": "https://madeinthesouthshows.com/charleston-setup",
+            "verified_on": "2026-12-16",
+            "name": "Made in the South Charleston",
+            "kind": "market",
+            "address": "The Exchange Park/Fairgrounds - 9850 US-78, Ladson, SC 29456",
+            "timezone": "America/New_York",
+            "starts_at": "2026-12-04 10:00",
+            "ends_at": "2026-12-06 17:00",
+            "confirmed_makers": [
+                {
+                    "maker_slug": "modern-forestry-nmeiji",
+                    "confirmation": "confirmed_booking"
+                }
+            ]
+        },
+        {
+            "source_key": "asana:1211666431964813",
+            "source_url": "https://madeinthesouthshows.com/macon-detail",
+            "verified_on": "2026-12-16",
+            "name": "Made in the South Macon, GA",
+            "kind": "market",
+            "address": "The Macon CentrePlex - 200 Coliseum Drive, Macon, GA 31217",
+            "timezone": "America/New_York",
+            "starts_at": "2026-11-06 10:00",
+            "ends_at": "2026-11-08 17:00",
+            "confirmed_makers": [
+                {
+                    "maker_slug": "modern-forestry-nmeiji",
+                    "confirmation": "confirmed_booking"
+                }
+            ]
+        },
+        {
+            "source_key": "asana:1210868797121517",
+            "source_url": "https://rhythmontheriver.org/",
+            "verified_on": "2026-12-16",
+            "name": "Rhythm on the River",
+            "kind": "market",
+            "address": "Dolly Cooper Park - Spearman Circle, Greenville, SC",
+            "timezone": "America/New_York",
+            "starts_at": "2026-05-02 11:00",
+            "ends_at": "2026-05-02 19:30",
+            "confirmed_makers": [
+                {
+                    "maker_slug": "modern-forestry-nmeiji",
+                    "confirmation": "confirmed_booking"
+                }
+            ]
+        },
+        {
+            "source_key": "asana:1211290536123857",
+            "source_url": "https://www.frostyfarmer.com",
+            "verified_on": "2026-12-16",
+            "name": "Frosty Farmer",
+            "kind": "market",
+            "address": "McAlister Square - 225 Pleasantburg Drive, Greenville, SC 29607",
+            "timezone": "America/New_York",
+            "starts_at": "2026-01-17 09:00",
+            "ends_at": "2026-01-17 13:00",
+            "confirmed_makers": [
+                {
+                    "maker_slug": "modern-forestry-nmeiji",
+                    "confirmation": "confirmed_booking"
+                }
+            ]
+        },
+        {
+            "source_key": "asana:1211346119180329",
+            "source_url": "https://www.frostyfarmer.com/",
+            "verified_on": "2026-12-16",
+            "name": "Frosty Farmer",
+            "kind": "market",
+            "address": "McAlister Square - 225 Pleasantburg Drive, Greenville, SC 29607",
+            "timezone": "America/New_York",
+            "starts_at": "2026-04-18 09:00",
+            "ends_at": "2026-04-18 13:00",
+            "confirmed_makers": [
+                {
+                    "maker_slug": "modern-forestry-nmeiji",
+                    "confirmation": "confirmed_booking"
+                }
+            ]
+        },
+        {
+            "source_key": "asana:1211787048429214",
+            "source_url": "https://www.facebook.com/p/Buzzy-Bee-Farmers-Market-61574914637341/",
+            "verified_on": "2026-12-16",
+            "name": "West End Winter Farmers Market (Buzzy Bee)",
+            "kind": "market",
+            "address": "New Realm Brewing Company - 912 Main Street, Greenville, SC",
+            "timezone": "America/New_York",
+            "starts_at": "2026-01-18 12:00",
+            "ends_at": "2026-01-18 16:00",
+            "confirmed_makers": [
+                {
+                    "maker_slug": "modern-forestry-nmeiji",
+                    "confirmation": "confirmed_booking"
+                }
+            ]
+        },
+        {
+            "source_key": "asana:1211787048429234",
+            "source_url": "https://www.facebook.com/p/Buzzy-Bee-Farmers-Market-61574914637341/",
+            "verified_on": "2026-12-16",
+            "name": "West End Winter Farmers Market (Buzzy Bee)",
+            "kind": "market",
+            "address": "New Realm Brewing Company - 912 Main Street, Greenville, SC",
+            "timezone": "America/New_York",
+            "starts_at": "2026-02-15 12:00",
+            "ends_at": "2026-02-15 16:00",
+            "confirmed_makers": [
+                {
+                    "maker_slug": "modern-forestry-nmeiji",
+                    "confirmation": "confirmed_booking"
+                }
+            ]
+        },
+        {
+            "source_key": "asana:1211787050545200",
+            "source_url": "https://www.facebook.com/p/Buzzy-Bee-Farmers-Market-61574914637341/",
+            "verified_on": "2026-12-16",
+            "name": "West End Winter Farmers Market (Buzzy Bee)",
+            "kind": "market",
+            "address": "New Realm Brewing Company - 912 Main Street, Greenville, SC",
+            "timezone": "America/New_York",
+            "starts_at": "2026-02-22 12:00",
+            "ends_at": "2026-02-22 16:00",
+            "confirmed_makers": [
+                {
+                    "maker_slug": "modern-forestry-nmeiji",
+                    "confirmation": "confirmed_booking"
+                }
+            ]
+        },
+        {
+            "source_key": "asana:1211787050545206",
+            "source_url": "https://www.facebook.com/p/Buzzy-Bee-Farmers-Market-61574914637341/",
+            "verified_on": "2026-12-16",
+            "name": "West End Winter Farmers Market (Buzzy Bee)",
+            "kind": "market",
+            "address": "New Realm Brewing Company - 912 Main Street, Greenville, SC",
+            "timezone": "America/New_York",
+            "starts_at": "2026-03-29 12:00",
+            "ends_at": "2026-03-29 16:00",
+            "confirmed_makers": [
+                {
+                    "maker_slug": "modern-forestry-nmeiji",
+                    "confirmation": "confirmed_booking"
+                }
+            ]
+        },
+        {
+            "source_key": "asana:1211346119180327",
+            "source_url": "https://www.frostyfarmer.com/",
+            "verified_on": "2026-12-16",
+            "name": "Frosty Farmer",
+            "kind": "market",
+            "address": "McAlister Square - 225 Pleasantburg Drive, Greenville, SC 29607",
+            "timezone": "America/New_York",
+            "starts_at": "2026-03-21 09:00",
+            "ends_at": "2026-03-21 13:00",
+            "confirmed_makers": [
+                {
+                    "maker_slug": "modern-forestry-nmeiji",
+                    "confirmation": "confirmed_booking"
+                }
+            ]
+        },
+        {
+            "source_key": "asana:1211346118113918",
+            "source_url": "https://www.frostyfarmer.com/",
+            "verified_on": "2026-12-16",
+            "name": "Frosty Farmer",
+            "kind": "market",
+            "address": "McAlister Square - 225 Pleasantburg Drive, Greenville, SC 29607",
+            "timezone": "America/New_York",
+            "starts_at": "2026-02-21 09:00",
+            "ends_at": "2026-02-21 13:00",
+            "confirmed_makers": [
+                {
+                    "maker_slug": "modern-forestry-nmeiji",
+                    "confirmation": "confirmed_booking"
+                }
+            ]
+        },
+        {
+            "source_key": "asana:1211346118113916",
+            "source_url": "https://www.frostyfarmer.com/",
+            "verified_on": "2026-12-16",
+            "name": "Frosty Farmer",
+            "kind": "market",
+            "address": "McAlister Square - 225 Pleasantburg Drive, Greenville, SC 29607",
+            "timezone": "America/New_York",
+            "starts_at": "2026-02-14 09:00",
+            "ends_at": "2026-02-14 13:00",
+            "confirmed_makers": [
+                {
+                    "maker_slug": "modern-forestry-nmeiji",
+                    "confirmation": "confirmed_booking"
+                }
+            ]
+        },
+        {
+            "source_key": "asana:1211346118113912",
+            "source_url": "https://www.frostyfarmer.com/",
+            "verified_on": "2026-12-16",
+            "name": "Frosty Farmer",
+            "kind": "market",
+            "address": "McAlister Square - 225 Pleasantburg Drive, Greenville, SC 29607",
+            "timezone": "America/New_York",
+            "starts_at": "2026-01-24 09:00",
+            "ends_at": "2026-01-24 13:00",
+            "confirmed_makers": [
+                {
+                    "maker_slug": "modern-forestry-nmeiji",
+                    "confirmation": "confirmed_booking"
+                }
+            ]
+        },
+        {
+            "source_key": "asana:1209628740418180",
+            "source_url": "https://flstrawberryfestival.com/",
+            "verified_on": "2026-12-16",
+            "name": "Florida Strawberry Festival",
+            "kind": "market",
+            "address": "303 BerryFest Place, Plant City, Florida 33563",
+            "timezone": "America/New_York",
+            "starts_at": "2026-02-26 09:30",
+            "ends_at": "2026-03-08 23:00",
+            "confirmed_makers": [
+                {
+                    "maker_slug": "modern-forestry-nmeiji",
+                    "confirmation": "confirmed_booking"
+                }
+            ]
+        },
+        {
+            "source_key": "asana:1209844678794048",
+            "source_url": "https://psclassic.com/",
+            "verified_on": "2026-12-16",
+            "name": "Palmetto Sportsmen's Classic",
+            "kind": "market",
+            "address": "SC State Fairgrounds - 1200 Rosewood Drive, Columbia, SC 29201",
+            "timezone": "America/New_York",
+            "starts_at": "2026-03-27 11:00",
+            "ends_at": "2026-03-29 18:00",
+            "confirmed_makers": [
+                {
+                    "maker_slug": "modern-forestry-nmeiji",
+                    "confirmation": "confirmed_booking"
+                }
+            ]
+        },
+        {
+            "source_key": "trfm:very-merry-2026",
+            "source_url": "https://www.travelersrestfarmersmarket.com/events/2026/12/12/christmas-market",
+            "verified_on": "2026-12-07",
+            "name": "Very Merry Christmas Market",
+            "kind": "market",
+            "address": "Trailblazer Park, 235 Trailblazer Drive, Travelers Rest, SC 29690",
+            "timezone": "America/New_York",
+            "starts_at": "2026-12-12 12:00",
+            "ends_at": "2026-12-12 16:00",
+            "description": "A holiday market at Trailblazer Park after the downtown Travelers Rest Christmas Parade, with local artisans, food makers and live music.",
+            "latitude": 34.955196,
+            "longitude": -82.442711,
+            "venue_slug": "travelers-rest-farmers-market",
+            "confirmed_makers": [
+                {
+                    "maker_slug": "modern-forestry-nmeiji",
+                    "confirmation": "confirmed_booking"
+                }
+            ]
+        },
+        {
+            "source_key": "trfm:winter-2027-january",
+            "source_url": "https://www.travelersrestfarmersmarket.com/events/2027/1/16/winter-pop-up",
+            "verified_on": "2026-12-07",
+            "name": "Winter Pop-Up",
+            "kind": "popup",
+            "address": "Trailblazer Park, 235 Trailblazer Drive, Travelers Rest, SC 29690",
+            "timezone": "America/New_York",
+            "starts_at": "2027-01-16 12:00",
+            "ends_at": "2027-01-16 15:00",
+            "description": "The winter farmers market at Trailblazer Park brings together local produce, prepared foods and handmade goods.",
+            "latitude": 34.955196,
+            "longitude": -82.442711,
+            "venue_slug": "travelers-rest-farmers-market"
+        },
+        {
+            "source_key": "trfm:winter-2027-february",
+            "source_url": "https://www.travelersrestfarmersmarket.com/events/2027/1/16/winter-pop-up-tt32l",
+            "verified_on": "2026-12-07",
+            "name": "Winter Pop-Up",
+            "kind": "popup",
+            "address": "Trailblazer Park, 235 Trailblazer Drive, Travelers Rest, SC 29690",
+            "timezone": "America/New_York",
+            "starts_at": "2027-02-20 12:00",
+            "ends_at": "2027-02-20 15:00",
+            "description": "The winter farmers market at Trailblazer Park brings together local produce, prepared foods and handmade goods.",
+            "latitude": 34.955196,
+            "longitude": -82.442711,
+            "venue_slug": "travelers-rest-farmers-market"
+        },
+        {
+            "source_key": "trfm:winter-2027-march",
+            "source_url": "https://www.travelersrestfarmersmarket.com/events/2027/1/16/winter-pop-up-tt32l-zk8y9",
+            "verified_on": "2026-12-07",
+            "name": "Winter Pop-Up",
+            "kind": "popup",
+            "address": "Trailblazer Park, 235 Trailblazer Drive, Travelers Rest, SC 29690",
+            "timezone": "America/New_York",
+            "starts_at": "2027-03-20 12:00",
+            "ends_at": "2027-03-20 15:00",
+            "description": "The winter farmers market at Trailblazer Park brings together local produce, prepared foods and handmade goods.",
+            "latitude": 34.955196,
+            "longitude": -82.442711,
+            "venue_slug": "travelers-rest-farmers-market"
+        },
+        {
+            "source_key": "pendleton:christkindlmarkt-2026-dec-11",
+            "source_url": "https://www.townofpendleton.org/Events-directory/Christkindlmarkt-2026",
+            "verified_on": "2026-12-07",
+            "name": "Pendleton Christkindlmarkt",
+            "kind": "market",
+            "address": "Village Green, 105 Exchange Street, Pendleton, SC 29670",
+            "timezone": "America/New_York",
+            "starts_at": "2026-12-11 16:00",
+            "ends_at": "2026-12-11 20:00",
+            "description": "An evening Christmas market on the historic Village Green between Exchange and Mechanic Streets.",
+            "latitude": 34.651717,
+            "longitude": -82.783317,
+            "confirmed_makers": [
+                {
+                    "maker_slug": "modern-forestry-nmeiji",
+                    "booth": "13",
+                    "confirmation": "organizer_roster"
+                }
+            ],
+            "venue_slug": "pendleton-village-green"
+        },
+        {
+            "source_key": "pendleton:christkindlmarkt-2026-dec-12",
+            "source_url": "https://www.townofpendleton.org/Events-directory/Christkindlmarkt-2026",
+            "verified_on": "2026-12-07",
+            "name": "Pendleton Christkindlmarkt",
+            "kind": "market",
+            "address": "Village Green, 105 Exchange Street, Pendleton, SC 29670",
+            "timezone": "America/New_York",
+            "starts_at": "2026-12-12 16:00",
+            "ends_at": "2026-12-12 20:00",
+            "description": "An evening Christmas market on the historic Village Green between Exchange and Mechanic Streets.",
+            "latitude": 34.651717,
+            "longitude": -82.783317,
+            "confirmed_makers": [
+                {
+                    "maker_slug": "modern-forestry-nmeiji",
+                    "booth": "13",
+                    "confirmation": "organizer_roster"
+                }
+            ],
+            "venue_slug": "pendleton-village-green"
+        },
+        {
+            "source_key": "belmont:2026-12-12",
+            "source_url": "https://downtownbelmont.org/bavarian-holiday-fest/",
+            "verified_on": "2026-12-07",
+            "name": "Bavarian Holiday Fest",
+            "kind": "show",
+            "address": "Stowe Park and Main Street, 24 S Main St, Belmont, NC 28012",
+            "timezone": "America/New_York",
+            "starts_at": "2026-12-12 11:00",
+            "ends_at": "2026-12-12 18:00",
+            "latitude": 35.241355,
+            "longitude": -81.038269,
+            "confirmed_makers": [
+                {
+                    "maker_slug": "modern-forestry-nmeiji",
+                    "confirmation": "confirmed_booking"
+                }
+            ]
+        },
+        {
+            "source_key": "swamp-rabbit:2026-12-12",
+            "source_url": "https://www.swamprabbitcafe.com/events",
+            "verified_on": "2026-12-07",
+            "name": "Swamp Rabbit Holiday Flea",
+            "kind": "market",
+            "address": "205 Cedar Lane Road, Greenville, SC 29611",
+            "timezone": "America/New_York",
+            "starts_at": "2026-12-12 10:00",
+            "ends_at": "2026-12-12 15:00",
+            "latitude": 34.870306,
+            "longitude": -82.422243,
+            "confirmed_makers": [
+                {
+                    "maker_slug": "modern-forestry-nmeiji",
+                    "confirmation": "confirmed_booking"
+                }
+            ]
+        },
+        {
+            "source_key": "village:2026-12-11",
+            "source_url": "https://www.instagram.com/p/DglyaIxOjhT/",
+            "verified_on": "2026-12-07",
+            "name": "Village Holiday Market",
+            "kind": "market",
+            "address": "Mill Village Ministries, 1186 Pendleton Street, Greenville, SC 29611",
+            "timezone": "America/New_York",
+            "starts_at": "2026-12-11 11:00",
+            "ends_at": "2026-12-11 19:00",
+            "latitude": 34.84629,
+            "longitude": -82.425907,
+            "confirmed_makers": [
+                {
+                    "maker_slug": "modern-forestry-nmeiji",
+                    "confirmation": "confirmed_booking"
+                }
+            ]
+        }
+    ]
+}

@@ -1,5 +1,29 @@
 # Markets and Makers
 
+## Travelers Rest directory and market dates
+
+The public /Tr guide uses the reviewed [2026 directory](https://travelersrestfarmersmarket.mymarket.org/profiles).
+Its season roster is separate from event attendance. The featured winter
+pop-ups use the [market calendar](https://www.travelersrestfarmersmarket.com/events).
+Review the guide and event copy as the calendar changes. The front tent
+example only identifies booths supported by the vendor map.
+
+The operator claim queue at /marketplace/operations/tr-claims has a confirmed,
+idempotent import for the roster and Modern Forestry dates. The 2026 manifest
+uses dated Event Calendar records with recorded sales and previously verified
+events. No private notes, payment amounts or staffing details are included.
+Review ambiguous names before import. Stable directory identifiers keep existing
+memberships intact. Importing grants no new ownership and sends no notices.
+Unclaimed profiles are excluded from the ordinary seller queue. Check the
+signed-in claimant and website independently before granting ownership.
+Only a separate seller decision can activate sales.
+
+The /Tr/admin desk uses existing per-date organizer approvals and vendor
+operations. Square billing and vendor email retain their existing enablement
+and account checks. The /Tr/media gallery starts with public approved videos
+explicitly tagged to published TR dates. Search can select a different event.
+Market attendance alone never tags a video. No customer records are imported.
+
 ## Joining, profiles and seller imports
 
 - /join offers Shopper, Maker and Market organizer. /join/shopper, /join/maker

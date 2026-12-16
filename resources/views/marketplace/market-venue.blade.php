@@ -3,6 +3,9 @@
 @section('content')
 <article class="page-shell narrow">
     <a class="text-link" href="{{ route('marketplace.public.markets') }}">All markets</a>
+    @if($markets->first()?->source?->venue_slug === \App\Services\Marketplace\TravelersRest::VENUE)
+        <a class="text-link" href="{{ route('marketplace.public.tr') }}">Explore the TR maker directory and map</a>
+    @endif
     <h1>{{ $profile['name'] }}</h1>
     @if($markets->first())
         @include('marketplace.partials.event-cover', ['market' => $markets->first(), 'size' => 'hero'])
