@@ -1,3 +1,6 @@
+import './marketplace-notice-counts.js';
+import './marketplace-variants.js';
+import './marketplace-collections.js';
 import '../css/marketplace-management.css';
 import '../css/marketplace-maker-home.css';
 import '../css/marketplace-store.css';
@@ -171,6 +174,8 @@ function filterMakerTools(search, rows, empty, sections = []) {
 filterMakerTools(document.querySelector('[data-catalog-search]'), [...document.querySelectorAll('[data-catalog-item]')], document.querySelector('[data-catalog-empty]'));
 filterMakerTools(document.querySelector('[data-tool-search]'), [...document.querySelectorAll('.mh-more a')], document.querySelector('[data-tools-empty]'), document.querySelectorAll('.mh-more section'));
 
+filterMakerTools(document.querySelector('[data-group-search]'), [...document.querySelectorAll('.ms-pick-groups a')], document.querySelector('[data-no-groups]'));
+
 const selection = document.querySelector('form[data-selection]');
 if (selection && selection.querySelector('[data-selection-count]')) {
     const choices = [...selection.querySelectorAll('input[name="variants[]"]')];
@@ -179,6 +184,33 @@ if (selection && selection.querySelector('[data-selection-count]')) {
     const submit = selection.querySelector('button[name="share"]');
     const search = document.querySelector('[data-catalog-search]');
     const review = selection.querySelector('[data-review-selection]');
+    const consent = selection.querySelector('[name=confirm_collection]');
+    const summary = selection.querySelector('[data-share-dialog]');
+    const open = selection.querySelector('[data-review-group]');
+    const modal = summary && typeof summary.showModal === 'function';
+    if (modal) {
+        const names = summary.querySelector('ul');
+        consent.disabled = false;
+        consent.required = true;
+        open.hidden = false;
+        open.addEventListener('click', () => {
+            const checked = choices.filter(input => input.checked);
+            if (!checked.length || checked.some(input => input.closest('[data-catalog-item]').hidden)) return;
+            consent.checked = false;
+            names.replaceChildren(...checked.map(input => {
+                const line = document.createElement('li');
+                const card = input.closest('[data-catalog-item]');
+                line.textContent = card.querySelector('strong').textContent + ' · ' + card.querySelector('p').textContent.trim();
+                return line;
+            }));
+            summary.querySelector('[data-final-count]').textContent = checked.length + (checked.length === 1 ? ' option' : ' options');
+            summary.showModal();
+            refreshSelection();
+            names.scrollTop = 0;
+        });
+        summary.querySelector('[data-edit-group]').addEventListener('click', () => summary.close());
+        summary.addEventListener('close', () => { consent.checked = false; refreshSelection(); });
+    }
     const shown = () => choices.filter(input => !input.closest('[data-catalog-item]').hidden);
     function refreshSelection() {
         const visible = shown();
@@ -187,14 +219,23 @@ if (selection && selection.querySelector('[data-selection-count]')) {
         count.hidden = false;
         count.textContent = picked.length + ' selected' + (filtered ? ' (' + filtered + ' hidden by filter)' : '');
         all.hidden = !visible.length;
+        if (all.dataset.wholeGroup === '1') {
+            all.querySelector('span').textContent = (search.value.trim() ? 'Select all shown on this page' : 'Select entire collection') + ' (' + visible.length + ')';
+        }
         const every = visible.length > 0 && visible.every(input => input.checked);
         all.setAttribute('aria-checked', every ? 'true' : visible.some(input => input.checked) ? 'mixed' : 'false');
         submit.disabled = !picked.length || filtered > 0;
+        if (modal) {
+            open.disabled = !picked.length;
+            open.hidden = !!filtered;
+            submit.disabled = submit.disabled || !consent.checked || !summary.open;
+        }
         review.hidden = !filtered;
         review.textContent = 'Clear filter and review';
     }
     all.addEventListener('click', () => {
         const checked = all.getAttribute('aria-checked') !== 'true';
+        if (consent) consent.checked = false;
         for (const input of shown()) input.checked = checked;
         refreshSelection();
     });
@@ -207,7 +248,10 @@ if (selection && selection.querySelector('[data-selection-count]')) {
         refreshSelection();
         if (submit.disabled) event.preventDefault();
     });
-    selection.addEventListener('change', refreshSelection);
+    selection.addEventListener('change', event => {
+        if (consent && event.target !== consent) consent.checked = false;
+        refreshSelection();
+    });
     document.querySelector('[data-catalog-search]').addEventListener('input', refreshSelection);
     window.addEventListener('pageshow', refreshSelection);
     refreshSelection();

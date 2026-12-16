@@ -60,6 +60,53 @@
             </details>
         @endif
     @endif
+    @php
+        $plans = $listings->mapWithKeys(fn ($row) => [$row->id => \App\Services\Marketplace\MakerShippingSetup::plan($row, $setup)])->filter();
+        $canPlan = $step === 'items' && $native && $listings->contains(fn ($row) => \App\Services\Marketplace\MakerShippingSetup::plannable($row, $setup));
+        $labels = ['shipping' => 'Ship', 'pickup' => 'Pickup', 'both' => 'Ship and pickup'];
+        $collections = collect($sourceGroups)->flatten()->filter()->unique()->sort();
+    @endphp
+    @if($listings->isNotEmpty())
+        <div data-delivery-filter hidden>
+            <div class="dl-pair">
+                @if($collections->isNotEmpty())
+                    <label>Collection<select data-group><option value="">All collections</option>
+                        @foreach($collections as $name)<option>{{ $name }}</option>@endforeach
+                    </select></label>
+                @endif
+                <label>Find a product<input type="search" data-find placeholder="Name or size"></label>
+            </div>
+            <div class="dl-filter" role="group" aria-label="Filter your plans">
+                <button type="button" aria-pressed="{{ $plans->isEmpty() ? 'true' : 'false' }}" data-method="">All {{ $listings->count() }}</button>
+                @if($plans->isNotEmpty())
+                    <button type="button" aria-pressed="true" data-method="planned">Planned {{ $plans->count() }}</button>
+                    @foreach($plans->countBy() as $key => $count)
+                        <button type="button" aria-pressed="false" data-method="{{ $key }}">{{ $labels[$key] }} {{ $count }}</button>
+                    @endforeach
+                @endif
+            </div>
+            <small data-results role="status"></small>
+        </div>
+    @endif
+    @if($canPlan)
+        <form id="delivery-plan" method="post" action="{{ $url }}" class="dl-plan">
+            @include('marketplace.partials.delivery-token', ['action'=>'plan'])
+            <small>Check drafts to plan delivery together. Open one to confirm its box or pickup location.</small>
+            <label class="choice" data-all-wrap hidden><input type="checkbox" data-all> Select all shown on this page</label>
+            <div class="dl-pair">
+                <label class="dl-method"><span class="sr-only">Delivery method</span>
+                    <select name="plan" required>
+                        <option value="">Choose method</option>
+                        @foreach($labels as $key=>$name)
+                            @if($initial === 'both' || $initial === $key)<option value="{{ $key }}">{{ $name }}</option>@endif
+                        @endforeach
+                        @if($plans->isNotEmpty())<option value="clear">Clear plan</option>@endif
+                    </select>
+                </label>
+                <button class="button" data-apply>Save plan</button>
+            </div>
+        </form>
+    @endif
     @forelse($listings as $listing)
         @php
             $size = $setup['items'][$listing->id] ?? null;
@@ -68,14 +115,22 @@
                 $label .= ($label ? ' · ' : '').'Pickup';
             }
         @endphp
-        <a class="product line" href="{{ $url }}?step=items&amp;listing={{ $listing->id }}">
+        <div class="dl-row line" data-delivery-row="{{ $plans->get($listing->id) }}" data-collections="{{ json_encode($sourceGroups[$listing->source_variant_id] ?? []) }}">
+            @if($canPlan && \App\Services\Marketplace\MakerShippingSetup::plannable($listing, $setup))
+                <label><input form="delivery-plan" type="checkbox" name="choices[{{ $listing->id }}]" value="{{ $listing->revision }}" aria-label="Choose {{ $listing->title }} {{ $listing->variant_label }}"></label>
+            @endif
+        <a class="product" href="{{ $url }}?step=items&amp;listing={{ $listing->id }}">
             @if(!empty($listing->images[0]) && is_string($listing->images[0]))
                 <img loading="lazy" src="{{ $listing->images[0] }}" alt="" referrerpolicy="no-referrer">
             @endif
-            <span><strong>{{ $listing->title }}</strong> {{ $listing->variant_label }}
-                <small>{{ $label ?: 'Choose delivery' }} · {{ $listing->levels->sum('quantity') }} in stock · {{ ucfirst($listing->status) }}</small>
+            <span><strong>{{ $listing->title }}</strong> {{ $listing->variant_label === 'Default Title' ? '' : $listing->variant_label }}
+                @if($plans->has($listing->id))<small class="dl-tag">Planned · {{ $labels[$plans[$listing->id]] }}</small>@endif
+                @unless($plans->has($listing->id))
+                    <small>{{ $label ?: 'Choose delivery' }} · {{ $listing->levels->sum('quantity') }} in stock · {{ ucfirst($listing->status) }}</small>
+                @endunless
             </span>
         </a>
+        </div>
     @empty
         <p>No products yet.</p>
     @endforelse

@@ -7,6 +7,7 @@
         'audience' => ['Inbox', route('marketplace.public.maker.audience', $maker->id)],
         'more' => ['More', $base.'?tab=more'],
     ];
+    $noticeCounts = app(\App\Services\Marketplace\MarketplaceNotifications::class)->badges(request(), $maker->id);
     $section = isset($links[$activeTab]) ? $activeTab : 'more';
 @endphp
 <header class="mh-head">
@@ -21,14 +22,14 @@
         </a>
         <nav class="mh-tabs" aria-label="Maker workspace">
             @foreach($links as $key => [$label, $url])
-                <a href="{{ $url }}" @if($section === $key) aria-current="page" @endif>
+                <a href="{{ $url }}" @if($key === 'audience') data-shop-inbox @endif @if($section === $key) aria-current="page" @endif>
                     @include('marketplace.partials.maker-glyph', ['glyph'=>$key])
                     {{ $label }}
-                    @if($key === 'audience' && ($home['replies'] ?? 0))<span aria-label="awaiting reply">{{ min(99, $home['replies']) }}</span>@endif
+                    @if($key === 'audience' && ($noticeCounts->shop_chats ?? 0))<span aria-label="{{ $noticeCounts->shop_chats }} unread {{ Str::plural('message', $noticeCounts->shop_chats) }}">{{ $noticeCounts->shop_chats > 99 ? '99+' : $noticeCounts->shop_chats }}</span>@endif
                 </a>
             @endforeach
         </nav>
-        @include('marketplace.partials.notification-bell')
+        @include('marketplace.partials.notification-bell', ['badgeShop' => $maker->id])
     </div>
 </header>
 <main class="mm-main mh-main {{ $activeTab === 'home' && isset($home) ? 'mh-daily' : '' }}" id="mm-main" tabindex="-1">

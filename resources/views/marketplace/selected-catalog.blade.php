@@ -3,6 +3,11 @@
 @section('content')
 
 <div class="ms-catalog">
+    @if($page)
+        @include('marketplace.partials.catalog-collections')
+        <details class="ms-config" @if(request('selected') || $errors->any()) open @endif>
+            <summary>Shopify settings</summary>
+    @endif
     <header class="ms-heading">
         <h1>Shopify</h1>
         <a class="text-link" href="{{ route('marketplace.public.maker', ['slug'=>$maker->slug, 'section'=>'products', 'visitor'=>1]) }}">View my shop</a>
@@ -98,18 +103,60 @@
     </details>
 
     @endif
+    @if(!$page && request('collection'))
+        <a class="text-link" href="{{ route('marketplace.public.selected-catalog', $maker->id) }}">Return to catalog</a>
+    @endif
     @if($page)
-        <section class="ms-list" aria-labelledby="ms-title">
-            <div class="ms-line">
-                <h2 id="ms-title">Your catalog</h2>
-                <input hidden data-catalog-search type="search" aria-label="Filter this page" placeholder="Filter this page">
+        </details>
+        <section class="ms-list" data-static-chooser aria-labelledby="ms-title">
+            @php
+                $catalogUrl = route('marketplace.public.selected-catalog', $maker->id);
+                $groupUrl = fn ($params) => $catalogUrl.'?'.http_build_query($params).'#ms-choose';
+                $collectionId = request('collection');
+                $wholeGroup = $collectionId && !request('after') && !$page['next'] && !$page['oversize'];
+            @endphp
+            <div id="ms-choose">
+                <h2 id="ms-title">Choose what you share</h2>
+                @if($page['groups'] || $collectionId)
+                    <details class="ms-collections" @if(!$collectionId) open @endif>
+                        <summary>Shopify collections <span>{{ $collectionId ? 'Change collection' : 'Browse by collection' }}</span></summary>
+                        <input type="search" data-group-search placeholder="Find a collection" aria-label="Find a collection" hidden>
+                        <nav aria-label="Shopify collections" class="ms-pick-groups">
+                            @foreach($page['groups'] as $group)
+                                @continue(($group['productsCount']['count'] ?? null) === 0)
+                                <a href="{{ $groupUrl(['collection'=>$group['legacyResourceId']]) }}" @if((string)$group['legacyResourceId'] === $collectionId) aria-current="page" @endif>
+                                    <strong>{{ $group['title'] }}</strong>
+                                    @isset($group['productsCount']['count'])<small>{{ $group['productsCount']['count'] }} {{ Str::plural('product', $group['productsCount']['count']) }} in Shopify</small>@endisset
+                                </a>
+                            @endforeach
+                        </nav>
+                        <p hidden data-no-groups role="status">No matching collections here.</p>
+                    </details>
+                @endif
+                <div class="ms-line">
+                    <h3>{{ $page['title'] ?: 'Your catalog' }}</h3>
+                    @if($collectionId)<a class="text-link" href="{{ $catalogUrl }}#ms-choose">All products</a>@endif
+                </div>
+                <input hidden data-catalog-search type="search" aria-label="Filter this page" placeholder="Find a product or size on this page">
+                @if($collectionId)
+                    <p>{{ $page['variants']->count() }} published options {{ $wholeGroup ? 'in this collection' : 'on this page' }} · {{ count($shared) }} already selected. New additions stay private.</p>
+                @else
+                    <p>Only checked products will be shared, with their photos, prices and availability.</p>
+                @endif
             </div>
-            <p>Only checked products will be shared, with their photos, prices and availability.</p>
             <form method="post" data-selection action="{{ route('marketplace.public.selected-catalog.select', $maker->id) }}" autocomplete="off">@csrf
             <input type="hidden" name="catalog_page" value="{{ $domain }}">
             <input type="hidden" name="after" value="{{ request('after') }}">
-            <button type="button" class="ms-all" data-select-matching role="checkbox" aria-checked="false" hidden>
-                <span>Select all shown on this page</span>
+            @if($collectionId)
+                <input type="hidden" name="collection" value="{{ $collectionId }}">
+                <input type="hidden" name="preview" value="{{ $page['review'] }}">
+            @endif
+            @if(!$collectionId && $page['variants']->count() > 24)
+                <input type="hidden" name="reviews[]" value="{{ $page['review'] }}">
+                <label class="ms-approve-group"><input type="checkbox" name="confirm_collection" value="1" required> I reviewed the checked options.</label>
+            @endif
+            <button type="button" class="ms-all" data-whole-group="{{ $wholeGroup ? 1 : 0 }}" data-select-matching role="checkbox" aria-checked="false" hidden>
+                <span>{{ $wholeGroup ? 'Select entire collection' : 'Select all shown on this page' }}</span>
                 <svg width="25" height="25" viewBox="0 0 24 24" aria-hidden="true">
                     <rect x="1" y="1" width="22" height="22" rx="4"/>
                     <path class="ms-tick" d="m6 12 4 4 8-9"/>
@@ -139,22 +186,44 @@
             <p hidden data-catalog-empty role="status">No matches on this page. Try another name or clear the filter.</p>
             @if($page['variants']->count() > count($shared))
                 <div class="ms-confirm">
-                    <button class="button secondary" type="button" data-review-selection hidden>Review selection</button>
                     <strong hidden data-selection-count aria-live="polite">0 selected</strong>
-                    <button class="button" name="share" value="1">Share checked products</button>
+                    <button class="button secondary" type="button" data-review-selection hidden>Review selection</button>
+                    @if($collectionId)
+                        <button class="button" type="button" data-review-group hidden>Review choices</button>
+                    @else
+                        <button class="button" name="share" value="1">Share checked products</button>
+                    @endif
                 </div>
+                @if($collectionId)
+                    <dialog data-share-dialog class="ms-share-dialog" aria-labelledby="ms-confirm-title">
+                        <h2 id="ms-confirm-title">Share <span data-final-count></span>?</h2>
+                        <p>Only these options will appear on your maker page. You can remove them later.</p>
+                        <ul tabindex="0" aria-label="Options to share"></ul>
+                        <label class="ms-approve-group"><input type="checkbox" name="confirm_collection" value="1" disabled> I reviewed these options.</label>
+                        <div class="ms-line">
+                            <button type="button" class="button secondary" data-edit-group>Keep editing</button>
+                            <button class="button" name="share" value="1">Share checked products</button>
+                        </div>
+                    </dialog>
+                    <noscript>
+                        <label class="ms-approve-group"><input type="checkbox" name="confirm_collection" value="1" required> I reviewed the checked options.</label>
+                        <button class="button" name="share" value="1">Share checked products</button>
+                    </noscript>
+                @endif
             @endif
             </form>
             <nav class="ms-links" aria-label="Catalog pages">
-                @if(request('after'))<a href="{{ route('marketplace.public.selected-catalog', $maker->id) }}">First page</a>@endif
-                @if($page['next'])<a href="{{ route('marketplace.public.selected-catalog', ['id'=>$maker->id, 'after'=>$page['next']]) }}">Next products</a>@endif
+                @if(request('after'))<a href="{{ $groupUrl(['collection'=>$collectionId]) }}">First page</a>@endif
+                @if($page['next'])<a href="{{ $groupUrl(['collection'=>$collectionId, 'after'=>$page['next']]) }}">Next products</a>@endif
             </nav>
         </section>
     @endif
+    @if($page)<details class="ms-config"><summary>Store tools</summary>@endif
     <nav class="ms-links" aria-label="Store tools">
         <a href="{{ route('marketplace.public.maker.setup', $maker->id) }}">Seller setup</a>
         <a href="{{ route('marketplace.public.bring', $maker->id) }}">Bring your shop</a>
         <a href="{{ route('marketplace.public.channel.statement', $maker->id) }}">Shopify sales and commissions</a>
     </nav>
+    @if($page)</details>@endif
 </div>
 @endsection

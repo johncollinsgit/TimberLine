@@ -73,16 +73,59 @@ beforeEach(function (): void {
             return Http::response(['data' => ['webhookSubscriptionCreate' => ['webhookSubscription' => $source->hooks[$topic], 'userErrors' => []]]]);
         }
         if (str_contains($query, 'SelectedCatalogChoices')) {
-            $nodes = collect($request['variables']['ids'])->map(function ($gid) use ($node) {
+            $nodes = collect($request['variables']['ids'])->map(function ($gid) use ($node, $source) {
                 $selected = Str::afterLast($gid, '/');
+                $node['product']['inCollection'] = $selected !== ($source->left ?? '');
 
                 return $selected === '199' ? null : array_replace($node, ['legacyResourceId' => $selected]);
             });
 
             return Http::response(['data' => ['shop' => $shop, 'nodes' => $nodes->all()]]);
         }
+        if (str_contains($query, 'SelectedCatalogOptions')) {
+            $options = collect(range(520, 539))->map(fn ($id) => ['legacyResourceId' => (string) $id, 'title' => 'Option '.$id, 'price' => '16.00', 'availableForSale' => true]);
+
+            return Http::response(['data' => ['shop' => $shop, 'product' => [
+                'id' => 'gid://shopify/Product/216', 'status' => 'ACTIVE', 'onlineStoreUrl' => 'https://maker.example.test/products/bowl',
+                'variants' => ['nodes' => $options->all(), 'pageInfo' => ['hasNextPage' => false]],
+            ]]]);
+        }
         if (str_contains($query, 'SelectedCatalogBrowse')) {
-            return Http::response(['data' => ['shop' => $shop, 'productVariants' => ['nodes' => [$node], 'pageInfo' => ['hasNextPage' => false]]]]);
+            $variables = $request['variables'];
+            $group = $variables['group'];
+            $first = ! $variables['after'];
+            $product = $node['product'];
+            $product['id'] = 'gid://shopify/Product/216';
+            $more = false;
+            $nodes = [$node];
+            if ($group) {
+                expect($variables['id'])->toBe('gid://shopify/Collection/7');
+                $more = $first;
+                if (! $first) {
+                    $product['legacyResourceId'] = '219';
+                    $product['title'] = 'Serving plates';
+                    $product['id'] = 'gid://shopify/Product/219';
+                }
+                $nodes = collect($first ? range(500, 519) : range(540, 545))->map(fn ($id) => array_replace($node, ['legacyResourceId' => (string) $id, 'title' => 'Option '.$id]))->all();
+            }
+            $product['variantsCount'] = ['count' => $more ? 40 : count($nodes)];
+            $product['variants'] = ['nodes' => $nodes, 'pageInfo' => ['hasNextPage' => $more, 'endCursor' => 'options2']];
+            $edges = [['cursor' => 'product1', 'node' => $product], ['cursor' => 'skip-draft', 'node' => ['status' => 'DRAFT']]];
+            $page = ['edges' => $edges, 'pageInfo' => ['hasNextPage' => $more, 'endCursor' => 'page2']];
+            $response = ['shop' => $shop, 'collections' => ['nodes' => [
+                ['legacyResourceId' => '7', 'title' => 'Holiday Collection', 'productsCount' => ['count' => 2], 'image' => ['url' => 'https://cdn.shopify.com/cover-test.jpg']],
+                ['legacyResourceId' => '8', 'title' => 'Gift ideas', 'productsCount' => ['count' => 12],
+                    'image' => ['url' => 'https://cdn.shopify.com.invalid/invalid.jpg'], 'products' => ['nodes' => [
+                        ['featuredMedia' => ['image' => ['url' => 'https://cdn.shopify.com/first-product.jpg']]],
+                    ]]],
+            ], 'pageInfo' => ['hasNextPage' => false]]];
+            if ($group) {
+                $response['collection'] = ['legacyResourceId' => '7', 'title' => 'Holiday Collection', 'products' => $page];
+            } else {
+                $response['products'] = $page;
+            }
+
+            return Http::response(['data' => $response]);
         }
         expect($query)->toContain('SelectedCatalogVariant', 'measurement { weight { value unit } }')->and($request['variables']['id'])->toBe('gid://shopify/ProductVariant/172');
 
@@ -287,4 +330,47 @@ test('a selection from another channel never changes the Retail catalog being su
     $copy = $model->replicate();
     $copy->fill(['title' => 'ZZ other shop', 'variant_id' => '4444', 'shopify_store_id' => null, 'channel_installation_id' => $installation->id, 'shop_domain' => 'second.myshopify.com'])->save();
     $this->get($this->manage)->assertOk()->assertViewHas('domain', 'preview.myshopify.com')->assertSeeText('ZZ other shop');
+});
+
+test('shopify collections preview multiple pages and share only explicit reviewed options after rechecking membership', function () {
+    $this->withSession(['marketplace_identity' => $this->owner->id]);
+    $this->get($this->manage)->assertOk()->assertSeeTextInOrder(['Shopify collections', 'Holiday Collection', 'Your catalog']);
+    $url = $this->manage.'?collection=7';
+    $page = $this->get($url)->assertOk()->assertSeeText('46 published options')->assertSeeText('Select entire collection')
+        ->assertSeeText('Option 545')->assertDontSee('value="172"', false)->assertDontSee('checked="checked"', false);
+    $form = ['catalog_page' => $this->shop->shop_domain, 'collection' => '7', 'share' => '1',
+        'preview' => $page->viewData('page')['review'], 'variants' => array_map('strval', range(500, 544))];
+    $this->postJson($this->manage, $form)->assertUnprocessable();
+    $form['confirm_collection'] = '1';
+    $this->postJson($this->manage, ['variants' => ['172']] + $form)->assertUnprocessable();
+    $this->postJson($this->manage, ['collection' => '8'] + $form)->assertUnprocessable();
+    $this->provider->left = '544';
+    $this->postJson($this->manage, $form)->assertUnprocessable();
+    expect(ChannelVariant::count())->toBe(0);
+    $this->provider->left = '';
+    $this->post($this->manage, $form)->assertRedirect($url);
+    expect(ChannelVariant::count())->toBe(45)->and(ChannelVariant::where('variant_id', '545')->exists())->toBeFalse();
+    $this->travel(61)->minutes();
+    $this->postJson($this->manage, ['variants' => ['545']] + $form)->assertUnprocessable();
+    expect(ChannelVariant::count())->toBe(45);
+});
+
+it('opens a collection into complete product cards, even if a product spans multiple Shopify pages', function () {
+    $this->getJson($this->manage.'?picker=1&collection=7')->assertForbidden();
+    $this->withSession(['marketplace_identity' => $this->owner->id]);
+    $this->get($this->manage)->assertOk()->assertSee('data-catalog-collections', false)->assertSeeText('Gift ideas')
+        ->assertSee('cover-test.jpg')->assertSee('first-product.jpg')->assertDontSee('invalid.jpg')
+        ->assertSee('data-expand aria-expanded="false"', false);
+    $page = $this->getJson($this->manage.'?picker=1&collection=7')->assertOk()
+        ->assertJsonCount(2, 'products')->assertJsonCount(40, 'products.0.variants')->assertJsonCount(6, 'products.1.variants')
+        ->assertJsonPath('products.0.variants.39.id', '539')->assertJsonPath('next', null)->assertDontSee('fictional-token');
+    $group = $page->json('review');
+    $catalog = $this->getJson($this->manage.'?picker=1')->assertOk()->json('review');
+    $form = ['catalog_page' => $this->shop->shop_domain, 'share' => '1', 'variants' => ['500', '539', '540', '172'], 'reviews' => [$group, $catalog]];
+    $this->postJson($this->manage, $form)->assertUnprocessable();
+    $form['confirm_collection'] = '1';
+    $this->postJson($this->manage, ['variants' => ['500', '999']] + $form)->assertUnprocessable();
+    expect(ChannelVariant::count())->toBe(0);
+    $this->post($this->manage, $form)->assertRedirect($this->manage);
+    expect(ChannelVariant::count())->toBe(4);
 });

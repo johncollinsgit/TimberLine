@@ -14,9 +14,11 @@ use App\Models\Marketplace\StoreLink;
 use App\Services\Marketplace\CommunityAuthors;
 use App\Services\Marketplace\MarketApplications;
 use App\Services\Marketplace\MarketCovers;
+use App\Services\Marketplace\MarketFollows;
 use App\Services\Marketplace\MarketLocation;
 use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\MarketplaceNotifications;
+use App\Services\Marketplace\TravelersRest;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -77,7 +79,25 @@ class MarketController extends Controller
         return view('marketplace.market-event', compact('market', 'venue', 'pickupOffers', 'cutoff'));
     }
 
-    public function venue(string $venue)
+    public function follow(Request $request, string $venue, MarketplaceAccess $access, MarketFollows $follows)
+    {
+        $profile = config('marketplace_venues')[$venue] ?? abort(404);
+        $request->validate(['following' => 'required|boolean']);
+        $member = $access->identity($request);
+        if (! $member) {
+            $request->session()->put('mm_follow_venue', ['slug' => $venue, 'expires' => now()->addMinutes(30)->timestamp]);
+
+            return redirect()->route('marketplace.public.account', ['role' => 'customer'])
+                ->with('status', 'Sign in to follow '.$profile['name'].'.');
+        }
+        $following = $request->boolean('following');
+        $follows->set($member, $venue, $following);
+        $return = $venue === TravelersRest::VENUE ? route('marketplace.public.tr') : route('marketplace.public.markets.venue', $venue);
+
+        return redirect()->to($return)->with('status', ($following ? 'Following ' : 'Unfollowed ').$profile['name'].'.');
+    }
+
+    public function venue(Request $request, string $venue, MarketplaceAccess $access, MarketFollows $follows)
     {
         $profile = config('marketplace_venues')[$venue] ?? null;
         abort_unless($profile, 404);
@@ -87,7 +107,11 @@ class MarketController extends Controller
 
         app(MarketCovers::class)->attach($markets->getCollection());
 
-        return view('marketplace.market-venue', compact('profile', 'markets'));
+        $planner = $access->identity($request);
+        $following = $planner && $follows->following($planner, $venue);
+
+        return response()->view('marketplace.market-venue', compact('profile', 'markets', 'venue', 'planner', 'following'))
+            ->header('Cache-Control', 'private, no-store');
     }
 
     public function feed(Request $request, MarketplaceAccess $access, CommunityAuthors $communityAuthors)

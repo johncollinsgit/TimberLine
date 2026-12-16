@@ -350,3 +350,52 @@ it('selects only requested Shopify CSV variants during setup even with duplicate
         ->toMatchArray(['sku' => '0017', 'quantity' => 0, 'variant_id' => '22']);
     $this->post($url, $data + ['selected' => [$options[0]['key']]])->assertSessionHasErrors('shop_preview');
 });
+
+it('groups verified Shopify options across collections without publishing private selection data', function () {
+    $domain = 'ash-studio.myshopify.com';
+    $pub = 'gid://shopify/Publication/19';
+    $install = Operation::create(['kind' => 'mm_direct_store_install', 'subject_id' => $this->maker->id, 'status' => 'connected', 'uuid' => Str::uuid(),
+        'payload' => ['domain' => $domain, 'installed_at' => now()->timestamp, 'publication_gid' => $pub]]);
+    $settings = ['enabled' => true, 'installation_id' => $install->id, 'publication_gid' => $pub];
+    $api = $this->mock(\App\Services\Marketplace\MarketplaceHostedShopify::class);
+    $api->shouldReceive('settings')->once()->with($domain)->andReturn($settings);
+    $collection = fn ($id, $title) => ['id' => 'gid://shopify/Collection/'.$id, 'title' => $title];
+    $fall = $collection(1, 'Autumn picks') + ['image' => ['url' => 'https://cdn.shopify.com/fall-cover.jpg']];
+    $winter = $collection(2, 'Winter gifts') + ['image' => ['url' => 'https://cdn.shopify.com.invalid/invalid.jpg']];
+    $product = fn ($id, $title, $sets, $options, $after = null) => ['id' => 'gid://shopify/Product/'.$id, 'legacyResourceId' => (string) $id, 'status' => 'ACTIVE', 'publishedOnPublication' => true, 'title' => $title, 'productType' => 'Clay',
+        'collections' => ['nodes' => $sets, 'pageInfo' => ['hasNextPage' => (bool) $after, 'endCursor' => $after]],
+        'variants' => ['pageInfo' => ['hasNextPage' => false], 'nodes' => collect($options)->map(fn ($i) => ['legacyResourceId' => (string) $i, 'title' => 'Size '.$i, 'availableForSale' => true, 'price' => '12.00', 'sku' => 'A-'.$i, 'sellableOnlineQuantity' => 4])->all()]];
+    $products = [
+        $product(10, 'Handmade mug', [$fall], [101, 102], 'more'),
+        $product(11, 'Platter', [$winter], [103]) + ['featuredMedia' => ['image' => ['url' => 'https://cdn.shopify.com/platter.jpg']]],
+        $product(12, 'Soup bowl', [$fall], [104]),
+    ];
+    $api->shouldReceive('graph')->once()->with($domain, $settings, \App\Services\Marketplace\DirectShopifyCatalog::PAGE, ['pub' => $pub, 'after' => null])
+        ->andReturn(['shop' => ['myshopifyDomain' => $domain, 'currencyCode' => 'USD'], 'publication' => ['id' => $pub, 'products' => ['nodes' => $products, 'pageInfo' => ['hasNextPage' => false]]]]);
+    $api->shouldReceive('graph')->once()->with($domain, $settings, \App\Services\Marketplace\DirectShopifyCatalog::COLLECTIONS, ['id' => $products[0]['id'], 'after' => 'more'])
+        ->andReturn(['product' => ['id' => $products[0]['id'], 'collections' => ['nodes' => [$winter], 'pageInfo' => ['hasNextPage' => false]]]]);
+    app(\App\Services\Marketplace\DirectShopifyCatalog::class)->sync($install->id);
+    $variant = ChannelVariant::where('variant_id', '101')->sole();
+    expect($variant->privateCollectionData()['collections'])->toBe(['shopify-1' => 'Autumn picks', 'shopify-2' => 'Winter gifts'])
+        ->and($variant->getRawOriginal('snapshot'))->not->toContain('Winter gifts', 'fall-cover.jpg')
+        ->and($variant->toJson())->not->toContain('Autumn picks', 'Winter gifts', 'seller_reference', 'fall-cover.jpg')
+        ->and($variant->sourceReference($this->maker))->toMatchArray(['sku' => 'A-101', 'quantity' => 4])
+        ->and(ChannelVariant::where('visible', true)->count())->toBe(0);
+    $this->post($this->url.'/preview', ['source' => 'shopify', 'store' => $install->id])->assertSessionHasNoErrors()->assertRedirect();
+    $page = $this->get($this->url)->assertOk()->assertSeeTextInOrder(['Find a product or collection', 'Autumn picks', '2 products', 'Winter gifts', '2 products'])
+        ->assertSeeText('Select all shown on this page')->assertSeeText('0 chosen');
+    expect($page->viewData('pickerCollections')['shopify-1']['photo'])->toBe('https://cdn.shopify.com/fall-cover.jpg')
+        ->and($page->viewData('pickerCollections')['shopify-2']['photo'])->toBe('https://cdn.shopify.com/platter.jpg');
+    $page->assertSee('fall-cover.jpg')->assertDontSee('invalid.jpg')->assertSee('data-collection="shopify-1"', false)->assertSee('data-collection="shopify-2"', false)
+        ->assertSee('All products and options in Autumn picks')->assertSee('All options of Handmade mug')
+        ->assertDontSee('data-collection-check checked', false)->assertDontSee('class="bring-variants" open', false);
+    $html = $page->getContent();
+    expect(substr_count($html, 'name="selected[]" value='))->toBe(4)
+        ->and(substr_count($html, 'type="checkbox" data-collection-check'))->toBe(2)
+        ->and(substr_count($html, '<details class="bring-variants">'))->toBe(3)
+        ->and(preg_match('/<input[^>]+name="selected\[\]"[^>]+checked/i', $html))->toBe(0);
+    expect($page->viewData('pickerGroups')[10])->toHaveCount(2)->and(($this->draft)()->result['selected'])->toBe([]);
+    $this->post($this->url.'/save', ['revision' => ($this->draft)()->result['revision'], 'selected' => ['101', '103', '104']])->assertSessionHasNoErrors()->assertRedirect();
+    $this->get($this->url.'?review=1')->assertSeeText('3 of 4 options chosen')->assertDontSeeText('Size 102');
+    expect(ChannelVariant::where('visible', true)->count())->toBe(0);
+});

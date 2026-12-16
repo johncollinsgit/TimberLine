@@ -58,6 +58,8 @@ if (config('marketplace.host')) {
         require __DIR__.'/marketplace-alerts.php';
         require __DIR__.'/marketplace-customer-favorites.php';
         require __DIR__.'/marketplace-organizers.php';
+        require __DIR__.'/marketplace-tr.php';
+
         Route::controller(\App\Http\Controllers\Marketplace\TravelersRestController::class)->group(function (): void {
             Route::get('/Tr', 'index')->name('tr');
             Route::get('/tr', 'index')->name('tr.lower');

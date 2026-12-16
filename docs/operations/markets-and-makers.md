@@ -1,5 +1,15 @@
 # Markets and Makers
 
+## Product selection, delivery and customer accounts
+
+At `/maker/{id}/store-catalog` start with a Shopify collection. An owner can choose a whole collection, filter options, clear individual checks and review the result. A batch contains up to 800 published options. Larger collections load additional complete products on demand. Products with more than 800 variants are flagged and excluded. The server binds the one-hour review to the maker, store, domain, collection and displayed IDs. It checks every submitted option against Shopify before the transaction. A removed item cancels the entire write. New collection members stay private. Bring your shop also supports collection selection with undo, including multiple collections. The picker shows a Shopify collection cover, then a product photo or a neutral icon if needed. Channel collection names and covers stay in the encrypted seller reference. The variant dialog stages changes until Done. Undo reverses that edit as a unit.
+
+At `/maker/{id}/delivery?step=items` select zero-stock drafts to mark a private shipping, pickup or combined plan. A plan is tied to the listing revision. Confirm shipping dimensions, boxes and return address separately. Pickup needs an approved open location and a valid cutoff. Finish the option to replace the private plan with validated listing settings. Review, inventory allocation, seller terms and checkout are independent. Keep Shopify stock in Shopify unless the merchant explicitly allocates stock to an independent listing.
+
+Registration can resume after an expired email link. Account settings group profile, photo, workspace and access controls. Following a venue saves a private preference. Attending saves an individual date in My Markets. Both use the current marketplace identity and neither grants reminder consent or vendor status. The Travelers Rest banner starts paused for reduced motion and has a playback control.
+
+Shoppers can find an active shop under New message at `/account/messages` or start from a claimed maker page. Shop inboxes live at `/maker/{id}/audience`. The latest conversations and replies appear first. An active owner can reply after a shopper writes or opts into contact. Each reader has independent unread notices. Message notifications link to the thread without including message text. Opening a thread marks the displayed messages read for that reader. Filtering notifications by Messages scopes the mark-all action to chat. On visible inbox, notification and conversation screens the bell refreshes unread counts every 20 seconds and when returning to the tab. The count request carries no message bodies, opens no threads and leaves drafts intact. These alerts are in-app only. Existing encrypted messages, follow consent, membership and report or block rules still apply. No customer login, Shopify identity, marketing profile, birthday or reward record is created from a message or follow.
+
 ## Travelers Rest directory and market dates
 
 The public /Tr guide uses the reviewed [2026 directory](https://travelersrestfarmersmarket.mymarket.org/profiles).

@@ -1,4 +1,5 @@
 @php
+    $plan = \App\Services\Marketplace\MakerShippingSetup::plan($item, $setup);
     $restoring = old('action')==='variant';
     $selected = $restoring ? (array) old('pickup_ids',[]) : ($item->pickup_location_ids ?? []);
     $levels = $item->levels->pluck('quantity','shopify_location_gid');
@@ -23,6 +24,9 @@
         </div>
         <a class="text-link" href="{{ $base }}?detail=product-{{ $item->id }}#edit-product-{{ $item->id }}">Edit product</a>
     </div>
+    @if($plan)
+        <p>Private plan · {{ ['shipping'=>'Ship', 'pickup'=>'Pickup', 'both'=>'Ship and pickup'][$plan] }}. Confirm the details below before making stock available.</p>
+    @endif
     @include('marketplace.partials.delivery-reference',['reference'=>$maker->private_details['import_references'][$item->id] ?? []])
     <label class="inline">Prep (business days)
         <input name="processing_days" type="number" inputmode="numeric" min="0" max="90"
@@ -32,7 +36,7 @@
         @if(!$setup['packages'])
             <a class="text-link" href="{{ $url }}?step=boxes">Add a shipping box</a>
         @else
-            <label class="choice rule"><input type="checkbox" name="ship" value="1" @checked($restoring ? old('ship') : ($item->shipping || !$setup['pickup']))>Ship this option</label>
+            <label class="choice rule"><input type="checkbox" name="ship" value="1" @checked($restoring ? old('ship') : (!$setup['pickup'] || ($plan ? $plan !== 'pickup' : $item->shipping)))>Ship this option</label>
             <fieldset data-shipment>
                 @if(!isset($setup['items'][$item->id]) && array_filter($values))
                     <small>Check the imported weight and size.</small>

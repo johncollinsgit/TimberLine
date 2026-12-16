@@ -10,6 +10,7 @@ return [
     'products' => [
         [
             'preference_id' => 1,
+            'home_order' => 1,
             'slug' => 'christmas-garland',
             'title' => 'Christmas Garland',
             'category' => 'Candles',
@@ -25,7 +26,7 @@ return [
         ],
         [
             'preference_id' => 2,
-            'home_order' => 1,
+            'retired' => true,
             'home_title' => 'Holiday Tree Candle',
             'slug' => 'holiday-tree-collection-river-birch-candle',
             'title' => 'Holiday Tree Candle – River Birch',
@@ -74,7 +75,7 @@ return [
         ],
         [
             'preference_id' => 5,
-            'home_order' => 2,
+            'retired' => true,
             'home_title' => 'White Christmas',
             'slug' => 'white-christmas-amber-jar-candle',
             'title' => 'White Christmas Amber Jar Candle',
@@ -108,6 +109,7 @@ return [
         ],
         [
             'preference_id' => 7,
+            'home_order' => 2,
             'slug' => 'gingersnap',
             'title' => 'Gingersnap',
             'category' => 'Candles',

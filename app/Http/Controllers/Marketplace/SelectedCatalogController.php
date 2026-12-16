@@ -50,7 +50,11 @@ class SelectedCatalogController extends Controller
     public function show(Request $request, int $id, MarketplaceAccess $access, ShopifySelectedCatalog $catalog)
     {
         $maker = $access->maker($request, $id);
-        $cursor = $request->validate(['after' => 'nullable|string|max:2000'])['after'] ?? null;
+        $browse = $request->validate([
+            'after' => 'nullable|string|max:2000', 'picker' => 'nullable|boolean',
+            'collection' => ['nullable', 'string', 'regex:/^[1-9][0-9]{0,19}$/D'],
+        ]);
+        $group = $browse['collection'] ?? null;
         $selected = ChannelVariant::where('maker_id', $maker->id)->orderBy('title')->paginate(24, ['*'], 'selected');
         $direct = \App\Models\Marketplace\Operation::where('kind', 'mm_direct_store_install')->where('subject_id', $maker->id)->where('status', 'connected')->get();
         $page = null;
@@ -64,13 +68,37 @@ class SelectedCatalogController extends Controller
                 $store = $catalog->store($maker);
                 $domain = $store->shop_domain;
                 $channel = app(\App\Services\Marketplace\EvergroveChannelInstallation::class)->makerStatus($maker, $store);
-                $page = $catalog->browse($store, $cursor);
+                $page = $catalog->browse($store, $browse['after'] ?? null, $group, ! $request->expectsJson());
+                $page['review'] = $catalog->reviewToken($maker, $store, $group ?? 'catalog', $page['variants']->keys()->all());
                 $shared = ChannelVariant::where('maker_id', $maker->id)->where('shopify_store_id', $store->id)
                     ->where('shop_domain', $domain)->whereIn('variant_id', $page['variants']->pluck('legacyResourceId'))
                     ->pluck('variant_id')->map(fn ($id) => (string) $id)->all();
+                if ($request->expectsJson() && $request->boolean('picker')) {
+                    $products = $page['variants']->groupBy('product.legacyResourceId')->map(function ($options) use ($shared) {
+                        $product = $options->first()['product'];
+                        $image = data_get($product, 'featuredMedia.image.url');
+
+                        return [
+                            'id' => (string) $product['legacyResourceId'], 'title' => $product['title'],
+                            'photo' => str_starts_with((string) $image, 'https://cdn.shopify.com/') ? $image : null,
+                            'variants' => $options->map(fn ($option) => [
+                                'id' => (string) $option['legacyResourceId'], 'title' => $option['title'],
+                                'price' => $option['price'], 'available' => $option['availableForSale'],
+                                'shared' => in_array((string) $option['legacyResourceId'], $shared, true),
+                            ])->values(),
+                        ];
+                    })->values();
+
+                    return response()->json([
+                        'products' => $products, 'next' => $page['next'], 'oversize' => $page['oversize'], 'review' => $page['review'],
+                    ])->header('Cache-Control', 'private, no-store');
+                }
             }
         } catch (ConnectionException|HttpExceptionInterface $e) {
-            $state = 'Connect an installed USD retail Shopify store with product and inventory read access to browse variants.';
+            if ($request->expectsJson()) {
+                return response()->json(['message' => 'This selection could not be loaded. Try again.'], 503);
+            }
+            $state = $group ? 'This collection could not be loaded. Return to your catalog to try another.' : 'Connect an installed USD retail Shopify store with product and inventory read access to browse variants.';
         }
 
         $enabledShops = [];
@@ -101,13 +129,17 @@ class SelectedCatalogController extends Controller
             $checked = $request->validate([
                 'catalog_page' => 'required|string|max:255',
                 'share' => 'accepted',
-                'variants' => 'required|array|list|min:1|max:24',
+                'collection' => ['nullable', 'string', 'regex:/^[1-9][0-9]{0,19}$/D'],
+                'preview' => 'required_with:collection|nullable|string|max:48000',
+                'reviews' => 'sometimes|array|list|min:1|max:160', 'reviews.*' => 'string|max:48000',
+                'confirm_collection' => ($request->filled('collection') || $request->has('reviews')) ? 'accepted' : 'nullable',
+                'variants' => 'required|array|list|min:1|max:'.(($request->filled('collection') || $request->has('reviews')) ? ShopifySelectedCatalog::COLLECTION_LIMIT : 24),
                 'variants.*' => ['string', 'distinct:strict', 'regex:/^[1-9][0-9]{0,19}$/D'],
                 'after' => 'nullable|string|max:2000',
             ], ['variants.required' => 'Check at least one product to share.']);
-            $catalog->shareChecked($maker, $checked['catalog_page'], $checked['variants']);
+            $catalog->shareChecked($maker, $checked['catalog_page'], $checked['variants'], $checked['reviews'] ?? (isset($checked['collection']) ? [$checked['preview']] : []), $checked['collection'] ?? null);
 
-            return redirect()->route('marketplace.public.selected-catalog', ['id' => $id, 'after' => $checked['after'] ?? null])
+            return redirect()->route('marketplace.public.selected-catalog', ['id' => $id, 'after' => $checked['after'] ?? null, 'collection' => $checked['collection'] ?? null])
                 ->with('status', 'Your checked products are shared on Markets & Makers.');
         }
         $data = $request->validate(['variant' => ['required', 'string', 'regex:/^[1-9][0-9]{0,19}$/D'], 'share' => 'accepted']);

@@ -43,13 +43,184 @@ class ShopifySelectedCatalog
         return $data;
     }
 
-    public function browse(ShopifyStore $store, ?string $cursor): array
-    {
-        $query = 'query SelectedCatalogBrowse($after: String) { shop { myshopifyDomain currencyCode } productVariants(first: 24, after: $after, query: "published_status:published") { nodes { legacyResourceId title price availableForSale product { title status onlineStoreUrl featuredMedia { ... on MediaImage { image { url(transform: { maxWidth: 160, maxHeight: 160 }) } } } } } pageInfo { hasNextPage endCursor } } }';
-        $page = $this->request($store, $query, ['after' => $cursor])['productVariants'];
-        $nodes = collect($page['nodes'])->filter(fn ($v) => $v['product']['status'] === 'ACTIVE' && ! empty($v['product']['onlineStoreUrl']));
+    private const BROWSE = <<<'GRAPHQL'
+query SelectedCatalogBrowse($after: String, $groupsAfter: String, $groups: Boolean!, $id: ID!, $group: Boolean!) {
+  shop { myshopifyDomain currencyCode }
+  collections(first: 80, after: $groupsAfter, sortKey: TITLE) @include(if: $groups) {
+    nodes { legacyResourceId title productsCount { count } image { url(transform: { maxWidth: 144, maxHeight: 144 }) } products(first: 1) { nodes { featuredMedia { ... on MediaImage { image { url(transform: { maxWidth: 144, maxHeight: 144 }) } } } } } }
+    pageInfo { hasNextPage endCursor }
+  }
+  collection(id: $id) @include(if: $group) {
+    legacyResourceId title products(first: 24, after: $after) { ...CatalogPage }
+  }
+  products(first: 24, after: $after, query: "published_status:published") @skip(if: $group) { ...CatalogPage }
+}
+fragment CatalogPage on ProductConnection {
+  edges {
+    cursor
+    node {
+      id legacyResourceId title status onlineStoreUrl variantsCount { count }
+      featuredMedia { ... on MediaImage { image { url(transform: { maxWidth: 320, maxHeight: 320 }) } } }
+      variants(first: 20) { nodes { legacyResourceId title price availableForSale } pageInfo { hasNextPage endCursor } }
+    }
+  }
+  pageInfo { hasNextPage endCursor }
+}
+GRAPHQL;
 
-        return ['variants' => $nodes, 'next' => $page['pageInfo']['hasNextPage'] ? $page['pageInfo']['endCursor'] : null];
+    private const MORE_GROUPS = <<<'GRAPHQL'
+query SelectedCatalogCollections($after: String!) {
+ shop { myshopifyDomain currencyCode }
+ collections(first: 80, after: $after, sortKey: TITLE) { nodes { legacyResourceId title productsCount { count } image { url(transform: { maxWidth: 144, maxHeight: 144 }) } products(first: 1) { nodes { featuredMedia { ... on MediaImage { image { url(transform: { maxWidth: 144, maxHeight: 144 }) } } } } } } pageInfo { hasNextPage endCursor } }
+}
+GRAPHQL;
+
+    private const MORE_OPTIONS = <<<'GRAPHQL'
+query SelectedCatalogOptions($product: ID!, $after: String!) {
+  shop { myshopifyDomain currencyCode }
+  product(id: $product) {
+    id status onlineStoreUrl
+    variants(first: 100, after: $after) { nodes { legacyResourceId title price availableForSale } pageInfo { hasNextPage endCursor } }
+  }
+}
+GRAPHQL;
+
+    public const COLLECTION_LIMIT = 800;
+
+    private function collections(ShopifyStore $store, array $page): array
+    {
+        $groups = $seen = [];
+        while ($page) {
+            foreach ($page['nodes'] as $row) {
+                $id = (string) $row['legacyResourceId'];
+                $photo = collect([data_get($row, 'image.url'), data_get($row, 'products.nodes.0.featuredMedia.image.url')])
+                    ->first(fn ($url) => is_string($url) && str_starts_with($url, 'https://cdn.shopify.com/'));
+                $groups[$id] = [
+                    'legacyResourceId' => $id, 'title' => $row['title'], 'productsCount' => $row['productsCount'] ?? null,
+                    'photo' => $photo,
+                ];
+            }
+            if (! $page['pageInfo']['hasNextPage']) {
+                break;
+            }
+            $after = $page['pageInfo']['endCursor'];
+            abort_if(! $after || isset($seen[$after]), 503);
+            $seen[$after] = true;
+            $page = $this->request($store, self::MORE_GROUPS, compact('after'))['collections'];
+        }
+
+        return array_values($groups);
+    }
+
+    private function options(ShopifyStore $store, array $product): array
+    {
+        $page = $product['variants'];
+        $seen = $options = [];
+        do {
+            foreach ($page['nodes'] as $variant) {
+                $options[(string) $variant['legacyResourceId']] = $variant;
+            }
+            if (! $page['pageInfo']['hasNextPage']) {
+                break;
+            }
+            $after = $page['pageInfo']['endCursor'];
+            abort_if(! $after || isset($seen[$after]) || count($options) >= self::COLLECTION_LIMIT, 503);
+            $seen[$after] = true;
+            $more = $this->request($store, self::MORE_OPTIONS, ['product' => $product['id'], 'after' => $after])['product'];
+            abort_unless($more && $more['id'] === $product['id'] && $more['status'] === 'ACTIVE' && $more['onlineStoreUrl'], 409);
+            $page = $more['variants'];
+        } while (true);
+        abort_unless(count($options) === $product['variantsCount']['count'], 409, 'Options changed in Shopify. Reload the collection.');
+
+        return $options;
+    }
+
+    /** Page by product so a card never silently includes just the first page of sizes. */
+    public function browse(ShopifyStore $store, ?string $cursor, ?string $collection = null, bool $withGroups = true): array
+    {
+        $variants = collect();
+        $groups = $oversize = [];
+        $title = null;
+        $next = $cursor;
+        $seen = [];
+        for ($page = 0; $page < ($collection ? 12 : 1); $page++) {
+            $data = $this->request($store, self::BROWSE, [
+                'after' => $next, 'groups' => $withGroups && $page === 0, 'groupsAfter' => null,
+                'group' => $collection !== null, 'id' => 'gid://shopify/Collection/'.($collection ?? '0'),
+            ]);
+            if ($page === 0 && $withGroups) {
+                $groups = $this->collections($store, $data['collections'] ?? []);
+            }
+            if ($collection) {
+                abort_unless((string) data_get($data, 'collection.legacyResourceId') === $collection, 404, 'Choose another collection.');
+                $title = $data['collection']['title'];
+            }
+            $rows = $collection ? $data['collection']['products'] : $data['products'];
+            foreach ($rows['edges'] as $edge) {
+                $product = $edge['node'];
+                if ($product['status'] === 'ACTIVE' && ! empty($product['onlineStoreUrl'])) {
+                    $count = $product['variantsCount']['count'];
+                    if ($count > self::COLLECTION_LIMIT) {
+                        $oversize[] = $product['title'];
+                    } elseif ($variants->count() + $count > self::COLLECTION_LIMIT) {
+                        break 2;
+                    } else {
+                        $parent = \Illuminate\Support\Arr::except($product, ['variants']);
+                        foreach ($this->options($store, $product) as $key => $variant) {
+                            $variants->put($key, [...$variant, 'legacyResourceId' => (string) $key, 'product' => $parent]);
+                        }
+                    }
+                }
+                $next = $edge['cursor'];
+            }
+            $next = $rows['pageInfo']['hasNextPage'] ? $rows['pageInfo']['endCursor'] : null;
+            if (! $next) {
+                break;
+            }
+            abort_if(isset($seen[$next]), 503);
+            $seen[$next] = true;
+        }
+
+        return compact('variants', 'groups', 'next', 'title', 'oversize');
+    }
+
+    public function reviewToken(Maker $maker, ShopifyStore $store, string $collection, array $ids): string
+    {
+        return \Illuminate\Support\Facades\Crypt::encryptString(json_encode([
+            'marketplace.catalog.v1', $maker->id, $store->id, $store->shop_domain, $collection, now()->addHour()->timestamp, array_map('strval', $ids),
+        ], JSON_THROW_ON_ERROR));
+    }
+
+    /** A variant appearing in two selected collections is written once. */
+    private function batches(Maker $maker, ShopifyStore $store, array $ids, array $tokens): array
+    {
+        $remaining = array_fill_keys($ids, true);
+        $batches = [];
+        foreach ($tokens as $token) {
+            try {
+                $review = json_decode(\Illuminate\Support\Facades\Crypt::decryptString($token), true, flags: JSON_THROW_ON_ERROR);
+                if (($review[0] ?? '') !== 'marketplace.catalog.v1') {
+                    break;
+                }
+                [, $owner, $source, $domain, $group, $until, $seen] = $review;
+                if ($maker->id !== $owner || $store->id !== $source || $store->shop_domain !== $domain || $until <= now()->timestamp) {
+                    break;
+                }
+                foreach ($seen as $variant) {
+                    if (isset($remaining[$variant])) {
+                        $batches[$group][] = $variant;
+                        unset($remaining[$variant]);
+                    }
+                }
+            } catch (\Illuminate\Contracts\Encryption\DecryptException|\JsonException) {
+                break;
+            }
+        }
+        if ($remaining) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['variants' => 'Refresh the collections and review your choices again. Nothing was shared.']);
+        }
+
+        return $batches;
     }
 
     public const TOPICS = ['PRODUCTS_UPDATE', 'PRODUCTS_DELETE', 'INVENTORY_LEVELS_UPDATE', 'INVENTORY_LEVELS_CONNECT', 'INVENTORY_LEVELS_DISCONNECT'];
@@ -125,20 +296,33 @@ class ShopifySelectedCatalog
                 'url' => 'https://'.$url['host'].$url['path'].'?variant='.$id]];
     }
 
-    public function shareChecked(Maker $maker, string $domain, array $ids): void
+    public function shareChecked(Maker $maker, string $domain, array $ids, array $reviews = [], ?string $expected = null): void
     {
         $store = $this->store($maker);
-        abort_unless($store->shop_domain === $domain && count($ids) > 0 && count($ids) <= 24, 409);
-        $query = 'query SelectedCatalogChoices($ids: [ID!]!) { shop { myshopifyDomain currencyCode primaryDomain { host } } nodes(ids: $ids) { ... on ProductVariant { '.self::FIELDS.' } } }';
-        $data = $this->request($store, $query, ['ids' => array_map(fn ($id) => 'gid://shopify/ProductVariant/'.$id, $ids)]);
-        abort_unless(count($data['nodes'] ?? []) === count($ids), 503);
+        abort_unless($store->shop_domain === $domain && count($ids) > 0 && count($ids) <= ($reviews ? self::COLLECTION_LIMIT : 24), 409);
+        $batches = $reviews ? $this->batches($maker, $store, $ids, $reviews) : ['catalog' => $ids];
+        if ($expected && ! isset($batches[$expected])) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['variants' => 'Review this collection again.']);
+        }
+        $query = 'query SelectedCatalogChoices($ids: [ID!]!, $collection: ID!, $group: Boolean!) { shop { myshopifyDomain currencyCode primaryDomain { host } } nodes(ids: $ids) { ... on ProductVariant { '.self::FIELDS.' product { inCollection(id: $collection) @include(if: $group) } } } }';
         $items = [];
-        foreach ($ids as $index => $id) {
-            $item = $this->snapshot($store, $id, $data['nodes'][$index], $data['shop']);
-            if (! $item) {
-                throw \Illuminate\Validation\ValidationException::withMessages(['variants' => 'A product changed in Shopify. Refresh and choose again. Nothing was shared.']);
+        // Recheck the exact options. A change in any batch cancels the whole selection.
+        foreach ($batches as $group => $options) {
+            $collection = $group === 'catalog' ? null : (string) $group;
+            foreach (array_chunk($options, 40) as $batch) {
+                $data = $this->request($store, $query, [
+                    'ids' => array_map(fn ($id) => 'gid://shopify/ProductVariant/'.$id, $batch),
+                    'collection' => 'gid://shopify/Collection/'.($collection ?? '0'), 'group' => $collection !== null,
+                ]);
+                abort_unless(count($data['nodes'] ?? []) === count($batch), 503);
+                foreach ($batch as $index => $id) {
+                    $item = $this->snapshot($store, $id, $data['nodes'][$index], $data['shop']);
+                    if (! $item || ($collection && data_get($data['nodes'][$index], 'product.inCollection') !== true)) {
+                        throw \Illuminate\Validation\ValidationException::withMessages(['variants' => 'A product changed in Shopify. Refresh and choose again. Nothing was shared.']);
+                    }
+                    $items[$id] = $item;
+                }
             }
-            $items[$id] = $item;
         }
 
         DB::transaction(function () use ($items, $maker, $store, $domain) {

@@ -8,8 +8,10 @@ use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\MakerMessage;
 use App\Services\Marketplace\MakerCommunity;
 use App\Services\Marketplace\MakerConversations;
+use App\Services\Marketplace\MakerFollows;
 use App\Services\Marketplace\MarketDayRequests;
 use App\Services\Marketplace\MarketplaceAccess;
+use App\Services\Marketplace\MarketplaceNotifications;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -18,28 +20,90 @@ class MakerConversationController extends Controller
 {
     public function __construct(private MarketplaceAccess $access, private MakerConversations $conversations) {}
 
+    private function inboxOwner(Request $request, int $id): Maker
+    {
+        $reader = $this->shopper($request);
+        abort_unless($reader->memberships()->where('maker_id', $id)->where('active', true)->where('role', 'owner')->exists(), 403);
+
+        return $this->access->maker($request, $id);
+    }
+
+    private function notices(Identity $reader, bool $maker)
+    {
+        return app(MarketplaceNotifications::class)->inbox($reader)
+            ->where('kind', $maker ? 'maker_chat' : 'shopper_chat')->whereNull('read_at');
+    }
+
+    private function summaries($query, Identity $reader, bool $maker, string $page)
+    {
+        $unread = $this->notices($reader, $maker)->selectRaw('subject_id, COUNT(*) as unread_count')->groupBy('subject_id');
+
+        $latest = DB::table('marketplace_maker_messages')->whereColumn('conversation_id', 'c.id')->latest('id')->limit(1);
+
+        return $query->leftJoinSub($unread, 'n', 'n.subject_id', '=', $maker ? 'c.id' : 'c.maker_id')
+            ->addSelect(['c.id', 'c.stopped_at', 'c.updated_at', 'c.maker_id', 'n.unread_count'])
+            ->selectSub((clone $latest)->select('from_maker'), 'last_from_maker')
+            ->selectSub($latest->select('id'), 'last_message_id')
+            ->orderByDesc('c.updated_at')->orderByDesc('last_message_id')->orderByDesc('c.id')->paginate(20, ['*'], $page)->withQueryString();
+    }
+
     public function audience(Request $request, int $id)
     {
-        $maker = $this->access->maker($request, $id);
+        $maker = $this->inboxOwner($request, $id);
         $count = DB::table('marketplace_maker_follows as f')->join('marketplace_identities as i', 'i.id', '=', 'f.identity_id')
             ->where('f.maker_id', $id)->where('i.active', true)->count();
         $visible = $this->conversations->visibleFollowers($id)->orderBy('p.public_name')->orderBy('p.identity_id')
             ->paginate(20, ['p.public_name'], 'followers')->withQueryString();
         $threads = DB::table('marketplace_maker_conversations as c')->where('c.maker_id', $id)
             ->leftJoinSub($this->conversations->visibleFollowers($id)->select('p.identity_id', 'p.public_name'), 'v', 'v.identity_id', '=', 'c.identity_id')
-            ->orderByDesc('c.updated_at')->orderByDesc('c.id')->paginate(20, ['c.id', 'c.stopped_at', 'v.public_name'], 'threads')->withQueryString();
+            ->select('v.public_name');
+        $compose = $request->boolean('new');
+        if ($compose) {
+            // An invitation or prior message grants permission. A follow by itself never does.
+            $threads->whereNull('c.stopped_at')->whereIn('c.identity_id', Identity::where('active', true)->select('id'))
+                ->whereIn('c.identity_id', DB::table('marketplace_maker_follows')->where('maker_id', $id)->select('identity_id'));
+        }
+        $threads = $this->summaries($threads, $this->shopper($request), true, 'threads');
 
-        return $this->page('maker-audience', compact('maker', 'count', 'visible', 'threads'));
+        return $this->page('maker-audience', compact('maker', 'count', 'visible', 'threads', 'compose'));
     }
 
     public function inbox(Request $request)
     {
         $shopper = $this->shopper($request);
+        if ($request->boolean('new')) {
+            return $this->findMaker($request, $shopper);
+        }
         $threads = DB::table('marketplace_maker_conversations as c')->join('marketplace_makers as m', 'c.maker_id', '=', 'm.id')
-            ->where('c.identity_id', $shopper->id)->orderByDesc('c.updated_at')->orderByDesc('c.id')
-            ->paginate(20, ['m.name', 'c.maker_id', 'c.stopped_at']);
+            ->where('c.identity_id', $shopper->id)->select('m.name');
+        $threads = $this->summaries($threads, $shopper, false, 'page');
+        $portraits = Maker::whereKey($threads->pluck('maker_id'))->get(['id', 'slug', 'name', 'image_url'])->keyBy('id');
+        $shopNotices = $this->notices($shopper, true)->selectRaw('maker_id, COUNT(*) as unread_count')->groupBy('maker_id');
+        $shops = Maker::query()->whereIn('id', $shopper->memberships()->where('active', true)->where('role', 'owner')->select('maker_id'))
+            ->leftJoinSub($shopNotices, 'unread', 'unread.maker_id', '=', 'marketplace_makers.id')
+            ->orderBy('name')->get(['id', 'name', 'unread_count']);
+        $contacts = $this->conversations->recipients($shopper)
+            ->whereIn('id', DB::table('marketplace_maker_follows')->where('identity_id', $shopper->id)->select('maker_id'))
+            ->whereNotIn('id', DB::table('marketplace_maker_conversations')->where('identity_id', $shopper->id)->select('maker_id'))
+            ->orderBy('name')->paginate(10, ['id', 'name'], 'contacts')->withQueryString();
 
-        return $this->page('shopper-inbox', compact('threads'));
+        return $this->page('shopper-inbox', compact('threads', 'contacts', 'shops', 'portraits'));
+    }
+
+    private function findMaker(Request $request, Identity $shopper)
+    {
+        $term = trim($request->validate(['q' => 'nullable|string|max:80'])['q'] ?? '');
+        $makers = $this->conversations->recipients($shopper)
+            ->leftJoin('marketplace_maker_follows as f', fn ($join) => $join->on('f.maker_id', '=', 'marketplace_makers.id')->where('f.identity_id', $shopper->id))
+            ->leftJoin('marketplace_maker_conversations as c', fn ($join) => $join->on('c.maker_id', '=', 'marketplace_makers.id')->where('c.identity_id', $shopper->id))
+            ->whereNull('c.stopped_at')
+            ->when($term !== '', fn ($q) => $q->whereLike('marketplace_makers.name', '%'.$term.'%'))
+            ->orderByRaw('CASE WHEN f.maker_id IS NULL THEN 1 ELSE 0 END')
+            ->orderBy('name')->orderBy('marketplace_makers.id')
+            ->paginate(12, ['marketplace_makers.id', 'name', 'slug', 'city', 'image_url', 'f.maker_id as following', 'c.id as conversation_id'])
+            ->withQueryString();
+
+        return $this->page('new-message', compact('makers', 'term'));
     }
 
     public function shopperThread(Request $request, int $id)
@@ -58,12 +122,24 @@ class MakerConversationController extends Controller
             $marketRequest = app(MarketDayRequests::class)->preview($shopper, $id, $key, $request->integer('bring_market')) ?? [];
         }
 
-        return $this->thread($maker, $shopper->id, $thread, false, $follow, $marketRequest);
+        return $this->thread($this->shopper($request), $maker, $shopper->id, $thread, false, $follow, $marketRequest);
     }
 
     public function shopperAction(Request $request, int $id)
     {
         $shopper = $this->shopper($request);
+        if ($request->input('action') === 'follow_to_chat') {
+            $maker = Maker::findOrFail($id);
+            abort_unless($this->conversations->contactable($maker, $shopper), 404);
+            app(MakerFollows::class)->follow($shopper, $maker);
+
+            return redirect()->route('marketplace.public.account.maker-messages', $id);
+        }
+        if ($request->input('action') === 'invite') {
+            $this->conversations->invite($shopper, $id);
+
+            return redirect()->route('marketplace.public.account.maker-messages', $id)->with('status', 'This maker can now message you here.');
+        }
         if (in_array($request->input('action'), ['market_follow', 'market_send'], true)) {
             $data = $request->validate([
                 'action' => 'required|in:market_follow,market_send', 'bring_item' => 'required|string|max:200',
@@ -101,16 +177,16 @@ class MakerConversationController extends Controller
 
     public function makerThread(Request $request, int $id, int $threadId)
     {
-        $maker = $this->access->maker($request, $id);
+        $maker = $this->inboxOwner($request, $id);
         $thread = $this->ownedThread($id, $threadId);
         $follow = $this->conversations->follow($thread->identity_id, $id)->first();
 
-        return $this->thread($maker, $thread->identity_id, $thread, true, $follow);
+        return $this->thread($this->shopper($request), $maker, $thread->identity_id, $thread, true, $follow);
     }
 
     public function makerAction(Request $request, int $id, int $threadId)
     {
-        $this->access->maker($request, $id);
+        $this->inboxOwner($request, $id);
         $thread = $this->ownedThread($id, $threadId);
         $this->act($request, $thread->identity_id, $id, true);
 
@@ -129,9 +205,13 @@ class MakerConversationController extends Controller
         $this->conversations->send($shopper, $maker, $fromMaker, $data);
     }
 
-    private function thread(Maker $maker, int $shopper, ?object $thread, bool $fromMaker, ?object $follow, ?array $marketRequest = null)
+    private function thread(Identity $reader, Maker $maker, int $shopper, ?object $thread, bool $fromMaker, ?object $follow, ?array $marketRequest = null)
     {
         $messages = $thread ? MakerMessage::where('conversation_id', $thread->id)->orderByDesc('id')->simplePaginate(30) : null;
+        if ($thread && ! request()->isMethod('HEAD') && ! request()->prefetch()) {
+            $seen = $messages->getCollection()->filter(fn ($message) => $message->from_maker !== $fromMaker)->pluck('id')->all();
+            app(MarketplaceNotifications::class)->readConversation($reader, $fromMaker, $maker->id, $thread->id, $seen);
+        }
         $name = app(MakerCommunity::class)->names('person', [$shopper])->get($shopper);
         $displayName = $name && ($follow?->share_name ?? false) ? $name : 'Private shopper';
         $canSend = ! $thread?->stopped_at && $maker->status === 'approved' && $follow

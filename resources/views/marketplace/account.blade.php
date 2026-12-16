@@ -3,7 +3,27 @@
 @push('head') @vite('resources/js/marketplace-account.js') @endpush
 @section('content')
 @if(!$identity)
-    @if($joining && !$joinPath)
+    @if(!$joining && ($step = session('email_step')) && is_string(old('email')))
+    <section class="account-entry mail-step" aria-labelledby="account-entry-title">
+        <h1 id="account-entry-title">Check your inbox</h1>
+        <p class="account-entry-note">{{ $step['path'] ? 'Look for a message at' : 'If you have an account, look for a message at' }} <strong>{{ old('email') }}</strong>. The link works once and expires in 15 minutes.</p>
+        <p>{{ $step['path'] || $step['access'] === 'reset' ? 'Open the link to confirm your email and choose a password.' : 'Open the link and confirm your sign-in.' }}</p>
+        <p>Check your spam folder before requesting another link.</p>
+        <form action="{{ $step['path'] ? route('marketplace.public.join.submit', $step['path']) : route('marketplace.public.account.link') }}" method="post" class="stack">
+            @csrf
+            @foreach($step['context'] as $key => $value)<input type="hidden" name="{{ $key }}" value="{{ $value }}">@endforeach
+            <input type="hidden" name="email" value="{{ old('email') }}">
+            @unless($step['path'])<input type="hidden" name="entry" value="signin">@endunless
+            @if($step['access'] === 'reset')<input type="hidden" name="password_setup" value="1">@endif
+            <button class="button">Send another link</button>
+        </form>
+        <nav class="account-entry-links">
+            <a href="{{ $step['path'] ? route('marketplace.public.join.path', ['path'=>$step['path'], ...$step['context']]) : route('marketplace.public.account', [...$step['context'], 'access'=>$step['access']]) }}">Use a different email</a>
+            <a href="{{ route('marketplace.public.account', $step['context']) }}">Back to sign in</a>
+            @unless($step['path'])<a href="{{ route('marketplace.public.join', $step['context']) }}">New here? Create an account</a>@endunless
+        </nav>
+    </section>
+    @elseif($joining && !$joinPath)
     <section class="account-entry join-paths" aria-labelledby="account-entry-title">
         <h1 id="account-entry-title">What brings you here?</h1>
         <p class="account-entry-note">{{ $pendingProvider ? 'Choose how to join with '.ucfirst($pendingProvider).'.' : 'One account. You can switch later.' }}</p>
@@ -57,7 +77,7 @@
                 @unless($pendingProvider)
                     <label>Email address<input type="email" name="email" value="{{ old('email') }}" autocomplete="email" required></label>
                     <button class="button">Continue with email</button>
-                    <small>Check your email to set a password.</small>
+                    <small>We’ll email a link to verify your address and set a password. It expires in 15 minutes.</small>
                 @endunless
                 @include('marketplace.partials.social-login', ['signup' => true, 'accountForm' => true, 'onlyProvider' => $pendingProvider, 'hideFacebook' => $role === 'customer' && !$pendingProvider])
             </form>
@@ -75,13 +95,15 @@
                 @foreach($context as $key => $value)@if(is_scalar($value))<input type="hidden" name="{{ $key }}" value="{{ $value }}">@endif @endforeach
                 <label>Email address<input type="email" name="email" value="{{ old('email') }}" autocomplete="username" required></label>
                 <label>Password<input type="password" name="password" autocomplete="current-password" required></label>
-                <a class="text-link" href="{{ route('marketplace.public.account', [...$context, 'access' => 'reset']) }}">Forgot password?</a>
+                <div class="password-actions"><a class="text-link" href="{{ route('marketplace.public.account', [...$context, 'access' => 'reset']) }}">Forgot password?</a>
+                    <button type="button" data-password-toggle hidden>Show password</button>
+                </div>
                 <button class="button">Sign in</button>
             </form>
             @include('marketplace.partials.social-login', ['signIn' => true])
         @endif
         <nav class="account-entry-links" aria-label="More ways to visit">
-            @if($joining)<a href="{{ route('marketplace.public.join') }}">Change role</a>@endif
+            @if($joining)<a href="{{ route('marketplace.public.join', ['provider'=>$pendingProvider]) }}">Change role</a>@endif
             @if($joining || $accessMode)<a href="{{ route('marketplace.public.account', $context) }}">Back to sign in</a>@endif
             @unless($joining)
                 @unless($accessMode)<a href="{{ route('marketplace.public.account', [...$context, 'access' => 'email']) }}">Email me a sign-in link</a>@endunless
@@ -95,9 +117,17 @@
 @else
 <div class="page-shell customer-account">
     <header class="customer-intro">
-        @if($profile?->has_photo)<img class="customer-avatar" src="{{ route('marketplace.public.account.photo') }}" alt="Your profile photo">
-        @else<span class="customer-avatar craft-initial" aria-hidden="true">{{ mb_strtoupper(mb_substr($identity->name ?: $identity->email, 0, 1)) }}</span>@endif
-        <div><p class="craft-kicker">Shopper profile</p><h1>{{ $identity->name ?: 'Your profile' }}</h1>@if($profile?->town)<p>{{ $profile->town }}</p>@endif</div>
+        <a class="account-portrait" href="#profile" aria-label="Edit profile photo">
+            @if($profile?->has_photo)<img class="customer-avatar" src="{{ route('marketplace.public.account.photo') }}" alt="Your profile photo" data-portrait>@endif
+            <span class="customer-avatar craft-initial" aria-hidden="true" @if($profile?->has_photo) hidden @endif>{{ mb_strtoupper(mb_substr($identity->name ?: $identity->email, 0, 1)) }}</span>
+        </a>
+        <div><p class="craft-kicker">Your account</p><h1>{{ $identity->name ?: 'Your profile' }}</h1>@if($profile?->town)<p>{{ $profile->town }}</p>@endif</div>
+        <nav class="account-shortcuts" aria-label="Your account">
+            <a href="#profile">Edit profile</a>
+            <a href="#settings">Settings</a>
+            <a href="{{ route('marketplace.public.account.messages') }}">Inbox</a>
+            <a href="#following">Following ({{ $followed->total() + count($followedVenues) }})</a>
+        </nav>
     </header>
     @if($shops->isNotEmpty())
         <section class="ms-account" aria-label="Maker tools">
@@ -113,6 +143,58 @@
             @endif
         </section>
     @endif
+    <div class="account-columns">
+        <div class="account-actions">
+            <h2>My activity</h2>
+            <section aria-label="Your workspaces" class="account-tiles">
+                <a id="orders" href="{{ route('marketplace.public.account.orders') }}"><h2>Your orders</h2></a>
+                <a href="{{ route('marketplace.public.market-life') }}"><h2>My Markets</h2></a>
+                <a href="{{ route('marketplace.public.social.hub') }}"><h2>Your community</h2></a>
+                <a href="{{ route('marketplace.public.account.favorites') }}"><h2>Favorites &amp; Top 8</h2></a>
+                <a href="{{ route('marketplace.public.purchases') }}"><h2>Makers I’ve bought from</h2></a>
+                <a href="{{ route('marketplace.public.pickup.asks') }}"><h2>Your pickup requests</h2></a>
+                @if($organizes)<a href="{{ route('marketplace.public.organizer.dashboard') }}"><h2>Market dashboard</h2><p>Events, applications, and your maker lineup.</p></a>@endif
+            </section>
+        </div>
+        <section class="account-settings" id="settings" aria-labelledby="settings-heading">
+            <h2 id="settings-heading">Settings</h2>
+            <details id="profile" class="panel account-profile" @if($errors->any() || session('status') === 'Your profile is saved.') open @endif>
+                <summary>Edit your profile</summary>
+                <form action="{{ route('marketplace.public.account.profile') }}" method="post" enctype="multipart/form-data" class="stack" data-profile-form>@csrf
+                    <label>Display name<input name="name" autocomplete="nickname" value="{{ old('name', $identity->name) }}" required maxlength="100"></label>
+                    <label>Town<input name="town" autocomplete="address-level2" value="{{ old('town', $profile?->town) }}" maxlength="100"></label>
+                    <label>About you<textarea name="bio" rows="2" maxlength="320">{{ old('bio', $profile?->bio) }}</textarea></label>
+                    <label>Profile photo <small>JPEG, PNG or WebP · Square crop</small><input name="photo" type="file" accept="image/jpeg,image/png,image/webp"></label>
+                    <div class="profile-preview" hidden data-preview-container>
+                        <img class="customer-avatar" data-photo-preview hidden alt="New profile photo preview">
+                        <button type="button" class="text-link" data-cancel-photo>Clear selection</button>
+                    </div>
+                    @if($profile?->has_photo)<label class="check"><input type="checkbox" name="remove_photo" value="1"> Remove current photo</label>@endif
+                    <div role="status" data-photo-status></div>
+                    @if($categories->isNotEmpty())
+                        <fieldset class="interest-picker"><legend>What do you love?</legend>
+                            <input type="hidden" name="interest_picker" value="1">
+                            @foreach($categories as $slug=>$name)
+                                <label><input type="checkbox" name="interests[]" value="{{ $slug }}" @checked(in_array($slug, (array)old('interests', old('interest_picker') ? [] : $interests->keys()->all()), true))>{{ $name }}</label>
+                            @endforeach
+                        </fieldset>
+                    @endif
+                    <button type="submit" class="button">Save profile</button>
+                </form>
+            </details>
+            <details class="shopper-switch"><summary id="workspace-switch">Switch workspace</summary>
+            <nav class="role-picker" aria-labelledby="workspace-switch">
+                <a href="{{ route('marketplace.public.account') }}" aria-current="page">Shopper account</a>
+                <a href="{{ $makerHome }}">{{ $shops->isEmpty() ? 'Set up a maker shop' : 'Maker workspace' }}</a>
+                <a href="{{ route($organizes ? 'marketplace.public.organizer.dashboard' : 'marketplace.public.organizer.setup') }}">{{ $organizes ? 'Organizer workspace' : 'Set up a market' }}</a>
+            </nav>
+            </details>
+            <a href="{{ route('marketplace.public.social.hub') }}#preferences">Customize public profile</a>
+            <a href="{{ route('marketplace.public.plus.preferences') }}">Event alerts and saved markets</a>
+            <a href="{{ route('marketplace.public.account.security') }}">Sign-in security <small>Password and authenticator</small></a>
+            <form action="{{ route('marketplace.public.account.logout') }}" method="post">@csrf<button class="text-button">Sign out</button></form>
+        </section>
+    </div>
     @if(array_sum(Arr::only($activity, ['products','markets','pickups'])))
         @include('marketplace.partials.shopper-counts')
     @endif
@@ -124,37 +206,6 @@
     @if($activity['plans']->isNotEmpty())
         <a class="shopper-plan" href="{{ route('marketplace.public.market-life') }}"><strong>✓ Going · {{ $activity['plans']->first()->name }}</strong> {{ $activity['plans']->first()->dateLabel() }}</a>
     @endif
-    <details id="profile" class="panel account-profile" @if(($shops->isEmpty() && (!$profile || !$identity->name)) || $errors->any()) open @endif>
-        <summary>{{ $profile && $identity->name ? 'Edit your profile' : 'Make it yours' }}</summary>
-        <form action="{{ route('marketplace.public.account.profile') }}" method="post" enctype="multipart/form-data" class="stack" data-profile-form>@csrf
-            <label>Display name<input name="name" autocomplete="nickname" value="{{ old('name', $identity->name) }}" required maxlength="100"></label>
-            @if($categories->isNotEmpty())
-                <fieldset class="interest-picker"><legend>What do you love?</legend>
-                    <input type="hidden" name="interest_picker" value="1">
-                    @foreach($categories as $slug=>$name)
-                        <label><input type="checkbox" name="interests[]" value="{{ $slug }}" @checked(in_array($slug, (array)old('interests', old('interest_picker') ? [] : $interests->keys()->all()), true))>{{ $name }}</label>
-                    @endforeach
-                </fieldset>
-            @endif
-            <details class="profile-extras" @if($errors->hasAny(['town','bio','photo'])) open @endif>
-            <summary>Photo, town &amp; bio</summary>
-            <label>Town<input name="town" autocomplete="address-level2" value="{{ old('town', $profile?->town) }}" maxlength="100"></label>
-            <label>About you<textarea name="bio" rows="2" maxlength="320">{{ old('bio', $profile?->bio) }}</textarea></label>
-            <label>Profile photo <small>(JPEG, PNG or WebP)</small><input name="photo" type="file" accept="image/jpeg,image/png,image/webp"></label>
-            <img class="customer-avatar" data-photo-preview hidden alt="New profile photo preview">
-            @if($profile?->has_photo)<label class="check"><input type="checkbox" name="remove_photo" value="1"> Remove current photo</label>@endif
-            <div role="status" data-photo-status></div>
-            </details>
-            <button class="button">Save profile</button>
-        </form>
-    </details>
-    <details class="shopper-switch"><summary id="workspace-switch">Switch workspace</summary>
-    <nav class="role-picker" aria-labelledby="workspace-switch">
-        <a href="{{ route('marketplace.public.account') }}" aria-current="page">Shopper account</a>
-        <a href="{{ $makerHome }}">{{ $shops->isEmpty() ? 'Set up a maker shop' : 'Maker workspace' }}</a>
-        <a href="{{ route($organizes ? 'marketplace.public.organizer.dashboard' : 'marketplace.public.organizer.setup') }}">{{ $organizes ? 'Organizer workspace' : 'Set up a market' }}</a>
-    </nav>
-    </details>
     @if($activity['top']->isNotEmpty())
         <section class="shopper-history">
             <h2>Most purchased</h2>
@@ -173,27 +224,23 @@
         </details>
     @endif
     @if($profile?->bio)<p class="customer-bio">{{ $profile->bio }}</p>@endif
-    <section aria-label="Your workspaces" class="hub-cards">
-        <a id="orders" href="{{ route('marketplace.public.account.orders') }}"><h2>Your orders</h2></a>
-        <a href="{{ route('marketplace.public.market-life') }}"><h2>My Markets</h2></a>
-        <a href="{{ route('marketplace.public.social.hub') }}"><h2>Your community</h2></a>
-        <a href="{{ route('marketplace.public.account.favorites') }}"><h2>Favorites &amp; Top 8</h2></a>
-        <a href="{{ route('marketplace.public.purchases') }}"><h2>Makers I’ve bought from</h2></a>
-        @if($organizes)<a href="{{ route('marketplace.public.organizer.dashboard') }}"><h2>Market dashboard</h2><p>Events, applications, and your maker lineup.</p></a>@endif
-    </section>
-    <nav class="feed-tabs" aria-label="Your account"><a href="#following">Following ({{ $followed->total() }})</a><a href="{{ route('marketplace.public.account.messages') }}">Messages</a><a href="{{ route('marketplace.public.social.hub') }}#preferences">Customize public profile</a><a href="#profile">Edit profile</a><a href="#orders">Orders</a><a href="{{ route('marketplace.public.account.security') }}">Sign-in security</a></nav>
     @include('marketplace.partials.market-passport')
-    <p><a class="text-link" href="{{ route('marketplace.public.plus.preferences') }}">Event alerts and saved markets</a></p>
-    <p><a class="text-link" href="{{ route('marketplace.public.pickup.asks') }}">Your pickup requests</a></p>
-    <section id="following"><div class="board-heading"><h2>Your makers</h2><a href="{{ route('marketplace.public.home', ['feed' => 'following']) }}">Open following feed</a></div>
+    <section id="following">
+        @if($followedVenues)
+            <h2>Markets you follow</h2>
+            <nav aria-label="Markets you follow" class="account-venues">
+                @foreach($followedVenues as $venue)
+                    <a href="{{ $venue === \App\Services\Marketplace\TravelersRest::VENUE ? route('marketplace.public.tr') : route('marketplace.public.markets.venue', $venue) }}">{{ config('marketplace_venues')[$venue]['name'] }}</a>
+                @endforeach
+            </nav>
+        @endif
+        <div class="board-heading"><h2>Your makers</h2><a href="{{ route('marketplace.public.stories', ['feed' => 'following']) }}">Open following feed</a></div>
         @forelse($followed as $maker)<a class="board-maker" href="{{ route('marketplace.public.maker', $maker->slug) }}">@include('marketplace.partials.craft-avatar')<span><strong>{{ $maker->name }}</strong><small>{{ $maker->city }}</small></span></a>
             <a class="text-link" href="{{ route('marketplace.public.account.maker-messages', $maker->id) }}">Message {{ $maker->name }} or manage follower privacy</a>
-        @empty<p>Follow a maker from a post or their shop to see them here.</p><a class="text-link" href="{{ route('marketplace.public.home') }}#feed">Browse the maker feed</a>@endforelse
+        @empty<p>Follow a maker from a post or their shop to see them here.</p><a class="text-link" href="{{ route('marketplace.public.stories') }}#feed">Browse the maker feed</a>@endforelse
         {{ $followed->links('marketplace.partials.pagination') }}
     </section>
-    <div class="account-foot"><p>Signed in as {{ $identity->email }}.</p>@if($shops->isEmpty())<a class="text-link" href="/sell">Open a maker shop</a>@endif @unless($organizes)<a class="text-link" href="{{ route('marketplace.public.organizer.setup') }}">Manage a market</a>@endunless
-        <form action="/account/logout" method="post">@csrf<button class="text-button">Sign out</button></form>
-    </div>
+    <div class="account-foot"><p>Signed in as {{ $identity->email }}.</p>@if($shops->isEmpty())<a class="text-link" href="/sell">Open a maker shop</a>@endif @unless($organizes)<a class="text-link" href="{{ route('marketplace.public.organizer.setup') }}">Manage a market</a>@endunless</div>
 </div>
 @endif
 @endsection

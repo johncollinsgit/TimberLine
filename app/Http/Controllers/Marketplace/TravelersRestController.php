@@ -9,6 +9,7 @@ use App\Models\Marketplace\Market;
 use App\Models\Marketplace\Operation;
 use App\Models\Marketplace\VendorAccount;
 use App\Services\Marketplace\BoothInvoices;
+use App\Services\Marketplace\MarketFollows;
 use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\TravelersRest;
 use App\Services\Marketplace\VendorDesk;
@@ -20,9 +21,18 @@ class TravelersRestController extends Controller
 {
     public function __construct(private TravelersRest $tr, private MarketplaceAccess $access) {}
 
-    public function index()
+    public function index(Request $request, MarketFollows $follows)
     {
-        return view('marketplace.tr.directory', ['makers' => $this->tr->roster()]);
+        $planner = $this->access->identity($request);
+        $venue = TravelersRest::VENUE;
+        $following = $planner && $follows->following($planner, $venue);
+        $dates = $this->tr->dates()->with('source')->where('ends_at', '>', now())->orderBy('starts_at')->get();
+        $attending = $planner ? DB::table('marketplace_market_rsvps')->where('identity_id', $planner->id)
+            ->whereIn('market_id', $dates->modelKeys())->pluck('market_id')->all() : [];
+        $makers = $this->tr->roster();
+
+        return response()->view('marketplace.tr.directory', compact('makers', 'venue', 'planner', 'following', 'dates', 'attending'))
+            ->header('Cache-Control', 'private, no-store');
     }
 
     public function claim(Request $request, int $maker)

@@ -116,6 +116,7 @@ class MemberSession
 
     private function destination(Request $request, Identity $identity, array $destination): RedirectResponse
     {
+        $venueIntent = $request->session()->pull('mm_follow_venue');
         if ($destination['security']) {
             return redirect()->route('marketplace.public.account.security');
         }
@@ -158,6 +159,16 @@ class MemberSession
                 return redirect()->route('marketplace.public.markets.show', $market->slug)
                     ->with('status', 'You’re signed in. Tap Going to add this market to your plans.');
             }
+        }
+
+        $venue = $venueIntent['slug'] ?? null;
+        if ($destination['role'] === 'customer' && is_string($venue) && isset(config('marketplace_venues')[$venue])
+            && ($venueIntent['expires'] ?? 0) > now()->timestamp) {
+            $redirect = $venue === TravelersRest::VENUE
+                ? redirect()->route('marketplace.public.tr')
+                : redirect()->route('marketplace.public.markets.venue', ['venue' => $venue]);
+
+            return $redirect->with('status', 'You’re signed in. Tap Follow market to save this market.');
         }
 
         return redirect('/account')->with('status', 'You’re signed in.');

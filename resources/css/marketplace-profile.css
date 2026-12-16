@@ -174,3 +174,33 @@
     .ms-makers .heading-row { gap:0; }
     .ms-makers .ms-find { margin-top:6px; }
 }
+
+/* Profile actions also host the private message button. Keep each target usable at phone widths. */
+@media (max-width: 760px) {
+    .mm-profile .mm-profile-actions {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 6px;
+    }
+    .mm-profile .mm-profile-actions:has(> :nth-child(3)) {
+        grid-template-columns: minmax(82px, 1fr) minmax(0, 1.5fr) auto;
+    }
+    .mm-profile .mm-profile-actions .button,
+    .mm-profile .mm-profile-actions .ms-menu > summary {
+        width: 100%;
+        min-height: 46px;
+        padding: 5px 6px;
+        font-size: clamp(.875rem, 3.95vw, 1rem);
+        text-align: center;
+        overflow-wrap: normal;
+    }
+    .mm-profile .mm-profile-actions .button.secondary {
+        background: #f0f4ea;
+        color: #173927;
+        border: 1px solid #c8d4c6;
+    }
+    .mm-profile .mm-profile-actions .ms-menu > summary {
+        min-width: 56px;
+        padding-inline: 10px;
+    }
+}

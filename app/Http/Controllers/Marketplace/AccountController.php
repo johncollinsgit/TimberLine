@@ -83,12 +83,13 @@ class AccountController extends Controller
             ->whereIn('id', DB::table('marketplace_maker_follows')->where('identity_id', $identity->id)->select('maker_id'))
             ->orderBy('name')->paginate(12, ['*'], 'makers')->withQueryString()->fragment('following') : null;
 
+        $followedVenues = $identity ? app(\App\Services\Marketplace\MarketFollows::class)->venues($identity) : [];
         $activity = $identity ? app(\App\Services\Marketplace\ShopperActivity::class)->forMember($identity) : null;
         $categories = $identity ? app(\App\Services\Marketplace\MarketplaceShopCategories::class)->all()->pluck('name', 'slug') : collect();
         $interests = $categories->only(json_decode($profile?->interests ?? '[]', true));
         $passport = $identity ? app(\App\Services\Marketplace\MarketPassport::class)->forMember($identity) : null;
 
-        return response()->view('marketplace.account', compact('identity', 'activity', 'categories', 'interests', 'joining', 'role', 'joinPath', 'shops', 'makerHome', 'organizes', 'profile', 'followed', 'followMaker', 'pendingProvider', 'passport'))->header('Cache-Control', 'private, no-store');
+        return response()->view('marketplace.account', compact('identity', 'activity', 'categories', 'interests', 'joining', 'role', 'joinPath', 'shops', 'makerHome', 'organizes', 'profile', 'followed', 'followedVenues', 'followMaker', 'pendingProvider', 'passport'))->header('Cache-Control', 'private, no-store');
     }
 
     public function sendForPath(Request $request, string $path)
@@ -105,8 +106,9 @@ class AccountController extends Controller
             'email' => 'required|email:rfc|max:254', 'role' => 'required_unless:entry,signin|nullable|in:customer,maker,market', 'entry' => 'nullable|in:signin,signup',
         ], ['role.required_unless' => 'Choose Shopper, Maker, or Market organizer to continue.'])['email']));
 
+        // Give new and existing addresses the same sign-in response, even when no email was sent.
         if ($request->input('entry') === 'signin' && ! Identity::where('email', $email)->where('active', true)->exists()) {
-            return redirect()->route('marketplace.public.account', MemberSession::makerIntent($request->only('role', 'maker')))
+            return redirect()->route('marketplace.public.account', $this->retryIntent($request))->with('email_step', $this->emailStep($request))
                 ->withInput(['email' => $email, 'role' => $this->role($request)])
                 ->with('status', 'If you have a market account, check your email for your link.');
         }
@@ -123,9 +125,7 @@ class AccountController extends Controller
             $url = $request->getSchemeAndHttpHost().'/account/verify/'.$token;
         }
         $maker = $this->returnMaker($request)?->slug;
-        $retryIntent = [...MemberSession::makerIntent($request->only('role', 'maker')),
-            ...MemberSession::organizerIntent($request->only('role', 'claim_market', 'action')),
-            ...MemberSession::marketIntent($request->only('market'))];
+        $retryIntent = $this->retryIntent($request);
         $context = array_filter([
             'remember_workspace' => $request->input('entry') === 'signup' ? 1 : null,
             'returning' => $request->input('entry') === 'signin' && ! $request->filled('role') ? 1 : null,
@@ -164,7 +164,31 @@ class AccountController extends Controller
             return redirect()->route('marketplace.public.sell')->with('maker_link_sent', true);
         }
 
-        return redirect()->route('marketplace.public.account', $retryIntent)->with('status', $request->input('entry') === 'signin' ? 'If you have a market account, check your email for your link.' : 'Check your email for a sign-in link.');
+        return redirect()->route('marketplace.public.account', $retryIntent)->with('email_step', $this->emailStep($request))->with('status', $request->input('entry') === 'signin' ? 'If you have a market account, check your email for your link.' : 'Check your email for a sign-in link.');
+    }
+
+    private function retryIntent(Request $request): array
+    {
+        return [...MemberSession::makerIntent($request->only('role', 'maker')),
+            ...MemberSession::organizerIntent($request->only('role', 'claim_market', 'action')),
+            ...MemberSession::marketIntent($request->only('market'))];
+    }
+
+    private function emailStep(Request $request): array
+    {
+        $signup = $request->input('entry') === 'signup';
+
+        return [
+            'path' => $signup ? array_search($this->role($request), self::PATHS, true) : null,
+            'access' => $request->boolean('password_setup') ? 'reset' : 'email',
+            'context' => array_filter([
+                ...$this->retryIntent($request),
+                'role' => $request->filled('role') ? $this->role($request) : null,
+                'maker' => $this->returnMaker($request)?->slug,
+                'follow' => $request->boolean('follow') ? 1 : null,
+                'security' => $request->boolean('security') ? 1 : null,
+            ]),
+        ];
     }
 
     public function verify(Request $request, string $token)
@@ -223,13 +247,19 @@ class AccountController extends Controller
             ]);
         }
 
+        // An expired signup link can predate the account. A password reset would silently send nothing.
+        $signup = $link && ! $link->consumed_at && $request->boolean('remember_workspace');
+        if ($signup) {
+            unset($context['access']);
+        }
+
         return response()->view('marketplace.link-unavailable', [
             'heading' => match (true) {
                 $link === null => 'This sign-in link is unavailable.',
                 $link->consumed_at !== null => 'This sign-in link was already used.',
                 default => 'Your sign-in link has expired.',
             },
-            'retryUrl' => route(isset($context['provider']) ? 'marketplace.public.join' : 'marketplace.public.account', $context),
+            'retryUrl' => route($signup || isset($context['provider']) ? 'marketplace.public.join' : 'marketplace.public.account', $context),
         ], 404)->header('Cache-Control', 'private, no-store')->header('Referrer-Policy', 'no-referrer');
     }
 

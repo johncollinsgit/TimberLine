@@ -29,6 +29,23 @@ class MarketplaceNotifications
                 ->orWhereIn('subject_id', CommunityEntry::visible()->select('id')));
     }
 
+    /** One aggregate for the bell and inbox, scoped again for the active shop's tab. */
+    public function badges(\Illuminate\Http\Request $request, ?int $shop = null): ?object
+    {
+        if (! $request->routeIs('marketplace.public.*') || ! $request->session()->has('marketplace_identity')) {
+            return null;
+        }
+        $identity = app(MarketplaceAccess::class)->identity($request);
+        if (! $identity) {
+            return null;
+        }
+
+        return $this->inbox($identity)->whereNull('read_at')
+            ->selectRaw("COUNT(*) as total, COUNT(CASE WHEN kind IN ('maker_chat','shopper_chat') THEN 1 END) as chats")
+            ->selectRaw("COUNT(CASE WHEN kind = 'maker_chat' AND maker_id = ? THEN 1 END) as shop_chats", [$shop])
+            ->first();
+    }
+
     public function communityLike(CommunityEntry $item, Identity $viewer, bool $liked): void
     {
         if ($item->identity_id === $viewer->id) {
@@ -53,6 +70,29 @@ class MarketplaceNotifications
         if ($item->status === 'published' && $item->parent_id && $item->parent->identity_id !== $item->identity_id) {
             $this->record($item->parent->identity_id, 'community_reply', (string) $item->id, $item->id, null, 'Someone commented on your post.');
         }
+    }
+
+    /** Keep all private text and shopper names out of the notification stream. */
+    public function conversation(int $shopper, int $maker, int $thread, ?int $message, bool $fromMaker): void
+    {
+        if ($fromMaker) {
+            $this->record($shopper, 'shopper_chat', (string) $message, $maker, null, 'A maker sent you a private message.');
+
+            return;
+        }
+        $this->notifyOwners(Maker::findOrFail($maker), 'maker_chat', $message ? (string) $message : 'invite:'.$thread,
+            $message ? 'Your shop received a private message.' : 'A shopper invited your shop to start a conversation.', subject: $thread);
+    }
+
+    public function readConversation(Identity $reader, bool $fromMaker, int $maker, int $thread, array $displayed): void
+    {
+        $kind = $fromMaker ? 'maker_chat' : 'shopper_chat';
+        $keys = array_map(fn ($id) => $this->deliveryKey($kind, (string) $id), $displayed);
+        if ($fromMaker) {
+            $keys[] = $this->deliveryKey($kind, 'invite:'.$thread);
+        }
+        $this->inbox($reader)->where('kind', $kind)->where('subject_id', $fromMaker ? $thread : $maker)
+            ->whereIn('event_key', $keys)->whereNull('read_at')->update(['read_at' => now()]);
     }
 
     public function followed(Identity $shopper, Maker $maker): void

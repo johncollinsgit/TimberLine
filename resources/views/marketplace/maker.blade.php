@@ -37,6 +37,7 @@
                 @else
                     <a class="button mm-follow" href="{{ route('marketplace.public.join', ['maker' => $maker->slug, 'follow' => 1]) }}" aria-label="Sign in to follow {{ $maker->name }}">Follow</a>
                 @endif
+                @include('marketplace.partials.message-maker')
                 <details class="mm-profile-more ms-menu" name="profile-actions">
                     <summary>More<span class="sr-only"> profile actions</span></summary>
                     <div>
@@ -58,7 +59,6 @@
                     </div>
                         @if($identity)
 
-                        @if($isFollowing)<a href="{{ route('marketplace.public.account.maker-messages', $maker->id) }}">Message maker</a>@endif
                         <form method="post" action="{{ route('marketplace.public.account.top-eight.maker', $maker->slug) }}">@csrf
                             <input type="hidden" name="action" value="{{ $inTopEight ? 'remove' : 'add' }}">
                             <button>{{ $inTopEight ? 'Remove from Top 8' : 'Add to Top 8' }}</button>

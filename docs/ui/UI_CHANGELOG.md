@@ -1,3 +1,7 @@
+## Markets & Makers picks, visits and inbox · December 16, 2026
+
+Each collection starts collapsed with a cover photo. Open one for a two-column product grid, check a product for all variants or use the variant popup to choose individual sizes. Review the exact options before sharing. The delivery page groups private drafts by fulfillment method. The Travelers Rest photo banner has a pause control, with separate buttons to follow the market and attend a date. Inbox and New message are available to shoppers and shop owners. Replies appear newest first. The bell shows unread counts and links to a message filter. The account page groups settings, profile changes, saved markets and sign-in recovery.
+
 ## Travelers Rest Farmers Market · December 16, 2026
 
 The TR venue and event pages link to /Tr. The guide uses the market logo,

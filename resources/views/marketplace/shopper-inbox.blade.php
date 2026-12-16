@@ -1,15 +1,31 @@
 @extends('marketplace.layout')
 @section('title', 'Your messages')
 @section('content')
-<div class="page-shell narrow">
-    <a class="back-link" href="{{ route('marketplace.public.account') }}">Your account</a>
-    <h1>Your messages</h1>
-    @forelse($threads as $thread)
-        <p class="panel"><a class="text-link" href="{{ route('marketplace.public.account.maker-messages', $thread->maker_id) }}">{{ $thread->name }}</a> @if($thread->stopped_at)<small>Closed</small>@endif</p>
-    @empty
-        <p>You can start a private conversation with a maker you follow.</p>
-        <a class="button secondary" href="{{ route('marketplace.public.account') }}#following">Your followed makers</a>
-    @endforelse
-    {{ $threads->links('marketplace.partials.pagination') }}
+@include('marketplace.partials.chat-style')
+<div class="mm-chat chat-index">
+    @include('marketplace.partials.chat-heading',['asShop'=>false,'compose'=>false,'inboxUrl'=>route('marketplace.public.account.messages')])
+    @if($shops->isNotEmpty())
+        <section class="chat-list">
+            <h2>Shop inboxes</h2>
+            @foreach($shops as $shop)
+                <a class="chat-entry" href="{{ route('marketplace.public.maker.audience', $shop->id) }}">
+                    <strong>{{ $shop->name }}</strong>
+                    @if($shop->unread_count)<span class="chat-unread">{{ $shop->unread_count }} unread</span>@else<small>Open inbox</small>@endif
+                </a>
+            @endforeach
+        </section>
+    @endif
+    @include('marketplace.partials.chat-list',['asShop'=>false])
+    @if($contacts->isNotEmpty())
+    <section class="chat-list">
+        <h2>Start a conversation</h2>
+        @foreach($contacts as $maker)
+            <a class="chat-entry" href="{{ route('marketplace.public.account.maker-messages', $maker->id) }}">
+                <strong>{{ $maker->name }}</strong><span>Message maker</span>
+            </a>
+        @endforeach
+        {{ $contacts->links('marketplace.partials.pagination') }}
+    </section>
+    @endif
 </div>
 @endsection
