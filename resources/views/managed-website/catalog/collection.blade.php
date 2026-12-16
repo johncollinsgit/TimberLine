@@ -1,5 +1,5 @@
 <x-layouts::app.sidebar :title="$collection?->title ?? 'Create collection'">
-<flux:main><div class="mx-auto max-w-6xl space-y-4 pb-10">
+<flux:main><div class="eb-catalog mx-auto max-w-6xl space-y-4 pb-10">
     @include('managed-website.catalog.nav')
     @if(session('status'))<p role="status" class="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-900">{{ session('status') }}</p>@endif
     @if($errors->any())<div role="alert" class="rounded-lg bg-rose-50 p-3 text-sm text-rose-900">@foreach($errors->all() as $error)<p>{{ $error }}</p>@endforeach</div>@endif
@@ -17,7 +17,7 @@
             'tags' => data_get($item->service_details,'tags'),
         ])->values();
         $form = [
-            'title'=>old('title',$collection?->title ?? ''), 'handle'=>old('handle',$collection?->handle ?? ''), 'filter'=>'',
+            'filter'=>'',
             'selected'=>array_map('intval',old('product_ids',$collection?->products->pluck('id')->all() ?? [])),
             'items'=>$items, 'limit'=>25, 'moving'=>null,
             'membership'=>old('membership',data_get($collection?->seo,'membership_rule.field','manual')),
@@ -46,14 +46,17 @@
         <div class="min-w-0 space-y-4">
             <section class="space-y-4 rounded-xl border bg-white p-4">
                 <label class="block text-sm font-semibold">Title
-                    <input name="title" required x-model="title" @if(!$collection) @input="handle=$event.target.value.toLowerCase().replace(/[^a-z0-9]+/g,'-').slice(0,160).replace(/^-|-$/g,'')" @endif maxlength="190" class="mt-1 block w-full rounded-lg border-zinc-300 text-base">
+                    <input name="title" required value="{{ old('title',$collection?->title) }}" maxlength="190" class="mt-1 block w-full rounded-lg border-zinc-300 text-base">
                 </label>
                 <label class="block text-sm font-semibold">Description
                     <textarea name="description" rows="3" maxlength="8000" class="mt-1 block w-full rounded-lg border-zinc-300">{{ old('description',$collection?->description) }}</textarea>
                 </label>
-                <label class="block text-sm font-semibold">URL handle
-                    <input name="handle" x-model="handle" pattern="[a-z0-9]+(-[a-z0-9]+)*" maxlength="160" class="mt-1 block w-full rounded-lg border-zinc-300">
-                </label>
+                <details @if($errors->has('handle')) open @endif>
+                    <summary class="cursor-pointer text-sm font-semibold">Collection address</summary>
+                    <label class="block text-sm">URL handle
+                    <input name="handle" oninvalid="this.closest('details').open=true" value="{{ old('handle',$collection?->handle) }}" pattern="[a-z0-9]+(-[a-z0-9]+)*" maxlength="160" class="mt-1 block w-full rounded-lg border-zinc-300">
+                    </label>
+                </details>
             </section>
             <section class="rounded-xl border bg-white p-4">
                 <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
@@ -89,7 +92,7 @@
                     <div class="max-h-80 divide-y overflow-y-auto">
                         <template x-for="item in choices.slice(0,limit)" :key="item.id">
                             <button type="button" data-catalog-change @click="selected.push(item.id)" :disabled="selected.length>=500" class="flex min-h-12 w-full items-center gap-3 py-2 text-left text-sm">
-                                <template x-if="item.image"><img :src="item.image" alt="" class="h-10 w-10 rounded-lg object-cover"></template>
+                                <template x-if="item.image"><img :src="item.image" x-on:error="$el.hidden=true" alt="" class="h-10 w-10 rounded-lg object-cover"></template>
                                 <span class="grow" x-text="item.title"></span><small x-text="item.status"></small><strong class="text-emerald-800">Add</strong>
                             </button>
                         </template>
@@ -121,6 +124,6 @@
             <button disabled :disabled="false" class="fb-btn fb-btn-primary w-full sm:w-auto">{{ $trialCatalog ? 'Save private draft' : 'Save collection' }}</button>
         </div>
     </form>
-    <script src="{{ asset('js/website-catalog.js') }}"></script>
+    <script src="{{ asset('js/website-catalog.js') }}?v=title-2"></script>
 </div></flux:main>
 </x-layouts::app.sidebar>

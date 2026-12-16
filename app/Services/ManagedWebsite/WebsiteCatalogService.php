@@ -72,6 +72,7 @@ class WebsiteCatalogService
                 'variants.*.price' => ['required', 'numeric', 'min:0', 'max:1000000', 'decimal:0,2'],
                 'variants.*.compare_at_price' => ['nullable', 'numeric', 'min:0', 'max:1000000', 'decimal:0,2'],
                 'variants.*.wholesale_price' => ['nullable', 'numeric', 'min:0', 'max:1000000', 'decimal:0,2'],
+                'variants.*.original_quantity' => ['nullable', 'integer', 'min:0', 'max:1000000'],
                 'variants.*.inventory_quantity' => ['nullable', 'integer', 'min:0', 'max:1000000'],
                 'variants.*.is_available' => ['required', 'boolean'],
                 'variants.*.shipping_weight_ounces' => ['nullable', 'integer', 'min:1', 'max:1000000'],
@@ -108,8 +109,12 @@ class WebsiteCatalogService
             // Permit SKU swaps while retaining stable variant IDs and order history.
             $product->variants()->update(['sku' => null]);
             foreach ($data['variants'] as $row) {
-                $variant = ! empty($row['id']) ? $product->variants()->where('tenant_id', $site->tenant_id)->findOrFail($row['id']) : $product->variants()->make(['tenant_id' => $site->tenant_id]);
+                $variant = ! empty($row['id']) ? $product->variants()->where('tenant_id', $site->tenant_id)->lockForUpdate()->findOrFail($row['id']) : $product->variants()->make(['tenant_id' => $site->tenant_id]);
                 $oldQuantity = (int) $variant->inventory_quantity;
+                if ($product->track_inventory || $variant->inventory_quantity !== null) {
+                    WebsiteCatalogInventory::checkStock($variant, $product->track_inventory ? (int) ($row['inventory_quantity'] ?? 0) : null,
+                        isset($row['original_quantity']) ? (int) $row['original_quantity'] : null, 'variants');
+                }
                 $variant->fill(['title' => $row['title'], 'sku' => filled($row['sku'] ?? null) ? $row['sku'] : null,
                     'price_cents' => $this->cents($row['price']), 'compare_at_price_cents' => $this->optionalCents($row['compare_at_price'] ?? null),
                     'wholesale_price_cents' => $this->optionalCents($row['wholesale_price'] ?? null),

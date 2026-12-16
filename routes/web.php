@@ -1662,6 +1662,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
                 Route::post('/customers/bulk-archive', [MarketingCustomersController::class, 'bulkArchive'])->name('customers.bulk-archive');
                 Route::get('/customers/create', [MarketingCustomersController::class, 'create'])->name('customers.create');
                 Route::post('/customers/create', [MarketingCustomersController::class, 'storeCreate'])->name('customers.store-create');
+                Route::post('/customers/import/preview', [MarketingCustomersController::class, 'previewContacts'])->name('customers.import.preview');
+                Route::post('/customers/import', [MarketingCustomersController::class, 'importContacts'])->name('customers.import');
+                Route::get('/customers/export.csv', [MarketingCustomersController::class, 'exportContacts'])->name('customers.export');
                 Route::get('/customers/{marketingProfile}', [MarketingCustomersController::class, 'show'])->name('customers.show');
                 Route::get('/customers/{marketingProfile}/email-deliveries/export', [MarketingCustomersController::class, 'exportEmailDeliveries'])
                     ->name('customers.email-deliveries.export');

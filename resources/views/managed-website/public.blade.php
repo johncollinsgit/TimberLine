@@ -46,7 +46,16 @@
             $fragment = parse_url($value, PHP_URL_FRAGMENT);
             $suffix = is_string($fragment) && $fragment !== '' ? '#'.$fragment : '';
             if ($isFullPreview && isset($previewLinks[$path])) {
-                return ['href' => $previewLinks[$path].$suffix, 'external' => false, 'disabled' => false];
+                $target = $previewLinks[$path];
+                if ($path === '/shop') {
+                    // Keep product filters without carrying tenant or account parameters into preview.
+                    parse_str((string) parse_url($value, PHP_URL_QUERY), $query);
+                    $filters = array_filter(\Illuminate\Support\Arr::only($query, ['collection', 'category', 'q', 'page']), 'is_string');
+                    if ($filters) {
+                        $target .= (str_contains($target, '?') ? '&' : '?').http_build_query($filters, '', '&', PHP_QUERY_RFC3986);
+                    }
+                }
+                return ['href' => $target.$suffix, 'external' => false, 'disabled' => false];
             }
 
             return ['href' => $isEditorPreview ? '#' : ($suffix ?: '#'), 'external' => false, 'disabled' => true];
@@ -137,7 +146,19 @@
                 @if(data_get($businessContact, 'service_area'))<div><dt>Service area</dt><dd>{{ $businessContact['service_area'] }}</dd></div>@endif
             </dl></div></section>
         @endif
-        <section class="section section--soft" id="contact" {!! $blockAttributes !!}><div class="site-shell contact-card"><p class="eyebrow" data-eb-field="label">{{ data_get($block, 'label', 'Contact') }}</p><h2 data-eb-field="heading">{{ data_get($block, 'heading', 'Contact us') }}</h2>@if(data_get($block, 'body'))<p class="copy" data-eb-field="body">{{ data_get($block, 'body') }}</p>@endif @if(session('website_form_status'))<p role="status">{{ session('website_form_status') }}</p>@endif @if($isDraftPreview)<button class="button" type="button" data-eb-select="section" data-eb-block-index="{{ $loop->index }}" data-eb-field="form">Preview form</button>@else<form method="POST" action="{{ route('managed-website.forms.submit', ['page' => $page], false) }}">@csrf<input type="text" name="website" hidden tabindex="-1" autocomplete="off"><label class="field">Name<input required name="name"></label><label class="field">Email<input required type="email" name="email"></label><label class="field">Phone<input name="phone"></label><label class="field">How can we help?<textarea required name="message"></textarea></label><button class="button" type="submit">Send message</button></form>@endif</div></section>
+        <section class="section section--soft" id="contact" {!! $blockAttributes !!}><div class="site-shell contact-card"><p class="eyebrow" data-eb-field="label">{{ data_get($block, 'label', 'Contact') }}</p><h2 data-eb-field="heading">{{ data_get($block, 'heading', 'Contact us') }}</h2>@if(data_get($block, 'body'))<p class="copy" data-eb-field="body">{{ data_get($block, 'body') }}</p>@endif @if(session('website_form_status'))<p role="status">{{ session('website_form_status') }}</p>@endif @if($isDraftPreview)<button class="button" type="button" data-eb-select="section" data-eb-block-index="{{ $loop->index }}" data-eb-field="form">Preview form</button>@else
+            <form method="POST" action="{{ route('managed-website.forms.submit', ['page' => $page], false) }}">
+                @csrf
+                <input type="hidden" name="attempt" value="{{ \Illuminate\Support\Str::uuid() }}">
+                <input type="text" name="website" hidden tabindex="-1" autocomplete="off">
+                @if($errors->any())<p role="alert">{{ $errors->first() }}</p>@endif
+                <label class="field">Name<input required name="name" maxlength="190" value="{{ is_string(old('name')) ? old('name') : '' }}"></label>
+                <label class="field">Email<input required type="email" name="email" maxlength="190" value="{{ is_string(old('email')) ? old('email') : '' }}"></label>
+                <label class="field">Phone<input name="phone" maxlength="80" value="{{ is_string(old('phone')) ? old('phone') : '' }}"></label>
+                <label class="field">How can we help?<textarea required name="message" maxlength="4000">{{ is_string(old('message')) ? old('message') : '' }}</textarea></label>
+                <button class="button" type="submit">Send message</button>
+            </form>
+        @endif</div></section>
     @else
         @php($ctaLink = $link(data_get($block, 'cta_url')))
         <section class="section {{ $type === 'cta' ? 'section--soft' : '' }}" {!! $blockAttributes !!}><div class="site-shell">@if(data_get($block, 'label'))<p class="eyebrow" data-eb-field="label">{{ data_get($block, 'label') }}</p>@endif @if(data_get($block, 'heading'))<h2 data-eb-field="heading">{{ data_get($block, 'heading') }}</h2>@endif @if(data_get($block, 'body'))<p class="copy" data-eb-field="body">{{ data_get($block, 'body') }}</p>@endif @if($mediaUrls->forSite($site, data_get($block, 'image_url')))<img src="{{ $mediaUrls->forSite($site, data_get($block, 'image_url')) }}" alt="{{ data_get($block, 'image_alt') }}" style="border-radius:var(--corner);max-width:100%" data-eb-select="section" data-eb-block-index="{{ $loop->index }}" data-eb-field="image">@endif @if(data_get($block, 'cta_url') && data_get($block, 'cta_label'))<a class="button" {!! $linkAttributes($ctaLink) !!} data-eb-select="section" data-eb-block-index="{{ $loop->index }}" data-eb-field="cta_label">{{ data_get($block, 'cta_label') }}</a>@endif</div></section>

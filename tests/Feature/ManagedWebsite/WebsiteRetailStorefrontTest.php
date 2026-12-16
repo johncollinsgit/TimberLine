@@ -6,6 +6,7 @@ use App\Models\TenantSiteDomain;
 use App\Models\User;
 use App\Models\WebsiteCart;
 use App\Models\WebsiteCollection;
+use App\Models\WebsiteInventoryReservation;
 use App\Models\WebsiteOrder;
 use App\Models\WebsiteProduct;
 use App\Services\ManagedWebsite\ManagedWebsiteService;
@@ -58,6 +59,23 @@ test('renamed active products and collections redirect to current handles and re
     $this->get($this->origin.'/shop?collection=old-shirts')->assertNotFound();
     $this->get($this->origin.'/products/earlier-shirt')->assertNotFound();
 });
+
+test('storefront cards and variant limits exclude tracked missing counts and active holds', function (string $theme, string $badge): void {
+    $this->websites->applyTheme($this->site->fresh(), $theme, $this->actor);
+    $this->websites->publish($this->site->fresh(), $this->actor);
+    $this->variants[0]->update(['inventory_quantity' => null]);
+    $order = WebsiteOrder::query()->create(['tenant_id' => $this->tenant->id, 'tenant_site_id' => $this->site->id,
+        'number' => 'WEB-HOLD', 'lookup_token' => 'offline-availability-check']);
+    $hold = WebsiteInventoryReservation::query()->create(['tenant_id' => $this->tenant->id, 'website_order_id' => $order->id,
+        'website_product_variant_id' => $this->variants[1]->id, 'status' => 'active', 'quantity' => 1, 'expires_at' => now()->subMinute()]);
+    $url = $this->origin.'/products/linen-shirt';
+    $this->get($url)->assertOk()->assertViewHas('selectedVariant', fn ($variant) => $variant['id'] === $this->variants[1]->id && $variant['maximum'] === 1);
+    $hold->update(['quantity' => 2]);
+    $this->get($this->origin.'/shop')->assertOk()->assertSeeText($badge);
+    $this->get($url)->assertOk()->assertViewHas('variantChoices', fn ($options) => $options->sum('maximum') === 0);
+    $hold->update(['status' => 'released']);
+    $this->get($url)->assertOk()->assertViewHas('selectedVariant', fn ($variant) => $variant['maximum'] === 2);
+})->with([['hvac-service', 'Currently unavailable'], ['sawyer-naturals', 'Sold out']]);
 
 test('both public designs select a sellable variant and support explicit unavailable options without client prices', function (string $theme): void {
     $this->websites->applyTheme($this->site->fresh(), $theme, $this->actor);

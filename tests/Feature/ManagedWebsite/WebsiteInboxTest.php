@@ -3,19 +3,24 @@
 use App\Mail\WebsiteQuoteReplyMail;
 use App\Models\FormSubmission;
 use App\Models\MarketingProfile;
+use App\Models\MarketingProfileLink;
 use App\Models\MessagingConversation;
 use App\Models\Tenant;
 use App\Models\TenantAccessProfile;
 use App\Models\TenantForm;
 use App\Models\TenantModuleEntitlement;
+use App\Models\TenantSite;
+use App\Models\TenantSitePage;
 use App\Models\User;
 use App\Models\WebsiteCustomer;
 use App\Models\WebsiteOrder;
 use App\Models\WebsiteOrderNotification;
 use App\Services\Billing\SelfServicePurchaseEligibility;
 use App\Services\ManagedWebsite\ManagedWebsiteService;
+use App\Services\ManagedWebsite\WebsiteInbox;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 
 beforeEach(function () {
@@ -63,6 +68,64 @@ test('Store direct Inbox requests still require the messaging Branch', function 
     Mail::assertNothingSent();
 });
 
+test('native contact submissions require the host tenant and the actual published contact block', function () {
+    $host = 'https://'.$this->site->subdomain.'.theeverbranch.com';
+    $foreign = TenantSite::query()->create(['tenant_id' => $this->foreign->id, 'status' => 'published', 'public_enabled' => true, 'subdomain' => 'other-inquiries']);
+    $other = TenantSitePage::query()->create(['tenant_id' => $this->foreign->id, 'tenant_site_id' => $foreign->id,
+        'slug' => 'contact', 'page_type' => 'contact', 'title' => 'Foreign contact']);
+    $this->postJson($host.'/website/forms/'.$other->id, [])->assertNotFound();
+    $contact = $this->site->pages()->where('slug', 'contact')->firstOrFail();
+    $uri = '/website/forms/'.$contact->id;
+    $this->postJson('https://app.theeverbranch.com'.$uri, [])->assertNotFound();
+    $this->postJson($host.$uri, [])->assertUnprocessable();
+    $contact->publishedVersion->update(['blocks' => [['type' => 'contact_form', 'hidden' => 'true']]]);
+    $this->postJson($host.$uri, [])->assertNotFound();
+    $contact->publishedVersion->update(['blocks' => [['type' => 'hero', 'heading' => 'No form']]]);
+    $this->postJson($host.$uri, [])->assertNotFound();
+    $contact->update(['published_version_id' => null]);
+    $this->postJson($host.$uri, [])->assertNotFound();
+    expect(FormSubmission::query()->count())->toBe(3);
+    Mail::assertNothingSent();
+    Http::assertNothingSent();
+});
+
+test('a public contact form reaches the right inbox once and one confirmed direct reply never grants marketing consent', function () {
+    // Keep RFC validation but do not query a real DNS server for the fictional email domain.
+    Validator::resolver(fn (...$arguments) => new class(...$arguments) extends Illuminate\Validation\Validator
+    {
+        public function validateEmail($attribute, $value, $parameters)
+        {
+            return parent::validateEmail($attribute, $value, array_diff($parameters, ['dns']));
+        }
+    });
+    $host = 'https://'.$this->site->subdomain.'.theeverbranch.com';
+    $page = $this->site->pages()->where('slug', 'contact')->firstOrFail();
+    $uri = $host.'/website/forms/'.$page->id;
+    $body = $this->get($host.'/contact')->assertOk()->getContent();
+    expect(preg_match('/name="attempt" value="([0-9a-f-]{36})"/', $body, $matches))->toBe(1);
+    $lead = ['name' => 'Fictional Lead', 'email' => 'visitor@example.test', 'message' => 'Could I reserve a blue planter?',
+        'tenant_id' => $this->foreign->id, 'attempt' => $matches[1]];
+    $this->postJson($uri, ['website' => 'bot'] + $lead)->assertUnprocessable();
+    $this->from($host.'/contact')->post($uri, $lead)->assertRedirect($host.'/contact')->assertSessionHas('website_form_status');
+    $this->post($uri, $lead)->assertRedirect()->assertSessionHas('website_form_status');
+    $this->postJson($uri, ['email' => 'other@example.test'] + $lead)->assertUnprocessable();
+    $submission = FormSubmission::query()->where('submitter_name', 'Fictional Lead')->sole();
+    expect($submission->tenant_id)->toBe($this->tenant->id)
+        ->and($submission->normalized_payload)->toMatchArray(['page_id' => $page->id, 'tenant_site_id' => $this->site->id]);
+    Mail::assertNothingSent();
+    $url = $this->url;
+    $this->get($url('/inbox').'&kind=inquiry')->assertOk()->assertSee('Fictional Lead')->assertDontSee('Foreign Buyer');
+    $reply = $url('/inbox/'.$submission->id.'/reply');
+    $data = ['attempt' => (string) Str::uuid(), 'confirmed' => 1, 'subject' => 'Your planter', 'reply' => 'One is ready.',
+        'recipient' => 'other@example.test'];
+    $this->post($reply, $data)->assertRedirect()->assertSessionDoesntHaveErrors();
+    $this->postJson($reply, $data)->assertUnprocessable();
+    Mail::assertSent(WebsiteQuoteReplyMail::class, fn ($mail) => $mail->hasTo('visitor@example.test') && ! $mail->hasTo('other@example.test'));
+    Mail::assertSentCount(1);
+    expect($submission->fresh()->status)->toBe('responded')->and(MarketingProfile::query()->count())->toBe(0);
+    Http::assertNothingSent();
+});
+
 test('one quote can be opened without including an email address in the link', function () {
     $url = $this->url;
     $this->get($url('/orders/quotes'))->assertOk()->assertSee('submission='.$this->quote->id)->assertDontSee('q=buyer%40example.test');
@@ -91,6 +154,56 @@ test('the shared inbox filters original records and scopes read and assignment s
     $this->patchJson($url('/inbox/form/'.$this->other->id), ['read' => 1])->assertNotFound();
     $this->patchJson($url('/inbox/form/'.$this->question->id), ['assigned_to' => 987654321])->assertUnprocessable();
     expect($notice->fresh()->status)->toBe('accepted');
+    Mail::assertNothingSent();
+    Http::assertNothingSent();
+});
+
+test('customer inbox finds older explicitly linked order notices and rejects conflicting associations', function () {
+    $tenantId = $this->tenant->id;
+    $profile = MarketingProfile::create(['tenant_id' => $tenantId, 'email' => 'shopper@example.test']);
+    $alias = MarketingProfile::create(['tenant_id' => $tenantId, 'merged_into_profile_id' => $profile->id]);
+    $other = MarketingProfile::create(['tenant_id' => $tenantId]);
+    $shopper = WebsiteCustomer::create(['tenant_id' => $tenantId, 'email' => 'shopper@example.test']);
+    $link = fn ($owner, $type, $id) => MarketingProfileLink::create([
+        'tenant_id' => $tenantId, 'marketing_profile_id' => $owner->id, 'source_type' => $type, 'source_id' => (string) $id,
+    ]);
+    $link($alias, 'website_customer', $shopper->id);
+    $base = ['tenant_id' => $tenantId, 'tenant_site_id' => $this->site->id, 'website_customer_id' => $shopper->id,
+        'source' => 'native', 'currency' => 'usd', 'payment_status' => 'paid', 'paid_at' => now()->subYear(), 'total_cents' => 1200];
+    $notice = function ($number, array $changes = []) use ($tenantId, $base) {
+        $order = WebsiteOrder::create($changes + $base + ['number' => $number, 'lookup_token' => Str::random(56)]);
+        WebsiteOrderNotification::create(['tenant_id' => $tenantId, 'website_order_id' => $order->id,
+            'transition_key' => hash('sha256', $number), 'kind' => 'confirmed',
+            'snapshot' => ['order_number' => $number], 'status' => 'accepted']);
+
+        return $order;
+    };
+    $old = $notice('EARLY-ORDER');
+    $direct = $notice('DIRECT-ORDER', ['website_customer_id' => null]);
+    $link($profile, 'website_order', $direct->id);
+    $conflict = $notice('CONFLICT');
+    $link($other, 'website_order', $conflict->id);
+    $otherShopper = WebsiteCustomer::create(['tenant_id' => $tenantId, 'email' => 'other-shopper@example.test']);
+    $link($other, 'website_customer', $otherShopper->id);
+    $disputed = $notice('DISPUTED', ['website_customer_id' => $otherShopper->id]);
+    $link($profile, 'website_order', $disputed->id);
+    $notice('SAME-EMAIL', ['website_customer_id' => null, 'customer_snapshot' => ['email' => $profile->email]]);
+    $notice('PRACTICE', ['source' => 'pos_simulation']);
+    foreach (range(1, 55) as $index) {
+        $notice('LATER-'.$index, ['paid_at' => now()]);
+    }
+
+    $inbox = app(WebsiteInbox::class);
+    $items = fn ($search) => $inbox->items($this->site, $this->actor, ['kind' => 'order', 'q' => $search], $profile);
+    expect($items('')->total())->toBe(57)
+        ->and($items('EARLY-ORDER')->sole()->record->website_order_id)->toEqual($old->id)
+        ->and($items('DIRECT-ORDER')->sole()->record->website_order_id)->toEqual($direct->id)
+        ->and($items('CONFLICT')->total())->toBe(0)
+        ->and($items('SAME-EMAIL')->total())->toBe(0)
+        ->and($items('DISPUTED')->total())->toBe(0)
+        ->and($items('PRACTICE')->total())->toBe(0);
+    $this->actor->tenants()->updateExistingPivot($tenantId, ['role' => 'marketing_manager']);
+    expect($items('')->total())->toBe(0);
     Mail::assertNothingSent();
     Http::assertNothingSent();
 });
@@ -132,4 +245,18 @@ test('a reviewed customer association resolves history without changing consent 
         ->and($customer->email)->toBe($source['email']);
     Mail::assertNothingSent();
     Http::assertNothingSent();
+});
+
+test('a failed confirmation keeps the draft on its own inquiry and sent answers are searchable', function () {
+    $url = $this->url;
+    $this->question->update(['submitter_email' => 'other-inquiry@example.test']);
+    $post = $url('/inbox/'.$this->quote->id.'/reply');
+    $draft = ['attempt' => (string) Str::uuid(), 'subject' => 'Shipping', 'reply' => 'Your blue vase will ship on Tuesday.'];
+    $this->from($url('/inbox'))->post($post, $draft)->assertSessionHasErrors('confirmed');
+    $page = $this->get($url('/inbox'))->assertOk()->assertSeeText($draft['reply']);
+    expect(substr_count($page->getContent(), $draft['reply']))->toBe(1);
+    Mail::assertNothingSent();
+    $this->post($post, $draft + ['confirmed' => 1])->assertRedirect()->assertSessionHasNoErrors();
+    $this->get($url('/inbox').'&q=blue%20vase')->assertOk()->assertSeeText('Quote Buyer')->assertSeeText($draft['reply'])->assertDontSeeText('Contact Buyer');
+    Mail::assertSent(WebsiteQuoteReplyMail::class, 1);
 });

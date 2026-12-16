@@ -100,7 +100,8 @@ test('merchant sees aggregate saves without customer identity or stale archive e
     $this->post($this->url)->assertNotFound();
     $this->product->update(['status' => 'active']);
     $this->actingAs($this->actor)->get('https://app.theeverbranch.com/website/products?tenant='.$this->tenant->slug.'&sort=saved')
-        ->assertOk()->assertSeeTextInOrder(['Stone linen shirt', '2 wishlist saves', 'Alpine trousers', '0 wishlist saves'])
+        ->assertOk()->assertSeeTextInOrder(['Stone linen shirt', '2 wishlist saves', 'Alpine trousers'])
+        ->assertDontSeeText('0 wishlist saves')
         ->assertDontSee('shopper@example.test')->assertDontSee('second@example.test');
 });
 

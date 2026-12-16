@@ -554,7 +554,7 @@ class WebsiteCommerceController extends Controller
         }
         $query = WebsiteProduct::query()->forTenant($tenant)->where('tenant_site_id', $site->id)->where('status', 'active')
             ->when(data_get($publicSettings, 'domain_choice') === 'everbranch_subdomain', fn ($query) => $query->where('product_type', 'quote'))
-            ->with(['variants' => fn ($query) => $query->where('tenant_id', $tenant->id)]);
+            ->with(['variants' => fn ($query) => $query->where('tenant_id', $tenant->id)->withActiveHolds()]);
         if ($selectedCollection) {
             $query->whereHas('collections', fn ($query) => $query->where('website_collections.id', $selectedCollection->id)->where('website_collections.tenant_id', $tenant->id)->where('tenant_site_id', $site->id)->where('status', 'active'));
             $query->orderBy(\Illuminate\Support\Facades\DB::table('website_collection_products')->select('position')
@@ -585,7 +585,7 @@ class WebsiteCommerceController extends Controller
         $publicSettings = $site->publishedSiteVersion?->settings ?? $site->settings;
         $catalog = WebsiteProduct::query()->forTenant($tenant)->where('tenant_site_id', $site->id)->where('status', 'active')
             ->when(data_get($publicSettings, 'domain_choice') === 'everbranch_subdomain', fn ($query) => $query->where('product_type', 'quote'))
-            ->with(['variants' => fn ($query) => $query->where('tenant_id', $tenant->id)]);
+            ->with(['variants' => fn ($query) => $query->where('tenant_id', $tenant->id)->withActiveHolds()]);
         $product = (clone $catalog)->where('handle', $handle)->first();
         if (! $product) {
             $moved = $catalog->whereJsonContains('service_details->handle_history', $handle)->firstOrFail();
@@ -596,13 +596,13 @@ class WebsiteCommerceController extends Controller
         }
         $input = $request->validate(['variant' => ['nullable', 'integer', 'min:1']]);
         $variantChoices = $product->variants->map(function (WebsiteProductVariant $variant) use ($product): array {
-            $tracked = $product->track_inventory && $variant->inventory_quantity !== null;
-            $available = $variant->is_available && (! $tracked || $variant->inventory_quantity > 0);
+            $maximum = $variant->storefrontMaximum($product->track_inventory);
+            $available = $maximum > 0;
 
             return ['id' => $variant->id, 'title' => $variant->title, 'price' => '$'.number_format($variant->price_cents / 100, 2),
                 'compare_price' => $variant->compare_at_price_cents > $variant->price_cents ? '$'.number_format($variant->compare_at_price_cents / 100, 2) : '',
                 'available' => $available, 'availability' => $available ? 'In stock' : 'Currently unavailable',
-                'maximum' => $available ? ($tracked ? min(20, $variant->inventory_quantity) : 20) : 0,
+                'maximum' => $maximum,
                 'action' => route('managed-website.store.cart.items.store', ['variant' => $variant])];
         });
         $selectedVariant = isset($input['variant']) ? $variantChoices->firstWhere('id', (int) $input['variant'])

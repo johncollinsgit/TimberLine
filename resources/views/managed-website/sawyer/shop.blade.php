@@ -13,7 +13,7 @@
     <div class="sn-grid">
         @forelse($products as $product)
             @php
-                $sellable = $product->variants->filter(fn ($variant) => $variant->is_available && (! $product->track_inventory || $variant->inventory_quantity === null || $variant->inventory_quantity > 0));
+                $sellable = $product->variants->filter(fn ($variant) => $variant->storefrontMaximum($product->track_inventory) > 0);
                 $variant = ($sellable->isNotEmpty() ? $sellable : $product->variants)->sortBy('price_cents')->first();
             @endphp
             <article class="sn-card">

@@ -6,8 +6,10 @@ use App\Models\FieldServiceJob;
 use App\Models\MarketingProfile;
 use App\Models\Tenant;
 use App\Models\WorkspaceAsset;
+use App\Services\Billing\SelfServiceOffer;
 use App\Services\Billing\SelfServicePurchaseEligibility;
 use App\Services\Onboarding\SelfServiceTrialService;
+use App\Services\Tenancy\TenantModuleAccessResolver;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -50,11 +52,21 @@ class EnforceSelfServiceTrial
     public function handle(Request $request, Closure $next): Response
     {
         $tenant = $request->attributes->get('current_tenant');
-        if (! $tenant instanceof Tenant || ! $this->trials->unpaidTrialForTenant($tenant)) {
+        if (! $tenant instanceof Tenant) {
             return $next($request);
         }
 
-        return $this->guard($request, $next, $tenant);
+        $trial = $this->trials->unpaidTrialForTenant($tenant);
+        if ($request->routeIs('marketing.customers', 'marketing.customers.*') && (SelfServiceOffer::forTenant($tenant)['key'] ?? null) === 'store') {
+            // The Store trial grants contact screens only. The legacy feed includes purchase and reward metrics.
+            if ($trial) {
+                abort_if($request->routeIs('marketing.customers.data'), 403);
+            } else {
+                abort_unless(app(TenantModuleAccessResolver::class)->canAccess($tenant->id, 'customers'), 403);
+            }
+        }
+
+        return $trial ? $this->guard($request, $next, $tenant) : $next($request);
     }
 
     public function guard(Request $request, Closure $next, Tenant $tenant, bool $lockWrites = true): Response

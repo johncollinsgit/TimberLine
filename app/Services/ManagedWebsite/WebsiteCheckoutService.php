@@ -78,14 +78,9 @@ class WebsiteCheckoutService
                 if ($fulfillmentMethod === 'ship') {
                     app(WebsiteShippingReadinessService::class)->assertVariantCanShip($variant);
                 }
-                if ($variant->product?->track_inventory && $variant->inventory_quantity !== null) {
-                    // A current read after the variant lock sees holds committed by
-                    // another channel while this transaction waited (MySQL RR).
-                    $reserved = (int) WebsiteInventoryReservation::query()->forTenantId($site->tenant_id)->where('website_product_variant_id', $variant->id)
-                        ->where('status', 'active')->lockForUpdate()->get()->sum('quantity');
-                    if ($item->quantity > ($variant->inventory_quantity - $reserved)) {
-                        throw ValidationException::withMessages(['cart' => $variant->product->title.' no longer has enough stock.']);
-                    }
+                $available = $variant->availableStock($variant->product->track_inventory, true);
+                if ($available !== null && $item->quantity > $available) {
+                    throw ValidationException::withMessages(['cart' => $variant->product->title.' no longer has enough stock.']);
                 }
                 $lineTotal = $variant->price_cents * $item->quantity;
                 $subtotal += $lineTotal;
@@ -123,9 +118,9 @@ class WebsiteCheckoutService
                     'tenant_id' => $site->tenant_id, 'website_order_id' => $order->id, 'website_product_variant_id' => $variant->id,
                     'title' => $variant->product->title, 'product_type' => $variant->product->product_type, 'quantity' => $item->quantity,
                     'unit_price_cents' => $variant->price_cents, 'line_total_cents' => $line['lineTotal'],
-                    'snapshot' => ['track_inventory' => $variant->product->track_inventory && $variant->inventory_quantity !== null, 'variant_title' => $variant->title, 'sku' => $variant->sku, 'product_handle' => $variant->product->handle],
+                    'snapshot' => ['track_inventory' => $variant->product->track_inventory, 'variant_title' => $variant->title, 'sku' => $variant->sku, 'product_handle' => $variant->product->handle],
                 ]);
-                if ($variant->product->track_inventory && $variant->inventory_quantity !== null) {
+                if ($variant->product->track_inventory) {
                     WebsiteInventoryReservation::query()->create([
                         'tenant_id' => $site->tenant_id, 'website_product_variant_id' => $variant->id, 'website_order_id' => $order->id,
                         'quantity' => $item->quantity, 'status' => 'active', 'expires_at' => $expiresAt->copy()->addMinutes(5),
@@ -153,6 +148,9 @@ class WebsiteCheckoutService
                     'application_fee_cents' => intdiv($order->total_cents * $feeBps, 10000)],
             ]);
             $this->freeze($order->load('lines'), $payment, $successUrl, $cancelUrl);
+            if ($store && $identity && $provider === 'stripe') {
+                app(WebsitePurchaseRewards::class)->freeze($site, $order, $payment);
+            }
             if ($provider === 'shop_pay') {
                 app(WebsiteShopPayCheckoutService::class)->prepare($payment);
             }

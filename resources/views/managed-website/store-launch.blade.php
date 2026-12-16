@@ -67,7 +67,7 @@
             @if($privateTrial)
                 <p>After activation, verify your business and bank details with Stripe and review tax settings.</p>
             @elseif($progress['payments'])
-                <p>Payment account and tax checks passed.</p>
+                <p>Payment and tax settings are configured. Confirm the tax amount on a provider test order before launch.</p>
             @else
                 @foreach($progress['checklist']['items'] as $item)
                     <p>{{ $item['detail'] }} @if($editable)<a class="{{ $link }}" href="{{ $item['owner_action'] ? route('tenant-payments.index', $params) : $item['url'] }}">{{ $item['action'] }}</a>@endif</p>
@@ -82,18 +82,37 @@
         </article>
         <article class="eb-admin-panel min-w-0 space-y-3 rounded-[20px] p-5">
             <h3 class="font-semibold">Private test order</h3>
-            <p>Try a purchase with your catalog prices and stock. This simulation skips taxes, postage, payment and emails. It creates no real order or inventory hold.</p>
-            @if($testOrder)
+            <p>Practice with your catalog prices and available stock. This creates no real order, charge or inventory hold.</p>
+            <p>Separately verify payment, tax, refund and email delivery with your providers. @if($progress['shipping'])Shipping rates, labels and carrier handoff also need separate checks.@endif</p>
+            @if($testOrder && !isset($testOrder['id'], $testOrder['quantity'], $testOrder['item'], $testOrder['fulfillment'], $testOrder['subtotal_cents']))
+                <p>Earlier test details are unavailable. Review another item before reopening checkout.</p>
+            @endif
+            @if(isset($testOrder['id'], $testOrder['quantity'], $testOrder['item'], $testOrder['fulfillment'], $testOrder['subtotal_cents']))
                 <p class="break-words font-medium">{{ $testOrder['quantity'] }} × {{ $testOrder['item'] }} · {{ $testOrder['fulfillment'] === 'ship' ? 'US shipping' : 'Local pickup' }}</p>
-                <p>Item subtotal · USD {{ number_format($testOrder['subtotal_cents'] / 100, 2) }}</p>
-                <p role="status">{{ ['review' => 'Review your test order.', 'placed' => 'Test order confirmed. Prepare the items for your customer.', 'fulfilled' => 'Test order complete.'][$testOrder['stage']] }}</p>
+                @if($progress['stale'])
+                    <p role="alert">The item, price or available stock changed. Start over with a current product and quantity.</p>
+                @else
+                    @if($progress['practice'])
+                        <p>Each · USD {{ number_format($progress['practice']['unit_cents'] / 100, 2) }}</p>
+                        @if($progress['practice']['available'] !== null)
+                            <p>{{ $progress['practice']['available'] }} available after holds. A sale would leave {{ $progress['practice']['remaining'] }} available.</p>
+                        @else
+                            <p>This product does not track stock.</p>
+                        @endif
+                        @if(!$progress['practice']['active'])
+                            <p>Draft product. Make it active before opening checkout.</p>
+                        @endif
+                    @endif
+                    <p>Item subtotal · USD {{ number_format($testOrder['subtotal_cents'] / 100, 2) }}</p>
+                    <p role="status">{{ ['review' => 'Review your test order.', 'placed' => 'Test order confirmed. Practice preparing the items.', 'fulfilled' => 'Test order complete.'][$testOrder['stage']] }}</p>
+                @endif
                 @if($editable && !$progress['opened'])
                     <form method="post" action="{{ $change }}" class="space-y-2">
                         @csrf
                         <input type="hidden" name="test_id" value="{{ $testOrder['id'] }}">
-                        @if($testOrder['stage'] === 'review')
+                        @if(!$progress['stale'] && $testOrder['stage'] === 'review')
                             <button class="{{ $button }}" name="action" value="place">Place test order</button>
-                        @elseif($testOrder['stage'] === 'placed')
+                        @elseif(!$progress['stale'] && $testOrder['stage'] === 'placed')
                             <button class="{{ $button }}" name="action" value="fulfill">{{ $testOrder['fulfillment'] === 'ship' ? 'Mark test order shipped' : 'Mark test order picked up' }}</button>
                         @endif
                         <button class="block min-h-11 font-medium underline" name="action" value="reset">Start over</button>
@@ -130,7 +149,7 @@
             <p>Publishing makes the website visible. Only the owner can start taking orders after setup, a test order and pilot approval.</p>
             @if($editable && $progress['opened'])
                 <form method="post" action="{{ $change }}">@csrf<button class="{{ $button }}" name="action" value="pause">Pause new orders</button></form>
-            @elseif($editable && $progress['ready'] && $progress['pilot'] && $progress['rehearsed'])
+            @elseif($editable && $progress['ready'] && $progress['pilot'] && $progress['rehearsed'] && $progress['practice']['active'])
                 <form method="post" action="{{ $change }}" class="space-y-3">
                     @csrf
                     <input type="hidden" name="test_id" value="{{ $testOrder['id'] }}">
@@ -142,4 +161,52 @@
             @endif
         </article>
     </div>
+    @if($owner && !$privateTrial)
+        @php($rewards = app(\App\Services\ManagedWebsite\WebsitePurchaseRewards::class)->settings($site))
+        @if($rewards['eligible'] || $rewards['enabled'])
+            <article class="eb-admin-panel min-w-0 space-y-3 rounded-[20px] p-5 text-sm" id="store-rewards">
+                <h3 class="font-semibold">Store purchase rewards</h3>
+                <p>Owner preference · {{ $rewards['enabled'] ? 'Opted in' : 'Off' }}</p>
+                @if(!$rewards['rollout'])
+                    <p>Everbranch has paused Store rewards. Saving a preference does not issue credit.</p>
+                @endif
+                @if($rewards['terms'])
+                    @if($rewards['terms']['rate_bps'])
+                        <p>Your {{ $rewards['custom'] ? 'Store' : 'published' }} rate is {{ number_format($rewards['terms']['rate_bps'] / 100, 2) }}%. Each new checkout uses the rate in effect when it starts.</p>
+                    @endif
+                    <p>Only verified shoppers with a customer account linked by the owner can earn on paid merchandise after discounts. Tax and shipping do not earn credit.</p>
+                    <p>Refunded merchandise reverses credit. Check the order if the shopper spent credit or the refund does not identify how much was for merchandise.</p>
+                @else
+                    <p>Check your Rewards access and publish your program with order earning enabled.</p>
+                    <a class="{{ $link }}" href="{{ route('legal.support') }}">Get help with reward settings</a>
+                @endif
+                @if($editable && $rewards['terms'] && (!$rewards['enabled'] || $rewards['custom']))
+                    <form method="post" action="{{ $change }}" class="space-y-3">
+                        @csrf
+                        <input type="hidden" name="action" value="rewards">
+                        <input type="hidden" name="reward_choice" value="on">
+                        <input type="hidden" name="reward_revision" value="{{ $rewards['revision'] }}">
+                        @if($rewards['custom'])
+                            <label class="block">Store reward percentage
+                                <input class="{{ $control }} sm:max-w-40" name="reward_rate" inputmode="decimal" type="number" min="0.01" max="100" step="0.01" required
+                                    value="{{ is_scalar(old('reward_rate')) ? old('reward_rate') : ($rewards['terms']['rate_bps'] ? $rewards['terms']['rate_bps'] / 100 : '') }}">
+                            </label>
+                            <p>This rate applies only to your Everbranch Store. Other sales channels keep their own settings.</p>
+                        @endif
+                        <label class="block"><input type="checkbox" name="confirm_rewards" value="1" required> Apply this rate to eligible new Store orders when available.</label>
+                        <button class="{{ $button }}">{{ $rewards['enabled'] ? 'Update Store rate' : 'Opt in to Store rewards' }}</button>
+                    </form>
+                @endif
+                @if($editable && $rewards['enabled'])
+                    <form method="post" action="{{ $change }}">
+                        @csrf
+                        <input type="hidden" name="action" value="rewards">
+                        <input type="hidden" name="reward_choice" value="off">
+                        <input type="hidden" name="reward_revision" value="{{ $rewards['revision'] }}">
+                        <button class="{{ $button }}">Stop earning on new orders</button>
+                    </form>
+                @endif
+            </article>
+        @endif
+    @endif
 </section>

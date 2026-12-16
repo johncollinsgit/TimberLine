@@ -44,6 +44,9 @@
                             </div>
                         </div>
                         @if($canEditPrivate)
+                        @if(!$showJobs)
+                            @include('marketing.customers.store-edit')
+                        @else
                         <form method="POST" action="{{ route('marketing.customers.update', $profile) }}" class="mt-5 space-y-4">
                             @csrf
                             @method('PATCH')
@@ -62,6 +65,7 @@
                             <textarea name="notes" rows="3" placeholder="Office notes" class="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2.5 text-sm text-zinc-950">{{ old('notes', $profile->notes) }}</textarea>
                             <button type="submit" class="fb-btn fb-btn-primary">Save customer</button>
                         </form>
+                        @endif
                         @else
                             <dl class="mt-5 space-y-3 text-sm text-zinc-700"><div><dt class="font-semibold">Email</dt><dd>{{ $profile->email ?: 'Not saved' }}</dd></div><div><dt class="font-semibold">Phone</dt><dd>{{ $profile->phone ?: 'Not saved' }}</dd></div><div><dt class="font-semibold">Service address</dt><dd>{{ $address ?: 'Not saved' }}</dd></div>@if($profile->notes)<div><dt class="font-semibold">Notes</dt><dd class="whitespace-pre-wrap">{{ $profile->notes }}</dd></div>@endif</dl>
                         @endif

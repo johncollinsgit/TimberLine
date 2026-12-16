@@ -15,7 +15,7 @@
             @endphp
             <div id="address-{{ $websitePage->id }}" class="border-b border-zinc-100 pb-3 last:border-0">
                 <div class="eb-admin-row">
-                    <a class="eb-admin-row-main min-w-0" href="{{ $editPage }}"><span class="eb-admin-row-icon"><flux:icon.document-text class="size-4" /></span>
+                    <a class="eb-admin-row-main min-w-0" @unless($removed) href="{{ $editPage }}" @endunless><span class="eb-admin-row-icon"><flux:icon.document-text class="size-4" /></span>
                         <span class="min-w-0"><strong>{{ $websitePage->title }}</strong>
                             <small class="break-all">{{ $homeUrl }}/{{ ltrim($path, '/') }}</small>
                             @if($removed)<small>{{ $websitePage->published_version_id ? 'Will go offline on publish' : 'Removed from draft' }}</small>
@@ -25,6 +25,17 @@
                     <div class="eb-admin-row-actions">
                         <span data-website-version-history data-history-url="{{ route('managed-website.history.index', $params) }}" data-label="History for {{ $websitePage->title }}"></span>
                         @if(!$removed)<a href="{{ $editPage }}">{{ $isEditorEnabled ? 'Edit' : 'Preview' }}</a>@endif
+                        @if(!$removed && $isEditorEnabled)
+                            <a href="{{ route('managed-website.editor.preview.site', $params) }}">Preview</a>
+                            @if($websitePage->published_version_id && $path !== $websitePage->slug)
+                                <form method="POST" action="{{ route('managed-website.pages.address', $params) }}">
+                                    @csrf @method('PUT')
+                                    <input type="hidden" name="site_version" value="{{ $site->draft_site_version_id }}">
+                                    <input type="hidden" name="slug" value="{{ $websitePage->slug }}">
+                                    <button type="submit">Use live address</button>
+                                </form>
+                            @endif
+                        @endif
                         @if($isEditorEnabled && $websitePage->slug !== '/')
                             <form method="POST" action="{{ route($removed ? 'managed-website.pages.restore' : 'managed-website.pages.destroy', $params) }}">
                                 @csrf

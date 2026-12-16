@@ -2,6 +2,8 @@
 
 The first release lets a merchant build and preview a private store. Subscription checkout and live Store sales each require separate activation. See [subscription and pilot controls](operations/self-service-standard-purchase.md) and the [Branch evidence by capability](STORE_BRANCH_EVIDENCE.md).
 
+See the [December 16 mobile and commerce retest](quality/STORE.md) for the latest browser results, enabled features and release limits. The [sales and rewards checks](quality/SALES.md) cover private rehearsal, earning, refunds and outstanding pilot work.
+
 ## What a merchant can try
 
 1. Choose **Start an online store**. Register, verify the email address, name the store and confirm the business is based in the United States. A Store trial started by January 31, 2027 (Eastern time) keeps $24/month on activation. New trials from February 1 are $39/month, with no setup fee. A returning owner keeps the existing workspace. Solo Trades and Everbranch Signature start with a consultation. Everbranch Enterprise has a [separate pricing request](operations/self-service-standard-purchase.md#enterprise-pricing-inquiries) for department workspaces with unlimited seats. See [assisted launch terms](operations/self-service-standard-purchase.md#assisted-launches).

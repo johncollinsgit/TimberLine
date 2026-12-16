@@ -73,14 +73,34 @@ class WebsiteThemeArchive
                 $stat = $zip->statIndex($i);
                 $name = $stat['name'] ?? '';
                 $total += $stat['size'] ?? 0;
-                $this->check($name !== '' && ! preg_match('#(^/|(^|/)\.\.(/|$)|[\\\\:\x00-\x1F])#', $name)
+                $this->check($name !== '' && ! preg_match('#(^/|//|(^|/)\.{1,2}(/|$)|[\\\\:\x00-\x1F])#', $name)
                     && ! isset($files[$name]) && $total <= self::LIMIT && ($stat['encryption_method'] ?? 0) === 0,
                     'Choose a ZIP with unique, relative paths, unencrypted files and at most 50 MiB unpacked.');
                 $files[$name] = $stat['size'];
             }
-            $read = function (string $name) use ($zip, $files): array {
+            // Finder and Explorer often zip the enclosing folder. Resolve exactly one
+            // common root without extracting a path or merging unrelated designs.
+            $files = array_filter($files, static fn ($name) => ! str_starts_with($name, '__MACOSX/')
+                && basename($name) !== '.DS_Store', ARRAY_FILTER_USE_KEY);
+            $prefix = '';
+            $first = (string) array_key_first($files);
+            if (str_contains($first, '/')) {
+                $candidate = explode('/', $first, 2)[0].'/';
+                if (! array_filter(array_keys($files), fn ($name) => ! str_starts_with($name, $candidate))
+                    && (isset($files[$candidate.'theme.json']) || array_filter(array_keys($files), fn ($name) => str_starts_with($name, $candidate.'templates/')))) {
+                    $prefix = $candidate;
+                    $relative = [];
+                    foreach ($files as $name => $size) {
+                        if ($name !== $prefix) {
+                            $relative[substr($name, strlen($prefix))] = $size;
+                        }
+                    }
+                    $files = $relative;
+                }
+            }
+            $read = function (string $name) use ($zip, $files, $prefix): array {
                 $this->check(isset($files[$name]) && $files[$name] <= 2097152, 'Missing or oversized '.$name.'.');
-                $input = (string) $zip->getFromName($name, 2097153);
+                $input = (string) $zip->getFromName($prefix.$name, 2097153);
                 $json = json_decode(preg_replace('#^(?:\xEF\xBB\xBF)?\s*(?:/\*.*?\*/)?#s', '', $input), true, 24);
                 $this->check(is_array($json) && count($json, COUNT_RECURSIVE) <= 30000, 'Check the JSON or reduce the number of settings in '.$name.'.');
 
@@ -97,7 +117,7 @@ class WebsiteThemeArchive
             }
             app(WebsiteThemeLibrary::class)->assertCompatible($manifest);
             $resolved = [];
-            array_walk_recursive($manifest, function (&$value, $key) use ($site, $actor, $files, $zip, &$written, &$resolved) {
+            array_walk_recursive($manifest, function (&$value, $key) use ($site, $actor, $files, $zip, $prefix, &$written, &$resolved) {
                 if (! in_array($key, ['image_url', 'logo_url', 'social_image'], true) || $value === '') {
                     return;
                 }
@@ -111,7 +131,7 @@ class WebsiteThemeArchive
                 $this->check(str_starts_with($value, 'asset:assets/') && isset($files[$name]) && $files[$name] > 0
                     && $files[$name] <= (int) config('managed_website.media_max_bytes'), 'Use a packaged photo such as asset:assets/cover.jpg or an included starter image.');
                 if (! isset($resolved[$name])) {
-                    $bytes = $zip->getFromName($name, $files[$name] + 1);
+                    $bytes = $zip->getFromName($prefix.$name, $files[$name] + 1);
                     $this->check(is_string($bytes) && strlen($bytes) === $files[$name], 'The image is incomplete.');
                     $info = @getimagesizefromstring($bytes);
                     $mime = $info['mime'] ?? '';

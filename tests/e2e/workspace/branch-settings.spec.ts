@@ -132,15 +132,48 @@ test('unknown software verification never becomes a not-owned or Open offer', as
     expect(posts).toEqual([]); expect(errors).toEqual([]);
 });
 
+test('mobile add-on review preserves selection and rapid tab changes clear the search', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 850 });
+    const { errors, posts } = await fixture(page);
+    await page.getByRole('tab', { name: 'Add software' }).click();
+    const search = page.getByRole('searchbox', { name: 'Find a Branch' });
+    await search.fill('SMS');
+    const opener = page.getByRole('button', { name: 'Review SMS', exact: true });
+    await opener.click();
+    const dialog = page.locator('dialog[open]');
+    await expect(dialog.getByRole('link', { name: 'Request a review' })).toHaveAttribute('href', /tenant=branch-settings-quality.*related_module_key=sms/);
+    await expect(dialog.locator('form')).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(opener).toBeFocused();
+    await search.fill('missing-example-tool');
+    await page.getByRole('tab', { name: 'Setup', exact: true }).click();
+    await expect(search).toHaveValue('');
+    await expect(page.locator('[data-branch-card][data-pending="1"]')).toBeVisible();
+    expect(await page.locator('.branch-directory__tabs').evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+    expect(posts).toEqual([]); expect(errors).toEqual([]);
+});
+
 test('branch discovery uses the current tab counts and recovers from empty search', async ({ page }) => {
     const { errors, posts } = await fixture(page);
     await page.getByRole('button', { name: 'Add a Branch', exact: true }).click();
     await expect(page.getByRole('tab', { name: 'Add software' })).toBeFocused();
-    const count = page.getByRole('button', { name: /All Branches/ }).locator('small');
     const rows = page.locator('[data-branch-card]:visible');
+    await expect(rows.first()).toBeVisible();
+    const picker = page.getByRole('combobox', { name: 'Filter by category' });
+    const mobile = await picker.isVisible();
+    const count = mobile ? picker.locator('option[value="all"]') : page.getByRole('button', { name: /All Branches/ }).locator('small');
+    const expectedCount = (n: number) => mobile ? `All Branches (${n})` : String(n);
+    const total = await rows.count();
+    await expect(count).toHaveText(expectedCount(total));
+    if (mobile) {
+        const customer = picker.locator('option').filter({ hasText: 'Customer operations' });
+        await expect(customer).toHaveCount(1);
+        await picker.selectOption(await customer.getAttribute('value') as string);
+    } else {
+        await page.getByRole('button', { name: /Customer operations/ }).click();
+    }
+    await expect.poll(() => rows.count()).toBeLessThan(total);
     await expect.poll(() => rows.count()).toBeGreaterThan(0);
-    await expect(count).toHaveText(String(await rows.count()));
-    await expect(page.getByRole('button', { name: /Customer operations/ })).toHaveCount(1);
     await page.getByRole('searchbox', { name: 'Find a Branch' }).fill('missing-example-tool');
     await expect(rows).toHaveCount(0);
     await page.getByRole('button', { name: 'Clear filters' }).click();
@@ -148,6 +181,6 @@ test('branch discovery uses the current tab counts and recovers from empty searc
     await page.getByRole('tab', { name: 'Setup', exact: true }).click();
     const setupRows = page.locator('[data-branch-card][data-pending="1"], [data-branch-card][data-setup="1"]');
     await expect(rows).toHaveCount(await setupRows.count());
-    await expect(count).toHaveText(String(await setupRows.count()));
+    await expect(count).toHaveText(expectedCount(await setupRows.count()));
     expect(posts).toEqual([]); expect(errors).toEqual([]);
 });

@@ -42,7 +42,7 @@ test('marketing modules page renders tenant-aware module catalog for authenticat
         ->assertSeeText('SMS')
         ->assertSeeText('Browse Branches')
         ->assertSee('data-branch-card', false)
-        ->assertSee('x-model.debounce.100ms="query"', false);
+        ->assertSee('x-model="query"', false);
 });
 
 test('marketing modules page can activate and request module access', function (): void {

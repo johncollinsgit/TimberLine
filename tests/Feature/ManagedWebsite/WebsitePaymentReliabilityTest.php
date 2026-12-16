@@ -1,17 +1,22 @@
 <?php
 
+use App\Models\CandleCashTransaction;
+use App\Models\MarketingProfile;
 use App\Models\Order;
 use App\Models\Tenant;
 use App\Models\TenantAccessProfile;
 use App\Models\TenantCommercialOverride;
+use App\Models\TenantMarketingSetting;
 use App\Models\TenantModuleEntitlement;
 use App\Models\TenantPaymentAccount;
 use App\Models\User;
+use App\Models\WebsiteCustomer;
 use App\Models\WebsiteInventoryMovement;
 use App\Models\WebsiteInventoryReservation;
 use App\Models\WebsiteOrder;
 use App\Models\WebsiteOrderNotification;
 use App\Models\WebsitePayment;
+use App\Models\WebsiteProductReview;
 use App\Models\WebsiteStripeWebhookEvent;
 use App\Services\Billing\SelfServicePurchaseEligibility;
 use App\Services\ManagedWebsite\ManagedWebsiteService;
@@ -19,7 +24,15 @@ use App\Services\ManagedWebsite\StoreReadiness;
 use App\Services\ManagedWebsite\WebsiteCheckoutService;
 use App\Services\ManagedWebsite\WebsiteCommerceService;
 use App\Services\ManagedWebsite\WebsitePaymentService;
+use App\Services\ManagedWebsite\WebsitePurchaseRewards;
+use App\Services\ManagedWebsite\WebsiteShopperIdentity;
+use App\Services\Marketing\CandleCashService;
+use App\Services\Marketing\CustomerCommerceLinkService;
+use App\Services\Marketing\CustomerCommerceSnapshotService;
+use App\Services\Marketing\TenantRewardsPolicyService;
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
@@ -137,36 +150,60 @@ beforeEach(function (): void {
 
         return $order->fresh();
     };
+    $this->receiptWorker = function () {
+        config()->set(['managed_website.publishing_enabled' => true,
+            'managed_website.order_notifications_enabled' => true, 'managed_website.order_notifications_tenant_ids' => [$this->tenant->id],
+            'managed_website.order_notifications_sender_approved' => true, 'managed_website.order_notifications_mailer' => 'receipt_queue_test',
+            'managed_website.order_notifications_from_address' => 'orders@everbranch.example', 'managed_website.order_notifications_from_name' => 'Fictional order updates',
+            'mail.mailers.receipt_queue_test' => ['transport' => 'array']]);
+        $websites = app(ManagedWebsiteService::class);
+        $websites->applyTheme($this->site, 'outdoor-elements', $this->actor);
+        $websites->publish($this->site->fresh(), $this->actor);
+
+        return function (): void {
+            expect(DB::table('jobs')->where('queue', 'website-order-notifications')->exists())->toBeTrue();
+            $this->artisan('queue:work', ['connection' => 'website_order_notifications', '--queue' => 'website-order-notifications', '--once' => true, '--tries' => 1, '--timeout' => 90])
+                ->assertSuccessful();
+        };
+    };
 });
 
-test('only the original Store checkout resumes its last unit with current launch approval', function (): void {
+function offlinePickupStore($test): TenantAccessProfile
+{
     // The local HTTP fixture above rejects every unrecognized provider request.
     config()->set([
         'services.stripe.secret' => 'sk_live_fictional_offline_fixture', 'managed_website.publishing_enabled' => true,
         'managed_website.store_sales_enabled' => true, 'managed_website.commerce_operations_enabled' => true,
-        'managed_website.commerce_operations_tenant_ids' => [$this->tenant->id],
-        'managed_website.order_notifications_enabled' => true, 'managed_website.order_notifications_tenant_ids' => [$this->tenant->id],
+        'managed_website.commerce_operations_tenant_ids' => [$test->tenant->id],
+        'managed_website.order_notifications_enabled' => true, 'managed_website.order_notifications_tenant_ids' => [$test->tenant->id],
         'managed_website.order_notifications_sender_approved' => true, 'managed_website.order_notifications_mailer' => 'native_test',
         'managed_website.order_notifications_from_address' => 'orders@everbranch.example', 'managed_website.order_notifications_from_name' => 'Test shop',
         'mail.mailers.native_test' => ['transport' => 'array'], 'tenancy.domains.canonical.base_domain' => 'theeverbranch.com',
     ]);
     $websites = app(ManagedWebsiteService::class);
-    $websites->applyTheme($this->site, 'outdoor-elements', $this->actor);
-    $websites->publish($this->site->fresh(), $this->actor);
-    $this->site->refresh();
+    $websites->applyTheme($test->site, 'outdoor-elements', $test->actor);
+    $websites->publish($test->site->fresh(), $test->actor);
+    $test->site->refresh();
     $purchases = Mockery::mock(SelfServicePurchaseEligibility::class);
     $purchases->shouldReceive('paidForTenant')->andReturn(true);
     $purchases->shouldReceive('hasVerifiedPurchase')->andReturn(true);
     app()->instance(SelfServicePurchaseEligibility::class, $purchases);
     $metadata = ['self_service_registration' => true, 'self_service_offer' => 'store',
-        'store_launch' => ['site_id' => $this->site->id, 'method' => 'pickup', 'opened_at' => now()->toIso8601String(),
+        'store_launch' => ['site_id' => $test->site->id, 'method' => 'pickup', 'opened_at' => now()->toIso8601String(),
             'test' => ['method' => 'pickup', 'stage' => 'fulfilled']]];
-    $profile = TenantAccessProfile::updateOrCreate(['tenant_id' => $this->tenant->id], [
+    $profile = TenantAccessProfile::updateOrCreate(['tenant_id' => $test->tenant->id], [
         'plan_key' => 'base', 'operating_mode' => 'direct', 'metadata' => $metadata,
     ]);
-    TenantCommercialOverride::updateOrCreate(['tenant_id' => $this->tenant->id], [
+    TenantCommercialOverride::updateOrCreate(['tenant_id' => $test->tenant->id], [
         'billing_mapping' => ['self_service_purchase' => ['livemode' => true]],
     ]);
+
+    return $profile;
+}
+
+test('only the original Store checkout resumes its last unit with current launch approval', function (): void {
+    $profile = offlinePickupStore($this);
+    $metadata = $profile->metadata;
     $launch = app(StoreReadiness::class);
     expect($launch->forTenant($this->tenant))->toMatchArray(['inventory' => true, 'ready' => true, 'accepting' => true]);
     $other = $this->commerce->addToCart($this->commerce->cartFor($this->site, null), $this->variant, 1);
@@ -200,6 +237,33 @@ test('only the original Store checkout resumes its last unit with current launch
         ->and(WebsiteInventoryReservation::count())->toBe(1)->and($this->sessionRequests)->toHaveCount(1);
 });
 
+test('a missing tracked quantity blocks cart changes and checkout before a provider request', function (): void {
+    $this->variant->update(['inventory_quantity' => null]);
+    $other = $this->commerce->cartFor($this->site, null);
+    expect(fn () => $this->commerce->addToCart($other, $this->variant, 1))->toThrow(ValidationException::class)
+        ->and(fn () => $this->commerce->setCartQuantity($this->cart, $this->cart->items->sole()->id, 1))->toThrow(ValidationException::class)
+        ->and(fn () => ($this->begin)())->toThrow(ValidationException::class, 'no longer has enough stock')
+        ->and(WebsiteOrder::query()->count())->toBe(0)
+        ->and(WebsiteInventoryReservation::query()->count())->toBe(0)
+        ->and(WebsitePayment::query()->count())->toBe(0);
+    Http::assertNothingSent();
+    $this->product->update(['track_inventory' => false]);
+    $order = ($this->begin)()['order'];
+    expect($order->lines()->sole()->snapshot['track_inventory'])->toBeFalse()
+        ->and(WebsiteInventoryReservation::query()->count())->toBe(0);
+});
+
+test('cart changes respect another checkout hold until cancellation releases the unit', function (): void {
+    $other = $this->commerce->addToCart($this->commerce->cartFor($this->site, null), $this->variant, 1);
+    $empty = $this->commerce->cartFor($this->site, null);
+    $order = ($this->begin)()['order'];
+    expect(fn () => $this->commerce->addToCart($empty, $this->variant, 1))->toThrow(ValidationException::class, 'Only 0 available')
+        ->and(fn () => $this->commerce->setCartQuantity($other, $other->items->sole()->id, 1))->toThrow(ValidationException::class, 'Only 0 available')
+        ->and($empty->items()->count())->toBe(0);
+    $this->commerce->cancel($order, $this->actor);
+    expect($this->commerce->addToCart($empty, $this->variant, 1)->items->sole()->quantity)->toBe(1);
+});
+
 test('duplicate checkout requests reuse one frozen order payment and stock hold', function (): void {
     $this->freezeTime();
     $first = ($this->begin)();
@@ -220,7 +284,8 @@ test('a lost Stripe creation response retries with the same durable idempotency 
     expect($this->begin)->toThrow(ValidationException::class, 'same checkout');
     expect(WebsitePayment::query()->sole()->provider_session_id)->toBeNull()->and(WebsiteInventoryReservation::query()->sole()->status)->toBe('active');
     $order = ($this->begin)()['order'];
-    expect(WebsiteOrder::query()->count())->toBe(1)->and($order->payments()->sole()->provider_session_id)->toBe('cs_fixture_1');
+    $payment = $order->payments()->sole();
+    expect(WebsiteOrder::query()->count())->toBe(1)->and($payment->provider_session_id)->toBe('cs_fixture_'.$payment->id);
     expect($this->sessionRequests)->toHaveCount(2)->and(array_unique($this->sessionRequests))->toHaveCount(1);
 });
 
@@ -242,9 +307,11 @@ test('open checkout prevents changed buyer details and cart mutations', function
 });
 
 test('expired local timestamps never release stock while Stripe still has an open checkout', function (): void {
+    $other = $this->commerce->addToCart($this->commerce->cartFor($this->site, null), $this->variant, 1);
     ($this->begin)();
     $this->travel(45)->minutes();
-    $other = $this->commerce->addToCart($this->commerce->cartFor($this->site, null), $this->variant, 1);
+    expect(fn () => $this->commerce->addToCart($this->commerce->cartFor($this->site, null), $this->variant, 1))
+        ->toThrow(ValidationException::class, 'Only 0 available');
     $this->payments->reconcile(WebsitePayment::query()->sole());
     expect(fn () => $this->commerce->beginCheckout($other, $this->buyer, 'https://pilot.test/success', 'https://pilot.test/cart'))->toThrow(ValidationException::class, 'enough stock');
     expect(WebsiteInventoryReservation::query()->sole()->status)->toBe('active');
@@ -274,7 +341,8 @@ test('unknown creation is recovered from the saved customer after its expiry', f
     $this->travel(45)->minutes();
     $this->state = 'expired';
     $this->artisan('website:reconcile-payments')->assertSuccessful();
-    expect(WebsitePayment::query()->sole()->provider_session_id)->toBe('cs_fixture_1')->and(WebsiteInventoryReservation::query()->sole()->status)->toBe('released');
+    $payment = WebsitePayment::query()->sole();
+    expect($payment->provider_session_id)->toBe('cs_fixture_'.$payment->id)->and(WebsiteInventoryReservation::query()->sole()->status)->toBe('released');
 });
 
 test('canonical payment components must match before fulfillment is allowed', function (string $field, mixed $value): void {
@@ -315,7 +383,7 @@ test('verified tax and duplicate out of order events commit inventory exactly on
     $this->commerce->processStripeEvent($event);
     $this->commerce->processStripeEvent($event);
     $this->commerce->processStripeEvent(WebsiteStripeFixture::event($order, 'evt_late_expiry', 'checkout.session.expired'));
-    $this->commerce->processStripeEvent(['id' => 'evt_card_failed', 'type' => 'payment_intent.payment_failed', 'livemode' => false, 'data' => ['object' => ['id' => 'pi_fixture_1']]]);
+    $this->commerce->processStripeEvent(['id' => 'evt_card_failed', 'type' => 'payment_intent.payment_failed', 'livemode' => false, 'data' => ['object' => ['id' => 'pi_fixture_'.$order->payments()->sole()->id]]]);
     expect($order->fresh()->payment_status)->toBe('paid')->and($order->fresh()->tax_cents)->toBe(150)->and($order->fresh()->total_cents)->toBe(2150)
         ->and($this->variant->fresh()->inventory_quantity)->toBe(0)->and(WebsiteInventoryMovement::query()->where('reason', 'website_sale')->count())->toBe(1)
         ->and(json_encode(WebsiteStripeWebhookEvent::query()->first()->payload))->not->toContain('retail@example.test');
@@ -423,27 +491,392 @@ test('foreign account mode or tenant refund events cannot create a receipt', fun
         ->and($order->fresh()->refunded_cents)->toBe(0);
 })->with(['account', 'mode', 'tenant']);
 
+test('a signed pickup sale survives retry, fulfillment and a lost refund response with two accurate receipts', function (): void {
+    $work = ($this->receiptWorker)();
+    $order = ($this->begin)()['order'];
+    expect(($this->begin)()['order']->id)->toBe($order->id)
+        ->and(WebsiteInventoryReservation::query()->sole()->status)->toBe('active')
+        ->and($this->sessionRequests)->toHaveCount(1);
+    expect(fn () => $this->commerce->fulfill($order, $this->actor))->toThrow(HttpException::class);
+    $this->state = 'paid';
+    $this->tax = 150;
+    // The event omits tax. Only the canonical session readback supplies the final amount.
+    $send = function (string $event) use ($order): void {
+        $payload = json_encode(WebsiteStripeFixture::event($order, $event), JSON_THROW_ON_ERROR);
+        $timestamp = now()->timestamp;
+        $signature = hash_hmac('sha256', $timestamp.'.'.$payload, 'whsec_payment_fixture');
+        $this->call('POST', '/webhooks/website-stripe', [], [], [], [
+            'HTTP_STRIPE_SIGNATURE' => 't='.$timestamp.',v1='.$signature, 'CONTENT_TYPE' => 'application/json',
+        ], $payload)->assertOk();
+    };
+    $send('evt_store_pickup');
+    $send('evt_store_pickup');
+    expect($order->fresh()->payment_status)->toBe('paid')->and($order->fresh()->tax_cents)->toBe(150)
+        ->and($order->fresh()->total_cents)->toBe(2150)->and(WebsiteInventoryReservation::query()->sole()->status)->toBe('confirmed')
+        ->and(WebsiteOrderNotification::query()->sole()->kind)->toBe('confirmed');
+    $work();
+    $transport = Mail::mailer('receipt_queue_test')->getSymfonyTransport();
+    $paid = $transport->messages()->sole()->getOriginalMessage();
+    expect($paid->getTo()[0]->getAddress())->toBe('retail@example.test')
+        ->and($paid->getTextBody())->toContain('Tax: $1.50')->toContain('Total paid: $21.50 USD');
+    $this->commerce->fulfill($order, $this->actor);
+    expect(fn () => $this->commerce->fulfill($order, $this->actor))->toThrow(HttpException::class);
+    $key = (string) Str::uuid();
+    $this->refundTimeout = true;
+    expect(fn () => $this->commerce->refund($order->fresh(), $this->actor, 2150, '', $key))->toThrow(ValidationException::class);
+    expect(WebsiteOrderNotification::query()->count())->toBe(1)->and($order->fresh()->refunded_cents)->toBe(0);
+    $this->payments->reconcileRefunds($order->payments()->sole());
+    $this->commerce->refund($order->fresh(), $this->actor, 2150, '', $key);
+    $send('evt_store_late_payment');
+    $work();
+    expect($order->fresh()->payment_status)->toBe('refunded')->and($order->fresh()->refunded_cents)->toBe(2150)
+        ->and($order->fulfillments()->sole()->method)->toBe('pickup')
+        ->and(WebsiteOrder::query()->count())->toBe(1)->and(Order::query()->count())->toBe(0)
+        ->and(WebsitePayment::query()->count())->toBe(1)->and($this->refunds)->toHaveCount(1)
+        ->and($this->variant->fresh()->inventory_quantity)->toBe(0)
+        ->and(WebsiteInventoryMovement::query()->where('reason', 'website_sale')->count())->toBe(1)
+        ->and(WebsiteOrderNotification::query()->where('status', 'accepted')->count())->toBe(2)
+        ->and(DB::table('jobs')->where('queue', 'website-order-notifications')->count())->toBe(0)
+        ->and($transport->messages())->toHaveCount(2)
+        ->and($transport->messages()->last()->getOriginalMessage()->getTextBody())->toContain('Refund confirmed: $21.50 USD');
+});
+
+test('reviewed Store purchases and refunds update a linked timeline without authorizing native rewards', function (): void {
+    offlinePickupStore($this);
+    $tenant = $this->tenant->id;
+    $this->actor->tenants()->updateExistingPivot($tenant, ['role' => 'owner']);
+    $customer = WebsiteCustomer::query()->create(['tenant_id' => $tenant, 'status' => 'active', 'email' => $this->buyer['email']]);
+    $profile = MarketingProfile::query()->create(['tenant_id' => $tenant, 'first_name' => 'Retail', 'email' => $customer->email]);
+    $snapshots = app(CustomerCommerceSnapshotService::class);
+    expect($snapshots->forWebsiteCustomer($customer, $tenant))->toBeNull();
+    $link = app(CustomerCommerceLinkService::class)->link($this->actor, $tenant, $profile, 'website_customer', (string) $customer->id, 'Fictional customer identity checked by owner.');
+    app(CandleCashService::class)->addRewardAmountIdempotent($profile, 5, 'campaign_reward', 'prior-gift');
+    $session = session()->driver();
+    $session->put('website_shopper_'.$this->site->id, $customer->id);
+    app(WebsiteShopperIdentity::class)->verified($session, $this->site, $customer, $customer->email);
+    $this->overrides = ['livemode' => true, 'payment_intent' => ['livemode' => true]];
+    $this->tax = 150;
+    $buyer = $this->buyer + ['reviewed_identity' => ['profile_id' => 999], 'reward_cents' => 500, 'discount_cents' => 500];
+    $order = $this->checkout->begin($this->cart, $buyer, 'https://pilot.test/success', 'https://pilot.test/cart', 'stripe', $session)['order'];
+    expect(data_get($order->service_request, 'reviewed_identity'))->toMatchArray(['profile_id' => $profile->id, 'link_id' => $link->id])
+        ->and($order->discount_cents)->toBe(0)
+        ->and($snapshots->forWebsiteCustomer($customer, $tenant)['confirmed_purchase_count'])->toBe(0);
+    $this->state = 'paid';
+    $this->payments->reconcile($order->payments()->sole());
+    $this->payments->reconcile($order->payments()->sole());
+    $check = function (string $status, int $refunded) use ($customer, $profile, $tenant, $order, $snapshots): void {
+        $snapshot = $snapshots->forWebsiteCustomer($customer, $tenant);
+        expect($snapshot['customer_id'])->toBe($profile->id)
+            ->and($snapshot['confirmed_purchase_count'])->toBe(1)
+            ->and(collect($snapshot['purchases'])->sole())->toMatchArray([
+                'id' => 'website_order:'.$order->id, 'status' => $status, 'amount_minor' => 2150, 'refunded_minor' => $refunded,
+            ])->and($snapshot['rewards']['balance'])->toBe('5.00')
+            ->and(CandleCashTransaction::query()->sole()->source)->toBe('campaign_reward');
+    };
+    $check('paid', 0);
+    foreach ([[500, 'partially_refunded', 500], [1650, 'refunded', 2150]] as [$amount, $status, $total]) {
+        $id = (string) Str::uuid();
+        $this->commerce->refund($order->fresh(), $this->actor, $amount, '', $id);
+        $this->commerce->refund($order->fresh(), $this->actor, $amount, '', $id);
+        $this->payments->reconcileRefunds($order->payments()->sole());
+        $check($status, $total);
+    }
+    expect($this->refunds)->toHaveCount(2)
+        ->and($snapshots->forWebsiteCustomer($customer, $tenant + 1))->toBeNull();
+});
+
+function configureOfflineRewardsStore($test, bool $optIn = true): void
+{
+    offlinePickupStore($test);
+    $tenant = $test->tenant->id;
+    $test->actor->tenants()->updateExistingPivot($tenant, ['role' => 'owner']);
+    foreach (['customers', 'rewards'] as $key) {
+        TenantModuleEntitlement::query()->create(['tenant_id' => $tenant, 'module_key' => $key,
+            'availability_status' => 'available', 'enabled_status' => 'enabled', 'billing_status' => 'included',
+            'entitlement_source' => 'self_service_purchase', 'price_source' => 'store_offer']);
+    }
+    foreach ([
+        TenantRewardsPolicyService::POLICY_KEY => ['earning_rules' => ['enable_order_based_earning' => true, 'purchase_earn_bps' => 300]],
+        TenantRewardsPolicyService::PROGRAM_KEY => ['max_wallet_balance_dollars' => 10],
+        TenantRewardsPolicyService::ACCESS_STATE_KEY => ['launch_state' => 'published', 'test_mode' => false],
+        TenantRewardsPolicyService::VERSION_META_KEY => ['current_version' => 1],
+    ] as $key => $value) {
+        TenantMarketingSetting::query()->updateOrCreate(['tenant_id' => $tenant, 'key' => $key], ['value' => $value]);
+    }
+    $test->rewards = app(WebsitePurchaseRewards::class);
+    $test->optUrl = route('managed-website.store-launch', ['tenant' => $test->tenant->slug]);
+    $test->opt = fn (string $choice) => ['action' => 'rewards', 'reward_choice' => $choice,
+        'confirm_rewards' => 1, 'reward_revision' => $test->rewards->settings($test->site)['revision']];
+    if ($optIn) {
+        $test->actingAs($test->actor)->post($test->optUrl, ($test->opt)('on'))->assertRedirect()->assertSessionDoesntHaveErrors();
+    }
+    $customer = $test->shopper = WebsiteCustomer::query()->create(['tenant_id' => $tenant, 'status' => 'active', 'email' => $test->buyer['email']]);
+    $profile = $test->walletOwner = MarketingProfile::query()->create(['tenant_id' => $tenant, 'first_name' => 'Retail', 'email' => $customer->email]);
+    $test->wallet = app(CandleCashService::class);
+    $test->link = app(CustomerCommerceLinkService::class)->link($test->actor, $tenant, $profile, 'website_customer', (string) $customer->id, 'Fictional customer identity checked by owner.');
+    $session = session()->driver();
+    $session->put('website_shopper_'.$test->site->id, $customer->id);
+    app(WebsiteShopperIdentity::class)->verified($session, $test->site, $customer, $customer->email);
+    $test->overrides = ['livemode' => true, 'payment_intent' => ['livemode' => true]];
+    $test->rewardCheckout = fn () => $test->checkout->begin($test->cart,
+        $test->buyer + ['purchase_earn_bps' => 10000, 'native_rewards' => ['profile_id' => 999]],
+        'https://pilot.test/success', 'https://pilot.test/cart', 'stripe', $session)['order'];
+    $test->rewardPay = function (WebsiteOrder $order) use ($test): void {
+        $test->state = 'paid';
+        $test->payments->reconcile($order->payments()->sole());
+        $test->payments->reconcile($order->payments()->sole());
+    };
+    $test->rewardRefund = function (WebsiteOrder $order, int $amount) use ($test): void {
+        $id = (string) Str::uuid();
+        $test->commerce->refund($order->fresh(), $test->actor, $amount, '', $id);
+        $test->commerce->refund($order->fresh(), $test->actor, $amount, '', $id);
+        $test->payments->reconcileRefunds($order->payments()->sole());
+    };
+}
+
+test('native rewards use the frozen merchant rate once and put an ambiguous refund into review until full confirmation', function (): void {
+    config(['managed_website.store_rewards_enabled' => true]);
+    configureOfflineRewardsStore($this);
+    $this->tax = 150;
+    $order = ($this->rewardCheckout)();
+    $entry = fn () => data_get($order->payments()->sole()->metadata, 'native_rewards');
+    expect($entry())->toMatchArray(['status' => 'pending', 'rate_bps' => 300, 'posted_cents' => 0]);
+    TenantMarketingSetting::query()->forTenantId($this->tenant->id)->where('key', TenantRewardsPolicyService::POLICY_KEY)
+        ->firstOrFail()->update(['value' => ['earning_rules' => ['enable_order_based_earning' => true, 'purchase_earn_bps' => 800]]]);
+    expect(($this->rewardCheckout)()->id)->toBe($order->id);
+    ($this->rewardPay)($order);
+    expect($entry())->toMatchArray(['status' => 'applied', 'award_cents' => 60, 'posted_cents' => 60])
+        ->and($this->wallet->currentBalance($this->walletOwner))->toBe(0.6)
+        ->and(CandleCashTransaction::query()->sole()->source)->toBe('website_purchase');
+    ($this->rewardRefund)($order, 500);
+    expect($entry())->toMatchArray(['status' => 'allocation_review', 'posted_cents' => 60])
+        ->and(CandleCashTransaction::query()->count())->toBe(1);
+    $this->post($this->optUrl, ($this->opt)('off'))->assertRedirect()->assertSessionDoesntHaveErrors();
+    ($this->rewardRefund)($order, 1650);
+    expect($entry())->toMatchArray(['status' => 'refunded', 'posted_cents' => 0])
+        ->and(CandleCashTransaction::query()->count())->toBe(2)
+        ->and($this->wallet->currentBalance($this->walletOwner))->toBe(0.0)
+        ->and($this->variant->fresh()->inventory_quantity)->toBe(0);
+});
+
+test('a verified shopper can save a product, earn once, review after pickup and see the review removed after refund', function (): void {
+    config(['managed_website.store_rewards_enabled' => true]);
+    foreach (['wishlist', 'reviews'] as $key) {
+        TenantModuleEntitlement::query()->create(['tenant_id' => $this->tenant->id, 'module_key' => $key,
+            'availability_status' => 'available', 'enabled_status' => 'enabled', 'billing_status' => 'included',
+            'entitlement_source' => 'self_service_purchase', 'price_source' => 'store_offer']);
+    }
+    configureOfflineRewardsStore($this);
+    $host = 'https://'.$this->site->subdomain.'.theeverbranch.com';
+    $account = $host.'/account';
+    $wishlist = $account.'/wishlist/'.$this->product->id;
+    $product = $host.'/products/'.$this->product->handle;
+    $review = ['rating' => 5, 'body' => 'A sturdy fictional kit.', 'status' => 'published'];
+    $this->post($account.'/logout')->assertRedirect();
+    $this->post($wishlist)->assertForbidden();
+    $token = Str::random(64);
+    Cache::put('website-shopper-link:'.hash('sha256', $token), [
+        'tenant_id' => $this->tenant->id, 'site_id' => $this->site->id, 'email' => $this->shopper->email,
+    ], now()->addMinutes(15));
+    $this->post($account.'/verify/'.$token)->assertRedirect();
+    $this->post($wishlist)->assertRedirect();
+    $this->post($wishlist)->assertRedirect();
+    expect(DB::table('website_wishlist_items')->sole()->website_customer_id)->toBe($this->shopper->id);
+    $order = ($this->rewardCheckout)();
+    ($this->rewardPay)($order);
+    $this->post($product.'/reviews', $review)->assertForbidden();
+    $this->travel(2)->minutes();
+    $this->commerce->fulfill($order->fresh(), $this->actor);
+    $this->post($product.'/reviews', $review)->assertRedirect()->assertSessionDoesntHaveErrors();
+    $record = WebsiteProductReview::query()->sole();
+    expect($record->status)->toBe('pending')->and($record->website_order_id)->toBe($order->id);
+    $this->get($product)->assertOk()->assertDontSeeText($review['body']);
+    $this->actingAs($this->actor)->post('https://app.theeverbranch.com/website/store-reviews/'.$record->id.'?tenant='.$this->tenant->slug,
+        ['decision' => 'published', 'expected' => 'pending'])->assertRedirect()->assertSessionDoesntHaveErrors();
+    $this->get($product)->assertOk()->assertSeeText($review['body'])->assertDontSeeText($this->shopper->email);
+    expect(CandleCashTransaction::query()->count())->toBe(1)->and($this->wallet->currentBalance($this->walletOwner))->toBe(0.6);
+    ($this->rewardRefund)($order, 2000);
+    $this->get($product)->assertOk()->assertDontSeeText($review['body'])->assertSeeText('Remove from wishlist');
+    $this->delete($wishlist)->assertRedirect();
+    expect(DB::table('website_wishlist_items')->count())->toBe(0)->and(CandleCashTransaction::query()->count())->toBe(2)
+        ->and($this->wallet->currentBalance($this->walletOwner))->toBe(0.0);
+});
+
+test('native rewards require a verified owner and explicit confirmation for current published terms', function (): void {
+    config(['managed_website.store_rewards_enabled' => false]);
+    configureOfflineRewardsStore($this, false);
+    $on = ($this->opt)('on');
+    $actor = $this->actor;
+    $actor->tenants()->updateExistingPivot($this->tenant->id, ['role' => 'admin']);
+    $this->actingAs($actor)->post($this->optUrl, $on)->assertForbidden();
+    $actor->tenants()->updateExistingPivot($this->tenant->id, ['role' => 'owner']);
+    $this->post($this->optUrl, array_diff_key($on, ['confirm_rewards' => 1]))->assertSessionHasErrors('confirm_rewards');
+    $this->post($this->optUrl, ['reward_revision' => str_repeat('a', 64)] + $on)->assertSessionHasErrors('reward_choice');
+    $home = route('managed-website.index', ['tenant' => $this->tenant->slug]);
+    $this->get($home)->assertOk()->assertSeeText('Opt in to Store rewards')->assertSeeText('3.00%')
+        ->assertSeeText('Saving a preference does not issue credit');
+    $this->post($this->optUrl, $on + ['reward_rate' => '90'])->assertSessionHasErrors('reward_rate');
+    $this->post($this->optUrl, $on)->assertRedirect()->assertSessionDoesntHaveErrors();
+    $this->post($this->optUrl, $on)->assertSessionHasErrors('reward_choice');
+    $this->get($home)->assertOk()->assertSeeText('Stop earning on new orders');
+    $this->post($this->optUrl, ($this->opt)('off'))->assertRedirect()->assertSessionDoesntHaveErrors();
+    TenantMarketingSetting::query()->forTenantId($this->tenant->id)->where('key', TenantRewardsPolicyService::ACCESS_STATE_KEY)
+        ->firstOrFail()->update(['value' => ['launch_state' => 'published', 'test_mode' => true]]);
+    $this->post($this->optUrl, ($this->opt)('on'))->assertSessionHasErrors('reward_choice');
+    expect($this->rewards->settings($this->site)['enabled'])->toBeFalse()->and(CandleCashTransaction::query()->count())->toBe(0);
+    Http::assertNothingSent();
+});
+
+test('a Store owner can set a native rewards percentage without publishing a shared policy or changing an open checkout', function (): void {
+    config(['managed_website.store_rewards_enabled' => true]);
+    configureOfflineRewardsStore($this, false);
+    $settings = TenantMarketingSetting::query()->forTenantId($this->tenant->id)->whereIn('key', [
+        TenantRewardsPolicyService::POLICY_KEY, TenantRewardsPolicyService::PROGRAM_KEY,
+        TenantRewardsPolicyService::ACCESS_STATE_KEY, TenantRewardsPolicyService::VERSION_META_KEY,
+    ]);
+    (clone $settings)->delete();
+    $home = route('managed-website.index', ['tenant' => $this->tenant->slug]);
+    $this->actingAs($this->actor)->get($home)->assertOk()->assertSeeText('Store reward percentage')
+        ->assertSeeText('Other sales channels keep their own settings.');
+    foreach (['', '0', '-1', '5.123', '4e1', '100.01'] as $invalid) {
+        $this->post($this->optUrl, ($this->opt)('on') + ['reward_rate' => $invalid])->assertSessionHasErrors('reward_rate');
+    }
+    $this->post($this->optUrl, ($this->opt)('on') + ['reward_rate' => '4.25'])->assertRedirect()->assertSessionDoesntHaveErrors();
+    $this->get($home)->assertOk()->assertSeeText('Your Store rate is 4.25%')->assertSeeText('Update Store rate');
+    $order = ($this->rewardCheckout)();
+    $this->post($this->optUrl, ($this->opt)('on') + ['reward_rate' => '1.50'])->assertRedirect()->assertSessionDoesntHaveErrors();
+    ($this->rewardPay)($order);
+    expect(data_get($order->payments()->sole()->metadata, 'native_rewards'))->toMatchArray([
+        'status' => 'applied', 'rate_bps' => 425, 'rate_source' => 'store', 'posted_cents' => 85,
+    ])->and($this->rewards->settings($this->site)['terms']['rate_bps'])->toBe(150)
+        ->and($settings->count())->toBe(0);
+});
+
+test('native rewards never authorize a later backfill for an ineligible checkout', function (string $blocked): void {
+    config(['managed_website.store_rewards_enabled' => $blocked !== 'rollout']);
+    configureOfflineRewardsStore($this, $blocked !== 'opt in');
+    match ($blocked) {
+        'verification' => app(WebsiteShopperIdentity::class)->forget(session()->driver(), $this->site),
+        'owner link' => $this->link->delete(),
+        'rate' => TenantMarketingSetting::query()->forTenantId($this->tenant->id)->where('key', TenantRewardsPolicyService::POLICY_KEY)->delete(),
+        default => null,
+    };
+    $order = ($this->rewardCheckout)();
+    expect(data_get($order->payments()->sole()->metadata, 'native_rewards'))->toBeNull();
+    config(['managed_website.store_rewards_enabled' => true]);
+    if ($blocked === 'opt in') {
+        $this->actingAs($this->actor)->post($this->optUrl, ($this->opt)('on'))->assertRedirect()->assertSessionDoesntHaveErrors();
+    }
+    ($this->rewardPay)($order);
+    expect($order->fresh()->payment_status)->toBe('paid')->and(CandleCashTransaction::query()->count())->toBe(0);
+})->with(['rollout', 'opt in', 'verification', 'owner link', 'rate']);
+
+test('native rewards reverse only confirmed merchandise and repeated partial refund readbacks never post twice', function (): void {
+    config(['managed_website.store_rewards_enabled' => true]);
+    configureOfflineRewardsStore($this);
+    $order = ($this->rewardCheckout)();
+    ($this->rewardPay)($order);
+    $this->refundStatus = 'pending';
+    ($this->rewardRefund)($order, 500);
+    expect($this->wallet->currentBalance($this->walletOwner))->toBe(0.6)
+        ->and(CandleCashTransaction::query()->count())->toBe(1);
+    $this->refunds[array_key_first($this->refunds)]['status'] = 'succeeded';
+    ($this->rewardPay)($order);
+    expect($this->wallet->currentBalance($this->walletOwner))->toBe(0.45)
+        ->and(CandleCashTransaction::query()->count())->toBe(2);
+    $this->refundStatus = 'succeeded';
+    ($this->rewardRefund)($order, 1500);
+    expect($this->wallet->currentBalance($this->walletOwner))->toBe(0.0)
+        ->and(CandleCashTransaction::query()->count())->toBe(3);
+});
+
+test('native rewards do not debit spent credit or recover it from an unrelated later deposit', function (): void {
+    config(['managed_website.store_rewards_enabled' => true]);
+    configureOfflineRewardsStore($this);
+    $order = ($this->rewardCheckout)();
+    ($this->rewardPay)($order);
+    $this->wallet->addRewardAmountIdempotent($this->walletOwner, -0.6, 'offline_fixture', 'spent', 'redeem');
+    ($this->rewardRefund)($order, 2000);
+    expect(data_get($order->payments()->sole()->metadata, 'native_rewards.status'))->toBe('balance_review')
+        ->and($this->wallet->currentBalance($this->walletOwner))->toBe(0.0);
+    $this->wallet->addRewardAmountIdempotent($this->walletOwner, 5, 'offline_fixture', 'later');
+    ($this->rewardPay)($order);
+    expect($this->wallet->currentBalance($this->walletOwner))->toBe(5.0)
+        ->and(CandleCashTransaction::query()->where('source', 'website_purchase')->count())->toBe(1);
+    $this->get('https://app.theeverbranch.com/website/orders/'.$order->id.'?tenant='.$this->tenant->slug)
+        ->assertOk()->assertSeeText('Credit may have been spent. No automatic debit was made.');
+});
+
+test('native rewards hold an identity change for review and do not credit a replacement profile', function (): void {
+    config(['managed_website.store_rewards_enabled' => true]);
+    configureOfflineRewardsStore($this);
+    $order = ($this->rewardCheckout)();
+    $replacement = MarketingProfile::query()->create(['tenant_id' => $this->tenant->id, 'first_name' => 'Unrelated']);
+    $this->link->update(['marketing_profile_id' => $replacement->id]);
+    ($this->rewardPay)($order);
+    expect(data_get($order->payments()->sole()->metadata, 'native_rewards.status'))->toBe('identity_review')
+        ->and(CandleCashTransaction::query()->count())->toBe(0);
+});
+
+test('native rewards never exceed the original wallet ceiling or earn again after spending', function (): void {
+    config(['managed_website.store_rewards_enabled' => true]);
+    configureOfflineRewardsStore($this);
+    $this->wallet->addRewardAmountIdempotent($this->walletOwner, 9.9, 'offline_fixture', 'prior');
+    $order = ($this->rewardCheckout)();
+    ($this->rewardPay)($order);
+    expect($this->wallet->currentBalance($this->walletOwner))->toBe(10.0);
+    $this->wallet->addRewardAmountIdempotent($this->walletOwner, -5, 'offline_fixture', 'spent', 'redeem');
+    ($this->rewardPay)($order);
+    expect($this->wallet->currentBalance($this->walletOwner))->toBe(5.0)
+        ->and(data_get($order->payments()->sole()->metadata, 'native_rewards.posted_cents'))->toBe(10);
+});
+
+test('native rewards protect fractional legacy balances from rounding past a wallet cap or below zero', function (): void {
+    config(['managed_website.store_rewards_enabled' => true]);
+    configureOfflineRewardsStore($this);
+    $this->wallet->addRewardAmountIdempotent($this->walletOwner, 9.901, 'offline_fixture', 'prior');
+    $order = ($this->rewardCheckout)();
+    ($this->rewardPay)($order);
+    expect($this->wallet->currentBalance($this->walletOwner))->toBe(9.991);
+    $this->wallet->addRewardAmountIdempotent($this->walletOwner, -9.905, 'offline_fixture', 'legacy-adjustment', 'adjustment');
+    ($this->rewardRefund)($order, 2000);
+    expect($this->wallet->currentBalance($this->walletOwner))->toBe(0.086)
+        ->and(data_get($order->payments()->sole()->metadata, 'native_rewards.status'))->toBe('balance_review');
+});
+
+test('native rewards rollback a failed ledger operation independently of the verified sale and recover on replay', function (): void {
+    config(['managed_website.store_rewards_enabled' => true]);
+    configureOfflineRewardsStore($this);
+    $order = ($this->rewardCheckout)();
+    $broken = Mockery::mock(CandleCashService::class);
+    $broken->shouldReceive('addRewardAmountIdempotent')->once()->andReturnUsing(function (...$args) {
+        $this->wallet->addRewardAmountIdempotent(...$args);
+        throw new RuntimeException('Fictional failure after wallet write');
+    });
+    app()->instance(CandleCashService::class, $broken);
+    expect(fn () => ($this->rewardPay)($order))->toThrow(RuntimeException::class, 'Fictional failure');
+    app()->instance(CandleCashService::class, $this->wallet);
+    expect($order->fresh()->payment_status)->toBe('paid')
+        ->and(CandleCashTransaction::query()->count())->toBe(0)
+        ->and(data_get($order->payments()->sole()->metadata, 'native_rewards.status'))->toBe('pending');
+    ($this->rewardPay)($order);
+    expect($this->wallet->currentBalance($this->walletOwner))->toBe(0.6)
+        ->and(CandleCashTransaction::query()->count())->toBe(1)
+        ->and(WebsiteInventoryMovement::query()->where('reason', 'website_sale')->count())->toBe(1);
+});
+
 test('the dedicated database worker sends one refund MIME after native payment and refund confirmation', function (): void {
-    config()->set(['managed_website.publishing_enabled' => true,
-        'managed_website.order_notifications_enabled' => true, 'managed_website.order_notifications_tenant_ids' => [$this->tenant->id],
-        'managed_website.order_notifications_sender_approved' => true, 'managed_website.order_notifications_mailer' => 'receipt_queue_test',
-        'managed_website.order_notifications_from_address' => 'orders@everbranch.example', 'managed_website.order_notifications_from_name' => 'Fictional order updates',
-        'mail.mailers.receipt_queue_test' => ['transport' => 'array']]);
-    $websites = app(ManagedWebsiteService::class);
-    $websites->applyTheme($this->site, 'outdoor-elements', $this->actor);
-    $websites->publish($this->site->fresh(), $this->actor);
+    $work = ($this->receiptWorker)();
     $order = ($this->pay)();
     $this->payments->refund($order, $this->actor, 2000, '', (string) Str::uuid());
     $notices = WebsiteOrderNotification::query()->where('website_order_id', $order->id)->get();
     expect($notices)->toHaveCount(2)->and($notices->pluck('status')->unique()->all())->toBe(['queued']);
-    expect(Illuminate\Support\Facades\DB::table('jobs')->where('queue', 'website-order-notifications')->count())->toBe(2);
-    for ($job = 0; $job < 2; $job++) {
-        $this->artisan('queue:work', ['connection' => 'website_order_notifications', '--queue' => 'website-order-notifications', '--once' => true, '--tries' => 1, '--timeout' => 90])
-            ->assertSuccessful();
-    }
+    expect(DB::table('jobs')->where('queue', 'website-order-notifications')->count())->toBe(2);
+    $work();
+    $work();
     expect(WebsiteOrderNotification::query()->where('kind', 'confirmed')->sole()->status)->toBe('superseded')
         ->and(WebsiteOrderNotification::query()->where('kind', 'refund_confirmed')->sole()->status)->toBe('accepted')
-        ->and(Illuminate\Support\Facades\DB::table('jobs')->where('queue', 'website-order-notifications')->count())->toBe(0);
+        ->and(DB::table('jobs')->where('queue', 'website-order-notifications')->count())->toBe(0);
     $messages = Mail::mailer('receipt_queue_test')->getSymfonyTransport()->messages();
     expect($messages)->toHaveCount(1);
     $message = $messages->first()->getOriginalMessage();
@@ -481,7 +914,7 @@ test('public recovery uses only the current host and session cart and hides a se
     $host = 'https://payment-pilot.theeverbranch.com';
     $this->withSession(['website_cart_'.$this->site->id => $this->cart->token]);
     $this->get($host.'/cart')->assertOk()->assertSeeText('Resume secure checkout')->assertSeeText('Cancel open checkout')->assertDontSee('id="website-checkout"', false);
-    $this->post($host.'/checkout/website/resume')->assertRedirect('https://checkout.stripe.com/c/pay/cs_fixture_1');
+    $this->post($host.'/checkout/website/resume')->assertRedirect('https://checkout.stripe.com/c/pay/cs_fixture_'.WebsitePayment::query()->sole()->id);
     $this->tenant->paymentAccount()->update(['provider_account_id' => 'acct_changed']);
     $this->post($host.'/checkout/website/resume')->assertStatus(423);
     $this->withSession(['website_cart_'.$this->site->id => 'a-foreign-cart-token']);
@@ -567,7 +1000,8 @@ test('reconciliation recovers the hosted URL after a lost creation response', fu
     expect($this->begin)->toThrow(ValidationException::class);
     $this->artisan('website:reconcile-payments')->assertSuccessful();
     $result = ($this->begin)();
-    expect($result['url'])->toBe('https://checkout.stripe.com/c/pay/cs_fixture_1')->and(WebsitePayment::query()->count())->toBe(1);
+    expect($result['url'])->toBe('https://checkout.stripe.com/c/pay/cs_fixture_'.$result['order']->payments()->sole()->id)
+        ->and(WebsitePayment::query()->count())->toBe(1);
     expect($this->sessionRequests)->toHaveCount(1);
 });
 

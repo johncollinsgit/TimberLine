@@ -4,6 +4,7 @@ namespace App\Services\ManagedWebsite;
 
 use App\Mail\WebsiteQuoteReplyMail;
 use App\Models\FormSubmission;
+use App\Models\MarketingProfile;
 use App\Models\MessagingConversation;
 use App\Models\Tenant;
 use App\Models\TenantSite;
@@ -11,6 +12,7 @@ use App\Models\User;
 use App\Models\WebsiteCustomer;
 use App\Models\WebsiteOrder;
 use App\Models\WebsiteOrderNotification;
+use App\Services\Marketing\CustomerCommerceSnapshotService;
 use App\Services\Tenancy\TenantModuleAccessResolver;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
@@ -60,33 +62,45 @@ class WebsiteInbox
             ->where(fn ($q) => $q->whereNull('normalized_payload->page_id')->orWhereIn('normalized_payload->page_id', $site->pages()->select('id')));
     }
 
-    private function notices(TenantSite $site)
+    private function notices(TenantSite $site, ?MarketingProfile $contact = null)
     {
-        return WebsiteOrderNotification::query()->forTenantId($site->tenant_id)->whereIn('website_order_id',
-            WebsiteOrder::query()->withoutPosSimulation()->forTenantId($site->tenant_id)->where('tenant_site_id', $site->id)->select('id'));
+        $orders = $contact
+            ? app(CustomerCommerceSnapshotService::class)->websiteOrdersForProfile($contact, $site)
+            : WebsiteOrder::query()->withoutPosSimulation()->forTenantId($site->tenant_id)->where('tenant_site_id', $site->id);
+
+        return WebsiteOrderNotification::query()->forTenantId($site->tenant_id)
+            ->whereIn('website_order_id', $orders->select('id'));
     }
 
-    public function items(TenantSite $site, User $actor, array $filters)
+    public function items(TenantSite $site, User $actor, array $filters, ?MarketingProfile $contact = null)
     {
+        abort_if($contact && (int) $contact->tenant_id !== (int) $site->tenant_id, 404);
         $kind = $filters['kind'] ?? 'all';
         $view = $filters['view'] ?? 'all';
         $search = trim($filters['q'] ?? '');
         $like = '%'.str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $search).'%';
         $forms = $this->forms($site)->selectRaw("id as item_id, 'form' as item_source, submitted_at as received")
+            // Match the sender for display only. A submitted email cannot link accounts or orders.
+            ->when($contact, fn ($q) => filled($contact->email)
+                ? $q->whereRaw('LOWER(TRIM(submitter_email)) = ?', [strtolower(trim($contact->email))])
+                : $q->whereRaw('1 = 0'))
             ->when($kind === 'order', fn ($q) => $q->whereRaw('1 = 0'))
             ->when($kind === 'quote', fn ($q) => $q->where('source', 'managed_website_quote'))
             ->when($kind === 'quote' && isset($filters['submission']), fn ($q) => $q->whereKey($filters['submission']))
             ->when($kind === 'inquiry', fn ($q) => $q->where('source', 'managed_website'))
             ->when($search !== '', fn ($q) => $q->where(fn ($items) => $items
                 ->whereRaw("submitter_name LIKE ? ESCAPE '!'", [$like])->orWhereRaw("submitter_email LIKE ? ESCAPE '!'", [$like])
-                ->orWhereRaw("submitter_phone LIKE ? ESCAPE '!'", [$like])->orWhereRaw("payload LIKE ? ESCAPE '!'", [$like])));
+                ->orWhereRaw("submitter_phone LIKE ? ESCAPE '!'", [$like])->orWhereRaw("payload LIKE ? ESCAPE '!'", [$like])
+                ->orWhereRaw("json_extract(metadata, '$.reply_history') LIKE ? ESCAPE '!'", [$like])));
         $feed = $forms->toBase();
+        $visibleNotices = null;
         if (in_array($kind, ['all', 'order'], true) && $this->orders->canManage($site->tenant, $actor)) {
             $orders = WebsiteOrder::query()->withoutPosSimulation()->forTenantId($site->tenant_id)->where('tenant_site_id', $site->id)
                 ->where(fn ($q) => $q->whereRaw("number LIKE ? ESCAPE '!'", [$like])->orWhereIn('website_customer_id',
                     WebsiteCustomer::query()->forTenantId($site->tenant_id)->where(fn ($c) => $c->whereRaw("email LIKE ? ESCAPE '!'", [$like])
                         ->orWhereRaw("first_name LIKE ? ESCAPE '!'", [$like])->orWhereRaw("last_name LIKE ? ESCAPE '!'", [$like]))->select('id')));
-            $notices = $this->notices($site)->selectRaw("id as item_id, 'order' as item_source, created_at as received")
+            $visibleNotices = $this->notices($site, $contact);
+            $notices = (clone $visibleNotices)->selectRaw("id as item_id, 'order' as item_source, created_at as received")
                 ->when($search !== '', fn ($q) => $q->where(fn ($items) => $items
                     ->whereRaw("kind LIKE ? ESCAPE '!'", [$like])->orWhereIn('website_order_id', $orders->select('id'))));
             $feed->unionAll($notices->toBase());
@@ -101,7 +115,7 @@ class WebsiteInbox
 
         $rows = $records->getCollection();
         $submissions = $this->forms($site)->whereIn('id', $rows->where('item_source', 'form')->pluck('item_id'))->get()->keyBy('id');
-        $messages = $this->notices($site)->whereIn('id', $rows->where('item_source', 'order')->pluck('item_id'))->get()->keyBy('id');
+        $messages = $visibleNotices?->whereIn('id', $rows->where('item_source', 'order')->pluck('item_id'))->get()->keyBy('id') ?? collect();
         $records->setCollection($rows->map(function ($row) use ($submissions, $messages) {
             $row->record = ($row->item_source === 'form' ? $submissions : $messages)->get($row->item_id);
 

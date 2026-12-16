@@ -317,8 +317,9 @@ class WebsiteCommerceService
             ]);
             $nextQuantity = (int) ($item->quantity ?? 0) + $quantity;
             abort_if($nextQuantity > 20, 422, 'Choose a quantity from 1 to 20.');
-            if ($locked->product?->track_inventory && $locked->inventory_quantity !== null && $nextQuantity > $locked->inventory_quantity) {
-                throw ValidationException::withMessages(['quantity' => 'Only '.$locked->inventory_quantity.' available.']);
+            $available = $locked->availableStock($locked->product->track_inventory, true);
+            if ($available !== null && $nextQuantity > $available) {
+                throw ValidationException::withMessages(['quantity' => 'Only '.$available.' available.']);
             }
             $item->quantity = $nextQuantity;
             $item->save();
@@ -342,10 +343,11 @@ class WebsiteCommerceService
                 $item->delete();
             } else {
                 abort_unless($quantity > 0 && $quantity <= 20, 422, 'Choose a quantity from 1 to 20.');
-                $variant = $item->variant()->with('product')->firstOrFail();
+                $variant = $item->variant()->with('product')->lockForUpdate()->firstOrFail();
                 abort_unless($variant->is_available && $variant->product?->status === 'active', 422, 'This item is not available.');
-                if ($variant->product->track_inventory && $variant->inventory_quantity !== null && $quantity > $variant->inventory_quantity) {
-                    throw ValidationException::withMessages(['quantity' => 'Only '.$variant->inventory_quantity.' available.']);
+                $available = $variant->availableStock($variant->product->track_inventory, true);
+                if ($available !== null && $quantity > $available) {
+                    throw ValidationException::withMessages(['quantity' => 'Only '.$available.' available.']);
                 }
                 $item->forceFill(['quantity' => $quantity])->save();
             }

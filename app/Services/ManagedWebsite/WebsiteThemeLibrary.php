@@ -148,6 +148,7 @@ class WebsiteThemeLibrary
         }
         $existing = $site->pages()->where('tenant_id', $site->tenant_id)->lockForUpdate()->get()
             ->keyBy(fn ($page) => WebsitePageAddresses::slug($site, $page));
+        $manifest = WebsitePageAddresses::retarget($manifest, WebsitePageAddresses::currentPaths($site, $existing));
         $this->websites->assertTrialPageCapacity($site, count(array_diff(array_column($manifest['pages'], 'slug'), $existing->keys()->all())));
         $this->store($site, $actor, $this->snapshot($site), 'Before '.$manifest['name'].' · '.now()->format('M j, H:i'));
         foreach ($manifest['pages'] as $definition) {

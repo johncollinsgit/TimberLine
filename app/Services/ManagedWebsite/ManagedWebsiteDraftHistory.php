@@ -129,7 +129,8 @@ class ManagedWebsiteDraftHistory
             abort_unless((int) $page->draft_version_id === $expected, 409, 'This page changed. Reload its history before restoring.');
             abort_if($sourceId === $expected, 409, 'That version is already the current draft.');
             $source = TenantSitePageVersion::query()->whereKey($sourceId)->where('tenant_id', $site->tenant_id)->where('tenant_site_id', $site->id)->where('tenant_site_page_id', $page->id)->whereIn('status', ['draft', 'published'])->firstOrFail();
-            $restored = $websites->saveDraft($site, $page, ['title' => $source->title, 'blocks' => $source->blocks, 'seo' => $source->seo], $actor);
+            $paths = WebsitePageAddresses::currentPaths($site, $site->pages()->where('tenant_id', $site->tenant_id)->get());
+            $restored = $websites->saveDraft($site, $page, ['title' => $source->title, 'blocks' => WebsitePageAddresses::retarget($source->blocks, $paths), 'seo' => $source->seo], $actor);
             $websites->recordEvent($site, $page, $actor, 'page.draft_restored', ['source_version_id' => $sourceId, 'version_id' => $restored->id]);
 
             return $restored;
@@ -148,7 +149,9 @@ class ManagedWebsiteDraftHistory
             abort_unless((int) $site->draft_site_version_id === $expected, 409, 'Website settings changed. Reload history before restoring.');
             abort_if($sourceId === $expected, 409, 'That version is already the current draft.');
             $source = TenantSiteVersion::query()->whereKey($sourceId)->where('tenant_id', $site->tenant_id)->where('tenant_site_id', $site->id)->whereIn('status', ['draft', 'published'])->firstOrFail();
-            $restored = $websites->saveSiteDraft($site, ['settings' => $source->settings, 'navigation' => $source->navigation, 'seo' => $source->seo, 'source_manifest' => $source->source_manifest], $actor);
+            $paths = WebsitePageAddresses::currentPaths($site, $site->pages()->where('tenant_id', $site->tenant_id)->get());
+            $settings = WebsitePageAddresses::retarget(['settings' => $source->settings, 'navigation' => $source->navigation], $paths);
+            $restored = $websites->saveSiteDraft($site, $settings + ['seo' => $source->seo, 'source_manifest' => $source->source_manifest], $actor);
             $websites->recordEvent($site, null, $actor, 'site.draft_restored', ['source_site_version_id' => $sourceId, 'site_version_id' => $restored->id]);
 
             return $restored;

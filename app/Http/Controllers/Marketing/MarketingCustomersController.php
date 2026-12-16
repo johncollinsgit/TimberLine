@@ -25,6 +25,8 @@ use App\Models\SquareCustomer;
 use App\Models\SquareOrder;
 use App\Models\SquarePayment;
 use App\Models\Tenant;
+use App\Services\Billing\SelfServiceOffer;
+use App\Services\Billing\SelfServicePurchaseEligibility;
 use App\Services\FieldService\FieldServiceWorkProfileService;
 use App\Services\Marketing\BirthdayEmailDeliveryStatusNormalizer;
 use App\Services\Marketing\BirthdayProfileService;
@@ -42,7 +44,9 @@ use App\Services\Marketing\MarketingProfileScoreService;
 use App\Services\Marketing\MarketingSegmentEvaluator;
 use App\Services\Marketing\MarketingWishlistService;
 use App\Services\Marketing\ShopifyBirthdayMetafieldService;
+use App\Services\Marketing\StoreContacts;
 use App\Services\Tenancy\TenantDisplayLabelResolver;
+use App\Services\Tenancy\TenantModuleAccessResolver;
 use App\Support\Marketing\MarketingIdentityNormalizer;
 use App\Support\Marketing\MarketingSectionRegistry;
 use Carbon\CarbonInterface;
@@ -80,11 +84,94 @@ class MarketingCustomersController extends Controller
         protected MarketingEmailDeliveryProviderContext $emailDeliveryProviderContextResolver
     ) {}
 
+    private function storeDirectory(?int $tenantId): bool
+    {
+        return $tenantId && (SelfServiceOffer::forTenant($tenantId)['key'] ?? null) === 'store';
+    }
+
+    private function canTransferContacts(int $tenantId): bool
+    {
+        return $this->storeDirectory($tenantId) && app(SelfServicePurchaseEligibility::class)->paidForTenant($tenantId)
+            && app(TenantModuleAccessResolver::class)->canAccess($tenantId, 'customers');
+    }
+
+    private function createStoreContact(array $contact, int $tenantId, int $actorId): MarketingProfile
+    {
+        return $this->finalizeCustomerCreateWizard([
+            'identity' => $contact,
+            'context' => ['customer_context' => 'retail'],
+            'additional' => ['notes' => $contact['notes']],
+        ], $actorId, $tenantId);
+    }
+
+    public function previewContacts(Request $request, StoreContacts $contacts): View
+    {
+        $tenantId = $this->requireTenantId($request);
+        abort_unless($this->canTransferContacts($tenantId), 403);
+        $request->validate(['file' => ['required', 'file', 'extensions:csv', 'max:1024']]);
+        $preview = $contacts->preview($request->file('file'), $tenantId, $request->user()->id);
+
+        return view('marketing.customers.store-preview', compact('preview'));
+    }
+
+    public function importContacts(Request $request, StoreContacts $contacts): RedirectResponse
+    {
+        $tenantId = $this->requireTenantId($request);
+        abort_unless($this->canTransferContacts($tenantId), 403);
+        $data = $request->validate(['token' => 'required|uuid', 'confirmed' => 'accepted']);
+        $actorId = $request->user()->id;
+        try {
+            $count = $contacts->commit($tenantId, $actorId, $data['token'],
+                fn ($contact) => $this->createStoreContact($contact, $tenantId, $actorId));
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            return redirect()->route('marketing.customers')->withErrors($e->errors());
+        }
+
+        return redirect()->route('marketing.customers')->with('status', trans_choice(':count customer imported.|:count customers imported.', $count));
+    }
+
+    public function exportContacts(Request $request, StoreContacts $contacts): StreamedResponse
+    {
+        $tenantId = $this->requireTenantId($request);
+        abort_unless($this->canTransferContacts($tenantId), 403);
+
+        return $contacts->export($this->storeQuery($tenantId, $this->normalizeIndexFilters($request)));
+    }
+
+    private function storeQuery(int $tenantId, array $filters): Builder
+    {
+        $search = $filters['search'];
+        $filters['search'] = '';
+        $query = $this->customerIndexQuery($filters, $tenantId)->whereNull('merged_into_profile_id');
+        if ($search === '') {
+            return $query;
+        }
+        $like = '%'.str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $search).'%';
+        $fullName = DB::getDriverName() === 'sqlite'
+            ? "trim(coalesce(first_name,'') || ' ' || coalesce(last_name,''))"
+            : "trim(concat_ws(' ', first_name, last_name))";
+
+        return $query->where(function ($q) use ($fullName, $like, $search) {
+            $q->whereRaw("$fullName LIKE ? ESCAPE '!'", [$like])
+                ->orWhereRaw("email LIKE ? ESCAPE '!'", [$like])->orWhereRaw("phone LIKE ? ESCAPE '!'", [$like])
+                ->orWhereRaw("notes LIKE ? ESCAPE '!'", [$like]);
+            if ($phone = $this->identityNormalizer->normalizePhone($search)) {
+                $q->orWhereIn('normalized_phone', $this->identityNormalizer->phoneMatchCandidates($phone));
+            }
+        });
+    }
+
     public function index(Request $request): View
     {
         $tenantId = $this->currentTenantId($request);
         $operationalDirectory = $this->usesOperationalCustomerDirectory($request);
         $filters = $this->normalizeIndexFilters($request);
+        if ($this->storeDirectory($tenantId)) {
+            $paid = $this->canTransferContacts($tenantId);
+            $customers = $this->storeQuery($tenantId, $filters)->orderBy('id')->paginate($filters['per_page'])->withQueryString();
+
+            return view('marketing.customers.store-index', compact('customers', 'filters', 'paid'));
+        }
         $totalProfiles = MarketingProfile::query()
             ->forTenantId($tenantId)
             ->whereNull('archived_at')
@@ -486,8 +573,11 @@ class MarketingCustomersController extends Controller
 
     public function create(Request $request): View
     {
+        if ($this->storeDirectory($this->currentTenantId($request))) {
+            return view('marketing.customers.store-create', ['matches' => collect(), 'contact' => []]);
+        }
         if ($request->boolean('reset')) {
-            $request->session()->forget('marketing.customers.create_wizard');
+            $request->session()->forget('marketing.customers.create_wizard.'.auth()->id().'.'.($this->currentTenantId($request) ?? 'global'));
         }
 
         $step = $this->normalizeCreateWizardStep((int) $request->query('step', 1));
@@ -506,8 +596,25 @@ class MarketingCustomersController extends Controller
         ]);
     }
 
-    public function storeCreate(Request $request): RedirectResponse
+    public function storeCreate(Request $request): RedirectResponse|View
     {
+        $tenantId = $this->currentTenantId($request);
+        if ($this->storeDirectory($tenantId)) {
+            $contacts = app(StoreContacts::class);
+            $contact = $contacts->contact($request->only('first_name', 'last_name', 'email', 'phone', 'notes'));
+
+            return DB::transaction(function () use ($tenantId, $request, $contacts, $contact) {
+                Tenant::query()->lockForUpdate()->findOrFail($tenantId);
+                $matches = $contacts->matches($tenantId, $contact);
+                if ($matches->isNotEmpty()) {
+                    return view('marketing.customers.store-create', compact('matches', 'contact'));
+                }
+                $profile = $this->createStoreContact($contact, $tenantId, $request->user()->id);
+
+                return redirect()->route('marketing.customers.show', $profile)
+                    ->with('toast', ['style' => 'success', 'message' => 'Customer saved.']);
+            });
+        }
         $step = $this->normalizeCreateWizardStep((int) $request->input('step', 1));
         $direction = (string) $request->input('direction', 'next');
         $wizardState = $this->customerCreateWizardState($request);
@@ -634,13 +741,13 @@ class MarketingCustomersController extends Controller
             actorId: auth()->id(),
             tenantId: $this->currentTenantId($request)
         );
-        $request->session()->forget('marketing.customers.create_wizard');
+        $request->session()->forget('marketing.customers.create_wizard.'.auth()->id().'.'.($this->currentTenantId($request) ?? 'global'));
 
         return redirect()
             ->route('marketing.customers.show', $profile)
             ->with('toast', [
                 'style' => 'success',
-                'message' => 'Customer saved in the canonical profile layer.',
+                'message' => 'Customer saved.',
             ]);
     }
 
@@ -1137,9 +1244,10 @@ class MarketingCustomersController extends Controller
         return back()->with('status', 'Customer source connected. Purchase records remain in their original system.');
     }
 
-    public function bulkArchive(Request $request): JsonResponse
+    public function bulkArchive(Request $request): JsonResponse|RedirectResponse
     {
-        if (! $this->usesOperationalCustomerDirectory($request)) {
+        $store = $this->storeDirectory($this->currentTenantId($request));
+        if ($store ? ! $this->canTransferContacts($this->requireTenantId($request)) : ! $this->usesOperationalCustomerDirectory($request)) {
             abort(404);
         }
 
@@ -1155,8 +1263,15 @@ class MarketingCustomersController extends Controller
         $affected = MarketingProfile::query()
             ->forTenantId($tenantId)
             ->whereIn('id', $profileIds->all())
+            ->when($store, fn ($q) => $q->whereNull('merged_into_profile_id'))
             ->when($archiving, fn (Builder $query) => $query->whereNull('archived_at'), fn (Builder $query) => $query->whereNotNull('archived_at'))
             ->update(['archived_at' => $archiving ? now() : null, 'updated_at' => now()]);
+
+        if ($store && ! $request->expectsJson()) {
+            return back()->with('status', $affected
+                ? ($archiving ? 'Customer archived. You can restore them from Archived.' : 'Customer restored.')
+                : 'No changes were needed.');
+        }
 
         return response()->json([
             'affected' => $affected,
@@ -1906,6 +2021,43 @@ class MarketingCustomersController extends Controller
         $email = trim((string) ($data['email'] ?? ''));
         $phone = trim((string) ($data['phone'] ?? ''));
 
+        if ($this->storeDirectory($this->currentTenantId($request))) {
+            $tenantId = $this->requireTenantId($request);
+            DB::transaction(function () use ($tenantId, $marketingProfile, $data) {
+                Tenant::query()->lockForUpdate()->findOrFail($tenantId);
+                $current = MarketingProfile::query()->forTenantId($tenantId)
+                    ->whereNull('merged_into_profile_id')->lockForUpdate()->findOrFail($marketingProfile->id);
+                $changes = $data;
+                $contact = app(StoreContacts::class);
+                $updates = [];
+                foreach (['email' => 'normalizeEmail', 'phone' => 'normalizePhone'] as $field => $method) {
+                    if (! array_key_exists($field, $changes) || $changes[$field] === $current->$field) {
+                        continue;
+                    }
+                    $normalized = $this->identityNormalizer->$method($changes[$field]);
+                    if (filled($changes[$field]) && ! $normalized) {
+                        throw \Illuminate\Validation\ValidationException::withMessages([$field => "Check the {$field} before saving."]);
+                    }
+                    $changes['normalized_'.$field] = $normalized;
+                    if ($normalized !== $this->identityNormalizer->$method($current->$field)) {
+                        $updates['normalized_'.$field] = $normalized;
+                        // Consent for one recipient never transfers to a different address.
+                        $changes[$field === 'phone' ? 'accepts_sms_marketing' : 'accepts_email_marketing'] = false;
+                    }
+                }
+                if ($updates && $contact->matches($tenantId, $updates + ['normalized_phone' => null, 'normalized_email' => null], $current->id)->isNotEmpty()) {
+                    throw \Illuminate\Validation\ValidationException::withMessages(['email' => 'That email or phone belongs to another customer. Review their profile first.']);
+                }
+                $current->fill($changes);
+                if (! filled($current->email) && ! filled($current->phone) && $updates) {
+                    throw \Illuminate\Validation\ValidationException::withMessages(['email' => 'Keep an email address or phone number.']);
+                }
+                $current->save();
+            });
+
+            return redirect()->route('marketing.customers.show', $marketingProfile)->with('toast', ['style' => 'success', 'message' => 'Customer saved.']);
+        }
+
         $marketingProfile->forceFill([
             'first_name' => trim((string) ($data['first_name'] ?? '')) ?: null,
             'last_name' => trim((string) ($data['last_name'] ?? '')) ?: null,
@@ -2384,7 +2536,7 @@ class MarketingCustomersController extends Controller
      */
     protected function customerCreateWizardState(Request $request): array
     {
-        $stored = $request->session()->get('marketing.customers.create_wizard', []);
+        $stored = $request->session()->get('marketing.customers.create_wizard.'.auth()->id().'.'.($this->currentTenantId($request) ?? 'global'), []);
         $stored = is_array($stored) ? $stored : [];
 
         return [
@@ -2400,7 +2552,7 @@ class MarketingCustomersController extends Controller
      */
     protected function persistCustomerCreateWizardState(Request $request, array $state): void
     {
-        $request->session()->put('marketing.customers.create_wizard', $state);
+        $request->session()->put('marketing.customers.create_wizard.'.auth()->id().'.'.($this->currentTenantId($request) ?? 'global'), $state);
     }
 
     protected function normalizeCreateWizardStep(int $step): int

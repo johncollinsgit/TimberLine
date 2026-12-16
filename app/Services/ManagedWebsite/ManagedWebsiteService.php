@@ -49,15 +49,21 @@ class ManagedWebsiteService
         abort_unless(is_array($theme), 422, 'That website theme is not available.');
 
         return DB::transaction(function () use ($site, $theme, $actor): TenantSite {
-            $existing = $site->pages()->pluck('slug')->all();
-            $additional = count(array_diff(array_unique(array_column((array) $theme['pages'], 'slug')), $existing));
+            $existing = $site->pages()->where('tenant_id', $site->tenant_id)->lockForUpdate()->get()
+                ->keyBy(fn ($page) => WebsitePageAddresses::slug($site, $page));
+            $theme = WebsitePageAddresses::retarget($theme, WebsitePageAddresses::currentPaths($site, $existing));
+            $additional = count(array_diff(array_unique(array_column((array) $theme['pages'], 'slug')), $existing->keys()->all()));
             $this->assertTrialPageCapacity($site, $additional);
             $navigation = [];
             foreach ((array) $theme['pages'] as $definition) {
-                $page = TenantSitePage::query()->firstOrCreate(
-                    ['tenant_site_id' => $site->id, 'slug' => (string) $definition['slug']],
-                    ['tenant_id' => $site->tenant_id, 'page_type' => $definition['page_type'], 'title' => $definition['title'], 'is_navigation_visible' => true]
-                );
+                $page = $existing->get($definition['slug']);
+                if ($page && WebsitePageAddresses::hidden($site, $page)) {
+                    throw ValidationException::withMessages(['theme' => 'Restore the archived page at /'.$definition['slug'].' before using this design.']);
+                }
+                $page ??= $site->pages()->create([
+                    'tenant_id' => $site->tenant_id, 'slug' => $definition['slug'], 'page_type' => $definition['page_type'],
+                    'title' => $definition['title'], 'is_navigation_visible' => true,
+                ]);
                 $page->forceFill(['title' => $definition['title'], 'page_type' => $definition['page_type'], 'is_navigation_visible' => true])->save();
                 $this->saveDraft($site, $page, ['title' => $definition['title'], 'blocks' => $definition['blocks'], 'seo' => $definition['seo']], $actor);
                 $navigation[] = ['label' => $definition['title'], 'url' => $definition['slug'] === '/' ? '/' : '/'.ltrim($definition['slug'], '/'), 'type' => 'page'];

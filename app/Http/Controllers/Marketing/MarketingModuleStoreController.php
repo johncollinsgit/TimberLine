@@ -50,6 +50,10 @@ class MarketingModuleStoreController extends Controller
             $billingPortal = route('billing.portal', ['tenant' => $tenant->slug]);
         }
 
+        $hostedReady = (bool) data_get($billingStep, 'readiness.hosted_billing_enabled', false)
+            && (bool) data_get($billingStep, 'readiness.stripe_secret_format_valid', false);
+        $canViewAgreement = $financialAccess->allows($request->user(), $tenantId) && $canRequestSoftware;
+
         return view('marketing.modules', [
             'branchTenant' => $tenant,
             'offerName' => $offer['name'] ?? null,
@@ -61,14 +65,31 @@ class MarketingModuleStoreController extends Controller
             'currentSection' => $sections['modules'],
             'sections' => $this->buildNavigation($sections),
             'moduleStorePayload' => $storePayload,
-            'hostedBillingReady' => (bool) data_get($billingStep, 'readiness.hosted_billing_enabled', false)
-                && (bool) data_get($billingStep, 'readiness.stripe_secret_format_valid', false),
+            'hostedBillingReady' => $hostedReady,
+            'eligibleAddons' => $hostedReady && $canViewAgreement && $tenant instanceof Tenant
+                ? $this->hostedAddonKeys($tenant)
+                : [],
             'canManageBranches' => Gate::allows('mutate-tenant-module-store', $tenantId),
             'canRequestSoftware' => $canRequestSoftware,
-            'canViewAgreement' => $financialAccess->allows($request->user(), $tenantId) && $canRequestSoftware,
+            'canViewAgreement' => $canViewAgreement,
             'premiumProducts' => $premiumSummary['products'],
             'premiumSummaryKnown' => $premiumSummary['known'],
         ]);
+    }
+
+    /** @return list<string> */
+    private function hostedAddonKeys(Tenant $tenant): array
+    {
+        // Match StripeHostedBillingService's persisted plan key. Display aliases can resolve to a different plan.
+        $plan = strtolower(trim((string) $tenant->accessProfile()->value('plan_key')));
+        if ($plan === '') {
+            $plan = strtolower(trim((string) config('module_catalog.defaults.plan', 'starter')));
+        }
+        $eligible = collect(config('module_catalog.plans.'.$plan.'.eligible_addons', []))
+            ->map(fn (string $key) => strtolower(trim($key)))
+            ->filter(fn (string $key) => filled(config('module_catalog.addons.'.$key.'.stripe.recurring_price_lookup_key')));
+
+        return $eligible->diff($tenant->accessAddons()->where('enabled', true)->pluck('addon_key'))->values()->all();
     }
 
     public function menu(Request $request, string $moduleKey, BranchMenuPreferences $preferences, UnifiedAppNavigationService $navigation): RedirectResponse
@@ -101,7 +122,10 @@ class MarketingModuleStoreController extends Controller
         );
 
         return redirect()
-            ->route('marketing.modules', ['module' => strtolower(trim((string) $request->validated('moduleKey', $moduleKey)))])
+            ->route('marketing.modules', [
+                'module' => strtolower(trim((string) $request->validated('moduleKey', $moduleKey))),
+                'tenant' => $request->has('tenant') ? $request->attributes->get('current_tenant')?->slug : null,
+            ])
             ->with(($result['ok'] ?? false) ? 'toast' : 'toast', [
                 'style' => ($result['ok'] ?? false) ? 'success' : 'warning',
                 'message' => (string) ($result['message'] ?? 'Module action completed.'),
@@ -152,7 +176,10 @@ class MarketingModuleStoreController extends Controller
         }
 
         return redirect()
-            ->route('marketing.modules', ['module' => strtolower(trim((string) $request->validated('moduleKey', $moduleKey)))])
+            ->route('marketing.modules', [
+                'module' => strtolower(trim((string) $request->validated('moduleKey', $moduleKey))),
+                'tenant' => $request->has('tenant') ? $request->attributes->get('current_tenant')?->slug : null,
+            ])
             ->with('toast', [
                 'style' => ($result['ok'] ?? false) ? 'success' : 'warning',
                 'message' => (string) ($result['message'] ?? 'Module request completed.'),

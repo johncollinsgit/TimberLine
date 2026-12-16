@@ -14,7 +14,14 @@
             $savedThemeKey = data_get($site?->draftSiteVersion?->settings ?? $site?->settings, 'theme_key', 'custom');
             $selectedThemeKey = old('theme_key', $site ? $savedThemeKey : ($recommendedThemeKey ?? data_get($themes, '0.key')));
         @endphp
-        <div class="mx-auto max-w-6xl space-y-5 pb-12">
+        <div class="eb-website-overview mx-auto max-w-6xl space-y-5 pb-12">
+            @php
+                $showStoreMenu = $site && $canViewDrafts && data_get($retailGuide ?? [], 'can_manage_catalog', true)
+                    && app(\App\Services\ManagedWebsite\StoreReadiness::class)->isStore($tenant);
+            @endphp
+            @if($showStoreMenu)
+                @include('managed-website.catalog.nav', ['trialCatalog' => $privateTrial, 'canEdit' => $isEditorEnabled])
+            @endif
             @if(session('status'))<div class="border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-950" role="status">{{ session('status') }}</div>@endif
             @if($errors->any())
                 <div class="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950" role="alert">
@@ -63,7 +70,10 @@
                 <section class="eb-admin-panel p-5" aria-label="Website status">
                     <div class="flex flex-wrap items-start justify-between gap-3">
                         <div>
-                            <p class="text-xs font-bold uppercase tracking-widest text-emerald-800">Website status</p>
+                            <p class="sr-only">Website status</p>
+                            @unless($draftTheme?->thumbnail_path || $previewPage)
+                                <p class="break-all text-sm text-zinc-600">{{ parse_url($platformUrl, PHP_URL_HOST) }}</p>
+                            @endunless
                             <h2 class="mt-1 text-xl font-semibold text-zinc-950">{{ $publishedHomeAvailable ? 'Your homepage is published' : ($site->public_enabled ? ($displayOff ? 'Website saved · Public display off' : 'Public homepage unavailable') : 'Your draft is private') }}</h2>
                             <p class="mt-1 max-w-xl text-sm leading-6 text-zinc-600">
                                 @if($publishedHomeAvailable)
@@ -75,7 +85,7 @@
                                 @elseif($privateTrial)
                                     Preview your pages here. Activate your plan when you’re ready to publish.
                                 @elseif($remainingSteps->isNotEmpty())
-                                    Next up · {{ $remainingSteps->first()['label'] }}. Review the checklist before publishing.
+                                    Next up · {{ $remainingSteps->first()['label'] }}
                                 @else
                                     Check the private preview on your phone and computer before publishing.
                                 @endif
@@ -104,12 +114,13 @@
                     <a class="eb-admin-button" href="#website-pages">Pages</a>
                     @if($isEditorEnabled)<a class="eb-admin-button" href="#theme-library-heading">Design</a>@endif
                     @unless($privateTrial)
-                        @if($isEditorEnabled && data_get($retailGuide ?? [], 'can_manage_catalog', true))
+                        @if(!$showStoreMenu && $isEditorEnabled && data_get($retailGuide ?? [], 'can_manage_catalog', true))
                             <a class="eb-admin-button" href="{{ route('managed-website.products.index', ['tenant' => $tenant->slug]) }}">Shop</a>
                         @endif
                         <a class="eb-admin-button" href="#website-domains">Domains</a>
                     @endunless
                 </nav>
+                @if($draftTheme?->thumbnail_path || $previewPage)
                 <section class="eb-site-theme-card" aria-labelledby="active-website-heading">
                     <div class="eb-site-preview-stage">
                         @if($draftTheme?->thumbnail_path)
@@ -122,21 +133,20 @@
                                 <div class="eb-site-browser-bar"><span></span><span></span><span></span><strong>{{ parse_url($platformUrl, PHP_URL_HOST) }}</strong></div>
                                 <iframe title="Website draft preview" src="{{ route('managed-website.editor.preview', ['page' => $previewPage, 'overview' => 1]) }}"></iframe>
                             </div>
-                        @else
-                            <p class="text-sm text-zinc-500">Your real draft preview will appear after you add a page.</p>
                         @endif
                     </div>
                     <div class="eb-site-theme-footer">
                         <div>
                             <div class="eb-site-theme-name">
                                 <h2 id="active-website-heading">{{ data_get($draftTheme?->settings, 'theme_name', data_get($site->settings, 'theme_name', 'Website')) }}</h2>
-                                <x-ui.status-badge tone="neutral">Draft preview</x-ui.status-badge>
+                                @if($previewPage)<x-ui.status-badge tone="neutral">Draft preview</x-ui.status-badge>@endif
                             </div>
                             <p>{{ parse_url($platformUrl, PHP_URL_HOST) }} · {{ $pages->count() }} {{ str('page')->plural($pages->count()) }}</p>
                         </div>
 
                     </div>
                 </section>
+                @endif
 
                 @if(!$privateTrial && ($isEditorEnabled || $canPublishSite))
                     <section class="eb-admin-panel p-5" aria-label="Publishing checklist">

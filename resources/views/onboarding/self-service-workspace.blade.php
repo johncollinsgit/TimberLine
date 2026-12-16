@@ -2,7 +2,7 @@
     @php($storeStart = $storeStart ?? false)
     @include('onboarding.partials.account-steps', ['currentStep' => 'business'])
     <h1 class="fb-auth-title">{{ $storeStart ? 'Name your store' : 'Your business' }}</h1>
-    <form method="post" action="{{ route('workspace.first-login.store') }}" class="flex flex-col gap-5">
+    <form method="post" action="{{ route('workspace.first-login.store') }}" class="flex flex-col gap-3">
         @csrf
         <input type="hidden" name="start_path" value="self">
         <input type="hidden" name="template_key" value="{{ $selectedBusinessTemplate['blueprint_template'] }}">

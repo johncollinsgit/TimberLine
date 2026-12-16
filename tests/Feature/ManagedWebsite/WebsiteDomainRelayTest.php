@@ -209,6 +209,7 @@ test('signed private routes and commerce writes never become a public relay surf
 
 test('a signed form stays within its exact tenant site and retains CSRF protection', function (): void {
     [, , $ownPage] = domainRelaySite('relay-form', 'www.form.example');
+    $ownPage->publishedVersion->update(['blocks' => [['type' => 'contact_form', 'heading' => 'Contact us']]]);
     [, , $otherPage] = domainRelaySite('relay-form-other', 'www.form-other.example');
     $otherUri = '/website/forms/'.$otherPage->id;
     $this->call('POST', 'https://app.theeverbranch.com'.$otherUri, [], [], [], domainRelayHeaders('www.form.example', 'POST', $otherUri))->assertNotFound();

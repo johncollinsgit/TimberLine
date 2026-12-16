@@ -1306,7 +1306,7 @@ $catalog = [
         ],
         'diagnostics_advanced' => [
             'display_name' => 'Advanced Diagnostics',
-            'description' => 'Advanced diagnostics, exports, and troubleshooting.',
+            'description' => 'Review email delivery problems with support.',
             'status' => 'beta',
             'market_state' => 'SAFE_TO_MARKET',
             'channels' => ['both'],
@@ -1319,20 +1319,20 @@ $catalog = [
             'visibility' => ['public_site' => true, 'app_store' => true, 'mobile_store' => true],
             'cta_routing' => 'upgrade_plan',
             'buyer_setup' => [
-                'outcome' => 'Give operators deeper troubleshooting and export tools when something needs investigation.',
+                'outcome' => 'Find failed customer emails and share delivery details with support.',
                 'best_for' => 'Teams that need clearer answers around data quality, sync health, or support questions.',
                 'what_you_need' => [
                     'A workspace owner who can review diagnostics.',
                     'A clear question or issue you want to investigate first.',
                 ],
-                'next_step' => 'Use diagnostics when the team needs proof, exports, or a clear support handoff.',
+                'next_step' => 'Choose an affected customer and a date range.',
                 'setup_steps' => [
                     'Confirm who is allowed to review diagnostic data.',
-                    'Open the first report or export needed for the issue.',
+                    'Check the customer’s email delivery history.',
                     'Document the result before making operational changes.',
                 ],
                 'primary_action' => 'Review diagnostics',
-                'help_text' => 'This module is for support clarity and operational confidence, not daily customer work.',
+                'help_text' => 'Include the delivery date and status when requesting help.',
             ],
             'capabilities' => ['diagnostics.advanced'],
         ],
@@ -1948,7 +1948,7 @@ $catalog = [
         ],
         'additional_channels' => [
             'display_name' => 'Additional Channels',
-            'description' => 'Expand beyond the base included store or channel allowance.',
+            'description' => 'Request a review before connecting another store.',
             'status' => 'beta',
             'market_state' => 'SAFE_TO_MARKET',
             'channels' => ['both'],
@@ -1961,7 +1961,7 @@ $catalog = [
             'visibility' => ['public_site' => true, 'app_store' => true, 'mobile_store' => true],
             'cta_routing' => 'add_module',
             'buyer_setup' => [
-                'outcome' => 'Add another store, sales channel, or operating channel without forking the workspace.',
+                'outcome' => 'Check whether an additional store can share this workspace.',
                 'best_for' => 'Businesses expanding beyond the first connected storefront or operating channel.',
                 'what_you_need' => [
                     'The channel you want to add and who owns it.',
@@ -1973,8 +1973,8 @@ $catalog = [
                     'Confirm what customer or order data should be shared.',
                     'Start with the safest import or sync path for that channel.',
                 ],
-                'primary_action' => 'Add channel',
-                'help_text' => 'Additional channels should expand the same workspace instead of creating a separate operating island.',
+                'primary_action' => 'Request review',
+                'help_text' => 'We confirm compatibility, cost and setup before connecting another store.',
             ],
             'capabilities' => ['channels.additional'],
         ],
@@ -2257,6 +2257,8 @@ $catalog = [
             'display_name' => 'Additional Channels',
             'label' => 'Additional Stores/Channels',
             'purchase_key' => 'addon.additional_channels',
+            // Review each new connection until allowance and disconnect are enforced per store.
+            'purchase_enabled' => false,
             'pricing' => ['currency' => 'USD', 'recurring_price_cents' => 5900, 'setup_price_cents' => 0],
             'stripe' => ['product_lookup_key' => 'addon_additional_channels', 'recurring_price_lookup_key' => 'addon_additional_channels_monthly'],
             'modules' => ['additional_channels'],

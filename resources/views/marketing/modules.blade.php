@@ -6,7 +6,7 @@
         $blueprintContext = is_array($blueprintRecommendations['context'] ?? null) ? $blueprintRecommendations['context'] : [];
         $blueprintRows = array_values((array) ($blueprintRecommendations['rows'] ?? []));
         $modules = collect((array) ($payload['modules'] ?? []))->values();
-        $focusModule = strtolower(trim((string) request('module', '')));
+        $focusModule = is_string(request('module')) ? strtolower(trim(request('module'))) : '';
         $categories = $modules
             ->groupBy(fn (array $module): string => (string) ($module['category'] ?? 'other'))
             ->map(fn ($items, string $key): array => [
@@ -17,10 +17,13 @@
             ->values();
         $canManage = (bool) ($canManageBranches ?? false);
         $canPurchase = $canManage && (bool) ($canViewAgreement ?? false) && (bool) ($hostedBillingReady ?? false);
+        $tenantArgs = isset($branchTenant) ? ['tenant' => $branchTenant->slug] : [];
+        $canAssist = $canManage && ($canRequestSoftware ?? false);
+        $eligibleAddons = $eligibleAddons ?? [];
         $branchMenu = $branchMenu ?? [];
         $planLink = $planLink ?? null;
         $offerName = $offerName ?? null;
-        $moduleCards = $modules->map(function (array $module) use ($focusModule, $canManage, $canPurchase, $branchMenu, $planLink, $offerName): array {
+        $moduleCards = $modules->map(function (array $module) use ($focusModule, $canManage, $canPurchase, $canAssist, $tenantArgs, $eligibleAddons, $branchMenu, $planLink, $offerName): array {
             $state = is_array($module['module_state'] ?? null) ? (array) $module['module_state'] : [];
             $purchase = is_array($module['purchase'] ?? null) ? (array) $module['purchase'] : [];
             $buyerSetup = is_array($module['buyer_setup'] ?? null) ? (array) $module['buyer_setup'] : [];
@@ -30,46 +33,66 @@
             $needsSetup = $owned && ! $ready;
             $pending = ! $owned && (bool) ($module['request_pending'] ?? false);
             $cta = (string) ($state['cta'] ?? 'none');
+            $included = (bool) ($module['included_in_offer'] ?? false);
+            $assigned = ! $owned && ($module['has_recorded_access'] ?? false);
+            $planReview = ($module['requires_plan_review'] ?? false) || $cta === 'upgrade';
+            $addon = $purchase['addon_key'] ?? null;
+            $activation = $cta === 'add' && ! $addon && ($module['billing_mode'] ?? null) === 'included';
+            $review = fn (string $label) => $canAssist ? [
+                'kind' => 'assisted',
+                'label' => $label,
+                'url' => route('custom-module-requests.create', $tenantArgs + ['intent' => 'branch_review', 'related_module_key' => $moduleKey]),
+            ] : null;
             $action = null;
-
-            if ($owned && isset($branchMenu[$moduleKey])) {
-                $action = ['kind' => 'link', 'label' => $ready ? 'Open Branch' : 'Continue setup', 'url' => $branchMenu[$moduleKey]];
-            } elseif (!$owned && ($module['included_in_offer'] ?? false)) {
-                $action = $planLink ? ['kind' => 'link', 'label' => 'Review included tools', 'url' => $planLink] : null;
-            } elseif (!$owned && ($module['requires_plan_review'] ?? false) && $canManage) {
-                $action = ['kind' => 'assisted', 'label' => 'Request a review', 'url' => route('custom-module-requests.create')];
-            } elseif ($cta === 'add' && filled($purchase['addon_key'] ?? null)) {
-                $action = ['kind' => 'purchase', 'label' => 'Review purchase', 'url' => route('billing.addons.checkout', ['addonKey' => $purchase['addon_key']])];
-            } elseif ($cta === 'add') {
-                $action = ['kind' => 'add', 'label' => 'Add Branch', 'url' => route('marketing.modules.activate', ['moduleKey' => $moduleKey])];
-            } elseif ($cta === 'request') {
-                $action = ['kind' => 'request', 'label' => (string) ($state['cta_label'] ?? 'Request access'), 'url' => route('marketing.modules.request', ['moduleKey' => $moduleKey])];
-            } elseif (filled($state['cta_href'] ?? null)) {
-                $action = ['kind' => 'link', 'label' => (string) ($state['cta_label'] ?? 'Open Branch'), 'url' => (string) $state['cta_href']];
+            if ($owned) {
+                if (isset($branchMenu[$moduleKey])) {
+                    $action = ['kind' => 'link', 'label' => $ready ? 'Open Branch' : 'Continue setup', 'url' => $branchMenu[$moduleKey]];
+                } elseif (in_array($cta, ['open', 'setup'], true) && filled($state['cta_href'] ?? null)) {
+                    $action = ['kind' => 'link', 'label' => (string) ($state['cta_label'] ?? 'Open Branch'), 'url' => $state['cta_href']];
+                }
+            } elseif (! $pending && ! $assigned) {
+                if ($included) {
+                    $action = $planLink ? ['kind' => 'link', 'label' => 'Review included tools', 'url' => $planLink] : null;
+                } elseif ($module['requires_plan_review'] ?? false) {
+                    $action = $review('Review plan');
+                } elseif ($canManage && $cta === 'add' && $addon) {
+                    // Hosted add-on checkout currently has one recurring line and no setup line.
+                    $hosted = $canPurchase && in_array($addon, $eligibleAddons, true)
+                        && ($purchase['setup_price_cents'] ?? null) === 0;
+                    $action = $hosted
+                        ? ['kind' => 'purchase', 'label' => 'Review purchase', 'url' => route('billing.addons.checkout', $tenantArgs + ['addonKey' => $addon])]
+                        : $review('Review add-on');
+                } elseif ($canManage && $activation) {
+                    $action = ['kind' => 'add', 'label' => 'Add Branch', 'url' => route('marketing.modules.activate', $tenantArgs + ['moduleKey' => $moduleKey])];
+                } elseif ($canManage && in_array($cta, ['request', 'upgrade'], true)) {
+                    $action = ['kind' => 'request', 'label' => $planReview ? 'Request plan review' : 'Request access', 'url' => route('marketing.modules.request', $tenantArgs + ['moduleKey' => $moduleKey])];
+                }
             }
 
-            if ($pending || (! $canManage && ($action['kind'] ?? null) !== 'link')) {
-                $action = null;
-            }
-            if (($action['kind'] ?? null) === 'purchase' && ! $canPurchase) {
-                $action = ['kind' => 'assisted', 'label' => 'Review setup with us', 'url' => route('custom-module-requests.create')];
-            }
-            $price = $owned ? 'Part of your current access' : trim((string) ($purchase['price_display'] ?? ''));
-            if ($module['included_in_offer'] ?? false) {
-                $price = 'Included with '.$offerName;
-            } elseif ($owned && ($module['is_separate_addon'] ?? false)) {
-                $price = 'Separate add-on · Review billing';
-            } elseif (!$owned && ($module['requires_plan_review'] ?? false)) {
-                $price = 'Separate pricing · Review required';
-            }
-            if ($price === '') {
-                $price = match ((string) ($module['state_bucket'] ?? '')) {
-                    'active' => 'Included with your plan',
-                    'upgrade' => 'Plan change needed',
-                    'request' => 'Talk to us about pricing',
-                    default => 'Pricing shown before you confirm',
-                };
-            }
+            $label = match (true) {
+                $pending => 'Awaiting review',
+                $ready => 'Ready',
+                $needsSetup => 'Setup needed',
+                $assigned => 'Access limited',
+                $included => 'Included',
+                $planReview => 'Plan review',
+                $activation => 'Available',
+                $cta === 'request' => 'By request',
+                filled($addon) => 'Add-on',
+                default => 'Unavailable',
+            };
+            $price = match (true) {
+                $included => 'Included with '.$offerName,
+                $owned && ($module['is_separate_addon'] ?? false) => 'Separate add-on',
+                $owned => 'Part of your current access',
+                $assigned => 'Check access with your owner',
+                (bool) ($module['requires_plan_review'] ?? false) => 'Separate pricing',
+                $planReview => 'Plan change needed',
+                $activation => 'Included with your plan',
+                filled($purchase['price_display'] ?? null) => $purchase['price_display'],
+                $cta === 'request' => 'Pricing on request',
+                default => 'Activation unavailable',
+            };
 
             return [
                 'key' => $moduleKey,
@@ -100,7 +123,7 @@
                 'category' => (string) ($module['category'] ?? 'other'),
                 'category_label' => (string) ($module['category_label'] ?? 'Other'),
                 'cover_image' => (string) ($module['cover_image'] ?? '/images/branch-covers/customer-operations.png'),
-                'state_label' => $pending ? 'Awaiting review' : (string) ($state['state_label'] ?? 'Available'),
+                'state_label' => $label,
                 'owned' => $owned,
                 'ready' => $ready,
                 'needs_setup' => $needsSetup,
@@ -125,7 +148,7 @@
             $focused['owned'] => 'branches',
             default => 'add',
         };
-        $initialTab = (string) request('tab', $defaultTab);
+        $initialTab = request('tab', $defaultTab);
         $initialTab = in_array($initialTab, $allowedTabs, true) ? $initialTab : 'plan';
         $readyCount = $moduleCards->filter(fn (array $card): bool => $card['ready'])->count();
         $setupCount = $moduleCards->where('needs_setup', true)->count();
@@ -204,7 +227,10 @@
         .branch-directory__recommendation span { color: var(--fb-text-secondary, #5d6b6a); display: block; font-size: .79rem; line-height: 1.45; margin-top: .2rem; }
         .branch-directory__dialog-actions { border-top: 1px solid var(--fb-border, #e7eceb); display: flex; gap: .65rem; justify-content: space-between; margin-top: 1.25rem; padding-top: 1rem; }
         .branch-directory__dialog-actions > div { display: flex; gap: .65rem; }
-        @media (max-width: 760px) { .branch-directory__layout { display: block; } .branch-directory__filters { margin-bottom: 1.5rem; } .branch-directory__categories { display: flex; overflow-x: auto; } .branch-directory__category { border-top: 1px solid var(--fb-border, #e7eceb); border-right: 1px solid var(--fb-border, #e7eceb); flex: 0 0 auto; width: auto; gap: .5rem; padding: 0 .75rem; white-space: nowrap; } }
+        .branch-directory__category-select { display: none; }
+        .branch-directory__catalog-head { display: flex; align-items: center; justify-content: space-between; gap: .5rem; flex-wrap: wrap; }
+        .branch-directory__dialog-actions .branch-directory__button { display: inline-flex; align-items: center; justify-content: center; }
+        .branch-directory__dialog-actions .branch-directory__button:disabled { opacity: .7; cursor: progress; }
         .branch-directory__tabs { display: flex; gap: 1.5rem; overflow-x: auto; border-bottom: 1px solid var(--fb-border, #e7eceb); margin: 1.5rem 0; }
         .branch-directory__tab { flex: 0 0 auto; min-height: 48px; padding: .75rem .15rem; border: 0; border-bottom: 3px solid transparent; background: transparent; color: #526562; font: inherit; font-size: .9rem; font-weight: 650; }
         .branch-directory__tab[aria-selected="true"] { color: #173e3b; border-bottom-color: #173e3b; }
@@ -254,10 +280,15 @@
             .branch-directory .branch-directory__tab[aria-selected="true"] {background:#173b2d;color:#fff}
             .branch-directory .branch-directory__button,.branch-directory .branch-directory__dialog-close {min-height:44px}
             .branch-directory .branch-directory__filter-title,.branch-directory .branch-directory__result-head {position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden;margin:0}
-            .branch-directory .branch-directory__categories {padding:0;gap:5px;margin-top:8px;scrollbar-width:none}
-            .branch-directory .branch-directory__category {display:inline-flex;align-items:center;min-height:44px;font-size:14px}
-            .branch-directory .branch-directory__jump {float:right;margin:0;padding:9px 0;font-size:14px}
-            .branch-directory .branch-directory__layout {clear:both}
+            .branch-directory .branch-directory__categories {display:none}
+            .branch-directory .branch-directory__category-select {display:block;margin-top:8px;min-width:0}
+            .branch-directory .branch-directory__jump {margin:0;padding:10px 0;font-size:14px;min-height:44px}
+            .branch-directory .branch-directory__layout {display:block}
+            .branch-directory .branch-directory__dialog-body {padding:1rem}
+            .branch-directory .branch-directory__dialog-actions {flex-wrap:wrap}
+            .branch-directory .branch-directory__dialog-actions>div:has(.branch-directory__button) {flex:1 1 9rem}
+            .branch-directory .branch-directory__dialog-actions :is(form,.branch-directory__button) {width:100%}
+            .branch-directory .branch-directory__dialog-actions>div:not(:has(.branch-directory__button)) {display:none}
             .branch-directory .branch-directory__copy {line-height:1.35;margin:4px 0;font-size:14px}
             .branch-directory .branch-directory__card-body h3 {font-weight:700}
             .branch-directory .branch-directory__card-body .branch-directory__button {min-height:50px}
@@ -268,7 +299,7 @@
     <div class="branch-directory" x-data="{
         tab: @js($initialTab), tabs: ['plan', 'branches', 'add', 'setup'],
         query: '', category: 'all', selected: null, opener: null, guidanceOpener: null, visibleCount: {{ $moduleCards->count() }},
-        categoryCounts: {},
+        categoryCounts: {}, submitting: false, categories: @js($categories->all()),
         inTab(el) {
             return this.tab === 'branches' ? el.dataset.owned === '1' : this.tab === 'setup' ? (el.dataset.setup === '1' || el.dataset.pending === '1') : el.dataset.owned !== '1';
         },
@@ -299,6 +330,7 @@
             items[next].focus();
         },
         openBranch(trigger) {
+            this.submitting = false;
             this.opener = trigger;
             this.$refs.optionalSteps.open = false;
             this.selected = JSON.parse(trigger.closest('[data-branch-card]').dataset.branchCard);
@@ -307,7 +339,7 @@
         closeBranch() { this.$refs.dialog.close(); this.selected = null; this.$nextTick(() => this.opener?.focus()); },
         openGuidance(trigger) { this.guidanceOpener = trigger || document.activeElement; this.$refs.guidanceDialog.showModal(); },
         closeGuidance() { this.$refs.guidanceDialog.close(); this.$nextTick(() => this.guidanceOpener?.focus()); },
-    }" x-init="$watch('query', () => updateCount()); updateCount()">
+    }" @pageshow.window="submitting = false" x-init="$watch('query', () => updateCount()); updateCount()">
         <header class="branch-directory__header" x-show="tab === 'plan'">
             <h1>Plan and Branches</h1>
             @if($blueprintRows !== [])
@@ -352,10 +384,10 @@
             </div>
             <div class="branch-directory__header-links">
                 @if($canRequestSoftware ?? false)
-                    <a href="{{ route('custom-module-requests.create') }}">Request something custom</a>
+                    <a href="{{ route('custom-module-requests.create', $tenantArgs) }}">Request something custom</a>
                 @endif
                 @if($canViewAgreement ?? false)
-                    <a href="{{ route('agreements.index') }}">Review your agreement and receipts</a>
+                    <a href="{{ route('agreements.index', $tenantArgs) }}">Review your agreement and receipts</a>
                 @else
                     <p>Your workspace owner manages agreement and billing details.</p>
                 @endif
@@ -366,21 +398,24 @@
             @unless($canManage)
                 <p class="branch-directory__copy">You can review this workspace. Ask your workspace administrator to make changes.</p>
             @endunless
-            <div x-show="tab === 'add'">
-                <h1 class="text-xl font-semibold">Find a Branch to add</h1>
-                @unless($hostedBillingReady ?? false)
-                    <p class="branch-directory__copy">Contact us to activate paid tools.</p>
-                @endunless
+            <div class="branch-directory__catalog-head" x-show="tab !== 'setup'">
+                <h1 class="text-xl font-semibold" x-show="tab === 'add'">Find a Branch</h1>
+                <h1 class="text-xl font-semibold" x-show="tab === 'branches'">Your Branches</h1>
+                <a class="branch-directory__jump" href="#branch-advanced">Advanced software</a>
             </div>
-            <h1 class="text-xl font-semibold" x-show="tab === 'branches'">Your Branches</h1>
-            <a class="branch-directory__jump" x-show="tab !== 'setup'" href="#branch-advanced">Advanced software</a>
             <div x-show="tab === 'setup'"><h1 class="text-xl font-semibold">Finish setup</h1><p class="branch-directory__copy">Review next steps and pending requests.</p></div>
         <div class="branch-directory__layout">
 
             <aside class="branch-directory__filters" aria-label="Filter Branches">
                 <label class="branch-directory__filter-title" for="branch-search">Find a Branch</label>
-                <input id="branch-search" class="branch-directory__search" type="search" x-model.debounce.100ms="query" placeholder="Search Branches" autocomplete="off">
+                <input id="branch-search" class="branch-directory__search" type="search" x-model="query" placeholder="Search Branches" autocomplete="off">
                 <p class="branch-directory__filter-title" style="margin-top: 1.5rem">Categories</p>
+                <select class="branch-directory__search branch-directory__category-select" aria-label="Filter by category" @change="setCategory($event.target.value)" :value="category">
+                    <option value="all" x-text="'All Branches (' + (categoryCounts.all || 0) + ')'"></option>
+                    <template x-for="item in categories.filter(item => categoryCounts[item.key])" :key="item.key">
+                        <option :value="item.key" x-text="item.label + ' (' + categoryCounts[item.key] + ')'"></option>
+                    </template>
+                </select>
                 <div class="branch-directory__categories">
                     <button class="branch-directory__category" type="button" :aria-pressed="category === 'all'" @click="setCategory('all')">All Branches <small x-text="categoryCounts.all"></small></button>
                     @foreach($categories as $category)
@@ -400,7 +435,7 @@
                             @if($card['action'] && $card['action']['kind'] === 'link')
                                 <a class="branch-directory__image" href="{{ $card['action']['url'] }}" aria-label="Open {{ $card['name'] }} Branch">
                             @elseif($card['action'])
-                                <button class="branch-directory__image" type="button" @click="openBranch($event.currentTarget)" aria-label="Open {{ $card['name'] }} Branch">
+                                <button class="branch-directory__image" type="button" @click="openBranch($event.currentTarget)" aria-label="Review {{ $card['name'] }}">
                             @else
                                 <div class="branch-directory__image" aria-hidden="true">
                             @endif
@@ -468,7 +503,7 @@
                             @if($product['open_url'])
                                 <a class="branch-directory__button branch-directory__button--quiet" href="{{ $product['open_url'] }}">Open {{ $product['name'] }}</a>
                             @elseif($product['owned'] === false && ($canRequestSoftware ?? false))
-                                <a class="branch-directory__button branch-directory__button--quiet" href="{{ route('custom-module-requests.create') }}">Discuss this software</a>
+                                <a class="branch-directory__button branch-directory__button--quiet" href="{{ route('custom-module-requests.create', $tenantArgs + ['intent' => 'branch_review', 'premium' => $product['key']]) }}">Discuss {{ $product['name'] }}</a>
                             @endif
                         </article>
                     @endforeach
@@ -510,6 +545,8 @@
                         <h3 class="mt-3 font-semibold">What you’ll need</h3>
                         <ul class="branch-directory__dialog-list"><template x-for="(item, index) in (selected?.what_you_need || [])" :key="index"><li x-text="item"></li></template></ul>
                     </div>
+                    <p x-show="selected?.action?.kind === 'assisted'">Request pricing and setup details. Your access and billing stay the same.</p>
+                    <p x-show="selected?.action?.kind === 'request'">Everbranch will review this request. Sending it won’t start a subscription.</p>
                     <p x-show="selected?.pending">Your request is awaiting review.</p>
                     <p x-show="!selected?.action && !selected?.pending" x-text="selected?.setup_description || 'Ask your workspace administrator for access.'"></p>
                     <details x-show="selected?.setup_steps?.length || selected?.help_text" x-ref="optionalSteps">
@@ -521,12 +558,12 @@
                         <button class="branch-directory__dialog-close" type="button" @click="closeBranch()">Cancel</button>
                         <div>
                             <template x-if="!selected?.pending && selected?.action && !['link', 'assisted'].includes(selected.action.kind)">
-                                <form method="POST" :action="selected.action.url">
+                                <form method="POST" :action="selected.action.url" @submit="if (submitting) { $event.preventDefault() } else { submitting = true }">
                                     @csrf
-                                    <button class="branch-directory__button" type="submit" x-text="selected.action.kind === 'purchase' ? 'Review price and terms' : selected.action.label"></button>
+                                    <button class="branch-directory__button" type="submit" :disabled="submitting" x-text="submitting ? 'Please wait…' : selected.action.kind === 'purchase' ? 'Review price and terms' : selected.action.label"></button>
                                 </form>
                             </template>
-                            <template x-if="!selected?.pending && ['link', 'assisted'].includes(selected?.action?.kind)"><a class="branch-directory__button" :href="selected.action.url" x-text="selected.action.label"></a></template>
+                            <template x-if="!selected?.pending && ['link', 'assisted'].includes(selected?.action?.kind)"><a class="branch-directory__button" :href="selected.action.url" x-text="selected.action.kind === 'assisted' ? 'Request a review' : selected.action.label"></a></template>
                         </div>
                     </div>
                 </div>

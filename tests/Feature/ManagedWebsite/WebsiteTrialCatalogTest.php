@@ -41,6 +41,8 @@ test('product first creates one private site on valid save with photo and retain
         ->and($product->variants()->sole()->price_cents)->toBe(0)->and($site->media()->count())->toBe(1);
     $this->get(($this->url)('products'))->assertOk()->assertSeeText('Linen shirt')->assertDontSeeText('Export');
     $this->get(($this->url)('products/'.$product->id.'/edit'))->assertOk();
+    $this->get(($this->url)('products/inventory'))->assertStatus(423);
+    $this->postJson(($this->url)('products/inventory'), ['variant_id' => $product->variants->sole()->id])->assertStatus(423);
     $this->postJson(($this->url)('collections'), ['title' => 'Summer', 'product_ids' => [$product->id]])->assertRedirect();
     $this->get(($this->url)('collections'))->assertOk()->assertSeeText('Summer');
     $this->get(($this->url)('preview/shop'))->assertOk()->assertSeeText('Linen shirt')->assertSeeText('Summer');

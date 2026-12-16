@@ -7,6 +7,7 @@ use App\Models\MarketingProfileLink;
 use App\Models\TenantSite;
 use App\Models\User;
 use App\Models\WebsiteCustomer;
+use App\Models\WebsiteOrder;
 use App\Services\Marketing\CanonicalMarketingProfileResolver;
 use Illuminate\Contracts\Session\Session;
 use Illuminate\Http\Request;
@@ -61,7 +62,37 @@ final class WebsiteShopperIdentity
             || ($proof['email_digest'] ?? null) !== $this->digest($address) || $proof['email_digest'] !== $this->digest($customer->email)) {
             return [];
         }
-        $tenant = $site->tenant_id;
+        $association = $this->reviewedAssociation($site->tenant_id, $customer);
+
+        return $association ? ['reviewed_identity' => $association + [
+            'site_id' => $site->id, 'verified_at' => $proof['verified_at'],
+        ]] : [];
+    }
+
+    /** Only an unchanged, previously verified association can identify the original wallet. */
+    public function matchesOrder(WebsiteOrder $order, array $evidence): bool
+    {
+        if (($evidence['tenant_id'] ?? null) !== $order->tenant_id || ($evidence['site_id'] ?? null) !== $order->tenant_site_id
+            || ($evidence['customer_id'] ?? null) !== $order->website_customer_id || empty($evidence['verified_at'])) {
+            return false;
+        }
+        $customer = WebsiteCustomer::query()->forTenantId($order->tenant_id)->where('status', 'active')
+            ->lockForUpdate()->find($order->website_customer_id);
+        if (! $customer || $this->digest($customer->email) !== $this->digest((string) data_get($order->customer_snapshot, 'email'))) {
+            return false;
+        }
+        $association = $this->reviewedAssociation($order->tenant_id, $customer);
+        if (! $association || collect($association)->contains(fn ($value, $key) => ($evidence[$key] ?? null) !== $value)) {
+            return false;
+        }
+
+        return ! MarketingProfileLink::query()->forTenantId($order->tenant_id)->where('source_type', 'website_order')
+            ->where('source_id', (string) $order->id)->where('marketing_profile_id', '!=', $association['profile_id'])
+            ->lockForUpdate()->exists();
+    }
+
+    private function reviewedAssociation(int $tenant, WebsiteCustomer $customer): array
+    {
         $links = MarketingProfileLink::query()->forTenantId($tenant)->where('source_type', 'website_customer')
             ->where('source_id', (string) $customer->id)->limit(2)->lockForUpdate()->get();
         $link = $links->first();
@@ -83,11 +114,11 @@ final class WebsiteShopperIdentity
             return [];
         }
 
-        return ['reviewed_identity' => [
-            'tenant_id' => $tenant, 'site_id' => $site->id, 'customer_id' => $customer->id,
+        return [
+            'tenant_id' => $tenant, 'customer_id' => $customer->id,
             'profile_id' => $profile->id, 'link_id' => $link->id, 'review_id' => $review->id,
-            'verified_at' => $proof['verified_at'], 'reviewed_at' => $review->reviewed_at->toIso8601String(),
-        ]];
+            'reviewed_at' => $review->reviewed_at->toIso8601String(),
+        ];
     }
 
     private function digest(string $address): string

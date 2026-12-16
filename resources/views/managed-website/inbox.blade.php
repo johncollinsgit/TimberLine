@@ -5,15 +5,22 @@
             $workspace = ['tenant' => $tenant->slug];
             $brand = $tenant->brandProfile?->display_name ?: $tenant->name;
         @endphp
-        <main class="mx-auto max-w-5xl space-y-4 pb-8">
+        <main class="eb-inbox mx-auto max-w-5xl space-y-4 pb-8">
             @include('managed-website.catalog.nav')
-            <header class="flex flex-wrap items-center justify-between gap-3">
-                <h1 class="text-2xl font-semibold tracking-tight">Inbox</h1>
-                <a href="{{ route('managed-website.quotes.index', $workspace) }}" class="eb-admin-button">View quotes</a>
+            <header class="eb-inbox-head">
+                <h1>Inbox</h1>
+                @if($contact)
+                    <a href="{{ route('managed-website.inbox.index', $workspace) }}">All messages</a>
+                @else
+                    <a href="{{ route('managed-website.quotes.index', $workspace) }}">View quotes</a>
+                @endif
             </header>
             @if(session('status'))<p role="status" class="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-900">{{ session('status') }}</p>@endif
             @if($errors->any())<p role="alert" class="rounded-xl bg-amber-50 p-3 text-sm">{{ $errors->first() }}</p>@endif
+            <details class="eb-inbox-filters" @if(!empty($filters['q']) || ($filters['kind'] ?? 'all') !== 'all' || ($filters['view'] ?? 'all') !== 'all') open @endif>
+            <summary>Search and filter</summary>
             <form method="GET" action="{{ route('managed-website.inbox.index') }}" class="grid grid-cols-2 gap-2 sm:grid-cols-[minmax(0,1fr)_auto_auto_auto]">
+                @if($contact)<input type="hidden" name="customer" value="{{ $contact->id }}">@endif
                 <input type="hidden" name="tenant" value="{{ $tenant->slug }}">
                 <input class="col-span-2 min-h-11 min-w-0 rounded-lg border border-zinc-300 px-3 sm:col-span-1" type="search" name="q" value="{{ $filters['q'] ?? '' }}" maxlength="150" aria-label="Search inbox" placeholder="Search messages or orders">
                 <select class="min-h-11 min-w-0 rounded-lg border border-zinc-300 px-3 text-sm" name="kind" aria-label="Message type">
@@ -28,6 +35,7 @@
                 </select>
                 <button class="col-span-2 min-h-11 rounded-lg bg-emerald-900 px-5 text-sm font-semibold text-white sm:col-span-1">Search</button>
             </form>
+            </details>
             <section class="divide-y divide-zinc-200 rounded-2xl border border-zinc-200 bg-white text-zinc-900">
                 @forelse($items as $item)
                     @php
@@ -46,17 +54,26 @@
                         <div class="flex flex-wrap items-center gap-2 text-sm text-zinc-600">
                             @if($unread)<span class="rounded-md bg-emerald-50 px-2 py-1 font-semibold text-emerald-900">Unread</span>@endif
                             <span>{{ $label }}</span>
-                            <span>· {{ str($record->status)->headline() }}</span>
+                            @if($order || $record->status !== 'submitted')<span>· {{ str($record->status)->headline() }}</span>@endif
                             <time class="sm:ml-auto">{{ ($order ? $record->created_at : $record->submitted_at)?->format('M j, Y g:i a') }}</time>
                         </div>
                         <div>
-                            <h2 class="text-lg font-semibold">{{ $name }}</h2>
+                            <h2 class="text-lg font-semibold">
+                                @if($contact && !$order)
+                                    <a href="{{ route('marketing.customers.show', [$contact] + $workspace) }}" class="underline underline-offset-4">{{ $name }}</a>
+                                @else
+                                    {{ $name }}
+                                @endif
+                            </h2>
                             @unless($order)<p class="text-sm text-zinc-600">{{ $record->submitter_email }} {{ $record->submitter_phone }}</p>@endunless
+                            @if($contact && !$order)<p class="text-xs text-zinc-600">Matched by sender email</p>@endif
                             @if($isQuote)<p class="mt-2 font-medium">{{ $message['service_needed'] ?? $message['productSlug'] ?? '' }} {{ isset($message['quantity']) ? ' · Qty '.$message['quantity'] : '' }}</p>@endif
                             <p class="mt-2 whitespace-pre-line text-sm leading-6">{{ $message['message'] ?? $message['question'] ?? '' }}</p>
                         </div>
                         @if($canEdit)
                             <div class="flex flex-wrap items-center gap-2">
+                                <details class="eb-inbox-assign">
+                                    <summary>{{ $item->assigned_to ? 'Assigned to '.($members->firstWhere('id', $item->assigned_to)?->name ?? 'a team member') : 'Assign' }}</summary>
                                 <form method="POST" action="{{ $update }}" class="grid w-full min-w-0 grid-cols-[minmax(0,1fr)_auto] gap-2 sm:w-auto sm:min-w-72">
                                     @csrf @method('PATCH')
                                     <select name="assigned_to" aria-label="Assign {{ $name }}" class="min-h-11 min-w-0 rounded-lg border border-zinc-300 px-3 text-sm">
@@ -67,8 +84,9 @@
                                             @endif
                                         @endforeach
                                     </select>
-                                    <button class="min-h-11 rounded-lg border border-zinc-300 px-4 text-sm font-semibold">Assign</button>
+                                    <button class="min-h-11 rounded-lg border border-zinc-300 px-4 text-sm font-semibold">Save</button>
                                 </form>
+                                </details>
                                 <form method="POST" action="{{ $update }}">
                                     @csrf @method('PATCH')
                                     <button name="read" value="{{ $unread ? 1 : 0 }}" class="min-h-11 px-2 text-sm font-semibold text-emerald-900">{{ $unread ? 'Mark read' : 'Mark unread' }}</button>
@@ -77,7 +95,7 @@
                             </div>
                         @endif
                         @if($history)
-                            <details><summary class="cursor-pointer py-2 text-sm font-semibold">Responses ({{ count($history) }})</summary>
+                            <details @if(!empty($filters['q'])) open @endif><summary class="min-h-11 cursor-pointer py-3 text-sm font-semibold">Responses ({{ count($history) }})</summary>
                                 @foreach($history as $reply)
                                     <div class="my-2 border-l-2 border-emerald-700 pl-3 text-sm"><strong>{{ $reply['subject'] }}</strong>
                                         <p class="whitespace-pre-line">{{ $reply['reply'] }}</p>
@@ -86,17 +104,21 @@
                                 @endforeach
                             </details>
                         @endif
+                        @if(!$canEdit)
+                            <p class="text-sm text-zinc-600">Read-only inbox</p>
+                        @endif
                         @if(!$order && $canEdit && $record->submitter_email)
                             @if(!empty($record->metadata['reply_pending']))
                                 <p class="text-sm text-amber-800">Reply awaiting confirmation. Check with support before sending again.</p>
                             @elseif($canReply)
-                                <details>
-                                    <summary class="cursor-pointer py-2 text-sm font-semibold text-emerald-900">Reply by email</summary>
+                                @php($recover = $errors->any() && old('reply_target') === $site->id.'-'.$record->id)
+                                <details @if($recover) open @endif>
+                                    <summary class="eb-inbox-reply">Reply by email</summary>
                                     <form class="mt-2 grid gap-3" method="POST" action="{{ route('managed-website.inbox.reply', ['submission' => $record->id] + $workspace) }}">
                                         @csrf
                                         <input type="hidden" name="attempt" value="{{ \Illuminate\Support\Str::uuid() }}">
-                                        <label class="text-sm font-semibold">Subject<input name="subject" required maxlength="190" value="{{ $brand }} · {{ $isQuote ? 'Your quote request' : 'Your question' }}" class="mt-1 block w-full rounded-lg border border-zinc-300 p-3 font-normal"></label>
-                                        <label class="text-sm font-semibold">Message<textarea name="reply" required maxlength="5000" rows="4" class="mt-1 block w-full rounded-lg border border-zinc-300 p-3 font-normal"></textarea></label>
+                                        <label class="text-sm font-semibold">Subject<input name="subject" required maxlength="190" value="{{ $recover && is_string(old('subject')) ? old('subject') : $brand.' · '.($isQuote ? 'Your quote request' : 'Your question') }}" class="mt-1 block w-full rounded-lg border border-zinc-300 p-3 font-normal"></label>
+                                        <label class="text-sm font-semibold">Message<textarea name="reply" required maxlength="5000" rows="4" class="mt-1 block w-full rounded-lg border border-zinc-300 p-3 font-normal">{{ $recover && is_string(old('reply')) ? old('reply') : '' }}</textarea></label>
                                         <label class="text-sm"><input type="checkbox" name="confirmed" value="1" required> Send to {{ $record->submitter_email }}</label>
                                         <button class="min-h-11 rounded-lg bg-emerald-900 px-5 text-sm font-semibold text-white sm:justify-self-start">Send reply</button>
                                     </form>

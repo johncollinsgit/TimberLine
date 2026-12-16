@@ -1,5 +1,6 @@
 @php
     $tenantQuery = ['tenant' => $tenant->slug];
+    $previousPaths = \App\Services\ManagedWebsite\WebsitePageAddresses::currentPaths($site, $site->pages);
     $pageAddresses = $site->pages->mapWithKeys(fn ($item) => [
         \App\Services\ManagedWebsite\WebsitePageAddresses::slug($site, $item) => \App\Services\ManagedWebsite\WebsitePageAddresses::hidden($site, $item),
     ]);
@@ -30,7 +31,7 @@
                 <input class="block w-full text-sm" type="file" name="theme" accept=".zip,application/zip" required aria-label="Theme ZIP">
                 <button type="submit" class="eb-admin-button">Add to library</button>
             </form>
-            <details class="text-sm text-zinc-600"><summary>What can I upload?</summary>Edit theme.json and images in assets. Shopify 2.0 imports convert supported homepage and page sections, colors and font styles. Review skipped templates, apps and Liquid in the import notes. Use designs you own or license. New photos count toward storage.</details>
+            <details class="text-sm text-zinc-600"><summary>What can I upload?</summary>Edit theme.json and images in assets. Shopify 2.0 imports include supported home and page sections, columns, FAQs, colors and font styles. Review skipped templates, apps and Liquid in the import notes. Use designs you own or license. New photos count toward storage.</details>
         </article>
     </div>
     @if(count($savedDesigns ?? []))
@@ -62,15 +63,16 @@
                             <div class="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
                                 @foreach($bundle['pages'] as $layout)
                                     @php
-                                        $exists = $pageAddresses->has($layout['slug']);
-                                        $archived = (bool) $pageAddresses->get($layout['slug']);
+                                        $destination = $previousPaths[$layout['slug']] ?? $layout['slug'];
+                                        $exists = $pageAddresses->has($destination);
+                                        $archived = (bool) $pageAddresses->get($destination);
                                         $checked = !$archived && ($exists || $remaining > 0);
                                         if (!$exists && $checked) $remaining--;
                                     @endphp
                                     <label class="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg border px-3 py-2">
                                         <input type="checkbox" name="pages[]" value="{{ $layout['slug'] }}" @checked($checked) @disabled($archived || (!$exists && !$availablePages))>
                                         <span class="min-w-0 break-words">{{ $layout['title'] }} · {{ count($layout['blocks']) }} sections
-                                            <span class="block text-xs text-zinc-600">{{ $archived ? 'Restore archived page first' : ($exists ? 'Replace draft' : 'New page') }} · /{{ ltrim($layout['slug'], '/') }}</span>
+                                            <span class="block text-xs text-zinc-600">{{ $archived ? 'Restore archived page first' : ($exists ? 'Replace draft' : 'New page') }} · /{{ ltrim($destination, '/') }}</span>
                                         </span>
                                     </label>
                                 @endforeach
@@ -79,7 +81,7 @@
                     @else
                         <div class="flex w-full flex-wrap gap-2">
                             @foreach($bundle['pages'] as $layout)
-                                <span class="rounded-lg bg-zinc-100 px-3 py-1">{{ $layout['title'] }} · {{ count($layout['blocks']) }} sections</span>
+                                <span class="break-all rounded-lg bg-zinc-100 px-3 py-1">{{ $layout['title'] }} · {{ count($layout['blocks']) }} sections · /{{ ltrim($previousPaths[$layout['slug']] ?? $layout['slug'], '/') }}</span>
                             @endforeach
                         </div>
                     @endif

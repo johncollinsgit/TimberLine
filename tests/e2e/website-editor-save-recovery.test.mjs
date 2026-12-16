@@ -9,7 +9,7 @@ import './website-retail-controls.test.mjs';
 import './website-domain-status-recovery.test.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
-const build = path.join(root, 'public/build');
+const build = path.resolve(root, process.env.EVERBRANCH_EDITOR_TEST_BUILD || 'public/build');
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j4s8AAAAASUVORK5CYII=', 'base64');
 const escape = value => String(value).replaceAll('&', '&amp;').replaceAll("'", '&#39;').replaceAll('<', '&lt;');
 
@@ -112,6 +112,46 @@ async function fixture(options = {}) {
     catch (error) { const labels = await page.locator('label').allTextContents(); const inputs = await page.locator('textarea').count(); await close(); throw new Error(`Editor did not mount: ${errors.join('; ')} ${failures.join('; ')}. Labels ${JSON.stringify(labels)}; textareas ${inputs}. ${error.message}`); }
     return {state, page, origin, errors, close};
 }
+
+test('a phone can duplicate, move and undo a section without dragging or publishing', async () => {
+    const f = await fixture();
+    try {
+        const button = name => f.page.getByRole('button', {name, exact: true});
+        for (const width of [320, 390, 768]) {
+            await f.page.setViewportSize({width, height: 844});
+            assert.equal(await f.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+            for (const label of ['Move up', 'Move down', 'Duplicate']) {
+                const box = await button(label).boundingBox();
+                assert.ok(box.height >= 44 && box.x >= 0 && box.x + box.width <= width);
+            }
+        }
+        await f.page.setViewportSize({width: 375, height: 812});
+        await expect(button('Move up')).toBeDisabled();
+        await button('Duplicate').click();
+        await expect(f.page.locator('.eb-arrange')).toContainText('Hero · 2 of 3');
+        await f.page.getByLabel(/^Text/).fill('My independent second hero');
+        await button('Move down').click();
+        await expect(button('Move down')).toBeDisabled();
+        await button('Undo').click();
+        await expect(f.page.locator('.eb-arrange')).toContainText('Hero · 2 of 3');
+        await button('Redo').click();
+        await expect(f.page.locator('.eb-arrange')).toContainText('Hero · 3 of 3');
+        await button('Save').click();
+        await expect.poll(() => f.state.savedPage?.blocks?.[2]?.body).toBe('My independent second hero');
+        assert.notEqual(f.state.savedPage.blocks[0].id, f.state.savedPage.blocks[2].id);
+        assert.equal(f.state.savedPage.blocks[0].body, 'Initial draft');
+        await button('View draft').click();
+        await expect(button('Back to editing')).toBeInViewport();
+        await button('Back to editing').click();
+        await expect(button('Move up')).toBeInViewport();
+        await f.page.reload();
+        await expect(f.page.locator('.eb-tree__sections button')).toHaveCount(3);
+        await f.page.locator('.eb-tree__sections button').last().click();
+        await expect(f.page.getByLabel(/^Text/)).toHaveValue('My independent second hero');
+        assert.equal(f.state.published, null);
+        assert.deepEqual(f.errors, []);
+    } finally { await f.close(); }
+});
 
 test('a retailer deliberately adds Shop to its draft menu and retains it after reload without publication', async () => {
     const f = await fixture({retailShop:true, menu:true});

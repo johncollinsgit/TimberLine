@@ -30,6 +30,7 @@ test('Store trial customers stay on the contact screen without loading or linkin
     $params = [$customer, 'tenant' => $tenant->slug];
     $this->get(route('marketing.customers', ['tenant' => $tenant->slug]))->assertOk()
         ->assertSee('data-message-customer-url=""', false)->assertSee('data-bulk-action-url=""', false);
+    $this->getJson(route('marketing.customers.data', ['tenant' => $tenant->slug]))->assertForbidden();
     DB::enableQueryLog();
     DB::flushQueryLog();
     $page = $this->get(route('marketing.customers.show', $params))->assertOk()

@@ -13,6 +13,7 @@ use App\Models\WebsiteProductVariant;
 use App\Services\ManagedWebsite\ConnectedWebsiteService;
 use App\Services\ManagedWebsite\ManagedWebsiteSelfServicePolicy;
 use App\Services\ManagedWebsite\ManagedWebsiteService;
+use App\Services\ManagedWebsite\WebsiteCatalogInventory;
 use App\Services\ManagedWebsite\WebsiteCatalogRules;
 use App\Services\ManagedWebsite\WebsiteCatalogService;
 use App\Services\ManagedWebsite\WebsiteMediaUrls;
@@ -99,6 +100,27 @@ class WebsiteCatalogController extends Controller
         $counts = WebsiteProduct::query()->forTenantId($site->tenant_id)->where('tenant_site_id', $site->id)->selectRaw('status, count(*) as total')->groupBy('status')->pluck('total', 'status');
 
         return view('managed-website.catalog.products', ['canSeeSaves' => $canSeeSaves, 'site' => $site, 'products' => $query->paginate(30)->withQueryString(), 'filters' => $filters, 'status' => $status, 'counts' => $counts, 'collections' => $this->collectionsFor($site), 'canEdit' => app(ManagedWebsiteService::class)->editorEnabledFor($site->tenant), 'missingWeightProductCount' => $shipping->missingWeights($site)->distinct()->count('website_product_id')] + $this->catalogContext($site));
+    }
+
+    public function inventory(Request $request, WebsiteCatalogInventory $inventory)
+    {
+        $site = $this->site($request);
+        $filters = $request->validate(['q' => ['nullable', 'string', 'max:190'], 'stock' => ['nullable', 'in:all,out,low,reserved']]);
+        $variants = $inventory->page($site, $request->user(), $filters);
+
+        return view('managed-website.catalog.inventory', compact('site', 'filters', 'variants') + $this->catalogContext($site));
+    }
+
+    public function adjustInventory(Request $request, WebsiteCatalogInventory $inventory): RedirectResponse
+    {
+        $input = $request->validate([
+            'product_id' => ['required', 'integer', 'min:1'], 'variant_id' => ['required', 'integer', 'min:1'],
+            'revision' => ['required', 'integer', 'min:0'], 'on_hand' => ['required', 'integer', 'min:0'],
+            'reason' => ['required', 'in:stock_received,damaged,stock_count'],
+            'quantity' => ['required', 'integer', 'min:0', 'max:1000000'],
+        ]);
+
+        return back()->with('status', $inventory->adjust($this->site($request), $request->user(), $input));
     }
 
     public function shippingWeights(Request $request, WebsiteCatalogService $catalog, WebsiteShippingReadinessService $shipping, ModernForestryVessel $vessels)

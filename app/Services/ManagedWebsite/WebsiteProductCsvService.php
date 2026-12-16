@@ -21,7 +21,7 @@ class WebsiteProductCsvService
 
         return response()->streamDownload(function () use ($site): void {
             $output = fopen('php://output', 'wb');
-            fputcsv($output, ['handle', 'title', 'product_type', 'description', 'status', 'retail_price', 'wholesale_price', 'sku', 'image_url', 'track_inventory', 'inventory_quantity', 'is_available', 'variant_id', 'variant_title', 'shipping_weight_ounces', 'shipping_length_inches', 'shipping_width_inches', 'shipping_height_inches', 'shipping_mode']);
+            fputcsv($output, ['handle', 'title', 'product_type', 'description', 'status', 'retail_price', 'wholesale_price', 'sku', 'image_url', 'track_inventory', 'inventory_quantity', 'is_available', 'variant_id', 'variant_title', 'shipping_weight_ounces', 'shipping_length_inches', 'shipping_width_inches', 'shipping_height_inches', 'shipping_mode', 'original_quantity']);
 
             WebsiteProduct::query()->forTenantId($site->tenant_id)->where('tenant_site_id', $site->id)->with('variants')->orderBy('title')->each(function (WebsiteProduct $product) use ($output): void {
                 foreach ($product->variants->isEmpty() ? collect([null]) : $product->variants as $variant) {
@@ -45,6 +45,7 @@ class WebsiteProductCsvService
                         $variant?->shipping_width_inches,
                         $variant?->shipping_height_inches,
                         data_get($variant?->options, 'shipping_mode', 'parcel'),
+                        $variant?->inventory_quantity,
                     ]);
                 }
             });
@@ -75,6 +76,7 @@ class WebsiteProductCsvService
                 $createdIds = [];
                 $updatedIds = [];
                 $rowNumber = 1;
+                $skus = [];
                 $active = [];
 
                 while (($values = fgetcsv($handle)) !== false) {
@@ -119,7 +121,29 @@ class WebsiteProductCsvService
                         $variant = $product->variants()->forTenantId($site->tenant_id)
                             ->where('title', $variantTitle)->when($sku !== '', fn ($query) => $query->where('sku', $sku))->first();
                     }
-                    $variant ??= $product && $variantTitle === '' ? $product->variants()->first() : null;
+                    if (mb_strlen($sku) > 120 || mb_strlen($variantTitle) > 190) {
+                        throw ValidationException::withMessages(['catalog' => "Row {$rowNumber} has a variant name or SKU that is too long."]);
+                    }
+                    if (! $variant && $product && $variantTitle === '' && $sku !== '') {
+                        $variant = $product->variants()->forTenantId($site->tenant_id)->where('sku', $sku)->first();
+                    }
+                    if (! $variant && $product && $variantTitle === '') {
+                        if ($product->variants()->count() > 1) {
+                            throw ValidationException::withMessages(['catalog' => "Row {$rowNumber} needs a variant ID, variant title or matching SKU."]);
+                        }
+                        $variant = $product->variants()->first();
+                    }
+                    if ($sku !== '') {
+                        $key = mb_strtolower($sku);
+                        if (isset($skus[$slug][$key]) || ($product && $product->variants()->where('sku', $sku)
+                            ->when($variant, fn ($q) => $q->whereKeyNot($variant->id))->exists())) {
+                            throw ValidationException::withMessages(['catalog' => "Row {$rowNumber} repeats a SKU for the same product."]);
+                        }
+                        $skus[$slug][$key] = true;
+                    }
+                    if (filled($row['original_quantity'] ?? null) && ! ctype_digit(trim($row['original_quantity']))) {
+                        throw ValidationException::withMessages(['catalog' => "Row {$rowNumber} has an invalid original quantity."]);
+                    }
                     if (filled($row['inventory_quantity'] ?? null) && (! ctype_digit(trim($row['inventory_quantity'])) || (int) $row['inventory_quantity'] > 1000000)) {
                         throw ValidationException::withMessages(['catalog' => "Row {$rowNumber} has an invalid stock quantity."]);
                     }
@@ -149,6 +173,16 @@ class WebsiteProductCsvService
                             $data['media'] = $product->media ?? [];
                         }
                         $data['compare_at_price'] = $variant?->compare_at_price_cents === null ? null : $variant->compare_at_price_cents / 100;
+                    }
+                    if ($variant) {
+                        $variant = $product->variants()->forTenantId($site->tenant_id)->lockForUpdate()->findOrFail($variant->id);
+                        WebsiteCatalogInventory::checkStock($variant, $data['track_inventory'] ? (int) $data['inventory_quantity'] : null,
+                            filled($row['original_quantity'] ?? null) ? (int) $row['original_quantity'] : null, 'catalog');
+                    }
+                    if ($product?->track_inventory && ! $data['track_inventory']) {
+                        foreach ($product->variants()->forTenantId($site->tenant_id)->orderBy('id')->lockForUpdate()->get() as $option) {
+                            WebsiteCatalogInventory::checkStock($option, null, null, 'catalog');
+                        }
                     }
                     // The CSV's single cover image must not discard the rest
                     // of an existing gallery when the exported cover is unchanged.

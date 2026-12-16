@@ -20,6 +20,26 @@
 
 <x-layouts::app :title="'Customer'">
     <div class="mx-auto w-full max-w-[1800px] px-3 py-4 sm:px-4 sm:py-6 md:px-6 space-y-6 min-w-0">
+        @if($outreach['store'])
+            @php
+                $storeTenant = request()->attributes->get('current_tenant');
+            @endphp
+            <section class="eb-contact-overview flex flex-wrap items-center justify-between gap-3">
+                <div class="min-w-0 break-words">
+                    <a href="{{ route('marketing.customers') }}" class="inline-flex min-h-11 items-center font-semibold underline">Customers</a>
+                    <h1 class="text-2xl font-semibold">{{ trim($profile->first_name.' '.$profile->last_name) ?: 'Customer details' }}</h1>
+                    <p>{{ $profile->email }} {{ $profile->phone }}</p>
+                    @if($profile->archived_at)<p>Archived</p>@endif
+                    @if($profile->notes)<p class="mt-2 whitespace-pre-line">{{ $profile->notes }}</p>@endif
+                </div>
+                @if($storeTenant && auth()->user()->canAccessMarketing() && app(\App\Services\ManagedWebsite\WebsiteInbox::class)->enabled($storeTenant)
+                    && \App\Models\TenantSite::query()->forTenant($storeTenant)->exists())
+                    <a href="{{ route('managed-website.inbox.index', ['tenant' => $storeTenant->slug, 'customer' => $profile->id]) }}" class="fb-btn fb-btn-primary min-h-12">View conversations</a>
+                @endif
+            </section>
+            @if(session('toast.message'))<p role="status">{{ session('toast.message') }}</p>@endif
+            @if($errors->any())<div role="alert">{{ $errors->first() }}</div>@endif
+        @else
         <x-marketing.partials.section-shell
             :section="$section"
             :sections="$sections"
@@ -29,7 +49,23 @@
             hint-text="This profile is a marketing-layer identity record. Source links and communication history are additive overlays on operational data, not replacements."
         />
 
-        <x-customer-commerce :snapshot="$customerCommerce ?? null" :rewards-label="$rewardsLabel" />
+        @endif
+        @if($outreach['store'] && empty($customerCommerce['purchases']) && empty($customerCommerce['issues']) && empty($customerCommerce['rewards']['history']) && !(float) data_get($customerCommerce, 'rewards.balance'))
+            <section class="eb-contact-summary">
+                <strong>Purchases &amp; {{ $rewardsLabel }}</strong>
+                <p>No linked purchases or rewards yet.</p>
+            </section>
+        @else
+            <x-customer-commerce :snapshot="$customerCommerce ?? null" :rewards-label="$rewardsLabel" />
+        @endif
+        @if($outreach['store'])
+            <details class="eb-contact-panel" @if($errors->any()) open @endif>
+                <summary>Edit customer</summary>
+                @include('marketing.customers.store-edit')
+            </details>
+            <details class="eb-contact-panel">
+                <summary>Preferences and activity</summary>
+        @endif
         <x-customer-commerce-link :profile="$profile" />
 
         <section class="rounded-3xl border border-zinc-200 bg-zinc-50 p-5 sm:p-6">
@@ -110,6 +146,7 @@
             </div>
         </section>
 
+        @unless($outreach['store'])
         <section class="rounded-3xl border border-zinc-200 bg-zinc-50 p-5 sm:p-6">
             <h2 class="text-lg font-semibold text-zinc-950">Identity + Address Update</h2>
             <p class="mt-1 text-sm text-zinc-600">Primary profile fields for location-aware segmentation and future localized campaigns.</p>
@@ -134,6 +171,7 @@
                 </button>
             </form>
         </section>
+        @endunless
 
         <section class="rounded-3xl border border-zinc-200 bg-zinc-50 p-5 sm:p-6 space-y-4">
             <h2 class="text-lg font-semibold text-zinc-950">External Enrichment (Read-Only)</h2>
@@ -1462,6 +1500,7 @@
                 }
             })();
         </script>
+        @if($outreach['store'])</details>@endif
     </div>
 </x-layouts::app>
 

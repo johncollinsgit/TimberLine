@@ -154,6 +154,8 @@ class ShopifyThemeConversion
                 'image-with-text' => 'image_with_text',
                 'rich-text', 'main-page', 'page' => 'text',
                 'featured-collection', 'collection-list' => 'product_grid',
+                'multicolumn' => 'service_cards',
+                'collapsible-content' => 'faq_list',
                 'contact-form' => 'contact_form',
                 default => null,
             };
@@ -166,6 +168,8 @@ class ShopifyThemeConversion
             $fields = is_array($section['settings'] ?? null) ? $section['settings'] : [];
             $children = (array) ($section['blocks'] ?? []);
             $ids = is_array($section['block_order'] ?? null) ? $section['block_order'] : array_keys($children);
+            $isList = in_array($native, ['service_cards', 'faq_list'], true);
+            $items = [];
             foreach ($ids as $id) {
                 $child = is_string($id) || is_int($id) ? ($children[$id] ?? null) : null;
                 if (! is_array($child) || ($child['disabled'] ?? false)) {
@@ -180,6 +184,41 @@ class ShopifyThemeConversion
                     continue;
                 }
                 $values = (array) ($child['settings'] ?? []);
+                if ($isList) {
+                    $faq = $native === 'faq_list';
+                    if (($child['type'] ?? '') !== ($faq ? 'collapsible_row' : 'column')) {
+                        $this->note($report, $path, 'Unsupported block in '.$type.' omitted.');
+
+                        continue;
+                    }
+                    if (count($items) >= 12) {
+                        $this->note($report, $path, 'Only 12 items fit in '.$type.'. Review the remaining blocks.');
+                        break;
+                    }
+                    $item = [];
+                    foreach (['heading' => $faq ? 'heading' : 'title', 'body' => $faq ? 'row_content' : 'text'] as $field => $source) {
+                        if ($text = $this->plainText($values[$source] ?? null, $type, 1000, $path, $report)) {
+                            $item[$field] = $text;
+                        }
+                    }
+                    if (! $faq && ($image = $this->asset($values['image'] ?? null, $files, $path, $report))) {
+                        $item['image_url'] = $image;
+                        if ($alt = $this->plainText($values['image_alt'] ?? null, $type, 1000, $path, $report)) {
+                            $item['image_alt'] = $alt;
+                        }
+                    }
+                    if (! empty($values['page']) || ! empty($values['link']) || ! empty($values['link_label'])) {
+                        $this->note($report, $path, 'Linked page content and column links in '.$type.' need manual review.');
+                    }
+                    if (! $item || ($faq && empty($item['heading']))) {
+                        $this->note($report, $path, 'Skipped an empty or untitled item in '.$type.'.');
+
+                        continue;
+                    }
+                    $items[] = $item;
+
+                    continue;
+                }
                 if (array_intersect_key($fields, $values)) {
                     $this->note($report, $path, 'Repeated block settings use the first value. Review '.$type.'.');
                 }
@@ -189,19 +228,23 @@ class ShopifyThemeConversion
                 $this->note($report, $path, count($children).' unordered or disabled blocks omitted.');
             }
             $row = ['type' => $native];
+            if ($isList) {
+                if (! $items) {
+                    $this->note($report, $path, 'No editable items in '.$type.'. Section omitted.');
+
+                    continue;
+                }
+                $row['items'] = $items;
+                if (! empty($fields['button_label']) || ! empty($fields['button_link']) || ! empty($fields['image'])) {
+                    $this->note($report, $path, 'Section buttons or background images in '.$type.' are omitted.');
+                }
+                unset($fields['button_label'], $fields['image']);
+            }
             foreach (['heading' => ['heading', 'title'], 'body' => ['text', 'subheading', 'description', 'content'], 'cta_label' => ['button_label', 'button_label_1']] as $field => $choices) {
                 foreach ($choices as $choice) {
-                    if (is_string($fields[$choice] ?? null) && trim($fields[$choice]) !== '') {
-                        $text = trim(strip_tags($fields[$choice]));
-                        if (str_contains($text, '{{') || str_contains($text, '{%')) {
-                            $this->note($report, $path, 'Replace dynamic content in '.$type.'.');
-
-                            continue;
-                        }
-                        if (mb_strlen($text) > 3000) {
-                            $this->note($report, $path, 'Long text shortened to 3,000 characters.');
-                        }
-                        $row[$field] = mb_substr($text, 0, 3000);
+                    $text = $this->plainText($fields[$choice] ?? null, $type, 3000, $path, $report);
+                    if ($text !== null) {
+                        $row[$field] = $text;
                         break;
                     }
                 }
@@ -231,6 +274,25 @@ class ShopifyThemeConversion
         }
 
         return $blocks;
+    }
+
+    private function plainText(mixed $input, string $type, int $limit, string $path, array &$report): ?string
+    {
+        if (! is_string($input) || trim($input) === '') {
+            return null;
+        }
+        $text = preg_replace('#<(?:br\s*/?|/p|/li|/div)>#i', "\n", $input);
+        $text = trim(html_entity_decode(strip_tags($text), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+        if (str_contains($text, '{{') || str_contains($text, '{%')) {
+            $this->note($report, $path, 'Replace dynamic content in '.$type.'.');
+
+            return null;
+        }
+        if (mb_strlen($text) > $limit) {
+            $this->note($report, $path, 'Long text shortened to '.number_format($limit).' characters.');
+        }
+
+        return $text !== '' ? mb_substr($text, 0, $limit) : null;
     }
 
     private function asset(mixed $reference, array $files, string $path, array &$report): ?string

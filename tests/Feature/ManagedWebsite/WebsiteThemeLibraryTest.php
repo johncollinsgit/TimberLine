@@ -250,3 +250,97 @@ test('page renames and removals wait for publication and can be restored without
     $this->get($this->origin.'/our-story')->assertOk();
     Http::assertNothingSent();
 });
+
+test('nested Shopify ZIP converts ordered FAQ rows and columns into editable blocks with portable photos', function () {
+    $url = $this->url;
+    $live = $this->site->published_site_version_id;
+    $files = [
+        '__MACOSX/Studio/._theme.json' => 'metadata', 'Studio/.DS_Store' => 'metadata',
+        'Studio/templates/index.json' => ['order' => ['faq', 'values'], 'sections' => [
+            'values' => ['type' => 'multicolumn', 'settings' => ['title' => 'Our values'], 'blocks' => [
+                'a' => ['type' => 'column', 'settings' => ['title' => 'Repair', 'text' => '<p>Mend &amp; reuse</p><p>Local first.</p>', 'image' => 'shopify://shop_images/studio.png']],
+                'b' => ['type' => 'column', 'settings' => ['title' => 'Reuse', 'link' => 'shopify://pages/reuse']],
+                'app' => ['type' => 'shopify://apps/test', 'settings' => ['title' => 'Never imported']],
+            ], 'block_order' => ['b', 'a', 'app']],
+            'faq' => ['type' => 'collapsible-content', 'settings' => ['heading' => 'Visiting'], 'blocks' => [
+                'a' => ['type' => 'collapsible_row', 'settings' => ['heading' => 'Hours?', 'row_content' => '<p>Weekdays</p>']],
+                'b' => ['type' => 'collapsible_row', 'settings' => ['heading' => 'Parking?', 'row_content' => 'On the street.']],
+                'c' => ['type' => 'collapsible_row', 'settings' => ['heading' => '{{ page.title }}', 'row_content' => 'Dynamic row']],
+            ], 'block_order' => ['b', 'c', 'a']],
+        ]],
+        'Studio/assets/studio.png' => UploadedFile::fake()->image('studio.png', 12, 12)->get(),
+    ];
+    $this->post($url('/themes/import'), ['theme' => ($this->upload)($files)])->assertSessionHasNoErrors()->assertRedirect();
+    $saved = $this->library->saved($this->site)->sole();
+    $bundle = $saved->settings['theme_bundle'];
+    $blocks = $bundle['pages'][0]['blocks'];
+    expect(array_column($blocks, 'type'))->toBe(['faq_list', 'service_cards'])
+        ->and(array_column($blocks[0]['items'], 'heading'))->toBe(['Parking?', 'Hours?'])
+        ->and(array_column($blocks[1]['items'], 'heading'))->toBe(['Reuse', 'Repair'])
+        ->and($blocks[1]['items'][1]['body'])->toBe("Mend & reuse\nLocal first.")
+        ->and($blocks[1]['items'][1]['image_url'])->toStartWith('/website-media/')
+        ->and(implode(' ', $bundle['report']))->toContain('Replace dynamic content', 'column links', 'An app block')
+        ->and($this->site->fresh()->draft_site_version_id)->toBe($this->site->draft_site_version_id);
+    $this->post($url('/themes/'.$saved->id.'/restore'), ['revision' => $this->library->revision($this->site), 'confirmed' => 1])
+        ->assertSessionHasNoErrors()->assertRedirect();
+    $home = $this->site->pages()->where('slug', '/')->sole();
+    $this->get($url('/editor/'.$home->id.'/preview-site'))->assertOk()->assertSeeTextInOrder(['Parking?', 'Hours?', 'Reuse', 'Repair'])->assertDontSeeText('Dynamic row');
+    $download = $this->get($url('/themes/download'))->assertDownload()->baseResponse->getFile()->getPathname();
+    try {
+        $zip = new ZipArchive;
+        expect($zip->open($download))->toBeTrue();
+        $repacked = [];
+        for ($index = 0; $index < $zip->numFiles; $index++) {
+            $repacked['Editable/'.$zip->getNameIndex($index)] = $zip->getFromIndex($index);
+        }
+        $zip->close();
+        $this->post($url('/themes/import'), ['theme' => ($this->upload)($repacked)])->assertSessionHasNoErrors()->assertRedirect();
+        expect($this->site->media()->count())->toBe(1)
+            ->and($this->site->fresh()->published_site_version_id)->toBe($live)
+            ->and($this->library->saved($this->site)->first()->settings['theme_bundle']['pages'][0]['blocks'])->toEqual($blocks);
+        $this->postJson($url('/themes/import'), ['theme' => ($this->upload)($repacked + ['Other/theme.json' => '{}'])])->assertUnprocessable();
+        $this->postJson($url('/themes/import'), ['theme' => ($this->upload)($repacked + ['Editable/../file.png' => 'bad'])])->assertUnprocessable();
+    } finally {
+        if (is_file($download)) {
+            unlink($download);
+        }
+    }
+    Http::assertNothingSent();
+});
+
+test('restoring a saved design and starter after renaming keeps current addresses, links and redirects', function () {
+    $url = $this->url;
+    $page = $this->site->pages()->where('slug', 'about')->sole();
+    $home = $this->site->pages()->where('slug', '/')->sole();
+    $count = $this->site->pages()->count();
+    $links = [['label' => 'Visit', 'url' => '/about/#visit'], ['label' => 'Shop', 'url' => '/shop?collection=coffee&q=light%20roast&tenant=foreign&account=leak#results']];
+    $this->websites->saveSiteDraft($this->site, ['navigation' => $links], $this->owner);
+    $this->websites->saveDraft($this->site, $home, ['blocks' => [['type' => 'hero', 'heading' => 'Coffee', 'cta_url' => '/about?origin=button#visit', 'cta_label' => 'About']]], $this->owner);
+    $this->post($url('/themes/duplicate'), ['name' => 'Coffee shop'])->assertSessionHasNoErrors();
+    $saved = $this->library->saved($this->site)->sole();
+    $rename = fn (string $slug) => $this->put($url('/pages/'.$page->id.'/address'), ['site_version' => $this->site->fresh()->draft_site_version_id, 'slug' => $slug]);
+    $rename('studio')->assertSessionHasNoErrors();
+    $this->get($url(''))->assertOk()->assertSeeText('Use live address');
+    $restore = fn () => $this->post($url('/themes/'.$saved->id.'/restore'), [
+        'revision' => $this->library->revision($this->site->fresh()), 'confirmed' => '1',
+    ])->assertRedirect()->assertSessionHasNoErrors();
+    $restore();
+    expect($this->site->fresh()->draftSiteVersion->navigation[0]['url'])->toBe('/studio/#visit')
+        ->and($home->fresh()->draftVersion->blocks[0]['cta_url'])->toBe('/studio?origin=button#visit');
+    $this->get($url('/editor/'.$home->id.'/preview-site'))->assertOk()
+        ->assertSee('/preview/shop?tenant='.$this->tenant->slug.'&collection=coffee&q=light%20roast#results')
+        ->assertDontSee('tenant=foreign')->assertDontSee('account=leak');
+    $rename('about')->assertSessionHasNoErrors()->assertSessionHas('status', 'The draft uses your live address again.');
+    expect($this->site->fresh()->draftSiteVersion->navigation[0]['url'])->toBe('/about/#visit');
+    $rename('studio')->assertSessionHasNoErrors();
+    $this->websites->publish($this->site->fresh(), $this->owner);
+    $published = $this->site->fresh()->published_site_version_id;
+    $this->websites->applyTheme($this->site->fresh(), 'starter-generic', $this->owner);
+    expect(array_column($this->site->fresh()->draftSiteVersion->navigation, 'url'))->toContain('/studio')->not->toContain('/about');
+    $restore();
+    expect($this->site->pages()->count())->toBe($count)
+        ->and($this->site->fresh()->published_site_version_id)->toBe($published)
+        ->and($this->site->fresh()->draftSiteVersion->navigation[0]['url'])->toBe('/studio/#visit');
+    $this->get($this->origin.'/about')->assertStatus(301)->assertRedirect($this->origin.'/studio');
+    Http::assertNothingSent();
+});

@@ -54,6 +54,48 @@ class WebsitePageAddresses
         return (bool) ($site->draftSiteVersion?->settings['page_addresses'][$page->id]['removed'] ?? false);
     }
 
+    /** A saved layout can predate several address changes. Never create a second page on a reserved alias. */
+    public static function currentPaths(TenantSite $site, iterable $pages): array
+    {
+        $book = $site->draftSiteVersion?->settings['page_addresses'] ?? [];
+        $paths = [];
+        foreach ($pages as $page) {
+            $current = self::slug($site, $page);
+            foreach ([$page->slug, ...($book[$page->id]['aliases'] ?? [])] as $previous) {
+                if ($previous !== $current) {
+                    $paths[$previous] = $current;
+                }
+            }
+        }
+
+        return $paths;
+    }
+
+    /** Preserve current addresses while restoring local links in menus, announcements and sections. */
+    public static function retarget(array $content, array $paths): array
+    {
+        if (! $paths) {
+            return $content;
+        }
+        $seen = [];
+        foreach ($content['pages'] ?? [] as $index => $page) {
+            $slug = $paths[$page['slug']] ?? $page['slug'];
+            if (isset($seen[$slug])) {
+                throw ValidationException::withMessages(['theme' => 'Two layouts point to /'.$slug.'. Keep only one before restoring.']);
+            }
+            $seen[$slug] = true;
+            $content['pages'][$index]['slug'] = $slug;
+        }
+        array_walk_recursive($content, static function (&$value, $key) use ($paths) {
+            if (in_array($key, ['url', 'cta_url'], true) && is_string($value)
+                && preg_match('#^/([a-z0-9-]+)(/?(?:[?\#].*)?)$#D', $value, $parts) && isset($paths[$parts[1]])) {
+                $value = '/'.$paths[$parts[1]].$parts[2];
+            }
+        });
+
+        return $content;
+    }
+
     public static function assertFree(TenantSite $site, string $slug, ?int $except = null): void
     {
         if (! preg_match('/^[a-z0-9]+(?:-[a-z0-9]+)*$/D', $slug) || strlen($slug) > 160) {
@@ -145,12 +187,7 @@ class WebsitePageAddresses
                     if (! $draft = $other->draftVersion) {
                         continue;
                     }
-                    $blocks = $draft->blocks;
-                    array_walk_recursive($blocks, static function (&$value, $key) use ($old, $next) {
-                        if (in_array($key, ['url', 'cta_url'], true) && ($suffix = self::linkSuffix($value, $old)) !== null) {
-                            $value = '/'.$next.$suffix;
-                        }
-                    });
+                    $blocks = self::retarget($draft->blocks, [$old => $next]);
                     if ($blocks !== $draft->blocks) {
                         $websites->saveDraft($site, $other, ['title' => $draft->title, 'blocks' => $blocks, 'seo' => $draft->seo], $actor);
                     }

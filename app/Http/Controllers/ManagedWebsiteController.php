@@ -580,11 +580,20 @@ class ManagedWebsiteController extends Controller
         return ['id' => $media->id, 'name' => $media->file_name, 'url' => route('managed-website.media.show', ['media' => $media], false), 'catalog_url' => route('managed-website.catalog.media', ['media' => $media], false), 'alt_text' => $media->alt_text, 'mime_type' => $media->mime_type, 'size' => $media->file_size];
     }
 
-    public function submitForm(Request $request, TenantSitePage $page): RedirectResponse
+    public function submitForm(Request $request, TenantSitePage $page, ManagedWebsiteService $websites): RedirectResponse
     {
-        $site = TenantSite::query()->forTenantId((int) $page->tenant_id)->findOrFail($page->tenant_site_id);
-        abort_unless($site->public_enabled && (bool) config('managed_website.public_render_enabled', false), 404);
+        $tenant = $request->attributes->get('host_tenant');
+        abort_unless($tenant instanceof Tenant && $page->tenant_id === $tenant->id && $page->published_version_id, 404);
+        $public = $websites->publicPage($tenant, $page->slug);
+        abort_unless(($public['page']->id ?? null) === $page->id && $public['site']->id === $page->tenant_site_id
+            && $websites->publicHostAllowed($public['site'], $request->getHost()), 404);
+        $site = $public['site'];
+        $version = $page->publishedVersion()->where('tenant_id', $tenant->id)->where('tenant_site_id', $site->id)
+            ->where('tenant_site_page_id', $page->id)->firstOrFail();
+        abort_unless(collect($version->blocks)->contains(fn ($block) => data_get($block, 'type') === 'contact_form'
+            && ! in_array(data_get($block, 'hidden'), ['true', true], true)), 404);
         $data = $request->validate([
+            'attempt' => ['sometimes', 'uuid'],
             'name' => ['required', 'string', 'max:190'],
             'email' => ['required', 'email:rfc,dns', 'max:190'],
             'phone' => ['nullable', 'string', 'max:80'],
@@ -595,12 +604,21 @@ class ManagedWebsiteController extends Controller
             ['tenant_id' => $site->tenant_id, 'slug' => 'managed-website-contact'],
             ['name' => 'Website contact', 'status' => 'active', 'channel' => 'website', 'schema' => ['name', 'email', 'phone', 'message'], 'settings' => ['managed_website' => true]]
         );
-        FormSubmission::query()->create([
-            'tenant_id' => $site->tenant_id, 'tenant_form_id' => $form->id, 'status' => 'submitted', 'source' => 'managed_website',
-            'source_key' => 'managed-website-'.Str::uuid(), 'submitted_at' => now(), 'submitter_name' => $data['name'],
+        abort_unless($form->status === 'active' && $form->channel === 'website', 404);
+        // Older cached forms may lack the attempt field. Current retries share one tenant-scoped submission.
+        $key = hash('sha256', implode(':', [$site->tenant_id, $site->id, $page->id, $data['attempt'] ?? Str::uuid()]));
+        $submission = FormSubmission::query()->firstOrCreate([
+            'tenant_id' => $site->tenant_id, 'tenant_form_id' => $form->id, 'source' => 'managed_website',
+            'source_key' => 'managed-website-'.$key,
+        ], [
+            'status' => 'submitted', 'submitted_at' => now(), 'submitter_name' => $data['name'],
             'submitter_email' => $data['email'], 'submitter_phone' => $data['phone'] ?? null,
-            'payload' => ['message' => $data['message']], 'normalized_payload' => ['page_id' => $page->id],
+            'payload' => ['message' => $data['message']], 'normalized_payload' => ['page_id' => $page->id, 'tenant_site_id' => $site->id],
         ]);
+        if (! $submission->wasRecentlyCreated && ($submission->submitter_name !== $data['name'] || $submission->submitter_email !== $data['email']
+            || $submission->submitter_phone !== ($data['phone'] ?? null) || data_get($submission->payload, 'message') !== $data['message'])) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['message' => 'This form already sent a message. Reload to send a new one.']);
+        }
 
         return back()->with('website_form_status', 'Thanks — your message was received.');
     }
@@ -616,16 +634,22 @@ class ManagedWebsiteController extends Controller
     /** @return array<string,string> */
     protected function draftPreviewLinks(TenantSite $site): array
     {
-        return $site->pages
-            ->filter(fn (TenantSitePage $candidate): bool => (int) $candidate->tenant_id === (int) $site->tenant_id && ! WebsitePageAddresses::hidden($site, $candidate))
+        $pages = $site->pages
+            ->filter(fn (TenantSitePage $candidate): bool => (int) $candidate->tenant_id === (int) $site->tenant_id && ! WebsitePageAddresses::hidden($site, $candidate));
+        $links = $pages
             ->mapWithKeys(function (TenantSitePage $candidate) use ($site): array {
                 $path = trim('/'.trim(WebsitePageAddresses::slug($site, $candidate), '/'), '/');
                 $path = $path === '' ? '/' : '/'.$path;
 
                 return [$path => route('managed-website.editor.preview.site', ['page' => $candidate, 'tenant' => $site->tenant->slug])];
             })
-            ->put('/shop', route('managed-website.preview.shop', ['tenant' => $site->tenant->slug]))
             ->all();
+        foreach (WebsitePageAddresses::currentPaths($site, $pages) as $previous => $slug) {
+            $links['/'.$previous] = $links['/'.$slug];
+        }
+        $links['/shop'] = route('managed-website.preview.shop', ['tenant' => $site->tenant->slug]);
+
+        return $links;
     }
 
     protected function requireEditor(Tenant $tenant, ManagedWebsiteService $websites): void

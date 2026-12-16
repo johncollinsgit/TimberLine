@@ -134,7 +134,9 @@ class StoreThemeController extends Controller
         $data = $request->validate(['slug' => 'required|string|max:160', 'site_version' => 'required|integer|min:1']);
         $addresses->change($this->site($request), $page, $request->user(), $data['slug'], false, (int) $data['site_version']);
 
-        return back()->with('status', 'Draft address updated. The old public link will redirect after publishing.');
+        return back()->with('status', $page->published_version_id && $data['slug'] === $page->slug
+            ? 'The draft uses your live address again.'
+            : 'Draft address updated. Publish to change the public link.');
     }
 
     public function restorePage(Request $request, TenantSitePage $page, WebsitePageAddresses $addresses): RedirectResponse

@@ -37,7 +37,7 @@ class WebsiteStorePreviewController extends Controller
             $collections->push($selectedCollection);
         }
         $query = WebsiteProduct::query()->forTenant($tenant)->where('tenant_site_id', $site->id)->whereIn('status', ['draft', 'active'])
-            ->with(['variants' => fn ($variants) => $variants->where('tenant_id', $tenant->id)->orderBy('id')]);
+            ->with(['variants' => fn ($variants) => $variants->where('tenant_id', $tenant->id)->withActiveHolds()->orderBy('id')]);
         if ($selectedCollection) {
             $query->whereHas('collections', fn ($groups) => $groups->where('website_collections.id', $selectedCollection->id)
                 ->where('website_collections.tenant_id', $tenant->id)->where('website_collection_products.tenant_id', $tenant->id)
@@ -64,16 +64,16 @@ class WebsiteStorePreviewController extends Controller
         [$tenant, $site] = $this->context($request, $websites);
         abort_unless((int) $product->tenant_id === (int) $tenant->id && (int) $product->tenant_site_id === (int) $site->id
             && in_array($product->status, ['draft', 'active'], true), 404);
-        $product->load(['variants' => fn ($variants) => $variants->where('tenant_id', $tenant->id)->orderBy('id')]);
+        $product->load(['variants' => fn ($variants) => $variants->where('tenant_id', $tenant->id)->withActiveHolds()->orderBy('id')]);
         $input = $request->validate(['variant' => ['nullable', 'integer', 'min:1']]);
         $variantChoices = $product->variants->map(function (WebsiteProductVariant $variant) use ($product): array {
-            $tracked = $product->track_inventory && $variant->inventory_quantity !== null;
-            $available = $variant->is_available && (! $tracked || $variant->inventory_quantity > 0);
+            $maximum = $variant->storefrontMaximum($product->track_inventory);
+            $available = $maximum > 0;
 
             return ['id' => $variant->id, 'title' => $variant->title, 'price' => '$'.number_format($variant->price_cents / 100, 2),
                 'compare_price' => $variant->compare_at_price_cents > $variant->price_cents ? '$'.number_format($variant->compare_at_price_cents / 100, 2) : '',
                 'available' => $available, 'availability' => $available ? 'In stock' : 'Currently unavailable',
-                'maximum' => $available ? ($tracked ? min(20, $variant->inventory_quantity) : 20) : 0, 'action' => ''];
+                'maximum' => $maximum, 'action' => ''];
         });
         $selectedVariant = isset($input['variant']) ? $variantChoices->firstWhere('id', (int) $input['variant'])
             : ($variantChoices->firstWhere('available', true) ?? $variantChoices->first());

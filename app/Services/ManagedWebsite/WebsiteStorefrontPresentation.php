@@ -59,10 +59,9 @@ class WebsiteStorefrontPresentation
             ->when($quoteOnly && ! $preview, fn ($query) => $query->where('product_type', 'quote'));
         $products = WebsiteProduct::query()->forTenantId($site->tenant_id)->where('tenant_site_id', $site->id)
             ->whereIn('status', $statuses)->when($quoteOnly && ! $preview, fn ($query) => $query->where('product_type', 'quote'))
-            ->with(['variants' => fn ($query) => $query->where('tenant_id', $site->tenant_id)->orderBy('id')->limit(100)])
+            ->with(['variants' => fn ($query) => $query->where('tenant_id', $site->tenant_id)->withActiveHolds()->orderBy('id')->limit(100)])
             ->orderBy('id')->limit(8)->get()->map(function (WebsiteProduct $product) use ($site, $preview, $previewUrls): array {
-                $sellable = $product->variants->filter(fn ($variant) => $variant->is_available
-                    && (! $product->track_inventory || $variant->inventory_quantity === null || $variant->inventory_quantity > 0));
+                $sellable = $product->variants->filter(fn ($variant) => $variant->storefrontMaximum($product->track_inventory) > 0);
                 $price = ($sellable->isNotEmpty() ? $sellable : $product->variants)->min('price_cents');
                 $image = collect($product->media ?? [])->map(fn ($url) => $this->media->forSite($site, $url))->filter()->first();
 

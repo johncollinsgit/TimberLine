@@ -57,15 +57,34 @@ final class StoreReadiness
             ->with('product')->orderBy('id');
     }
 
-    public function hasStock(WebsiteProductVariant $variant, int $quantity): bool
+    /** Refresh the private rehearsal from this site's catalog. Never trust a browser-supplied price. */
+    public function practiceItem(TenantSite $site, array $order, bool $lock = false): ?array
     {
-        if (! $variant->product->track_inventory) {
-            return true;
+        $quantity = (int) ($order['quantity'] ?? 0);
+        if ($quantity < 1 || $quantity > 20 || empty($order['variant_id'])) {
+            return null;
         }
-        $held = WebsiteInventoryReservation::query()->forTenantId($variant->tenant_id)
-            ->where('website_product_variant_id', $variant->id)->where('status', 'active')->sum('quantity');
+        $variant = $this->variants($site, true)->when($lock, fn (Builder $query) => $query->lockForUpdate())
+            ->find($order['variant_id']);
+        if (! $variant) {
+            return null;
+        }
+        $available = $variant->availableStock($variant->product->track_inventory, $lock);
 
-        return $variant->inventory_quantity !== null && $variant->inventory_quantity - $held >= $quantity;
+        return [
+            'variant_id' => $variant->id, 'quantity' => $quantity,
+            'item' => $variant->product->title.' · '.$variant->title,
+            'active' => $variant->product->status === 'active',
+            'unit_cents' => $variant->price_cents, 'subtotal_cents' => $quantity * $variant->price_cents,
+            'available' => $available, 'remaining' => $available === null ? null : $available - $quantity,
+        ];
+    }
+
+    public function practiceMatches(?array $item, array $test): bool
+    {
+        return $item && ($item['remaining'] === null || $item['remaining'] >= 0)
+            && $item['subtotal_cents'] === ($test['subtotal_cents'] ?? null)
+            && (! array_key_exists('available', $test) || ($test['available'] === null) === ($item['available'] === null));
     }
 
     public function stockedVariants(TenantSite $site, bool $private = false): Builder
@@ -185,8 +204,12 @@ final class StoreReadiness
         $ready = $published && $payments && $delivery && $notifications && $inventory
             && data_get($site->publishedSiteVersion?->settings, 'domain_choice') !== 'everbranch_subdomain';
         $test = $settings['test'] ?? [];
-        $rehearsed = ($test['stage'] ?? '') === 'fulfilled' && ($test['method'] ?? '') === $method;
-        $accepting = $ready && ($store ? $pilot && $rehearsed && filled($settings['opened_at'] ?? null) : true);
+        $opened = filled($settings['opened_at'] ?? null);
+        // Once open, a sale of the rehearsed item must never invalidate another customer's checkout.
+        $practice = $test && ! $opened ? $this->practiceItem($site, $test) : null;
+        $stale = $test && ! $opened && ! $this->practiceMatches($practice, $test);
+        $rehearsed = ! $stale && ($test['stage'] ?? '') === 'fulfilled' && ($test['method'] ?? '') === $method;
+        $accepting = $ready && ($store ? $pilot && $rehearsed && $opened : true);
         $state = match (true) {
             $accepting => 'Accepting orders',
             $ready => 'Checkout ready',
@@ -195,7 +218,7 @@ final class StoreReadiness
         };
 
         return compact('state', 'published', 'payments', 'delivery', 'ready', 'accepting', 'notifications', 'inventory',
-            'shipping', 'method', 'origin', 'weights', 'packages', 'services', 'test', 'rehearsed', 'pilot', 'checklist')
-            + ['opened' => filled($settings['opened_at'] ?? null)];
+            'shipping', 'method', 'origin', 'weights', 'packages', 'services', 'test', 'rehearsed', 'pilot', 'checklist',
+            'opened', 'practice', 'stale');
     }
 }

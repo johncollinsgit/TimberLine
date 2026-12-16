@@ -369,7 +369,8 @@ class WebsitePaymentService
     public function reconcileRefunds(WebsitePayment $payment): void
     {
         WebsiteOrder::query()->forTenantId($payment->tenant_id)->findOrFail($payment->website_order_id)->assertNotPosSimulation();
-        if (! data_get($payment->fresh()->metadata, 'paid_confirmed')) {
+        $payment = $payment->fresh();
+        if (! data_get($payment->metadata, 'paid_confirmed')) {
             return;
         }
         $startingAfter = null;
@@ -387,6 +388,9 @@ class WebsitePaymentService
             $startingAfter = end($refunds)['id'] ?? null;
             abort_if($response->json('has_more') && ! $startingAfter, 502, 'Refund pagination is incomplete.');
         } while ($response->json('has_more'));
+        if (data_get($payment->metadata, 'native_rewards.version')) {
+            app(WebsitePurchaseRewards::class)->reconcile($payment);
+        }
     }
 
     private function saveRefund(WebsitePayment $payment, array $refund, ?string $requestId = null): void

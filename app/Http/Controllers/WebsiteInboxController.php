@@ -35,12 +35,21 @@ class WebsiteInboxController extends Controller
     {
         $site = $this->site($request);
         $filters = $request->validate(['q' => 'nullable|string|max:150', 'kind' => 'nullable|in:all,inquiry,quote,order',
-            'submission' => 'nullable|integer|min:1', 'view' => 'nullable|in:all,mine,unread,unassigned']);
+            'submission' => 'nullable|integer|min:1', 'customer' => 'nullable|integer|min:1', 'view' => 'nullable|in:all,mine,unread,unassigned']);
         $canViewOrders = app(WebsiteShippingAccessService::class)->canManage($site->tenant, $request->user());
         $members = $inbox->staff($site, false)->get(['users.id', 'users.name']);
+        $contact = null;
+        if (isset($filters['customer'])) {
+            abort_unless(app(\App\Services\ManagedWebsite\StoreReadiness::class)->isStore($site->tenant)
+                && app(\App\Services\Tenancy\TenantModuleAccessResolver::class)->canAccess($site->tenant_id, 'customers')
+                && $request->user()->canAccessMarketing(), 403);
+            $contact = MarketingProfile::query()->forTenantId($site->tenant_id)
+                ->whereNull('merged_into_profile_id')->findOrFail($filters['customer']);
+        }
 
         return view('managed-website.inbox', compact('site', 'filters', 'members', 'canViewOrders') + [
-            'items' => $inbox->items($site, $request->user(), $filters),
+            'contact' => $contact,
+            'items' => $inbox->items($site, $request->user(), $filters, $contact),
             'canReply' => $inbox->ready($site),
             'canEdit' => app(\App\Services\ManagedWebsite\ManagedWebsiteService::class)->editorEnabledFor($site->tenant),
             'connected' => app(\App\Services\ManagedWebsite\ConnectedWebsiteService::class)->connected($site),
@@ -58,9 +67,11 @@ class WebsiteInboxController extends Controller
 
     public function reply(Request $request, int $submission, WebsiteInbox $inbox): RedirectResponse
     {
+        $site = $this->site($request, true);
+        $request->merge(['reply_target' => $site->id.'-'.$submission]);
         $data = $request->validate(['subject' => ['required', 'string', 'max:190', 'not_regex:/[\r\n]/'],
             'reply' => 'required|string|max:5000', 'attempt' => 'required|uuid', 'confirmed' => 'accepted']);
-        $inbox->reply($this->site($request, true), $request->user(), $submission, $data);
+        $inbox->reply($site, $request->user(), $submission, $data);
 
         return back()->with('status', 'Reply accepted by the email service.');
     }
