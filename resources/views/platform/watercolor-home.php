@@ -31,7 +31,7 @@
       setTimeout(() => document.documentElement.classList.remove('wash-boot'), 1900);
     }
   </script>
-  <link rel="stylesheet" href="/brand/watercolor-home/home.css?v=703f185b91ac">
+  <link rel="stylesheet" href="/brand/watercolor-home/home.css?v=198971f31c47">
 
 </head>
 <body>
@@ -197,14 +197,8 @@
     <li><a href="https://marketsandmakers.com/">
       <img class="makers-mark" src="/brand/watercolor-home/markets-makers-logo.png?v=tent" width="800" height="270" loading="lazy" alt="Markets &amp; Makers">
     </a></li>
-    <li><a href="#demo-field" aria-label="Collins Upstate Electric service demo">
-      <img class="collins-mark" src="/brand/watercolor-home/collins-electric.svg" width="900" height="310" loading="lazy" alt="Collins Upstate Electric">
-    </a></li>
     <li><a href="https://theforestrystudio.com/">
       <img class="forestry-mark" src="/brand/watercolor-home/modern-forestry-logo.png" width="1024" height="650" loading="lazy" alt="Modern Forestry">
-    </a></li>
-    <li><a href="https://teams-demo.theeverbranch.com/#property" aria-label="R+D Properties demo">
-      <span class="company-name">R+D <span>Properties</span></span>
     </a></li>
     <li><a href="https://danceandsigncamp.theeverbranch.com/">
       <img class="dance-mark" src="/brand/watercolor-home/dance-sign-camp.webp" width="800" height="258" loading="lazy" alt="Tina Collins Dance &amp; Sign Camp">

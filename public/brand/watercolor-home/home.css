@@ -339,7 +339,7 @@ footer{display:flex;gap:18px;align-items:center;justify-content:space-between;pa
 .story-art::after { content: ''; pointer-events: none; position: absolute; inset: -1px; background: linear-gradient(90deg, #f6f5e9 0%, rgba(246,245,233,.48) 8%, transparent 27%); }
 #companies { background: #eff1e8; border-block: 1px solid #c9d1c1; padding: clamp(2.7rem, 5.2vw, 5.1rem) clamp(1.4rem, 5.4vw, 6rem); }
 #companies h2 { margin: 0 0 clamp(1.5rem, 2.9vw, 3rem); text-align: center; text-wrap: balance; font: 475 clamp(2rem, 3vw, 3.3rem)/1.2 Baskervville, Georgia, serif; letter-spacing: -.047em; }
-.company-marks { padding: 0; margin: auto; max-width: 88rem; list-style: none; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: clamp(1rem, 2.2vw, 2.5rem); }
+.company-marks { padding: 0; margin: auto; max-width: 88rem; list-style: none; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: clamp(1rem, 2.2vw, 2.5rem); }
 .company-marks a {
   display: grid;
   place-items: center;
@@ -376,13 +376,11 @@ footer{display:flex;gap:18px;align-items:center;justify-content:space-between;pa
 .company-marks .bob-mark small { display: block; font-size: .75em; letter-spacing: .08em; color: #99511a; margin-top: .15em; }
 .company-marks .barrel-mark { max-width: 192px; filter: brightness(0) saturate(100%) invert(20%) sepia(14%) saturate(1165%) hue-rotate(96deg) brightness(92%); }
 .company-marks .makers-mark { max-width: 221px; }
-.company-marks .collins-mark { max-width: 245px; }
 .company-marks .dance-mark { max-width: 202px; }
 .company-marks .forestry-mark { max-width: 145px; filter: brightness(0) saturate(100%) invert(20%) sepia(14%) saturate(1165%) hue-rotate(96deg) brightness(92%); }
-.company-name { text-align: center; color: #193e32; font: 600 clamp(1.7rem, 2.6vw, 2.4rem)/1 Baskervville, Georgia, serif; letter-spacing: -.045em; }
-.company-name span { display: block; margin-top: .45rem; font: 600 .62rem/1.2 system-ui, sans-serif; text-transform: uppercase; letter-spacing: .15em; }
 @media (max-width: 1000px) {
   .company-marks { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .company-marks li:nth-last-child(2):nth-child(4n+1) { grid-column: 2; }
   .topbar { min-height: 60px; padding-block: 8px; }
   #explore, #inside, #companies { scroll-margin-top: 60px; }
   #menu-toggle { width: 44px; height: 44px; border: 0; background: transparent; padding: 12px 10px; display: grid; align-content: center; justify-items: center; gap: 5px; cursor: pointer; }

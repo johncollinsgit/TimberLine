@@ -1,8 +1,15 @@
+## Travelers Rest Farmers Market · December 16, 2026
+
+The TR venue and event pages link to /Tr. The guide uses the market logo,
+the pavilion photo, the lawn opening toward the pavilion and a searchable
+2026 maker directory. The organizer desk, profile claim and video gallery
+share the guide's responsive layout. Video Studio supports a market date tag.
+
 ## Everbranch homepage company links · December 16, 2026
 
 Each company mark fills a single link with visible focus and press states.
-Phones show all twelve marks in three rows of four. Both Markets & Makers links open its homepage
-in the current tab. The service and property links identify their demos to screen readers.
+Phones show ten company marks in three rows of four. Both Markets & Makers links open its homepage
+in the current tab. Service and property demos stay in the examples section.
 
 ## Markets & Makers homepage · December 15, 2026
 

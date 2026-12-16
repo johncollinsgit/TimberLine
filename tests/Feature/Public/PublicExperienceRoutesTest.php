@@ -117,6 +117,8 @@ test('guests can explore camp and business demos and open their login from the p
         ->assertSee('href="https://the-timothy-way.john-collins-4163.chatgpt.site/"', false)
         ->assertSee('href="https://levelfoundations.org/"', false)
         ->assertDontSee('company-destination', false)
+        ->assertDontSee('aria-label="Collins Upstate Electric service demo"', false)
+        ->assertDontSee('aria-label="R+D Properties demo"', false)
         ->assertSee('alt="Markets &amp; Makers"', false)
         ->assertSee('href="#demo-field"', false)
         ->assertSee('href="#demo-makers"', false)
