@@ -40,7 +40,34 @@ test('trial acquisition discloses no-card private access alongside explicit paid
         ->assertSeeText('Additional text, email, and AI usage fees may apply.');
 })->with(['/platform/promo', '/platform/plans', '/platform/start']);
 
+test('public Store pricing switches at Eastern midnight without rebuilding configuration', function (): void {
+    config()->set(['self_service.trial_enabled' => true, 'self_service.registration_enabled' => true]);
+    $this->travelTo(\Illuminate\Support\Carbon::parse('2027-02-01T04:59:59Z'));
+    $this->get('/platform/plans')->assertOk()->assertSeeText('U.S. businesses only')
+        ->assertSeeText('Prices in USD')->assertSeeText('Keep Store at $24/month')
+        ->assertSeeText('Jan 31, 2027 (ET)')->assertSeeText('New trials are $39/month from Feb 1.')
+        ->assertSee('data-end="1801458000000"', false)->assertSee('data-store-promotion', false)
+        ->assertSeeTextInOrder(['Everbranch Enterprise', 'Priced per department workspace.', 'Unlimited seats per department.', 'Request Enterprise pricing',
+            'Department workspaces', 'Enterprise security', 'separate database and private file storage',
+            'Bring your existing software', 'data migration and integrations separately', 'website themes, products, customers and orders', 'One-time setup', '$0', '$150', '$499',
+            'Job scheduling and materials', 'Not included', 'Included', 'Included',
+            'Custom workflows and automations', 'Limited', 'Custom integrations',
+            'Bespoke features', 'Developer time per month', 'None', '30 min', '2 hours']);
+    $this->travel(1)->second();
+    $this->get('/platform/plans')->assertOk()->assertSeeText('$39/month per business')
+        ->assertSeeText('$39/mo')->assertDontSeeText('$24')->assertDontSee('data-store-promotion', false)
+        ->assertDontSee('store-countdown.js', false)->assertDontSeeText('Jan 31');
+    foreach (['/platform/promo', '/platform/start', '/explore/modules'] as $path) {
+        $this->get($path)->assertOk()->assertSeeText('$39/month')->assertDontSeeText('$24/month')
+            ->assertDontSeeText('{storeMonthly}')->assertDontSeeText('Jan 31');
+    }
+    $this->withSession(['everbranch.store_start' => true])->get(route('self-service.signup'))
+        ->assertOk()->assertSeeText('$39/month on activation')->assertDontSeeText('$24/month');
+    Http::assertNothingSent();
+});
+
 test('Store, Solo Trades and Signature disclose self-service and assisted setup prices', function (): void {
+    $this->travelTo(\Illuminate\Support\Carbon::parse('2027-01-15T12:00:00Z'));
     config()->set(['self_service.trial_enabled' => true, 'self_service.registration_enabled' => true, 'self_service_purchase.store_enabled' => false]);
     $this->get('/platform/plans')->assertOk()
         ->assertSeeTextInOrder(['Everbranch Store', '$24/month per business', 'No setup fee', 'Store checkout is not open yet', 'Start an online store',
@@ -52,7 +79,8 @@ test('Store, Solo Trades and Signature disclose self-service and assisted setup 
         ->assertSeeText('Switching to Store ends included developer time')
         ->assertSee('href="/platform/contact?intent=walkthrough&amp;offer=solo"', false)
         ->assertSee('href="/platform/start?intent=store"', false)
-        ->assertSee('href="/platform/contact?intent=walkthrough&amp;offer=signature"', false);
+        ->assertSee('href="/platform/contact?intent=walkthrough&amp;offer=signature"', false)
+        ->assertSee('href="/platform/contact?intent=walkthrough&amp;offer=enterprise"', false);
 
     $catalog = collect($this->getJson('/platform/catalog')->assertOk()->json('modules'))->keyBy('key');
     expect($catalog->filter(fn ($row) => in_array('store', $row['included_in_plans'], true))->keys()->sort()->values()->all())
@@ -63,7 +91,7 @@ test('Store, Solo Trades and Signature disclose self-service and assisted setup 
 
     config()->set('self_service.trial_enabled', false);
     $this->get('/platform/plans')->assertOk()->assertDontSeeText('No card. No automatic charge.')
-        ->assertDontSeeText('Start an online store')->assertSeeText('Ask about Store');
+        ->assertDontSeeText('Start an online store')->assertSeeText('Ask about Store')->assertDontSee('data-store-promotion', false);
     Http::assertNothingSent();
 });
 
@@ -77,6 +105,7 @@ test('disabling trial enrollment removes its public promise without changing pai
 test('requesting the standard offer records interest without activating a workspace or billing', function (): void {
     $this->post(route('platform.access-request'), [
         'intent' => 'production',
+        'us_business' => '1',
         'name' => 'Quality Test Owner',
         'email' => 'standard-offer@example.com',
         'company' => 'Fictional Quality Workshop',
@@ -116,7 +145,7 @@ test('public branch choices include only configured safe core branches and keep 
 
 test('public requests reject premium or hidden branch selections and retired paid add-ons', function (array $selection, string $error): void {
     $this->post(route('platform.access-request'), [
-        'intent' => 'production', 'name' => 'Fictional Owner', 'email' => 'invalid-branch@example.com',
+        'intent' => 'production', 'us_business' => '1', 'name' => 'Fictional Owner', 'email' => 'invalid-branch@example.com',
         ...$selection,
     ])->assertSessionHasErrors($error);
     expect(CustomerAccessRequest::query()->count())->toBe(0)

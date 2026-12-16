@@ -4,6 +4,7 @@ namespace App\Services\Tenancy;
 
 use App\Models\TenantModuleAccessRequest;
 use App\Services\Billing\SelfServiceOffer;
+use App\Services\Billing\StorePricing;
 use App\Support\Tenancy\TenantModuleActionPresenter;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
@@ -269,7 +270,7 @@ class TenantModuleCatalogService
     public function publicCatalogPayload(): array
     {
         $offer = (array) config('module_catalog.offers.standard', []);
-        $store = (array) config('module_catalog.offers.store', []);
+        $store = StorePricing::current();
         $solo = (array) config('product_surfaces.assisted_launches.solo');
         $includedKeys = (array) ($offer['included_module_keys'] ?? []);
         $modules = [];

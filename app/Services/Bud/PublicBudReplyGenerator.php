@@ -2,6 +2,7 @@
 
 namespace App\Services\Bud;
 
+use App\Support\PublicPricing;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
 
@@ -29,7 +30,7 @@ class PublicBudReplyGenerator
             array_pop($history);
         }
 
-        $offer = (string) config('product_surfaces.public_offer.summary', '');
+        $offer = PublicPricing::summary();
         $included = (string) config('product_surfaces.public_offer.included_note', '');
         $premium = (string) config('product_surfaces.public_offer.premium_note', '');
         $instructions = <<<PROMPT
@@ -44,6 +45,7 @@ class PublicBudReplyGenerator
             Public offer: {$offer}
             Plan inclusions: {$included}
             {$premium}
+            Everbranch Enterprise is quoted separately on request per department workspace, with unlimited seats per department. Department permissions control access. Migrations and integrations for existing software are scoped with the team. Never promise specific integration support, certifications, automatic provisioning or activation.
             Store is self-service. It includes no developer time. Billing help and bug reporting remain available on every plan. The two assisted setups require agreed scope. Monthly time limits cover small changes after launch. Never promise an implementation, available balance, credit, rollover, refund or account entitlement. Existing agreements keep their own terms. Never infer inclusion from a catalog listing.
             Return a JSON object with a plain-text string reply and a boolean uncertain. Keep it to one short paragraph, usually two or three sentences.
             PROMPT;

@@ -8,9 +8,11 @@ use App\Services\Tenancy\LandlordCommercialConfigService;
 use App\Services\Tenancy\TenantBlueprintProfileService;
 use App\Services\Tenancy\TenantBrandProfileService;
 use App\Services\Tenancy\TenantModuleCatalogService;
+use App\Support\Onboarding\UsBusinessConfirmation;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use RuntimeException;
 
 /**
@@ -60,7 +62,7 @@ class FirstLoginWorkspaceProvisioner
             // Serialize repeated submissions for the same account before creating anything.
             $user = User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
             if (in_array((string) $user->requested_via, ['self_service_registration', 'google'], true) && (! $user->is_active || ! $user->hasVerifiedEmail())) {
-                throw \Illuminate\Validation\ValidationException::withMessages(['email' => 'Verify your email before creating a workspace.']);
+                throw ValidationException::withMessages(['email' => 'Verify your email before creating a workspace.']);
             }
             $existing = $user->tenants()->orderBy('tenants.id')->first();
             if ($existing) {
@@ -68,6 +70,11 @@ class FirstLoginWorkspaceProvisioner
                 $tenantSlug = (string) $existing->slug;
 
                 return;
+            }
+            $selfService = config('self_service.registration_enabled')
+                && in_array((string) $user->requested_via, ['self_service_registration', 'google'], true);
+            if ($selfService && ($guideAnswers['us_business'] ?? false) !== true) {
+                throw ValidationException::withMessages(['us_business' => UsBusinessConfirmation::MESSAGES['us_business.accepted']]);
             }
             if (! in_array((string) $user->role, ['admin', 'manager', 'marketing_manager', 'platform_admin'], true)) {
                 $user->forceFill([
@@ -125,13 +132,12 @@ class FirstLoginWorkspaceProvisioner
 
             // Only this fresh-workspace path can enroll a new self-service buyer.
             // Existing workspaces and signed agreements never acquire this marker.
-            if (config('self_service.registration_enabled')
-                && in_array((string) $user->requested_via, ['self_service_registration', 'google'], true)
-                && $user->is_active && $user->hasVerifiedEmail()) {
+            if ($selfService) {
                 $tenant->users()->updateExistingPivot((int) $user->id, ['role' => 'owner']);
                 $profile->refresh()->forceFill(['metadata' => [
                     ...(array) $profile->metadata,
                     'self_service_registration' => true,
+                    ...UsBusinessConfirmation::metadata(),
                     ...(($guideAnswers['store_start'] ?? false) === true ? ['self_service_offer' => 'store'] : []),
                     'self_service_owner_id' => (int) $user->id,
                     'self_service_registered_at' => now()->toIso8601String(),

@@ -139,7 +139,8 @@ test("the current offer and conditional fees are visible before requesting acces
         await expect(disclosure.filter({ visible: true }).first()).toBeVisible();
         if (path === "/platform/plans") {
             const store = page.getByRole("article", { name: "Everbranch Store" });
-            await expect(store).toContainText("$24/month per business");
+            const rate = await page.locator("[data-store-promotion]").count() ? "$24" : "$39";
+            await expect(store).toContainText(`${rate}/month per business`);
             await expect(store).toContainText("No setup fee");
             await expect(store.getByRole("link", { name: "Start an online store" })).toHaveAttribute("href", "/platform/start?intent=store");
             const solo = page.getByRole("article", { name: "Solo Trades" });
@@ -207,6 +208,85 @@ test("Store Branch discovery keeps the selected Branch and skips template select
     await expect(page.getByRole("heading", { name: "Create account" })).toBeVisible();
 });
 
+test("comparison shows all three plans together with readable monthly prices", async ({ page }, testInfo) => {
+    await page.goto("/platform/plans");
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await expect(page.getByText("U.S. businesses only · Prices in USD")).toBeVisible();
+    const table = page.getByRole("table", { name: "Compare plans" });
+    for (const width of [320, 375, 390, 430, 768, 1280]) {
+        await page.setViewportSize({ width, height: 900 });
+        await page.evaluate(() => document.fonts.ready);
+        await page.evaluate(() => window.scrollTo(0, 0));
+        if (width === 390) await page.screenshot({path: testInfo.outputPath("offer-390.png"), scale: "css"});
+        const enterprise = page.getByRole("article", { name: "Everbranch Enterprise" });
+        await expect(enterprise).toContainText("Unlimited seats per department.");
+        const button = (await enterprise.getByRole("link").boundingBox())!;
+        expect(button.height).toBeGreaterThanOrEqual(48);
+        expect(button.x + button.width).toBeLessThanOrEqual(width);
+        await enterprise.screenshot({path: testInfo.outputPath(`enterprise-${width}.png`), scale: "css"});
+        await page.getByRole("link", { name: "Compare plans" }).click();
+        await expect(table).toBeInViewport();
+        if (width <= 430) {
+            expect((await page.locator("#compare-plans").boundingBox())!.height).toBeLessThan(555);
+        }
+        const row = table.getByRole("row", { name: /Developer time|Dev time/ });
+        await expect(row.getByRole("cell")).toHaveText(["None", "30 min", "2 hours"]);
+        const headers = await table.getByRole("columnheader").filter({ hasText: "/mo" }).all();
+        expect(headers).toHaveLength(3);
+        for (const [i, header] of headers.entries()) {
+            const position = (await header.boundingBox())!;
+            const cell = (await row.getByRole("cell").nth(i).boundingBox())!;
+            expect(position.x).toBeGreaterThanOrEqual(0);
+            expect(position.x + position.width).toBeLessThanOrEqual(width);
+            expect(Math.abs(position.x - cell.x)).toBeLessThanOrEqual(1);
+            expect(await header.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+        }
+        await page.locator("#compare-plans").screenshot({path: testInfo.outputPath(`compare-${width}.png`), scale: "css"});
+    }
+});
+
+test("the Store timer changes both displayed prices at expiry without a reload", async ({ page }) => {
+    await page.clock.install({ time: new Date("2035-03-01T10:00:00Z") });
+    await page.goto("/platform/plans");
+    const promotion = page.locator("[data-store-promotion]");
+    const store = page.getByRole("article", { name: "Everbranch Store" });
+    if (await promotion.count()) {
+        const timer = page.getByRole("timer");
+        await expect(timer).toBeVisible();
+        const remaining = await promotion.evaluate(el => Number(el.getAttribute("data-end")) - Number(el.getAttribute("data-now")));
+        const before = await timer.textContent();
+        await page.clock.fastForward(2000);
+        await expect(timer).not.toHaveText(before!);
+        // Playwright's clock uses a signed 32-bit millisecond step.
+        const step = 14 * 86400 * 1000;
+        for (let left = remaining; left > 0; left -= step) {
+            await page.clock.fastForward(Math.min(left, step));
+        }
+        await expect(promotion).toBeHidden();
+    }
+    await expect(store).toContainText("$39/month per business");
+    await expect(page.getByRole("columnheader", { name: "Store $39/mo" })).toBeVisible();
+});
+
+test("Enterprise pricing from help opens the same U.S. team inquiry", async ({ page }) => {
+    const destination = "/platform/contact?intent=walkthrough&offer=enterprise";
+    await page.route("**/*", route => route.request().method() === "POST"
+        ? route.fulfill({ json: { reply: "Unlimited seats per department.", follow_up: destination } })
+        : route.continue());
+    await page.goto("/platform/plans");
+    await page.locator("[data-ask-everbranch-open]:visible").first().click();
+    const help = page.getByRole("dialog");
+    await help.getByLabel("Your email").fill("team@example.test");
+    await help.getByLabel("Your question").fill("How does Enterprise pricing work?");
+    await help.getByRole("button", { name: "Ask Everbranch" }).click();
+    const request = help.getByRole("link", { name: "Request Enterprise pricing" });
+    await expect(request).toBeVisible();
+    expect((await request.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await request.click();
+    await expect(page.getByRole("heading", { name: "Tell us about your team" })).toBeVisible();
+    await expect(page.locator("input[name=us_business]")).not.toBeChecked();
+});
+
 test("pricing and actions fit narrow mobile screens", async ({ page }, testInfo) => {
     await page.goto("/platform/plans");
     for (const width of [320, 375, 390, 430]) {
@@ -228,6 +308,8 @@ test("pricing and actions fit narrow mobile screens", async ({ page }, testInfo)
     const actions = await page.locator(".eb-offer a").evaluateAll(links => links.map(a => a.getBoundingClientRect().y));
     expect(new Set(actions).size).toBe(1);
     await page.screenshot({path: testInfo.outputPath("plans-1280.png"), scale: "css"});
+    const enterprise = page.getByRole("article", { name: "Everbranch Enterprise" });
+    await expect(enterprise.getByRole("link", { name: "Request Enterprise pricing" })).toHaveAttribute("href", "/platform/contact?intent=walkthrough&offer=enterprise");
     await page.getByRole("link", {name: "Set up Solo Trades"}).click();
     await expect(page.getByRole("heading", { name: "Plan your setup with John" })).toBeVisible();
     await expect(page.getByText("For plumbers, electricians, HVAC technicians", {exact: false})).toBeVisible();

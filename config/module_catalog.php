@@ -1,6 +1,9 @@
 <?php
 
 $catalog = [
+    // The changeover is evaluated by StorePricing at request time. Keep the
+    // original Store version below for accepted purchases and earlier trials.
+    'store_regular_pricing' => ['version' => 'store-39-v1', 'monthly_cents' => 3900],
     // Prospective public offer only. Existing plans and signed terms remain intact.
     'offers' => [
         // Store and legacy Standard share the trial clock, never their checkout prices.

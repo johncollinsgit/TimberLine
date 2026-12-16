@@ -2,6 +2,8 @@
 
 namespace App\Services\Bud;
 
+use App\Services\Billing\StorePricing;
+use App\Support\PublicPricing;
 use Illuminate\Support\Str;
 
 class BudConversationService
@@ -27,6 +29,7 @@ class BudConversationService
         $isPublic = ($context['surface'] ?? null) === 'public';
         $accountHelp = ($context['surface'] ?? null) === 'account_help';
         $offerKey = $accountHelp ? ($context['offer_key'] ?? null) : null;
+        $monthlyCents = $accountHelp ? ($context['monthly_cents'] ?? null) : null;
         $topic = $this->topicFromTranscript($transcript) ?: $this->topicFromQuestion($normalized);
         $workspaceSummary = is_array($context['workspace_summary'] ?? null) ? $context['workspace_summary'] : [];
 
@@ -73,12 +76,20 @@ class BudConversationService
                 confidence: $report ? 'medium' : 'high', uncertain: $report);
         }
 
+        if ($isPublic && preg_match('/\benterprise\b/u', $normalized)) {
+            return $this->reply(
+                'Everbranch Enterprise is priced per department workspace, with unlimited seats per department. Department permissions control who can assign work and track projects. We work with your team to scope migrations and integrations for your existing software. A separate quote is available on request.',
+                confidence: 'high',
+                followUp: route('platform.contact', ['intent' => 'walkthrough', 'offer' => 'enterprise'], false),
+            );
+        }
+
         $branches = $this->matches($normalized, ['choose branches', 'which branches', 'what branches', 'branch cost', 'included branches', 'what’s included', "what's included", 'what is included', 'what does it include', 'what comes with', 'included in', 'included with', 'are included', 'does store include', 'does everbranch store include', 'store includes', 'what does store include', 'does the store plan include']);
-        $pricing = preg_match('/\b(prices?|pricing|costs?|subscribe|how much|setup fee|monthly fee|developer (?:time|hours?|minutes?|help|support)|solo trades|everbranch private|everbranch signature|what plans|compare plans|which plan|paid setup|implementation|customized web app|monthly credits?|roll over|rollover)\b/u', $normalized)
+        $pricing = preg_match('/\b(prices?|pricing|costs?|subscribe|how much|setup fee|monthly fee|(?:monthly|trial|introductory) rate|grandfathered|(?:keep|lock in) (?:my rate|the rate|\$\d+)|developer (?:time|hours?|minutes?|help|support)|solo trades|everbranch private|everbranch signature|what plans|compare plans|which plan|paid setup|implementation|customized web app|monthly credits?|roll over|rollover)\b/u', $normalized)
             && ! $this->matches($normalized, ['shipping', 'my current subscription', 'my payment', 'my invoice', 'my bill']);
         $signup = $this->matches($normalized, ['get on board', 'sign me up', 'how do i sign up', 'how do i join', 'how do i get access', 'request access', 'want to give you money', 'i want to buy']);
         if ($branches || $pricing || $signup) {
-            return $this->planHelp($isPublic, $accountHelp, $offerKey, $branches, $pricing || $signup);
+            return $this->planHelp($isPublic, $accountHelp, $offerKey, $monthlyCents, $branches, $pricing || $signup);
         }
 
         if ($offerKey === 'store' && $this->matches($normalized, ['connect a domain', 'connect my domain', 'custom domain', 'dns', 'domain setup'])) {
@@ -300,12 +311,14 @@ class BudConversationService
         return null;
     }
 
-    private function planHelp(bool $public, bool $accountHelp, ?string $offerKey, bool $branches, bool $pricing): array
+    private function planHelp(bool $public, bool $accountHelp, ?string $offerKey, ?int $monthlyCents, bool $branches, bool $pricing): array
     {
-        if ($offerKey === 'store') {
-            $monthly = number_format((int) config('module_catalog.offers.store.monthly_cents') / 100);
+        if ($offerKey === 'store' && $monthlyCents > 0) {
+            $monthly = number_format($monthlyCents / 100, $monthlyCents % 100 === 0 ? 0 : 2);
+            $retainedRate = ! StorePricing::introductory() && $monthlyCents < StorePricing::regular()['monthly_cents']
+                ? ' You keep your original monthly rate.' : '';
 
-            return $this->reply('Everbranch Store is self-service at $'.$monthly.'/month with no setup fee. It covers your website, products, orders, customers, rewards, wishlists, reviews and direct messages. Developer time is separate. Billing help and bug reporting remain available. Open Your plan to check your subscription and Branches to check access.', confidence: 'high');
+            return $this->reply('Everbranch Store is self-service at $'.$monthly.'/month with no setup fee.'.$retainedRate.' It covers your website, products, orders, customers, rewards, wishlists, reviews and direct messages. Developer time is separate. Billing help and bug reporting remain available. Open Your plan to check your subscription and Branches to check access.', confidence: 'high');
         }
 
         if ($accountHelp) {
@@ -322,7 +335,7 @@ class BudConversationService
 
         $facts = [];
         if ($pricing) {
-            $facts[] = config('product_surfaces.public_offer.summary');
+            $facts[] = PublicPricing::summary();
         }
         $facts[] = config('product_surfaces.public_offer.included_note');
         if ($branches) {

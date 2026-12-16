@@ -50,7 +50,7 @@ test('signed email verification is bound to the current account and cannot be fo
 test('verified signup creates only one provisional workspace and continues to a private trial before explicit checkout', function (): void {
     $user = User::factory()->create(['is_active' => true, 'role' => 'self_service_pending', 'requested_via' => 'self_service_registration', 'email_verified_at' => now(), 'onboarding_guide_answers' => ['business_template' => 'generic', 'branch_selection' => ['managed_website']]]);
     $this->actingAs($user)->get(route('workspace.first-login'))->assertOk()->assertSeeText('Your business')->assertSeeText('General business')->assertDontSee('name="workspace_theme"', false);
-    $input = ['workspace_name' => 'Fictional Public Workshop', 'workspace_theme' => 'steve-jobs', 'template_key' => 'generic', 'start_path' => 'self'];
+    $input = ['us_business' => '1', 'workspace_name' => 'Fictional Public Workshop', 'workspace_theme' => 'steve-jobs', 'template_key' => 'generic', 'start_path' => 'self'];
     $this->post(route('workspace.first-login.store'), $input)->assertRedirectContains('/workspace/guide');
     $tenant = $user->tenants()->firstOrFail();
     $profile = TenantAccessProfile::query()->where('tenant_id', $tenant->id)->firstOrFail();
@@ -80,7 +80,7 @@ test('new verified Google accounts receive the same private trial path', functio
     $this->actingAs($user)->get(route('workspace.first-login'))->assertRedirect(route('platform.build'));
     $this->post(route('platform.build.save'), ['template' => 'electrician', 'continue' => 1])->assertRedirect(route('workspace.first-login'));
     $this->get(route('workspace.first-login'))->assertOk()->assertSeeText('Your business')->assertSeeText('Electrical');
-    $this->post(route('workspace.first-login.store'), ['workspace_name' => 'Fictional Google Workshop', 'template_key' => 'generic', 'start_path' => 'self'])->assertRedirectContains('/workspace/guide');
+    $this->post(route('workspace.first-login.store'), ['us_business' => '1', 'workspace_name' => 'Fictional Google Workshop', 'template_key' => 'generic', 'start_path' => 'self'])->assertRedirectContains('/workspace/guide');
     $tenant = $user->tenants()->firstOrFail();
     expect($tenant->pivot->role)->toBe('owner')->and(data_get($tenant->accessProfile->metadata, 'self_service_registration'))->toBeTrue()
         ->and(data_get($user->fresh()->onboarding_guide_answers, 'business_template'))->toBe('electrician');
@@ -129,7 +129,7 @@ test('verified signup provisions an available address without claiming a platfor
         'onboarding_guide_answers' => ['business_template' => 'generic', 'branch_selection' => ['managed_website']],
     ]);
 
-    $this->actingAs($user)->post(route('workspace.first-login.store'), ['workspace_name' => $name, 'template_key' => 'generic', 'start_path' => 'self'])
+    $this->actingAs($user)->post(route('workspace.first-login.store'), ['us_business' => '1', 'workspace_name' => $name, 'template_key' => 'generic', 'start_path' => 'self'])
         ->assertRedirectContains('/workspace/guide')->assertSessionHasNoErrors();
     $tenant = $user->tenants()->sole();
     expect($tenant->slug)->toBe($expectedSlug)->and($tenant->pivot->role)->toBe('owner');
@@ -148,11 +148,11 @@ test('verified signup provisions an available address without claiming a platfor
 ]);
 
 test('the store link survives verification in a fresh session and opens a private product without a template gate', function (): void {
-    $this->freezeSecond();
+    $this->travelTo(\Illuminate\Support\Carbon::parse('2027-01-15T12:00:00Z'));
     config()->set(['self_service.trial_enabled' => true, 'managed_website.editor_enabled' => true]);
     $this->get(route('platform.start', ['intent' => 'store', 'branch' => 'customers']))
         ->assertRedirect(route('self-service.signup'));
-    $this->get(route('self-service.signup'))->assertOk()->assertSeeText('$24/month')->assertDontSeeText('Template');
+    $this->get(route('self-service.signup'))->assertOk()->assertSeeText('$24/month')->assertSeeText('U.S. businesses only')->assertSeeText('Jan 31, 2027 (ET)')->assertDontSeeText('Template');
     $this->post(route('self-service.signup.store'), [
         'name' => 'Fictional Retailer', 'email' => 'west-valley-shop@example.test',
         'password' => 'a-secure-fictional-password', 'password_confirmation' => 'a-secure-fictional-password', 'terms' => '1',
@@ -163,7 +163,7 @@ test('the store link survives verification in a fresh session and opens a privat
     $this->actingAs($user)->get(URL::temporarySignedRoute('self-service.verify', now()->addMinutes(10),
         ['id' => $user->id, 'hash' => sha1($user->email)]))->assertRedirect();
     $this->actingAs($user->fresh())->get(route('workspace.first-login'))->assertOk()->assertSeeText('Name your store')->assertDontSeeText('Change template');
-    $response = $this->post(route('workspace.first-login.store'), ['workspace_name' => 'West Valley Shop', 'template_key' => 'generic']);
+    $response = $this->post(route('workspace.first-login.store'), ['us_business' => '1', 'workspace_name' => 'West Valley Shop', 'template_key' => 'generic']);
     $response->assertSessionHasNoErrors()->assertRedirectContains('/website/products/create');
     $tenant = $user->tenants()->sole();
     expect($tenant->accessProfile->metadata['self_service_offer'])->toBe('store');

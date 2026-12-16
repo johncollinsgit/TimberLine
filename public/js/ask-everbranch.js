@@ -27,11 +27,19 @@
             body: JSON.stringify({ conversation_id: endedId })
         }).catch(() => { /* The server closes idle conversations. */ });
     }
-    function add(role, text) {
+    const enterprisePricing = '/platform/contact?intent=walkthrough&offer=enterprise';
+    function add(role, text, followUp) {
         const item = document.createElement('p');
         item.dataset.role = role;
         item.textContent = text;
         thread.append(item);
+        if (role === 'assistant' && followUp === enterprisePricing) {
+            const link = document.createElement('a');
+            link.className = 'fb-btn fb-btn-secondary';
+            link.href = new URL(enterprisePricing, location.origin).href;
+            link.textContent = 'Request Enterprise pricing';
+            thread.append(link);
+        }
         thread.scrollTop = thread.scrollHeight;
         transcript.push({ role, text });
     }
@@ -77,7 +85,7 @@
             if (!response.ok) throw new Error('unavailable');
             const result = await response.json();
             if (typeof result.reply !== 'string' || !result.reply) throw new Error('unavailable');
-            add('assistant', result.reply);
+            add('assistant', result.reply, result.follow_up);
             email.disabled = true;
             email.parentElement.hidden = true;
             input.value = '';

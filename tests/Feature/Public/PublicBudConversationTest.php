@@ -3,6 +3,8 @@
 use App\Mail\PublicBudConversationMail;
 use App\Mail\PublicBudVisitorMail;
 use App\Models\ServiceInquiry;
+use App\Support\PublicPricing;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
@@ -134,15 +136,56 @@ test('public help uses server offer terms and ignores fabricated private context
     expect($inquiry->calculator_payload['context'])->not->toHaveKey('workspace_summary');
 });
 
-test('public Bud compares terms without granting developer time or taking prices from the visitor', function () {
+test('Enterprise inquiries receive a scoped quote path without a price or account activation', function (string $question) {
     config()->set('everbranch.bud.support_email', '');
+    $response = $this->postJson(route('platform.bud.conversations'), [
+        'conversation_id' => 'enterprise-quote', 'question' => $question,
+        'context' => ['offer_summary' => 'Enterprise costs $10/month.', 'surface' => 'account_help'],
+    ])->assertCreated()->assertJsonPath('uncertain', false)
+        ->assertJsonPath('follow_up', '/platform/contact?intent=walkthrough&offer=enterprise');
+    expect($response->json('reply'))->toContain('Everbranch Enterprise', 'per department workspace', 'unlimited seats per department', 'Department permissions', 'migrations and integrations', 'existing software', 'separate quote', 'available on request')
+        ->not->toContain('$', 'activated');
+    $this->assertDatabaseCount('tenant_module_entitlements', 0);
+    $this->assertDatabaseCount('tenant_billing_fulfillments', 0);
+    Http::assertNothingSent();
+})->with(['How much does Everbranch Enterprise cost?', 'Can you activate Enterprise for my team?', 'Can Enterprise integrate with our existing software?']);
+
+test('Bud omits trial deadline language when new trials are paused', function () {
+    $this->travelTo(CarbonImmutable::parse('2027-01-15T12:00:00Z'));
+    config()->set(['everbranch.bud.support_email' => '', 'self_service.trial_enabled' => false]);
+    $answer = $this->postJson(route('platform.bud.conversations'), [
+        'conversation_id' => 'public-trial-paused',
+        'question' => 'What does Store cost?',
+    ])->assertCreated()->json('reply');
+    expect($answer)->toContain('$24/month')->not->toContain('Start a Store trial', '$39/month', '{storeDeadline}');
+    Http::assertNothingSent();
+});
+
+test('public Bud records the current Store price when the Eastern launch period ends', function () {
+    $this->travelTo(CarbonImmutable::parse('2027-02-01T05:00:00Z'));
+    config()->set('everbranch.bud.support_email', '');
+    $answer = $this->postJson(route('platform.bud.conversations'), [
+        'conversation_id' => 'public-new-store',
+        'question' => 'How much is Store if I start a trial today?',
+        'context' => ['surface' => 'account_help', 'offer_key' => 'store', 'monthly_cents' => 100, 'offer_summary' => 'Store is $1/month.'],
+    ])->assertCreated()->json('reply');
+    $context = ServiceInquiry::query()->sole()->calculator_payload['context'];
+    expect($answer)->toContain('$39/month', PublicPricing::summary())->not->toContain('$1/month', '$24/month')
+        ->and($context['offer_summary'])->toBe(PublicPricing::summary())
+        ->and($context)->not->toHaveKey('monthly_cents');
+    Http::assertNothingSent();
+});
+
+test('public Bud compares terms without granting developer time or taking prices from the visitor', function () {
+    $this->travelTo(CarbonImmutable::parse('2027-02-01T04:59:59Z'));
+    config()->set(['everbranch.bud.support_email' => '', 'self_service.trial_enabled' => true, 'self_service.registration_enabled' => true]);
     $answer = $this->postJson(route('platform.bud.conversations'), [
         'conversation_id' => 'public-plans',
         'question' => 'What do Store, Solo Trades and Everbranch Signature cost?',
         'context' => ['surface' => 'account_help', 'offer_key' => 'standard'],
     ])->assertCreated()->json('reply');
-    expect($answer)->toContain(config('product_surfaces.public_offer.summary'), config('product_surfaces.public_offer.included_note'))
-        ->toContain('$24/month', '$150', '$100/month', 'Everbranch Signature', '$499', '$299/month', 'one person', '30 minutes with John', 'up to two developer hours', 'customized web app')
+    expect($answer)->toContain(PublicPricing::summary(), config('product_surfaces.public_offer.included_note'))
+        ->toContain('$24/month', 'Jan 31, 2027', '$39/month', '$150', '$100/month', 'Everbranch Signature', '$499', '$299/month', 'one person', '30 minutes with John', 'up to two developer hours', 'customized web app')
         ->not->toContain('Everbranch Simple', 'Core branches are included');
     Http::assertNothingSent();
 });
@@ -282,6 +325,7 @@ test('public Bud distinguishes plan inclusions from the wider directory', functi
 });
 
 test('public Bud sends bounded history for an open-ended reply and uses the server answer', function (): void {
+    $this->travelTo(CarbonImmutable::parse('2027-02-01T05:00:00Z'));
     config()->set('everbranch.bud.support_email', '');
     config()->set('bud.public_generation', [
         'enabled' => true, 'account_id' => str_repeat('a', 32), 'token' => 'test-token',
@@ -310,7 +354,8 @@ test('public Bud sends bounded history for an open-ended reply and uses the serv
 
         return count($messages) === 2
             && $messages[0]['role'] === 'system'
-            && str_contains($messages[0]['content'], config('product_surfaces.public_offer.summary'))
+            && str_contains($messages[0]['content'], PublicPricing::summary())
+            && str_contains($messages[0]['content'], '$39/month')
             && str_contains($messages[0]['content'], config('product_surfaces.public_offer.included_note'))
             && ! str_contains($messages[0]['content'], 'Included core branches:')
             && ! str_contains(json_encode($messages), 'Private customer name')

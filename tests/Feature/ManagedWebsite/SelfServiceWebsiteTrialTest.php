@@ -48,7 +48,7 @@ beforeEach(function (): void {
     $this->get($url)->assertRedirect();
     $this->actingAs($this->owner->refresh());
     $this->post(route('workspace.first-login.store'), [
-        'workspace_name' => 'Fictional Private Website', 'template_key' => 'generic', 'start_path' => 'self',
+        'us_business' => '1', 'workspace_name' => 'Fictional Private Website', 'template_key' => 'generic', 'start_path' => 'self',
     ])->assertRedirect();
     $this->tenant = $this->owner->tenants()->firstOrFail();
     $this->actingAs($this->owner->refresh());

@@ -231,7 +231,7 @@ test('a real retail trial offers private catalog editing only until expiry', fun
     $actor = User::factory()->create(['is_active' => true, 'email_verified_at' => now(), 'role' => 'self_service_pending',
         'requested_via' => 'self_service_registration', 'onboarding_guide_answers' => ['business_template' => 'apparel']]);
     $this->flushSession();
-    $this->actingAs($actor)->post(route('workspace.first-login.store'), ['workspace_name' => 'Fictional retail trial', 'template_key' => 'generic', 'start_path' => 'self'])->assertRedirect();
+    $this->actingAs($actor)->post(route('workspace.first-login.store'), ['us_business' => '1', 'workspace_name' => 'Fictional retail trial', 'template_key' => 'generic', 'start_path' => 'self'])->assertRedirect();
     $tenant = $actor->tenants()->firstOrFail();
     $this->actingAs($actor->fresh())->withSession(['tenant_id' => $tenant->id]);
     $websites = app(ManagedWebsiteService::class);

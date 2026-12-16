@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Services\Onboarding\FirstLoginWorkspaceProvisioner;
 use App\Services\Tenancy\TenantBlueprintProfileService;
+use App\Support\Onboarding\UsBusinessConfirmation;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -150,6 +151,7 @@ class FirstLoginWorkspaceController extends Controller
 
         $validated = $request->validate([
             'workspace_name' => ['required', 'string', 'max:120'],
+            ...($template ? ['us_business' => ['accepted']] : []),
             'template_key' => ['required', 'string', Rule::in($this->allowedTemplateKeys())],
             'hardest_part' => ['nullable', 'string', Rule::in(array_keys($this->hardestPartOptions()))],
             'team_size' => ['nullable', 'string', Rule::in(array_keys($this->teamSizeOptions()))],
@@ -167,7 +169,7 @@ class FirstLoginWorkspaceController extends Controller
             'appointment_phone' => ['nullable', 'string', 'max:40'],
             'module_choices' => ['nullable', 'array', 'max:20'],
             'module_choices.*' => ['string', Rule::in(array_keys($this->moduleOptions()))],
-        ]);
+        ], UsBusinessConfirmation::MESSAGES);
 
         $workspaceName = trim((string) $validated['workspace_name']);
         $selectedModuleKeys = $template ? [] : $this->normalizeSelectedModules((array) ($validated['module_choices'] ?? []));
@@ -184,6 +186,9 @@ class FirstLoginWorkspaceController extends Controller
         }
         $selectedModuleKeys = array_values(array_unique(array_merge($selectedModuleKeys, $publicChoices)));
         $guideAnswers = $this->guideAnswerPayload($validated, $selectedModuleKeys);
+        if ($template) {
+            $guideAnswers['us_business'] = true;
+        }
         $guideAnswers['business_template'] = $template['key'] ?? $validated['template_key'];
         $guideAnswers['branch_selection'] = $publicChoices;
         if ($store) {

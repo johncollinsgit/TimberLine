@@ -58,7 +58,7 @@ function templateFlowOwner(Tests\TestCase $test, string $preset): array
     $test->assertGuest();
     $test->post(route('login'), ['email' => $email, 'password' => $password])->assertRedirect(route('workspace.first-login', absolute: false));
     $test->get(route('workspace.first-login'))->assertOk();
-    $test->post(route('workspace.first-login.store'), ['workspace_name' => 'Fictional '.$preset, 'template_key' => 'law', 'start_path' => 'self'])->assertRedirectContains('/workspace/guide');
+    $test->post(route('workspace.first-login.store'), ['us_business' => '1', 'workspace_name' => 'Fictional '.$preset, 'template_key' => 'law', 'start_path' => 'self'])->assertRedirectContains('/workspace/guide');
     Auth::forgetGuards();
     $owner->refresh();
     $tenant = $owner->tenants()->sole();

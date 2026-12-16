@@ -1,6 +1,7 @@
 @php
     $sourcePage = (string) ($sourcePage ?? 'everbranch_contact');
     $submitLabel = (string) ($submitLabel ?? 'Send message');
+    $enterprise = $enterprise ?? false;
 @endphp
 
 <form method="POST" action="{{ route('evergrove.inquiries.store') }}" class="fb-contact-form">
@@ -24,7 +25,13 @@
         </label>
     </div>
 
-    @unless($assisted ?? false)
+    @if($enterprise)
+    <label>
+        Company (optional)
+        <input name="company" type="text" value="{{ old('company') }}" class="fb-input" maxlength="190" autocomplete="organization" />
+        @error('company') <span>{{ $message }}</span> @enderror
+    </label>
+    @elseif(!($assisted ?? false))
     <div class="fb-contact-form__grid">
         <label>
             Company
@@ -37,8 +44,14 @@
         </label>
     </div>
 
-    @endunless
-    @if($assisted ?? false)
+    @endif
+    @if($enterprise)
+    <label>
+        Which departments and tools do you want to connect?
+        <textarea name="pain_point" rows="4" class="fb-input" required maxlength="5000" placeholder="Tell us about your current software and what needs to work together.">{{ old('pain_point') }}</textarea>
+        @error('pain_point') <span>{{ $message }}</span> @enderror
+    </label>
+    @elseif($assisted ?? false)
     <label>
         {{ $assistedKey === 'solo' ? 'What trade are you in, and what should your app help you do?' : 'What would you like your website and app to do?' }}
         <textarea name="pain_point" rows="3" class="fb-input" required maxlength="5000">{{ old('pain_point', $branch ? $branch.' — ' : '') }}</textarea>
@@ -57,8 +70,9 @@
     </label>
 
     @endif
-    @if($assisted ?? false)
-        <p class="text-sm">No charge today. We’ll confirm your setup and price before work begins.</p>
+    @if($enterprise || ($assisted ?? false))
+        @include('onboarding.partials.us-business')
+        <p class="text-sm">{{ $enterprise ? 'Quotes in USD. There’s no charge to request pricing.' : 'No charge today. We’ll confirm your setup and price before work begins.' }}</p>
     @endif
     <button type="submit" class="fb-btn fb-btn-primary min-h-12 w-full">{{ $submitLabel }}</button>
 </form>

@@ -136,7 +136,8 @@ class PlatformProductPagesController extends Controller
 
     public function plans(TenantCommercialExperienceService $experienceService): Response
     {
-        return response()->view('platform.plans', $experienceService->publicPlansPayload());
+        return response()->view('platform.plans', $experienceService->publicPlansPayload())
+            ->header('Cache-Control', 'private, no-store');
     }
 
     public function demo(TenantCommercialExperienceService $experienceService): Response

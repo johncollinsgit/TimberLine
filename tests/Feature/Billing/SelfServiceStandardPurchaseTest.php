@@ -9,10 +9,16 @@ use App\Models\TenantBillingSubscription;
 use App\Models\TenantCommercialOverride;
 use App\Models\TenantModuleEntitlement;
 use App\Models\User;
+use App\Services\Billing\SelfServiceOffer;
 use App\Services\Billing\SelfServicePurchaseEligibility;
 use App\Services\Billing\SelfServiceStandardPurchaseService;
+use App\Services\Billing\StorePricing;
 use App\Services\Billing\StripeWebhookIngestService;
+use App\Services\Bud\TenantBudService;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Notification;
+use Illuminate\Validation\ValidationException;
 
 function standardBuyer(): array
 {
@@ -44,7 +50,7 @@ function standardSession(array $intent, bool $paid = true): array
 {
     return ['id' => 'cs_standard', 'object' => 'checkout.session', 'url' => 'https://checkout.stripe.com/c/pay/fixture',
         'mode' => 'subscription', 'status' => $paid ? 'complete' : 'open', 'payment_status' => $paid ? 'paid' : 'unpaid',
-        'client_reference_id' => $intent['id'], 'currency' => 'usd', 'amount_subtotal' => ($intent['quote']['offer_key'] ?? '') === 'store' ? 2400 : 79800, 'livemode' => $intent['livemode'] ?? false,
+        'client_reference_id' => $intent['id'], 'currency' => 'usd', 'amount_subtotal' => ($intent['quote']['offer_key'] ?? '') === 'store' ? $intent['quote']['subtotal_cents'] : 79800, 'livemode' => $intent['livemode'] ?? false,
         'customer' => $paid ? 'cus_standard' : null, 'invoice' => $paid ? 'in_standard' : null, 'subscription' => $paid ? 'sub_standard' : null,
         'metadata' => ['purpose' => 'self_service_standard', 'purchase_id' => $intent['id'], 'quote_hash' => $intent['quote']['quote_hash'], 'tenant_id' => (string) $intent['quote']['tenant_id']],
     ];
@@ -122,7 +128,8 @@ function confirmStandard(Tenant $tenant, string $type = 'checkout.session.comple
     $event = ['id' => $id, 'type' => $type, 'livemode' => false, 'created' => now()->timestamp,
         'data' => ['object' => standardSession(standardIntent($tenant))], ...$changes];
     $payload = json_encode($event, JSON_THROW_ON_ERROR);
-    $time = now()->timestamp;
+    // Stripe signature tolerance uses the wall clock, independent of the offer date.
+    $time = time();
     $signature = 't='.$time.',v1='.hash_hmac('sha256', $time.'.'.$payload, 'whsec_standard');
 
     return app(StripeWebhookIngestService::class)->ingest($payload, $signature);
@@ -137,7 +144,155 @@ beforeEach(function (): void {
     config()->set('services.stripe.api_base', 'https://api.stripe.com');
 });
 
+test('Store pricing changes at New York midnight without refreshing cached configuration', function (): void {
+    Http::preventStrayRequests();
+    $this->travelTo(CarbonImmutable::parse('2027-02-01 04:59:59 UTC'));
+    $intro = StorePricing::current();
+    expect(StorePricing::cutoff()->toIso8601String())->toBe('2027-02-01T00:00:00-05:00')
+        ->and(StorePricing::introductory())->toBeTrue()
+        ->and($intro['version'])->toBe('store-24-v1')->and($intro['monthly_cents'])->toBe(2400);
+    $this->travelTo(CarbonImmutable::parse('2027-02-01 05:00:00 UTC'));
+    expect(StorePricing::introductory())->toBeFalse()
+        ->and(StorePricing::current())->toBe(StorePricing::regular())
+        ->and(StorePricing::regular())->toBe(array_replace($intro, ['version' => 'store-39-v1', 'monthly_cents' => 3900]));
+    Http::assertNothingSent();
+});
+
+test('an audited Store trial keeps its starting price after expiry and ignores client supplied pricing', function (string $started, int $amount, string $version): void {
+    $this->travelTo(CarbonImmutable::parse($started));
+    Notification::fake();
+    Http::preventStrayRequests();
+    config()->set(['self_service.registration_enabled' => true, 'self_service.trial_enabled' => true, 'self_service_purchase.store_enabled' => true]);
+    $actor = User::factory()->create(['is_active' => true, 'email_verified_at' => now(), 'role' => 'self_service_pending',
+        'requested_via' => 'self_service_registration', 'onboarding_guide_answers' => ['store_start' => true]]);
+    $this->actingAs($actor)->post(route('workspace.first-login.store'), [
+        'workspace_name' => 'Fictional Trial Shop', 'us_business' => '1', 'offer_version' => 'store-24-v1', 'monthly_cents' => 1,
+        'self_service_trial' => ['started_at' => '2026-12-01T00:00:00+00:00'],
+    ])->assertRedirect()->assertSessionHasNoErrors();
+    $tenant = $actor->tenants()->firstOrFail();
+    $clock = $tenant->accessProfile->metadata['self_service_trial'];
+    $this->travelTo(CarbonImmutable::parse('2027-04-01 12:00 UTC'));
+    $actor->refresh();
+    $service = app(SelfServiceStandardPurchaseService::class);
+    $quote = $service->quote($tenant, $actor, []);
+    expect(StorePricing::current()['monthly_cents'])->toBe(3900)
+        ->and(SelfServiceOffer::forTenant($tenant->id)['monthly_cents'])->toBe($amount)
+        ->and($quote['offer_version'])->toBe($version)->and($quote['terms_version'])->toBe('everbranch-'.$version)
+        ->and($quote['monthly_cents'])->toBe($amount)->and($quote['setup_cents'])->toBe(0)
+        ->and($quote['subtotal_cents'])->toBe($amount)
+        ->and($tenant->accessProfile()->first()->metadata['self_service_trial'])->toBe($clock);
+    Http::assertNothingSent();
+    standardProvider($tenant, ['monthly_cents' => $amount,
+        'invoice' => ['subtotal' => $amount, 'total' => $amount, 'amount_paid' => $amount], 'payment' => ['amount_received' => $amount]]);
+    expect(startStandard($tenant, $actor)['ok'])->toBeTrue();
+    Http::assertSent(fn ($request): bool => $request->method() === 'POST'
+        && $request['line_items[0][price_data][unit_amount]'] === $amount
+        && $request['line_items[0][price_data][recurring][interval]'] === 'month'
+        && ! isset($request['line_items[1][price_data][unit_amount]']));
+    expect(confirmStandard($tenant)['ok'])->toBeTrue()->and(confirmStandard($tenant)['ok'])->toBeTrue()
+        ->and(TenantBillingReceipt::withoutGlobalScopes()->sole()->subtotal_amount_cents)->toBe($amount)
+        ->and(app(\App\Services\Onboarding\SelfServiceTrialService::class)->status($tenant))->toMatchArray(['state' => 'paid', 'started_at' => null])
+        ->and(SelfServiceOffer::forTenant($tenant)['monthly_cents'])->toBe($amount)
+        // MySQL reorders object keys. Keep strict types, the quote hash and all list ordering.
+        ->and(collect(standardIntent($tenant)['quote'])->sortKeys()->all())->toBe(collect($quote)->sortKeys()->all());
+})->with([
+    'last second of January in New York' => ['2027-02-01 04:59:59 UTC', 2400, 'store-24-v1'],
+    'first second of February in New York' => ['2027-02-01 05:00:00 UTC', 3900, 'store-39-v1'],
+]);
+
+test('Store cannot submit a stale unaccepted price after the cutoff without a qualifying trial', function (): void {
+    $this->travelTo(CarbonImmutable::parse('2027-02-01 04:59:59 UTC'));
+    [$tenant, $actor] = storeOfferBuyer();
+    config()->set('self_service_purchase.store_enabled', true);
+    Http::preventStrayRequests();
+    $service = app(SelfServiceStandardPurchaseService::class);
+    $oldQuote = $service->quote($tenant, $actor, []);
+    $this->travelTo(CarbonImmutable::parse('2027-02-01 05:00:00 UTC'));
+    expect(fn () => $service->checkout($tenant, $actor, [], ['terms_accepted' => true, 'quote_hash' => $oldQuote['quote_hash']]))
+        ->toThrow(ValidationException::class);
+    expect(TenantBillingFulfillment::withoutGlobalScopes()->count())->toBe(0);
+    Http::assertNothingSent();
+});
+
+test('Store accepted purchases remain frozen across the price change and replay', function (bool $paid): void {
+    $this->travelTo(CarbonImmutable::parse('2027-02-01 04:45:00 UTC'));
+    [$tenant, $actor] = storeOfferBuyer();
+    config()->set('self_service_purchase.store_enabled', true);
+    $provider = ['monthly_cents' => 2400, 'invoice' => ['subtotal' => 2400, 'total' => 2400, 'amount_paid' => 2400],
+        'payment' => ['amount_received' => 2400]];
+    standardProvider($tenant, $provider);
+    expect(startStandard($tenant, $actor)['ok'])->toBeTrue();
+    $original = standardIntent($tenant);
+    if ($paid) {
+        expect(confirmStandard($tenant)['ok'])->toBeTrue();
+    }
+    $this->travelTo(CarbonImmutable::parse('2027-02-01 05:01:00 UTC'));
+    $service = app(SelfServiceStandardPurchaseService::class);
+    expect(StorePricing::current()['monthly_cents'])->toBe(3900)
+        ->and(SelfServiceOffer::forTenant($tenant)['monthly_cents'])->toBe(2400)
+        ->and(collect($service->quoteForReview($tenant, $actor, []))->sortKeys()->all())->toBe(collect($original['quote'])->sortKeys()->all());
+    config()->set('bud.core_enabled', true);
+    $answer = app(TenantBudService::class)->respond($tenant, $actor, 'How much is my Store plan?');
+    expect($answer['reply'])->toContain('$24/month')->not->toContain('$39/month');
+    if (! $paid) {
+        standardProvider($tenant, ['session' => ['status' => 'open', 'payment_status' => 'unpaid', 'subscription' => null, 'invoice' => null]]);
+        expect(startStandard($tenant, $actor)['ok'])->toBeTrue();
+        Http::assertNotSent(fn ($request): bool => $request->method() === 'POST');
+    }
+    standardProvider($tenant, $provider);
+    expect(confirmStandard($tenant)['ok'])->toBeTrue()->and(confirmStandard($tenant)['ok'])->toBeTrue()
+        ->and(standardIntent($tenant)['id'])->toBe($original['id'])
+        ->and(standardIntent($tenant)['quote'])->toBe($original['quote'])
+        ->and(TenantBillingReceipt::withoutGlobalScopes()->sole()->subtotal_amount_cents)->toBe(2400)
+        ->and(TenantBillingSubscription::withoutGlobalScopes()->count())->toBe(1);
+    Http::assertNotSent(fn ($request): bool => $request->method() === 'POST');
+})->with(['accepted pending checkout' => false, 'paid subscription' => true]);
+
+test('a stale Store quote cannot replace a separate purchase or change its authorized price', function (string $change): void {
+    $this->travelTo(CarbonImmutable::parse('2027-02-01 04:59:59 UTC'));
+    [$tenant, $actor] = storeOfferBuyer();
+    config()->set('self_service_purchase.store_enabled', true);
+    $service = app(SelfServiceStandardPurchaseService::class);
+    $stale = $service->quote($tenant, $actor, []);
+    $this->travelTo(CarbonImmutable::parse('2027-02-01 05:00:00 UTC'));
+    standardProvider($tenant);
+    expect(startStandard($tenant, $actor)['ok'])->toBeTrue();
+    $override = TenantCommercialOverride::withoutGlobalScopes()->where('tenant_id', $tenant->id)->firstOrFail();
+    $mapping = $override->billing_mapping;
+    $intent = &$mapping['self_service_purchase'];
+    match ($change) {
+        'stale quote' => $intent['quote'] = $stale,
+        'other purchase' => $intent['id'] = 'unrelated',
+        'wrong recurring line' => $intent['request']['line_items[0][price_data][unit_amount]'] = 2400,
+        'wrong currency' => $intent['request']['line_items[0][price_data][currency]'] = 'eur',
+        'wrong interval' => $intent['request']['line_items[0][price_data][recurring][interval]'] = 'week',
+        'extra setup' => $intent['request']['line_items[1][price_data][unit_amount]'] = 100,
+    };
+    $override->forceFill(['billing_mapping' => $mapping])->save();
+    Http::swap(new \Illuminate\Http\Client\Factory);
+    Http::preventStrayRequests();
+    expect(SelfServiceOffer::forTenant($tenant)['monthly_cents'])->toBe(3900);
+    expect(fn () => $service->checkout($tenant, $actor, [], ['terms_accepted' => true, 'quote_hash' => $intent['quote']['quote_hash']]))
+        ->toThrow(ValidationException::class);
+    Http::assertNothingSent();
+    expect(TenantBillingReceipt::withoutGlobalScopes()->count())->toBe(0);
+})->with(['stale quote', 'other purchase', 'wrong recurring line', 'wrong currency', 'wrong interval', 'extra setup']);
+
+test('Store refuses the prior recurring amount on a new regular-price subscription', function (): void {
+    $this->travelTo(CarbonImmutable::parse('2027-02-01 05:00:00 UTC'));
+    [$tenant, $actor] = storeOfferBuyer();
+    config()->set('self_service_purchase.store_enabled', true);
+    standardProvider($tenant, ['monthly_cents' => 2400, 'invoice' => ['subtotal' => 3900, 'total' => 3900, 'amount_paid' => 3900],
+        'payment' => ['amount_received' => 3900]]);
+    expect(startStandard($tenant, $actor)['ok'])->toBeTrue()
+        ->and(confirmStandard($tenant)['ok'])->toBeFalse()
+        ->and(app(SelfServicePurchaseEligibility::class)->paidForTenant($tenant))->toBeFalse()
+        ->and(TenantBillingReceipt::withoutGlobalScopes()->count())->toBe(0)
+        ->and(TenantModuleEntitlement::withoutGlobalScopes()->count())->toBe(0);
+});
+
 test('Store stays private with no checkout request while the independent rollout is closed', function (): void {
+    $this->travelTo(CarbonImmutable::parse('2027-01-15 12:00:00 UTC'));
     [$tenant, $actor] = storeOfferBuyer();
     config()->set('self_service_purchase.store_enabled', false);
     Http::fake();
@@ -156,6 +311,7 @@ test('Store stays private with no checkout request while the independent rollout
 });
 
 test('Store activation charges only its monthly line and grants just the six included tools after verification', function (): void {
+    $this->travelTo(CarbonImmutable::parse('2027-01-15 12:00:00 UTC'));
     [$tenant, $actor] = storeOfferBuyer();
     config()->set('self_service_purchase.store_enabled', true);
     standardProvider($tenant, [
@@ -201,6 +357,7 @@ test('Store activation charges only its monthly line and grants just the six inc
 });
 
 test('a paid Store needs publication, setup, rehearsal, pilot approval and owner confirmation before taking orders', function (): void {
+    $this->travelTo(CarbonImmutable::parse('2027-01-15 12:00:00 UTC'));
     $this->withoutVite();
     [$tenant, $actor] = storeOfferBuyer();
     config()->set([

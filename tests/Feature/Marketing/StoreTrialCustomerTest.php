@@ -15,7 +15,7 @@ test('Store trial customers stay on the contact screen without loading or linkin
     config()->set(['self_service.registration_enabled' => true, 'self_service.trial_enabled' => true]);
     $owner = User::factory()->create(['is_active' => true, 'email_verified_at' => now(), 'role' => 'self_service_pending',
         'requested_via' => 'self_service_registration', 'onboarding_guide_answers' => ['store_start' => true]]);
-    $this->actingAs($owner)->post(route('workspace.first-login.store'), ['workspace_name' => 'Fictional Store Customers'])->assertRedirect();
+    $this->actingAs($owner)->post(route('workspace.first-login.store'), ['us_business' => '1', 'workspace_name' => 'Fictional Store Customers'])->assertRedirect();
     $tenant = $owner->tenants()->firstOrFail();
     $this->actingAs($owner->refresh());
     expect($tenant->accessProfile->metadata['self_service_offer'])->toBe('store');

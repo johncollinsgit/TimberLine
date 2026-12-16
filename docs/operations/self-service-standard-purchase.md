@@ -4,9 +4,17 @@ This is Everbranch's platform subscription lane. It is separate from tenant-owne
 
 ## Offer and launch boundaries
 
-The direct Store path starts at `/platform/start?intent=store`. After verification, provisioning records `self_service_offer=store` in the new account’s access profile. The signed-in tenant’s saved profile selects the offer. Query parameters cannot reprice an existing account. Store quotes use version 3, a single USD 24 monthly line and zero setup. Website, customers, rewards, wishlist, reviews and direct messaging are included. Order management uses the native website. Marketing, SMS, paid integrations and usage charges remain separate.
+The direct Store path starts at `/platform/start?intent=store`. After verification, provisioning records `self_service_offer=store` in the new account’s access profile. The signed-in tenant’s saved profile selects the offer. Query parameters cannot reprice an existing account. Store quotes use version 3, one recurring line in USD and no setup line. Website, customers, rewards, wishlist, reviews and direct messaging are included. Order management uses the native website. Marketing, SMS, paid integrations and usage charges remain separate.
+
+New merchant workspaces, production requests and assisted launches require the owner to confirm a U.S. business. Save the declaration and timestamp separately from billing information. It does not establish payment or tax eligibility or restrict storefront visitors.
+
+[StorePricing](../../app/Services/Billing/StorePricing.php) switches from `store-24-v1` to `store-39-v1` on February 1, 2027 at 00:00 America/New_York (05:00 UTC). A verified Store trial started before that instant keeps $24/month, even after expiry. Account registration alone does not start the trial. Never extend the trial or replace a pending or accepted purchase to apply a different rate. The pricing countdown uses the same deadline and never authorizes a charge.
 
 `EVERBRANCH_STORE_CHECKOUT_ENABLED` defaults to false. The existing purchase, webhook, account and tax checks still apply independently. With Store activation closed, owners can use their private trial. A trial never auto-converts. Keep versionless and v2 Standard quotes, receipts and subscription renewals at their original accepted terms.
+
+## Enterprise pricing inquiries
+
+Everbranch Enterprise is quoted per department workspace, with unlimited seats per department. The [managed deployment](enterprise-client-provisioning.md) uses a separate database and private storage per organization. Departments within the same organization share that database and use role and workspace permissions. Quote migrations, custom connectors and replacements for existing software after reviewing scope. The public form records a pricing request only. It cannot provision a client, grant access, promise an integration or create a payment.
 
 ## Assisted launches
 
@@ -14,11 +22,11 @@ The direct Store path starts at `/platform/start?intent=store`. After verificati
 
 | Plan | Setup | Monthly | Scope |
 | --- | ---: | ---: | --- |
-| Everbranch Store | $0 | $24 | Self-service with account and product support. Quote hands-on setup or changes separately. |
+| Everbranch Store | $0 | $24 through Jan 31, 2027, then $39 for new trials | Self-service with account and product support. Quote hands-on setup or changes separately. |
 | Solo Trades | $150 | $100 | One tradesperson, a website and a customized web app. Up to 30 minutes with John each month for small changes after launch. Agree on team pricing before granting additional seats. |
 | Everbranch Signature | $499 | $299 | A website and customized web app, guided launch and up to two hours of private development with John each month after launch. |
 
-Confirm scope and collect the setup fee before starting the build. Record the website and app handoff separately from monthly work. Quote larger work and optional services for approval in advance. For a move to Store, review outstanding work and paid services, preserve customer records and end the included time on the agreed effective date. Manual agreements and time records govern assisted work. No automatic downgrade, extra charge, credit bank or developer time tracker is provided.
+Confirm scope and collect the setup fee before starting the build. Record the website and app handoff separately from monthly work. Quote larger work and optional services for approval in advance. For a move to Store, review custom workflows, integrations, outstanding work and paid services before changing access, preserve customer records and end the included time on the agreed effective date. Manual agreements and time records govern assisted work. No automatic downgrade, extra charge, credit bank or developer time tracker is provided.
 
 For Solo Trades, confirm the one owner and the Website, Customers, Field Service, Documents and Uploads permissions in the agreement. Verify job and attachment access before handoff. Do not promise unapproved payment processing, SMS, bookkeeping sync or estimates.
 

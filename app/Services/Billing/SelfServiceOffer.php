@@ -22,7 +22,11 @@ final class SelfServiceOffer
         }
         $key = $metadata['self_service_offer'] ?? 'standard';
 
-        return in_array($key, ['standard', 'store'], true) ? (array) config('module_catalog.offers.'.$key, []) : [];
+        return match ($key) {
+            'store' => StorePricing::forProfile($profile),
+            'standard' => (array) config('module_catalog.offers.standard', []),
+            default => [],
+        };
     }
 
     /** Versionless and v2 quotes predate Store and are permanently Standard. */

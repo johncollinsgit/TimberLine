@@ -12,7 +12,6 @@ $storeOffer = $offers['store'];
 $money = static fn (int $cents): string => '$'.number_format($cents / 100, $cents % 100 === 0 ? 0 : 2);
 $monthly = $money($standardOffer['monthly_cents']);
 $setup = $money($standardOffer['setup_cents']);
-$storeMonthly = $money($storeOffer['monthly_cents']);
 $usageFeesNote = $standardOffer['usage_fees_note'];
 $offerSummary = $setup.' one-time setup + '.$monthly.'/month. '.$usageFeesNote;
 
@@ -42,21 +41,21 @@ return [
     'assisted_launches' => $launches,
     'setup_includes' => $setupIncludes,
     'public_offer' => [
-        'summary' => 'Self-service Store is '.$storeMonthly.'/month with no setup fee. Solo Trades for one person is '.$soloPrice.'. Everbranch Signature is '.$signaturePrice.'. '.$usageFeesNote,
+        'summary' => 'U.S. businesses only. Prices in USD. Store is {storeMonthly}/month with no setup fee. {storeDeadline}Solo Trades for one person is '.$soloPrice.'. Everbranch Signature is '.$signaturePrice.'. '.$usageFeesNote.' Everbranch Enterprise includes unlimited seats per department workspace. Pricing is available on request.',
         'included_note' => 'Store includes the website builder, catalog, orders, customers, rewards, wishlists, reviews and direct messages. Developer work is separate. Both paid setups include a website and a customized web app. Solo Trades includes jobs, scheduling and files. '.$solo['audience'].' '.$soloHelp.' Signature includes up to two developer hours monthly.',
         'premium_note' => 'Teams, Trajectory, and Markets & Makers are separate premium software with separate pricing.',
     ],
     // Public acquisition copy is separate from existing tenant plan presentation.
     'public_plans' => [
         'headline' => 'Everbranch pricing',
-        'subtitle' => 'Build it yourself or have John set up your website and web app.',
+        'subtitle' => 'U.S. businesses only · Prices in USD',
         'billing_note' => 'We agree on scope and collect the setup fee before work begins. Monthly help covers changes after launch. Larger projects and paid services need separate approval. Existing customers keep their agreed terms.',
         'recommended_plan_key' => 'store',
         'plan_order' => ['store', 'solo', 'signature'],
         'cards' => [
             'store' => [
                 'name' => $storeOffer['name'],
-                'price_display' => $storeMonthly.'/month per business',
+                'price_display' => '{storeMonthly}/month per business',
                 'summary' => 'No setup fee. Build and manage your own site.',
                 'support' => 'Account support included. Setup and custom changes are quoted separately.',
                 'highlights' => [

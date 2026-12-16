@@ -16,7 +16,7 @@ beforeEach(function (): void {
         'managed_website.publishing_enabled' => true, 'managed_website.public_render_enabled' => true]);
     $actor = User::factory()->create(['is_active' => true, 'email_verified_at' => now(), 'role' => 'self_service_pending',
         'requested_via' => 'self_service_registration', 'onboarding_guide_answers' => ['business_template' => 'apparel']]);
-    $this->actingAs($actor)->post(route('workspace.first-login.store'), ['workspace_name' => 'Fictional linen shop', 'template_key' => 'apparel', 'start_path' => 'self'])->assertRedirect();
+    $this->actingAs($actor)->post(route('workspace.first-login.store'), ['us_business' => '1', 'workspace_name' => 'Fictional linen shop', 'template_key' => 'apparel', 'start_path' => 'self'])->assertRedirect();
     $this->tenant = $actor->tenants()->sole();
     $this->actingAs($actor->fresh())->withSession(['tenant_id' => $this->tenant->id]);
     $this->url = fn (string $path) => 'https://app.theeverbranch.com/website/'.$path.'?tenant='.$this->tenant->slug;

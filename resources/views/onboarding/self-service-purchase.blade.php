@@ -1,7 +1,7 @@
 <x-layouts::app :title="__('Your plan')">
     <main class="mx-auto max-w-4xl space-y-6 p-4 text-zinc-900 md:p-8">
         <h1 class="text-2xl font-semibold">{{ $paid ? 'Plan active' : ($purchased ? 'Your subscription' : (data_get($trial ?? [], 'state') === 'active' ? 'Your trial' : 'Review your plan')) }}</h1>
-        <p class="mt-2 text-sm">{{ $offer['name'] }}</p>
+        <p class="mt-2 text-sm">{{ $offer['name'] }} @unless($purchased) · U.S. businesses only · Prices in USD @endunless</p>
         @if($store)
             <p class="mt-2 text-sm">{{ config('product_surfaces.public_plans.cards.store.support') }} <a class="underline" href="{{ route('platform.plans') }}">Compare plans</a></p>
         @endif

@@ -17,8 +17,9 @@
         @endunless
         <flux:input name="workspace_name" label="Business name" :value="old('workspace_name', $workspaceName)" required maxlength="120" autocomplete="organization" />
         @error('template_key')<p role="alert">{{ $message }}</p>@enderror
+        @include('onboarding.partials.us-business')
         @if($storeStart && config('self_service.trial_enabled', true))
-            <p class="text-sm text-zinc-600">14 days free. Your store stays private until you publish.</p>
+            <p class="text-sm text-zinc-600">14 days free. {{ \App\Support\PublicPricing::storeMonthly() }}/month if you activate. Your store stays private until you publish.</p>
         @elseif(config('self_service.trial_enabled', true))
             <p class="text-sm text-zinc-600">Your {{ config('module_catalog.offers.standard.trial.days', 14) }} days start here. No automatic charge. Next, open Website to choose a design and preview your homepage in private.</p>
         @else

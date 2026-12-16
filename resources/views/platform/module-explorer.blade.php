@@ -223,7 +223,7 @@
             </aside>
         </div>
             <footer class="branch-prices"><a href="{{ route('platform.plans') }}">Compare plans</a>
-            <p data-public-offer>{{ config('product_surfaces.public_offer.summary') }}</p>
+            <p data-public-offer>{{ \App\Support\PublicPricing::summary() }}</p>
             <p>{{ config('product_surfaces.public_offer.premium_note') }}</p>
         </footer>
     </main>

@@ -140,7 +140,7 @@ class SelfServiceStandardPurchaseService
         $store = $offer['key'] === 'store';
         $quote = [
             'tenant_id' => (int) $tenant->id, 'actor_id' => (int) $actor->id,
-            'offer_version' => (string) $offer['version'], 'terms_version' => (string) config($store ? 'self_service_purchase.store_terms_version' : 'self_service_purchase.terms_version'),
+            'offer_version' => (string) $offer['version'], 'terms_version' => $store ? StorePricing::termsVersion($offer) : (string) config('self_service_purchase.terms_version'),
             'currency' => strtolower((string) $offer['currency']), 'setup_cents' => (int) $offer['setup_cents'],
             'monthly_cents' => (int) $offer['monthly_cents'], 'branches' => $selected,
             'usage_note' => (string) $offer['usage_fees_note'],
@@ -150,7 +150,7 @@ class SelfServiceStandardPurchaseService
             $quote['offer_key'] = 'store';
         }
         $quote['quote_hash_version'] = $store ? 3 : 2;
-        $quote['quote_hash'] = $this->canonicalQuoteHash($quote);
+        $quote['quote_hash'] = self::canonicalQuoteHash($quote);
 
         return $quote;
     }
@@ -167,7 +167,8 @@ class SelfServiceStandardPurchaseService
         $frozen = (array) ($intent['quote'] ?? []);
         abort_unless((int) ($frozen['tenant_id'] ?? 0) === (int) $tenant->id
             && (int) ($frozen['actor_id'] ?? 0) === (int) $actor->id && (int) ($intent['actor_id'] ?? 0) === (int) $actor->id, 403);
-        if (! $this->validFrozenQuote($frozen)) {
+        if (! self::validFrozenQuote($frozen) || (SelfServiceOffer::keyForQuote($frozen) === 'store'
+            && ! StorePricing::matchesPurchase($tenant->id, $intent))) {
             throw ValidationException::withMessages(['purchase' => 'The saved purchase needs review before checkout can resume.']);
         }
 
@@ -175,7 +176,7 @@ class SelfServiceStandardPurchaseService
     }
 
     /** Native MySQL JSON may reorder object members; lists and scalar types are significant. */
-    private function canonicalQuoteHash(array $quote): string
+    private static function canonicalQuoteHash(array $quote): string
     {
         unset($quote['quote_hash']);
         $canonical = static function (mixed $value) use (&$canonical): mixed {
@@ -195,7 +196,7 @@ class SelfServiceStandardPurchaseService
         return hash('sha256', json_encode($canonical($quote), JSON_THROW_ON_ERROR));
     }
 
-    private function validFrozenQuote(array $quote): bool
+    public static function validFrozenQuote(array $quote): bool
     {
         $legacyOrder = ['tenant_id', 'actor_id', 'offer_version', 'terms_version', 'currency', 'setup_cents', 'monthly_cents', 'branches', 'usage_note', 'subtotal_cents'];
         $version = $quote['quote_hash_version'] ?? null;
@@ -204,7 +205,7 @@ class SelfServiceStandardPurchaseService
         $actual = array_keys($quote);
         sort($actual);
         sort($expected);
-        if ($actual !== $expected || SelfServiceOffer::keyForQuote($quote) === '') {
+        if ($actual !== $expected || SelfServiceOffer::keyForQuote($quote) === '' || ($store && ! StorePricing::matchesQuote($quote))) {
             return false;
         }
         foreach (['tenant_id', 'actor_id', 'setup_cents', 'monthly_cents', 'subtotal_cents'] as $key) {
@@ -232,7 +233,7 @@ class SelfServiceStandardPurchaseService
             return false;
         }
         if ($version === 2 || $store) {
-            return hash_equals($quote['quote_hash'], $this->canonicalQuoteHash($quote));
+            return hash_equals($quote['quote_hash'], self::canonicalQuoteHash($quote));
         }
         // Compatibility is exact original source order, never a re-quoted offer.
         $original = [];
@@ -272,11 +273,21 @@ class SelfServiceStandardPurchaseService
                 $mapping = (array) $override->billing_mapping;
                 $existing = (array) ($mapping['self_service_purchase'] ?? []);
                 if ($existing !== []) {
+                    if (($quote['offer_key'] ?? null) === 'store' && ! StorePricing::matchesPurchase($tenant->id, $existing)) {
+                        throw ValidationException::withMessages(['purchase' => 'The saved Store purchase needs review.']);
+                    }
                     if (! hash_equals((string) $existing['quote']['quote_hash'], $quote['quote_hash'])) {
                         throw ValidationException::withMessages(['branches' => 'A purchase is already pending. Resume it before changing branches. Included branches can be added after payment.']);
                     }
 
                     return $existing;
+                }
+                if (($quote['offer_key'] ?? null) === 'store') {
+                    $trial = app(\App\Services\Onboarding\SelfServiceTrialService::class)->status($tenant);
+                    if ($trial['state'] === 'invalid' || ! StorePricing::matchesQuote($quote)
+                        || StorePricing::forProfile($profile)['version'] !== $quote['offer_version']) {
+                        throw ValidationException::withMessages(['purchase' => 'Review your Store trial and price before starting checkout.']);
+                    }
                 }
                 if (Agreement::withoutGlobalScopes()->where('tenant_id', $tenant->id)->exists()
                     || TenantBillingSubscription::withoutGlobalScopes()->where('tenant_id', $tenant->id)->exists()
@@ -458,7 +469,8 @@ class SelfServiceStandardPurchaseService
             ]);
             $fulfillment = TenantBillingFulfillment::withoutGlobalScopes()->where('tenant_id', $tenantId)->findOrFail($intent['fulfillment_id']);
             $offerKey = SelfServiceOffer::keyForQuote($intent['quote']);
-            if ($offerKey === '' || $fulfillment->desired_plan_key !== $offerKey || ! $this->validFrozenQuote($intent['quote'])) {
+            if ($offerKey === '' || $fulfillment->desired_plan_key !== $offerKey || ! self::validFrozenQuote($intent['quote'])
+                || ($offerKey === 'store' && ! StorePricing::matchesPurchase($tenantId, $intent))) {
                 throw new \RuntimeException('The original offer cannot be verified.');
             }
             if ($fulfillment->applied_at === null && $active) {

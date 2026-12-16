@@ -148,7 +148,7 @@ test('connected customer renderers cannot be replaced by a native private catalo
 test('active and expired trials may inspect retained catalog without activation or purchase controls', function (bool $expired): void {
     $actor = User::factory()->create(['is_active' => true, 'email_verified_at' => now(), 'role' => 'self_service_pending',
         'requested_via' => 'self_service_registration', 'onboarding_guide_answers' => ['business_template' => 'apparel']]);
-    $this->actingAs($actor)->post(route('workspace.first-login.store'), ['workspace_name' => 'Fictional preview trial', 'template_key' => 'generic', 'start_path' => 'self'])->assertRedirect();
+    $this->actingAs($actor)->post(route('workspace.first-login.store'), ['us_business' => '1', 'workspace_name' => 'Fictional preview trial', 'template_key' => 'generic', 'start_path' => 'self'])->assertRedirect();
     $tenant = $actor->tenants()->firstOrFail();
     $this->actingAs($actor->fresh());
     $this->post(route('managed-website.create', ['tenant' => $tenant->slug]))->assertRedirect();
