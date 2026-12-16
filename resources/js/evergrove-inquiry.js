@@ -9,6 +9,7 @@ export function initInquiry() {
     const title = find('#modalTitle');
     const response = find('#response');
     const send = find('#send');
+    const fallback = find('#delivery-help');
     const drafts = new Map();
     let state = null;
     let busy = false;
@@ -52,6 +53,7 @@ export function initInquiry() {
     }
 
     function present(review) {
+        fallback.hidden = true;
         response.textContent = '';
         draft.disabled = !review;
         find('#package').hidden = review || !state.summary;
@@ -147,6 +149,7 @@ export function initInquiry() {
         const data = new FormData(form);
         if (state.payload) data.set('calculator_payload', state.payload);
         busy = send.disabled = find('#edit').disabled = draft.readOnly = true;
+        fallback.hidden = true;
         response.textContent = 'Sending…';
         try {
             const res = await fetch(form.action, {
@@ -162,16 +165,17 @@ export function initInquiry() {
                 form.reset();
                 show('received', 'Thanks for your note.');
             } else {
+                fallback.hidden = res.status === 422;
                 response.textContent =
                     res.status === 422
                         ? Object.values(result.errors || {})
                               .flat()
                               .join(' ') || 'Check your details.'
-                        : 'Your note wasn’t saved. Copy it or open your email app to send it.';
+                        : 'Your note wasn’t saved. Try again or send it by email.';
             }
         } catch {
-            response.textContent =
-                'Delivery couldn’t be confirmed. Your note is here to copy or send by email.';
+            fallback.hidden = false;
+            response.textContent = 'Delivery couldn’t be confirmed. You can still copy or email your note.';
         } finally {
             busy = send.disabled = find('#edit').disabled = draft.readOnly = false;
         }

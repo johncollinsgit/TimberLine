@@ -4,7 +4,7 @@ The public site at evergrovesoftware.com links to /book from the footer and
 the contact dialog. Talk to John sends the reviewed note to /services/inquiries
 with source_page set to evergrove/site. A 201 response confirms the database
 write in Landlord Messages. Planning tools also send calculator_payload with
-the estimate and inputs. Copy and email remain available if delivery fails.
+the estimate and inputs. Copy and email appear only if delivery fails.
 Opening a draft or saving an inquiry does not reserve a calendar slot.
 
 The service pages under /services, pricing and the planning tool list are

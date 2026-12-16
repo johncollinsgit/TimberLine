@@ -33,12 +33,12 @@
             </div>
             <textarea id="draft" name="pain_point" rows="8" maxlength="5000" required disabled></textarea>
             <button id="send" type="submit" class="cta">Send to John</button>
-            <div class="note-alternatives">
-                <button id="copy" type="button">Copy note</button>
-                <a id="email">Open email app</a>
-            </div>
         </div>
         <p id="response" role="status"></p>
+        <div id="delivery-help" class="note-alternatives" hidden>
+            <button id="copy" type="button">Copy note</button>
+            <a id="email">Send by email</a>
+        </div>
     </form>
     <div id="received" hidden>
         <p>Your note is in. John will follow up by email.</p>

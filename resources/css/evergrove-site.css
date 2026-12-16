@@ -2136,6 +2136,9 @@ main:focus {
     margin: 0;
     max-height: 38dvh;
 }
+#send {
+    margin-bottom: 8px;
+}
 #response:empty {
     display: none;
 }
