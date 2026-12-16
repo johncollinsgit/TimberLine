@@ -121,6 +121,9 @@ class MemberSession
         if ($destination['security']) {
             return redirect()->route('marketplace.public.account.security');
         }
+        if (($handle = $request->session()->pull('mm_shopify_disconnect')) && cache()->has('mm-shopify-disconnect:'.hash('sha256', $handle))) {
+            return redirect()->route('marketplace.public.channel.disconnect', $handle);
+        }
         if (($handle = $request->session()->pull('mm_shopify_link')) && cache()->has('mm-shopify-handoff:'.hash('sha256', $handle))) {
             return redirect()->route('marketplace.public.channel.link', $handle);
         }

@@ -7,6 +7,7 @@ use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\Operation;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class DirectShopifyCatalog
 {
@@ -14,9 +15,9 @@ class DirectShopifyCatalog
 
     private const VARIANT = 'legacyResourceId title selectedOptions { name value } price availableForSale'.self::MEASUREMENTS.' media(first:1) { nodes { ... on MediaImage { image { url } } } }';
 
-    private const PRODUCT = 'id legacyResourceId title productType collections(first:10) { nodes { id title image { url(transform: { maxWidth: 144, maxHeight: 144 }) } } pageInfo { hasNextPage endCursor } } description(truncateAt: 2000) status publishedOnPublication(publicationId:$pub) featuredMedia { ... on MediaImage { image { url } } }';
+    private const PRODUCT = 'id legacyResourceId updatedAt title productType collections(first:10) { nodes { id title image { url(transform: { maxWidth: 144, maxHeight: 144 }) } } pageInfo { hasNextPage endCursor } } description(truncateAt: 2000) status publishedOnPublication(publicationId:$pub) featuredMedia { ... on MediaImage { image { url } } }';
 
-    public const PAGE = 'query DirectChannelProducts($pub:ID!,$after:String) { shop { myshopifyDomain currencyCode } publication(id:$pub) { id products(first:6,after:$after) { nodes { '.self::PRODUCT.' variants(first:20) { nodes { '.self::VARIANT.' } pageInfo { hasNextPage endCursor } } } pageInfo { hasNextPage endCursor } } } }';
+    public const PAGE = 'query DirectChannelProducts($pub:ID!,$after:String) { shop { myshopifyDomain currencyCode } currentAppInstallation { app { id } accessScopes { handle } } publication(id:$pub) { id products(first:6,after:$after) { nodes { '.self::PRODUCT.' variants(first:20) { nodes { '.self::VARIANT.' } pageInfo { hasNextPage endCursor } } } pageInfo { hasNextPage endCursor } } } }';
 
     public const COLLECTIONS = 'query DirectChannelCollections($id:ID!,$after:String!) { product(id:$id) { id collections(first:100,after:$after) { nodes { id title image { url(transform: { maxWidth: 144, maxHeight: 144 }) } } pageInfo { hasNextPage endCursor } } } }';
 
@@ -41,28 +42,47 @@ class DirectShopifyCatalog
             $pub = $settings['publication_gid'];
             $cursor = null;
             $seen = [];
+            $feedback = null;
             do {
                 $data = $this->api->graph($domain, $settings, self::PAGE, ['pub' => $pub, 'after' => $cursor]);
                 abort_unless(data_get($data, 'shop.myshopifyDomain') === $domain && data_get($data, 'shop.currencyCode') === 'USD' && data_get($data, 'publication.id') === $pub, 503);
+                if ($cursor === null) {
+                    $feedback = ShopifyProductFeedback::forPublication($installation, $settings, $data['currentAppInstallation'] ?? []);
+                }
                 $page = $data['publication']['products'];
                 foreach ($page['nodes'] as $product) {
                     $visited = [];
                     $productId = $product['id'];
+                    $version = $product['updatedAt'] ?? null;
+                    $available = $badPrice = false;
                     $memberships = null;
                     while ($product && $product['status'] === 'ACTIVE' && $product['publishedOnPublication'] === true) {
                         $memberships ??= $this->memberships($domain, $settings, $product);
                         foreach ($product['variants']['nodes'] as $variant) {
-                            $this->save($installation, $domain, $product, $variant, $memberships);
+                            try {
+                                $this->save($installation, $domain, $product, $variant, $memberships);
+                            } catch (ValidationException $e) {
+                                if (! $feedback || ! isset($e->errors()['money'])) {
+                                    throw $e;
+                                }
+                                // A malformed price must not keep a stale option for sale or block other products.
+                                $badPrice = true;
+
+                                continue;
+                            }
+                            $available = $available || $variant['availableForSale'];
                             $seen[(string) $variant['legacyResourceId']] = true;
                         }
                         $after = $this->next($product['variants']);
                         if ($after === null) {
+                            $feedback?->assess($productId, $version, $available, $badPrice);
                             break;
                         }
                         abort_if(isset($visited[$after]), 503);
                         $visited[$after] = true;
                         $product = $this->api->graph($domain, $settings, self::OPTIONS, ['pub' => $pub, 'id' => $productId, 'after' => $after])['product'];
                         abort_if($product && $product['id'] !== $productId, 503);
+                        abort_if($feedback && $product && ($product['updatedAt'] ?? null) !== $version, 503);
                     }
                 }
                 $cursor = $this->next($page);
@@ -72,6 +92,7 @@ class DirectShopifyCatalog
                 $removed = $rows->reject(fn ($row) => isset($seen[$row->variant_id]))->pluck('id');
                 ChannelVariant::whereKey($removed)->update(['visible' => false, 'snapshot' => null, 'checked_at' => now()]);
             });
+            $feedback?->publish($this->api);
         });
     }
 
