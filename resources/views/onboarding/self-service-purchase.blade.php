@@ -13,7 +13,7 @@
             <section class="rounded-[20px] border border-zinc-200 bg-white p-6">
                 @if($paid)
                 <h2 class="text-xl font-semibold">{{ $store ? 'Continue with your website' : 'Build your website' }}</h2>
-                <p class="my-4">Your subscription is active. Publishing and accepting customer payments are separate steps.</p>
+                <p class="my-4">@if($store)Your plan is active. Online orders require pilot approval.@else Your subscription is active. Publishing and accepting customer payments are separate steps.@endif</p>
                 @if($store)
                     <a class="fb-btn fb-btn-primary" href="{{ route('managed-website.index', ['tenant' => $tenant->slug]) }}">Continue with your store</a>
                 @else
@@ -44,7 +44,7 @@
         @else
             <section id="activate-plan" class="rounded-[20px] border border-zinc-200 bg-white p-6">
                 <h2 class="text-xl font-semibold">{{ $store ? 'Review Store plan' : 'Activate plan' }}</h2>
-                <p class="mt-2 text-sm text-zinc-600">Pay only when you choose to activate. Publishing and domains require an active plan.</p>
+                <p class="mt-2 text-sm text-zinc-600">@if($store)Activate to publish and connect a domain. Cancel anytime. Access lasts through the paid month. <strong>Online orders require pilot approval.</strong>@else Pay only when you choose to activate. Publishing and domains require an active plan.@endif</p>
                 <dl class="my-5 space-y-4">
                     <div class="flex justify-between"><dt>Setup</dt><dd>@if($store)No setup fee@else${{ number_format($quote['setup_cents'] / 100, 2) }}@endif</dd></div>
                     <div class="flex justify-between"><dt>Monthly</dt><dd>${{ number_format($quote['monthly_cents'] / 100, 2) }}</dd></div>
