@@ -10,6 +10,7 @@ use Firebase\JWT\JWT;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
 
 beforeEach(function () {
     $this->url = 'https://app.theeverbranch.test/integrations/markets-and-makers/channel';
@@ -43,7 +44,13 @@ beforeEach(function () {
             $this->state->created++;
         }
         $data = match ($request['query']) {
-            EvergroveChannelInstallation::PUBLISHED => $request['variables']['id'] === 'gid://shopify/Publication/123' ? ['publishedProductsCount' => ['count' => 7, 'precision' => 'EXACT']] : [],
+            EvergroveChannelInstallation::PUBLISHED => $request['variables']['id'] === 'gid://shopify/Publication/123' ? [
+                'publishedProductsCount' => ['count' => $this->state->productCount ?? 7, 'precision' => 'EXACT'],
+                'publication' => ['id' => $this->state->publicationId ?? $request['variables']['id'], 'products' => [
+                    'nodes' => $this->state->nodes ?? [['legacyResourceId' => '501'], ['legacyResourceId' => '502']],
+                    'pageInfo' => ['hasNextPage' => ! $request['variables']['after'], 'endCursor' => 'page-two'],
+                ]],
+            ] : [],
             \App\Services\Marketplace\DirectShopifyCatalog::OPTIONS => ['product' => $this->state->pages[$request['variables']['after']]],
             \App\Services\Marketplace\DirectShopifyCatalog::PAGE => [
                 'shop' => ['myshopifyDomain' => $this->shop, 'currencyCode' => 'USD'],
@@ -100,7 +107,29 @@ test('partner and store registrations isolate sessions, secrets and installation
         ->and($qa['handle'])->toBe('markets-makers')
         ->and($partner['client_id'])->not->toBe($qa['client_id'])
         ->and($partnerToml)->toContain('client_id = "'.$partner['client_id'].'"')
-        ->and($partnerToml)->toBe(str_replace($qa['client_id'], $partner['client_id'], $qaToml));
+        ->and($partnerToml)->toContain(',write_resource_feedbacks,',
+            'include_fields = ["id", "myshopify_domain"]',
+            'include_fields = ["id", "updated_at", "note_attributes"]',
+            'include_fields = ["id", "order_id"]',
+            'compliance_topics = ["customers/data_request", "customers/redact", "shop/redact"]')
+        ->and($qaToml)->not->toContain('write_resource_feedbacks');
+    // Preserve all the QA topics and destinations when splitting out the smaller refund payload.
+    $subscriptions = static function (string $toml): array {
+        $subscriptions = [];
+        foreach (array_slice(explode('[[webhooks.subscriptions]]', $toml), 1) as $block) {
+            preg_match('/topics = (\[.*\])/', $block, $topics);
+            preg_match('/uri = "([^"]+)"/', $block, $uri);
+            foreach (json_decode($topics[1], true, flags: JSON_THROW_ON_ERROR) as $topic) {
+                $subscriptions[$topic] = $uri[1];
+            }
+        }
+        ksort($subscriptions);
+
+        return $subscriptions;
+    };
+    $config = static fn (string $toml) => Str::before($toml, '[[webhooks.subscriptions]]');
+    expect($subscriptions($partnerToml))->toBe($subscriptions($qaToml))
+        ->and(str_replace(',write_resource_feedbacks', '', $config($partnerToml)))->toBe(str_replace($qa['client_id'], $partner['client_id'], $config($qaToml)));
 
     config(['evergrove_channel.client_id' => $qa['client_id']]);
     $token = mmHostedSession($this->shop);
@@ -142,6 +171,31 @@ test('channel setup establishes the merchant publication and refreshes encrypted
     expect($this->install->settings($this->shop)['enabled'])->toBeFalse()
         ->and($this->install->settings($this->shop)['admin_token'])->toBe('fixture-admin-2');
 });
+
+test('email-only customer requests use a sealed lookup when Shopify sends no customer id', function (string $topic) {
+    $email = 'guest@example.test';
+    $deliver = function ($customer, $secret = null) use ($topic) {
+        $raw = json_encode(['shop_id' => 1111, 'shop_domain' => $this->shop, 'customer' => $customer], JSON_THROW_ON_ERROR);
+
+        return $this->call('POST', $this->url.'/webhooks', [], [], [], ['CONTENT_TYPE' => 'application/json',
+            'HTTP_X_SHOPIFY_TOPIC' => $topic, 'HTTP_X_SHOPIFY_SHOP_DOMAIN' => $this->shop,
+            'HTTP_X_SHOPIFY_HMAC_SHA256' => base64_encode(hash_hmac('sha256', $raw, $secret ?? config('evergrove_channel.client_secret'), true))], $raw);
+    };
+    $deliver(['email' => $email], 'unverified')->assertUnauthorized();
+    $deliver(['email' => 'invalid'])->assertStatus(400);
+    $deliver([])->assertStatus(400);
+    expect(ShopifyPrivacyWebhookEvent::count())->toBe(0);
+    $deliver(['email' => $email])->assertNoContent();
+    $deliver(['email' => $email])->assertNoContent();
+    $event = ShopifyPrivacyWebhookEvent::where('topic', $topic)->sole();
+    expect($event->action_required)->toBeTrue()
+        ->and($event->toJson())->not->toContain($email)
+        ->and(\Illuminate\Support\Facades\Crypt::decryptString($event->payload_summary['customer_email_encrypted']))->toBe($email);
+    $deliver(['id' => 123, 'email' => $email])->assertNoContent();
+    $event = ShopifyPrivacyWebhookEvent::latest('id')->first();
+    expect($event->payload_summary)->toHaveKey('customer_id', 123)->not->toHaveKey('customer_email_encrypted')
+        ->and($event->toJson())->not->toContain($email);
+})->with(['customers/data_request', 'customers/redact']);
 
 test('signed lifecycle events revoke only the actual uninstalled grant and route privacy requests to the existing review queue', function () {
     $this->install->prepare($this->maker, 17);
@@ -401,7 +455,8 @@ test('embedded channel sends the connected owner to the right shop with authenti
     $params = ['shop' => $this->shop, 'timestamp' => now()->timestamp];
     $params['hmac'] = hash_hmac('sha256', http_build_query($params, '', '&', PHP_QUERY_RFC3986), config('evergrove_channel.client_secret'));
     $home = $this->url.'?'.http_build_query($params);
-    $this->get($home)->assertOk()->assertSee('Confirm your shop')->assertSee('Fixture maker')->assertDontSee('fixture-admin');
+    $this->get($home)->assertOk()->assertSee('Confirm your shop')->assertSee('Fixture maker')->assertDontSee('fixture-admin')
+        ->assertSee('active US market')->assertSee('USD as its store currency')->assertSee('Ready to confirm')->assertDontSee('Awaiting approval');
     $auth = ['Authorization' => 'Bearer '.mmHostedSession($this->shop)];
     $panel = $this->postJson($this->url.'/connect', [], $auth)->assertOk()->json('panel');
     expect($panel)->toContain('Shop connected', 'Choose products', '/maker/'.$this->maker->id.'/store-catalog', 'Development store · Test orders only', '7.5%', 'Connection settings')
@@ -410,7 +465,24 @@ test('embedded channel sends the connected owner to the right shop with authenti
     $this->get($home)->assertOk()->assertSee('/charges/markets-makers-1/pricing_plans')->assertDontSee('/charges/markets-makers/pricing_plans');
     $this->get($home)->assertOk()->assertSee('Review seller setup')->assertSee('View my shop')->assertDontSee('fixture-storefront');
     $this->postJson($this->url.'/publication')->assertUnauthorized();
-    $this->postJson($this->url.'/publication', [], $auth)->assertOk()->assertExactJson(['count' => 7, 'exact' => true]);
+    $this->get($home)->assertOk()->assertSee('Bulk edit published products')->assertSee('?tab=agreements')->assertSee('Terms and conditions');
+    $this->postJson($this->url.'/publication', [], $auth)->assertOk()->assertExactJson([
+        'count' => 7, 'exact' => true, 'size' => 2, 'next' => 'page-two',
+        'editor' => 'https://admin.shopify.com/store/channel-fixture/bulk/product?resource_name=Product&edit=status%2Csales_channels%2Cvariants.price&return_to=%2Fstore%2Fchannel-fixture%2Fproducts&ids=501%2C502',
+    ]);
+    $this->state->nodes = [['legacyResourceId' => '680']];
+    $this->postJson($this->url.'/publication', ['after' => 'page-two'], $auth)->assertOk()
+        ->assertJsonPath('next', null)->assertJsonPath('size', 1)->assertJsonPath('editor', fn ($url) => str_ends_with($url, '&ids=680'));
+    $this->postJson($this->url.'/publication', ['after' => ['invalid']], $auth)->assertUnprocessable();
+    $this->state->nodes = [['legacyResourceId' => '1&ids=222']];
+    $this->postJson($this->url.'/publication', [], $auth)->assertStatus(503);
+    $this->state->nodes = [];
+    $this->state->productCount = 0;
+    $this->postJson($this->url.'/publication', ['after' => 'page-two'], $auth)->assertOk()->assertJsonPath('editor', null);
+    $this->state->publicationId = 'gid://shopify/Publication/999';
+    $this->postJson($this->url.'/publication', [], $auth)->assertStatus(503);
+    $this->maker->update(['status' => 'pending']);
+    $this->get($home)->assertOk()->assertSee('Your application is pending')->assertDontSee('Choose products')->assertDontSee('Fixture maker');
     $this->maker->update(['status' => 'suspended']);
     $this->get($home)->assertOk()->assertSee('Check your maker profile')->assertDontSee('Choose products');
 });

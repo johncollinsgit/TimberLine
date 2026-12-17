@@ -8,47 +8,41 @@
     <script src="https://cdn.shopify.com/shopifycloud/polaris-2.js"></script>
     <title>Markets &amp; Makers</title>
     <style>
-        :root{font:1rem/1.48 system-ui,sans-serif;color:#243c33;background:#f6f6f2;--green:#153b2d}
+        :root{font:14px/1.45 system-ui,sans-serif;color:#303030;background:#f1f1f1}
         *{box-sizing:border-box;min-width:0}
         body{margin:0;padding:clamp(12px,3vw,32px);overflow-wrap:anywhere}
-        main{max-width:850px;margin:auto}
+        main{max-width:920px;margin:auto}
+        #panel{display:grid;gap:16px}
         main:has(#start),main:has(#connect){max-width:560px}
         [hidden],:empty#result{display:none!important}
-        .account,s-section:not(:defined){display:block;padding:clamp(16px,3vw,26px);background:white;border:1px solid #d9e1db;border-radius:16px;box-shadow:0 2px 4px #19352b08}
+        s-section:not(:defined){display:block;padding:16px;background:white;border:1px solid #dedede;border-radius:12px}
         header,.measure,footer{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
         header{padding-bottom:18px;border-bottom:1px solid #e4eae6}
         img{max-width:100%;height:auto}
-        .status{font-size:13px;font-weight:650;background:#e8f2e9;color:#185339;border-radius:30px;padding:6px 12px}
         h1,h2,p{margin:0}
-        h1{font:700 clamp(25px,4vw,34px)/1.12 Georgia,serif;color:var(--green)}
-        h2{font:700 22px/1.2 Georgia,serif;color:var(--green);margin-bottom:14px}
-        p{margin:12px 0 18px;color:#465e54}
+        h1{font-size:1.45rem}
+        h2{font-size:1.05rem}
+        p{margin:8px 0 12px;color:#505050}
         .identity{margin:18px 0 14px}
         .domain{margin:4px 0 0;font-size:14px}
         s-banner:not(:defined),#result{display:block;border-radius:10px;background:#fdf3dc;padding:12px;font-size:14px;margin:12px 0}
         s-banner[tone=info]:not(:defined){background:#eef4f9}
-        .cards{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:16px}
+        .annotated{display:grid;grid-template-columns:1fr 2fr;gap:20px}
+        aside{padding:12px 4px 0}
         s-section{display:block}
-        .content{padding:4px;font-size:15px}
-        .content a{font-size:15px}
-        .content p{margin:14px 0 18px}
-        @media(min-width:760px){.content p{min-height:6em}.content .measure:last-of-type{margin-bottom:0}}
+        .content{display:grid;gap:12px}
+        .content p,aside p{margin-bottom:0}
         @media(max-width:660px){footer details{flex-basis:100%}footer summary{justify-content:center;border-top:1px solid #d9e1db}}
         .measure{font-size:15px;padding:10px 0;border-bottom:1px solid #e5eae6}
-        .measure strong{font-size:17px;color:var(--green)}
-        a,button,summary{font:inherit;font-weight:600;color:#20513d;cursor:pointer;text-underline-offset:3px;display:flex;align-items:center;min-height:46px}
-        .primary,.secondary,button,.quiet{width:100%;justify-content:center;border-radius:10px;padding:12px 14px;text-align:center;font-weight:650}
-        .primary,button{background:var(--green);color:#fff;text-decoration:none;border:none}
-        .secondary{border:1px solid #88a597;text-decoration:none}
-        .quiet,footer,.fees{font-size:14px}
-        .fees{padding:0 8px;margin:16px 0 2px}
+        .measure strong{font-size:17px}
+        a,summary{font:inherit;font-weight:600;color:#005bd3;cursor:pointer;text-underline-offset:3px}
+        footer a,summary{display:flex;align-items:center;min-height:44px}
+        .fees{padding:0 8px;margin:0}
         footer{margin-top:8px;justify-content:center;gap:2px 24px}
         footer details[open]{width:100%;background:white;border-radius:12px;padding:10px 18px}
         :focus-visible{outline:3px solid #14795d;outline-offset:3px}
-        .primary:hover,button:hover{background:#245440}
-        button:disabled{opacity:.72;cursor:wait}
-        @media(max-width:660px){.cards{grid-template-columns:1fr}header img{width:144px}.status{font-size:12px}footer{gap:0 14px}}
-        @media(max-width:370px){header img{width:126px}.status{padding:5px 8px}header{gap:8px}}
+        @media(max-width:660px){.annotated{grid-template-columns:1fr;gap:10px}header img{width:144px}footer{gap:0 14px}}
+        @media(max-width:370px){header img{width:126px}header{gap:8px}}
     </style>
 </head>
 <body>
@@ -59,10 +53,11 @@
 <script>
     const byId = id => document.getElementById(id);
     const message = byId('result');
-    async function post(url) {
+    async function post(url, data = {}) {
         const token = await window.shopify.idToken();
         const response = await fetch(url, {
-            method:'POST', headers:{Authorization: 'Bearer ' + token, Accept:'application/json'},
+            method:'POST', headers:{Authorization: 'Bearer ' + token, Accept:'application/json', 'Content-Type':'application/json'},
+            body:JSON.stringify(data),
             signal:AbortSignal.timeout(30000)
         });
         if (!response.ok) throw new Error(String(response.status));
@@ -74,11 +69,11 @@
         message.textContent = '';
         try {
             const result = await post(@js(route('evergrove-market-channel.start', [], false)));
-            link.href = result.url;
-            link.hidden = false;
+            link.setAttribute('href', result.url);
+            link.parentElement.hidden = false;
             start.hidden = true;
             setTimeout(() => {
-                link.hidden = true;
+                link.parentElement.hidden = true;
                 link.removeAttribute('href');
                 start.hidden = start.disabled = false;
                 start.textContent = 'Get a fresh link';
@@ -89,21 +84,37 @@
             start.disabled = false;
         }
     }
-    async function readCount() {
+    async function readCount(after = null, offset = 0) {
         const number = byId('published');
         if (!number) return;
-        byId('publish-error').hidden = true;
+        const edit = byId('bulk-edit'), next = byId('next-page'), first = byId('first-page');
+        for (const id of ['publish-error','no-products','none-visible']) {
+            if (byId(id)) byId(id).hidden = true;
+        }
+        for (const control of [edit, next, first]) control.parentElement.hidden = true;
+        edit.removeAttribute('href');
         number.textContent = 'Checking…';
         try {
-            const result = await post(@js(route('evergrove-market-channel.publication', [], false)));
+            const result = await post(@js(route('evergrove-market-channel.publication', [], false)), {after});
             number.textContent = result.count + (result.exact ? '' : '+');
+            byId('no-products').hidden = result.count > 0;
+            if (byId('none-visible')) byId('none-visible').hidden = result.count === 0;
+            if (result.editor) {
+                edit.setAttribute('href', result.editor);
+                edit.textContent = 'Bulk edit published products' + (after || result.next ? ' (' + (offset + 1) + '–' + (offset + result.size) + ')' : '');
+                edit.parentElement.hidden = false;
+            }
+            next.parentElement.hidden = !result.next;
+            first.parentElement.hidden = !after;
+            next.onclick = () => readCount(result.next, offset + result.size);
         } catch {
             number.textContent = 'Unavailable';
             byId('publish-error').hidden = false;
         }
     }
     function loadCatalog() {
-        byId('refresh')?.addEventListener('click', readCount);
+        byId('refresh')?.addEventListener('click', () => readCount());
+        byId('first-page')?.addEventListener('click', () => readCount());
         readCount();
     }
     if (byId('start')) {

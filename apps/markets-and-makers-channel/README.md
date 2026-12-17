@@ -22,7 +22,9 @@ A renewed grant stays tied to the same permanent shop and maker. An uninstall cl
 
 Direct channel checkout defaults to discovery only. For a paid release, configure Shopify App Pricing with the USD usage meter `markets_makers_commission_cent` priced at $0.01 per unit with no flat fee, tiers, free allowance or discount. Configure the actual Partner ID and token (`MARKETPLACE_SHOPIFY_PARTNER_ID` and `MARKETPLACE_SHOPIFY_PARTNER_TOKEN`). The separate `MARKETPLACE_SHOPIFY_PAID_ENABLED` flag defaults off. Confirm the maker has accepted the correct active pricing contract before opening paid sales. Development stores remain test-only. Commercial release requires Shopify distribution and metering approval.
 
-For an attributed, verified paid receipt, the service calculates commission on net merchandise plus the per-unit fee. The usage worker posts only the delta for that receipt. Retries use the same permanent Shopify billing idempotency key. Partial and full refunds can generate negative usage. Tax-inclusive or ambiguous refunds stay in review. An App Events HTTP 202 is a submitted event. Verify the billing result in Shopify and reconcile partner payouts before recognizing cash. [Shopify App Pricing usage billing](https://shopify.dev/docs/apps/launch/billing/shopify-app-pricing/subscription-billing/setup-usage-charges)
+For an attributed, verified paid receipt, the service calculates commission on net merchandise. New Shopify checkout snapshots set the additional per-item fee to zero. The usage worker posts only the delta for that receipt. Retries use the same permanent Shopify billing idempotency key. Partial and full refunds can generate negative usage. Tax-inclusive or ambiguous refunds stay in review. An App Events HTTP 202 is a submitted event. Verify the billing result in Shopify and reconcile partner payouts before recognizing cash. [Shopify App Pricing usage billing](https://shopify.dev/docs/apps/launch/billing/shopify-app-pricing/subscription-billing/setup-usage-charges)
+
+The Partner pricing draft is `markets-makers` with no subscription fee. The invoice event is **Sales commission**. One unit represents one calculated commission cent. At the standard 10% rate, a $40 eligible sale produces 400 units ($4). At the verified Retail rate of 7.5%, the same sale produces 300 units ($3). A $10 merchandise refund reduces those figures by 100 and 75 units respectively. Confirm the active policy and agreement match the listing before enabling pricing. Development-store orders bypass the usage worker, so a successful test refund alone cannot prove metering.
 
 ## Shopify admin experience
 
@@ -30,7 +32,16 @@ The embedded account card uses the marketplace wordmark. The app icon is the tra
 
 A signed admin visit shows setup, expiry, or the connected maker’s dashboard. The published count comes from [Shopify’s publication count](https://shopify.dev/docs/api/admin-graphql/2026-10/queries/publishedProductsCount) with an authenticated shop token. The visible count uses distinct products that have a current, shared variant. Unknown counts remain unavailable until a successful retry. Publishing and payment readiness are independent.
 
-Verify that a Retail installation opens **Choose products** in the workspace catalog. Standalone installations open **Bring your shop**. Review the seller setup and the commission statement for the same maker. Verify disconnect with a disposable test installation only. Shopify owns the uninstall confirmation and the signed removal callback.
+Verify that a Retail installation opens **Choose products** in the workspace catalog. Standalone installations open **Bring your shop**. Review the seller setup and the commission statement for the same maker. The bulk editor reads batches of up to 50 products from the current publication. On a direct Partner install, verify the `write_resource_feedbacks` grant, an out-of-stock warning in Shopify, and its removal after replenishment and synchronization.
+
+On a disposable installation, verify that **Connection settings → Disconnect maker account** requires the maker owner to confirm. Verify the channel and feed disappear, the app remains installed, and an unrelated Retail connection stays active. Check reinstall and delayed webhook delivery separately. Shopify handles the uninstall confirmation.
+
+## Partner review checks
+
+1. Use an isolated Partner runtime and a disposable merchant with a dedicated, approved maker identity. Verify a first install, a signed embedded session, app reopening, removal and reinstallation. Keep the production QA registration and credentials separate.
+2. Verify signed deliveries of `customers/data_request`, `customers/redact` and `shop/redact` on the review host. Expect 2xx for valid requests and 401 for invalid signatures. Check the privacy queue, duplicate delivery handling and fulfillment. When a customer ID is missing, the queue stores the email lookup encrypted in `customer_email_encrypted`. Never print decrypted lookups in logs or tickets.
+3. Exercise publishing, bulk edits, checkout, attribution and a refund through the review installation. Confirm the reduced order webhook fields still identify the checkout. Review the protected customer data request against actual operating controls.
+4. Test the draft usage plan independently. Confirm subscription approval and rejection, renewal after reinstall, metered events and credits before switching pricing. Keep credentials out of instructions and recordings. Confirm reviewer access works from a clean session.
 
 ## Development store verification
 

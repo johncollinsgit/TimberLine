@@ -195,6 +195,8 @@ if (config('marketplace.host')) {
         Route::controller(EvergroveChannelController::class)->middleware('throttle:30,1,mm-direct-link')->group(function (): void {
             Route::get('/shopify/connect/{handle}', 'link')->where('handle', '[A-Za-z0-9]{56}')->name('channel.link');
             Route::post('/shopify/connect/{handle}', 'authorizeLink')->where('handle', '[A-Za-z0-9]{56}')->name('channel.authorize');
+            Route::get('/shopify/disconnect/{handle}', 'confirmDisconnect')->where('handle', '[A-Za-z0-9]{56}')->name('channel.disconnect');
+            Route::post('/shopify/disconnect/{handle}', 'disconnect')->where('handle', '[A-Za-z0-9]{56}')->name('channel.disconnect.submit');
         });
         Route::get('/join', [AccountController::class, 'index'])->name('join');
         Route::get('/join/{path}', [AccountController::class, 'index'])->whereIn('path', array_keys(AccountController::PATHS))->name('join.path');
