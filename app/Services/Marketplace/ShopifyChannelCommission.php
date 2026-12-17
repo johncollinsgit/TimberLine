@@ -11,9 +11,11 @@ use RuntimeException;
 
 class ShopifyChannelCommission
 {
+    public const PLAN = 'markets-makers';
+
     public const METER = 'markets_makers_commission_cent';
 
-    public const SUBSCRIPTION = 'query ChannelBilling($app:ID!,$shop:ID!){ activeSubscription(appId:$app,shopId:$shop) { shop { id myshopifyDomain } trialEndsAt currentBillingCycle { startTime endTime } items { handle discount { percentage amount } price { __typename active currency ... on TieredPrice { tiers { upTo amount amountPerUnit } } } } } }';
+    public const SUBSCRIPTION = 'query ChannelBilling($app:ID!,$shop:ID!){ activeSubscription(appId:$app,shopId:$shop) { app { id } billingPeriod shop { id myshopifyDomain } trialEndsAt currentBillingCycle { startTime endTime } items { handle discount { percentage amount } price { __typename active currency ... on FlatRatePrice { amount } ... on TieredPrice { tiers { upTo amount amountPerUnit } } } } } }';
 
     public function ready(string $domain, array $settings): bool
     {
@@ -24,7 +26,7 @@ class ShopifyChannelCommission
     {
         $partner = config('evergrove_channel.partner_id');
         $token = config('evergrove_channel.partner_token');
-        if (! config('evergrove_channel.paid_enabled') || ! ctype_digit((string) $partner) || ! $token || empty($settings['shop_gid'])) {
+        if (! config('evergrove_channel.paid_enabled') || ! ctype_digit((string) $partner) || ! $token || empty($settings['shop_gid']) || empty($settings['app_id'])) {
             return null;
         }
         $response = Http::withoutRedirecting()->timeout(5)->withHeaders(['X-Shopify-Access-Token' => $token])
@@ -32,19 +34,67 @@ class ShopifyChannelCommission
                 'query' => self::SUBSCRIPTION, 'variables' => ['app' => $settings['app_id'], 'shop' => $settings['shop_gid']],
             ]);
         $plan = $response->json('data.activeSubscription');
-        if (! $response->successful() || $response->json('errors') || data_get($plan, 'shop.id') !== $settings['shop_gid']
-            || data_get($plan, 'shop.myshopifyDomain') !== $domain || (filled($plan['trialEndsAt'] ?? null) && now()->lt($plan['trialEndsAt']))
-            || ! filled(data_get($plan, 'currentBillingCycle.endTime')) || now()->gte($plan['currentBillingCycle']['endTime'])) {
+        if (! $response->successful() || $response->json('errors') || ! is_array($plan)
+            || data_get($plan, 'app.id') !== $settings['app_id'] || data_get($plan, 'shop.id') !== $settings['shop_gid']
+            || data_get($plan, 'shop.myshopifyDomain') !== $domain || ($plan['billingPeriod'] ?? null) !== 'EVERY_30_DAYS'
+            || ! array_key_exists('trialEndsAt', $plan) || ! is_array($plan['items'] ?? null) || count($plan['items']) !== 2) {
             return null;
         }
-        $meter = collect($plan['items'])->firstWhere('handle', self::METER);
-        $tiers = data_get($meter, 'price.tiers', []);
+        $now = now();
+        $start = $this->timestamp(data_get($plan, 'currentBillingCycle.startTime'));
+        $end = $this->timestamp(data_get($plan, 'currentBillingCycle.endTime'));
+        $trial = $this->timestamp($plan['trialEndsAt']);
+        if (! $start || ! $end || $now->lt($start) || $now->gte($end)
+            || ($plan['trialEndsAt'] !== null && (! $trial || $now->lt($trial)))) {
+            return null;
+        }
 
-        $valid = data_get($meter, 'price.active') === true && data_get($meter, 'price.currency') === 'USD'
-            && data_get($meter, 'discount') === null && count($tiers) === 1 && $tiers[0]['upTo'] === null
-            && (float) $tiers[0]['amount'] === 0.0 && (float) $tiers[0]['amountPerUnit'] === 0.01;
+        // A development subscription can have the right handles but zero effective prices.
+        $prices = [];
+        foreach ($plan['items'] as $item) {
+            $price = $item['price'] ?? null;
+            if (! is_string($item['handle'] ?? null) || ! array_key_exists('discount', $item) || $item['discount'] !== null
+                || ($price['active'] ?? null) !== true || ($price['currency'] ?? null) !== 'USD') {
+                return null;
+            }
+            $prices[$item['handle']] = $price;
+        }
+        $base = $prices[self::PLAN] ?? [];
+        $meter = $prices[self::METER] ?? [];
+        $tiers = $meter['tiers'] ?? [];
+        if (($base['__typename'] ?? null) !== 'FlatRatePrice' || ! $this->exactPrice($base['amount'] ?? null, '0')
+            || ($meter['__typename'] ?? null) !== 'TieredPrice' || ! is_array($tiers) || count($tiers) !== 1
+            || ! is_array($tiers[0] ?? null) || ! array_key_exists('upTo', $tiers[0]) || $tiers[0]['upTo'] !== null
+            || ! $this->exactPrice($tiers[0]['amount'] ?? null, '0') || ! $this->exactPrice($tiers[0]['amountPerUnit'] ?? null, '0.01')) {
+            return null;
+        }
 
-        return $valid ? $plan['currentBillingCycle'] : null;
+        return $plan['currentBillingCycle'];
+    }
+
+    private function timestamp(mixed $value): ?Carbon
+    {
+        if (! is_string($value) || ! preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/D', $value)) {
+            return null;
+        }
+
+        try {
+            $time = Carbon::parse($value);
+
+            return $time->format('Y-m-d\TH:i:s') === substr($value, 0, 19) ? $time : null;
+        } catch (\InvalidArgumentException) {
+            return null;
+        }
+    }
+
+    private function exactPrice(mixed $amount, string $expected): bool
+    {
+        // Shopify Decimal scalars are strings. Avoid accepting null, garbage or rounding to a cent.
+        if (! is_string($amount) || ! preg_match('/^\d+(?:\.\d+)?$/D', $amount)) {
+            return false;
+        }
+
+        return (str_contains($amount, '.') ? rtrim(rtrim($amount, '0'), '.') : $amount) === $expected;
     }
 
     private function correctionInCycle(Operation $notice, array $event): bool

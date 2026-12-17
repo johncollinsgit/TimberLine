@@ -8,12 +8,12 @@ use App\Models\Marketplace\Store;
 use App\Models\Tenant;
 use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\SellerLaunch;
-use App\Services\Marketplace\ShopifyChannelCommission;
 use App\Services\Marketplace\StoreOrderChannels;
 use Illuminate\Routing\RouteCollection;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
+use Tests\Support\ShopifyCommissionPlan;
 
 beforeEach(function () {
     Http::preventStrayRequests();
@@ -59,10 +59,7 @@ beforeEach(function () {
 it('links a reviewed candle to its exact approved channel option and checks billing once per editorial page', function () {
     $related = ($this->share)('38117694668988');
     $otherOption = ($this->share)('39401733619901');
-    $plan = ['shop' => ['id' => 'gid://shopify/Shop/1', 'myshopifyDomain' => 'modernforestry.myshopify.com'],
-        'currentBillingCycle' => ['endTime' => now()->addMonth()->toISOString()],
-        'items' => [['handle' => ShopifyChannelCommission::METER, 'discount' => null, 'price' => ['currency' => 'USD', 'active' => true,
-            'tiers' => [['upTo' => null, 'amount' => '0', 'amountPerUnit' => '0.01']]]]]];
+    $plan = ShopifyCommissionPlan::forShop('modernforestry.myshopify.com', 'gid://shopify/Shop/1', 'gid://shopify/App/12345');
     Http::fake(['partners.shopify.com/*' => Http::sequence()->push(['data' => ['activeSubscription' => $plan]])
         ->push(['data' => ['activeSubscription' => null]])->push(['data' => ['activeSubscription' => null]])]);
     $url = 'https://marketsandmakers.test/shop/goods/modern-forestry-nmeiji/christmas-garland';

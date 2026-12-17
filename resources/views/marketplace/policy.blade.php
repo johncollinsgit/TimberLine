@@ -82,7 +82,20 @@
         <section>
             <h2>Checking out with a Shopify store</h2>
             <p>When you continue to a maker’s Shopify checkout, we send Shopify your selected items, quantities, IP address and a checkout reference to create your cart and match it to the order. The maker’s store collects payment and handles delivery and returns. Its privacy policy applies to the information you enter there.</p>
-            <p>We link the checkout to your signed-in account or guest session. We use the Shopify order number and ID, items, quantities, totals, refunds and payment and fulfillment status to show your receipt, report sales to the maker and calculate commissions. If you followed a product link in a maker’s video, we may count the sale toward that video’s sales totals.</p>
+            <p>We link the checkout to your signed-in account or guest session. We use the Shopify order number and ID, items, quantities, totals, refunds and payment and fulfillment status to show your receipt, report sales to the maker and calculate commissions.</p>
+        </section>
+        <section id="shopify-video">
+            <h2>Video sales reporting for Shopify purchases</h2>
+            <p>With your permission, when you follow a product link in a maker’s video, we remember that link for up to 30 minutes. If you start a Shopify checkout for that item, we can count the purchase in the maker’s video sales totals. You can shop either way.</p>
+            @if(request()->header('Sec-GPC') === '1')
+                <p>Reporting is off because your browser sent a Global Privacy Control signal.</p>
+            @else
+                <p>Reporting is {{ $videoAttribution ? 'on' : 'off' }} for this browser session. Turning it off clears pending links. It does not change purchases you already started.</p>
+                <form method="post" action="{{ route('marketplace.public.policy.shopify-video') }}">
+                    @csrf
+                    <button type="submit" class="button" name="choice" value="{{ $videoAttribution ? 'decline' : 'allow' }}">{{ $videoAttribution ? 'Turn off video sales reporting' : 'Allow video sales reporting' }}</button>
+                </form>
+            @endif
         </section>
         <section>
             <h2>Access and deletion requests</h2>

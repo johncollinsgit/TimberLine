@@ -13,6 +13,7 @@ use App\Models\ShopifyStore;
 use App\Models\Tenant;
 use App\Services\Marketplace\HostedOrderReceipt;
 use App\Services\Marketplace\MarketplaceHostedShopify;
+use App\Services\Marketplace\ShopifyVideoAttribution;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Route;
@@ -67,6 +68,10 @@ beforeEach(function () {
             return Http::response(['data' => ['shop' => ['myshopifyDomain' => $domain, 'currencyCode' => 'USD', 'primaryDomain' => ['host' => $domain]],
                 'currentAppInstallation' => ['app' => ['id' => 'gid://shopify/App/12345'], 'accessScopes' => array_map(fn ($x) => ['handle' => $x],
                     ['read_orders', 'read_products', 'unauthenticated_read_product_listings', 'unauthenticated_write_checkouts'])]]]);
+        }
+        if ($query === HostedOrderReceipt::ORIGIN) {
+            return Http::response(['data' => ['shop' => ['myshopifyDomain' => $domain],
+                'order' => ['id' => 'gid://shopify/Order/100', 'app' => ['id' => $state->app]]]]);
         }
         expect($query)->toBe(HostedOrderReceipt::ORDER);
         if ($state->unavailable) {
@@ -299,4 +304,78 @@ it('requires approved billing and launch for a Retail workspace and meters commi
 it('shows separate commission and processing amounts on the native payout examples', function () {
     $this->get($this->base.'/seller-fees')->assertOk()->assertSee('$43.25')->assertSee('$44.50')
         ->assertSee('$5.00 commission')->assertSee('$3.75 commission')->assertSee('$1.75 payment processing');
+});
+
+it('lets guests shop without video attribution and respects a withdrawn choice or browser opt-out', function (string $choice, ?int $tag) {
+    $privacy = $this->base.'/policies/privacy';
+    $url = $privacy.'/shopify-video';
+    $this->get($privacy)->assertOk()->assertSeeText('Reporting is off')->assertSeeText('Allow video sales reporting');
+    $this->post($url, ['choice' => 'invalid'])->assertSessionHasErrors('choice');
+    $key = 'marketplace.channel_video_tags.'.$this->row->id;
+    if ($choice !== 'default') {
+        $this->post($url, ['choice' => 'allow'])->assertStatus(303)->assertRedirect($privacy.'#shopify-video');
+        $this->get($privacy)->assertOk()->assertSeeText('Reporting is on')->assertSeeText('Turn off video sales reporting');
+    }
+    $this->withSession([$key => ['tag' => 8, 'expires' => now()->addMinutes(30)->timestamp]]);
+    if ($choice === 'decline') {
+        $this->post($url, ['choice' => 'decline'])->assertStatus(303)->assertSessionMissing($key);
+    }
+    if ($choice === 'expired') {
+        $this->travel(31)->minutes();
+    }
+    if ($choice === 'gpc') {
+        $this->withHeader('Sec-GPC', '1');
+    }
+    ($this->buy)()->assertStatus(303)->assertSessionMissing($key);
+    expect(Checkout::sole()->snapshot['video_tag_id'])->toBe($tag);
+    if ($choice === 'gpc') {
+        $this->get($privacy)->assertSeeText('Global Privacy Control')->assertDontSeeText('Allow video sales reporting');
+        $this->post($url, ['choice' => 'allow'])->assertSessionMissing('marketplace.shopify_video_consent');
+    }
+})->with([['default', null], ['allow', 8], ['decline', null], ['gpc', null], ['expired', null]]);
+
+it('only remembers Shopify video links visited after explicit permission and for the chosen option', function () {
+    $request = Illuminate\Http\Request::create('/watch');
+    $request->setLaravelSession(session()->driver());
+    ShopifyVideoAttribution::remember($request, 5, 27);
+    expect($request->session()->has('marketplace.channel_video_tags'))->toBeFalse();
+    ShopifyVideoAttribution::choose($request, true);
+    expect(ShopifyVideoAttribution::tag($request, 5))->toBeNull();
+    ShopifyVideoAttribution::remember($request, 5, 27);
+    expect(ShopifyVideoAttribution::tag($request, 5))->toBe(27)->and(ShopifyVideoAttribution::tag($request, 6))->toBeNull();
+    $this->travel(30)->minutes();
+    expect(ShopifyVideoAttribution::tag($request, 5))->toBeNull();
+});
+
+it('discards unrelated order references and processes a matching refund before a delayed payment once', function () {
+    $domain = $this->row->shop_domain;
+    $deliver = function (string $id) use ($domain) {
+        $raw = json_encode(['id' => 701, 'order_id' => 100]);
+
+        return $this->call('POST', 'https://app.theeverbranch.test/webhooks/marketplace/channel-orders/shopify', [], [], [], [
+            'CONTENT_TYPE' => 'application/json', 'HTTP_X_SHOPIFY_SHOP_DOMAIN' => $domain,
+            'HTTP_X_SHOPIFY_TOPIC' => 'refunds/create', 'HTTP_X_SHOPIFY_EVENT_ID' => $id,
+            'HTTP_X_SHOPIFY_HMAC_SHA256' => base64_encode(hash_hmac('sha256', $raw, 'test-hook', true)),
+        ], $raw);
+    };
+    ($this->send)()->assertNoContent();
+    $deliver((string) Str::uuid())->assertNoContent();
+    Http::assertNothingSent();
+    ($this->buy)()->assertRedirect();
+    $this->state->app = 'gid://shopify/App/42';
+    $deliver((string) Str::uuid())->assertNoContent();
+    expect(PaymentEvent::count())->toBe(0);
+    $this->state->app = 'gid://shopify/App/12345';
+    $this->state->payment = 'REFUNDED';
+    $this->state->refunded = '44.50';
+    $this->state->subtotal = '0.00';
+    $this->state->units = 0;
+    $id = (string) Str::uuid();
+    $deliver($id)->assertNoContent();
+    $deliver($id)->assertNoContent();
+    expect(PaymentEvent::sole()->status)->toBe('processed');
+    ($this->send)()->assertNoContent();
+    $fee = Operation::where('kind', MarketplaceHostedShopify::FEE)->sole();
+    expect(Checkout::sole()->status)->toBe('refunded')->and($fee->status)->toBe('reversed')
+        ->and($fee->result['fee_cents'])->toBe(0)->and(Operation::where('kind', 'mm_direct_commission')->count())->toBe(0);
 });

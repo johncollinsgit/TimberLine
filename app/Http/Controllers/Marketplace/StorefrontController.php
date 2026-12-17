@@ -21,6 +21,7 @@ use App\Services\Marketplace\MarketplaceCheckout;
 use App\Services\Marketplace\MarketplaceFeed;
 use App\Services\Marketplace\MarketplaceShopCategories;
 use App\Services\Marketplace\PublicDiscovery;
+use App\Services\Marketplace\ShopifyVideoAttribution;
 use App\Services\Marketplace\StoreProductCards;
 use App\Services\Marketplace\VideoEngagement;
 use Illuminate\Http\Request;
@@ -354,16 +355,25 @@ class StorefrontController extends Controller
         return response()->view('marketplace.checkout-status', compact('attempt', 'choices'))->header('Cache-Control', 'private, no-store');
     }
 
-    public function policy(string $type)
+    public function shopifyVideoChoice(Request $request)
+    {
+        $choice = $request->validate(['choice' => 'required|in:allow,decline']);
+        ShopifyVideoAttribution::choose($request, $choice['choice'] === 'allow');
+
+        return redirect()->to(route('marketplace.public.policy', 'privacy').'#shopify-video', 303);
+    }
+
+    public function policy(Request $request, string $type)
     {
         $titles = ['shipping' => 'Shipping & pickup', 'return' => 'Returns', 'privacy' => 'Privacy', 'terms' => 'Text message terms'];
         abort_unless(isset($titles[$type]), 404);
         $settings = Setting::find(1);
 
-        return view('marketplace.policy', [
+        return response()->view('marketplace.policy', [
+            'videoAttribution' => $type === 'privacy' && ShopifyVideoAttribution::allowed($request),
             'type' => $type, 'title' => $titles[$type], 'body' => $type === 'terms' ? null : $settings?->getAttribute($type.'_policy'),
             'supportEmail' => $settings?->support_email,
-        ]);
+        ])->header('Cache-Control', 'private, no-store');
     }
 
     private function listings()

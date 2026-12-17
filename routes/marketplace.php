@@ -176,6 +176,7 @@ if (config('marketplace.host')) {
         });
         Route::get('/makers/{slug}/photos/{photo}', [\App\Http\Controllers\Marketplace\MakerPhotoController::class, 'show'])->whereUuid('photo')->name('maker.photo');
         Route::get('/policies/{type}', [StorefrontController::class, 'policy'])->name('policy');
+        Route::post('/policies/privacy/shopify-video', [StorefrontController::class, 'shopifyVideoChoice'])->middleware('throttle:20,1,mm-shopify-video')->name('policy.shopify-video');
         require __DIR__.'/marketplace-labels.php';
         require __DIR__.'/marketplace-delivery.php';
         Route::post('/cart/delivery', [StorefrontController::class, 'delivery'])->middleware('throttle:30,1,mm-delivery')->name('cart.delivery');
