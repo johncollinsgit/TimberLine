@@ -39,7 +39,7 @@
                 </a>
             @endforeach
         </nav>
-        <nav class="account-entry-links"><a href="{{ route('marketplace.public.account') }}">Already have an account? Sign in</a><a href="{{ route('marketplace.public.home') }}">Browse first</a></nav>
+        <nav class="account-entry-links join-return"><a class="account-sign-in" href="{{ route('marketplace.public.account', request()->only(['role','claim_market','maker','market','follow'])) }}">@include('marketplace.partials.icon', ['name'=>'user']) Sign in</a><a href="{{ route('marketplace.public.home') }}">Browse first</a></nav>
     </section>
     @else
     <section class="account-entry" aria-labelledby="account-entry-title">
@@ -50,7 +50,7 @@
             <p class="account-entry-note">{{ match ($role) {
                 'customer' => 'Follow the makers you love, plan market visits and keep your purchases together.',
                 'maker' => 'Connect your shop, then choose exactly which products to bring over.',
-                'market' => 'Claim an event or propose a date. Your organizer access is verified before setup.',
+                'market' => 'Claim a market or propose a date. Your organizer access is verified before setup.',
                 default => 'One account can use more than one workspace.'
             } }}</p>
             @if(!$pendingProvider && $role !== 'customer')
@@ -104,7 +104,7 @@
         @endif
         <nav class="account-entry-links" aria-label="More ways to visit">
             @if($joining)<a href="{{ route('marketplace.public.join', ['provider'=>$pendingProvider]) }}">Change role</a>@endif
-            @if($joining || $accessMode)<a href="{{ route('marketplace.public.account', $context) }}">Back to sign in</a>@endif
+            @if($joining || $accessMode)<a class="account-sign-in" href="{{ route('marketplace.public.account', $context) }}">{{ $joining ? 'Sign in' : 'Back to sign in' }}</a>@endif
             @unless($joining)
                 @unless($accessMode)<a href="{{ route('marketplace.public.account', [...$context, 'access' => 'email']) }}">Email me a sign-in link</a>@endunless
                 <a href="{{ route('marketplace.public.join', $context) }}">New here? Create an account</a>

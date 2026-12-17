@@ -36,6 +36,7 @@ class NotificationController extends Controller
         $chatShops = $items->getCollection()->map(fn ($item) => match ($item->kind) {
             'shopper_chat' => $item->subject_id,
             'maker_chat' => $item->maker_id,
+            'maker_joined' => $item->subject_id,
             default => null,
         })->filter()->unique();
         $shops = Maker::where('status', 'approved')->whereIn('id', $chatShops)

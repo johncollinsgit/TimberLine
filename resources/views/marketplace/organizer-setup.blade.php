@@ -73,19 +73,19 @@
     <form class="panel stack" method="post" action="{{ route('marketplace.public.organizer.claim') }}">@csrf
         <h2>Request organizer access</h2>
         @if($claimDate = $markets->firstWhere('id', $selectedMarket))
-            <p class="event-claim-selection"><strong>{{ $claimDate->name }}</strong><br>{{ $claimDate->dateLabel() }}<br>{{ $claimDate->address }}</p>
+            <p class="event-claim-selection"><strong>{{ $claimDate->claim_label ?? $claimDate->name }}</strong><br>{{ $claimDate->dateLabel() }}<br>{{ $claimDate->address }}</p>
         @endif
-        <p>Choose your date. We’ll verify your role before you can manage the market.</p>
+        <p>Choose your market. One verified claim covers all its listed dates, including past dates. New dates need a separate review.</p>
         @if($selectedMarket && ! $markets->contains('id', $selectedMarket))
             <p role="status">This date is no longer available to claim. Choose another date or enter an unlisted event.</p>
         @endif
         @if($markets->isNotEmpty())
             <label hidden data-claims-filter>Find your market by name, town or venue<input type="search" autocomplete="off" placeholder="Market name or town"></label>
-            <label>Listed event<select name="market_id" data-claim-select>
+            <label>Listed market<select name="market_id" data-claim-select>
                 <option value="">My event is not listed</option>
                 @foreach($markets as $market)
                     @php($venue = config('marketplace_venues')[$market->source?->venue_slug] ?? null)
-                    <option value="{{ $market->id }}" data-venue="{{ implode(' ', [$venue['name'] ?? '', $venue['place'] ?? '', ...($venue['aliases'] ?? [])]) }}" data-address="{{ $market->address }}" @selected((int) old('market_id', $selectedMarket) === $market->id)>{{ $market->name }} · {{ $market->starts_at->timezone($market->timezone)->format('M j, Y · g:i a T') }}{{ $venue && $market->name !== $venue['name'] ? ' · '.$venue['name'] : '' }}</option>
+                    <option value="{{ $market->id }}" data-venue="{{ implode(' ', [$venue['name'] ?? '', $venue['place'] ?? '', ...($venue['aliases'] ?? [])]) }}" data-address="{{ $market->address }}" @selected((int) old('market_id', $selectedMarket) === $market->id)>@if($market->claim_label){{ $market->claim_label }}@else{{ $market->name }} · {{ $market->starts_at->timezone($market->timezone)->format('M j, Y · g:i a T') }}{{ $venue && $market->name !== $venue['name'] ? ' · '.$venue['name'] : '' }}@endif</option>
                 @endforeach
             </select></label>
             <small data-claim-count role="status"></small>
@@ -100,7 +100,7 @@
                 function display(){
                     const choice = menu.selectedOptions[0], selected = document.querySelector('.event-claim-selection');
                     if (selected) selected.hidden = true;
-                    summary.textContent = choice?.value ? choice.dataset.address : (menu.length > 1 ? (menu.length - 1)+' matching dates' : 'No dates found. Enter your event name below.');
+                    summary.textContent = choice?.value ? choice.dataset.address : (menu.length > 1 ? (menu.length - 1)+' matching markets' : 'No markets found. Enter your event name below.');
                 }
                 entry.addEventListener('input', () => {
                     const normalize = text => text.toLowerCase().replaceAll('travellers', 'travelers').replace(/[’']/g, '').trim();
@@ -125,7 +125,8 @@
         <section class="panel"><h2>Organizer access requests</h2>
             @foreach($claims as $claim)
                 <div class="heading-row"><strong>{{ $claim->requested_name }}</strong><span class="badge">{{ match ($claim->status) { 'requested' => 'Awaiting review', 'matched' => 'Matched to existing event', default => ucfirst($claim->status) } }}</span></div>
-                @if($claim->market)<p>{{ $claim->market->dateLabel() }}</p>@endif
+                @if($scope = $claimScopes->get($claim->id))<p>{{ count($scope->payload['dates']) }} posted dates</p>
+                @elseif($claim->market)<p>{{ $claim->market->dateLabel() }}</p>@endif
                 @if($claim->status === 'approved' && $claim->market)
                     <a class="text-link" href="{{ route('marketplace.public.organizer.dashboard', ['date' => $claim->market->id, 'when' => $claim->market->ends_at->isPast() ? 'past' : null]) }}">Open market dashboard</a>
                 @endif

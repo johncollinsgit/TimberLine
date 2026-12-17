@@ -75,7 +75,7 @@
         <aside class="event-claim">
             <div>
                 <h2>Organizing this market?</h2>
-                <p>Claim this date to share photos, update visitors and manage your lineup. You can keep using your own application process.</p>
+                <p>Claim your market to manage posted dates, vendor spaces and updates.</p>
             </div>
             <a class="button compact secondary" href="{{ route('marketplace.public.organizer.setup', ['claim_market' => $market->id]) }}">Claim this market</a>
         </aside>

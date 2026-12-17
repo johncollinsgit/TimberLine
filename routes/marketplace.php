@@ -65,6 +65,8 @@ if (config('marketplace.host')) {
 
         Route::controller(\App\Http\Controllers\Marketplace\TravelersRestController::class)->group(function (): void {
             Route::get('/Tr', 'index')->name('tr');
+            Route::match(['get', 'post'], '/Tr/connect/{maker}', [\App\Http\Controllers\Marketplace\DirectoryConnectionController::class, '__invoke'])
+                ->whereNumber('maker')->middleware('throttle:25,10,tr-connect')->name('tr.connect');
             Route::get('/tr', 'index')->name('tr.lower');
             Route::get('/Tr/admin', 'desk')->name('tr.admin');
             Route::get('/Tr/media', 'media')->name('tr.media');

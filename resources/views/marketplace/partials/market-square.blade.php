@@ -9,14 +9,16 @@
     $image = $art ? '/images/marketplace/welcome/'.['market','makers-meadow','maker','blue-ridge'][$market->id % 4].'.webp' : $cover['src'];
     $dateText = $start->isSameDay($end) ? $start->format('D, M j'.($start->isCurrentYear()?'':', Y')) : $market->dateLabel();
 @endphp
-<div class="market-square">
+<div @class(['market-square','finder-row'=>($directoryTile ?? false)])>
     <div class="market-photo-link">
         <img class="market-cover" src="{{ $image }}" alt="{{ $art ? '' : $cover['alt'] }}" width="680" height="425" loading="{{ ($loop->index ?? 2) < 2 ? 'eager' : 'lazy' }}">
         <div class="market-caption">
-            <time datetime="{{ $start->toDateString() }}">{{ $dateText }}</time>
+            <time datetime="{{ $start->toIso8601String() }}">{{ $dateText }}@if($directoryTile ?? false) · {{ $start->format($start->minute ? 'g:i a' : 'g a') }}@endif</time>
             <h3><a data-event-link href="{{ route('marketplace.public.markets.show', $market->slug) }}">@if($market->hasCancellationNotice)<span class="sr-only">Cancelled · </span>@endif{{ $market->name }}</a></h3>
             @if($venueLink)
                 <a class="market-venue-link" href="{{ $venueLink['url'] }}">{{ $venueLink['name'] }}</a>
+            @elseif($directoryTile ?? false)
+                <span class="finder-place">{{ $market->address }}</span>
             @endif
         </div>
     </div>
@@ -43,7 +45,7 @@
             @endif
             @if($bulletinTile ?? false)
                 <a href="{{ $market->source->source_url }}" rel="external">Official event</a>
-                <a href="{{ route('marketplace.public.organizer.setup', ['claim_market' => $market->id]) }}">Claim this date</a>
+                <a href="{{ route('marketplace.public.organizer.setup', ['claim_market' => $market->id]) }}">Claim this market</a>
             @endif
             @if($sourcePost)
                 <a href="https://www.instagram.com/{{ $sourcePost['type'] ?? 'p' }}/{{ $sourcePost['post'] }}/" rel="external">View {{ '@'.$sourcePost['handle'] }} on Instagram</a>

@@ -11,7 +11,8 @@
 <title>{{ $pageName }} · Markets & Makers</title>
 
 @if($brand['logo'])<link rel="icon" href="{{ $brand['logo'] }}">@endif
-<link rel="stylesheet" href="/images/marketplace/tr/market.css?v=market-guide-5"><link rel="stylesheet" href="/images/marketplace/tr/chat.css?v=1">
+<link rel="stylesheet" href="/images/marketplace/tr/market.css?v=market-guide-6"><link rel="stylesheet" href="/images/marketplace/tr/chat.css?v=1">
+<link rel="stylesheet" href="/images/marketplace/tr/connect.css?v=2">
 @include('marketplace.tr.theme')
 </head>
 <body data-directory="{{ $isTr ? 'Tr' : 'market' }}" data-save-key="{{ $isTr ? 'tr:2026:favorites' : 'market:'.$venue.':favorites' }}" data-name="{{ $pageName }}">
@@ -30,6 +31,7 @@
 <span class="tagline">Find us between Saturdays</span>
 <a class="mediaLink" href="{{ $media }}">Media</a><button id="marketInfo" aria-haspopup="dialog">Market info</button>
 <button id="saved" aria-label="Saved makers"><svg><use href="#heart"/></svg><span>Saved</span></button>
+@unless($planner ?? null)<a class="guest-directory" href="{{ route('marketplace.public.account') }}" aria-label="Sign in">@include('marketplace.partials.icon',['name'=>'user'])</a>@endunless
 @include('marketplace.tr.inbox')
 </nav></header>
 <main class="wrap">
@@ -91,6 +93,12 @@
         <button type="button" class="guide-action" data-plan aria-haspopup="dialog"><svg aria-hidden="true"><use href="#pin"/></svg>Plan your visit</button>
     @endif
     @include('marketplace.tr.contact-organizer')
+    @if($isTr && $dates->isNotEmpty() && !app(\App\Services\Marketplace\DirectoryConnections::class)->joined(null))
+        <div class="directory-claim">
+            <a href="{{ route('marketplace.public.organizer.setup',['claim_market'=>$dates->first()->id]) }}">Claim this market</a>
+            <a href="{{ route('marketplace.public.tr.connect',0) }}" aria-label="Notify me when an organizer joins">Organizer alerts</a>
+        </div>
+    @endif
     @include('marketplace.tr.applications')
 </div>
 @if(!$isTr && ($brand['about'] || $profile['about']))<p class="market-about">{{ $brand['about'] ?: $profile['about'] }}</p>@endif
@@ -123,6 +131,6 @@
 <dialog id="panel" aria-labelledby="title"></dialog>
 @include('marketplace.tr.chat-actions', ['rows' => $makers])
 <script>const makers = {{ Js::from($makers) }};</script>
-<script src="/images/marketplace/tr/market.js?v=market-guide-5"></script>
+<script src="/images/marketplace/tr/market.js?v=market-guide-6"></script>
 
 </body></html>

@@ -8,6 +8,8 @@ For the **Maker desk**, open the shop workspace and choose **Maker desk** or **B
 
 Verify the deployed SHA and check the signed-in owner’s workspace before sharing. Use only positive tracked online inventory for physical retail options. Exclude subscriptions, gift cards, classes and wholesale. Keep checkout, paid billing, transfers and live texts off. The Shopify listing, pricing, protected data and separate channel installation still need verification. Use the submission checklist below. The original handoff steps and prior test evidence follow.
 
+**Directory follow-up.** Verify the guest sign-in icon and the sign-in button on Join. Compare the same search in the [list](https://marketsandmakers.com/markets) and [map](https://marketsandmakers.com/markets#map). On [Travelers Rest](https://marketsandmakers.com/Tr), check one market claim and the unclaimed maker actions. The [directory guide](docs/markets-and-makers/README.md#market-directory-and-invitations) explains scope and notification delivery. Use a local mail capture for invitations. A directory listing or invitation grants no account access.
+
 ## Get the branch
 
 For a fresh checkout on the Mac, run from a project directory without an existing TimberLine folder. No ZIP or Git bundle is needed.

@@ -37,6 +37,8 @@ final class TravelersRestRoster
             'url' => ['bail', 'nullable', 'string', 'max:1000', $publicLink],
             'photo' => ['bail', 'nullable', 'string', 'max:1000', $publicLink],
             'confirmed' => 'accepted_if:action,remove',
+            'invitation_email' => ['nullable', 'email:rfc', 'max:254'],
+            'clear_invitation_email' => 'sometimes|boolean',
         ])->validate();
 
         DB::transaction(function () use ($input, $identityId, $userId, $adding) {
@@ -70,6 +72,16 @@ final class TravelersRestRoster
                         && str_starts_with($maker->slug, 'tr-') && ! $maker->memberships()->exists(), 403);
                     $this->guardClaim($maker);
                     $maker->update(['name' => $this->uniqueName($input['name'], $maker->id)]);
+                }
+                if (filled($input['invitation_email'] ?? null) || ! empty($input['clear_invitation_email'])) {
+                    abort_unless($maker->status === 'unclaimed' && ! $maker->tenant_id && ! $maker->connected_by && ! $maker->memberships()->exists(), 403);
+                    $this->guardClaim($maker);
+                    $details = $maker->private_details ?? [];
+                    unset($details['directory_invitation_email']);
+                    if (empty($input['clear_invitation_email'])) {
+                        $details['directory_invitation_email'] = strtolower(trim($input['invitation_email']));
+                    }
+                    $maker->forceFill(['private_details' => $details])->save();
                 }
                 $row['name'] = $maker->name;
                 foreach (['sub', 'detail', 'cat', 'url'] as $field) {

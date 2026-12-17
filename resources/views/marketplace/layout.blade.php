@@ -73,11 +73,9 @@
         @unless($visitor ?? false)
             @include('marketplace.partials.notification-bell')
         @endunless
-        @unless($homeSearch && $showJoin)
-        <a href="{{ $marketRoot }}/account" aria-label="Your account" title="{{ $showJoin ? 'Sign in' : 'Your account' }}" @if(request()->routeIs('marketplace.public.account')) aria-current="page" @endif>
+        <a @class(['guest-person' => $showJoin]) href="{{ $showJoin && request()->routeIs('marketplace.public.join*') ? route('marketplace.public.account', array_filter(['role' => $role ?? null, ...request()->only(['claim_market','market','maker','follow'])])) : $marketRoot.'/account' }}" aria-label="{{ $showJoin ? 'Sign in' : 'Your account' }}" title="{{ $showJoin ? 'Sign in' : 'Your account' }}" @if(request()->routeIs('marketplace.public.account')) aria-current="page" @endif>
             @include('marketplace.partials.icon', ['name' => 'user'])
         </a>
-        @endunless
         <a href="{{ $marketRoot }}/cart" class="bag-link" aria-label="Shopping bag" title="Shopping bag" @if(request()->routeIs('marketplace.public.cart')) aria-current="page" @endif>
             @include('marketplace.partials.icon', ['name' => 'bag'])
             @if($bagCount)<span class="bag-count">{{ $bagCount }}</span>@endif

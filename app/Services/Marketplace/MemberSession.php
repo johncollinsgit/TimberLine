@@ -127,6 +127,16 @@ class MemberSession
         if (($handle = $request->session()->pull('mm_shopify_link')) && cache()->has('mm-shopify-handoff:'.hash('sha256', $handle))) {
             return redirect()->route('marketplace.public.channel.link', $handle);
         }
+        $directory = $request->session()->pull('mm_directory_return');
+        if (($directory['expires'] ?? 0) > now()->timestamp && empty($destination['follow_id']) && empty($destination['market']) && empty($destination['maker'])) {
+            $id = (int) $directory['target'];
+            if (! empty($directory['claim']) && $destination['role'] === 'maker') {
+                return redirect()->route('marketplace.public.tr.claim', $id);
+            }
+            if (empty($directory['claim']) && $destination['role'] === 'customer') {
+                return redirect()->route('marketplace.public.tr.connect', $id);
+            }
+        }
         if (! empty($destination['follow_id'])) {
             $maker = Maker::where('status', 'approved')->find($destination['follow_id']);
             if ($maker) {

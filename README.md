@@ -108,6 +108,12 @@ protected release before being considered live.
 
 ## Markets & Makers management
 
+[Find a market](https://marketsandmakers.com/markets) offers compact rows and a
+[map](https://marketsandmakers.com/markets#map) with shared filters. The
+[directory guide](docs/markets-and-makers/README.md#market-directory-and-invitations)
+covers market-wide review at Travelers Rest, maker notifications and private
+one-time invitations.
+
 The [maker workspace guide](docs/markets-and-makers/README.md#managing-products-customers-and-orders)
 covers the Shopify-style **Orders**, **Pickups**, **Products**, **Customers** and
 **Booth fees** lists, filters, sorting, private order conversations and collector

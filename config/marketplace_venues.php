@@ -16,6 +16,7 @@ return [
         'photos_url' => 'https://www.instagram.com/p/DggFOxFEmXi/', 'photos_label' => 'See the organizer’s Christmas market post',
     ],
     'travelers-rest-farmers-market' => [
+        'claim_together' => true,
         'name' => 'Travelers Rest Farmers Market',
         'aliases' => ['TR', 'TR Farmers Market', 'TRFM'],
         'place' => 'Trailblazer Park',

@@ -55,6 +55,8 @@ final class TravelersRestRosterController extends Controller
             }
 
             return [...$entry->payload, 'name' => $maker->name, 'id' => $maker->id, 'removed' => $entry->status === 'removed',
+                'contactSaved' => filled($maker->private_details['directory_invitation_email'] ?? null),
+                'canContact' => $maker->status === 'unclaimed' && ! $maker->tenant_id && ! $maker->connected_by && ! $maker->memberships_exists && ! $pending->contains($maker->id),
                 'canRename' => $maker->status === 'unclaimed' && ! $maker->tenant_id && ! $maker->connected_by
                     && ! $maker->memberships_exists && str_starts_with($maker->slug, 'tr-') && ! $pending->contains($maker->id)];
         })->filter()->sortBy('name', SORT_NATURAL | SORT_FLAG_CASE)->values();

@@ -1,10 +1,10 @@
 @extends('marketplace.layout')
-@section('title', 'Markets')
+@section('title', 'Find a market')
 @push('head') @vite('resources/js/marketplace-map.js') @endpush
 @section('content')
-<div class="page-shell market-discovery" data-market-directory @include('marketplace.partials.map-provider') data-default-bounds='@json(config("marketplace.discovery_bounds"))'>
-    <header class="heading-row market-banner"><h1>Markets</h1>
-        <a class="market-create" href="{{ route('marketplace.public.organizer.setup') }}">Add your own Market</a>
+<div class="page-shell market-discovery market-finder" data-market-directory @include('marketplace.partials.map-provider') data-default-bounds='@json(config("marketplace.discovery_bounds"))'>
+    <header class="heading-row market-banner"><h1>Find a market</h1>
+        <a class="market-create" aria-label="Add your own Market" href="{{ route('marketplace.public.organizer.setup') }}">+ Add market</a>
     </header>
     <form class="market-discovery-search" method="get" action="{{ route('marketplace.public.markets') }}" role="search">
         @foreach(request()->only(['maker', 'south', 'north', 'west', 'east', 'area', 'near', 'distance']) as $field => $value)
@@ -37,7 +37,7 @@
     </nav>
     </div>
     <div class="directory-tools">
-        <nav class="map-switch" aria-label="Market display" hidden><button type="button" data-list-view aria-pressed="true">List</button><button type="button" data-map-view aria-pressed="false">Map</button></nav>
+        <nav class="map-switch" aria-label="Market display" hidden><button type="button" data-list-view aria-pressed="true"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 6h1m4 0h11M4 12h1m4 0h11M4 18h1m4 0h11"/></svg>List</button><button type="button" data-map-view aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 5l6-2 6 2 6-2v16l-6 2-6-2-6 2zM9 3v16M15 5v16"/></svg>Map</button></nav>
     <div class="market-discovery-summary">
         <strong>{{ $markets->total() }} {{ Str::plural('date', $markets->total()) }}{{ !empty($filters['distance']) ? ' within '.$filters['distance'].' mi' : '' }}@if(!empty($filters['day'])) on {{ \Illuminate\Support\Carbon::parse($filters['day'])->format('M j, Y') }}@endif</strong>
         @if(request()->hasAny(['q', 'area', 'maker', 'south', 'market', 'day']))

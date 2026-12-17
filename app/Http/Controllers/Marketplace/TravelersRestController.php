@@ -49,6 +49,11 @@ class TravelersRestController extends Controller
     {
         $business = $this->tr->available($maker);
         $member = $this->access->identity($request);
+        if (! $member && $request->isMethod('post') && in_array($request->input('entry'), ['join', 'login'], true)) {
+            $request->session()->put('mm_directory_return', ['target' => $maker, 'claim' => true, 'expires' => now()->addMinutes(20)->timestamp]);
+
+            return $request->input('entry') === 'join' ? redirect()->route('marketplace.public.join.path', 'maker') : redirect()->route('marketplace.public.account', ['role' => 'maker']);
+        }
         if ($request->isMethod('post')) {
             abort_unless($member, 403);
             $data = $request->validate(['evidence' => 'required|string|min:15|max:1500', 'website' => ['nullable', 'url:https', 'max:500', 'not_regex:/@/']]);

@@ -260,6 +260,30 @@ class MarketplaceNotifications
         return $this->notifyOwners($maker, 'vendor_reminder', (string) $auditId, \Illuminate\Support\Str::limit($message, 250), subject: $vendorId);
     }
 
+    public function organizerJoined(MarketOrganizer $claim, string $name, ?string $venue): void
+    {
+        $event = $claim->identity_id.':'.($venue ?: 'date-'.$claim->market_id);
+        $message = \Illuminate\Support\Str::limit($name.' now has a verified organizer. See market dates and vendor opportunities.', 250);
+        $owners = Membership::where('active', true)->where('role', 'owner')->where('identity_id', '!=', $claim->identity_id)
+            ->whereHas('identity', fn ($q) => $q->where('active', true))
+            ->whereHas('maker', fn ($q) => $q->where('status', 'approved'))
+            ->select('identity_id')->distinct();
+        $owners->chunkById(300, function ($group) use ($event, $claim, $message) {
+            DB::table('marketplace_customer_notifications')->insertOrIgnore($group->map(fn ($owner) => [
+                'identity_id' => $owner->identity_id, 'event_key' => $this->deliveryKey('organizer_joined', $event),
+                'kind' => 'organizer_joined', 'subject_id' => $claim->market_id, 'message' => $message, 'created_at' => now(),
+            ])->all());
+        }, 'identity_id');
+        if ($venue === TravelersRest::VENUE) {
+            app(DirectoryConnections::class)->announce(0, $claim->market_id);
+        }
+    }
+
+    public function directoryAlert(Identity $subscriber, int $makerId, int $subject, string $message): void
+    {
+        $this->record($subscriber->id, $makerId ? 'maker_joined' : 'tr_organizer', 'tr:'.$makerId, $subject, null, $message);
+    }
+
     private function notifyOwners(Maker $maker, string $kind, string $event, string $message, ?int $except = null, ?int $subject = null): int
     {
         $owners = Membership::where('maker_id', $maker->id)->where('active', true)->where('role', 'owner')

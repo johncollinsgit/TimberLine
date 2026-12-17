@@ -55,7 +55,8 @@ class OperatorController extends Controller
             ? ($merchantTenant->brandProfile?->display_name ?: app(\App\Services\Tenancy\TenantBrandProfileService::class)->defaultAttributes($merchantTenant)['display_name'])
             : 'Dedicated merchant';
 
-        $requests = $tab === 'markets' ? MarketOrganizer::whereIn('status', ['requested', 'approved'])
+        $groups = app(\App\Services\Marketplace\MarketClaimSeries::class);
+        $requests = $tab === 'markets' ? MarketOrganizer::whereIn('status', ['requested', 'approved'])->whereNotIn('id', $groups->children())
             ->with('identity:id,email', 'market:id,name,slug,starts_at,ends_at,address,timezone,status,superseded_by_market_id', 'market.source')->orderByRaw("case when status = 'requested' then 0 else 1 end")
             ->latest('id')->paginate(15, ['*'], 'organizers')->withQueryString()->fragment('organizer-access') : null;
         // Only load the lightweight date list for a page with an unlisted request.
@@ -70,6 +71,7 @@ class OperatorController extends Controller
             'plusOrganizerRequests' => $tab === 'makers' ? app(MakerPlusOrganizerInvites::class)->requests()
                 ->paginate(15, ['*'], 'plus_organizers')->withQueryString()->fragment('plus-organizers') : null,
             'organizerRequests' => $requests,
+            'claimScopes' => $requests ? $groups->summaries($requests->getCollection()) : collect(),
             'claimDates' => $needsDates ? Market::whereIn('status', ['draft', 'published'])->whereNull('superseded_by_market_id')
                 ->where('ends_at', '>=', now())->orderBy('starts_at')->orderBy('name')
                 ->get(['id', 'name', 'address', 'starts_at', 'ends_at', 'timezone', 'status']) : collect(),
@@ -161,6 +163,10 @@ class OperatorController extends Controller
                 unset($details['video_trust'],$details['studio_grant']['publish']);
             }
             $maker->forceFill(['status' => $status, 'private_details' => $details, 'approved_by' => $request->user()->id, 'approved_at' => $status === 'approved' ? now() : null])->save();
+
+            if ($status === 'approved' && $maker->wasChanged('status')) {
+                app(\App\Services\Marketplace\DirectoryConnections::class)->announce($maker->id, $maker->id);
+            }
 
             return $maker;
         });

@@ -82,6 +82,11 @@
                 </label>
                 <label data-name>Maker name<input name="name" maxlength="160" required disabled></label>
                 <p data-hint>The maker can claim this profile after you add it.</p>
+                <div data-invite-fields hidden>
+                    <label>Private invitation email<input type="email" name="invitation_email" autocomplete="off" maxlength="254" disabled></label>
+                    <small>Use a business contact authorized for a single invitation. Saving never sends mail.</small>
+                    <label data-contact-saved hidden><input name="clear_invitation_email" type="checkbox" value="1" disabled> Remove saved address</label>
+                </div>
                 <label>Category
                     <select name="cat" required>
                         <option value="">Select a category</option>
@@ -161,6 +166,14 @@
         find('[data-name]').hidden = text.disabled = kind !== 'new' && !row?.canRename;
         find('[data-hint]').hidden = kind !== 'new';
         find('[data-photo-hint]').hidden = kind === 'new';
+        const canContact = kind === 'new' || row?.canContact;
+        const address = find('[name=invitation_email]');
+        address.disabled = find('[data-invite-fields]').hidden = !canContact;
+        address.value = '';
+        address.placeholder = row?.contactSaved ? 'Address saved · enter to replace' : 'Business email';
+        const clear = find('[name=clear_invitation_email]');
+        clear.disabled = find('[data-contact-saved]').hidden = !canContact || !row?.contactSaved;
+        clear.checked = false;
     }
     function openEditor(row, draft = {}) {
         form.reset();

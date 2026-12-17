@@ -142,7 +142,7 @@ test('the hosting owner confirms organizer claims from HQ independently of works
     $owner = User::factory()->create(['is_active' => true, 'email_verified_at' => now()]);
     $owner->tenants()->attach($tenant->id, ['role' => 'tenant_owner', 'membership_active' => true]);
     $event = organizerMarket('Town Summer Market');
-    $this->get($this->host.'/join?role=market')->assertOk()->assertSee('Claim an event or propose a date');
+    $this->get($this->host.'/join?role=market')->assertOk()->assertSee('Claim a market or propose a date');
     $this->withSession(['marketplace_identity' => $this->organizer->id])->get($this->host.'/organizer')->assertRedirect($this->host.'/organizer/setup');
     $this->post($this->host.'/organizer/setup', ['market_id' => $event->id, 'context' => 'Our official site names me as coordinator.'])->assertRedirect();
     $claim = MarketOrganizer::sole();

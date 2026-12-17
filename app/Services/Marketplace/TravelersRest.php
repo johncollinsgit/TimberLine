@@ -128,7 +128,9 @@ final class TravelersRest
                 }
                 $maker->memberships()->create(['identity_id' => $identity->id, 'role' => 'owner', 'active' => true]);
                 // Ownership is distinct from seller approval and checkout activation.
-                $maker->update(['status' => 'pending']);
+                $details = $maker->private_details ?? [];
+                unset($details['directory_invitation_email']);
+                $maker->update(['status' => 'pending', 'private_details' => $details]);
                 $claims->where('subject_id', $makerId)->where('status', 'requested')->whereKeyNot($id)->update(['status' => 'superseded', 'actor_user_id' => $operator->id]);
             }
             $claim->update(['status' => $decision, 'actor_user_id' => $operator->id]);

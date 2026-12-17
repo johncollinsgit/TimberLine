@@ -76,6 +76,11 @@
             <p>We do not sell or share your SMS opt-in data or personal information with third parties for marketing purposes. This includes your mobile number, alert selections and consent records. We do not share that information with affiliates for marketing or promotions.</p>
             <p>Reply STOP or disconnect your number in your account. Read our <a class="text-link" href="{{ route('marketplace.public.policy', 'terms') }}">text message terms</a>.</p>
         </section>
+        <section id="directory-invitations">
+            <h2>Market directory invitations</h2>
+            <p>A market directory manager can provide a private business email for a one-time invitation. When a signed-in member confirms an invitation, we send a link to request profile review. The address stays private. We record the request and a protected address identifier to prevent duplicate invitations.</p>
+            <p>Directory notifications appear in your account. You can turn off a pending notification on the listing. Invitations and in-app notifications do not sign you up for marketing or text alerts. <a class="text-link" href="{{ route('marketplace.public.help') }}">Contact us</a> to correct a listing or remove a contact.</p>
+        </section>
         <section id="shopify">
             <h2>Connecting a Shopify store</h2>
             <p>When you connect a store, Evergrove Software uses your Shopify store domain, store and staff IDs, and maker account to verify the connection. We store encrypted access tokens to keep your catalog and order information up to date.</p>

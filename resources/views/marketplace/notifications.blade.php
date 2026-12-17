@@ -70,7 +70,11 @@
                         <a class="text-link" href="{{ route('marketplace.public.account.order', $item->subject_id) }}#order-messages">Open order</a>
                     @elseif(in_array($item->kind, ['pickup_ready', 'pickup_collected', 'pickup_reminder', 'pickup_option', 'return_update'], true))
                         <a class="text-link" href="{{ route('marketplace.public.account.order', $item->subject_id) }}">View order</a>
-                    @elseif($item->kind === 'market_change')
+                    @elseif($item->kind === 'maker_joined' && $shops->has($item->subject_id))
+                        <a class="text-link" href="{{ route('marketplace.public.maker',$shops[$item->subject_id]->slug) }}">View maker</a>
+                    @elseif($item->kind === 'tr_organizer')
+                        <a class="text-link" href="{{ route('marketplace.public.tr') }}">Open market</a>
+                    @elseif(in_array($item->kind, ['market_change','organizer_joined'], true))
                         <a class="text-link" href="{{ route('marketplace.public.markets', ['market' => $item->subject_id]) }}">View market</a>
                     @elseif($item->kind === 'vendor_reminder')
                         <a class="text-link" href="{{ route('marketplace.public.vendor.show', $item->subject_id) }}">Review booth details</a>
