@@ -206,6 +206,8 @@ test('two merchant logins keep imported Shopify designs, media, editor URLs and 
         $this->get($otherAdmin('/editor/'.$page->id.$suffix))->assertNotFound()->assertDontSee('After-school workshops');
     }
     $this->get($otherAdmin('/themes/download').'&theme='.$saved->id)->assertNotFound();
+    expect(fn () => $library->apply($otherSite, $other, $saved))
+        ->toThrow(\Symfony\Component\HttpKernel\Exception\NotFoundHttpException::class);
     $this->postJson($otherAdmin('/themes/'.$saved->id.'/restore'), ['confirmed' => 1, 'revision' => $library->revision($otherSite->refresh())])->assertNotFound();
     $this->postJson($otherAdmin('/themes/'.$saved->id.'/rename'), ['name' => 'Foreign overwrite'])->assertNotFound();
     $this->deleteJson($otherAdmin('/themes/'.$saved->id), ['confirmed' => 1])->assertNotFound();
@@ -278,4 +280,108 @@ test('an invalid theme cannot keep private assets or introduce broken local imag
             ->and($library->revision($site->refresh()))->toBe($version);
     }
     ($this->signOutMerchant)();
+});
+
+test('a ZIP restore and its checkpoint keep merchant settings and never expose a private design label', function () {
+    [$tenant, $owner, $admin, $public] = ($this->merchant)('journey-holly-studio');
+    ($this->signInAsMerchant)($owner);
+    $site = ($this->startDesign)($tenant, $admin);
+    $library = app(WebsiteThemeLibrary::class);
+    $policy = ['mode' => 'test', 'services' => ['USPS:GroundAdvantage'], 'charge_mode' => 'calculated'];
+    $site->update(['settings' => ['shipping' => $policy] + $site->settings]);
+    $this->putJson($admin('/editor/theme'), [
+        'current_version_id' => $site->draft_site_version_id,
+        'settings' => ['theme_name' => 'Holly Studio', 'free_shipping_threshold_cents' => 8300], 'navigation' => $site->draftSiteVersion->navigation,
+    ])->assertOk();
+    $this->postJson($admin('/editor/publish'))->assertOk();
+    $live = $site->fresh()->published_site_version_id;
+    $file = $this->get($admin('/themes/download'))->assertDownload()->baseResponse->getFile()->getPathname();
+    $zip = new ZipArchive;
+    try {
+        expect($zip->open($file))->toBeTrue();
+        $bundle = json_decode($zip->getFromName('theme.json'), true, flags: JSON_THROW_ON_ERROR);
+        $zip->close();
+    } finally {
+        unlink($file);
+    }
+    expect($bundle['settings'])->not->toHaveKey('shipping')
+        ->not->toHaveKey('free_shipping_threshold_cents')
+        ->not->toHaveKey('business_contact');
+    $bundle['name'] = 'Internal photoshoot estimate';
+    $bundle['settings']['typography'] = 'serif';
+    $bundle['settings']['announcement'] = ['enabled' => true, 'text' => 'Visit the new studio', 'url' => '/about'];
+    $bundle['pages'][0]['title'] = 'Fresh designs';
+    $this->post($admin('/themes/import'), ['theme' => ($this->package)(['theme.json' => $bundle])])->assertRedirect()->assertSessionHasNoErrors();
+    $restore = function ($saved) use ($admin, $site, $library) {
+        $url = $admin('/themes/'.$saved->id.'/restore');
+        $body = ['confirmed' => 1, 'revision' => $library->revision($site->fresh())];
+        $this->post($url, $body)->assertRedirect()->assertSessionHasNoErrors();
+        $this->postJson($url, $body)->assertConflict();
+    };
+    $restore($library->saved($site)->sole());
+    $draft = $site->fresh()->draftSiteVersion;
+    expect($draft->settings['typography'])->toBe('serif')
+        ->and($draft->settings['theme_name'])->toBe('Holly Studio')
+        ->and($draft->settings['free_shipping_threshold_cents'])->toBe(8300)
+        ->and($draft->settings['business_contact']['email'])->toBe('help@journey.example')
+        ->and($site->fresh()->settings['shipping'])->toEqual($policy)
+        ->and($site->fresh()->published_site_version_id)->toBe($live);
+    $this->get($admin('/preview/shop'))->assertOk()->assertSee('Holly Studio')->assertDontSee('Internal photoshoot estimate');
+    expect($draft->settings['announcement']['text'])->toBe('Visit the new studio');
+    $restore($library->saved($site)->first());
+    expect($site->fresh()->draftSiteVersion->settings['announcement']['text'])->not->toBe('Visit the new studio');
+    $this->postJson($admin('/editor/publish'))->assertOk();
+    $legacy = $library->saved($site)->first();
+    $settings = $legacy->settings;
+    $settings['theme_bundle']['settings']['shipping'] = $policy;
+    $legacy->update(['settings' => $settings]);
+    $this->getJson($admin('/themes/download').'&theme='.$legacy->id)->assertUnprocessable()->assertDontSee('USPS:GroundAdvantage');
+    $this->postJson($admin('/themes/'.$legacy->id.'/restore'), ['confirmed' => 1, 'revision' => $library->revision($site->fresh())])
+        ->assertUnprocessable();
+    ($this->signOutMerchant)();
+    $this->get($public.'/')->assertOk()->assertSee('Holly Studio')->assertDontSee('Internal photoshoot estimate');
+});
+
+test('restoring site history after a rate change keeps the active shipping policy', function () {
+    [$tenant, $owner, $admin] = ($this->merchant)('journey-history-rates');
+    ($this->signInAsMerchant)($owner);
+    $site = ($this->startDesign)($tenant, $admin);
+    $prior = $site->draft_site_version_id;
+    $site->update(['settings' => ['shipping' => ['mode' => 'test']] + $site->settings]);
+    $this->putJson($admin('/editor/theme'), [
+        'current_version_id' => $prior, 'navigation' => $site->draftSiteVersion->navigation, 'settings' => ['free_shipping_threshold_cents' => 8300, 'theme_name' => 'New heading'],
+    ])->assertOk();
+    $this->postJson($admin('/history/site/'.$prior.'/restore'), ['current_version_id' => $site->fresh()->draft_site_version_id])->assertOk();
+    $site->refresh();
+    expect($site->draftSiteVersion->settings['theme_name'])->not->toBe('New heading')
+        ->and($site->draftSiteVersion->settings['free_shipping_threshold_cents'])->toBe(8300)
+        ->and($site->settings['shipping'])->toBe(['mode' => 'test']);
+    ($this->signOutMerchant)();
+});
+
+test('a design saved between draft URL edits restores the same page without publishing the temporary address', function () {
+    [$tenant, $owner, $admin, $public] = ($this->merchant)('journey-two-addresses');
+    ($this->signInAsMerchant)($owner);
+    $site = ($this->startDesign)($tenant, $admin);
+    $page = $site->pages()->where('slug', 'about')->sole();
+    $count = $site->pages()->count();
+    $this->postJson($admin('/editor/publish'))->assertOk();
+    $change = fn ($slug) => $this->put($admin('/pages/'.$page->id.'/address'), [
+        'site_version' => $site->fresh()->draft_site_version_id, 'slug' => $slug,
+    ])->assertRedirect()->assertSessionHasNoErrors();
+    $change('temporary-title');
+    $this->post($admin('/themes/duplicate'), ['name' => 'Private copy'])->assertSessionHasNoErrors();
+    $library = app(WebsiteThemeLibrary::class);
+    $saved = $library->saved($site)->sole();
+    $change('our-story');
+    $this->postJson($admin('/editor/publish'))->assertOk();
+    $this->post($admin('/themes/'.$saved->id.'/restore'), ['confirmed' => 1, 'revision' => $library->revision($site->fresh())])
+        ->assertRedirect()->assertSessionHasNoErrors();
+    expect($site->pages()->count())->toBe($count)
+        ->and($site->fresh()->draftSiteVersion->navigation[1]['url'])->toBe('/our-story');
+    $this->postJson($admin('/editor/publish'))->assertOk();
+    ($this->signOutMerchant)();
+    $this->get($public.'/about')->assertStatus(301)->assertRedirect($public.'/our-story');
+    $this->get($public.'/our-story')->assertOk();
+    $this->get($public.'/temporary-title')->assertNotFound();
 });

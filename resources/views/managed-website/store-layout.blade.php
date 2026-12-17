@@ -37,10 +37,23 @@ body{background:{{ $storeColor('surface', '#fffefa') }};color:{{ $storeColor('in
 .store-hero{background:{{ $storeColor('soft', '#f0f4ee') }};padding-top:48px;padding-bottom:48px}
 .store-hero h1,.store-product h1,.store-heading h2{font-family:inherit;font-weight:750;max-width:24ch;font-size:clamp(28px,5vw,48px)}
 .store-button{background:{{ $storeColor('brand', '#246a55') }};border-radius:12px}.store-card{background:#fff;border-color:#dbe3dc}.store-card__image{background:{{ $storeColor('soft', '#f0f4ee') }}}.store-preview{background:#fff5cf;color:#443402;margin:0;padding:12px 24px;font-size:14px;text-align:center}.store-preview a{margin-left:12px;font-weight:700}.store-nav{gap:16px;min-height:68px;height:auto;flex-wrap:wrap;padding-top:16px;padding-bottom:16px}
+ @media(max-width:600px) {
+  /* The navigation already shows the store name. Keep its heading for screen readers. */
+  .store-hero {position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%)}
+  .store-nav {padding-block:6px}
+  .store-shell:has(.retail-browse) {padding:14px 16px}
+  .store-heading h2 {margin:0}
+  .store-shell .retail-browse {margin:8px 0;gap:8px}
+  .store-shell .retail-browse label {margin-top:0}
+  .store-shell .retail-browse:not(:has(select,.retail-clear)) > div {flex:1 1 140px}
+  .store-shell .retail-browse:not(:has(select,.retail-clear)) button {flex:0 1 auto}
+  .store-shell .retail-browse-status {margin:8px 0}
+  .store-shell .store-card > span {min-height:0}
+ }
 </style>@endif
 @if($starterStore && $storePreview)
 <style>
- .store-hero {padding:24px 14px}
+ @media(min-width:601px) {.store-hero {padding:24px 14px}}
  .store-shell:not(.store-nav) {padding-block:20px}
  .store-hero h1 {line-height:1.2}
  .store-shell .store-grid {margin-top:14px}
@@ -50,6 +63,9 @@ body{background:{{ $storeColor('surface', '#fffefa') }};color:{{ $storeColor('in
  .store-shell .store-card {min-height:0}
  .store-preview {display:flex;flex-wrap:wrap;gap:4px 12px;justify-content:center;align-items:center;background:#ecf1e7;color:#244331;line-height:1.35}
  .store-preview a {color:inherit}
+ @media(max-width:600px) {
+  .store-preview {padding:8px 14px;gap:0 8px}
+ }
 </style>
 @endif
 <style>

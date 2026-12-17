@@ -344,6 +344,9 @@
         openGuidance(trigger) { this.guidanceOpener = trigger || document.activeElement; this.$refs.guidanceDialog.showModal(); },
         closeGuidance() { this.$refs.guidanceDialog.close(); this.$nextTick(() => this.guidanceOpener?.focus()); },
     }" @pageshow.window="submitting = false" x-init="$watch('query', () => updateCount()); updateCount()">
+        @if(session('status_error'))
+            <p role="alert" class="text-sm font-medium text-rose-800">{{ session('status_error') }}</p>
+        @endif
         <header class="branch-directory__header" x-show="tab === 'plan'">
             <h1>Plan and Branches</h1>
             @if($blueprintRows !== [])

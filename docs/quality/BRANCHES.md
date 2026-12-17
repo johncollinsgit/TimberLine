@@ -21,6 +21,13 @@ With browser fixture export enabled, 71 tests passed with 1,149 assertions acros
 
 See the [follow-up verification](BRANCH_RETEST.md) for pickup links, additional stores, diagnostics, subscriptions and cross-Branch behavior.
 
-## Limits
+## December 16 limits
 
-These tests did not verify provider prices, payment, webhook fulfillment, live approval, real email delivery or physical phones. Direct hosted billing endpoints and plan rules were unchanged. The assisted review route covers setup-fee products in this directory only. A provider-side setup-fee implementation and direct-endpoint safeguards still need billing review before self-service setup-fee checkout can be advertised.
+These tests did not verify provider prices, payment, webhook fulfillment, live approval, real email delivery or physical phones. The December 17 follow-up below closes the direct checkout gaps. Setup-fee services still require assisted review.
+
+## December 17 checkout and access retest
+
+- **Store trial and subscription** · 93 local tests passed with 693 assertions across `SelfServiceStandardPurchaseTest`, `SelfServicePurchasePublishJourneyTest` and `SelfServiceTrialTest`. Three native MySQL cases were skipped in this SQLite run. January 31 trials retained $24 after expiry. New trials switched to $39 at midnight Eastern on February 1, 2027. The checkout kept one monthly line and no setup fee. Tests covered pending and paid replays, unverified payments, inactive owners, cancelled subscriptions, renewal reversals, agreement retention and included Branches.
+- **Branch checkout** · 121 tests passed with 1,035 assertions across hosted checkout, Stripe confirmation and fulfillment, Branch settings, menu and billing, module productization, embedded storefront readiness, marketing module management and subscriptions. Five of these cases exported temporary browser fixtures. All eleven new negative cases failed before the fix and passed afterward.
+- The standalone and plan-bundled add-on endpoints now require an active financial decision maker and a server-approved monthly add-on with no setup fee. SMS and Managed Website require assisted review. Tests rejected changed prices, wrong currency or interval, disabled prices and mode mismatches. Duplicate selections produced one add-on line. Checks ran before session creation and did not grant Branch access on failure.
+- No agreement, existing subscription, provider price or production setting was changed. The legacy base-tier pricing rules and historical fulfillment flow remain separate. This pass used simulated Stripe responses. A connected test account is still needed to confirm hosted pricing, election of each add-on, payment, receipt, webhook activation and cancellation against provider records.

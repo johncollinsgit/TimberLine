@@ -29,12 +29,15 @@ use App\Services\ManagedWebsite\WebsiteRewardRedemption;
 use App\Services\ManagedWebsite\WebsiteShipmentLifecycleService;
 use App\Services\ManagedWebsite\WebsiteShippingAccessService;
 use App\Services\ManagedWebsite\WebsiteShippingSetupService;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 class WebsiteCommerceController extends Controller
 {
@@ -378,7 +381,7 @@ class WebsiteCommerceController extends Controller
         abort_unless((int) $order->tenant_id === (int) $tenant->id, 404);
         $quoteId = (int) $request->validate(['shipping_rate_quote_id' => ['required', 'integer']])['shipping_rate_quote_id'];
         $quote = app(\App\Services\ManagedWebsite\WebsiteShippingPlanService::class)->quoteForOrder($order, $quoteId);
-        $shipment = $shipping->purchaseLabel($order, $quote, $request->user());
+        $shipment = $this->carrierAction(fn () => $shipping->purchaseLabel($order, $quote, $request->user()));
 
         return back()->with('status', data_get($shipment->parcel, '_native.buy_state') === 'purchased'
             ? 'Label purchased'.($shipment->tracking_number ? ' — tracking '.$shipment->tracking_number : '.')
@@ -390,15 +393,20 @@ class WebsiteCommerceController extends Controller
         $tenant = $this->tenant($request);
         abort_unless((int) $shipment->tenant_id === (int) $tenant->id, 404);
         $request->validate(['confirm_unused' => ['required', 'accepted']]);
-        $shipping->voidLabel($shipment, $request->user());
+        $shipment = $this->carrierAction(fn () => $shipping->voidLabel($shipment, $request->user()));
 
-        return back()->with('status', 'Label void requested.');
+        $refund = data_get($shipment->parcel, '_native.refund_state');
+        if (! in_array($refund, ['submitted', 'refunded'], true)) {
+            return back()->withErrors(['shipping' => 'The carrier has not confirmed the refund. Leave the label unused and check the shipment.']);
+        }
+
+        return back()->with('status', $refund === 'refunded' ? 'Postage refunded.' : 'Unused-label refund requested.');
     }
 
     public function reconcileShipment(Request $request, WebsiteShipment $shipment, WebsiteShipmentLifecycleService $lifecycle): RedirectResponse
     {
         $this->authorizeShipment($request, $shipment);
-        $lifecycle->reconcile($shipment);
+        $this->carrierAction(fn () => $lifecycle->reconcile($shipment));
 
         return back()->with('status', 'Shipment checked with the original carrier account.');
     }
@@ -406,7 +414,7 @@ class WebsiteCommerceController extends Controller
     public function packShipment(Request $request, WebsiteShipment $shipment, WebsiteShipmentLifecycleService $lifecycle): RedirectResponse
     {
         $this->authorizeShipment($request, $shipment);
-        $lifecycle->pack($shipment, $request->user());
+        $this->carrierAction(fn () => $lifecycle->pack($shipment, $request->user()));
 
         return back()->with('status', 'Package marked packed. Carrier handoff is recorded separately.');
     }
@@ -414,7 +422,7 @@ class WebsiteCommerceController extends Controller
     public function resumePostage(Request $request, WebsiteShipment $shipment, WebsiteShipmentLifecycleService $lifecycle): RedirectResponse
     {
         $this->authorizeShipment($request, $shipment);
-        $shipment = $lifecycle->resumePurchase($shipment, $request->user());
+        $shipment = $this->carrierAction(fn () => $lifecycle->resumePurchase($shipment, $request->user()));
 
         return back()->with('status', data_get($shipment->parcel, '_native.buy_state') === 'purchased'
             ? 'The saved postage purchase is confirmed.' : 'The saved postage purchase still needs review. No replacement was purchased.');
@@ -424,7 +432,7 @@ class WebsiteCommerceController extends Controller
     {
         $this->authorizeShipment($request, $shipment);
         $request->validate(['confirm_handoff' => ['required', 'accepted']]);
-        $lifecycle->handoff($shipment, $request->user());
+        $this->carrierAction(fn () => $lifecycle->handoff($shipment, $request->user()));
 
         return back()->with('status', 'Carrier handoff recorded.');
     }
@@ -433,7 +441,10 @@ class WebsiteCommerceController extends Controller
     {
         $this->authorizeShipment($request, $shipment);
         $request->validate(['confirm_retired_label' => ['required', 'accepted']]);
-        $lifecycle->prepareReplacement($shipment, $request->user(), true);
+        $replacement = $this->carrierAction(fn () => $lifecycle->prepareReplacement($shipment, $request->user(), true), 'Replacement rates could not be confirmed. Review the order before buying postage.');
+        if (data_get($replacement->parcel, '_native.buy_state') !== 'approval_required') {
+            return back()->withErrors(['shipping' => 'Review the saved replacement before requesting more postage.']);
+        }
 
         return back()->with('status', 'Replacement rates prepared. Review and approve the separate postage cost before purchase.');
     }
@@ -442,9 +453,23 @@ class WebsiteCommerceController extends Controller
     {
         $this->authorizeShipment($request, $shipment);
         $data = $request->validate(['rate_id' => ['required', 'string', 'max:190'], 'cost_cents' => ['required', 'integer', 'min:0', 'max:10000000'], 'confirm_cost' => ['required', 'accepted']]);
-        $lifecycle->approveReplacement($shipment, $data['rate_id'], (int) $data['cost_cents'], $request->user());
+        $this->carrierAction(fn () => $lifecycle->approveReplacement($shipment, $data['rate_id'], (int) $data['cost_cents'], $request->user()));
 
         return back()->with('status', 'Replacement postage submitted. Check the saved purchase status before printing.');
+    }
+
+    /** A timed-out request can still buy postage. Recover from the saved attempt instead of resubmitting. */
+    private function carrierAction(callable $action, string $message = 'Carrier status is unconfirmed. Use Check shipment before using a label or buying postage.'): WebsiteShipment
+    {
+        try {
+            return $action();
+        } catch (ConnectionException|HttpExceptionInterface $e) {
+            if ($e instanceof HttpExceptionInterface && ! in_array($e->getStatusCode(), [502, 503, 504], true)) {
+                throw $e;
+            }
+
+            throw ValidationException::withMessages(['shipping' => $message]);
+        }
     }
 
     private function authorizeShipment(Request $request, WebsiteShipment $shipment): void
@@ -796,7 +821,11 @@ class WebsiteCommerceController extends Controller
         abort_unless(in_array('ship', app(\App\Services\ManagedWebsite\StoreReadiness::class)->methods($site), true), 423);
         $cart = $commerce->cartFor($site, $request->session()->get($this->cartSessionKey($site)));
         $data = $request->validate(['shipping_address' => ['required', 'array'], 'shipping_address.name' => ['required', 'string', 'max:190'], 'shipping_address.street1' => ['required', 'string', 'max:190'], 'shipping_address.street2' => ['nullable', 'string', 'max:190'], 'shipping_address.city' => ['required', 'string', 'max:120'], 'shipping_address.state' => ['required', 'string', 'size:2'], 'shipping_address.zip' => ['required', 'string', 'max:10'], 'shipping_address.country' => ['required', 'string', 'size:2'], 'shipping_address.residential' => ['sometimes', 'boolean'], 'shipping_address.phone' => ['nullable', 'string', 'max:40']]);
-        $quotes = $shipping->quote($cart, $data['shipping_address']);
+        try {
+            $quotes = $shipping->quote($cart, $data['shipping_address']);
+        } catch (ConnectionException) {
+            return response()->json(['message' => 'Shipping rates are temporarily unavailable. Try again in a moment.'], 503);
+        }
 
         return response()->json(['quotes' => collect($quotes)->map(fn (WebsiteShippingRateQuote $quote) => ['id' => $quote->id, 'carrier' => $quote->carrier, 'service' => $quote->service, 'amount_cents' => app(\App\Services\ManagedWebsite\WebsiteShippingPolicyService::class)->quoteCharge($quote), 'currency' => $quote->currency, 'delivery_days' => $quote->delivery_days, 'expires_at' => $quote->expires_at->toIso8601String(), 'mode' => data_get($quote->parcel, '_shipping_plan.mode')])->values()]);
     }

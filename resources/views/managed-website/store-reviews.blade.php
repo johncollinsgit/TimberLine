@@ -21,13 +21,13 @@
                 @csrf
                 <h3>Review your purchase</h3>
                 <label>Rating
-                    <select style="display:block;min-height:44px;padding:0 .8rem;width:100%" name="rating" required>
+                    <select style="display:block;min-height:46px;font-size:1rem;padding:0 .8rem;width:100%" name="rating" required>
                         <option value="">Choose a rating</option>
                         @foreach([5,4,3,2,1] as $rating)<option value="{{ $rating }}" @selected((int) old('rating') === $rating)>{{ $rating }} out of 5</option>@endforeach
                     </select>
                 </label>
                 <label>Your review
-                    <textarea style="display:block;width:100%;box-sizing:border-box;padding:.8rem" rows="5" name="body" minlength="3" maxlength="2000" required aria-describedby="review-privacy">{{ old('body') }}</textarea>
+                    <textarea style="display:block;width:100%;font-size:1rem;box-sizing:border-box;padding:.8rem" rows="5" name="body" minlength="3" maxlength="2000" required aria-describedby="review-privacy">{{ old('body') }}</textarea>
                 </label>
                 <small id="review-privacy">The store checks reviews before publishing. Your rating and words may appear here. Leave out names, order details and contact information.</small>
                 <button class="store-button sn-btn sn-btn-dark" style="min-height:44px" type="submit">Submit for review</button>

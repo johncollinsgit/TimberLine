@@ -109,7 +109,30 @@
                         @endif
                         @if(!$order && $canEdit && $record->submitter_email)
                             @if(!empty($record->metadata['reply_pending']))
-                                <p class="text-sm text-amber-800">Reply awaiting confirmation. Check with support before sending again.</p>
+                                @php($pending = $record->metadata['reply_pending'])
+                                @if($canReview && !empty($pending['started']) && !empty($pending['message_id']) && now()->subMinutes(5)->gte($pending['started']))
+                                    <details>
+                                        <summary class="eb-inbox-reply">Review delivery</summary>
+                                        <p class="text-sm">Check this message ID with the email provider. Leave it pending if unsure.</p>
+                                        <code class="block select-all break-all text-xs">{{ $pending['message_id'] }}</code>
+                                        <form class="mt-2 grid gap-3 text-sm" method="POST" action="{{ route('managed-website.inbox.review', ['submission' => $record->id] + $workspace) }}">
+                                            @csrf
+                                            <input type="hidden" name="attempt" value="{{ $pending['attempt'] }}">
+                                            <label>Provider result
+                                                <select class="mt-1 min-h-11 w-full rounded-lg border border-zinc-300 px-2" name="outcome" required>
+                                                    <option value="">Choose a result</option>
+                                                    <option value="accepted">Accepted</option>
+                                                    <option value="confirmed_not_accepted">Confirmed rejection</option>
+                                                </select>
+                                            </label>
+                                            <label>Provider evidence<textarea class="mt-1 block w-full rounded-lg border border-zinc-300 p-3" name="evidence" required minlength="10" maxlength="500" rows="2"></textarea></label>
+                                            <label class="flex min-h-11 items-center gap-2"><input type="checkbox" name="confirmed" value="1" required> I verified this result with the provider.</label>
+                                            <button class="min-h-11 rounded-lg bg-emerald-900 px-5 font-semibold text-white sm:justify-self-start">Save without sending</button>
+                                        </form>
+                                    </details>
+                                @else
+                                    <p class="text-sm text-amber-800">Reply awaiting confirmation. Check with support before sending again.</p>
+                                @endif
                             @elseif($canReply)
                                 @php($recover = $errors->any() && old('reply_target') === $site->id.'-'.$record->id)
                                 <details @if($recover) open @endif>
@@ -119,7 +142,7 @@
                                         <input type="hidden" name="attempt" value="{{ \Illuminate\Support\Str::uuid() }}">
                                         <label class="text-sm font-semibold">Subject<input name="subject" required maxlength="190" value="{{ $recover && is_string(old('subject')) ? old('subject') : $brand.' · '.($isQuote ? 'Your quote request' : 'Your question') }}" class="mt-1 block w-full rounded-lg border border-zinc-300 p-3 font-normal"></label>
                                         <label class="text-sm font-semibold">Message<textarea name="reply" required maxlength="5000" rows="4" class="mt-1 block w-full rounded-lg border border-zinc-300 p-3 font-normal">{{ $recover && is_string(old('reply')) ? old('reply') : '' }}</textarea></label>
-                                        <label class="text-sm"><input type="checkbox" name="confirmed" value="1" required> Send to {{ $record->submitter_email }}</label>
+                                        <label class="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" name="confirmed" value="1" required> Send to {{ $record->submitter_email }}</label>
                                         <button class="min-h-11 rounded-lg bg-emerald-900 px-5 text-sm font-semibold text-white sm:justify-self-start">Send reply</button>
                                     </form>
                                 </details>

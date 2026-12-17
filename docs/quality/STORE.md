@@ -4,6 +4,19 @@ December 16, 2026 · Local release candidate · [Review changes in PR 840](https
 
 For the latest results across all 29 Branch entries, see the [Branch, checkout and fulfillment retest](BRANCH_RETEST.md).
 
+## Short phone screens · December 17, 2026
+
+The [merchant journey](../../tests/e2e/store-merchant-journey.test.mjs) covers the homepage, signup, captured email verification, trial, first product, save, reload, edit and both private previews. WebKit also resizes to 320 × 640 for signup and preview. The test checks that the focused description remains accessible at 300 pixels high and after rotation to 720 × 335. Both test stores stay private, each with one saved product and no orders or billing receipts.
+
+- On the 320 × 640 WebKit run, **Create account** moved from 682 to 582 pixels from the top. The entire 44-pixel button now fits along with the U.S. eligibility, trial, price change and consent text.
+- The description, price and title compute to 16 pixels. In a short viewport, Save moves to the end of the form so that it cannot cover the text being edited.
+- On the starter theme, the mobile shop keeps the store name in its navigation and displays the first private product and price without scrolling. The private preview omits the ordering prompt and the single default option. Real choices remain selectable.
+- Two additional touch runs used a longer title on 320-pixel WebKit and 360-pixel Chromium. Both saved the item, changed its name, reopened the persisted values and previewed the shop and product. The disposable databases, verification links and sessions were removed.
+
+Browser emulation cannot verify native keyboard movement, autofill, font weight or camera uploads on a real phone. Repeat the journey on iPhone Safari and Android Chrome. Measure time and errors separately with new users before comparing the experience to Shopify.
+
+Six signup, offer, preview and rendering suites passed 117 tests with 1,359 assertions. The browser journey passed with WebKit and Chromium, and all 14 retail control checks passed in a separate run.
+
 ## Mobile experience
 
 The Store menu opens in two columns on small screens. A customer, product or order opens in the current workspace. The active destination stays marked. The menu closes on Escape or an outside press, and the links remain available if the menu script fails. Desktop keeps the links visible.
@@ -42,6 +55,6 @@ The local tests used fictional accounts and provider responses. The browser cust
 - The private builder is ready for protected review. A production deployment has not been verified.
 - Rewards require merchant opt-in, a verified shopper and an approved customer link. New credits use the merchant rate on eligible paid merchandise after discounts. Tax and shipping are excluded. Refunded merchandise reverses credit. Spent credit and mixed refunds without a reliable breakdown require review. Live earning remains off by default. [Native credit redemption](SALES.md#using-credit-at-checkout) requires separate owner approval and remains disabled by default.
 - New Additional Channels purchases require review. [Second-store access and disconnect](CHANNELS.md) passed with a simulated provider. The [diagnostic export](DIAGNOSTICS.md) covers email delivery issues.
-- Setup-fee Branch requests go to assisted review in the directory. Legacy recurring-only checkout is outside that directory flow. A self-service setup-fee handoff still needs billing review.
+- [Add-on purchase checks](BRANCHES.md) now enforce assisted review for setup-fee requests in the directory and hosted checkout paths. Hosted provider confirmation remains outstanding.
 - The Windows membership file command fails closed because Unix owner-only permissions cannot be confirmed there. Linux preview and apply require protected Linux execution.
 - A verified pilot still needs real provider evidence for payment, tax, inventory, fulfillment, refunds and receipt delivery. Live domain setup and rollback, physical devices and a timed first-time merchant comparison with Shopify remain outstanding. The original 29-claim audit is not a full pass.

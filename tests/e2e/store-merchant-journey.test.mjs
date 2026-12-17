@@ -106,6 +106,12 @@ async function journey(engine, width, port, dir) {
         await input('name').waitFor();
         await expect(page.getByText('Everbranch Store', {exact: false}).first()).toBeVisible();
         await expect(page.getByRole('button', {name: 'Create account'})).toBeInViewport({ratio: 1});
+        if (width < 600) {
+            await page.setViewportSize({width: 320, height: 640});
+            await fits('short signup');
+            await expect(page.getByRole('button', {name: 'Create account'})).toBeInViewport({ratio: 1});
+            await page.setViewportSize({width, height: 844});
+        }
         await input('name').fill('Fictional Merchant');
         await input('email').fill('merchant-' + width + '@example.test');
         await input('password').fill('Fictional-Merchant-26!');
@@ -142,6 +148,25 @@ async function journey(engine, width, port, dir) {
         await expect(page.getByRole('button', {name: 'Start trial'})).toBeInViewport({ratio: 1});
         await submit('Start trial');
         await input('title').fill(title);
+        if (width < 600) {
+            // Reproduce reduced editing space and rotation while the description retains focus.
+            await page.setViewportSize({width, height: 300});
+            await input('description').tap();
+            for (const name of ['title', 'description', 'variants[0][price]']) {
+                await expect(input(name)).toHaveCSS('font-size', '16px');
+            }
+            for (const size of [{width, height: 300}, {width: 720, height: 335}]) {
+                await page.setViewportSize(size);
+                await fits('short product editor');
+                await input('description').evaluate(field => field.scrollIntoView({block: 'center', behavior: 'instant'}));
+                await expect(input('description')).toBeFocused();
+                await expect.poll(() => input('description').evaluate(field => {
+                    const bounds = field.getBoundingClientRect();
+                    return document.elementFromPoint(bounds.left + 12, bounds.bottom - 6) === field;
+                })).toBeTruthy();
+            }
+            await page.setViewportSize({width, height: 844});
+        }
         await input('description').fill('Small batch fired clay.');
         await input('variants[0][price]').fill('27.50');
         await expect(input('title')).toHaveValue(title);
@@ -179,6 +204,12 @@ async function journey(engine, width, port, dir) {
         await page.getByRole('link', {name: 'Preview store', exact: true}).click();
         await expect(page.getByText(title + ' mug', {exact: true}).first()).toBeVisible();
         await fits('store preview');
+        if (width < 600) {
+            await page.setViewportSize({width: 320, height: 640});
+            await fits('compact store preview');
+            await expect(page.getByText(title + ' mug', {exact: true}).first()).toBeInViewport({ratio: 1});
+            await page.setViewportSize({width, height: 844});
+        }
         await page.goBack();
         await page.reload({waitUntil: 'domcontentloaded'});
         await expect(input('title')).toHaveValue(title + ' mug');
@@ -187,6 +218,9 @@ async function journey(engine, width, port, dir) {
         await page.getByRole('link', {name: 'Preview product', exact: true}).click();
         await expect(page.getByText(title + ' mug', {exact: true}).first()).toBeVisible();
         await fits('product preview');
+        await expect(page.getByLabel('Option', {exact: true})).toHaveCount(0);
+        await expect(page.locator('[data-variant-price]')).toHaveText('$27.50');
+        await expect(page.locator('.retail-shopping-note')).toHaveCount(0);
         assert.deepEqual(errors, []);
     } catch (error) {
         console.log('Stage', width, new URL(page.url()).pathname.split('/').slice(0, 3).join('/'), 'errors', errors);

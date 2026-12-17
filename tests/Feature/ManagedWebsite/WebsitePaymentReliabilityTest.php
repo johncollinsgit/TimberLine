@@ -165,6 +165,9 @@ beforeEach(function (): void {
             return Http::response($refund);
         }
         if ($path === '/v1/refunds' && $request->method() === 'GET') {
+            if (! empty($this->refundPages)) {
+                return Http::response(array_shift($this->refundPages));
+            }
             if ($this->refundReadTimeout) {
                 $this->refundReadTimeout = false;
                 throw new ConnectionException('Fixture lost refund list after a confirmed refund');
@@ -1400,6 +1403,33 @@ test('native rewards reverse only confirmed merchandise and repeated partial ref
         ->and(CandleCashTransaction::query()->count())->toBe(3);
 });
 
+test('unresolved charge evidence blocks an initial reward when the refund list lags behind', function (string $case): void {
+    config(['managed_website.store_rewards_enabled' => true]);
+    configureOfflineRewardsStore($this);
+    $order = ($this->rewardCheckout)();
+    $this->state = 'paid';
+    $this->refundReadTimeout = true;
+    $payment = $order->payments()->sole();
+    expect(fn () => $this->payments->reconcile($payment))->toThrow(ConnectionException::class)
+        ->and($order->fresh()->payment_status)->toBe('paid')
+        ->and($this->wallet->currentBalance($this->walletOwner))->toBe(0.0);
+
+    // The charge already shows a dispute or $15 refunded, while only $5 is itemized.
+    $this->overrides['payment_intent']['latest_charge'] = $case === 'dispute'
+        ? ['disputed' => true] : ['amount_refunded' => 1500];
+    $this->refunds['re_first'] = ['id' => 're_first', 'amount' => 500, 'currency' => 'usd', 'status' => 'succeeded',
+        'payment_intent' => $payment->fresh()->provider_payment_intent_id];
+    ($this->rewardPay)($order);
+    expect($order->fresh()->refunded_cents)->toBe(500)
+        ->and($this->wallet->currentBalance($this->walletOwner))->toBe(0.0)
+        ->and(CandleCashTransaction::where('source', 'website_purchase')->count())->toBe(0);
+    $this->refunds['re_second'] = ['id' => 're_second', 'amount' => 1000] + $this->refunds['re_first'];
+    ($this->rewardPay)($order);
+    expect($order->fresh()->refunded_cents)->toBe(1500)
+        ->and($this->wallet->currentBalance($this->walletOwner))->toBe($case === 'dispute' ? 0.0 : 0.15)
+        ->and(CandleCashTransaction::where('source', 'website_purchase')->count())->toBe($case === 'dispute' ? 0 : 1);
+})->with(['dispute', 'refund']);
+
 test('native rewards do not debit spent credit or recover it from an unrelated later deposit', function (): void {
     config(['managed_website.store_rewards_enabled' => true]);
     configureOfflineRewardsStore($this);
@@ -1591,6 +1621,137 @@ test('fully refunding an inventory conflict releases the uncommitted hold withou
     $this->commerce->refund($order->fresh(), $this->actor, 2000, '', (string) Str::uuid());
     expect($order->fresh()->payment_status)->toBe('refunded')->and(WebsiteInventoryReservation::query()->sole()->status)->toBe('released')
         ->and($this->variant->fresh()->inventory_quantity)->toBe(0);
+});
+
+test('refund replay preserves an old uppercase provider key when the retry arrives in lowercase', function (): void {
+    $order = ($this->pay)();
+    $payment = $order->payments()->sole();
+    $legacyId = strtoupper((string) Str::uuid());
+    $metadata = $payment->metadata;
+    $metadata['refunds'][$legacyId] = ['status' => 'requesting', 'requested_at' => now()->timestamp, 'amount_cents' => 500];
+    $payment->update(['metadata' => $metadata]);
+    $this->commerce->refund($order, $this->actor, 500, '', strtolower($legacyId));
+    Http::assertSent(fn ($request) => $request->method() === 'POST' && str_ends_with($request->url(), '/refunds')
+        && $request->header('Idempotency-Key') === ['website-refund-'.$payment->id.'-'.$legacyId]);
+    expect(array_keys($payment->fresh()->metadata['refunds']))->toBe([$legacyId])
+        ->and($order->fresh()->refunded_cents)->toBe(500);
+});
+
+test('refund replay stops at a repeated page and a clean retry counts each refund once', function (): void {
+    $order = ($this->pay)();
+    $payment = $order->payments()->sole();
+    $first = ['id' => 're_page1', 'payment_intent' => $payment->provider_payment_intent_id,
+        'amount' => 500, 'currency' => 'usd', 'status' => 'succeeded'];
+    $page = ['data' => [$first], 'has_more' => true];
+    $this->refundPages = [$page, $page];
+    expect(fn () => $this->payments->reconcileRefunds($payment))->toThrow(HttpException::class, 'Refund pagination')
+        ->and($order->fresh()->refunded_cents)->toBe(500);
+    $second = ['id' => 're_page2', 'amount' => 1500] + $first;
+    $this->refundPages = [$page, ['data' => [$second], 'has_more' => false]];
+    $this->payments->reconcileRefunds($payment);
+    expect($order->fresh()->refunded_cents)->toBe(2000)
+        ->and(WebsiteOrderNotification::where('kind', 'refund_confirmed')->count())->toBe(2);
+    Http::assertSent(fn ($request) => $request->method() === 'GET' && str_contains($request->url(), 'starting_after=re_page1'));
+});
+
+test('staff fulfillment eligibility follows pending refunds and keeps practice orders hidden', function (): void {
+    $order = ($this->pay)();
+    expect($this->payments->canFulfill($order))->toBeTrue();
+
+    $this->refundStatus = 'pending';
+    $this->commerce->refund($order, $this->actor, 500, '', (string) Str::uuid());
+    expect($this->payments->canFulfill($order))->toBeFalse()
+        ->and(fn () => $this->commerce->fulfill($order, $this->actor))->toThrow(HttpException::class, 'pending refund');
+    $key = array_key_first($this->refunds);
+    $this->refunds[$key]['status'] = 'failed';
+    $this->payments->reconcileRefunds($order->payments()->sole());
+    expect($this->payments->canFulfill($order->fresh()))->toBeTrue();
+
+    $this->refundStatus = 'succeeded';
+    $this->commerce->refund($order, $this->actor, 2000, '', (string) Str::uuid());
+    expect($this->payments->canFulfill($order))->toBeFalse();
+    $order->fresh()->update(['source' => 'pos_simulation']);
+    expect(fn () => $this->payments->canFulfill($order))->toThrow(function (HttpException $e) {
+        expect($e->getStatusCode())->toBe(404);
+    });
+});
+
+test('a cancellation marker without its timestamp blocks paid stock changes and pickup', function (string $field): void {
+    $order = ($this->begin)()['order'];
+    $order->update([$field => 'cancelled']);
+    $this->state = 'paid';
+    $this->payments->reconcile($order->payments()->sole());
+    expect($order->fresh()->payment_status)->toBe('paid_review')
+        ->and(WebsiteInventoryMovement::where('reason', 'website_sale')->count())->toBe(0)
+        ->and($this->variant->fresh()->inventory_quantity)->toBe(1)
+        ->and(fn () => $this->commerce->fulfill($order->fresh(), $this->actor))->toThrow(HttpException::class);
+    $this->commerce->refund($order->fresh(), $this->actor, 2000, '', (string) Str::uuid());
+    expect(WebsiteInventoryReservation::sole()->status)->toBe('released')
+        ->and($this->variant->fresh()->inventory_quantity)->toBe(1);
+})->with(['order_status', 'fulfillment_status']);
+
+test('refund replay uses one merchant request across UUID letter case and page reload', function (): void {
+    $order = ($this->pay)();
+    $id = 'dc7b79b4-0de7-4dfc-98c4-4bef96b3c9de';
+    $url = 'https://payment-pilot.theeverbranch.com/website/orders/'.$order->id;
+    $this->actingAs($this->actor)->withSession(['active_tenant_id' => $this->tenant->id]);
+    $this->from($url)->post($url.'/refund', ['request_id' => $id, 'amount' => '5.00'])->assertRedirect()->assertSessionHasNoErrors();
+    $this->get($url)->assertOk();
+    $this->post($url.'/refund', ['request_id' => strtoupper($id), 'amount' => '5.00'])->assertRedirect()->assertSessionHasNoErrors();
+    expect($order->fresh()->refunded_cents)->toBe(500)
+        ->and($this->refunds)->toHaveCount(1)
+        ->and($order->payments()->sole()->metadata['refunds'])->toHaveCount(1)
+        ->and(WebsiteOrderNotification::query()->where('kind', 'refund_confirmed')->count())->toBe(1)
+        ->and(WebsiteInventoryMovement::where('reason', 'website_sale')->count())->toBe(1);
+    $this->post($url.'/refund', ['request_id' => strtoupper($id), 'amount' => '3.00'])->assertStatus(409);
+    expect($this->refunds)->toHaveCount(1);
+});
+
+test('refund replay follows the saved provider ID when metadata is removed after a pending refund', function (): void {
+    $order = ($this->pay)();
+    $id = (string) Str::uuid();
+    $this->refundStatus = 'pending';
+    $this->commerce->refund($order, $this->actor, 500, '', $id);
+    $key = array_key_first($this->refunds);
+    unset($this->refunds[$key]['metadata']);
+    $this->refunds[$key]['status'] = 'succeeded';
+    $this->payments->reconcileRefunds($order->payments()->sole());
+    $this->payments->reconcileRefunds($order->payments()->sole());
+    $operations = $order->payments()->sole()->metadata['refunds'];
+    expect($operations)->toHaveCount(1)->and($operations[$id]['status'])->toBe('succeeded')
+        ->and($order->fresh()->refunded_cents)->toBe(500);
+    $this->refundStatus = 'succeeded';
+    $this->commerce->refund($order->fresh(), $this->actor, 1500, '', (string) Str::uuid());
+    expect($order->fresh()->payment_status)->toBe('refunded')
+        ->and(WebsiteOrderNotification::query()->where('kind', 'refund_confirmed')->count())->toBe(2)
+        ->and($this->variant->fresh()->inventory_quantity)->toBe(0);
+});
+
+test('refund replay rejects evidence for a different charge before recording a refund', function (): void {
+    $order = ($this->pay)();
+    $payment = $order->payments()->sole();
+    $this->refunds['re_other'] = ['id' => 're_other', 'payment_intent' => $payment->provider_payment_intent_id,
+        'charge' => 'ch_another_purchase', 'amount' => 2000, 'currency' => 'usd', 'status' => 'succeeded'];
+    expect(fn () => $this->payments->reconcileRefunds($payment))->toThrow(HttpException::class, 'Refund details')
+        ->and($order->fresh()->refunded_cents)->toBe(0)
+        ->and(WebsiteOrderNotification::query()->where('kind', 'refund_confirmed')->count())->toBe(0);
+});
+
+test('plain card cancellation checks for a captured intent before releasing the last unit', function (): void {
+    $order = ($this->begin)()['order'];
+    $this->overrides['payment_intent'] = ['status' => 'succeeded', 'amount_received' => 2000];
+    expect(fn () => $this->checkout->cancelPayment($order->payments()->sole()))->toThrow(ValidationException::class)
+        ->and($order->fresh()->payment_status)->toBe('payment_review')
+        ->and(WebsiteInventoryReservation::sole()->status)->toBe('active')
+        ->and(fn () => $this->commerce->addToCart($this->commerce->cartFor($this->site, null), $this->variant, 1))
+        ->toThrow(ValidationException::class, 'Only 0 available');
+    $this->overrides = [];
+    $this->state = 'paid';
+    $this->payments->reconcile($order->payments()->sole());
+    $this->payments->reconcile($order->payments()->sole());
+    expect($order->fresh()->payment_status)->toBe('paid')
+        ->and(WebsiteInventoryReservation::sole()->status)->toBe('confirmed')
+        ->and(WebsiteInventoryMovement::where('reason', 'website_sale')->count())->toBe(1);
 });
 
 test('staff can retry a timed out partial refund with its original UUID and amount', function (): void {

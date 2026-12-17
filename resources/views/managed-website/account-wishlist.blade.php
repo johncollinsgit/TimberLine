@@ -1,5 +1,5 @@
-<section id="wishlist" style="margin-top:32px;scroll-margin-top:72px">
-    <h2 style="font:500 28px Georgia,serif;margin:0 0 12px">Wishlist</h2>
+<section id="wishlist" style="scroll-margin-top:72px">
+    <h2>Wishlist</h2>
     @if(session('wishlist_status'))<p role="status">{{ session('wishlist_status') }}</p>@endif
     @forelse($savedProducts as $saved)
         <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 0;border-top:1px solid #d9ded6">

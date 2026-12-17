@@ -8,6 +8,8 @@ use App\Models\TenantAccessProfile;
 use App\Models\User;
 use App\Services\Tenancy\LandlordCommercialConfigService;
 use App\Services\Tenancy\LandlordOperatorActionAuditService;
+use App\Services\Tenancy\TenantFinancialAccess;
+use App\Support\Tenancy\CatalogPurchasePolicy;
 use App\Support\Tenancy\TenantHostBuilder;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Support\Facades\Http;
@@ -62,12 +64,16 @@ class StripeHostedBillingService
             }
         }
 
-        $eligibleAddons = $this->eligibleAddonsForPlan($preferredPlanKey);
-        $addonsInterest = array_values(array_filter(
-            $addonsInterest,
-            static fn (string $addonKey): bool => array_key_exists($addonKey, (array) config('module_catalog.addons', []))
-                && in_array($addonKey, $eligibleAddons, true)
-        ));
+        $addonsInterest = array_values(array_unique(array_map(
+            static fn (string $key): string => str_starts_with($key, 'addon.') ? substr($key, 6) : $key, $addonsInterest
+        )));
+        if ($denied = $this->addonReview($tenant, $actor, $addonsInterest)) {
+            return $denied;
+        }
+        if (array_diff($addonsInterest, $this->eligibleAddonsForPlan($preferredPlanKey))) {
+            return ['ok' => false, 'url' => null, 'session_id' => null, 'message' => 'Review the selected Branches for this plan before checkout.'];
+        }
+        $billingInterest['addons_interest'] = $addonsInterest;
 
         $stripeMapping = (array) config('commercial.stripe_mapping', []);
         $tierMap = is_array($stripeMapping['tiers'] ?? null) ? (array) $stripeMapping['tiers'] : [];
@@ -80,16 +86,21 @@ class StripeHostedBillingService
         }
 
         $lookupKeys = [$tierLookupKey];
+        $addonPrices = [];
         foreach ($addonsInterest as $addonKey) {
             $addonRow = is_array($addonMap[$addonKey] ?? null) ? (array) $addonMap[$addonKey] : [];
             $addonLookupKey = trim((string) ($addonRow['recurring_price_lookup_key'] ?? ''));
             if ($addonLookupKey === '') {
                 return ['ok' => false, 'url' => null, 'session_id' => null, 'message' => 'Stripe mapping missing for add-on: '.$addonKey];
             }
+            if (in_array(strtolower($addonLookupKey), array_map('strtolower', $lookupKeys), true)) {
+                return ['ok' => false, 'url' => null, 'session_id' => null, 'message' => 'Review the duplicate price mapping before checkout.'];
+            }
             $lookupKeys[] = $addonLookupKey;
+            $addonPrices[strtolower($addonLookupKey)] = config('module_catalog.addons.'.$addonKey.'.pricing.recurring_price_cents');
         }
 
-        $resolved = $this->resolvePriceIdsByLookupKey($lookupKeys);
+        $resolved = $this->resolvePriceIdsByLookupKey($lookupKeys, $addonPrices);
         if (! ($resolved['ok'] ?? false)) {
             return ['ok' => false, 'url' => null, 'session_id' => null, 'message' => (string) ($resolved['message'] ?? 'Stripe price lookup failed.')];
         }
@@ -234,6 +245,10 @@ class StripeHostedBillingService
             return ['ok' => false, 'url' => null, 'session_id' => null, 'message' => 'Purchasing this add-on is paused until servicing and billing are ready.'];
         }
 
+        if ($denied = $this->addonReview($tenant, $actor, [$addonKey])) {
+            return $denied;
+        }
+
         $planKey = strtolower(trim((string) TenantAccessProfile::query()
             ->where('tenant_id', $tenantId)
             ->value('plan_key')));
@@ -244,9 +259,6 @@ class StripeHostedBillingService
             return ['ok' => false, 'url' => null, 'session_id' => null, 'message' => 'This add-on is not available for the current plan.'];
         }
 
-        if (TenantAccessAddon::query()->where('tenant_id', $tenantId)->where('addon_key', $addonKey)->where('enabled', true)->exists()) {
-            return ['ok' => false, 'url' => null, 'session_id' => null, 'message' => 'This add-on is already active.'];
-        }
         // An enabled plan or individually granted branch can exist without a legacy addon row.
         $primary = in_array($addonKey, $modules, true) ? [$addonKey] : $modules;
         if ($primary !== []) {
@@ -262,7 +274,7 @@ class StripeHostedBillingService
             return ['ok' => false, 'url' => null, 'session_id' => null, 'message' => 'Stripe mapping is missing for this add-on.'];
         }
 
-        $resolved = $this->resolvePriceIdsByLookupKey([$lookupKey]);
+        $resolved = $this->resolvePriceIdsByLookupKey([$lookupKey], [$lookupKey => data_get($addon, 'pricing.recurring_price_cents')]);
         $priceId = trim((string) data_get($resolved, 'price_ids_by_lookup_key.'.$lookupKey, ''));
         if (! ($resolved['ok'] ?? false) || $priceId === '') {
             return ['ok' => false, 'url' => null, 'session_id' => null, 'message' => (string) ($resolved['message'] ?? 'Stripe price lookup failed.')];
@@ -417,6 +429,29 @@ class StripeHostedBillingService
         return ['ok' => true, 'url' => $url, 'session_id' => $sessionId, 'message' => null];
     }
 
+    /** Both Branch checkout paths offer one monthly line per add-on and cannot collect setup fees. */
+    private function addonReview(Tenant $tenant, User $actor, array $keys): ?array
+    {
+        if ($keys === []) {
+            return null;
+        }
+        $blocked = ['ok' => false, 'url' => null, 'session_id' => null];
+        if (! $actor->is_active || ! $actor->tenants()->whereKey($tenant->id)->wherePivot('membership_active', true)->exists()
+            || ! app(TenantFinancialAccess::class)->allows($actor, $tenant)) {
+            return $blocked + ['message' => 'Ask the account owner to review this purchase.'];
+        }
+        if (TenantAccessAddon::query()->where('tenant_id', $tenant->id)->whereIn('addon_key', $keys)->where('enabled', true)->exists()) {
+            return $blocked + ['message' => 'This add-on is already active.'];
+        }
+        foreach ($keys as $key) {
+            if (! CatalogPurchasePolicy::recurringAddon($key)) {
+                return $blocked + ['message' => 'Request a Branch review to confirm setup and pricing before checkout.'];
+            }
+        }
+
+        return null;
+    }
+
     protected function hostedBillingEnabled(): bool
     {
         return (bool) config('commercial.billing_readiness.checkout_active', false)
@@ -449,9 +484,10 @@ class StripeHostedBillingService
 
     /**
      * @param  array<int,string>  $lookupKeys
+     * @param  array<string,int>  $addonPrices
      * @return array{ok:bool,message:?string,price_ids_by_lookup_key:array<string,string>}
      */
-    protected function resolvePriceIdsByLookupKey(array $lookupKeys): array
+    protected function resolvePriceIdsByLookupKey(array $lookupKeys, array $addonPrices = []): array
     {
         $normalized = array_values(array_filter(array_map(
             static fn (mixed $value): string => strtolower(trim((string) $value)),
@@ -496,6 +532,13 @@ class StripeHostedBillingService
             $id = trim((string) ($row['id'] ?? ''));
             if ($lookupKey === '' || $id === '') {
                 continue;
+            }
+            if (isset($addonPrices[$lookupKey]) && (isset($resolved[$lookupKey])
+                || ($row['active'] ?? null) !== true || ($row['currency'] ?? null) !== 'usd'
+                || ($row['livemode'] ?? null) !== str_starts_with(trim((string) config('services.stripe.secret')), 'sk_live_')
+                || ($row['unit_amount'] ?? null) !== $addonPrices[$lookupKey]
+                || data_get($row, 'recurring.interval') !== 'month' || data_get($row, 'recurring.interval_count') !== 1)) {
+                return ['ok' => false, 'price_ids_by_lookup_key' => [], 'message' => 'The Branch price could not be verified. Review billing before continuing.'];
             }
             $resolved[$lookupKey] = $id;
         }

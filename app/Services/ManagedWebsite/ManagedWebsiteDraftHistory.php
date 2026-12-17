@@ -151,6 +151,10 @@ class ManagedWebsiteDraftHistory
             $source = TenantSiteVersion::query()->whereKey($sourceId)->where('tenant_id', $site->tenant_id)->where('tenant_site_id', $site->id)->whereIn('status', ['draft', 'published'])->firstOrFail();
             $paths = WebsitePageAddresses::currentPaths($site, $site->pages()->where('tenant_id', $site->tenant_id)->get());
             $settings = WebsitePageAddresses::retarget(['settings' => $source->settings, 'navigation' => $source->navigation], $paths);
+            // A historical design may predate today's shipping terms.
+            if (isset($site->settings['shipping'])) {
+                unset($settings['settings']['free_shipping_threshold_cents']);
+            }
             $restored = $websites->saveSiteDraft($site, $settings + ['seo' => $source->seo, 'source_manifest' => $source->source_manifest], $actor);
             $websites->recordEvent($site, null, $actor, 'site.draft_restored', ['source_site_version_id' => $sourceId, 'site_version_id' => $restored->id]);
 

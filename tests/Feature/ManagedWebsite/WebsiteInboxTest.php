@@ -363,3 +363,76 @@ test('a failed confirmation keeps the draft on its own inquiry and sent answers 
     $this->get($url('/inbox').'&q=blue%20vase')->assertOk()->assertSeeText('Quote Buyer')->assertSeeText($draft['reply'])->assertDontSeeText('Contact Buyer');
     Mail::assertSent(WebsiteQuoteReplyMail::class, 1);
 });
+
+test('an owner can reconcile a lost acknowledgment from evidence without a duplicate or an editable copy of the sent reply', function () {
+    Mail::swap($this->nativeMailManager);
+    $post = ($this->url)('/inbox/'.$this->quote->id.'/reply');
+    $review = ($this->url)('/inbox/'.$this->quote->id.'/reply/review');
+    $answer = ['attempt' => (string) Str::uuid(), 'subject' => 'Thursday pickup', 'reply' => 'The maple planter is ready.', 'confirmed' => 1];
+    $capture = WebsiteLoopbackMailbox::capture(function () use ($post, $answer) {
+        $this->postJson($post, $answer)->assertUnprocessable();
+    }, dropAcknowledgment: true);
+    $pending = $this->quote->fresh()->metadata['reply_pending'];
+    expect($capture)->toHaveCount(1)->and($capture[0]['raw'])->toContain($pending['message_id']);
+    $proof = ['attempt' => $answer['attempt'], 'outcome' => 'accepted', 'evidence' => 'Provider case 482 confirmed acceptance', 'confirmed' => 1];
+    Mail::fake();
+    $this->postJson($review, $proof)->assertStatus(409);
+    $this->travel(6)->minutes();
+    $this->get(($this->url)('/inbox'))->assertOk()->assertSeeText('Review delivery')->assertSeeText($pending['message_id']);
+    $this->postJson($review, ['attempt' => (string) Str::uuid()] + $proof)->assertStatus(409);
+    $this->postJson($review, ['confirmed' => 0] + $proof)->assertUnprocessable();
+    $this->postJson($review, ['evidence' => ''] + $proof)->assertUnprocessable();
+    $this->postJson(($this->url)('/inbox/'.$this->other->id.'/reply/review'), $proof)->assertNotFound();
+    $this->actor->tenants()->updateExistingPivot($this->tenant->id, ['role' => 'marketing_manager']);
+    $this->postJson($review, $proof)->assertForbidden();
+    $this->actor->tenants()->updateExistingPivot($this->tenant->id, ['role' => 'admin']);
+    $this->post($review, $proof + ['reply' => 'Changed', 'subject' => 'Altered'])->assertRedirect()->assertSessionDoesntHaveErrors();
+    $this->postJson($review, $proof)->assertStatus(409);
+    $this->postJson($post, $answer)->assertUnprocessable();
+    $meta = $this->quote->fresh()->metadata;
+    expect($meta)->not->toHaveKey('reply_pending')
+        ->and($meta['quote_response']['reply'])->toBe($answer['reply'])
+        ->and($meta['quote_response']['message_id'])->toBe($pending['message_id'])
+        ->and($meta['reply_history'])->toHaveCount(1)
+        ->and($meta['reply_reviews'][$answer['attempt']]['reviewed_by'])->toBe($this->actor->id);
+    $this->get(($this->url)('/inbox').'&q=maple')->assertOk()->assertSeeText($answer['reply']);
+    Mail::assertNothingSent();
+    Http::assertNothingSent();
+});
+
+test('confirmed nonacceptance releases the inbox for one deliberate new reply and never replays the previous submission', function () {
+    $post = ($this->url)('/inbox/'.$this->question->id.'/reply');
+    $review = ($this->url)('/inbox/'.$this->question->id.'/reply/review');
+    $attempt = (string) Str::uuid();
+    $this->question->update(['metadata' => ['reply_pending' => ['attempt' => $attempt, 'user' => $this->actor->id,
+        'started' => now()->subHour()->toIso8601String(), 'message_id' => 'old-reply@example.test']]]);
+    $answer = ['attempt' => strtoupper($attempt), 'subject' => 'Pickup time', 'reply' => 'See you at four.', 'confirmed' => 1];
+    $proof = ['attempt' => $attempt, 'outcome' => 'confirmed_not_accepted', 'evidence' => 'Rejected in provider log #244', 'confirmed' => 1];
+    $this->post($review, $proof)->assertRedirect()->assertSessionDoesntHaveErrors();
+    expect($this->question->fresh()->status)->toBe('submitted');
+    $this->postJson($post, $answer)->assertUnprocessable();
+    Mail::assertNothingSent();
+    $retry = ['attempt' => (string) Str::uuid()] + $answer;
+    $this->post($post, $retry)->assertRedirect()->assertSessionDoesntHaveErrors();
+    $this->postJson($post, $retry)->assertUnprocessable();
+    Mail::assertSent(WebsiteQuoteReplyMail::class, 1);
+    Http::assertNothingSent();
+});
+
+test('linking a quote preserves a delivery review saved after the initial match', function () {
+    $this->quote->update(['submitter_phone' => '555-0100']);
+    $customer = WebsiteCustomer::create(['tenant_id' => $this->tenant->id, 'email' => 'buyer@example.test', 'phone' => '5550100']);
+    $saved = false;
+    $id = $this->quote->id;
+    FormSubmission::retrieved(function (FormSubmission $submission) use ($id, &$saved): void {
+        if (! $saved && $submission->id === $id) {
+            $saved = true;
+            FormSubmission::query()->whereKey($id)->update(['metadata' => json_encode(['reply_reviews' => ['test' => ['outcome' => 'accepted']]])]);
+        }
+    });
+    app(\App\Services\ManagedWebsite\WebsiteQuoteAttributionService::class)->link($customer);
+    $meta = $this->quote->fresh()->metadata;
+    expect($saved)->toBeTrue()
+        ->and($meta['quote_attribution']['website_customer_id'])->toBe($customer->id)
+        ->and($meta['reply_reviews']['test']['outcome'])->toBe('accepted');
+});

@@ -6,7 +6,7 @@ use App\Models\WebsiteOrder;
 
 class WebsiteShippingInstructionsService
 {
-    /** @return array{service:string,heading:string,steps:list<string>,links:array<string,string>}|null */
+    /** @return array{can_ship:bool,service:string,heading:string,steps:list<string>,links:array<string,string>}|null */
     public function forOrder(WebsiteOrder $order): ?array
     {
         if ($order->fulfillment_method !== 'ship') {
@@ -16,24 +16,37 @@ class WebsiteShippingInstructionsService
         $carrier = (string) ($shipment?->carrier ?: data_get($order->shipping_rate_snapshot, 'carrier', ''));
         $service = (string) ($shipment?->service ?: data_get($order->shipping_rate_snapshot, 'service', ''));
         $provider = (string) ($shipment?->provider ?: data_get($order->shipping_rate_snapshot, 'provider', ''));
-        $result = ['service' => trim($carrier.' '.$service) ?: 'Shipping service not selected', 'heading' => 'Prepare shipment', 'steps' => [], 'links' => []];
+        $canShip = $order->order_status !== 'closed' && app(WebsitePaymentService::class)->canFulfill($order);
+        $result = ['can_ship' => $canShip, 'service' => trim($carrier.' '.$service) ?: 'Shipping service not selected', 'heading' => 'Prepare shipment', 'steps' => [], 'links' => []];
         if (data_get($shipment?->parcel, '_native.refund_state') || data_get($shipment?->parcel, '_native.retired')) {
             $confirmed = data_get($shipment?->parcel, '_native.refund_state') === 'refunded';
             $result['heading'] = $confirmed ? 'Carrier refund confirmed' : 'Review carrier refund';
             $result['steps'] = ['Do not use this retired label. Retain its original purchase and refund evidence.',
-                $confirmed ? 'The carrier confirmed the label refund. Use the explicit replacement workflow to arrange new postage.' : 'Check the original shipment for its latest refund result. A request or rejection does not confirm returned funds.'];
+                $confirmed ? ($canShip ? 'The carrier confirmed the refund. Request replacement rates if needed.' : 'The carrier confirmed the refund. This order is on hold.') : 'Check the original shipment for its latest refund result. A request or rejection does not confirm returned funds.'];
 
             return $result;
         }
-        if ($order->cancelled_at || $order->payment_status !== 'paid' || in_array($order->order_status, ['cancelled', 'closed'], true)) {
+        if (! $canShip) {
             $result['heading'] = 'Shipping on hold';
             $result['steps'] = ['Do not purchase postage or hand this order to a carrier until payment and order eligibility are resolved.', 'If a label already exists, review its carrier refund status before using or replacing it.'];
 
             return $result;
         }
-        if (in_array($shipment?->status, ['purchase_pending', 'reconciliation_required', 'purchase_prepared', 'purchasing', 'purchase_unknown', 'replacement_preparing', 'replacement_unknown', 'approval_required'], true)) {
+        if (in_array($shipment?->status, ['replacement_preparing', 'replacement_unknown'], true)) {
+            $result['heading'] = 'Review replacement';
+            $result['steps'] = ['Ask the account owner to verify the replacement request with the carrier. Keep the parcel on hold.'];
+
+            return $result;
+        }
+        if ($shipment?->status === 'approval_required') {
+            $result['heading'] = 'Review replacement cost';
+            $result['steps'] = ['Check the rate and confirm the original label is unused before approving separate postage.'];
+
+            return $result;
+        }
+        if (in_array($shipment?->status, ['purchase_pending', 'reconciliation_required', 'purchase_prepared', 'purchasing', 'purchase_unknown'], true)) {
             $result['heading'] = 'Check carrier purchase';
-            $result['steps'] = ['The purchase result is not confirmed. Keep this package at your location.', 'Use Check carrier purchase to retrieve the existing shipment. Do not buy another label or dispatch while the result is uncertain.', 'If the check remains unresolved, have the account owner verify this shipment in the carrier dashboard.'];
+            $result['steps'] = ['The purchase result is not confirmed. Keep this package at your location.', 'Use Check shipment to retrieve the saved attempt. Do not buy another label or dispatch while the result is uncertain.', 'If the check remains unresolved, have the account owner verify this shipment in the carrier dashboard.'];
 
             return $result;
         }

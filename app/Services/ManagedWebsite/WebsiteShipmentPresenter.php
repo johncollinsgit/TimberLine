@@ -36,7 +36,7 @@ class WebsiteShipmentPresenter
             }
         }
 
-        return ['status' => $label, 'carrier' => $shipment->carrier, 'tracking_number' => $shipment->tracking_number,
+        return ['status' => $label, 'carrier' => $shipment->carrier, 'tracking_number' => $retired ? null : $shipment->tracking_number,
             'tracking_url' => $retired ? null : $this->safeTrackingUrl($shipment->tracking_url),
             'test' => data_get($shipment->parcel, '_native.mode') === 'test'];
     }

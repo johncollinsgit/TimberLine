@@ -1,5 +1,19 @@
 # Website editing and theme recovery
 
+## December 17, 2026 · Recovery after a theme change
+
+The [merchant journey](../../tests/Feature/ManagedWebsite/StoreWebsiteJourneyTest.php) reproduced three regressions.
+
+| Before the fix | Verified after the fix |
+| --- | --- |
+| A private ZIP or backup label became the storefront name. | Download, edit, reimport, apply, restore the checkpoint and publish kept the merchant’s name. The imported style and announcement applied, and recovery undid the announcement. The ZIP excluded contact details and shipping settings. |
+| Restoring older site settings changed an active $83 free-shipping threshold to $0. | Restoring the earlier design kept the configured threshold and carrier policy. |
+| Applying a saved design after two URL edits created a seventh page on a six-page website. | The design reused the original page. The old public address redirected permanently to the latest address. The intermediate draft-only path stayed private and returned 404. |
+
+A replay with an outdated draft revision stopped with 409. A second merchant could not retrieve or restore the first merchant’s design. A legacy saved bundle containing shipping configuration failed download and restore with 422. These checks used disposable merchants and simulated paid eligibility in the local Laravel application. Temporary media, user accounts and site records were removed. Public responses came from the local test kernel.
+
+Seven related suites passed 130 tests and 2,030 assertions. After the extra cross-store and legacy package checks, the two affected suites passed 16 tests and 622 assertions. The runs overlap. Laravel Pint passed all four changed PHP files.
+
 ## Verified locally on December 16, 2026
 
 - All 76 Pest cases passed (1,726 assertions) across WebsiteThemeLibrary, StoreWebsiteJourney, ManagedWebsiteSafety, WebsiteDraftHistory, WebsiteStorePreview, SelfServiceTemplateFlow and ManagedWebsiteEditorMembership. Tests used fictional merchants and in-memory SQLite.

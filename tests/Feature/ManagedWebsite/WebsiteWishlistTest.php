@@ -119,6 +119,10 @@ test('wishlist writes require a current verified session and the product in this
     $this->post($this->url)->assertNotFound();
     $this->product->update(['status' => 'active']);
     $customer->update(['email' => 'changed@example.test']);
+    $this->get($this->account)->assertOk()->assertDontSeeText('changed@example.test')->assertDontSeeText('Order history');
+    $this->post($this->account.'/profile', ['first_name' => 'Changed'])->assertForbidden();
+    $this->get($this->account.'/orders/WEB-PRIVATE')->assertForbidden();
+    expect($customer->fresh()->first_name)->not->toBe('Changed');
     $this->post($this->url)->assertForbidden();
     $this->assertDatabaseCount('website_wishlist_items', 0);
 });
@@ -149,3 +153,61 @@ test('standard plans and expired or disabled stores cannot use wishlist', functi
     $this->post($this->url)->assertNotFound();
     $this->assertDatabaseCount('website_wishlist_items', 0);
 })->with(['standard', 'expired', 'disabled']);
+
+test('wishlist edits cannot exhaust the five email link attempts for a second device', function () {
+    ($this->login)();
+    for ($i = 0; $i < 3; $i++) {
+        $this->post($this->url)->assertRedirect();
+        $this->delete($this->url)->assertRedirect();
+    }
+    $this->post($this->account.'/logout')->assertRedirect();
+    $payload = ['email' => 'shopper@example.test'];
+    for ($i = 0; $i < 5; $i++) {
+        $this->post($this->account.'/link', $payload)->assertRedirect();
+    }
+    $this->post($this->account.'/link', $payload)->assertTooManyRequests();
+    expect(Mail::mailer('array')->getSymfonyTransport()->messages())->toHaveCount(5);
+});
+
+test('shopper sign-in links stay out of global and named mail reroutes', function (string $key) {
+    config()->set($key, ['address' => 'catchall@example.test', 'name' => 'Test recipient']);
+    Mail::purge('array');
+    $this->from($this->account)->post($this->account.'/link', ['email' => 'shopper@example.test'])
+        ->assertRedirect($this->account)->assertSessionHasErrors('email');
+    expect(Mail::mailer('array')->getSymfonyTransport()->messages())->toBeEmpty();
+    $this->assertDatabaseCount('website_customers', 0);
+})->with(['mail.to', 'mail.mailers.array.to']);
+
+test('a second sign-in submission cannot reuse an account link another request is consuming', function () {
+    $this->post($this->account.'/link', ['email' => 'shopper@example.test'])->assertRedirect();
+    $body = Mail::mailer('array')->getSymfonyTransport()->messages()->sole()->getOriginalMessage()->getTextBody();
+    expect(preg_match('~/account/verify/([A-Za-z0-9]{64})~', $body, $matches))->toBe(1);
+    $key = 'website-shopper-link:'.hash('sha256', $matches[1]);
+    // The first consumer has claimed this token. It has not removed the payload yet.
+    Cache::add($key.':claimed', true, now()->addMinutes(15));
+    $this->post($this->account.'/verify/'.$matches[1])->assertNotFound();
+    $this->assertDatabaseCount('website_customers', 0);
+    expect(Cache::has($key))->toBeTrue();
+});
+
+test('private sign-in mail cannot fall through to a log transport', function (string $name) {
+    config()->set(['mail.default' => $name,
+        'mail.mailers.fallback' => ['transport' => 'failover', 'mailers' => ['array', 'log']]]);
+    Mail::shouldReceive('raw')->never();
+    $this->from($this->account)->post($this->account.'/link', ['email' => 'shopper@example.test'])
+        ->assertRedirect($this->account)->assertSessionHasErrors('email');
+})->with(['fallback', 'log']);
+
+test('a cancelled sign-in message never leaves a usable link or reports success', function () {
+    $token = null;
+    Mail::shouldReceive('raw')->once()->andReturnUsing(function ($body) use (&$token) {
+        preg_match('~/account/verify/([A-Za-z0-9]{64})~', $body, $matches);
+        $token = $matches[1];
+
+        return null;
+    });
+    $this->from($this->account)->post($this->account.'/link', ['email' => 'shopper@example.test'])
+        ->assertRedirect($this->account)->assertSessionHasErrors('email')->assertSessionMissing('account_status');
+    expect($token)->toBeString();
+    $this->post($this->account.'/verify/'.$token)->assertNotFound();
+});

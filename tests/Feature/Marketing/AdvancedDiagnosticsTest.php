@@ -166,3 +166,27 @@ test('workspace membership restricts diagnostic links even for an otherwise elig
     $this->get($this->download)->assertForbidden();
     $this->get($this->base.'/modules?tenant='.$this->tenant->slug)->assertOk()->assertDontSee($this->page, false);
 });
+
+test('a large redacted delivery export spans batches in the same order as an interior page without cross-workspace rows', function () {
+    $this->travelTo(now()->startOfDay()->addHours(10));
+    $first = ($this->delivery)();
+    $base = $first->getAttributes();
+    unset($base['id']);
+    for ($i = 0; $i < 50; $i++) {
+        $batch = array_fill(0, 100, $base);
+        $batch[] = ['tenant_id' => $this->foreign->id, 'marketing_profile_id' => $this->outsider->id] + $base;
+        $batch[] = ['raw_payload' => '{"dry_run":true}'] + $base;
+        $batch[] = ['marketing_profile_id' => $this->outsider->id] + $base;
+        MarketingEmailDelivery::query()->insert($batch);
+    }
+    $expected = MarketingEmailDelivery::query()->forTenantId($this->tenant->id)
+        ->where('marketing_profile_id', $this->recipient->id)->where('raw_payload->private', 'sensitive-payload')
+        ->orderByDesc('id')->pluck('id')->map(fn ($id) => 'DEL-'.$id)->all();
+    expect($expected)->toHaveCount(5001);
+    $page = $this->get($this->page.'&page=137')->assertOk();
+    $page->assertSeeTextInOrder(array_slice($expected, 3400, 25));
+    $csv = $this->get($this->download.'&page=137')->assertOk()->streamedContent();
+    preg_match_all('/^DEL-\d+(?=,)/m', $csv, $references);
+    expect($references[0])->toBe($expected)
+        ->and($csv)->not->toContain('reader@example.test', 'Confidential purchase', 'sensitive-payload', 'hidden-provider-reference');
+});

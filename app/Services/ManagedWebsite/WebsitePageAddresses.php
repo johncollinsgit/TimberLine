@@ -4,6 +4,7 @@ namespace App\Services\ManagedWebsite;
 
 use App\Models\TenantSite;
 use App\Models\TenantSitePage;
+use App\Models\TenantSitePublishEvent;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -59,12 +60,29 @@ class WebsitePageAddresses
     {
         $book = $site->draftSiteVersion?->settings['page_addresses'] ?? [];
         $paths = [];
+        $currentByPage = [];
         foreach ($pages as $page) {
             $current = self::slug($site, $page);
+            $currentByPage[$page->id] = $current;
             foreach ([$page->slug, ...($book[$page->id]['aliases'] ?? [])] as $previous) {
                 if ($previous !== $current) {
                     $paths[$previous] = $current;
                 }
+            }
+        }
+
+        // A checkpoint may refer to an intermediate, never-published address.
+        // Read the site's change history only for restores. Do not add public redirects
+        // for private paths or replace an address now used by a different page.
+        $claimed = array_flip($currentByPage);
+        $changes = TenantSitePublishEvent::query()->where('tenant_id', $site->tenant_id)
+            ->where('tenant_site_id', $site->id)->where('event_type', 'page.address_saved')
+            ->whereIn('tenant_site_page_id', array_keys($currentByPage))->latest('id')
+            ->select(['tenant_site_page_id', 'context'])->cursor();
+        foreach ($changes as $change) {
+            $from = $change->context['from'] ?? null;
+            if (is_string($from) && ! isset($claimed[$from])) {
+                $paths[$from] ??= $currentByPage[$change->tenant_site_page_id];
             }
         }
 

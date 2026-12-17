@@ -68,6 +68,9 @@ beforeEach(function (): void {
         }
         if ($path === '/v2/shipments') {
             $this->replacementCalls++;
+            if ($this->loseReplacement ?? false) {
+                throw new ConnectionException('Replacement rate response lost');
+            }
             $data = ['id' => 'shp_replacement', 'object' => 'Shipment', 'mode' => 'test', 'from_address' => $request['shipment']['from_address'], 'to_address' => $request['shipment']['to_address'],
                 'parcel' => $request['shipment']['parcel'], 'postage_label' => null, 'rates' => [['id' => 'rate_replacement', 'carrier' => 'USPS', 'service' => 'GroundAdvantage', 'rate' => '6.25', 'currency' => 'USD', 'mode' => 'test', 'shipment_id' => 'shp_replacement']]];
 
@@ -572,4 +575,92 @@ test('a signed carrier event retries retrieval and requires the original tracker
     expect($event->fresh()->status)->toBe('processed')->and($shipment->fresh()->status)->toBe('delivered')
         ->and(WebsiteOrderNotification::query()->where('kind', 'delivered')->count())->toBe(1)
         ->and($this->buyCalls)->toBe(1);
+});
+
+test('merchant routes recover carrier timeouts without buying or refunding twice', function (string $failure) {
+    $this->actor->update(['email_verified_at' => now(), 'approved_at' => now()]);
+    $tenant = ['tenant' => $this->tenant->id];
+    $show = route('managed-website.orders.show', [$this->order] + $tenant);
+    $buy = route('managed-website.orders.labels.purchase', [$this->order] + $tenant);
+    $this->actingAs($this->actor)->get($show)->assertOk()->assertSeeText('Purchase label');
+    $this->failPreflight = $failure === 'preflight';
+    $this->losePurchase = $failure === 'purchase';
+    $this->loseRefund = $failure === 'refund';
+    $result = $this->from($show)->post($buy, ['shipping_rate_quote_id' => $this->quote->id]);
+    $shipment = WebsiteShipment::query()->sole();
+    $action = fn ($action) => route('managed-website.shipments.'.$action, [$shipment] + $tenant);
+    if ($failure === 'refund') {
+        $result->assertRedirect($show)->assertSessionHasNoErrors();
+        $result = $this->from($show)->post($action('void'), ['confirm_unused' => 1]);
+    }
+    $result->assertRedirect($show)->assertSessionHasErrors('shipping')->assertSessionMissing('status');
+    $this->get($show)->assertOk()->assertSeeText('Check shipment')->assertDontSeeText('Purchase label');
+    $this->failPreflight = false;
+    if ($failure === 'preflight') {
+        expect($this->buyCalls)->toBe(0);
+        $this->get($show)->assertSeeText('Resume approved postage');
+        $this->from($show)->post($action('resume'))->assertRedirect($show)->assertSessionHasNoErrors();
+    }
+    foreach ([1, 2] as $retry) {
+        $this->from($show)->post($action('check'))->assertRedirect($show)->assertSessionHasNoErrors();
+    }
+    $order = $this->get($show)->assertOk();
+    if ($failure === 'refund') {
+        $order->assertSeeText('Unused-label refund: Submitted')->assertDontSeeText('Mark packed')->assertDontSeeText('Print or download label');
+        expect($this->refundCalls)->toBe(1);
+    } else {
+        $order->assertSeeText('Mark packed')->assertSeeText('Print or download label');
+    }
+    expect($this->buyCalls)->toBe(1)->and($this->order->fresh()->fulfillment_status)->toBe('unfulfilled')
+        ->and(WebsiteShipment::query()->count())->toBe(1);
+})->with(['preflight', 'purchase', 'refund']);
+
+test('the order page withholds postage and handoff for a stopped sale but retains unused-label recovery', function (string $stop, bool $label) {
+    $this->actor->update(['email_verified_at' => now(), 'approved_at' => now()]);
+    $tenant = ['tenant' => $this->tenant->id];
+    $show = route('managed-website.orders.show', [$this->order] + $tenant);
+    if ($label) {
+        $shipment = ($this->purchase)();
+        $this->lifecycle->pack($shipment, $this->actor);
+    }
+    if ($stop === 'pending refund') {
+        $payment = $this->order->payments()->sole();
+        $payment->update(['metadata' => $payment->metadata + ['refunds' => ['pending' => ['amount_cents' => 100, 'requested_at' => now()->timestamp, 'status' => 'pending']]]]);
+    } else {
+        $this->order->update(['order_status' => 'cancelled']);
+    }
+    $page = $this->actingAs($this->actor)->get($show)->assertOk()->assertDontSeeText('Purchase label')
+        ->assertDontSeeText('Record carrier handoff')->assertDontSeeText('Print or download label');
+    if ($label) {
+        $page->assertSeeText('Request unused-label refund');
+        $this->postJson(route('managed-website.shipments.handoff', [$shipment] + $tenant), ['confirm_handoff' => 1])->assertUnprocessable();
+        $this->from($show)->post(route('managed-website.shipments.void', [$shipment] + $tenant), ['confirm_unused' => 1])
+            ->assertRedirect($show)->assertSessionHasNoErrors();
+        $this->get($show)->assertDontSeeText('Prepare replacement rates');
+        expect($this->refundCalls)->toBe(1)->and($this->order->fresh()->fulfillment_status)->not->toBe('fulfilled');
+    } else {
+        $this->postJson(route('managed-website.orders.labels.purchase', [$this->order] + $tenant), ['shipping_rate_quote_id' => $this->quote->id])
+            ->assertUnprocessable();
+        expect($this->buyCalls)->toBe(0)->and($this->order->shipments()->count())->toBe(0);
+    }
+})->with(['cancelled', 'pending refund'])->with([true, false]);
+
+test('a repeated replacement request cannot turn a lost quote into an approval or another charge', function () {
+    $this->actor->update(['email_verified_at' => now(), 'approved_at' => now()]);
+    $original = $this->lifecycle->refund(($this->purchase)(), $this->actor);
+    $this->loseReplacement = true;
+    $tenant = ['tenant' => $this->tenant->id];
+    $show = route('managed-website.orders.show', [$this->order] + $tenant);
+    $replace = route('managed-website.shipments.replacement', [$original] + $tenant);
+    $this->actingAs($this->actor);
+    foreach ([1, 2] as $attempt) {
+        $this->from($show)->post($replace, ['confirm_retired_label' => 1])
+            ->assertRedirect($show)->assertSessionHasErrors('shipping')->assertSessionMissing('status');
+        $this->get($show)->assertOk()->assertSeeText('Replacement rates need staff review.')
+            ->assertDontSeeText('Buy replacement label')->assertDontSeeText('Prepare replacement rates');
+    }
+    $replacement = $this->order->shipments()->whereKeyNot($original->id)->sole();
+    $this->get($show)->assertDontSee(route('managed-website.shipments.check', $replacement), false);
+    expect($this->replacementCalls)->toBe(1)->and($this->refundCalls)->toBe(1)->and($this->buyCalls)->toBe(1)
+        ->and($replacement->provider_shipment_id)->toBeNull()->and($this->order->fresh()->fulfillment_status)->toBe('unfulfilled');
 });

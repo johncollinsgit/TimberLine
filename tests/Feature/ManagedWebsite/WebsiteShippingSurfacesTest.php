@@ -170,6 +170,7 @@ test('shopper progress reflects manual packing and handoff while preserving fina
     expect($presenter->present($this->shipment)['status'])->toBe('Delivered');
     $parcel['_native']['retired'] = true;
     $this->shipment->update(['parcel' => $parcel]);
+    $this->get($this->trackingUrl)->assertSeeText('Shipping information updated')->assertDontSee('9400000000000000000000');
     expect($presenter->present($this->shipment)['tracking_url'])->toBeNull()
         ->and($presenter->safeTrackingUrl('javascript:alert(1)'))->toBeNull()
         ->and($presenter->safeTrackingUrl('https://track.easypost.com.evil.test/'))->toBeNull();

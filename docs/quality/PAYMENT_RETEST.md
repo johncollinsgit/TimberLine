@@ -40,3 +40,20 @@ The [shared test fixture](../../tests/Support/WebsiteStripeFixture.php) now supp
 ## Remaining checks
 
 A genuine Stripe test-mode handoff requires independently authorized sandbox credentials, a connected test merchant and endpoint signing configuration. Confirm the connected endpoint sends the relevant charge and dispute event types. The local tests exercise receipt of those events and cannot verify provider-side subscription settings. No account configuration was changed.
+
+## December 17, 2026 · Refunds, fulfillment and rewards
+
+The next local pass caught the following cases in the merchant and shopper workflows.
+
+| Reproduced problem | Verified result after the fix |
+| --- | --- |
+| Reposting a $5 refund with different UUID capitalization refunded $10. | One $5 refund and one notice survived a merchant reload and replay. A changed amount got HTTP 409. Older requests retain their original provider key. |
+| Removing metadata from a pending provider refund left a second operation reserving the same money. | The stored provider ID matched the $5 confirmation. The remaining $15 could be refunded exactly once. A foreign charge was rejected and a repeated results page stopped for retry. |
+| A plain card checkout appeared expired even though the intent showed $20 received. | Cancellation kept the final unit on hold. A later verified capture sold it once. A cancellation status alone also blocked inventory commitment and pickup. |
+| A delayed refund list issued $0.45 of initial rewards while a dispute or larger refund was unresolved. | The verified shopper received no credit during the discrepancy. A $20 purchase with $15 in itemized refunds earned $0.15 at the merchant’s 3% rate. The disputed case earned nothing. |
+
+The read-only fulfillment check shares the rules applied to locked orders. It blocked pending and completed refunds, allowed a failed refund to clear, and preserved HTTP 404 for a hidden practice order.
+
+Two disjoint SQLite runs passed 228 tests and 2,016 assertions. WebsitePaymentReliabilityTest passed 147 cases with 1,384 assertions. The invoice, rewards rehearsal, merchant journey, commerce safety, commerce operations and Shop Pay suites passed 81 cases with 632 assertions. These tests used fictional fixtures, simulated provider responses and in-memory databases. The four changed PHP files passed Pint.
+
+For a provider test, use an isolated managed site with a Stripe test platform identity, connected test merchant, automatic tax configuration and the correct test signing secret for `/webhooks/website-stripe`. Verify the hosted redirect, refund amounts and webhook retries against Stripe’s records. Keep secrets in the environment. The Store sales pilot still requires separate live eligibility, rehearsal and merchant approval. No provider configuration changed.

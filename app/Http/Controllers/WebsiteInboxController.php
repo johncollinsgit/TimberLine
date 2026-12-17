@@ -51,6 +51,7 @@ class WebsiteInboxController extends Controller
             'contact' => $contact,
             'items' => $inbox->items($site, $request->user(), $filters, $contact),
             'canReply' => $inbox->ready($site),
+            'canReview' => $inbox->canReview($site, $request->user()),
             'canEdit' => app(\App\Services\ManagedWebsite\ManagedWebsiteService::class)->editorEnabledFor($site->tenant),
             'connected' => app(\App\Services\ManagedWebsite\ConnectedWebsiteService::class)->connected($site),
         ]);
@@ -74,6 +75,16 @@ class WebsiteInboxController extends Controller
         $inbox->reply($site, $request->user(), $submission, $data);
 
         return back()->with('status', 'Reply accepted by the email service.');
+    }
+
+    public function review(Request $request, int $submission, WebsiteInbox $inbox): RedirectResponse
+    {
+        $site = $this->site($request, true);
+        $data = $request->validate(['attempt' => 'required|uuid', 'outcome' => 'required|in:accepted,confirmed_not_accepted',
+            'evidence' => 'required|string|min:10|max:500', 'confirmed' => 'accepted']);
+        $inbox->review($site, $request->user(), $submission, $data);
+
+        return back()->with('status', 'Delivery review saved. No email was sent.');
     }
 
     public function link(Request $request, WebsiteCustomer $customer, CustomerCommerceLinkService $links): RedirectResponse

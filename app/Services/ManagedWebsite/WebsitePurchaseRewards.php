@@ -158,7 +158,8 @@ final class WebsitePurchaseRewards
                 || ! $payment->provider_payment_intent_id || ! $payment->provider_session_id) {
                 return;
             }
-            // A rollout pause stops new credit. It cannot leave a refunded award spendable.
+            // A charge dispute or incomplete refund list pauses new credit. Continue reversing prior awards.
+            $reversalOnly = $reversalOnly || $payment->hasUnresolvedChargeReview($order->refunded_cents);
             if ($reversalOnly && (! isset($state['award_transaction_id']) || $state['posted_cents'] <= 0
                 || $order->refunded_cents <= $state['refunded_cents'])) {
                 return;

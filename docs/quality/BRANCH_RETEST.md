@@ -2,7 +2,7 @@
 
 December 16, 2026 · Private Store release candidate · [Review changes](https://github.com/johncollinsgit/TimberLine/pull/840)
 
-[Follow-up checkout, shipping, messaging and mobile results](CHECKOUT_RETEST.md)
+[December 17 acceptance checks](STORE_ACCEPTANCE.md) · [December 16 checkout, shipping, messaging and mobile results](CHECKOUT_RETEST.md)
 
 ## Results
 

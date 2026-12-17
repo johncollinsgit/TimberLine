@@ -810,7 +810,7 @@ Route::get('/workspace-brand-assets/{profile}/{slot}', [TenantBrandController::c
     ->name('tenant.brand.assets.show');
 
 Route::post('/website/forms/{page}', [ManagedWebsiteController::class, 'submitForm'])
-    ->middleware('throttle:6,1')
+    ->middleware('throttle:6,1,store-contact:')
     ->name('managed-website.forms.submit');
 
 Route::get('/website-catalog-media/{media}', [\App\Http\Controllers\WebsiteCatalogController::class, 'media'])->name('managed-website.catalog.media');
@@ -825,16 +825,16 @@ Route::get('/website-thumbnail-source/{siteVersion}/{pageVersion}', [ManagedWebs
 // intentionally do not share any Shopify or legacy Order route/model.
 Route::get('/shop', [WebsiteCommerceController::class, 'shop'])->name('managed-website.store.index');
 Route::get('/products/{handle}', [WebsiteCommerceController::class, 'showProduct'])->name('managed-website.store.products.show');
-Route::post('/products/{handle}/quote', [WebsiteCommerceController::class, 'requestQuote'])->middleware('throttle:6,1')->name('managed-website.store.products.quote');
+Route::post('/products/{handle}/quote', [WebsiteCommerceController::class, 'requestQuote'])->middleware('throttle:6,1,store-quote:')->name('managed-website.store.products.quote');
 Route::get('/cart', [WebsiteCommerceController::class, 'cart'])->name('managed-website.store.cart');
 require __DIR__.'/store-reviews.php';
 require __DIR__.'/store-wishlist.php';
 Route::get('/account', [WebsiteShopperAccountController::class, 'index'])->name('managed-website.store.account');
-Route::post('/account/link', [WebsiteShopperAccountController::class, 'requestLink'])->middleware('throttle:5,1')->name('managed-website.store.account.link');
-Route::get('/account/verify/{token}', [WebsiteShopperAccountController::class, 'verify'])->middleware('throttle:20,1')->name('managed-website.store.account.verify');
-Route::post('/account/verify/{token}', [WebsiteShopperAccountController::class, 'consume'])->middleware('throttle:20,1')->name('managed-website.store.account.consume');
+Route::post('/account/link', [WebsiteShopperAccountController::class, 'requestLink'])->middleware('throttle:5,1,store-account-link:')->name('managed-website.store.account.link');
+Route::get('/account/verify/{token}', [WebsiteShopperAccountController::class, 'verify'])->middleware('throttle:20,1,store-account-verify:')->name('managed-website.store.account.verify');
+Route::post('/account/verify/{token}', [WebsiteShopperAccountController::class, 'consume'])->middleware('throttle:20,1,store-account-verify:')->name('managed-website.store.account.consume');
 Route::post('/account/logout', [WebsiteShopperAccountController::class, 'logout'])->name('managed-website.store.account.logout');
-Route::post('/account/profile', [WebsiteShopperAccountController::class, 'updateProfile'])->middleware('throttle:20,1')->name('managed-website.store.account.profile');
+Route::post('/account/profile', [WebsiteShopperAccountController::class, 'updateProfile'])->middleware('throttle:20,1,store-account-profile:')->name('managed-website.store.account.profile');
 Route::get('/account/orders/{number}', [WebsiteShopperAccountController::class, 'order'])->name('managed-website.store.account.orders.show');
 Route::post('/cart/items/{variant}', [WebsiteCommerceController::class, 'addCartItem'])->middleware('throttle:30,1,store-cart:')->name('managed-website.store.cart.items.store');
 Route::post('/cart/lines/{item}', [WebsiteCommerceController::class, 'updateCartItem'])->middleware('throttle:30,1,store-cart:')->name('managed-website.store.cart.lines.update');

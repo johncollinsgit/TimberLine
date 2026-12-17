@@ -10,6 +10,7 @@ use App\Services\FieldService\WorkspaceAssetService;
 use App\Services\Tenancy\TenantFinancialAccess;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
@@ -17,7 +18,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class WorkspaceDocumentsController extends Controller
 {
-    public function index(Request $request, Tenant $tenant, TenantFinancialAccess $financialAccess): View
+    public function index(Request $request, Tenant $tenant, TenantFinancialAccess $financialAccess, FieldServiceAccessService $fieldServiceAccess): View
     {
         $this->authorizeWorkspace($request, $tenant);
         $owner = $financialAccess->allows($request->user(), $tenant);
@@ -38,6 +39,7 @@ class WorkspaceDocumentsController extends Controller
             'assets' => $assets,
             'jobs' => $tenant->fieldServiceJobs()->latest()->limit(100)->get(['id', 'title']),
             'canViewOwner' => $owner,
+            'canManageJobs' => $fieldServiceAccess->canManageJobs($request->user(), $tenant),
             'query' => $query,
         ]);
     }
@@ -58,32 +60,31 @@ class WorkspaceDocumentsController extends Controller
         if ($visibility === 'owner') {
             abort_unless($financialAccess->allows($request->user(), $tenant), 403);
         }
-        $trial = app(\App\Services\Onboarding\SelfServiceTrialService::class)->unpaidTrialForTenant($tenant);
-        if ($trial) {
-            foreach ($request->file('files', []) as $file) {
-                $assets->validateUpload($file);
-            }
+        $files = $request->file('files', []);
+        foreach ($files as $file) {
+            $assets->validateUpload($file);
         }
+        // A retry must never duplicate files saved before a later attachment failed.
         $created = [];
         try {
-            foreach ($request->file('files', []) as $file) {
-                $created[] = $assets->storeUpload(
-                    $tenant,
-                    $request->user(),
-                    $file,
-                    (array) ($validated['job_ids'] ?? []),
-                    $visibility,
-                    $validated['caption'] ?? null,
-                    preg_split('/[,\n]+/', (string) ($validated['tags'] ?? '')) ?: [],
-                );
-            }
+            DB::transaction(function () use ($files, $tenant, $request, $assets, $validated, $visibility, &$created): void {
+                foreach ($files as $file) {
+                    $created[] = $assets->storeUpload(
+                        $tenant,
+                        $request->user(),
+                        $file,
+                        (array) ($validated['job_ids'] ?? []),
+                        $visibility,
+                        $validated['caption'] ?? null,
+                        preg_split('/[,\n]+/', (string) ($validated['tags'] ?? '')) ?: [],
+                    );
+                }
+            });
         } catch (\Throwable $exception) {
-            if ($trial) {
-                foreach ($created as $asset) {
-                    Storage::disk($asset->storage_disk)->delete($asset->storage_path);
-                    if ($asset->thumbnail_disk && $asset->thumbnail_path) {
-                        Storage::disk($asset->thumbnail_disk)->delete($asset->thumbnail_path);
-                    }
+            foreach ($created as $asset) {
+                Storage::disk($asset->storage_disk)->delete($asset->storage_path);
+                if ($asset->thumbnail_disk && $asset->thumbnail_path) {
+                    Storage::disk($asset->thumbnail_disk)->delete($asset->thumbnail_path);
                 }
             }
             throw $exception;
@@ -119,7 +120,7 @@ class WorkspaceDocumentsController extends Controller
         ]);
     }
 
-    public function updateLinks(Request $request, Tenant $tenant, WorkspaceAsset $asset, TenantFinancialAccess $financialAccess, WorkspaceAssetAuditService $audit): RedirectResponse
+    public function updateLinks(Request $request, Tenant $tenant, WorkspaceAsset $asset, TenantFinancialAccess $financialAccess, WorkspaceAssetAuditService $audit, FieldServiceAccessService $fieldServiceAccess): RedirectResponse
     {
         $this->authorizeAsset($request, $tenant, $asset, $financialAccess);
         $validated = $request->validate([
@@ -127,10 +128,14 @@ class WorkspaceDocumentsController extends Controller
             'job_ids.*' => ['integer', Rule::exists('field_service_jobs', 'id')->where('tenant_id', $tenant->id)],
         ]);
         $ids = $tenant->fieldServiceJobs()->whereIn('id', (array) ($validated['job_ids'] ?? []))->pluck('id')->map(fn ($id): int => (int) $id);
-        $asset->jobs()->sync($ids->mapWithKeys(fn (int $id): array => [$id => [
+        // Removing the last job link must not turn a protected attachment into a deletable personal upload.
+        $manage = $fieldServiceAccess->canManageJobs($request->user(), $tenant);
+        $linked = $asset->jobs()->pluck('field_service_jobs.id');
+        abort_if(! $manage && $linked->diff($ids)->isNotEmpty(), 403);
+        $asset->jobs()->sync($ids->mapWithKeys(fn (int $id): array => [$id => $linked->contains($id) ? [] : [
             'tenant_id' => (int) $tenant->id,
             'linked_by_user_id' => (int) $request->user()->id,
-        ]])->all());
+        ]])->all(), $manage);
         $audit->record($tenant, $asset, $request->user(), 'job_links_updated', ['job_ids' => $ids->all()]);
 
         return back()->with('status', 'Document job links updated.');

@@ -49,6 +49,10 @@ class WebsiteThemeLibrary
         if (($manifest['format'] ?? null) !== 'everbranch.theme' || ($manifest['version'] ?? null) !== 1) {
             throw ValidationException::withMessages(['theme' => 'This design needs Everbranch theme format version 1.']);
         }
+        // Saved copies can predate import validation. Keep non-design settings out of downloads too.
+        if (! is_array($manifest['settings'] ?? null) || array_diff(array_keys($manifest['settings']), self::STYLE)) {
+            throw ValidationException::withMessages(['theme' => 'This design contains unsupported settings. Save a new copy from the editor.']);
+        }
         // Bound the shape before the validator expands nested wildcard rules.
         if (count($manifest, COUNT_RECURSIVE) > 24000 || strlen(json_encode($manifest, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)) > 2097152) {
             throw ValidationException::withMessages(['theme' => 'This design is too complex. Import fewer sections at a time.']);
@@ -137,6 +141,8 @@ class WebsiteThemeLibrary
 
     public function apply(TenantSite $site, User $actor, TenantSiteVersion $saved, ?array $selectedPages = null): void
     {
+        abort_unless($saved->status === 'saved_theme' && (int) $saved->tenant_site_id === (int) $site->id
+            && (int) $saved->tenant_id === (int) $site->tenant_id, 404);
         $manifest = $saved->settings['theme_bundle'];
         $this->assertCompatible($manifest);
         if ($selectedPages !== null) {
@@ -171,7 +177,9 @@ class WebsiteThemeLibrary
         if (($manifest['source'] ?? null) === 'shopify-json' && isset($settings['theme_palette'])) {
             $settings['theme_palette'] += $site->draftSiteVersion->settings['theme_palette'] ?? [];
         }
-        $this->websites->saveSiteDraft($site, ['settings' => $settings + ['theme_name' => $manifest['name']],
+        // The design label can be private (including automatic checkpoint names).
+        // The site name appears in the public header, footer and storefront.
+        $this->websites->saveSiteDraft($site, ['settings' => $settings,
             'navigation' => $manifest['navigation'] ?? $site->draftSiteVersion->navigation, 'seo' => $manifest['seo'] ?? []], $actor);
         $this->websites->recordEvent($site, null, $actor, 'site.theme_applied', ['saved_version_id' => $saved->id]);
     }

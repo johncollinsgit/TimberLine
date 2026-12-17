@@ -110,6 +110,89 @@ test('last-seat signup confirms, preserves an opt-out and stops future reminders
         ['channel' => 'email', 'scheduled_for' => now()->addDay()->toIso8601String()])->assertStatus(422);
 });
 
+test('document handoff makes failed batches retryable and revokes access to a previously opened download', function () {
+    $root = sys_get_temp_dir().DIRECTORY_SEPARATOR.'handoff-'.Str::uuid();
+    config(['filesystems.workspace_asset_disk' => 'handoff_docs', 'filesystems.disks.handoff_docs' => [
+        'driver' => 'local', 'root' => $root, 'throw' => true,
+    ]]);
+    $scope = ['tenant' => $this->tenant->slug];
+    $member = User::factory()->create(['role' => 'member', 'email_verified_at' => now(), 'is_active' => true]);
+    $this->tenant->users()->attach($member->id, ['role' => 'member', 'membership_active' => true]);
+    $bytes = "Drying rack 4\nInspect corners.";
+    $sheet = fn () => UploadedFile::fake()->createWithContent('handoff-sheet.txt', $bytes);
+    try {
+        $this->postJson(route('documents.store', $scope), ['files' => [
+            $sheet(), UploadedFile::fake()->create('unsupported.zip', 12, 'application/zip'),
+        ]])->assertUnprocessable();
+        expect(WorkspaceAsset::query()->forTenantId($this->tenant->id)->count())->toBe(0)
+            ->and(Storage::disk('handoff_docs')->allFiles())->toBe([]);
+        WorkspaceAsset::creating(function (WorkspaceAsset $file): void {
+            abort_if($file->file_name === 'interrupted-write.txt', 503);
+        });
+        $this->postJson(route('documents.store', $scope), ['files' => [
+            UploadedFile::fake()->image('handoff-photo.png', 60, 40),
+            UploadedFile::fake()->createWithContent('interrupted-write.txt', 'Attach this note to the photo'),
+        ]])->assertStatus(503);
+        expect(WorkspaceAsset::query()->forTenantId($this->tenant->id)->count())->toBe(0)
+            ->and(\App\Models\WorkspaceAssetEvent::query()->where('tenant_id', $this->tenant->id)->count())->toBe(0)
+            ->and(Storage::disk('handoff_docs')->allFiles())->toBe([]);
+        $this->post(route('documents.store', $scope), ['files' => [$sheet()]])->assertRedirect()->assertSessionHasNoErrors();
+        $asset = WorkspaceAsset::query()->forTenantId($this->tenant->id)->sole();
+        $download = route('documents.download', ['asset' => $asset] + $scope);
+        $this->post(route('documents.store', $scope), ['visibility' => 'owner', 'files' => [
+            UploadedFile::fake()->createWithContent('private-payroll.txt', 'Managers only'),
+        ]])->assertRedirect()->assertSessionHasNoErrors();
+        Storage::forgetDisk('handoff_docs');
+        freshOperationalSession($this->tenant, $member);
+        $this->get(route('documents.index', $scope))->assertOk()->assertSeeText('handoff-sheet.txt')->assertDontSeeText('private-payroll.txt');
+        $this->get(route('documents.index', ['q' => 'Drying rack'] + $scope))->assertOk()->assertSeeText('handoff-sheet.txt');
+        $this->get($download)->assertOk()->assertStreamedContent($bytes);
+        $this->delete(route('documents.destroy', ['asset' => $asset] + $scope))->assertForbidden();
+        $this->tenant->users()->updateExistingPivot($member->id, ['membership_active' => false]);
+        $this->getJson($download)->assertForbidden()->assertDontSee('Drying rack');
+        freshOperationalSession($this->tenant, $this->owner);
+        $this->get($download)->assertOk()->assertStreamedContent($bytes);
+    } finally {
+        Storage::forgetDisk('handoff_docs');
+        File::deleteDirectory($root);
+        expect(is_dir($root))->toBeFalse();
+    }
+});
+
+test('a document uploader can add jobs but cannot bypass manager review by unlinking and deleting', function () {
+    $root = sys_get_temp_dir().DIRECTORY_SEPARATOR.'job-docs-'.Str::uuid();
+    config(['filesystems.workspace_asset_disk' => 'job_docs', 'filesystems.disks.job_docs' => [
+        'driver' => 'local', 'root' => $root, 'throw' => true,
+    ]]);
+    try {
+        $tenant = $this->tenant;
+        $member = User::factory()->create(['role' => 'member', 'is_active' => true, 'email_verified_at' => now()]);
+        $tenant->users()->attach($member->id, ['role' => 'member', 'membership_active' => true]);
+        $scope = ['tenant' => $tenant->slug];
+        $first = FieldServiceJob::create(['tenant_id' => $tenant->id, 'title' => 'Fictional installation']);
+        $second = FieldServiceJob::create(['tenant_id' => $tenant->id, 'title' => 'Inspection']);
+        freshOperationalSession($tenant, $member);
+        $this->post(route('documents.store', $scope), ['job_ids' => [$first->id],
+            'files' => [UploadedFile::fake()->createWithContent('notes.txt', 'Customer chose brass')]])->assertRedirect()->assertSessionHasNoErrors();
+        $asset = WorkspaceAsset::query()->forTenantId($tenant->id)->sole();
+        $url = route('documents.links', ['asset' => $asset] + $scope);
+        $delete = route('documents.destroy', ['asset' => $asset] + $scope);
+        $this->delete($delete)->assertForbidden();
+        $this->put($url, ['job_ids' => []])->assertForbidden();
+        $this->put($url, ['job_ids' => [$first->id, $second->id]])->assertRedirect()->assertSessionHasNoErrors();
+        $this->get(route('documents.index', $scope))->assertOk()->assertDontSeeText('Delete');
+        expect($asset->jobs()->count())->toBe(2);
+        freshOperationalSession($tenant, $this->owner);
+        $this->put($url, ['job_ids' => [$first->id]])->assertRedirect()->assertSessionHasNoErrors();
+        $this->delete($delete)->assertRedirect();
+        expect(Storage::disk('job_docs')->allFiles())->toBe([]);
+    } finally {
+        Storage::forgetDisk('job_docs');
+        File::deleteDirectory($root);
+        expect(is_dir($root))->toBeFalse();
+    }
+});
+
 test('a real private job attachment survives a session and disk reset, rejects foreign reads and deletes cleanly', function () {
     $root = storage_path('framework/testing/ops-'.Str::uuid());
     config(['filesystems.workspace_asset_disk' => 'ops_private', 'filesystems.disks.ops_private' => [

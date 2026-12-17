@@ -14,20 +14,43 @@ use App\Models\WebsiteStripeWebhookEvent;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 /** Native Website payments only. Provider state, not webhook arrival order, is authoritative. */
 class WebsitePaymentService
 {
+    private function cancelled(WebsiteOrder $order): bool
+    {
+        return $order->cancelled_at !== null || $order->order_status === 'cancelled' || $order->fulfillment_status === 'cancelled';
+    }
+
+    /** Read-only eligibility hint. Mutations must repeat the assertion after locking the order. */
+    public function canFulfill(WebsiteOrder $order): bool
+    {
+        try {
+            $this->assertFulfillable($order);
+
+            return true;
+        } catch (HttpExceptionInterface $e) {
+            if ($e->getStatusCode() !== 422) {
+                throw $e;
+            }
+
+            return false;
+        }
+    }
+
     public function assertFulfillable(WebsiteOrder $order): void
     {
         $order->assertNotPosSimulation();
-        abort_unless($order->payment_status === 'paid' && $order->cancelled_at === null, 422, 'Only paid Website orders can be fulfilled.');
+        abort_unless($order->payment_status === 'paid' && ! $this->cancelled($order), 422, 'Only paid Website orders can be fulfilled.');
         $payment = $order->payments()->forTenantId($order->tenant_id)->whereIn('provider', ['stripe', 'shop_pay'])->latest('id')->first();
         if ($payment && in_array(data_get($payment->metadata, 'checkout_version'), [1, 2], true)) {
             if ($payment->provider === 'shop_pay') {
                 abort_unless(data_get($payment->metadata, 'wallet_tax_recorded'), 422, 'Reconcile the original Shop Pay tax transaction before fulfillment.');
             }
-            abort_unless(data_get($payment->metadata, 'paid_confirmed') && data_get($payment->metadata, 'inventory_committed'), 422, 'Payment and inventory verification is required before fulfillment.');
+            abort_unless($payment->status === 'paid' && data_get($payment->metadata, 'paid_confirmed') && data_get($payment->metadata, 'inventory_committed'), 422, 'Payment and inventory verification is required before fulfillment.');
+            abort_if($payment->hasUnresolvedChargeReview((int) $order->refunded_cents), 422, 'Reconcile the reported refund or dispute before fulfillment.');
             $pending = collect((array) data_get($payment->metadata, 'refunds', []))->contains(fn ($operation) => ! in_array($operation['status'], ['succeeded', 'failed', 'canceled'], true));
             abort_if($pending, 422, 'Resolve the pending refund before fulfillment.');
             if (data_get($payment->metadata, 'checkout_version') === 2) {
@@ -204,7 +227,7 @@ class WebsitePaymentService
                         : 'Stripe payment verified, but inventory or reward credit needs staff review. Fulfillment is blocked.'));
                 app(WebsiteOrderNotificationService::class)->record($order, 'order:'.$order->id.':confirmed', $committed ? 'confirmed' : 'payment_review');
             } elseif (($session['status'] ?? '') === 'expired' && ($session['payment_status'] ?? '') === 'unpaid') {
-                if (data_get($payment->metadata, 'native_redemption') && isset($session['payment_intent'])
+                if (isset($session['payment_intent'])
                     && (data_get($session, 'payment_intent.status') !== 'canceled' || data_get($session, 'payment_intent.amount_received') !== 0)) {
                     $this->review($order, $payment, 'conflicting_expiry');
 
@@ -321,7 +344,7 @@ class WebsitePaymentService
     public function commitInventory(WebsiteOrder $order): bool
     {
         $order->assertNotPosSimulation();
-        if ($order->cancelled_at) {
+        if ($this->cancelled($order)) {
             return false;
         }
         $lines = $order->lines()->orderBy('website_product_variant_id')->get();
@@ -401,6 +424,21 @@ class WebsitePaymentService
         }, 3);
     }
 
+    /** Preserve the original provider idempotency key for retries of older mixed-case requests. */
+    private function refundKey(array $operations, string $requestId): string
+    {
+        if (isset($operations[$requestId])) {
+            return $requestId;
+        }
+        foreach (array_keys($operations) as $key) {
+            if (strcasecmp((string) $key, $requestId) === 0) {
+                return (string) $key;
+            }
+        }
+
+        return strtolower($requestId);
+    }
+
     public function refund(WebsiteOrder $order, User $actor, int $amount, string $reason = '', ?string $requestId = null, ?int $paymentId = null): WebsiteOrder
     {
         $order->assertNotPosSimulation();
@@ -409,17 +447,18 @@ class WebsitePaymentService
         abort_unless($payment, 422, 'This order has no verified refundable native Stripe payment.');
         $requestId ??= (string) Str::uuid();
         abort_unless(Str::isUuid($requestId), 422, 'A refund request ID is required.');
-        $operation = $this->locked($payment, function ($order, $payment) use ($requestId, $amount, $actor, $reason): array {
+        [$requestId, $operation] = $this->locked($payment, function ($order, $payment) use ($requestId, $amount, $actor, $reason): array {
             $metadata = $payment->metadata;
             $operations = (array) ($metadata['refunds'] ?? []);
+            $requestId = $this->refundKey($operations, $requestId);
             if (! isset($operations[$requestId]['provider_id'])) {
-                abort_if(data_get($metadata, 'charge_review.disputed') || data_get($metadata, 'charge_review.refunded_cents', 0) > $order->refunded_cents,
+                abort_if($payment->hasUnresolvedChargeReview($order->refunded_cents),
                     409, 'Reconcile the reported refund or dispute before requesting another refund.');
             }
             if (isset($operations[$requestId])) {
                 abort_unless($operations[$requestId]['amount_cents'] === $amount, 409, 'This refund request was already used for another amount.');
 
-                return $operations[$requestId];
+                return [$requestId, $operations[$requestId]];
             }
             $pending = collect($operations)->filter(fn ($op) => ! in_array($op['status'], ['succeeded', 'failed', 'canceled'], true))->sum('amount_cents');
             abort_if(data_get($payment->metadata, 'payment_method') === 'us_bank_account' && $amount !== $payment->amount_cents,
@@ -432,7 +471,7 @@ class WebsitePaymentService
             $payment->update(['metadata' => $metadata]);
             app(WebsiteStripeService::class)->event($order, 'refund_requested', 'Stripe refund requested.'.(trim($reason) !== '' ? ' '.trim($reason) : ''), ['amount_cents' => $amount, 'request_id' => $requestId], $actor->id);
 
-            return $operation;
+            return [$requestId, $operation];
         });
         if (! isset($operation['provider_id']) && ! in_array($operation['status'], ['failed', 'canceled'], true)) {
             // Stripe retains idempotency keys for at least 24h. Older unknown
@@ -473,6 +512,7 @@ class WebsitePaymentService
             return;
         }
         $startingAfter = null;
+        $seen = [];
         do {
             $query = ['payment_intent' => $payment->provider_payment_intent_id, 'limit' => 100];
             if ($startingAfter) {
@@ -481,7 +521,10 @@ class WebsitePaymentService
             $response = app(WebsiteStripeService::class)->client($payment)->get('https://api.stripe.com/v1/refunds', $query);
             abort_unless($response->successful() && is_array($response->json('data')) && is_bool($response->json('has_more')), 502, 'Refund reconciliation is unavailable.');
             $refunds = $response->json('data');
+            abort_unless(array_is_list($refunds), 502, 'Refund reconciliation is unavailable.');
             foreach ($refunds as $refund) {
+                abort_unless(is_array($refund) && is_string($refund['id'] ?? null) && ! isset($seen[$refund['id']]), 502, 'Refund pagination is incomplete.');
+                $seen[$refund['id']] = true;
                 $this->saveRefund($payment, $refund);
             }
             $startingAfter = end($refunds)['id'] ?? null;
@@ -494,15 +537,24 @@ class WebsitePaymentService
 
     private function saveRefund(WebsitePayment $payment, array $refund, ?string $requestId = null): void
     {
+        $charge = data_get($payment->metadata, 'receipt.charge_id');
         abort_unless(preg_match('/^re_[A-Za-z0-9_]+$/', (string) ($refund['id'] ?? ''))
+            && (! $charge || ! isset($refund['charge']) || $refund['charge'] === $charge)
+            && (! isset($refund['livemode']) || $refund['livemode'] === data_get($payment->metadata, 'livemode'))
             && ($refund['payment_intent'] ?? '') === $payment->provider_payment_intent_id
             && ($refund['currency'] ?? '') === $payment->currency && is_int($refund['amount'] ?? null) && $refund['amount'] > 0
             && in_array($refund['status'] ?? '', ['pending', 'requires_action', 'succeeded', 'failed', 'canceled'], true), 502, 'Refund details do not match the saved payment.');
         $this->locked($payment, function ($order, $payment) use ($refund, $requestId): void {
             $metadata = $payment->metadata;
             $operations = (array) ($metadata['refunds'] ?? []);
+            // Stripe metadata may be changed or removed. Once linked, identify a refund by its provider ID.
+            $byProvider = collect($operations)->search(fn ($op) => ($op['provider_id'] ?? null) === $refund['id']);
             $requestId ??= data_get($refund, 'metadata.website_refund_request');
-            $requestId = is_string($requestId) && isset($operations[$requestId]) ? $requestId : 'provider_'.$refund['id'];
+            $key = is_string($requestId) && Str::isUuid($requestId) ? $this->refundKey($operations, $requestId) : null;
+            if ($byProvider !== false && $key && isset($operations[$key]) && $byProvider !== $key) {
+                abort(409, 'Refund identity changed.');
+            }
+            $requestId = $byProvider !== false ? $byProvider : (isset($operations[$key]) ? $key : 'provider_'.$refund['id']);
             $previous = $operations[$requestId] ?? [];
             abort_if(isset($previous['amount_cents']) && $previous['amount_cents'] !== $refund['amount'], 409, 'Refund amount changed. Staff review is required.');
             abort_if(isset($previous['provider_id']) && $previous['provider_id'] !== $refund['id'], 409, 'Refund identity changed.');

@@ -104,7 +104,8 @@ class MarketingModuleStoreController extends Controller
         }
         $eligible = collect(config('module_catalog.plans.'.$plan.'.eligible_addons', []))
             ->map(fn (string $key) => strtolower(trim($key)))
-            ->filter(fn (string $key) => filled(config('module_catalog.addons.'.$key.'.stripe.recurring_price_lookup_key')));
+            ->filter(fn (string $key) => \App\Support\Tenancy\CatalogPurchasePolicy::recurringAddon($key)
+                && filled(config('module_catalog.addons.'.$key.'.stripe.recurring_price_lookup_key')));
 
         return $eligible->diff($tenant->accessAddons()->where('enabled', true)->pluck('addon_key'))->values()->all();
     }

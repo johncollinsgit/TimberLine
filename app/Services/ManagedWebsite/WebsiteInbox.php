@@ -168,7 +168,7 @@ class WebsiteInbox
             abort_unless(filter_var($to, FILTER_VALIDATE_EMAIL) && ! preg_match('/[\r\n]/', $to), 422);
             $meta = $submission->metadata ?? [];
             $history = array_change_key_case((array) ($meta['reply_history'] ?? []));
-            if (! empty($meta['reply_pending']) || isset($history[$data['attempt']])) {
+            if (! empty($meta['reply_pending']) || isset($history[$data['attempt']]) || isset($meta['reply_reviews'][$data['attempt']])) {
                 throw ValidationException::withMessages(['reply' => 'This reply has already been submitted. Review the conversation before sending again.']);
             }
             $from = trim((string) config('managed_website.order_notifications_from_address'));
@@ -186,6 +186,7 @@ class WebsiteInbox
                 throw ValidationException::withMessages(['reply' => 'The reply could not be prepared. Nothing was sent. Review and try again.']);
             }
             $meta['reply_pending'] = ['attempt' => $data['attempt'], 'user' => $actor->id,
+                'subject' => $data['subject'], 'reply' => $data['reply'],
                 'message_id' => $messageId, 'started' => now()->toIso8601String()];
             $submission->update(['metadata' => $meta]);
 
@@ -203,15 +204,56 @@ class WebsiteInbox
             $current = $this->forms($site)->lockForUpdate()->findOrFail($id);
             $meta = $current->metadata;
             abort_unless(data_get($meta, 'reply_pending.attempt') === $data['attempt'], 409);
-            $response = ['subject' => $data['subject'], 'reply' => $data['reply'], 'message_id' => $meta['reply_pending']['message_id'],
-                'responded_at' => now()->toIso8601String(), 'responded_by_user_id' => $actor->id];
+            $this->recordAcceptance($site, $actor, $current, $meta);
+        });
+    }
+
+    public function canReview(TenantSite $site, User $actor): bool
+    {
+        return $actor->is_active && $actor->tenants()->whereKey($site->tenant_id)
+            ->wherePivot('membership_active', true)->wherePivotIn('role', ['owner', 'tenant_owner', 'admin'])->exists();
+    }
+
+    /** Resolve a lost acknowledgment from provider evidence. Never dispatch mail during review. */
+    public function review(TenantSite $site, User $actor, int $id, array $data): void
+    {
+        abort_unless($this->enabled($site->tenant) && $this->canReview($site, $actor), 403);
+        DB::transaction(function () use ($site, $actor, $id, $data): void {
+            $current = $this->forms($site)->lockForUpdate()->findOrFail($id);
+            $meta = $current->metadata;
+            $pending = $meta['reply_pending'] ?? [];
+            $attempt = strtolower($data['attempt']);
+            abort_unless($attempt === strtolower($pending['attempt'] ?? '') && ! empty($pending['message_id'])
+                && ! empty($pending['started']) && now()->subMinutes(5)->gte($pending['started']), 409,
+                'Refresh the conversation. Only unresolved replies over five minutes old can be reviewed.');
+            $meta['reply_reviews'][$attempt] = [
+                'message_id' => $pending['message_id'], 'outcome' => $data['outcome'],
+                'reviewed_by' => $actor->id, 'reviewed_at' => now()->toIso8601String(), 'evidence' => $data['evidence'],
+            ];
+            if ($data['outcome'] === 'accepted') {
+                $this->recordAcceptance($site, $actor, $current, $meta);
+
+                return;
+            }
             unset($meta['reply_pending']);
-            $meta['reply_history'][$data['attempt']] = $response;
+            $current->update(['metadata' => $meta]);
+        });
+    }
+
+    private function recordAcceptance(TenantSite $site, User $actor, FormSubmission $current, array $meta): void
+    {
+        $pending = $meta['reply_pending'];
+        unset($meta['reply_pending']);
+        // Legacy pending records lack a copy of the body. Never infer one from review input.
+        if (isset($pending['subject'], $pending['reply'])) {
+            $response = ['subject' => $pending['subject'], 'reply' => $pending['reply'], 'message_id' => $pending['message_id'],
+                'responded_at' => $pending['started'], 'responded_by_user_id' => $pending['user']];
+            $meta['reply_history'][strtolower($pending['attempt'])] = $response;
             if ($current->source === 'managed_website_quote') {
                 $meta['quote_response'] = $response;
             }
-            $current->update(['status' => 'responded', 'metadata' => $meta]);
-            $this->update($site, $actor, 'form', $id, ['read' => true]);
-        });
+        }
+        $current->update(['status' => 'responded', 'metadata' => $meta]);
+        $this->update($site, $actor, 'form', $current->id, ['read' => true]);
     }
 }

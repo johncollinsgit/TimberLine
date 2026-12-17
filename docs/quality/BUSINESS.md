@@ -34,3 +34,9 @@ The four non-overlapping final groups passed 396 tests with 2,688 assertions acr
 - Accounting, subscription provider surfaces and Team Operations passed 75 tests with 594 assertions.
 - Wholesale, subscription membership, request and module suites passed 126 tests with 670 assertions.
 - Pint passed for the changed service and both changed feature suites.
+
+## December 17, 2026 · Team Work and Documents
+
+- **Team Work.** A private assignment passed between two editors. After a fresh sign-in, the new editor saw one inbox item, completed the task and the owner saw the saved result. Replaying the transfer produced no duplicate. A stale completion conflicted and the former editor lost detail and replay access after removal. An unverified user could previously receive assignments without being able to open Team. The directory and assignment checks now use the same active, verified membership list.
+- **Documents.** A rejected second upload previously left the first file behind. Invalid input and an interrupted write now leave zero records, audit entries or files in the tested batch. A teammate downloaded the exact saved bytes after a session and disk reset. Owner-only files remained hidden. Removing membership blocked the previously used download URL. Removing a job link could previously undo deletion protection. Members can still add job links, while managers control removal of job attachments.
+- **Evidence.** Three disjoint SQLite runs passed 122 cases with 1,565 assertions. Team Work, workspace switching, ownership and recurring work passed 68. Operations, Documents, Solo Trades and trial workflows passed 40. Mobile workspace and trial presentation suites passed 14. SQLite skipped one MySQL-only trial clock check. The six changed PHP files passed Pint. The tests used separate application sessions, fictional users and temporary local storage. Cloud storage and simultaneous physical devices remain unverified.

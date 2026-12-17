@@ -24,6 +24,16 @@ class CatalogPurchasePolicy
         return is_array($definition) && (bool) ($definition['purchase_enabled'] ?? true);
     }
 
+    public static function recurringAddon(string $key): bool
+    {
+        $addon = config('module_catalog.addons.'.$key);
+        $amount = data_get($addon, 'pricing.recurring_price_cents');
+
+        return self::addonEnabled($key) && ($addon['billing_mode'] ?? null) === 'add_on'
+            && data_get($addon, 'pricing.currency') === 'USD' && is_int($amount) && $amount > 0
+            && data_get($addon, 'pricing.setup_price_cents') === 0;
+    }
+
     public static function moduleEnabled(string $moduleKey): bool
     {
         foreach ((array) config('module_catalog.addons', []) as $key => $definition) {

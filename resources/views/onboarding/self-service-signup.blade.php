@@ -8,10 +8,10 @@
     <p class="text-sm font-semibold text-emerald-900">U.S. businesses only @if($storeStart) · Prices in USD @endif</p>
     @if($storeStart)
         @php($pricing = \App\Support\PublicPricing::plans())
-        <p class="text-sm text-zinc-700">Everbranch Store @if($branchLabel) · {{ $branchLabel }} included @endif<br>
-            @if(config('self_service.trial_enabled', true))14 days free. No card. @endif{{ $pricing['monthly']['store'] }}/month on activation. No setup fee.
+        <p class="eb-store-signup text-sm text-zinc-700">Everbranch Store @if($branchLabel) · {{ $branchLabel }} included @endif
+            @if(config('self_service.trial_enabled', true)) · {{ config('module_catalog.offers.standard.trial.days', 14) }} days free, no card.@endif<br>{{ $pricing['monthly']['store'] }}/month on activation. No setup fee.
             @if($pricing['deadline'])
-                <br>Start your trial by {{ $pricing['deadline']->subDay()->format('M j, Y') }} (ET) to keep this rate. New trials from {{ $pricing['deadline']->format('M j') }} are {{ $pricing['regular'] }}/month.
+                <br>Start a trial by {{ $pricing['deadline']->subDay()->format('M j, Y') }} (ET) to keep this rate. New trials from {{ $pricing['deadline']->format('M j') }} are {{ $pricing['regular'] }}/month.
             @endif
         </p>
     @elseif(config('self_service.trial_enabled', true))<p class="text-sm text-zinc-600">You’ll verify your email and name your business before your {{ config('module_catalog.offers.standard.trial.days', 14) }}-day private trial. No card. No automatic charge.</p>@endif
