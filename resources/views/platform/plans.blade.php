@@ -186,8 +186,8 @@
                         @if($store && $trialEnabled)
                             <p class="eb-trial">{{ config('module_catalog.offers.standard.trial.days', 14) }} days free. No card. No automatic charge.</p>
                         @endif
-                        @if($store && !$checkoutOpen)
-                            <p>Store checkout is not open yet.</p>
+                        @if($store)
+                            <p>@unless($checkoutOpen)Store checkout is not open yet. @endunless<strong>Online orders require pilot approval.</strong></p>
                         @endif
                     </div>
                     <div>

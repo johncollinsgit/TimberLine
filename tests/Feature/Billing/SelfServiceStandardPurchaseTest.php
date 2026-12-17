@@ -67,6 +67,15 @@ function standardProvider(Tenant $tenant, array $overrides = []): void
         if ($path === '/v1/tax/settings') {
             return Http::response(['status' => $overrides['tax_status'] ?? 'active']);
         }
+        if ($path === '/v1/billing_portal/configurations/bpc_StoreFixture') {
+            return Http::response(array_replace_recursive([
+                'id' => 'bpc_StoreFixture', 'active' => true, 'is_default' => false, 'livemode' => $overrides['livemode'] ?? false,
+                'features' => [
+                    'invoice_history' => ['enabled' => true], 'payment_method_update' => ['enabled' => true],
+                    'subscription_cancel' => ['enabled' => true, 'mode' => 'at_period_end'], 'subscription_update' => ['enabled' => false],
+                ],
+            ], $overrides['portal'] ?? []));
+        }
         $intent = standardIntent($tenant);
         if ($path === '/v1/checkout/sessions' || $path === '/v1/checkout/sessions/cs_standard') {
             return Http::response([...standardSession($intent, $request->method() !== 'POST'), ...($overrides['session'] ?? [])]);
@@ -137,6 +146,7 @@ function confirmStandard(Tenant $tenant, string $type = 'checkout.session.comple
 
 beforeEach(function (): void {
     config()->set('self_service_purchase.enabled', true);
+    config()->set('self_service_purchase.store_portal_configuration', 'bpc_StoreFixture');
     config()->set('self_service_purchase.webhook_verified', true);
     config()->set('services.stripe.secret', 'sk_test_standard_fixture');
     config()->set('services.stripe.account_id', 'acct_standard');
@@ -308,6 +318,31 @@ test('Store stays private with no checkout request while the independent rollout
     expect($legacy->createAddonCheckoutSession($tenant, $actor, 'managed_website')['ok'])->toBeFalse()
         ->and($legacy->createCheckoutSession($tenant, $actor, [])['ok'])->toBeFalse();
     Http::assertNothingSent();
+});
+
+test('opening Store subscriptions discloses the sales pilot before signup, activation and checkout recovery', function (): void {
+    $this->withoutVite();
+    $this->travelTo(CarbonImmutable::parse('2027-01-15 12:00:00 UTC'));
+    config()->set([
+        'self_service_purchase.store_enabled' => true,
+        'self_service.trial_enabled' => true, 'self_service.registration_enabled' => true,
+        'managed_website.store_sales_enabled' => false,
+    ]);
+    $notice = 'Online orders require pilot approval.';
+    Http::preventStrayRequests();
+    $this->get('/platform/plans')->assertOk()
+        ->assertSeeTextInOrder(['Everbranch Store', $notice, 'Start an online store'])
+        ->assertDontSeeText('Store checkout is not open yet');
+    [$tenant, $actor] = storeOfferBuyer();
+    $review = fn () => $this->actingAs($actor)->withSession(['tenant_id' => $tenant->id])
+        ->get(route('self-service.purchase', ['tenant' => $tenant->slug]))->assertOk();
+    $review()->assertSeeTextInOrder(['Review Store plan', $notice, 'I accept', 'Activate plan']);
+    Http::assertNothingSent();
+
+    standardProvider($tenant);
+    expect(startStandard($tenant, $actor)['ok'])->toBeTrue();
+    $review()->assertSeeTextInOrder([$notice, 'I accept', 'Resume checkout']);
+    expect(TenantBillingFulfillment::withoutGlobalScopes()->count())->toBe(1);
 });
 
 test('Store activation charges only its monthly line and grants just the six included tools after verification', function (): void {
@@ -929,6 +964,57 @@ function standardPortalProvider(array $changes = []): void
     });
 }
 
+test('Store refuses to start checkout when the provider cannot honor billing controls', function (array $portal): void {
+    $this->travelTo(CarbonImmutable::parse('2027-01-15 12:00:00 UTC'));
+    [$tenant, $actor] = storeOfferBuyer();
+    config()->set(['self_service_purchase.store_enabled' => true, 'services.stripe.secret' => 'sk_live_fictional_only']);
+    standardProvider($tenant, ['livemode' => true, 'portal' => $portal]);
+    expect(startStandard($tenant, $actor)['ok'])->toBeFalse();
+    Http::assertNotSent(fn ($request): bool => $request->method() === 'POST');
+})->with([
+    'unrelated' => [['id' => 'bpc_Other']],
+    'archived' => [['active' => false]],
+    'test configuration' => [['livemode' => false]],
+    'account default' => [['is_default' => true]],
+    'no invoices' => [['features' => ['invoice_history' => ['enabled' => false]]]],
+    'no card updates' => [['features' => ['payment_method_update' => ['enabled' => false]]]],
+    'no cancellation' => [['features' => ['subscription_cancel' => ['enabled' => false]]]],
+    'immediate cancellation' => [['features' => ['subscription_cancel' => ['mode' => 'immediately']]]],
+    'plan changes' => [['features' => ['subscription_update' => ['enabled' => true]]]],
+]);
+
+test('Store requires its dedicated billing portal before purchase and checks it again on return', function (): void {
+    $this->travelTo(CarbonImmutable::parse('2027-01-15 12:00:00 UTC'));
+    [$tenant, $actor] = storeOfferBuyer();
+    $service = app(SelfServiceStandardPurchaseService::class);
+    config()->set('self_service_purchase.store_enabled', true);
+    foreach (['', 'cus_other', 'bpc_invalid?'] as $invalid) {
+        config()->set('self_service_purchase.store_portal_configuration', $invalid);
+        expect($service->readiness('store')['ready'])->toBeFalse()
+            ->and($service->readiness('standard')['ready'])->toBeTrue();
+    }
+    config()->set('self_service_purchase.store_portal_configuration', 'bpc_StoreFixture');
+    standardProvider($tenant, [
+        'monthly_cents' => 2400, 'invoice' => ['subtotal' => 2400, 'total' => 2400, 'amount_paid' => 2400],
+        'payment' => ['amount_received' => 2400],
+    ]);
+    expect(startStandard($tenant, $actor)['ok'])->toBeTrue()
+        ->and(confirmStandard($tenant)['ok'])->toBeTrue();
+    config()->set('self_service_purchase.store_enabled', false);
+    standardPortalProvider(['session' => ['configuration' => 'bpc_StoreFixture']]);
+    expect($service->createBillingPortal($tenant, $actor)['ok'])->toBeTrue();
+    Http::assertSent(fn ($request): bool => $request->method() === 'POST'
+        && $request['configuration'] === 'bpc_StoreFixture' && $request['customer'] === 'cus_standard');
+    foreach ([['configuration' => 'bpc_Other'], [], ['configuration' => 'bpc_StoreFixture', 'livemode' => null]] as $session) {
+        standardPortalProvider(['session' => $session]);
+        expect($service->createBillingPortal($tenant, $actor)['ok'])->toBeFalse();
+    }
+    standardPortalProvider();
+    config()->set('self_service_purchase.store_portal_configuration', '');
+    expect($service->createBillingPortal($tenant, $actor)['ok'])->toBeFalse();
+    Http::assertNotSent(fn ($request): bool => $request->method() === 'POST');
+});
+
 test('the original owner opens platform billing controls when new purchases are paused', function (): void {
     [$tenant, $actor] = standardBuyer();
     standardProvider($tenant);
@@ -946,7 +1032,7 @@ test('the original owner opens platform billing controls when new purchases are 
     expect($service->createBillingPortal($tenant, $actor)['ok'])->toBeTrue();
     expect($service->createBillingPortal($tenant, $actor)['ok'])->toBeTrue();
     Http::assertSent(fn ($request): bool => $request->method() === 'POST' && str_ends_with(parse_url($request->url(), PHP_URL_PATH), '/billing_portal/sessions')
-        && $request['customer'] === 'cus_standard'
+        && $request['customer'] === 'cus_standard' && ! isset($request['configuration'])
         && $request['return_url'] === 'https://app.theeverbranch.com/workspace/purchase?tenant=northline-works');
     Http::assertNotSent(fn ($request): bool => $request->method() === 'POST' && ! str_contains($request->url(), '/billing_portal/sessions'));
     expect(TenantBillingFulfillment::withoutGlobalScopes()->count())->toBe(1)
