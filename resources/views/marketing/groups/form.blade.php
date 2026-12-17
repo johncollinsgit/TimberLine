@@ -1,15 +1,8 @@
 <x-layouts::app :title="$mode === 'create' ? 'Create Group' : 'Edit Group'">
-    <div class="mx-auto w-full max-w-[1200px] px-3 py-4 sm:px-4 sm:py-6 md:px-6 space-y-6 min-w-0">
-        <x-marketing.partials.section-shell
-            :section="$section"
-            :sections="$sections"
-            :title="$mode === 'create' ? 'Create Group' : 'Edit Group'"
-            description="Create and maintain manual marketing lists with optional internal-send bypass capability."
-            hint-title="Group governance"
-            hint-text="Internal groups unlock direct send actions for admin and marketing_manager users. Consent gating still applies at send time."
-        />
-
-        <section class="rounded-3xl border border-zinc-200 bg-zinc-50 p-5 sm:p-6">
+    <div class="cm">
+        @include('marketing.campaigns.navigation')
+        <h1>{{ $mode === 'create' ? 'New group' : 'Edit group' }}</h1>
+        <section class="cm-editor cm-panel cm-pad">
             <form method="POST" action="{{ $mode === 'create' ? route('marketing.groups.store') : route('marketing.groups.update', $group) }}" class="space-y-5">
                 @csrf
                 @if($mode === 'edit')
@@ -35,11 +28,11 @@
                 <label class="inline-flex items-center gap-2 text-sm text-zinc-800">
                     <input type="checkbox" name="is_internal" value="1" @checked((bool) old('is_internal', $group->is_internal))
                            class="rounded border-zinc-300 bg-zinc-50">
-                    Mark as internal group (allows direct SMS/email send bypass actions)
+                    Internal group for direct staff messages
                 </label>
 
                 <div class="flex flex-wrap gap-3">
-                    <button type="submit" class="inline-flex rounded-full border border-zinc-300 bg-emerald-100 px-4 py-2 text-sm font-semibold text-emerald-900">
+                    <button type="submit" class="cm-btn primary">
                         {{ $mode === 'create' ? 'Create Group' : 'Save Group' }}
                     </button>
                     <a href="{{ $mode === 'create' ? route('marketing.groups') : route('marketing.groups.show', $group) }}" wire:navigate
