@@ -83,12 +83,14 @@
         </section>
         <section id="shopify">
             <h2>Connecting a Shopify store</h2>
+            <p>Before you link a store, review the <a class="text-link" href="{{ route('marketplace.public.channel.agreement') }}">merchant data agreement</a>. Owners can save their acceptance receipt in Shopify settings. Send access, correction or deletion requests to <a class="text-link" href="{{ route('marketplace.public.help') }}">Markets &amp; Makers support</a>. We respond to Shopify privacy requests within 30 days, subject to any shorter deadline or legal retention duty.</p>
             <p>When you connect a store, Evergrove Software uses your Shopify store domain, store and staff IDs, and maker account to verify the connection. We store encrypted access tokens to keep your catalog and order information up to date.</p>
             <p>You choose which products to publish to Markets &amp; Makers. We use the product descriptions, photos, options, prices and availability from Shopify to show those items to shoppers. To stop sharing an item, remove it from the channel in Shopify. Uninstalling the channel revokes its access to your store.</p>
         </section>
         <section>
             <h2>Checking out with a Shopify store</h2>
             <p>When you continue to a maker’s Shopify checkout, we send Shopify your selected items, quantities, IP address and a checkout reference to create your cart and match it to the order. The maker’s store collects payment and handles delivery and returns. Its privacy policy applies to the information you enter there.</p>
+            <p>We don’t sell Shopify customer data, use it for unrelated advertising or use it to make decisions with legal or similarly significant effects on you. We limit operational logs and backups to 30 days. We remove unused checkout references within 30 days of expiry. We retain order details for fulfillment, settlement, returns and disputes, and keep only the accounting records required by law after that.</p>
             <p>We link the checkout to your signed-in account or guest session. We use the Shopify order number and ID, items, quantities, totals, refunds and payment and fulfillment status to show your receipt, report sales to the maker and calculate commissions.</p>
         </section>
         <section id="shopify-video">

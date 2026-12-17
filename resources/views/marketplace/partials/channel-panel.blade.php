@@ -48,7 +48,12 @@
         @endif
         <s-button variant="primary" target="_top" href="{{ $market }}/account">Review my account</s-button>
     @else
-        @if($state === 'expired')
+        @if($state === 'agreement_required')
+            <s-banner tone="warning">Store access is paused. Sign in as an owner to review the merchant data agreement.</s-banner>
+            @if(!empty($disconnectUrl))
+                <a href="{{ $disconnectUrl }}" target="_blank" rel="noopener noreferrer">Disconnect maker account</a>
+            @endif
+        @elseif($state === 'expired')
             <s-banner tone="warning">The 30-minute approval window ended. Start a new request for this shop.</s-banner>
         @elseif($state === 'renewal_required')
             <s-banner tone="warning">Shopify access needs to be renewed. Sign in as the owner of the linked maker profile.</s-banner>

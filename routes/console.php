@@ -395,6 +395,9 @@ Schedule::call(function (): void {
     });
 })->name('marketplace:shopify-commissions')->everyFiveMinutes()->withoutOverlapping();
 
+Schedule::call(fn () => app(\App\Services\Marketplace\ChannelPrivacy::class)->prune())
+    ->name('marketplace:shopify-channel-privacy')->dailyAt('03:25')->when(fn () => config('marketplace.enabled'))->withoutOverlapping();
+
 Artisan::command('marketplace:fedex-tracking', function () {
     $count = app(\App\Services\Marketplace\MarketplaceLabels::class)->refreshTracking();
     $this->info('Verified '.$count.' FedEx shipment updates.');

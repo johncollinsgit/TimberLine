@@ -181,7 +181,7 @@ class ShopifyChannelCommission
             'client_id' => config('evergrove_channel.client_id'), 'client_secret' => config('evergrove_channel.client_secret'), 'grant_type' => 'client_credentials',
         ])->throw()->json('access_token');
         throw_unless(is_string($auth) && $auth !== '', RuntimeException::class, 'Shopify App Events authentication failed.');
-        $response = Http::withoutRedirecting()->withToken($auth)->timeout(10)->post('https://api.shopify.com/app/unstable/events', $event);
+        $response = Http::withoutRedirecting()->withToken($auth)->timeout(10)->post('https://api.shopify.com/app/'.config('marketplace.api_version').'/events', $event);
         $response->throw();
         abort_unless($response->status() === 202, 502, 'Shopify did not acknowledge the commission event.');
         DB::transaction(function () use ($noticeId, $event): void {

@@ -139,7 +139,7 @@ class ChannelCheckoutController extends Controller
         // A store can send notifications for orders from other channels. Only retain a
         // reference for our own checkouts, including when a refund arrives before payment.
         $checkouts = Checkout::where('provider', MarketplaceHostedShopify::PROVIDER)->where('group_key', 'shop:'.$settings['maker_id']);
-        if (! (clone $checkouts)->where('provider_order_gid', $gid)->exists()) {
+        if (! (clone $checkouts)->whereIn('provider_order_gid', \App\Services\Marketplace\ChannelPrivacy::orderReferences($gid))->exists()) {
             $checkouts->whereNull('provider_order_gid');
             if ($topic === 'refunds/create') {
                 if (! $checkouts->exists()) {

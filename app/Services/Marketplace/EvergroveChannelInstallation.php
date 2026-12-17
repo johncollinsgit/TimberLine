@@ -82,6 +82,10 @@ class EvergroveChannelInstallation
             return 'expired';
         }
 
+        if ($row && in_array($row->status, ['prepared', 'connected'], true) && ! ChannelAgreement::current($row->payload)) {
+            return 'agreement_required';
+        }
+
         return $row?->status;
     }
 
@@ -99,6 +103,11 @@ class EvergroveChannelInstallation
         $state = $this->state($domain);
         $panel = ['shop' => $domain, 'state' => $state, 'direct' => $row?->kind === 'mm_direct_store_install', 'profile' => null,
             'visible' => 0, 'checkoutSelected' => false, 'sandbox' => false];
+        if ($state === 'agreement_required' && $row->status === 'connected' && config('marketplace.host') && \Illuminate\Support\Facades\Route::has('marketplace.public.channel.disconnect')) {
+            $handle = Str::random(56);
+            cache()->put('mm-shopify-disconnect:'.hash('sha256', $handle), $this->connectionIdentity($row), now()->addMinutes(20));
+            $panel['disconnectUrl'] = route('marketplace.public.channel.disconnect', $handle);
+        }
         if (! in_array($state, ['connected', 'prepared', 'renewal_required'], true) || ($row?->payload['domain'] ?? null) !== $domain) {
             return $panel;
         }
@@ -181,7 +190,22 @@ class EvergroveChannelInstallation
             return 'unavailable';
         }
 
-        return $row->status;
+        return in_array($row->status, ['connected', 'prepared'], true) && ! ChannelAgreement::current($data) ? 'agreement_required' : $row->status;
+    }
+
+    public function renewAgreement(Maker $maker, int $owner, int $installation, array $consent): void
+    {
+        DB::transaction(function () use ($maker, $owner, $installation, $consent): void {
+            $domain = $consent['agreement_store'] ?? null;
+            abort_unless(is_string($domain) && strlen($domain) <= 128, 422);
+            $row = $this->installation($domain)->whereKey($installation)->where('status', 'connected')
+                ->where('kind', 'mm_direct_store_install')->where('subject_id', $maker->id)->lockForUpdate()->firstOrFail();
+            $data = $row->payload;
+            abort_unless($data['maker_id'] === $maker->id && $data['domain'] === $domain
+                && ($data['owner_id'] ?? null) === $owner && filled($data['shop_gid'] ?? null), 403);
+            $agreement = ChannelAgreement::accept($maker, $owner, $domain, $consent, $data);
+            $row->update(['payload' => [...$data, ...$agreement]]);
+        });
     }
 
     public function catalogChanged(string $domain): void
@@ -211,11 +235,11 @@ class EvergroveChannelInstallation
         return $intent;
     }
 
-    public function prepareDirect(string $handle, Maker $maker, int $owner): string
+    public function prepareDirect(string $handle, Maker $maker, int $owner, array $consent): string
     {
         $intent = $this->handoff($handle);
         $domain = $intent['domain'];
-        DB::transaction(function () use ($domain, $intent, $maker, $owner): void {
+        DB::transaction(function () use ($domain, $intent, $maker, $owner, $consent): void {
             $maker = Maker::lockForUpdate()->findOrFail($maker->id);
             abort_unless($maker->status === 'approved' && $maker->memberships()->where('identity_id', $owner)->where('active', true)->where('role', 'owner')->exists(), 403);
             Operation::firstOrCreate(['uuid' => $this->key($domain)], ['subject_id' => $maker->id, 'kind' => 'mm_direct_store_install', 'status' => 'prepared', 'payload' => []]);
@@ -229,8 +253,10 @@ class EvergroveChannelInstallation
                 abort_unless($store->shop_domain === $domain && (int) $row->subject_id === (int) $store->id
                     && (int) ($row->payload['maker_id'] ?? 0) === (int) $maker->id
                     && (int) ($row->payload['tenant_id'] ?? 0) === (int) $maker->tenant_id
-                    && (($row->status === 'prepared' && ($row->payload['confirm_by'] ?? 0) < now()->timestamp) || $row->status === 'renewal_required'), 409);
-                $row->update(['status' => 'prepared', 'payload' => [...$row->payload, 'owner_id' => $owner, 'staff' => $intent['staff'], 'confirm_by' => now()->addMinutes(30)->timestamp]]);
+                    && (($row->status === 'prepared' && ($row->payload['confirm_by'] ?? 0) < now()->timestamp) || $row->status === 'renewal_required'
+                        || (in_array($row->status, ['connected', 'prepared'], true) && ! ChannelAgreement::current($row->payload))), 409);
+                $agreement = ChannelAgreement::accept($maker, $owner, $domain, $consent, $row->payload);
+                $row->update(['status' => $row->status === 'connected' ? 'connected' : 'prepared', 'payload' => [...$row->payload, ...$agreement, 'owner_id' => $owner, 'staff' => $intent['staff'], 'confirm_by' => now()->addMinutes(30)->timestamp]]);
 
                 return;
             }
@@ -240,15 +266,16 @@ class EvergroveChannelInstallation
                 $data = [];
             }
             abort_if(isset($data['maker_id']) && (int) $data['maker_id'] !== (int) $maker->id, 409, 'This store is already connected to a different maker.');
+            $agreement = ChannelAgreement::accept($maker, $owner, $domain, $consent, $data);
             $row->update(['subject_id' => $maker->id, 'status' => $row->status === 'connected' ? 'connected' : 'prepared',
-                'payload' => [...$data, 'maker_id' => $maker->id, 'owner_id' => $owner, 'domain' => $domain, 'staff' => $intent['staff'], 'confirm_by' => now()->addMinutes(30)->timestamp]]);
+                'payload' => [...$data, ...$agreement, 'maker_id' => $maker->id, 'owner_id' => $owner, 'domain' => $domain, 'staff' => $intent['staff'], 'confirm_by' => now()->addMinutes(30)->timestamp]]);
         });
         cache()->forget('mm-shopify-handoff:'.hash('sha256', $handle));
 
         return 'https://admin.shopify.com/store/'.strstr($domain, '.', true).'/apps/'.rawurlencode(config('evergrove_channel.client_id'));
     }
 
-    public function prepare(Maker $maker, int $identityId): string
+    public function prepare(Maker $maker, int $identityId, array $consent): string
     {
         abort_unless($this->enabled(), 503, 'Shopify channel setup is unavailable.');
         $store = app(ShopifySelectedCatalog::class)->store($maker);
@@ -256,7 +283,7 @@ class EvergroveChannelInstallation
         if (MarketplaceHostedShopify::shopPayDomain($maker->slug) === $domain) {
             abort_unless($maker->memberships()->where('identity_id', $identityId)->where('active', true)->where('role', 'owner')->exists(), 403);
         }
-        DB::transaction(function () use ($maker, $identityId, $store, $domain): void {
+        DB::transaction(function () use ($maker, $identityId, $store, $domain, $consent): void {
             Operation::firstOrCreate(['uuid' => $this->key($domain)], ['subject_id' => $store->id, 'kind' => 'mm_hosted_store_install', 'status' => 'prepared', 'payload' => []]);
             $row = $this->installation($domain)->lockForUpdate()->firstOrFail();
             abort_unless($row->kind === 'mm_hosted_store_install', 409, 'Manage this connection from Shopify.');
@@ -267,8 +294,9 @@ class EvergroveChannelInstallation
             }
             abort_if(isset($data['maker_id']) && ((int) $data['maker_id'] !== (int) $maker->id
                 || (int) $row->subject_id !== (int) $store->id || (int) $data['tenant_id'] !== (int) $store->tenant_id), 409, 'This store is already linked to another maker.');
+            $agreement = ChannelAgreement::accept($maker, $identityId, $domain, $consent, $data);
             $row->update(['subject_id' => $store->id, 'status' => $row->status === 'connected' ? 'connected' : 'prepared',
-                'payload' => [...$data, 'maker_id' => $maker->id, 'tenant_id' => $maker->tenant_id, 'owner_id' => $identityId,
+                'payload' => [...$data, ...$agreement, 'maker_id' => $maker->id, 'tenant_id' => $maker->tenant_id, 'owner_id' => $identityId,
                     'domain' => $domain, 'confirm_by' => now()->addMinutes(30)->timestamp]]);
         });
 
@@ -321,6 +349,8 @@ class EvergroveChannelInstallation
                 abort_if($row->status === 'prepared' && isset($row->payload['staff']) && ! hash_equals($row->payload['staff'], $this->sessionClaims($sessionToken)->staff), 403);
                 abort_unless($store->shop_domain === $domain && (int) $row->subject_id === (int) $store->id, 403);
             }
+            abort_unless(ChannelAgreement::current($row->payload) && $maker->memberships()->where('identity_id', $row->payload['owner_id'])
+                ->where('active', true)->where('role', 'owner')->exists(), 403, 'An owner must accept the current data agreement for this store.');
             $tokens = $this->exchange($domain, ['grant_type' => 'urn:ietf:params:oauth:grant-type:token-exchange', 'subject_token' => $sessionToken,
                 'subject_token_type' => 'urn:ietf:params:oauth:token-type:id_token', 'requested_token_type' => 'urn:shopify:params:oauth:token-type:offline-access-token', 'expiring' => 1]);
             $token = $tokens['access_token'];
@@ -331,6 +361,7 @@ class EvergroveChannelInstallation
                 && data_get($identity, 'currentAppInstallation.app.id') === 'gid://shopify/App/'.config('evergrove_channel.app_id')
                 && ! array_diff(self::SCOPES, array_column($identity['currentAppInstallation']['accessScopes'], 'handle')), 423, 'Approve the requested sales channel permissions in Shopify.');
 
+            ChannelAgreement::bind($row->payload, $shop['id']);
             $channel = $this->channel($domain, $token, $maker);
             $publication = $this->publication($domain, $token, $channel['id']);
             $resources = $this->graph($domain, $token, self::TOKENS);
@@ -408,17 +439,23 @@ class EvergroveChannelInstallation
 
     public function settings(string $domain): ?array
     {
+        return $this->credentials($domain, false);
+    }
+
+    // A merchant who declines new terms must still be able to remove the grant.
+    private function credentials(string $domain, bool $disconnecting): ?array
+    {
         if (! $this->enabled()) {
             return null;
         }
 
-        return DB::transaction(function () use ($domain): ?array {
+        return DB::transaction(function () use ($domain, $disconnecting): ?array {
             $row = $this->installation($domain)->lockForUpdate()->first();
             if ($row?->status !== 'connected') {
                 return null;
             }
             $data = $row->payload;
-            if ($data['domain'] !== $domain) {
+            if ($data['domain'] !== $domain || (! $disconnecting && ! ChannelAgreement::current($data))) {
                 return null;
             }
             $bound = $row->kind === 'mm_direct_store_install'
@@ -474,7 +511,7 @@ class EvergroveChannelInstallation
         $intent = $this->disconnectIntent($handle);
         $domain = $intent['domain'];
         abort_unless($maker->id === (int) $intent['maker_id'] && $maker->memberships()->where('identity_id', $owner)->where('active', true)->where('role', 'owner')->exists(), 403);
-        $settings = $this->settings($domain);
+        $settings = $this->credentials($domain, true);
         abort_unless(($settings['enabled'] ?? false) && $settings['installation_id'] === $intent['installation']
             && $settings['maker_id'] === $maker->id && preg_match('~^gid://shopify/Channel/[1-9][0-9]*$~D', $intent['channel_gid']), 409);
         $id = $intent['channel_gid'];
@@ -534,7 +571,12 @@ class EvergroveChannelInstallation
         $enabled = $launch?->readiness['live_shopify_installations'] ?? [];
         if ($row->kind === 'mm_direct_store_install') {
             // Reinstalling a revoked shop must never reactivate the prior merchant's choices.
-            ChannelVariant::where('channel_installation_id', $row->id)->update(['visible' => false, 'snapshot' => null]);
+            $selections = ChannelVariant::where('channel_installation_id', $row->id);
+            if ($redact) {
+                $selections->delete();
+            } else {
+                $selections->update(['visible' => false, 'snapshot' => null]);
+            }
         }
         if (in_array((int) $row->id, $enabled, true)) {
             $launch->update(['readiness' => [...$launch->readiness,

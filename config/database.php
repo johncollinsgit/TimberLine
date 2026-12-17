@@ -1,5 +1,6 @@
 <?php
 
+use App\Support\EverbranchTransport;
 use Illuminate\Support\Str;
 
 return [
@@ -51,7 +52,10 @@ return [
             'database' => env('DB_DATABASE', 'laravel'),
             'username' => env('DB_USERNAME', 'root'),
             'password' => env('DB_PASSWORD', ''),
-            'unix_socket' => env('DB_SOCKET', ''),
+            'unix_socket' => EverbranchTransport::mysqlSocket(
+                EverbranchTransport::production((string) env('APP_ENV'), (string) env('APP_URL')),
+                (string) env('DB_SOCKET', ''), (string) env('DB_HOST', '127.0.0.1'), (string) env('DB_PORT', '3306'), (string) env('DB_URL', '')
+            ),
             'charset' => env('DB_CHARSET', 'utf8mb4'),
             'collation' => env('DB_COLLATION', 'utf8mb4_unicode_ci'),
             'prefix' => '',

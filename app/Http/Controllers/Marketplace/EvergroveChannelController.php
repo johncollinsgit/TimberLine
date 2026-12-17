@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Marketplace;
 
 use App\Http\Controllers\Controller;
 use App\Models\ShopifyPrivacyWebhookEvent;
+use App\Services\Marketplace\ChannelAgreement;
 use App\Services\Marketplace\EvergroveChannelInstallation;
 use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Shopify\ShopifyHmacVerifier;
@@ -14,6 +15,40 @@ use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 class EvergroveChannelController extends Controller
 {
+    public function agreement(Request $request)
+    {
+        if ($request->boolean('download')) {
+            return response(ChannelAgreement::document(), 200, [
+                'Content-Type' => 'text/plain; charset=utf-8', 'Content-Disposition' => 'attachment; filename="merchant-data-agreement.md"',
+            ]);
+        }
+
+        return view('marketplace.channel-agreement', ['document' => ChannelAgreement::document()]);
+    }
+
+    public function renew(Request $request, int $id, int $installation, MarketplaceAccess $access, EvergroveChannelInstallation $install)
+    {
+        $maker = $access->maker($request, $id);
+        $identity = $access->identity($request);
+        abort_unless($identity, 403);
+        $install->renewAgreement($maker, $identity->id, $installation, $request->only(['data_agreement', 'agreement_store', 'agreement_digest']));
+
+        return redirect()->route('marketplace.public.selected-catalog', $maker->id)->with('status', 'Merchant data agreement accepted. Your receipt is in Shopify settings.');
+    }
+
+    public function receipt(Request $request, int $id, string $reference, MarketplaceAccess $access)
+    {
+        $maker = $access->maker($request, $id);
+        $identity = $access->identity($request);
+        abort_unless($identity && $maker->memberships()->where('identity_id', $identity->id)->where('active', true)->where('role', 'owner')->exists(), 403);
+        $receipt = ChannelAgreement::receipts($maker->id)->where('uuid', $reference)->firstOrFail();
+
+        return response(ChannelAgreement::copy($receipt), 200, [
+            'Content-Type' => 'text/plain; charset=utf-8', 'Cache-Control' => 'private, no-store',
+            'Content-Disposition' => 'attachment; filename="merchant-receipt-'.$receipt->uuid.'.txt"',
+        ]);
+    }
+
     public function prepare(Request $request, int $id, MarketplaceAccess $access, EvergroveChannelInstallation $install)
     {
         $request->validate(['connect' => 'accepted']);
@@ -21,7 +56,7 @@ class EvergroveChannelController extends Controller
         $identity = $access->identity($request);
         abort_unless($identity, 403);
 
-        return redirect()->away($install->prepare($maker, $identity->id));
+        return redirect()->away($install->prepare($maker, $identity->id, $request->only(['data_agreement', 'agreement_store', 'agreement_digest'])));
     }
 
     public function start(Request $request, EvergroveChannelInstallation $install)
@@ -49,7 +84,7 @@ class EvergroveChannelController extends Controller
         $maker = $access->maker($request, $data['maker_id']);
         $identity = $access->identity($request);
         abort_unless($identity, 403);
-        $destination = $install->prepareDirect($handle, $maker, $identity->id);
+        $destination = $install->prepareDirect($handle, $maker, $identity->id, $request->only(['data_agreement', 'agreement_store', 'agreement_digest']));
         $request->session()->forget('mm_shopify_link');
 
         return redirect()->away($destination);
