@@ -22,9 +22,9 @@ In Chrome open [Shopify Partners](https://partners.shopify.com/) with the Evergr
 
 ## Pricing and billing
 
-The draft `markets-makers` plan has no monthly fee. The sales commission meter `markets_makers_commission_cent` charges $0.01 per unit, one unit per cent of calculated commission. The [seller fees](https://marketsandmakers.com/seller-fees) cover eligible merchandise at 10% standard or 7.5% for verified Everbranch Retail makers including Modern Forestry. Exclude shipping and tax, account for card processing separately and reduce commission for merchandise refunds.
+The draft `markets-makers` plan has no monthly fee. The sales commission meter `markets_makers_commission_cent` charges $0.01 per unit, one unit per cent of calculated commission. The [seller fees](https://marketsandmakers.com/seller-fees) cover eligible merchandise at 10% standard or 7.5% while a verified Everbranch Retail fee benefit is active. As of December 17, 2026, Modern Forestry uses the **standard 10%** rate. Its Retail catalog connection stays active. Exclude shipping and tax, account for card processing separately and reduce commission for merchandise refunds.
 
-| Example | Standard 10% | Verified Retail 7.5% |
+| Example | Standard 10% (Modern Forestry) | Active Retail benefit 7.5% |
 |---|---:|---:|
 | $40 merchandise sale | $4.00 | $3.00 |
 | $10 merchandise refund | −$1.00 | −$0.75 |

@@ -51,7 +51,7 @@ The development preview granted `read_product_listings` and `read_publications`,
 
 `shopify app config validate` checks the app configuration locally. `shopify app dev --store evergrove-markets-makers-channel-qa.myshopify.com` applies a preview to that development store. The QA configuration includes the four order and refund topics. Release the matching merchant-facing app version through the normal release process when the receiving endpoints are available. Public Shopify distribution and protected customer data approvals follow the app’s Shopify account settings.
 
-The Modern Forestry pilot remains parked. Its retail grant and production catalog are separate from this installation and QA store.
+Modern Forestry’s catalog is live for browsing through its existing Retail connection. Its channel checkout and paid billing remain off. Modern Forestry uses the standard 10% merchandise commission as of December 17, 2026. Its store connection is separate from seller fee eligibility and the QA installation.
 
 [Shopify channel configuration](https://shopify.dev/docs/apps/build/sales-channels/channel-connections) · [Order attribution](https://shopify.dev/docs/apps/build/sales-channels/order-attribution) · [Managed app permissions](https://shopify.dev/docs/apps/build/authentication-authorization/manage-access-scopes)
 
