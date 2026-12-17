@@ -1,44 +1,71 @@
-<x-layouts::app :title="'Marketing Group Detail'">
-    <div class="mx-auto w-full max-w-[1800px] px-3 py-4 sm:px-4 sm:py-6 md:px-6 space-y-6 min-w-0">
-        <x-marketing.partials.section-shell
-            :section="$section"
-            :sections="$sections"
-            title="Group Detail"
-            description="Manage members, imports, and internal send controls for this manual marketing group."
-            hint-title="How group membership works"
-            hint-text="Groups are flat, manual lists. Profiles can belong to multiple groups, and group membership can be layered with segments during campaign prep."
-        />
-
-        <section class="rounded-3xl border border-zinc-200 bg-zinc-50 p-5 sm:p-6 space-y-4">
-            <div class="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                    <h2 class="text-2xl font-semibold text-zinc-950">{{ $group->name }}</h2>
-                    <div class="mt-1 text-sm text-zinc-600">{{ $group->description ?: 'No description' }}</div>
-                    <div class="mt-2 flex flex-wrap gap-2 text-xs text-zinc-600">
-                        <span class="inline-flex rounded-full border border-zinc-300 bg-zinc-50 px-2.5 py-1">
-                            Type: {{ $group->is_internal ? 'Internal' : 'Standard' }}
-                        </span>
-                        <span class="inline-flex rounded-full border border-zinc-300 bg-zinc-50 px-2.5 py-1">
-                            Members: {{ $members->total() }}
-                        </span>
-                    </div>
+<x-layouts::app :title="$group->name">
+    <div class="cm" x-data>
+        @include('marketing.campaigns.navigation')
+        @if($origin = $linkedCampaigns->firstWhere('id', request()->integer('campaign')))
+            <a class="cm-link" href="{{ route('marketing.campaigns.show', $origin) }}">← Back to {{ $origin->name }}</a>
+        @endif
+        <header class="cm-between">
+            <div>
+                <h1>{{ $group->name }}</h1>
+                <p class="cm-muted">{{ number_format($memberCount) }} members · {{ $group->is_internal ? 'Internal' : 'Standard' }} group</p>
+                @if($group->description)<p>{{ $group->description }}</p>@endif
+            </div>
+            <div class="cm-line">
+                <a class="cm-btn" href="{{ route('marketing.groups.edit', $group) }}">Edit group</a>
+                @if($group->is_internal)<a class="cm-btn" href="{{ route('marketing.groups.send', $group) }}">Direct send</a>@endif
+                @if($memberCount)
+                    <a class="cm-btn primary" href="{{ route('marketing.campaigns.create', ['group_id' => $group->id]) }}">New campaign</a>
+                @endif
+            </div>
+        </header>
+        @if($linkedCampaigns->isNotEmpty())
+            <details class="cm-panel cm-detail">
+                <summary>Campaigns using this group ({{ $linkedCampaigns->count() }})</summary>
+                <div class="cm-pad cm-stack">
+                    @foreach($linkedCampaigns as $campaign)
+                        <a class="cm-link" href="{{ route('marketing.campaigns.show', $campaign) }}">{{ $campaign->name }}</a>
+                    @endforeach
                 </div>
-                <div class="flex flex-wrap gap-2">
-                    @if($group->is_internal)
-                        <a href="{{ route('marketing.groups.send', $group) }}" wire:navigate class="inline-flex rounded-full border border-amber-300/35 bg-amber-100 px-3 py-1.5 text-xs font-semibold text-amber-900">
-                            Send To Group
-                        </a>
-                    @endif
-                    <a href="{{ route('marketing.groups.edit', $group) }}" wire:navigate class="inline-flex rounded-full border border-zinc-300 bg-zinc-50 px-3 py-1.5 text-xs font-semibold text-zinc-800">Edit</a>
-                    <a href="{{ route('marketing.groups') }}" wire:navigate class="inline-flex rounded-full border border-zinc-300 bg-zinc-50 px-3 py-1.5 text-xs font-semibold text-zinc-700">Back</a>
+            </details>
+        @endif
+        <section class="cm-panel">
+            <div class="cm-pad cm-between">
+                <h2>Group members</h2>
+                <div class="cm-line">
+                    <a class="cm-link" href="#add" @click="$refs.add.open = true">+ Add members</a>
+                    <a class="cm-link" href="#import" @click="$refs.csv.open = true">Import CSV</a>
                 </div>
             </div>
+            <form method="GET" action="{{ route('marketing.groups.show', $group) }}" class="cm-filter">
+                <input type="search" aria-label="Find a member" placeholder="Find by name, email or phone" name="member_search" value="{{ $memberSearch }}">
+                @if($origin)<input type="hidden" name="campaign" value="{{ $origin->id }}">@endif
+                <button class="cm-btn">Search</button>
+                @if($memberSearch)<a href="{{ route('marketing.groups.show', $group) }}" class="cm-link">Reset</a>@endif
+            </form>
+            <div class="cm-table members">
+                <div class="cm-row cm-columns"><span>Member</span><span>Email</span><span>Phone</span><span></span></div>
+                @forelse($members as $member)
+                    <div class="cm-row">
+                        <a class="cm-name" href="{{ route('marketing.customers.show', $member) }}">{{ trim($member->first_name.' '.$member->last_name) ?: 'Profile #'.$member->id }}</a>
+                        <span>{{ $member->email ?: '—' }}</span>
+                        <span>{{ $member->phone ?: '—' }}</span>
+                        <form method="POST" action="{{ route('marketing.groups.members.remove', [$group, $member]) }}" @submit="if (!confirm('Remove this member from the group?')) $event.preventDefault()">
+                            @csrf
+                            @method('DELETE')
+                            <button class="cm-btn">Remove</button>
+                        </form>
+                    </div>
+                @empty
+                    <p class="cm-pad cm-muted">{{ $memberSearch ? 'No members match your search.' : 'Add members or import a CSV to start this group.' }}</p>
+                @endforelse
+            </div>
+            @if($members->hasPages())<div class="cm-pad">{{ $members->links() }}</div>@endif
         </section>
-
-        <section class="grid gap-4 xl:grid-cols-2">
+        <div class="cm-panel">
+            <details class="cm-detail" id="add" x-ref="add" @if($candidateSearch || !$memberCount) open @endif>
+                <summary>Add members</summary>
             <article class="rounded-3xl border border-zinc-200 bg-zinc-50 p-5 sm:p-6 space-y-4">
-                <h3 class="text-sm font-semibold text-zinc-950">Add Members</h3>
-                <form method="GET" action="{{ route('marketing.groups.show', $group) }}" class="grid gap-2 sm:grid-cols-3">
+                <form method="GET" action="{{ route('marketing.groups.show', $group) }}#add" class="grid gap-2 sm:grid-cols-3">
                     <div class="sm:col-span-2">
                         <input type="text" name="candidate_search" value="{{ $candidateSearch }}" placeholder="Search profiles not yet in this group"
                                class="w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 text-sm text-zinc-950">
@@ -64,7 +91,9 @@
                     @endforelse
                 </div>
             </article>
-
+            </details>
+            <details class="cm-detail" id="import" x-ref="csv">
+                <summary>Import CSV and view import history</summary>
             <article class="rounded-3xl border border-zinc-200 bg-zinc-50 p-5 sm:p-6 space-y-4">
                 <h3 class="text-sm font-semibold text-zinc-950">CSV Import</h3>
                 <x-admin.help-hint tone="neutral" title="Expected columns">
@@ -96,61 +125,7 @@
                     @endforelse
                 </div>
             </article>
-        </section>
-
-        <section class="rounded-3xl border border-zinc-200 bg-zinc-50 p-5 sm:p-6 space-y-4">
-            <h3 class="text-sm font-semibold text-zinc-950">Group Members</h3>
-            <form method="GET" action="{{ route('marketing.groups.show', $group) }}" class="grid gap-2 sm:grid-cols-4">
-                <div class="sm:col-span-3">
-                    <input type="text" name="member_search" value="{{ $memberSearch }}" placeholder="Search current members"
-                           class="w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 text-sm text-zinc-950">
-                </div>
-                <button type="submit" class="rounded-xl border border-zinc-300 bg-zinc-50 px-3 py-2 text-sm font-semibold text-zinc-700">Filter</button>
-            </form>
-
-            <div class="overflow-x-auto rounded-2xl border border-zinc-200">
-                <table class="min-w-full text-sm">
-                    <thead class="bg-zinc-50 text-zinc-600">
-                        <tr>
-                            <th class="px-4 py-3 text-left">Profile</th>
-                            <th class="px-4 py-3 text-left">Email</th>
-                            <th class="px-4 py-3 text-left">Phone</th>
-                            <th class="px-4 py-3 text-right">Actions</th>
-                        </tr>
-                    </thead>
-                    <tbody class="divide-y divide-zinc-200">
-                        @forelse($members as $member)
-                            <tr>
-                                <td class="px-4 py-3 text-zinc-800">
-                                    {{ trim((string) ($member->first_name . ' ' . $member->last_name)) ?: ('Profile #' . $member->id) }}
-                                </td>
-                                <td class="px-4 py-3 text-zinc-700">{{ $member->email ?: '—' }}</td>
-                                <td class="px-4 py-3 text-zinc-700">{{ $member->phone ?: '—' }}</td>
-                                <td class="px-4 py-3 text-right">
-                                    <div class="inline-flex gap-2">
-                                        <a href="{{ route('marketing.customers.show', $member) }}" wire:navigate class="inline-flex rounded-full border border-zinc-300 bg-zinc-50 px-3 py-1 text-xs font-semibold text-zinc-700">Open</a>
-                                        <form method="POST" action="{{ route('marketing.groups.members.remove', [$group, $member]) }}">
-                                            @csrf
-                                            @method('DELETE')
-                                            <button type="submit" class="inline-flex rounded-full border border-rose-300/35 bg-rose-100 px-3 py-1 text-xs font-semibold text-rose-900">
-                                                Remove
-                                            </button>
-                                        </form>
-                                    </div>
-                                </td>
-                            </tr>
-                        @empty
-                            <tr>
-                                <td colspan="4" class="px-4 py-8 text-center text-zinc-500">No members currently in this group.</td>
-                            </tr>
-                        @endforelse
-                    </tbody>
-                </table>
-            </div>
-            <div>
-                {{ $members->links() }}
-            </div>
-        </section>
+            </details>
+        </div>
     </div>
 </x-layouts::app>
-
