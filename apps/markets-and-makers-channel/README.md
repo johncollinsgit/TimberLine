@@ -9,6 +9,12 @@ Keep these two registrations separate. Never paste client secrets in the reposit
 
 Use the Partner configuration with `--config partner` in an isolated test environment first. Set its launch and webhook URLs to that environment before testing. One deployment serves one registration. Switching registration changes the session audience, signature key and shop connection identifiers. Existing QA tokens cannot be carried across. Keep production on the existing configuration until owner verification, channel extension deployment, webhook validation and distribution approval are complete. Leave paid checkout disabled during setup. Verify both configurations locally with `shopify app config validate --json` and `shopify app config validate --config partner --json`.
 
+## Merchant data and consent
+
+Before connecting, the approved owner must separately accept the [merchant data agreement](https://marketsandmakers.com/policies/merchant-data). The same rule applies from Shopify and the maker workspace. The server checks the permanent domain, owner and document digest. Opening the form, starting setup and agreeing to commission terms never create data consent. The encrypted receipt contains the exact accepted version and is available in Shopify settings. For changed terms, the original owner can resume an existing connection there or use a fresh Shopify handoff. Disconnect remains available.
+
+Follow [privacy operations](../../docs/operations/Markets-and-Makers-submission-checklist.md#privacy-operations) for the 30-day workflow. For material changes, add a new immutable agreement document, change the version and test renewal. Never generate acceptance on a merchant's behalf.
+
 ## Connect a maker
 
 1. In Shopify admin, open Markets & Makers and choose **Connect my maker profile**. Continue to the marketplace, sign in or create a maker profile, and explicitly select the approved profile for the displayed shop. Return to Shopify to confirm. This path needs no Everbranch tenant or retail integration. Existing Everbranch retail owners can still start from **Connected store products**.
@@ -20,11 +26,11 @@ A renewed grant stays tied to the same permanent shop and maker. An uninstall cl
 
 ## Direct shop commissions
 
-Direct channel checkout defaults to discovery only. For a paid release, configure Shopify App Pricing with the USD usage meter `markets_makers_commission_cent` priced at $0.01 per unit with no flat fee, tiers, free allowance or discount. Configure the actual Partner ID and token (`MARKETPLACE_SHOPIFY_PARTNER_ID` and `MARKETPLACE_SHOPIFY_PARTNER_TOKEN`). The separate `MARKETPLACE_SHOPIFY_PAID_ENABLED` flag defaults off. Confirm the maker has accepted the correct active pricing contract before opening paid sales. Development stores remain test-only. Commercial release requires Shopify distribution and metering approval.
+Direct channel checkout defaults to discovery only. Shopify App Pricing is enabled with the USD usage meter `markets_makers_commission_cent` priced at $0.01 per unit with no flat fee, tiers, free allowance or discount. Configure the actual Partner ID and token (`MARKETPLACE_SHOPIFY_PARTNER_ID` and `MARKETPLACE_SHOPIFY_PARTNER_TOKEN`). The separate `MARKETPLACE_SHOPIFY_PAID_ENABLED` flag defaults off. Confirm the maker has accepted the correct active pricing contract before opening paid sales. Development stores remain test-only. Commercial release requires Shopify distribution and metering approval.
 
 For an attributed, verified paid receipt, the service calculates commission on net merchandise. New Shopify checkout snapshots set the additional per-item fee to zero. The usage worker posts only the delta for that receipt. Retries use the same permanent Shopify billing idempotency key. Partial and full refunds can generate negative usage. Tax-inclusive or ambiguous refunds stay in review. An App Events HTTP 202 is a submitted event. Verify the billing result in Shopify and reconcile partner payouts before recognizing cash. [Shopify App Pricing usage billing](https://shopify.dev/docs/apps/launch/billing/shopify-app-pricing/subscription-billing/setup-usage-charges)
 
-The Partner pricing draft is `markets-makers` with no subscription fee. The invoice event is **Sales commission**. One unit represents one calculated commission cent. At the standard 10% rate, a $40 eligible sale produces 400 units ($4). At the verified Retail rate of 7.5%, the same sale produces 300 units ($3). A $10 merchandise refund reduces those figures by 100 and 75 units respectively. Confirm the active policy and agreement match the listing before enabling pricing. Development-store orders bypass the usage worker, so a successful test refund alone cannot prove metering.
+The published Partner plan is `markets-makers` with no subscription fee. The invoice event is **Sales commission**. One unit represents one calculated commission cent. At the standard 10% rate, a $40 eligible sale produces 400 units ($4). At the verified Retail rate of 7.5%, the same sale produces 300 units ($3). A $10 merchandise refund reduces those figures by 100 and 75 units respectively. Confirm the active policy and agreement match the listing before enabling paid checkout. Development-store orders bypass the usage worker, so a successful test refund alone cannot prove metering.
 
 ## Shopify admin experience
 
@@ -41,7 +47,7 @@ On a disposable installation, verify that **Connection settings → Disconnect m
 1. Use an isolated Partner runtime and a disposable merchant with a dedicated, approved maker identity. Verify a first install, a signed embedded session, app reopening, removal and reinstallation. Keep the production QA registration and credentials separate.
 2. Verify signed deliveries of `customers/data_request`, `customers/redact` and `shop/redact` on the review host. Expect 2xx for valid requests and 401 for invalid signatures. Check the privacy queue, duplicate delivery handling and fulfillment. When a customer ID is missing, the queue stores the email lookup encrypted in `customer_email_encrypted`. Never print decrypted lookups in logs or tickets.
 3. Exercise publishing, bulk edits, checkout, attribution and a refund through the review installation. Confirm the reduced order webhook fields still identify the checkout. Review the protected customer data request against actual operating controls.
-4. Test the draft usage plan independently. Confirm subscription approval and rejection, renewal after reinstall, metered events and credits before switching pricing. Keep credentials out of instructions and recordings. Confirm reviewer access works from a clean session.
+4. The published plan passed the development subscription and meter checks. Repeat the test when pricing changes. Confirm a real paid subscription only after production authorization.
 
 ## Development store verification
 
@@ -51,7 +57,7 @@ The development preview granted `read_product_listings` and `read_publications`,
 
 `shopify app config validate` checks the app configuration locally. `shopify app dev --store evergrove-markets-makers-channel-qa.myshopify.com` applies a preview to that development store. The QA configuration includes the four order and refund topics. Release the matching merchant-facing app version through the normal release process when the receiving endpoints are available. Public Shopify distribution and protected customer data approvals follow the app’s Shopify account settings.
 
-The Modern Forestry pilot remains parked. Its retail grant and production catalog are separate from this installation and QA store.
+Modern Forestry’s catalog is live for browsing through its existing Retail connection. Its channel checkout and paid billing remain off. Modern Forestry uses the standard 10% merchandise commission as of December 17, 2026. Its store connection is separate from seller fee eligibility and the QA installation.
 
 [Shopify channel configuration](https://shopify.dev/docs/apps/build/sales-channels/channel-connections) · [Order attribution](https://shopify.dev/docs/apps/build/sales-channels/order-attribution) · [Managed app permissions](https://shopify.dev/docs/apps/build/authentication-authorization/manage-access-scopes)
 

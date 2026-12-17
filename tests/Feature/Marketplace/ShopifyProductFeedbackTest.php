@@ -15,10 +15,15 @@ beforeEach(function () {
     config(['evergrove_channel.app_id' => '461063225345', 'evergrove_channel.client_id' => 'partner-fixture', 'evergrove_channel.client_secret' => 'test-only']);
     $this->domain = 'mm-feedback-fixture.myshopify.com';
     $maker = Maker::create(['name' => 'Clay Studio', 'slug' => 'mm-feedback', 'status' => 'approved', 'city' => 'Easley', 'story' => 'A fixture.']);
+    $owner = \App\Models\Marketplace\Identity::create(['email' => 'feedback-owner@example.test', 'active' => true]);
+    $maker->memberships()->create(['identity_id' => $owner->id, 'role' => 'owner', 'active' => true]);
+    $agreement = \App\Services\Marketplace\ChannelAgreement::accept($maker, $owner->id, $this->domain, [
+        'data_agreement' => 1, 'agreement_store' => $this->domain, 'agreement_digest' => \App\Services\Marketplace\ChannelAgreement::digest(),
+    ], []);
     $this->install = Operation::create([
         'kind' => 'mm_direct_store_install', 'subject_id' => $maker->id, 'status' => 'connected',
         'uuid' => Uuid::uuid5(Uuid::NAMESPACE_URL, 'markets-and-makers-hosted-channel:partner-fixture:'.$this->domain)->toString(),
-        'payload' => ['domain' => $this->domain, 'maker_id' => $maker->id, 'installed_at' => now()->timestamp, 'shop_gid' => 'gid://shopify/Shop/23',
+        'payload' => [...$agreement, 'owner_id' => $owner->id, 'domain' => $this->domain, 'maker_id' => $maker->id, 'installed_at' => now()->timestamp, 'shop_gid' => 'gid://shopify/Shop/23',
             'publication_gid' => 'gid://shopify/Publication/30', 'channel_gid' => 'gid://shopify/Channel/80', 'mode' => 'test',
             'access_token' => 'fixture-offline', 'storefront_token' => 'fixture-storefront', 'expires_at' => now()->addHour()->timestamp],
     ]);

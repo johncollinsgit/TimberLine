@@ -1,5 +1,6 @@
 <?php
 
+use App\Support\EverbranchTransport;
 use App\Support\Tenancy\SessionCookieDomain;
 use Illuminate\Support\Str;
 
@@ -61,7 +62,7 @@ return [
     |
     */
 
-    'encrypt' => env('SESSION_ENCRYPT', false),
+    'encrypt' => EverbranchTransport::production((string) env('APP_ENV'), (string) env('APP_URL')) || env('SESSION_ENCRYPT', false),
 
     /*
     |--------------------------------------------------------------------------

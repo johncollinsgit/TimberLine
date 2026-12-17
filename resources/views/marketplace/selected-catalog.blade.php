@@ -12,7 +12,22 @@
         <h1>Shopify</h1>
         <a class="text-link" href="{{ route('marketplace.public.maker', ['slug'=>$maker->slug, 'section'=>'products', 'visitor'=>1]) }}">View my shop</a>
     </header>
+    @foreach(\App\Services\Marketplace\ChannelAgreement::receipts($maker->id)->get() as $receipt)
+        <a class="text-link" href="{{ route('marketplace.public.channel.agreement-receipt', [$maker->id, $receipt->uuid]) }}">Download agreement receipt · {{ $receipt->payload['domain'] }} · {{ $receipt->created_at->format('M j, Y') }}</a>
+    @endforeach
     @foreach($direct as $connection)
+    @if(app(\App\Services\Marketplace\EvergroveChannelInstallation::class)->state($connection->payload['domain']) === 'agreement_required')
+        <section class="ms-status">
+            <h2>Review your store agreement</h2>
+            <p>Shopify updates are paused. The owner who connected this shop can resume them here. Billing and checkout stay unchanged.</p>
+            <form method="post" class="stack" action="{{ route('marketplace.public.channel.renew', [$maker->id, $connection->id]) }}">@csrf
+                @include('marketplace.partials.channel-consent', ['domain' => $connection->payload['domain']])
+                <button class="button">Accept and resume updates</button>
+            </form>
+            <a class="text-link" href="https://admin.shopify.com/store/{{ Str::before($connection->payload['domain'], '.') }}/apps/{{ config('evergrove_channel.client_id') }}">Manage connection in Shopify</a>
+        </section>
+        @continue
+    @endif
     <section class="ms-status"><h2>Sales channel connected</h2>
         <p>{{ $connection->payload['domain'] }}</p>
         <p>Publish products to this channel in Shopify, then choose which options to share here.</p>
@@ -46,7 +61,7 @@
                         <p>Paid checkout is off until Shopify billing is verified.</p>
                     @endif
                 @elseif(app(\App\Services\Marketplace\EvergroveChannelInstallation::class)->enabled())
-                    <details class="ms-channel" @if(in_array($channel,['prepared','expired'], true) || !$domain || $channel === 'unlinked') open @endif>
+                    <details class="ms-channel" @if(in_array($channel,['prepared','expired','agreement_required'], true) || !$domain || $channel === 'unlinked') open @endif>
                         <summary>Shopify sales channel <span>{{ match ($channel) { 'prepared'=>'Waiting for Shopify', 'expired'=>'Request expired', 'unavailable'=>'Check store access', default=>'Set up' } }}</span></summary>
                         @if(!$maker->tenant_id)
                             <p>Check the store name in Shopify, then tap Connect my maker profile in Markets &amp; Makers.</p>
@@ -54,7 +69,9 @@
                         @elseif(!$domain || $channel === 'unavailable')
                             <p>Check your retail store under <a class="text-link" href="{{ route('marketplace.public.maker.dashboard',['id'=>$maker->id,'tab'=>'connection']) }}">Everbranch connection</a>.</p>
                         @else
-                            @if($channel === 'prepared')
+                            @if($channel === 'agreement_required')
+                                <p>Review the merchant data agreement to resume Shopify updates.</p>
+                            @elseif($channel === 'prepared')
                                 <p>Finish approval in Shopify, then <a class="text-link" href="{{ route('marketplace.public.selected-catalog',$maker->id) }}">check connection</a>. If a fresh link fails, the app publisher needs to check availability for this store.</p>
                             @elseif($channel === 'expired')
                                 <p>The 30-minute approval window ended. Start a new request while signed into the store above.</p>
@@ -62,6 +79,7 @@
                                 <p>Approve access in Shopify. Checkout has separate terms.</p>
                             @endif
                             <form class="ms-approve" method="post" action="{{ route('marketplace.public.channel.prepare', $maker->id) }}">@csrf
+                                @include('marketplace.partials.channel-consent')
                                 <button class="button" type="submit" name="connect" value="1">{{ in_array($channel,['prepared','expired'],true) ? 'Retry in Shopify' : 'Connect Shopify' }}</button>
                             </form>
                         @endif

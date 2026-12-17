@@ -59,7 +59,7 @@ beforeEach(function () {
         if ($request->url() === 'https://api.shopify.com/auth/access_token') {
             return Http::response(['access_token' => 'fixture-billing']);
         }
-        if ($request->url() === 'https://api.shopify.com/app/unstable/events') {
+        if ($request->url() === 'https://api.shopify.com/app/2026-10/events') {
             expect($request->hasHeader('Authorization', 'Bearer fixture-billing'))->toBeTrue()
                 ->and($request['event_handle'])->toBe(ShopifyChannelCommission::METER)->and($request['shop_id'])->toBe('gid://shopify/Shop/112');
             $state->events[] = $request->data();
@@ -285,9 +285,11 @@ it('shows held billing corrections separately from order allocation issues to HQ
     $this->actingAs($user)->get($url)->assertOk()->assertSee('Refund needs review')->assertSee('#held')->assertDontSee('#unrelated');
 });
 
-it('requires approved billing and launch for a Retail workspace and meters commission only once, excluding card fees', function () {
+it('requires approved billing and launch and meters only the agreed commission once, excluding card fees', function (bool $retail, int $expected) {
     $domain = $this->row->shop_domain;
-    $this->maker->update(['private_details' => ['retail_fee_benefit' => ['verified_by' => 17, 'expires_at' => now()->addMonth()->toIso8601String()]]]);
+    if ($retail) {
+        $this->maker->update(['private_details' => ['retail_fee_benefit' => ['verified_by' => 17, 'expires_at' => now()->addMonth()->toIso8601String()]]]);
+    }
     $install = Operation::create(['kind' => 'mm_hosted_store_install', 'uuid' => Str::uuid(), 'subject_id' => $this->row->shopify_store_id, 'status' => 'connected',
         'payload' => ['maker_id' => $this->maker->id, 'tenant_id' => $this->maker->tenant_id, 'domain' => $domain, 'mode' => 'live']]);
     $config = config('marketplace.order_channels');
@@ -314,12 +316,12 @@ it('requires approved billing and launch for a Retail workspace and meters commi
     ($this->send)()->assertNoContent();
     $receipt = Operation::where('kind', MarketplaceHostedShopify::FEE)->sole();
     $bill = Operation::where('kind', 'mm_direct_commission')->sole();
-    expect($receipt->result['fee_cents'])->toBe(300)->and($bill->subject_id)->toBe($receipt->id)
+    expect($receipt->result['fee_cents'])->toBe($expected)->and($bill->subject_id)->toBe($receipt->id)
         ->and($bill->payload['shop_id'])->toBe('gid://shopify/Shop/112')->and(Order::count())->toBe(0);
     $billing = app(ShopifyChannelCommission::class);
     $billing->reconcile($bill->id);
     $billing->reconcile($bill->id);
-    expect($bill->fresh()->result['submitted_cents'])->toBe(300);
+    expect($bill->fresh()->result['submitted_cents'])->toBe($expected);
     $this->travel(1)->minute();
     $this->state->payment = 'REFUNDED';
     $this->state->units = 0;
@@ -331,9 +333,14 @@ it('requires approved billing and launch for a Retail workspace and meters commi
     $billing->reconcile($bill->id);
     $billing->reconcile($bill->id);
     expect($receipt->fresh()->status)->toBe('reversed')->and($bill->fresh()->result['submitted_cents'])->toBe(0)
-        ->and($bill->fresh()->status)->toBe('submitted')->and(array_column(array_column($this->state->events, 'attributes'), 'value'))->toBe([300, -300])
+        ->and($bill->fresh()->status)->toBe('submitted')->and(array_column(array_column($this->state->events, 'attributes'), 'value'))->toBe([$expected, -$expected])
         ->and(array_unique(array_column($this->state->events, 'idempotency_key')))->toHaveCount(2);
-});
+    $stored = Checkout::sole();
+    expect($stored->provider_order_gid)->toStartWith('mm:')
+        ->and($stored->getRawOriginal('provider_cart'))->not->toContain('gid://shopify/Order/')
+        ->and($stored->provider_cart['order_gid'])->toBe('gid://shopify/Order/100')
+        ->and($stored->provider_cart)->not->toHaveKey('url');
+})->with(['standard' => [false, 400], 'active Retail benefit' => [true, 300]]);
 
 it('shows separate commission and processing amounts on the native payout examples', function () {
     $this->get($this->base.'/seller-fees')->assertOk()->assertSee('$43.25')->assertSee('$44.50')
@@ -412,4 +419,27 @@ it('discards unrelated order references and processes a matching refund before a
     $fee = Operation::where('kind', MarketplaceHostedShopify::FEE)->sole();
     expect(Checkout::sole()->status)->toBe('refunded')->and($fee->status)->toBe('reversed')
         ->and($fee->result['fee_cents'])->toBe(0)->and(Operation::where('kind', 'mm_direct_commission')->count())->toBe(0);
+});
+
+it('expires only abandoned channel carts and finished deliveries and preserves pending investigations', function () {
+    ($this->buy)()->assertRedirect();
+    $checkout = Checkout::sole();
+    $paid = $checkout->replicate();
+    $paid->forceFill(['uuid' => (string) Str::uuid(), 'status' => 'paid', 'paid_at' => now()])->save();
+    $other = $checkout->replicate();
+    $other->forceFill(['uuid' => (string) Str::uuid(), 'provider' => 'native'])->save();
+    $event = PaymentEvent::create(['provider' => MarketplaceHostedShopify::PROVIDER, 'merchant_key' => $this->row->shop_domain,
+        'event_id' => (string) Str::uuid(), 'payload_hash' => hash('sha256', 'fixture'), 'payload' => [], 'status' => 'failed']);
+    $done = $event->replicate();
+    $done->forceFill(['event_id' => (string) Str::uuid(), 'status' => 'processed', 'processed_at' => now()])->save();
+    $privacy = app(\App\Services\Marketplace\ChannelPrivacy::class);
+    $this->travel(28)->days();
+    $privacy->prune();
+    expect(Checkout::count())->toBe(3)->and(PaymentEvent::count())->toBe(2);
+    $this->travel(3)->days();
+    $privacy->prune();
+    expect(Checkout::count())->toBe(3)->and(PaymentEvent::sole()->id)->toBe($event->id);
+    $event->update(['status' => 'processed', 'processed_at' => now()]);
+    $privacy->prune();
+    expect(Checkout::orderBy('id')->pluck('id')->all())->toBe([$paid->id, $other->id])->and(PaymentEvent::count())->toBe(1);
 });

@@ -1,8 +1,8 @@
 # Markets & Makers · Shopify submission checklist
 
-[Back to the Mac handoff](../../START-HERE.md) · **Review snapshot from December 16, 2026**
+[Back to the Mac handoff](../../START-HERE.md) · **Updated December 17, 2026**
 
-**Draft.** Shopify's automated common-error checks passed. The English listing still flagged **Pricing plans**, the protected data form had 0 of 9 answers certified, and the final requirements box was unchecked. **Submit for review** was disabled. Live channel billing and checkout remained off. Recheck Shopify before acting on this snapshot.
+**Draft.** The Partner app now has one published public plan. Shopify confirmed the English listing and the automated common-error checks. The protected data draft and final requirements review still gate submission. A plan going live does not authorize paid checkout for a store.
 
 In Chrome open [Shopify Partners](https://partners.shopify.com/) with the Evergrove Software organization. Choose **Markets & Makers** (public Partner app, handle `markets-makers-1`) and open **Distribution → App Store**. Use the same app in the [Dev Dashboard](https://dev.shopify.com/dashboard) for versions, logs and protected customer data. Version 3 targeted the isolated review environment. Keep the separate QA registration and retail storefront intact.
 
@@ -14,44 +14,55 @@ In Chrome open [Shopify Partners](https://partners.shopify.com/) with the Evergr
 | Reviewer access | A fresh reviewer sign-in succeeded. Use Shopify's private reviewer fields for account access. |
 | Product sharing | Connected Juniper Clay Studio, browsed products, selected a $20 test item and saw one shared product in Shopify. Its shopper page and the sales statement opened. No order was placed in this test. |
 | Disconnect | The owner disconnected the development shop. Shopify offered a new connection, the product page became unavailable and the review database showed zero connected installations, visible products and saved catalog snapshots. |
-| Catalog upkeep | The review copy has a five-minute refresh limited to the test maker and verified development shops. Configuration and an idle run passed. A full scheduled refresh with a connected shop has yet to be observed. |
+| Catalog upkeep | The five-minute development-shop refresh retrieved 23 variants and left all unselected options private. Confirm again after agreement acceptance. |
 | Listing | A 30-second promo and a 3:41 reviewer walkthrough persisted after reload. The earlier image recommendation cleared. |
-| Privacy intake | Signed synthetic data access, customer deletion and shop deletion requests returned HTTP 204. An invalid signature returned 401. The three synthetic requests were marked for manual follow-up. |
+| Privacy intake | Signed synthetic data access, customer deletion and shop deletion requests returned HTTP 204. An invalid signature returned 401. The synthetic queue was reviewed and closed. The local request drill also verified duplicates, retrieval, scoped deletion and replay safety. |
 
 **The review account is for catalog testing.** The seller’s **Test Shopify** button checks paid-sales readiness and cannot pass with billing disabled. The walkthrough shows a separate development-store purchase and refund. It does not prove automatic billing on this release.
 
 ## Pricing and billing
 
-The draft `markets-makers` plan has no monthly fee. The sales commission meter `markets_makers_commission_cent` charges $0.01 per unit, one unit per cent of calculated commission. The [seller fees](https://marketsandmakers.com/seller-fees) cover eligible merchandise at 10% standard or 7.5% for verified Everbranch Retail makers including Modern Forestry. Exclude shipping and tax, account for card processing separately and reduce commission for merchandise refunds.
+The published `markets-makers` plan has no monthly fee. The sales commission meter `markets_makers_commission_cent` charges $0.01 per unit, one unit per cent of calculated commission. The [seller fees](https://marketsandmakers.com/seller-fees) cover eligible merchandise at 10% standard or 7.5% while a verified Everbranch Retail fee benefit is active. As of December 17, 2026, Modern Forestry uses the **standard 10%** rate. Its Retail catalog connection stays active. Exclude shipping and tax, account for card processing separately and reduce commission for merchandise refunds.
 
-| Example | Standard 10% | Verified Retail 7.5% |
+| Example | Standard 10% (Modern Forestry) | Active Retail benefit 7.5% |
 |---|---:|---:|
 | $40 merchandise sale | $4.00 | $3.00 |
 | $10 merchandise refund | −$1.00 | −$0.75 |
 | Net commission | $3.00 | $2.25 |
 
-The development shop approved a free test subscription and returned to the app. Shopify logged success for manual +1 and −1 meter events, net $0. Automated order-to-meter billing still needs verification.
+The Partner development store approved the free test subscription and returned to the app. The temporary, owner-approved Partner API client confirmed the subscription and was revoked. The development subscription has zero effective charges. A zero-priced test entitlement cannot authorize live billing.
 
-- [ ] Check the [Partner API subscription query](https://shopify.dev/docs/api/partner/2026-07/active-subscription) and [pricing migration](https://shopify.dev/docs/apps/launch/billing/shopify-app-pricing/migrating-to-shopify-app-pricing) against Shopify's currently supported version. No Partner API client was available at the last check. Get specific owner approval for any organization-wide **Manage apps** access. Use secure storage and revoke temporary access when finished.
-- [ ] Verify `activeSubscription` server-side for the actual shop, plan, billing cycle, currency, unit amount and event handle. Verify trial and discount handling. Keep paid checkout unavailable when proof is missing or stale.
-- [ ] Verify the ongoing subscription check and seller flow before any pricing migration. Check the published plan, rate explanation and listing error afterward. Use test billing only during QA.
-- [ ] Verify exactly-once commission posting and reversal through the app, including duplicate or delayed webhook deliveries. Record the resulting meter and ledger balances.
+- [x] Verified the Partner API check against 2026-10 and the [migration checklist](https://shopify.dev/docs/apps/launch/billing/shopify-app-pricing/migrating-to-shopify-app-pricing). No public or private legacy plans were configured.
+- [x] The $20 test sale and refund restored inventory from 3 to 2 to 3. The local commission went from $2 to zero. In the [billing event log](https://dev.shopify.com/dashboard/255342948/apps/461063225345/logs), the corresponding +200 and −200 test events each showed SUCCESS once, net zero. Exact retries on the 2026-10 endpoint returned 202 without additional ledger entries. Test orders are deliberately excluded from the commercial worker.
+- [x] Enabled Shopify App Pricing and saved the English listing. Verified one public plan, the invoice name, Sales commission, both rates, refunds and the seller fees URL on reload. No outside billing approval was claimed.
+- [x] Automated tests with simulated provider responses cover the signed checkout-to-worker path, duplicates, rate eligibility, stale proof and reversals. These tests do not establish actual settlement.
+- [ ] Before paid activation, use an approved, securely managed production Partner credential and verify the real shop, app, cycle, currency, no trial or discount and exact $0.01 meter. Reconcile an actual statement before treating an event as collected revenue. Never reuse test credentials.
 
 ## Protected customer data
 
-Open **Settings → Protected customer data** for the Partner app. The draft requested Level 1 access for app functionality. It did not request separate buyer names, addresses, emails or phone numbers. Order access still needs review. Verify every answer with the responsible owner and supporting evidence. Keep private evidence outside Git.
+[Shopify’s form](https://dev.shopify.com/dashboard/255342948/apps/461063225345/settings/protected_customer_data) requests Level 1 app functionality only. Leave name, address, phone and email access unrequested. Six verified answers persisted after reload on December 17. Check the dashboard for current status before changing or submitting the draft.
 
-| Shopify question | Evidence | Still needed |
-|---|---|---|
-| 1. Minimum data | Order notifications are limited to identifiers, update time and note attributes. Refunds include order identifiers. | Check unrelated order attributes and refund IDs processed before the app verifies attribution. |
-| 2. Merchant disclosures | The review policy covered Shopify access, checkout, order matching, commissions, video attribution and privacy requests. | Compare the [public policy](https://marketsandmakers.com/policies/privacy) against the review copy. Publish approved, accurate disclosures and verify the listing link. |
-| 3. Purpose limits | The code checks store and order references and uses matched receipts for commissions and reporting. | Verify that logs, service providers and analytics use the data only as disclosed. |
-| 4. Merchant agreements | The commission terms and a link to the privacy notice are visible. | Supply an applicable privacy agreement or terms covering data handling and evidence of how merchants accept them. No executed agreement was located. |
-| 5. Customer consent | A product link can attribute a purchase to a video for 30 minutes. Playback preferences do not establish consent to attribution. | Confirm when consent is needed and test that declining it prevents the relevant processing. |
-| 6. Sale or sharing opt-outs | Some reporting uses aggregate data and rotating session identifiers. | Confirm recipients and purposes, document whether this applies, and show enforcement of applicable opt-outs. |
-| 7. Automated decisions | No customer eligibility or similarly significant decision was identified in the commission flow. | Confirm the full scope before selecting “Not applicable,” or document the customer’s opt-out process. |
-| 8. Retention and deletion | Synthetic tests covered deduplication, lookup minimization and removal of a revoked installation and snapshot. | Check residual identifiers, retention periods, named ownership, access and deletion completion, logs and backups. Verify manual follow-up through completion. |
-| 9. Encryption | The review checked HTTPS, session protection and selected encrypted fields. | Verify transport and storage coverage across application data, database connections, identifiers in privacy records, logs and backups. Document controls privately. |
+| Question | Evidence and next check |
+|---|---|
+| 1. Minimum data | Use order and refund references for attributed checkouts. Drop unrelated notifications. Request no additional customer fields. |
+| 2. Merchant disclosures | [Privacy notice](https://marketsandmakers.com/policies/privacy#shopify) and [agreement](https://marketsandmakers.com/policies/merchant-data) describe store linking, receipts, fees and optional video reporting. |
+| 3. Purpose limits | The business owner confirmed service-only use, with no sale or unrelated advertising. Check any new recipient or purpose before deployment. |
+| 4. Agreements | The authorized owner must accept the exact version for each store. A stale or absent agreement pauses access, while disconnection stays available. Verify the signed receipt in Shopify settings. |
+| 5. Consent | Reporting starts off. Verify opt-in, withdrawal, a 30-minute expiry and Global Privacy Control. Marketing and SMS consent are independent. |
+| 6. Opt-out | The owner confirmed customer choices are honored and Shopify customer data is never sold. |
+| 7. Automated decisions | Not applicable. The owner confirmed there are no automated decisions with legal or similarly significant effects. |
+| 8. Retention | Follow the [30-day workflow](#privacy-operations). Verify daily cleanup, backup rotation and closure of real requests. |
+| 9. Encryption | Verify client HTTPS, production local socket, encrypted sessions and protected fields. Require evidence for disk, logs, temporary files, snapshots, encrypted backup transfer and storage. Restricted listing and seven daily backups alone do not prove encryption. |
+
+### Privacy operations
+
+John Collins owns access and erasure through [Markets & Makers support](https://marketsandmakers.com/help). Check the restricted privacy queue daily, including the review installation while active. The scheduler reports counts only. Resolve Shopify requests within 30 days of receipt or sooner if required. Escalate unresolved cases by day 25.
+
+1. Verify the signed topic, exact shop, request and entitlement to the response. Use the protected summary for matching. Never paste identifiers, keys or request contents into logs or support tickets.
+2. Match only this store’s channel checkouts using `ChannelPrivacy::orderReferences` and the encrypted snapshot domain. Include related receipts, payment events and corrections. Check membership, support records and service providers where applicable. A customer ID alone may require confirmation from the merchant.
+3. Return the minimum verified data securely or remove the requested data. Resolve open fulfillment, disputes and required financial records individually. Record a legal basis, expiry and responsible owner for every exception. Delete unnecessary identifiers within 30 days of the last required activity. Review retained agreement records on shop redaction and clear them when no longer required.
+4. On completion use the event model to record completed status. It clears the store, order and customer lookup fields, stamps review time and retains the delivery fingerprint to suppress retries. Confirm by replay in an isolated test environment. Never close an unresolved request just because it is old.
+5. The daily `marketplace:shopify-channel-privacy` task limits abandoned checkout and processed event data. It leaves paid or unsettled orders and failed items for review. Check the daily job, purge aged logs and rotate backups within 30 days. Reapply erasures in isolation before restoring service.
 
 [Shopify’s protected data requirements](https://shopify.dev/docs/apps/launch/protected-customer-data#requirements) explain when each control applies. No actual customer data was used in the review tests.
 
@@ -59,8 +70,8 @@ Open **Settings → Protected customer data** for the Partner app. The draft req
 
 The earlier local self-review covered 45 checks, with 37 likely passes and eight items to investigate. The focused test suite passed 117 tests with 2,168 assertions at `843e8299`. Those results cover a subset of the [App Store requirements](https://shopify.dev/docs/apps/launch/shopify-app-store/app-store-requirements). See the [combined build results](../../START-HERE.md#four-failing-tests) before using those numbers.
 
-- [ ] Reinstall with third-party cookies blocked. Verify owner confirmation, stale uninstall handling, warning recovery, suspension and disconnect.
-- [ ] Confirm the five-minute scheduled refresh with a connected development shop. Show that unselected products remain private.
+- [x] Reinstalled the QA store with third-party cookies blocked and tested disconnect. Repeat the connection after the owner accepts the current data agreement.
+- [x] Verified a full scheduled refresh on the development shop with unselected products private.
 - [ ] Test Shop Pay handoff and ordinary checkout independently. Repeat the development purchase, refund, inventory restoration and commission checks on the combined build.
 - [ ] Verify signed privacy callbacks and complete the manual follow-up workflow. Resolve pricing and all applicable privacy questions before confirming the final requirements.
 - [ ] Rehearse the entire reviewer journey against the listing, test account and current version. Confirm that the intended registration, callback URLs and webhook destinations match the environment.

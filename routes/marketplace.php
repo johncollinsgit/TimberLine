@@ -178,6 +178,9 @@ if (config('marketplace.host')) {
             Route::post('/maker/{id}/messages/{threadId}', 'makerAction')->whereNumber(['id', 'threadId'])->middleware('throttle:24,1,mm-maker-chat')->name('maker.conversation.send');
         });
         Route::get('/makers/{slug}/photos/{photo}', [\App\Http\Controllers\Marketplace\MakerPhotoController::class, 'show'])->whereUuid('photo')->name('maker.photo');
+        Route::get('/policies/merchant-data', [EvergroveChannelController::class, 'agreement'])->name('channel.agreement');
+        Route::post('/maker/{id}/store-catalog/agreements/{installation}', [EvergroveChannelController::class, 'renew'])->whereNumber(['id', 'installation'])->middleware('throttle:10,1')->name('channel.renew');
+        Route::get('/maker/{id}/store-catalog/agreements/{reference}', [EvergroveChannelController::class, 'receipt'])->whereNumber('id')->whereUuid('reference')->name('channel.agreement-receipt');
         Route::get('/policies/{type}', [StorefrontController::class, 'policy'])->name('policy');
         Route::post('/policies/privacy/shopify-video', [StorefrontController::class, 'shopifyVideoChoice'])->middleware('throttle:20,1,mm-shopify-video')->name('policy.shopify-video');
         require __DIR__.'/marketplace-labels.php';
