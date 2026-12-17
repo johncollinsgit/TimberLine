@@ -33,10 +33,17 @@ class SelfServiceStandardPurchaseService
         private TenantBillingReceiptLedger $receipts,
     ) {}
 
+    private function storePortalConfiguration(): ?string
+    {
+        $configuration = (string) config('self_service_purchase.store_portal_configuration');
+
+        return preg_match('/^bpc_[a-zA-Z0-9]+$/D', $configuration) ? $configuration : null;
+    }
+
     public function readiness(string $offerKey = 'standard'): array
     {
         $reasons = [];
-        if ($offerKey === 'store' && ! config('self_service_purchase.store_enabled', false)) {
+        if ($offerKey === 'store' && (! config('self_service_purchase.store_enabled', false) || ! $this->storePortalConfiguration())) {
             $reasons[] = 'Store checkout is not open yet. Your private work stays saved.';
         }
         if (! config('self_service_purchase.enabled')) {
@@ -75,14 +82,25 @@ class SelfServiceStandardPurchaseService
             $this->verifyAccount($intent);
             $returnUrl = 'https://'.trim((string) config('tenancy.landlord.primary_host', 'app.theeverbranch.com'))
                 .route('self-service.purchase', ['tenant' => $tenant->slug], false);
-            $key = 'everbranch-portal:'.hash('sha256', $intent['id'].'|'.$actor->id.'|'.intdiv(now()->timestamp, 60));
-            $response = $this->request()->withHeaders(['Idempotency-Key' => $key])->post($this->base().'/v1/billing_portal/sessions', [
-                'customer' => $customer, 'return_url' => $returnUrl,
-            ]);
+            $params = ['customer' => $customer, 'return_url' => $returnUrl];
+            $offer = SelfServiceOffer::keyForQuote((array) ($intent['quote'] ?? []));
+            if ($offer === 'store') {
+                $configuration = $this->storePortalConfiguration();
+                if (! $configuration) {
+                    return $this->failure('Store billing controls are temporarily unavailable. Your subscription is unchanged.');
+                }
+                $params['configuration'] = $configuration;
+            } elseif ($offer !== 'standard') {
+                return $this->failure('Review your original billing plan before opening billing controls.');
+            }
+            $scope = $intent['id'].'|'.$actor->id.'|'.intdiv(now()->timestamp, 60);
+            $key = 'everbranch-portal:'.hash('sha256', $scope.(isset($params['configuration']) ? '|'.$params['configuration'] : ''));
+            $response = $this->request()->withHeaders(['Idempotency-Key' => $key])->post($this->base().'/v1/billing_portal/sessions', $params);
             $session = (array) $response->json();
             $url = (string) ($session['url'] ?? '');
             if ($response->failed() || ($session['object'] ?? '') !== 'billing_portal.session'
-                || ($session['customer'] ?? '') !== $customer || (bool) ($session['livemode'] ?? false) !== $intent['livemode']
+                || ($session['customer'] ?? '') !== $customer || ($session['livemode'] ?? null) !== $intent['livemode']
+                || (isset($params['configuration']) && ($session['configuration'] ?? null) !== $params['configuration'])
                 || parse_url($url, PHP_URL_SCHEME) !== 'https' || parse_url($url, PHP_URL_HOST) !== 'billing.stripe.com'
                 || ! in_array(parse_url($url, PHP_URL_PORT), [null, 443], true)
                 || parse_url($url, PHP_URL_USER) !== null || parse_url($url, PHP_URL_PASS) !== null) {
@@ -695,6 +713,25 @@ class SelfServiceStandardPurchaseService
         $tax = $checkout ? $this->get('/v1/tax/settings') : ['status' => 'active'];
         if (($tax['status'] ?? '') !== 'active') {
             throw new \RuntimeException('Stripe automatic tax settings are not active.');
+        }
+        if ($checkout && SelfServiceOffer::keyForQuote($intent['quote']) === 'store') {
+            $this->verifyStorePortal($intent['livemode']);
+        }
+    }
+
+    private function verifyStorePortal(bool $live): void
+    {
+        $configuration = $this->storePortalConfiguration();
+        $portal = $configuration ? $this->get('/v1/billing_portal/configurations/'.$configuration) : [];
+        if (! $configuration || ($portal['id'] ?? '') !== $configuration
+            || ($portal['livemode'] ?? null) !== $live || ($portal['active'] ?? null) !== true
+            || ($live && ($portal['is_default'] ?? null) !== false)
+            || data_get($portal, 'features.invoice_history.enabled') !== true
+            || data_get($portal, 'features.payment_method_update.enabled') !== true
+            || data_get($portal, 'features.subscription_cancel.enabled') !== true
+            || data_get($portal, 'features.subscription_cancel.mode') !== 'at_period_end'
+            || data_get($portal, 'features.subscription_update.enabled') !== false) {
+            throw new \RuntimeException('Store billing controls need review before checkout.');
         }
     }
 
