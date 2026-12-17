@@ -399,7 +399,9 @@ test('a pilot owner can retry Shopify while retaining the retail store and keepi
     expect(fn () => $this->install->prepare($this->maker, 999))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
     expect($this->install->prepare($this->maker, $owner->id))->toContain('/oauth/install?client_id=');
     expect($this->install->state($this->shop))->toBe('prepared');
-    $pending->update(['payload' => [...$pending->fresh()->payload, 'confirm_by' => now()->subMinute()->timestamp]]);
+    $pending->refresh();
+    $pending->update(['payload' => [...$pending->payload, 'confirm_by' => now()->subMinute()->timestamp]]);
+    expect($this->install->state($this->shop))->toBe('expired');
     $token = mmHostedSession($this->shop);
     $handle = $this->install->startFromShopify($token);
     $this->install->prepareDirect($handle, $this->maker, $owner->id);
@@ -460,7 +462,7 @@ test('embedded channel sends the connected owner to the right shop with authenti
         ->assertSee('active US market')->assertSee('USD as its store currency')->assertSee('Ready to confirm')->assertDontSee('Awaiting approval');
     $auth = ['Authorization' => 'Bearer '.mmHostedSession($this->shop)];
     $panel = $this->postJson($this->url.'/connect', [], $auth)->assertOk()->json('panel');
-    expect($panel)->toContain('Shop connected', 'Choose products', '/maker/'.$this->maker->id.'/store-catalog', 'Development store Â· Test orders only', '7.5%', 'Connection settings')
+    expect($panel)->toContain('Shop connected', 'Choose products', '/maker/'.$this->maker->id.'/store-catalog', 'Development store · Test orders only', '7.5%', 'Connection settings')
         ->not->toContain('fixture-admin', 'Renew connection', 'Checkout is off');
     config(['evergrove_channel.handle' => 'markets-makers-1', 'evergrove_channel.paid_enabled' => true]);
     $this->get($home)->assertOk()->assertSee('/charges/markets-makers-1/pricing_plans')->assertDontSee('/charges/markets-makers/pricing_plans');

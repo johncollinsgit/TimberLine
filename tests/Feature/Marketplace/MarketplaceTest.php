@@ -101,7 +101,9 @@ test('Shopify privacy disclosures and the request link remain public alongside a
         ->assertSeeText('calculate commissions')
         ->assertSeeText('Access and deletion requests')
         ->assertSee('href="'.$site.'/help">Help &amp; Support</a>', false);
-    $this->get($site.'/help')->assertOk()->assertSeeText('Sign in to contact support');
+    $this->get($site.'/help')->assertOk()
+        ->assertSeeText('Sign in to send a private request and get a reference number.')
+        ->assertSee('href="'.route('marketplace.public.account').'">Sign in</a>', false);
     $this->assertDatabaseCount('marketplace_settings', 0);
 
     app(MarketplaceAccess::class)->settings()->update(['privacy_policy' => 'Our marketplace policy.']);

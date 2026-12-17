@@ -44,7 +44,14 @@
             <p>Latest support text for MM-{{ $support->subject_id }} · {{ match($support->status) {
                 'paused' => 'Inbox only', 'accepted' => 'Accepted by Twilio, awaiting a delivery receipt', 'delivered' => 'Delivered',
                 'undelivered', 'failed' => 'Delivery failed', 'review' => 'Delivery needs review', default => ucfirst($support->status)
-            } }}@if($support->result['error_code'] ?? null) (Twilio {{ $support->result['error_code'] }})@if((int) $support->result['error_code'] === 30034) · Sender registration required@endif@endif</p>
+            } }}
+                @if($support->result['error_code'] ?? null)
+                    (Twilio {{ $support->result['error_code'] }})
+                    @if((int) $support->result['error_code'] === 30034)
+                        · Sender registration required
+                    @endif
+                @endif
+            </p>
             @if($support->status === 'accepted')
                 <form action="{{ route('marketplace.operator.launch.receipt') }}" method="post">@csrf<button class="button secondary compact">Check delivery receipt</button></form>
             @endif
