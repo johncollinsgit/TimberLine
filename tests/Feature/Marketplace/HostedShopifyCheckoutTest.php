@@ -13,11 +13,13 @@ use App\Models\ShopifyStore;
 use App\Models\Tenant;
 use App\Services\Marketplace\HostedOrderReceipt;
 use App\Services\Marketplace\MarketplaceHostedShopify;
+use App\Services\Marketplace\ShopifyChannelCommission;
 use App\Services\Marketplace\ShopifyVideoAttribution;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
+use Tests\Support\ShopifyCommissionPlan;
 
 beforeEach(function () {
     $domain = 'connected-channel.myshopify.com';
@@ -48,6 +50,22 @@ beforeEach(function () {
     $state = $this->state;
     Http::preventStrayRequests();
     Http::fake(function (Request $request) use ($domain, $state) {
+        if ($request->url() === 'https://partners.shopify.com/101/api/2026-10/graphql.json') {
+            expect($request['query'])->toBe(ShopifyChannelCommission::SUBSCRIPTION)
+                ->and($request['variables'])->toBe(['app' => $state->app, 'shop' => 'gid://shopify/Shop/112']);
+
+            return Http::response(['data' => ['activeSubscription' => ShopifyCommissionPlan::forShop($domain, 'gid://shopify/Shop/112', $state->app)]]);
+        }
+        if ($request->url() === 'https://api.shopify.com/auth/access_token') {
+            return Http::response(['access_token' => 'fixture-billing']);
+        }
+        if ($request->url() === 'https://api.shopify.com/app/unstable/events') {
+            expect($request->hasHeader('Authorization', 'Bearer fixture-billing'))->toBeTrue()
+                ->and($request['event_handle'])->toBe(ShopifyChannelCommission::METER)->and($request['shop_id'])->toBe('gid://shopify/Shop/112');
+            $state->events[] = $request->data();
+
+            return Http::response([], 202);
+        }
         $money = fn ($amount) => ['shopMoney' => ['amount' => $amount, 'currencyCode' => 'USD']];
         $query = $request['query'];
         if ($query === MarketplaceHostedShopify::CART) {
@@ -281,8 +299,7 @@ it('requires approved billing and launch for a Retail workspace and meters commi
     $summary = $launch->summary($this->maker);
     expect($summary['connected'])->toBeTrue()->and($summary['hosted']->sole()->id)->toBe($this->row->id)
         ->and($channels->configured($this->row))->toBeFalse();
-    config(['evergrove_channel.paid_enabled' => true, 'evergrove_channel.partner_id' => '101', 'evergrove_channel.partner_token' => 'fixture']);
-    $this->mock(\App\Services\Marketplace\ShopifyChannelCommission::class)->shouldReceive('ready')->with($domain, Mockery::type('array'))->andReturn(true);
+    config(['evergrove_channel.app_id' => '12345', 'evergrove_channel.paid_enabled' => true, 'evergrove_channel.partner_id' => '101', 'evergrove_channel.partner_token' => 'fixture']);
     $options = app(\App\Services\Marketplace\MarketplaceLaunch::class)->options();
     expect($options['shopify:'.$install->id]['blockers'])->toBe([])
         ->and($channels->ready($this->row))->toBeFalse();
@@ -299,6 +316,23 @@ it('requires approved billing and launch for a Retail workspace and meters commi
     $bill = Operation::where('kind', 'mm_direct_commission')->sole();
     expect($receipt->result['fee_cents'])->toBe(300)->and($bill->subject_id)->toBe($receipt->id)
         ->and($bill->payload['shop_id'])->toBe('gid://shopify/Shop/112')->and(Order::count())->toBe(0);
+    $billing = app(ShopifyChannelCommission::class);
+    $billing->reconcile($bill->id);
+    $billing->reconcile($bill->id);
+    expect($bill->fresh()->result['submitted_cents'])->toBe(300);
+    $this->travel(1)->minute();
+    $this->state->payment = 'REFUNDED';
+    $this->state->units = 0;
+    $this->state->subtotal = '0.00';
+    $this->state->refunded = '44.50';
+    $event = (string) Str::uuid();
+    ($this->send)($event)->assertNoContent();
+    ($this->send)($event)->assertNoContent();
+    $billing->reconcile($bill->id);
+    $billing->reconcile($bill->id);
+    expect($receipt->fresh()->status)->toBe('reversed')->and($bill->fresh()->result['submitted_cents'])->toBe(0)
+        ->and($bill->fresh()->status)->toBe('submitted')->and(array_column(array_column($this->state->events, 'attributes'), 'value'))->toBe([300, -300])
+        ->and(array_unique(array_column($this->state->events, 'idempotency_key')))->toHaveCount(2);
 });
 
 it('shows separate commission and processing amounts on the native payout examples', function () {

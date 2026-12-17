@@ -11,7 +11,7 @@ test('usage retries keep one idempotency key and a partial or full refund only r
     Http::preventStrayRequests();
     $events = [];
     $cycleStart = now()->subDay();
-    config(['evergrove_channel.paid_enabled' => true, 'evergrove_channel.partner_id' => '111', 'evergrove_channel.partner_token' => 'fixture']);
+    config(['evergrove_channel.app_id' => '9', 'evergrove_channel.paid_enabled' => true, 'evergrove_channel.partner_id' => '111', 'evergrove_channel.partner_token' => 'fixture']);
     Http::fake(function ($request) use (&$events, &$cycleStart) {
         if (str_starts_with($request->url(), 'https://partners.shopify.com/')) {
             $plan = ShopifyCommissionPlan::forShop('sample.myshopify.com', 'gid://shopify/Shop/1', 'gid://shopify/App/9');
@@ -32,6 +32,10 @@ test('usage retries keep one idempotency key and a partial or full refund only r
     $bill = Operation::create(['uuid' => Str::uuid(), 'kind' => 'mm_direct_commission', 'subject_id' => $receipt->id, 'status' => 'pending', 'payload' => ['shop_id' => 'gid://shopify/Shop/1', 'domain' => 'sample.myshopify.com', 'app_id' => 'gid://shopify/App/9']]);
     $run = fn () => app(ShopifyChannelCommission::class)->reconcile($bill->id);
     expect($run)->toThrow(\Illuminate\Http\Client\RequestException::class);
+    config(['evergrove_channel.paid_enabled' => false]);
+    $run();
+    expect($events)->toHaveCount(1)->and($bill->fresh()->result['pending'])->toBe($events[0]);
+    config(['evergrove_channel.paid_enabled' => true]);
     $run();
     $run();
     expect($events[0])->toBe($events[1])->and($bill->fresh()->result['submitted_cents'])->toBe(215);
@@ -56,6 +60,31 @@ test('usage retries keep one idempotency key and a partial or full refund only r
 
 });
 
+test('the commission worker checks fresh proof for positive usage before requesting a billing token', function (string $failure) {
+    Http::preventStrayRequests();
+    config(['evergrove_channel.app_id' => '9', 'evergrove_channel.paid_enabled' => $failure !== 'paused',
+        'evergrove_channel.partner_id' => '111', 'evergrove_channel.partner_token' => 'fixture']);
+    $plan = ShopifyCommissionPlan::forShop('sample.myshopify.com', 'gid://shopify/Shop/1', 'gid://shopify/App/9');
+    if ($failure === 'free') {
+        $plan['items'][1]['price']['tiers'][0]['amountPerUnit'] = '0.00';
+    }
+    Http::fake(['partners.shopify.com/*' => Http::response(['data' => ['activeSubscription' => $failure === 'missing' ? null : $plan]])]);
+    $receipt = Operation::create(['uuid' => Str::uuid(), 'kind' => MarketplaceHostedShopify::FEE, 'subject_id' => 1, 'status' => 'receivable', 'payload' => [],
+        'result' => ['test' => false, 'fee_cents' => 215, 'provider_updated_at' => ($failure === 'old' ? now()->subDays(31) : now())->toISOString()]]);
+    $bill = Operation::create(['uuid' => Str::uuid(), 'kind' => 'mm_direct_commission', 'subject_id' => $receipt->id, 'status' => 'pending',
+        'payload' => ['shop_id' => 'gid://shopify/Shop/1', 'domain' => 'sample.myshopify.com', 'app_id' => $failure === 'wrong app' ? 'gid://shopify/App/18' : 'gid://shopify/App/9']]);
+    app(ShopifyChannelCommission::class)->reconcile($bill->id);
+    app(ShopifyChannelCommission::class)->reconcile($bill->id);
+    if ($failure === 'paused') {
+        expect($bill->fresh()->status)->toBe('pending')->and($bill->fresh()->result)->toBeEmpty();
+        Http::assertNothingSent();
+
+        return;
+    }
+    expect($bill->fresh()->status)->toBe('review')->and($bill->fresh()->result['held_usage']['attributes']['value'])->toBe(215);
+    Http::assertSentCount($failure === 'wrong app' ? 0 : 1);
+})->with(['paused', 'free', 'missing', 'old', 'wrong app']);
+
 test('the paid switch needs an active shop-specific commission meter before allowing checkout', function () {
     Http::preventStrayRequests();
     $service = app(ShopifyChannelCommission::class);
@@ -63,7 +92,9 @@ test('the paid switch needs an active shop-specific commission meter before allo
     $domain = 'free-range-fixture.myshopify.com';
     expect($service->ready($domain, $settings))->toBeFalse();
     Http::assertNothingSent();
-    config(['evergrove_channel.paid_enabled' => true, 'evergrove_channel.partner_id' => '111', 'evergrove_channel.partner_token' => 'test-only']);
+    config(['evergrove_channel.app_id' => '19', 'evergrove_channel.paid_enabled' => true, 'evergrove_channel.partner_id' => '111', 'evergrove_channel.partner_token' => 'test-only']);
+    expect($service->ready($domain, ['app_id' => 'gid://shopify/App/20'] + $settings))->toBeFalse();
+    Http::assertNothingSent();
     $plan = ShopifyCommissionPlan::forShop($domain, $settings['shop_gid'], $settings['app_id']);
     Http::fake(['partners.shopify.com/*' => Http::sequence()->push(['data' => ['activeSubscription' => null]])
         ->push(['data' => ['activeSubscription' => $plan]])->push(['data' => ['activeSubscription' => $plan]])]);
@@ -73,7 +104,7 @@ test('the paid switch needs an active shop-specific commission meter before allo
 
 test('paid checkout requires proof of the exact plan, cycle and undiscounted meter', function () {
     Http::preventStrayRequests();
-    config(['evergrove_channel.paid_enabled' => true, 'evergrove_channel.partner_id' => '111', 'evergrove_channel.partner_token' => 'test-only']);
+    config(['evergrove_channel.app_id' => '19', 'evergrove_channel.paid_enabled' => true, 'evergrove_channel.partner_id' => '111', 'evergrove_channel.partner_token' => 'test-only']);
     $billing = app(ShopifyChannelCommission::class);
     $settings = ['shop_gid' => 'gid://shopify/Shop/17', 'app_id' => 'gid://shopify/App/19'];
     $domain = 'free-range-fixture.myshopify.com';

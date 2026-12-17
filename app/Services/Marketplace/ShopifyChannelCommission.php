@@ -26,7 +26,8 @@ class ShopifyChannelCommission
     {
         $partner = config('evergrove_channel.partner_id');
         $token = config('evergrove_channel.partner_token');
-        if (! config('evergrove_channel.paid_enabled') || ! ctype_digit((string) $partner) || ! $token || empty($settings['shop_gid']) || empty($settings['app_id'])) {
+        if (! config('evergrove_channel.paid_enabled') || ! ctype_digit((string) $partner) || ! $token || empty($settings['shop_gid'])
+            || ($settings['app_id'] ?? null) !== 'gid://shopify/App/'.config('evergrove_channel.app_id')) {
             return null;
         }
         $response = Http::withoutRedirecting()->timeout(5)->withHeaders(['X-Shopify-Access-Token' => $token])
@@ -97,27 +98,40 @@ class ShopifyChannelCommission
         return (str_contains($amount, '.') ? rtrim(rtrim($amount, '0'), '.') : $amount) === $expected;
     }
 
-    private function correctionInCycle(Operation $notice, array $event): bool
+    private function eventInCycle(Operation $notice, array $event): bool
     {
-        $original = $notice->result['original_usage_at'] ?? null;
         $domain = $notice->payload['domain'] ?? null;
         $app = $notice->payload['app_id'] ?? null;
-        if (! $original || ! $domain || ! $app) {
+        $shop = $notice->payload['shop_id'] ?? null;
+        $at = $this->timestamp($event['timestamp'] ?? null);
+        if (! $domain || ! $shop || $shop !== ($event['shop_id'] ?? null)
+            || ! $at || $at->isFuture() || ($event['event_handle'] ?? null) !== self::METER) {
             return false;
         }
-        $cycle = $this->activeCycle($domain, ['app_id' => $app, 'shop_gid' => $event['shop_id']]);
-        if (empty($cycle['startTime'])) {
+        $cycle = $this->activeCycle($domain, ['app_id' => $app, 'shop_gid' => $shop]);
+        if (! $cycle) {
             return false;
         }
         $start = Carbon::parse($cycle['startTime']);
         $end = Carbon::parse($cycle['endTime']);
+        if ($at->lt($start) || $at->gte($end)) {
+            return false;
+        }
+        if ($event['attributes']['value'] > 0) {
+            return true;
+        }
 
-        return Carbon::parse($original)->gte($start) && Carbon::parse($original)->lt($end)
-            && Carbon::parse($event['timestamp'])->gte($start) && Carbon::parse($event['timestamp'])->lt($end);
+        // A correction must also match the cycle of the original charge.
+        $original = $this->timestamp($notice->result['original_usage_at'] ?? null);
+
+        return $original && $original->gte($start) && $original->lt($end);
     }
 
     public function reconcile(int $noticeId): void
     {
+        if (! config('evergrove_channel.paid_enabled')) {
+            return;
+        }
         // Persist the exact delta before delivery. A retry must reuse its timestamp and idempotency key.
         $event = DB::transaction(function () use ($noticeId) {
             $notice = Operation::where('kind', 'mm_direct_commission')->lockForUpdate()->findOrFail($noticeId);
@@ -148,8 +162,8 @@ class ShopifyChannelCommission
         if (! $event) {
             return;
         }
-        // A negative event in a later cycle must not offset unrelated new usage.
-        if ($event['attributes']['value'] < 0 && ! $this->correctionInCycle(Operation::findOrFail($noticeId), $event)) {
+        // A checkout's proof can expire before a worker runs or retries delivery.
+        if (! $this->eventInCycle(Operation::findOrFail($noticeId), $event)) {
             DB::transaction(function () use ($noticeId, $event) {
                 $notice = Operation::lockForUpdate()->findOrFail($noticeId);
                 $result = $notice->result;
@@ -157,7 +171,8 @@ class ShopifyChannelCommission
                     return;
                 }
                 unset($result['pending']);
-                $notice->update(['status' => 'review', 'result' => [...$result, 'held_correction' => $event]]);
+                $reason = $event['attributes']['value'] < 0 ? 'held_correction' : 'held_usage';
+                $notice->update(['status' => 'review', 'result' => [...$result, $reason => $event]]);
             });
 
             return;

@@ -35,7 +35,7 @@ beforeEach(function () {
         'subject_id' => $maker->id, 'payload' => ['domain' => $domain, 'mode' => 'test']]);
     config(['marketplace.order_channels' => [$domain => ['installation_id' => $install->id, 'direct' => true, 'maker_id' => $maker->id, 'app_id' => '12345',
         'shop_gid' => 'gid://shopify/Shop/1', 'webhook_secret' => 'fixture', 'storefront_token' => 'fixture', 'mode' => 'test', 'enabled' => true]],
-        'evergrove_channel.paid_enabled' => true, 'evergrove_channel.partner_id' => '111', 'evergrove_channel.partner_token' => 'fixture']);
+        'evergrove_channel.app_id' => '12345', 'evergrove_channel.paid_enabled' => true, 'evergrove_channel.partner_id' => '111', 'evergrove_channel.partner_token' => 'fixture']);
     app(MarketplaceAccess::class)->settings()->update(['readiness' => ['live_shopify_installations' => [$install->id]]]);
     $launch = app(SellerLaunch::class);
     $launch->save($maker, $launch->revision([]), 1, 'fixture', fn () => [
