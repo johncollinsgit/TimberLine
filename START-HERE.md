@@ -1,6 +1,6 @@
 # Markets & Makers · Mac handoff
 
-**December 17, 2026** · [Shopify submission checklist](docs/operations/Markets-and-Makers-submission-checklist.md) · [Shopify channel guide](apps/markets-and-makers-channel/README.md)
+**December 17, 2026** · [Modern Forestry maker sign-in](docs/operations/modern-forestry-maker-sign-in.md) · [Shopify submission checklist](docs/operations/Markets-and-Makers-submission-checklist.md) · [Shopify channel guide](apps/markets-and-makers-channel/README.md)
 
 **Resume here.** The code is on `codex/mm-mac-handoff-20261217`. Four commerce tests failed on the integrated build. Shopify's listing remained a draft, retail installation was disabled and Modern Forestry still needed to reconnect. No production release or real payment was made in this handoff.
 
