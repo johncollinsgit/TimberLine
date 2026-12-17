@@ -311,7 +311,7 @@ class EvergroveChannelInstallation
                 $row->update(['payload' => $data = [...$data, ...$next]]);
             }
 
-            return ['enabled' => $bound, 'direct' => $row->kind === 'mm_direct_store_install', 'installation_id' => $row->id, 'maker_id' => $data['maker_id'], 'app_id' => config('evergrove_channel.app_id'), 'mode' => $data['mode'],
+            return ['enabled' => $bound, 'direct' => $row->kind === 'mm_direct_store_install', 'installation_id' => $row->id, 'store_id' => $row->kind === 'mm_hosted_store_install' ? $row->subject_id : null, 'maker_id' => $data['maker_id'], 'app_id' => config('evergrove_channel.app_id'), 'mode' => $data['mode'],
                 'admin_token' => $data['access_token'], 'storefront_token' => $data['storefront_token'], 'shop_gid' => $data['shop_gid'],
                 'publication_gid' => $data['publication_gid'], 'channel_gid' => $data['channel_gid'], 'webhook_secret' => config('evergrove_channel.client_secret')];
         });
@@ -350,7 +350,7 @@ class EvergroveChannelInstallation
                 // Reinstalling a revoked shop must never reactivate the prior merchant's choices.
                 ChannelVariant::where('channel_installation_id', $row->id)->update(['visible' => false, 'snapshot' => null]);
             }
-            if ($row->kind === 'mm_direct_store_install' && in_array((int) $row->id, $enabled, true)) {
+            if (in_array((int) $row->id, $enabled, true)) {
                 $launch->update(['readiness' => [...$launch->readiness,
                     'live_shopify_installations' => array_values(array_diff($enabled, [$row->id])),
                     'launch_version' => 1 + ($launch->readiness['launch_version'] ?? 0)]]);

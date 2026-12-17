@@ -46,14 +46,15 @@ class MarketplaceLaunch
         $choices = ['marketplace' => ['name' => 'Marketplace checkout', 'description' => 'The marketplace takes payment for its listings. The bag groups items by shipping or pickup location.',
             'blockers' => array_values($blockers), 'setup' => route('marketplace.operator.index', ['tab' => 'payments']), 'action' => 'Review payments and policies']];
 
-        $installs = Operation::where('kind', 'mm_direct_store_install')->where('status', 'connected')->orderBy('id')->get();
-        $makers = Maker::whereKey($installs->pluck('subject_id'))->get()->keyBy('id');
+        $installs = Operation::whereIn('kind', StoreOrderChannels::INSTALLS)->where('status', 'connected')->orderBy('id')->get();
+        $makers = Maker::whereKey($installs->map(fn ($install) => StoreOrderChannels::makerId($install)))->get()->keyBy('id');
         foreach ($installs as $install) {
             $domain = $install->payload['domain'] ?? null;
             if (! is_string($domain) || $domain === '') {
                 continue;
             }
-            $maker = $makers->get($install->subject_id);
+            $makerId = StoreOrderChannels::makerId($install);
+            $maker = $makers->get($makerId);
             $issues = [];
             if ($maker?->status !== 'approved') {
                 $issues[] = 'Approve the maker profile.';
@@ -64,14 +65,19 @@ class MarketplaceLaunch
             if (! config('evergrove_channel.paid_enabled') || ! filled(config('evergrove_channel.partner_id')) || ! filled(config('evergrove_channel.partner_token'))) {
                 $issues[] = 'Configure the Shopify Partner billing connection for the marketplace.';
             }
-            $variants = ChannelVariant::publiclyVisible()->where('channel_installation_id', $install->id)->where('shop_domain', $domain);
+            $variants = ChannelVariant::publiclyVisible()->where('maker_id', $makerId)->where('shop_domain', $domain);
+            if ($install->kind === 'mm_direct_store_install') {
+                $variants->where('channel_installation_id', $install->id);
+            } else {
+                $variants->whereNull('channel_installation_id')->where('shopify_store_id', $install->subject_id);
+            }
             if (! (clone $variants)->exists()) {
                 $issues[] = 'Publish a product to the Markets & Makers sales channel in Shopify.';
             } elseif ($issues === []) {
                 $qualified = false;
                 $channels = app(StoreOrderChannels::class);
                 // Only variants with an accepted fee agreement can open checkout.
-                $accepted = Operation::where('kind', 'hosted_store_terms')->where('subject_id', $install->subject_id)->where('status', 'accepted')->cursor();
+                $accepted = Operation::where('kind', 'hosted_store_terms')->where('subject_id', $makerId)->where('status', 'accepted')->cursor();
                 foreach ($accepted as $agreement) {
                     if (($agreement->payload['domain'] ?? null) !== $domain) {
                         continue;
@@ -119,7 +125,7 @@ class MarketplaceLaunch
             foreach ($requested as $key) {
                 if ($key !== 'marketplace') {
                     $id = (int) substr($key, strlen('shopify:'));
-                    abort_unless(Operation::where('kind', 'mm_direct_store_install')->where('status', 'connected')->lockForUpdate()->find($id), 409);
+                    abort_unless(Operation::whereIn('kind', StoreOrderChannels::INSTALLS)->where('status', 'connected')->lockForUpdate()->find($id), 409);
                     $ids[] = $id;
                 }
             }

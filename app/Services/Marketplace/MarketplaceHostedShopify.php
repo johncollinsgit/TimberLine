@@ -102,7 +102,7 @@ class MarketplaceHostedShopify
             'snapshot' => [...$first, 'lines' => $lines, 'title' => count($lines) === 1 ? $first['title'] : $row->maker->name.' shop order',
                 'quantity' => array_sum($items), 'maker_id' => $row->maker_id, 'maker' => $row->maker->name, 'domain' => $row->shop_domain,
                 'app_id' => $settings['app_id'], 'mode' => $settings['mode'], 'nonce' => Str::random(40), 'commission_bps' => $policy[$row->maker->hasRetailFeeBenefit() ? 'retail_bps' : 'standard_bps'],
-                'unit_fee' => 0, 'policy_version' => $policy['version'], 'commission_shop_gid' => $row->channel_installation_id ? $settings['shop_gid'] : null, 'terms' => $terms, 'video_tag_id' => (($attribution['expires'] ?? 0) > now()->timestamp ? $attribution['tag'] : null)]]);
+                'unit_fee' => 0, 'policy_version' => $policy['version'], 'commission_shop_gid' => $settings['shop_gid'] ?? null, 'terms' => $terms, 'video_tag_id' => (($attribution['expires'] ?? 0) > now()->timestamp ? $attribution['tag'] : null)]]);
         if ($checkout->wasRecentlyCreated && $attribution) {
             $request->session()->forget('marketplace.channel_video_tags.'.$row->id);
         }
@@ -112,7 +112,7 @@ class MarketplaceHostedShopify
             $snap = $checkout->snapshot;
             abort_unless($checkout->provider === self::PROVIDER && $checkout->session_hash === $owner && $checkout->expires_at->isFuture(), 409);
             abort_unless($snap['domain'] === $row->shop_domain && (int) $snap['maker_id'] === (int) $row->maker_id
-                && $snap['app_id'] === $settings['app_id'] && $snap['mode'] === $settings['mode'], 409);
+                && ($snap['commission_shop_gid'] ?? null) === ($settings['shop_gid'] ?? null) && $snap['app_id'] === $settings['app_id'] && $snap['mode'] === $settings['mode'], 409);
             $lines = $snap['lines'] ?? [$snap];
             abort_unless(array_column($lines, 'quantity', 'selection_id') === $items, 409, 'Your checkout items have changed.');
             if ($checkout->status === 'ready') {
