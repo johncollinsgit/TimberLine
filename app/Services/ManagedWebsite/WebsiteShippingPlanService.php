@@ -92,6 +92,44 @@ class WebsiteShippingPlanService
         return true;
     }
 
+    /**
+     * EasyPost can complete a USPS address during purchase, after the exact
+     * preflight. Keep the order immutable. Require the same verified address
+     * object and compare every field, including the contact and unit.
+     */
+    public function verifiedPostalCompletion(array $address, array $context): bool
+    {
+        $id = $address['id'] ?? null;
+        if (! is_string($id) || ! preg_match('/^adr_[A-Za-z0-9_]+$/D', $id)
+            || ! hash_equals((string) ($context['preflight_address_hash'] ?? ''), hash('sha256', $id))
+            || data_get($address, 'verifications.delivery.success') !== true) {
+            return false;
+        }
+
+        try {
+            $completed = $this->address($address);
+        } catch (ValidationException) {
+            return false;
+        }
+        if (! preg_match('/^(\d{5})-\d{4}$/D', $completed['zip'], $zip)) {
+            return false;
+        }
+
+        // Only a newly supplied ZIP+4 may be discarded. A different extension
+        // on an order that already supplied nine digits cannot match.
+        $completed['zip'] = $zip[1];
+        $expected = (string) ($context['destination_fingerprint'] ?? '');
+        if (hash_equals($expected, $this->addressFingerprint($completed))) {
+            return true;
+        }
+
+        // A verified street named for a person may gain the title "Dr".
+        // Do not strip directionals, suffixes, house numbers or unit details.
+        $completed['street1'] = preg_replace('/^(\d+) DR (?=\S+ \S+ \S+)/i', '$1 ', $completed['street1'], 1, $count);
+
+        return $count === 1 && hash_equals($expected, $this->addressFingerprint($completed));
+    }
+
     /** Normalize contacts for new rates without changing legacy paid fingerprints. */
     public function rateAddress(array $address, string $field = 'shipping_address'): array
     {

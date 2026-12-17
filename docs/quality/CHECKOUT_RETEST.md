@@ -2,6 +2,18 @@
 
 December 16, 2026 · [Everbranch change set](https://github.com/johncollinsgit/TimberLine/pull/840)
 
+## December 17 provider retest
+
+An isolated, in-memory Everbranch store used a temporary EasyPost Test key. A simulated paid order entered the shipping service. Stripe did not process that payment.
+
+- The packing quote endpoint returned 11 test rates. Three USPS options qualified in the store. Ground Advantage cost $8.35 in this test. A change to the destination ZIP invalidated the quote.
+- EasyPost completed a street name and added ZIP+4 after issuing the label. The original code rejected the response. The retest accepted the correction on the same delivery-verified USPS address. The buyer’s order retained the original address. A retry returned the same label with one purchase request and verified its linked tracker. Fulfillment remained open.
+- EasyPost accepted an unused-label refund request. The app retired the label and obtained a replacement quote without purchasing another label. Final refund confirmation, signed webhook delivery and physical handoff remain open.
+- All 82 shipment lifecycle cases passed, including 19 new regressions. An overlapping eight-suite run passed 419 checks. These local suites use simulated provider responses.
+- SendGrid accepted 15 sample messages in sandbox mode. The configured SMTP transport authenticated over TLS, and the sender domain and DKIM records matched. No fresh inbox delivery was attempted.
+
+## December 16 browser run
+
 **16 test checkouts produced 16 payments and 16 distinct order confirmations.** The browser sessions used a fictional store on a local server. Test responses replaced the card and carrier services. The application handled the requests, signature checks, database writes, inventory and receipts.
 
 ## What the shopper and merchant saw
@@ -33,8 +45,8 @@ These runs overlap. The browser count includes four Shop Pay state tests.
 | Check | Remaining evidence |
 | --- | --- |
 | Payments | A connected Stripe test account, hosted checkout, signed provider delivery, provider tax totals and recorded refunds |
-| Shipping | EasyPost test credentials, an actual test rate and label, provider tracking and a confirmed void or refund |
-| Email | An authenticated test sender and controlled mailbox to check routing, delivery, links and sender authentication |
+| Shipping | Signed EasyPost webhook delivery, final refund confirmation and a physical carrier scan |
+| Email | One approved inbox to confirm fresh delivery, private links and replies from the Store flow |
 | Mobile | Physical iPhone and Android checks for touch, keyboards, autofill and provider handoff. Windows WebKit rendered variable font weights inconsistently in a separate font check. |
 | Usability | Timed first-time merchant sessions using the same task on Shopify and Everbranch |
 

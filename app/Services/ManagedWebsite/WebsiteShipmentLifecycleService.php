@@ -88,7 +88,7 @@ class WebsiteShipmentLifecycleService
         abort_unless($matching->count() === 1, 422, 'The approved shipping rate is no longer available. Review the parcel before buying postage.');
         $this->assertApprovedRate($shipment, $matching->first());
         $this->checkReplacementOrigin($shipment);
-        $claimed = $this->locked($shipment, function ($order, $shipment): bool {
+        $claimed = $this->locked($shipment, function ($order, $shipment) use ($current): bool {
             app(WebsitePaymentService::class)->assertFulfillable($order);
             if (data_get($shipment->parcel, '_native.buy_state') !== 'prepared' || data_get($shipment->parcel, '_native.retired')) {
                 return false;
@@ -98,7 +98,9 @@ class WebsiteShipmentLifecycleService
                 && app(WebsiteEasyPostService::class)->canUseForNewPostage(app(WebsiteEasyPostService::class)->connection($shipment))
                 && filled(app(WebsiteEasyPostService::class)->connection($shipment)->external_account_secret), 423, 'New postage is paused for this carrier account.');
             $this->assertReplacementOrigin($shipment);
-            $this->metadata($shipment, ['buy_state' => 'purchasing', 'buy_started_at' => now()->toIso8601String()]);
+            $addressId = data_get($current, 'to_address.id');
+            $this->metadata($shipment, ['buy_state' => 'purchasing', 'buy_started_at' => now()->toIso8601String(),
+                'preflight_address_hash' => is_string($addressId) ? hash('sha256', $addressId) : null]);
             $shipment->update(['status' => 'purchasing']);
 
             return true;
@@ -111,7 +113,7 @@ class WebsiteShipmentLifecycleService
             // leaves purchasing/unknown and future requests perform GET only.
             $response = $client->client($shipment)->post('/shipments/'.$shipment->provider_shipment_id.'/buy', ['rate' => ['id' => $shipment->provider_rate_id]]);
             if ($response->successful() && is_array($response->json()) && ! empty($response->json('postage_label'))) {
-                return $this->accept($shipment, $response->json());
+                return $this->accept($shipment->refresh(), $response->json());
             }
             $this->unknown($shipment);
             if ($response->json('error.code') === 'SHIPMENT.POSTAGE.EXISTS') {
@@ -175,7 +177,18 @@ class WebsiteShipmentLifecycleService
         $plans = app(WebsiteShippingPlanService::class);
         $valid = ($data['id'] ?? '') === $shipment->provider_shipment_id && ($data['object'] ?? '') === 'Shipment'
             && ($data['mode'] ?? '') === data_get($shipment->parcel, '_native.mode');
-        abort_unless($valid && $plans->matchesCarrierParcel($data, (array) data_get($shipment->parcel, '_native'), (array) $shipment->parcel),
+        $context = (array) data_get($shipment->parcel, '_native');
+        if (isset($context['label_destination_fingerprint'])) {
+            if ($context['label_destination_fingerprint'] !== $context['destination_fingerprint']) {
+                $valid = $valid && $plans->verifiedPostalCompletion((array) ($data['to_address'] ?? []), $context);
+            }
+            $context['destination_fingerprint'] = $context['label_destination_fingerprint'];
+        } elseif ($valid && $shipment->carrier === 'USPS' && ! empty($data['postage_label']['id'])
+            && in_array($context['buy_state'] ?? null, ['purchasing', 'unknown'], true)
+            && $plans->verifiedPostalCompletion((array) ($data['to_address'] ?? []), $context)) {
+            $context['destination_fingerprint'] = $plans->addressFingerprint($data['to_address']);
+        }
+        abort_unless($valid && $plans->matchesCarrierParcel($data, $context, (array) $shipment->parcel),
             502, 'Carrier shipment details do not match the accepted order parcel. Staff review is required.');
     }
 
@@ -212,7 +225,9 @@ class WebsiteShipmentLifecycleService
             abort_if($previousTracker && $previousTracker !== data_get($data, 'tracker.id'), 409, 'Carrier tracker identity changed. Review this shipment.');
             abort_if($shipment->tracking_number && isset($data['tracking_code']) && $shipment->tracking_number !== $data['tracking_code'],
                 409, 'Carrier tracking number changed. Review this shipment.');
-            $this->metadata($shipment, ['buy_state' => 'purchased', 'tracker_id' => data_get($data, 'tracker.id')]);
+            $this->assertProvider($shipment, $data);
+            $this->metadata($shipment, ['buy_state' => 'purchased', 'tracker_id' => data_get($data, 'tracker.id'),
+                'label_destination_fingerprint' => app(WebsiteShippingPlanService::class)->addressFingerprint($data['to_address'])]);
             $shipment->update(['label_cost_cents' => data_get($shipment->parcel, '_native.approved_cost_cents'), 'purchased_at' => $shipment->purchased_at ?? now(),
                 'tracking_number' => $data['tracking_code'] ?? $shipment->tracking_number,
                 'tracking_url' => $this->trackingUrl(data_get($data, 'tracker.public_url')) ?? $shipment->tracking_url,
@@ -369,7 +384,7 @@ class WebsiteShipmentLifecycleService
                 'website_fulfillment_id' => $original->website_fulfillment_id, 'website_fulfillment_location_id' => $original->website_fulfillment_location_id,
                 'provider' => 'easypost', 'carrier' => $original->carrier, 'service' => $original->service, 'currency' => 'usd',
                 'status' => 'replacement_preparing', 'destination' => $original->destination, 'parcel' => $parcel + ['_native' => $native]]);
-            $request = ['reference' => 'website-'.$native['operation_id'], 'to_address' => $source['to_address'], 'from_address' => $source['from_address'],
+            $request = ['reference' => 'website-'.$native['operation_id'], 'to_address' => $original->destination, 'from_address' => $source['from_address'],
                 'parcel' => $parcel, 'options' => ['label_format' => 'PNG', 'label_size' => '4x6']];
             if ($account = $native['carrier_account_id'] ?? null) {
                 $request['carrier_accounts'] = [$account];

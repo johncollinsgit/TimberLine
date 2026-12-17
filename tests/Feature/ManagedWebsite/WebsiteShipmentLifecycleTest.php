@@ -59,19 +59,24 @@ beforeEach(function (): void {
     $this->failPreflight = false;
     $this->interleavePreflight = null;
     $this->override = [];
+    $this->purchasedAddress = [];
+    $this->standardizedAddress = ['street1' => '10 DR MARKET CENTER ST', 'zip' => '78702-4603', 'verifications' => ['delivery' => ['success' => true]]];
     $this->baseTransactionLevel = DB::transactionLevel();
     Http::preventStrayRequests();
     Http::fake(['https://api.easypost.com/*' => function ($request) {
         $path = parse_url($request->url(), PHP_URL_PATH);
         if ($path === '/v2/shipments' && empty($request['shipment']['reference'])) {
-            return Http::response(['id' => 'shp_parcel', 'mode' => 'test', 'rates' => [['id' => 'rate_parcel', 'carrier' => 'USPS', 'service' => 'GroundAdvantage', 'rate' => '5.25', 'currency' => 'USD']]]);
+            $this->quotedAddress = ['id' => 'adr_123'] + $request['shipment']['to_address'];
+
+            return Http::response(['id' => 'shp_parcel', 'mode' => 'test', 'to_address' => $this->quotedAddress,
+                'rates' => [['id' => 'rate_parcel', 'carrier' => 'USPS', 'service' => 'GroundAdvantage', 'rate' => '5.25', 'currency' => 'USD']]]);
         }
         if ($path === '/v2/shipments') {
             $this->replacementCalls++;
             if ($this->loseReplacement ?? false) {
                 throw new ConnectionException('Replacement rate response lost');
             }
-            $data = ['id' => 'shp_replacement', 'object' => 'Shipment', 'mode' => 'test', 'from_address' => $request['shipment']['from_address'], 'to_address' => $request['shipment']['to_address'],
+            $data = ['id' => 'shp_replacement', 'object' => 'Shipment', 'mode' => 'test', 'from_address' => $request['shipment']['from_address'], 'to_address' => ['id' => 'adr_456'] + $request['shipment']['to_address'],
                 'parcel' => $request['shipment']['parcel'], 'postage_label' => null, 'rates' => [['id' => 'rate_replacement', 'carrier' => 'USPS', 'service' => 'GroundAdvantage', 'rate' => '6.25', 'currency' => 'USD', 'mode' => 'test', 'shipment_id' => 'shp_replacement']]];
 
             return Http::response($this->remote['shp_replacement'] = $data);
@@ -97,6 +102,7 @@ beforeEach(function (): void {
                 throw new ConnectionException('Fixture request did not reach carrier');
             }
             $data = WebsiteEasyPostFixture::shipment($shipment, true);
+            $data['to_address'] = $this->purchasedAddress + ($this->remote[$id]['to_address'] ?? $this->quotedAddress);
             $data['refund_status'] = $this->buyRefundState;
             $data['tracker'] = ['id' => 'trk_'.$id, 'object' => 'Tracker', 'mode' => 'test', 'shipment_id' => $id, 'tracking_code' => 'TEST9400', 'carrier' => 'USPS',
                 'status' => 'pre_transit', 'updated_at' => now()->toIso8601String(), 'public_url' => 'https://track.easypost.com/fixture'];
@@ -132,9 +138,11 @@ beforeEach(function (): void {
             $callback();
         }
 
-        return Http::response(array_replace_recursive($this->remote[$id] ?? WebsiteEasyPostFixture::shipment($shipment), $this->override));
+        $current = $this->remote[$id] ?? (['to_address' => $this->quotedAddress] + WebsiteEasyPostFixture::shipment($shipment));
+
+        return Http::response(array_replace_recursive($current, $this->override));
     }]);
-    $destination = ['name' => 'Buyer', 'street1' => '10 Market St', 'city' => 'Austin', 'state' => 'TX', 'zip' => '78702', 'country' => 'US'];
+    $destination = ['name' => 'Buyer', 'street1' => '10 Market Center St', 'city' => 'Austin', 'state' => 'TX', 'zip' => '78702', 'country' => 'US'];
     $this->quote = $this->shipping->quote($cart, $destination)[0];
     // Established, verified native payment is the shipping boundary. Payment
     // collection and inventory commitment have their own integration suite.
@@ -158,7 +166,7 @@ test('a durable postage attempt recovers its label without buying again or fulfi
     $shipment = ($this->purchase)();
     expect(($this->purchase)()->id)->toBe($shipment->id)->and($this->buyCalls)->toBe(1)->and($this->order->fresh()->fulfillment_status)->toBe('unfulfilled')->and($shipment->label_url)->toBeNull();
     expect(data_get($this->lifecycle->providerEvidence($shipment), 'postage_label.id'))->toBe('pl_fixture_shp_parcel');
-    expect(DB::table('website_shipment_events')->where('event_type', 'provider_snapshot')->value('payload'))->not->toContain('Market St')->not->toContain('label.png');
+    expect(DB::table('website_shipment_events')->where('event_type', 'provider_snapshot')->value('payload'))->not->toContain('Market Center St')->not->toContain('label.png');
     Http::assertSent(fn ($r) => $r->url() === 'https://api.easypost.com/v2/shipments' && $r['shipment']['options'] === ['label_format' => 'PNG', 'label_size' => '4x6']);
 });
 
@@ -224,6 +232,86 @@ test('an ambiguous unpaid purchase never silently submits another buy or replace
 test('already purchased carrier errors recover the existing postage through retrieval', function (): void {
     $this->postageAlreadyExists = true;
     expect(data_get(($this->purchase)()->parcel, '_native.buy_state'))->toBe('purchased')->and($this->buyCalls)->toBe(1);
+});
+
+test('a verified carrier address standardization survives retries, refund and replacement without changing the order', function (bool $lostResponse): void {
+    $destination = $this->order->shipping_address;
+    $this->purchasedAddress = $this->standardizedAddress;
+    if ($lostResponse) {
+        $this->losePurchase = true;
+        expect(fn () => ($this->purchase)())->toThrow(ConnectionException::class);
+        $this->losePurchase = false;
+    }
+    $original = ($this->purchase)();
+    expect(data_get($original->parcel, '_native.buy_state'))->toBe('purchased')
+        ->and(($this->purchase)()->id)->toBe($original->id)
+        ->and($this->buyCalls)->toBe(1)
+        ->and($original->destination)->toEqual($destination)
+        ->and(data_get($this->lifecycle->providerEvidence($original), 'to_address'))->toEqual($this->standardizedAddress + $this->quotedAddress);
+
+    $original = $this->lifecycle->refund($original, $this->actor);
+    expect(data_get($original->parcel, '_native.refund_state'))->toBe('submitted');
+    $this->remote['shp_parcel']['refund_status'] = 'refunded';
+    $original = $this->lifecycle->refund($original, $this->actor);
+    expect($original->voided_at)->not->toBeNull()->and($this->refundCalls)->toBe(1);
+
+    $replacement = $this->lifecycle->prepareReplacement($original, $this->actor, true);
+    expect($this->remote['shp_replacement']['to_address'])->toEqual(['id' => 'adr_456'] + $destination)
+        ->and($this->buyCalls)->toBe(1);
+    $replacement = $this->lifecycle->approveReplacement($replacement, 'rate_replacement', 625, $this->actor);
+    $this->lifecycle->approveReplacement($replacement, 'rate_replacement', 625, $this->actor);
+    expect(data_get($replacement->parcel, '_native.buy_state'))->toBe('purchased')
+        ->and(data_get($this->lifecycle->providerEvidence($replacement), 'to_address.id'))->toBe('adr_456')
+        ->and($this->buyCalls)->toBe(2)->and($this->replacementCalls)->toBe(1)
+        ->and($this->order->fresh()->shipping_address)->toEqual($destination)
+        ->and($this->order->fresh()->fulfilled_at)->toBeNull();
+})->with(['normal purchase' => [false], 'lost purchase response' => [true]]);
+
+test('a verified ZIP extension alone is accepted once and the confirmed address is pinned on later reads', function (array $change): void {
+    $this->purchasedAddress = ['zip' => '78702-4603', 'verifications' => ['delivery' => ['success' => true]]];
+    $shipment = ($this->purchase)();
+    expect(data_get($this->lifecycle->reconcile($shipment)->parcel, '_native.buy_state'))->toBe('purchased');
+
+    $this->override = ['to_address' => $change];
+    expect(fn () => $this->lifecycle->refund($shipment, $this->actor))->toThrow(HttpException::class);
+    expect(data_get($this->lifecycle->providerEvidence($shipment), 'to_address.zip'))->toBe('78702-4603')
+        ->and($this->order->fresh()->shipping_address['zip'])->toBe('78702')
+        ->and($this->buyCalls)->toBe(1)->and($this->refundCalls)->toBe(0);
+})->with([
+    'different ZIP extension' => [['zip' => '78702-4604']],
+    'different address ID' => [['id' => 'adr_other']],
+    'missing address ID' => [['id' => null]],
+    'verification withdrawn' => [['verifications' => ['delivery' => ['success' => false]]]],
+]);
+
+test('carrier address standardization never authorizes a changed or unverified destination', function (array $change): void {
+    $this->purchasedAddress = $change + $this->standardizedAddress;
+    expect(fn () => ($this->purchase)())->toThrow(HttpException::class);
+    $shipment = WebsiteShipment::query()->sole();
+    expect(fn () => $this->lifecycle->reconcile($shipment))->toThrow(HttpException::class);
+    expect($this->buyCalls)->toBe(1)->and($shipment->fresh()->purchased_at)->toBeNull()
+        ->and($this->lifecycle->providerEvidence($shipment))->toBeEmpty()
+        ->and($this->order->fresh()->fulfilled_at)->toBeNull();
+})->with([
+    'another ZIP' => [['zip' => '78703-4603']],
+    'another house' => [['street1' => '101 DR MARKET CENTER ST']],
+    'another city' => [['city' => 'Houston']],
+    'another street' => [['street1' => '10 DR MARKET RIDGE ST']],
+    'another recipient' => [['name' => 'Other buyer']],
+    'changed contact' => [['phone' => '5125550100']],
+    'new apartment' => [['street2' => 'Apt 4']],
+    'changed address ID' => [['id' => 'adr_other']],
+    'absent address ID' => [['id' => null]],
+    'missing verification' => [['verifications' => []]],
+    'failed verification' => [['verifications' => ['delivery' => ['success' => false]]]],
+    'non-boolean verification' => [['verifications' => ['delivery' => ['success' => 'false']]]],
+]);
+
+test('carrier address standardization cannot bypass an exact preflight match before postage is purchased', function (): void {
+    $this->override = ['to_address' => $this->standardizedAddress];
+    expect(fn () => ($this->purchase)())->toThrow(HttpException::class);
+    expect($this->buyCalls)->toBe(0)
+        ->and(data_get(WebsiteShipment::query()->sole()->parcel, '_native.buy_state'))->toBe('prepared');
 });
 
 test('provider mode parcel address and original credential mismatches fail closed', function (string $change): void {
