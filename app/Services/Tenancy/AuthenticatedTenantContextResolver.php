@@ -70,7 +70,7 @@ class AuthenticatedTenantContextResolver
             if (! $target) {
                 return null;
             }
-            abort_if($selected && ! $target->is($selected), 409, 'The selected businesses do not match. Go back and reopen the intended business.');
+            abort_if($selected && ! $target->is($selected), 403, 'The selected businesses do not match. Go back and reopen the intended business.');
 
             $selected = $target;
         }

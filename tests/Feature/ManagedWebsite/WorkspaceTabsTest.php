@@ -57,7 +57,7 @@ test('the console scopes generated workspace links and leaves public links alone
     expect(route('managed-website.index', [], false))->toBe('/website?tenant_id='.$this->elm->id)
         ->and(route('managed-website.index', ['tenant' => 'dahlia'], false))->toBe('/website?tenant=dahlia')
         ->and(route('managed-website.store.index', [], false))->toBe('/shop');
-    $this->postJson('https://app.theeverbranch.com/website/setup?tenant=elm', $this->draft, ['X-Tenant-Id' => (string) $this->dahlia->id])->assertConflict();
+    $this->postJson('https://app.theeverbranch.com/website/setup?tenant=elm', $this->draft, ['X-Tenant-Id' => (string) $this->dahlia->id])->assertForbidden();
     $this->get('https://app.theeverbranch.com/website?tenant_id=elm')->assertForbidden();
     expect(TenantSite::withoutGlobalScopes()->count())->toBe(0);
 });
@@ -65,8 +65,8 @@ test('the console scopes generated workspace links and leaves public links alone
 test('a missing, conflicting or revoked workspace never falls through to another membership', function () {
     $this->withSession(['tenant_id' => $this->elm->id]);
     $this->post('https://app.theeverbranch.com/website/setup', $this->draft)->assertConflict();
-    $this->post('https://dahlia.theeverbranch.com/website/setup?tenant=elm', $this->draft)->assertConflict();
-    $this->post('https://app.theeverbranch.com/website/setup?tenant=dahlia', $this->draft + ['tenant_id' => $this->elm->id])->assertConflict();
+    $this->post('https://dahlia.theeverbranch.com/website/setup?tenant=elm', $this->draft)->assertForbidden();
+    $this->post('https://app.theeverbranch.com/website/setup?tenant=dahlia', $this->draft + ['tenant_id' => $this->elm->id])->assertForbidden();
     $this->owner->tenants()->updateExistingPivot($this->dahlia->id, ['membership_active' => false]);
     $this->post('https://dahlia.theeverbranch.com/website/setup', $this->draft)->assertForbidden();
     $this->post('https://app.theeverbranch.com/website/setup?tenant=dahlia', $this->draft)->assertForbidden();
