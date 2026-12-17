@@ -9,6 +9,7 @@ use App\Models\MarketingGroupMember;
 use App\Models\MarketingProfile;
 use App\Services\Marketing\MarketingGroupDirectSendService;
 use App\Services\Marketing\MarketingGroupImportService;
+use App\Services\Marketing\MarketingTenantOwnershipService;
 use App\Services\Marketing\TwilioSenderConfigService;
 use App\Support\Marketing\MarketingSectionRegistry;
 use Illuminate\Contracts\View\View;
@@ -19,17 +20,33 @@ use Illuminate\Support\Str;
 
 class MarketingGroupsController extends Controller
 {
+    private function visibleGroups(Request $request): \Illuminate\Database\Eloquent\Builder
+    {
+        $query = MarketingGroup::query();
+        $ownership = app(MarketingTenantOwnershipService::class);
+        if ($ownership->strictModeEnabled()) {
+            $ids = $ownership->tenantGroupIds($ownership->resolveTenantId($request, true));
+            $query->where(function ($groups) use ($ids, $request) {
+                $groups->whereIn('id', $ids)->orWhere(fn ($empty) => $empty
+                    ->where('created_by', $request->user()->id)
+                    ->doesntHave('members')->doesntHave('campaigns')->doesntHave('importRuns'));
+            });
+        }
+
+        return $query;
+    }
+
     public function index(Request $request): View
     {
         $search = trim((string) $request->query('search', ''));
         $internal = trim((string) $request->query('internal', ''));
 
-        $groups = MarketingGroup::query()
+        $groups = $this->visibleGroups($request)
             ->withCount('members')
             ->when($search !== '', function ($query) use ($search): void {
                 $query->where(function ($nested) use ($search): void {
-                    $nested->where('name', 'like', '%' . $search . '%')
-                        ->orWhere('description', 'like', '%' . $search . '%');
+                    $nested->where('name', 'like', '%'.$search.'%')
+                        ->orWhere('description', 'like', '%'.$search.'%');
                 });
             })
             ->when($internal !== '', function ($query) use ($internal): void {
@@ -99,19 +116,26 @@ class MarketingGroupsController extends Controller
 
     public function show(MarketingGroup $group, Request $request): View
     {
+        $group = $this->visibleGroups($request)->findOrFail($group->id);
+        $ownership = app(MarketingTenantOwnershipService::class);
+        $tenantId = $ownership->strictModeEnabled() ? $ownership->resolveTenantId($request, true) : null;
+        $linkedCampaigns = $group->campaigns()
+            ->when($tenantId, fn ($query) => $query->whereIn('marketing_campaigns.id', $ownership->tenantCampaignIds($tenantId)))
+            ->orderByDesc('marketing_campaigns.updated_at')->get(['marketing_campaigns.id', 'marketing_campaigns.name']);
         $memberSearch = trim((string) $request->query('member_search', ''));
         $memberIds = MarketingGroupMember::query()
             ->where('marketing_group_id', $group->id)
             ->pluck('marketing_profile_id');
 
         $members = MarketingProfile::query()
+            ->when($tenantId, fn ($query) => $query->forTenantId($tenantId))
             ->whereIn('id', $memberIds)
             ->when($memberSearch !== '', function ($query) use ($memberSearch): void {
                 $query->where(function ($nested) use ($memberSearch): void {
-                    $nested->where('first_name', 'like', '%' . $memberSearch . '%')
-                        ->orWhere('last_name', 'like', '%' . $memberSearch . '%')
-                        ->orWhere('email', 'like', '%' . $memberSearch . '%')
-                        ->orWhere('phone', 'like', '%' . $memberSearch . '%');
+                    $nested->where('first_name', 'like', '%'.$memberSearch.'%')
+                        ->orWhere('last_name', 'like', '%'.$memberSearch.'%')
+                        ->orWhere('email', 'like', '%'.$memberSearch.'%')
+                        ->orWhere('phone', 'like', '%'.$memberSearch.'%');
                 });
             })
             ->orderBy('first_name')
@@ -121,13 +145,14 @@ class MarketingGroupsController extends Controller
 
         $candidateSearch = trim((string) $request->query('candidate_search', ''));
         $candidates = MarketingProfile::query()
+            ->when($tenantId, fn ($query) => $query->forTenantId($tenantId))
             ->whereNotIn('id', $memberIds)
             ->when($candidateSearch !== '', function ($query) use ($candidateSearch): void {
                 $query->where(function ($nested) use ($candidateSearch): void {
-                    $nested->where('first_name', 'like', '%' . $candidateSearch . '%')
-                        ->orWhere('last_name', 'like', '%' . $candidateSearch . '%')
-                        ->orWhere('email', 'like', '%' . $candidateSearch . '%')
-                        ->orWhere('phone', 'like', '%' . $candidateSearch . '%');
+                    $nested->where('first_name', 'like', '%'.$candidateSearch.'%')
+                        ->orWhere('last_name', 'like', '%'.$candidateSearch.'%')
+                        ->orWhere('email', 'like', '%'.$candidateSearch.'%')
+                        ->orWhere('phone', 'like', '%'.$candidateSearch.'%');
                 });
             })
             ->orderByDesc('updated_at')
@@ -145,6 +170,8 @@ class MarketingGroupsController extends Controller
             'sections' => $this->navigationItems(),
             'group' => $group,
             'members' => $members,
+            'memberCount' => $memberIds->count(),
+            'linkedCampaigns' => $linkedCampaigns,
             'candidates' => $candidates,
             'recentRuns' => $recentRuns,
             'memberSearch' => $memberSearch,
@@ -234,7 +261,7 @@ class MarketingGroupsController extends Controller
         $file = $request->file('csv_file');
         $storedPath = $file->storeAs(
             'marketing/group-imports',
-            now()->format('Ymd_His') . '_' . Str::slug(pathinfo((string) $file->getClientOriginalName(), PATHINFO_FILENAME)) . '.csv'
+            now()->format('Ymd_His').'_'.Str::slug(pathinfo((string) $file->getClientOriginalName(), PATHINFO_FILENAME)).'.csv'
         );
 
         $absolutePath = Storage::disk('local')->path($storedPath);
@@ -335,7 +362,7 @@ class MarketingGroupsController extends Controller
                 'key' => $key,
                 'label' => $section['label'],
                 'href' => route($section['route']),
-                'current' => request()->routeIs($section['route']) || request()->routeIs($section['route'] . '.*'),
+                'current' => request()->routeIs($section['route']) || request()->routeIs($section['route'].'.*'),
             ];
         }
 
