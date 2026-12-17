@@ -57,9 +57,18 @@ try{
   page.on('response',async response=>{if(/\/workspace\/(files|images)\//.test(response.url()))fileResponses.push({url:response.url(),status:response.status(),content_type:response.headers()['content-type'],cache:response.headers()['cache-control']});});
   page.on('response',async response=>{if(response.url().endsWith('/collaboration/comment')){try{commentResponses.push({status:response.status(),body:await response.json()});}catch{commentResponses.push({status:response.status(),json:false});}}if(response.request().method()==='POST'&&response.url().endsWith('/workspace/commands')){try{const body=await response.json();responses.push({status:response.status(),keys:Object.keys(body),error:body.error||null,receipt:body.receipt||null,selection:body.projection?.selection||null});}catch{responses.push({status:response.status(),json:false});}}});
   page.on('request',request=>{if(request.method()==='POST'&&new URL(request.url()).pathname.includes('/workspace/')){const body=request.postDataJSON();if(request.url().endsWith('/collaboration/comment'))commentRequests.push({url:request.url(),body,csrf:request.headers()['x-csrf-token']});posts.push({action:new URL(request.url()).pathname.split('/').at(-1),request_id:body?.request_id||null});if(request.url().endsWith('/projection'))item.projection={url:request.url(),body,csrf:request.headers()['x-csrf-token']};}});
-  await page.goto(`${origin}/enterprise-owner/service-proposals/${seed.token}`);
-  await page.getByLabel('Proposal password').fill(seed.password);await page.getByRole('button',{name:'Open proposal',exact:true}).click();
-  await page.goto(`${origin}/enterprise-owner/service-proposals/${seed.token}/campus/requests`);
+  const proposalUrl=`${origin}/enterprise-owner/service-proposals/${seed.token}`;
+  await page.goto(proposalUrl);
+  await page.getByLabel('Proposal password').fill(seed.password);
+  // The unlock POST regenerates this client's session. A second navigation can
+  // cancel its redirect in WebKit before the new cookie reaches the browser.
+  const [unlocked]=await Promise.all([
+   page.waitForResponse(response=>response.url()===proposalUrl&&response.request().isNavigationRequest()&&response.request().method()==='GET'),
+   page.getByRole('button',{name:'Open proposal',exact:true}).click()
+  ]);
+  assert.equal(unlocked.status(),200,'Proposal unlock must redirect to the recipient page');
+  await page.locator('[data-proposal-section-label="overview"]').first().waitFor({state:'attached'});
+  await page.goto(`${proposalUrl}/campus/requests`);
   await page.locator('#create-request').waitFor({state:'visible'});await page.waitForFunction(()=>!document.getElementById('status')?.textContent.includes('Loading'));
   try{assert.equal(await page.getByText('Shared fictional work is saved on the server.',{exact:false}).count(),1);}catch{blockers.push({scenario:'truthful_shared_ribbon',actual:await page.locator('.reviewer-boundary').innerText(),expected:'Shared fictional work is saved on the server.'});}
   assert.equal(await page.locator('#reviewer-reset-open').isVisible(),false);

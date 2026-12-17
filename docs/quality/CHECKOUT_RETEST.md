@@ -10,7 +10,7 @@ An isolated, in-memory Everbranch store used a temporary EasyPost Test key. A si
 - EasyPost completed a street name and added ZIP+4 after issuing the label. The original code rejected the response. The retest accepted the correction on the same delivery-verified USPS address. The buyer’s order retained the original address. A retry returned the same label with one purchase request and verified its linked tracker. Fulfillment remained open.
 - EasyPost accepted an unused-label refund request. The app retired the label and obtained a replacement quote without purchasing another label. Final refund confirmation, signed webhook delivery and physical handoff remain open.
 - All 82 shipment lifecycle cases passed, including 19 new regressions. An overlapping eight-suite run passed 419 checks. These local suites use simulated provider responses.
-- SendGrid accepted 15 sample messages in sandbox mode. The configured SMTP transport authenticated over TLS, and the sender domain and DKIM records matched. No fresh inbox delivery was attempted.
+- SendGrid accepted 15 sample messages in sandbox mode. The configured SMTP transport authenticated over TLS, and the sender domain and DKIM records matched. The deployed Store mailer then sent a fictional receipt and inquiry reply to an approved business mailbox. Both reached the inbox and passed SPF, DKIM and DMARC. The receipt showed $31.13 with a direct link to the public homepage. No customer or order was created. Automated private links and inbound routing remain unverified.
 
 ## December 16 browser run
 
@@ -46,8 +46,8 @@ These runs overlap. The browser count includes four Shop Pay state tests.
 | --- | --- |
 | Payments | A connected Stripe test account, hosted checkout, signed provider delivery, provider tax totals and recorded refunds |
 | Shipping | Signed EasyPost webhook delivery, final refund confirmation and a physical carrier scan |
-| Email | One approved inbox to confirm fresh delivery, private links and replies from the Store flow |
+| Email | Delivery from an actual test order, private link verification and a customer reply back into the Store inbox |
 | Mobile | Physical iPhone and Android checks for touch, keyboards, autofill and provider handoff. Windows WebKit rendered variable font weights inconsistently in a separate font check. |
 | Usability | Timed first-time merchant sessions using the same task on Shopify and Everbranch |
 
-No live charges, external mail, postage purchases or production feature switches were used.
+The December 16 run used no live charges, external mail, postage purchases or production feature switches.

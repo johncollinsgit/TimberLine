@@ -10,9 +10,15 @@ test.describe("Everbranch public studio", () => {
         const websites = page.getByRole("tab", { name: "Websites", exact: true });
         await expect(websites).toBeFocused();
         await expect(websites).toHaveAttribute("aria-selected", "true");
-        await expect(page.locator("#guide-panel-websites")).toBeVisible();
+        const panel = page.getByRole("tabpanel", { name: "Websites", exact: true });
+        await expect(panel).toBeVisible();
         await expect(page.locator("#guide-panel-customers")).toBeHidden();
-        await expect(page.locator("#guide-panel-websites").getByRole("link").first()).toHaveAttribute("href", /modules\/managed_website/);
+        const start = panel.getByRole("link", { name: "Start an online store", exact: true });
+        const managedWebsite = panel.getByRole("link", { name: /Managed Website/ });
+        await expect(start).toBeVisible();
+        await expect(start).toHaveAttribute("href", new URL("/platform/start?intent=store", page.url()).href);
+        await expect(managedWebsite).toBeVisible();
+        await expect(managedWebsite).toHaveAttribute("href", new URL("/explore/modules/managed_website", page.url()).href);
 
         const property = page.getByRole("tab", { name: "Properties", exact: true });
         await property.focus();

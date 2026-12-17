@@ -402,6 +402,9 @@
         </section>
 
         <section id="branch-panel-catalog" role="tabpanel" :aria-labelledby="'branch-tab-' + tab" x-show="tab !== 'plan'" x-cloak>
+            @unless($hostedBillingReady ?? false)
+                <p class="branch-directory__copy" x-show="tab === 'add'">Add-on checkout is not active here.</p>
+            @endunless
             @unless($canManage)
                 <p class="branch-directory__copy">You can review this workspace. Ask your workspace administrator to make changes.</p>
             @endunless
