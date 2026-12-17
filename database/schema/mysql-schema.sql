@@ -6719,6 +6719,10 @@ CREATE TABLE `marketplace_alert_phones` (
   `challenge_hash` char(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `challenge_expires_at` timestamp NULL DEFAULT NULL,
   `consented_at` timestamp NULL DEFAULT NULL,
+  `events_at` timestamp NULL DEFAULT NULL,
+  `pickups_at` timestamp NULL DEFAULT NULL,
+  `deliveries_at` timestamp NULL DEFAULT NULL,
+  `cancellations_at` timestamp NULL DEFAULT NULL,
   PRIMARY KEY (`identity_id`),
   UNIQUE KEY `mm_alert_phone_uq` (`phone_hash`),
   UNIQUE KEY `mm_alert_code_uq` (`challenge_hash`),
@@ -16188,3 +16192,4 @@ INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (396,'2026_12_08_11
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (397,'2026_12_14_010000_add_share_activity_to_marketplace_social_people',91);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (398,'2026_12_14_010100_create_marketplace_market_rsvps',91);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (399,'2026_12_14_010200_add_marketplace_shopper_interests',91);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (400,'2026_12_16_010000_add_marketplace_text_choices',92);
