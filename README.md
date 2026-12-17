@@ -108,10 +108,26 @@ protected release before being considered live.
 
 ## Markets & Makers management
 
-The [management console map](docs/architecture/markets-makers-management-console.md)
-describes the Teams-style sidebar, account-only fictional preview, operator
-queues and independent maker workspace. Native commerce and public shopping
-retain their existing boundaries. Live selling remains planned.
+[Find a market](https://marketsandmakers.com/markets) offers compact rows and a
+[map](https://marketsandmakers.com/markets#map) with shared filters. The
+[directory guide](docs/markets-and-makers/README.md#market-directory-and-invitations)
+covers market-wide review at Travelers Rest, maker notifications and private
+one-time invitations.
+
+The [maker workspace guide](docs/markets-and-makers/README.md#managing-products-customers-and-orders)
+covers the Shopify-style **Orders**, **Pickups**, **Products**, **Customers** and
+**Booth fees** lists, filters, sorting, private order conversations and collector
+permissions. Open **Maker desk** to manage your dates, booth assignments, forms
+and payments. Organizers use **Vendor desk** for a single event. Shoppers can
+open an order to contact each maker separately and authorize a pickup name.
+Markets & Makers manages local inventory. Connected variants show Shopify’s
+latest online quantities in the maker workspace.
+**Shop this market** connects multiple makers to the same dated
+pickup and keeps the buyer’s receipt in **Your orders**. The [management console map](docs/architecture/markets-makers-management-console.md)
+explains the separate operator reports, maker permissions and fictional preview.
+Modern Forestry’s selected retail catalog can be shared for browsing with checkout
+off. Shopify approval, live billing, FedEx labels and text delivery have separate
+activation checks.
 
 ## Company vehicle locator
 

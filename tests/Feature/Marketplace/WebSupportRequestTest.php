@@ -16,7 +16,7 @@ test('a signed in member creates one private ticket and one operator notificatio
     Queue::fake();
     Http::preventStrayRequests();
     config(['marketplace.host' => 'support.market.test', 'marketplace.enabled' => true, 'marketplace.checkout_provider' => 'everbranch',
-        'marketplace.support_alert_to' => '+12025550101', 'marketplace.support_phone' => '+12025550102',
+        'marketplace.support_alert_to' => '+12025550101', 'marketplace.support_phone' => '+12025550102', 'marketplace.support_alert_service' => 'MG'.str_repeat('b', 32),
         'marketing.twilio.account_sid' => 'ACfixture', 'marketing.twilio.auth_token' => 'fixture']);
     Route::middleware('web')->group(base_path('routes/marketplace.php'));
     $routes = new \Illuminate\Routing\RouteCollection;
@@ -29,9 +29,28 @@ test('a signed in member creates one private ticket and one operator notificatio
     $member = Identity::create(['email' => 'member@example.test', 'active' => true]);
     $url = 'https://support.market.test/help';
     $data = ['request_id' => (string) Str::uuid(), 'topic' => 'Pickup', 'message' => 'A private pickup question'];
-    $this->get($url)->assertOk()->assertDontSee('+12025550101');
+    $this->get($url)->assertOk()
+        ->assertSee('(202) 555-0102')
+        ->assertSee('href="sms:+12025550102"', false)
+        ->assertSee('href="tel:+12025550102"', false)
+        ->assertSee('Leave voicemail')
+        ->assertSee('Include your email')
+        ->assertSee('can’t reply by text')
+        ->assertDontSee('Send support request')
+        ->assertDontSee('+12025550101');
+    config(['marketplace.support_phone' => null]);
+    $this->get($url)->assertOk()->assertDontSee('href="sms:', false)->assertDontSee('href="tel:', false)
+        ->assertDontSee('+12025550101');
+    config(['marketplace.support_phone' => '+12025550102']);
     $this->post($url, $data)->assertForbidden();
-    $this->withSession(['marketplace_identity' => $member->id])->post($url, $data)->assertRedirect();
+    $this->withSession(['marketplace_identity' => $member->id])->get($url)->assertOk()
+        ->assertSeeInOrder(['Send support request', '(202) 555-0102', 'Text us', 'Leave voicemail'])
+        ->assertSee('href="https://support.market.test/account/orders"', false)
+        ->assertSee($member->email)
+        ->assertDontSee('+12025550101');
+    Queue::assertNothingPushed();
+    Http::assertNothingSent();
+    $this->post($url, $data)->assertRedirect();
     $this->post($url, $data)->assertRedirect();
     $ticket = SupportMessage::sole();
     expect($ticket->sender)->toBe($member->email)->and($ticket->kind)->toBe('web');
@@ -41,7 +60,7 @@ test('a signed in member creates one private ticket and one operator notificatio
     $job->handle();
     $job->handle();
     Http::assertSentCount(1);
-    Http::assertSent(fn ($r) => $r['To'] === '+12025550101' && str_contains($r['Body'], 'MM-'.$ticket->id)
+    Http::assertSent(fn ($r) => $r['MessagingServiceSid'] === 'MG'.str_repeat('b', 32) && $r['To'] === '+12025550101' && str_contains($r['Body'], 'MM-'.$ticket->id)
         && ! str_contains($r['Body'], $data['message']) && ! str_contains($r['Body'], $member->email));
     expect($notice->fresh()->status)->toBe('accepted');
 });

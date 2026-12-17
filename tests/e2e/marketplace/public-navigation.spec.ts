@@ -342,10 +342,12 @@ test('header navigation fits narrow phones, tablets and desktop windows', async 
         else {
             await expect(header.locator('.market-phone-nav')).toBeHidden();
             await expect(header.locator('.market-more-nav summary').first()).toBeInViewport({ ratio: 1 });
-            await expect(header.getByRole('link', { name: 'Your account' })).toBeInViewport({ ratio: 1 });
+
             const tabs = await nav.getByRole('link').evaluateAll(links => links.map(link => link.getBoundingClientRect().top));
             expect(new Set(tabs).size, 'Single row at ' + width).toBe(1);
         }
+        await expect(header.locator('a.guest-person')).toHaveAccessibleName('Sign in');
+        await expect(header.locator('a.guest-person')).toBeInViewport({ratio:1});
         await expect(header.getByRole('link', { name: 'Shopping bag' })).toBeInViewport({ ratio: 1 });
         await expect((mobile ? nav : header).getByRole('link', { name: mobile ? 'Shop Online' : 'Shop', exact: true })).toBeInViewport({ ratio: 1 });
         if (mobile) await page.keyboard.press('Escape');
@@ -509,7 +511,28 @@ test('Stories presents playable posters, profiles and products in a readable str
     await expect(page.locator('#feed video')).toHaveCount(0);
 });
 
-test('market photos share a row and map switching retains the search and visit date', async ({page}) => {
+test('long event titles stay clear of attendance controls on small screens', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 844 });
+    await loadPublicPages(page, true, '/markets');
+    const card = page.locator('[data-market-card]').first();
+    await expect(card.locator('.market-going')).toBeVisible();
+    await card.locator('[data-event-link]').evaluate(link => {
+        link.textContent = 'Annual Holiday Makers and Growers Festival at the Community Pavilion in Travelers Rest';
+    });
+    await page.evaluate(() => document.fonts.ready);
+    const fit = await card.evaluate(el => {
+        const box = (selector: string) => el.querySelector(selector)!.getBoundingClientRect();
+        const controls = Math.min(box('.market-going').left, box('.market-options summary').left);
+        return {
+            dateClear: box('time').right <= controls && box('[data-event-link]').right <= controls,
+            titleFits: box('[data-event-link]').bottom <= box('.market-photo-link').bottom + 1,
+            noPageOverflow: document.documentElement.scrollWidth <= innerWidth + 1,
+        };
+    });
+    expect(fit).toEqual({ dateClear: true, titleFits: true, noPageOverflow: true });
+});
+
+test('compact market rows keep square photos and map switching retains the search and visit date', async ({page}) => {
     await loadPublicPages(page, true, '/markets#map');
     const map = page.locator('[data-market-map]');
     await expect(map).toBeVisible();
@@ -525,9 +548,12 @@ test('market photos share a row and map switching retains the search and visit d
     for (const width of [320, 390, 768, 1280, 1440]) {
         await page.setViewportSize({width, height: 844});
         const boxes = await page.locator('[data-market-card]').evaluateAll(items => items.map(el => el.getBoundingClientRect().toJSON()));
-        expect(boxes[0].y).toBe(boxes[1].y);
-        expect(boxes[0].width).toBeGreaterThanOrEqual(Math.min(200, width * .44));
-        expect(boxes[0].right).toBeLessThan(boxes[1].left);
+        expect(boxes[0].bottom).toBeLessThanOrEqual(boxes[1].top + 1);
+        expect(boxes[0].height).toBeLessThanOrEqual(72);
+        expect(boxes[0].width).toBeGreaterThanOrEqual(Math.min(700, width * .8));
+        const image = await page.locator('.market-result .market-cover').first().boundingBox();
+        expect(image?.width).toBe(image?.height);
+        expect(image!.width).toBeGreaterThanOrEqual(32);
         expect(boxes[0].y).toBeLessThan(315);
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width + 1);
     }

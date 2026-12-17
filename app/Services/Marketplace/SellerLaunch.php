@@ -79,10 +79,9 @@ class SellerLaunch
             'shipping' => [app(MarketplaceFedEx::class)->account(), array_intersect_key(MakerShippingSetup::forMaker($maker),
                 array_flip(['shipping', 'origin', 'return', 'packages', 'items', 'processing_days', 'processing_days_by_listing']))],
             'pickup' => [EventPickupPolicy::forMaker($maker), array_intersect_key(MakerShippingSetup::forMaker($maker), array_flip(['processing_days', 'processing_days_by_listing']))],
-            'shopify' => Operation::where('kind', 'mm_direct_store_install')->where('subject_id', $maker->id)
-                ->where('status', 'connected')->orderBy('id')->get()->map(fn ($row) => [
-                    $row->id, $row->payload['domain'] ?? null, $row->payload['installed_at'] ?? null, $row->payload['mode'] ?? null,
-                ])->all(),
+            'shopify' => StoreOrderChannels::connections($maker)->map(fn ($row) => [
+                $row->id, $row->payload['domain'] ?? null, $row->payload['installed_at'] ?? null, $row->payload['mode'] ?? null,
+            ])->all(),
         };
 
         return hash('sha256', json_encode([$maker->id, $method, $data], JSON_THROW_ON_ERROR));
@@ -128,9 +127,10 @@ class SellerLaunch
         }
 
         $plan = $this->plan($row->maker);
+        $installationId = StoreOrderChannels::installationId($row);
 
-        return isset($plan['tests']['shopify']['stores'][$row->channel_installation_id])
-            && $plan['tests']['shopify']['stores'][$row->channel_installation_id] === $row->shop_domain
+        return isset($plan['tests']['shopify']['stores'][$installationId])
+            && $plan['tests']['shopify']['stores'][$installationId] === $row->shop_domain
             && $this->passed($row->maker, $plan, 'shopify');
     }
 
@@ -145,8 +145,11 @@ class SellerLaunch
         $promised = Audit::where('action', MakerPromise::ACTION)->where('subject_id', $maker->id)
             ->whereIn('identity_id', $maker->memberships()->where('role', 'owner')->where('active', true)->select('identity_id'))->exists();
         $studio = $maker->status === 'approved' && MakerVideo::invited($maker->id);
-        $connected = Operation::where('kind', 'mm_direct_store_install')->where('status', 'connected')->where('subject_id', $maker->id)->exists();
-        $hosted = ChannelVariant::publiclyVisible()->where('maker_id', $maker->id)->whereNotNull('channel_installation_id')->get();
+        $connections = StoreOrderChannels::connections($maker);
+        $connected = $connections->isNotEmpty();
+        $billingDomains = $connections->map(fn ($install) => $install->payload['domain'] ?? null)->filter()->unique();
+        $hosted = ChannelVariant::publiclyVisible()->where('maker_id', $maker->id)->whereIn('shop_domain', $billingDomains)->get()
+            ->filter(fn ($row) => $connections->contains(fn ($install) => StoreOrderChannels::matches($row, $install)));
         $terms = $hosted->contains(fn ($row) => Operation::where('uuid', app(StoreOrderChannels::class)->receiptKey($row))
             ->where('kind', 'hosted_store_terms')->where('status', 'accepted')->exists());
         $checked = [];
@@ -158,7 +161,7 @@ class SellerLaunch
         $revision = $this->revision($plan);
         $path = $plan['path'] ?? ($connected ? 'shopify' : 'community');
 
-        return compact('plan', 'path', 'methods', 'listings', 'accepted', 'hosted', 'terms', 'native', 'promised', 'studio', 'connected', 'checked', 'revision');
+        return compact('plan', 'path', 'methods', 'listings', 'accepted', 'hosted', 'terms', 'native', 'promised', 'studio', 'connected', 'billingDomains', 'checked', 'revision');
     }
 
     public function rehearsal(Maker $maker, string $method, ?array $address): array
@@ -169,8 +172,9 @@ class SellerLaunch
         if ($method === 'shopify') {
             $stores = [];
             foreach ($s['hosted'] as $row) {
-                if (! isset($stores[$row->channel_installation_id]) && app(StoreOrderChannels::class)->configured($row)) {
-                    $stores[$row->channel_installation_id] = $row->shop_domain;
+                $installationId = StoreOrderChannels::installationId($row);
+                if ($installationId && ! isset($stores[$installationId]) && app(StoreOrderChannels::class)->configured($row)) {
+                    $stores[$installationId] = $row->shop_domain;
                 }
             }
             if ($stores) {

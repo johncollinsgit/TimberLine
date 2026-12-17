@@ -73,6 +73,22 @@
 @media(max-width:315px){.delivery .pair{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .delivery .bulk[open]~.product,.delivery .bulk[open]~.text-link{display:none}
 
+.delivery .dl-pair { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(137px,100%),1fr)); gap:8px; }
+.delivery .dl-plan { padding:14px; border:1px solid #cbd9cc; background:#f4f8f1; border-radius:14px; }
+.delivery .dl-plan button:disabled { opacity:.6; }
+.delivery .dl-filter { display:flex; flex-wrap:wrap; gap:6px; margin:10px 0; }
+.delivery .dl-filter button { background:white; border:1px solid #c8d1c9; color:#254737; border-radius:22px; padding:8px 13px; font-size:14px; font-weight:600; min-height:42px; cursor:pointer; }
+.delivery .dl-filter button[aria-pressed=true] { background:#1e4634; color:white; }
+.delivery .dl-row { display:flex; align-items:center; gap:6px; padding-top:4px; }
+.delivery .dl-row:has(input:checked) { background:#edf5ea; }
+.delivery .dl-row label { display:grid; width:44px; min-height:48px; place-items:center; cursor:pointer; flex:none; }
+.delivery .dl-row .product { flex:1; min-width:0; }
+.delivery .dl-row .product:hover { background:#f3f6ed; }
+.delivery .dl-row .product span { min-width:0; }
+.delivery .dl-row img { flex:none; }
+.delivery :is(.dl-plan,[data-delivery-filter]) :is(select,input[type=search]) { font-size:16px; min-height:44px; }
+.delivery .dl-tag { color:#225438; font-weight:650; }
+.delivery .dl-row .product small { margin:3px 0; }
 </style>
 @endpush
 @section('content')
@@ -85,7 +101,7 @@
 @endphp
 <div class="delivery">
     @if($step!=='review')
-        <div class="row"><strong>{{ $maker->name }}</strong><a href="{{ $base }}/launch" class="text-link">Shop setup</a></div>
+        <div class="row"><strong>Pickup &amp; shipping</strong><a href="{{ $base }}/launch" class="text-link">Shop setup</a></div>
     @endif
     @if($initial)
     <nav class="steps" aria-label="Delivery steps">
@@ -95,6 +111,13 @@
     </nav>
     @endif
     @if($step === 'methods')
+        @if(!empty($setup['plans']))
+            <section class="sheet">
+                <h2>Delivery by product</h2>
+                <p>Review your private plans, then confirm packaging for shipping or an approved location for pickup.</p>
+                <a class="button" href="{{ $url }}?step=items">Review product plans</a>
+            </section>
+        @endif
         <form method="post" action="{{ $url }}" class="sheet">
             @include('marketplace.partials.delivery-token',['action'=>'methods'])
             <fieldset class="methods">
@@ -192,6 +215,52 @@
 <script>
 (() => {
     const root = document.querySelector('.delivery');
+    const picker = root.querySelector('[data-delivery-filter]');
+    if (picker) {
+        picker.hidden = false;
+        const rows = Array.from(root.querySelectorAll('[data-delivery-row]'), row => ({
+            row, box: row.querySelector('input'), text: row.querySelector('a').textContent.toLowerCase(),
+            groups: JSON.parse(row.dataset.collections), method: row.dataset.deliveryRow
+        }));
+        const all = root.querySelector('[data-all]');
+        const submit = root.querySelector('[data-apply]');
+        const search = picker.querySelector('[data-find]');
+        const group = picker.querySelector('[data-group]');
+        const methods = Array.from(picker.querySelectorAll('[data-method]'));
+        const refresh = () => {
+            const method = methods.find(button => button.getAttribute('aria-pressed') === 'true').dataset.method;
+            const query = search.value.trim().toLowerCase();
+            const visible = [];
+            let total = 0, checked = 0;
+            for (const r of rows) {
+                const show = (!method || (method === 'planned' ? !!r.method : r.method === method)) &&
+                    (!group?.value || r.groups.includes(group.value)) && r.text.includes(query);
+                r.row.hidden = !show;
+                if (show) total++;
+                if (r.box?.checked) checked++;
+                if (show && r.box) visible.push(r.box);
+            }
+            const count = visible.filter(input => input.checked).length;
+            const hidden = checked - count;
+            picker.querySelector('[data-results]').textContent = (total ? total + ' shown' : 'No matches. Try another filter.') +
+                (checked ? ' · ' + checked + ' checked' : '') + (hidden ? ' · Clear filters to review ' + hidden + ' hidden choices.' : '');
+            if (!all) return;
+            all.parentElement.hidden = !visible.length;
+            all.checked = !!count && count === visible.length;
+            all.indeterminate = !!count && count < visible.length;
+            all.onchange = () => { visible.forEach(input => input.checked = all.checked); refresh(); };
+            submit.disabled = !checked || hidden > 0 || checked > 800;
+            submit.textContent = checked > 800 ? 'Choose up to 800' : 'Save plan' + (checked ? ' (' + checked + ')' : '');
+        };
+        methods.forEach(button => button.onclick = () => {
+            methods.forEach(option => option.setAttribute('aria-pressed', String(option === button)));
+            refresh();
+        });
+        search.oninput = refresh;
+        root.addEventListener('change', refresh);
+        window.addEventListener('pageshow', refresh);
+        refresh();
+    }
     const update = () => {
         const hide = (selector, hidden) => {
             const section = root.querySelector(selector);

@@ -11,6 +11,7 @@
     .mm-life-grid>div { min-width:0; display:grid; gap:18px }
     .mm-life .inline-actions { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:.5rem; margin:.8rem 0 0; padding-top:.75rem; border-top:1px solid var(--line) }
     .mm-life .inline-actions a { flex:1 1 160px }
+    .mm-life .inline-actions>a:has(small) { display:block }
     .mm-life small { display:block; margin:.4rem 0; font-size:.88rem; line-height:1.45 }
     .mm-life label.check { display:flex; align-items:flex-start; gap:.65rem; cursor:pointer; line-height:1.4 }
     .mm-life label.check input { flex:none; width:19px; height:19px; margin:.1rem 0 0; accent-color:var(--leaf) }
@@ -39,7 +40,11 @@
                 <h2>Going</h2>
                 @forelse($plans as $market)
                     <div class="inline-actions">
-                        <a href="{{ route('marketplace.public.markets.show', $market->slug) }}">{{ $market->name }} · {{ $market->dateLabel() }}</a>
+                        <a href="{{ route('marketplace.public.markets.show', $market->slug) }}">@if($market->hasCancellationNotice)<strong>Cancelled · </strong>@endif{{ $market->name }} · {{ $market->dateLabel() }}
+                            @if($name = config('marketplace_venues')[$market->source?->venue_slug]['name'] ?? null)
+                                @if($name !== $market->name)<small>{{ $name }}</small>@endif
+                            @endif
+                        </a>
                         @include('marketplace.partials.going', ['planner'=>$identity, 'going'=>true])
                     </div>
                 @empty
@@ -50,7 +55,7 @@
                 <h2>Saved dates</h2>
                 @forelse($saved as $event)
                     <div class="inline-actions">
-                        <a class="text-link" href="{{ route('marketplace.public.markets.show', $event->slug) }}">{{ $event->name }}</a>
+                        <a class="text-link" href="{{ route('marketplace.public.markets.show', $event->slug) }}">@if($event->hasCancellationNotice)<strong>Cancelled · </strong>@endif{{ $event->name }}</a>
                         <small>{{ $event->dateLabel() }}</small>
                     </div>
                 @empty

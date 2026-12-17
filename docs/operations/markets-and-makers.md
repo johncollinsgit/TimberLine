@@ -1,5 +1,41 @@
 # Markets and Makers
 
+## Discovery, private feedback and alerts
+
+The home page displays a reviewed home placement first when eligible, followed by relevant makers and a mix of other shops. One eligible Modern Forestry product rotates through the first six positions. A sponsored placement for that shop counts as its one appearance. Local Ad labels identify the placement type. Geographic targeting and automatic billing are outside the pilot. A change to creative requires another review. Searching shows matching products without inserting an advertisement. A Save returns to the same rotation even with another tab open.
+
+Buyers can answer the private repurchase question on eligible fulfilled orders, change the answer or remove it. This creates no public star rating, comment, ranking boost or notification to the maker. Reporting a problem is a separate private request tied to a buyer-verified order.
+
+Text preferences live at `/account/event-alerts`. Customers, makers and organizers share one page. They choose events, pickups, deliveries and cancellations separately. See the [support number, SMS registration and verification runbook](markets-makers-support-phone.md).
+
+## Product selection, delivery and customer accounts
+
+At `/maker/{id}/store-catalog` start with a Shopify collection. An owner can choose a whole collection, filter options, clear individual checks and review the result. A batch contains up to 800 published options. Larger collections load additional complete products on demand. Products with more than 800 variants are flagged and excluded. The server binds the one-hour review to the maker, store, domain, collection and displayed IDs. It checks every submitted option against Shopify before the transaction. A removed item cancels the entire write. New collection members stay private. Bring your shop also supports collection selection with undo, including multiple collections. The picker shows a Shopify collection cover, then a product photo or a neutral icon if needed. Channel collection names and covers stay in the encrypted seller reference. The variant dialog stages changes until Done. Undo reverses that edit as a unit.
+
+At `/maker/{id}/delivery?step=items` select zero-stock drafts to mark a private shipping, pickup or combined plan. A plan is tied to the listing revision. Confirm shipping dimensions, boxes and return address separately. Pickup needs an approved open location and a valid cutoff. Finish the option to replace the private plan with validated listing settings. Review, inventory allocation, seller terms and checkout are independent. Keep Shopify stock in Shopify unless the merchant explicitly allocates stock to an independent listing.
+
+Registration can resume after an expired email link. Account settings group profile, photo, workspace and access controls. Following a venue saves a private preference. Attending saves an individual date in My Markets. Both use the current marketplace identity and neither grants reminder consent or vendor status. The Travelers Rest banner starts paused for reduced motion and has a playback control.
+
+Shoppers can find an active shop under New message at `/account/messages` or start from a claimed maker page. Shop inboxes live at `/maker/{id}/audience`. The latest conversations and replies appear first. An active owner can reply after a shopper writes or opts into contact. Each reader has independent unread notices. Message notifications link to the thread without including message text. Opening a thread marks the displayed messages read for that reader. Filtering notifications by Messages scopes the mark-all action to chat. On visible inbox, notification and conversation screens the bell refreshes unread counts every 20 seconds and when returning to the tab. The count request carries no message bodies, opens no threads and leaves drafts intact. These alerts are in-app only. Existing encrypted messages, follow consent, membership and report or block rules still apply. No customer login, Shopify identity, marketing profile, birthday or reward record is created from a message or follow.
+
+## Market day updates
+
+In **Customize page**, expand the section you need. A venue editor can post one active announcement for the venue or a selected upcoming date. Date editors can post only for their own date. Clear the message and save to remove it. Notices expire after the selected day in the market’s time zone or when the date ends, whichever comes first. A date-specific cancellation takes priority over an ordinary notice. It hides application, attendance, calendar and pickup actions on the guide. It does not change event status, cancel bookings, close an application form elsewhere, refund orders or send a broadcast. Manage those separately in the event tools.
+
+**Plan your visit** shows populated notes only. Dates inherit venue notes where they have no entry. TR starts with [city park information](https://travelersrestsc.com/visit/trailblazer-park/), the [park restroom guide](https://kiddingaroundgreenville.com/trailblazer-park), the market map and the [market dog policy](https://www.greenville.com/news/2026/10/travelers-rest-harvest-market-plans-costume-parade-october-29th/). Blank notes stay hidden on a venue. A new market starts with its own information. **Banner photos** supports up to five photos, with position, description and order controls. Save applies the whole edit. Removing the last custom photo restores inherited or built-in photos.
+
+**Vendor applications** reads each organizer’s actual application settings. When there are no managed calls TR links to its [official portal](https://www.travelersrestfarmersmarket.com/vendor-portal). **Contact organizer** opens private messages for the next eligible date or the selected date. TR falls back to its [public contact page](https://www.travelersrestfarmersmarket.com/contact) without an eligible organizer. Guests who sign in on the same browser within 20 minutes can resume the composer. Only the shopper and the original date team with current access can read an inquiry. Replies close when the date ends or either side closes the thread. In-app notices contain no message body. No email, SMS or marketing consent is triggered by these actions.
+
+## Market pages and organizer access
+
+On the organizer dashboard, open an approved upcoming date and choose **Customize page**. The editor previews a public name, logo, color and welcome message. Clearing a name restores the original title. A display name does not rename bookings, rewrite links or change a verified source. Use the event tools for times, location changes and new dates. A venue shows the next three published dates in local time. Dates with a saved design are marked. Venue defaults apply to dates without overrides. The owner can manage a venue in **Markets → Organizer access → Market logos and colors** and can also customize an individual listing. Restore defaults clears that page’s customization, visitor notes, photos and announcement.
+
+Claimed market pages use the Travelers Rest layout with their own dates, directions, approved participants and tagged public videos. Shopper follows, attendance, messaging, saved makers and playback controls remain separate actions. A date claim cannot change the venue design, logo or season roster. The TR map, seasonal directory and cross-market film search stay specific to TR.
+
+The owner can add, edit, remove and restore directory entries at /marketplace/operations/tr-makers. Open **Who can manage the TR directory?** to grant an approved organizer access to **Manage makers** and **Customize TR page** at /Tr/admin. Revoking the grant or its underlying assignment ends that access. Reapproving a date does not restore the grant. Access also requires a current published date and active identity. Each grant is independent.
+
+An organizer can select an existing approved maker or create an unclaimed listing. Removing a maker hides that listing and pauses new claims. Restore it under **Removed**. Resolve pending claims before removal or renaming. Claimed business names, seller ownership, orders, bookings, payouts, shop policies, platform fees and stock are independent. Name and logo changes create no customer record and do not grant marketing consent. Existing verified market records, maker membership, canonical tenant profiles, historical behavior, rewards, birthdays and source attribution remain authoritative.
+
 ## Travelers Rest directory and market dates
 
 The public /Tr guide uses the reviewed [2026 directory](https://travelersrestfarmersmarket.mymarket.org/profiles).
@@ -561,3 +597,31 @@ Stage media outside the web root on the private `marketplace_video` disk in `sto
 The existing marketplace identity owns each preference. A follow, purchase, pickup or phone number supplied for an order does not enroll the customer. Market Monday groups appearances into one email per participating shopper. Texts require a shopper to confirm from their own number and opt in for the individual occurrence. The scheduler rechecks event date, cancellation, roster and consent before sending. STOP disconnects the number. Contact details are private to the platform.
 
 The email and SMS switches default off. Set MARKETPLACE_EVENT_EMAIL_ENABLED only after verifying the sender domain and delivery receipt webhook. For texts, set MARKETPLACE_EVENT_MESSAGING_SERVICE_SID and MARKETPLACE_EVENT_SMS_ENABLED after verifying the support number is an approved sender in that Twilio service and confirming inbound and status webhooks. Granting a trial does not switch on either channel. Run the existing application scheduler for delivery and video processing. It checks the dedicated maker-video queue, starts a bounded worker when work is ready, and can coexist with the supervised worker.
+
+
+## Shopify product selection on mobile
+
+Open the maker workspace and choose Shopify. Retail catalog access and the
+Markets & Makers sales-channel grant have separate statuses. A prepared request
+is waiting for Shopify. It expires in 30 minutes. If Shopify rejects a fresh
+request, check the [app's distribution settings](https://shopify.dev/docs/apps/launch/distribution/select-distribution-method)
+for that store. Do not change the distribution method to troubleshoot a link.
+A signed Shopify launch may resume an expired workspace request after the
+same maker, retail store and tenant are verified. The staff member who starts
+that return must finish it. Publishing and paid checkout retain their own gates.
+
+For an existing retail catalog, new checkboxes start clear. The select-all
+control updates only visible variants on the active page. The count includes
+checked options hidden by a subsequent filter. Share checked products saves
+only explicitly submitted options, up to 24 per page. Save before changing
+pages. Previous selections remain intact. Remove them under Shared products.
+A separate Shopify channel import uses Bring your shop for private review.
+Its future product option starts off.
+
+Shopify remains the source of stock and price. For the connected retail
+catalog, use Enable or verify updates under Shared products after sharing
+the first variant. Product and inventory notifications invalidate matching
+rows and queue fresh reads. The scheduled fallback runs every five minutes
+and queues rows older than twenty minutes. Public selections age out after
+an hour, and the item preview checks the source again. The direct channel
+uses its own publication sync. Neither picker writes Shopify stock.

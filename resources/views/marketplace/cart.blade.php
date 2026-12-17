@@ -64,6 +64,9 @@
         </div>
         @if(isset($first['window']))<p class="subline">{{ $first['window'] }}</p>@endif
         @if(isset($first['address']))<p class="subline">{{ $first['address'] }}</p>@endif
+        @if(!$shipping && !empty($first['market_slug']) && !$blocked)
+            <p><a class="text-link" href="{{ route('marketplace.public.markets.shop', $first['market_slug']) }}">Shop more makers at {{ $first['title'] }}</a></p>
+        @endif
         @foreach($group['lines'] as $entry)
             @php($item=$entry['listing'])
             @php($row=$delivery['items'][$entry['key']])

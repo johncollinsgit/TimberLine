@@ -671,6 +671,11 @@ test('bag combines two makers at one event only after both qualify and accepts e
     if (getenv('MARKETPLACE_DELIVERY_FIXTURES')) {
         $this->withVite();
     }
+    $shop = $this->base.'/markets/winter/shop';
+    $this->get($shop)->assertOk()->assertSee('Woodblock print')->assertSee('Postcard')->assertSee('#event-pickup-'.$second->id)
+        ->assertSee('/account/orders')->assertSee('/cart')->assertDontSee('myshopify.com');
+    $this->get($shop.'?maker='.$maker->id)->assertOk()->assertSee('Postcard')->assertDontSee('Woodblock print');
+    $this->get($shop.'?maker=999999')->assertNotFound();
     $page = $this->get($this->base.'/cart')->assertOk()->assertSeeText('Pick up everything at one market')->assertSeeText('One business day');
     if (getenv('MARKETPLACE_DELIVERY_FIXTURES')) {
         file_put_contents(storage_path('framework/testing/marketplace-console/bag-together.html'), $page->getContent());
@@ -681,12 +686,13 @@ test('bag combines two makers at one event only after both qualify and accepts e
     $this->post($url, ['choice' => $choice['token']])->assertSessionHasErrors('accept');
     $change = ['choice' => $choice['token'], 'accept' => 1];
     $second->update(['active' => false]);
+    $this->get($shop)->assertOk()->assertDontSee('Postcard');
     $this->post($url, $change)->assertSessionHasErrors('choice');
     $cart = $this->get($this->base.'/cart')->assertOk()->assertDontSeeText('Pick up everything at one market')->viewData('groups');
     expect(array_keys($cart))->toBe(['shipping']);
     $second->update(['active' => true]);
     $this->post($url, $change)->assertRedirect('/cart');
-    $page = $this->get($this->base.'/cart')->assertOk()->assertSeeText('Pickup · Winter market')->assertSeeText('Reserve by');
+    $page = $this->get($this->base.'/cart')->assertOk()->assertSeeText('Pickup · Winter market')->assertSeeText('Reserve by')->assertSee($shop, false);
     $group = 'pickup:'.$this->location->id;
     $entries = $page->viewData('groups')[$group]['lines'];
     expect($entries)->toHaveCount(2)->and($entries[0]['agreement'])->not->toEqual($entries[1]['agreement']);

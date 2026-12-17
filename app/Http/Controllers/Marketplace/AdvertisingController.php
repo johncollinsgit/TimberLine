@@ -59,7 +59,7 @@ class AdvertisingController extends Controller
                 'status' => 'requested', 'created_at' => now(), 'updated_at' => now(),
             ]);
 
-            Audit::create(['identity_id' => $access->identity($request)?->id, 'action' => 'advertising.quoted', 'subject_id' => $ad, 'details' => ['version' => $rates['version'], 'price_cents' => $price, 'max_cents' => $budget]]);
+            Audit::create(['identity_id' => $access->identity($request)?->id, 'action' => 'advertising.quoted', 'subject_id' => $ad, 'details' => ['placement' => $data['placement'], 'version' => $rates['version'], 'price_cents' => $price, 'max_cents' => $budget]]);
         });
 
         return redirect()->route('marketplace.public.advertising', ['maker' => $id])->with('status', 'Your advertising inquiry is with the market team.');

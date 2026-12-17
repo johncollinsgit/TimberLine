@@ -17,11 +17,36 @@ class MarketplaceAlertTransport
         ]);
     }
 
+    public function credentials(): array
+    {
+        $account = config('marketplace_alerts.account');
+        $token = config('marketplace_alerts.token');
+        if (! $account && ! $token) {
+            $account = config('marketing.twilio.account_sid');
+            $token = config('marketing.twilio.auth_token');
+        }
+
+        return [(string) $account, (string) $token];
+    }
+
+    public function smsReady(): bool
+    {
+        [$account, $token] = $this->credentials();
+
+        return config('marketplace.enabled') && config('marketplace_alerts.sms_enabled')
+            && preg_match('/^AC[0-9a-f]{32}$/iD', $account) && filled($token)
+            && preg_match('/^MG[0-9a-f]{32}$/iD', (string) config('marketplace_alerts.messaging_service'))
+            && preg_match('/^\+[1-9]\d{7,14}$/D', (string) config('marketplace.support_phone'));
+    }
+
     public function sms(string $phone, string $body, string $ref): Response
     {
-        $sid = config('marketing.twilio.account_sid');
+        if (! $this->smsReady()) {
+            throw new \LogicException('Marketplace text alerts are paused.');
+        }
+        [$sid, $token] = $this->credentials();
 
-        return Http::asForm()->withBasicAuth($sid, config('marketing.twilio.auth_token'))->timeout(12)
+        return Http::withoutRedirecting()->asForm()->withBasicAuth($sid, $token)->connectTimeout(4)->timeout(12)
             ->post('https://api.twilio.com/2010-04-01/Accounts/'.$sid.'/Messages.json', [
                 'To' => $phone, 'From' => config('marketplace.support_phone'),
                 'MessagingServiceSid' => config('marketplace_alerts.messaging_service'), 'Body' => $body,

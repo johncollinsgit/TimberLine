@@ -1,6 +1,13 @@
 # Markets & Makers Shopify sales channel
 
-Evergrove owns the dedicated Shopify app. Its public client ID and extension definitions live here. The app secret comes from the Everbranch runtime setting `EVERGROVE_MARKET_CHANNEL_CLIENT_SECRET`. Configure the same HTTPS app origin that Shopify uses for launch and callbacks.
+Keep these two registrations separate. Never paste client secrets in the repository or in command arguments.
+
+| Registration | Dashboard | Shopify config | Runtime |
+| --- | --- | --- | --- |
+| Existing store organization and QA | [QA app](https://dev.shopify.com/dashboard/238629026/apps/457023356929) | `shopify.app.toml` | Default, with `EVERGROVE_MARKET_CHANNEL_CLIENT_SECRET` |
+| Evergrove Partner organization | [Partner app](https://dev.shopify.com/dashboard/255342948/apps/461063225345) | `shopify.app.partner.toml` | `EVERGROVE_MARKET_CHANNEL_PARTNER_APP=true` and a dedicated `EVERGROVE_MARKET_CHANNEL_PARTNER_SECRET` |
+
+Use the Partner configuration with `--config partner` in an isolated test environment first. Set its launch and webhook URLs to that environment before testing. One deployment serves one registration. Switching registration changes the session audience, signature key and shop connection identifiers. Existing QA tokens cannot be carried across. Keep production on the existing configuration until owner verification, channel extension deployment, webhook validation and distribution approval are complete. Leave paid checkout disabled during setup. Verify both configurations locally with `shopify app config validate --json` and `shopify app config validate --config partner --json`.
 
 ## Connect a maker
 
@@ -15,7 +22,26 @@ A renewed grant stays tied to the same permanent shop and maker. An uninstall cl
 
 Direct channel checkout defaults to discovery only. For a paid release, configure Shopify App Pricing with the USD usage meter `markets_makers_commission_cent` priced at $0.01 per unit with no flat fee, tiers, free allowance or discount. Configure the actual Partner ID and token (`MARKETPLACE_SHOPIFY_PARTNER_ID` and `MARKETPLACE_SHOPIFY_PARTNER_TOKEN`). The separate `MARKETPLACE_SHOPIFY_PAID_ENABLED` flag defaults off. Confirm the maker has accepted the correct active pricing contract before opening paid sales. Development stores remain test-only. Commercial release requires Shopify distribution and metering approval.
 
-For an attributed, verified paid receipt, the service calculates commission on net merchandise plus the per-unit fee. The usage worker posts only the delta for that receipt. Retries use the same permanent Shopify billing idempotency key. Partial and full refunds can generate negative usage. Tax-inclusive or ambiguous refunds stay in review. An App Events HTTP 202 is a submitted event. Verify the billing result in Shopify and reconcile partner payouts before recognizing cash. [Shopify App Pricing usage billing](https://shopify.dev/docs/apps/launch/billing/shopify-app-pricing/subscription-billing/setup-usage-charges)
+For an attributed, verified paid receipt, the service calculates commission on net merchandise. New Shopify checkout snapshots set the additional per-item fee to zero. The usage worker posts only the delta for that receipt. Retries use the same permanent Shopify billing idempotency key. Partial and full refunds can generate negative usage. Tax-inclusive or ambiguous refunds stay in review. An App Events HTTP 202 is a submitted event. Verify the billing result in Shopify and reconcile partner payouts before recognizing cash. [Shopify App Pricing usage billing](https://shopify.dev/docs/apps/launch/billing/shopify-app-pricing/subscription-billing/setup-usage-charges)
+
+The Partner pricing draft is `markets-makers` with no subscription fee. The invoice event is **Sales commission**. One unit represents one calculated commission cent. At the standard 10% rate, a $40 eligible sale produces 400 units ($4). At the verified Retail rate of 7.5%, the same sale produces 300 units ($3). A $10 merchandise refund reduces those figures by 100 and 75 units respectively. Confirm the active policy and agreement match the listing before enabling pricing. Development-store orders bypass the usage worker, so a successful test refund alone cannot prove metering.
+
+## Shopify admin experience
+
+The embedded account card uses the marketplace wordmark. The app icon is the transparent monochrome tent in `navigation-icon.svg`, rendered at 1200 × 1200 as a charcoal PNG for the Dev Dashboard. Shopify adapts it to the sidebar theme. Keep the app name **Markets & Makers**.
+
+A signed admin visit shows setup, expiry, or the connected maker’s dashboard. The published count comes from [Shopify’s publication count](https://shopify.dev/docs/api/admin-graphql/2026-10/queries/publishedProductsCount) with an authenticated shop token. The visible count uses distinct products that have a current, shared variant. Unknown counts remain unavailable until a successful retry. Publishing and payment readiness are independent.
+
+Verify that a Retail installation opens **Choose products** in the workspace catalog. Standalone installations open **Bring your shop**. Review the seller setup and the commission statement for the same maker. The bulk editor reads batches of up to 50 products from the current publication. On a direct Partner install, verify the `write_resource_feedbacks` grant, an out-of-stock warning in Shopify, and its removal after replenishment and synchronization.
+
+On a disposable installation, verify that **Connection settings → Disconnect maker account** requires the maker owner to confirm. Verify the channel and feed disappear, the app remains installed, and an unrelated Retail connection stays active. Check reinstall and delayed webhook delivery separately. Shopify handles the uninstall confirmation.
+
+## Partner review checks
+
+1. Use an isolated Partner runtime and a disposable merchant with a dedicated, approved maker identity. Verify a first install, a signed embedded session, app reopening, removal and reinstallation. Keep the production QA registration and credentials separate.
+2. Verify signed deliveries of `customers/data_request`, `customers/redact` and `shop/redact` on the review host. Expect 2xx for valid requests and 401 for invalid signatures. Check the privacy queue, duplicate delivery handling and fulfillment. When a customer ID is missing, the queue stores the email lookup encrypted in `customer_email_encrypted`. Never print decrypted lookups in logs or tickets.
+3. Exercise publishing, bulk edits, checkout, attribution and a refund through the review installation. Confirm the reduced order webhook fields still identify the checkout. Review the protected customer data request against actual operating controls.
+4. Test the draft usage plan independently. Confirm subscription approval and rejection, renewal after reinstall, metered events and credits before switching pricing. Keep credentials out of instructions and recordings. Confirm reviewer access works from a clean session.
 
 ## Development store verification
 
@@ -28,3 +54,25 @@ The development preview granted `read_product_listings` and `read_publications`,
 The Modern Forestry pilot remains parked. Its retail grant and production catalog are separate from this installation and QA store.
 
 [Shopify channel configuration](https://shopify.dev/docs/apps/build/sales-channels/channel-connections) · [Order attribution](https://shopify.dev/docs/apps/build/sales-channels/order-attribution) · [Managed app permissions](https://shopify.dev/docs/apps/build/authentication-authorization/manage-access-scopes)
+
+## Maker workspace and browse-only sharing
+
+The [workspace guide](../../docs/markets-and-makers/README.md#managing-products-customers-and-orders)
+describes Orders, Pickups, Products, Customers, Booth fees and private order messages. The Retail picker can share explicitly
+reviewed physical variants for browsing. The Products list groups public options
+by maker, domain and source product. Shopify controls the options, prices and online inventory of connected items.
+The authorized seller can see the count per shared variant and its last check.
+Unknown counts stay unknown. Public cards expose availability only. Markets &
+Makers manages inventory for local listings. The Maker desk and Vendor desk use
+market reservations separately from Shopify stock and customer order payments.
+The Customers list reads eligible Markets & Makers purchases for that maker only.
+It does not import Shopify buyers or grant marketing permission.
+
+A shared product is separate from an installed sales channel. Keep checkout closed
+until the [submission and activation checks](../../docs/operations/Markets-and-Makers-submission-checklist.md)
+pass. An existing Retail connection does not authorize channel orders or billing.
+
+Marketplace orders stay visible in Markets & Makers. Group eligible local goods
+for the same event after each maker’s terms are accepted. Keep Shopify fulfillment
+in the connected store and retain the linked channel receipt in the marketplace.
+Never send a second order to Shopify for a marketplace pickup.

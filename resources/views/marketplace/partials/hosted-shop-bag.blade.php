@@ -26,10 +26,15 @@
                 <button class="text-button">Move this checkout to store receipts</button>
             </form>
         @else
-        <form method="post" action="{{ route('marketplace.public.channel.bag.checkout') }}">@csrf
+        <form method="post" action="{{ route('marketplace.public.channel.bag.checkout') }}" @class(['hosted-pay-options' => $shop['shop_pay']])>@csrf
             <input type="hidden" name="group" value="{{ $key }}">
             <input type="hidden" name="key" value="{{ $shop['key'] }}">
-            <button class="button" @disabled(!$shop['ready'])>Check out with {{ $shop['maker'] }}</button>
+            @if($shop['shop_pay'])
+                @include('marketplace.partials.hosted-shop-pay')
+                <button class="hosted-pay-other" aria-label="Other payment methods at {{ $shop['maker'] }}">Other payment methods</button>
+            @else
+                <button class="button" @disabled(!$shop['ready'])>Check out with {{ $shop['maker'] }}</button>
+            @endif
         </form>
         @endif
     </section>

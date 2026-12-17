@@ -105,3 +105,11 @@ it('keeps held corrections and ambiguous meter records visible and blocks positi
     $this->get($this->url)->assertOk()->assertSee('Duplicate billing records')->assertDontSee('Record evidence');
     expect(Operation::where('kind', 'mm_fee_evidence')->count())->toBe(0);
 });
+
+it('keeps a paused charge distinct from a refund in the operator report', function () {
+    $receipt = ($this->create)('#PENDING');
+    $bill = ($this->notice)($receipt, 0, 'review');
+    $bill->update(['result' => ['held_usage' => ['attributes' => ['value' => 1000]]]]);
+    $this->actingAs($this->operator)->get($this->url)->assertOk()->assertSee('Usage needs review')
+        ->assertSee('Held usage')->assertDontSee('Refund needs review')->assertDontSee('Held correction');
+});

@@ -11,6 +11,7 @@ use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 class MakerPlus
 {
@@ -107,15 +108,55 @@ class MakerPlus
         ]);
     }
 
-    public function saveEvent(Identity $member, Market $event, bool $remind): void
+    /** Call inside the transaction that edits the date. Turning texts off never needs verification. */
+    public function lockForEventTexts(int $member, bool $enable, ?string $revision): ?object
     {
-        DB::transaction(function () use ($member, $event, $remind) {
-            $verified = DB::table('marketplace_alert_phones')->where('identity_id', $member->id)->lockForUpdate()->first();
-            abort_if($remind && ! $verified?->consented_at, 422, 'Connect your phone in Event alerts first.');
+        $phone = DB::table('marketplace_alert_phones')->where('identity_id', $member)->lockForUpdate()->first();
+        if ($enable) {
+            abort_unless($phone?->consented_at && $phone->phone, 422, 'Connect your phone in Alert settings first.');
+            if (! $revision || ! hash_equals($this->revision($phone), $revision)) {
+                throw ValidationException::withMessages(['revision' => 'Your text settings changed. Review the current phone and try again.']);
+            }
+        }
+
+        return $phone;
+    }
+
+    public function recordEventTexts(?object $phone, int $market, string $topic, bool $enabled): void
+    {
+        if ($phone?->phone) {
+            if ($enabled) {
+                app(TextEnrollment::class)->firstOptIn($phone);
+            }
+            $this->auditPhone($phone, 'event', '/account/event-alerts', ['market' => $market, $topic => $enabled]);
+        }
+    }
+
+    public function removeEvent(int $member, int $market): void
+    {
+        DB::transaction(function () use ($member, $market) {
+            $phone = $this->lockForEventTexts($member, false, null);
+            $query = DB::table('marketplace_saved_events')->where(['identity_id' => $member, 'market_id' => $market]);
+            if ($query->delete()) {
+                // Invalidate any open tab offering reminders for a date that is no longer saved.
+                $this->recordEventTexts($phone, $market, 'saved', false);
+            }
+        }, 3);
+    }
+
+    public function saveEvent(Identity $member, Market $event, bool $remind, ?string $revision = null): void
+    {
+        DB::transaction(function () use ($member, $event, $remind, $revision) {
+            $phone = $this->lockForEventTexts($member->id, $remind, $revision);
+            $key = ['identity_id' => $member->id, 'market_id' => $event->id];
+            $current = DB::table('marketplace_saved_events')->where($key)->lockForUpdate()->first();
+            if ((bool) $current?->text_reminder !== $remind) {
+                $this->recordEventTexts($phone, $event->id, 'day_before', $remind);
+            }
             $makers = $this->appearances()->where('event.id', $event->id)->get()->pluck('maker_id');
             $subscribed = DB::table('marketplace_alert_subscriptions')->where('identity_id', $member->id)->whereIn('maker_id', $makers)->pluck('maker_id');
             DB::table('marketplace_saved_events')->upsert([[
-                'identity_id' => $member->id, 'market_id' => $event->id, 'text_reminder' => $remind, 'saved_at' => now(),
+                ...$key, 'text_reminder' => $remind, 'saved_at' => now(),
                 'maker_ids' => ($subscribed->isEmpty() ? $makers : $subscribed)->values()->toJson(),
             ]], ['identity_id', 'market_id'], ['text_reminder']);
         });
@@ -132,21 +173,114 @@ class MakerPlus
         return $code;
     }
 
-    public function disconnectPhone(int $member): void
+    public const TEXT_TOPICS = [
+        'events' => ['Events', 'Markets you attend, sell at or run, plus schedule changes'],
+        'pickups' => ['Pickups', 'Pickup reminders and updates'],
+        'deliveries' => ['Deliveries', 'Shipping and delivery updates'],
+        'cancellations' => ['Cancellations', 'Cancelled orders and market dates'],
+    ];
+
+    private const TEXT_VERSION = '2026-12-16';
+
+    /** Do not expose the number, its lookup hash or a reusable consent token to the browser. */
+    public function textSettings(int $member): ?array
     {
-        DB::transaction(function () use ($member) {
-            DB::table('marketplace_alert_phones')->where('identity_id', $member)->delete();
-            DB::table('marketplace_saved_events')->where('identity_id', $member)->update(['text_reminder' => false, 'sms_change_watch' => null]);
-        });
+        $phone = DB::table('marketplace_alert_phones')->where('identity_id', $member)->first();
+        if (! $phone?->consented_at || ! $phone->phone) {
+            return null;
+        }
+
+        return [
+            'ending' => substr(Crypt::decryptString($phone->phone), -4),
+            'revision' => $this->revision($phone),
+            'choices' => $this->choices($phone),
+        ];
+    }
+
+    private function choices(object $phone): array
+    {
+        $choices = [];
+        foreach (array_keys(self::TEXT_TOPICS) as $topic) {
+            if ($date = $phone->{$topic.'_at'}) {
+                $choices[$topic] = $date;
+            }
+        }
+
+        return $choices;
+    }
+
+    private function revision(object $phone): string
+    {
+        // A stale tab must not re-enable an opt-out or opt in a replacement number.
+        $lastChange = Audit::where('identity_id', $phone->identity_id)->whereIn('action', ['text_alerts.choices', 'text_alerts.event'])->max('id');
+
+        return hash_hmac('sha256', json_encode([self::TEXT_VERSION, $phone->identity_id, $phone->phone, $lastChange, $this->choices($phone)], JSON_THROW_ON_ERROR), config('app.key'));
+    }
+
+    private function auditPhone(object $phone, string $action, string $source, array $changes = []): void
+    {
+        Audit::create(['identity_id' => $phone->identity_id, 'action' => 'text_alerts.'.$action, 'details' => [
+            'source' => $source, 'version' => self::TEXT_VERSION, 'recorded_at' => now()->toIso8601String(),
+            'connection' => hash_hmac('sha256', $phone->phone, config('app.key')), 'changes' => $changes,
+        ]]);
+    }
+
+    public function updateTexts(int $member, string $revision, array $choices): void
+    {
+        DB::transaction(function () use ($member, $revision, $choices) {
+            $query = DB::table('marketplace_alert_phones')->where('identity_id', $member);
+            $phone = (clone $query)->lockForUpdate()->first();
+            if (! $phone?->consented_at || ! $phone->phone || ! hash_equals($this->revision($phone), $revision)) {
+                throw ValidationException::withMessages(['choices' => 'Your phone or text settings changed. Review them and try again.']);
+            }
+            $changes = $columns = [];
+            foreach (array_keys(self::TEXT_TOPICS) as $topic) {
+                $enable = in_array($topic, $choices, true);
+                if ($enable !== filled($phone->{$topic.'_at'})) {
+                    $changes[$topic] = $enable;
+                    $columns[$topic.'_at'] = $enable ? now() : null;
+                }
+            }
+            if ($changes) {
+                if ($choices) {
+                    app(TextEnrollment::class)->firstOptIn($phone);
+                }
+                $query->update($columns);
+                $this->auditPhone($phone, 'choices', '/account/event-alerts', $changes);
+            }
+        }, 3);
+    }
+
+    private function clearEventTexts(int $member): void
+    {
+        app(TextEnrollment::class)->cancel($member);
+        DB::table('marketplace_saved_events')->where('identity_id', $member)->update(['text_reminder' => false, 'sms_change_watch' => null]);
+    }
+
+    public function disconnectPhone(int $member, ?string $stoppingHash = null): void
+    {
+        DB::transaction(function () use ($member, $stoppingHash) {
+            $query = DB::table('marketplace_alert_phones')->where('identity_id', $member);
+            $phone = (clone $query)->lockForUpdate()->first();
+            if ($stoppingHash !== null && $phone?->phone_hash !== $stoppingHash) {
+                return;
+            }
+            if ($phone?->phone) {
+                $this->auditPhone($phone, 'disconnected', $stoppingHash ? 'SMS STOP' : '/account/event-alerts');
+            }
+            $query->delete();
+            $this->clearEventTexts($member);
+        }, 3);
     }
 
     public function incoming(string $from, string $body, string $optOutType): bool
     {
         $fingerprint = hash_hmac('sha256', $from, config('app.key'));
         if (strtoupper($optOutType) === 'STOP' || in_array(strtoupper(trim($body)), ['STOP', 'STOPALL', 'UNSUBSCRIBE', 'CANCEL', 'END', 'QUIT', 'REVOKE', 'OPTOUT'], true)) {
+            app(MarketplaceSupportSms::class)->stopStaffAlerts($from);
             $member = DB::table('marketplace_alert_phones')->where('phone_hash', $fingerprint)->value('identity_id');
             if ($member) {
-                $this->disconnectPhone($member);
+                $this->disconnectPhone($member, $fingerprint);
             }
 
             return true;
@@ -161,7 +295,18 @@ class MakerPlus
             if (! $row || DB::table('marketplace_alert_phones')->where('phone_hash', $fingerprint)->where('identity_id', '!=', $row->identity_id)->exists()) {
                 return;
             }
-            $query->update(['phone' => Crypt::encryptString($from), 'phone_hash' => $fingerprint, 'consented_at' => now(), 'challenge_hash' => null, 'challenge_expires_at' => null]);
+            if ($row->phone && $row->phone_hash !== $fingerprint) {
+                $this->auditPhone($row, 'disconnected', 'phone replacement');
+                $this->clearEventTexts($row->identity_id);
+                $query->update(array_fill_keys(array_map(fn ($topic) => $topic.'_at', array_keys(self::TEXT_TOPICS)), null));
+            }
+            $changes = ['challenge_hash' => null, 'challenge_expires_at' => null];
+            if (! $row->phone || $row->phone_hash !== $fingerprint) {
+                $row->phone = Crypt::encryptString($from);
+                $changes += ['phone' => $row->phone, 'phone_hash' => $fingerprint, 'consented_at' => now()];
+                $this->auditPhone($row, 'verified', 'SMS MARKETS JOIN');
+            }
+            $query->update($changes);
         });
 
         return true;

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Marketplace;
 
 use App\Http\Controllers\Controller;
 use App\Services\Marketplace\MarketplaceAccess;
+use App\Services\Marketplace\MarketplaceAlertTransport;
 use App\Services\Marketplace\MarketSupportInbox;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
@@ -14,11 +15,12 @@ class SupportMediaController extends Controller
     {
         $tenantId = $access->supportTenant($request->user());
         $media = $inbox->media((int) $tenantId, $messageId, $sid);
-        $account = (string) config('marketing.twilio.account_sid');
+        [$account, $token] = app(MarketplaceAlertTransport::class)->credentials();
+        abort_if(blank($account) || blank($token), 503);
         $isRecording = $media['kind'] === 'voicemail';
         $path = $isRecording ? 'Recordings/'.$sid.'.mp3' : 'Messages/'.$media['provider_id'].'/Media/'.$sid;
         $http = Http::timeout(15)->withoutRedirecting();
-        $source = $http->withBasicAuth($account, (string) config('marketing.twilio.auth_token'))
+        $source = $http->withBasicAuth($account, $token)
             ->get('https://api.twilio.com/2010-04-01/Accounts/'.$account.'/'.$path);
         if ($source->redirect()) {
             $url = (string) $source->header('Location');

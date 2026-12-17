@@ -22,7 +22,7 @@
             const matches = status === 'unassigned' ? row.dataset.unassigned === '1' : !status || row.dataset.state === status;
             row.hidden = !matches || !normalize(row.dataset.search).includes(term);
         });
-        byId('map-empty').hidden = roster.every(row => row.hidden);
+        byId('map-empty').hidden = roster.some(row => !row.hidden);
     }
     function clearFilters() {
         byId('vendor-search').value = '';

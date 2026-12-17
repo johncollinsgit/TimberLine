@@ -7,6 +7,8 @@
             <input type="hidden" name="from" value="{{ $referralSource ?? 'shop' }}">
             @if(($referralSource ?? 'shop') === 'home' && filled($term ?? null))
                 <input type="hidden" name="find" value="{{ $term }}">
+            @elseif(($referralSource ?? 'shop') === 'home')
+                <input type="hidden" name="home_turn" value="{{ session('marketplace_home_turn') }}">
             @endif
             @if(($referralSource ?? 'shop') === 'profile')
                 <input type="hidden" name="profile_slug" value="{{ $maker->slug }}">

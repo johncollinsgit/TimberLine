@@ -3,14 +3,14 @@
 @include('marketplace.applications.style')
 @section('content')
 <div class="page-shell mm-call">
-    <a class="text-link" href="{{ route('marketplace.public.organizer.dashboard', ['date' => $market->id, 'when' => $market->ends_at->isPast() ? 'past' : null]) }}">Market dashboard</a>
+    @include('marketplace.partials.organizer-tools', ['deskPage'=>'applications'])
     <h1>{{ $market->name }}</h1>
     <p>{{ $market->dateLabel() }} · {{ $market->address }}</p>
     <nav class="feed-tabs" aria-label="Plan this date">
         <a href="#settings">{{ \App\Models\Marketplace\MarketCall::MODES[$call->mode] }}</a>
         <a href="#review">Applications ({{ $entries->count() }})</a>
         <a href="#booths">Booths ({{ $reserved }} reserved{{ $call->capacity ? ' of '.$call->capacity : '' }})</a>
-        <a href="{{ route('marketplace.public.organizer.vendors', $market->id) }}">Vendor desk</a>
+
     </nav>
     @if($editable)
         @php

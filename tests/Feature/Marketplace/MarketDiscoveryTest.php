@@ -7,6 +7,8 @@ use App\Models\Marketplace\Market;
 use App\Models\Marketplace\MarketOrganizer;
 use App\Models\Marketplace\MarketSource;
 use App\Models\User;
+use App\Services\Marketplace\MarketNotices;
+use App\Services\Marketplace\TravelersRest;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Routing\RouteCollection;
 use Illuminate\Support\Carbon;
@@ -212,7 +214,7 @@ test('the quiet market feed suggests three distinct upcoming markets in the Upst
     $nearby = $response->viewData('nearby');
     expect($nearby)->toHaveCount(3)->and($nearby->pluck('name')->unique())->toHaveCount(3);
     $this->artisan('marketplace:import-market-events', ['--photo-coverage' => true])
-        ->expectsOutputToContain('21 upcoming dates, 7 photographic covers, 21 Instagram posts available')->assertSuccessful();
+        ->expectsOutputToContain('21 upcoming dates, 11 photographic covers, 21 Instagram posts available')->assertSuccessful();
     $this->get($this->base.'/market-feed?page=2')->assertDontSeeText('Explore nearby markets');
 });
 
@@ -386,4 +388,50 @@ test('search radius excludes bounding box corners before pagination and preserve
         ->assertViewHas('markets', fn ($markets) => $markets->total() === 62);
     $this->get($url.'&distance=5&q=ceramics')->assertOk()
         ->assertViewHas('markets', fn ($markets) => $markets->total() === 2);
+});
+
+test('a market venue and its alias lead to the guide and the right seasonal dates', function () {
+    $event = Market::create(['name' => 'Winter Pop-Up', 'slug' => 'winter-market', 'status' => 'published',
+        'address' => '235 Trailblazer Drive, South Carolina', 'timezone' => 'America/New_York',
+        'starts_at' => now()->addDays(3), 'ends_at' => now()->addDays(3)->addHours(3), 'created_by' => $this->staff->id]);
+    $event->source()->create(['source_key' => 'fixture:tr-popup', 'source_url' => 'https://example.test/market',
+        'venue_slug' => TravelersRest::VENUE, 'verified_on' => today(), 'content_hash' => hash('sha256', 'sample')]);
+    foreach (['Travelers Rest Farmers Market', 'Travellers Rest', 'TR Farmers Market', 'TR'] as $name) {
+        $this->get($this->base.'/markets?q='.rawurlencode($name))
+            ->assertOk()->assertSeeText('Winter Pop-Up')->assertSeeText('Attend')
+            ->assertSee('class="market-venue-link" href="'.$this->base.'/Tr"', false)
+            ->assertSee('/images/marketplace/tr/pavilion.webp')->assertSee($this->base.'/markets/winter-market');
+    }
+
+    $this->get($this->base.'/markets?q=TR&day=2026-12-08')->assertOk()->assertDontSeeText('Winter Pop-Up');
+    $event->update(['status' => 'draft']);
+    $this->get($this->base.'/markets?q=TR')->assertOk()->assertDontSeeText('Winter Pop-Up');
+});
+
+test('cancellations update the directory and a saved plan without erasing an RSVP or affecting other dates', function () {
+    $member = Identity::create(['email' => 'shopper@example.test', 'active' => true]);
+    $dates = [];
+    foreach ([1, 2] as $day) {
+        $date = Market::create(['name' => 'Winter Pop-Up', 'slug' => 'winter-market-'.$day, 'status' => 'published',
+            'address' => '235 Trailblazer Drive, South Carolina', 'timezone' => 'America/New_York',
+            'starts_at' => now()->addDays(3 + $day), 'ends_at' => now()->addDays(3 + $day)->addHours(3), 'created_by' => $this->staff->id]);
+        $date->source()->create(['source_key' => 'fixture:tr-popup-'.$day, 'source_url' => 'https://example.test/market',
+            'venue_slug' => TravelersRest::VENUE, 'verified_on' => today(), 'content_hash' => hash('sha256', 'sample')]);
+        $dates[] = $date;
+    }
+    [$first, $other] = $dates;
+    $plans = $this->base.'/account/my-markets';
+    $rsvp = $plans.'/going/'.$first->id;
+    $this->withSession(['marketplace_identity' => $member->id])->post($rsvp, ['going' => 1])->assertRedirect();
+    app(MarketNotices::class)->save('venue:'.TravelersRest::VENUE, 0, ['notice_type' => 'cancelled', 'notice_text' => 'Closed for snow.', 'notice_for' => $first->id, 'notice_until' => today()->toDateString()], false);
+    $this->get($this->base.'/markets?q=TR')->assertOk()->assertSeeText('Cancelled')
+        ->assertDontSee($rsvp)->assertSee($plans.'/going/'.$other->id);
+    $this->get($plans)->assertOk()->assertSeeText('Cancelled')->assertSee($rsvp)->assertSeeText('Remove');
+    $this->post($rsvp, ['going' => 0])->assertRedirect();
+    $this->post($rsvp, ['going' => 1])->assertSessionHas('status', 'This date is cancelled. Choose another market date.');
+    $this->assertDatabaseCount('marketplace_market_rsvps', 0);
+    $this->travel(1)->day();
+    $this->get($this->base.'/markets?q=TR')->assertOk()->assertDontSeeText('Cancelled')->assertSee($rsvp);
+    app(MarketNotices::class)->save('market:'.$other->id, $other->id, ['notice_type' => 'cancelled', 'notice_text' => 'Closed for ice.'], false);
+    $this->get($this->base.'/markets?q=TR')->assertSeeText('Cancelled')->assertSee($rsvp)->assertDontSee($plans.'/going/'.$other->id);
 });

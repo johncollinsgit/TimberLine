@@ -31,7 +31,7 @@ class MarketplaceEventAlerts
                 }
             }, 'identity_id');
         }
-        if (config('marketplace_alerts.sms_enabled') && filled(config('marketplace_alerts.messaging_service'))) {
+        if ($this->transport->smsReady()) {
             Market::where('status', 'published')->whereNull('superseded_by_market_id')
                 ->whereBetween('starts_at', [now(), now()->addDays(3)])->whereIn('id', DB::table('marketplace_saved_events')->select('market_id')->where('text_reminder', true))
                 ->eachById(function (Market $event) {
@@ -95,6 +95,11 @@ class MarketplaceEventAlerts
         });
     }
 
+    public function memberText(int $member, string $key, string $phone, string $body): void
+    {
+        $this->dispatch($member, $key, 'sms', collect(), fn (string $ref) => $this->transport->sms($phone, $body, $ref));
+    }
+
     public function mondayRoundup(int $member, string $week, string $email, string $plain, string $html): void
     {
         $this->dispatch($member, 'mondays-'.$week, 'email', collect(), fn (string $ref) => $this->transport->email($email, 'Market Mondays · Local markets this week', $plain, $html, $ref));
@@ -128,7 +133,7 @@ class MarketplaceEventAlerts
             'provider_id' => $channel === 'sms' ? $result->json('sid') : $result->header('X-Message-Id'), 'updated_at' => now()]);
     }
 
-    public function receipt(string $channel, string $ref, string $status): void
+    public function receipt(string $channel, string $ref, string $status, ?string $providerId = null): void
     {
         $state = match ($status) {
             'delivered' => 'delivered',
@@ -137,6 +142,7 @@ class MarketplaceEventAlerts
         };
         if ($state && Str::isUuid($ref)) {
             DB::table('marketplace_alert_deliveries')->where(['delivery_ref' => $ref, 'channel' => $channel])
+                ->when($providerId, fn ($q) => $q->where(fn ($r) => $r->where('provider_id', $providerId)->orWhereNull('provider_id')))
                 ->whereIn('state', ['pending', 'accepted', 'unknown'])->update(['state' => $state, 'updated_at' => now()]);
         }
     }

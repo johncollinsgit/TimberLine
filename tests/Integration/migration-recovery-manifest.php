@@ -3,6 +3,10 @@
 declare(strict_types=1);
 
 return [
+    '2026_12_16_010000_add_marketplace_text_choices.php' => [
+        'test' => 'tests/Integration/MarketplaceMySqlRecoveryTest.php',
+        'scenarios' => ['Resume a partially applied topic migration without enabling new text topics or overwriting existing consent.'],
+    ],
     '2026_12_16_190001_create_website_wishlist_items.php' => [
         'test' => 'tests/Integration/WorkflowStudioMySqlMigrationRecoveryTest.php',
         'scenarios' => ['Resume interrupted wishlist indexing and customer and product constraints while retaining a prior saved item.'],

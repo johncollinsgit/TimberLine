@@ -3,10 +3,11 @@
 @section('content')
 <article class="page-shell narrow">
     <a class="text-link" href="{{ route('marketplace.public.markets') }}">All markets</a>
-    @if($markets->first()?->source?->venue_slug === \App\Services\Marketplace\TravelersRest::VENUE)
+    @if($venue === \App\Services\Marketplace\TravelersRest::VENUE)
         <a class="text-link" href="{{ route('marketplace.public.tr') }}">Explore the TR maker directory and map</a>
     @endif
     <h1>{{ $profile['name'] }}</h1>
+    @include('marketplace.partials.follow-market')
     @if($markets->first())
         @include('marketplace.partials.event-cover', ['market' => $markets->first(), 'size' => 'hero'])
     @elseif($cover = config('marketplace_venue_photos')[$profile['address']] ?? null)

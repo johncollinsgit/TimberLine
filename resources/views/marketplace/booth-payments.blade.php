@@ -1,8 +1,8 @@
 @extends('marketplace.layout')
 @section('title','Booth payments')
 @section('content')
-<div class="page-shell narrow">
-    <a class="text-link" href="{{ route('marketplace.public.organizer.vendors',$market->id) }}">Vendor desk</a>
+<div class="page-shell" style="max-width:70rem">
+    @include('marketplace.partials.organizer-tools', ['deskPage'=>'payments'])
     <p class="eyebrow">{{ $market->name }} · {{ $market->dateLabel() }}</p>
     <h1>Booth payments</h1>
     @if($market->status === 'published' && $market->ends_at->isFuture())
@@ -25,7 +25,30 @@
             <p>Collect fees directly into the market’s Square account. Square processing fees apply separately.</p>
             <form method="post">@csrf<button class="button" name="action" value="connect">Connect Everbranch Pay</button></form>
         @endif
+        <div class="inline-actions">
+            <a class="ms-link text-link" href="{{ route('marketplace.public.organizer.vendors',['marketId'=>$market->id,'filter'=>'unpaid']) }}#records">Unpaid balances</a>
+            <a class="ms-link text-link" href="{{ route('marketplace.public.organizer.vendors',$market->id) }}#records">Record a payment or waiver</a>
+        </div>
+        @if($records->count())
+        @php
+            $deskPhoto = app(\App\Services\Marketplace\MarketCovers::class)->display($market, 'card')['src'];
+        @endphp
+        <div class="mm-main organizer-records">
+        <section class="ms-directory" data-desk-records>
+        <div class="ms-sheet">
+            <div class="ms-captions" aria-hidden="true"><span>Vendor</span><span>Invoice</span><span>Received</span><span>Invoiced</span></div>
         @foreach($records as $invoice)
+            <details class="mm-record" data-mm-detail="invoice-{{ $invoice->id }}" id="invoice-{{ $invoice->id }}">
+                <summary>
+                    <span class="ms-item">
+                        @include('marketplace.partials.sales-image', ['photo'=>$deskPhoto, 'fallback'=>'fees'])
+                        <span><strong>{{ $invoice->details['vendor'] }}</strong><small>{{ $invoice->created_at->timezone($market->timezone)->format('M j, Y') }}</small></span>
+                    </span>
+                    <span><span class="ms-pill">{{ ucfirst(str_replace('_',' ',$invoice->state)) }}</span></span>
+                    <span>{{ '$'.number_format(($invoice->received_cents-$invoice->refunded_cents)/100,2) }} received</span>
+                    <span class="ms-money">{{ '$'.number_format($invoice->amount_cents/100,2) }}</span>
+                </summary>
+                <div class="mm-record-body">
             <article class="panel">
                 <h3>{{ $invoice->details['vendor'] }} · {{ ucfirst(str_replace('_',' ',$invoice->state)) }}</h3>
                 <p>${{ number_format(($invoice->received_cents - $invoice->refunded_cents)/100,2) }} received of ${{ number_format($invoice->amount_cents/100,2) }} · ${{ number_format($invoice->refunded_cents/100,2) }} returned</p>
@@ -43,8 +66,14 @@
                     </form>
                 @endif
             </article>
+                </div>
+            </details>
         @endforeach
+        </div>
+        </section>
+        </div>
         {{ $records->links('marketplace.partials.pagination') }}
+        @endif
     </section>
     @php
         $money = \App\Services\Marketplace\MarketCloseout::money(...);

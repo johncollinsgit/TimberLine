@@ -15,7 +15,10 @@
     $drawer = $maker?->name ?? 'Market desk';
 @endphp
 <div class="page-shell co-shell">
-    <a class="text-link" href="{{ $maker ? route('marketplace.public.maker.dashboard', $maker->id) : route('marketplace.public.organizer.dashboard') }}">{{ $maker ? 'Maker dashboard' : 'Market dashboard' }}</a>
+    <a class="text-link" href="{{ $maker ? route('marketplace.public.maker.dashboard', $maker->id) : route('marketplace.public.organizer.dashboard', ['date' => $market->id, 'when' => $market->ends_at->isPast() ? 'past' : null]) }}">{{ $maker ? 'Maker dashboard' : 'Market dashboard' }}</a>
+    @if(!$maker && $market)
+        @include('marketplace.partials.organizer-tools', ['deskPage'=>'closeout'])
+    @endif
     <header class="co-header">
         <p>{{ $drawer }} &middot; {{ $market?->name ?? 'Independent sales' }}</p>
         <h1>Cash box &amp; closeout</h1>

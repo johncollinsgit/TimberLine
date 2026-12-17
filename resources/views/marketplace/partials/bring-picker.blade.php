@@ -3,45 +3,118 @@
     const form = document.querySelector('#bring-picker');
     if (!form) return;
     const find = selector => form.querySelector(selector);
-    const search = find('#bring-search'), category = find('#bring-collection'), filter = find('#bring-show');
+    const search = find('#bring-search'), filter = find('#bring-show'), bulk = find('#bring-all');
     const future = find('[name=future]'), undo = find('#bring-undo'), status = find('#bring-status');
-    const cards = Array.from(form.querySelectorAll('.bring-card'), el => ({
-        el,
-        name: el.querySelector('.bring-title').textContent.toLowerCase(),
-        categories: JSON.parse(el.dataset.categories),
-        group: el.querySelector('[data-group]'),
-        options: Array.from(el.querySelectorAll('.bring-option input'))
-    }));
-    const all = cards.flatMap(card => card.options);
+    const source = find('[data-source]');
+    const collections = new Map(Array.from(form.querySelectorAll('[data-collection]'), row => [row.dataset.collection, {
+        row,
+        title: row.querySelector('strong').textContent,
+        tally: row.querySelector('[data-products]'),
+        check: row.querySelector('[data-collection-check]'),
+        label: row.querySelector('[data-chosen]'),
+        panel: row.querySelector('details'),
+        grid: row.querySelector('.bring-grid'),
+        products: [],
+        entries: [],
+    }]));
+    // One form field per variant. Collections sharing a product mirror the same checked state.
+    const all = Array.from(source.querySelectorAll('input[name="selected[]"]'));
+    for (const card of source.querySelectorAll('.bring-card')) {
+        const options = Array.from(card.querySelectorAll('.bring-option input'));
+        const product = {card, options, text:card.textContent.toLowerCase()};
+        for (const key of JSON.parse(card.dataset.categories)) {
+            const collection = collections.get(key);
+            collection.products.push(product);
+        }
+    }
     const selected = () => all.filter(input => input.checked).map(input => input.value);
     let matches = [], previous = null, timer, running = Promise.resolve(), dirty = false, stale = false;
 
-    function render() {
-        matches = [];
-        const needle = search.value.trim().toLowerCase();
-        for (const card of cards) {
-            const collection = !category.value || card.categories.includes(category.value);
-            const visible = card.options.filter(input => {
-                const found = card.name.includes(needle) || input.parentElement.textContent.toLowerCase().includes(needle);
-                const shown = collection && found && (!filter.value || (filter.value === 'yes') === input.checked);
-                input.parentElement.hidden = !shown;
-                return shown;
+    function sync(input, options) {
+        const picked = options.filter(option => option.checked).length;
+        input.checked = picked > 0 && picked === options.length;
+        input.indeterminate = picked > 0 && !input.checked;
+        return picked;
+    }
+
+    function populate(collection) {
+        if (collection.views) return;
+        collection.views = collection.products.map(product => {
+            const el = product.card.cloneNode(true);
+            const check = el.querySelector('[data-group]');
+            check.hidden = false;
+            check.addEventListener('change', () => set(product.options, check.checked));
+            const choices = Array.from(el.querySelectorAll('.bring-option input'));
+            choices.forEach((input, index) => {
+                input.removeAttribute('name');
+                input.addEventListener('change', () => set([product.options[index]], input.checked));
             });
-            card.el.hidden = visible.length === 0;
-            card.visible = visible;
-            card.group.hidden = false;
-            card.group.checked = visible.length > 0 && visible.every(input => input.checked);
-            card.group.indeterminate = !card.group.checked && visible.some(input => input.checked);
-            card.group.setAttribute('aria-label', 'All visible options of ' + card.name);
-            matches.push(...visible);
+            const trigger = el.querySelector('.bring-variants summary');
+            if (typeof HTMLDialogElement !== 'undefined' && HTMLDialogElement.prototype.showModal) trigger.setAttribute('aria-haspopup', 'dialog');
+            trigger.addEventListener('mm-variants', event => {
+                product.options.forEach((input, i) => input.checked = event.detail[i]);
+                changed();
+            });
+            collection.grid.appendChild(el);
+            return {el, check, choices, label: el.querySelector('[data-option-count]')};
+        });
+    }
+
+    function render() {
+        const visible = new Set();
+        const needle = search.value.trim().toLowerCase();
+        let rows = 0;
+        for (const collection of collections.values()) {
+            const {check, panel, label, entries, products, row, title} = collection;
+            // A collection checkbox may only change the options matching the current filters.
+            entries.length = 0;
+            const collectionMatches = title.toLowerCase().includes(needle);
+            if (panel.open) populate(collection);
+            let shown = 0;
+            products.forEach((product, index) => {
+                const {options, text} = product;
+                const matching = !collectionMatches && !text.includes(needle) ? [] :
+                    filter.value ? options.filter(input => input.checked === (filter.value === 'yes')) : options;
+                const found = matching.length > 0;
+                if (found) {
+                    shown++;
+                    entries.push(...matching);
+                }
+                if (!panel.open) return;
+                const view = collection.views[index];
+                view.el.hidden = !found;
+                if (!found) return;
+                const chosen = sync(view.check, options);
+                view.label.textContent = chosen ? chosen + ' of ' + options.length + ' chosen'
+                    : options.length + (options.length === 1 ? ' option' : ' options');
+                matching.forEach(input => visible.add(input));
+                options.forEach((input, i) => {
+                    view.choices[i].checked = input.checked;
+                });
+            });
+            const picked = sync(check, entries);
+            const filtered = !!needle || !!filter.value;
+            collection.tally.textContent = filtered ? shown + (shown === 1 ? ' match' : ' matches')
+                : shown + (shown === 1 ? ' product' : ' products');
+            check.setAttribute('aria-label', (filtered ? 'Matching options in ' : 'All products and options in ') + title);
+            label.textContent = picked ? ' · ' + picked + ' chosen' : '';
+            row.hidden = !shown;
+            if (shown) rows++;
         }
+        matches = Array.from(visible);
         const count = selected().length;
-        find('#bring-count').textContent = count + ' of ' + all.length + ' chosen';
-        find('#bring-matches').textContent = matches.length ? matches.length + ' matching' : 'No matches. Try another filter.';
-        find('#bring-all').disabled = !matches.some(input => !input.checked);
-        find('#bring-none').disabled = !matches.some(input => input.checked);
+        find('#bring-count').textContent = count + ' chosen';
+        const expanded = [...collections.values()].some(c => c.panel.open);
+        find('.bring-filter').hidden = !expanded && !search.value && !filter.value && !searchButton.matches('[aria-expanded=true]');
+        find('#bring-matches').hidden = !!rows;
+        find('.bring-rail').hidden = !count && !previous && !dirty && !stale;
+        undo.hidden = !previous;
+        find('#bring-matches').textContent = rows ? rows + (rows === 1 ? ' collection' : ' collections') : 'No matches. Try another search.';
+        bulk.parentElement.hidden = !matches.length;
+        sync(bulk, matches);
         find('[value=review]').disabled = count === 0;
         if (future) {
+            find('[data-auto]').hidden = !count && !future.checked;
             future.disabled = count === 0;
             if (!count) future.checked = false;
         }
@@ -94,12 +167,11 @@
         inputs.forEach(input => input.checked = value);
         changed();
     }
-    for (const card of cards) {
-        card.group.addEventListener('change', () => set(card.visible, card.group.checked));
-        card.options.forEach(input => input.addEventListener('change', () => changed()));
+    for (const collection of collections.values()) {
+        collection.panel.addEventListener('toggle', render);
+        collection.check.addEventListener('change', () => set(collection.entries, collection.check.checked));
     }
-    find('#bring-all').addEventListener('click', () => set(matches, true));
-    find('#bring-none').addEventListener('click', () => set(matches, false));
+    bulk.addEventListener('change', event => set(matches, event.target.checked));
     undo.addEventListener('click', () => {
         all.forEach(input => input.checked = previous.has(input.value));
         previous = null;
@@ -108,7 +180,17 @@
     future?.addEventListener('change', () => changed(false));
     search.addEventListener('input', render);
     search.addEventListener('keydown', e => { if (e.key === 'Enter') e.preventDefault(); });
-    [category,filter].forEach(el => el.addEventListener('change',render));
+    filter.addEventListener('change', render);
+    const searchButton = document.querySelector('.bring-picker-head [data-search-toggle]');
+    searchButton.hidden = false;
+    searchButton.onclick = () => {
+        const open = searchButton.getAttribute('aria-expanded') === 'false';
+        searchButton.setAttribute('aria-expanded',String(open));
+        if (!open) { search.value = ''; filter.value = ''; }
+        render();
+        if (open) search.focus();
+    };
+    source.hidden = true;
     find('[data-filters]').hidden = false;
     document.querySelector('.bring').addEventListener('submit', async e => {
         clearTimeout(timer);

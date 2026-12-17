@@ -38,7 +38,7 @@ Carolina.
 
 `payments:shop-pay-preflight --credentials=/private/path/wallet.json` checks the
 merchant identity through Admin GraphQL. `--probe-session` additionally creates
-a fictional $1 unpaid Wallet session without personal data. This command never
+an unpaid Wallet session using only a unique source identifier. This command never
 submits/captures payments, connects a tenant, changes credentials or enables any
 checkout gate. Its output excludes bearer session tokens/URLs and API secrets.
 

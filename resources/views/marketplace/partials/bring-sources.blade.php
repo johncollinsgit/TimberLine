@@ -1,8 +1,12 @@
 @php
     $sources = ['website' => 'Use your website', 'csv' => 'Upload a product CSV'];
     if ($site) $sources['everbranch'] = 'Your Everbranch shop';
-    foreach ($stores as $connection) $sources['shopify-'.$connection->id] = $connection->payload['domain'];
-    $open = old('source') === 'shopify' && is_scalar(old('store')) ? 'shopify-'.old('store') : old('source', 'website');
+    $connected = [];
+    foreach ($stores as $connection) $connected['shopify-'.$connection->id] = $connection->payload['domain'];
+    $sources = $connected + $sources;
+    $preferred = 'shopify-'.request()->integer('store');
+    $default = isset($connected[$preferred]) ? $preferred : array_key_first($sources);
+    $open = old('source') === 'shopify' && is_scalar(old('store')) ? 'shopify-'.old('store') : old('source', $default);
 @endphp
 <div class="bring-sources">
     @foreach($sources as $source => $heading)

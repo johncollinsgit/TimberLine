@@ -14,6 +14,8 @@ Route::post('/vendor-offer/{vendorId}', [VendorDeskController::class, 'respond']
     ->whereNumber('vendorId')->middleware('throttle:12,1,mm-vendor-respond')->name('vendor.respond');
 
 Route::prefix('organizer')->name('organizer.')->group(function (): void {
+    Route::match(['get', 'post'], '/markets/{marketId}/design', [\App\Http\Controllers\Marketplace\MarketBrandController::class, 'organizer'])
+        ->whereNumber('marketId')->middleware('throttle:45,1,mm-market-design')->name('design');
     Route::post('/markets/{marketId}/cover', [MarketCoverController::class, 'update'])
         ->whereNumber('marketId')->middleware('throttle:15,1')->name('cover');
     Route::post('/markets/{marketId}/instagram', [MarketCoverController::class, 'instagram'])

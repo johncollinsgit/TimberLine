@@ -22,7 +22,7 @@ class ShopifyFeeEvidence
                 $totals[$id]['notice'] = $row->status;
                 $totals[$id]['review'] = ($totals[$id]['review'] ?? false) || $row->status === 'review';
                 $totals[$id]['pending'] = $result['pending']['attributes']['value'] ?? null;
-                $totals[$id]['held'] = $result['held_correction']['attributes']['value'] ?? null;
+                $totals[$id]['held'] = $result['held_correction']['attributes']['value'] ?? $result['held_usage']['attributes']['value'] ?? null;
                 $totals[$id]['submitted'] = $result['submitted_cents'] ?? 0;
                 $totals[$id]['reversed'] = $result['reversed_cents'] ?? 0;
             } else {

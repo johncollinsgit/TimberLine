@@ -11,6 +11,8 @@ use Ramsey\Uuid\Uuid;
 
 class HostedOrderReceipt
 {
+    public const ORIGIN = 'query HostedOrderOrigin($id:ID!) { shop { myshopifyDomain } order(id:$id) { id app { id } } }';
+
     public const ORDER = 'query HostedOrder($id:ID!) { shop { myshopifyDomain } order(id:$id) { id name updatedAt app { id } test taxesIncluded cancelledAt displayFinancialStatus displayFulfillmentStatus customAttributes { key value } subtotalPriceSet { shopMoney { amount currencyCode } } currentSubtotalPriceSet { shopMoney { amount currencyCode } } totalPriceSet { shopMoney { amount currencyCode } } totalRefundedSet { shopMoney { amount currencyCode } } lineItems(first:41) { nodes { quantity currentQuantity variant { id } } pageInfo { hasNextPage } } } }';
 
     public function reconcile(string $domain, string $gid): void

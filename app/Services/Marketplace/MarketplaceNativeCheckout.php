@@ -567,8 +567,7 @@ class MarketplaceNativeCheckout
                 return;
             }
             if ($action === 'collected') {
-                abort_unless($line->fulfillment_status === 'ready' && hash_equals(app(MarketplaceFulfillment::class)->pickupCode($line), strtoupper($data['pickup_code'] ?? '')), 422, 'Enter the customer’s pickup code.');
-                app(EventPickupSettlement::class)->beginCollection($line, $data, $uuid);
+                app(MarketplaceFulfillment::class)->beginVerifiedCollection($line, $data, $uuid);
             }
             if ($action === 'shipped') {
                 app(MarketplaceLabels::class)->assertShippable($line, $data);

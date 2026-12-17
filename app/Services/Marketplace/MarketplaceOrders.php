@@ -545,6 +545,18 @@ class MarketplaceOrders
             409, 'That bank transfer is already recorded on another statement.');
     }
 
+    public function lockForTransfer(Statement $statement, int $expected): Statement
+    {
+        Setting::query()->whereKey(1)->lockForUpdate()->firstOrFail();
+        $statement = Statement::lockForUpdate()->findOrFail($statement->id);
+        $this->assertSupplierReady($statement->maker_id);
+        abort_unless($statement->status === 'approved' && $statement->amount_cents === $expected && $expected > 0
+            && $this->statementBalance($statement) === $expected && ! LedgerEntry::liveForMaker($statement->maker_id)
+                ->whereNull('statement_id')->where('amount_cents', '<', 0)->whereNotNull('eligible_at')->exists(), 409, 'Review the statement and refund adjustments first.');
+
+        return $statement;
+    }
+
     public function recordPayment(Statement $statement, int $actor, string $reference, int $expected): void
     {
         $reference = trim($reference);
@@ -558,6 +570,7 @@ class MarketplaceOrders
                 return false;
             }
             abort_unless($statement->status === 'approved' && $statement->amount_cents === $expected && $expected > 0 && $reference !== '' && mb_strlen($reference) <= 160, 409, 'Review and approve the current statement before recording its bank payment.');
+            abort_if(MarketplaceSupplierTransfers::attempt($statement), 409, 'Reconcile the original Stripe transfer first.');
             $this->assertUnusedTransfer($reference);
             $this->assertSupplierReady($statement->maker_id);
             $balance = $this->statementBalance($statement);

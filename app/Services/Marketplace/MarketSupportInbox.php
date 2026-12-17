@@ -3,6 +3,7 @@
 namespace App\Services\Marketplace;
 
 use App\Models\Marketplace\SupportMessage;
+use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 
 class MarketSupportInbox
@@ -26,8 +27,13 @@ class MarketSupportInbox
                 throw new InvalidArgumentException('Invalid support attachment identity.');
             }
         }
-        SupportMessage::firstOrCreate(['tenant_id' => $tenantId, 'kind' => $kind, 'provider_id' => $providerId],
-            ['sender' => $from, 'body' => $body, 'media' => array_values(array_unique($media))]);
+        DB::transaction(function () use ($tenantId, $kind, $providerId, $from, $body, $media) {
+            $message = SupportMessage::firstOrCreate(['tenant_id' => $tenantId, 'kind' => $kind, 'provider_id' => $providerId],
+                ['sender' => $from, 'body' => $body, 'media' => array_values(array_unique($media))]);
+            if ($message->wasRecentlyCreated && $tenantId === (int) app(MarketplaceAccess::class)->store()?->tenant_id) {
+                app(MarketplaceSupportSms::class)->queue($message);
+            }
+        });
     }
 
     public function media(int $tenantId, int $messageId, string $sid): array

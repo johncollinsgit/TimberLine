@@ -73,17 +73,24 @@ it('keeps two connected shops independent through checkout, payment reconciliati
         $this->post($host.'/shop/store/'.$row->id.'/bag', ['quantity' => 1])->assertRedirect('/cart');
     }
     $page = $this->get($host.'/cart')->assertOk()->assertSee('Check out with Paper Studio')->assertSee('Check out with Clay Studio')->assertDontSee('Your bag is empty');
+    $page->assertDontSee('Buy with Shop Pay');
+    config(['marketplace.hosted_shop_pay_shops' => ['paper' => 'paper.myshopify.com']]);
+    $page = $this->get($host.'/cart')->assertOk()->assertSee('Buy with Shop Pay')->assertSee('Other payment methods')->assertSee('Check out with Clay Studio');
+    expect(substr_count($page->getContent(), 'name="wallet"'))->toBe(1);
     $groups = $page->viewData('shopGroups');
     expect($groups)->toHaveCount(2);
     [$paperGroup, $clayGroup] = array_keys($groups);
-    $paperRequest = ['group' => $paperGroup, 'key' => $groups[$paperGroup]['key']];
+    $paperRequest = ['group' => $paperGroup, 'key' => $groups[$paperGroup]['key'], 'wallet' => 'shop_pay'];
     $clayRequest = ['group' => $clayGroup, 'key' => $groups[$clayGroup]['key']];
+    $this->post($host.'/cart/store/checkout', $clayRequest + ['wallet' => 'shop_pay'])->assertUnprocessable();
+    expect(Checkout::count())->toBe(0);
     $this->post($host.'/cart/store/checkout', ['group' => $paperGroup, 'key' => $clayRequest['key']])->assertConflict();
     $this->post($host.'/cart/store/checkout', $paperRequest)->assertRedirect('https://paper.myshopify.com/checkout/fixture');
     $this->post($host.'/cart/store/checkout', $paperRequest)->assertRedirect();
     expect($submitted['paper.myshopify.com'])->toHaveCount(1)
+        ->and($submitted['paper.myshopify.com'][0]['buyerIdentity']['preferences']['wallet'])->toBe(['shop_pay'])
         ->and(array_column($submitted['paper.myshopify.com'][0]['lines'], 'merchandiseId'))->toBe(['gid://shopify/ProductVariant/11', 'gid://shopify/ProductVariant/12']);
-    $this->get($host.'/cart')->assertOk()->assertSee('View Paper Studio checkout')->assertSee('Check out with Clay Studio');
+    $this->get($host.'/cart')->assertOk()->assertSee('View Paper Studio checkout')->assertSee('Check out with Clay Studio')->assertDontSee('Buy with Shop Pay');
     $products[13]->update(['snapshot' => [...$products[13]->snapshot, 'available' => false]]);
     $this->post($host.'/cart/store/checkout', $clayRequest)->assertStatus(423);
     expect(Checkout::count())->toBe(1);
@@ -94,6 +101,7 @@ it('keeps two connected shops independent through checkout, payment reconciliati
     $prices[13] = '32.00';
     $clayRequest['key'] = $this->get($host.'/cart')->viewData('shopGroups')[$clayGroup]['key'];
     $this->post($host.'/cart/store/checkout', $clayRequest)->assertRedirect('https://clay.myshopify.com/checkout/fixture');
+    expect($submitted['clay.myshopify.com'][0])->not->toHaveKey('buyerIdentity');
     foreach (['paper.myshopify.com', 'clay.myshopify.com'] as $i => $domain) {
         $input = $submitted[$domain][0];
         $money = fn ($amount) => ['shopMoney' => ['amount' => $amount, 'currencyCode' => 'USD']];

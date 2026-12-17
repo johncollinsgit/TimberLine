@@ -1,0 +1,38 @@
+.market-mail{position:relative;flex:none;color:var(--ink)}
+.market-mail summary{position:relative;display:flex;justify-content:center;align-items:center;gap:7px;min-width:44px;min-height:44px;list-style:none;cursor:pointer;border-radius:12px}
+.market-mail summary::-webkit-details-marker{display:none}
+.market-mail summary b{font-weight:600}
+.market-mail summary svg,.market-mail a svg{width:21px;height:21px}
+.market-mail span{font:700 12px/1 DM,system-ui,sans-serif;display:grid;place-items:center;background:var(--ink);color:white;min-width:19px;min-height:19px;border-radius:12px;padding:3px 5px}
+.market-mail>div{position:absolute;z-index:12;top:calc(100% + 5px);right:0;width:min(237px,85vw);padding:6px;border:1px solid var(--line);border-radius:15px;background:white;box-shadow:0 10px 26px #17243c1e}
+.market-mail>div a{display:flex;align-items:center;justify-content:flex-start;gap:10px;border-radius:11px;padding:10px 12px;min-height:48px;font-size:16px}
+.market-mail .notice-bell::after{content:"Notifications"}
+.market-mail a span{order:2;margin-left:auto}
+.market-mail a:hover,.market-mail a:focus-visible,.market-mail[open] summary{background:var(--soft)}
+.market-mail :is(a,summary):focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.profile .actions .market-contact{flex:1 1 146px;margin:0}
+.profile .market-contact button{width:100%;margin:0}
+@media(max-width:900px){
+ .market-mail summary b{display:none}
+ .market-mail summary span{position:absolute;top:0;right:-2px}
+ nav.wrap:has(.market-mail){column-gap:10px}
+}
+@media(max-width:600px){
+ nav.wrap:has(.market-mail){column-gap:5px}
+ nav.wrap:has(.market-mail) #saved{width:39px}
+ nav.wrap:has(.market-mail) #saved span{display:none}
+}
+@media(max-width:430px){
+ header nav.wrap:has(.market-mail){display:grid;grid-template-columns:minmax(0,1fr) repeat(4,auto);grid-template-rows:auto auto;align-content:center;column-gap:11px;row-gap:2px;height:72px}
+ nav.wrap:has(.market-mail)>:first-child{grid-area:1/1;justify-self:start}
+ nav.wrap:has(.market-mail)>:first-child img{width:86px}
+ nav.wrap:has(.market-mail) .tagline{grid-area:2/1;font-size:10px;line-height:1.1;text-align:center;max-width:86px;justify-self:start}
+ nav.wrap:has(.market-mail)>:not(:first-child,.tagline){grid-row:1/-1}
+ nav.wrap:has(.market-mail) #marketInfo{font-size:13px}
+}
+@media(max-width:353px){
+ header nav.wrap:has(.market-mail){column-gap:7px}
+ nav.wrap:has(.market-mail)>:first-child img,nav.wrap:has(.market-mail) .tagline{width:74px}
+ nav.wrap:has(.market-mail) #marketInfo,nav.wrap:has(.market-mail) .mediaLink{font-size:12px}
+ nav.wrap:has(.market-mail) #saved{width:34px}
+}

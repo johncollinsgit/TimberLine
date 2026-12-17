@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Marketplace;
 
 use App\Http\Controllers\Controller;
 use App\Services\Marketplace\MarketplaceAccess;
+use App\Services\Marketplace\MarketplaceAlertTransport;
 use App\Services\Marketplace\MarketSupportInbox;
 use App\Services\Voice\TwilioCallEventAdapter;
 use Illuminate\Contracts\Encryption\DecryptException;
@@ -22,6 +23,16 @@ class SupportPhoneController extends Controller
         abort_unless(preg_match('/^(?:SM|MM)[a-f0-9]{32}$/iD', $id) && preg_match('/^\+[1-9][0-9]{6,14}$/D', $from), 422);
         if (app(\App\Services\Marketplace\MakerPlus::class)->incoming($from, $form['Body'] ?? '', $form['OptOutType'] ?? '')) {
             return $this->twiml('');
+        }
+        $keyword = strtoupper(trim($form['Body'] ?? ''));
+        if (in_array(strtoupper($form['OptOutType'] ?? ''), ['HELP', 'START'], true) || in_array($keyword, ['START', 'UNSTOP'], true)) {
+            // Advanced Opt-Out has already responded. START alone must never restore subscriptions.
+            return $this->twiml('');
+        }
+        if (in_array($keyword, ['HELP', 'INFO'], true) && app(MarketplaceAlertTransport::class)->smsReady()) {
+            $help = htmlspecialchars('Markets & Makers alerts. Help: https://'.config('marketplace.host').'/help. Reply STOP to unsubscribe.', ENT_XML1);
+
+            return $this->twiml('<Message>'.$help.'</Message>');
         }
         $media = [];
         $count = $form['NumMedia'] ?? '0';
@@ -42,7 +53,9 @@ class SupportPhoneController extends Controller
     public function alertStatus(Request $request, string $ref): Response
     {
         [$form] = $this->verified($request);
-        app(\App\Services\Marketplace\MarketplaceEventAlerts::class)->receipt('sms', $ref, $form['MessageStatus'] ?? '');
+        abort_unless(($form['From'] ?? null) === config('marketplace.support_phone')
+            && preg_match('/^SM[0-9a-f]{32}$/iD', (string) ($form['MessageSid'] ?? '')), 403);
+        app(\App\Services\Marketplace\MarketplaceEventAlerts::class)->receipt('sms', $ref, $form['MessageStatus'] ?? '', $form['MessageSid']);
 
         return $this->twiml('');
     }
@@ -99,10 +112,10 @@ class SupportPhoneController extends Controller
         $raw = $request->getContent();
         abort_if(strlen($raw) > 65536, 413);
         parse_str($raw, $form);
-        $expectedAccount = (string) config('marketing.twilio.account_sid');
+        [$expectedAccount, $token] = app(MarketplaceAlertTransport::class)->credentials();
         $url = 'https://'.config('marketplace.host').$request->getRequestUri();
-        abort_unless($expectedAccount !== '' && ($form['AccountSid'] ?? null) === $expectedAccount
-            && app(TwilioCallEventAdapter::class)->verifies($url, $form, (string) $request->header('X-Twilio-Signature'), (string) config('marketing.twilio.auth_token')), 403);
+        abort_unless($expectedAccount !== '' && $token !== '' && ($form['AccountSid'] ?? null) === $expectedAccount
+            && app(TwilioCallEventAdapter::class)->verifies($url, $form, (string) $request->header('X-Twilio-Signature'), $token), 403);
         $store = app(MarketplaceAccess::class)->store();
         abort_unless($store && $store->tenant_id > 0, 503);
 

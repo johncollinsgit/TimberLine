@@ -74,11 +74,38 @@ class BringShopController extends Controller
         return $this->shops->publicSite($tenant);
     }
 
+    /** Count each product once in each collection, even when several options share it. */
+    private function pickerGroups(?array $draft): array
+    {
+        $filters = [];
+        $groups = [];
+        foreach ($draft['items'] ?? [] as $item) {
+            $labels = $item['collections'] ?? [];
+            if (! $labels) {
+                $labels = [$draft['type'] === 'shopify' ? 'No collection' : $item['category']];
+            }
+            foreach ($labels as $key => $label) {
+                $id = is_string($key) && str_starts_with($key, 'shopify-') ? $key : 'group-'.hash('sha256', $label);
+                $filters[$id] ??= ['title' => $label, 'products' => 0, 'options' => 0];
+                $filters[$id]['photo'] = $item['collection_photos'][$id] ?? $filters[$id]['photo'] ?? $item['photo'] ?? null;
+                if (! isset($groups[$item['product']][$id])) {
+                    $groups[$item['product']][$id] = true;
+                    $filters[$id]['products']++;
+                }
+                $filters[$id]['options']++;
+            }
+        }
+        uasort($filters, fn ($a, $b) => strnatcasecmp($a['title'], $b['title']));
+
+        return [$filters, $groups];
+    }
+
     public function show(Request $request, int $id)
     {
         $maker = $this->owner($request, $id);
         $record = $this->draft($maker);
         $draft = $record->payload ?? null;
+        [$pickerCollections,$pickerGroups] = $this->pickerGroups($draft);
         $selected = $record->result['selected'] ?? [];
         $future = $record->result['future'] ?? false;
         $revision = $record->result['revision'] ?? '';
@@ -90,7 +117,7 @@ class BringShopController extends Controller
         $url = $draft['url'] ?? $maker->private_details['bring_website'] ?? '';
         $platform = $draft['platform'] ?? ($url ? $this->web->platform($url) : 'Website');
 
-        return response()->view('marketplace.bring', compact('maker', 'draft', 'selected', 'future', 'revision', 'review', 'site', 'collections', 'shared', 'stores', 'url', 'platform'))
+        return response()->view('marketplace.bring', compact('maker', 'draft', 'selected', 'future', 'revision', 'review', 'site', 'collections', 'shared', 'stores', 'url', 'platform', 'pickerCollections', 'pickerGroups'))
             ->header('Cache-Control', 'private, no-store');
     }
 

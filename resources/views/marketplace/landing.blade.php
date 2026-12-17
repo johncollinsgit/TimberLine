@@ -41,7 +41,7 @@
             <nav class="home-choice-grid" aria-label="Explore Markets and Makers">
                 @foreach([
                     ['Shop Online', 'Handmade finds', 'shop', 'retail.jpg'],
-                    ['Shop Local', 'Find your next market', 'markets', 'welcome/market.webp'],
+                    ['Find a Market', 'Dates and directions', 'markets', 'welcome/market.webp'],
                     ['Real Local Stories', 'Only good news', 'stories', 'modern-forestry/founders.webp'],
                     ['Watch Videos', 'See how it’s made', 'watch', 'modern-forestry-story-cover.webp'],
                     ['Become a Maker', null, 'sell', 'modern-forestry/pouring-candles.webp'],

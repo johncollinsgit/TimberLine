@@ -14,12 +14,20 @@ async function fixture(page: Page, role = 'preview', tab = 'overview', simulated
         const request=route.request(), url=new URL(request.url());
         if (request.method() !== 'GET') { writes.push(url.pathname); if(simulatedSave && request.method()==='POST' && /^\/maker\/\d+\/details$/.test(url.pathname)) return route.continue({headers:{...request.headers(),'x-marketplace-fixture-redirect':'1'}}); return route.abort(); }
         if (url.hostname !== '127.0.0.1') return route.abort();
+        if (url.pathname === '/organizer/app/manifest') {
+            return route.fulfill({contentType:'application/manifest+json',path:'storage/framework/testing/marketplace-console/organizer.webmanifest'});
+        }
         let name: string|null = null;
         if (url.pathname === '/marketplace/preview') name='preview-'+(url.searchParams.get('tab') || 'overview');
         if (url.pathname === '/marketplace/operations') name='operator-'+(url.searchParams.get('tab') || 'overview');
         if (url.pathname.startsWith('/marketplace/operations/makers/')) name='operator-maker';
         if (/^\/maker\/\d+$/.test(url.pathname)) name=url.searchParams.has('page') ? 'maker-orders-page-'+url.searchParams.get('page') : url.searchParams.has('tab') ? 'maker-'+url.searchParams.get('tab') : 'maker';
         if (/^\/maker\/\d+\/stats$/.test(url.pathname)) name='maker-stats-'+(url.searchParams.get('days') || '30');
+        if (/^\/maker\/orders\/\d+\/shops\/\d+\/contact$/.test(url.pathname) && url.searchParams.has('inline')) {
+            const file = 'storage/framework/testing/marketplace-console/maker-demo-thread-'+url.pathname.split('/')[3]+'.html';
+            if (fs.existsSync(file)) return route.fulfill({contentType:'text/html',body:fs.readFileSync(file,'utf8')});
+            return route.abort();
+        }
         if (url.pathname === '/qa/shopper') name='shopper';
         if (!name) return route.continue();
         const html=fs.readFileSync('storage/framework/testing/marketplace-console/'+name+'.html','utf8')
@@ -267,4 +275,120 @@ test('interactive maker search status and selected row survive the profile round
     await expect(page.locator('[data-mm-detail="maker-1"]')).toHaveAttribute('open','');
     await expect(page.locator('[data-mm-row]:visible')).toHaveCount(1);
     expect(errors).toEqual([]);expect(writes).toEqual([]);
+});
+
+test('maker directories keep private queries local, sort visible products and respect fulfillment holds', async ({page}, info) => {
+    const {errors, writes} = await fixture(page, 'maker');
+    const openList = async (tab: string) => {
+        await page.goto('/maker/1?tab=demo-' + tab);
+        await expect(page.locator('.ms-nav [aria-current]')).toHaveText(new RegExp(tab.replace('-', ' '), 'i'));
+        await expect(page.locator('body')).toHaveAttribute('data-mm-ready', 'true');
+        await noOverflow(page);
+    };
+    await openList('products');
+    await page.getByRole('button', {name: 'Shopify 4'}).click();
+    const rows = page.locator('[data-mm-row]:visible');
+    await expect(rows).toHaveCount(4);
+    await page.getByLabel('Sort products').selectOption('count-asc');
+    await expect(rows.first().locator('summary')).toContainText('3 units');
+    await expect(rows.last().locator('summary')).toContainText('See variants');
+    await page.getByLabel('Sort products').selectOption('amount-desc');
+    await expect(rows.first()).toContainText('Mountain laurel');
+    await page.reload();
+    await expect(rows).toHaveCount(4);
+    await expect(rows.first()).toContainText('Mountain laurel');
+    await rows.first().locator(':scope > summary').click();
+    await expect(rows.first().locator('.ms-option')).toHaveCount(2);
+    await noOverflow(page);
+    await expect(page.getByRole('dialog')).toHaveAccessibleName('Mountain laurel candle');
+    await page.keyboard.press('ArrowRight');
+    await expect(page.getByRole('dialog')).toHaveAccessibleName('Hammered brass hoops');
+    await page.getByRole('button', {name:'Previous record'}).click();
+    await expect(page.getByRole('dialog')).toHaveAccessibleName('Mountain laurel candle');
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await openList('customers');
+    await page.getByRole('button', {name: 'Returning 2'}).click();
+    await expect(rows).toHaveCount(2);
+    await page.getByRole('searchbox').fill('alex@example.test');
+    await expect(rows).toHaveCount(1);
+    await rows.first().locator(':scope > summary').click();
+    await expect(rows.first().locator('.ms-option')).toHaveCount(2);
+    expect(page.url()).not.toContain('alex');
+    await page.getByRole('button',{name:'Close details'}).click();
+    await page.getByRole('button', {name:'Clear',exact:true}).click();
+    await expect(rows).toHaveCount(4);
+    await noOverflow(page);
+    await openList('orders');
+    await page.getByRole('button', {name: 'On hold 1'}).click();
+    await expect(rows).toHaveCount(1);
+    await rows.first().locator(':scope > summary').click();
+    await expect(rows).not.toContainText('riley@example.test');
+    await expect(rows.locator('form')).toHaveCount(0);
+    await noOverflow(page);
+    await page.screenshot({path:'storage/framework/testing/marketplace-console/hold-' + info.project.name + '.png'});
+    await openList('pickups');
+    await expect(rows).toHaveCount(4);
+    await page.getByRole('button', {name:'Ready 1'}).click();
+    await expect(rows).toHaveCount(1);
+    await rows.first().locator(':scope > summary').click();
+    const contact = rows.getByRole('link',{name:'Contact & order messages'});
+    await expect(contact).toBeVisible();
+    if (await contact.getAttribute('aria-expanded') !== 'true') await contact.click();
+    await expect(rows).toContainText('Can I stop by around 11?');
+    await expect(rows.getByRole('button',{name:'Send in app'})).toBeVisible();
+    await rows.locator('.od-name-check>summary').click();
+    await expect(rows.getByRole('button',{name:'Confirm pickup by name'})).toBeVisible();
+    await noOverflow(page);
+    await openList('booth-fees');
+    await expect(page.locator('.ms-balances')).toContainText('$50.00');
+    await page.getByRole('button', {name:'Invitations 1'}).click();
+    await expect(rows).toHaveCount(1);
+    await rows.first().locator(':scope > summary').click();
+    await expect(rows).toContainText('Saturday on Main');
+    await noOverflow(page);
+    expect(errors).toEqual([]);
+    expect(writes).toEqual([]);
+});
+
+test('shoppers read each maker’s own conversation, and organizers open dated vendor actions', async ({page}) => {
+    const {errors,writes} = await fixture(page,'maker');
+    await page.route('**/account/orders/*/shops/*/contact?inline=1', async route => {
+        const url = new URL(route.request().url());
+        const parts = url.pathname.split('/');
+        const file = 'storage/framework/testing/marketplace-console/maker-demo-buyer-'+parts[3]+'-'+parts[5]+'.html';
+        return route.fulfill({ contentType:'text/html',body:fs.readFileSync(file,'utf8') });
+    });
+    await page.goto('/maker/1?tab=demo-shopper');
+    const popup = page.locator('dialog[open]');
+    const rows = page.locator('details[data-mm-detail]');
+    await rows.first().locator(':scope>summary').click();
+    await expect(popup.locator('[data-order-chat]')).toHaveCount(2);
+    const own = popup.locator('.od-contact').filter({hasText:'Fieldwork Studio'});
+    if ((await own.locator('[data-order-chat]').getAttribute('aria-expanded'))!=='true') await own.locator('[data-order-chat]').click();
+    await expect(own).toContainText('Sam will pick up');
+    await expect(popup).not.toContainText('Confirmed the pickup time by email.');
+    await expect(popup.locator('[data-chat-tab="notes"]')).toHaveCount(0);
+    await own.locator('[data-chat-tab="contact"]').click();
+    await expect(own).toContainText('Sam Lee');
+    await expect(popup.locator('.od-contact').filter({hasText:'Paper & Ink'})).not.toContainText('Sam Lee');
+    await expect(own.locator('[name="authorize_name"]')).not.toBeChecked();
+    await page.keyboard.press('Escape');
+    await page.goto('/maker/1?tab=demo-vendors');
+    await expect(page.locator('[data-desk="reminders"]')).toHaveAttribute('href',/markets\/2\/vendors\?reminders=1#reminders/);
+    await rows.first().locator(':scope>summary').click();
+    await expect(popup).toContainText('Save fee & forms');
+    await expect(popup).toContainText('Record payment');
+    await expect(popup).toContainText('Send reminder');
+    await expect(popup.getByRole('link',{name:'Message vendor'})).toHaveAttribute('href',/markets\/2\/messages\?channel=shop_/);
+    await popup.getByRole('button',{name:'Next record'}).click();
+    await expect(popup).toHaveAccessibleName('Juniper Brass');
+    await noOverflow(page);
+    await page.keyboard.press('Escape');
+    await page.goto('/maker/1?tab=demo-payments');
+    await rows.first().locator(':scope>summary').click();
+    await expect(popup).toContainText('received of');
+    await noOverflow(page);
+    expect(errors).toEqual([]);
+    expect(writes).toEqual([]);
 });

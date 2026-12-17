@@ -46,7 +46,7 @@
                     @include('marketplace.partials.social-login', ['signup' => true, 'accountForm' => true, 'availableOnly' => true])
                 @endif
             </form>
-            <div class="guide-cost">Already have an account? <a href="{{ route('marketplace.public.account', ['role' => 'maker']) }}">Sign in</a></div>
+            <div class="guide-cost">Already have an account? <a class="account-sign-in" href="{{ route('marketplace.public.account', ['role' => 'maker']) }}">Sign in</a></div>
         </section>
         @if(session('maker_link_sent'))
             <section data-guide-step="sent">

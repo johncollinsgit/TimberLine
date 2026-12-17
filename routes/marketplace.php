@@ -21,6 +21,8 @@ use Illuminate\Support\Facades\Route;
 Route::get('/marketplace/preview', \App\Http\Controllers\Marketplace\AccountPreviewController::class)
     ->middleware('auth')->name('marketplace.preview');
 
+require __DIR__.'/marketplace-banners.php';
+
 if (config('marketplace.host')) {
     Route::domain(config('marketplace.host'))->middleware(MarketplacePublicHost::class)->name('marketplace.public.')->group(function (): void {
         Route::get('/', [StorefrontController::class, 'home'])->name('home');
@@ -58,8 +60,13 @@ if (config('marketplace.host')) {
         require __DIR__.'/marketplace-alerts.php';
         require __DIR__.'/marketplace-customer-favorites.php';
         require __DIR__.'/marketplace-organizers.php';
+        require __DIR__.'/marketplace-tr.php';
+        require __DIR__.'/marketplace-organizer-chat.php';
+
         Route::controller(\App\Http\Controllers\Marketplace\TravelersRestController::class)->group(function (): void {
             Route::get('/Tr', 'index')->name('tr');
+            Route::match(['get', 'post'], '/Tr/connect/{maker}', [\App\Http\Controllers\Marketplace\DirectoryConnectionController::class, '__invoke'])
+                ->whereNumber('maker')->middleware('throttle:25,10,tr-connect')->name('tr.connect');
             Route::get('/tr', 'index')->name('tr.lower');
             Route::get('/Tr/admin', 'desk')->name('tr.admin');
             Route::get('/Tr/media', 'media')->name('tr.media');
@@ -101,6 +108,7 @@ if (config('marketplace.host')) {
         Route::get('/markets', [\App\Http\Controllers\Marketplace\MarketController::class, 'index'])->name('markets');
         Route::get('/markets/venues/{venue}', [\App\Http\Controllers\Marketplace\MarketController::class, 'venue'])
             ->where('venue', '[a-z0-9-]+')->name('markets.venue');
+        Route::get('/markets/{slug}/shop', \App\Http\Controllers\Marketplace\MarketShopController::class)->name('markets.shop');
         Route::get('/markets/{slug}', [\App\Http\Controllers\Marketplace\MarketController::class, 'show'])->name('markets.show');
         Route::prefix('/maker/{id}/studio/social')->whereNumber('id')->middleware('throttle:20,1')->group(function () {
             Route::get('/accounts', [SocialVideoImportController::class, 'accounts'])->name('maker.social.accounts');
@@ -171,6 +179,7 @@ if (config('marketplace.host')) {
         });
         Route::get('/makers/{slug}/photos/{photo}', [\App\Http\Controllers\Marketplace\MakerPhotoController::class, 'show'])->whereUuid('photo')->name('maker.photo');
         Route::get('/policies/{type}', [StorefrontController::class, 'policy'])->name('policy');
+        Route::post('/policies/privacy/shopify-video', [StorefrontController::class, 'shopifyVideoChoice'])->middleware('throttle:20,1,mm-shopify-video')->name('policy.shopify-video');
         require __DIR__.'/marketplace-labels.php';
         require __DIR__.'/marketplace-delivery.php';
         Route::post('/cart/delivery', [StorefrontController::class, 'delivery'])->middleware('throttle:30,1,mm-delivery')->name('cart.delivery');
@@ -190,6 +199,8 @@ if (config('marketplace.host')) {
         Route::controller(EvergroveChannelController::class)->middleware('throttle:30,1,mm-direct-link')->group(function (): void {
             Route::get('/shopify/connect/{handle}', 'link')->where('handle', '[A-Za-z0-9]{56}')->name('channel.link');
             Route::post('/shopify/connect/{handle}', 'authorizeLink')->where('handle', '[A-Za-z0-9]{56}')->name('channel.authorize');
+            Route::get('/shopify/disconnect/{handle}', 'confirmDisconnect')->where('handle', '[A-Za-z0-9]{56}')->name('channel.disconnect');
+            Route::post('/shopify/disconnect/{handle}', 'disconnect')->where('handle', '[A-Za-z0-9]{56}')->name('channel.disconnect.submit');
         });
         Route::get('/join', [AccountController::class, 'index'])->name('join');
         Route::get('/join/{path}', [AccountController::class, 'index'])->whereIn('path', array_keys(AccountController::PATHS))->name('join.path');
@@ -212,6 +223,16 @@ if (config('marketplace.host')) {
         Route::get('/account/verify/{token}', [AccountController::class, 'verify'])->name('account.verify');
         Route::post('/account/verify/{token}', [AccountController::class, 'consume'])->middleware('throttle:10,1')->name('account.consume');
         Route::post('/account/logout', [AccountController::class, 'logout'])->name('account.logout');
+        Route::get('/account/pickup-chat/{entry}', [\App\Http\Controllers\Marketplace\OrderCorrespondenceController::class, 'pickup'])
+            ->whereNumber('entry')->name('account.pickup-chat');
+        Route::post('/account/pickup-chat/{entry}', [\App\Http\Controllers\Marketplace\OrderCorrespondenceController::class, 'pickup'])
+            ->whereNumber('entry')->middleware('throttle:20,1,mm-pickup-contact')->name('account.pickup-chat.save');
+        foreach (['account', 'maker'] as $role) {
+            Route::get('/'.$role.'/orders/{orderId}/shops/{makerId}/contact', \App\Http\Controllers\Marketplace\OrderCorrespondenceController::class)
+                ->whereNumber(['orderId', 'makerId'])->name($role.'.order-contact');
+            Route::post('/'.$role.'/orders/{orderId}/shops/{makerId}/contact', \App\Http\Controllers\Marketplace\OrderCorrespondenceController::class)
+                ->whereNumber(['orderId', 'makerId'])->middleware('throttle:20,1,mm-order-contact')->name($role.'.order-contact.save');
+        }
         Route::get('/account/orders', [AccountController::class, 'orders'])->name('account.orders');
         Route::get('/account/orders/{id}', [AccountController::class, 'order'])->whereNumber('id')->name('account.order');
         Route::get('/sell', [MakerController::class, 'index'])->name('sell');
@@ -256,6 +277,14 @@ Route::middleware(['auth', MarketplaceAppHost::class])->prefix('marketplace')->n
 Route::middleware(['auth', MarketplaceAppHost::class.':operator'])->prefix('marketplace/operations')->name('marketplace.operator.')->group(function (): void {
     Route::post('/makers/{id}/plus-trial', [\App\Http\Controllers\Marketplace\MakerPlusController::class, 'grant'])->whereNumber('id')->name('plus.grant');
     require __DIR__.'/marketplace-label-operations.php';
+    Route::match(['get', 'post'], '/markets/{marketId}/design', [\App\Http\Controllers\Marketplace\MarketBrandController::class, 'operator'])
+        ->whereNumber('marketId')->middleware('throttle:45,1,mm-admin-design')->name('markets.design');
+    Route::match(['get', 'post'], '/venues/{venue}/design', [\App\Http\Controllers\Marketplace\MarketBrandController::class, 'venue'])
+        ->where('venue', '[a-z0-9-]+')->middleware('throttle:45,1,mm-venue-design')->name('venues.design');
+    Route::match(['get', 'post'], '/tr-makers', [\App\Http\Controllers\Marketplace\TravelersRestRosterController::class, 'index'])
+        ->middleware('throttle:60,1,tr-operator-directory')->name('tr.roster');
+    Route::post('/tr-makers/access', [\App\Http\Controllers\Marketplace\TravelersRestRosterController::class, 'access'])
+        ->middleware('throttle:30,1,tr-manager')->name('tr.access');
     Route::match(['get', 'post'], '/tr-claims', [\App\Http\Controllers\Marketplace\TravelersRestController::class, 'review'])->middleware('throttle:60,1,tr-review')->name('tr.claims');
     Route::post('/tr-import', [\App\Http\Controllers\Marketplace\TravelersRestController::class, 'import'])->middleware('throttle:3,10,tr-import')->name('tr.import');
     Route::get('/sellers', [\App\Http\Controllers\Marketplace\SellerLaunchController::class, 'index'])->name('sellers');
@@ -276,6 +305,7 @@ Route::middleware(['auth', MarketplaceAppHost::class.':operator'])->prefix('mark
     Route::get('/support', [\App\Http\Controllers\Marketplace\SupportInboxController::class, 'index'])->name('support');
     Route::get('/support/{messageId}', [\App\Http\Controllers\Marketplace\SupportInboxController::class, 'show'])->whereNumber('messageId')->name('support.show');
     Route::post('/support/{messageId}/read', [\App\Http\Controllers\Marketplace\SupportInboxController::class, 'markRead'])->whereNumber('messageId')->name('support.read');
+    Route::post('/support/{messageId}/receipt', [\App\Http\Controllers\Marketplace\SupportInboxController::class, 'receipt'])->whereNumber('messageId')->middleware('throttle:10,1,mm-support-receipt')->name('support.receipt');
     Route::get('/support/{messageId}/media/{sid}', [\App\Http\Controllers\Marketplace\SupportMediaController::class, 'show'])->whereNumber('messageId')->where('sid', '(ME|RE)[a-fA-F0-9]{32}')->name('support.media');
     Route::get('/', [OperatorController::class, 'index'])->name('index');
     require __DIR__.'/marketplace-campaigns.php';

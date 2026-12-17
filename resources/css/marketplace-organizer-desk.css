@@ -1,0 +1,28 @@
+.organizer-tools {
+    display:flex; flex-wrap:wrap; gap:2px 4px; align-items:center; margin:0 0 18px; padding:4px 0;
+    border-bottom:1px solid #d6ded8; font:600 14px/1.2 var(--sans);
+}
+.organizer-tools a { display:flex; align-items:center; justify-content:center; gap:6px; color:#4b6257; text-decoration:none; min-height:42px; padding:6px 9px; border-radius:9px; }
+.organizer-tools .mh-icon { flex:none; width:18px; height:18px; }
+.organizer-tools a[aria-current], .organizer-tools a:hover { background:#dcefe4; color:#10462e; }
+.organizer-tools a:focus-visible, .organizer-records summary:focus-visible { outline:2px solid #286448; outline-offset:-2px; }
+.organizer-records.mm-main { margin:0; padding:0; font-family:var(--sans); }
+.organizer-records .mm-record { padding:0; }
+.organizer-records .mm-record>summary { font-weight:400; list-style:none; }
+.organizer-records .mm-record>summary::-webkit-details-marker { display:none; }
+.organizer-records .mm-record-body .vd-row, .organizer-records .mm-record-body .panel { border:none; background:white; padding:0; margin:0; box-shadow:none; }
+.organizer-records .vd-row summary { font-size:15px; padding:.55rem 0; color:#244638; }
+.vendor-desk .vd-totals { border-radius:14px; margin:14px 0; }
+.vendor-desk .vd-connections { display:flex; flex-wrap:wrap; gap:5px 18px; font-size:14px; color:#445d51; margin-bottom:12px; }
+.vendor-desk .vd-connections a { font-weight:600; color:#164a31; }
+.vendor-desk #reminders, .vendor-desk .vd-invite { padding:7px 14px; border-radius:12px; margin:8px 0; font-size:15px; }
+.vendor-desk #reminders, .organizer-records .mm-record { scroll-margin-top:100px; }
+.organizer-records .ms-sheet .ms-pill { max-width:100%; overflow:hidden; text-overflow:ellipsis; vertical-align:middle; }
+.organizer-records .ms-sheet { margin-top:12px; }
+@media(max-width:760px) {
+    .organizer-tools { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:2px; }
+    .organizer-tools a { justify-content:flex-start; min-height:44px; padding:4px; font-size:13px; }
+    .organizer-tools a span { overflow-wrap:normal; }
+    .organizer-records .mm-record-body input:not([type=checkbox]), .organizer-records .mm-record-body select { font-size:16px; }
+}
+@media(max-width:380px) { .organizer-tools .mh-icon { display:none; } .organizer-tools a { justify-content:center; text-align:center; } }

@@ -16,6 +16,9 @@
             'location' => $market->address, 'details' => route('marketplace.public.markets.show', $market->slug)]);
     @endphp
     <h1>{{ $market->name }}</h1>
+    @if($market->ends_at->isFuture() && $market->makers->isNotEmpty())
+        <a class="button compact" href="{{ route('marketplace.public.markets.shop',$market->slug) }}">Shop this market</a>
+    @endif
     <div class="event-guide-body">
         <aside class="event-visit" aria-label="Plan your visit">
             <h2>Plan your visit</h2>
@@ -72,7 +75,7 @@
         <aside class="event-claim">
             <div>
                 <h2>Organizing this market?</h2>
-                <p>Claim this date to share photos, update visitors and manage your lineup. You can keep using your own application process.</p>
+                <p>Claim your market to manage posted dates, vendor spaces and updates.</p>
             </div>
             <a class="button compact secondary" href="{{ route('marketplace.public.organizer.setup', ['claim_market' => $market->id]) }}">Claim this market</a>
         </aside>

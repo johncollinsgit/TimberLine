@@ -1,0 +1,167 @@
+<?php
+
+use App\Models\Marketplace\EventPickupLine;
+use App\Models\Marketplace\Identity;
+use App\Models\Marketplace\Maker;
+use App\Models\Marketplace\Membership;
+use App\Models\Marketplace\Operation;
+use App\Models\Marketplace\Order;
+use App\Models\Marketplace\Store;
+use App\Models\Marketplace\SupportMessage;
+use App\Models\Tenant;
+use Illuminate\Routing\RouteCollection;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Str;
+
+beforeEach(function (): void {
+    config(['marketplace.enabled' => true, 'marketplace.checkout_provider' => 'shopify', 'marketplace.host' => 'feedback.market.test']);
+    Route::middleware('web')->group(base_path('routes/marketplace.php'));
+    $routes = new RouteCollection;
+    foreach (collect(Route::getRoutes()->getRoutes())->sortBy(fn ($route) => str_starts_with((string) $route->getName(), 'marketplace.public.') ? 0 : 1) as $route) {
+        $routes->add($route);
+    }
+    Route::setRoutes($routes);
+    $this->withoutVite();
+    Http::preventStrayRequests();
+    Queue::fake();
+
+    $this->buyer = Identity::create(['email' => 'private-buyer@example.test', 'active' => true]);
+    $this->vendor = Identity::create(['email' => 'vendor@example.test', 'active' => true]);
+    $this->maker = Maker::create(['name' => 'Sage Studio', 'slug' => 'sage-studio', 'status' => 'approved', 'city' => 'Easley', 'story' => 'Local pottery']);
+    Membership::create(['maker_id' => $this->maker->id, 'identity_id' => $this->vendor->id, 'role' => 'owner', 'active' => true]);
+    $this->order = Order::create(['checkout_id' => 1, 'identity_id' => $this->buyer->id, 'number' => 'MM-PRIVATE',
+        'provider_order_gid' => 'fixture-123', 'customer' => ['email' => $this->buyer->email], 'email_hash' => hash('sha256', $this->buyer->email),
+        'group_key' => 'shipping', 'total_cents' => 2000, 'merchandise_cents' => 2000, 'status' => 'paid', 'test_mode' => false, 'shipping_allocated_at' => now()]);
+    $this->line = $this->order->lines()->create(['maker_id' => $this->maker->id, 'listing_id' => 1, 'provider_line_gid' => 'fixture-1', 'title' => 'Green mug',
+        'quantity' => 2, 'unit_price_cents' => 1000, 'maker_unit_cents' => 925, 'rate_id' => 1, 'fulfillment_status' => 'fulfilled', 'fulfilled_at' => now()]);
+    $this->base = 'https://feedback.market.test';
+    $this->receipt = $this->base.'/account/orders/'.$this->order->id;
+    $this->answer = $this->receipt.'/feedback/'.$this->maker->id;
+    $this->question = 'Would you buy from this maker again?';
+    $this->asBuyer = ['marketplace_identity' => $this->buyer->id];
+});
+
+test('one private answer per maker and order survives retries, changes and removal', function (): void {
+    $other = Maker::create(['name' => 'Thread Studio', 'slug' => 'threads', 'status' => 'approved', 'city' => 'Easley', 'story' => 'Local textiles']);
+    $this->line->replicate()->fill(['provider_line_gid' => 'fixture-2'])->save();
+    $this->line->replicate()->fill(['provider_line_gid' => 'fixture-3', 'maker_id' => $other->id])->save();
+    $page = $this->withSession($this->asBuyer)->get($this->receipt)->assertOk()->assertSee('Report a problem');
+    expect(substr_count($page->getContent(), $this->question))->toBe(2)
+        ->and($page->headers->get('Cache-Control'))->toContain('no-store', 'private');
+    $this->post($this->answer, ['answer' => 'maybe'])->assertUnprocessable();
+    $this->post($this->answer, ['answer' => ['yes']])->assertUnprocessable();
+    $this->post($this->answer)->assertUnprocessable();
+    $this->post($this->receipt.'/feedback/99999', ['answer' => 'no'])->assertNotFound();
+    foreach (['yes', 'yes', 'no'] as $choice) {
+        $this->post($this->answer, ['answer' => $choice, 'identity_id' => $this->vendor->id, 'maker_id' => $other->id])
+            ->assertRedirect($this->receipt.'#feedback-'.$this->maker->id);
+        $saved = Operation::where('kind', 'mm_order_feedback')->sole();
+        expect($saved->payload)->toBe(['identity_id' => $this->buyer->id, 'maker_id' => $this->maker->id, 'answer' => $choice])
+            ->and($saved->status)->toBe('saved')
+            ->and($saved->getRawOriginal('payload'))->not->toContain('"answer"', 'identity_id');
+        $this->get($this->receipt)->assertOk()->assertSee('value="'.$choice.'" aria-pressed="true"', false)
+            ->assertSee('Remove answer')->assertSee('Report a problem');
+    }
+    $this->post($this->receipt.'/feedback/'.$other->id, ['answer' => 'yes'])->assertRedirect();
+    expect(Operation::where('kind', 'mm_order_feedback')->count())->toBe(2);
+    $this->delete($this->answer)->assertRedirect();
+    $this->delete($this->answer)->assertRedirect();
+    expect(Operation::where('kind', 'mm_order_feedback')->sole()->payload['maker_id'])->toBe($other->id);
+    $this->get($this->receipt)->assertDontSee('value="no" aria-pressed="true"', false)->assertSee('Report a problem');
+    Queue::assertNothingPushed();
+});
+
+test('only the verified buyer can see and change their answer, including guest orders', function (): void {
+    $this->post($this->answer, ['answer' => 'yes'])->assertForbidden();
+    $this->delete($this->answer)->assertForbidden();
+    $this->order->update(['identity_id' => null]);
+    $this->withSession($this->asBuyer)->post($this->answer, ['answer' => 'no'])->assertRedirect();
+    $this->withSession(['marketplace_identity' => $this->vendor->id])->get($this->receipt)->assertNotFound();
+    $this->post($this->answer, ['answer' => 'yes'])->assertNotFound();
+    $this->delete($this->answer)->assertNotFound();
+    $this->get($this->base.'/makers/sage-studio')->assertOk()->assertDontSee($this->question)
+        ->assertDontSee('mm_order_feedback')->assertDontSee('Remove answer')->assertDontSee($this->buyer->email);
+    $this->get($this->base.'/maker/'.$this->maker->id)->assertOk()->assertDontSee($this->question)
+        ->assertDontSee('mm_order_feedback')->assertDontSee('Remove answer');
+    $this->order->update(['identity_id' => $this->vendor->id]);
+    $this->withSession($this->asBuyer)->post($this->answer, ['answer' => 'yes'])->assertNotFound();
+    $this->delete($this->answer)->assertNotFound();
+    $this->order->update(['identity_id' => null, 'email_hash' => hash('sha256', $this->vendor->email)]);
+    $this->withSession(['marketplace_identity' => $this->vendor->id])->get($this->receipt)->assertOk()->assertDontSee('Remove answer');
+    $this->post($this->answer, ['answer' => 'yes'])->assertNotFound();
+    $this->delete($this->answer)->assertNotFound();
+    expect(Operation::where('kind', 'mm_order_feedback')->sole()->payload['answer'])->toBe('no');
+});
+
+test('only retained and fulfilled purchases qualify, with a fresh check on every write', function (): void {
+    $this->withSession($this->asBuyer);
+    $reject = function (): void {
+        $this->get($this->receipt)->assertOk()->assertDontSee($this->question)->assertSee('Report a problem');
+        $this->post($this->answer, ['answer' => 'yes'])->assertConflict();
+    };
+    foreach ([
+        [$this->order, 'test_mode', true], [$this->order, 'review_required', true], [$this->order, 'status', 'cancelled'],
+        [$this->order, 'total_cents', 0], [$this->order, 'fulfillment_details', ['stripe_disputes' => ['pending']]],
+        [$this->order, 'fulfillment_details', ['unallocated_refunds' => ['pending']]],
+        [$this->line, 'fulfilled_at', null], [$this->line, 'fulfilled_at', now()->addHour()],
+        [$this->line, 'fulfillment_status', 'ready'], [$this->line, 'refunded_quantity', 2], [$this->line, 'discount_cents', 2000],
+    ] as [$model, $field, $value]) {
+        $original = $model->refresh()->$field;
+        $model->update([$field => $value]);
+        $reject();
+        $model->update([$field => $original]);
+    }
+    $refund = Operation::create(['uuid' => (string) Str::uuid(), 'kind' => 'native_refund', 'status' => 'sending', 'subject_id' => $this->line->id, 'payload' => []]);
+    $reject();
+    $refund->delete();
+    $membership = Membership::create(['maker_id' => $this->maker->id, 'identity_id' => $this->buyer->id, 'role' => 'owner', 'active' => true]);
+    $reject();
+    $membership->delete();
+    $case = $this->line->returns()->create(['request_key' => (string) Str::uuid(), 'quantity' => 1, 'buyer_message' => 'Packing damage.', 'status' => 'requested']);
+    $reject();
+    $case->update(['status' => 'declined']);
+    $this->line->update(['refunded_quantity' => 1]);
+    $this->get($this->receipt)->assertSee($this->question);
+    $this->post($this->answer, ['answer' => 'yes'])->assertRedirect();
+    $this->line->update(['refunded_quantity' => 2]);
+    $reject();
+    $this->get($this->receipt)->assertSee('Remove answer');
+    $this->delete($this->answer)->assertRedirect();
+    expect(Operation::where('kind', 'mm_order_feedback')->count())->toBe(0);
+});
+
+test('event pickup must be collected or shipped and free from pending refund claims', function (): void {
+    $this->withSession($this->asBuyer);
+    $this->order->update(['group_key' => 'pickup:4', 'fulfillment_details' => ['pickup' => ['name' => 'Market', 'address' => 'Main St', 'instructions' => 'Meet at booth 2']]]);
+    $pickup = EventPickupLine::create(['order_line_id' => $this->line->id, 'market_id' => 1, 'organizer_assignment_id' => 1,
+        'organizer_identity_id' => 2, 'status' => 'reserved', 'terms' => ['market' => 'Saturday market', 'terms' => 'Collect today.', 'kind' => 'resellable'],
+        'reminder_at' => now(), 'resolve_at' => now()->addDay()]);
+    $this->get($this->receipt)->assertOk()->assertDontSee($this->question);
+    $this->post($this->answer, ['answer' => 'no'])->assertConflict();
+    $pickup->update(['status' => 'collected']);
+    $this->post($this->answer, ['answer' => 'no'])->assertConflict();
+    $pickup->update(['collected_at' => now()->addHour()]);
+    $this->post($this->answer, ['answer' => 'no'])->assertConflict();
+    $pickup->update(['collected_at' => now()]);
+    $this->get($this->receipt)->assertSee($this->question);
+    $this->post($this->answer, ['answer' => 'no'])->assertRedirect();
+    $pickup->update(['refund_key' => (string) Str::uuid()]);
+    $this->post($this->answer, ['answer' => 'yes'])->assertConflict();
+    $pickup->update(['status' => 'shipped', 'refund_key' => null, 'collected_at' => null]);
+    $this->post($this->answer, ['answer' => 'yes'])->assertRedirect();
+});
+
+test('the buyer can report an issue privately without answering or disclosing feedback', function (): void {
+    $tenant = Tenant::create(['name' => 'Support', 'slug' => 'support-order']);
+    Store::create(['tenant_id' => $tenant->id, 'host' => 'feedback.market.test', 'name' => 'Markets', 'verified_at' => now()]);
+    $this->line->update(['fulfilled_at' => null]);
+    $this->withSession($this->asBuyer)->get($this->receipt)->assertOk()->assertDontSee($this->question)
+        ->assertSee('Report a problem')->assertSee('action="'.$this->base.'/help"', false);
+    $report = ['order_id' => $this->order->id, 'request_id' => (string) Str::uuid(), 'topic' => 'Orders', 'message' => 'Where is my package?'];
+    $this->withSession(['marketplace_identity' => $this->vendor->id])->post($this->base.'/help', $report)->assertNotFound();
+    $this->withSession($this->asBuyer)->post($this->base.'/help', $report)->assertRedirect();
+    expect(SupportMessage::sole()->body)->toBe("Orders\n\nOrder MM-PRIVATE\n\nWhere is my package?")
+        ->and(Operation::where('kind', 'mm_order_feedback')->count())->toBe(0);
+});

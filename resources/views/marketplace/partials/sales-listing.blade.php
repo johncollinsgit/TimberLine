@@ -1,0 +1,20 @@
+<details class="mm-record" data-mm-row data-mm-status="{{ $listing->status }}" data-mm-detail="product-{{ $listing->id }}"
+         data-ms-amount="{{ $listing->price_cents }}" data-ms-count="{{ $listing->stock_quantity }}"
+         @if(!$operator && $errors->listing->any() && $listing->id === (int) old('listing_id')) open @endif>
+    <summary>
+        <span class="ms-item">
+            @include('marketplace.partials.sales-image', ['photo'=>$listing->images[0] ?? null])
+            <span><strong data-ms-name>{{ $listing->title }}</strong>
+                <small>{{ $operator ? $listing->maker->name : (($listing->source_variant_id ? 'Everbranch' : 'Markets & Makers').($listing->variant_label ? ' · '.$listing->variant_label : '')) }} · {{ $listing->published_revision ? 'Published' : 'Not published' }}</small>
+            </span>
+        </span>
+        <span><span class="ms-pill">{{ ucfirst($listing->status) }}</span></span>
+        <span>{{ number_format($listing->stock_quantity) }} {{ Str::plural('unit', $listing->stock_quantity) }}</span>
+        <span class="ms-money">${{ number_format($listing->price_cents/100,2) }}</span>
+    </summary>
+    @if($operator)
+        @include('marketplace.partials.sales-review')
+    @else
+        @include('marketplace.partials.sales-edit')
+    @endif
+</details>

@@ -34,6 +34,30 @@ class Order extends Model
         return $this->hasMany(OrderLine::class, 'order_id');
     }
 
+    /** Only show a photograph belonging to this order line and this maker. */
+    public function itemPhoto(?OrderLine $line): ?string
+    {
+        if (! $line || $line->order_id !== $this->id) {
+            return null;
+        }
+
+        $item = collect($this->checkout?->snapshot['lines'] ?? [])
+            ->first(fn ($item) => (int) ($item['maker_id'] ?? 0) === (int) $line->maker_id
+                && (int) ($item['listing_id'] ?? 0) === (int) $line->listing_id);
+
+        return $item['images'][0] ?? null;
+    }
+
+    public function canShowPickupCode(OrderLine $line): bool
+    {
+        return (int) $line->order_id === (int) $this->id && str_starts_with($this->group_key, 'pickup:')
+            && $this->status === 'paid' && ! $this->review_required && $line->fulfillment_status === 'ready'
+            && $line->quantity > $line->refunded_quantity
+            && (! $line->eventPickup || in_array($line->eventPickup->status, [
+                'reserved', 'alternative_requested', 'alternative_offered', 'alternative_confirmed', 'shipping_requested', 'shipping_offered',
+            ], true));
+    }
+
     public function heldForPickupChange(): bool
     {
         return $this->review_required && str_starts_with($this->group_key, 'pickup:') && in_array($this->review_reason, self::PICKUP_HOLDS, true);

@@ -331,6 +331,10 @@ it('polls bounded verified handoffs by GET and never regresses scans, charges mo
     $f->provider->tracker = [0 => 'trk_primary', 2 => 'trk_second'];
     expect($this->labels->refreshTracking(1))->toBe(1)->and(Http::recorded()->count())->toBe($calls + 1);
     $this->artisan('marketplace:fedex-tracking')->assertSuccessful();
+    $proof = \App\Models\Marketplace\Audit::where('action', MarketplaceLabels::DELIVERY_CONFIRMED)->sole();
+    $this->travel(2)->minutes();
+    $this->labels->refresh(\App\Models\Marketplace\Operation::findOrFail($proof->subject_id));
+    expect(\App\Models\Marketplace\Audit::where('action', MarketplaceLabels::DELIVERY_CONFIRMED)->sole()->id)->toBe($proof->id);
     $this->get($history)->assertOk()->assertSee('In transit')->assertSee('Delivered');
     $this->get($history.'/'.$f->order->id)->assertOk()->assertSee('In transit')->assertSee('Delivered');
     $this->travel(31)->minutes();

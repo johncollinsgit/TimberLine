@@ -23,6 +23,7 @@ body.mm-console[data-mm-role="maker"] {
 .mh-tabs [aria-current] { color:var(--mh-gold); }
 .mh-tabs [aria-current]::after { content:''; position:absolute; height:3px; bottom:6px; left:14%; right:14%; background:currentColor; border-radius:3px; }
 .mh-tabs a span { position:absolute; top:7%; left:56%; color:var(--mh-green); background:var(--mh-gold); font-size:12px; padding:2px 5px; border-radius:15px; }
+.mh-bar .notice-bell > span { display:grid; place-items:center; right:0; min-width:18px; min-height:18px; padding:1px 4px; font-size:12px; line-height:1; background:var(--mh-gold); color:var(--mh-green); }
 .mh-bar .notice-bell { display:grid; place-items:center; width:44px; height:44px; background:transparent; color:inherit; border:0; }
 .mh-head a:focus-visible,.mh-hero a:focus-visible { outline-color:var(--mh-gold); outline-offset:-3px; }
 .mm-console .mh-main { width:100%; max-width:1280px; padding:28px clamp(16px,3vw,40px) 60px; overflow-wrap:anywhere; }

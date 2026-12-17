@@ -9,13 +9,15 @@ use Illuminate\Validation\ValidationException;
 
 class MarketplaceAdvertising
 {
-    public const PLACEMENTS = ['maker_feed' => 'Maker Feed spotlight', 'shop' => 'Shop category feature', 'market' => 'Market week', 'mondays' => 'Market Mondays', 'region' => 'Monthly regional sponsorship'];
+    public const LOCAL_DESTINATIONS = ['maker_feed' => 'Public Maker Feed', 'home' => 'Markets & Makers home page'];
+
+    public const PLACEMENTS = ['maker_feed' => 'Maker Feed spotlight', 'home' => 'Home page spotlight', 'shop' => 'Shop category feature', 'market' => 'Market week', 'mondays' => 'Market Mondays', 'region' => 'Monthly regional sponsorship'];
 
     public static function prices(?array $policy = null): array
     {
         $policy ??= PilotPolicy::current();
 
-        return ['maker_feed' => $policy['boost_cents'], 'shop' => $policy['boost_cents'], 'mondays' => $policy['monday_cents'], 'market' => $policy['week_cents'], 'region' => $policy['sponsor_cents']];
+        return ['maker_feed' => $policy['boost_cents'], 'home' => $policy['boost_cents'], 'shop' => $policy['boost_cents'], 'mondays' => $policy['monday_cents'], 'market' => $policy['week_cents'], 'region' => $policy['sponsor_cents']];
     }
 
     /** Practice only. A reported invoice and an issued credit must be checked separately. */

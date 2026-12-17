@@ -336,9 +336,9 @@
 .market-square { position: relative; min-width: 0; }
 .market-photo-link {
     position: relative;
-    display: flex;
+    display: grid;
+    grid-template-columns: minmax(0,1fr);
     align-items: end;
-    aspect-ratio: 1;
     border-radius: var(--radius);
     background: #184134;
     overflow: hidden;
@@ -355,15 +355,20 @@
     object-fit: cover;
     border-radius: inherit;
 }
+/* Reserve a square while allowing longer titles to grow below the attendance controls. */
 .market-photo-link::before {
     content: "";
-    position: absolute;
-    inset: 0;
+    grid-area: 1/1;
+    width: 100%;
+    aspect-ratio: 1;
+    align-self: stretch;
     z-index: -1;
     background: linear-gradient(180deg, transparent 17%, #08191225 36%, #061912eb 100%);
     border-radius: inherit;
 }
-.market-caption { min-width: 0; padding: clamp(10px, 1.1vw, 18px); }
+.market-photo-link:has(.market-venue-link)::before { background: linear-gradient(180deg, #08191208, #06191299 44%, #061912ed); }
+.market-square:has(.market-options, .market-going, .market-cancelled) .market-caption { padding-top: 52px; }
+.market-caption { grid-area: 1/1; min-width: 0; padding: clamp(10px, 1.1vw, 18px); }
 .market-caption time { color: #fff1cb; font: 700 clamp(12px, 1vw, 15px)/1.25 var(--sans); text-shadow: 0 1px 4px #0009; }
 .market-results .market-result .market-photo-link .market-caption h3,
 .discovery-updates .market-square .market-caption h3 {
@@ -374,8 +379,36 @@
     text-shadow: 0 1px 5px #0007;
 }
 .market-caption a { color: inherit; text-decoration: none; overflow-wrap: anywhere; }
-.market-caption a::after { content: ""; position: absolute; inset: 0; border-radius: var(--radius); }
-.market-caption a:focus-visible::after { outline: 3px solid #ffcc72; outline-offset: -4px; }
+.market-caption [data-event-link]::after { content: ""; position: absolute; inset: 0; border-radius: var(--radius); }
+.market-caption [data-event-link]:focus-visible::after { outline: 3px solid #ffcc72; outline-offset: -4px; }
+.market-square .market-caption .market-venue-link {
+    display: flex;
+    align-items: center;
+    position: relative;
+    z-index: 1;
+    padding-block: 4px;
+    margin: 2px 0 -4px;
+    min-height: 32px;
+    font: 600 clamp(13px, 1vw, 16px)/1.15 var(--sans);
+    color: white;
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
+    text-wrap: balance;
+    text-shadow: 0 1px 5px #000b;
+}
+.market-square .market-venue-link:focus-visible { outline: 2px solid #ffcc72; outline-offset: 1px; }
+.market-square .market-cancelled {
+    position: absolute;
+    top: 8px;
+    left: 7px;
+    padding: 7px 10px;
+    border-radius: 20px;
+    background: #86351d;
+    color: #fff;
+    font: 700 13px/1.2 var(--sans);
+    pointer-events: none;
+}
 .market-square .market-options { position: absolute; top: 4px; right: 4px; margin: 0; padding: 0; border: 0; }
 .market-options summary {
     display: grid;
@@ -409,7 +442,7 @@
 }
 .market-menu > :is(button,a) { text-align: left; padding: 5px; min-height: 40px; background: #eff5f0; border: none; color: inherit; cursor: pointer; border-radius: 7px; font: 600 14px/1.2 var(--sans); }
 @media(max-width: 560px) {
-    .market-discovery .market-discovery-summary strong { display: none; }
+    .market-discovery .market-discovery-summary strong, .market-discovery .market-discovery-summary:not(:has(a)) { display: none; }
     .market-discovery .map-switch button { min-height: 32px; padding: 0 11px; }
     .market-discovery .directory-tools { flex-wrap: wrap; }
     .market-discovery .market-stops summary { font-size: 13px; }
@@ -478,4 +511,9 @@
     .market-filters .market-area-links a { flex-shrink: 0; font-size: 13px; }
     .discovery-updates .feed-tabs { display: flex; flex-wrap: nowrap; overflow-x: auto; }
     .discovery-updates .feed-tabs a { flex-shrink: 0; font-size: 13px; }
+}
+@media (max-width: 349px) {
+    .market-discovery .market-filters .market-nearby { margin-right: 7px; gap: 4px; }
+    .market-discovery .market-area-links { column-gap: 6px; }
+    .market-discovery .market-filters .market-nearby [data-radius] { padding-inline: 1px; }
 }

@@ -231,3 +231,32 @@ it('overrides prep per pickup-only variant, including same day and resetting to 
     }
     expect(($this->setup)()['processing_days_by_listing'])->toBeEmpty();
 });
+
+it('plans shipping and pickup across checked drafts without publishing, promising stock or accepting another maker’s item', function () {
+    ($this->saveDelivery)($this->methods)->assertSessionHasNoErrors();
+    ($this->saveDelivery)($this->box)->assertSessionHasNoErrors();
+    $items = collect(['Holiday pine', 'River birch', 'Forest trio'])->map(fn ($title) => $this->maker->listings()->create([
+        'title' => $title, 'variant_label' => '8 oz', 'slug' => Str::slug($title), 'category' => 'Candles',
+        'description' => 'Test candle', 'images' => [], 'price_cents' => 2400, 'shipping' => true, 'status' => 'pending',
+    ]));
+    [$one, $two, $three] = $items->all();
+    $plan = ['action' => 'plan', 'plan' => 'pickup', 'choices' => [$one->id => 1, $two->id => 1]];
+    ($this->saveDelivery)(['choices' => [98765 => 1]] + $plan)->assertUnprocessable();
+    ($this->saveDelivery)(['choices' => [$one->id => 2]] + $plan)->assertSessionHasErrors('choices');
+    expect(($this->setup)())->not->toHaveKey('plans');
+    ($this->saveDelivery)($plan)->assertRedirect($this->url.'?step=items');
+    ($this->saveDelivery)(['plan' => 'shipping', 'choices' => [$three->id => 1]] + $plan)->assertSessionHasNoErrors();
+    $this->get($this->url)->assertOk()->assertSeeText('Review product plans');
+    $view = $this->get($this->url.'?step=items')->assertOk()->assertSeeText('Planned 3')
+        ->assertSeeText('Planned · Ship')->assertSeeText('Planned · Pickup')->assertSeeText('Select all shown on this page');
+    ($this->fixture)('private-plans', $view);
+    $this->get($this->url.'?step=items&listing='.$one->id)->assertOk()->assertSeeText('Private plan · Pickup')
+        ->assertDontSee('name="ship" value="1" checked', false);
+    expect(Listing::where('status', 'pending')->count())->toBe(3)->and($one->fresh()->shipping)->toBeTrue()
+        ->and((int) Listing::sum('stock_quantity'))->toBe(0)->and($one->fresh()->pickup_location_ids)->toBeNull();
+    ($this->saveDelivery)(['action' => 'variant', 'listing' => $one->id, 'listing_revision' => 1, 'pickup_ids' => [$this->location->id]])->assertSessionHasNoErrors();
+    expect($one->fresh()->shipping)->toBeFalse()->and($one->fresh()->pickup_location_ids)->toBe([$this->location->id])
+        ->and(($this->setup)()['plans'])->toHaveCount(2);
+    ($this->saveDelivery)(['choices' => [$two->id => 1], 'plan' => 'clear'] + $plan)->assertSessionHasNoErrors();
+    expect(($this->setup)()['plans'])->toHaveCount(1);
+});

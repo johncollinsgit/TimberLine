@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\Route;
 Route::prefix('/integrations/markets-and-makers/channel')->name('evergrove-market-channel.')->controller(EvergroveChannelController::class)->group(function (): void {
     Route::get('/', 'home')->name('home');
     Route::post('/start', 'start')->withoutMiddleware(VerifyCsrfToken::class)->middleware('throttle:12,1,mm-direct-start')->name('start');
+    Route::post('/publication', 'publication')->withoutMiddleware(VerifyCsrfToken::class)->middleware('throttle:30,1,mm-channel-publication')->name('publication');
     Route::post('/connect', 'connect')->withoutMiddleware(VerifyCsrfToken::class)->middleware('throttle:12,1,evergrove-market-connect')->name('connect');
     Route::post('/webhooks', 'webhook')->withoutMiddleware(VerifyCsrfToken::class)->name('webhook');
 });

@@ -84,7 +84,7 @@
                 @if(in_array('missing',$flags))<p>Check the shop’s billing approval and order link before matching an invoice.</p>@endif
                 @if(in_array('correction',$flags))<p>Confirm the original billing cycle and Partner credit before recording a reversal.</p>@endif
                 @if(isset($row['pending']))<p>Awaiting usage confirmation · {{ $money($row['pending']) }}</p>@endif
-                @if(isset($row['held']))<p>Held correction · {{ $money($row['held']) }}</p>@endif
+                @if(isset($row['held']))<p>{{ $row['held'] > 0 ? 'Held usage' : 'Held correction' }} · {{ $money($row['held']) }}</p>@endif
                 @if($amounts['due'])<p><b>{{ $money($amounts['due']) }} outstanding</b>
                     @foreach(['usage_gap'=>'usage','invoice_gap'=>'invoice','payout_gap'=>'payout'] as $key=>$step)
                         @if($amounts[$key]) · {{ $money($amounts[$key]) }} awaiting {{ $step }}@endif

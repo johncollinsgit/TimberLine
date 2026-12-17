@@ -79,3 +79,50 @@ test('only the dedicated merchant staff read support messages and mark the origi
     $this->get('https://marketsandmakers.test/marketplace/operations/support')->assertNotFound();
     Http::assertNothingSent();
 });
+
+test('paused staff SMS keeps encrypted inbound tickets and never sends a backlog', function (): void {
+    \Illuminate\Support\Facades\Queue::fake();
+    config(['marketplace.support_alert_service' => null, 'marketplace.support_alert_to' => $this->phone]);
+    $this->inbox->receive($this->merchant->id, 'sms', $this->sms, $this->phone, 'Pickup question');
+    $this->inbox->receive($this->merchant->id, 'sms', $this->sms, $this->phone, 'Duplicate');
+    $this->inbox->receive($this->other->id, 'sms', $this->sms, $this->phone, 'Other ticket');
+    $alert = \App\Models\Marketplace\Operation::where('kind', 'mm_support_alert')->sole();
+    expect($alert->status)->toBe('paused');
+    $this->actingAs($this->staff)->get($this->url)->assertOk()->assertSee('Staff texts are paused')->assertSee('Inbox only')->assertDontSee('Other ticket');
+    config(['marketplace.support_alert_service' => 'MG'.str_repeat('a', 32)]);
+    (new \App\Jobs\NotifyMarketplaceSupport($alert->id))->handle();
+    \Illuminate\Support\Facades\Queue::assertNothingPushed();
+    Http::assertNothingSent();
+});
+
+test('staff see a verified inbound alert failure and can only check receipts for their own inbox', function (): void {
+    \Illuminate\Support\Facades\Queue::fake();
+    $account = 'AC'.str_repeat('1', 32);
+    $id = 'SM'.str_repeat('e', 32);
+    $from = '+12025550111';
+    $to = '+12025550112';
+    config(['marketplace.support_twilio_account' => $account, 'marketplace.support_twilio_token' => 'test',
+        'marketplace.support_alert_from' => $from, 'marketplace.support_alert_to' => $to,
+        'marketplace.support_alert_service' => 'MG'.str_repeat('a', 32)]);
+    $this->inbox->receive($this->merchant->id, 'voicemail', $this->recording, $this->phone, 'Private info', [$this->recording]);
+    $this->inbox->receive($this->merchant->id, 'voicemail', $this->recording, $this->phone, 'Duplicate', [$this->recording]);
+    $this->inbox->receive($this->other->id, 'sms', $this->sms, $this->phone, 'Other tenant');
+    $alert = \App\Models\Marketplace\Operation::where('kind', 'mm_support_alert')->sole();
+    $mine = $this->url.'/'.$alert->subject_id;
+    $other = $this->url.'/'.SupportMessage::forTenantId($this->other->id)->sole()->id;
+    Http::fake(['api.twilio.com/*' => Http::sequence()->push(['sid' => $id], 201)
+        ->push(['sid' => $id, 'account_sid' => $account, 'from' => $from, 'to' => $to, 'status' => 'undelivered', 'error_code' => 30034])]);
+    (new \App\Jobs\NotifyMarketplaceSupport($alert->id))->handle();
+    expect($alert->fresh()->status)->toBe('accepted');
+    $this->actingAs($this->staff)->get($mine)->assertOk()->assertSee('Awaiting delivery receipt')->assertSee('Check delivery receipt')->assertDontSee($to);
+    $this->post($other.'/receipt')->assertNotFound();
+    $this->travel(5)->minutes();
+    app(\App\Services\Marketplace\MarketplaceSupportSms::class)->reconcile();
+    $this->get($mine)->assertOk()->assertSee('Text not delivered')->assertSee('Sender registration required')->assertDontSee('Check delivery receipt');
+    $this->post($mine.'/receipt')->assertRedirect($mine);
+    Http::assertSentCount(2);
+    Http::assertSent(fn ($r) => $r->method() === 'POST' && $r['To'] === $to && ! str_contains($r['Body'], 'Private info'));
+    Http::assertSent(fn ($r) => $r->method() === 'GET');
+    app(\App\Services\Marketplace\MakerPlus::class)->incoming($to, 'STOP', 'STOP');
+    expect(app(\App\Services\Marketplace\MarketplaceSupportSms::class)->sender())->toBeNull();
+});
