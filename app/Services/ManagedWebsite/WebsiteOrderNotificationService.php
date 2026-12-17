@@ -175,6 +175,14 @@ class WebsiteOrderNotificationService
                 || ($row->status !== 'queued' && $row->next_attempt_at?->isFuture())) {
                 return null;
             }
+            // A delayed signed event can contradict the prior review after
+            // the retry is queued. Recheck with the same lock used by the
+            // event receiver before opening another SMTP attempt.
+            if (filled(data_get($row->snapshot, 'sendgrid_evidence.type'))) {
+                $row->update(['status' => 'unknown', 'failure_code' => 'sendgrid_delivery_reported', 'next_attempt_at' => null]);
+
+                return null;
+            }
             $promisesFulfillment = in_array($row->kind, ['confirmed', 'preparing'], true);
             $order = WebsiteOrder::query()->withoutPosSimulation()->forTenantId($row->tenant_id)
                 ->when($promisesFulfillment || isset(self::HANDOFF[$row->kind]), fn ($query) => $query->sharedLock())
@@ -208,8 +216,11 @@ class WebsiteOrderNotificationService
 
                 return null;
             }
+            $token = (string) Str::uuid();
+            $snapshot = app(WebsiteOrderDeliveryEvidence::class)->snapshotForAttempt($row, $token);
             $row->update(['status' => 'processing', 'attempts' => $row->attempts + 1,
-                'lease_token' => (string) Str::uuid(), 'lease_expires_at' => now()->addMinutes(5), 'next_attempt_at' => null]);
+                'lease_token' => $token, 'lease_expires_at' => now()->addMinutes(5), 'next_attempt_at' => null]
+                + ($snapshot === null ? [] : ['snapshot' => $snapshot]));
 
             return $row;
         });
@@ -247,11 +258,15 @@ class WebsiteOrderNotificationService
         DB::transaction(function () use ($order, $id, $actor, $reason): void {
             $row = WebsiteOrderNotification::query()->forTenantId($order->tenant_id)->where('website_order_id', $order->id)->lockForUpdate()->findOrFail($id);
             abort_unless(in_array($row->status, ['blocked', 'failed'], true), 422, 'Only a blocked or locally failed update can be retried here.');
+            abort_if(filled(data_get($row->snapshot, 'sendgrid_evidence.type')), 422, 'SendGrid has a delivery result for this attempt. Review it before contacting the customer.');
             $order = WebsiteOrder::query()->withoutPosSimulation()->forTenantId($order->tenant_id)->findOrFail($order->id);
             $readiness = $this->readiness(Tenant::query()->findOrFail($order->tenant_id));
             abort_unless($readiness['ready'] && $this->current($row, $order), 422, 'Restore notification readiness and review the current order state first.');
             $snapshot = $row->snapshot;
             abort_unless(filter_var($snapshot['recipient'] ?? '', FILTER_VALIDATE_EMAIL) && preg_match('/^[A-Za-z0-9]{56}$/', (string) $order->lookup_token), 422, 'This saved recipient or private order link needs review.');
+            if ($row->failure_code === 'operator_confirmed_not_accepted' && filled(data_get($snapshot, 'sendgrid_attempt.token'))) {
+                $snapshot['sendgrid_reviewed_retry'] = true;
+            }
             $row->update(['snapshot' => array_merge($snapshot, $this->identity(), ['identity_fingerprint' => $this->identityFingerprint(), 'order_url' => $this->orderUrl($order, $readiness['public_url'])]),
                 'status' => 'pending', 'attempts' => 0, 'failure_code' => null, 'next_attempt_at' => now()]);
             $this->audit($order, $row, $actor, 'notification_retry_requested', $reason);
@@ -268,6 +283,8 @@ class WebsiteOrderNotificationService
         DB::transaction(function () use ($order, $id, $actor, $outcome, $reason): void {
             $row = WebsiteOrderNotification::query()->forTenantId($order->tenant_id)->where('website_order_id', $order->id)->lockForUpdate()->findOrFail($id);
             abort_unless($row->status === 'unknown', 422, 'This update has no unresolved transport acceptance.');
+            abort_if($outcome === 'confirmed_not_accepted' && filled(data_get($row->snapshot, 'sendgrid_evidence.type')),
+                422, 'SendGrid already has a delivery result for this attempt.');
             $row->update($outcome === 'accepted'
                 ? ['status' => 'accepted', 'accepted_at' => now(), 'failure_code' => 'operator_confirmed_acceptance']
                 : ['status' => 'blocked', 'failure_code' => 'operator_confirmed_not_accepted']);

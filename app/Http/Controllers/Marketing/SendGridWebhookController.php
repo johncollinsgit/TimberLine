@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Marketing;
 
 use App\Http\Controllers\Controller;
+use App\Services\ManagedWebsite\WebsiteOrderDeliveryEvidence;
 use App\Services\Marketing\MarketingEmailDeliveryTrackingService;
 use App\Services\Marketing\SendGridEventWebhookSignatureVerifier;
 use Illuminate\Http\JsonResponse;
@@ -14,6 +15,7 @@ class SendGridWebhookController extends Controller
         Request $request,
         MarketingEmailDeliveryTrackingService $trackingService,
         SendGridEventWebhookSignatureVerifier $signatureVerifier,
+        WebsiteOrderDeliveryEvidence $orderEvidence,
     ): JsonResponse {
         if (! $signatureVerifier->verify(
             $request->getContent(),
@@ -28,6 +30,17 @@ class SendGridWebhookController extends Controller
             fn ($event) => is_array($event) ? [...$event, 'provider' => 'sendgrid'] : $event,
             $payload,
         ) : [];
+
+        foreach ($events as $key => $event) {
+            if (is_array($event) && array_key_exists(WebsiteOrderDeliveryEvidence::ARGUMENT, $event)) {
+                // Native receipts never affect marketing consent or delivery history.
+                // Outside production the stock verifier can be disabled for marketing fixtures.
+                if (app()->environment('production') || config('marketing.messaging.responses.verify_sendgrid_event_signature')) {
+                    $orderEvidence->receive($event);
+                }
+                unset($events[$key]);
+            }
+        }
 
         foreach ($events as $event) {
             if (is_array($event) && is_string($event['mm_plus_delivery'] ?? null)) {

@@ -2108,6 +2108,14 @@ Route::post('/webhooks/mailboxes/sendgrid', [MailboxInboundController::class, 's
     ->middleware('throttle:120,1')
     ->name('mail.webhooks.sendgrid');
 
+Route::prefix('webhooks/sendgrid/website-inbox')
+    ->withoutMiddleware([VerifyCsrfToken::class])
+    ->controller(\App\Http\Controllers\Marketing\SendGridWebsiteInboxWebhookController::class)
+    ->group(function () {
+        Route::post('/token', 'token')->middleware('throttle:20,1')->name('managed-website.webhooks.inbox.token');
+        Route::post('/', 'receive')->middleware('throttle:120,1')->name('managed-website.webhooks.inbox.receive');
+    });
+
 Route::post('/webhooks/ses/events', [SesWebhookController::class, 'events'])
     ->withoutMiddleware([VerifyCsrfToken::class])
     ->name('marketing.webhooks.ses-events');
