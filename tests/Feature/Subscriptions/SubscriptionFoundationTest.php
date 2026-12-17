@@ -380,6 +380,29 @@ test('a valid code issued while open cannot vote after the poll closes or consum
         ->and(DB::table('subscription_voter_verification_tokens')->where('id', $code['verification_token_id'])->value('status'))->toBe('pending');
 });
 
+test('a mobile customer request reaches the authorized merchant without changing a contract or billing', function (): void {
+    $before = (array) DB::table('subscription_contracts')->find($this->contract);
+    $this->withToken('mf-test-profile:'.$this->profile->id)
+        ->postJson('/api/mobile/v1/modern-forestry/account/candle-club/action', ['action' => 'pause', 'duration_months' => 1])
+        ->assertOk();
+    $this->flushHeaders();
+    $event = DB::table('subscription_lifecycle_events')->where('tenant_id', $this->tenant->id)
+        ->where('subscription_contract_id', $this->contract)->where('source', 'mobile_app')->sole();
+    expect($event->status)->toBe('intent_recorded')
+        ->and($event->event_type)->toBe('pause')
+        ->and($event->after_payload)->not->toContain('duration_months');
+    $this->actingAs($this->actor)->get(route('shopify.app.subscriptions', retailEmbeddedSignedQuery()))
+        ->assertOk()
+        ->assertViewHas('subscriptionsPayload', fn ($payload) => data_get($payload, 'active_candle_club_customers.0.latest_event.event_type') === 'pause'
+            && data_get($payload, 'active_candle_club_customers.0.latest_event.status') === 'intent_recorded')
+        ->assertSeeTextInOrder(['Latest action', 'pause', 'intent recorded'])->assertDontSee($event->after_payload);
+    $this->actor->tenants()->updateExistingPivot($this->tenant->id, ['membership_active' => false]);
+    $this->get(route('shopify.app.subscriptions', retailEmbeddedSignedQuery()))->assertForbidden()->assertDontSeeText('intent recorded');
+    expect((array) DB::table('subscription_contracts')->find($this->contract))->toBe($before)
+        ->and(DB::table('subscription_billing_attempts')->count())->toBe(0);
+    Http::assertNothingSent();
+});
+
 test('mobile customer cannot bypass the add-on through an older installed client', function (): void {
     TenantModuleEntitlement::query()->where('tenant_id', $this->tenant->id)->update(['enabled_status' => 'disabled']);
     app()->forgetInstance(TenantModuleAccessResolver::class);

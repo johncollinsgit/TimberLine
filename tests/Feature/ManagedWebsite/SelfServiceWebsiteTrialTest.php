@@ -48,7 +48,7 @@ beforeEach(function (): void {
     $this->get($url)->assertRedirect();
     $this->actingAs($this->owner->refresh());
     $this->post(route('workspace.first-login.store'), [
-        'workspace_name' => 'Fictional Private Website', 'template_key' => 'generic', 'start_path' => 'self',
+        'us_business' => '1', 'workspace_name' => 'Fictional Private Website', 'template_key' => 'generic', 'start_path' => 'self',
     ])->assertRedirect();
     $this->tenant = $this->owner->tenants()->firstOrFail();
     $this->actingAs($this->owner->refresh());
@@ -242,3 +242,68 @@ test('coming soon and hard dependencies still restrict a real private trial', fu
         ->and($this->websites->draftViewingEnabledFor($this->tenant))->toBeFalse();
     $this->get(($this->url)('/website/editor/'.$this->home->id.'/preview-site'))->assertForbidden();
 })->with(['coming soon', 'dependency']);
+
+test('a Store trial can rehearse a real catalog item with no charges, live orders, holds or outreach', function (): void {
+    $profile = App\Models\TenantAccessProfile::query()->where('tenant_id', $this->tenant->id)->firstOrFail();
+    $profile->forceFill(['metadata' => array_merge($profile->metadata, ['self_service_offer' => 'store'])])->save();
+    $readiness = app(App\Services\ManagedWebsite\StoreReadiness::class);
+    $product = app(App\Services\ManagedWebsite\WebsiteCommerceService::class)->saveProduct($this->site, [
+        'title' => 'Travel cup', 'status' => 'draft', 'product_type' => 'physical',
+        'track_inventory' => true, 'inventory_quantity' => 3, 'price' => '12.50',
+    ]);
+    $variant = $product->variants()->firstOrFail();
+    $movementCount = App\Models\WebsiteInventoryMovement::query()->count();
+    $url = ($this->url)('/website/store-launch');
+    $page = ($this->url)('/website');
+    $this->get($page)->assertOk()->assertSeeText('Private test order')->assertSeeText('Review test order')
+        ->assertSeeText('Pickup address')->assertDontSeeText('Package dimensions and weight limits');
+    $review = ['action' => 'review', 'variant_id' => $variant->id, 'quantity' => 2, 'fulfillment' => 'pickup', 'price_cents' => 1];
+    $this->post($url, ['variant_id' => 999999] + $review)->assertNotFound();
+    $this->post($url, ['fulfillment' => 'ship'] + $review)->assertStatus(422);
+    $this->post($url, ['quantity' => 4] + $review)->assertSessionHasErrors('variant_id');
+    $this->post($url, $review)->assertRedirect();
+    $this->get($page)->assertOk()->assertSeeText('USD 25.00')->assertSeeText('Place test order')
+        ->assertSeeText('Each · USD 12.50')->assertSeeText('3 available after holds. A sale would leave 1 available.')
+        ->assertSeeText('Draft product. Make it active')->assertSeeText('Separately verify payment, tax, refund and email delivery')
+        ->assertDontSeeText('Shipping rates, labels and carrier handoff');
+    $ticket = ['test_id' => $readiness->settings($this->site)['test']['id']];
+    $this->post($url, ['action' => 'fulfill'] + $ticket)->assertSessionHasErrors('action');
+    $variant->update(['price_cents' => 2000]);
+    $this->post($url, ['action' => 'place'] + $ticket)->assertSessionHasErrors('variant_id');
+    $this->post($url, $review)->assertRedirect();
+    $this->post($url, ['action' => 'place'] + $ticket)->assertSessionHasErrors('test_id');
+    $ticket = ['test_id' => $readiness->settings($this->site)['test']['id']];
+    $this->post($url, ['action' => 'place'] + $ticket)->assertRedirect();
+    $this->get($page)->assertOk()->assertSeeText('Mark test order picked up');
+    $variant->update(['inventory_quantity' => 1]);
+    $this->post($url, ['action' => 'fulfill'] + $ticket)->assertSessionHasErrors('variant_id');
+    $this->get($page)->assertOk()->assertSeeText('Start over with a current product')->assertDontSeeText('Mark test order picked up');
+    $variant->update(['inventory_quantity' => 3]);
+    $this->post($url, ['action' => 'fulfill'] + $ticket)->assertRedirect();
+    $this->get($page)->assertOk()->assertSeeText('Test order complete')->assertDontSeeText('Start accepting orders');
+    expect($readiness->forTenant($this->tenant))->toMatchArray(['state' => 'Private draft', 'ready' => false, 'rehearsed' => true, 'accepting' => false]);
+    $this->post($url, ['action' => 'open', 'confirm_open' => 1] + $ticket)->assertForbidden();
+    $variant->update(['price_cents' => 2500]);
+    expect($readiness->forTenant($this->tenant)['rehearsed'])->toBeFalse();
+    $this->get($page)->assertOk()->assertSeeText('Start over with a current product')->assertDontSeeText('Test order complete');
+    $this->post($url, ['action' => 'method', 'method' => 'ship'])->assertRedirect();
+    $this->get($page)->assertOk()->assertSeeText('Package dimensions and weight limits')->assertDontSeeText('Test order complete')
+        ->assertSeeText('Shipping rates, labels and carrier handoff');
+    $this->post($url, ['fulfillment' => 'ship'] + $review)->assertRedirect();
+    $ticket = ['test_id' => $readiness->settings($this->site)['test']['id']];
+    $this->post($url, ['action' => 'place'] + $ticket)->assertRedirect();
+    $this->get($page)->assertOk()->assertSeeText('Mark test order shipped')->assertSeeText('Item subtotal · USD 50.00');
+    $this->post($url, ['action' => 'fulfill'] + $ticket)->assertRedirect();
+    expect($readiness->forTenant($this->tenant)['rehearsed'])->toBeTrue();
+    $variant->update(['is_available' => false]);
+    expect($readiness->methods($this->site))->toBe(['ship'])
+        ->and($readiness->forTenant($this->tenant)['rehearsed'])->toBeFalse()
+        ->and($variant->fresh()->inventory_quantity)->toBe(3)
+        ->and(App\Models\WebsiteOrder::query()->count())->toBe(0)
+        ->and(App\Models\WebsitePayment::query()->count())->toBe(0)
+        ->and(App\Models\WebsiteOrderNotification::query()->count())->toBe(0)
+        ->and(App\Models\CandleCashTransaction::query()->count())->toBe(0)
+        ->and(App\Models\WebsiteInventoryMovement::query()->count())->toBe($movementCount)
+        ->and(App\Models\WebsiteInventoryReservation::query()->count())->toBe(0);
+    Http::assertNothingSent();
+});

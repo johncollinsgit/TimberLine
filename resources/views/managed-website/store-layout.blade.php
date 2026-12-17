@@ -37,7 +37,57 @@ body{background:{{ $storeColor('surface', '#fffefa') }};color:{{ $storeColor('in
 .store-hero{background:{{ $storeColor('soft', '#f0f4ee') }};padding-top:48px;padding-bottom:48px}
 .store-hero h1,.store-product h1,.store-heading h2{font-family:inherit;font-weight:750;max-width:24ch;font-size:clamp(28px,5vw,48px)}
 .store-button{background:{{ $storeColor('brand', '#246a55') }};border-radius:12px}.store-card{background:#fff;border-color:#dbe3dc}.store-card__image{background:{{ $storeColor('soft', '#f0f4ee') }}}.store-preview{background:#fff5cf;color:#443402;margin:0;padding:12px 24px;font-size:14px;text-align:center}.store-preview a{margin-left:12px;font-weight:700}.store-nav{gap:16px;min-height:68px;height:auto;flex-wrap:wrap;padding-top:16px;padding-bottom:16px}
+ @media(max-width:600px) {
+  /* The navigation already shows the store name. Keep its heading for screen readers. */
+  .store-hero {position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%)}
+  .store-nav {padding-block:6px}
+  .store-shell:has(.retail-browse) {padding:14px 16px}
+  .store-heading h2 {margin:0}
+  .store-shell .retail-browse {margin:8px 0;gap:8px}
+  .store-shell .retail-browse label {margin-top:0}
+  .store-shell .retail-browse:not(:has(select,.retail-clear)) > div {flex:1 1 140px}
+  .store-shell .retail-browse:not(:has(select,.retail-clear)) button {flex:0 1 auto}
+  .store-shell .retail-browse-status {margin:8px 0}
+  .store-shell .store-card > span {min-height:0}
+ }
 </style>@endif
+@if($starterStore && $storePreview)
+<style>
+ @media(min-width:601px) {.store-hero {padding:24px 14px}}
+ .store-shell:not(.store-nav) {padding-block:20px}
+ .store-hero h1 {line-height:1.2}
+ .store-shell .store-grid {margin-top:14px}
+ .store-preview a {display:inline-flex;align-items:center;min-height:44px;padding-inline:8px}
+ .store-card__image:has(>span:only-child) {height:80px;min-height:0;aspect-ratio:auto;display:grid;place-items:center}
+ .store-card-photo:has(.store-card__image>span:only-child) {min-height:0;height:auto;text-decoration:none}
+ .store-shell .store-card {min-height:0}
+ .store-preview {display:flex;flex-wrap:wrap;gap:4px 12px;justify-content:center;align-items:center;background:#ecf1e7;color:#244331;line-height:1.35}
+ .store-preview a {color:inherit}
+ @media(max-width:600px) {
+  .store-preview {padding:8px 14px;gap:0 8px}
+ }
+</style>
+@endif
+<style>
+.store-nav a,.store-product .store-back {display:inline-flex;align-items:center;min-height:44px;overflow-wrap:anywhere}
+.store-nav {min-height:68px;height:auto;gap:14px}
+.store-nav>div {align-items:center;flex-wrap:wrap}
+.store-nav>div a {justify-content:center;min-width:44px}
+.store-product--text {grid-template-columns:minmax(0,1fr);max-width:660px;padding-top:20px}
+.store-product>div {min-width:0;overflow-wrap:anywhere}
+.store-product button,.store-order .store-button {min-height:46px;font-family:inherit}
+.store-product :is(input:not([type=checkbox],[type=radio]),textarea,select) {box-sizing:border-box;min-height:44px;font-size:16px}
+@media(max-width:700px) {
+ .store-nav {padding-inline:16px;min-height:58px;flex-wrap:wrap;gap:0 10px}
+ .store-nav>div {gap:10px!important}
+ .store-nav>a:first-child {flex:1 1 96px}
+ .store-shell.store-product,.store-shell.store-order {padding:16px 16px 40px;gap:12px}
+ .store-product h1,.store-order h1 {font-size:clamp(26px,7vw,36px);margin:6px 0 12px}
+ .store-product .store-copy {margin:0 0 14px}
+ .store-product .store-button {width:100%}
+ .store-order__item {padding:16px 0}
+}
+</style>
 </head><body>
 @if($storePreview)<p class="store-preview" role="status">Private catalog preview. Shopping and payment are disabled.<a href="{{ route('managed-website.index', ['tenant' => $site->tenant->slug]) }}#retail-setup">Back to Website</a></p>@endif<nav class="store-nav"><a href="{{ $homeUrl ?? '/' }}">{{ $storeName }}</a>@if(data_get($storeSettings, 'domain_choice') === 'everbranch_subdomain' && ! $storePreview)<a href="{{ ($shopUrl ?? route('managed-website.store.index')) }}">Services</a>@else<div style="display:flex;gap:18px"><a href="{{ $shopUrl ?? route('managed-website.store.index') }}">Shop</a>@if($storeAccountEnabled)<a href="{{ route('managed-website.store.account') }}">Account</a>@endif
 @if($storeCartEnabled)<a href="{{ route('managed-website.store.cart') }}">Cart</a>@endif</div>@endif</nav>@yield('store-content')</body></html>

@@ -29,7 +29,9 @@ class WebsiteStripeFixture
         $payment = $order->payments()->latest('id')->firstOrFail();
         $metadata = app(WebsiteStripeService::class)->metadata($payment);
         $account = $payment->metadata['account_id'];
-        $total = $order->subtotal_cents + $order->shipping_cents + $tax;
+        $subtotal = $order->subtotal_cents - $order->discount_cents;
+        $total = $subtotal + $order->shipping_cents + $tax;
+        $live = (bool) data_get($payment->metadata, 'livemode', false);
         $address = data_get($order->service_request, 'checkout.tax_address');
         $customer = ['id' => $payment->metadata['customer_id']];
         if ($address) {
@@ -38,19 +40,24 @@ class WebsiteStripeFixture
             }
         }
 
-        return ['id' => $payment->provider_session_id, 'mode' => 'payment', 'livemode' => false, 'status' => 'complete', 'payment_status' => 'paid',
-            'metadata' => $metadata, 'client_reference_id' => (string) $order->id, 'currency' => 'usd', 'amount_subtotal' => $order->subtotal_cents, 'amount_total' => $total,
+        return ['id' => $payment->provider_session_id, 'mode' => 'payment', 'livemode' => $live, 'status' => 'complete', 'payment_status' => 'paid',
+            'metadata' => $metadata, 'client_reference_id' => (string) $order->id, 'currency' => 'usd', 'amount_subtotal' => $subtotal, 'amount_total' => $total,
             'total_details' => ['amount_tax' => $tax, 'amount_shipping' => $order->shipping_cents, 'amount_discount' => 0],
             'automatic_tax' => ['enabled' => true, 'status' => 'complete', 'liability' => ['type' => 'account', 'account' => $account]],
             'customer' => $customer, 'customer_details' => ['email' => data_get($order->customer_snapshot, 'email')],
-            'payment_intent' => ['id' => 'pi_fixture_'.$payment->id, 'status' => 'succeeded', 'livemode' => false, 'currency' => 'usd', 'amount' => $total, 'amount_received' => $total,
+            'payment_intent' => ['id' => 'pi_fixture_'.$payment->id, 'status' => 'succeeded', 'livemode' => $live, 'currency' => 'usd', 'amount' => $total, 'amount_received' => $total,
+                'latest_charge' => ['object' => 'charge', 'id' => 'ch_fixture_'.$payment->id, 'payment_intent' => 'pi_fixture_'.$payment->id,
+                    'currency' => 'usd', 'livemode' => $live, 'amount' => $total, 'amount_captured' => $total, 'paid' => true,
+                    'captured' => true, 'status' => 'succeeded', 'amount_refunded' => 0, 'refunded' => false, 'disputed' => false],
                 'customer' => $customer['id'], 'metadata' => $metadata, 'transfer_data' => ['destination' => $account], 'on_behalf_of' => $account, 'application_fee_amount' => $payment->metadata['application_fee_cents']],
         ];
     }
 
     public static function event(WebsiteOrder $order, string $id = 'evt_fixture_paid', string $type = 'checkout.session.completed'): array
     {
-        return ['id' => $id, 'type' => $type, 'livemode' => false, 'data' => ['object' => self::session($order)]];
+        $session = self::session($order);
+
+        return ['id' => $id, 'type' => $type, 'livemode' => $session['livemode'], 'data' => ['object' => $session]];
     }
 
     public static function origin($site): void

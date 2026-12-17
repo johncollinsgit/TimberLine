@@ -124,7 +124,7 @@ test('trial members can answer and resume personal setup without changing trial 
     config()->set(['self_service.registration_enabled' => true, 'self_service.trial_enabled' => true]);
     $user = User::factory()->create(['is_active' => true, 'email_verified_at' => now(), 'role' => 'self_service_pending',
         'requested_via' => 'self_service_registration', 'onboarding_guide_answers' => ['business_template' => 'generic']]);
-    $this->actingAs($user)->post(route('workspace.first-login.store'), ['workspace_name' => 'Trial Workspace', 'template_key' => 'generic', 'start_path' => 'self'])->assertRedirectContains('/workspace/guide');
+    $this->actingAs($user)->post(route('workspace.first-login.store'), ['us_business' => '1', 'workspace_name' => 'Trial Workspace', 'template_key' => 'generic', 'start_path' => 'self'])->assertRedirectContains('/workspace/guide');
     $user->refresh();
     $tenant = $user->tenants()->firstOrFail();
     $params = ['tenant' => $tenant->slug];

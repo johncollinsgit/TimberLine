@@ -33,12 +33,20 @@ class CustomModuleRequestController extends Controller
     public function create(Request $request, TenantModuleCatalogService $catalogService): View
     {
         $tenant = $this->tenant($request);
-        $relatedModuleKey = $this->safeRelatedModuleKey((string) $request->query('related_module_key', ''), $catalogService);
+        $key = $request->query('related_module_key');
+        $relatedModuleKey = is_string($key) ? $this->safeRelatedModuleKey($key, $catalogService) : null;
+        $relatedModuleLabel = $this->relatedModuleLabel($relatedModuleKey);
+        $reviewName = null;
+        if ($request->query('intent') === 'branch_review') {
+            $reviewName = $relatedModuleLabel ?? collect(config('module_catalog.offers.standard.premium_products', []))
+                ->firstWhere('key', '===', $request->query('premium'))['name'] ?? null;
+        }
 
         return view('custom-module-requests.create', [
             'tenant' => $tenant,
             'relatedModuleKey' => $relatedModuleKey,
-            'relatedModuleLabel' => $this->relatedModuleLabel($relatedModuleKey),
+            'relatedModuleLabel' => $relatedModuleLabel,
+            'reviewName' => $reviewName,
             'mobileRelevanceOptions' => $this->mobileRelevanceLabels(),
             'urgencyOptions' => $this->urgencyOptions(),
             'frequencyOptions' => $this->frequencyOptions(),

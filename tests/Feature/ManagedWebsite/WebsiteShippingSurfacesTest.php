@@ -170,6 +170,7 @@ test('shopper progress reflects manual packing and handoff while preserving fina
     expect($presenter->present($this->shipment)['status'])->toBe('Delivered');
     $parcel['_native']['retired'] = true;
     $this->shipment->update(['parcel' => $parcel]);
+    $this->get($this->trackingUrl)->assertSeeText('Shipping information updated')->assertDontSee('9400000000000000000000');
     expect($presenter->present($this->shipment)['tracking_url'])->toBeNull()
         ->and($presenter->safeTrackingUrl('javascript:alert(1)'))->toBeNull()
         ->and($presenter->safeTrackingUrl('https://track.easypost.com.evil.test/'))->toBeNull();
@@ -188,4 +189,17 @@ test('notification HTTP actions cannot silently resolve an unknown send or retry
     $this->postJson(route('managed-website.notifications.retry', [$otherOrder, $notification->id, 'tenant' => $this->tenant->id]),
         ['reason' => 'Reviewed original provider evidence', 'confirm_send' => true])->assertNotFound();
     Http::assertNothingSent();
+});
+
+test('local delivery packing slips use the confirmed address and pickup never shows a tax address', function () {
+    $url = route('managed-website.orders.print', ['order' => $this->order, 'tenant' => $this->tenant->id, 'document' => 'packing-slip']);
+    $this->order->update(['source' => 'native', 'fulfillment_method' => 'local_delivery', 'shipping_address' => null,
+        'service_request' => ['delivery_address' => ['street1' => 'Original input'],
+            'checkout' => ['tax_address' => ['name' => 'Fictional Recipient', 'street1' => '23 Sample Way',
+                'street2' => 'Unit 3', 'city' => 'Example', 'state' => 'NC', 'zip' => '28000', 'country' => 'US']]]]);
+    $this->actingAs($this->actor)->get($url)->assertOk()->assertSeeText('Deliver to')->assertSeeText('23 Sample Way')
+        ->assertSeeText('Unit 3')->assertDontSeeText('Original input')->assertDontSeeText('Private billing address')
+        ->assertDontSeeText('Unit price')->assertHeader('X-Robots-Tag', 'noindex, nofollow');
+    $this->order->update(['fulfillment_method' => 'pickup']);
+    $this->get($url)->assertOk()->assertSeeText('Pickup')->assertDontSeeText('23 Sample Way')->assertDontSeeText('Original input');
 });

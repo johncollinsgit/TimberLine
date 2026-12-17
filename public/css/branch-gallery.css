@@ -1,0 +1,101 @@
+/* Public Branch gallery. The workspace uses the same artwork with account-specific actions. */
+.eb-explorer-body {background:#fbfaf6;color:#173f35}
+.eb-explorer-shell .eb-explorer-hero {background:none;border:0;box-shadow:none;padding:26px 0 18px;display:flex;justify-content:space-between;align-items:center;gap:1.25rem;flex-wrap:wrap}
+.eb-explorer-shell .eb-explorer-hero h1 {font:500 clamp(2.1rem,4vw,3.6rem)/1.09 Georgia,serif;margin:6px 0}
+.eb-explorer-shell .eb-explorer-hero-actions {display:block;min-width:0}
+.eb-explorer-shell .eb-explorer-controls {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center;position:relative;inset:auto;box-shadow:none;background:transparent;padding:0;border:0;margin-bottom:1rem;z-index:2}
+.branch-filters summary,.eb-module-detail summary {cursor:pointer;color:#255c4c;font-weight:600;padding:12px}
+.branch-filters>div {position:absolute;background:white;right:0;top:100%;width:min(580px,100%);border:1px solid #d6dfd8;box-shadow:0 10px 30px #16483617;border-radius:16px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;padding:18px}
+.eb-explorer-controls label {min-width:0}
+.eb-explorer-shell .eb-explorer-layout {display:block}
+.eb-explorer-shell .eb-explorer-layout.has-selection {display:grid;grid-template-columns:minmax(0,1fr) minmax(310px,32%);align-items:start}
+.eb-explorer-layout:not(.has-selection) .eb-module-detail {display:none}
+.eb-explorer-shell .eb-module-list {display:grid;grid-template-columns:repeat(auto-fill,minmax(min(290px,100%),1fr));gap:22px}
+.eb-explorer-shell .eb-module-row {display:block;min-width:0;background:#fff;border:1px solid #dce4de;border-radius:19px;overflow:hidden;transition:box-shadow .18s}
+.eb-explorer-shell .eb-module-row[hidden] {display:none}
+.eb-explorer-shell .eb-module-row:hover {box-shadow:0 7px 26px #223c3020}
+.eb-explorer-shell .eb-module-row>a:first-child {display:block;border:0;padding:0;background:transparent;box-shadow:none;height:100%;border-radius:0}
+.eb-explorer-shell .eb-module-row:focus-within {outline:3px solid #315942;outline-offset:3px}
+.eb-explorer-shell .eb-module-row .eb-module-row-main {display:block;margin:0;padding:0}
+.eb-explorer-shell .branch-preview {width:100%;height:auto;display:block}
+.eb-explorer-shell .eb-module-row-main>div {padding:18px}
+.eb-explorer-shell .eb-module-row h3 {font-size:1.15rem;color:#153d32;line-height:1.3}
+.eb-explorer-shell .eb-module-row p {font-size:.97rem;line-height:1.48;min-height:2.95em;color:#44554f;margin:8px 0 15px}
+.eb-explorer-shell .eb-module-row-meta {display:flex;flex-wrap:wrap;justify-content:space-between;font-size:.8rem;color:#37594a}
+.eb-explorer-shell .eb-module-detail {position:sticky;top:12px;padding:20px;background:white;overflow:auto;max-height:calc(100dvh - 24px)}
+.eb-module-detail .branch-preview {border-radius:12px;margin:14px 0}
+.branch-prices {border-top:1px solid #dce4de;margin:40px 0;padding-top:20px;color:#405b50;font-size:.95rem;line-height:1.7}
+.branch-prices a {text-decoration:underline}
+@media(max-width:860px){
+ .eb-explorer-shell .eb-explorer-layout.has-selection {display:flex;flex-direction:column}
+ .eb-explorer-layout.has-selection .eb-module-detail {order:-1;position:static;width:100%;max-height:none}
+ .eb-explorer-shell:has(.has-selection) :is(.eb-explorer-controls,.eb-explorer-hero) {display:none}
+ .eb-explorer-shell .eb-explorer-catalog {width:100%}
+}
+@media(max-width:620px){
+ .branch-filters>div {grid-template-columns:minmax(0,1fr)}
+ .eb-explorer-shell .eb-explorer-hero {padding-top:8px;gap:.65rem}
+}
+
+.eb-explorer-shell [data-explorer-clear][hidden]{display:none}
+.eb-explorer-shell .eb-module-detail-back {display:inline-flex;align-items:center;justify-content:center;padding:8px 16px;border:1px solid #c5d7cb;min-height:44px;border-radius:25px;font-size:.95rem}
+.eb-explorer-shell .eb-module-detail .branch-inclusion {font-size:15px;color:#275b46;margin:8px 0 14px;font-weight:600}
+.eb-explorer-shell .eb-module-detail .fb-btn {width:100%;min-height:48px;margin-bottom:10px;white-space:normal;text-align:center}
+.eb-explorer-shell .eb-module-detail summary {min-height:46px}
+.eb-explorer-shell .eb-module-detail .eb-module-facts {margin-top:0}
+@media(max-width:620px) {
+ .eb-explorer-shell .eb-explorer-hero-actions,.eb-explorer-shell .eb-explorer-hero-actions a {width:100%;min-height:48px}
+ .eb-explorer-shell .eb-explorer-catalog {border:0;background:none;box-shadow:none;padding:0}
+ .eb-explorer-shell .eb-explorer-section-head {flex-direction:row;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
+ .eb-explorer-shell .eb-module-row p {min-height:auto}
+ .eb-explorer-shell .eb-module-detail {padding:14px}
+ .eb-explorer-shell .eb-explorer-controls :is(input, select) {font-size:16px;min-height:46px}
+}
+
+.eb-explorer-shell .branch-preview {aspect-ratio:1.55;object-fit:cover}
+.eb-explorer-shell .eb-explorer-hero :is(.fb-btn,.fb-btn:hover) {text-shadow:none}
+.eb-explorer-shell .eb-explorer-controls .branch-filters summary,.eb-explorer-shell .eb-module-detail summary {display:flex;align-items:center;justify-content:space-between;gap:6px;list-style:none}
+.eb-explorer-shell summary::-webkit-details-marker {display:none}
+.eb-explorer-shell summary::after {content:"+";font:600 22px/1 system-ui}
+.eb-explorer-shell details[open]>summary::after {content:"−"}
+@media(max-width:860px) {
+ .eb-explorer-layout.has-selection .eb-explorer-catalog {display:none}
+ .eb-explorer-shell .eb-explorer-controls .branch-filters summary {padding:10px 6px}
+ .eb-explorer-shell .eb-explorer-controls select {width:100%;font-size:16px}
+}
+
+.eb-explorer-shell .eb-explorer-controls .eb-explorer-search {grid-column:1}
+.eb-explorer-controls .eb-explorer-search>span {position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+.eb-explorer-shell .eb-explorer-controls .branch-filters {min-width:98px}
+.eb-explorer-shell .eb-explorer-controls .branch-filters>div {max-height:54dvh;overflow:auto}
+.eb-explorer-shell .eb-module-row .eb-module-row-meta span {font-size:.86rem;line-height:1.3;color:#27533d}
+.eb-explorer-shell .eb-module-row .branch-plan-short {display:none}
+.eb-explorer-shell .eb-module-row .branch-plan-full {display:block}
+.eb-explorer-shell .eb-module-row-meta {gap:5px}
+@media(max-width:760px){
+ body.eb-explorer-body .eb-explorer-shell {padding:6px 12px 24px}
+ body.eb-explorer-body .eb-explorer-shell .eb-explorer-controls {grid-template-columns:minmax(0,1fr) auto;padding:6px;gap:6px;margin-bottom:10px}
+ .eb-explorer-shell .eb-explorer-controls .eb-explorer-search {display:block}
+ .eb-explorer-shell .eb-explorer-controls .eb-explorer-search input {margin:0;width:100%;height:46px;background:#fff}
+ .eb-explorer-shell .eb-explorer-controls .branch-filters {min-width:86px}
+ .eb-explorer-shell .eb-explorer-controls .branch-filters summary {min-height:46px;padding-inline:6px;font-size:15px}
+ .eb-explorer-shell .eb-explorer-section-head {min-height:34px}
+ body.eb-explorer-body .eb-explorer-shell .eb-module-list {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+ body.eb-explorer-body .eb-explorer-shell .eb-module-row {margin:0;border:0;border-radius:15px;overflow:hidden;background:#173e31}
+ .eb-explorer-shell .eb-module-row .eb-module-row-main {position:relative;isolation:isolate;display:flex;align-items:end;min-height:clamp(142px,44vw,232px);height:100%}
+ .eb-explorer-shell .eb-module-row .eb-module-row-main img {position:absolute;inset:0;z-index:-2;width:100%;height:100%;object-fit:cover}
+ .eb-explorer-shell .eb-module-row .eb-module-row-main>div {background:linear-gradient(transparent,rgba(8,32,23,.86) 48%,#09261cf7);width:100%;padding:49px 11px 12px}
+ .eb-explorer-shell .eb-module-row .eb-module-row-title {padding:0;margin:0}
+ body.eb-explorer-body .eb-explorer-shell .eb-module-row h3 {color:white;font:700 clamp(1rem,4.55vw,1.27rem)/1.13 system-ui,sans-serif;letter-spacing:-.025em;text-wrap:balance;overflow-wrap:anywhere;text-shadow:0 1px 4px #152b22}
+ .eb-explorer-shell .eb-module-row .eb-module-row-meta {display:block;margin:5px 0 0;line-height:1.2}
+ .eb-explorer-shell .eb-module-row .eb-module-row-meta span {display:none}
+ .eb-explorer-shell .eb-module-row .eb-module-row-meta span.branch-plan-short {display:block;font-size:clamp(.79rem,3.55vw,.95rem);font-weight:500;color:#fff8df}
+ .eb-explorer-shell .eb-module-row .eb-module-row-meta span:nth-child(3) {position:absolute;right:6px;top:6px;font-size:12px;color:white;display:inline-block;background:#0d3029e8;padding:4px 7px;border-radius:10px}
+ .eb-explorer-shell .eb-module-row .eb-module-row-main p {display:none}
+ .eb-explorer-shell .branch-prices {margin:14px 0 0;padding-top:12px;line-height:1.45}
+}
+@media(max-width:350px){
+ body.eb-explorer-body .eb-explorer-shell {padding-inline:9px}
+ body.eb-explorer-body .eb-explorer-shell .eb-module-list {gap:8px}
+ .eb-explorer-shell .eb-module-row .eb-module-row-main>div {padding-inline:8px}
+}

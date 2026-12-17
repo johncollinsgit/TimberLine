@@ -112,7 +112,7 @@ class PublicClassSignupController extends Controller
                 'normalized_phone' => $normalizedPhone,
                 'seats' => (int) $data['seats'],
                 'status' => 'confirmed',
-                'email_reminders_enabled' => $request->boolean('email_reminders_enabled', true),
+                'email_reminders_enabled' => $request->boolean('email_reminders_enabled'),
                 'sms_reminders_enabled' => $request->boolean('sms_reminders_enabled'),
                 'notes' => $data['notes'] ?? null,
                 'source' => 'public_signup',
@@ -142,8 +142,12 @@ class PublicClassSignupController extends Controller
             return $scheduledClass;
         });
 
-        return redirect()->route('public.classes.show', ['tenant' => $tenant->slug, 'class' => $scheduledClass->slug])
-            ->with('status', 'You are signed up! We saved your class and reminder preferences.');
+        // The signup form closes as soon as the final seat is taken.
+        $confirmation = $scheduledClass->fresh()->seats_remaining === 0
+            ? redirect()->route('public.classes.index', ['tenant' => $tenant->slug])
+            : redirect()->route('public.classes.show', ['tenant' => $tenant->slug, 'class' => $scheduledClass->slug]);
+
+        return $confirmation->with('status', 'You are signed up! We saved your class and reminder preferences.');
     }
 
     protected function publicSettings(Tenant $tenant): ClassSchedulingSetting

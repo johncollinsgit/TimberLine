@@ -82,6 +82,7 @@ class FieldServiceController extends Controller
         $homeCalendarStart = now()->startOfDay();
         $homeCalendarEnd = $homeCalendarStart->copy()->addDays(6)->endOfDay();
         $homeCalendarJobs = (clone $jobQuery)
+            ->whereNull('canceled_at')
             ->whereNotNull('scheduled_for')
             ->whereBetween('scheduled_for', [$homeCalendarStart, $homeCalendarEnd])
             ->orderBy('scheduled_for')
@@ -264,7 +265,23 @@ class FieldServiceController extends Controller
         if (array_key_exists('assigned_user_id', $validated)) {
             $validated['assigned_user_id'] = filled($validated['assigned_user_id']) ? $tenant->users()->whereKey((int) $validated['assigned_user_id'])->value('users.id') : null;
         }
-        $job->fill(collect($validated)->only(['scheduled_for', 'priority', 'assigned_user_id'])->all())->save();
+        // The grid submits just a new start. Move both ends of a booked visit
+        // together and clear the end when returning it to unscheduled work.
+        $previousStart = $job->scheduled_for;
+        $previousEnd = $job->scheduled_end_at;
+        $job->fill(collect($validated)->only(['scheduled_for', 'priority', 'assigned_user_id'])->all());
+        if (array_key_exists('scheduled_for', $validated)) {
+            $duration = $previousStart && $previousEnd
+                ? $previousEnd->getTimestamp() - $previousStart->getTimestamp()
+                : null;
+            $job->scheduled_end_at = $duration !== null && $duration >= 0
+                ? $job->scheduled_for?->copy()->addSeconds($duration)
+                : null;
+            if (in_array($job->operational_status, ['scheduled', 'needs_details'], true)) {
+                $job->operational_status = $job->scheduled_for ? 'scheduled' : 'needs_details';
+            }
+        }
+        $job->save();
         if (filled($validated['operational_status'] ?? null)) {
             $status = $validated['operational_status'];
             $job->forceFill([
@@ -466,6 +483,7 @@ class FieldServiceController extends Controller
         $this->fieldServiceAccess->scopeVisibleJobs($jobQuery, $request->user(), $tenant);
         $scheduled = $jobQuery
             ->clone()
+            ->whereNull('canceled_at')
             ->whereNotNull('scheduled_for')
             ->whereBetween('scheduled_for', [$calendarStart, $calendarEnd])
             ->orderBy('scheduled_for')
@@ -1061,6 +1079,7 @@ class FieldServiceController extends Controller
     {
         $tenant = $this->tenant($request);
         $this->authorizeFieldService($tenant);
+        abort_unless($this->fieldServiceAccess->canCreateJobs($request->user(), $tenant), 403);
 
         $validated = $request->validate([
             'field_service_job_id' => ['nullable', 'integer'],
@@ -1072,6 +1091,9 @@ class FieldServiceController extends Controller
         ]);
 
         $jobId = $this->validatedTenantJobId($tenant, $validated['field_service_job_id'] ?? null);
+        if (isset($validated['field_service_job_id']) && $jobId === null) {
+            throw ValidationException::withMessages(['field_service_job_id' => 'Choose a current job in this workspace.']);
+        }
 
         FieldServiceMaterial::query()->create([
             'tenant_id' => (int) $tenant->id,

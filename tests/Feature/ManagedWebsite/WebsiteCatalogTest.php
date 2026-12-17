@@ -5,6 +5,9 @@ use App\Models\TenantModuleEntitlement;
 use App\Models\TenantSiteMedia;
 use App\Models\User;
 use App\Models\WebsiteCollection;
+use App\Models\WebsiteInventoryMovement;
+use App\Models\WebsiteInventoryReservation;
+use App\Models\WebsiteOrder;
 use App\Models\WebsiteProduct;
 use App\Services\ManagedWebsite\ManagedWebsiteService;
 use App\Services\ManagedWebsite\WebsiteCatalogService;
@@ -37,6 +40,165 @@ test('all eligible tenants get separate lists and a product editor with photogra
     $this->get(route('managed-website.products.edit', $product))->assertOk()->assertSeeText('Pricing & variants', false)->assertSeeText('Media')->assertSeeText('Save product');
     $this->get(route('managed-website.products.create'))->assertOk();
     $this->get(route('managed-website.collections.create'))->assertOk();
+});
+
+test('inventory counts and history use the latest locked quantity and reject replay, stale forms and foreign IDs', function () {
+    $item = $this->catalog->saveProduct($this->site, null, $this->data, $this->actor);
+    $variant = $item->variants->sole();
+    $url = route('managed-website.products.inventory');
+    $this->get(route('managed-website.products.index'))->assertSee($url, false);
+    $this->get($url.'?q=OAK-N&stock=low')->assertOk()->assertSeeText('Oak chair')->assertSeeText('On hand')->assertSeeText('Catalog Adjustment');
+    $this->get($url.'?stock=out')->assertOk()->assertDontSeeText('Oak chair');
+    $input = ['product_id' => $item->id, 'variant_id' => $variant->id, 'revision' => 1, 'on_hand' => 5,
+        'reason' => 'stock_received', 'quantity' => 10];
+    $this->postJson($url, $input)->assertRedirect();
+    expect($variant->fresh()->inventory_quantity)->toBe(15)
+        ->and($item->fresh()->service_details['catalog_revision'])->toBe(2);
+    $this->postJson($url, $input)->assertUnprocessable()->assertJsonValidationErrors('quantity');
+    $this->get($url.'?stock=low')->assertDontSeeText('Oak chair');
+    $this->get($url)->assertSeeText('Stock Received')->assertSeeText('+10');
+
+    $input = [...$input, 'revision' => 2, 'on_hand' => 15, 'reason' => 'damaged', 'quantity' => 2];
+    $other = Tenant::create(['name' => 'Fictional kiln', 'slug' => 'fictional-kiln']);
+    $foreignSite = $this->site->replicate();
+    $foreignSite->forceFill(['tenant_id' => $other->id, 'subdomain' => $other->slug])->save();
+    $foreign = WebsiteProduct::create(['tenant_id' => $other->id, 'tenant_site_id' => $foreignSite->id,
+        'title' => 'Private kiln shelf', 'handle' => 'shelf', 'product_type' => 'physical', 'status' => 'active', 'track_inventory' => true]);
+    $otherOption = $foreign->variants()->create(['title' => 'Natural', 'tenant_id' => $other->id, 'inventory_quantity' => 15, 'price_cents' => 700]);
+    $this->get($url)->assertDontSeeText('Private kiln shelf');
+    $this->postJson($url, ['variant_id' => $otherOption->id] + $input)->assertNotFound();
+    $this->postJson($url, ['variant_id' => $otherOption->id, 'product_id' => $foreign->id] + $input)->assertNotFound();
+    expect($otherOption->fresh()->inventory_quantity)->toBe(15);
+    config()->set('managed_website.publishing_enabled', false);
+    $this->postJson($url, $input)->assertStatus(423);
+    config()->set('managed_website.publishing_enabled', true);
+    $this->postJson($url, $input)->assertRedirect();
+    $this->postJson($url, [...$input, 'revision' => 3, 'on_hand' => 13, 'reason' => 'stock_count', 'quantity' => 0])->assertRedirect();
+    expect($variant->fresh()->inventory_quantity)->toBe(0)
+        ->and(WebsiteInventoryMovement::query()->orderBy('id')->pluck('quantity_delta')->all())->toBe([5, 10, -2, -13]);
+    $this->get($url.'?stock=out')->assertSeeText('Oak chair');
+});
+
+test('catalog, CSV and inventory adjustments preserve active holds and sales that changed stock outside the editor', function () {
+    config()->set('managed_website.commerce_enabled', true);
+    $product = $this->catalog->saveProduct($this->site, null, $this->data, $this->actor);
+    $variant = $product->variants->sole();
+    $csv = $this->get(route('managed-website.products.export'))->assertOk()->streamedContent();
+    expect($csv)->toContain('original_quantity');
+    $order = WebsiteOrder::create(['tenant_id' => $this->tenant->id, 'tenant_site_id' => $this->site->id,
+        'number' => 'HOLD-DEMO', 'lookup_token' => 'hold-testing']);
+    $hold = WebsiteInventoryReservation::create(['tenant_id' => $this->tenant->id, 'website_product_variant_id' => $variant->id,
+        'website_order_id' => $order->id, 'quantity' => 4, 'status' => 'active', 'expires_at' => now()->addMinutes(15)]);
+    $url = route('managed-website.products.inventory');
+    $this->get($url.'?stock=reserved')->assertOk()->assertSeeText('Oak chair');
+    $adjustment = ['product_id' => $product->id, 'variant_id' => $variant->id,
+        'revision' => 1, 'on_hand' => 5, 'reason' => 'stock_count', 'quantity' => 3];
+    $this->postJson($url, $adjustment)->assertUnprocessable()->assertJsonValidationErrors('quantity');
+    $edit = route('managed-website.products.update', $product);
+    $data = $this->data;
+    $data['variants'][0] += ['id' => $variant->id, 'original_quantity' => 5];
+    $this->putJson($edit, ['track_inventory' => false] + $data)->assertUnprocessable()->assertJsonValidationErrors('variants');
+    $blocked = "handle,title,retail_price,inventory_quantity\noak-chair,Oak chair,10,3\n";
+    $file = fn ($body) => ['catalog' => UploadedFile::fake()->createWithContent('stock.csv', $body)];
+    $this->postJson(route('managed-website.products.import.preview'), $file($blocked))->assertUnprocessable()->assertJsonValidationErrors('catalog');
+    $this->postJson(route('managed-website.products.import'), $file($blocked))->assertUnprocessable()->assertJsonValidationErrors('catalog');
+    expect($variant->fresh()->inventory_quantity)->toBe(5);
+    $hold->update(['status' => 'confirmed']);
+    $variant->decrement('inventory_quantity', 4);
+    $this->putJson($edit, $data)->assertUnprocessable()->assertJsonValidationErrors('variants');
+    $this->postJson($url, $adjustment)->assertUnprocessable()->assertJsonValidationErrors('quantity');
+    $this->postJson(route('managed-website.products.import'), $file($csv))->assertUnprocessable()->assertJsonValidationErrors('catalog');
+    expect($variant->fresh()->inventory_quantity)->toBe(1)->and($variant->fresh()->sku)->toBe('OAK-N')
+        ->and(WebsiteInventoryMovement::count())->toBe(1);
+});
+
+test('CSV never guesses the first option and reports duplicate SKUs before writing', function () {
+    config()->set('managed_website.commerce_enabled', true);
+    $data = $this->data;
+    $data['variants'][] = ['title' => 'Dark', 'sku' => 'OAK-D', 'price' => '19.00', 'inventory_quantity' => 3, 'is_available' => true];
+    $item = $this->catalog->saveProduct($this->site, null, $data, $this->actor);
+    $file = fn ($body) => ['catalog' => UploadedFile::fake()->createWithContent('stock.csv', $body)];
+    foreach (["handle,title,retail_price\noak-chair,Oak chair,4.50\n",
+        "handle,title,retail_price,variant_title,sku\nseat,Seat,5.00,S,ELM\nseat,Seat,7.00,L,ELM\n"] as $invalid) {
+        foreach (['import.preview', 'import'] as $endpoint) {
+            $this->postJson(route('managed-website.products.'.$endpoint), $file($invalid))->assertUnprocessable()->assertJsonValidationErrors('catalog');
+        }
+    }
+    $this->postJson(route('managed-website.products.import'), $file("handle,title,retail_price,sku\noak-chair,Oak chair,6.50,OAK-D\n"))->assertRedirect();
+    expect(WebsiteProduct::query()->count())->toBe(1)
+        ->and($item->fresh()->variants->pluck('price_cents')->all())->toBe([12345, 650]);
+});
+
+test('duplicate creates a new draft without copying SKU or stock and bulk updates check revisions', function (): void {
+    $product = $this->catalog->saveProduct($this->site, null, $this->data, $this->actor);
+    $this->post(route('managed-website.products.duplicate', $product))->assertRedirect()->assertSessionHasNoErrors();
+    $copy = WebsiteProduct::query()->whereKeyNot($product->id)->sole();
+    expect($copy->status)->toBe('draft')->and($copy->variants->sole()->sku)->toBeNull()
+        ->and($copy->variants->sole()->inventory_quantity)->toBe(0)->and($copy->media)->toBe($product->media);
+    $payload = ['ids' => [$product->id, $copy->id], 'revision' => [$product->id => 1, $copy->id => 0], 'change' => 'price', 'new_price' => '47.50'];
+    $this->postJson(route('managed-website.products.bulk'), $payload)->assertStatus(409);
+    expect($product->fresh()->variants->sole()->price_cents)->toBe(12345);
+    $payload['revision'][$copy->id] = 1;
+    $this->postJson(route('managed-website.products.bulk'), $payload)->assertRedirect();
+    expect($product->fresh()->variants->sole()->price_cents)->toBe(4750)->and($copy->fresh()->variants->sole()->price_cents)->toBe(4750);
+    $payload['revision'] = [$product->id => 2, $copy->id => 2];
+    $payload['change'] = 'archived';
+    $this->postJson(route('managed-website.products.bulk'), $payload)->assertRedirect();
+    expect($copy->fresh()->status)->toBe('archived')->and($product->fresh()->variants->sole()->is_available)->toBeFalse();
+    $payload['revision'] = [$product->id => 3, $copy->id => 3];
+    $payload['change'] = 'draft';
+    $this->postJson(route('managed-website.products.bulk'), $payload)->assertRedirect();
+    expect($product->fresh()->status)->toBe('draft')->and($product->fresh()->variants->sole()->is_available)->toBeFalse();
+});
+
+test('automatic collections follow saved tags and reserve previous product and collection addresses', function (): void {
+    $this->postJson(route('managed-website.collections.store'), [
+        'title' => 'Seating', 'membership' => 'tags', 'match' => 'seats',
+    ])->assertRedirect();
+    $group = WebsiteCollection::query()->sole();
+    $data = $this->data + ['tags' => 'Home, Seats'];
+    $product = $this->catalog->saveProduct($this->site, null, $data, $this->actor);
+    expect($group->fresh()->products->sole()->id)->toBe($product->id);
+    $data['variants'][0]['id'] = $product->variants->sole()->id;
+    $data['tags'] = 'Home';
+    $data['handle'] = 'wood-chair';
+    $data['revision'] = 1;
+    $this->putJson(route('managed-website.products.update', $product), $data)->assertRedirect();
+    expect($group->fresh()->products)->toBeEmpty()->and($product->fresh()->service_details['handle_history'])->toBe(['oak-chair']);
+    $this->postJson(route('managed-website.products.store'), ['title' => 'Oak chair'])->assertUnprocessable()->assertJsonValidationErrors('handle');
+    $this->putJson(route('managed-website.collections.update', $group), [
+        'title' => 'Chairs', 'handle' => 'chairs', 'revision' => $group->fresh()->seo['catalog_revision'],
+    ])->assertRedirect();
+    expect($group->fresh()->seo['handle_history'])->toBe(['seating']);
+    $this->postJson(route('managed-website.collections.store'), ['title' => 'Seating'])->assertUnprocessable()->assertJsonValidationErrors('handle');
+});
+
+test('manual collection order and all options survive a compact form POST', function (): void {
+    $options = collect(range(1, 100))->map(fn ($i) => ['title' => 'Option '.$i, 'sku' => '', 'price' => '5.95',
+        'compare_at_price' => '', 'is_available' => '1', 'shipping_weight' => '', 'shipping_length_inches' => '', 'shipping_separately' => false]);
+    $this->postJson(route('managed-website.products.store'), ['catalog_form' => 1, 'title' => 'Coffee cups', 'variants_json' => $options->toJson()])->assertRedirect();
+    $first = WebsiteProduct::query()->sole();
+    expect($first->variants->count())->toBe(100)->and($first->variants->last()->price_cents)->toBe(595);
+    $second = $this->catalog->saveProduct($this->site, null, $this->data, $this->actor);
+    $this->postJson(route('managed-website.collections.store'), ['title' => 'Display', 'product_ids' => [$second->id, $first->id]])->assertRedirect();
+    $this->get(route('managed-website.preview.shop', ['collection' => 'display']))->assertOk()->assertSeeTextInOrder(['Oak chair', 'Coffee cups']);
+});
+
+test('CSV preview never applies updates and a partial import preserves stock and catalog photos', function (): void {
+    config()->set('managed_website.commerce_enabled', true);
+    Storage::fake('local');
+    $this->post(route('managed-website.products.store'), [
+        ...$this->data, 'retained_media' => [], 'images' => [UploadedFile::fake()->image('chair.png', 16, 16)],
+    ])->assertRedirect()->assertSessionHasNoErrors();
+    $product = WebsiteProduct::query()->sole();
+    $csv = "handle,title,retail_price\noak-chair,Oak chair,10.25\nnew-chair,New chair,2.50\n";
+    $this->postJson(route('managed-website.products.import.preview'), ['catalog' => UploadedFile::fake()->createWithContent('catalog.csv', $csv)])
+        ->assertOk()->assertJson(['created' => 1, 'updated' => 1, 'active' => 1]);
+    expect(WebsiteProduct::query()->count())->toBe(1)->and($product->fresh()->variants->sole()->price_cents)->toBe(12345);
+    $this->postJson(route('managed-website.products.import'), ['catalog' => UploadedFile::fake()->createWithContent('catalog.csv', $csv)])->assertRedirect();
+    $saved = $product->fresh();
+    expect($saved->status)->toBe('active')->and($saved->media)->toBe($product->media)->and($saved->variants->sole()->price_cents)->toBe(1025)
+        ->and($saved->track_inventory)->toBeTrue()->and($saved->variants->sole()->inventory_quantity)->toBe(5);
 });
 
 test('public shop and product keep the published design while a different private design is saved', function () {

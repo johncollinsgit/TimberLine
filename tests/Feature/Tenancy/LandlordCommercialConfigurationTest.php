@@ -130,6 +130,59 @@ test('landlord commercial actions can assign plans and tenant overrides', functi
         ->exists())->toBeTrue();
 });
 
+test('editing a self-service tenant preserves enrollment, owner, terms and the trial clock', function (bool $store): void {
+    Http::preventStrayRequests();
+    $tenant = Tenant::query()->create(['name' => 'Sample Studio', 'slug' => 'sample-studio']);
+    $operator = User::factory()->create(['role' => 'admin', 'is_active' => true, 'email_verified_at' => now()]);
+    $owner = User::factory()->create();
+    $owner->tenants()->attach($tenant, ['role' => 'owner', 'membership_active' => true]);
+    $metadata = ['self_service_registration' => true, 'self_service_owner_id' => $owner->id,
+        'self_service_trial' => ['started_at' => now()->subDays(3)->toIso8601String(), 'owner_user_id' => $owner->id],
+        'account_mode' => 'production', ...($store ? ['self_service_offer' => 'store'] : [])];
+    $profile = TenantAccessProfile::query()->create(['tenant_id' => $tenant->id, 'plan_key' => 'base', 'operating_mode' => 'direct',
+        'source' => 'self_serve_first_login', 'metadata' => $metadata]);
+    $url = 'http://'.commercialLandlordHost().'/landlord/tenants/'.$tenant->id;
+    $this->actingAs($operator)->patch($url, ['name' => 'Updated Studio', 'tenant_type' => 'direct',
+        'role' => 'member', 'status' => 'active', 'primary_contact_email' => 'contact@example.test'])
+        ->assertRedirect()->assertSessionHasNoErrors();
+    expect($tenant->fresh()->name)->toBe('Updated Studio')
+        ->and($owner->tenants()->firstOrFail()->pivot->role)->toBe('owner')
+        ->and($profile->refresh()->source)->toBe('self_serve_first_login')
+        ->and($profile->metadata['admin']['primary_contact_email'])->toBe('contact@example.test')
+        ->and(collect($profile->metadata)->except('admin')->all())->toEqual($metadata);
+    $this->post($url.'/commercial/plan', ['plan_key' => 'growth', 'operating_mode' => 'direct'])
+        ->assertSessionHasErrors('plan_key');
+    $this->post($url.'/type', ['tenant_type' => 'shopify'])->assertSessionHasErrors('plan_key');
+    expect($profile->refresh()->plan_key)->toBe('base')
+        ->and($profile->operating_mode)->toBe('direct')
+        ->and(collect($profile->metadata)->except('admin')->all())->toEqual($metadata);
+    $this->post($url.'/role', ['role' => 'manager'])->assertRedirect()->assertSessionHasNoErrors();
+    expect($owner->tenants()->firstOrFail()->pivot->role)->toBe('manager')
+        ->and(collect($profile->refresh()->metadata)->except('admin')->all())->toEqual($metadata);
+    Http::assertNothingSent();
+})->with(['Store' => true, 'legacy Standard without a named offer' => false]);
+
+test('commercial overrides cannot forge or erase a self-service checkout or its history', function (): void {
+    Http::preventStrayRequests();
+    $tenant = Tenant::query()->create(['name' => 'Sample Shop', 'slug' => 'sample-shop']);
+    $operator = User::factory()->create(['role' => 'admin', 'is_active' => true, 'email_verified_at' => now()]);
+    $url = 'http://'.commercialLandlordHost().'/landlord/tenants/'.$tenant->id.'/commercial/override';
+    $evidence = ['self_service_purchase' => ['status' => 'paid', 'quote' => ['monthly_cents' => 2400, 'offer_key' => 'store']],
+        'self_service_purchase_history' => ['old' => ['status' => 'expired']]];
+    $this->actingAs($operator)->post($url, ['billing_mapping_json' => json_encode($evidence)])->assertSessionHasErrors('billing_mapping_json');
+    expect(TenantCommercialOverride::query()->where('tenant_id', $tenant->id)->exists())->toBeFalse();
+    $override = TenantCommercialOverride::query()->create(['tenant_id' => $tenant->id, 'billing_mapping' => $evidence]);
+    $this->post($url, ['display_labels_json' => '{"rewards":"Club"}'])->assertRedirect()->assertSessionHasNoErrors();
+    expect($override->refresh()->billing_mapping)->toEqual($evidence)->and($override->display_labels['rewards'])->toBe('Club');
+    $mapping = $evidence + ['stripe' => ['customer_reference' => 'fictional']];
+    $this->post($url, ['billing_mapping_json' => json_encode($mapping)])->assertRedirect()->assertSessionHasNoErrors();
+    foreach (array_keys($evidence) as $key) {
+        $this->post($url, ['billing_mapping_json' => json_encode([$key => []])])->assertSessionHasErrors('billing_mapping_json');
+    }
+    expect($override->refresh()->billing_mapping)->toEqual($mapping);
+    Http::assertNothingSent();
+});
+
 test('landlord commercial service records tenant module entitlement billing overrides in the audit log', function (): void {
     $tenant = Tenant::query()->create([
         'name' => 'Entitlement Tenant',
@@ -686,9 +739,9 @@ test('guarded stripe customer sync blocks when stripe configuration is incomplet
     $override = TenantCommercialOverride::query()->where('tenant_id', $tenant->id)->first();
     expect($override)->not->toBeNull()
         ->and((string) data_get($override?->metadata ?? [], 'billing_guarded_actions.stripe_customer_sync.status'))
-            ->toBe('blocked')
+        ->toBe('blocked')
         ->and((string) data_get($override?->billing_mapping ?? [], 'stripe.customer_reference', ''))
-            ->toBe('');
+        ->toBe('');
 });
 
 test('guarded stripe customer sync blocks when stripe secret format is invalid', function (): void {
@@ -715,9 +768,9 @@ test('guarded stripe customer sync blocks when stripe secret format is invalid',
     $override = TenantCommercialOverride::query()->where('tenant_id', $tenant->id)->first();
     expect($override)->not->toBeNull()
         ->and((string) data_get($override?->metadata ?? [], 'billing_guarded_actions.stripe_customer_sync.status'))
-            ->toBe('blocked')
+        ->toBe('blocked')
         ->and((string) data_get($override?->metadata ?? [], 'billing_guarded_actions.stripe_customer_sync.message'))
-            ->toContain('should start with `sk_`');
+        ->toContain('should start with `sk_`');
 });
 
 test('guarded stripe customer sync blocks when stripe api base is non-https remote url', function (): void {
@@ -748,9 +801,9 @@ test('guarded stripe customer sync blocks when stripe api base is non-https remo
     $override = TenantCommercialOverride::query()->where('tenant_id', $tenant->id)->first();
     expect($override)->not->toBeNull()
         ->and((string) data_get($override?->metadata ?? [], 'billing_guarded_actions.stripe_customer_sync.status'))
-            ->toBe('blocked')
+        ->toBe('blocked')
         ->and((string) data_get($override?->metadata ?? [], 'billing_guarded_actions.stripe_customer_sync.message'))
-            ->toContain('Use HTTPS for remote endpoints');
+        ->toContain('Use HTTPS for remote endpoints');
 });
 
 test('guarded stripe customer sync creates tenant stripe customer reference', function (): void {
@@ -790,11 +843,11 @@ test('guarded stripe customer sync creates tenant stripe customer reference', fu
     $override = TenantCommercialOverride::query()->where('tenant_id', $tenant->id)->first();
     expect($override)->not->toBeNull()
         ->and((string) data_get($override?->billing_mapping ?? [], 'stripe.customer_reference'))
-            ->toBe('cus_test_guarded_create')
+        ->toBe('cus_test_guarded_create')
         ->and((string) data_get($override?->metadata ?? [], 'billing_guarded_actions.stripe_customer_sync.status'))
-            ->toBe('succeeded')
+        ->toBe('succeeded')
         ->and((string) data_get($override?->metadata ?? [], 'billing_guarded_actions.stripe_customer_sync.mode'))
-            ->toBe('create');
+        ->toBe('create');
 });
 
 test('guarded stripe customer sync updates existing tenant stripe customer reference without passive activation', function (): void {
@@ -840,9 +893,9 @@ test('guarded stripe customer sync updates existing tenant stripe customer refer
     $override = TenantCommercialOverride::query()->where('tenant_id', $tenant->id)->first();
     expect($override)->not->toBeNull()
         ->and((string) data_get($override?->billing_mapping ?? [], 'stripe.customer_reference'))
-            ->toBe('cus_existing_guarded')
+        ->toBe('cus_existing_guarded')
         ->and((string) data_get($override?->metadata ?? [], 'billing_guarded_actions.stripe_customer_sync.mode'))
-            ->toBe('update');
+        ->toBe('update');
 
     Http::fake();
 
@@ -885,9 +938,9 @@ test('guarded stripe subscription prep blocks when stripe customer reference is 
     $override = TenantCommercialOverride::query()->where('tenant_id', $tenant->id)->first();
     expect($override)->not->toBeNull()
         ->and((string) data_get($override?->metadata ?? [], 'billing_guarded_actions.stripe_subscription_prep.status'))
-            ->toBe('blocked')
+        ->toBe('blocked')
         ->and((string) data_get($override?->billing_mapping ?? [], 'stripe.subscription_prep_hash', ''))
-            ->toBe('');
+        ->toBe('');
 });
 
 test('guarded stripe subscription prep syncs canonical mapping metadata idempotently', function (): void {
@@ -939,17 +992,17 @@ test('guarded stripe subscription prep syncs canonical mapping metadata idempote
     $firstHash = trim((string) data_get($override?->billing_mapping ?? [], 'stripe.subscription_prep_hash', ''));
     expect($override)->not->toBeNull()
         ->and((string) data_get($override?->metadata ?? [], 'billing_guarded_actions.stripe_subscription_prep.status'))
-            ->toBe('succeeded')
+        ->toBe('succeeded')
         ->and((string) data_get($override?->metadata ?? [], 'billing_guarded_actions.stripe_subscription_prep.mode'))
-            ->toBe('sync')
+        ->toBe('sync')
         ->and((string) data_get($override?->billing_mapping ?? [], 'stripe.subscription_prep_candidate.plan.key'))
-            ->toBe('growth')
+        ->toBe('growth')
         ->and((string) data_get($override?->billing_mapping ?? [], 'stripe.subscription_prep_candidate.addons.sms.recurring_price_lookup_key'))
-            ->toBe('addon_sms_monthly')
+        ->toBe('addon_sms_monthly')
         ->and((string) data_get($override?->billing_mapping ?? [], 'stripe.subscription_prep_candidate.customer_reference'))
-            ->toBe('cus_prep_sync_123')
+        ->toBe('cus_prep_sync_123')
         ->and((string) data_get($override?->billing_mapping ?? [], 'stripe.subscription_reference', ''))
-            ->toBe('');
+        ->toBe('');
 
     expect($firstHash)->not->toBe('');
 
@@ -1003,9 +1056,9 @@ test('guarded stripe live subscription sync blocks when prep prerequisites are m
     $override = TenantCommercialOverride::query()->where('tenant_id', $tenant->id)->first();
     expect($override)->not->toBeNull()
         ->and((string) data_get($override?->metadata ?? [], 'billing_guarded_actions.stripe_live_subscription_sync.status'))
-            ->toBe('blocked')
+        ->toBe('blocked')
         ->and((string) data_get($override?->billing_mapping ?? [], 'stripe.subscription_reference', ''))
-            ->toBe('');
+        ->toBe('');
 });
 
 test('guarded stripe live subscription sync exercises create path with explicit failure state when sync cannot complete', function (): void {
@@ -1085,11 +1138,11 @@ test('guarded stripe live subscription sync exercises create path with explicit 
     $override = TenantCommercialOverride::query()->where('tenant_id', $tenant->id)->first();
     expect($override)->not->toBeNull()
         ->and((string) data_get($override?->billing_mapping ?? [], 'stripe.subscription_reference', ''))
-            ->toBe('')
+        ->toBe('')
         ->and((string) data_get($override?->metadata ?? [], 'billing_guarded_actions.stripe_live_subscription_sync.status'))
-            ->toBe('failed')
+        ->toBe('failed')
         ->and((string) data_get($override?->metadata ?? [], 'billing_guarded_actions.stripe_live_subscription_sync.mode'))
-            ->toBe('create');
+        ->toBe('create');
 });
 
 test('guarded stripe live subscription sync fails safely when recurring lookup keys are missing', function (): void {
@@ -1175,11 +1228,11 @@ test('guarded stripe live subscription sync fails safely when recurring lookup k
     $override = TenantCommercialOverride::query()->where('tenant_id', $tenant->id)->first();
     expect($override)->not->toBeNull()
         ->and((string) data_get($override?->billing_mapping ?? [], 'stripe.subscription_reference', ''))
-            ->toBe('')
+        ->toBe('')
         ->and((string) data_get($override?->metadata ?? [], 'billing_guarded_actions.stripe_live_subscription_sync.status'))
-            ->toBe('failed')
+        ->toBe('failed')
         ->and((string) data_get($override?->metadata ?? [], 'billing_guarded_actions.stripe_live_subscription_sync.message'))
-            ->toContain('Missing Stripe price lookup keys');
+        ->toContain('Missing Stripe price lookup keys');
 });
 
 test('guarded stripe live subscription sync re-syncs existing reference and does not passively activate on plan assignment', function (): void {
@@ -1259,11 +1312,11 @@ test('guarded stripe live subscription sync re-syncs existing reference and does
     $override = TenantCommercialOverride::query()->where('tenant_id', $tenant->id)->first();
     expect($override)->not->toBeNull()
         ->and((string) data_get($override?->metadata ?? [], 'billing_guarded_actions.stripe_live_subscription_sync.mode'))
-            ->toBe('sync')
+        ->toBe('sync')
         ->and((string) data_get($override?->metadata ?? [], 'billing_guarded_actions.stripe_live_subscription_sync.status'))
-            ->toBe('succeeded')
+        ->toBe('succeeded')
         ->and((string) data_get($override?->billing_mapping ?? [], 'stripe.subscription_reference'))
-            ->toBe('sub_existing_live_sync_123');
+        ->toBe('sub_existing_live_sync_123');
 
     Http::fake();
 

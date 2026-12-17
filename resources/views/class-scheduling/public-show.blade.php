@@ -19,8 +19,9 @@
                 <label class="text-sm font-medium">Phone<input name="phone" value="{{ old('phone') }}" class="mt-1.5 w-full rounded-xl border-zinc-300"></label>
                 <label class="text-sm font-medium">Seats<input type="number" name="seats" min="1" max="{{ min(10, $scheduledClass->seats_remaining) }}" value="{{ old('seats', 1) }}" class="mt-1.5 w-full rounded-xl border-zinc-300"></label>
                 <label class="sm:col-span-2 text-sm font-medium">Anything Laura should know?<textarea name="notes" rows="3" class="mt-1.5 w-full rounded-xl border-zinc-300">{{ old('notes') }}</textarea></label>
-                <label class="sm:col-span-2 flex gap-3 rounded-xl bg-zinc-50 p-3 text-sm"><input type="checkbox" name="email_reminders_enabled" value="1" checked class="mt-0.5 rounded border-zinc-300"><span>Email me a reminder for this class.</span></label>
-                <label class="sm:col-span-2 flex gap-3 rounded-xl bg-zinc-50 p-3 text-sm"><input type="checkbox" name="sms_reminders_enabled" value="1" class="mt-0.5 rounded border-zinc-300"><span>Text me an operational class reminder at the phone number above. Message/data rates may apply; reply STOP to opt out.</span></label>
+                <input type="hidden" name="email_reminders_enabled" value="0">
+                <label class="sm:col-span-2 flex gap-3 rounded-xl bg-zinc-50 p-3 text-sm"><input type="checkbox" name="email_reminders_enabled" value="1" @checked(old('email_reminders_enabled', true)) class="mt-0.5 rounded border-zinc-300"><span>Email me a reminder for this class.</span></label>
+                <label class="sm:col-span-2 flex gap-3 rounded-xl bg-zinc-50 p-3 text-sm"><input type="checkbox" name="sms_reminders_enabled" value="1" @checked(old('sms_reminders_enabled')) class="mt-0.5 rounded border-zinc-300"><span>Text me an operational class reminder at the phone number above. Message/data rates may apply; reply STOP to opt out.</span></label>
                 @if($errors->any())<div class="sm:col-span-2 rounded-xl bg-red-50 p-3 text-sm text-red-800">{{ $errors->first() }}</div>@endif
                 <button class="sm:col-span-2 rounded-full px-6 py-3.5 font-semibold text-white" style="background: {{ $settings->brand_color }}">Sign up for class</button>
             </form>

@@ -10,9 +10,11 @@ use App\Models\Order;
 use App\Models\SquareOrder;
 use App\Models\SquarePayment;
 use App\Models\TenantMarketingSetting;
+use App\Models\TenantSite;
 use App\Models\WebsiteCustomer;
 use App\Models\WebsiteOrder;
 use App\Support\Marketing\CandleCashMeasurement;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Schema;
@@ -42,6 +44,28 @@ class CustomerCommerceSnapshotService
     public function forProfile(MarketingProfile $profile, int $tenantId, int $limit = 50): array
     {
         return $this->snapshot($profile, $tenantId, max(1, min(100, $limit)));
+    }
+
+    /** Filter before pagination, independently of the profile's recent-purchases window. */
+    public function websiteOrdersForProfile(MarketingProfile $profile, TenantSite $site): Builder
+    {
+        $tenantId = (int) $site->tenant_id;
+        $canonical = $this->identities->byId($tenantId, (int) $profile->id);
+        if (! $canonical || $tenantId <= 0 || (int) $profile->tenant_id !== $tenantId) {
+            throw (new ModelNotFoundException)->setModel(MarketingProfile::class, [$profile->id]);
+        }
+        $aliases = $this->aliasIds($canonical, $tenantId);
+        // The order or its shopper must be explicitly linked. Either source pointing
+        // outside this canonical profile is a conflict, even if the other one matches.
+        $links = MarketingProfileLink::query()->forTenantId($tenantId)
+            ->where(fn ($q) => $q->where(fn ($order) => $order->where('source_type', 'website_order')
+                ->whereRaw('source_id = CAST(website_orders.id AS CHAR)'))
+                ->orWhere(fn ($shopper) => $shopper->where('source_type', 'website_customer')
+                    ->whereRaw('source_id = CAST(website_orders.website_customer_id AS CHAR)')));
+
+        return WebsiteOrder::query()->withoutPosSimulation()->forTenantId($tenantId)->where('tenant_site_id', $site->id)
+            ->whereExists((clone $links)->whereIntegerInRaw('marketing_profile_id', $aliases)->toBase())
+            ->whereNotExists($links->whereIntegerNotInRaw('marketing_profile_id', $aliases)->toBase());
     }
 
     /** Reporting rebuilds a broader explicitly linked window without downloading a customer directory. */

@@ -12,30 +12,36 @@ use App\Models\WebsiteOrder;
 use App\Models\WebsiteOrderLine;
 use App\Models\WebsitePayment;
 use App\Models\WebsiteProductVariant;
+use App\Services\Marketing\CustomerAccountFence;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 class WebsiteCheckoutService
 {
-    public function begin(WebsiteCart $cart, array $buyer, string $successUrl, string $cancelUrl, string $provider = 'stripe'): array
+    public function begin(WebsiteCart $cart, array $buyer, string $successUrl, string $cancelUrl, string $provider = 'stripe', ?\Illuminate\Contracts\Session\Session $session = null): array
     {
         abort_unless(in_array($provider, ['stripe', 'shop_pay'], true), 422);
+        if (isset($buyer['reward_quote'])) {
+            abort_unless($provider === 'stripe' && $session && is_string($buyer['reward_quote']) && strlen($buyer['reward_quote']) === 64, 422, 'Use card checkout with a current reward offer.');
+        }
         $site = TenantSite::query()->forTenantId($cart->tenant_id)->findOrFail($cart->tenant_site_id);
         $tenant = Tenant::query()->findOrFail($cart->tenant_id);
-        $readiness = app(WebsiteCommerceService::class)->checkoutReadiness($tenant);
-        abort_unless($readiness['ready'], 423, implode(' ', $readiness['blockers']));
-        if ($provider === 'shop_pay') {
-            abort_unless(app(ShopPayWalletConnectionService::class)->availableFor($tenant, $site), 423, 'Shop Pay is not ready for this business.');
-            abort_unless(in_array($buyer['fulfillment_method'] ?? '', ['ship', 'pickup'], true), 422, 'Choose shipping or pickup to use Shop Pay.');
-        }
-        $payment = DB::transaction(function () use ($cart, $site, $buyer, $successUrl, $cancelUrl, $provider): WebsitePayment {
+        $payment = DB::transaction(function () use ($cart, $site, $tenant, $buyer, $successUrl, $cancelUrl, $provider, $session): WebsitePayment {
             $site = TenantSite::query()->forTenantId($cart->tenant_id)->lockForUpdate()->findOrFail($site->id);
-            $cart = WebsiteCart::query()->lockForUpdate()->with('items.variant.product')->findOrFail($cart->id);
+            $cart = WebsiteCart::query()->forTenantId($site->tenant_id)->where('tenant_site_id', $site->id)
+                ->lockForUpdate()->with('items.variant.product')->findOrFail($cart->id);
             abort_if($cart->status !== 'active' || $cart->items->isEmpty(), 422, 'Your cart is empty or no longer active.');
-            $fingerprint = $this->fingerprint($cart, $buyer, $site);
             $existing = $this->activePayment($cart);
+            $readiness = app(WebsiteCommerceService::class)->checkoutReadiness($tenant, $existing);
+            abort_unless($readiness['ready'], 423, implode(' ', $readiness['blockers']));
+            if ($provider === 'shop_pay') {
+                abort_unless(app(ShopPayWalletConnectionService::class)->availableFor($tenant, $site, $existing), 423, 'Shop Pay is not ready for this business.');
+                abort_unless(in_array($buyer['fulfillment_method'] ?? '', ['ship', 'pickup'], true), 422, 'Choose shipping or pickup to use Shop Pay.');
+            }
+            $fingerprint = $this->fingerprint($cart, $buyer, $site);
             if ($existing) {
+                app(WebsiteRewardRedemption::class)->assertShopper($site, $existing, $session);
                 abort_unless($existing->provider === $provider, 409, 'Resume or cancel the original payment before choosing another method.');
                 if (! hash_equals((string) data_get($existing->metadata, 'fingerprint', ''), $fingerprint)) {
                     throw ValidationException::withMessages(['cart' => 'A checkout is already open for this cart. Cancel that checkout before using changed details.']);
@@ -46,6 +52,11 @@ class WebsiteCheckoutService
             }
             $expiresAt = now()->addMinutes(35);
             $fulfillmentMethod = in_array(($buyer['fulfillment_method'] ?? ''), ['ship', 'pickup', 'local_delivery'], true) ? $buyer['fulfillment_method'] : 'pickup';
+            $launch = app(StoreReadiness::class);
+            $store = $launch->isStore($site->tenant);
+            if ($store) {
+                abort_unless(in_array($fulfillmentMethod, $launch->methods($site), true), 422, 'Choose an available fulfillment method.');
+            }
             $shippingQuote = null;
             if ($fulfillmentMethod === 'ship') {
                 abort_if(empty($buyer['shipping_address']) || ! is_array($buyer['shipping_address']), 422, 'A shipping address is required.');
@@ -56,11 +67,17 @@ class WebsiteCheckoutService
                 abort_unless(data_get($shippingQuote->parcel, '_shipping_plan.mode') === $paymentMode, 423, 'Shipping and payment account modes must match before checkout.');
             }
 
+            if (isset($buyer['reward_quote'])) {
+                abort_unless($store && config('managed_website.store_rewards_enabled') && app(WebsiteStripeService::class)->live(), 422, 'Reward credit is unavailable.');
+                app(CustomerAccountFence::class)->lock($site->tenant_id);
+            }
             $customer = WebsiteCustomer::query()->firstOrCreate(
                 ['tenant_id' => $site->tenant_id, 'email' => strtolower(trim((string) $buyer['email']))],
                 ['first_name' => trim((string) ($buyer['first_name'] ?? '')), 'last_name' => trim((string) ($buyer['last_name'] ?? '')), 'phone' => trim((string) ($buyer['phone'] ?? '')), 'status' => 'active']
             );
             $subtotal = 0;
+            $identity = $store && $session
+                ? app(WebsiteShopperIdentity::class)->checkoutEvidence($session, $site, $customer, $buyer['email']) : [];
             $lines = [];
             foreach ($cart->items as $item) {
                 $variant = WebsiteProductVariant::query()->forTenantId($site->tenant_id)->lockForUpdate()->with('product')->findOrFail($item->website_product_variant_id);
@@ -70,14 +87,9 @@ class WebsiteCheckoutService
                 if ($fulfillmentMethod === 'ship') {
                     app(WebsiteShippingReadinessService::class)->assertVariantCanShip($variant);
                 }
-                if ($variant->product?->track_inventory && $variant->inventory_quantity !== null) {
-                    // A current read after the variant lock sees holds committed by
-                    // another channel while this transaction waited (MySQL RR).
-                    $reserved = (int) WebsiteInventoryReservation::query()->forTenantId($site->tenant_id)->where('website_product_variant_id', $variant->id)
-                        ->where('status', 'active')->lockForUpdate()->get()->sum('quantity');
-                    if ($item->quantity > ($variant->inventory_quantity - $reserved)) {
-                        throw ValidationException::withMessages(['cart' => $variant->product->title.' no longer has enough stock.']);
-                    }
+                $available = $variant->availableStock($variant->product->track_inventory, true);
+                if ($available !== null && $item->quantity > $available) {
+                    throw ValidationException::withMessages(['cart' => $variant->product->title.' no longer has enough stock.']);
                 }
                 $lineTotal = $variant->price_cents * $item->quantity;
                 $subtotal += $lineTotal;
@@ -86,6 +98,9 @@ class WebsiteCheckoutService
             $freeShippingThreshold = (int) data_get($site->publishedSiteVersion?->settings, 'free_shipping_threshold_cents', 0);
             $shippingCents = $shippingQuote && ($freeShippingThreshold === 0 || $subtotal < $freeShippingThreshold)
                 ? app(WebsiteShippingPolicyService::class)->buyerCharge($site, $shippingQuote->destination['state'], $shippingQuote->amount_cents) : 0;
+            if ($provider === 'stripe' && $subtotal + $shippingCents < WebsiteStripeService::MINIMUM_USD_CENTS) {
+                throw ValidationException::withMessages(['cart' => 'Add items to reach the $0.50 card minimum before tax.']);
+            }
             $order = WebsiteOrder::query()->create([
                 'tenant_id' => $site->tenant_id,
                 'tenant_site_id' => $site->id,
@@ -106,7 +121,7 @@ class WebsiteCheckoutService
                 'shipping_address' => $shippingQuote?->destination,
                 'billing_address' => null,
                 'shipping_rate_snapshot' => $shippingQuote ? app(WebsiteShippingPlanService::class)->orderSnapshot($shippingQuote, $shippingCents) : null,
-                'service_request' => ['preferred_at' => trim((string) ($buyer['preferred_at'] ?? '')), 'notes' => trim((string) ($buyer['notes'] ?? '')), 'delivery_address' => $fulfillmentMethod === 'local_delivery' ? ($buyer['shipping_address'] ?? []) : null],
+                'service_request' => ['preferred_at' => trim((string) ($buyer['preferred_at'] ?? '')), 'notes' => trim((string) ($buyer['notes'] ?? '')), 'delivery_address' => $fulfillmentMethod === 'local_delivery' ? ($buyer['shipping_address'] ?? []) : null] + $identity,
             ]);
             foreach ($lines as $line) {
                 $variant = $line['variant'];
@@ -115,9 +130,9 @@ class WebsiteCheckoutService
                     'tenant_id' => $site->tenant_id, 'website_order_id' => $order->id, 'website_product_variant_id' => $variant->id,
                     'title' => $variant->product->title, 'product_type' => $variant->product->product_type, 'quantity' => $item->quantity,
                     'unit_price_cents' => $variant->price_cents, 'line_total_cents' => $line['lineTotal'],
-                    'snapshot' => ['track_inventory' => $variant->product->track_inventory && $variant->inventory_quantity !== null, 'variant_title' => $variant->title, 'sku' => $variant->sku, 'product_handle' => $variant->product->handle],
+                    'snapshot' => ['track_inventory' => $variant->product->track_inventory, 'variant_title' => $variant->title, 'sku' => $variant->sku, 'product_handle' => $variant->product->handle],
                 ]);
-                if ($variant->product->track_inventory && $variant->inventory_quantity !== null) {
+                if ($variant->product->track_inventory) {
                     WebsiteInventoryReservation::query()->create([
                         'tenant_id' => $site->tenant_id, 'website_product_variant_id' => $variant->id, 'website_order_id' => $order->id,
                         'quantity' => $item->quantity, 'status' => 'active', 'expires_at' => $expiresAt->copy()->addMinutes(5),
@@ -125,6 +140,11 @@ class WebsiteCheckoutService
                 }
             }
 
+            $hold = null;
+            if (isset($buyer['reward_quote'])) {
+                $hold = app(WebsiteRewardRedemption::class)->reserve($site, $cart, $order, $identity, $lines, $buyer['reward_quote']);
+                $order->update(['discount_cents' => $hold['amount_cents'], 'total_cents' => $subtotal + $shippingCents - $hold['amount_cents']]);
+            }
             app(WebsiteStripeService::class)->event($order, 'order_created', 'Order created from native Website checkout.', ['cart_id' => $cart->id]);
             app(WebsiteQuoteAttributionService::class)->link($customer, $order);
 
@@ -142,9 +162,15 @@ class WebsiteCheckoutService
                     'fingerprint_version' => $account->routingMode() === 'direct' ? 2 : 1,
                     'platform_fingerprint' => $account->routingMode() === 'direct'
                         ? app(WebsiteStripeService::class)->accountFingerprint() : app(WebsiteStripeService::class)->fingerprint(),
-                    'application_fee_cents' => intdiv($order->total_cents * $feeBps, 10000)],
+                    'application_fee_cents' => intdiv($order->total_cents * $feeBps, 10000)] + ($hold ? ['native_redemption' => $hold] : []),
             ]);
             $this->freeze($order->load('lines'), $payment, $successUrl, $cancelUrl);
+            if ($store && $identity && $provider === 'stripe') {
+                app(WebsitePurchaseRewards::class)->freeze($site, $order, $payment);
+            }
+            if ($hold) {
+                abort_unless(data_get($payment->metadata, 'native_rewards.discount_cents') === $order->discount_cents, 409);
+            }
             if ($provider === 'shop_pay') {
                 app(WebsiteShopPayCheckoutService::class)->prepare($payment);
             }
@@ -187,6 +213,9 @@ class WebsiteCheckoutService
             trim((string) ($buyer['phone'] ?? '')), $buyer['fulfillment_method'] ?? '', $address,
             (int) ($buyer['shipping_rate_quote_id'] ?? 0), $buyer['notes'] ?? '', $buyer['preferred_at'] ?? '',
             (int) data_get($site->publishedSiteVersion?->settings, 'free_shipping_threshold_cents', 0)];
+        if (isset($buyer['reward_quote'])) {
+            $value[] = ['reward_quote' => $buyer['reward_quote']];
+        }
 
         return hash_hmac('sha256', json_encode($value, JSON_THROW_ON_ERROR), (string) config('app.key'));
     }
@@ -223,13 +252,16 @@ class WebsiteCheckoutService
             $payload['metadata['.$key.']'] = $value;
             $payload['payment_intent_data[metadata]['.$key.']'] = $value;
         }
-        foreach ($order->lines as $index => $line) {
+        $lines = $order->discount_cents > 0
+            ? app(WebsiteRewardRedemption::class)->discountedLines($order)
+            : $order->lines->map(fn ($line) => [$line->title, $line->unit_price_cents, $line->quantity]);
+        foreach ($lines as $index => [$title, $price, $quantity]) {
             $prefix = 'line_items['.$index.'][price_data]';
             $payload[$prefix.'[currency]'] = $order->currency;
-            $payload[$prefix.'[product_data][name]'] = $line->title;
-            $payload[$prefix.'[unit_amount]'] = $line->unit_price_cents;
+            $payload[$prefix.'[product_data][name]'] = $title;
+            $payload[$prefix.'[unit_amount]'] = $price;
             $payload[$prefix.'[tax_behavior]'] = 'exclusive';
-            $payload['line_items['.$index.'][quantity]'] = $line->quantity;
+            $payload['line_items['.$index.'][quantity]'] = $quantity;
         }
         if ($order->fulfillment_method === 'ship') {
             $prefix = 'shipping_options[0][shipping_rate_data]';

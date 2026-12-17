@@ -117,7 +117,11 @@ class SelfServiceTrialService
             return [...$out, 'state' => $converted ? 'converted' : ($active ? 'active' : 'expired'),
                 'started_at' => $started->toIso8601String(), 'ends_at' => $ends->toIso8601String(),
                 'remaining_days' => $active ? (int) ceil(now()->diffInSeconds($ends) / 86400) : 0,
-                'can_edit_private' => $active, 'can_view_private' => true, 'upgrade_required' => ! $active, 'limits' => $clock['limits']];
+                'can_edit_private' => $active, 'can_view_private' => true, 'upgrade_required' => ! $active, 'limits' => $clock['limits'],
+                // Preserve the audited clock while restricting Store to its own tools.
+                'private_modules' => ($metadata['self_service_offer'] ?? 'standard') === 'store'
+                    ? array_values(array_diff(self::PRIVATE_MODULES, ['field_service', 'documents']))
+                    : self::PRIVATE_MODULES];
         } catch (\Throwable) {
             return $out;
         }

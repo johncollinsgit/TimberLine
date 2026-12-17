@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\ServiceInquiry;
 use App\Services\Bud\BudConversationService;
 use App\Services\Bud\PublicBudTranscriptNotifications;
+use App\Support\PublicPricing;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -34,7 +35,7 @@ class PublicBudConversationController extends Controller
         ]);
 
         $validated['context'] = collect($validated['context'] ?? [])->only(['source', 'surface', 'scenario', 'pane', 'type', 'customer'])->all();
-        $validated['context']['offer_summary'] = (string) config('product_surfaces.public_offer.summary', '');
+        $validated['context']['offer_summary'] = PublicPricing::summary();
         $validated['context']['surface'] = 'public';
         $transcript = $this->cleanTranscript($validated['transcript'] ?? []);
 

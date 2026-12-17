@@ -42,7 +42,8 @@ class SelfServiceHome
         };
 
         $context = $profile['company_context'];
-        $products = in_array($profile['self_service_home'], ['retail', 'mixed'], true);
+        $store = data_get($tenant->accessProfile?->metadata, 'self_service_offer') === 'store';
+        $products = $store || in_array($profile['self_service_home'], ['retail', 'mixed'], true);
         // Match EnsureManagedWebsiteEditorMembership, including its tenant role check for global admins.
         $canEditSite = in_array($membership->pivot->role, ['owner', 'tenant_owner', 'admin', 'manager', 'marketing_manager'], true)
             && $this->modules->canAccess($tenantId, 'managed_website')
@@ -61,7 +62,9 @@ class SelfServiceHome
                 $cards[] = ['label' => 'Website orders', 'detail' => 'All payment statuses', 'href' => $orders, 'value' => $orderCount];
             }
         }
-        if ($products && $canEditSite && ! $site) {
+        if ($store && $canEditSite && ! $site) {
+            $add('Add your first product', 'Save a private draft.', $url('managed-website.products.create'));
+        } elseif ($products && $canEditSite && ! $site) {
             $add('Start a private website', 'Save a draft before adding products. Publishing is a separate step.', $url('managed-website.index'));
         }
 
@@ -87,7 +90,14 @@ class SelfServiceHome
         if ($canEditSite && (! $products || $site)) {
             $add('Open website', 'Review your pages and website settings.', $url('managed-website.index'));
         }
-        $add('Review setup', 'Check progress and choose your next task.', $url('workspace-settings.setup'));
+        if ($store && $canEditSite && $membership->pivot->role === 'owner') {
+            $readiness = app(\App\Services\ManagedWebsite\StoreReadiness::class)->forTenant($tenant);
+            if (! $readiness['accepting']) {
+                $add('Review and launch', $readiness['state'], $url('workspace.guide'));
+            }
+        } else {
+            $add('Review setup', 'Check progress and choose your next task.', $url('workspace-settings.setup'));
+        }
 
         return [
             'hero' => ['label' => $actions[0]['label'], 'value' => 'Open', 'supporting' => $actions[0]['description'], 'href' => $actions[0]['href']],

@@ -38,7 +38,7 @@ beforeEach(function (): void {
         'tenancy.domains.canonical.base_domain' => 'theeverbranch.com', 'app.url' => 'https://app.theeverbranch.com']);
     $this->owner = User::factory()->create(['is_active' => true, 'email_verified_at' => now(), 'role' => 'self_service_pending',
         'requested_via' => 'self_service_registration', 'onboarding_guide_answers' => ['business_template' => 'candle_maker']]);
-    $this->actingAs($this->owner)->post(route('workspace.first-login.store'), ['workspace_name' => 'Fictional included shop', 'template_key' => 'generic', 'start_path' => 'self'])->assertRedirect();
+    $this->actingAs($this->owner)->post(route('workspace.first-login.store'), ['us_business' => '1', 'workspace_name' => 'Fictional included shop', 'template_key' => 'generic', 'start_path' => 'self'])->assertRedirect();
     $this->tenant = $this->owner->tenants()->sole();
     $this->actingAs($this->owner->refresh());
     SelfServiceWebsitePurchaseFixture::confirm($this->tenant, $this->owner);

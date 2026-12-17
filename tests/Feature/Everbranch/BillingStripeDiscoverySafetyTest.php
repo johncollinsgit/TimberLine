@@ -6,8 +6,8 @@ use App\Models\CustomModuleRequest;
 use App\Models\StripeWebhookEvent;
 use App\Models\Tenant;
 use App\Models\TenantAccessProfile;
-use App\Models\TenantSetupStatus;
 use App\Models\TenantModuleEntitlement;
+use App\Models\TenantSetupStatus;
 use App\Models\User;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Route;
@@ -112,7 +112,8 @@ test('tenant setup module store and custom request surfaces do not expose checko
     $this->actingAs($user)
         ->get('http://billing-copy.theeverbranch.com/marketing/modules')
         ->assertOk()
-        ->assertSeeText('checkout is not active here')
+        ->assertSeeText('Add-on checkout is not active here.')
+        ->assertDontSeeText('Review purchase')
         ->assertDontSeeText('Pay now')
         ->assertDontSeeText('Subscribe now');
 

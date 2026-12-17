@@ -1,16 +1,26 @@
 <x-layouts::app.sidebar title="Pickup and shipping">
     <flux:main>
         <div class="mx-auto max-w-6xl space-y-6 pb-12">
-            <header><a class="text-sm font-semibold text-emerald-800" href="{{ route('managed-website.orders.index') }}">← Orders</a><h1 class="mt-4 text-3xl font-bold">Pickup and shipping setup</h1><p class="mt-2 text-sm text-zinc-600">Set your US pickup/tax origin and, when enabled, carrier packages and services. Saving setup does not enable checkout or the shipping rollout.</p><a class="mt-3 inline-block text-sm font-semibold text-emerald-800" href="{{ route('managed-website.products.shipping-weights') }}">Review product weights →</a></header>
+            @php($pickupOnly = app(\App\Services\ManagedWebsite\StoreReadiness::class)->methods($site) === ['pickup'])
+            @if($pickupOnly)
+                <header>
+                    <a class="inline-flex min-h-11 items-center text-sm font-semibold text-emerald-800" href="{{ route('managed-website.index', ['tenant' => $tenant->slug]) }}#store-launch">Back to taking orders</a>
+                    <h1 class="mt-3 text-3xl font-bold">Local pickup</h1>
+                    <p class="mt-2 text-sm text-zinc-600">Add your US pickup address for order collection and tax calculations.</p>
+                </header>
+            @else
+            <header><a class="text-sm font-semibold text-emerald-800" href="{{ route('managed-website.orders.index') }}" data-return-link>Orders</a><h1 class="mt-4 text-3xl font-bold">Pickup and shipping setup</h1><p class="mt-2 text-sm text-zinc-600">Set your US pickup/tax origin and, when enabled, carrier packages and services. Saving setup does not enable checkout or the shipping rollout.</p><a class="mt-3 inline-block text-sm font-semibold text-emerald-800" href="{{ route('managed-website.products.shipping-weights') }}">Review product weights</a></header>
+            @endif
             @if(session('status'))<p role="status" class="rounded-xl bg-emerald-50 p-4 text-sm text-emerald-950">{{ session('status') }}</p>@endif
             @if($errors->any())<div role="alert" class="rounded-xl bg-rose-50 p-4 text-sm text-rose-950">@foreach($errors->all() as $error)<p>{{ $error }}</p>@endforeach</div>@endif
-            @if(config('managed_website.pirate_ship_bridge_enabled') && in_array((int) $tenant->id, (array) config('managed_website.pirate_ship_bridge_tenant_ids', []), true))<a class="block rounded-xl bg-emerald-50 p-4 text-sm font-semibold text-emerald-900" href="{{ route('managed-website.commerce.pirate-ship') }}">Pirate Ship spreadsheet bridge →</a>@endif
+            @unless($pickupOnly)
+            @if(config('managed_website.pirate_ship_bridge_enabled') && in_array((int) $tenant->id, (array) config('managed_website.pirate_ship_bridge_tenant_ids', []), true))<a class="block rounded-xl bg-emerald-50 p-4 text-sm font-semibold text-emerald-900" href="{{ route('managed-website.commerce.pirate-ship') }}">Pirate Ship spreadsheet bridge</a>@endif
             @if(!($shippingEnabled ?? true))<p role="status" class="rounded-xl bg-amber-50 p-4 text-sm text-amber-950">You can finish and save setup now. Carrier shipping remains paused until the workspace is approved for launch.</p>@endif
             @php($policy = data_get($site->settings, 'shipping', []))
             @php($editingRule = $editingPackage ? data_get($policy, 'packages.'.$editingPackage->id, []) : [])
             @include('managed-website.commerce.shipping-guide')
             @include('managed-website.commerce.shipping-health')
-            @if($canManageShipping && app(\App\Services\Tenancy\TenantFinancialAccess::class)->allows(auth()->user(), $tenant))<a class="block rounded-xl border bg-white p-5 font-semibold text-emerald-800 underline" href="{{ route('managed-website.commerce.freight') }}">Set up pallet freight · account, quotes and booking →</a>@endif
+            @if($canManageShipping && app(\App\Services\Tenancy\TenantFinancialAccess::class)->allows(auth()->user(), $tenant))<a class="block rounded-xl border bg-white p-5 font-semibold text-emerald-800 underline" href="{{ route('managed-website.commerce.freight') }}">Set up pallet freight · account, quotes and booking</a>@endif
             @if($canManageShipping)<section class="rounded-2xl border bg-white p-6">
                 <h2 id="shipping-policy" class="text-lg font-bold">Carrier services and destinations</h2><p class="mt-2 text-sm text-zinc-600">Choose services available on this store’s EasyPost account. USPS, UPS, and FedEx share the same label and tracking workflow. Connect eligible carriers and funding in EasyPost first. Test rates do not prove negotiated production prices.</p>
                 <form method="POST" action="{{ route('managed-website.commerce.shipping.policy.store') }}" class="mt-4 space-y-4">@csrf
@@ -23,8 +33,9 @@
                     <label class="block text-sm font-semibold">Package comparison<select name="package_selection" class="mt-1 block w-full rounded-lg border-zinc-300"><option value="lowest_cost" @selected(old('package_selection', $policy['package_selection'] ?? 'lowest_cost') === 'lowest_cost')>Compare up to 3 reviewed packages · lowest postage first</option><option value="preferred" @selected(old('package_selection', $policy['package_selection'] ?? '') === 'preferred')>Use the first reviewed package that fits</option></select></label><p class="text-xs text-zinc-600">Comparison uses measured dimensions and packing weight. Packaging materials, labor, insurance, and later carrier adjustments are additional costs.</p><button class="fb-btn fb-btn-secondary">Save services and mode</button>
                 </form>
             </section>@endif
-            <div class="grid gap-6 lg:grid-cols-2">
-                <section class="rounded-2xl border bg-white p-6"><h2 id="shipping-origin" class="text-lg font-bold">Pickup / ship-from locations</h2>
+            @endunless
+            <div class="grid gap-6 {{ $pickupOnly ? 'max-w-2xl' : 'lg:grid-cols-2' }}">
+                <section class="rounded-2xl border bg-white p-6"><h2 id="shipping-origin" class="text-lg font-bold">{{ $pickupOnly ? 'Pickup locations' : 'Pickup / ship-from locations' }}</h2>
                     <div class="mt-4 space-y-3">@forelse($locations as $location)<div class="rounded-xl bg-zinc-50 p-3 text-sm"><strong>{{ $location->name }}</strong> · {{ $location->active ? 'Active' : 'Inactive' }} @include('managed-website.commerce.shipping-preset-actions', ['kind' => 'locations', 'preset' => $location])@if($location->is_default) · <span>Default</span>@endif<p>{{ data_get($location->address, 'city') }}, {{ data_get($location->address, 'state') }} {{ data_get($location->address, 'zip') }}</p></div>@empty<p class="text-sm text-zinc-500">Add the US location where customers collect physical orders. It also supplies the pickup tax location.</p>@endforelse</div>
                     <form method="POST" action="{{ route('managed-website.commerce.shipping.locations.store') }}" class="mt-5 grid gap-3 sm:grid-cols-2">@csrf
                         @if($editingLocation)<input type="hidden" name="location_id" value="{{ $editingLocation->id }}"><p class="sm:col-span-2">Editing {{ $editingLocation->name }}. <a class="underline" href="{{ route('managed-website.commerce.shipping') }}#shipping-origin">Add a new location</a></p>@endif
@@ -32,7 +43,7 @@
                         <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="is_default" value="1" @checked(old('is_default', $editingLocation?->is_default))> Default location</label><button class="fb-btn fb-btn-secondary sm:col-span-2">Save location</button>
                     </form>
                 </section>
-                @if($canManageShipping)<section class="rounded-2xl border bg-white p-6"><h2 id="shipping-packages" class="text-lg font-bold">Reviewed package presets</h2>
+                @if(!$pickupOnly && $canManageShipping)<section class="rounded-2xl border bg-white p-6"><h2 id="shipping-packages" class="text-lg font-bold">Reviewed package presets</h2>
                     <div class="mt-4 space-y-3">@forelse($packages as $package)<div class="rounded-xl bg-zinc-50 p-3 text-sm"><strong>{{ $package->name }}</strong> · {{ $package->active ? 'Active' : 'Inactive' }} @include('managed-website.commerce.shipping-preset-actions', ['kind' => 'packages', 'preset' => $package])@if($package->is_default) · <span>Default</span>@endif<p>{{ $package->length_inches }} × {{ $package->width_inches }} × {{ $package->height_inches }} in outside · {{ $package->weight_ounces }} oz box and packing</p>@php($rule = data_get($policy, 'packages.'.$package->id))@if($rule)<p class="mt-1">Up to {{ $rule['max_items'] }} physical items · {{ $rule['max_weight_ounces'] }} oz maximum packed weight</p>@else<p class="mt-1 font-semibold text-amber-800">Capacity not reviewed. Save a reviewed preset below before using it.</p>@endif</div>@empty<p class="text-sm text-zinc-500">Add a measured package and capacity.</p>@endforelse</div>
                     <form method="POST" action="{{ route('managed-website.commerce.shipping.packages.store') }}" class="mt-5 grid gap-3 sm:grid-cols-2">@csrf
                         @if($editingPackage)<input type="hidden" name="package_id" value="{{ $editingPackage->id }}"><p class="sm:col-span-2">Editing {{ $editingPackage->name }}. <a class="underline" href="{{ route('managed-website.commerce.shipping') }}#shipping-packages">Add a new package</a></p>@endif

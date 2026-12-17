@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Services\Onboarding\FirstLoginWorkspaceProvisioner;
 use App\Services\Tenancy\TenantBlueprintProfileService;
+use App\Support\Onboarding\UsBusinessConfirmation;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -42,6 +43,7 @@ class FirstLoginWorkspaceController extends Controller
             return response()->view('onboarding.self-service-workspace', [
                 'workspaceName' => $this->defaultWorkspaceName($user),
                 'selectedBusinessTemplate' => $template,
+                'storeStart' => $this->storeStart($user, request()),
             ]);
         }
 
@@ -149,6 +151,7 @@ class FirstLoginWorkspaceController extends Controller
 
         $validated = $request->validate([
             'workspace_name' => ['required', 'string', 'max:120'],
+            ...($template ? ['us_business' => ['accepted']] : []),
             'template_key' => ['required', 'string', Rule::in($this->allowedTemplateKeys())],
             'hardest_part' => ['nullable', 'string', Rule::in(array_keys($this->hardestPartOptions()))],
             'team_size' => ['nullable', 'string', Rule::in(array_keys($this->teamSizeOptions()))],
@@ -166,7 +169,7 @@ class FirstLoginWorkspaceController extends Controller
             'appointment_phone' => ['nullable', 'string', 'max:40'],
             'module_choices' => ['nullable', 'array', 'max:20'],
             'module_choices.*' => ['string', Rule::in(array_keys($this->moduleOptions()))],
-        ]);
+        ], UsBusinessConfirmation::MESSAGES);
 
         $workspaceName = trim((string) $validated['workspace_name']);
         $selectedModuleKeys = $template ? [] : $this->normalizeSelectedModules((array) ($validated['module_choices'] ?? []));
@@ -174,13 +177,24 @@ class FirstLoginWorkspaceController extends Controller
         $publicChoices = $template
             ? app(\App\Services\Onboarding\SelfServiceTemplateSelectionService::class)->branches($template['key'])
             : $selection->normalize((array) $request->session()->get(\App\Services\Onboarding\BranchSelectionService::SESSION_KEY, data_get($user->onboarding_guide_answers, 'branch_selection', [])), false);
+        $store = $template && $this->storeStart($user, $request);
+        if ($store) {
+            $publicChoices = $selection->normalize(config('module_catalog.offers.store.included_module_keys', []), false);
+        }
         if ($template) {
             $request->session()->put(\App\Services\Onboarding\BranchSelectionService::SESSION_KEY, $publicChoices);
         }
         $selectedModuleKeys = array_values(array_unique(array_merge($selectedModuleKeys, $publicChoices)));
         $guideAnswers = $this->guideAnswerPayload($validated, $selectedModuleKeys);
+        if ($template) {
+            $guideAnswers['us_business'] = true;
+        }
         $guideAnswers['business_template'] = $template['key'] ?? $validated['template_key'];
         $guideAnswers['branch_selection'] = $publicChoices;
+        if ($store) {
+            $guideAnswers['store_start'] = true;
+            $guideAnswers['store_branch'] = $request->session()->get('everbranch.store_branch', data_get($user->onboarding_guide_answers, 'store_branch'));
+        }
 
         try {
             $result = $provisioner->provision(
@@ -196,10 +210,15 @@ class FirstLoginWorkspaceController extends Controller
                 ->withInput();
         }
 
+        $request->session()->forget(['everbranch.store_start', 'everbranch.store_branch']);
         $request->session()->put('tenant_id', $result['tenant_id']);
 
         if (\App\Models\TenantAccessProfile::query()->where('tenant_id', $result['tenant_id'])->where('metadata->self_service_registration', true)->exists()) {
             if (app(\App\Services\Onboarding\SelfServiceTrialService::class)->activeForTenant((int) $result['tenant_id'])) {
+                if ($store && config('managed_website.editor_enabled')) {
+                    return redirect()->route('managed-website.products.create', ['tenant' => $result['tenant_slug']]);
+                }
+
                 return redirect()->route('workspace.guide', ['tenant' => $result['tenant_slug']])->with('status', 'Your private trial is ready.');
             }
 
@@ -211,10 +230,15 @@ class FirstLoginWorkspaceController extends Controller
             ->with('status', 'Workspace created.');
     }
 
+    private function storeStart(User $user, Request $request): bool
+    {
+        return $request->session()->get('everbranch.store_start', data_get($user->onboarding_guide_answers, 'store_start')) === true;
+    }
+
     private function selfServiceTemplate(User $user, Request $request): ?array
     {
         $templates = app(\App\Services\Onboarding\SelfServiceTemplateSelectionService::class);
-        $key = $request->session()->get(\App\Services\Onboarding\SelfServiceTemplateSelectionService::SESSION_KEY, data_get($user->onboarding_guide_answers, 'business_template'));
+        $key = $this->storeStart($user, $request) ? 'candle_maker' : $request->session()->get(\App\Services\Onboarding\SelfServiceTemplateSelectionService::SESSION_KEY, data_get($user->onboarding_guide_answers, 'business_template'));
 
         return is_string($key) ? collect($templates->templates())->firstWhere('key', $key) : null;
     }

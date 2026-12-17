@@ -136,7 +136,8 @@ class PlatformProductPagesController extends Controller
 
     public function plans(TenantCommercialExperienceService $experienceService): Response
     {
-        return response()->view('platform.plans', $experienceService->publicPlansPayload());
+        return response()->view('platform.plans', $experienceService->publicPlansPayload())
+            ->header('Cache-Control', 'private, no-store');
     }
 
     public function demo(TenantCommercialExperienceService $experienceService): Response
@@ -154,7 +155,7 @@ class PlatformProductPagesController extends Controller
         ]);
     }
 
-    public function start(Request $request, \App\Services\Onboarding\BranchSelectionService $selection): Response
+    public function start(Request $request, \App\Services\Onboarding\BranchSelectionService $selection): Response|\Illuminate\Http\RedirectResponse
     {
         return app(\App\Http\Controllers\Onboarding\BranchSelectionController::class)->show($request, $selection);
     }

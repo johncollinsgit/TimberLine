@@ -9,7 +9,10 @@
                 @include('onboarding.partials.account-steps', ['currentStep' => 'template'])
             @endif
             <h1>Choose a template.</h1>
-            <p>A <strong>Branch</strong> is a workspace tool for one job, like keeping customer records. Pick a template to see which Branches we suggest. You’ll choose your website design separately.</p>
+            <p>You’ll choose your website design separately.</p>
+            @guest
+                <a class="fb-btn fb-btn-secondary mt-3 min-h-12 w-full sm:w-auto" href="{{ route('platform.start', ['intent' => 'store']) }}">Start an online store · {{ \App\Support\PublicPricing::storeMonthly() }}/month</a>
+            @endguest
         </header>
         @if(session('status'))<p role="status">{{ session('status') }}</p>@endif
         @if($errors->any())<div role="alert">{{ $errors->first() }}</div>@endif
@@ -50,7 +53,7 @@
                         <div><dt>Monthly</dt><dd>${{ number_format($summary['monthly_cents'] / 100) }}</dd></div>
                         <div class="eb-builder-total"><dt>Setup + first month</dt><dd>${{ number_format($summary['due_before_tax_cents'] / 100) }}</dd></div>
                     </dl>
-                    <p class="eb-builder-note">{{ config('product_surfaces.public_offer.summary') }}</p>
+                    <p class="eb-builder-note">{{ \App\Support\PublicPricing::summary() }}</p>
                     <p class="eb-builder-note">Before applicable tax. <a href="{{ route('platform.modules.explore') }}" class="underline">Included tools</a></p>
                     <button class="fb-btn fb-btn-primary" name="continue" value="1"><x-everbranch.action-leaf />{{ $accountsAvailable ? (config('self_service.trial_enabled', true) ? 'Start free trial' : 'Continue to account') : 'Continue with help' }}</button>
                     <button class="fb-btn fb-btn-secondary" type="submit">Save template</button>

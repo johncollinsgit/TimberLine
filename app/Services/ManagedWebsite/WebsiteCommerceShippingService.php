@@ -69,8 +69,11 @@ class WebsiteCommerceShippingService
             'options' => ['label_format' => 'PNG', 'label_size' => '4x6'],
         ]]);
         $shipment = (array) $response->json();
-        abort_if($response->failed() || ! preg_match('/^shp_[A-Za-z0-9_]+$/', (string) ($shipment['id'] ?? ''))
+        abort_if(! $response->successful() || ! is_string($shipment['id'] ?? null) || ! preg_match('/^shp_[A-Za-z0-9_]+$/D', $shipment['id'])
             || ($shipment['mode'] ?? '') !== $plan['context']['mode'], 502, 'Carrier rates are temporarily unavailable or use the wrong account mode.');
+        abort_if(($shipment['object'] ?? 'Shipment') !== 'Shipment' || ! empty($shipment['postage_label'])
+            || ! $plans->matchesCarrierParcel($shipment, $plan['context'], $plan['parcel'], ratesOnly: true),
+            502, 'The carrier returned a different shipment. Request shipping options again.');
 
         return DB::transaction(function () use ($cart, $tenant, $destination, $plans, $plan, $shipment): array {
             \App\Models\TenantSite::query()->forTenant($tenant)->whereKey($cart->tenant_site_id)->lockForUpdate()->firstOrFail();
@@ -79,9 +82,10 @@ class WebsiteCommerceShippingService
             abort_unless(hash_equals($plan['context']['fingerprint'], $current['context']['fingerprint']), 422, 'Your shipping details changed. Request shipping options again.');
             $quotes = [];
             foreach ((array) ($shipment['rates'] ?? []) as $rate) {
-                if (! is_array($rate) || ! preg_match('/^rate_[A-Za-z0-9_]+$/', (string) ($rate['id'] ?? ''))
-                    || ! preg_match('/^\d{1,7}(?:\.\d{1,6})?$/', (string) ($rate['rate'] ?? ''))
-                    || strtolower((string) ($rate['currency'] ?? '')) !== 'usd'
+                if (! is_array($rate) || ! is_string($rate['id'] ?? null) || ! preg_match('/^rate_[A-Za-z0-9_]+$/D', $rate['id'])
+                    || ! is_scalar($rate['rate'] ?? null) || is_bool($rate['rate']) || ! preg_match('/^\d{1,7}(?:\.\d{1,6})?$/D', (string) $rate['rate'])
+                    || ! is_string($rate['currency'] ?? null) || strtolower($rate['currency']) !== 'usd'
+                    || ! is_string($rate['carrier'] ?? null) || ! is_string($rate['service'] ?? null)
                     || ($rate['mode'] ?? $shipment['mode']) !== $plan['context']['mode']
                     || ($rate['shipment_id'] ?? $shipment['id']) !== $shipment['id']
                     || ! in_array(($rate['carrier'] ?? '').':'.($rate['service'] ?? ''), $plan['context']['services'], true)) {
@@ -147,7 +151,7 @@ class WebsiteCommerceShippingService
         $key = trim((string) $connection?->access_token);
         abort_unless($key !== '', 423, 'Connect a tenant-owned EasyPost account before using shipping.');
 
-        return Http::baseUrl((string) config('managed_website.easypost_api_base'))->withBasicAuth($key, '')->acceptJson()->asJson()->timeout(20);
+        return Http::baseUrl((string) config('managed_website.easypost_api_base'))->withBasicAuth($key, '')->withoutRedirecting()->acceptJson()->asJson()->timeout(20);
     }
 
     private function rateCents(string $value): int

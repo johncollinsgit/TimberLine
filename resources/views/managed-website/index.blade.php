@@ -14,7 +14,14 @@
             $savedThemeKey = data_get($site?->draftSiteVersion?->settings ?? $site?->settings, 'theme_key', 'custom');
             $selectedThemeKey = old('theme_key', $site ? $savedThemeKey : ($recommendedThemeKey ?? data_get($themes, '0.key')));
         @endphp
-        <div class="mx-auto max-w-6xl space-y-5 pb-12">
+        <div class="eb-website-overview mx-auto max-w-6xl space-y-5 pb-12">
+            @php
+                $showStoreMenu = $site && $canViewDrafts && data_get($retailGuide ?? [], 'can_manage_catalog', true)
+                    && app(\App\Services\ManagedWebsite\StoreReadiness::class)->isStore($tenant);
+            @endphp
+            @if($showStoreMenu)
+                @include('managed-website.catalog.nav', ['trialCatalog' => $privateTrial, 'canEdit' => $isEditorEnabled])
+            @endif
             @if(session('status'))<div class="border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-950" role="status">{{ session('status') }}</div>@endif
             @if($errors->any())
                 <div class="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950" role="alert">
@@ -63,7 +70,10 @@
                 <section class="eb-admin-panel p-5" aria-label="Website status">
                     <div class="flex flex-wrap items-start justify-between gap-3">
                         <div>
-                            <p class="text-xs font-bold uppercase tracking-widest text-emerald-800">Website status</p>
+                            <p class="sr-only">Website status</p>
+                            @unless($draftTheme?->thumbnail_path || $previewPage)
+                                <p class="break-all text-sm text-zinc-600">{{ parse_url($platformUrl, PHP_URL_HOST) }}</p>
+                            @endunless
                             <h2 class="mt-1 text-xl font-semibold text-zinc-950">{{ $publishedHomeAvailable ? 'Your homepage is published' : ($site->public_enabled ? ($displayOff ? 'Website saved · Public display off' : 'Public homepage unavailable') : 'Your draft is private') }}</h2>
                             <p class="mt-1 max-w-xl text-sm leading-6 text-zinc-600">
                                 @if($publishedHomeAvailable)
@@ -75,7 +85,7 @@
                                 @elseif($privateTrial)
                                     Preview your pages here. Activate your plan when you’re ready to publish.
                                 @elseif($remainingSteps->isNotEmpty())
-                                    Next up · {{ $remainingSteps->first()['label'] }}. Review the checklist before publishing.
+                                    Next up · {{ $remainingSteps->first()['label'] }}
                                 @else
                                     Check the private preview on your phone and computer before publishing.
                                 @endif
@@ -104,12 +114,13 @@
                     <a class="eb-admin-button" href="#website-pages">Pages</a>
                     @if($isEditorEnabled)<a class="eb-admin-button" href="#theme-library-heading">Design</a>@endif
                     @unless($privateTrial)
-                        @if($isEditorEnabled && data_get($retailGuide ?? [], 'can_manage_catalog', true))
+                        @if(!$showStoreMenu && $isEditorEnabled && data_get($retailGuide ?? [], 'can_manage_catalog', true))
                             <a class="eb-admin-button" href="{{ route('managed-website.products.index', ['tenant' => $tenant->slug]) }}">Shop</a>
                         @endif
                         <a class="eb-admin-button" href="#website-domains">Domains</a>
                     @endunless
                 </nav>
+                @if($draftTheme?->thumbnail_path || $previewPage)
                 <section class="eb-site-theme-card" aria-labelledby="active-website-heading">
                     <div class="eb-site-preview-stage">
                         @if($draftTheme?->thumbnail_path)
@@ -122,21 +133,20 @@
                                 <div class="eb-site-browser-bar"><span></span><span></span><span></span><strong>{{ parse_url($platformUrl, PHP_URL_HOST) }}</strong></div>
                                 <iframe title="Website draft preview" src="{{ route('managed-website.editor.preview', ['page' => $previewPage, 'overview' => 1]) }}"></iframe>
                             </div>
-                        @else
-                            <p class="text-sm text-zinc-500">Your real draft preview will appear after you add a page.</p>
                         @endif
                     </div>
                     <div class="eb-site-theme-footer">
                         <div>
                             <div class="eb-site-theme-name">
                                 <h2 id="active-website-heading">{{ data_get($draftTheme?->settings, 'theme_name', data_get($site->settings, 'theme_name', 'Website')) }}</h2>
-                                <x-ui.status-badge tone="neutral">Draft preview</x-ui.status-badge>
+                                @if($previewPage)<x-ui.status-badge tone="neutral">Draft preview</x-ui.status-badge>@endif
                             </div>
                             <p>{{ parse_url($platformUrl, PHP_URL_HOST) }} · {{ $pages->count() }} {{ str('page')->plural($pages->count()) }}</p>
                         </div>
 
                     </div>
                 </section>
+                @endif
 
                 @if(!$privateTrial && ($isEditorEnabled || $canPublishSite))
                     <section class="eb-admin-panel p-5" aria-label="Publishing checklist">
@@ -167,17 +177,14 @@
                 @endif
 
                 @if($retailGuide ?? null)@include('managed-website.retail-setup')@endif
+                @if(app(\App\Services\ManagedWebsite\StoreReadiness::class)->isStore($tenant))
+                    @include('managed-website.store-launch')
+                @endif
 
-                <section id="website-pages" class="eb-admin-panel" aria-labelledby="website-pages-heading">
-                    <div class="eb-admin-panel-heading"><h2 id="website-pages-heading">Pages</h2><span>{{ $pages->count() }}</span></div>
-                    <div class="eb-admin-rows">@foreach($pages as $websitePage)<div class="eb-admin-row"><a class="eb-admin-row-main" href="{{ $isEditorEnabled ? route('managed-website.editor', ['page' => $websitePage]) : route('managed-website.editor.preview.site', ['page' => $websitePage]) }}"><span class="eb-admin-row-icon"><flux:icon.document-text class="size-4" /></span><span><strong>{{ $websitePage->title }}</strong><small>{{ $websitePage->slug }}</small></span></a><div class="eb-admin-row-actions"><span data-website-version-history data-history-url="{{ route('managed-website.history.index', ['page' => $websitePage]) }}" data-label="History for {{ $websitePage->title }}"></span><a href="{{ $isEditorEnabled ? route('managed-website.editor', ['page' => $websitePage]) : route('managed-website.editor.preview.site', ['page' => $websitePage]) }}">{{ $isEditorEnabled ? 'Edit' : 'Preview' }}</a>@if($isEditorEnabled && $websitePage->slug !== '/')<form method="POST" action="{{ route('managed-website.pages.destroy', ['page' => $websitePage]) }}" onsubmit="return confirm('Permanently delete this page and its entire version history? If published, it will disappear from the live site without another publish. This cannot be undone.')">@csrf @method('DELETE')<button type="submit">Delete</button></form>@endif</div></div>@endforeach</div>
-                    @if($isEditorEnabled)<details class="eb-admin-inline-create"><summary>Add page</summary><form method="POST" action="{{ route('managed-website.pages.store') }}">@csrf<input required name="title" placeholder="Page title"><input required name="slug" placeholder="page-address"><select name="page_type"><option value="landing">Landing page</option><option value="services">Services</option><option value="about">About</option><option value="contact">Contact</option><option value="faq">FAQ</option></select><button class="eb-admin-button eb-admin-button--primary" type="submit">Add page</button></form></details>@endif
-                </section>
-
+                @include('managed-website.page-addresses')
                 @unless($privateTrial)@include('managed-website.domain-guide')@endunless
-
                 @if($isEditorEnabled)
-                <section aria-labelledby="theme-library-heading"><div class="eb-section-heading"><div><h2 id="theme-library-heading">Designs</h2><p>Replacing a design replaces matching draft pages. Your live site changes only after publishing.</p></div></div><div class="eb-theme-list">@foreach($themes as $theme)<article class="eb-theme-row"><img src="{{ $theme['thumbnail'] }}" alt="{{ $theme['name'] }} starter theme preview"><div><strong>{{ $theme['name'] }}</strong><small>{{ $theme['description'] }}</small></div><form method="POST" action="{{ route('managed-website.themes.apply') }}" class="space-y-2">@csrf<input type="hidden" name="theme_key" value="{{ $theme['key'] }}"><label class="flex gap-2 text-xs"><input type="checkbox" name="replace_confirmed" value="1" required>Replace draft content</label><button class="eb-admin-button" type="submit">Replace design</button></form></article>@endforeach</div></section>
+                    @include('managed-website.design-library')
                 @endif
             @endif
         </div>

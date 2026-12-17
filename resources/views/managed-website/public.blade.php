@@ -46,7 +46,16 @@
             $fragment = parse_url($value, PHP_URL_FRAGMENT);
             $suffix = is_string($fragment) && $fragment !== '' ? '#'.$fragment : '';
             if ($isFullPreview && isset($previewLinks[$path])) {
-                return ['href' => $previewLinks[$path].$suffix, 'external' => false, 'disabled' => false];
+                $target = $previewLinks[$path];
+                if ($path === '/shop') {
+                    // Keep product filters without carrying tenant or account parameters into preview.
+                    parse_str((string) parse_url($value, PHP_URL_QUERY), $query);
+                    $filters = array_filter(\Illuminate\Support\Arr::only($query, ['collection', 'category', 'q', 'page']), 'is_string');
+                    if ($filters) {
+                        $target .= (str_contains($target, '?') ? '&' : '?').http_build_query($filters, '', '&', PHP_QUERY_RFC3986);
+                    }
+                }
+                return ['href' => $target.$suffix, 'external' => false, 'disabled' => false];
             }
 
             return ['href' => $isEditorPreview ? '#' : ($suffix ?: '#'), 'external' => false, 'disabled' => true];
@@ -91,6 +100,22 @@
     @if($isSawyer)<style>
         body[data-theme="sawyer-naturals"]{font-family:'DM Sans',system-ui,sans-serif;background:#fbfaf5}body[data-theme="sawyer-naturals"] .site-shell{max-width:1320px;padding-left:5vw;padding-right:5vw}body[data-theme="sawyer-naturals"] .announcement{font-size:.73rem;font-weight:700;letter-spacing:.12em;text-transform:uppercase;padding:.7rem}body[data-theme="sawyer-naturals"] .top{max-width:none;min-height:84px;background:rgba(251,250,245,.97);position:sticky;top:0;z-index:10;backdrop-filter:blur(12px);padding-left:max(5vw,calc((100vw - 1320px)/2));padding-right:max(5vw,calc((100vw - 1320px)/2))}body[data-theme="sawyer-naturals"] .brand{font-family:Fraunces,Georgia,serif;font-size:1.5rem;font-weight:600;letter-spacing:-.05em}body[data-theme="sawyer-naturals"] .nav{gap:1.4rem}body[data-theme="sawyer-naturals"] .nav a{font-size:.8rem;font-weight:700}body[data-theme="sawyer-naturals"] .hero{background:linear-gradient(90deg,rgba(32,47,35,.78),rgba(32,47,35,.16)),var(--hero-image) center/cover;min-height:630px;display:flex;align-items:center;padding:5rem 0}body[data-theme="sawyer-naturals"] .hero__content{max-width:650px;margin-left:max(5vw,calc((100vw - 1320px)/2));margin-right:0}body[data-theme="sawyer-naturals"] .hero h1,body[data-theme="sawyer-naturals"] .section h2{font-family:Fraunces,Georgia,serif;font-weight:500;letter-spacing:-.05em}body[data-theme="sawyer-naturals"] .hero h1{max-width:11ch;font-size:clamp(3.8rem,7vw,7rem)}body[data-theme="sawyer-naturals"] .hero .button{background:#fbfaf5;color:#263a2c;border-radius:0;padding:1rem 1.5rem}body[data-theme="sawyer-naturals"] .section{padding:6rem 0}body[data-theme="sawyer-naturals"] .section--soft{background:#e9eee6}body[data-theme="sawyer-naturals"] .eyebrow{font-size:.72rem;letter-spacing:.16em}body[data-theme="sawyer-naturals"] .card{border:0;border-top:2px solid #c6d0c3;border-radius:0;background:#fff;padding:1.8rem;box-shadow:0 18px 45px -38px #243a2d}body[data-theme="sawyer-naturals"] .card h3{font-family:Fraunces,Georgia,serif;font-size:1.45rem;font-weight:500}body[data-theme="sawyer-naturals"] .split img,body[data-theme="sawyer-naturals"] .gallery img{border-radius:0}body[data-theme="sawyer-naturals"] .split__image{min-height:480px}body[data-theme="sawyer-naturals"] .site-footer{background:#263a2c}body[data-theme="sawyer-naturals"] .button{border-radius:0}body[data-theme="sawyer-naturals"] .trust__item{border-left-color:#be985e}body[data-theme="sawyer-naturals"] .sawyer-actions{display:flex;gap:1rem;font-size:.8rem;font-weight:700}body[data-theme="sawyer-naturals"] .sawyer-actions a{text-decoration:none}@media(max-width:1000px){body[data-theme="sawyer-naturals"] .nav{display:none}body[data-theme="sawyer-naturals"] .mobile-nav{display:block}}@media(max-width:760px){body[data-theme="sawyer-naturals"] .hero{min-height:530px}body[data-theme="sawyer-naturals"] .hero__content{margin-left:0}body[data-theme="sawyer-naturals"] .top{min-height:68px}body[data-theme="sawyer-naturals"] .brand{font-size:1.2rem}body[data-theme="sawyer-naturals"] .sawyer-actions{gap:.6rem;font-size:.72rem}body[data-theme="sawyer-naturals"] .section{padding:4rem 0}}
     </style>@endif
+    <style>
+        @media(max-width:760px) {
+            .mobile-nav summary,.mobile-nav nav a{display:flex;align-items:center;min-height:44px;min-width:44px}
+            .mobile-nav summary{justify-content:center}
+            .mobile-nav nav{top:100%;gap:0;padding:.4rem 1rem;max-height:65vh;overflow:auto}
+            .field input,.field textarea{min-height:46px;font-size:1rem;font-weight:400}
+            #contact .contact-card{margin-inline:auto;width:calc(100% - 2rem);padding:1.15rem}
+            body[data-theme] #contact{padding:1.25rem 0}
+            #contact .field{margin:.8rem 0}
+            #contact .button{min-height:46px;width:100%;justify-content:center}
+            #contact .field textarea{min-height:104px}
+            body[data-theme] .hero:has(+ #contact){min-height:0;padding:2rem 0}
+            body[data-theme] .hero:has(+ #contact) h1{font-size:clamp(2rem,8vw,2.7rem);max-width:17ch}
+            .hero:has(+ #contact) .copy{margin-bottom:0}
+        }
+    </style>
 </head>
 <body data-testid="managed-site" data-preview-mode="{{ $previewMode }}" data-theme="{{ data_get($themeSettings, 'theme_key') }}">
 @if($isFullPreview)<div class="preview-toolbar"><span>Private draft preview — changes are not public.</span><a href="{{ $editorUrl }}">{{ $previewBackLabel ?? 'Back to editor' }}</a></div>@endif
@@ -137,7 +162,19 @@
                 @if(data_get($businessContact, 'service_area'))<div><dt>Service area</dt><dd>{{ $businessContact['service_area'] }}</dd></div>@endif
             </dl></div></section>
         @endif
-        <section class="section section--soft" id="contact" {!! $blockAttributes !!}><div class="site-shell contact-card"><p class="eyebrow" data-eb-field="label">{{ data_get($block, 'label', 'Contact') }}</p><h2 data-eb-field="heading">{{ data_get($block, 'heading', 'Contact us') }}</h2>@if(data_get($block, 'body'))<p class="copy" data-eb-field="body">{{ data_get($block, 'body') }}</p>@endif @if(session('website_form_status'))<p role="status">{{ session('website_form_status') }}</p>@endif @if($isDraftPreview)<button class="button" type="button" data-eb-select="section" data-eb-block-index="{{ $loop->index }}" data-eb-field="form">Preview form</button>@else<form method="POST" action="{{ route('managed-website.forms.submit', ['page' => $page], false) }}">@csrf<input type="text" name="website" hidden tabindex="-1" autocomplete="off"><label class="field">Name<input required name="name"></label><label class="field">Email<input required type="email" name="email"></label><label class="field">Phone<input name="phone"></label><label class="field">How can we help?<textarea required name="message"></textarea></label><button class="button" type="submit">Send message</button></form>@endif</div></section>
+        <section class="section section--soft" id="contact" {!! $blockAttributes !!}><div class="site-shell contact-card"><p class="eyebrow" data-eb-field="label">{{ data_get($block, 'label', 'Contact') }}</p><h2 data-eb-field="heading">{{ data_get($block, 'heading', 'Contact us') }}</h2>@if(data_get($block, 'body'))<p class="copy" data-eb-field="body">{{ data_get($block, 'body') }}</p>@endif @if(session('website_form_status'))<p role="status">{{ session('website_form_status') }}</p>@endif @if($isDraftPreview)<button class="button" type="button" data-eb-select="section" data-eb-block-index="{{ $loop->index }}" data-eb-field="form">Preview form</button>@else
+            <form method="POST" action="{{ route('managed-website.forms.submit', ['page' => $page], false) }}">
+                @csrf
+                <input type="hidden" name="attempt" value="{{ \Illuminate\Support\Str::uuid() }}">
+                <input type="text" name="website" hidden tabindex="-1" autocomplete="off">
+                @if($errors->any())<p role="alert">{{ $errors->first() }}</p>@endif
+                <label class="field">Name<input required name="name" autocomplete="name" maxlength="190" value="{{ is_string(old('name')) ? old('name') : '' }}"></label>
+                <label class="field">Email<input required type="email" name="email" autocomplete="email" maxlength="190" value="{{ is_string(old('email')) ? old('email') : '' }}"></label>
+                <label class="field">Phone (optional)<input type="tel" name="phone" autocomplete="tel" maxlength="80" value="{{ is_string(old('phone')) ? old('phone') : '' }}"></label>
+                <label class="field">How can we help?<textarea required name="message" maxlength="4000">{{ is_string(old('message')) ? old('message') : '' }}</textarea></label>
+                <button class="button" type="submit">Send message</button>
+            </form>
+        @endif</div></section>
     @else
         @php($ctaLink = $link(data_get($block, 'cta_url')))
         <section class="section {{ $type === 'cta' ? 'section--soft' : '' }}" {!! $blockAttributes !!}><div class="site-shell">@if(data_get($block, 'label'))<p class="eyebrow" data-eb-field="label">{{ data_get($block, 'label') }}</p>@endif @if(data_get($block, 'heading'))<h2 data-eb-field="heading">{{ data_get($block, 'heading') }}</h2>@endif @if(data_get($block, 'body'))<p class="copy" data-eb-field="body">{{ data_get($block, 'body') }}</p>@endif @if($mediaUrls->forSite($site, data_get($block, 'image_url')))<img src="{{ $mediaUrls->forSite($site, data_get($block, 'image_url')) }}" alt="{{ data_get($block, 'image_alt') }}" style="border-radius:var(--corner);max-width:100%" data-eb-select="section" data-eb-block-index="{{ $loop->index }}" data-eb-field="image">@endif @if(data_get($block, 'cta_url') && data_get($block, 'cta_label'))<a class="button" {!! $linkAttributes($ctaLink) !!} data-eb-select="section" data-eb-block-index="{{ $loop->index }}" data-eb-field="cta_label">{{ data_get($block, 'cta_label') }}</a>@endif</div></section>

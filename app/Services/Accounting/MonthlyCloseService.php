@@ -19,7 +19,7 @@ class MonthlyCloseService
             $period = AccountingClosePeriod::query()
                 ->forTenantId((int) $tenant->id)
                 ->whereDate('period_start', $periodStart)
-                ->first();
+                ->lockForUpdate()->first();
             $period ??= AccountingClosePeriod::query()->create([
                 'tenant_id' => (int) $tenant->id,
                 'period_start' => $periodStart,
@@ -42,42 +42,54 @@ class MonthlyCloseService
             }
 
             return $this->refreshProgress($period);
-        });
+        }, 3);
     }
 
     public function setItemStatus(Tenant $tenant, AccountingCloseItem $item, User $actor, bool $complete): AccountingClosePeriod
     {
         abort_unless((int) $item->tenant_id === (int) $tenant->id, 404);
 
-        $item->forceFill([
-            'status' => $complete ? 'completed' : 'open',
-            'completed_at' => $complete ? now() : null,
-            'completed_by_user_id' => $complete ? (int) $actor->id : null,
-        ])->save();
+        return DB::transaction(function () use ($tenant, $item, $actor, $complete): AccountingClosePeriod {
+            // Serialize changes across the whole checklist before reading the current item.
+            $period = AccountingClosePeriod::query()->forTenantId($tenant->id)
+                ->lockForUpdate()->findOrFail($item->accounting_close_period_id);
+            $current = $period->items()->forTenantId($tenant->id)->lockForUpdate()->findOrFail($item->id);
+            $status = $complete ? 'completed' : 'open';
+            if ($current->status === $status) {
+                return $this->refreshProgress($period);
+            }
 
-        AccountingAuditEvent::query()->create([
-            'tenant_id' => (int) $tenant->id,
-            'actor_user_id' => (int) $actor->id,
-            'event_type' => $complete ? 'monthly_close_item_completed' : 'monthly_close_item_reopened',
-            'subject_type' => AccountingCloseItem::class,
-            'subject_id' => (int) $item->id,
-            'context' => ['definition_key' => $item->definition_key],
-            'occurred_at' => now(),
-        ]);
+            $current->forceFill([
+                'status' => $status,
+                'completed_at' => $complete ? now() : null,
+                'completed_by_user_id' => $complete ? (int) $actor->id : null,
+            ])->save();
 
-        return $this->refreshProgress($item->period()->firstOrFail());
+            AccountingAuditEvent::query()->create([
+                'tenant_id' => (int) $tenant->id,
+                'actor_user_id' => (int) $actor->id,
+                'event_type' => $complete ? 'monthly_close_item_completed' : 'monthly_close_item_reopened',
+                'subject_type' => AccountingCloseItem::class,
+                'subject_id' => (int) $current->id,
+                'context' => ['definition_key' => $current->definition_key],
+                'occurred_at' => now(),
+            ]);
+
+            return $this->refreshProgress($period);
+        }, 3);
     }
 
     protected function refreshProgress(AccountingClosePeriod $period): AccountingClosePeriod
     {
-        $total = $period->items()->count();
-        $completed = $period->items()->where('status', 'completed')->count();
+        $items = $period->items()->forTenantId($period->tenant_id)->get();
+        $total = $items->count();
+        $completed = $items->where('status', 'completed')->count();
         $period->forceFill([
             'total_items' => $total,
             'completed_items' => $completed,
             'status' => $total > 0 && $completed === $total ? 'ready_for_owner' : 'open',
         ])->save();
 
-        return $period->fresh('items');
+        return $period->setRelation('items', $items);
     }
 }

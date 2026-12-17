@@ -2,7 +2,8 @@
 
 namespace App\Services\Bud;
 
-use App\Services\Tenancy\TenantModuleCatalogService;
+use App\Services\Billing\StorePricing;
+use App\Support\PublicPricing;
 use Illuminate\Support\Str;
 
 class BudConversationService
@@ -26,6 +27,9 @@ class BudConversationService
         $type = trim((string) ($context['type'] ?? ''));
         $customer = trim((string) ($context['customer'] ?? ''));
         $isPublic = ($context['surface'] ?? null) === 'public';
+        $accountHelp = ($context['surface'] ?? null) === 'account_help';
+        $offerKey = $accountHelp ? ($context['offer_key'] ?? null) : null;
+        $monthlyCents = $accountHelp ? ($context['monthly_cents'] ?? null) : null;
         $topic = $this->topicFromTranscript($transcript) ?: $this->topicFromQuestion($normalized);
         $workspaceSummary = is_array($context['workspace_summary'] ?? null) ? $context['workspace_summary'] : [];
 
@@ -63,28 +67,45 @@ class BudConversationService
             );
         }
 
+        if (preg_match('/\b(bugs?|bug reports?|billing (?:help|support|issue|problem|error|question)|charged twice|double charged|incorrect charge|wrong charge|report a problem)\b/u', $normalized)) {
+            $report = $this->matches($normalized, ['charged twice', 'double charged', 'incorrect charge', 'wrong charge', 'billing issue', 'billing problem', 'billing error', 'found a bug', 'there is a bug', 'report a problem']);
+
+            return $this->reply('Billing help and bug reporting are available on every plan. '.($accountHelp
+                ? 'Use Help to describe the issue and the step where it happened. Leave out payment details and passwords.'
+                : 'Sign in and open Help to describe the issue. Keep payment details and passwords private.'),
+                confidence: $report ? 'medium' : 'high', uncertain: $report);
+        }
+
+        if ($isPublic && preg_match('/\benterprise\b/u', $normalized)) {
+            return $this->reply(
+                'Everbranch Enterprise is priced per department workspace, with unlimited seats per department. Department permissions control who can assign work and track projects. We work with your team to scope migrations and integrations for your existing software. A separate quote is available on request.',
+                confidence: 'high',
+                followUp: route('platform.contact', ['intent' => 'walkthrough', 'offer' => 'enterprise'], false),
+            );
+        }
+
+        $branches = $this->matches($normalized, ['choose branches', 'which branches', 'what branches', 'branch cost', 'included branches', 'what’s included', "what's included", 'what is included', 'what does it include', 'what comes with', 'included in', 'included with', 'are included', 'does store include', 'does everbranch store include', 'store includes', 'what does store include', 'does the store plan include']);
+        $pricing = preg_match('/\b(prices?|pricing|costs?|subscribe|how much|setup fee|monthly fee|(?:monthly|trial|introductory) rate|grandfathered|(?:keep|lock in) (?:my rate|the rate|\$\d+)|developer (?:time|hours?|minutes?|help|support)|solo trades|everbranch private|everbranch signature|what plans|compare plans|which plan|paid setup|implementation|customized web app|monthly credits?|roll over|rollover)\b/u', $normalized)
+            && ! $this->matches($normalized, ['shipping', 'my current subscription', 'my payment', 'my invoice', 'my bill']);
+        $signup = $this->matches($normalized, ['get on board', 'sign me up', 'how do i sign up', 'how do i join', 'how do i get access', 'request access', 'want to give you money', 'i want to buy']);
+        if ($branches || $pricing || $signup) {
+            return $this->planHelp($isPublic, $accountHelp, $offerKey, $monthlyCents, $branches, $pricing || $signup);
+        }
+
+        if ($offerKey === 'store' && $this->matches($normalized, ['connect a domain', 'connect my domain', 'custom domain', 'dns', 'domain setup'])) {
+            return $this->reply('After activation, open Website and choose Domains. Add the displayed DNS records and check the connection. Your domain goes live after ownership, routing and certificate checks. Ask for a separate estimate if you need someone to make the changes for you.', confidence: 'high');
+        }
+
+        if ($offerKey === 'store' && $this->matches($normalized, ['onboarding', 'setup help', 'getting started', 'set up my business', 'add a product', 'first product', 'build a website', 'what should i do next', 'how do i start'])) {
+            return $this->reply('Open Products and choose Add product. Give it a title and save a draft. Then open Website to choose a design and preview your store. Publishing and taking payments each need a separate setup step.', confidence: 'high');
+        }
+
         if ($this->matches($normalized, ['connect a domain', 'connect my domain', 'custom domain', 'dns', 'domain setup'])) {
             return $this->reply('Open Website → Domains. Publish to your Everbranch address first, then choose Connect my domain. Add the displayed DNS records and check the connection. Your domain becomes live after ownership, routing, and its security certificate are verified. Choose Handle this for me if you need help.', confidence: 'high', followUp: 'Already connected? Tell me which connection step needs attention.');
         }
 
         if ($this->matches($normalized, ['publish my website', 'publish a website', 'build a website', 'website setup', 'create a website'])) {
             return $this->reply('Start in Website: choose a template, replace the photos and content, then preview on desktop and mobile. Save a draft before publishing. Your Everbranch address is the first publishing option; custom domains and selling need their own completed setup.', confidence: 'high', followUp: 'You can prepare your pages while payment or domain connections are being completed.');
-        }
-
-        if ($this->matches($normalized, ['choose branches', 'which branches', 'branch cost', 'included branches'])) {
-            if ($isPublic) {
-                $catalog = app(TenantModuleCatalogService::class)->publicCatalogPayload();
-                $branches = collect($catalog['modules'])->pluck('display_name')->join(', ', ', and ');
-                $included = $branches === '' ? '' : " Choose from {$branches}.";
-
-                return $this->reply(
-                    'Core branches are included with Everbranch Simple.'.$included.' Teams, Trajectory, and Markets & Makers have separate pricing. Text, email, and AI usage can have additional charges.',
-                    confidence: 'high',
-                    followUp: 'Explore Branches shows what each one does and which connections it needs.',
-                );
-            }
-
-            return $this->reply('Core branches are included with Everbranch Simple. Choose a few that match your work, review their dependencies, and add more as you need them. Teams, Trajectory, and Markets & Makers have separate pricing and agreements. Text, email, and AI usage can have additional charges.', confidence: 'high', followUp: 'Explore Branches to compare each branch and its setup requirements.');
         }
 
         if ($this->matches($normalized, ['onboarding', 'setup help', 'getting started', 'set up my business'])) {
@@ -160,15 +181,6 @@ class BudConversationService
                 'Everbranch was built by John Collins and the team around the product. Bud is the assistant layer on top of it, so if you’re asking about the product itself, that’s the short answer.',
                 confidence: 'high',
                 followUp: 'If you want the longer origin story, I can keep it to the product side or the team side.',
-            );
-        }
-
-        if ($this->matches($normalized, ['how can i get on board', 'get on board', 'sign me up', 'how do i sign up', 'how do i join', 'how do i get access', 'request access', 'want to give you money', 'i want to buy', 'pricing', 'price', 'subscribe'])
-            || ($this->matches($normalized, ['cost']) && ! $this->matches($normalized, ['shipping']))) {
-            return $this->reply(
-                trim((string) ($context['offer_summary'] ?? '')).' Core branches are included. Premium products have separate pricing. Get started shows the current purchase or access steps; existing customers keep their agreed terms.',
-                confidence: 'high',
-                followUp: 'Tell me whether you want access, pricing, or a demo walkthrough, and I’ll point you to the right step.',
             );
         }
 
@@ -297,6 +309,42 @@ class BudConversationService
         }
 
         return null;
+    }
+
+    private function planHelp(bool $public, bool $accountHelp, ?string $offerKey, ?int $monthlyCents, bool $branches, bool $pricing): array
+    {
+        if ($offerKey === 'store' && $monthlyCents > 0) {
+            $monthly = number_format($monthlyCents / 100, $monthlyCents % 100 === 0 ? 0 : 2);
+            $retainedRate = ! StorePricing::introductory() && $monthlyCents < StorePricing::regular()['monthly_cents']
+                ? ' You keep your original monthly rate.' : '';
+
+            return $this->reply('Everbranch Store is self-service at $'.$monthly.'/month with no setup fee.'.$retainedRate.' It covers your website, products, orders, customers, rewards, wishlists, reviews and direct messages. Developer time is separate. Billing help and bug reporting remain available. Open Your plan to check your subscription and Branches to check access.', confidence: 'high');
+        }
+
+        if ($accountHelp) {
+            $agreement = $offerKey === 'standard'
+                ? 'Your existing Everbranch Simple agreement keeps its original terms. Open Your plan for pricing and included Branches.'
+                : 'Your workspace agreement determines pricing and included Branches. Ask the owner to confirm the terms.';
+
+            return $this->reply($agreement.' Billing help and bug reporting remain available through Help. Confirm scope before requesting developer work.', confidence: 'high');
+        }
+
+        if (! $public) {
+            return $this->reply('Get started shows current pricing and plan details. Existing customers keep their agreed terms.', confidence: 'high');
+        }
+
+        $facts = [];
+        if ($pricing) {
+            $facts[] = PublicPricing::summary();
+        }
+        $facts[] = config('product_surfaces.public_offer.included_note');
+        if ($branches) {
+            $facts[] = config('product_surfaces.public_offer.premium_note');
+        }
+        $facts[] = 'Billing help and bug reporting remain available on every plan. Confirm the scope of any developer work before it begins.';
+
+        return $this->reply(implode(' ', array_filter($facts)), confidence: 'high',
+            followUp: 'Get started shows current pricing and setup options. Existing agreements keep their own terms.');
     }
 
     protected function isUnclearOrUnknown(string $normalized): bool

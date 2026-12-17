@@ -17,12 +17,19 @@ class WebsiteLabelDocumentService
 {
     public const FILE_HOSTS = ['easypost-files.s3.us-west-2.amazonaws.com', 'easypost-files.s3-us-west-2.amazonaws.com'];
 
+    public function canPrint(WebsiteShipment $shipment): bool
+    {
+        $order = WebsiteOrder::query()->forTenantId($shipment->tenant_id)->findOrFail($shipment->website_order_id);
+
+        return $shipment->provider === 'easypost' && data_get($shipment->parcel, '_native.version') === 1
+            && data_get($shipment->parcel, '_native.buy_state') === 'purchased' && ! $shipment->carrierHold()
+            && app(WebsitePaymentService::class)->canFulfill($order);
+    }
+
     public function assertPrintable(WebsiteShipment $shipment): void
     {
         $shipment->refresh();
-        WebsiteOrder::query()->forTenantId($shipment->tenant_id)->findOrFail($shipment->website_order_id)->assertNotPosSimulation();
-        abort_unless($shipment->provider === 'easypost' && data_get($shipment->parcel, '_native.version') === 1
-            && data_get($shipment->parcel, '_native.buy_state') === 'purchased' && ! data_get($shipment->parcel, '_native.retired', false), 422, 'Only a purchased, active native label can be printed. Refresh the carrier status or review its replacement/refund first.');
+        abort_unless($this->canPrint($shipment), 422, 'Only a purchased, active native label can be printed. Refresh the carrier status or review its replacement/refund first.');
     }
 
     public function prepare(WebsiteShipment $shipment, string $orientation = 'portrait'): array

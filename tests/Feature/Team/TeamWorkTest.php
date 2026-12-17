@@ -19,6 +19,65 @@ test('real Laravel Team screen and canonical navigation are available only to en
     config(['team_work.enabled' => false]);
     $this->getJson(route('team.data', ['tenant' => $tenant->slug]))->assertNotFound();
 });
+test('handoff offers only active verified teammates who can sign in', function (): void {
+    [$tenant, $owner] = teamWorkspace();
+    $pending = teamMember($tenant, 'member');
+    $pending->forceFill(['email_verified_at' => null])->save();
+    $project = teamProject($tenant, $owner, 'workspace');
+    $create = ['kind' => 'task.create', 'title' => 'Collect equipment', 'assignee_id' => $pending->id, 'memberships' => [$project['id'] => []]];
+    teamPost($tenant, $owner, $create)->assertUnprocessable()->assertJsonPath('error', 'invalid_assignee');
+    $task = teamTask($tenant, $owner, $project);
+    $change = ['kind' => 'task.update', 'id' => $task['id'], 'expected_version' => 1, 'changes' => ['assignee_id' => $pending->id]];
+    teamPost($tenant, $owner, $change)->assertUnprocessable()->assertJsonPath('error', 'invalid_assignee');
+    $url = route('team.data', ['tenant' => $tenant->slug]);
+    $this->getJson($url)->assertOk()->assertJsonCount(1, 'members');
+    expect(DB::table('team_inbox_items')->count())->toBe(0);
+    $pending->forceFill(['email_verified_at' => now()])->save();
+    $this->getJson($url)->assertOk()->assertJsonCount(2, 'members');
+    teamPost($tenant, $owner, $change)->assertOk();
+    expect(DB::table('team_inbox_items')->where('recipient_user_id', $pending->id)->count())->toBe(1);
+});
+
+test('handoff survives private reassignment, stale completion and loss of the former editor grant', function (): void {
+    [$tenant, $owner] = teamWorkspace();
+    $first = teamMember($tenant, 'member');
+    $next = teamMember($tenant, 'member');
+    $project = teamProject($tenant, $owner);
+    foreach ([$first, $next] as $i => $member) {
+        teamPost($tenant, $owner, ['kind' => 'project.member', 'id' => $project['id'], 'expected_version' => $i + 1,
+            'user_id' => $member->id, 'access' => 'editor'])->assertOk();
+    }
+    $signIn = function ($user) {
+        \Illuminate\Support\Facades\Auth::logout();
+        session()->invalidate();
+        \Illuminate\Support\Facades\Auth::forgetGuards();
+        $this->actingAs($user->fresh());
+    };
+    $task = teamPost($tenant, $owner, ['kind' => 'task.create', 'title' => 'Collect pottery',
+        'assignee_id' => $first->id, 'memberships' => [$project['id'] => []]])->assertOk()->json('result');
+    $mine = route('team.data', ['tenant' => $tenant->slug, 'mine' => 1]);
+    $detail = route('team.tasks.show', ['tenant' => $tenant->slug, 'id' => $task['id']]);
+    $signIn($first);
+    $this->getJson($mine)->assertOk()->assertJsonPath('tasks.0.id', $task['id']);
+    $change = ['kind' => 'task.update', 'id' => $task['id'], 'expected_version' => 1, 'idempotency_key' => (string) Str::uuid(),
+        'changes' => ['assignee_id' => $next->id, 'description' => 'Use the side gate']];
+    teamPost($tenant, $first, $change)->assertOk();
+    teamPost($tenant, $first, $change)->assertOk()->assertJsonPath('replayed', true);
+    teamPost($tenant, $first, ['kind' => 'task.complete', 'id' => $task['id'], 'expected_version' => 1])->assertConflict();
+    $this->getJson($mine)->assertOk()->assertJsonCount(0, 'tasks');
+    teamPost($tenant, $owner, ['kind' => 'project.member', 'id' => $project['id'], 'expected_version' => 3, 'user_id' => $first->id, 'access' => null])->assertOk();
+    $signIn($first);
+    $this->getJson($detail)->assertForbidden();
+    teamPost($tenant, $first, $change)->assertForbidden();
+    $signIn($next);
+    $this->getJson($mine)->assertOk()->assertJsonPath('tasks.0.description', 'Use the side gate');
+    $this->getJson(route('team.inbox', ['tenant' => $tenant->slug]))->assertOk()->assertJsonCount(1, 'items');
+    teamPost($tenant, $next, ['kind' => 'task.complete', 'id' => $task['id'], 'expected_version' => 2])->assertOk();
+    $signIn($owner);
+    $this->getJson($detail)->assertOk()->assertJsonPath('version', 3)->assertJsonPath('assignee_id', (string) $next->id);
+    expect(DB::table('team_tasks')->where('id', $task['id'])->value('completed_at'))->not->toBeNull();
+});
+
 test('project and task lifecycle persists assignment dates completion reopening and activity', function (): void {
     [$tenant, $owner] = teamWorkspace();
     $member = teamMember($tenant, 'member');
@@ -128,12 +187,18 @@ test('assignment does not widen a private project and source dates reject invali
 });
 test('database failure rolls back entity and idempotency receipt together', function (): void {
     [$tenant, $owner] = teamWorkspace();
-    DB::statement("CREATE TRIGGER fail_team_event BEFORE INSERT ON team_work_events BEGIN SELECT RAISE(ABORT, 'fictional failure'); END");
-    $this->withoutExceptionHandling();
-    try {
-        teamTask($tenant, $owner);
-    } catch (\Illuminate\Database\QueryException) { /* Expected transaction failure. */
+    if (DB::getDriverName() === 'mysql') {
+        // Creating a trigger would implicitly commit the fixture transaction on MySQL.
+        DB::connection()->beforeExecuting(function (string $sql): void {
+            if (str_starts_with(strtolower($sql), 'insert into `team_work_events`')) {
+                DB::statement("SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'fictional failure'");
+            }
+        });
+    } else {
+        DB::statement("CREATE TRIGGER fail_team_event BEFORE INSERT ON team_work_events BEGIN SELECT RAISE(ABORT, 'fictional failure'); END");
     }
+    $this->withoutExceptionHandling();
+    expect(fn () => teamTask($tenant, $owner))->toThrow(\Illuminate\Database\QueryException::class, 'fictional failure');
     expect(DB::table('team_tasks')->count())->toBe(0)->and(DB::table('team_work_receipts')->count())->toBe(0);
 });
 test('additive Team migration resumes partial schema without erasing retained rows', function (): void {

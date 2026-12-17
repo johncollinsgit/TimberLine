@@ -19,7 +19,15 @@ use Illuminate\Support\Str;
 /** A durable, native-only outbox. Acceptance is not proof of inbox delivery. */
 class WebsiteOrderNotificationService
 {
+    private const HANDOFF = [
+        'ready_for_pickup' => ['Ready for pickup', 'Your order is ready for pickup. Please bring your order number.'],
+        'out_for_delivery' => ['Out for delivery', 'Your order is out for local delivery.'],
+        'picked_up' => ['Pickup complete', 'The store marked your order as picked up. Contact the store if this seems incorrect.'],
+        'local_delivered' => ['Delivery complete', 'The store marked your order as delivered. Contact the store if you need help.'],
+    ];
+
     private const COPY = [
+        ...self::HANDOFF,
         'invoice_payment' => ['Invoice payment received', 'Your payment has been received against your invoice. Open your private invoice to review the receipt and any remaining balance.'],
         'confirmed' => ['Order confirmed', 'Your payment is confirmed. We will update you when your order is ready or on its way.'],
         'refund_confirmed' => ['Refund confirmed', 'Your refund is confirmed. Open your private order link for the latest refund and order details.'],
@@ -30,6 +38,11 @@ class WebsiteOrderNotificationService
         'exception' => ['Your delivery needs attention', 'There is an update affecting your delivery. Check your order for the latest status or contact the store.'],
         'label_updated' => ['Your shipping information changed', 'The store updated the shipping label for your order. Your private order page has the current information.'],
     ];
+
+    public static function handoffMessage(WebsiteOrder $order): ?string
+    {
+        return self::HANDOFF[$order->localUpdateKind()][1] ?? null;
+    }
 
     /** Called inside the transaction that accepts a real order/shipment transition. */
     public function record(WebsiteOrder $order, string $transitionKey, string $kind, ?WebsiteShipment $shipment = null, ?int $refundCents = null): void
@@ -42,6 +55,9 @@ class WebsiteOrderNotificationService
             throw new \LogicException('Native order notifications require a supported accepted transition transaction.');
         }
         $order = WebsiteOrder::query()->withoutPosSimulation()->forTenantId($order->tenant_id)->with('lines')->findOrFail($order->id);
+        if (isset(self::HANDOFF[$kind]) && ($shipment !== null || $order->localUpdateKind() !== $kind)) {
+            throw new \LogicException('The order must match the accepted local fulfillment update.');
+        }
         if ($kind === 'refund_confirmed' && ($refundCents === null || $refundCents < 1 || $refundCents > $order->refunded_cents
             || ! in_array($order->payment_status, ['partially_refunded', 'refunded'], true))) {
             throw new \LogicException('A refund receipt requires an accepted confirmed refund.');
@@ -66,12 +82,14 @@ class WebsiteOrderNotificationService
         $snapshot = ['recipient' => $recipient, 'brand' => $brand, 'kind' => $kind,
             'subject' => $heading.' · '.$this->oneLine($order->number).' · '.$brand, 'heading' => $heading, 'message' => $message,
             'order_number' => $order->number, 'currency' => $order->currency, 'subtotal_cents' => $order->subtotal_cents,
+            'discount_cents' => (int) $order->discount_cents,
             'shipping_cents' => $order->shipping_cents, 'tax_cents' => $order->tax_cents, 'total_cents' => $order->total_cents,
             'refunded_cents' => $order->refunded_cents,
             ...($kind === 'refund_confirmed' ? ['refund_cents' => $refundCents] : []),
             'items' => $order->lines->map(fn ($line) => ['title' => $liftReceipt && $line->carolinaLiftFinish() ? $line->invoiceTitle() : $line->title,
                 'quantity' => $line->quantity, 'line_total_cents' => $line->line_total_cents])->all(),
             'carrier' => $shipment?->carrier, 'tracking_number' => $shipment?->tracking_number,
+            ...($kind === 'exception' ? ['exception_episode' => data_get($shipment?->parcel, '_native.exception_episode')] : []),
             'order_url' => $readiness['public_url'] && $validToken ? $this->orderUrl($order, $readiness['public_url']) : null,
             ...$this->identity(), 'identity_fingerprint' => $this->identityFingerprint()];
         $ready = $readiness['ready'] && $validRecipient && $validToken;
@@ -100,6 +118,12 @@ class WebsiteOrderNotificationService
         $identity = $this->identity();
         $config = (array) config('mail.mailers.'.$identity['mailer'], []);
         $transport = (string) ($config['transport'] ?? '');
+        // Laravel replaces every recipient with the configured global address after building a mailable.
+        // Never send a private order link or a direct answer through that override.
+        $override = data_get($config, 'to', config('mail.to'));
+        if (isset($override['address']) || config('mail.driver')) {
+            $blockers[] = 'Use a dedicated mailer without a recipient or legacy mail driver override.';
+        }
         $allowed = ['smtp', 'sendmail', 'ses', 'ses-v2', 'postmark', 'resend', 'mailgun', 'ses_platform_confirmed'];
         if (app()->environment('testing')) {
             $allowed[] = 'array';
@@ -151,7 +175,9 @@ class WebsiteOrderNotificationService
                 || ($row->status !== 'queued' && $row->next_attempt_at?->isFuture())) {
                 return null;
             }
-            $order = WebsiteOrder::query()->withoutPosSimulation()->forTenantId($row->tenant_id)->find($row->website_order_id);
+            $order = WebsiteOrder::query()->withoutPosSimulation()->forTenantId($row->tenant_id)
+                ->when(isset(self::HANDOFF[$row->kind]), fn ($query) => $query->sharedLock())
+                ->find($row->website_order_id);
             $tenant = Tenant::query()->find($row->tenant_id);
             $readiness = $tenant ? $this->readiness($tenant) : ['ready' => false, 'public_url' => null];
             $expectedUrl = $order && $readiness['public_url'] ? $this->orderUrl($order, $readiness['public_url']) : null;
@@ -162,6 +188,12 @@ class WebsiteOrderNotificationService
                 return null;
             }
             if (! $this->current($row, $order)) {
+                if ($row->website_shipment_id === null && $row->kind === $order->localPreparationStatus() && $order->localPreparationRefundPending()) {
+                    // No send was attempted. Recheck after reconciliation without spending a delivery attempt.
+                    $row->update(['status' => 'retry', 'failure_code' => 'refund_pending', 'next_attempt_at' => now()->addMinutes(5)]);
+
+                    return null;
+                }
                 $row->update(['status' => 'superseded', 'failure_code' => 'transition_superseded', 'next_attempt_at' => null]);
 
                 return null;
@@ -322,6 +354,9 @@ class WebsiteOrderNotificationService
         if (! in_array($order->source, ['native', 'staff_quote', 'staff_draft_invoice'], true)) {
             return false;
         }
+        if (isset(self::HANDOFF[$row->kind])) {
+            return $row->website_shipment_id === null && $row->kind === $order->localUpdateKind();
+        }
         if ($row->kind === 'payment_review') {
             return in_array($order->payment_status, ['payment_review', 'paid_review'], true);
         }
@@ -340,12 +375,14 @@ class WebsiteOrderNotificationService
         }
 
         return match ($row->kind) {
-            'preparing' => ! data_get($shipment->parcel, '_native.handed_over_at') && ! data_get($shipment->parcel, '_native.carrier_accepted_at') && in_array($shipment->status, ['label_purchased', 'packed'], true),
-            'shipped' => ! data_get($shipment->parcel, '_native.exception_active')
-                && ! in_array($shipment->status, ['delivered', 'voided', 'cancelled', 'failure', 'error', 'return_to_sender'], true),
-            'label_updated' => ! in_array($shipment->status, ['delivered', 'voided', 'cancelled'], true),
+            'preparing' => ! $shipment->carrierHold() && ! data_get($shipment->parcel, '_native.handed_over_at') && ! data_get($shipment->parcel, '_native.carrier_accepted_at') && in_array($shipment->status, ['label_purchased', 'packed'], true),
+            'shipped' => ! $shipment->carrierHold() && $shipment->status !== 'delivered'
+                && (data_get($shipment->parcel, '_native.handed_over_at') || data_get($shipment->parcel, '_native.carrier_accepted_at')
+                    || in_array($shipment->status, ['handed_over', 'shipped', 'in_transit', 'out_for_delivery', 'available_for_pickup'], true)),
+            'label_updated' => ! $shipment->carrierHold() && $shipment->status !== 'delivered',
             'delivered' => $shipment->status === 'delivered',
-            'exception' => (bool) data_get($shipment->parcel, '_native.exception_active') || in_array($shipment->status, ['failure', 'return_to_sender', 'error'], true),
+            'exception' => data_get($row->snapshot, 'exception_episode') === data_get($shipment->parcel, '_native.exception_episode')
+                && (data_get($shipment->parcel, '_native.exception_active') || in_array($shipment->status, ['failure', 'return_to_sender', 'error'], true)),
             default => false,
         };
     }

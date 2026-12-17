@@ -10,7 +10,16 @@
                 <form method="POST" action="{{ route('managed-website.domains.request', ['tenant' => $tenant->slug]) }}" class="eb-domain-add">@csrf
                     <label for="website-domain">Your domain</label>
                     <div><input id="website-domain" name="domain" value="{{ old('domain') }}" required autocomplete="url" placeholder="www.yourbusiness.com"><button class="eb-admin-button eb-admin-button--primary" type="submit">Connect my domain</button></div>
-                    <p class="text-sm text-zinc-600">Start with www for the simplest connection. Keep your domain with its current provider.</p>
+                    <p class="text-sm text-zinc-600">Start with www for the simplest connection. Keep your domain with its current provider. Use the host name alone, without https:// or a page path.</p>
+                    <details class="text-sm text-zinc-700">
+                        <summary class="cursor-pointer font-semibold">How your address connects</summary>
+                        <ol class="ml-5 mt-2 list-decimal space-y-1">
+                            <li>Copy the TXT record we provide to prove you own the domain.</li>
+                            <li>Add the www CNAME at your DNS provider. Leave mail records unchanged.</li>
+                            <li>Wait for DNS checks, certificate approval and publication. Your included address stays available.</li>
+                        </ol>
+                        <p class="mt-2">For a root domain or help with DNS, choose Handle this for me. Never send a password.</p>
+                    </details>
                     <button class="eb-admin-button" name="assistance" value="1" type="submit">Handle this for me</button>
                 </form>
             @endif

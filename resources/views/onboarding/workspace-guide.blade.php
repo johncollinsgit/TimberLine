@@ -15,10 +15,19 @@
         'field_service' => 'A place for jobs, scheduling and customer visits.',
         'documents' => 'Private files, photos and supporting documents.',
     ];
+    $storeGuide = (($trial['can_edit_private'] ?? false) || ($trial['state'] ?? '') === 'paid')
+        && data_get($tenant->accessProfile?->metadata, 'self_service_offer') === 'store'
+        && $websiteHref && app(\App\Services\ManagedWebsite\ManagedWebsiteService::class)->editorEnabledFor($tenant)
+        && auth()->user()->tenants()->whereKey($tenant->id)->wherePivot('role', 'owner')->wherePivot('membership_active', true)->exists();
     $canDraft = $privateTrialGuide && ($trial['can_edit_private'] ?? false) && $websiteHref;
 @endphp
-<x-layouts::app :title="__('Explore Everbranch')">
+<x-layouts::app :title="$storeGuide ? __('Your store') : __('Explore Everbranch')">
     <main class="eb-workspace-guide">
+        @if($storeGuide)
+            <h1>{{ $tenant->name }}</h1>
+            @include('onboarding.partials.store-guide', ['private' => $privateTrialGuide])
+            @include('onboarding.partials.trial-status', ['guideHasPrimaryAction' => true])
+        @else
         @include('onboarding.partials.guide-nav', ['active' => 'explore'])
         <h1>{{ $privateTrialGuide ? $tenant->name : 'Explore Everbranch' }}</h1>
         @if($canDraft)
@@ -38,7 +47,7 @@
                 <h2>{{ $privateTrialGuide && !($trial['can_edit_private'] ?? false) ? 'Review your work' : 'Your Branches' }}</h2>
                 <p>A Branch is a tool for one part of your business. Open a tool below or return to your setup guide.</p>
             </div>
-            <a href="{{ route('workspace-settings.setup', ['tenant' => $tenant->slug]) }}">Setup guide →</a>
+            <a href="{{ route('workspace-settings.setup', ['tenant' => $tenant->slug]) }}">Setup guide</a>
         </div>
         <div class="eb-guide-list">
             @foreach($available as $module)
@@ -69,6 +78,7 @@
             </details>
         @elseif(!$privateTrialGuide)
             <a class="fb-btn fb-btn-secondary mt-4" href="{{ route('marketing.modules', ['tenant' => $tenant->slug, 'tab' => 'add']) }}">Browse more Branches</a>
+        @endif
         @endif
     </main>
 </x-layouts::app>

@@ -30,7 +30,7 @@ function provisionHomeOwner(string $template): array
 {
     $user = User::factory()->create(['is_active' => true, 'role' => 'admin', 'requested_via' => 'self_service_registration']);
     $definition = collect(app(SelfServiceTemplateSelectionService::class)->templates())->firstWhere('key', $template);
-    app(FirstLoginWorkspaceProvisioner::class)->provision($user, 'Fictional Studio', $definition['blueprint_template'], $definition['branches'], []);
+    app(FirstLoginWorkspaceProvisioner::class)->provision($user, 'Fictional Studio', $definition['blueprint_template'], $definition['branches'], ['us_business' => true]);
 
     return [$user->fresh(), $user->tenants()->sole()];
 }

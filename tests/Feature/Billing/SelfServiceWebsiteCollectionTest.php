@@ -95,7 +95,7 @@ test('the new collection switch cannot replace current verified purchase and Web
 test('an actual private trial cannot use the collection switch and retains its clock', function (): void {
     $trialOwner = User::factory()->create(['is_active' => true, 'email_verified_at' => now(), 'role' => 'self_service_pending',
         'requested_via' => 'self_service_registration', 'onboarding_guide_answers' => ['business_template' => 'apparel']]);
-    $this->actingAs($trialOwner)->post(route('workspace.first-login.store'), ['workspace_name' => 'Fictional private shop', 'template_key' => 'generic', 'start_path' => 'self'])->assertRedirect();
+    $this->actingAs($trialOwner)->post(route('workspace.first-login.store'), ['workspace_name' => 'Fictional private shop', 'template_key' => 'generic', 'start_path' => 'self', 'us_business' => '1'])->assertRedirect();
     $trial = $trialOwner->tenants()->firstOrFail();
     $clock = $trial->accessProfile->metadata['self_service_trial'];
     config()->set('tenant_payments.self_service_collection_enabled', true);

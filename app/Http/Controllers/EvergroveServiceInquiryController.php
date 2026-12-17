@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\ServiceInquiry;
 use App\Services\Operations\OperatorAlertService;
+use App\Support\Onboarding\UsBusinessConfirmation;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -34,6 +35,42 @@ class EvergroveServiceInquiryController extends Controller
 
         $sourcePage = $this->nullableText($validated['source_page'] ?? $request->path(), 120);
 
+        // A consultation records the terms shown. It cannot grant access, transfer
+        // a subscription or approve a charge, even if the client posts prices.
+        $key = match ($sourcePage) {
+            'everbranch_walkthrough_solo' => 'solo',
+            'everbranch_walkthrough_signature', 'everbranch_walkthrough_private' => 'signature',
+            default => null,
+        };
+        $terms = $key ? config('product_surfaces.assisted_launches.'.$key) : null;
+        $enterprise = $sourcePage === 'everbranch_walkthrough_enterprise';
+        if ($terms || $enterprise) {
+            $request->validate([
+                'pain_point' => ['required', 'string', 'max:5000'],
+                'us_business' => ['accepted'],
+            ], [
+                ...UsBusinessConfirmation::MESSAGES,
+                'pain_point.required' => $enterprise ? 'Tell us what your team needs.' : 'Tell us what you need help with.',
+            ]);
+        }
+
+        if ($enterprise) {
+            $calculator = ['pricing_request' => [
+                'offer' => 'enterprise', 'currency' => 'USD',
+                'billing_unit' => 'department_workspace', 'unlimited_seats_per_department' => true,
+                ...UsBusinessConfirmation::metadata(),
+            ]];
+        } elseif ($terms) {
+            $calculator = ['consultation' => [
+                ...$terms, 'currency' => 'USD', 'offer' => $key, 'setup_includes' => config('product_surfaces.setup_includes'),
+                ...UsBusinessConfirmation::metadata(),
+            ]];
+        } else {
+            $calculator = $this->calculatorPayload($request->input('calculator_payload'));
+            // An ordinary contact cannot supply an official pricing request or launch terms.
+            unset($calculator['consultation'], $calculator['pricing_request']);
+        }
+
         $inquiry = ServiceInquiry::query()->create([
             'name' => $this->text($validated['name'] ?? '', 190),
             'email' => strtolower($this->text($validated['email'] ?? '', 190)),
@@ -42,16 +79,21 @@ class EvergroveServiceInquiryController extends Controller
             'business_size' => $this->nullableText($validated['business_size'] ?? null, 80),
             'current_tools' => $this->nullableText($validated['current_tools'] ?? null, 1000),
             'pain_point' => $this->nullableText($validated['pain_point'] ?? null, 5000),
-            'timeline' => $this->nullableText($validated['timeline'] ?? null, 80),
-            'budget_range' => $this->nullableText($validated['budget_range'] ?? null, 80),
+            'timeline' => $enterprise ? null : $this->nullableText($validated['timeline'] ?? null, 80),
+            'budget_range' => $enterprise ? null : $this->nullableText($validated['budget_range'] ?? null, 80),
             'source_page' => $sourcePage,
-            'calculator_payload' => $this->calculatorPayload($request->input('calculator_payload')),
+            'calculator_payload' => $calculator,
             'status' => 'new',
         ]);
 
         $product = str_contains((string) $sourcePage, 'everbranch') ? 'Everbranch' : 'Evergrove';
         if ($product === 'Everbranch') {
             $requestType = str_contains((string) $sourcePage, 'walkthrough') ? 'meeting' : 'contact';
+            if ($enterprise) {
+                $requestType = 'Enterprise pricing';
+            } elseif ($terms) {
+                $requestType = $terms['name'].' consultation';
+            }
             $requester = trim((string) ($inquiry->company ?: $inquiry->name ?: 'New prospect'));
 
             try {
@@ -74,7 +116,9 @@ class EvergroveServiceInquiryController extends Controller
             }
         }
 
-        return back()->with('status', "Thanks. {$product} has your note and will follow up shortly.");
+        return back()->with('status', $enterprise
+            ? 'Thanks. We received your Enterprise pricing request.'
+            : "Thanks. {$product} has your note and will follow up shortly.");
     }
 
     /**

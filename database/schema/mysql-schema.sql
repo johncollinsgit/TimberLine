@@ -14953,6 +14953,29 @@ CREATE TABLE `website_payments` (
   CONSTRAINT `website_payments_tenant_fk` FOREIGN KEY (`tenant_id`) REFERENCES `tenants` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `website_product_reviews`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `website_product_reviews` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `tenant_id` bigint unsigned NOT NULL,
+  `tenant_site_id` bigint unsigned NOT NULL,
+  `website_product_id` bigint unsigned NOT NULL,
+  `website_customer_id` bigint unsigned NOT NULL,
+  `website_order_id` bigint unsigned NOT NULL,
+  `rating` tinyint unsigned NOT NULL,
+  `body` text COLLATE utf8mb4_unicode_ci NOT NULL,
+  `status` varchar(16) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'pending',
+  `moderated_by` bigint unsigned DEFAULT NULL,
+  `moderated_at` timestamp NULL DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `wpr_customer_product_uq` (`tenant_id`,`tenant_site_id`,`website_customer_id`,`website_product_id`),
+  KEY `wpr_public_idx` (`tenant_id`,`tenant_site_id`,`website_product_id`,`status`,`id`),
+  KEY `wpr_moderation_idx` (`tenant_id`,`tenant_site_id`,`status`,`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `website_product_variants`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
@@ -15208,6 +15231,25 @@ CREATE TABLE `website_stripe_webhook_events` (
   UNIQUE KEY `website_stripe_webhook_events_stripe_event_id_unique` (`stripe_event_id`),
   KEY `website_stripe_events_tenant_fk` (`tenant_id`),
   CONSTRAINT `website_stripe_events_tenant_fk` FOREIGN KEY (`tenant_id`) REFERENCES `tenants` (`id`) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `website_wishlist_items`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `website_wishlist_items` (
+  `tenant_id` bigint unsigned NOT NULL,
+  `tenant_site_id` bigint unsigned NOT NULL,
+  `website_customer_id` bigint unsigned NOT NULL,
+  `website_product_id` bigint unsigned NOT NULL,
+  `created_at` timestamp NOT NULL,
+  PRIMARY KEY (`website_customer_id`,`tenant_site_id`,`website_product_id`),
+  KEY `website_wishlist_product_idx` (`website_product_id`,`tenant_site_id`,`tenant_id`),
+  KEY `wishlist_tenant_id_fk` (`tenant_id`),
+  KEY `wishlist_tenant_site_id_fk` (`tenant_site_id`),
+  CONSTRAINT `wishlist_tenant_id_fk` FOREIGN KEY (`tenant_id`) REFERENCES `tenants` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `wishlist_tenant_site_id_fk` FOREIGN KEY (`tenant_site_id`) REFERENCES `tenant_sites` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `wishlist_website_customer_id_fk` FOREIGN KEY (`website_customer_id`) REFERENCES `website_customers` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `wishlist_website_product_id_fk` FOREIGN KEY (`website_product_id`) REFERENCES `website_products` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `wholesale_accounts`;
@@ -16188,3 +16230,5 @@ INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (396,'2026_12_08_11
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (397,'2026_12_14_010000_add_share_activity_to_marketplace_social_people',91);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (398,'2026_12_14_010100_create_marketplace_market_rsvps',91);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (399,'2026_12_14_010200_add_marketplace_shopper_interests',91);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (400,'2026_12_16_190001_create_website_wishlist_items',92);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (401,'2026_12_16_190002_create_website_product_reviews_table',92);

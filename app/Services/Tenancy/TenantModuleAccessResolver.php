@@ -84,6 +84,11 @@ class TenantModuleAccessResolver
         $operatingMode = (string) ($profile['operating_mode'] ?? $this->defaultOperatingMode());
 
         $planIncludes = $this->planIncludes($planKey);
+        if (($profile['self_service_offer'] ?? null) === 'store') {
+            // The provisioning base supplies workspace infrastructure only. Catalog tools
+            // are granted by verified fulfillment or an independent commercial agreement.
+            $planIncludes = array_intersect($planIncludes, ['work_core', 'uploads', 'onboarding', 'settings']);
+        }
         $enabledAddons = $this->enabledAddonsForTenant($tenantId);
         $stateRows = $this->moduleStateRowsForTenant($tenantId);
         $entitlementRows = $this->moduleEntitlementRowsForTenant($tenantId);
@@ -273,7 +278,7 @@ class TenantModuleAccessResolver
                 }
                 $raw = $rawModules[$key] ?? [];
                 if (isset($visiting[$key]) || ! $trial['can_view_private']
-                    || ! in_array($key, \App\Services\Onboarding\SelfServiceTrialService::PRIVATE_MODULES, true)
+                    || ! in_array($key, $trial['private_modules'] ?? [], true)
                     || ! ($raw['tenant_allowed'] ?? false)
                     || ! $this->operatingModeSupportsChannels($operatingMode, (array) ($raw['channels'] ?? []))
                     || ! in_array($raw['status'] ?? '', ['live', 'beta'], true) || ($raw['coming_soon'] ?? true)
@@ -471,6 +476,16 @@ class TenantModuleAccessResolver
                 ? (array) $moduleStates[$moduleKey]
                 : $this->module($tenantId, $moduleKey);
 
+            // The legacy fallback tier is Starter. Store is provisioned on Base, so an
+            // included capability with no explicit tier must follow its fulfilled Branch.
+            if (($profile['self_service_offer'] ?? null) === 'store'
+                && ($moduleState['entitlement_source'] ?? null) === 'self_service_purchase'
+                && ($moduleState['price_source'] ?? null) === 'store_offer'
+                && ($moduleState['enabled'] ?? false) && ($definition['minimum_plan'] ?? '') === ''
+                && in_array($moduleKey, config('module_catalog.offers.store.included_module_keys', []), true)) {
+                $definition['minimum_plan'] = 'base';
+            }
+
             $capabilities[$capabilityKey] = $this->decisionForCapability(
                 definition: $definition,
                 moduleState: $moduleState,
@@ -603,6 +618,8 @@ class TenantModuleAccessResolver
             'plan_key' => $this->canonicalPlanKey((string) $row->plan_key),
             'operating_mode' => strtolower(trim((string) ($row->operating_mode ?? ''))) ?: $this->defaultOperatingMode(),
             'source' => strtolower(trim((string) ($row->source ?? 'manual'))) ?: 'manual',
+            'self_service_offer' => ($row->metadata['self_service_registration'] ?? false) === true
+                ? ($row->metadata['self_service_offer'] ?? 'standard') : null,
         ];
     }
 

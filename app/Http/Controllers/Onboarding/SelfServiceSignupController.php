@@ -49,6 +49,8 @@ class SelfServiceSignupController extends Controller
             'requested_via' => 'self_service_registration',
             'onboarding_guide_answers' => [
                 'branch_selection' => $branches,
+                'store_start' => $request->session()->get('everbranch.store_start') === true,
+                'store_branch' => $request->session()->get('everbranch.store_branch'),
                 'business_template' => $request->session()->get(\App\Services\Onboarding\SelfServiceTemplateSelectionService::SESSION_KEY),
             ],
         ]);

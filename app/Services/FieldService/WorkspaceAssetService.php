@@ -70,7 +70,7 @@ class WorkspaceAssetService
         );
     }
 
-    /** Reused for atomic trial batches before their first filesystem write. */
+    /** Reused for document batches before their first filesystem write. */
     public function validateUpload(UploadedFile $file): void
     {
         $mime = (string) ($file->getMimeType() ?: $file->getClientMimeType());
@@ -291,7 +291,7 @@ class WorkspaceAssetService
 
             return $asset;
         } finally {
-            if ($localOnly && ! $completed) {
+            if (! $completed && ($localOnly || $source === 'upload')) {
                 Storage::disk($disk)->delete($path);
                 if ($thumbnailDisk && $thumbnailPath) {
                     Storage::disk($thumbnailDisk)->delete($thumbnailPath);

@@ -5,9 +5,19 @@
             @if(session('status'))<div class="border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-950" role="status">{{ session('status') }}</div>@endif
             @if($errors->any())<div class="border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-950" role="alert">{{ $errors->first() }}</div>@endif
 
-            <x-ui.operational-header :title="str($screen)->headline()" :back="['href' => route('managed-website.index'), 'label' => 'Website']" :description="$screen === 'orders' ? 'Native Website Commerce only. Shopify and legacy orders remain separate.' : ($screen === 'customers' ? 'Website customers are separate from your marketing and provider records.' : 'Products and services used by your native Website storefront.')">
-                @if($screen === 'orders')<a class="fb-btn fb-btn-secondary" href="{{ route('managed-website.quotes.index') }}">Quotes</a>@if(app(\App\Services\ManagedWebsite\WebsiteCommerceService::class)->enabledFor($tenant))<a class="fb-btn fb-btn-primary" href="{{ route('managed-website.orders.create') }}">Create draft order</a>@endif
-                @elseif($screen === 'customers')<a class="fb-btn fb-btn-primary" href="{{ route('managed-website.customers.create') }}">Add customer</a>
+            @if($screen === 'orders')
+                <header class="eb-order-head">
+                    <h1>Orders</h1>
+                    <a href="{{ route('managed-website.quotes.index', ['tenant' => $tenant->slug]) }}">Quotes</a>
+                    @if(app(\App\Services\ManagedWebsite\WebsiteCommerceService::class)->enabledFor($tenant))
+                        <a class="primary" href="{{ route('managed-website.orders.create', ['tenant' => $tenant->slug]) }}">Create draft order</a>
+                    @endif
+                </header>
+            @else
+            <x-ui.operational-header :title="str($screen)->headline()" :back="['href' => route('managed-website.index'), 'label' => 'Website']" :description="$screen === 'customers' ? 'Store accounts and verified purchases.' : 'Products and services in your store.'">
+                @if($screen === 'customers')
+                    @if($tenant && auth()->user()?->canAccessMarketing() && app(\App\Services\ManagedWebsite\StoreReadiness::class)->isStore($tenant))<a href="{{ route('marketing.customers', ['tenant' => $tenant->slug]) }}" class="fb-btn fb-btn-secondary">All customers</a>@endif
+                    <a class="fb-btn fb-btn-primary" href="{{ route('managed-website.customers.create') }}">Add customer</a>
                 @else
                     <a class="fb-btn fb-btn-secondary" href="{{ route('managed-website.products.export') }}">Export</a>
                     @if($importsEnabled ?? false)<a class="fb-btn fb-btn-secondary" href="{{ route('managed-website.commerce.imports') }}">Connected imports</a>@endif
@@ -15,6 +25,7 @@
                     @if($isEditorEnabled)<a class="fb-btn fb-btn-primary" href="#new-product">Add product</a>@endif
                 @endif
             </x-ui.operational-header>
+            @endif
 
             @if($screen === 'products')
                 @if($isEditorEnabled)
@@ -35,17 +46,37 @@
 
             @elseif($screen === 'customers')
                 <section class="overflow-hidden border border-zinc-200 bg-white">
-                    <x-ui.operational-toolbar><form class="flex w-full max-w-md gap-2" method="GET" action="{{ route('managed-website.customers.index') }}"><label class="flex-1 text-sm text-zinc-600">Search customers<input name="q" type="search" value="{{ $customerQuery ?? '' }}" class="mt-1 block w-full rounded-md border-zinc-300 text-sm" placeholder="Name, email, or phone"></label><button class="fb-btn fb-btn-secondary mt-6" type="submit">Search</button></form><span class="text-xs text-zinc-500">{{ $customers->total() }} customers</span></x-ui.operational-toolbar>
-                    <div class="overflow-x-auto"><table id="website-customers" class="min-w-full text-left text-sm"><thead class="border-b border-zinc-200 bg-zinc-50 text-xs font-medium text-zinc-500"><tr><th class="px-4 py-3">Customer</th><th class="px-4 py-3">Email</th><th class="px-4 py-3">Phone</th><th class="px-4 py-3">Created</th><th class="px-4 py-3"></th></tr></thead><tbody class="divide-y divide-zinc-100">@forelse($customers as $customer)<tr class="hover:bg-zinc-50"><td class="px-4 py-3 font-medium text-zinc-950">{{ trim($customer->first_name.' '.$customer->last_name) ?: 'Website shopper' }}</td><td class="px-4 py-3 text-zinc-700">{{ $customer->email ?: '—' }}</td><td class="px-4 py-3 text-zinc-700">{{ $customer->phone ?: '—' }}</td><td class="px-4 py-3 text-zinc-500">{{ $customer->created_at->format('M j, Y') }}</td><td class="px-4 py-3 text-right"><a class="text-sm font-medium text-emerald-800 hover:underline" href="{{ route('managed-website.customers.show', $customer) }}">Open</a></td></tr>@empty<tr><td colspan="5"><x-ui.operational-empty-state title="No Website customers yet" description="Customers created here stay separate from marketing and connected platforms." action-label="Add customer" :action-href="route('managed-website.customers.create')" /></td></tr>@endforelse</tbody></table></div>
+                    <x-ui.operational-toolbar><form class="flex w-full max-w-md gap-2" method="GET" action="{{ route('managed-website.customers.index') }}"><input type="hidden" name="tenant" value="{{ $tenant->slug }}"><label class="min-w-0 flex-1 text-sm text-zinc-600">Search customers<input name="q" type="search" value="{{ $customerQuery ?? '' }}" class="mt-1 min-h-11 block w-full rounded-md border-zinc-300 text-sm" placeholder="Name, email, or phone"></label><button class="fb-btn fb-btn-secondary mt-6 min-h-11" type="submit">Search</button></form><span class="text-xs text-zinc-500">{{ $customers->total() }} customers</span></x-ui.operational-toolbar>
+                    <div id="website-customers" class="divide-y divide-zinc-200">
+                        <div class="hidden grid-cols-[1.5fr_1fr_auto] gap-4 bg-zinc-50 px-4 py-3 text-sm font-medium text-zinc-600 sm:grid">
+                            <span>Customer</span><span>Phone</span><span>Last order</span>
+                        </div>
+                        @forelse($customers as $customer)
+                            <a href="{{ route('managed-website.customers.show', ['customer'=>$customer, 'tenant'=>$tenant->slug]) }}"
+                                class="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 px-4 py-3 text-sm text-zinc-700 hover:bg-zinc-50 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-700 sm:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_auto]">
+                                <div class="min-w-0 break-words">
+                                    <strong class="block font-semibold text-emerald-900">{{ trim($customer->first_name.' '.$customer->last_name) ?: 'Website shopper' }}</strong>
+                                    <span class="break-all">{{ $customer->email }}</span>
+                                </div>
+                                <span class="col-start-1 row-start-2 break-all sm:col-start-auto sm:row-start-auto">{{ $customer->phone ?: '' }}</span>
+                                <div class="col-start-2 row-span-2 row-start-1 text-right sm:col-start-auto sm:row-span-1 sm:row-start-auto">
+                                    <span class="block font-medium">{{ $customer->orders_count }} {{ $customer->orders_count === 1 ? 'order' : 'orders' }}</span>
+                                    @if($customer->orders_max_created_at)<time class="text-zinc-500">{{ \Illuminate\Support\Carbon::parse($customer->orders_max_created_at)->format('M j, Y') }}</time>@endif
+                                </div>
+                            </a>
+                        @empty
+                            @if(filled($customerQuery))
+                                <p class="p-5 text-center text-sm">No customers match this search. <a class="font-semibold underline" href="{{ route('managed-website.customers.index', ['tenant'=>$tenant->slug]) }}">Clear search</a></p>
+                            @else
+                                <x-ui.operational-empty-state title="No Website customers yet" description="Add a customer or wait for the first order." action-label="Add customer" :action-href="route('managed-website.customers.create')" />
+                            @endif
+                        @endforelse
+                    </div>
                     <div class="border-t border-zinc-200 px-4 py-3">{{ $customers->links() }}</div>
                 </section>
 
             @else
-                <section class="overflow-hidden border border-zinc-200 bg-white">
-                    <x-ui.operational-toolbar><form class="flex flex-wrap items-end gap-2" method="GET" action="{{ route('managed-website.orders.index') }}"><label class="text-xs font-medium text-zinc-600">Search order<input name="q" value="{{ data_get($filters ?? [], 'q') }}" class="mt-1 block w-36 rounded-md border-zinc-300 text-sm" placeholder="#1001"></label><label class="text-xs font-medium text-zinc-600">Payment<select name="payment" class="mt-1 block rounded-md border-zinc-300 text-sm"><option value="">All</option>@foreach(['pending','paid','failed','partially_refunded','refunded'] as $status)<option value="{{ $status }}" @selected(data_get($filters ?? [], 'payment') === $status)>{{ str($status)->headline() }}</option>@endforeach</select></label><label class="text-xs font-medium text-zinc-600">Fulfillment<select name="fulfillment" class="mt-1 block rounded-md border-zinc-300 text-sm"><option value="">All</option>@foreach(['unfulfilled','partial','fulfilled','cancelled'] as $status)<option value="{{ $status }}" @selected(data_get($filters ?? [], 'fulfillment') === $status)>{{ str($status)->headline() }}</option>@endforeach</select></label><label class="text-xs font-medium text-zinc-600">More filters<select name="risk" class="mt-1 block rounded-md border-zinc-300 text-sm"><option value="">Any risk</option>@foreach(['normal','low','medium','high'] as $status)<option value="{{ $status }}" @selected(data_get($filters ?? [], 'risk') === $status)>{{ str($status)->headline() }} risk</option>@endforeach</select></label><details class="text-xs text-zinc-600"><summary class="mt-3 cursor-pointer font-medium">Advanced</summary><div class="mt-2 flex flex-wrap gap-2"><label>Shipment<select name="shipment" class="mt-1 block rounded-md border-zinc-300 text-sm"><option value="">All</option>@foreach(['pending','label_purchased','in_transit','delivered','failure','voided'] as $status)<option value="{{ $status }}" @selected(data_get($filters ?? [], 'shipment') === $status)>{{ str($status)->headline() }}</option>@endforeach</select></label><label>Source<select name="source" class="mt-1 block rounded-md border-zinc-300 text-sm"><option value="">All</option>@foreach(['native','staff_draft'] as $status)<option value="{{ $status }}" @selected(data_get($filters ?? [], 'source') === $status)>{{ str($status)->headline() }}</option>@endforeach</select></label><label>Review<select name="review" class="mt-1 block rounded-md border-zinc-300 text-sm"><option value="">All</option>@foreach(['none','pending','approved','declined'] as $status)<option value="{{ $status }}" @selected(data_get($filters ?? [], 'review') === $status)>{{ str($status)->headline() }}</option>@endforeach</select></label><label>Exception<select name="exception" class="mt-1 block rounded-md border-zinc-300 text-sm"><option value="">All</option>@foreach(['none','open','resolved'] as $status)<option value="{{ $status }}" @selected(data_get($filters ?? [], 'exception') === $status)>{{ str($status)->headline() }}</option>@endforeach</select></label></div></details><button class="fb-btn fb-btn-secondary" type="submit">Apply</button></form><span class="text-xs text-zinc-500">{{ $orders->total() }} orders</span></x-ui.operational-toolbar>
-                    <div class="overflow-x-auto"><table class="min-w-full text-left text-sm"><thead class="border-b border-zinc-200 bg-zinc-50 text-xs font-medium text-zinc-500"><tr><th class="px-4 py-3">Order</th><th class="px-4 py-3">Date</th><th class="px-4 py-3">Customer</th><th class="px-4 py-3">Payment</th><th class="px-4 py-3">Fulfillment</th><th class="px-4 py-3">Review</th><th class="px-4 py-3 text-right">Total</th></tr></thead><tbody class="divide-y divide-zinc-100">@forelse($orders as $order)<tr class="hover:bg-zinc-50"><td class="px-4 py-3"><a class="font-medium text-emerald-800 hover:underline" href="{{ route('managed-website.orders.show', $order) }}">{{ $order->number }}</a><span class="block text-xs text-zinc-500">{{ str($order->order_status)->headline() }} · {{ str($order->source)->headline() }}</span></td><td class="px-4 py-3 text-zinc-700">{{ $order->created_at->format('M j, Y') }}</td><td class="px-4 py-3 text-zinc-700">{{ data_get($order->customer_snapshot, 'name', '—') }}<span class="block text-xs text-zinc-500">{{ data_get($order->customer_snapshot, 'email') }}</span></td><td class="px-4 py-3"><x-ui.status-badge :tone="$order->payment_status === 'paid' ? 'success' : 'neutral'">{{ str($order->payment_status)->headline() }}</x-ui.status-badge></td><td class="px-4 py-3"><x-ui.status-badge :tone="$order->fulfillment_status === 'fulfilled' ? 'success' : 'warning'">{{ str($order->fulfillment_status)->headline() }}</x-ui.status-badge><span class="ml-1 text-xs text-zinc-500">{{ str($order->fulfillment_method)->headline() }}</span></td><td class="px-4 py-3"><span class="text-xs text-zinc-700">{{ str($order->risk_status)->headline() }} risk</span><span class="block text-xs text-zinc-500">{{ str($order->review_status)->headline() }} review @if($order->exception_status !== 'none') · {{ str($order->exception_status)->headline() }} exception @endif</span></td><td class="px-4 py-3 text-right font-medium text-zinc-900">${{ number_format($order->total_cents / 100, 2) }}</td></tr>@empty<tr><td colspan="7"><x-ui.operational-empty-state title="No native Website orders" description="Draft orders and confirmed Website checkout orders appear here. Shopify orders remain in Shopify." :action-label="app(\App\Services\ManagedWebsite\WebsiteCommerceService::class)->enabledFor($tenant) ? 'Create draft order' : null" :action-href="app(\App\Services\ManagedWebsite\WebsiteCommerceService::class)->enabledFor($tenant) ? route('managed-website.orders.create') : null" /></td></tr>@endforelse</tbody></table></div>
-                    <div class="border-t border-zinc-200 px-4 py-3">{{ $orders->links() }}</div>
-                </section>
+                @include('managed-website.commerce.orders')
             @endif
         </div>
     </flux:main>

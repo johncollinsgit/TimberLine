@@ -14,8 +14,11 @@ class WebsiteOrderNotificationTransport
         $snapshot = $notification->snapshot;
         $messageId = 'website-order-'.$notification->id.'.'.$notification->transition_key.'@'.substr(strrchr($snapshot['from_address'], '@'), 1);
         $mail = new WebsiteOrderUpdateMail($snapshot, $messageId);
-        $preview = clone $mail;
-        $preview->render(); // Hydration mutates Mailable callbacks; do not render the send instance twice.
+        // Mailable::render previews HTML only. Detect either local view failure before the send boundary.
+        $content = $mail->content();
+        foreach ([$content->view, $content->text] as $view) {
+            view($view, ['update' => $snapshot])->render();
+        }
         Mail::mailer($snapshot['mailer']);
 
         return $mail;
