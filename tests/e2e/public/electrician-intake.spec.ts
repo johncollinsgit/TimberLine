@@ -34,6 +34,8 @@ test('public plan consultations and Enterprise pricing require a US business', a
     for (const offer of ['solo', 'signature', 'enterprise']) {
         await page.goto('/platform/contact?intent=walkthrough&offer=' + offer);
         const form = page.locator('.fb-contact-form');
+        expect(await form.evaluate(element => element.closest('[data-reveal], [data-premium-surface]') === null),
+            'The consultation form must stay still while visitors tap its controls').toBe(true);
         if (offer === 'enterprise') {
             await expect(page.getByRole('heading', { name: 'Tell us about your team' })).toBeVisible();
             await expect(page.getByText('Priced per department workspace. Unlimited seats per department.')).toBeVisible();
