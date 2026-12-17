@@ -38,7 +38,7 @@
                         <span class="ms-item">
                             @include('marketplace.partials.sales-image', ['photo'=>$order->itemPhoto($line)])
                             <span><strong>{{ $order->number }} {{ $order->test_mode ? '· TEST' : '' }}</strong><span class="ms-date"> · {{ $date->format('M j, Y') }}</span>
-                            <small>{{ $units }} × {{ $line->title }}</small></span>
+                            <small>{{ $units }} {{ request()->integer('pack') > 0 ? Str::plural('unit', $units).' ·' : '×' }} {{ $line->title }}</small></span>
                         </span>
                         <span><span class="ms-pill">{{ $state === 'review' ? 'Review hold' : ucfirst($state) }}</span></span>
                         <span>{{ $pickups ? ($line->eventPickup?->market?->name ?? $order->pickupDetails()['name'] ?? 'Pickup') : ($order->group_key==='shipping' ? 'Shipping' : 'Pickup') }}</span>
