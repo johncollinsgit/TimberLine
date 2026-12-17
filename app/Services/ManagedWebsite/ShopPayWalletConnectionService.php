@@ -5,6 +5,7 @@ namespace App\Services\ManagedWebsite;
 use App\Models\Tenant;
 use App\Models\TenantSite;
 use App\Models\User;
+use App\Models\WebsitePayment;
 use App\Models\WebsiteShopPayConnection;
 use App\Services\Billing\ShopPayWalletPreflight;
 use App\Services\Tenancy\LandlordOperatorActionAuditService;
@@ -38,11 +39,11 @@ class ShopPayWalletConnectionService
         return strtolower((string) parse_url($url, PHP_URL_SCHEME)).'://'.strtolower((string) parse_url($url, PHP_URL_HOST));
     }
 
-    public function blockers(Tenant $tenant, ?TenantSite $site): array
+    public function blockers(Tenant $tenant, ?TenantSite $site, ?WebsitePayment $attempt = null): array
     {
         $connection = $this->connection($tenant);
         $blockers = [];
-        if (! $site || ! app(WebsiteCommerceService::class)->checkoutReadiness($tenant)['ready']) {
+        if (! $site || ! app(WebsiteCommerceService::class)->checkoutReadiness($tenant, $attempt)['ready']) {
             $blockers[] = 'Finish the native website, payment account and tax setup.';
         }
         if (! config('managed_website.shop_pay_wallet_enabled') || ! in_array((int) $tenant->id, config('managed_website.shop_pay_wallet_tenant_ids', []), true)) {
@@ -68,9 +69,9 @@ class ShopPayWalletConnectionService
         return $blockers;
     }
 
-    public function availableFor(Tenant $tenant, TenantSite $site): bool
+    public function availableFor(Tenant $tenant, TenantSite $site, ?WebsitePayment $attempt = null): bool
     {
-        return $this->connection($tenant)?->enabled === true && $this->blockers($tenant, $site) === [];
+        return $this->connection($tenant)?->enabled === true && $this->blockers($tenant, $site, $attempt) === [];
     }
 
     public function save(Tenant $tenant, User $actor, array $data): WebsiteShopPayConnection

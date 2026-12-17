@@ -139,7 +139,7 @@
                 @endif
 
                 @if($intentValue === 'production')
-                    <p class="fb-contact-summary mb-4" data-public-offer>{{ config('product_surfaces.public_offer.summary') }}</p>
+                    <p class="fb-contact-summary mb-4" data-public-offer>{{ \App\Support\PublicPricing::summary() }}</p>
                 @endif
 
                 <form method="POST" action="{{ route('platform.access-request') }}" class="space-y-4">
@@ -316,6 +316,9 @@
                         </div>
                     </details>
 
+                    @if($intentValue === 'production')
+                        @include('onboarding.partials.us-business')
+                    @endif
                     <div class="fb-start-actions">
                         <button type="submit" class="fb-btn fb-btn-primary fb-start-submit">
                             {{ $content['submit_label'] ?? 'Submit request' }}

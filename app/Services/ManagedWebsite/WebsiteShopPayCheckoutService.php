@@ -402,7 +402,7 @@ class WebsiteShopPayCheckoutService
         }
         $connection = $query->first();
         abort_unless($connection?->enabled, 423, 'Shop Pay was disabled for new payments.');
-        abort_unless(app(ShopPayWalletConnectionService::class)->availableFor($tenant, $site)
+        abort_unless(app(ShopPayWalletConnectionService::class)->availableFor($tenant, $site, $payment)
             && $this->merchant($attempt)->shop_domain === $connection->shop_domain
             && $this->merchant($attempt)->environment === $connection->environment
             && (int) data_get($payment->metadata, 'expires_at') > time() && ! $order->cancelled_at

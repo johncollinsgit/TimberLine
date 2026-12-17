@@ -18,8 +18,8 @@
             <header class="flex flex-wrap items-center justify-between gap-4">
                 <div><h1 class="text-3xl font-bold">{{ $tenant->name }} website</h1><p class="mt-2 text-sm text-zinc-600">Edit your live design. Save changes as a draft, then preview and publish.</p></div>
                 <div class="flex flex-wrap gap-3">
-                    <a href="{{ $publicUrl }}" target="_blank" rel="noopener noreferrer" class="rounded-lg border px-4 py-2 text-sm font-semibold">View live site ↗</a>
-                    <a href="{{ $previewUrl }}" target="_blank" rel="noopener noreferrer" class="rounded-lg border px-4 py-2 text-sm font-semibold">Preview saved draft ↗</a>
+                    <a href="{{ $publicUrl }}" target="_blank" rel="noopener noreferrer" class="rounded-lg border px-4 py-2 text-sm font-semibold">View live site</a>
+                    <a href="{{ $previewUrl }}" target="_blank" rel="noopener noreferrer" class="rounded-lg border px-4 py-2 text-sm font-semibold">Preview saved draft</a>
                     <button form="connected-draft" class="rounded-lg bg-zinc-900 px-4 py-2 text-sm font-semibold text-white">Save draft</button>
                     @if($canPublish)
                     <form action="{{ route('managed-website.connected.publish') }}" method="POST">@csrf<input type="hidden" name="version" value="{{ $site->draft_site_version_id }}"><button class="rounded-lg bg-emerald-800 px-4 py-2 text-sm font-semibold text-white">Publish saved draft</button></form>
@@ -50,7 +50,7 @@
                 <form id="connected-draft" action="{{ route('managed-website.connected.save') }}" method="POST" class="space-y-4">
                     @foreach($manifest['fields'] as $key=>$field) @if($field['group']==='products' || preg_match('/^home_0(1[6-9]|2[0-9]|3[01])$/', $key))<input type="hidden" name="content[{{ $key }}]" value="{{ $content[$key] }}">@endif @endforeach
                     @csrf<input type="hidden" name="version" value="{{ $site->draft_site_version_id }}">
-                    <h2 class="text-xl font-bold">Website content</h2><a class="text-sm font-semibold text-emerald-800 underline" href="{{ route('managed-website.products.index') }}">Manage products & collections →</a>
+                    <h2 class="text-xl font-bold">Website content</h2><a class="text-sm font-semibold text-emerald-800 underline" href="{{ route('managed-website.products.index') }}">Manage products & collections</a>
                     <p class="text-sm text-zinc-600">Save a private draft, then preview and publish. Choose from this website’s existing photos below.</p>
                     @foreach($manifest['groups'] as $group => $label)
                     @continue($group === 'products')

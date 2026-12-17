@@ -6,8 +6,10 @@ use App\Models\FieldServiceJob;
 use App\Models\MarketingProfile;
 use App\Models\Tenant;
 use App\Models\WorkspaceAsset;
+use App\Services\Billing\SelfServiceOffer;
 use App\Services\Billing\SelfServicePurchaseEligibility;
 use App\Services\Onboarding\SelfServiceTrialService;
+use App\Services\Tenancy\TenantModuleAccessResolver;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -21,14 +23,21 @@ class EnforceSelfServiceTrial
         'marketing.customers', 'marketing.customers.data', 'marketing.customers.create', 'marketing.customers.show',
         'field-service.index', 'field-service.jobs.data', 'field-service.jobs.show', 'field-service.jobs.updates', 'field-service.calendar',
         'managed-website.index', 'managed-website.editor', 'managed-website.editor.preview', 'managed-website.editor.preview.site',
-        'managed-website.preview.shop', 'managed-website.preview.product',
+        'managed-website.preview.shop', 'managed-website.preview.product', 'managed-website.catalog.media',
+        'managed-website.products.index', 'managed-website.products.create', 'managed-website.products.edit',
+        'managed-website.collections.index', 'managed-website.collections.create', 'managed-website.collections.edit',
+        'managed-website.themes.download',
         'managed-website.media.index', 'managed-website.thumbnails.show', 'managed-website.history.index',
         'account-help.index', 'account-help.show'];
 
     private const WRITE = ['documents.store', 'documents.links', 'documents.destroy',
         'marketing.customers.store-create', 'marketing.customers.update',
         'field-service.jobs.store', 'field-service.jobs.update', 'field-service.jobs.details.update',
-        'managed-website.create', 'managed-website.setup.save', 'managed-website.themes.apply',
+        'managed-website.create', 'managed-website.setup.save', 'managed-website.themes.apply', 'managed-website.store-launch',
+        'managed-website.themes.import', 'managed-website.themes.restore', 'managed-website.themes.duplicate',
+        'managed-website.themes.rename', 'managed-website.themes.remove', 'managed-website.pages.address', 'managed-website.pages.restore',
+        'managed-website.products.store', 'managed-website.products.update', 'managed-website.products.duplicate',
+        'managed-website.collections.store', 'managed-website.collections.update',
         'managed-website.editor.theme.save', 'managed-website.editor.save', 'managed-website.media.store',
         'managed-website.history.page.restore', 'managed-website.history.site.restore',
         'managed-website.pages.store', 'managed-website.pages.update', 'managed-website.pages.reorder', 'managed-website.pages.destroy'];
@@ -43,11 +52,21 @@ class EnforceSelfServiceTrial
     public function handle(Request $request, Closure $next): Response
     {
         $tenant = $request->attributes->get('current_tenant');
-        if (! $tenant instanceof Tenant || ! $this->trials->unpaidTrialForTenant($tenant)) {
+        if (! $tenant instanceof Tenant) {
             return $next($request);
         }
 
-        return $this->guard($request, $next, $tenant);
+        $trial = $this->trials->unpaidTrialForTenant($tenant);
+        if ($request->routeIs('marketing.customers', 'marketing.customers.*') && (SelfServiceOffer::forTenant($tenant)['key'] ?? null) === 'store') {
+            // The Store trial grants contact screens only. The legacy feed includes purchase and reward metrics.
+            if ($trial) {
+                abort_if($request->routeIs('marketing.customers.data'), 403);
+            } else {
+                abort_unless(app(TenantModuleAccessResolver::class)->canAccess($tenant->id, 'customers'), 403);
+            }
+        }
+
+        return $trial ? $this->guard($request, $next, $tenant) : $next($request);
     }
 
     public function guard(Request $request, Closure $next, Tenant $tenant, bool $lockWrites = true): Response
@@ -75,13 +94,21 @@ class EnforceSelfServiceTrial
         if (in_array($name, ['account-help.store', 'account-help.reply', 'account-help.bud.ask', 'workspace-settings.personal.support'], true) && $request->isMethod('POST')) {
             return $next($request);
         }
+        $trial = $this->trials->status($tenant);
+        foreach (['field-service.' => 'field_service', 'documents.' => 'documents'] as $prefix => $module) {
+            abort_if(str_starts_with($name, $prefix) && ! in_array($module, $trial['private_modules'] ?? [], true),
+                423, 'This Branch is outside your trial.');
+        }
         if (in_array($request->method(), ['GET', 'HEAD'], true)) {
             abort_unless(self::allowsReadRoute($name), 423, 'This feature is available after you activate your plan.');
+            abort_if(in_array($name, ['managed-website.products.create', 'managed-website.products.edit',
+                'managed-website.collections.create', 'managed-website.collections.edit'], true)
+                && ! $this->trials->activeForTenant($tenant), 423, 'Activate a plan to edit your saved catalog.');
+
             abort_if($name === 'marketing.customers.create' && ! $this->trials->activeForTenant($tenant), 423, 'Activate your plan to add customers. Your private work is saved.');
 
             return $next($request);
         }
-        $trial = $this->trials->status($tenant);
         abort_unless($trial['can_edit_private'] && in_array($name, self::WRITE, true), 423, 'Activate your plan to continue. Your private work is saved.');
         foreach (['sync_shopify', 'create_shopify_customer', 'issue_reward_now', 'send_email', 'send_sms', 'notify_customer'] as $field) {
             abort_if($request->boolean($field), 423, 'Connected services require an active plan.');

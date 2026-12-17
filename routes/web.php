@@ -810,7 +810,7 @@ Route::get('/workspace-brand-assets/{profile}/{slot}', [TenantBrandController::c
     ->name('tenant.brand.assets.show');
 
 Route::post('/website/forms/{page}', [ManagedWebsiteController::class, 'submitForm'])
-    ->middleware('throttle:6,1')
+    ->middleware('throttle:6,1,store-contact:')
     ->name('managed-website.forms.submit');
 
 Route::get('/website-catalog-media/{media}', [\App\Http\Controllers\WebsiteCatalogController::class, 'media'])->name('managed-website.catalog.media');
@@ -825,24 +825,26 @@ Route::get('/website-thumbnail-source/{siteVersion}/{pageVersion}', [ManagedWebs
 // intentionally do not share any Shopify or legacy Order route/model.
 Route::get('/shop', [WebsiteCommerceController::class, 'shop'])->name('managed-website.store.index');
 Route::get('/products/{handle}', [WebsiteCommerceController::class, 'showProduct'])->name('managed-website.store.products.show');
-Route::post('/products/{handle}/quote', [WebsiteCommerceController::class, 'requestQuote'])->middleware('throttle:6,1')->name('managed-website.store.products.quote');
+Route::post('/products/{handle}/quote', [WebsiteCommerceController::class, 'requestQuote'])->middleware('throttle:6,1,store-quote:')->name('managed-website.store.products.quote');
 Route::get('/cart', [WebsiteCommerceController::class, 'cart'])->name('managed-website.store.cart');
+require __DIR__.'/store-reviews.php';
+require __DIR__.'/store-wishlist.php';
 Route::get('/account', [WebsiteShopperAccountController::class, 'index'])->name('managed-website.store.account');
-Route::post('/account/link', [WebsiteShopperAccountController::class, 'requestLink'])->middleware('throttle:5,1')->name('managed-website.store.account.link');
-Route::get('/account/verify/{token}', [WebsiteShopperAccountController::class, 'verify'])->middleware('throttle:20,1')->name('managed-website.store.account.verify');
-Route::post('/account/verify/{token}', [WebsiteShopperAccountController::class, 'consume'])->middleware('throttle:20,1')->name('managed-website.store.account.consume');
+Route::post('/account/link', [WebsiteShopperAccountController::class, 'requestLink'])->middleware('throttle:5,1,store-account-link:')->name('managed-website.store.account.link');
+Route::get('/account/verify/{token}', [WebsiteShopperAccountController::class, 'verify'])->middleware('throttle:20,1,store-account-verify:')->name('managed-website.store.account.verify');
+Route::post('/account/verify/{token}', [WebsiteShopperAccountController::class, 'consume'])->middleware('throttle:20,1,store-account-verify:')->name('managed-website.store.account.consume');
 Route::post('/account/logout', [WebsiteShopperAccountController::class, 'logout'])->name('managed-website.store.account.logout');
-Route::post('/account/profile', [WebsiteShopperAccountController::class, 'updateProfile'])->middleware('throttle:20,1')->name('managed-website.store.account.profile');
+Route::post('/account/profile', [WebsiteShopperAccountController::class, 'updateProfile'])->middleware('throttle:20,1,store-account-profile:')->name('managed-website.store.account.profile');
 Route::get('/account/orders/{number}', [WebsiteShopperAccountController::class, 'order'])->name('managed-website.store.account.orders.show');
-Route::post('/cart/items/{variant}', [WebsiteCommerceController::class, 'addCartItem'])->middleware('throttle:30,1')->name('managed-website.store.cart.items.store');
-Route::post('/cart/lines/{item}', [WebsiteCommerceController::class, 'updateCartItem'])->middleware('throttle:30,1')->name('managed-website.store.cart.lines.update');
-Route::post('/checkout/website/resume', [WebsiteCommerceController::class, 'resumeCheckout'])->middleware('throttle:10,1')->name('managed-website.store.checkout.resume');
-Route::post('/checkout/website/cancel', [WebsiteCommerceController::class, 'cancelCheckout'])->middleware('throttle:10,1')->name('managed-website.store.checkout.cancel');
-Route::post('/checkout/website', [WebsiteCommerceController::class, 'checkout'])->middleware('throttle:10,1')->name('managed-website.store.checkout');
-Route::get('/checkout/website/shop-pay/{uuid}', [\App\Http\Controllers\WebsiteShopPayController::class, 'show'])->whereUuid('uuid')->middleware('throttle:60,1')->name('managed-website.store.shop-pay');
-Route::post('/checkout/website/shop-pay/{uuid}', [\App\Http\Controllers\WebsiteShopPayController::class, 'event'])->whereUuid('uuid')->middleware('throttle:30,1')->name('managed-website.store.shop-pay.event');
-Route::post('/webhooks/website-shop-pay', [\App\Http\Controllers\WebsiteShopPayController::class, 'webhook'])->withoutMiddleware([VerifyCsrfToken::class])->middleware('throttle:120,1')->name('managed-website.store.shop-pay.webhook');
-Route::post('/cart/shipping-rates', [WebsiteCommerceController::class, 'shippingRates'])->middleware('throttle:10,1')->name('managed-website.store.shipping-rates');
+Route::post('/cart/items/{variant}', [WebsiteCommerceController::class, 'addCartItem'])->middleware('throttle:30,1,store-cart:')->name('managed-website.store.cart.items.store');
+Route::post('/cart/lines/{item}', [WebsiteCommerceController::class, 'updateCartItem'])->middleware('throttle:30,1,store-cart:')->name('managed-website.store.cart.lines.update');
+Route::post('/checkout/website/resume', [WebsiteCommerceController::class, 'resumeCheckout'])->middleware('throttle:10,1,store-checkout:')->name('managed-website.store.checkout.resume');
+Route::post('/checkout/website/cancel', [WebsiteCommerceController::class, 'cancelCheckout'])->middleware('throttle:10,1,store-checkout:')->name('managed-website.store.checkout.cancel');
+Route::post('/checkout/website', [WebsiteCommerceController::class, 'checkout'])->middleware('throttle:10,1,store-checkout:')->name('managed-website.store.checkout');
+Route::get('/checkout/website/shop-pay/{uuid}', [\App\Http\Controllers\WebsiteShopPayController::class, 'show'])->whereUuid('uuid')->middleware('throttle:60,1,store-wallet-view:')->name('managed-website.store.shop-pay');
+Route::post('/checkout/website/shop-pay/{uuid}', [\App\Http\Controllers\WebsiteShopPayController::class, 'event'])->whereUuid('uuid')->middleware('throttle:30,1,store-wallet:')->name('managed-website.store.shop-pay.event');
+Route::post('/webhooks/website-shop-pay', [\App\Http\Controllers\WebsiteShopPayController::class, 'webhook'])->withoutMiddleware([VerifyCsrfToken::class])->middleware('throttle:120,1,store-wallet-events:')->name('managed-website.store.shop-pay.webhook');
+Route::post('/cart/shipping-rates', [WebsiteCommerceController::class, 'shippingRates'])->middleware('throttle:10,1,store-shipping-quotes:')->name('managed-website.store.shipping-rates');
 Route::get('/checkout/website/success', [WebsiteCommerceController::class, 'success'])->name('managed-website.store.success');
 Route::domain(config('tenancy.domains.canonical.landlord_host'))->prefix('connected-website/carolina-barrel/invoices')
     ->middleware(\App\Http\Middleware\ProtectConnectedInvoiceResponse::class)
@@ -857,8 +859,8 @@ Route::post('/invoices/{token}/accept', [\App\Http\Controllers\WebsiteInvoicePay
 Route::post('/invoices/{token}/pay', [\App\Http\Controllers\WebsiteInvoicePaymentController::class, 'pay'])->middleware('throttle:10,1')->name('website-invoices.public.pay');
 Route::post('/invoices/{token}/refresh', [\App\Http\Controllers\WebsiteInvoicePaymentController::class, 'refresh'])->middleware('throttle:10,1')->name('website-invoices.public.refresh');
 Route::get('/orders/track', [\App\Http\Controllers\WebsiteOrderTrackingController::class, 'show'])->middleware('throttle:60,1')->name('managed-website.store.tracking');
-Route::post('/webhooks/website-stripe', [WebsiteCommerceController::class, 'webhook'])->withoutMiddleware([VerifyCsrfToken::class])->middleware('throttle:120,1')->name('managed-website.store.webhook');
-Route::post('/webhooks/website-easypost', [WebsiteCommerceController::class, 'shippingWebhook'])->withoutMiddleware([VerifyCsrfToken::class])->middleware('throttle:120,1')->name('managed-website.store.shipping-webhook');
+Route::post('/webhooks/website-stripe', [WebsiteCommerceController::class, 'webhook'])->withoutMiddleware([VerifyCsrfToken::class])->middleware('throttle:120,1,store-stripe-events:')->name('managed-website.store.webhook');
+Route::post('/webhooks/website-easypost', [WebsiteCommerceController::class, 'shippingWebhook'])->withoutMiddleware([VerifyCsrfToken::class])->middleware('throttle:120,1,store-carrier-events:')->name('managed-website.store.shipping-webhook');
 Route::post('/webhooks/subscriptions/{publicId}', \App\Http\Controllers\SubscriptionProviderWebhookController::class)
     ->whereUuid('publicId')->withoutMiddleware([VerifyCsrfToken::class])->middleware('throttle:120,1')
     ->name('subscriptions.provider.webhook');
@@ -866,12 +868,12 @@ Route::post('/webhooks/bouncie', [FleetTrackingWebhookController::class, 'bounci
 
 Route::prefix('signup/classes/{tenant:slug}')
     ->name('public.classes.')
-    ->middleware('throttle:60,1')
+    ->middleware('throttle:60,1,class-pages:')
     ->group(function (): void {
         Route::get('/', [PublicClassSignupController::class, 'index'])->name('index');
         Route::get('/{class}', [PublicClassSignupController::class, 'show'])->name('show');
         Route::post('/{class}', [PublicClassSignupController::class, 'store'])
-            ->middleware('throttle:10,1')
+            ->middleware('throttle:10,1,class-signup:')
             ->name('store');
     });
 
@@ -953,6 +955,10 @@ Route::middleware(['auth', 'verified'])->group(function () {
             Route::post('/connected/restore', [\App\Http\Controllers\ConnectedWebsiteController::class, 'restore'])->name('connected.restore');
             Route::post('/', [ManagedWebsiteController::class, 'create'])->name('create');
             Route::post('/setup', [ManagedWebsiteController::class, 'saveSetup'])->name('setup.save');
+            Route::post('/store-launch', \App\Http\Controllers\StoreLaunchController::class)->middleware('throttle:20,1')->name('store-launch');
+            Route::get('/store-reviews', [\App\Http\Controllers\WebsiteProductReviewController::class, 'index'])->name('store-reviews.index');
+            Route::post('/store-reviews/{review}', [\App\Http\Controllers\WebsiteProductReviewController::class, 'moderate'])
+                ->whereNumber('review')->middleware('throttle:30,1')->name('store-reviews.moderate');
             Route::post('/mobile-previewed', [ManagedWebsiteController::class, 'markMobilePreviewed'])->name('mobile-previewed');
             Route::get('/leads', [ManagedWebsiteController::class, 'leads'])->name('leads.index');
             Route::get('/services', [WebsiteCommerceController::class, 'services'])->name('services.index');
@@ -979,6 +985,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
             Route::get('/media', [ManagedWebsiteController::class, 'media'])->name('media.index');
             Route::post('/media', [ManagedWebsiteController::class, 'storeMedia'])->name('media.store');
             Route::get('/thumbnails/{siteVersion}', [ManagedWebsiteController::class, 'showThumbnail'])->name('thumbnails.show');
+            require __DIR__.'/store-catalog.php';
+            require __DIR__.'/store-themes.php';
+            require __DIR__.'/store-inbox.php';
             Route::get('/products', [\App\Http\Controllers\WebsiteCatalogController::class, 'index'])->name('products.index');
             Route::get('/products/create', [\App\Http\Controllers\WebsiteCatalogController::class, 'create'])->name('products.create');
             Route::get('/products/{product}/edit', [\App\Http\Controllers\WebsiteCatalogController::class, 'edit'])->name('products.edit');
@@ -1388,6 +1397,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
             Route::post('/{action}/snooze', 'snooze')->name('snooze');
         });
 
+    require __DIR__.'/sales-channels.php';
+
     Route::middleware(['role:admin,manager,marketing_manager', 'tenant.access', 'module:workflow_automations'])
         ->prefix('workflows')
         ->name('workflows.')
@@ -1634,6 +1645,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->name('marketing.')
         ->group(function (): void {
             Route::get('/modules', [MarketingModuleStoreController::class, 'index'])->name('modules');
+            Route::put('/modules/{moduleKey}/menu', [MarketingModuleStoreController::class, 'menu'])
+                ->where('moduleKey', '[a-z0-9_]+')->name('modules.menu');
         });
 
     // Marketing
@@ -1642,6 +1655,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->name('marketing.')
         ->group(function () {
             Route::middleware(['tenant.access'])->group(function (): void {
+                require __DIR__.'/advanced-diagnostics.php';
                 Route::get('/results', [MarketingResultsController::class, 'show'])
                     ->middleware('module:reporting')
                     ->name('results');
@@ -1651,6 +1665,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
                 Route::post('/customers/bulk-archive', [MarketingCustomersController::class, 'bulkArchive'])->name('customers.bulk-archive');
                 Route::get('/customers/create', [MarketingCustomersController::class, 'create'])->name('customers.create');
                 Route::post('/customers/create', [MarketingCustomersController::class, 'storeCreate'])->name('customers.store-create');
+                Route::post('/customers/import/preview', [MarketingCustomersController::class, 'previewContacts'])->name('customers.import.preview');
+                Route::post('/customers/import', [MarketingCustomersController::class, 'importContacts'])->name('customers.import');
+                Route::get('/customers/export.csv', [MarketingCustomersController::class, 'exportContacts'])->name('customers.export');
                 Route::get('/customers/{marketingProfile}', [MarketingCustomersController::class, 'show'])->name('customers.show');
                 Route::get('/customers/{marketingProfile}/email-deliveries/export', [MarketingCustomersController::class, 'exportEmailDeliveries'])
                     ->name('customers.email-deliveries.export');
@@ -1665,7 +1682,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
                 Route::post('/customers/{marketingProfile}/candle-cash/redemptions/{redemption}/cancel', [MarketingCustomersController::class, 'cancelCandleCashRedemption'])
                     ->name('customers.candle-cash.redemptions.cancel');
             });
-            Route::middleware(['role:admin,marketing_manager'])->group(function (): void {
+            Route::middleware(['role:admin,marketing_manager', \App\Http\Middleware\EnsureStoreMarketingAccess::class])->group(function (): void {
                 Route::get('/', [MarketingPagesController::class, 'show'])
                     ->defaults('section', 'overview')
                     ->name('overview');
@@ -2814,6 +2831,10 @@ Route::any('/{managedWebsiteFallbackPath}', function (Request $request, ManagedW
 
     $payload = $managedWebsites->publicPage($context->tenant, $request->path());
     abort_unless($payload !== null && $managedWebsites->publicHostAllowed($payload['site'], $request->getHost()), 404);
+
+    if (isset($payload['redirect'])) {
+        return redirect()->to($payload['redirect'], 301);
+    }
 
     return view('managed-website.public', $payload + ['tenant' => $context->tenant]);
 })->where('managedWebsiteFallbackPath', '.*')

@@ -93,7 +93,7 @@ test('every business template provisions its selected preset without charging or
         SelfServiceTemplateSelectionService::SESSION_KEY => $key,
         BranchSelectionService::SESSION_KEY => $templates->branches($key),
     ])->post(route('workspace.first-login.store'), [
-        'workspace_name' => 'Template '.$key, 'template_key' => 'law', 'start_path' => 'self',
+        'us_business' => '1', 'workspace_name' => 'Template '.$key, 'template_key' => 'law', 'start_path' => 'self',
     ])->assertSessionHasNoErrors()->assertRedirect();
     $tenant = $user->fresh()->tenants()->firstOrFail();
     expect($user->fresh()->onboarding_guide_answers['business_template'])->toBe($key)

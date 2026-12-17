@@ -3,7 +3,7 @@
         <div class="mx-auto max-w-6xl space-y-5 pb-12">
             @include('managed-website.catalog.nav')
             <header>
-                <a href="{{ route('managed-website.products.index') }}" class="text-sm text-zinc-500">← Products</a>
+                <a href="{{ route('managed-website.products.index') }}" class="text-sm text-zinc-500" data-return-link>Products</a>
                 <h1 class="mt-2 text-3xl font-bold">Shipping weights</h1>
                 <p class="mt-2 text-sm text-zinc-600">Add the weight of one item, including its retail packaging. Box and packing material weights belong in your package setup.</p>
             </header>

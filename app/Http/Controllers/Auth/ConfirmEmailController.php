@@ -45,6 +45,7 @@ class ConfirmEmailController extends Controller
 
         return response()->view('pages::auth.email-confirmed', [
             'signedInAsDifferentAccount' => $request->user() !== null,
+            'pendingSetup' => $user->requested_via === 'self_service_registration' && $user->role === 'self_service_pending',
         ])->header('Cache-Control', 'no-store, private');
     }
 }

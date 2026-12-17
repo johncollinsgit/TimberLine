@@ -179,6 +179,13 @@ test('export guided settings browser fixtures', function () {
         $response = $this->actingAs($newOwner)->get(route('workspace.first-login'))->assertOk();
         file_put_contents($directory.'/new-owner-'.$name.'.html', $response->getContent());
     }
+    config(['self_service.registration_enabled' => true]);
+    $merchant = User::factory()->create([
+        'role' => 'self_service_pending', 'is_active' => true, 'email_verified_at' => now(),
+        'requested_via' => 'self_service_registration', 'onboarding_guide_answers' => ['store_start' => true],
+    ]);
+    $response = $this->actingAs($merchant)->get(route('workspace.first-login'))->assertOk();
+    file_put_contents($directory.'/new-merchant.html', $response->getContent());
     [$tenant, $user] = workspaceSettingsFixture();
     TenantModuleEntitlement::create(['tenant_id' => $tenant->id, 'module_key' => 'field_service', 'enabled_status' => 'enabled', 'availability_status' => 'available', 'billing_status' => 'included']);
     settingsSaveProfile($this, $tenant, $user, ['step' => 'business', 'category' => 'field_service', 'specialty' => 'Electrical']);

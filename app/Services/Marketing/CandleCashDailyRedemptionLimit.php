@@ -22,7 +22,7 @@ class CandleCashDailyRedemptionLimit
         ];
     }
 
-    public function status(MarketingProfile $profile, bool $usesOnly = false, ?int $exceptRedemptionId = null): array
+    public function status(MarketingProfile $profile, bool $usesOnly = false, ?int $exceptRedemptionId = null, bool $lock = false): array
     {
         $rules = $this->rules($profile->tenant_id);
         if ($rules['maximum'] === 0) {
@@ -51,7 +51,8 @@ class CandleCashDailyRedemptionLimit
                         $legacy->whereNull('issued_at')->where('created_at', '>=', $startUtc)->where('created_at', '<', $endUtc);
                     });
                 }
-            })->count();
+            })->when($lock, fn (Builder $query) => $query->lockForUpdate())
+            ->limit($rules['maximum'])->get(['id'])->count();
 
         return ['reached' => $count >= $rules['maximum'], 'reset_at' => $endUtc->toIso8601String(), ...$rules];
     }

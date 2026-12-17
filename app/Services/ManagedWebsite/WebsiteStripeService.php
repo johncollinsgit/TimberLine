@@ -13,6 +13,9 @@ class WebsiteStripeService
 {
     public const API_VERSION = '2025-06-30.basil';
 
+    // Match the invoice floor. Future tax cannot be relied on to meet the minimum.
+    public const MINIMUM_USD_CENTS = 50;
+
     public function client(?WebsitePayment $payment = null): PendingRequest
     {
         if ($payment) {

@@ -47,7 +47,7 @@ class WebsiteLabelController extends Controller
         $tenant = $this->tenant($request, $shipment);
         $profiles = app(WebsitePrintProfileService::class)->profiles($tenant, $request->user());
         $history = $shipment->events()->forTenantId($tenant->id)->whereIn('event_type', ['label_print_requested', 'label_print_result'])->latest('id')->limit(40)->get();
-        $printable = data_get($shipment->parcel, '_native.buy_state') === 'purchased' && ! data_get($shipment->parcel, '_native.retired', false);
+        $printable = app(WebsiteLabelDocumentService::class)->canPrint($shipment);
         $requestId = (string) Str::uuid();
 
         return view('managed-website.printing.label', compact('tenant', 'shipment', 'profiles', 'history', 'printable', 'requestId'));

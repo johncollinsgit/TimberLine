@@ -9,10 +9,12 @@ use App\Models\AutomationWorkflowRunItem;
 use App\Models\AutomationWorkflowRunStep;
 use App\Models\AutomationWorkflowVersion;
 use App\Models\IntegrationConnection;
+use App\Models\Tenant;
 use App\Models\User;
 use App\Services\Automation\V2\WorkflowComponentCatalog;
 use App\Services\Automation\V2\WorkflowRunItemExecutionService;
 use App\Services\Automation\V2\WorkflowStudioRuntimeAccess;
+use App\Services\Integrations\ShopifyChannelAccess;
 use Illuminate\Support\Facades\DB;
 use Throwable;
 
@@ -291,7 +293,24 @@ class WorkflowProductService
         return $run->fresh('steps');
     }
 
-    public function pauseForProvider(int $tenantId, string $provider, ?User $actor = null): int
+    /** Revoke one local connection and pause only workflows bound to that account. */
+    public function disconnectShopify(int $tenantId, int $connectionId, User $actor): int
+    {
+        return DB::transaction(function () use ($tenantId, $connectionId, $actor) {
+            Tenant::query()->lockForUpdate()->findOrFail($tenantId);
+            $connection = IntegrationConnection::query()->forTenantId($tenantId)->where('provider', 'shopify')
+                ->where('status', '!=', IntegrationConnection::STATUS_DISCONNECTED)->lockForUpdate()->findOrFail($connectionId);
+            if (data_get($connection->metadata, 'additional_shopify_channel')) {
+                abort_unless(app(ShopifyChannelAccess::class)->canManage($tenantId, $actor), 403);
+            }
+            $implicit = ShopifyChannelAccess::implicitConnection($tenantId)?->is($connection) ?? false;
+            $this->commerceConnections->disconnect($connection);
+
+            return $this->pauseForProvider($tenantId, 'shopify', $actor, $connectionId, $implicit);
+        }, 3);
+    }
+
+    public function pauseForProvider(int $tenantId, string $provider, ?User $actor = null, ?int $connectionId = null, bool $implicit = false): int
     {
         $workflows = AutomationWorkflow::query()->forAllTenants()
             ->where('tenant_id', $tenantId)
@@ -310,7 +329,7 @@ class WorkflowProductService
 
         $paused = 0;
         foreach ($workflows as $workflow) {
-            $didPause = DB::transaction(function () use ($workflow, $provider, $actor): bool {
+            $didPause = DB::transaction(function () use ($workflow, $provider, $actor, $connectionId, $implicit): bool {
                 $locked = AutomationWorkflow::query()
                     ->forAllTenants()
                     ->where('tenant_id', $workflow->tenant_id)
@@ -323,6 +342,11 @@ class WorkflowProductService
 
                 $before = $this->snapshot($locked);
                 $publishedDefinition = $locked->publishedVersion()->first()?->definition;
+                if ($connectionId !== null && ! $this->definitionUsesProvider(
+                    (array) ($publishedDefinition ?? $locked->draft_definition), $provider, $connectionId, $implicit
+                )) {
+                    return false;
+                }
                 $isV2 = (int) data_get($publishedDefinition, 'schema_version', 1) === 2;
                 $locked->forceFill([
                     'status' => AutomationWorkflow::STATUS_PAUSED,
@@ -458,7 +482,8 @@ class WorkflowProductService
         $connectionId = (int) data_get($workflow->draft_definition, $path, 0);
         $query = IntegrationConnection::query()->forTenantId((int) $workflow->tenant_id)
             ->where('provider', $provider)->where('status', IntegrationConnection::STATUS_CONNECTED);
-        $connection = $connectionId > 0 ? $query->whereKey($connectionId)->first() : $query->latest('connected_at')->first();
+        $connection = $connectionId > 0 ? $query->whereKey($connectionId)->first()
+            : ($provider === 'shopify' ? ShopifyChannelAccess::implicitConnection((int) $workflow->tenant_id) : $query->latest('connected_at')->first());
         if (! $connection) {
             throw new AutomationWorkflowException('Choose an active '.str($provider)->replace('_', ' ')->headline().' connection before testing.');
         }
@@ -475,7 +500,15 @@ class WorkflowProductService
         $isAuthFailure = ! $ok && preg_match('/\b(401|403|unauthori[sz]ed|invalid[_ ]grant|authentication|credential|access token|refresh token|reconnect)\b/i', (string) $error) === 1;
 
         foreach ($providers as $provider) {
-            $connection = IntegrationConnection::query()->forTenantId((int) $workflow->tenant_id)->where('provider', $provider)->first();
+            $query = IntegrationConnection::query()->forTenantId((int) $workflow->tenant_id)->where('provider', $provider);
+            if ($provider === 'shopify') {
+                $path = data_get($definition, 'trigger.provider') === $provider ? 'trigger.connection_id' : 'action.connection_id';
+                $id = (int) data_get($definition, $path);
+                $connection = $id ? $query->where('status', IntegrationConnection::STATUS_CONNECTED)->find($id)
+                    : ShopifyChannelAccess::implicitConnection((int) $workflow->tenant_id);
+            } else {
+                $connection = $query->first();
+            }
             if (! $connection) {
                 continue;
             }
@@ -511,23 +544,26 @@ class WorkflowProductService
     }
 
     /** @param array<string,mixed> $definition */
-    protected function definitionUsesProvider(array $definition, string $provider): bool
+    protected function definitionUsesProvider(array $definition, string $provider, ?int $connectionId = null, bool $implicit = false): bool
     {
+        $matches = static function (array $step) use ($connectionId, $implicit): bool {
+            $selected = (int) ($step['connection_id'] ?? 0);
+
+            return $connectionId === null || ($selected === 0 ? $implicit : $selected === $connectionId);
+        };
         if ((int) ($definition['schema_version'] ?? 0) !== 2) {
-            return in_array($provider, [
-                (string) data_get($definition, 'trigger.provider'),
-                (string) data_get($definition, 'action.provider'),
-            ], true);
+            return (data_get($definition, 'trigger.provider') === $provider && $matches((array) $definition['trigger']))
+                || (data_get($definition, 'action.provider') === $provider && $matches((array) $definition['action']));
         }
 
-        $uses = function (mixed $step) use ($provider): bool {
+        $uses = function (mixed $step) use ($provider, $matches): bool {
             if (! is_array($step)) {
                 return false;
             }
 
             $component = $this->v2Catalog->component((string) ($step['component_key'] ?? ''));
 
-            return (string) ($component['provider'] ?? '') === $provider;
+            return (string) ($component['provider'] ?? '') === $provider && $matches($step);
         };
         if ($uses($definition['trigger'] ?? null)) {
             return true;

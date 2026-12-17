@@ -11,7 +11,11 @@
         <div class="grid gap-6 lg:grid-cols-2">
             <section class="rounded-[20px] border border-zinc-200 bg-white p-6">
                 <h2 class="text-lg font-semibold">Ask Bud</h2>
-                <p class="mt-2 text-sm text-zinc-600">Included setup guidance. Ask Everbranch about {{ $supportTenant->name }}. If Bud needs help, your question goes to the support team.</p>
+                @if((\App\Services\Billing\SelfServiceOffer::forTenant($supportTenant)['key'] ?? null) === 'store')
+                    <p class="mt-2 text-sm text-zinc-600">Ask Bud how to use Store. Account help and bug reports are included. We’ll quote custom work before you approve it.</p>
+                @else
+                    <p class="mt-2 text-sm text-zinc-600">Included setup guidance. Ask Everbranch about {{ $supportTenant->name }}. If Bud needs help, your question goes to the support team.</p>
+                @endif
                 <form method="post" action="{{ route('account-help.bud.ask', $helpParams) }}" class="mt-5 space-y-4">
                     @csrf
                     <label class="block text-sm font-medium" for="help-workflow">Working on</label>

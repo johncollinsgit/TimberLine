@@ -27,7 +27,7 @@ beforeEach(function (): void {
         'requested_via' => 'self_service_registration', 'onboarding_guide_answers' => ['business_template' => 'generic'],
     ]);
     $this->actingAs($this->owner)->post(route('workspace.first-login.store'), [
-        'workspace_name' => 'Private trial unrelated to example data', 'template_key' => 'generic', 'start_path' => 'self',
+        'us_business' => '1', 'workspace_name' => 'Private trial unrelated to example data', 'template_key' => 'generic', 'start_path' => 'self',
     ])->assertRedirect();
     $this->tenant = $this->owner->tenants()->sole();
     $this->actingAs($this->owner->refresh());

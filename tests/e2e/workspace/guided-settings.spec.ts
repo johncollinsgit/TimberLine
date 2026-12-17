@@ -98,6 +98,20 @@ test('new owner resumes a saved questionnaire and only saves an account draft', 
 });
 
 
+test('new merchants explicitly confirm their US business before creating a workspace', async ({ page }) => {
+    const { errors, writes } = await settingsFixture(page, 'new-merchant');
+    const confirmation = page.getByRole('checkbox', { name: 'My business is based in the United States.' });
+    await expect(confirmation).not.toBeChecked();
+    await page.locator('input[name="workspace_name"]').fill('Fictional Bay Studio');
+    await expect(confirmation).toHaveJSProperty('required', true);
+    expect(await confirmation.evaluate((input: HTMLInputElement) => input.form!.checkValidity())).toBe(false);
+    await page.getByText('My business is based in the United States.', { exact: true }).click();
+    await expect(confirmation).toBeChecked();
+    expect(await confirmation.evaluate((input: HTMLInputElement) => input.form!.checkValidity())).toBe(true);
+    expect(writes).toEqual([]);
+    expect(errors).toEqual([]);
+});
+
 test('the alternate first-login page also restores saved answers and reports draft saves', async ({ page }) => {
     const {errors,writes} = await settingsFixture(page, 'new-owner-page');
     await expect(page.locator('input[name="workspace_name"]')).toHaveValue('Fictional Artisan Studio');

@@ -5,3 +5,55 @@
 /* Canvas selections mirror the inspected Website element without adding a second UI. */
 .eb-tree__fixed{cursor:pointer}.eb-tree__fixed:hover,.eb-tree__fixed:focus-visible{background:#f3f7f7;outline:0}.eb-item.is-selected{border-color:#2586d7;box-shadow:0 0 0 2px #d8ecff}.eb-items__hint{color:var(--eb-muted);font-size:11px;line-height:1.5;margin:0 0 10px}
 .eb-inspector .eb-photo{border-top:1px solid var(--eb-line);grid-column:1/-1;margin-top:10px;padding-top:14px}.eb-inspector-items{display:grid;gap:6px;margin-bottom:10px}.eb-inspector-items button{align-items:center;background:#f7faf8;border:1px solid #d7e2dc;border-radius:9px;color:#294e3f;cursor:pointer;display:flex;gap:9px;min-height:44px;padding:8px;text-align:left;width:100%}.eb-inspector-items button[aria-pressed=true]{border-color:#267361;background:#edf6ee}.eb-inspector-items button:focus-visible{outline:3px solid #287b68;outline-offset:2px}.eb-inspector-items img{border-radius:6px;height:38px;object-fit:cover;width:44px}.eb-inspector-items span{flex:1;font-size:12px;min-width:0;overflow-wrap:anywhere}.eb-inspector-items small{font-size:11px}.eb-inspector .eb-text-button,.eb-inspector .eb-delete{min-height:44px;padding:9px}.eb-inspector .eb-photo__grid img{height:auto}.eb-inspector .eb-photo__preview img{height:150px}@media(max-width:700px){.eb-add-section{display:flex;min-height:44px}.eb-editor-top .eb-icon,.eb-editor-top .eb-button,.eb-tabs button{min-height:44px}.eb-icon{width:44px}.eb-tree__fixed{display:flex;min-height:44px}}
+
+.eb-arrange {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+  padding: 12px 14px 0;
+}
+.eb-arrange span { grid-column: 1/-1; font-size: 13px; font-weight: 700; }
+.eb-arrange button, .eb-panel-jump {
+  border: 1px solid #cfd8d7;
+  border-radius: 8px;
+  background: white;
+  color: #164c55;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 650;
+  min-height: 44px;
+  padding: 4px;
+}
+.eb-arrange button:disabled, .eb-add-section:disabled { cursor: default; opacity: .5; }
+.eb-panel-jump { display: none; }
+.eb-editor-top__right { flex-wrap: wrap; }
+@media (max-width: 1050px) {
+  .eb-editor-top { flex-wrap: wrap; gap: 5px; }
+  .eb-editor-top__left { max-width: 100%; flex-wrap: wrap; }
+}
+@media (max-width: 700px) {
+  .eb-editor-top { position: static; padding: 6px 10px; }
+  .eb-editor-top__left, .eb-editor-top__right { gap: 5px; }
+  .eb-editor-title strong { display: none; }
+  .eb-page-picker { flex: 1; min-width: 0; }
+  .eb-page-picker select { appearance: auto; padding: 4px; min-height: 44px; max-width: 100%; width: 100%; }
+  .eb-editor-top .eb-button { flex: auto; padding: 5px 8px; font-size: 13px; }
+  .eb-save { overflow-wrap: anywhere; font-size: 13px; }
+  .eb-tree { display: grid; grid-template-columns: auto auto auto; gap: 4px; min-width: 0; }
+  .eb-tabs, .eb-tree__sections, .eb-add-section, .eb-theme-tree { grid-column: 1/-1; min-width: 0; }
+  .eb-tree__fixed { justify-content: center; padding: 0 4px; min-width: 0; }
+  .eb-tree__fixed:last-child { grid-column: 3; grid-row: 2; }
+  .eb-tabs { margin: 0; }
+  .eb-tabs button { flex: 1; font-size: 13px; }
+  .eb-panel-jump { display: block; width: 100%; }
+  .eb-tabs .eb-panel-jump { color: var(--eb-brand); width: auto; }
+  .eb-tree__sections { overflow-x: auto; overscroll-behavior-inline: contain; }
+  .eb-tree__sections button { min-height: 44px; }
+  .eb-tree__sections .eb-grip { display: none; }
+  .eb-editor-layout { display: flex; flex-direction: column; }
+  .eb-canvas { order: 1; }
+  .eb-device-toggle { display: none; }
+  .eb-preview-frame, .eb-preview-frame.mobile { min-height: 0; margin-top: 8px; }
+  .eb-preview-frame iframe, .eb-preview-frame.mobile iframe { height: min(650px, 70dvh); }
+  .eb-inspector input, .eb-inspector textarea, .eb-inspector select { font-size: 16px; }
+}

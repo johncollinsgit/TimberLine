@@ -22,6 +22,12 @@
       compare.hidden = !option.dataset.comparePrice;
       root.querySelector('[data-variant-availability]').textContent = option.dataset.availability;
       if (form && destination) form.action = destination.href;
+      const secureLink = root.querySelector('[data-secure-variant]');
+      if (secureLink && /^[1-9][0-9]*$/.test(option.value)) {
+        const next = new URL(secureLink.href);
+        next.searchParams.set('variant', option.value);
+        secureLink.href = next.href;
+      }
       if (quantity) {
         const maximum = Math.max(1, Math.min(20, Number(option.dataset.maximum) || 1));
         quantity.max = String(maximum);

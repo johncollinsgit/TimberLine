@@ -8,6 +8,7 @@ use App\Services\Onboarding\CustomerAccessRequestService;
 use App\Services\Onboarding\WholesaleApplicationReviewInboxResolver;
 use App\Services\Operations\OperatorAlertService;
 use App\Services\Tenancy\TenantCommercialExperienceService;
+use App\Support\Onboarding\UsBusinessConfirmation;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Notification;
@@ -33,6 +34,7 @@ class PlatformAccessRequestController extends Controller
 
         $validated = $request->validate([
             'intent' => ['required', 'string', 'in:demo,production'],
+            'us_business' => ['exclude_unless:intent,production', 'accepted'],
             'name' => ['required', 'string', 'max:190'],
             'email' => ['required', 'email', 'max:190'],
             'company' => ['nullable', 'string', 'max:190'],
@@ -48,11 +50,12 @@ class PlatformAccessRequestController extends Controller
             'addons_interest' => ['prohibited'],
             'branches_interest' => ['nullable', 'array', 'max:50'],
             'branches_interest.*' => ['string', 'distinct', Rule::in($branchKeys)],
-        ]);
+        ], UsBusinessConfirmation::MESSAGES);
 
         $requestRecord = $service->submit([
             'intent' => (string) $validated['intent'],
             'application_kind' => \App\Models\CustomerAccessRequest::KIND_PLATFORM_ACCESS,
+            'country' => $validated['intent'] === 'production' ? 'US' : null,
             'name' => (string) $validated['name'],
             'email' => (string) $validated['email'],
             'company' => (string) ($validated['company'] ?? ''),

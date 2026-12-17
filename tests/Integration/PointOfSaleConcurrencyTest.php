@@ -97,7 +97,7 @@ try {
         app()->instance(App\Services\ManagedWebsite\WebsiteCommerceService::class,
             new class extends App\Services\ManagedWebsite\WebsiteCommerceService {
                 public function __construct() {}
-                public function checkoutReadiness(App\Models\Tenant $tenant): array { return ['ready' => true, 'blockers' => []]; }
+                public function checkoutReadiness(App\Models\Tenant $tenant, ?App\Models\WebsitePayment $attempt = null): array { return ['ready' => true, 'blockers' => []]; }
             });
         $checkout = new class extends App\Services\ManagedWebsite\WebsiteCheckoutService {
             public function ensureSession(App\Models\WebsitePayment $payment): array {

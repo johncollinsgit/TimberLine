@@ -248,7 +248,7 @@
                 <section data-step="7" class="space-y-4" hidden>
                     <div>
                         <h2 class="text-lg font-semibold text-zinc-900">Ready to create the workspace</h2>
-                        <p class="mt-1 text-sm text-zinc-500">Check your choices. After creation, open Settings → Setup guide to choose your first task.</p>
+                        <p class="mt-1 text-sm text-zinc-500">Check your choices. After creation, open Settings / Setup guide to choose your first task.</p>
                     </div>
                     <dl class="space-y-2 rounded-xl border border-zinc-200 bg-zinc-50 p-4 text-sm">
                         <div class="flex justify-between gap-4"><dt class="text-zinc-500">Workspace</dt><dd data-review-name class="font-medium text-zinc-900"></dd></div>

@@ -5,6 +5,7 @@
     $trial = app(\App\Services\Onboarding\SelfServiceTrialService::class)->status($tenant);
     $privateTrial = app(\App\Services\Onboarding\SelfServiceTrialService::class)->unpaidTrialForTenant($tenant);
     $canEditPrivate = ! $privateTrial || (bool) ($trial['can_edit_private'] ?? false);
+    $showJobs = $showJobs ?? true;
     $address = trim(implode(', ', array_filter([$profile->address_line_1, $profile->address_line_2, $profile->city, $profile->state, $profile->postal_code])));
 @endphp
 
@@ -16,7 +17,7 @@
                 <div>
                     <div class="fb-eyebrow">Customer</div>
                     <h1 class="text-3xl font-semibold text-zinc-950">{{ $customerName }}</h1>
-                    <p class="mt-2 text-sm text-zinc-600">Contact details, service address, and job history.</p>
+                    <p class="mt-2 text-sm text-zinc-600">{{ $showJobs ? 'Contact details, service address, and job history.' : 'Contact details, address and private notes.' }}</p>
                     @if($isArchived)
                         <div class="mt-3 inline-flex rounded-full border border-amber-300 bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-900">Archived — hidden from the active directory</div>
                     @endif
@@ -38,11 +39,14 @@
                     <section class="border border-zinc-200 bg-white p-5">
                         <div class="flex items-center justify-between gap-3">
                             <div>
-                                <h2 class="text-lg font-semibold text-zinc-950">Contact and service address</h2>
-                                <p class="mt-1 text-sm text-zinc-600">Keep this current so new jobs start with the right customer information.</p>
+                                <h2 class="text-lg font-semibold text-zinc-950">{{ $showJobs ? 'Contact and service address' : 'Customer information' }}</h2>
+                                @if($showJobs)<p class="mt-1 text-sm text-zinc-600">Keep this current so new jobs start with the right customer information.</p>@endif
                             </div>
                         </div>
                         @if($canEditPrivate)
+                        @if(!$showJobs)
+                            @include('marketing.customers.store-edit')
+                        @else
                         <form method="POST" action="{{ route('marketing.customers.update', $profile) }}" class="mt-5 space-y-4">
                             @csrf
                             @method('PATCH')
@@ -51,7 +55,7 @@
                                 <input type="text" name="last_name" value="{{ old('last_name', $profile->last_name) }}" placeholder="Last name" class="rounded-lg border border-zinc-300 bg-white px-3 py-2.5 text-sm text-zinc-950">
                                 <input type="email" name="email" value="{{ old('email', $profile->email) }}" placeholder="Email" class="rounded-lg border border-zinc-300 bg-white px-3 py-2.5 text-sm text-zinc-950">
                                 <input type="text" name="phone" value="{{ old('phone', $profile->phone) }}" placeholder="Phone" class="rounded-lg border border-zinc-300 bg-white px-3 py-2.5 text-sm text-zinc-950">
-                                <input type="text" name="address_line_1" value="{{ old('address_line_1', $profile->address_line_1) }}" placeholder="Service address" class="rounded-lg border border-zinc-300 bg-white px-3 py-2.5 text-sm text-zinc-950 md:col-span-2">
+                                <input type="text" name="address_line_1" value="{{ old('address_line_1', $profile->address_line_1) }}" placeholder="{{ $showJobs ? 'Service address' : 'Street address' }}" class="rounded-lg border border-zinc-300 bg-white px-3 py-2.5 text-sm text-zinc-950 md:col-span-2">
                                 <input type="text" name="address_line_2" value="{{ old('address_line_2', $profile->address_line_2) }}" placeholder="Address line 2" class="rounded-lg border border-zinc-300 bg-white px-3 py-2.5 text-sm text-zinc-950 md:col-span-2">
                                 <input type="text" name="city" value="{{ old('city', $profile->city) }}" placeholder="City" class="rounded-lg border border-zinc-300 bg-white px-3 py-2.5 text-sm text-zinc-950">
                                 <input type="text" name="state" value="{{ old('state', $profile->state) }}" placeholder="State" class="rounded-lg border border-zinc-300 bg-white px-3 py-2.5 text-sm text-zinc-950">
@@ -61,11 +65,13 @@
                             <textarea name="notes" rows="3" placeholder="Office notes" class="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2.5 text-sm text-zinc-950">{{ old('notes', $profile->notes) }}</textarea>
                             <button type="submit" class="fb-btn fb-btn-primary">Save customer</button>
                         </form>
+                        @endif
                         @else
                             <dl class="mt-5 space-y-3 text-sm text-zinc-700"><div><dt class="font-semibold">Email</dt><dd>{{ $profile->email ?: 'Not saved' }}</dd></div><div><dt class="font-semibold">Phone</dt><dd>{{ $profile->phone ?: 'Not saved' }}</dd></div><div><dt class="font-semibold">Service address</dt><dd>{{ $address ?: 'Not saved' }}</dd></div>@if($profile->notes)<div><dt class="font-semibold">Notes</dt><dd class="whitespace-pre-wrap">{{ $profile->notes }}</dd></div>@endif</dl>
                         @endif
                     </section>
 
+                    @if($showJobs)
                     <section class="border border-zinc-200 bg-white p-5">
                         <div class="flex items-end justify-between gap-3">
                             <div>
@@ -88,12 +94,13 @@
                             @endforelse
                         </div>
                     </section>
+                    @endif
                 </section>
 
                 <aside class="space-y-4">
                     <section class="border border-zinc-200 bg-zinc-50 p-4">
                         <div class="text-xs font-semibold uppercase tracking-[0.16em] text-zinc-500">Current address</div>
-                        <div class="mt-2 text-sm leading-6 text-zinc-800">{{ $address !== '' ? $address : 'No service address saved' }}</div>
+                        <div class="mt-2 text-sm leading-6 text-zinc-800">{{ $address !== '' ? $address : ($showJobs ? 'No service address saved' : 'No address saved') }}</div>
                     </section>
                     @unless($privateTrial)
                     <section class="border border-zinc-200 bg-zinc-50 p-4">

@@ -16,6 +16,6 @@
         <a class="underline" href="{{ route('home') }}">Continue to Everbranch</a>
     @else
         <p>Sign in to request another verification email.</p>
-        <flux:button :href="route('self-service.verify.notice')" variant="primary">Sign in</flux:button>
+        <flux:button :href="route('self-service.verify.notice')" variant="primary" class="fb-auth-submit mt-3 w-full min-h-12">Sign in</flux:button>
     @endif
 </x-layouts::auth>

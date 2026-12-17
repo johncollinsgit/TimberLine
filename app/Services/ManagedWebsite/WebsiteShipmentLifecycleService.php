@@ -80,17 +80,27 @@ class WebsiteShipmentLifecycleService
         if (! empty($current['postage_label'])) {
             return $this->accept($shipment, $current);
         }
+        // The quote may have expired or been repriced while payment cleared.
+        // A different amount must not be discovered only after a buy request.
+        $matching = collect((array) ($current['rates'] ?? []))->filter(
+            fn ($rate) => is_array($rate) && ($rate['id'] ?? '') === $shipment->provider_rate_id
+        );
+        abort_unless($matching->count() === 1, 422, 'The approved shipping rate is no longer available. Review the parcel before buying postage.');
+        $this->assertApprovedRate($shipment, $matching->first());
         $this->checkReplacementOrigin($shipment);
-        $claimed = $this->locked($shipment, function ($order, $shipment): bool {
+        $claimed = $this->locked($shipment, function ($order, $shipment) use ($current): bool {
             app(WebsitePaymentService::class)->assertFulfillable($order);
             if (data_get($shipment->parcel, '_native.buy_state') !== 'prepared' || data_get($shipment->parcel, '_native.retired')) {
                 return false;
             }
+            $this->assertCurrentDestination($order, $shipment);
             abort_unless(app(WebsiteCommerceShippingService::class)->rolloutEnabledFor(Tenant::query()->findOrFail($order->tenant_id))
                 && app(WebsiteEasyPostService::class)->canUseForNewPostage(app(WebsiteEasyPostService::class)->connection($shipment))
                 && filled(app(WebsiteEasyPostService::class)->connection($shipment)->external_account_secret), 423, 'New postage is paused for this carrier account.');
             $this->assertReplacementOrigin($shipment);
-            $this->metadata($shipment, ['buy_state' => 'purchasing', 'buy_started_at' => now()->toIso8601String()]);
+            $addressId = data_get($current, 'to_address.id');
+            $this->metadata($shipment, ['buy_state' => 'purchasing', 'buy_started_at' => now()->toIso8601String(),
+                'preflight_address_hash' => is_string($addressId) ? hash('sha256', $addressId) : null]);
             $shipment->update(['status' => 'purchasing']);
 
             return true;
@@ -103,7 +113,7 @@ class WebsiteShipmentLifecycleService
             // leaves purchasing/unknown and future requests perform GET only.
             $response = $client->client($shipment)->post('/shipments/'.$shipment->provider_shipment_id.'/buy', ['rate' => ['id' => $shipment->provider_rate_id]]);
             if ($response->successful() && is_array($response->json()) && ! empty($response->json('postage_label'))) {
-                return $this->accept($shipment, $response->json());
+                return $this->accept($shipment->refresh(), $response->json());
             }
             $this->unknown($shipment);
             if ($response->json('error.code') === 'SHIPMENT.POSTAGE.EXISTS') {
@@ -143,7 +153,9 @@ class WebsiteShipmentLifecycleService
 
             return $shipment->fresh();
         }
-        if (! in_array(data_get($shipment->fresh()->parcel, '_native.buy_state'), ['prepared', 'approval_required'], true)) {
+        $state = data_get($shipment->fresh()->parcel, '_native.buy_state');
+        abort_if($state === 'purchased', 502, 'The carrier no longer confirms this label. Check again before using it.');
+        if (! in_array($state, ['prepared', 'approval_required'], true)) {
             $this->unknown($shipment);
         }
 
@@ -165,29 +177,45 @@ class WebsiteShipmentLifecycleService
         $plans = app(WebsiteShippingPlanService::class);
         $valid = ($data['id'] ?? '') === $shipment->provider_shipment_id && ($data['object'] ?? '') === 'Shipment'
             && ($data['mode'] ?? '') === data_get($shipment->parcel, '_native.mode');
-        foreach (['length', 'width', 'height', 'weight'] as $field) {
-            $value = data_get($data, 'parcel.'.$field);
-            $valid = $valid && is_numeric($value) && (float) $value === (float) data_get($shipment->parcel, $field);
+        $context = (array) data_get($shipment->parcel, '_native');
+        if (isset($context['label_destination_fingerprint'])) {
+            if ($context['label_destination_fingerprint'] !== $context['destination_fingerprint']) {
+                $valid = $valid && $plans->verifiedPostalCompletion((array) ($data['to_address'] ?? []), $context);
+            }
+            $context['destination_fingerprint'] = $context['label_destination_fingerprint'];
+        } elseif ($valid && $shipment->carrier === 'USPS' && ! empty($data['postage_label']['id'])
+            && in_array($context['buy_state'] ?? null, ['purchasing', 'unknown'], true)
+            && $plans->verifiedPostalCompletion((array) ($data['to_address'] ?? []), $context)) {
+            $context['destination_fingerprint'] = $plans->addressFingerprint($data['to_address']);
         }
-        try {
-            $valid = $valid && hash_equals((string) data_get($shipment->parcel, '_native.destination_fingerprint'), $plans->addressFingerprint((array) ($data['to_address'] ?? [])))
-                && hash_equals((string) data_get($shipment->parcel, '_native.origin_fingerprint'), $plans->addressFingerprint((array) ($data['from_address'] ?? [])));
-        } catch (\Throwable $exception) {
-            $valid = false;
-        }
-        abort_unless($valid, 502, 'Carrier shipment details do not match the accepted order parcel. Staff review is required.');
+        abort_unless($valid && $plans->matchesCarrierParcel($data, $context, (array) $shipment->parcel),
+            502, 'Carrier shipment details do not match the accepted order parcel. Staff review is required.');
+    }
+
+    private function assertCurrentDestination(WebsiteOrder $order, WebsiteShipment $shipment): void
+    {
+        $address = app(WebsiteShippingPlanService::class)->addressFingerprint((array) $order->shipping_address);
+        abort_unless($order->fulfillment_method === 'ship'
+            && hash_equals((string) data_get($shipment->parcel, '_native.destination_fingerprint'), $address),
+            409, 'The delivery address changed. Review the shipping plan before continuing.');
+    }
+
+    private function assertApprovedRate(WebsiteShipment $shipment, array $rate): void
+    {
+        abort_unless(($rate['id'] ?? '') === $shipment->provider_rate_id && ($rate['carrier'] ?? '') === $shipment->carrier
+            && ($rate['service'] ?? '') === $shipment->service && strtolower((string) ($rate['currency'] ?? '')) === 'usd'
+            && ($rate['shipment_id'] ?? $shipment->provider_shipment_id) === $shipment->provider_shipment_id
+            && ($rate['mode'] ?? data_get($shipment->parcel, '_native.mode')) === data_get($shipment->parcel, '_native.mode')
+            && (! data_get($shipment->parcel, '_native.carrier_account_id') || ($rate['carrier_account_id'] ?? '') === data_get($shipment->parcel, '_native.carrier_account_id'))
+            && app(WebsiteEasyPostService::class)->cents($rate['rate'] ?? null) === data_get($shipment->parcel, '_native.approved_cost_cents'), 502, 'Carrier postage does not match the approved rate. Review this shipment.');
     }
 
     private function accept(WebsiteShipment $shipment, array $data): WebsiteShipment
     {
         $this->assertProvider($shipment, $data);
-        $rate = (array) ($data['selected_rate'] ?? []);
+        $this->assertApprovedRate($shipment, (array) ($data['selected_rate'] ?? []));
         $label = (array) ($data['postage_label'] ?? []);
-        abort_unless(preg_match('/^pl_[A-Za-z0-9_]+$/', (string) ($label['id'] ?? ''))
-            && ($rate['id'] ?? '') === $shipment->provider_rate_id && ($rate['carrier'] ?? '') === $shipment->carrier
-            && ($rate['service'] ?? '') === $shipment->service && strtolower((string) ($rate['currency'] ?? '')) === 'usd'
-            && (! data_get($shipment->parcel, '_native.carrier_account_id') || ($rate['carrier_account_id'] ?? '') === data_get($shipment->parcel, '_native.carrier_account_id'))
-            && app(WebsiteEasyPostService::class)->cents($rate['rate'] ?? null) === data_get($shipment->parcel, '_native.approved_cost_cents'), 502, 'Purchased postage does not match the approved rate. Review this shipment.');
+        abort_unless(preg_match('/^pl_[A-Za-z0-9_]+$/', (string) ($label['id'] ?? '')), 502, 'Carrier label identity could not be verified.');
 
         return $this->locked($shipment, function ($order, $shipment) use ($data, $label): WebsiteShipment {
             $wasPurchased = data_get($shipment->parcel, '_native.buy_state') === 'purchased';
@@ -195,7 +223,11 @@ class WebsiteShipmentLifecycleService
             abort_if($previousLabel && $previousLabel !== $label['id'], 409, 'Carrier label identity changed. Review this shipment.');
             $previousTracker = data_get($shipment->parcel, '_native.tracker_id');
             abort_if($previousTracker && $previousTracker !== data_get($data, 'tracker.id'), 409, 'Carrier tracker identity changed. Review this shipment.');
-            $this->metadata($shipment, ['buy_state' => 'purchased', 'tracker_id' => data_get($data, 'tracker.id')]);
+            abort_if($shipment->tracking_number && isset($data['tracking_code']) && $shipment->tracking_number !== $data['tracking_code'],
+                409, 'Carrier tracking number changed. Review this shipment.');
+            $this->assertProvider($shipment, $data);
+            $this->metadata($shipment, ['buy_state' => 'purchased', 'tracker_id' => data_get($data, 'tracker.id'),
+                'label_destination_fingerprint' => app(WebsiteShippingPlanService::class)->addressFingerprint($data['to_address'])]);
             $shipment->update(['label_cost_cents' => data_get($shipment->parcel, '_native.approved_cost_cents'), 'purchased_at' => $shipment->purchased_at ?? now(),
                 'tracking_number' => $data['tracking_code'] ?? $shipment->tracking_number,
                 'tracking_url' => $this->trackingUrl(data_get($data, 'tracker.public_url')) ?? $shipment->tracking_url,
@@ -305,13 +337,23 @@ class WebsiteShipmentLifecycleService
                     return $this->accept($shipment, $response->json());
                 }
             } catch (\Throwable $exception) {
-                $this->locked($shipment, fn ($order, $shipment) => $this->metadata($shipment, ['refund_state' => 'unknown']));
+                $this->unconfirmedRefund($shipment);
                 throw $exception;
             }
-            $this->locked($shipment, fn ($order, $shipment) => $this->metadata($shipment, ['refund_state' => 'unknown']));
+            $this->unconfirmedRefund($shipment);
         }
 
         return $this->reconcile($shipment);
+    }
+
+    private function unconfirmedRefund(WebsiteShipment $shipment): void
+    {
+        // A webhook may have verified a later state while the POST was in flight.
+        $this->locked($shipment, function ($order, $current): void {
+            if (data_get($current->parcel, '_native.refund_state') === 'requesting') {
+                $this->metadata($current, ['refund_state' => 'unknown']);
+            }
+        });
     }
 
     /** A new rate is preparation only; approval is a separate money action. */
@@ -342,7 +384,7 @@ class WebsiteShipmentLifecycleService
                 'website_fulfillment_id' => $original->website_fulfillment_id, 'website_fulfillment_location_id' => $original->website_fulfillment_location_id,
                 'provider' => 'easypost', 'carrier' => $original->carrier, 'service' => $original->service, 'currency' => 'usd',
                 'status' => 'replacement_preparing', 'destination' => $original->destination, 'parcel' => $parcel + ['_native' => $native]]);
-            $request = ['reference' => 'website-'.$native['operation_id'], 'to_address' => $source['to_address'], 'from_address' => $source['from_address'],
+            $request = ['reference' => 'website-'.$native['operation_id'], 'to_address' => $original->destination, 'from_address' => $source['from_address'],
                 'parcel' => $parcel, 'options' => ['label_format' => 'PNG', 'label_size' => '4x6']];
             if ($account = $native['carrier_account_id'] ?? null) {
                 $request['carrier_accounts'] = [$account];
@@ -453,9 +495,10 @@ class WebsiteShipmentLifecycleService
     private function usable(WebsiteOrder $order, WebsiteShipment $shipment): void
     {
         app(WebsitePaymentService::class)->assertFulfillable($order);
+        $this->assertCurrentDestination($order, $shipment);
         app(WebsiteEasyPostService::class)->connection($shipment);
         $this->assertReplacementOrigin($shipment);
-        abort_unless(data_get($shipment->parcel, '_native.buy_state') === 'purchased' && ! data_get($shipment->parcel, '_native.retired'), 422, 'This label is unresolved or retired.');
+        abort_unless(data_get($shipment->parcel, '_native.buy_state') === 'purchased' && ! $shipment->carrierHold(), 422, 'Review the carrier status before packing or handing over this parcel.');
     }
 
     private function tracking(WebsiteOrder $order, WebsiteShipment $shipment, array $tracker): void
@@ -465,26 +508,35 @@ class WebsiteShipmentLifecycleService
             || ($tracker['object'] ?? '') !== 'Tracker' || ($tracker['shipment_id'] ?? '') !== $shipment->provider_shipment_id
             || ($tracker['mode'] ?? '') !== data_get($shipment->parcel, '_native.mode')
             || ($tracker['tracking_code'] ?? '') !== $shipment->tracking_number || ($tracker['carrier'] ?? '') !== $shipment->carrier) {
-            return;
+            abort(502, 'The carrier tracker does not match this shipment. Check again before using this label.');
         }
         $status = $tracker['status'] ?? '';
-        if (! in_array($status, ['unknown', 'pre_transit', 'in_transit', 'out_for_delivery', 'delivered', 'available_for_pickup', 'return_to_sender', 'failure', 'cancelled', 'error'], true)) {
-            return;
-        }
+        $error = 'Carrier tracking cannot be verified. Check again before using this label.';
+        abort_unless(in_array($status, ['unknown', 'pre_transit', 'in_transit', 'out_for_delivery', 'delivered', 'available_for_pickup', 'return_to_sender', 'failure', 'cancelled', 'error'], true)
+            && is_string($tracker['updated_at'] ?? null)
+            && preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})$/D', $tracker['updated_at']), 502, $error);
         try {
-            $updated = \Carbon\CarbonImmutable::parse($tracker['updated_at'] ?? 'invalid')->utc();
+            $updated = \Carbon\CarbonImmutable::parse($tracker['updated_at'])->utc();
             $previous = data_get($shipment->parcel, '_native.carrier_updated_at');
             $previous = is_numeric($previous) ? \Carbon\CarbonImmutable::createFromTimestamp($previous, 'UTC') : ($previous ? \Carbon\CarbonImmutable::parse($previous) : null);
-        } catch (\Throwable $exception) {
-            return;
+        } catch (\Throwable) {
+            abort(502, $error);
         }
-        if (($previous && $updated->lessThanOrEqualTo($previous)) || $updated->greaterThan(now()->addMinutes(5))) {
+        abort_if($updated->greaterThan(now()->addMinutes(5)), 502, $error);
+        if ($previous && $updated->lessThanOrEqualTo($previous)) {
             return;
         }
         $updated = $updated->format('Y-m-d\TH:i:s.u\Z');
         if ($shipment->status === 'delivered' && $status !== 'delivered') {
             $this->metadata($shipment, ['carrier_updated_at' => $updated]);
             $this->event($shipment, 'tracking_correction_review', 'Carrier reported a change after delivery. Delivery remains recorded pending review.', ['status' => $status]);
+
+            return;
+        }
+        // Only a positive acceptance scan can supersede a cancellation.
+        if ($shipment->status === 'cancelled' && in_array($status, ['unknown', 'pre_transit', 'failure', 'error'], true)) {
+            $this->metadata($shipment, ['carrier_updated_at' => $updated]);
+            $this->event($shipment, 'tracking_correction_review', 'Confirm the cancellation with the carrier before using this label.', ['status' => $status]);
 
             return;
         }
@@ -516,22 +568,26 @@ class WebsiteShipmentLifecycleService
                 $order->update(['exception_status' => 'none']);
             }
             $this->notify($order, 'delivered-'.$shipment->id, 'delivered', $shipment);
-        } elseif (in_array($status, ['failure', 'return_to_sender', 'error'], true)) {
+        } elseif (in_array($status, ['failure', 'return_to_sender', 'error', 'cancelled'], true)) {
             $order->update(['exception_status' => 'shipping_exception']);
             if (! data_get($shipment->parcel, '_native.exception_active')) {
                 $episode = (int) data_get($shipment->parcel, '_native.exception_episode', 0) + 1;
                 $this->metadata($shipment, ['exception_active' => true, 'exception_episode' => $episode]);
                 $this->notify($order, 'exception-'.$shipment->id.'-'.$episode, 'exception', $shipment);
             }
-        } elseif (in_array($status, ['in_transit', 'out_for_delivery', 'available_for_pickup'], true) && $order->exception_status === 'shipping_exception') {
-            $order->update(['exception_status' => 'none']);
+        } elseif (in_array($status, ['pre_transit', 'in_transit', 'out_for_delivery', 'available_for_pickup'], true) && data_get($shipment->parcel, '_native.exception_active')) {
+            if ($order->exception_status === 'shipping_exception') {
+                $order->update(['exception_status' => 'none']);
+            }
             $this->metadata($shipment, ['exception_active' => false]);
         }
     }
 
     private function fulfill(WebsiteOrder $order, WebsiteShipment $shipment): void
     {
-        WebsiteFulfillment::query()->forTenantId($order->tenant_id)->whereKey($shipment->website_fulfillment_id)->update(['status' => 'fulfilled', 'fulfilled_at' => now()]);
+        // A later carrier scan confirms a staff handoff without changing its timestamp.
+        WebsiteFulfillment::query()->forTenantId($order->tenant_id)->whereKey($shipment->website_fulfillment_id)
+            ->whereNull('fulfilled_at')->update(['status' => 'fulfilled', 'fulfilled_at' => now()]);
         $order->update(['fulfillment_status' => 'fulfilled', 'fulfilled_at' => $order->fulfilled_at ?? now()]);
     }
 
@@ -598,6 +654,18 @@ class WebsiteShipmentLifecycleService
             && $response->json('description') === data_get($event->payload, 'description')
             && preg_match('/^user_[A-Za-z0-9_]+$/', (string) $response->json('user_id'))
             && (! $accountId || $response->json('user_id') === $accountId), 502, 'Carrier event account verification is unavailable.');
+        $result = (array) $response->json('result');
+        $object = data_get($event->payload, 'object_id');
+        $user = data_get($event->payload, 'user_id');
+        $tracker = data_get($shipment->parcel, '_native.tracker_id');
+        $tracking = data_get($event->payload, 'description') !== 'refund.successful';
+        $verifiedTracker = $tracking && $tracker && ($result['id'] ?? null) === $tracker;
+        abort_unless((! $user || $response->json('user_id') === $user)
+            && (! $object || ($result['id'] ?? null) === $object)
+            && (! $tracking || ! $tracker || $verifiedTracker)
+            && (($result['shipment_id'] ?? null) === $shipment->provider_shipment_id
+                || (! isset($result['shipment_id']) && $verifiedTracker)),
+            502, 'Carrier event details do not match this shipment.');
         if (! $accountId) {
             DB::transaction(function () use ($connection, $response): void {
                 $connection = \App\Models\IntegrationConnection::query()->forTenantId($connection->tenant_id)->lockForUpdate()->findOrFail($connection->id);

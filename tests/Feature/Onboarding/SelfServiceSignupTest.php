@@ -50,7 +50,7 @@ test('signed email verification is bound to the current account and cannot be fo
 test('verified signup creates only one provisional workspace and continues to a private trial before explicit checkout', function (): void {
     $user = User::factory()->create(['is_active' => true, 'role' => 'self_service_pending', 'requested_via' => 'self_service_registration', 'email_verified_at' => now(), 'onboarding_guide_answers' => ['business_template' => 'generic', 'branch_selection' => ['managed_website']]]);
     $this->actingAs($user)->get(route('workspace.first-login'))->assertOk()->assertSeeText('Your business')->assertSeeText('General business')->assertDontSee('name="workspace_theme"', false);
-    $input = ['workspace_name' => 'Fictional Public Workshop', 'workspace_theme' => 'steve-jobs', 'template_key' => 'generic', 'start_path' => 'self'];
+    $input = ['us_business' => '1', 'workspace_name' => 'Fictional Public Workshop', 'workspace_theme' => 'steve-jobs', 'template_key' => 'generic', 'start_path' => 'self'];
     $this->post(route('workspace.first-login.store'), $input)->assertRedirectContains('/workspace/guide');
     $tenant = $user->tenants()->firstOrFail();
     $profile = TenantAccessProfile::query()->where('tenant_id', $tenant->id)->firstOrFail();
@@ -80,7 +80,7 @@ test('new verified Google accounts receive the same private trial path', functio
     $this->actingAs($user)->get(route('workspace.first-login'))->assertRedirect(route('platform.build'));
     $this->post(route('platform.build.save'), ['template' => 'electrician', 'continue' => 1])->assertRedirect(route('workspace.first-login'));
     $this->get(route('workspace.first-login'))->assertOk()->assertSeeText('Your business')->assertSeeText('Electrical');
-    $this->post(route('workspace.first-login.store'), ['workspace_name' => 'Fictional Google Workshop', 'template_key' => 'generic', 'start_path' => 'self'])->assertRedirectContains('/workspace/guide');
+    $this->post(route('workspace.first-login.store'), ['us_business' => '1', 'workspace_name' => 'Fictional Google Workshop', 'template_key' => 'generic', 'start_path' => 'self'])->assertRedirectContains('/workspace/guide');
     $tenant = $user->tenants()->firstOrFail();
     expect($tenant->pivot->role)->toBe('owner')->and(data_get($tenant->accessProfile->metadata, 'self_service_registration'))->toBeTrue()
         ->and(data_get($user->fresh()->onboarding_guide_answers, 'business_template'))->toBe('electrician');
@@ -129,7 +129,7 @@ test('verified signup provisions an available address without claiming a platfor
         'onboarding_guide_answers' => ['business_template' => 'generic', 'branch_selection' => ['managed_website']],
     ]);
 
-    $this->actingAs($user)->post(route('workspace.first-login.store'), ['workspace_name' => $name, 'template_key' => 'generic', 'start_path' => 'self'])
+    $this->actingAs($user)->post(route('workspace.first-login.store'), ['us_business' => '1', 'workspace_name' => $name, 'template_key' => 'generic', 'start_path' => 'self'])
         ->assertRedirectContains('/workspace/guide')->assertSessionHasNoErrors();
     $tenant = $user->tenants()->sole();
     expect($tenant->slug)->toBe($expectedSlug)->and($tenant->pivot->role)->toBe('owner');
@@ -146,3 +146,51 @@ test('verified signup provisions an available address without claiming a platfor
     'existing reserved address suffix' => ['App', '', 'app-2', 'app-3'],
     'existing workspace address' => ['Fictional Studio', '', 'fictional-studio', 'fictional-studio-2'],
 ]);
+
+test('the store link survives verification in a fresh session and opens a private product without a template gate', function (): void {
+    $this->travelTo(\Illuminate\Support\Carbon::parse('2027-01-15T12:00:00Z'));
+    config()->set(['self_service.trial_enabled' => true, 'managed_website.editor_enabled' => true]);
+    $this->get(route('platform.start', ['intent' => 'store', 'branch' => 'customers']))
+        ->assertRedirect(route('self-service.signup'));
+    $this->get(route('self-service.signup'))->assertOk()->assertSeeText('$24/month')->assertSeeText('U.S. businesses only')->assertSeeText('Jan 31, 2027 (ET)')->assertDontSeeText('Template');
+    $this->post(route('self-service.signup.store'), [
+        'name' => 'Fictional Retailer', 'email' => 'west-valley-shop@example.test',
+        'password' => 'a-secure-fictional-password', 'password_confirmation' => 'a-secure-fictional-password', 'terms' => '1',
+    ])->assertRedirect(route('self-service.verify.notice'));
+    $user = User::query()->where('email', 'west-valley-shop@example.test')->sole();
+    expect($user->onboarding_guide_answers)->toMatchArray(['store_branch' => 'customers', 'store_start' => true]);
+    $this->flushSession();
+    $this->actingAs($user)->get(URL::temporarySignedRoute('self-service.verify', now()->addMinutes(10),
+        ['id' => $user->id, 'hash' => sha1($user->email)]))->assertRedirect();
+    $this->actingAs($user->fresh())->get(route('workspace.first-login'))->assertOk()->assertSeeText('Name your store')->assertDontSeeText('Change template');
+    $response = $this->post(route('workspace.first-login.store'), ['us_business' => '1', 'workspace_name' => 'West Valley Shop', 'template_key' => 'generic']);
+    $response->assertSessionHasNoErrors()->assertRedirectContains('/website/products/create');
+    $tenant = $user->tenants()->sole();
+    expect($tenant->accessProfile->metadata['self_service_offer'])->toBe('store');
+    $this->actingAs($user->fresh())->withSession(['tenant_id' => $tenant->id]);
+    $url = fn ($path) => 'https://app.theeverbranch.com/'.$path.'?tenant='.$tenant->slug;
+    $modules = app(\App\Services\Tenancy\TenantModuleAccessResolver::class)->resolveForTenant($tenant->id)['modules'];
+    expect($modules['field_service']['has_access'])->toBeFalse()
+        ->and($modules['documents']['has_access'])->toBeFalse()
+        ->and($modules['customers']['has_access'])->toBeTrue();
+    foreach (['field-service.index', 'documents.index'] as $route) {
+        $this->get(route($route, ['tenant' => $tenant->slug]))->assertStatus(423);
+    }
+    $this->get($url('website/products/create'))->assertOk()->assertSeeText('Add product');
+    $this->get($url('workspace/guide'))->assertOk()->assertSeeText('Add your first product')->assertSeeText('Connect payments')->assertDontSeeText('Preview your first homepage')
+        ->assertSeeText('25 products')->assertSeeText('Product and website photos are included.')->assertDontSeeText('25 jobs')->assertDontSeeText('20 files');
+    $this->travel(95)->seconds();
+    $this->post($url('website/products'), ['title' => 'Solstice teapot'])->assertSessionHasNoErrors()->assertRedirect();
+    $this->get($url('workspace/guide'))->assertOk()->assertSeeText('Solstice teapot')->assertSeeText('Preview store')->assertSeeText('Private draft');
+    $this->get($url('website/preview/shop'))->assertOk()->assertSeeText('Solstice teapot');
+    $this->artisan('store:trial-report', ['--days' => 7])
+        ->expectsTable(['Store accounts in the last 7 days', 'Count or value'], [
+            ['Created accounts', 1], ['Awaiting email verification', 0], ['Started trials', 1],
+            ['Excluded incomplete trial records', 0], ['Owners who saved a product', 1],
+            ['Median seconds from trial start to first save', 95], ['First saves under 3 minutes', 1],
+            ['Trials with a verified purchase', 0], ['Verified conversion to date', '0%'],
+            ['Currently paid', 0], ['Support tickets since trial start', 0],
+        ])->assertSuccessful();
+    $this->get($url('platform/start').'&intent=store')->assertRedirect();
+    expect($user->tenants()->count())->toBe(1);
+});

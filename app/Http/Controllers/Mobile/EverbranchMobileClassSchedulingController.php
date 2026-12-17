@@ -12,6 +12,7 @@ use App\Services\Mobile\TenantMobileModuleRegistry;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
 class EverbranchMobileClassSchedulingController extends Controller
@@ -80,27 +81,31 @@ class EverbranchMobileClassSchedulingController extends Controller
         $tenantModel = $this->tenant($request);
         abort_unless($this->canManage($request->user(), $tenantModel), 403);
         abort_unless((int) $enrollment->tenant_id === (int) $tenantModel->id, 404);
-        $enrollment->loadMissing('scheduledClass');
         $validated = $request->validate([
             'channel' => ['required', Rule::in(['email', 'sms'])],
             'scheduled_for' => ['required', 'date', 'after:now'],
             'message' => ['nullable', 'string', 'max:1000'],
         ]);
-        $scheduledFor = Carbon::parse((string) $validated['scheduled_for']);
-        abort_if($scheduledFor->greaterThanOrEqualTo($enrollment->scheduledClass->starts_at), 422, 'Reminders must be scheduled before the class begins.');
-        abort_if($validated['channel'] === 'sms' && (! $enrollment->sms_reminders_enabled || blank($enrollment->normalized_phone)), 422, 'This customer has not enabled text reminders for this class.');
-        abort_if($validated['channel'] === 'email' && (! $enrollment->email_reminders_enabled || blank($enrollment->email)), 422, 'This customer has not enabled email reminders for this class.');
+        $reminder = DB::transaction(function () use ($tenantModel, $enrollment, $validated, $request): ClassReminder {
+            $scheduledClass = ScheduledClass::query()->forTenantId($tenantModel->id)->lockForUpdate()->findOrFail($enrollment->scheduled_class_id);
+            abort_unless($scheduledClass->status === 'published' && $enrollment->status === 'confirmed', 422, 'Reminders require an active class and confirmed enrollment.');
+            $enrollment->setRelation('scheduledClass', $scheduledClass);
+            $scheduledFor = Carbon::parse((string) $validated['scheduled_for']);
+            abort_if($scheduledFor->greaterThanOrEqualTo($enrollment->scheduledClass->starts_at), 422, 'Reminders must be scheduled before the class begins.');
+            abort_if($validated['channel'] === 'sms' && (! $enrollment->sms_reminders_enabled || blank($enrollment->normalized_phone)), 422, 'This customer has not enabled text reminders for this class.');
+            abort_if($validated['channel'] === 'email' && (! $enrollment->email_reminders_enabled || blank($enrollment->email)), 422, 'This customer has not enabled email reminders for this class.');
 
-        $reminder = ClassReminder::query()->create([
-            'tenant_id' => (int) $tenantModel->id,
-            'class_enrollment_id' => (int) $enrollment->id,
-            'created_by_user_id' => (int) $request->user()->id,
-            'channel' => (string) $validated['channel'],
-            'scheduled_for' => $scheduledFor,
-            'status' => 'scheduled',
-            'message' => $validated['message'] ?? 'Reminder: '.$enrollment->scheduledClass->title.' begins '.$enrollment->scheduledClass->starts_at->format('M j, Y \a\t g:i A').'.',
-            'provider_metadata' => ['delivery_gate' => 'tenant_provider_and_consent_required', 'mobile' => true],
-        ]);
+            return ClassReminder::query()->create([
+                'tenant_id' => (int) $tenantModel->id,
+                'class_enrollment_id' => (int) $enrollment->id,
+                'created_by_user_id' => (int) $request->user()->id,
+                'channel' => (string) $validated['channel'],
+                'scheduled_for' => $scheduledFor,
+                'status' => 'scheduled',
+                'message' => $validated['message'] ?? 'Reminder: '.$enrollment->scheduledClass->title.' begins '.$enrollment->scheduledClass->starts_at->format('M j, Y \a\t g:i A').'.',
+                'provider_metadata' => ['delivery_gate' => 'tenant_provider_and_consent_required', 'mobile' => true],
+            ]);
+        });
 
         return response()->json(['ok' => true, 'reminder' => [
             'id' => (int) $reminder->id,

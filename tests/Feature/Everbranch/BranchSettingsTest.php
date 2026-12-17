@@ -1,10 +1,12 @@
 <?php
 
+use App\Models\CustomModuleRequest;
 use App\Models\Tenant;
 use App\Models\TenantAccessProfile;
 use App\Models\TenantModuleAccessRequest;
 use App\Models\TenantModuleEntitlement;
 use App\Models\User;
+use App\Services\Operations\OperatorAlertService;
 use App\Services\Tenancy\TenantModuleCatalogService;
 use Illuminate\Support\Facades\Http;
 
@@ -24,6 +26,87 @@ function branchSettingsFixture(string $role = 'admin', string $pivot = 'owner'):
 
     return [$tenant, $user];
 }
+
+function branchSettingsCards(string $html): \Illuminate\Support\Collection
+{
+    preg_match_all('/data-branch-card="([^"]+)"/', $html, $matches);
+
+    return collect($matches[1])->map(fn (string $value) => json_decode(html_entity_decode($value, ENT_QUOTES | ENT_HTML5), true, flags: JSON_THROW_ON_ERROR))->keyBy('key');
+}
+
+test('branch reviews keep the selected workspace and product through a request with no access changes', function (): void {
+    [$tenant, $user] = branchSettingsFixture();
+    $this->mock(OperatorAlertService::class)->shouldReceive('notify')->once();
+    $response = $this->actingAs($user)->get('http://branch-settings-quality.theeverbranch.com/marketing/modules?tab[]=add&module[]=sms');
+    $response->assertOk()->assertSeeText('Request plan review')->assertDontSeeText('Locked');
+    $cards = branchSettingsCards($response->getContent());
+    expect($cards['documents']['action']['kind'])->toBe('add')
+        ->and($cards['documents']['price'])->toBe('Included with your plan')
+        ->and($cards['sms']['price'])->toBe('$99.00/month + $99.00 setup');
+    foreach (['sms', 'managed_website', 'messaging'] as $key) {
+        $action = $cards[$key]['action'];
+        expect($action['kind'])->toBe('assisted')
+            ->and($action['url'])->toContain('tenant='.$tenant->slug, 'related_module_key='.$key);
+        $this->get($action['url'])->assertOk()->assertViewHas('relatedModuleKey', $key)->assertSeeText('Send review request')->assertDontSeeText('Budget range');
+    }
+    $this->get(route('custom-module-requests.create', ['tenant' => $tenant->slug, 'intent' => 'branch_review', 'premium' => 'markets_makers']))
+        ->assertOk()->assertViewHas('reviewName', 'Markets & Makers');
+    $this->get(route('custom-module-requests.create', ['tenant' => $tenant->slug, 'intent' => 'branch_review', 'premium' => 'invented']))
+        ->assertOk()->assertViewHas('reviewName', null)->assertSeeText('Request something custom');
+    expect(CustomModuleRequest::count())->toBe(0);
+    $this->post(route('custom-module-requests.store', ['tenant' => $tenant->slug]), [
+        'related_module_key' => 'sms', 'title' => 'Review SMS pricing and setup', 'problem_summary' => 'What is included in setup?',
+    ])->assertRedirect()->assertSessionHasNoErrors();
+    $review = CustomModuleRequest::query()->sole();
+    expect($review->tenant_id)->toBe($tenant->id)
+        ->and($review->related_module_key)->toBe('sms')
+        ->and(TenantModuleEntitlement::count())->toBe(0);
+    Http::assertNothingSent();
+});
+
+test('legacy upgrades submit a scoped access request and return to the pending Branch without activation', function (): void {
+    [$tenant, $user] = branchSettingsFixture();
+    $this->mock(OperatorAlertService::class)->shouldReceive('notify')->once();
+    $response = $this->actingAs($user)->get('http://branch-settings-quality.theeverbranch.com/marketing/modules')->assertOk();
+    $cards = branchSettingsCards($response->getContent());
+    foreach (['ai', 'campaigns', 'wishlist', 'birthdays'] as $key) {
+        expect($cards[$key]['action']['kind'])->toBe('request')
+            ->and($cards[$key]['action']['url'])->toContain('/'.$key.'/request', 'tenant='.$tenant->slug);
+    }
+    $result = $this->post($cards['wishlist']['action']['url'])->assertRedirect()->assertSessionHasNoErrors();
+    $redirect = $result->headers->get('Location');
+    expect($redirect)->toContain('module=wishlist', 'tenant='.$tenant->slug);
+    $pending = branchSettingsCards($this->get($redirect)->assertOk()->getContent())['wishlist'];
+    expect($pending['state_label'])->toBe('Awaiting review')->and($pending['action'])->toBeNull()
+        ->and(TenantModuleAccessRequest::query()->where('tenant_id', $tenant->id)->where('module_key', 'wishlist')->sole()->status)->toBe('pending')
+        ->and(TenantModuleEntitlement::query()->where('enabled_status', 'enabled')->count())->toBe(0);
+    Http::assertNothingSent();
+});
+
+test('hosted purchases in the directory require a matching plan and complete recurring pricing', function (): void {
+    [$tenant, $user] = branchSettingsFixture();
+    config()->set([
+        'commercial.billing_readiness.checkout_active' => true,
+        'services.stripe.secret' => 'sk_test_local_fixture',
+        'module_catalog.plans.direct_starter.eligible_addons' => ['messaging', 'sms'],
+        'module_catalog.addons.messaging.stripe.recurring_price_lookup_key' => 'test_messaging',
+        'module_catalog.addons.sms.stripe.recurring_price_lookup_key' => 'test_sms',
+    ]);
+    $url = 'http://branch-settings-quality.theeverbranch.com/marketing/modules';
+    $response = $this->actingAs($user)->get($url)->assertOk()->assertViewHas('hostedBillingReady', true);
+    $cards = branchSettingsCards($response->getContent());
+    expect($cards['messaging']['action']['kind'])->toBe('purchase')
+        ->and($cards['messaging']['action']['url'])->toContain('messaging', 'tenant='.$tenant->slug)
+        ->and($cards['sms']['action']['kind'])->toBe('assisted')
+        ->and($cards['workflow_automations']['action']['kind'])->toBe('assisted');
+    config()->set('module_catalog.addons.messaging.stripe.recurring_price_lookup_key', '');
+    expect(branchSettingsCards($this->get($url)->assertOk()->getContent())['messaging']['action']['kind'])->toBe('assisted');
+    config()->set('module_catalog.addons.messaging.purchase_enabled', false);
+    $card = branchSettingsCards($this->get($url)->assertOk()->getContent())['messaging'];
+    expect($card['action']['kind'])->toBe('request')->and($card['state_label'])->toBe('By request')
+        ->and(TenantModuleEntitlement::count())->toBe(0);
+    Http::assertNothingSent();
+});
 
 test('branch settings reads isolate pending requests and never activate access', function (): void {
     [$tenant, $user] = branchSettingsFixture();
@@ -46,6 +129,8 @@ test('branch settings members can review guides without financial or mutation co
     [$tenant, $user] = branchSettingsFixture('member', 'member');
     $response = $this->actingAs($user)->get('http://branch-settings-quality.theeverbranch.com/marketing/modules');
     $response->assertOk()->assertDontSeeText('Review your agreement and receipts')->assertDontSee(route('custom-module-requests.create'), false)->assertSeeText('Ask your workspace administrator to make changes.');
+    $cards = branchSettingsCards($response->getContent());
+    expect($cards->where('owned', false)->pluck('action')->filter())->toBeEmpty();
     expect($response->viewData('canManageBranches'))->toBeFalse()->and($response->viewData('canViewAgreement'))->toBeFalse();
     $this->post(route('marketing.modules.activate', ['moduleKey' => 'sms']))->assertForbidden();
     expect(TenantModuleEntitlement::query()->count())->toBe(0);
@@ -91,3 +176,22 @@ test('export synthetic branch settings browser fixtures', function (string $name
     file_put_contents($directory.'/'.$name.'.html', $response->getContent());
     Http::assertNothingSent();
 })->with(['owner', 'member', 'premium-owner', 'premium-member', 'premium-unknown']);
+
+test('additional store connections require review before an otherwise eligible add-on checkout', function (): void {
+    [$tenant, $owner] = branchSettingsFixture();
+    config()->set([
+        'commercial.billing_readiness.checkout_active' => true,
+        'services.stripe.secret' => 'sk_test_local_fixture',
+        'module_catalog.plans.direct_starter.eligible_addons' => ['additional_channels'],
+    ]);
+
+    $url = 'http://branch-settings-quality.theeverbranch.com/marketing/modules';
+    $card = branchSettingsCards($this->actingAs($owner)->get($url)->assertOk()->getContent())['additional_channels'];
+    expect($card['action']['kind'])->toBe('request')->and($card['state_label'])->toBe('By request');
+    $checkout = app(\App\Services\Billing\StripeHostedBillingService::class)
+        ->createAddonCheckoutSession($tenant, $owner, 'additional_channels');
+    expect($checkout['ok'])->toBeFalse()->and($checkout['url'])->toBeNull()
+        ->and($checkout['message'])->toContain('paused')
+        ->and(TenantModuleEntitlement::count())->toBe(0);
+    Http::assertNothingSent();
+});

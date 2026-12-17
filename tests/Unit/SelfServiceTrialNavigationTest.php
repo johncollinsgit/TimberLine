@@ -65,8 +65,12 @@ test('active and expired trial navigation retain useful local work while removin
 
     expect($result['items'][0]['href'])->toBe($url('workspace.guide'))
         ->and($result['items'][1]['href'])->toBe($url('marketing.customers'))
-        ->and($result['items'][2]['children'])->toHaveCount(1)
-        ->and($result['items'][2]['children'][0]['href'])->toBe($url('documents.index'))
+        ->and(array_column($result['items'][2]['children'], 'href'))->toBe([
+            $url('managed-website.products.index'),
+            $url('documents.index'),
+        ])
+        ->and($result['items'][2]['children'])->toHaveCount(2)
+        ->and(array_column($result['items'][2]['children'][1]['children'], 'href'))->toBe([$url('documents.index')])
         ->and($result['admin_sub_items'])->toBe([])
         ->and($result['quick_actions'])->toBe([])
         ->and($result['console_switches'])->toBe([])

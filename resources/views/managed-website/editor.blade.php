@@ -18,14 +18,14 @@
             'id' => $page->id,
             'version_id' => $page->draft_version_id,
             'title' => $page->draftVersion?->title ?: $page->title,
-            'slug' => $page->slug,
+            'slug' => \App\Services\ManagedWebsite\WebsitePageAddresses::slug($site, $page),
             'blocks' => $page->draftVersion?->blocks ?: [],
             'seo' => $page->draftVersion?->seo ?: [],
         ];
         $editorPages = $pages->map(fn ($item) => [
             'id' => $item->id,
             'title' => $item->title,
-            'slug' => $item->slug,
+            'slug' => \App\Services\ManagedWebsite\WebsitePageAddresses::slug($site, $item),
             'url' => route('managed-website.editor', ['page' => $item]),
         ])->values();
         $editorSite = [

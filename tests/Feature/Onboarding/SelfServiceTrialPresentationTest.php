@@ -16,7 +16,7 @@ beforeEach(function (): void {
     $this->owner = User::factory()->create(['is_active' => true, 'email_verified_at' => now(), 'role' => 'self_service_pending',
         'requested_via' => 'self_service_registration', 'onboarding_guide_answers' => ['business_template' => 'generic']]);
     $this->actingAs($this->owner)->post(route('workspace.first-login.store'), [
-        'workspace_name' => 'Fictional Trial Presentation', 'template_key' => 'generic', 'start_path' => 'self',
+        'us_business' => '1', 'workspace_name' => 'Fictional Trial Presentation', 'template_key' => 'generic', 'start_path' => 'self',
     ])->assertRedirect();
     $this->tenant = $this->owner->tenants()->firstOrFail();
     $this->actingAs($this->owner->refresh());

@@ -221,3 +221,16 @@ test('foreign tenant downloads and another operator print request fail closed', 
     $manager->tenants()->attach($this->tenant->id, ['role' => 'manager', 'membership_active' => true]);
     expect(fn () => $this->prints->attempt($this->shipment, $manager, $id))->toThrow(HttpException::class);
 });
+
+test('stopping an order also disables the print page and previously generated label documents', function () {
+    $this->documents->prepare($this->shipment);
+    $params = [$this->shipment, 'tenant' => $this->tenant->id];
+    $download = route('managed-website.labels.download', $params);
+    $this->actingAs($this->actor)->get($download)->assertOk();
+    $this->order->update(['order_status' => 'cancelled']);
+    $this->get(route('managed-website.labels.show', $params))->assertOk()
+        ->assertSeeText('This label is not active for printing.')->assertDontSeeText('Prepare PDFs');
+    $this->get($download)->assertUnprocessable();
+    $this->post(route('managed-website.labels.prepare', $params))->assertUnprocessable();
+    Http::assertSentCount(1);
+});

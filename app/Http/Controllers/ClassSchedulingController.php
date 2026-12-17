@@ -12,6 +12,7 @@ use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
@@ -65,7 +66,15 @@ class ClassSchedulingController extends Controller
         $tenant = $this->tenant($request);
         $this->assertOwned($tenant, $scheduledClass);
         $data = $this->validatedClass($request, $tenant);
-        $scheduledClass->update($this->classPayload($data, $tenant, (string) $scheduledClass->slug));
+        DB::transaction(function () use ($tenant, $scheduledClass, $data): void {
+            $locked = ScheduledClass::query()->forTenantId($tenant->id)->lockForUpdate()->findOrFail($scheduledClass->id);
+            $locked->update($this->classPayload($data, $tenant, (string) $locked->slug));
+            if (in_array($locked->status, ['cancelled', 'complete'], true)) {
+                ClassReminder::query()->forTenantId($tenant->id)
+                    ->whereIn('class_enrollment_id', $locked->enrollments()->select('id'))
+                    ->where('status', 'scheduled')->whereNull('sent_at')->update(['status' => 'cancelled']);
+            }
+        });
 
         return back()->with(
             'status',
@@ -124,28 +133,32 @@ class ClassSchedulingController extends Controller
     {
         $tenant = $this->tenant($request);
         abort_unless((int) $enrollment->tenant_id === (int) $tenant->id, 404);
-        $enrollment->loadMissing('scheduledClass');
 
         $data = $request->validate([
             'channel' => ['required', Rule::in(['email', 'sms'])],
             'scheduled_for' => ['required', 'date', 'after:now'],
             'message' => ['nullable', 'string', 'max:1000'],
         ]);
-        $scheduledFor = Carbon::parse((string) $data['scheduled_for']);
-        abort_if($scheduledFor->greaterThanOrEqualTo($enrollment->scheduledClass->starts_at), 422, 'Reminders must be scheduled before the class begins.');
-        abort_if($data['channel'] === 'sms' && (! $enrollment->sms_reminders_enabled || blank($enrollment->normalized_phone)), 422, 'This customer has not enabled text reminders for this class.');
-        abort_if($data['channel'] === 'email' && (! $enrollment->email_reminders_enabled || blank($enrollment->email)), 422, 'This customer has not enabled email reminders for this class.');
+        DB::transaction(function () use ($tenant, $enrollment, $data, $request): void {
+            $scheduledClass = ScheduledClass::query()->forTenantId($tenant->id)->lockForUpdate()->findOrFail($enrollment->scheduled_class_id);
+            abort_unless($scheduledClass->status === 'published' && $enrollment->status === 'confirmed', 422, 'Reminders require an active class and confirmed enrollment.');
+            $enrollment->setRelation('scheduledClass', $scheduledClass);
+            $scheduledFor = Carbon::parse((string) $data['scheduled_for']);
+            abort_if($scheduledFor->greaterThanOrEqualTo($enrollment->scheduledClass->starts_at), 422, 'Reminders must be scheduled before the class begins.');
+            abort_if($data['channel'] === 'sms' && (! $enrollment->sms_reminders_enabled || blank($enrollment->normalized_phone)), 422, 'This customer has not enabled text reminders for this class.');
+            abort_if($data['channel'] === 'email' && (! $enrollment->email_reminders_enabled || blank($enrollment->email)), 422, 'This customer has not enabled email reminders for this class.');
 
-        ClassReminder::query()->create([
-            'tenant_id' => (int) $tenant->id,
-            'class_enrollment_id' => (int) $enrollment->id,
-            'created_by_user_id' => (int) $request->user()->id,
-            'channel' => (string) $data['channel'],
-            'scheduled_for' => $scheduledFor,
-            'status' => 'scheduled',
-            'message' => $data['message'] ?? $this->defaultReminderMessage($enrollment),
-            'provider_metadata' => ['delivery_gate' => 'tenant_provider_and_consent_required'],
-        ]);
+            ClassReminder::query()->create([
+                'tenant_id' => (int) $tenant->id,
+                'class_enrollment_id' => (int) $enrollment->id,
+                'created_by_user_id' => (int) $request->user()->id,
+                'channel' => (string) $data['channel'],
+                'scheduled_for' => $scheduledFor,
+                'status' => 'scheduled',
+                'message' => $data['message'] ?? $this->defaultReminderMessage($enrollment),
+                'provider_metadata' => ['delivery_gate' => 'tenant_provider_and_consent_required'],
+            ]);
+        });
 
         return back()->with('status', ucfirst((string) $data['channel']).' reminder scheduled.');
     }
@@ -201,7 +214,8 @@ class ClassSchedulingController extends Controller
             'capacity' => (int) $data['capacity'],
             'price' => $data['price'] ?? null,
             'status' => (string) $data['status'],
-            'registration_open' => (bool) ($data['registration_open'] ?? false),
+            'registration_open' => ! in_array($data['status'], ['cancelled', 'complete'], true)
+                && (bool) ($data['registration_open'] ?? false),
             'image_url' => $data['image_url'] ?? null,
             'reminder_offsets' => [(int) ($data['reminder_hours'] ?? 24)],
         ];

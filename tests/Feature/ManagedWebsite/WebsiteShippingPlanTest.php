@@ -1,5 +1,6 @@
 <?php
 
+use App\Jobs\ProcessWebsiteShippingEvent;
 use App\Models\IntegrationConnection;
 use App\Models\Tenant;
 use App\Models\TenantModuleEntitlement;
@@ -9,6 +10,7 @@ use App\Models\User;
 use App\Models\WebsiteCartItem;
 use App\Models\WebsiteFulfillmentLocation;
 use App\Models\WebsiteOrder;
+use App\Models\WebsiteOrderNotification;
 use App\Models\WebsiteProduct;
 use App\Models\WebsiteShippingPackage;
 use App\Models\WebsiteShippingRateQuote;
@@ -16,9 +18,12 @@ use App\Services\ManagedWebsite\ManagedWebsiteService;
 use App\Services\ManagedWebsite\WebsiteCatalogService;
 use App\Services\ManagedWebsite\WebsiteCommerceService;
 use App\Services\ManagedWebsite\WebsiteCommerceShippingService;
+use App\Services\ManagedWebsite\WebsiteShipmentLifecycleService;
 use App\Services\ManagedWebsite\WebsiteShippingPlanService;
 use App\Services\ManagedWebsite\WebsiteShippingSetupService;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 use Tests\Support\WebsiteEasyPostFixture;
@@ -68,8 +73,13 @@ beforeEach(function (): void {
             return Http::response($this->carrierResponse);
         },
         'https://api.stripe.com/v1/checkout/sessions' => Http::response(['id' => 'cs_pilot', 'url' => 'https://checkout.stripe.com/pilot']),
-        'https://api.easypost.com/v2/shipments/shp_pilot' => fn () => Http::response(WebsiteEasyPostFixture::shipment(App\Models\WebsiteShipment::query()->where('provider_shipment_id', 'shp_pilot')->firstOrFail())),
-        'https://api.easypost.com/v2/shipments/shp_pilot/buy' => fn () => Http::response(WebsiteEasyPostFixture::shipment(App\Models\WebsiteShipment::query()->where('provider_shipment_id', 'shp_pilot')->firstOrFail(), true)),
+        'https://api.easypost.com/v2/shipments/shp_pilot' => fn () => Http::response($this->purchasedShipment ?? WebsiteEasyPostFixture::shipment(App\Models\WebsiteShipment::query()->where('provider_shipment_id', 'shp_pilot')->firstOrFail())),
+        'https://api.easypost.com/v2/shipments/shp_pilot/buy' => function () {
+            $record = App\Models\WebsiteShipment::query()->where('provider_shipment_id', 'shp_pilot')->firstOrFail();
+            $this->purchasedShipment = WebsiteEasyPostFixture::shipment($record, true);
+
+            return Http::response($this->purchasedShipment);
+        },
     ]);
 });
 
@@ -93,6 +103,29 @@ test('shipping region changes invalidate unpaid quotes and reject excluded desti
     expect(fn () => $this->plans->selectedQuote($this->cart, $quote->id, $this->destination))->toThrow(ValidationException::class);
     expect(fn () => $this->shipping->quote($this->cart, array_replace($this->destination, ['state' => 'NY', 'zip' => '10001'])))->toThrow(ValidationException::class);
     Http::assertSentCount(1);
+});
+
+test('invalid destinations never leave checkout for a rate request', function (string $field, mixed $value): void {
+    $destination = array_replace($this->destination, [$field => $value]);
+    expect(fn () => $this->shipping->quote($this->cart, $destination))->toThrow(ValidationException::class);
+    Http::assertNothingSent();
+})->with([
+    'missing street' => ['street1', true],
+    'malformed unit' => ['street2', "Unit\0A"],
+    'malformed city' => ['city', ['Austin']],
+    'incomplete ZIP+4' => ['zip', '78702-123'],
+    'unknown state' => ['state', 'XX'],
+    'foreign country' => ['country', 'CA'],
+]);
+
+test('apartment and ZIP+4 survive rating and a unit change requires a new quote', function (): void {
+    $address = array_replace($this->destination, ['street2' => ' Apt  4B ', 'state' => 'tx', 'zip' => '78702-1111']);
+    $quote = $this->shipping->quote($this->cart, $address)[0];
+    Http::assertSent(fn ($request) => $request['shipment']['to_address']['street2'] === 'Apt 4B'
+        && $request['shipment']['to_address']['state'] === 'TX' && $request['shipment']['to_address']['zip'] === '78702-1111');
+    expect($this->plans->selectedQuote($this->cart, $quote->id, $address)->id)->toBe($quote->id);
+    $address['street2'] = 'Apt 4A';
+    expect(fn () => $this->plans->selectedQuote($this->cart, $quote->id, $address))->toThrow(ValidationException::class);
 });
 
 test('freight products cannot request a parcel rate or pay through parcel checkout', function (): void {
@@ -154,9 +187,23 @@ test('rates exclude unapproved services foreign currency negative prices and wro
     $this->carrierResponse = shippingPlanResponse([
         $rate, array_replace($rate, ['id' => 'rate_express', 'service' => 'Express']), array_replace($rate, ['id' => 'rate_cad', 'currency' => 'CAD']),
         array_replace($rate, ['id' => 'rate_negative', 'rate' => '-5']), array_replace($rate, ['id' => 'rate_other', 'shipment_id' => 'shp_other']),
+        array_replace($rate, ['id' => 'rate_boolean', 'rate' => true]), array_replace($rate, ['id' => 'rate_newline', 'rate' => "5.25\n"]),
     ]);
     expect($this->shipping->quote($this->cart, $this->destination))->toHaveCount(1);
 });
+
+test('a mixed or previously purchased shipment cannot become a customer rate', function (string $change): void {
+    $plan = $this->plans->build($this->cart, $this->destination);
+    $this->carrierResponse += [
+        'object' => 'Shipment', 'to_address' => $this->destination, 'from_address' => $plan['origin'], 'parcel' => $plan['parcel'],
+    ];
+    $valid = $this->carrierResponse;
+    data_set($this->carrierResponse, $change, $change === 'parcel.weight' ? 9999 : 'unrelated');
+    expect(fn () => $this->shipping->quote($this->cart, $this->destination))->toThrow(HttpException::class);
+    expect(WebsiteShippingRateQuote::query()->count())->toBe(0);
+    $this->carrierResponse = $valid;
+    expect($this->shipping->quote($this->cart, $this->destination))->toHaveCount(1);
+})->with(['to_address.street1', 'from_address.street1', 'parcel.weight', 'object', 'postage_label.id']);
 
 test('carrier test and production modes cannot be mixed', function (): void {
     $this->carrierResponse['mode'] = 'production';
@@ -443,4 +490,130 @@ test('JSON object key reordering does not invalidate carrier or order evidence',
     $order->refresh();
     $order->update(['shipping_rate_snapshot' => $reorder($order->shipping_rate_snapshot)]);
     expect($this->shipping->purchaseLabel($order, $quote->fresh(), $this->actor)->tracking_number)->toBe('TEST9400');
+});
+
+test('theme changes and later editor saves preserve the current shipping account policy outside public versions', function () {
+    $service = app(ManagedWebsiteService::class);
+    $settings = $this->site->fresh()->settings;
+    $expected = $settings['shipping'];
+    $stale = $this->site;
+    $service->saveSiteDraft($stale, ['settings' => ['free_shipping_threshold_cents' => 8300]], $this->actor);
+    $service->applyTheme($stale, 'sawyer-naturals', $this->actor);
+    expect($stale->fresh()->settings['shipping'] ?? null)->toEqual($expected);
+    $service->publish($stale->fresh(), $this->actor);
+    expect($stale->fresh()->publishedSiteVersion->settings)->not->toHaveKey('shipping')
+        ->and($stale->fresh()->publishedSiteVersion->settings['free_shipping_threshold_cents'])->toBe(8300);
+    $this->setup->savePolicy($stale, ['mode' => 'test', 'services' => ['USPS:GroundAdvantage'], 'charge_mode' => 'calculated', 'states' => ['TX']], $this->actor);
+    $changed = $stale->fresh()->settings['shipping'];
+    $revision = $service->saveSiteDraft($stale, ['settings' => ['shipping' => ['mode' => 'production'], 'theme_name' => 'Test shop']], $this->actor);
+    expect($revision->settings)->not->toHaveKey('shipping')
+        ->and($stale->fresh()->settings['shipping'])->toEqual($changed)
+        ->and($this->shipping->quote($this->cart, $this->destination)[0]->amount_cents)->toBe(525);
+});
+
+test('buyer and merchant routes carry a quoted parcel through payment handoff and signed delivery', function () {
+    Queue::fake();
+    Http::fake([
+        'https://api.easypost.com/v2/trackers/trk_pilot' => fn () => Http::response($this->purchasedShipment['tracker']),
+        'https://api.easypost.com/v2/events/evt_delivered' => fn () => Http::response($this->carrierEvent),
+    ]);
+    config()->set('managed_website.public_render_enabled', true);
+    $websites = app(ManagedWebsiteService::class);
+    $websites->applyTheme($this->site, 'outdoor-elements', $this->actor);
+    $websites->publish($this->site->fresh(), $this->actor);
+    $host = 'https://'.$this->site->subdomain.'.theeverbranch.com';
+    // Use the real validation rules except network DNS for this fictional mailbox.
+    Validator::resolver(fn (...$arguments) => new class(...$arguments) extends Illuminate\Validation\Validator
+    {
+        public function validateEmail($attribute, $value, $parameters)
+        {
+            return parent::validateEmail($attribute, $value, array_diff($parameters, ['dns']));
+        }
+    });
+    $this->post($host.'/cart/items/'.$this->variant->id, ['quantity' => 1])->assertRedirect()->assertSessionHasNoErrors();
+    $this->get($host.'/cart')->assertOk()->assertSeeText('Notebook');
+    $quote = $this->postJson($host.'/cart/shipping-rates', ['shipping_address' => $this->destination])->assertOk()
+        ->assertJsonPath('quotes.0.amount_cents', 525)->assertJsonPath('quotes.0.mode', 'test')->json('quotes.0.id');
+    $buyer = $this->buyer + ['shipping_rate_quote_id' => $quote];
+    $changed = $buyer;
+    $changed['shipping_address']['street2'] = 'Apartment 4';
+    $this->postJson($host.'/checkout/website', $changed)->assertUnprocessable();
+    expect(WebsiteOrder::query()->count())->toBe(0);
+    $this->post($host.'/checkout/website', $buyer)->assertRedirect('https://checkout.stripe.com/pilot')->assertSessionHasNoErrors();
+    $order = WebsiteOrder::query()->sole();
+    $body = json_encode(WebsiteStripeFixture::event($order), JSON_THROW_ON_ERROR);
+    $stamp = now()->timestamp;
+    $signature = hash_hmac('sha256', $stamp.'.'.$body, 'whsec_website_fixture');
+    foreach ([1, 2] as $attempt) {
+        $this->call('POST', '/webhooks/website-stripe', [], [], [], [
+            'HTTP_STRIPE_SIGNATURE' => 't='.$stamp.',v1='.$signature, 'CONTENT_TYPE' => 'application/json',
+        ], $body)->assertOk();
+    }
+    expect($order->refresh()->payment_status)->toBe('paid')->and($order->shipping_cents)->toBe(525)
+        ->and($order->total_cents)->toBe(2525)->and($order->payments()->count())->toBe(1);
+    $track = $host.'/orders/track?'.http_build_query(['order' => $order->number, 'token' => $order->lookup_token]);
+
+    $this->flushSession();
+    $tenant = ['tenant' => $this->tenant->id];
+    $show = route('managed-website.orders.show', [$order] + $tenant);
+    $this->actingAs($this->actor)->get($show)->assertOk()->assertSeeText('Approved postage: $5.25');
+    $buy = route('managed-website.orders.labels.purchase', [$order] + $tenant);
+    $this->from($show)->post($buy, ['shipping_rate_quote_id' => $quote])->assertRedirect($show)->assertSessionHasNoErrors();
+    $shipment = $order->shipments()->sole();
+    $this->purchasedShipment['tracker'] = ['id' => 'trk_pilot', 'object' => 'Tracker', 'mode' => 'test',
+        'shipment_id' => 'shp_pilot', 'tracking_code' => 'TEST9400', 'carrier' => 'USPS', 'status' => 'pre_transit',
+        'updated_at' => now()->toIso8601String(), 'public_url' => 'https://track.easypost.com/fixture'];
+    $action = fn ($name) => route('managed-website.shipments.'.$name, [$shipment] + $tenant);
+    $this->postJson($action('handoff'), ['confirm_handoff' => 1])->assertUnprocessable();
+    $this->from($show)->post($action('pack'))->assertRedirect($show)->assertSessionHasNoErrors();
+    $this->get($show)->assertSeeText('Record carrier handoff');
+    $this->get($track)->assertOk()->assertSeeText('Packed and awaiting carrier handoff');
+    $this->from($show)->post($action('handoff'), ['confirm_handoff' => 1])->assertRedirect($show)->assertSessionHasNoErrors();
+    $this->postJson($action('void'), ['confirm_unused' => 1])->assertUnprocessable();
+    $this->get($show)->assertSeeText('Carrier handoff recorded.')->assertDontSeeText('Request unused-label refund');
+    expect($order->refresh()->fulfillment_status)->toBe('fulfilled')->and($order->fulfillments()->sole()->status)->toBe('fulfilled');
+
+    $this->travel(10)->minutes();
+    $this->purchasedShipment['tracker']['status'] = 'delivered';
+    $this->purchasedShipment['tracker']['updated_at'] = now()->toIso8601String();
+    $this->carrierEvent = ['id' => 'evt_delivered', 'object' => 'Event', 'user_id' => 'user_pilot', 'mode' => 'test',
+        'description' => 'tracker.updated', 'result' => $this->purchasedShipment['tracker']];
+    $body = json_encode($this->carrierEvent, JSON_THROW_ON_ERROR);
+    $path = '/webhooks/website-easypost';
+    $time = now()->format('D, d M Y H:i:s O');
+    $headers = ['CONTENT_TYPE' => 'application/json', 'HTTP_X_TIMESTAMP' => $time, 'HTTP_X_PATH' => $path,
+        'HTTP_X_HMAC_SIGNATURE_V2' => 'hmac-sha256-hex='.hash_hmac('sha256', $time.'POST'.$path.$body, 'fixture-carrier-webhook')];
+    $this->call('POST', $path, [], [], [], $headers, $body)->assertOk();
+    $job = Queue::pushed(ProcessWebsiteShippingEvent::class)->sole();
+    $job->handle(app(WebsiteShipmentLifecycleService::class));
+    $this->call('POST', $path, [], [], [], $headers, $body)->assertOk();
+    $job->handle(app(WebsiteShipmentLifecycleService::class));
+    $this->get($show)->assertOk()->assertSeeText('Delivered');
+    auth()->logout();
+    $this->flushSession();
+    $this->get($track)->assertOk()->assertSeeText('Delivered')->assertSeeText('TEST9400')
+        ->assertSee('https://track.easypost.com/fixture')->assertDontSee('label.png')->assertDontSee('10 Market St');
+    expect($shipment->fresh()->status)->toBe('delivered')
+        ->and(Http::recorded(fn ($r) => str_ends_with($r->url(), '/buy'))->count())->toBe(1)
+        ->and(Http::recorded(fn ($r) => str_ends_with($r->url(), '/refund'))->count())->toBe(0);
+    foreach (['confirmed', 'preparing', 'shipped', 'delivered'] as $kind) {
+        expect(WebsiteOrderNotification::query()->where('website_order_id', $order->id)->where('kind', $kind)->count())->toBe(1);
+    }
+});
+
+test('the storefront can retry an interrupted rate request without exposing connection details', function () {
+    config()->set('managed_website.public_render_enabled', true);
+    $websites = app(ManagedWebsiteService::class);
+    $websites->applyTheme($this->site, 'outdoor-elements', $this->actor);
+    $websites->publish($this->site->fresh(), $this->actor);
+    $url = 'https://'.$this->site->subdomain.'.theeverbranch.com/cart/shipping-rates';
+    $this->withSession(['website_cart_'.$this->site->id => $this->cart->token]);
+    $this->afterRateRequest = fn () => throw new Illuminate\Http\Client\ConnectionException('Private provider diagnostic');
+    $this->postJson($url, ['shipping_address' => $this->destination])->assertStatus(503)
+        ->assertJsonPath('message', 'Shipping rates are temporarily unavailable. Try again in a moment.')
+        ->assertDontSee('Private provider diagnostic');
+    expect(WebsiteShippingRateQuote::query()->count())->toBe(0);
+    $this->afterRateRequest = null;
+    $this->postJson($url, ['shipping_address' => $this->destination])->assertOk()->assertJsonPath('quotes.0.amount_cents', 525);
+    expect(WebsiteShippingRateQuote::query()->count())->toBe(1)->and(WebsiteOrder::query()->count())->toBe(0);
 });
