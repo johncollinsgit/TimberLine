@@ -388,7 +388,7 @@ test('a second page keeps exact variant choices, weights and availability even w
     expect($catalog->preview($install)['items'])->toBeEmpty();
 });
 
-test('an expired unused pilot setup restarts with the verified owner and the direct paid channel still off', function () {
+test('a pilot owner can retry Shopify while retaining the retail store and keeping checkout off', function () {
     \Illuminate\Support\Facades\Queue::fake();
     $owner = \App\Models\Marketplace\Identity::create(['email' => 'pilot-owner@example.test', 'active' => true]);
     $this->maker->memberships()->create(['identity_id' => $owner->id, 'active' => true, 'role' => 'owner']);
@@ -398,16 +398,17 @@ test('an expired unused pilot setup restarts with the verified owner and the dir
     config(['marketplace.hosted_shop_pay_shops' => [$this->maker->slug => $this->shop]]);
     expect(fn () => $this->install->prepare($this->maker, 999))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
     expect($this->install->prepare($this->maker, $owner->id))->toContain('/oauth/install?client_id=');
-    expect($this->install->state($this->shop))->toBe('expired');
+    expect($this->install->state($this->shop))->toBe('prepared');
+    $pending->update(['payload' => [...$pending->fresh()->payload, 'confirm_by' => now()->subMinute()->timestamp]]);
     $token = mmHostedSession($this->shop);
     $handle = $this->install->startFromShopify($token);
     $this->install->prepareDirect($handle, $this->maker, $owner->id);
     $pending->refresh();
-    expect($pending->kind)->toBe('mm_direct_store_install')->and((int) $pending->subject_id)->toBe($this->maker->id)
+    expect($pending->kind)->toBe('mm_hosted_store_install')->and((int) $pending->subject_id)->toBe($this->store->id)
         ->and($pending->status)->toBe('prepared')->and($pending->payload)->not->toHaveKey('access_token');
     $this->postJson($this->url.'/connect', [], ['Authorization' => 'Bearer '.mmHostedSession($this->shop, ['sub' => '999'])])->assertForbidden();
     $this->postJson($this->url.'/connect', [], ['Authorization' => 'Bearer '.$token])->assertOk();
-    expect($this->install->settings($this->shop))->toMatchArray(['direct' => true, 'enabled' => true, 'maker_id' => $this->maker->id])
+    expect($this->install->settings($this->shop))->toMatchArray(['direct' => false, 'store_id' => $this->store->id, 'enabled' => true, 'maker_id' => $this->maker->id])
         ->and($this->install->panel($this->shop)['checkoutSelected'])->toBeFalse()
         ->and(\App\Models\Marketplace\ChannelVariant::count())->toBe(0)
         ->and($this->store->fresh()->access_token)->toBe('unrelated-retail-token');
@@ -459,7 +460,7 @@ test('embedded channel sends the connected owner to the right shop with authenti
         ->assertSee('active US market')->assertSee('USD as its store currency')->assertSee('Ready to confirm')->assertDontSee('Awaiting approval');
     $auth = ['Authorization' => 'Bearer '.mmHostedSession($this->shop)];
     $panel = $this->postJson($this->url.'/connect', [], $auth)->assertOk()->json('panel');
-    expect($panel)->toContain('Shop connected', 'Choose products', '/maker/'.$this->maker->id.'/store-catalog', 'Development store · Test orders only', '7.5%', 'Connection settings')
+    expect($panel)->toContain('Shop connected', 'Choose products', '/maker/'.$this->maker->id.'/store-catalog', 'Development store Â· Test orders only', '7.5%', 'Connection settings')
         ->not->toContain('fixture-admin', 'Renew connection', 'Checkout is off');
     config(['evergrove_channel.handle' => 'markets-makers-1', 'evergrove_channel.paid_enabled' => true]);
     $this->get($home)->assertOk()->assertSee('/charges/markets-makers-1/pricing_plans')->assertDontSee('/charges/markets-makers/pricing_plans');

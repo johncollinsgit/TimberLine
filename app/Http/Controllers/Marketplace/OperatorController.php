@@ -334,13 +334,24 @@ class OperatorController extends Controller
 
     public function statement(Request $request, MarketplaceOrders $orders)
     {
-        $data = $request->validate(['action' => 'required|in:create,approve,paid', 'maker_id' => 'nullable|integer', 'statement_id' => 'required_if:action,approve,paid|integer', 'bank_reference' => 'required_if:action,paid|string|max:160', 'expected_cents' => 'required_if:action,approve,paid|integer|min:1']);
+        $data = $request->validate([
+            'action' => 'required|in:create,approve,paid,transfer,lookup',
+            'destination' => 'required_if:action,transfer,lookup|string',
+            'confirm_transfer' => 'required_if:action,transfer|accepted_if:action,transfer',
+            'maker_id' => 'nullable|integer',
+            'statement_id' => 'required_if:action,approve,paid,transfer,lookup|integer',
+            'bank_reference' => 'required_if:action,paid|string|max:160',
+            'expected_cents' => 'required_if:action,approve,paid,transfer,lookup|integer|min:1',
+        ]);
         if ($data['action'] === 'create') {
             $orders->statement(Maker::query()->findOrFail($data['maker_id'] ?? 0)->id, $request->user()->id);
         } else {
             $statement = Statement::query()->findOrFail($data['statement_id'] ?? 0);
             if ($data['action'] === 'approve') {
                 $orders->approveStatement($statement, $request->user()->id, $data['expected_cents']);
+            } elseif (in_array($data['action'], ['transfer', 'lookup'], true)) {
+                abort_unless(app(\App\Services\Marketplace\MarketplaceAccess::class)->canConfirmOrganizer($request->user()), 403);
+                app(\App\Services\Marketplace\MarketplaceSupplierTransfers::class)->send($statement, $request->user()->id, $data['expected_cents'], $data['destination'], $data['action'] === 'lookup');
             } else {
                 $orders->recordPayment($statement, $request->user()->id, $data['bank_reference'] ?? '', $data['expected_cents'] ?? 0);
             }

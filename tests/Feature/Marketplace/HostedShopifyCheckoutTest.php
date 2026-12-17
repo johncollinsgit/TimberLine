@@ -261,3 +261,42 @@ it('shows held billing corrections separately from order allocation issues to HQ
     $this->actingAs(\App\Models\User::factory()->create())->get($url)->assertForbidden();
     $this->actingAs($user)->get($url)->assertOk()->assertSee('Refund needs review')->assertSee('#held')->assertDontSee('#unrelated');
 });
+
+it('requires approved billing and launch for a Retail workspace and meters commission only once, excluding card fees', function () {
+    $domain = $this->row->shop_domain;
+    $this->maker->update(['private_details' => ['retail_fee_benefit' => ['verified_by' => 17, 'expires_at' => now()->addMonth()->toIso8601String()]]]);
+    $install = Operation::create(['kind' => 'mm_hosted_store_install', 'uuid' => Str::uuid(), 'subject_id' => $this->row->shopify_store_id, 'status' => 'connected',
+        'payload' => ['maker_id' => $this->maker->id, 'tenant_id' => $this->maker->tenant_id, 'domain' => $domain, 'mode' => 'live']]);
+    $config = config('marketplace.order_channels');
+    $config[$domain] = [...$config[$domain], 'mode' => 'live', 'installation_id' => $install->id, 'store_id' => $this->row->shopify_store_id, 'direct' => false, 'shop_gid' => 'gid://shopify/Shop/112'];
+    config(['marketplace.order_channels' => $config, 'evergrove_channel.paid_enabled' => false]);
+    $channels = app(\App\Services\Marketplace\StoreOrderChannels::class);
+    $channels->accept($this->row, $this->owner->id, $channels::terms());
+    $launch = app(\App\Services\Marketplace\SellerLaunch::class);
+    $summary = $launch->summary($this->maker);
+    expect($summary['connected'])->toBeTrue()->and($summary['hosted']->sole()->id)->toBe($this->row->id)
+        ->and($channels->configured($this->row))->toBeFalse();
+    config(['evergrove_channel.paid_enabled' => true, 'evergrove_channel.partner_id' => '101', 'evergrove_channel.partner_token' => 'fixture']);
+    $this->mock(\App\Services\Marketplace\ShopifyChannelCommission::class)->shouldReceive('ready')->with($domain, Mockery::type('array'))->andReturn(true);
+    $options = app(\App\Services\Marketplace\MarketplaceLaunch::class)->options();
+    expect($options['shopify:'.$install->id]['blockers'])->toBe([])
+        ->and($channels->ready($this->row))->toBeFalse();
+    $settings = app(\App\Services\Marketplace\MarketplaceAccess::class)->settings();
+    $settings->update(['readiness' => ['live_shopify_installations' => [$install->id]]]);
+    $wrong = clone $this->row;
+    $wrong->shopify_store_id += 10;
+    expect($channels->ready($wrong))->toBeFalse()->and($channels->ready($this->row))->toBeTrue();
+    $this->state->test = false;
+    ($this->buy)()->assertRedirect('https://connected-channel.myshopify.com/checkout/fixture');
+    ($this->send)()->assertNoContent();
+    ($this->send)()->assertNoContent();
+    $receipt = Operation::where('kind', MarketplaceHostedShopify::FEE)->sole();
+    $bill = Operation::where('kind', 'mm_direct_commission')->sole();
+    expect($receipt->result['fee_cents'])->toBe(300)->and($bill->subject_id)->toBe($receipt->id)
+        ->and($bill->payload['shop_id'])->toBe('gid://shopify/Shop/112')->and(Order::count())->toBe(0);
+});
+
+it('shows separate commission and processing amounts on the native payout examples', function () {
+    $this->get($this->base.'/seller-fees')->assertOk()->assertSee('$43.25')->assertSee('$44.50')
+        ->assertSee('$5.00 commission')->assertSee('$3.75 commission')->assertSee('$1.75 payment processing');
+});

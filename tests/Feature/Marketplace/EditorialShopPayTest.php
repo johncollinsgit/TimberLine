@@ -33,7 +33,7 @@ beforeEach(function () {
         'city' => 'Easley', 'story' => 'Local fixture', 'private_details' => ['retail_fee_benefit' => ['verified_by' => 1, 'expires_at' => now()->addMonth()->toIso8601String()]]]);
     $install = $this->install = Operation::create(['uuid' => Str::uuid(), 'kind' => 'mm_direct_store_install', 'status' => 'connected',
         'subject_id' => $maker->id, 'payload' => ['domain' => $domain, 'mode' => 'test']]);
-    config(['marketplace.order_channels' => [$domain => ['installation_id' => $install->id, 'maker_id' => $maker->id, 'app_id' => '12345',
+    config(['marketplace.order_channels' => [$domain => ['installation_id' => $install->id, 'direct' => true, 'maker_id' => $maker->id, 'app_id' => '12345',
         'shop_gid' => 'gid://shopify/Shop/1', 'webhook_secret' => 'fixture', 'storefront_token' => 'fixture', 'mode' => 'test', 'enabled' => true]],
         'evergrove_channel.paid_enabled' => true, 'evergrove_channel.partner_id' => '111', 'evergrove_channel.partner_token' => 'fixture']);
     app(MarketplaceAccess::class)->settings()->update(['readiness' => ['live_shopify_installations' => [$install->id]]]);

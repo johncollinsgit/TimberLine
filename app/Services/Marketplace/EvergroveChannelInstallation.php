@@ -230,14 +230,9 @@ class EvergroveChannelInstallation
                     && (int) ($row->payload['maker_id'] ?? 0) === (int) $maker->id
                     && (int) ($row->payload['tenant_id'] ?? 0) === (int) $maker->tenant_id
                     && (($row->status === 'prepared' && ($row->payload['confirm_by'] ?? 0) < now()->timestamp) || $row->status === 'renewal_required'), 409);
-                if (! $this->unusedPilotRequest($row, $maker, $store)) {
-                    $row->update(['status' => 'prepared', 'payload' => [...$row->payload, 'owner_id' => $owner, 'staff' => $intent['staff'], 'confirm_by' => now()->addMinutes(30)->timestamp]]);
+                $row->update(['status' => 'prepared', 'payload' => [...$row->payload, 'owner_id' => $owner, 'staff' => $intent['staff'], 'confirm_by' => now()->addMinutes(30)->timestamp]]);
 
-                    return;
-                }
-                // The owner restarted inside signed Shopify. Bind the new request to that staff
-                // session and use the direct sales channel required by seller launch and billing.
-                $row->kind = 'mm_direct_store_install';
+                return;
             }
             abort_unless($row->kind === 'mm_direct_store_install', 409, 'This Shopify store already uses a workspace connection.');
             $data = $row->payload ?? [];
@@ -253,35 +248,15 @@ class EvergroveChannelInstallation
         return 'https://admin.shopify.com/store/'.strstr($domain, '.', true).'/apps/'.rawurlencode(config('evergrove_channel.client_id'));
     }
 
-    private function unusedPilotRequest(Operation $row, Maker $maker, ShopifyStore $store): bool
-    {
-        $data = $row->payload ?? [];
-
-        return MarketplaceHostedShopify::shopPayDomain($maker->slug) === $store->shop_domain
-            && $row->kind === 'mm_hosted_store_install' && $row->status === 'prepared'
-            && ($data['confirm_by'] ?? 0) < now()->timestamp
-            && ($data['domain'] ?? null) === $store->shop_domain && (int) $row->subject_id === (int) $store->id
-            && (int) ($data['maker_id'] ?? 0) === $maker->id && (int) ($data['tenant_id'] ?? 0) === $maker->tenant_id
-            && ! array_diff(array_keys($data), ['domain', 'maker_id', 'tenant_id', 'owner_id', 'confirm_by', 'staff'])
-            && ! ChannelVariant::where('shop_domain', $store->shop_domain)->exists();
-    }
-
     public function prepare(Maker $maker, int $identityId): string
     {
         abort_unless($this->enabled(), 503, 'Shopify channel setup is unavailable.');
         $store = app(ShopifySelectedCatalog::class)->store($maker);
         $domain = app(MakerVideoShopify::class)->shopDomain($store->shop_domain);
+        if (MarketplaceHostedShopify::shopPayDomain($maker->slug) === $domain) {
+            abort_unless($maker->memberships()->where('identity_id', $identityId)->where('active', true)->where('role', 'owner')->exists(), 403);
+        }
         DB::transaction(function () use ($maker, $identityId, $store, $domain): void {
-            if (MarketplaceHostedShopify::shopPayDomain($maker->slug) === $domain) {
-                $existing = $this->installation($domain)->lockForUpdate()->first();
-                // Shopify starts the owner handoff. Never refresh an expired legacy request
-                // into a connected catalog that cannot pass direct-channel checkout checks.
-                if (! $existing || $this->unusedPilotRequest($existing, $maker, $store)) {
-                    abort_unless($maker->memberships()->where('identity_id', $identityId)->where('active', true)->where('role', 'owner')->exists(), 403);
-
-                    return;
-                }
-            }
             Operation::firstOrCreate(['uuid' => $this->key($domain)], ['subject_id' => $store->id, 'kind' => 'mm_hosted_store_install', 'status' => 'prepared', 'payload' => []]);
             $row = $this->installation($domain)->lockForUpdate()->firstOrFail();
             abort_unless($row->kind === 'mm_hosted_store_install', 409, 'Manage this connection from Shopify.');
@@ -466,7 +441,7 @@ class EvergroveChannelInstallation
                 $row->update(['payload' => $data = [...$data, ...$next]]);
             }
 
-            return ['enabled' => $bound, 'direct' => $row->kind === 'mm_direct_store_install', 'installation_id' => $row->id, 'maker_id' => $data['maker_id'], 'app_id' => config('evergrove_channel.app_id'), 'mode' => $data['mode'],
+            return ['enabled' => $bound, 'direct' => $row->kind === 'mm_direct_store_install', 'installation_id' => $row->id, 'store_id' => $row->kind === 'mm_hosted_store_install' ? $row->subject_id : null, 'maker_id' => $data['maker_id'], 'app_id' => config('evergrove_channel.app_id'), 'mode' => $data['mode'],
                 'admin_token' => $data['access_token'], 'storefront_token' => $data['storefront_token'], 'shop_gid' => $data['shop_gid'],
                 'publication_gid' => $data['publication_gid'], 'channel_gid' => $data['channel_gid'], 'webhook_secret' => config('evergrove_channel.client_secret')];
         });
@@ -561,7 +536,7 @@ class EvergroveChannelInstallation
             // Reinstalling a revoked shop must never reactivate the prior merchant's choices.
             ChannelVariant::where('channel_installation_id', $row->id)->update(['visible' => false, 'snapshot' => null]);
         }
-        if ($row->kind === 'mm_direct_store_install' && in_array((int) $row->id, $enabled, true)) {
+        if (in_array((int) $row->id, $enabled, true)) {
             $launch->update(['readiness' => [...$launch->readiness,
                 'live_shopify_installations' => array_values(array_diff($enabled, [$row->id])),
                 'launch_version' => 1 + ($launch->readiness['launch_version'] ?? 0)]]);

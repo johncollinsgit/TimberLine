@@ -45,7 +45,7 @@ class MarketplaceHostedShopify
     public function graph(string $domain, array $settings, string $query, array $variables = [], bool $storefront = false, ?string $buyerIp = null): array
     {
         $token = $settings[$storefront ? 'storefront_token' : 'admin_token'] ?? null;
-        abort_unless(filled($token), 423, 'Reconnect the maker’s Markets & Makers channel.');
+        abort_unless(filled($token), 423, 'Reconnect the makerâ€™s Markets & Makers channel.');
         $path = $storefront ? '/api/' : '/admin/api/';
         $header = $storefront ? 'X-Shopify-Storefront-Access-Token' : 'X-Shopify-Access-Token';
         $response = Http::withoutRedirecting()->acceptJson()->connectTimeout(4)->timeout(12)->withHeaders(array_filter([
@@ -114,7 +114,7 @@ class MarketplaceHostedShopify
                 'quantity' => array_sum($items), 'maker_id' => $row->maker_id, 'maker' => $row->maker->name, 'domain' => $row->shop_domain,
                 'app_id' => $settings['app_id'], 'mode' => $settings['mode'], 'nonce' => Str::random(40), 'commission_bps' => $policy[$row->maker->hasRetailFeeBenefit() ? 'retail_bps' : 'standard_bps'],
                 'shop_pay_requested' => $shopPay,
-                'unit_fee' => 0, 'policy_version' => $policy['version'], 'commission_shop_gid' => $row->channel_installation_id ? $settings['shop_gid'] : null, 'terms' => $terms, 'video_tag_id' => (($attribution['expires'] ?? 0) > now()->timestamp ? $attribution['tag'] : null)]]);
+                'unit_fee' => 0, 'policy_version' => $policy['version'], 'commission_shop_gid' => $settings['shop_gid'] ?? null, 'terms' => $terms, 'video_tag_id' => (($attribution['expires'] ?? 0) > now()->timestamp ? $attribution['tag'] : null)]]);
         if ($checkout->wasRecentlyCreated && $attribution) {
             $request->session()->forget('marketplace.channel_video_tags.'.$row->id);
         }
@@ -124,7 +124,7 @@ class MarketplaceHostedShopify
             $snap = $checkout->snapshot;
             abort_unless($checkout->provider === self::PROVIDER && $checkout->session_hash === $owner && $checkout->expires_at->isFuture(), 409);
             abort_unless($snap['domain'] === $row->shop_domain && (int) $snap['maker_id'] === (int) $row->maker_id
-                && $snap['app_id'] === $settings['app_id'] && $snap['mode'] === $settings['mode'], 409);
+                && ($snap['commission_shop_gid'] ?? null) === ($settings['shop_gid'] ?? null) && $snap['app_id'] === $settings['app_id'] && $snap['mode'] === $settings['mode'], 409);
             $lines = $snap['lines'] ?? [$snap];
             abort_unless(array_column($lines, 'quantity', 'selection_id') === $items, 409, 'Your checkout items have changed.');
             abort_unless(($snap['shop_pay_requested'] ?? false) === $shopPay, 409, 'This checkout is already open. Continue with the original payment choice.');
@@ -155,7 +155,7 @@ class MarketplaceHostedShopify
             foreach ($lines as $expected) {
                 $actual = $byVariant->get($expected['variant']);
                 abort_unless(data_get($actual, 'quantity') === $expected['quantity'] && data_get($actual, 'merchandise.price.currencyCode') === 'USD'
-                    && MarketplaceShopify::cents(data_get($actual, 'merchandise.price.amount')) === $expected['unit_cents'], 409, 'The maker’s price or availability changed. Review your bag.');
+                    && MarketplaceShopify::cents(data_get($actual, 'merchandise.price.amount')) === $expected['unit_cents'], 409, 'The makerâ€™s price or availability changed. Review your bag.');
             }
             $checkout->update(['status' => 'ready', 'provider_cart' => ['id' => $cart['id'], 'url' => $cart['checkoutUrl']]]);
 

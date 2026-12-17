@@ -58,11 +58,14 @@ function nativeMarketFixture(): array
     return compact('tenant', 'store', 'account', 'identity', 'maker', 'listing', 'rate');
 }
 
-function nativeMarketFake(array $f, array &$refunds = [], string &$state = 'complete', int $lineTotal = 4815, ?array &$disputes = []): void
+function nativeMarketFake(array $f, array &$refunds = [], string &$state = 'complete', int $lineTotal = 4815, ?array &$disputes = [], ?Closure $transfers = null): void
 {
     $live = str_starts_with((string) config('services.stripe.secret'), 'sk_live_');
     $sessionId = $live ? 'cs_live_nativefixture' : 'cs_test_nativefixture';
-    Http::fake(function ($request) use ($f, &$refunds, &$state, $lineTotal, &$disputes, $live, $sessionId) {
+    Http::fake(function ($request) use ($f, &$refunds, &$state, $lineTotal, &$disputes, $live, $sessionId, $transfers) {
+        if ($transfers && ! $request->hasHeader('Stripe-Account')) {
+            return $transfers($request);
+        }
         expect($request->header('Stripe-Account'))->toBe(['acct_marketsfixture']);
         if ($request->method() === 'POST' && str_ends_with($request->url(), '/v1/customers')) {
             return Http::response(['id' => 'cus_pickupfixture']);
@@ -1644,3 +1647,66 @@ test('a crashed checkout releases only provably unsent reservations once and lea
         ->and(StockReservation::whereNotNull('released_at')->count())->toBe(2)->and(InventoryLevel::sum('quantity'))->toBe(4);
     Http::assertNothingSent();
 });
+
+test('reviewed Connect payments protect the source, maker, amount and single transfer after a lost response', function (string $scenario) {
+    $f = nativeMarketFixture();
+    $dest = 'acct_makerfixture';
+    config(['services.stripe.secret' => 'sk_live_native_fixture', 'marketplace.stripe_live_verified' => true,
+        'commercial.billing_readiness.tenant_payments.connect_webhooks_verified' => true, 'tenant_payments.stripe_direct_webhooks_verified' => true,
+        'marketplace.supplier_transfers' => ['enabled' => true, 'secret' => 'rk_live_merchantfixture', 'accounts' => [$f['maker']->id => $dest]]]);
+    $settings = app(MarketplaceAccess::class)->settings();
+    $settings->update(['readiness' => [...$settings->readiness, 'stripe_test_store_id' => $f['store']->id, 'stripe_test_account_id' => $f['account']->provider_account_id]]);
+    $sent = 0;
+    $transfer = null;
+    $stripe = function ($request) use ($scenario, $dest, $f, &$sent, &$transfer) {
+        expect($request->header('Authorization'))->toBe(['Bearer rk_live_merchantfixture']);
+        $path = parse_url($request->url(), PHP_URL_PATH);
+        if ($path === '/v1/account') {
+            return Http::response(['id' => $scenario === 'wrong merchant' ? 'acct_wrong' : 'acct_marketsfixture', 'country' => 'US']);
+        }
+        if ($path === '/v1/accounts/'.$dest) {
+            return Http::response(['id' => $dest, 'country' => 'US', 'capabilities' => ['transfers' => 'active'], 'payouts_enabled' => true,
+                'metadata' => ['marketplace_maker_id' => $scenario === 'wrong maker' ? '0' : (string) $f['maker']->id]]);
+        }
+        expect($path)->toBe('/v1/transfers');
+        if ($request->method() === 'GET') {
+            expect($request['transfer_group'])->toBe($transfer['transfer_group']);
+
+            return Http::response(['data' => [$transfer], 'has_more' => false]);
+        }
+        expect($request->header('Idempotency-Key'))->not->toBeEmpty()
+            ->and((int) $request['amount'])->toBe(4925)->and($request['destination'])->toBe($dest);
+        $sent++;
+        $transfer = ['id' => 'tr_example', 'destination' => $dest, 'amount' => 4925, 'currency' => 'usd', 'livemode' => true,
+            'reversed' => false, 'amount_reversed' => 0, 'transfer_group' => $request['transfer_group']];
+
+        return $scenario === 'lost response' ? Http::response([], 503) : Http::response($transfer);
+    };
+    nativeMarketFake($f, transfers: $stripe);
+    $order = app(MarketplaceNativeCheckout::class)->reconcile(nativeMarketBegin($this, $f));
+    $order->lines()->update(['fulfilled_at' => now()]);
+    $orders = app(\App\Services\Marketplace\MarketplaceOrders::class);
+    $orders->releaseEarnings($order->fresh());
+    $statement = $orders->statement($f['maker']->id, 1);
+    $orders->approveStatement($statement, 1);
+    $service = app(\App\Services\Marketplace\MarketplaceSupplierTransfers::class);
+    $send = fn () => $service->send($statement->fresh(), 1, 4925, $dest);
+    $error = \Symfony\Component\HttpKernel\Exception\HttpException::class;
+    expect(fn () => $service->send($statement->fresh(), 1, 4926, $dest))->toThrow($error);
+    if ($scenario === 'confirmed') {
+        expect(fn () => $service->send($statement->fresh(), 1, 4925, $dest, true))->toThrow($error)
+            ->and($sent)->toBe(0);
+    }
+    if ($scenario !== 'confirmed') {
+        expect($send)->toThrow($error)->and($statement->fresh()->status)->toBe('approved');
+        if ($scenario !== 'lost response') {
+            expect($sent)->toBe(0)->and($service::attempt($statement))->toBeNull();
+
+            return;
+        }
+        expect(fn () => $orders->recordPayment($statement, 1, 'MANUAL', 4925))->toThrow($error);
+    }
+    $service->send($statement->fresh(), 1, 4925, $dest, $scenario === 'lost response');
+    expect($statement->fresh()->status)->toBe('paid')->and($statement->fresh()->bank_reference)->toBe('tr_example')
+        ->and($send)->toThrow($error)->and($sent)->toBe(1);
+})->with(['confirmed', 'lost response', 'wrong merchant', 'wrong maker']);
