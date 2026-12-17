@@ -15,6 +15,8 @@
             </div>
             <section class="overflow-hidden rounded-xl border border-zinc-200 bg-white shadow-sm">
                 <form method="GET" class="flex flex-wrap items-end gap-3 border-b bg-zinc-50 p-4">
+                    <input type="hidden" name="tenant_id" value="{{ request()->attributes->get('current_tenant_id') }}">
+
                     <label class="min-w-48 flex-1 text-xs font-semibold text-zinc-600">Search products or SKUs<input name="q" type="search" value="{{ $filters['q'] ?? '' }}" class="mt-1 block w-full rounded-lg border-zinc-300 text-sm"></label>
                     <label class="text-xs font-semibold text-zinc-600">Show<select name="show" class="mt-1 block rounded-lg border-zinc-300 text-sm"><option value="missing" @selected(($filters['show'] ?? 'missing') === 'missing')>Missing weights</option><option value="all" @selected(($filters['show'] ?? '') === 'all')>All available physical variants</option></select></label>
                     <button class="fb-btn fb-btn-secondary">Filter</button>

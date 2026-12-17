@@ -35,6 +35,16 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
+        // Keep Laravel's URL service extenders (session, signing and cached
+        // routes) and request rebinding while scoping authenticated app links.
+        $this->app->singleton('url', function ($app) {
+            $routes = $app['router']->getRoutes();
+            $app->instance('routes', $routes);
+            $request = $app->rebinding('request', fn ($app, $request) => $app['url']->setRequest($request));
+
+            return new \App\Support\Tenancy\WorkspaceUrlGenerator($routes, $request, $app['config']['app.asset_url']);
+        });
+
         $this->app->bind(\App\Services\PointOfSale\SimulatedReader::class, \App\Services\PointOfSale\DatabaseSimulatedReader::class);
 
         $this->app->singleton(OnboardingRailAdapterRegistry::class, function ($app): OnboardingRailAdapterRegistry {

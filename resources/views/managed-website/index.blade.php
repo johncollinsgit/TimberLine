@@ -191,7 +191,10 @@
     </flux:main>
     @if($isEditorEnabled)
     <dialog id="website-setup" aria-labelledby="setup-title" class="m-auto rounded-2xl w-[min(92vw,620px)] border border-zinc-200 bg-white p-0 shadow-2xl backdrop:bg-zinc-950/40">
-        <form method="POST" action="{{ route('managed-website.setup.save') }}" class="p-6" data-wizard data-start-step="{{ $setupErrorStep }}">@csrf
+        <form method="POST" action="{{ route('managed-website.setup.save', ['tenant_id' => $tenant->id]) }}" class="p-6" data-wizard data-start-step="{{ $setupErrorStep }}">@csrf
+            <input type="hidden" name="tenant_id" value="{{ $tenant->id }}">
+            @unless($site)<input type="hidden" name="new_site" value="1">@endunless
+            <p role="alert" data-save-error class="mb-3 hidden rounded-lg bg-amber-50 p-3 text-sm text-amber-950"></p>
             @if($site?->draft_site_version_id)<input type="hidden" name="site_version" value="{{ $site->draft_site_version_id }}">@endif
             <div class="flex items-center justify-between border-b border-zinc-200 pb-4"><div><p class="text-xs font-bold uppercase tracking-[.15em] text-emerald-800">Website setup</p><h2 id="setup-title" class="mt-1 text-xl font-bold text-zinc-950">{{ $site ? 'Edit website details' : 'Create your private draft' }}</h2>
                 <p class="mt-2 text-sm text-zinc-600" role="status" data-step-count></p></div><button type="button" class="text-xl text-zinc-500" onclick="this.closest('dialog').close()" aria-label="Close">×</button></div>
@@ -275,11 +278,45 @@
                     next.click();
                 }
             });
-            form.addEventListener('submit', event => {
+            form.addEventListener('submit', async event => {
+                event.preventDefault();
                 if (step < steps.length) {
-                    event.preventDefault();
                     next.click();
+                    return;
                 }
+                const save = finish.querySelector('button');
+                if (save.disabled) return;
+                const alert = form.querySelector('[data-save-error]');
+                alert.classList.add('hidden');
+                save.disabled = true;
+                try {
+                    const response = await fetch(form.action, {
+                        method: 'POST', body: new FormData(form), redirect: 'error',
+                        headers: {Accept: 'application/json'}
+                    });
+                    const result = await response.json();
+                    if (response.ok && result.location) {
+                        window.location.assign(result.location);
+                        return;
+                    }
+                    const field = Object.keys(result.errors ?? {})[0];
+                    if (field) {
+                        const input = form.elements.namedItem(field);
+                        const panel = form.querySelector('[name="' + CSS.escape(field) + '"]')?.closest('[data-step]');
+                        if (panel) render(Number(panel.dataset.step));
+                        input?.focus?.();
+                        alert.textContent = result.errors[field][0];
+                    } else {
+                        alert.textContent = response.status === 409
+                            ? 'This website changed. Your entries are still here. Reopen the website in another tab to compare.'
+                            : 'Couldn’t save. Check your access to this business and try again.';
+                    }
+                } catch {
+                    alert.textContent = 'Save unconfirmed. Check the website in another tab before trying again.';
+                }
+                alert.classList.remove('hidden');
+                alert.scrollIntoView({block: 'nearest'});
+                save.disabled = false;
             });
             form.addEventListener('invalid', event => {
                 const panel = event.target.closest('[data-step]');
