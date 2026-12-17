@@ -36,6 +36,10 @@ address before starting an independent 14-day trial. Catalogs, orders, trial
 dates and billing agreements stay separate. The native app continues to list
 eligible workspaces while private trials are available in the browser.
 
+## Campaign management · December 17, 2026
+
+Managers can search campaigns by name, subject or group and read the message beside its audience. Linked groups open the member list and show the campaigns using that group. Recipient search and pagination cover the full audience. Review and approval are separate from sending, with the channel and count shown before confirmation. Results, delivery details and message versions open on demand.
+
 ## Shopping, market updates and support · December 16, 2026
 
 The homepage rotates products from different makers, prioritizes followed shops and identifies approved home ads. Saving a card preserves its position. Travelers Rest search accepts TR and both common spellings. Cancelled dates clearly show their status and cannot be marked attending.
