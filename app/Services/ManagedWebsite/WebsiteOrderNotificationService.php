@@ -175,8 +175,9 @@ class WebsiteOrderNotificationService
                 || ($row->status !== 'queued' && $row->next_attempt_at?->isFuture())) {
                 return null;
             }
+            $promisesFulfillment = in_array($row->kind, ['confirmed', 'preparing'], true);
             $order = WebsiteOrder::query()->withoutPosSimulation()->forTenantId($row->tenant_id)
-                ->when(isset(self::HANDOFF[$row->kind]), fn ($query) => $query->sharedLock())
+                ->when($promisesFulfillment || isset(self::HANDOFF[$row->kind]), fn ($query) => $query->sharedLock())
                 ->find($row->website_order_id);
             $tenant = Tenant::query()->find($row->tenant_id);
             $readiness = $tenant ? $this->readiness($tenant) : ['ready' => false, 'public_url' => null];
@@ -187,13 +188,17 @@ class WebsiteOrderNotificationService
 
                 return null;
             }
-            if (! $this->current($row, $order)) {
-                if ($row->website_shipment_id === null && $row->kind === $order->localPreparationStatus() && $order->localPreparationRefundPending()) {
-                    // No send was attempted. Recheck after reconciliation without spending a delivery attempt.
-                    $row->update(['status' => 'retry', 'failure_code' => 'refund_pending', 'next_attempt_at' => now()->addMinutes(5)]);
+            // Only promises of future fulfillment depend on payment eligibility.
+            // An actual carrier handoff or delivery remains useful after a refund.
+            if (($promisesFulfillment && $order->nativeRefundPending())
+                || ($row->website_shipment_id === null && $row->kind === $order->localPreparationStatus() && $order->localPreparationRefundPending())) {
+                // No send was attempted. Recheck after reconciliation without spending a delivery attempt.
+                $row->update(['status' => 'retry', 'failure_code' => 'refund_pending', 'next_attempt_at' => now()->addMinutes(5)]);
 
-                    return null;
-                }
+                return null;
+            }
+            if (($promisesFulfillment && $order->source === 'native' && ! app(WebsitePaymentService::class)->canFulfill($order))
+                || ! $this->current($row, $order)) {
                 $row->update(['status' => 'superseded', 'failure_code' => 'transition_superseded', 'next_attempt_at' => null]);
 
                 return null;

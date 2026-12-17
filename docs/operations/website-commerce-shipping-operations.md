@@ -154,6 +154,16 @@ The normal dedicated worker command is:
 Marketing/Shopify resolvers, customer consent and messaging credits are excluded.
 Disabled historical rows stay blocked even after configuration is enabled.
 
+Before the worker sends a native order confirmation or packing notice, it checks
+the order's current fulfillment eligibility. A pending card refund delays these
+notices without spending a send attempt. Cancellation, payment review or a
+confirmed refund supersedes a stale promise to fulfill. Actual carrier handoff
+and delivery notices continue to follow the shipment evidence.
+
+In the Website inbox, a conversation appears under Unassigned when the
+previous assignee no longer has permission to handle that item. Read state
+stays intact. A manager can reassign it to a current member.
+
 Confirmed Stripe refunds record a separate receipt in the same accepted native
 transaction, keyed to the original payment and provider refund. It freezes that
 refund amount and the cumulative confirmed refunds, labels the original order

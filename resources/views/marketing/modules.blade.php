@@ -30,9 +30,11 @@
             $buyerSetup = is_array($module['buyer_setup'] ?? null) ? (array) $module['buyer_setup'] : [];
             $moduleKey = (string) ($module['module_key'] ?? '');
             $owned = (bool) ($state['has_access'] ?? false);
-            $restrictedTool = in_array($moduleKey, ['diagnostics_advanced', 'additional_channels'], true);
+            $restrictedTool = in_array($moduleKey, ['diagnostics_advanced', 'additional_channels'], true) || array_key_exists($moduleKey, $branchTools);
             $ready = $owned && ($restrictedTool ? isset($branchTools[$moduleKey]) : ($state['ui_state'] ?? '') === 'active');
-            $needsSetup = $owned && ! $ready && ! $restrictedTool;
+            $ready = $ready && ($branchTools[$moduleKey]['ready'] ?? true);
+            $paused = $owned && ($branchTools[$moduleKey]['paused'] ?? false);
+            $needsSetup = $owned && ! $ready && ! $paused && (! $restrictedTool || isset($branchTools[$moduleKey]));
             $pending = ! $owned && (bool) ($module['request_pending'] ?? false);
             $cta = (string) ($state['cta'] ?? 'none');
             $included = (bool) ($module['included_in_offer'] ?? false);
@@ -75,6 +77,7 @@
 
             $label = match (true) {
                 $pending => 'Awaiting review',
+                $paused => 'Paused',
                 $ready => 'Ready',
                 $needsSetup => 'Setup needed',
                 $assigned || ($owned && $restrictedTool) => 'Access limited',

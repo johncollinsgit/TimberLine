@@ -1,5 +1,58 @@
 # Website domain setup
 
+## Included addresses
+
+Open **Website → Domains → Change** as the verified owner. Editable trials can
+reserve an address while the draft remains private. The first public address
+stays reserved to that workspace. Extra names use the existing unique hostname
+registry. The current name has status `included` and its predecessors have
+status `previous`. An owner can select an earlier name again. Existing businesses
+keep their original address automatically, with no database backfill.
+
+Original sign-in, private order links and secure checkout keep the workspace
+origin. Public pages, products and collections redirect directly to the current
+name. A product handoff to the stable cart preserves the selected variant.
+
+### Redirects and migration
+
+In Website, open Pages and then URL redirects. Search matches old and new
+paths across the full history. Results show 25 links at a time. Automatic
+redirects stay attached to the original page, product or collection. Use its
+address editor to change the destination.
+
+For a previous website, add a path or upload a CSV with From and To columns.
+Each file can contain up to 200 rows. Use local paths such as
+`/pages/our-story` and `/about`. Check the preview before adding it to the
+private draft. A bad row rejects the entire batch. Review the destination
+after publication, including old product variants and campaign tags.
+To undo a custom redirect, edit or remove it and publish the draft again.
+Shopify collection paths for active handles resolve to the native shop filter.
+Changing the primary address does not remove another connection.
+
+## Move a custom domain
+
+1. On the source site, select **Move to another website**. Expand
+   **Disconnected domains** for a canceled or disabled connection.
+2. Select an eligible published website owned by the same verified account.
+   For other owners, request review through Help. Never release another
+   business's address on request alone.
+3. Add the new TXT proof and check the CNAME. Leave the old records in place
+   until cutover. Requests expire in 24 hours. Starting a new request
+   invalidates the earlier proof.
+4. Select **Verify and move**. The service checks TXT, routing and Cloudflare
+   hostname and certificate status before locking the sites, repeating the
+   access and publication checks, and changing the binding in one transaction.
+   A failed destination check rolls back both sites and the primary selection.
+   **Cancel move** keeps the original connection unchanged.
+5. Verify both public HTTPS destinations, including the fallback on the old
+   site, product variant selection and a private invoice link. The automated
+   routing check is internal and requires separate public HTTPS acceptance.
+   Check the website event journal for the paired moved-out and moved-in
+   records. If a completed move must be reversed, start a fresh verified move
+   from the new site and restore any previous primary address.
+
+## Connect a domain
+
 The Website page keeps the included Everbranch address visible and offers a
 guided DNS connection or **Handle this for me**. Assistance uses the existing
 tenant support queue with a stable domain-specific dedupe key; it never asks for

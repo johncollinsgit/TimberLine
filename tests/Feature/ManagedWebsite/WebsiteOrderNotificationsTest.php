@@ -415,6 +415,52 @@ test('an obsolete queued preparing notice cannot follow a delivery update', func
     Mail::assertNothingSent();
 });
 
+test('delayed checkout and packing notices cannot promise a stopped shipment', function (array $stopped): void {
+    $shipment = ($this->shipment)();
+    ($this->record)();
+    ($this->record)('packed', 'preparing', $shipment);
+    $this->order->update($stopped);
+    foreach (WebsiteOrderNotification::all() as $notice) {
+        $this->notifications->deliver($notice->id);
+    }
+    expect(WebsiteOrderNotification::where('status', 'superseded')->where('attempts', 0)->count())->toBe(2);
+    Mail::assertNothingSent();
+})->with([
+    'payment review' => [['payment_status' => 'paid_review']],
+    'partial refund' => [['payment_status' => 'partially_refunded', 'refunded_cents' => 500]],
+    'full refund' => [['payment_status' => 'refunded', 'refunded_cents' => 1299]],
+    'cancelled order' => [['order_status' => 'cancelled']],
+    'cancelled fulfillment' => [['fulfillment_status' => 'cancelled']],
+]);
+
+test('delayed shipping notices wait for refund reconciliation and do not hide an actual carrier handoff', function (): void {
+    $shipment = ($this->shipment)();
+    ($this->record)();
+    ($this->record)('packed', 'preparing', $shipment);
+    $meta = ['checkout_version' => 1, 'paid_confirmed' => true, 'inventory_committed' => true,
+        'refunds' => ['request' => ['status' => 'pending', 'amount_cents' => 500]]];
+    $payment = $this->order->payments()->create(['tenant_id' => $this->tenant->id, 'provider' => 'stripe', 'status' => 'paid',
+        'amount_cents' => $this->order->total_cents, 'currency' => 'usd', 'metadata' => $meta]);
+    foreach (WebsiteOrderNotification::all() as $notice) {
+        $this->notifications->deliver($notice->id);
+    }
+    expect(WebsiteOrderNotification::where('status', 'retry')->where('failure_code', 'refund_pending')->where('attempts', 0)->count())->toBe(2);
+    Mail::assertNothingSent();
+    $meta['refunds']['request']['status'] = 'failed';
+    $payment->update(['metadata' => $meta]);
+    $this->travel(6)->minutes();
+    expect($this->notifications->scan()['enqueued'])->toBe(2);
+    foreach (WebsiteOrderNotification::all() as $notice) {
+        $this->notifications->deliver($notice->id);
+    }
+    Mail::assertSentCount(2);
+    $this->order->update(['payment_status' => 'refunded', 'refunded_cents' => 1299]);
+    $shipment->update(['status' => 'in_transit']);
+    ($this->record)('shipped', 'shipped', $shipment);
+    $this->notifications->deliver(WebsiteOrderNotification::where('kind', 'shipped')->sole()->id);
+    Mail::assertSent(WebsiteOrderUpdateMail::class, fn ($mail) => $mail->update['kind'] === 'shipped');
+});
+
 test('queued shipped notices are superseded when the latest parcel has an exception', function (string $status, bool $active): void {
     $shipment = ($this->shipment)();
     ($this->record)('shipped', 'shipped', $shipment);

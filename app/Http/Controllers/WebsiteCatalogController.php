@@ -16,6 +16,7 @@ use App\Services\ManagedWebsite\ManagedWebsiteService;
 use App\Services\ManagedWebsite\WebsiteCatalogInventory;
 use App\Services\ManagedWebsite\WebsiteCatalogRules;
 use App\Services\ManagedWebsite\WebsiteCatalogService;
+use App\Services\ManagedWebsite\WebsiteCollectionPicker;
 use App\Services\ManagedWebsite\WebsiteMediaUrls;
 use App\Services\ManagedWebsite\WebsitePilotService;
 use App\Services\ManagedWebsite\WebsiteShippingReadinessService;
@@ -241,7 +242,7 @@ class WebsiteCatalogController extends Controller
             $this->product($site, $product);
         }
         $request->validate(['title' => ['required', 'string', 'max:190'], 'handle' => ['nullable', 'string', 'max:160'],
-            'variants_json' => ['nullable', 'json', 'max:200000'], 'images' => ['nullable', 'array', 'max:12'], 'images.*' => ['file', 'image', 'mimes:jpg,jpeg,png,webp,avif', 'max:10240'], 'image_urls' => ['nullable', 'string', 'max:25000'], 'retained_media' => ['nullable', 'array', 'max:12'], 'retained_media.*' => ['string', 'max:2048']]);
+            'variants_json' => ['nullable', 'json', 'max:200000'], 'images' => ['nullable', 'array', 'max:12'], 'images.*' => WebsiteCatalogRules::photoRules(10240), 'image_urls' => ['nullable', 'string', 'max:25000'], 'retained_media' => ['nullable', 'array', 'max:12'], 'retained_media.*' => ['string', 'max:2048']], WebsiteCatalogRules::ADDRESS_MESSAGES);
         $data = $request->except(['images', '_token', '_method']);
         if ($request->filled('variants_json')) {
             $rows = json_decode($data['variants_json'], true);
@@ -418,13 +419,19 @@ class WebsiteCatalogController extends Controller
         $catalog->assertEditor($site, $request->user());
         if ($collection) {
             abort_unless($collection->tenant_id === $site->tenant_id && $collection->tenant_site_id === $site->id, 404);
-            $collection->load('products');
         }
-        $products = WebsiteProduct::query()->forTenantId($site->tenant_id)->where('tenant_site_id', $site->id)
-            ->with(['variants' => fn ($query) => $query->where('tenant_id', $site->tenant_id)->select('id', 'website_product_id', 'sku')])
-            ->orderBy('title')->get();
+        $picker = app(WebsiteCollectionPicker::class);
+        if ($request->expectsJson() && $request->query('picker') === '1') {
+            return response()->json($picker->page($site, $request->query()))->header('Cache-Control', 'private, no-store');
+        }
 
-        return view('managed-website.catalog.collection', compact('site', 'collection', 'products') + $this->catalogContext($site) + $this->photoFields($site));
+        $saved = $collection?->products()->wherePivot('tenant_id', $site->tenant_id)->where('tenant_site_id', $site->id)
+            ->limit(501)->pluck('website_products.id')->all() ?? [];
+        $manualLimitExceeded = count($saved) > 500;
+        $selected = $picker->selected($site, (array) old('product_ids', $manualLimitExceeded || old('manual_selection') ? [] : $saved));
+        $choices = $picker->page($site);
+
+        return view('managed-website.catalog.collection', compact('site', 'collection', 'selected', 'choices', 'manualLimitExceeded') + $this->catalogContext($site) + $this->photoFields($site));
     }
 
     public function storeCollection(Request $request, WebsiteCatalogService $catalog)
@@ -452,7 +459,7 @@ class WebsiteCatalogController extends Controller
         $data = $request->validate([
             'membership' => ['required', 'in:manual,category,vendor,tags'],
             'match' => ['nullable', 'required_unless:membership,manual', 'string', 'max:190'],
-            'title' => ['required', 'string', 'max:190'], 'handle' => ['required', 'string', 'max:160', 'regex:/^[a-z0-9]+(?:-[a-z0-9]+)*$/', Rule::unique('website_collections', 'handle')->where('tenant_site_id', $site->id)->ignore($collection?->id)], 'description' => ['nullable', 'string', 'max:8000'], 'status' => ['required', Rule::in(['draft', 'active', 'archived'])], 'image_url' => ['nullable', 'string', 'max:2048'], 'product_ids' => ['nullable', 'array', 'max:500'], 'product_ids.*' => ['integer', 'distinct', Rule::exists('website_products', 'id')->where('tenant_id', $site->tenant_id)->where('tenant_site_id', $site->id)], 'revision' => ['nullable', 'integer', 'min:0']]);
+            'title' => ['required', 'string', 'max:190'], 'handle' => ['required', 'string', 'max:160', 'regex:/^[a-z0-9]+(?:-[a-z0-9]+)*$/', Rule::unique('website_collections', 'handle')->where('tenant_site_id', $site->id)->ignore($collection?->id)], 'description' => ['nullable', 'string', 'max:8000'], 'status' => ['required', Rule::in(['draft', 'active', 'archived'])], 'image_url' => ['nullable', 'string', 'max:2048'], 'product_ids' => ['nullable', 'array', 'max:500'], 'product_ids.*' => ['integer', 'distinct', Rule::exists('website_products', 'id')->where('tenant_id', $site->tenant_id)->where('tenant_site_id', $site->id)], 'revision' => ['nullable', 'integer', 'min:0']], WebsiteCatalogRules::ADDRESS_MESSAGES);
         $photoDetails = $request->validate(['image_alt' => ['nullable', 'string', 'max:500']]);
         if (array_key_exists('image_url', $data)) {
             $data['image_url'] = app(WebsiteMediaUrls::class)->validatedImage($site, (string) ($data['image_url'] ?? ''), 'image_url');

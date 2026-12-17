@@ -41,6 +41,12 @@ class ManagedWebsiteController extends Controller
         $policy = app(\App\Services\ManagedWebsite\ManagedWebsiteSelfServicePolicy::class);
         $presentation = app(\App\Services\ManagedWebsite\WebsiteStorefrontPresentation::class);
         $library = app(WebsiteThemeLibrary::class);
+        $moves = app(\App\Services\ManagedWebsite\WebsiteDomainMove::class);
+        $canEditAddress = $site && $websites->editorEnabledFor($tenant)
+            && $moves->owns($request->user(), (int) $tenant->id)
+            && ! app(\App\Services\ManagedWebsite\ConnectedWebsiteService::class)->connected($site);
+        $customDomains = $site?->domains->whereIn('status', ['active', 'pending', 'verified', 'disabled']) ?? collect();
+        $destinations = $canEditAddress && $customDomains->isNotEmpty() ? $moves->destinations($request->user(), $site) : collect();
 
         return view('managed-website.index', [
             'tenant' => $tenant,
@@ -49,7 +55,7 @@ class ManagedWebsiteController extends Controller
             'templates' => $this->templates(),
             'savedDesigns' => $site ? $library->saved($site)->get() : collect(),
             'designRevision' => $site ? $library->revision($site) : null,
-            'addressLinks' => $site ? WebsitePageAddresses::links($site) : [],
+            'addressLinks' => $site ? WebsitePageAddresses::links($site, $request) : [],
             'isEditorEnabled' => $websites->editorEnabledFor($tenant),
             'canViewDrafts' => $websites->draftViewingEnabledFor($tenant),
             'canPublishSite' => $websites->publishingEnabled() && $access->canPublish($tenant, $request->user())
@@ -64,12 +70,16 @@ class ManagedWebsiteController extends Controller
             'themes' => $websites->themes($tenant),
             'recommendedThemeKey' => app(WebsiteStarterCatalog::class)->recommendedKey($tenant),
             'domainsEnabled' => $domains->enabledFor($tenant),
+            'canEditAddress' => $canEditAddress,
+            'moveTargets' => $destinations,
+            'domainMoves' => $destinations->isNotEmpty()
+                ? $customDomains->mapWithKeys(fn (TenantSiteDomain $domain) => [$domain->id => $moves->pending($domain, $request->user())])
+                : collect(),
             'automaticDomains' => app(\App\Services\ManagedWebsite\ManagedWebsiteSelfServicePolicy::class)->eligible($tenant)
                 && app(\App\Services\ManagedWebsite\CloudflareWebsiteDomains::class)->ready(),
             'domainTarget' => $domains->connectionTarget(),
-            'domainConnectionRecords' => $site?->domains
-                ? $site->domains->mapWithKeys(fn (TenantSiteDomain $domain): array => [$domain->id => $domains->connectionRecords($domain)])
-                : collect(),
+            'domainConnectionRecords' => $customDomains->whereIn('status', ['pending', 'verified'])
+                ->mapWithKeys(fn (TenantSiteDomain $domain): array => [$domain->id => $domains->connectionRecords($domain)]),
             'publicUrl' => $site ? $domains->publicUrl($site) : null,
             'platformUrl' => $site ? $domains->platformUrl($site) : null,
             'setup' => $setup,
@@ -288,7 +298,7 @@ class ManagedWebsiteController extends Controller
         $site = TenantSite::query()->forTenant($tenant)->firstOrFail();
         $maxKilobytes = max(1024, (int) ceil(((int) config('managed_website.media_max_bytes', 10485760)) / 1024));
         $data = $request->validate([
-            'image' => ['required', 'file', 'mimetypes:image/jpeg,image/png,image/webp,image/avif', 'max:'.$maxKilobytes],
+            'image' => \App\Services\ManagedWebsite\WebsiteCatalogRules::photoRules($maxKilobytes),
             'alt_text' => ['nullable', 'string', 'max:500'],
         ]);
         $file = $data['image'];

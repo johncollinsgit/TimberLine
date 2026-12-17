@@ -38,7 +38,10 @@ export function PhotoPicker({ label = "Image", value, photos, related, onChange,
     const file = input.files?.[0];
     if (!file || !onUpload || busy) return;
     setError("");
-    if (!["image/jpeg", "image/png", "image/webp", "image/avif"].includes(file.type)) {
+    // A missing client MIME type is common for WebP. The upload endpoint validates the bytes.
+    const supported = file.type ? ["image/jpeg", "image/png", "image/webp", "image/avif"].includes(file.type)
+      : /\.(jpe?g|png|webp|avif)$/i.test(file.name);
+    if (!file.size || !supported) {
       setError("Choose a JPG, PNG, WebP or AVIF image."); input.value = ""; return;
     }
     if (file.size > maxBytes) {
@@ -61,7 +64,7 @@ export function PhotoPicker({ label = "Image", value, photos, related, onChange,
       {onUpload && <button type="button" disabled={disabled || busy} onClick={() => fileInput.current?.click()}>Upload</button>}
       {value.url && allowRemove && <button type="button" disabled={disabled} onClick={() => { setError(""); onChange({ url: "", alt: "" }); }}>Remove photo</button>}
     </div>
-    {onUpload && <input ref={fileInput} className="eb-photo__file" type="file" aria-label={`Upload ${label.toLowerCase()}`} accept="image/jpeg,image/png,image/webp,image/avif" disabled={disabled || busy} onChange={(event) => void upload(event.currentTarget)} />}
+    {onUpload && <input ref={fileInput} className="eb-photo__file" type="file" aria-label={`Upload ${label.toLowerCase()}`} accept="image/jpeg,image/png,image/webp,image/avif,.jpg,.jpeg,.png,.webp,.avif" disabled={disabled || busy} onChange={(event) => void upload(event.currentTarget)} />}
     {open && <div id={`${id}-choices`} className="eb-photo__choices">
       <div className="eb-photo__tabs" role="tablist" aria-label="Photo source" onKeyDown={(event) => {
         if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;

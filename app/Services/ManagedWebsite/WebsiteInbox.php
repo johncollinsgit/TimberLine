@@ -105,8 +105,16 @@ class WebsiteInbox
                     ->whereRaw("kind LIKE ? ESCAPE '!'", [$like])->orWhereIn('website_order_id', $orders->select('id'))));
             $feed->unionAll($notices->toBase());
         }
+        // Preserve read state, but surface work as unassigned when the previous
+        // assignee can no longer handle this kind of item in this business.
+        $staff = $this->staff($site, false)->reorder()->select(['users.id as member_id', 'tenant_user.role as member_role']);
+        $triage = $this->state($site)
+            ->leftJoinSub($staff->toBase(), 'staff', fn ($join) => $join
+                ->on('staff.member_id', '=', 'assigned_to')
+                ->where(fn ($q) => $q->where('source_type', 'form')->orWhere('staff.member_role', '!=', 'marketing_manager')))
+            ->select('source_type', 'source_id', 'staff.member_id as assigned_to', 'unread_count');
         $records = DB::query()->fromSub($feed, 'feed')
-            ->leftJoinSub($this->state($site)->select('source_type', 'source_id', 'assigned_to', 'unread_count'), 'triage', fn ($join) => $join
+            ->leftJoinSub($triage, 'triage', fn ($join) => $join
                 ->on('triage.source_type', '=', 'feed.item_source')->on('triage.source_id', '=', DB::raw('CAST(feed.item_id AS CHAR)')))
             ->when($view === 'unread', fn ($q) => $q->whereRaw('coalesce(unread_count,1) > 0'))
             ->when($view === 'mine', fn ($q) => $q->where('assigned_to', $actor->id))

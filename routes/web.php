@@ -968,6 +968,10 @@ Route::middleware(['auth', 'verified'])->group(function () {
             Route::put('/services/{product}', [WebsiteCommerceController::class, 'updateService'])->name('services.update');
             Route::post('/themes', [ManagedWebsiteController::class, 'applyTheme'])->name('themes.apply');
             Route::post('/domains', [ManagedWebsiteController::class, 'requestDomain'])->name('domains.request');
+            Route::get('/domains/availability', [\App\Http\Controllers\WebsiteAddressController::class, 'availability'])->middleware('throttle:90,1,website-address:')->name('domains.availability');
+            Route::post('/domains/rename', [\App\Http\Controllers\WebsiteAddressController::class, 'rename'])->middleware('throttle:12,1,website-rename:')->name('domains.rename');
+            Route::post('/domains/primary', [\App\Http\Controllers\WebsiteAddressController::class, 'primary'])->name('domains.primary');
+            Route::post('/domains/{domain}/move', [\App\Http\Controllers\WebsiteAddressController::class, 'move'])->whereNumber('domain')->middleware('throttle:12,1,website-move:')->name('domains.move');
             Route::post('/domains/{domain}/verify', [ManagedWebsiteController::class, 'verifyDomain'])->name('domains.verify');
             Route::get('/domains/{domain}/status', [ManagedWebsiteController::class, 'domainStatus'])->middleware('throttle:60,1,website-domain-status:')->name('domains.status');
             Route::post('/domains/{domain}/activate', [ManagedWebsiteController::class, 'activateDomain'])->name('domains.activate');
@@ -1088,6 +1092,14 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::put('/workspace/create/draft', [FirstLoginWorkspaceController::class, 'saveDraft'])->middleware('throttle:30,1')->name('workspace.first-login.draft');
     Route::post('/workspace/create', [FirstLoginWorkspaceController::class, 'store'])
         ->name('workspace.first-login.store');
+    Route::get('/workspace/address-availability', [FirstLoginWorkspaceController::class, 'availability'])
+        ->middleware('throttle:60,1,store-address:')->name('workspace.first-login.availability');
+    Route::get('/workspace/add-store', [FirstLoginWorkspaceController::class, 'addStore'])
+        ->name('workspace.first-login.additional');
+    Route::post('/workspace/add-store', [FirstLoginWorkspaceController::class, 'storeAdditional'])
+        ->middleware('throttle:5,1,add-store:')->name('workspace.first-login.additional.store');
+    Route::get('/workspace/open', \App\Http\Controllers\Onboarding\OpenWorkspaceController::class)
+        ->middleware('tenant.access')->name('workspace.open');
 
     // Dashboard
     Route::middleware(['role:admin', 'tenant.access'])->prefix('workspace/purchase')->name('self-service.purchase')->group(function (): void {
@@ -2833,7 +2845,7 @@ Route::any('/{managedWebsiteFallbackPath}', function (Request $request, ManagedW
     abort_unless($payload !== null && $managedWebsites->publicHostAllowed($payload['site'], $request->getHost()), 404);
 
     if (isset($payload['redirect'])) {
-        return redirect()->to($payload['redirect'], 301);
+        return redirect()->to(\App\Services\ManagedWebsite\WebsiteRedirects::url($request, $payload['redirect'], $payload['site']), 301);
     }
 
     return view('managed-website.public', $payload + ['tenant' => $context->tenant]);

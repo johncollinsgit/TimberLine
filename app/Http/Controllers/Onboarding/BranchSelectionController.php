@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Onboarding;
 use App\Http\Controllers\Controller;
 use App\Models\Tenant;
 use App\Services\Onboarding\BranchSelectionService;
+use App\Services\Onboarding\FirstLoginWorkspaceProvisioner;
 use App\Services\Onboarding\SelfServiceTemplateSelectionService;
 use App\Services\Tenancy\TenantModuleCatalogService;
 use Illuminate\Http\RedirectResponse;
@@ -17,10 +18,11 @@ class BranchSelectionController extends Controller
     {
         $templates ??= app(SelfServiceTemplateSelectionService::class);
         // Store intent is an onboarding preference. Admission stays with the trial
-        // and billing services. Existing members resume their own workspace.
+        // and billing services. Existing owners can review a separate new store.
         if ($request->query('intent') === 'store') {
             if ($request->user()?->tenants()->exists()) {
-                return redirect()->route('dashboard');
+                return redirect()->route(FirstLoginWorkspaceProvisioner::canAddStore($request->user())
+                    ? 'workspace.first-login.additional' : 'dashboard');
             }
             if (! config('self_service.registration_enabled')) {
                 return redirect()->route('platform.contact', ['intent' => 'walkthrough']);

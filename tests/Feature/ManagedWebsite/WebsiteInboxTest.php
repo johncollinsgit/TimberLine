@@ -261,6 +261,34 @@ test('the shared inbox filters original records and scopes read and assignment s
     Http::assertNothingSent();
 });
 
+test('an inbox item returns to Unassigned when its assignee loses access to that item', function () {
+    $url = $this->url;
+    $staff = User::factory()->create(['is_active' => true]);
+    $staff->tenants()->attach($this->tenant->id, ['role' => 'manager', 'membership_active' => true]);
+    $staff->tenants()->attach($this->foreign->id, ['role' => 'manager', 'membership_active' => true]);
+    $order = WebsiteOrder::create(['tenant_id' => $this->tenant->id, 'tenant_site_id' => $this->site->id,
+        'number' => 'WEB-STAFF-333', 'lookup_token' => Str::random(56), 'currency' => 'usd', 'source' => 'native',
+        'payment_status' => 'paid', 'fulfillment_method' => 'ship', 'fulfillment_status' => 'unfulfilled',
+        'subtotal_cents' => 1000, 'total_cents' => 1000, 'customer_snapshot' => ['email' => 'private-buyer@example.test']]);
+    $notice = WebsiteOrderNotification::create(['tenant_id' => $this->tenant->id, 'website_order_id' => $order->id,
+        'transition_key' => hash('sha256', 'assignment'), 'kind' => 'confirmed', 'status' => 'accepted',
+        'snapshot' => ['order_number' => $order->number, 'message' => 'Order confirmed']]);
+    $orderUrl = $url('/inbox/order/'.$notice->id);
+    $unassigned = $url('/inbox').'&view=unassigned';
+    $this->patch($orderUrl, ['assigned_to' => $staff->id, 'read' => 1])->assertSessionHasNoErrors()->assertRedirect();
+    $this->patch($url('/inbox/form/'.$this->question->id), ['assigned_to' => $staff->id])->assertSessionHasNoErrors()->assertRedirect();
+    $this->get($unassigned)->assertOk()->assertDontSee('WEB-STAFF-333')->assertDontSee('Contact Buyer');
+    $staff->tenants()->updateExistingPivot($this->tenant->id, ['role' => 'marketing_manager']);
+    $this->get($unassigned)->assertOk()->assertSee('WEB-STAFF-333')->assertDontSee('Contact Buyer');
+    $this->patchJson($orderUrl, ['assigned_to' => $staff->id])->assertUnprocessable();
+    $staff->tenants()->updateExistingPivot($this->tenant->id, ['membership_active' => false]);
+    $this->get($unassigned)->assertOk()->assertSee('WEB-STAFF-333')->assertSee('Contact Buyer');
+    $this->get($url('/inbox').'&view=unread')->assertOk()->assertDontSee('WEB-STAFF-333');
+    $this->patch($orderUrl, ['assigned_to' => $this->actor->id])->assertSessionHasNoErrors()->assertRedirect();
+    $this->get($url('/inbox').'&view=mine')->assertOk()->assertSee('WEB-STAFF-333');
+    Mail::assertNothingSent();
+});
+
 test('customer inbox finds older explicitly linked order notices and rejects conflicting associations', function () {
     $tenantId = $this->tenant->id;
     $profile = MarketingProfile::create(['tenant_id' => $tenantId, 'email' => 'shopper@example.test']);

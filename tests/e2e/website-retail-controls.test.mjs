@@ -27,7 +27,7 @@ async function retailFixture() {
             response.end(fs.readFileSync(path.join(root, 'public', url.pathname))); return;
         }
         if (request.method === 'GET' && url.pathname === '/fixture-product.png') { response.writeHead(200, {'Content-Type': 'image/png'}); response.end(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j4s8AAAAASUVORK5CYII=', 'base64')); return; }
-        const design = (/^\/(cart-(?:native|sawyer))$/.exec(url.pathname)?.[1]) || (url.pathname === '/website/preview/shop' ? 'shop-preview' : /^\/website\/preview\/products\/20$/.test(url.pathname) ? 'preview' : null) || /^\/product\/(native|sawyer|gated)$/.exec(url.pathname)?.[1]
+        const design = (/^\/(domains|cart-(?:native|sawyer))$/.exec(url.pathname)?.[1]) || (url.pathname === '/website/preview/shop' ? 'shop-preview' : /^\/website\/preview\/products\/20$/.test(url.pathname) ? 'preview' : null) || /^\/product\/(native|sawyer|gated)$/.exec(url.pathname)?.[1]
             || (/^\/layout\/(starter|native|serif|sawyer)$/.exec(url.pathname)?.[1] ? 'layout-' + url.pathname.split('/').at(-1) : null);
         if (request.method === 'GET' && design) {
             const selected = url.searchParams.get('variant') || '2';
@@ -52,6 +52,40 @@ async function retailFixture() {
 }
 
 for (const [name, engine] of [['Chromium', chromium], ['WebKit', webkit]]) {
+    test(`domain editing ${name}: open directly, preview names and choose an owned destination`, async () => {
+        const fixture = await retailFixture();
+        const browser = await engine.launch({headless: true});
+        try {
+            const page = await browser.newPage({hasTouch: true});
+            const errors = [];
+            page.on('pageerror', e => errors.push(e.message));
+            await page.route('**/*', route => {
+                const url = new URL(route.request().url());
+                if (url.origin !== fixture.origin) return route.abort();
+                if (url.pathname !== '/website/domains/availability') return route.continue();
+                const address = url.searchParams.get('address');
+                return route.fulfill({json: {address, available: address !== 'app' && url.searchParams.get('tenant') === '70'}});
+            });
+            for (const width of [320, 390, 1366]) {
+                await page.setViewportSize({width, height: 844});
+                assert.equal((await page.goto(fixture.origin + '/domains')).status(), 200);
+                await page.getByRole('link', {name: 'Domains', exact: true}).tap();
+                await page.getByRole('button', {name: 'Change', exact: true}).tap();
+                const field = page.locator('#included-address');
+                await field.fill('app');
+                await expect(page.locator('#address-preview')).toContainText('is unavailable');
+                await field.fill('dahlia-art');
+                await expect(page.locator('#address-preview')).toContainText('dahlia-art.theeverbranch.com is available');
+                await page.getByText('Move to another website', {exact:true}).tap();
+                await page.locator('select[name="destination"]').selectOption('6');
+                await expect(page.locator('select[name="destination"]')).toHaveValue('6');
+                assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+                assert.ok((await field.boundingBox()).height >= 44);
+            }
+            assert.deepEqual(errors, []);
+        } finally { await browser.close(); await fixture.close(); }
+    });
+
     test(`cart ${name}: pickup, local delivery and shipping preserve the right address and payment state`, async () => {
         const fixture = await retailFixture();
         const browser = await engine.launch({headless: true});

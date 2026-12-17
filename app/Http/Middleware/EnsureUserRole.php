@@ -58,6 +58,7 @@ class EnsureUserRole
 
         $membership = $user->tenants()
             ->whereKey($tenantId)
+            ->wherePivot('membership_active', true)
             ->first();
 
         if (! $membership) {
@@ -117,6 +118,13 @@ class EnsureUserRole
             // fallback limited to platform operators; other roles retain the
             // existing role checks on the authenticated tenant routes.
             if (! HomeRedirect::isPlatformOperator($user)) {
+                // Billing returns can still carry an existing Store slug.
+                // A workspace owner may hold a different role elsewhere.
+                if ($request->routeIs('self-service.purchase*')) {
+                    return $user->tenants()->wherePivot('membership_active', true)->wherePivot('role', 'owner')
+                        ->where('tenants.slug', $requestedTenant)->first()?->id;
+                }
+
                 return null;
             }
 

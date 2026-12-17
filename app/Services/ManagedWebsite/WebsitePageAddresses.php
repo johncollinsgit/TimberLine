@@ -7,6 +7,7 @@ use App\Models\TenantSitePage;
 use App\Models\TenantSitePublishEvent;
 use App\Models\User;
 use Illuminate\Http\Request;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -15,34 +16,54 @@ use Symfony\Component\HttpKernel\Exception\MethodNotAllowedHttpException;
 /** The address book travels with the draft. Only publication moves a public URL. */
 class WebsitePageAddresses
 {
-    public static function links(TenantSite $site): array
+    public static function links(TenantSite $site, Request $request): LengthAwarePaginator
     {
-        $links = [];
+        $page = max(1, min(1000000, $request->integer('redirect_page', 1)));
+        $term = mb_strtolower(mb_substr(trim((string) $request->string('redirect_search')), 0, 160));
+        $total = 0;
+        $items = [];
+        foreach (self::entries($site) as $link) {
+            if ($term !== '' && ! str_contains(mb_strtolower($link['from'].' '.$link['to']), $term)) {
+                continue;
+            }
+            if (intdiv($total++, 25) === $page - 1) {
+                $items[] = $link;
+            }
+        }
+
+        return (new LengthAwarePaginator($items, $total, 25, $page, [
+            'path' => route('managed-website.index'), 'pageName' => 'redirect_page',
+        ]))->appends(['tenant_id' => $site->tenant_id, 'redirect_search' => $term])->fragment('redirects');
+    }
+
+    private static function entries(TenantSite $site): \Generator
+    {
+        foreach ($site->draftSiteVersion?->settings['legacy_redirects'] ?? [] as $from => $to) {
+            yield ['from' => $from, 'to' => $to, 'state' => 'Custom', 'edit' => '#edit-redirect'];
+        }
         foreach ($site->pages as $page) {
             $current = self::slug($site, $page);
             foreach ($site->draftSiteVersion?->settings['page_addresses'][$page->id]['aliases'] ?? [] as $old) {
-                $links[] = ['from' => '/'.$old, 'to' => '/'.$current, 'edit' => '#address-'.$page->id,
+                yield ['from' => '/'.$old, 'to' => '/'.$current, 'edit' => '#address-'.$page->id,
                     'state' => self::hidden($site, $page) ? 'Removed in draft' : ($current === $page->slug ? 'Page' : 'After publishing')];
             }
         }
         if (app(ManagedWebsiteSelfServicePolicy::class)->unpaidTrial($site->tenant)) {
-            return $links;
+            return;
         }
         foreach ([[\App\Models\WebsiteProduct::class, 'service_details', '/products/', 'products', 'Product'],
             [\App\Models\WebsiteCollection::class, 'seo', '/shop?collection=', 'collections', 'Collection']] as [$model, $column, $prefix, $route, $label]) {
             $records = $model::query()->forTenantId($site->tenant_id)->where('tenant_site_id', $site->id)
-                ->where('status', 'active')->whereNotNull($column.'->handle_history')->limit(100)->get(['id', 'handle', $column]);
+                ->where('status', 'active')->whereNotNull($column.'->handle_history')->select(['id', 'handle', $column])->lazyById(200);
             foreach ($records as $record) {
                 foreach ((array) ($record->{$column}['handle_history'] ?? []) as $old) {
                     if (is_string($old)) {
-                        $links[] = ['from' => $prefix.$old, 'to' => $prefix.$record->handle,
-                            'edit' => route('managed-website.'.$route.'.edit', [$record->id, 'tenant' => $site->tenant->slug]), 'state' => $label];
+                        yield ['from' => $prefix.$old, 'to' => $prefix.$record->handle,
+                            'edit' => route('managed-website.'.$route.'.edit', [$record->id, 'tenant' => $site->tenant->slug]).'#address', 'state' => $label];
                     }
                 }
             }
         }
-
-        return $links;
     }
 
     public static function slug(TenantSite $site, TenantSitePage $page): string
@@ -119,7 +140,8 @@ class WebsitePageAddresses
         if (! preg_match('/^[a-z0-9]+(?:-[a-z0-9]+)*$/D', $slug) || strlen($slug) > 160) {
             throw ValidationException::withMessages(['slug' => 'Use lower-case letters, numbers and single hyphens.']);
         }
-        $taken = $site->pages()->where('slug', $slug)->when($except, fn ($q) => $q->whereKeyNot($except))->exists();
+        $taken = isset($site->draftSiteVersion?->settings['legacy_redirects']['/'.$slug])
+            || $site->pages()->where('slug', $slug)->when($except, fn ($q) => $q->whereKeyNot($except))->exists();
         foreach ($site->draftSiteVersion?->settings['page_addresses'] ?? [] as $id => $entry) {
             $taken = $taken || ((int) $id !== $except && ($entry['slug'] === $slug || in_array($slug, $entry['aliases'], true)));
         }
@@ -211,7 +233,11 @@ class WebsitePageAddresses
                     }
                 }
             }
-            $websites->saveSiteDraft($site, $updates, $actor, $book);
+            $redirects = $version->settings['legacy_redirects'] ?? [];
+            if ($old !== $next) {
+                $redirects = array_map(fn ($to) => $to === '/'.$old ? '/'.$next : $to, $redirects);
+            }
+            $websites->saveSiteDraft($site, $updates, $actor, $book, $redirects);
             $websites->recordEvent($site, $page, $actor, $remove ? 'page.removal_staged' : 'page.address_saved', ['from' => $old, 'to' => $next]);
         });
     }

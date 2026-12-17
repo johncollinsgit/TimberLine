@@ -48,6 +48,7 @@ class EverbranchMobileController extends Controller
             'user' => $this->userPayload($user),
             'workspaces' => $user->tenants()
                 ->wherePivot('membership_active', true)
+                ->whereNotIn('tenants.id', $request->attributes->get('mobile_trial_tenant_ids', []))
                 ->orderBy('tenants.name')
                 ->get(['tenants.id', 'tenants.name', 'tenants.slug'])
                 ->map(fn (Tenant $tenant): array => [

@@ -2,6 +2,7 @@
 
 namespace App\Services\Navigation;
 
+use App\Http\Controllers\Onboarding\OpenWorkspaceController;
 use App\Http\Middleware\EnforceSelfServiceTrial;
 use App\Models\MappingException;
 use App\Models\ShopifyImportRun;
@@ -11,8 +12,10 @@ use App\Models\User;
 use App\Services\FieldService\FieldServiceAccessService;
 use App\Services\FieldService\FieldWorkspaceActions;
 use App\Services\ManagedWebsite\ConnectedWebsiteService;
+use App\Services\ManagedWebsite\ManagedWebsiteDomainService;
 use App\Services\ManagedWebsite\ManagedWebsiteSelfServicePolicy;
 use App\Services\ManagedWebsite\StoreReadiness;
+use App\Services\Onboarding\FirstLoginWorkspaceProvisioner;
 use App\Services\Onboarding\SelfServiceTrialService;
 use App\Services\Tenancy\AuthenticatedTenantContextResolver;
 use App\Services\Tenancy\TenantBrandProfileService;
@@ -63,6 +66,12 @@ class UnifiedAppNavigationService
         }
 
         if (! $isLandlordShell) {
+            // Memberships are account navigation. A trial can still leave its own workspace.
+            if (! $isOperator && $tenant && $user) {
+                $shell['member_workspaces'] = collect($shell['console_switches'] ?? [])
+                    ->filter(fn ($entry) => isset($entry['open_workspace']))->values()->all();
+                $shell['can_add_store'] = FirstLoginWorkspaceProvisioner::canAddStore($user);
+            }
             $shell = $this->trialNavigation($shell, $tenant, $request);
             if ($tenant && $user) {
                 $menu = app(BranchMenuPreferences::class);
@@ -774,7 +783,7 @@ class UnifiedAppNavigationService
 
     protected function tenantConsoleSwitches(User $user, ?Tenant $currentTenant, bool $isOperator): array
     {
-        $memberships = $user->tenants();
+        $memberships = $user->tenants()->wherePivot('membership_active', true);
         $groups = [];
         if ($isOperator) {
             $preferences = app(WorkspaceSwitcherPreferences::class);
@@ -787,7 +796,9 @@ class UnifiedAppNavigationService
             if ($groups === []) {
                 return [];
             }
-            $memberships->wherePivot('membership_active', true)->whereIntegerInRaw('tenants.id', array_keys($groups));
+            $memberships->whereIntegerInRaw('tenants.id', array_keys($groups));
+        } else {
+            $memberships->with('managedSite.domains:id,tenant_site_id,hostname,status,is_primary');
         }
 
         $tenants = $memberships
@@ -799,10 +810,19 @@ class UnifiedAppNavigationService
             $groups = array_intersect_key($groups, $tenants->all());
             $groups = array_slice($groups, 0, 5, true);
         } else {
-            $groups = array_fill_keys($tenants->modelKeys(), 'Switch Console');
+            $recent = app(WorkspaceSwitcherPreferences::class)->recentIds($user);
+            $groups = array_fill_keys(array_intersect($recent, $tenants->modelKeys()), 'Recent')
+                + array_fill_keys($tenants->modelKeys(), 'Switch Console');
         }
 
         $consoleUrl = app(WorkspaceConsoleUrl::class);
+        $section = request()->routeIs('managed-website.*') ? 'website' : null;
+        foreach (OpenWorkspaceController::SECTIONS as $key) {
+            if (request()->routeIs("managed-website.{$key}.*")) {
+                $section = $key;
+                break;
+            }
+        }
         $switches = [];
         foreach ($groups as $id => $group) {
             $tenant = $tenants->get($id);
@@ -816,6 +836,13 @@ class UnifiedAppNavigationService
                 'help' => $isOperator && $this->canUseAccountHelp($tenant, $user)
                     ? route('account-help.index', ['tenant' => $tenant->id], absolute: false) : null,
                 'href' => $consoleUrl->forTenant($tenant),
+                ...($isOperator ? [] : [
+                    'open_workspace' => $consoleUrl->open($tenant, $section),
+                    'address' => $tenant->managedSite
+                        ? parse_url(app(ManagedWebsiteDomainService::class)->publicUrl($tenant->managedSite), PHP_URL_HOST)
+                        : $this->tenantHostBuilder->hostForSlug($tenant->slug),
+                    'published' => $tenant->managedSite?->status === 'published' && $tenant->managedSite->public_enabled,
+                ]),
                 'active' => $currentTenant && (int) $currentTenant->id === (int) $tenant->id,
             ];
         }

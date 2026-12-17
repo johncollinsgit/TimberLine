@@ -91,12 +91,32 @@ class EnforceCanonicalRuntimeHost
         }
 
         $context = $request->attributes->get('host_tenant_context');
+        $alias = $request->attributes->get('website_included_alias');
+        if ($context instanceof HostTenantContext && $context->tenant
+            && (($context->strategy === 'subdomain_slug' && $host === $context->tenant->slug.'.'.$canonicalBaseDomain) || $alias === 'previous')) {
+            $redirect = app(\App\Services\ManagedWebsite\WebsiteIncludedAddress::class)->redirectFromPrevious($request, $context->tenant);
+            if ($redirect) {
+                return $redirect;
+            }
+            abort_if($alias === 'previous', 404);
+        }
         if ($context instanceof HostTenantContext && $context->strategy === 'managed_website_custom_domain') {
             // A custom customer domain is a public Website host, never an
             // alternative tenant-app/login origin. It cannot share the
             // platform cookie domain, and it accepts only public rendering and
             // the public Website contact form.
             config(['session.domain' => null]);
+            if ($alias === 'included') {
+                // A parent-domain dashboard cookie may also arrive here. Keep
+                // storefront form state separate and scoped to this hostname.
+                config(['session.cookie' => 'everbranch-included-site-session']);
+                app('session')->driver()->setName('everbranch-included-site-session');
+                abort_unless($request->routeIs(
+                    'home', 'managed-website.public.fallback', 'managed-website.media.show',
+                    'managed-website.catalog.media', 'managed-website.store.index',
+                    'managed-website.store.products.show', 'managed-website.forms.submit',
+                ), 404);
+            }
             if (! $this->isManagedWebsitePublicRequest($request)) {
                 abort(404);
             }

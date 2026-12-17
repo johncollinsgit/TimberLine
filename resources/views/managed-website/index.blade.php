@@ -65,7 +65,7 @@
                 @php
                     $draftTheme = $site->draftSiteVersion;
                 @endphp
-                @php $siteDomains = $site->domains->where('status', '!=', 'disabled')->sortByDesc('is_primary'); @endphp
+                @php $siteDomains = $site->domains->whereIn('status', ['pending', 'verified', 'active'])->sortByDesc('is_primary'); @endphp
 
                 <section class="eb-admin-panel p-5" aria-label="Website status">
                     <div class="flex flex-wrap items-start justify-between gap-3">
@@ -117,8 +117,10 @@
                         @if(!$showStoreMenu && $isEditorEnabled && data_get($retailGuide ?? [], 'can_manage_catalog', true))
                             <a class="eb-admin-button" href="{{ route('managed-website.products.index', ['tenant' => $tenant->slug]) }}">Shop</a>
                         @endif
-                        <a class="eb-admin-button" href="#website-domains">Domains</a>
                     @endunless
+                    @if(!$privateTrial || ($canEditAddress ?? false))
+                        <a class="eb-admin-button" href="#website-domains" aria-controls="website-domains">Domains</a>
+                    @endif
                 </nav>
                 @if($draftTheme?->thumbnail_path || $previewPage)
                 <section class="eb-site-theme-card" aria-labelledby="active-website-heading">
@@ -182,7 +184,7 @@
                 @endif
 
                 @include('managed-website.page-addresses')
-                @unless($privateTrial)@include('managed-website.domain-guide')@endunless
+                @if(!$privateTrial || ($canEditAddress ?? false))@include('managed-website.domain-guide')@endif
                 @if($isEditorEnabled)
                     @include('managed-website.design-library')
                 @endif

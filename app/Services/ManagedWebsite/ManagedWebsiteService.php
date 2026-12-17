@@ -176,7 +176,7 @@ class ManagedWebsiteService
         $includedHost = $site->subdomain.'.'.$baseDomain;
 
         return $host !== '' && ($baseDomain !== '' && hash_equals($includedHost, $host)
-            || $site->domains()->where('status', 'active')->where('hostname', $host)->exists());
+            || $site->domains()->whereIn('status', ['active', 'included'])->where('hostname', $host)->exists());
     }
 
     public function createSite(Tenant $tenant, ?User $actor): TenantSite
@@ -238,18 +238,22 @@ class ManagedWebsiteService
     }
 
     /** @param array<string,mixed> $input */
-    public function saveSiteDraft(TenantSite $site, array $input, ?User $actor, ?array $pageAddresses = null): TenantSiteVersion
+    public function saveSiteDraft(TenantSite $site, array $input, ?User $actor, ?array $pageAddresses = null, ?array $redirects = null): TenantSiteVersion
     {
-        return $this->withDraftWriteLock($site, fn (): TenantSiteVersion => $this->writeSiteDraft($site, $input, $actor, $pageAddresses));
+        return $this->withDraftWriteLock($site, fn (): TenantSiteVersion => $this->writeSiteDraft($site, $input, $actor, $pageAddresses, $redirects));
     }
 
-    protected function writeSiteDraft(TenantSite $site, array $input, ?User $actor, ?array $pageAddresses): TenantSiteVersion
+    protected function writeSiteDraft(TenantSite $site, array $input, ?User $actor, ?array $pageAddresses, ?array $redirects): TenantSiteVersion
     {
         // A cached relationship can predate another save, including earlier edits in this request.
         $trustedSite = TenantSite::query()->whereKey($site->id)->where('tenant_id', $site->tenant_id)->lockForUpdate()->firstOrFail();
         $current = $this->siteVersion($trustedSite, true);
         $settings = $this->sanitizeSettings(array_replace((array) ($current?->settings ?? $trustedSite->settings ?? []), (array) ($input['settings'] ?? [])));
         // Only address management can set these. Editor and imported settings cannot.
+        $redirects ??= $trustedSite->settings['legacy_redirects'] ?? [];
+        if ($redirects !== []) {
+            $settings['legacy_redirects'] = $redirects;
+        }
         $pageAddresses ??= $trustedSite->settings['page_addresses'] ?? [];
         if ($pageAddresses !== []) {
             $settings['page_addresses'] = $pageAddresses;
@@ -456,6 +460,9 @@ class ManagedWebsiteService
                 && $site->pages()->whereKey($id)->where('tenant_id', $site->tenant_id)->where('slug', $entry['slug'])->whereNotNull('published_version_id')->exists()) {
                 return ['site' => $site, 'redirect' => '/'.$entry['slug']];
             }
+        }
+        if ($slug !== '/' && ($target = app(WebsiteRedirects::class)->published($site, '/'.$slug))) {
+            return ['site' => $site, 'redirect' => $target];
         }
         $cacheKey = 'managed-website:public:'.$site->id.':'.sha1($slug);
 
