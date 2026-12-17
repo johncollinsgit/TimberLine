@@ -55,7 +55,7 @@
                 @php($start = $market->starts_at->timezone($market->timezone))
                 @php($end = $market->ends_at->timezone($market->timezone))
                 <article class="market-result" id="market-{{ $market->id }}" data-market-card
-                    data-event-end="{{ $end->toIso8601String() }}"
+                    @unless($market->hasCancellationNotice) data-event-end="{{ $end->toIso8601String() }}" @endunless
                     data-visit-hours="{{ $start->format('D, M j, Y · g:i a') }}–{{ $end->format('g:i a T') }}"
                     @unless($start->isSameDay($end)) data-range="{{ $market->dateLabel() }}" @endunless
                     @if($market->source?->latitude !== null && $market->source?->longitude !== null)
@@ -79,9 +79,10 @@
             <p class="fine-print" data-map-status role="status">Pins show dates on this page. Move the map and select “Search this map area” to find more.</p>
         </aside>
     </div>
-    <div class="inline-actions">
-        <a class="text-link" href="{{ route('marketplace.public.markets.venue', 'travelers-rest-farmers-market') }}">Travelers Rest Farmers Market</a>
-
-    </div>
+    @unless($markets->getCollection()->contains('source.venue_slug', \App\Services\Marketplace\TravelersRest::VENUE))
+        <div class="inline-actions">
+            <a class="text-link" href="{{ route('marketplace.public.tr') }}">Travelers Rest Farmers Market</a>
+        </div>
+    @endunless
 </div>
 @endsection

@@ -8,6 +8,7 @@
         <a href="{{ route('marketplace.public.organizer.dashboard') }}" @unless($past) aria-current="page" @endunless>Upcoming dates</a>
         <a href="{{ route('marketplace.public.organizer.dashboard', ['when' => 'past']) }}" @if($past) aria-current="page" @endif>Past dates</a>
         <a href="{{ route('marketplace.public.account') }}">Your account</a>
+        <a href="{{ route('marketplace.public.plus.preferences') }}">Text alerts</a>
     </nav>
     @if($markets->total() > 1)
         <nav class="desk-dates" aria-label="Choose a date">
@@ -49,6 +50,9 @@
                 <a href="{{ route('marketplace.public.organizer.messages', $market->id) }}"><strong>Messages</strong><span>Team &amp; vendors</span></a>
             </nav>
             <nav class="desk-tabs" aria-label="More date tools">
+                @if($market->status === 'published' && $market->source?->venue_slug === \App\Services\Marketplace\TravelersRest::VENUE)
+                    <a href="{{ route('marketplace.public.tr.admin', ['date' => $market->id]) }}">TR organizer desk</a>
+                @endif
                 @include('marketplace.partials.organizer-inbox-link')
                 @if($editable)<a href="{{ route('marketplace.public.organizer.design', $market->id) }}">Customize page</a>@endif
                 @if($market->status === 'published')

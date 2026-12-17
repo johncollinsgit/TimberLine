@@ -289,6 +289,7 @@ Route::middleware(['auth', MarketplaceAppHost::class.':operator'])->prefix('mark
     Route::get('/support', [\App\Http\Controllers\Marketplace\SupportInboxController::class, 'index'])->name('support');
     Route::get('/support/{messageId}', [\App\Http\Controllers\Marketplace\SupportInboxController::class, 'show'])->whereNumber('messageId')->name('support.show');
     Route::post('/support/{messageId}/read', [\App\Http\Controllers\Marketplace\SupportInboxController::class, 'markRead'])->whereNumber('messageId')->name('support.read');
+    Route::post('/support/{messageId}/receipt', [\App\Http\Controllers\Marketplace\SupportInboxController::class, 'receipt'])->whereNumber('messageId')->middleware('throttle:10,1,mm-support-receipt')->name('support.receipt');
     Route::get('/support/{messageId}/media/{sid}', [\App\Http\Controllers\Marketplace\SupportMediaController::class, 'show'])->whereNumber('messageId')->where('sid', '(ME|RE)[a-fA-F0-9]{32}')->name('support.media');
     Route::get('/', [OperatorController::class, 'index'])->name('index');
     require __DIR__.'/marketplace-campaigns.php';

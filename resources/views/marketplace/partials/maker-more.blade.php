@@ -29,6 +29,7 @@
             'Everbranch connection' => $base.'?tab=connection',
             'Switch shop' => route('marketplace.public.maker.switch'),
             'Maker account' => '/account',
+            'Text alerts' => route('marketplace.public.plus.preferences'),
             'Sign-in security' => route('marketplace.public.account.security'),
         ],
     ];

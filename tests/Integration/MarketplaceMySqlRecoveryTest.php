@@ -568,3 +568,30 @@ it('restores the event redirect column after cover storage without losing the or
         DB::table('marketplace_markets')->where('id', $id)->delete();
     }
 });
+
+it('resumes partially added text choices without enrolling existing members', function (): void {
+    (require database_path('migrations/2026_10_20_120000_create_marketplace_tables.php'))->up();
+    (require database_path('migrations/2026_10_20_140000_add_marketplace_markets_and_reporting.php'))->up();
+    (require database_path('migrations/2026_12_11_000000_create_marketplace_event_alerts.php'))->up();
+    $migration = require database_path('migrations/2026_12_16_010000_add_marketplace_text_choices.php');
+    $table = 'marketplace_alert_phones';
+    $migration->up();
+    $member = DB::table('marketplace_identities')->insertGetId(['email' => 'qa-text-recovery@example.test', 'active' => true]);
+    try {
+        Schema::table($table, fn (Blueprint $t) => $t->dropColumn(['deliveries_at', 'cancellations_at']));
+        $at = now()->toDateTimeString();
+        DB::table($table)->insert(['identity_id' => $member, 'phone' => 'encrypted-fixture', 'consented_at' => $at, 'events_at' => $at]);
+        $migration->up();
+        $migration->up();
+        $migration->down();
+        expect(Schema::hasColumns($table, ['events_at', 'pickups_at', 'deliveries_at', 'cancellations_at']))->toBeTrue();
+        $record = DB::table($table)->where('identity_id', $member)->first();
+        expect($record->phone)->toBe('encrypted-fixture')->and($record->consented_at)->toBe($at)
+            ->and($record->events_at)->toBe($at)->and($record->pickups_at)->toBeNull()
+            ->and($record->deliveries_at)->toBeNull()->and($record->cancellations_at)->toBeNull();
+    } finally {
+        $migration->up();
+        DB::table($table)->where('identity_id', $member)->delete();
+        DB::table('marketplace_identities')->where('id', $member)->delete();
+    }
+});

@@ -13,6 +13,7 @@ use App\Services\Marketplace\CustomerOrders;
 use App\Services\Marketplace\MakerWorkspaces;
 use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\MemberSession;
+use App\Services\Marketplace\OrderFeedback;
 use App\Services\Marketplace\OrganizerInvites;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -326,7 +327,7 @@ class AccountController extends Controller
         return view('marketplace.orders', $orders->forBuyer($buyer));
     }
 
-    public function order(Request $request, int $id, MarketplaceAccess $access)
+    public function order(Request $request, int $id, MarketplaceAccess $access, OrderFeedback $feedback)
     {
         $identity = $access->identity($request);
         abort_unless($identity, 403);
@@ -336,6 +337,7 @@ class AccountController extends Controller
             $line->eventPickup?->setRelation('line', $line);
         }
 
-        return view('marketplace.order', compact('order'));
+        return response()->view('marketplace.order', ['order' => $order, 'feedback' => $feedback->forOrder($order, $identity)])
+            ->header('Cache-Control', 'private, no-store');
     }
 }

@@ -2,7 +2,13 @@
 @section('title', 'Support inbox')
 @section('content')
 <h1>Support inbox</h1>
-<p>Website requests, texts and voicemails sent to the support team.</p>
+<p>Website requests, texts and voicemails @if(config('marketplace.support_phone')) · {{ config('marketplace.support_phone') }}@endif</p>
+@unless($alertsEnabled)
+    <details class="panel">
+        <summary>Staff texts are paused. Check unread messages here.</summary>
+        <p>Confirm the sender is in the approved Twilio campaign, then enable the staff messaging service for the opted-in recipient. New requests will still appear here.</p>
+    </details>
+@endunless
 <form class="inline-actions" method="get" action="{{ route('marketplace.operator.support') }}">
     <label>Channel<select name="kind"><option value="">All messages</option>
         <option value="web" @selected(($filters['kind'] ?? '') === 'web')>Website requests</option>
@@ -17,6 +23,9 @@
             <div><strong>{{ $item->sender }}</strong><p>{{ match ($item->kind) { 'web' => 'Support request MM-'. $item->id, 'voicemail' => 'Voicemail', default => 'Text message' } }} ·
                 <time datetime="{{ $item->created_at->toIso8601String() }}">{{ $item->created_at->timezone(config('marketplace.timezone'))->format('M j, Y · g:i a T') }}</time></p>
                 @if($item->body !== '')<p>{{ Str::limit($item->body, 140) }}</p>@elseif($item->media)<p>Attachment</p>@endif
+                @if($alert = $alerts->get($item->id))
+                    @include('marketplace.partials.support-receipt')
+                @endif
             </div>
             @unless($item->read_at)<span class="badge">Unread</span>@endunless
         </a>

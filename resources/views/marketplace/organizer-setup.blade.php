@@ -75,8 +75,7 @@
         @if($claimDate = $markets->firstWhere('id', $selectedMarket))
             <p class="event-claim-selection"><strong>{{ $claimDate->name }}</strong><br>{{ $claimDate->dateLabel() }}<br>{{ $claimDate->address }}</p>
         @endif
-        <p>Choose the date you organize. The Markets &amp; Makers owner checks every request before granting access to a listing, its roster or pickup counts.</p>
-        <p>Once approved, you can publish updates, keep your current application form or run applications here.</p>
+        <p>Choose your date. We’ll verify your role before you can manage the market.</p>
         @if($selectedMarket && ! $markets->contains('id', $selectedMarket))
             <p role="status">This date is no longer available to claim. Choose another date or enter an unlisted event.</p>
         @endif
@@ -85,7 +84,8 @@
             <label>Listed event<select name="market_id" data-claim-select>
                 <option value="">My event is not listed</option>
                 @foreach($markets as $market)
-                    <option value="{{ $market->id }}" data-address="{{ $market->address }}" @selected((int) old('market_id', $selectedMarket) === $market->id)>{{ $market->name }} · {{ $market->starts_at->timezone($market->timezone)->format('M j, Y · g:i a T') }}</option>
+                    @php($venue = config('marketplace_venues')[$market->source?->venue_slug] ?? null)
+                    <option value="{{ $market->id }}" data-venue="{{ implode(' ', [$venue['name'] ?? '', $venue['place'] ?? '', ...($venue['aliases'] ?? [])]) }}" data-address="{{ $market->address }}" @selected((int) old('market_id', $selectedMarket) === $market->id)>{{ $market->name }} · {{ $market->starts_at->timezone($market->timezone)->format('M j, Y · g:i a T') }}{{ $venue && $market->name !== $venue['name'] ? ' · '.$venue['name'] : '' }}</option>
                 @endforeach
             </select></label>
             <small data-claim-count role="status"></small>
@@ -103,8 +103,9 @@
                     summary.textContent = choice?.value ? choice.dataset.address : (menu.length > 1 ? (menu.length - 1)+' matching dates' : 'No dates found. Enter your event name below.');
                 }
                 entry.addEventListener('input', () => {
-                    const term = entry.value.toLowerCase().trim(), previous = menu.value;
-                    menu.replaceChildren(...options.filter(o => !o.value || (o.text+' '+o.dataset.address).toLowerCase().includes(term)));
+                    const normalize = text => text.toLowerCase().replaceAll('travellers', 'travelers').replace(/[’']/g, '').trim();
+                    const term = normalize(entry.value), previous = menu.value;
+                    menu.replaceChildren(...options.filter(o => !o.value || normalize(o.text+' '+o.dataset.address+' '+o.dataset.venue).includes(term)));
                     menu.value = [...menu.options].some(o => o.value === previous) ? previous : '';
                     display();
                 });

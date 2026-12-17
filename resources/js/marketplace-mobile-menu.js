@@ -2,7 +2,20 @@ import './marketplace-notice-counts.js';
 import './marketplace-event-crops.js';
 import './marketplace-story-actions.js';
 
-if (document.querySelector('[data-share-post]')) import('./marketplace-feed.js');
+// Failed storefront photos can fail before this module or after lazy loading.
+for (const photo of document.querySelectorAll('.shop-maker-photo > img:not(.shop-card-mark)')) {
+    const fallback = () => {
+        photo.classList.add('shop-card-mark');
+        photo.removeAttribute('srcset');
+        photo.removeAttribute('sizes');
+        photo.alt = '';
+        photo.src = '/images/marketplace/markets-makers-mark.png?v=tent';
+    };
+    if (photo.complete && !photo.naturalWidth) fallback();
+    else photo.addEventListener('error', fallback, { once: true });
+}
+
+if (document.querySelector('[data-share-post], [data-local-ad]')) import('./marketplace-feed.js');
 
 for (const menu of document.querySelectorAll('[data-market-menu], [data-footer-menu], .market-options')) {
     const toggle = menu.querySelector('summary');

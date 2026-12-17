@@ -24,8 +24,8 @@ class ChannelCheckoutController extends Controller
 {
     public function checkout(Request $request, int $selection, MarketplaceHostedShopify $api)
     {
-        $data = $request->validate(['key' => 'required|uuid', 'quantity' => 'required|integer|min:1|max:99']);
-        $checkout = $api->checkout($request, $selection, $data['key'], (int) $data['quantity']);
+        $data = $request->validate(['key' => 'required|uuid', 'quantity' => 'required|integer|min:1|max:99', 'wallet' => 'sometimes|required|in:shop_pay']);
+        $checkout = $api->checkout($request, $selection, $data['key'], (int) $data['quantity'], isset($data['wallet']));
 
         return redirect()->away($checkout->provider_cart['url'], 303)->header('Cache-Control', 'private, no-store');
     }
@@ -48,8 +48,8 @@ class ChannelCheckoutController extends Controller
 
     public function checkoutBag(Request $request, HostedShopBag $bag)
     {
-        $data = $request->validate(['group' => 'required|string|max:60', 'key' => 'required|uuid']);
-        $checkout = $bag->checkout($request, $data['group'], $data['key']);
+        $data = $request->validate(['group' => 'required|string|max:60', 'key' => 'required|uuid', 'wallet' => 'sometimes|required|in:shop_pay']);
+        $checkout = $bag->checkout($request, $data['group'], $data['key'], isset($data['wallet']));
 
         return redirect()->away($checkout->provider_cart['url'], 303)->header('Cache-Control', 'private, no-store');
     }

@@ -1,6 +1,7 @@
 <?php
 
 return [
+    'featured_maker' => 'modern-forestry-nmeiji',
     'verified_at' => '2026-12-07',
     'makers' => [
         'modern-forestry-nmeiji' => 'theforestrystudio.com',

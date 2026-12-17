@@ -37,6 +37,7 @@
 .bring .bring-photo .missing{height:100%;display:grid;place-content:center;color:var(--muted);font-size:.85rem}
 .bring .bring-card .bring-title{display:block;padding:.75rem .8rem .3rem;font-size:1rem;line-height:1.3}
 .bring .bring-card small{display:block;color:var(--muted);padding:0 .8rem .65rem}
+.bring .bring-option span small{font-size:13px;margin-top:3px;padding:0}
 .bring .bring-card label.bring-option,.bring .bring-option{display:flex;flex-direction:row;align-items:center;gap:.5rem;font-size:.85rem;font-weight:500;min-height:46px;line-height:1.3;border-top:1px solid var(--line);margin:0;padding:.55rem .8rem;cursor:pointer;scroll-margin:100px 0}
 .bring .bring-option:has(input:checked){background:var(--cream)}
 .bring .bring-option strong{margin-left:auto;font-variant-numeric:tabular-nums}
@@ -47,6 +48,8 @@
 .bring .bring-rail small{display:block;margin-top:.2rem}
 .bring .bring-rail .button{width:auto;min-height:44px}
 .bring .bring-rail [role=alert]{color:#912d22}
+.bring>.bring-grid:has(>.bring-card:only-child){grid-template-columns:minmax(0,400px)}
+.bring>.bring-grid>.bring-card:only-child .bring-photo{max-height:150px;width:100%}
 .bring .bring-toggle{display:flex;flex-direction:row;align-items:center;gap:.65rem;background:#eff5ec;border:1px solid #b4cdbd;color:var(--leaf);padding:.7rem .9rem;font-weight:650;border-radius:10px;cursor:pointer}
 .bring .bring-toggle input[type=checkbox]{appearance:auto;accent-color:#153c2a;width:24px;min-width:24px;height:24px;margin:0}
 .bring .bring-action{border:none;background:none;font:inherit;font-weight:600;color:var(--leaf);padding:.6rem 0;text-decoration:underline;text-underline-offset:.24rem}
@@ -145,8 +148,13 @@
     $linked = $draft && in_array($draft['type'], ['everbranch','shopify'],true);
     $base = route('marketplace.public.bring', $maker->id);
     $groups = collect($draft['items'] ?? [])->groupBy('product');
+    $requestedStore = $stores->firstWhere('id', request()->integer('store'));
+    $switchStore = $draft && !$review && $requestedStore && ($draft['install_id'] ?? null) !== $requestedStore->id;
 @endphp
 <div class="bring">
+    @if($switchStore)
+        <p class="notice">Current preview · {{ $draft['label'] }}. <a class="text-link" href="#bring-sources">Switch to {{ $requestedStore->payload['domain'] }}</a></p>
+    @endif
     @if(!$draft || $review)
     <div class="bring-line bring-links">
         @if(!empty($maker->private_details['bring_logo']))<img src="{{ $maker->private_details['bring_logo'] }}" width="48" height="48" alt="" style="border-radius:8px;object-fit:contain" referrerpolicy="no-referrer">@endif
@@ -207,7 +215,7 @@
                                     <summary>
                                         @include('marketplace.partials.collection-thumbnail')
                                         <span><strong>{{ $collection['title'] }}</strong>
-                                            <small>{{ $collection['products'] }} {{ Str::plural('product',$collection['products']) }}<span class="option-tally"> · {{ $collection['options'] }} {{ Str::plural('option',$collection['options']) }}</span><span data-chosen></span></small>
+                                            <small><span data-products>{{ $collection['products'] }} {{ Str::plural('product',$collection['products']) }}</span><span class="option-tally"> · {{ $collection['options'] }} {{ Str::plural('option',$collection['options']) }}</span><span data-chosen></span></small>
                                         </span>
                                     </summary>
                                     <div class="bring-grid"></div>
@@ -249,7 +257,7 @@
                         <label class="bring-option">
                             @if(!$review)<input type="checkbox" name="selected[]" value="{{ $choice['key'] }}" @checked(in_array($choice['key'], $selected, true))>@endif
                             @if($choice['photo'] && $choice['photo'] !== $photo)<img loading="lazy" referrerpolicy="no-referrer" src="{{ $choice['photo'] }}" alt="">@endif
-                            <span>@if(!empty($choice['options']) && $choice['option'] !== 'Default Title')@foreach($choice['options'] as $pair){{ $pair['name'] }} {{ $pair['value'] }}@unless($loop->last) · @endunless @endforeach @else{{ filled($choice['option']) && $choice['option'] !== 'Default Title' ? $choice['option'] : ($review ? 'Standard' : 'Choose') }}@endif@if(($choice['available'] ?? true) === false) · Sold out @elseif(($choice['reference']['quantity'] ?? null) === 0) · 0 in stock @endif @if(!empty($choice['weight_oz'])) · {{ $choice['weight_oz'] }} oz @endif</span>
+                            <span>@if(!empty($choice['options']) && $choice['option'] !== 'Default Title')@foreach($choice['options'] as $pair){{ $pair['name'] }} {{ $pair['value'] }}@unless($loop->last) · @endunless @endforeach @else{{ filled($choice['option']) && $choice['option'] !== 'Default Title' ? $choice['option'] : ($review ? 'Standard' : 'Choose') }}@endif@if(($choice['available'] ?? true) === false) · Sold out @elseif(($choice['reference']['quantity'] ?? null) === 0) · 0 in stock @endif @if($review && !empty($choice['weight_oz']))<small>Ship weight {{ $choice['weight_oz'] }} oz</small>@endif</span>
                             <strong>{{ is_null($choice['price']) ? 'Quote' : '$'.number_format($choice['price']/100, 2) }}</strong>
                         </label>
                     @endforeach
@@ -273,7 +281,7 @@
                 </div>
             </div>
             </form>
-            <details class="bring-manage bring-secondary" @if($errors->any()) open @endif>
+            <details class="bring-manage bring-secondary" @if($errors->any() || $switchStore) open @endif>
                 <summary>Catalog settings</summary>
                 <p>{{ $draft['label'] }} · Private preview</p>
                 @if($draft['type'] === 'website')
@@ -313,7 +321,7 @@
         @endif
     @endif
     @unless($review)
-        @if($draft)<details class="bring-manage" @if($errors->any()) open @endif><summary>Choose a different source</summary>@endif
+        @if($draft)<details id="bring-sources" class="bring-manage" @if($errors->any() || $switchStore) open @endif><summary>Choose a different source</summary>@endif
         @include('marketplace.partials.bring-sources')
         @if($draft)</details>@endif
     @endunless

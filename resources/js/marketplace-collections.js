@@ -129,6 +129,7 @@ function setupCatalog(root) {
         const key = section.dataset.groupId;
         const toggle = section.querySelector('[data-expand]');
         const whole = section.querySelector('[data-entire]');
+        const fullLabel = whole?.getAttribute('aria-label');
         const inside = section.querySelector('[data-inside]');
         const status = section.querySelector('[data-feedback]');
         const total = section.querySelector('[data-total]');
@@ -156,19 +157,23 @@ function setupCatalog(root) {
         loadMore.hidden = true;
         inside.append(options, grid, note, loadMore);
         function refresh() {
-            const ids = [...products.values()].flatMap(item => item.ids);
-            const n = whole ? state(whole, ids) : ids.filter(id => picked.has(id)).length;
-            if (whole) whole.disabled = loading || !ids.length || !!cursor || incomplete;
-            const count = cursor ? products.size + ' loaded' :
-                shopCount > products.size ? products.size + ' of ' + shopCount + ' published' :
-                products.size + (products.size === 1 ? ' product' : ' products');
-            total.textContent = count + (n ? ' · ' + n + ' chosen' : '');
             const term = search.value.toLowerCase().trim();
             for (const item of products.values()) {
                 item.card.hidden = !item.title.includes(term);
                 item.refresh();
             }
             const visible = shown();
+            const n = whole ? state(whole, visible) : visible.filter(id => picked.has(id)).length;
+            if (whole) {
+                whole.disabled = loading || !visible.length || !!cursor || incomplete;
+                whole.setAttribute('aria-label', term ? 'Matching products in ' + entry.name : fullLabel);
+            }
+            const matches = [...products.values()].filter(item => !item.card.hidden).length;
+            const count = term ? matches + (matches === 1 ? ' match' : ' matches') :
+                cursor ? products.size + ' loaded' :
+                shopCount > products.size ? products.size + ' of ' + shopCount + ' published' :
+                products.size + (products.size === 1 ? ' product' : ' products');
+            total.textContent = count + (n ? ' · ' + n + ' chosen' : '');
             state(selectShown, visible);
             options.hidden = !products.size;
             loadMore.hidden = !cursor;
@@ -226,7 +231,7 @@ function setupCatalog(root) {
         }
         whole?.addEventListener('change', () => {
             if (!loaded) return load(true);
-            choose([...products.values()].flatMap(p => p.ids), whole.checked);
+            choose(shown(), whole.checked);
         });
         toggle.addEventListener('click', () => expand(inside.hidden));
         if (root.dataset.open === key || (key === 'catalog' && sections.length === 1)) expand(true);

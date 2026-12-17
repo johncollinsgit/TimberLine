@@ -15,6 +15,15 @@
             <p><a class="text-link" href="{{ route('marketplace.operator.support.media', [$message->id, $sid]) }}">Open attachment {{ $loop->iteration }}</a></p>
         @endif
     @endforeach
+    @if($alert)
+        @include('marketplace.partials.support-receipt')
+        @if($alert->status === 'accepted')
+            <form method="post" action="{{ route('marketplace.operator.support.receipt', $message->id) }}">
+                @csrf
+                <button class="button secondary compact">Check delivery receipt</button>
+            </form>
+        @endif
+    @endif
     @if($message->read_at)
         <p class="fine-print">Marked as read {{ $message->read_at->timezone(config('marketplace.timezone'))->format('M j, Y · g:i a T') }}</p>
     @else

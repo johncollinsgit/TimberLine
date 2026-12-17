@@ -1,11 +1,13 @@
 @extends('marketplace.tr.layout')
 @section('title', 'Manage makers')
 @push('head')
-<link rel="stylesheet" href="/images/marketplace/tr/roster.css?v=1">
+<link rel="stylesheet" href="/images/marketplace/tr/roster.css?v=2">
 @endpush
 @section('body')
 @if($operator)
     @include('marketplace.tr.roster-access')
+@else
+    <a class="roster-back" href="{{ route('marketplace.public.tr.admin') }}">Organizer desk</a>
 @endif
 @php
     $removed = $rows->where('removed', true)->count();

@@ -552,6 +552,8 @@ function nativeWalletFake(?array &$provider = null, bool $unknownSubmit = false)
         expect(parse_url($r->url(), PHP_URL_HOST))->toBe('markets-wallet.myshopify.com');
         if (str_contains($r['query'], 'MarketplaceWalletSession')) {
             expect($r->header('X-Shopify-Storefront-Access-Token'))->toBe(['wallet_storefront_fixture']);
+            expect($r['variables'])->toBe(['source' => $checkout->uuid])
+                ->and($r['query'])->toContain('shopPayPaymentRequestSessionCreate(sourceIdentifier: $source)')->not->toContain('paymentRequest');
 
             return Http::response(['data' => ['shopPayPaymentRequestSessionCreate' => ['shopPayPaymentRequestSession' => ['token' => 'wallet_session_fixture', 'sourceIdentifier' => $checkout->uuid, 'checkoutUrl' => 'https://shop.app/checkout/12345/walletfixture'], 'userErrors' => []]]]);
         }
@@ -579,7 +581,9 @@ test('Shop Pay is merchant gated uses server priced tax quotes and protects the 
     $checkout = nativeWalletBegin($this, $f);
     $endpoint = 'https://marketsandmakers.test/checkout/'.$checkout->uuid.'/shop-pay';
     $this->get($endpoint)->assertOk()->assertSee('Shop Pay')->assertDontSee('wallet_admin_fixture')->assertDontSee('wallet_storefront_fixture');
-    $this->postJson($endpoint, ['event' => 'session'])->assertOk();
+    $session = $this->postJson($endpoint, ['event' => 'session'])->assertOk()->assertJsonPath('sourceIdentifier', $checkout->uuid);
+    $this->postJson($endpoint, ['event' => 'session'])->assertOk()->assertExactJson($session->json());
+    Http::assertSentCount(1);
     $this->postJson($endpoint, ['event' => 'quote', 'contact' => nativeWalletContact(), 'total' => '0.01'])->assertOk()->assertJsonPath('payment_request.total.amount', '54.57');
     $hash = $checkout->fresh()->provider_cart['quote']['hash'];
     $this->postJson($endpoint, ['event' => 'submit', 'payment_method_token' => 'one_use_method_fixture', 'quote_hash' => str_repeat('x', 64), 'request_uuid' => (string) Str::uuid()])->assertConflict();

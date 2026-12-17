@@ -75,3 +75,6 @@
 .tr-roster .roster-fields details[open] summary::after{content:'−'}
 .tr-roster .roster-fields summary::-webkit-details-marker{display:none}
 .tr-roster .roster-fields details label+label{margin-top:13px}
+
+.roster-back{display:none}
+@media(max-width:900px){.roster-back{display:inline-flex;min-height:44px;text-decoration:underline;text-underline-offset:4px;font-size:14px}.roster-back+.tr-roster{margin-top:4px}}

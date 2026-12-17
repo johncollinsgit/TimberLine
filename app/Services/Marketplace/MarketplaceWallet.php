@@ -150,7 +150,12 @@ class MarketplaceWallet
         abort_unless($this->ready() && in_array($checkout->status, ['wallet_ready', 'wallet_session'], true) && $checkout->expires_at->isFuture(), 409, 'This payment session cannot be reopened.');
         $connection = Connection::findOrFail($checkout->connection_id);
         $initial = $this->initial($checkout);
-        $result = app(MarketplaceShopify::class)->operation($connection, $checkout->uuid, 'wallet_session', $checkout->id, ['source' => $checkout->uuid, 'input' => $initial], fn () => app(MarketplaceShopify::class)->graph($connection, 'mutation MarketplaceWalletSession($source: String!, $input: ShopPayPaymentRequestInput!) { shopPayPaymentRequestSessionCreate(sourceIdentifier: $source, paymentRequest: $input) { shopPayPaymentRequestSession { token sourceIdentifier checkoutUrl } userErrors { field message } } }', ['source' => $checkout->uuid, 'input' => $initial], true));
+        // Keep the original local retry fingerprint. Only the source goes to Shopify until submission.
+        $result = app(MarketplaceShopify::class)->operation($connection, $checkout->uuid, 'wallet_session', $checkout->id,
+            ['source' => $checkout->uuid, 'input' => $initial],
+            fn () => app(MarketplaceShopify::class)->graph($connection,
+                'mutation MarketplaceWalletSession($source: String!) { shopPayPaymentRequestSessionCreate(sourceIdentifier: $source) { shopPayPaymentRequestSession { token sourceIdentifier checkoutUrl } userErrors { field message } } }',
+                ['source' => $checkout->uuid], true));
         $session = $result['shopPayPaymentRequestSessionCreate']['shopPayPaymentRequestSession'] ?? [];
         $shopId = Str::afterLast($connection->shop_gid, '/');
         abort_unless(($session['sourceIdentifier'] ?? '') === $checkout->uuid && ! empty($session['token']) && parse_url($session['checkoutUrl'] ?? '', PHP_URL_SCHEME) === 'https' && parse_url($session['checkoutUrl'], PHP_URL_HOST) === 'shop.app' && str_starts_with((string) parse_url($session['checkoutUrl'], PHP_URL_PATH), '/checkout/'.$shopId.'/'), 422, 'Shop Pay did not confirm this merchant session.');

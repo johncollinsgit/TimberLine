@@ -148,8 +148,14 @@ test('shop and maker cards keep source products together and select the exact vi
     $add('210', 15, 'Stale size', 2200)->update(['checked_at' => now()->subHours(2)]);
     $add('211', 16, 'Unisex', 1500); // Same title, different source product.
     for ($n = 1; $n <= 11; $n++) {
-        $add((string) (300 + $n), 30 + $n, 'Default Title', 1200, true, sprintf('Z shirt %02d', $n));
+        $last = $add((string) (300 + $n), 30 + $n, 'Default Title', 1200, $n !== 11, sprintf('Z shirt %02d', $n));
     }
+    $available = $add('311', 42, 'Long', 3200, true, 'Z shirt 11');
+    $anchor = 'store-product-'.$last->id;
+    $this->get($this->host)->assertOk()->assertSee('/shop?store_page=2#'.$anchor, false)
+        ->assertSee($available->snapshot['photo'])->assertSee('$32.00')->assertDontSee($last->snapshot['photo']);
+    $this->get($this->host.'/shop?store_page=2')->assertOk()->assertSee('id="'.$anchor.'"', false)
+        ->assertSee($available->snapshot['photo'])->assertSee('$32.00')->assertSee('/shop/store/'.$available->id, false);
 
     foreach (['/shop?q=shirt', '/makers/selected-goods?section=products'] as $path) {
         $page = $this->get($this->host.$path)->assertOk()->assertSee('Medium')->assertSee('Small · Sold out')
@@ -283,6 +289,16 @@ test('updates require separate owner permission and recover only missing subscri
     $this->post($this->manage.'/updates', ['updates' => '1'])->assertRedirect();
     $this->post($this->manage.'/updates', ['updates' => '1'])->assertRedirect();
     expect($this->provider->creates)->toBe(5)->and(array_keys($this->provider->hooks))->toBe(ShopifySelectedCatalog::TOPICS);
+});
+
+test('a connected Shop Pay pilot owner gets one direct picker instead of a second retail catalog', function () {
+    config(['marketplace.hosted_shop_pay_shops' => [$this->maker->slug => $this->shop->shop_domain]]);
+    $connection = \App\Models\Marketplace\Operation::create(['uuid' => (string) \Illuminate\Support\Str::uuid(), 'kind' => 'mm_direct_store_install',
+        'status' => 'connected', 'subject_id' => $this->maker->id, 'payload' => ['domain' => $this->shop->shop_domain, 'maker_id' => $this->maker->id]]);
+    $this->withSession(['marketplace_identity' => $this->owner->id])->get($this->manage)->assertOk()
+        ->assertSeeText('Choose products')->assertSee('store='.$connection->id, false)->assertDontSee('data-review-selection', false)
+        ->assertDontSeeText('Check store access')->assertDontSee('fictional-token');
+    Http::assertNothingSent();
 });
 
 test('owner sees catalog availability independently from channel approval and selected variants', function () {

@@ -82,3 +82,42 @@ test('voicemail announces recording and only the completed recording for that ca
     expect($item->sender)->toBe('Anonymous caller')->and($item->body)->toContain('19 seconds')->and($item->media)->toBe([$recording['RecordingSid']]);
     ($this->hook)((string) $xml->Record['action'], $form)->assertOk()->assertSee('Goodbye');
 });
+
+test('moving the number can isolate marketplace credentials and process HELP without new subscriptions', function () {
+    $url = 'https://marketsandmakers.test/phone/texts';
+    $form = ['AccountSid' => $this->account, 'MessageSid' => 'SM'.str_repeat('4', 32), 'From' => '+18645550131', 'To' => $this->number, 'Body' => 'HELP'];
+    $transport = app(\App\Services\Marketplace\MarketplaceAlertTransport::class);
+    config(['marketplace_alerts.account' => 'AC'.str_repeat('b', 32), 'marketplace_alerts.token' => null,
+        'marketplace_alerts.sms_enabled' => true, 'marketplace_alerts.messaging_service' => 'MG'.str_repeat('3', 32)]);
+    expect($transport->smsReady())->toBeFalse();
+    ($this->hook)($url, $form)->assertForbidden();
+    $form['AccountSid'] = config('marketplace_alerts.account');
+    $this->secret = 'isolated-number';
+    config(['marketplace_alerts.token' => $this->secret]);
+    expect($transport->smsReady())->toBeTrue();
+    ($this->hook)($url, $form)->assertOk()->assertSee('https://marketsandmakers.test/help');
+    ($this->hook)($url, $form + ['OptOutType' => 'HELP'])->assertOk()->assertDontSee('<Message>', false);
+    ($this->hook)($url, array_replace($form, ['Body' => 'START']))->assertOk();
+    $this->assertDatabaseCount('marketplace_alert_phones', 0);
+    $this->assertDatabaseCount('marketplace_support_messages', 0);
+    Http::assertNothingSent();
+});
+
+test('a signed receipt for another message cannot mark a member text delivered', function () {
+    $id = \App\Models\Marketplace\Identity::create(['email' => 'receiver@example.test', 'active' => true])->id;
+    $ref = (string) \Illuminate\Support\Str::uuid();
+    $sid = 'SM'.str_repeat('7', 32);
+    $url = 'https://marketsandmakers.test/phone/event-alerts/'.$ref;
+    $form = ['AccountSid' => $this->account, 'From' => $this->number, 'MessageSid' => $sid, 'MessageStatus' => 'delivered'];
+    $delivery = \Illuminate\Support\Facades\DB::table('marketplace_alert_deliveries');
+    $delivery->insert(['identity_id' => $id, 'delivery_key' => 'event-test', 'delivery_ref' => $ref, 'channel' => 'sms',
+        'state' => 'accepted', 'maker_ids' => '[]', 'provider_id' => $sid, 'created_at' => now(), 'updated_at' => now()]);
+    ($this->hook)($url, $form, false)->assertForbidden();
+    ($this->hook)($url, array_replace($form, ['From' => '+18645550131']))->assertForbidden();
+    ($this->hook)($url, array_replace($form, ['MessageSid' => 'SM'.str_repeat('d', 32)]))->assertOk();
+    expect($delivery->value('state'))->toBe('accepted');
+    ($this->hook)($url, $form)->assertOk();
+    ($this->hook)($url, array_replace($form, ['MessageStatus' => 'failed']))->assertOk();
+    expect($delivery->value('state'))->toBe('delivered');
+    Http::assertNothingSent();
+});

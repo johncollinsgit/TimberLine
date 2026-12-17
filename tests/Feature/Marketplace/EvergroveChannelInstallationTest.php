@@ -334,6 +334,44 @@ test('a second page keeps exact variant choices, weights and availability even w
     expect($catalog->preview($install)['items'])->toBeEmpty();
 });
 
+test('an expired unused pilot setup restarts with the verified owner and the direct paid channel still off', function () {
+    \Illuminate\Support\Facades\Queue::fake();
+    $owner = \App\Models\Marketplace\Identity::create(['email' => 'pilot-owner@example.test', 'active' => true]);
+    $this->maker->memberships()->create(['identity_id' => $owner->id, 'active' => true, 'role' => 'owner']);
+    $this->install->prepare($this->maker, $owner->id);
+    $pending = Operation::where('kind', 'mm_hosted_store_install')->sole();
+    $pending->update(['payload' => [...$pending->payload, 'confirm_by' => now()->subMinute()->timestamp]]);
+    config(['marketplace.hosted_shop_pay_shops' => [$this->maker->slug => $this->shop]]);
+    expect(fn () => $this->install->prepare($this->maker, 999))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+    expect($this->install->prepare($this->maker, $owner->id))->toContain('/oauth/install?client_id=');
+    expect($this->install->state($this->shop))->toBe('expired');
+    $token = mmHostedSession($this->shop);
+    $handle = $this->install->startFromShopify($token);
+    $this->install->prepareDirect($handle, $this->maker, $owner->id);
+    $pending->refresh();
+    expect($pending->kind)->toBe('mm_direct_store_install')->and((int) $pending->subject_id)->toBe($this->maker->id)
+        ->and($pending->status)->toBe('prepared')->and($pending->payload)->not->toHaveKey('access_token');
+    $this->postJson($this->url.'/connect', [], ['Authorization' => 'Bearer '.mmHostedSession($this->shop, ['sub' => '999'])])->assertForbidden();
+    $this->postJson($this->url.'/connect', [], ['Authorization' => 'Bearer '.$token])->assertOk();
+    expect($this->install->settings($this->shop))->toMatchArray(['direct' => true, 'enabled' => true, 'maker_id' => $this->maker->id])
+        ->and($this->install->panel($this->shop)['checkoutSelected'])->toBeFalse()
+        ->and(\App\Models\Marketplace\ChannelVariant::count())->toBe(0)
+        ->and($this->store->fresh()->access_token)->toBe('unrelated-retail-token');
+});
+
+test('a previously connected workspace is never changed into a pilot sales channel', function () {
+    $owner = \App\Models\Marketplace\Identity::create(['email' => 'retail-owner@example.test', 'active' => true]);
+    $this->maker->memberships()->create(['identity_id' => $owner->id, 'active' => true, 'role' => 'owner']);
+    $this->install->prepare($this->maker, $owner->id);
+    $pending = Operation::where('kind', 'mm_hosted_store_install')->sole();
+    $pending->update(['payload' => [...$pending->payload, 'confirm_by' => now()->subMinute()->timestamp, 'installed_at' => now()->subDay()->timestamp]]);
+    config(['marketplace.hosted_shop_pay_shops' => [$this->maker->slug => $this->shop]]);
+    $handle = $this->install->startFromShopify(mmHostedSession($this->shop));
+    $this->install->prepareDirect($handle, $this->maker, $owner->id);
+    expect($pending->refresh()->kind)->toBe('mm_hosted_store_install')
+        ->and($pending->payload)->toHaveKey('installed_at');
+});
+
 test('a signed Shopify return can recover an expired request only for its original workspace and staff', function () {
     $owner = \App\Models\Marketplace\Identity::create(['email' => 'channel-owner@example.test', 'active' => true]);
     $this->maker->memberships()->create(['identity_id' => $owner->id, 'active' => true, 'role' => 'owner']);

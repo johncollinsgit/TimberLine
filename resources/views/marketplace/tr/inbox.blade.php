@@ -18,6 +18,10 @@
                 New message
             </a>
             @include('marketplace.partials.notification-bell')
+            <a href="{{ route('marketplace.public.plus.preferences') }}">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5.5" y="2" width="13" height="20" rx="2.5"/><path d="M10 18h4"/></svg>
+                Text alerts
+            </a>
         </div>
     </details>
 @endif

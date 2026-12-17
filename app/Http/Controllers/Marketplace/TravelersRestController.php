@@ -4,12 +4,14 @@ namespace App\Http\Controllers\Marketplace;
 
 use App\Http\Controllers\Controller;
 use App\Models\Marketplace\Maker;
+use App\Models\Marketplace\MakerApplication;
 use App\Models\Marketplace\MakerVideo;
 use App\Models\Marketplace\Market;
 use App\Models\Marketplace\Operation;
 use App\Models\Marketplace\VendorAccount;
 use App\Services\Marketplace\BoothInvoices;
 use App\Services\Marketplace\MarketFollows;
+use App\Services\Marketplace\MarketLayout;
 use App\Services\Marketplace\MarketPages;
 use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\TravelersRest;
@@ -97,10 +99,24 @@ class TravelersRestController extends Controller
         $owned = $member ? $this->tr->dates()->whereHas('organizers', fn ($q) => $q->where('identity_id', $member->id)->where('status', 'approved'))->orderByDesc('starts_at')->get() : collect();
         $market = $request->has('date') ? ($owned->firstWhere('id', $request->integer('date')) ?? abort(403)) : ($owned->reverse()->first(fn ($date) => $date->ends_at->isFuture()) ?? $owned->first());
         $vendors = $market ? VendorAccount::where('market_id', $market->id)->orderBy('name')->get() : collect();
+        $counts = [];
+        if ($market) {
+            // One maker can have a roster place, a booth account and an application on the same date.
+            $roster = app(MarketLayout::class)->roster($market);
+            $applications = MakerApplication::where('market_id', $market->id)->whereIn('status', ['offered', 'waitlisted'])
+                ->get(['maker_id', 'status']);
+            $invited = $applications->where('status', 'offered')->reject(fn ($entry) => $roster->has('m'.$entry->maker_id));
+            $waiting = $applications->where('status', 'waitlisted')->pluck('maker_id');
+            $counts = [
+                'confirmed' => $roster->where('confirmed', true)->count(),
+                'invited' => $roster->where('confirmed', false)->count() + $invited->count(),
+                'waitlisted' => $waiting->count() + $vendors->where('status', 'waitlisted')->whereNotIn('maker_id', $waiting)->count(),
+            ];
+        }
         $settings = $market ? $desk->settings($market->id) : [];
         $canInvoice = $market && $invoices->enabled() && $invoices->binding($market->id);
 
-        return response()->view('marketplace.tr.desk', compact('market', 'member', 'dates', 'owned', 'vendors', 'settings', 'canInvoice'))->header('Cache-Control', 'private, no-store');
+        return response()->view('marketplace.tr.desk', compact('market', 'member', 'dates', 'owned', 'vendors', 'counts', 'settings', 'canInvoice'))->header('Cache-Control', 'private, no-store');
     }
 
     public function media(Request $request, MarketPages $pages)

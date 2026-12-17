@@ -14,13 +14,17 @@
     </header>
     @foreach($direct as $connection)
     <section class="ms-status"><h2>Sales channel connected</h2>
-        <p>{{ $connection->payload['domain'] }} is connected. Publish products to the channel in Shopify, then choose what to share in Bring your shop. Product details and availability update automatically.</p>
-        <a class="button" href="https://admin.shopify.com/store/{{ Str::before($connection->payload['domain'], '.') }}/products">Manage products in Shopify</a>
+        <p>{{ $connection->payload['domain'] }}</p>
+        <p>Publish products to this channel in Shopify, then choose which options to share here.</p>
+        <div class="ms-line">
+            <a class="button" href="{{ route('marketplace.public.bring', ['id'=>$maker->id, 'store'=>$connection->id]) }}">Choose products</a>
+            <a class="text-link" href="https://admin.shopify.com/store/{{ Str::before($connection->payload['domain'], '.') }}/products">Manage products in Shopify</a>
+        </div>
 
         @if(config('evergrove_channel.paid_enabled'))
             <a class="text-link" href="https://admin.shopify.com/store/{{ Str::before($connection->payload['domain'], '.') }}/charges/{{ config('evergrove_channel.handle') }}/pricing_plans">Review marketplace billing in Shopify</a>
         @else
-            <p>Shoppers can discover your products. Paid checkout opens after marketplace commission billing is verified.</p>
+            <p>Paid checkout is off until Shopify billing is verified.</p>
         @endif
     </section>
     @endforeach
@@ -67,7 +71,7 @@
         </section>
     @endif
     @if($selected->total() || !$page)
-    <details class="ms-group" @if(!$page || request()->has('selected')) open @endif>
+    <details class="ms-group" @if(request()->has('selected') || (!$page && $direct->isEmpty())) open @endif>
         <summary>Shared products &amp; drafts <span>{{ $selected->total() }} {{ Str::plural('variant', $selected->total()) }}</span></summary>
         @php
             $policy = \App\Services\Marketplace\PilotPolicy::current();

@@ -1,5 +1,13 @@
 # Markets and Makers
 
+## Discovery, private feedback and alerts
+
+The home page displays a reviewed home placement first when eligible, followed by relevant makers and a mix of other shops. One eligible Modern Forestry product rotates through the first six positions. A sponsored placement for that shop counts as its one appearance. Local Ad labels identify the placement type. Geographic targeting and automatic billing are outside the pilot. A change to creative requires another review. Searching shows matching products without inserting an advertisement. A Save returns to the same rotation even with another tab open.
+
+Buyers can answer the private repurchase question on eligible fulfilled orders, change the answer or remove it. This creates no public star rating, comment, ranking boost or notification to the maker. Reporting a problem is a separate private request tied to a buyer-verified order.
+
+Text preferences live at `/account/event-alerts`. Customers, makers and organizers share one page. They choose events, pickups, deliveries and cancellations separately. See the [support number, SMS registration and verification runbook](markets-makers-support-phone.md).
+
 ## Product selection, delivery and customer accounts
 
 At `/maker/{id}/store-catalog` start with a Shopify collection. An owner can choose a whole collection, filter options, clear individual checks and review the result. A batch contains up to 800 published options. Larger collections load additional complete products on demand. Products with more than 800 variants are flagged and excluded. The server binds the one-hour review to the maker, store, domain, collection and displayed IDs. It checks every submitted option against Shopify before the transaction. A removed item cancels the entire write. New collection members stay private. Bring your shop also supports collection selection with undo, including multiple collections. The picker shows a Shopify collection cover, then a product photo or a neutral icon if needed. Channel collection names and covers stay in the encrypted seller reference. The variant dialog stages changes until Done. Undo reverses that edit as a unit.

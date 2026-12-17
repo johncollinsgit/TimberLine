@@ -17,6 +17,7 @@ return [
     ],
     'travelers-rest-farmers-market' => [
         'name' => 'Travelers Rest Farmers Market',
+        'aliases' => ['TR', 'TR Farmers Market', 'TRFM'],
         'place' => 'Trailblazer Park',
         'address' => '235 Trailblazer Drive, Travelers Rest, SC 29690',
         'about' => 'This nonprofit farmers market brings local farmers, food producers and artisans to Trailblazer Park in Travelers Rest. Its seasonal calendar includes winter pop-ups and holiday markets.',

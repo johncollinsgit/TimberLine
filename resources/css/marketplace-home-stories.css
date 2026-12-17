@@ -129,6 +129,13 @@
 .home-shelf .home-track > * { scroll-snap-align: start; min-width: 0; margin: 0; }
 .home-shelf .home-track :focus-visible, .home-shelf .home-track > :focus-visible { outline-offset: -3px; }
 .home-track .shop-maker-card h3 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 16px; }
+.home-ad-label { position: absolute; top: 10px; left: 10px; background: #14392e; color: white; border-radius: 8px; padding: 4px 8px; font: 700 13px/1.3 var(--sans); }
+.home-track .home-local-ad h3 { white-space: normal; }
+.home-local-ad .home-ad-details { margin: 0; padding: 0; border: 0; }
+.home-ad-details summary { display: flex; align-items: center; gap: 5px; list-style: none; min-height: 32px; font: 600 14px/1.25 var(--sans); color: #234c3c; cursor: pointer; }
+.home-ad-details summary::-webkit-details-marker { display: none; }
+.home-ad-details summary::after { content: '+'; font-size: 20px; }
+.home-ad-details[open] summary::after { content: '−'; }
 .home-track .shop-maker-card .shop-price { font-size: 18px; margin-bottom: 4px; }
 .home-track.market-product-grid .shop-save-action::before { width: 31px; height: 31px; }
 .home-track .shop-maker-icon img { width: 31px; height: 31px; }
@@ -179,6 +186,11 @@
     .home-choice-copy small { font-size: clamp(12px,3.33vw,15px); margin-top: 3px; }
     .home-choice .home-choice-icon, .home-choice[data-home-path=stories] .home-choice-icon { height: 30px; width: 30px; top: 10px; right: 10px; left: auto; }
     .home-choice-icon svg { width: 17px; height: 17px; }
+    .home-choice:is([data-home-path=stories],[data-home-path=watch]) { aspect-ratio: auto; min-height: 88px; padding: 12px; }
+    .home-choice:is([data-home-path=stories],[data-home-path=watch]) > img { object-position: center 35%; }
+    .home-choice:is([data-home-path=stories],[data-home-path=watch]) .home-choice-icon { display: none; }
+    .home-choice:is([data-home-path=stories],[data-home-path=watch])::after { background: linear-gradient(0deg,#081e17ed,#081e1770 75%,transparent); }
+    .home-choice:is([data-home-path=stories],[data-home-path=watch]) strong { font-size: clamp(16px,4.5vw,20px); }
     .home-choice-business { aspect-ratio: auto; min-height: 72px; }
     .home-choice-business strong { font-size: clamp(16px,4.62vw,20px); max-width: 5em; }
     .home-shelf { margin: 19px 0 24px; }

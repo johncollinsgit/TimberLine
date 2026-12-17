@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Marketplace;
 use App\Http\Controllers\Controller;
 use App\Models\Marketplace\ChannelVariant;
 use App\Services\Marketplace\MarketplaceAccess;
+use App\Services\Marketplace\MarketplaceHostedShopify;
 use App\Services\Marketplace\ShopifySelectedCatalog;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Request;
@@ -20,10 +21,11 @@ class SelectedCatalogController extends Controller
         abort_unless($row->snapshot['available'], 410, 'This variant is sold out at the maker’s store.');
 
         $canBuy = app(\App\Services\Marketplace\StoreOrderChannels::class)->ready($row);
+        $canShopPay = $canBuy && MarketplaceHostedShopify::offersShopPay($row);
         $viewer = app(MarketplaceAccess::class)->identity($request);
         $saved = $viewer && app(\App\Services\Marketplace\CustomerFavorites::class)->savedSelections($viewer)->whereKey($row->id)->exists();
 
-        return response()->view('marketplace.store-preview', compact('row', 'viewer', 'saved', 'canBuy'))->header('Cache-Control', 'private, no-store');
+        return response()->view('marketplace.store-preview', compact('row', 'viewer', 'saved', 'canBuy', 'canShopPay'))->header('Cache-Control', 'private, no-store');
     }
 
     public function save(Request $request, int $selection, MarketplaceAccess $access)
@@ -57,6 +59,8 @@ class SelectedCatalogController extends Controller
         $group = $browse['collection'] ?? null;
         $selected = ChannelVariant::where('maker_id', $maker->id)->orderBy('title')->paginate(24, ['*'], 'selected');
         $direct = \App\Models\Marketplace\Operation::where('kind', 'mm_direct_store_install')->where('subject_id', $maker->id)->where('status', 'connected')->get();
+        $pilotDomain = MarketplaceHostedShopify::shopPayDomain($maker->slug);
+        $usingDirectPicker = $pilotDomain && $direct->contains(fn ($install) => ($install->payload['domain'] ?? null) === $pilotDomain);
         $page = null;
         $state = null;
         $channel = null;
@@ -64,7 +68,7 @@ class SelectedCatalogController extends Controller
         $shared = [];
 
         try {
-            if ($direct->isEmpty() || $maker->tenant_id) {
+            if (! $usingDirectPicker && ($direct->isEmpty() || $maker->tenant_id)) {
                 $store = $catalog->store($maker);
                 $domain = $store->shop_domain;
                 $channel = app(\App\Services\Marketplace\EvergroveChannelInstallation::class)->makerStatus($maker, $store);

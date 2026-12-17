@@ -10,7 +10,7 @@ class ShopPayWalletPreflightCommand extends Command
 {
     protected $signature = 'payments:shop-pay-preflight
         {--credentials= : Owner-only JSON file containing the merchant Wallet credentials}
-        {--probe-session : Create a fictional $1 unpaid session; never submit a payment}';
+        {--probe-session : Create an unpaid test session using only a source identifier}';
 
     protected $description = 'Verify a merchant-owned Shop Pay Wallet integration without charging, publishing, or enabling checkout';
 

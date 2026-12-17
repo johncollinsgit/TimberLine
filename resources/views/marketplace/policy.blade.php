@@ -7,6 +7,19 @@
         <div class="preserve-lines">{{ $body }}</div>
     @else
         @switch($type)
+            @case('terms')
+                <section>
+                    <h2>Markets &amp; Makers text alerts</h2>
+                    <p>Customers, makers and organizers can connect a mobile number in <a class="text-link" href="{{ route('marketplace.public.plus.preferences') }}">Text alerts</a> and choose which updates to receive. Texts are optional. You can shop, sell or attend without signing up for them.</p>
+                    <p>Depending on your choices, we send recurring automated messages about your events, changes to market schedules, orders, pickups, shipping, deliveries or cancellations. We only send order updates for activity we can verify on Markets &amp; Makers. Purchases completed on another website may have separate notifications.</p>
+                    <p>Message frequency varies with your activity. Message and data rates may apply. Delivery depends on your carrier and may be delayed or unavailable. Check the site for the latest schedule and order status.</p>
+                </section>
+                <section>
+                    <h2>Change your preferences</h2>
+                    <p>Turn off individual updates in your account. Reply <strong>STOP</strong> to end all Markets &amp; Makers alerts at that number. To sign up again, reply START if your carrier requires it, reconnect your number and choose your alerts again.</p>
+                    <p>Reply <strong>HELP</strong> or <a class="text-link" href="{{ route('marketplace.public.help') }}">contact support</a> for help. See how we handle your number in our <a class="text-link" href="{{ route('marketplace.public.policy', 'privacy') }}#text-privacy">privacy policy</a>.</p>
+                </section>
+                @break
             @case('shipping')
                 <section>
                     <h2>Buying from a maker’s website</h2>
@@ -53,6 +66,14 @@
                 </section>
                 @break
         @endswitch
+    @endif
+    @if($type === 'privacy')
+        <section id="text-privacy">
+            <h2>Mobile numbers and text alerts</h2>
+            <p>We use your mobile number to verify your phone, deliver the alerts you select and manage opt-outs. We record your selections, consent dates and message delivery status. Contacting support, placing an order or following a maker does not sign you up for alerts.</p>
+            <p>We share the information needed to deliver these messages with our messaging provider, Twilio, and mobile carriers. We do not sell mobile numbers or share mobile information, opt-in data or consent with third parties or affiliates for marketing or promotional purposes. Your alert number stays off your public profile.</p>
+            <p>Reply STOP or disconnect your number in your account. Read our <a class="text-link" href="{{ route('marketplace.public.policy', 'terms') }}">text message terms</a>.</p>
+        </section>
     @endif
     @if($supportEmail)<p>Marketplace questions? <a class="text-link" href="mailto:{{ $supportEmail }}">{{ $supportEmail }}</a></p>@endif
     <nav class="inline-actions" aria-label="Shopping help">

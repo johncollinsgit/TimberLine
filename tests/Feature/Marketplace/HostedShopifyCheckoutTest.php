@@ -53,6 +53,7 @@ beforeEach(function () {
             expect($request->url())->toBe('https://'.$domain.'/api/2026-10/graphql.json');
             expect($request->header('X-Shopify-Storefront-Access-Token'))->toBe(['storefront-fixture']);
             $input = $request['variables']['input'];
+            $state->cartInput = $input;
             expect($input['sourceName'])->toBe('markets-and-makers')->and($input['lines'])->toBe([['quantity' => 2, 'merchandiseId' => 'gid://shopify/ProductVariant/88']]);
             $state->attributes = $input['attributes'];
             $state->carts++;
@@ -105,6 +106,53 @@ it('continues from the selected store option to its own authorized Shopify cart'
     $this->withSession(['marketplace_identity' => $this->buyer->id])->get($preview)->assertOk()->assertSee($preview.'/checkout', false);
     $this->post($preview.'/checkout', ['key' => $this->key, 'quantity' => 2])->assertRedirect('https://connected-channel.myshopify.com/checkout/fixture');
     expect($this->state->carts)->toBe(1); // The provider fixture verifies merchandiseId is variant 88.
+});
+
+it('requests Shop Pay on the attributed cart and applies the verified retail fee exactly once', function () {
+    expect(config('marketplace.hosted_shop_pay_shops'))->toBe(['modern-forestry-nmeiji' => 'modernforestry.myshopify.com']);
+    config(['marketplace.hosted_shop_pay_shops' => [$this->maker->slug => $this->row->shop_domain], 'marketplace.shop_pay_enabled' => false]);
+    $this->maker->update(['private_details' => ['retail_fee_benefit' => ['verified_by' => 1, 'expires_at' => now()->addMonth()->toIso8601String()]]]);
+    $this->row->update(['snapshot' => [...$this->row->snapshot, 'option' => '16 oz', 'photo' => '/images/marketplace/modern-forestry/pouring-candles.webp']]);
+    $this->mock(\App\Services\Marketplace\ShopifySelectedCatalog::class)->shouldReceive('refresh')->twice()->with($this->row->id);
+    $url = $this->base.'/shop/store/'.$this->row->id;
+    $data = ['quantity' => 2, 'key' => $this->key, 'wallet' => 'shop_pay'];
+    $this->get($url)->assertOk()->assertDontSee('Buy with Shop Pay');
+    $this->post($url.'/checkout', $data)->assertStatus(423);
+    $this->withSession(['marketplace_identity' => $this->owner->id])->post($this->base.'/maker/'.$this->maker->id.'/selected-catalog/'.$this->row->id.'/fulfillment',
+        ['accept' => 1, 'terms' => \App\Services\Marketplace\StoreOrderChannels::terms()])->assertRedirect()->assertSessionHasNoErrors();
+    $this->withSession(['marketplace_identity' => $this->buyer->id])->get($url)->assertOk()->assertSee('name="wallet" value="shop_pay"', false)
+        ->assertSee('Add to bag')->assertSee('Other payment methods')->assertSee('Buy with Shop Pay');
+    $this->post($url.'/checkout', $data)->assertStatus(303)->assertRedirect('https://connected-channel.myshopify.com/checkout/fixture');
+    $this->post($url.'/checkout', $data)->assertRedirect();
+    $this->post($url.'/checkout', ['quantity' => 2, 'key' => $this->key])->assertConflict();
+    $snapshot = Checkout::sole()->snapshot;
+    expect($this->state->carts)->toBe(1)->and($this->state->cartInput['buyerIdentity'])->toBe(['preferences' => ['wallet' => ['shop_pay']]])
+        ->and(array_column($this->state->attributes, 'value', 'key'))->toBe(['markets_makers_checkout' => $this->key, 'markets_makers_reference' => $snapshot['nonce']])
+        ->and($snapshot['commission_bps'])->toBe(750)->and(Checkout::sole()->paid_at)->toBeNull();
+    $event = (string) Str::uuid();
+    ($this->send)($event)->assertNoContent();
+    ($this->send)($event)->assertNoContent();
+    $commission = Operation::where('kind', MarketplaceHostedShopify::FEE)->sole();
+    expect($commission->result['fee_cents'])->toBe(300);
+    $this->state->payment = 'PARTIALLY_REFUNDED';
+    $this->state->units = 1;
+    $this->state->subtotal = $this->state->refunded = '20.00';
+    ($this->send)()->assertNoContent();
+    expect($commission->fresh()->result['fee_cents'])->toBe(150);
+});
+
+it('keeps the wallet tied to both maker and shop and leaves ordinary checkout unchanged', function () {
+    $url = $this->base.'/shop/store/'.$this->row->id.'/checkout';
+    $data = ['quantity' => 2, 'key' => $this->key];
+    $this->postJson($url, $data + ['wallet' => 'bogus'])->assertUnprocessable()->assertJsonValidationErrors('wallet');
+    foreach (['unrelated' => $this->row->shop_domain, $this->maker->slug => 'different.myshopify.com'] as $slug => $domain) {
+        config(['marketplace.hosted_shop_pay_shops' => [$slug => $domain]]);
+        $this->post($url, $data + ['wallet' => 'shop_pay'])->assertUnprocessable();
+    }
+    expect(Checkout::count())->toBe(0);
+    config(['marketplace.hosted_shop_pay_shops' => [$this->maker->slug => $this->row->shop_domain]]);
+    ($this->buy)()->assertRedirect();
+    expect($this->state->cartInput)->not->toHaveKey('buyerIdentity');
 });
 
 it('takes an attributed Shopify checkout only with maker terms and recognizes one verified sale, refunds and merchant commission', function () {

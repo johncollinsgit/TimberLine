@@ -31,6 +31,14 @@ A marketplace maker owner opens **Manage connected store products** to browse th
 
 Markets & Makers displays the selected source photo, variant, price and availability. Ordinary products open an internal preview and can be saved privately. A selected product can offer checkout after the maker installs the dedicated Markets & Makers channel, connects its publication and Storefront token, and accepts fee terms. The site checks the exact variant, quantity and price when creating a Shopify cart. The buyer continues to the maker’s Shopify checkout, where the maker collects payment and handles fulfillment and returns. Signed provider events and a matching order reread establish the receipt and marketplace fee. A saved product or a visit earns no commission. The Modern Forestry live acceptance test remains parked.
 
+## Shop Pay for Modern Forestry
+
+The hosted pilot pairs the approved maker slug with its permanent retail domain in `marketplace.hosted_shop_pay_shops`. An expired, never-connected workspace request for that pair can restart through Shopify. The owner must authorize the same store and maker, then confirm from the same Shopify staff account. Previously installed accounts stay on their existing connection. Choose products in the direct sales channel and review the commission terms. Sharing a product does not release checkout.
+
+For approved products, **Buy with Shop** requests [Shop Pay as the cart wallet](https://shopify.dev/docs/api/storefront/2026-10/input-objects/CartPreferencesInput) on the same attributed Shopify checkout. **Other payment methods** leaves the wallet preference unset. Shopify decides availability and shows delivery and pickup choices. Button artwork comes from [Shopify’s checkout assets](https://help.shopify.com/en/manual/payments/shop-pay/assets). Keep the separate marketplace Wallet flag off for this pilot.
+
+Before launch, confirm seller approval, the tested installation, a current retail benefit at 750 basis points, and active Shopify billing. Rehearse a selected variant, a multi-item bag, eligible pickup and shipping, a payment and its refund. Check the signed receipt and fee against the merchandise subtotal. Never substitute an untracked product link when a check fails.
+
 ## Source synchronization
 
 The public shop and maker page paginate connected products in groups of 12. Each product has one card per maker and source shop. Choosing a published option updates its photo, price, stock and preview link. The selected variant’s existing checkout eligibility still controls purchase.

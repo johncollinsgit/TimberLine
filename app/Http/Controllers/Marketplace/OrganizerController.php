@@ -35,7 +35,7 @@ class OrganizerController extends Controller
         }
         $claims = MarketOrganizer::with('market:id,starts_at,ends_at,timezone')->where('identity_id', $identity->id)->latest('id')->paginate(10);
         $markets = Market::where('status', 'published')->whereNull('superseded_by_market_id')->where('ends_at', '>=', now())
-            ->orderBy('starts_at')->get(['id', 'name', 'starts_at', 'ends_at', 'timezone', 'address']);
+            ->with('source:market_id,venue_slug')->orderBy('starts_at')->get(['id', 'name', 'starts_at', 'ends_at', 'timezone', 'address']);
 
         $change = $request->integer('change_market') ? Market::whereHas('organizers', fn ($q) => $q->where('identity_id', $identity->id)->where('status', 'approved'))
             ->whereNull('superseded_by_market_id')->whereIn('status', ['draft', 'published'])->where('ends_at', '>', now())->findOrFail($request->integer('change_market')) : null;

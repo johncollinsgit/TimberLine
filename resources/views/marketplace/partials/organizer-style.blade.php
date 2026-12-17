@@ -19,7 +19,10 @@
 .event-desk .desk-links a:nth-child(-n+2),.event-desk .desk-dates a[aria-current]{background:#1b4736;color:white;border-color:#1b4736}
 .event-desk :is(.desk-links,.desk-dates) a:hover{box-shadow:inset 0 0 0 2px #b2965c}
 .event-desk .desk-box{border-top:1px solid #ced7cb;padding:0 .1rem .15rem}
-.event-desk summary{font-weight:650;cursor:pointer;line-height:1.4;padding-block:.72rem}
+.event-desk summary{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:44px;list-style:none;font-weight:650;cursor:pointer;line-height:1.4;padding-block:.72rem}
+.event-desk summary::-webkit-details-marker{display:none}
+.event-desk summary::after{content:'+';font:500 22px/1 sans-serif}
+.event-desk details[open]>summary::after{content:'−'}
 .event-desk .button.compact{min-height:42px}
 .event-desk [id]{scroll-margin-top:6rem}
 @media(max-width:620px){

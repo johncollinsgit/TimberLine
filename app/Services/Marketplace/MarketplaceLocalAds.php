@@ -15,11 +15,14 @@ class MarketplaceLocalAds
         return now(config('marketplace.timezone'))->toDateString();
     }
 
-    private function active(): Builder
+    private function active(?string $placement = null): Builder
     {
         return LocalAd::with('maker', 'listing')->where('status', 'approved')->where('starts_on', '<=', $this->day())->where('ends_on', '>=', $this->day())
             ->whereHas('listing', fn ($q) => $q->publiclyVisible()->whereColumn('marketplace_listings.maker_id', 'marketplace_local_ads.maker_id'))
-            ->whereIn('request_id', DB::table('marketplace_ad_requests')->select('id')->where('placement', 'maker_feed')->where('status', 'reviewing'))
+            ->whereIn('request_id', DB::table('marketplace_ad_requests')->select('id')->where('status', 'reviewing')
+                ->whereColumn('marketplace_ad_requests.maker_id', 'marketplace_local_ads.maker_id')
+                ->whereIn('placement', array_keys(MarketplaceAdvertising::LOCAL_DESTINATIONS))
+                ->when($placement !== null, fn ($q) => $q->where('placement', $placement)))
             ->whereExists(fn ($q) => $q->selectRaw('1')->from('marketplace_memberships')->join('marketplace_identities', 'marketplace_identities.id', '=', 'marketplace_memberships.identity_id')
                 ->whereColumn('marketplace_memberships.maker_id', 'marketplace_local_ads.maker_id')->whereColumn('marketplace_memberships.identity_id', 'marketplace_local_ads.approved_by')
                 ->where('marketplace_memberships.role', 'owner')->where('marketplace_memberships.active', true)->where('marketplace_identities.active', true));
@@ -52,9 +55,9 @@ class MarketplaceLocalAds
         return ! $ad->photo_url || in_array($ad->photo_url, $ad->listing->images ?? [], true);
     }
 
-    public function placement(Request $request): ?array
+    public function placement(Request $request, string $placement = 'maker_feed'): ?array
     {
-        $ad = $this->active()->orderBy('request_id')->first();
+        $ad = $this->active($placement)->orderBy('request_id')->first();
         if (! $ad || ! $this->matchesCreative($ad) || ! $this->isEligibleViewer($request, $ad)) {
             return null;
         }

@@ -4,6 +4,7 @@ namespace App\Services\Marketplace;
 
 use App\Models\Marketplace\Market;
 use App\Models\Marketplace\Operation;
+use Illuminate\Database\Eloquent\Collection as Markets;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Validator;
@@ -112,6 +113,33 @@ final class MarketNotices
         return $this->active([$key])[$key] ?? null;
     }
 
+    private function forDate(Market $date, array $notices, ?array $main): ?array
+    {
+        $own = $notices['market:'.$date->id] ?? null;
+        $wider = ($main['target'] ?? 0) === $date->id ? $main : null;
+        $notice = ($wider['type'] ?? '') === 'cancelled' ? $wider : ($own ?? $wider);
+
+        return ($notice['target'] ?? null) === $date->id ? $notice : null;
+    }
+
+    /** Load date and venue notices once for a mixed set of public cards. */
+    public function attach(Markets $dates): void
+    {
+        $dates->loadMissing('source');
+        $keys = $dates->map(fn ($date) => 'market:'.$date->id)->all();
+        foreach ($dates->pluck('source.venue_slug')->filter()->unique() as $slug) {
+            if (isset(config('marketplace_venues')[$slug])) {
+                $keys[] = 'venue:'.$slug;
+            }
+        }
+        $notices = $this->active($keys);
+        foreach ($dates as $date) {
+            $main = $notices['venue:'.$date->source?->venue_slug] ?? null;
+            $notice = $this->forDate($date, $notices, $main);
+            $date->hasCancellationNotice = ($notice['type'] ?? '') === 'cancelled';
+        }
+    }
+
     public function guide(string $venue, Collection $dates, ?Market $event): array
     {
         $keys = $dates->map(fn ($date) => 'market:'.$date->id)->all();
@@ -123,10 +151,8 @@ final class MarketNotices
         $main = $notices[$parent] ?? null;
         $local = [];
         foreach ($dates as $date) {
-            $own = $notices['market:'.$date->id] ?? null;
-            $wider = ($main['target'] ?? 0) === $date->id ? $main : null;
-            $notice = ($wider['type'] ?? '') === 'cancelled' ? $wider : ($own ?? $wider);
-            if ($notice && $notice['target'] === $date->id) {
+            $notice = $this->forDate($date, $notices, $main);
+            if ($notice) {
                 $local[$date->id] = $notice;
             }
         }

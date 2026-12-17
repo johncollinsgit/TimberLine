@@ -13,6 +13,7 @@ use App\Models\Marketplace\PickupLocation;
 use App\Models\Marketplace\Setting;
 use App\Services\Marketplace\CustomerFavorites;
 use App\Services\Marketplace\EditorialShopCatalog;
+use App\Services\Marketplace\HomeProducts;
 use App\Services\Marketplace\MakerFollows;
 use App\Services\Marketplace\MarketConnections;
 use App\Services\Marketplace\MarketplaceAccess;
@@ -37,17 +38,15 @@ class StorefrontController extends Controller
         $term = trim($request->validate(['find' => 'nullable|string|max:100'])['find'] ?? '');
         $identity = $access->identity($request);
         $discovery = app(PublicDiscovery::class);
-        [$listings, $store, $goods] = $discovery->products($term);
+        $products = app(HomeProducts::class)->cards($request, $identity, $term);
         [$videos] = $discovery->videos($term, limit: 8);
         $markets = $discovery->markets($term, limit: 8);
         $makers = $discovery->makers($term, limit: 8);
-        $storeProducts = $store->getCollection()->filter(fn ($card) => $card['selected'] !== null);
         $savedListings = $identity ? DB::table('marketplace_product_preferences')
             ->where(['identity_id' => $identity->id, 'kind' => 'saved'])
-            ->whereIn('listing_id', $listings->pluck('id'))->pluck('listing_id') : collect();
+            ->whereIn('listing_id', $products->where('kind', 'listing')->pluck('item.id'))->pluck('listing_id') : collect();
 
-        return response()->view('marketplace.landing', compact('term', 'identity', 'markets', 'makers', 'videos', 'listings', 'storeProducts', 'savedListings') + [
-            'goods' => $goods->sortBy(fn ($item) => $item['home_order'] ?? PHP_INT_MAX)->take(12),
+        return response()->view('marketplace.landing', compact('term', 'identity', 'markets', 'makers', 'videos', 'products', 'savedListings') + [
             'shopIdentity' => $identity,
             'savedReferralIds' => app(CustomerFavorites::class)->savedReferralIds($identity),
         ])
@@ -357,12 +356,12 @@ class StorefrontController extends Controller
 
     public function policy(string $type)
     {
-        $titles = ['shipping' => 'Shipping & pickup', 'return' => 'Returns', 'privacy' => 'Privacy'];
+        $titles = ['shipping' => 'Shipping & pickup', 'return' => 'Returns', 'privacy' => 'Privacy', 'terms' => 'Text message terms'];
         abort_unless(isset($titles[$type]), 404);
         $settings = Setting::find(1);
 
         return view('marketplace.policy', [
-            'type' => $type, 'title' => $titles[$type], 'body' => $settings?->getAttribute($type.'_policy'),
+            'type' => $type, 'title' => $titles[$type], 'body' => $type === 'terms' ? null : $settings?->getAttribute($type.'_policy'),
             'supportEmail' => $settings?->support_email,
         ]);
     }

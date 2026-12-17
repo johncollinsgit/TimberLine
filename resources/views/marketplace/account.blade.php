@@ -190,7 +190,7 @@
             </nav>
             </details>
             <a href="{{ route('marketplace.public.social.hub') }}#preferences">Customize public profile</a>
-            <a href="{{ route('marketplace.public.plus.preferences') }}">Event alerts and saved markets</a>
+            <a href="{{ route('marketplace.public.plus.preferences') }}">Text alerts, emails &amp; saved markets</a>
             <a href="{{ route('marketplace.public.account.security') }}">Sign-in security <small>Password and authenticator</small></a>
             <form action="{{ route('marketplace.public.account.logout') }}" method="post">@csrf<button class="text-button">Sign out</button></form>
         </section>

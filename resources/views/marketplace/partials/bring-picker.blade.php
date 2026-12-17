@@ -8,7 +8,8 @@
     const source = find('[data-source]');
     const collections = new Map(Array.from(form.querySelectorAll('[data-collection]'), row => [row.dataset.collection, {
         row,
-        title: row.querySelector('strong').textContent.toLowerCase(),
+        title: row.querySelector('strong').textContent,
+        tally: row.querySelector('[data-products]'),
         check: row.querySelector('[data-collection-check]'),
         label: row.querySelector('[data-chosen]'),
         panel: row.querySelector('details'),
@@ -24,7 +25,6 @@
         for (const key of JSON.parse(card.dataset.categories)) {
             const collection = collections.get(key);
             collection.products.push(product);
-            collection.entries.push(...options);
         }
     }
     const selected = () => all.filter(input => input.checked).map(input => input.value);
@@ -66,15 +66,20 @@
         let rows = 0;
         for (const collection of collections.values()) {
             const {check, panel, label, entries, products, row, title} = collection;
-            const picked = sync(check, entries);
-            label.textContent = picked ? ' · ' + picked + ' chosen' : '';
+            // A collection checkbox may only change the options matching the current filters.
+            entries.length = 0;
+            const collectionMatches = title.toLowerCase().includes(needle);
             if (panel.open) populate(collection);
             let shown = 0;
             products.forEach((product, index) => {
                 const {options, text} = product;
-                const found = (title.includes(needle) || text.includes(needle))
-                    && (!filter.value || options.some(input => input.checked === (filter.value === 'yes')));
-                if (found) shown++;
+                const matching = !collectionMatches && !text.includes(needle) ? [] :
+                    filter.value ? options.filter(input => input.checked === (filter.value === 'yes')) : options;
+                const found = matching.length > 0;
+                if (found) {
+                    shown++;
+                    entries.push(...matching);
+                }
                 if (!panel.open) return;
                 const view = collection.views[index];
                 view.el.hidden = !found;
@@ -82,11 +87,17 @@
                 const chosen = sync(view.check, options);
                 view.label.textContent = chosen ? chosen + ' of ' + options.length + ' chosen'
                     : options.length + (options.length === 1 ? ' option' : ' options');
+                matching.forEach(input => visible.add(input));
                 options.forEach((input, i) => {
-                    visible.add(input);
                     view.choices[i].checked = input.checked;
                 });
             });
+            const picked = sync(check, entries);
+            const filtered = !!needle || !!filter.value;
+            collection.tally.textContent = filtered ? shown + (shown === 1 ? ' match' : ' matches')
+                : shown + (shown === 1 ? ' product' : ' products');
+            check.setAttribute('aria-label', (filtered ? 'Matching options in ' : 'All products and options in ') + title);
+            label.textContent = picked ? ' · ' + picked + ' chosen' : '';
             row.hidden = !shown;
             if (shown) rows++;
         }

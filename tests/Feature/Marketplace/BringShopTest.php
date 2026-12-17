@@ -293,6 +293,23 @@ it('leaves explicitly non-USD rows out of product exports instead of changing th
     expect(array_column($preview['items'], 'title'))->toBe(['Cloud mug'])->and($preview['skipped'])->toBe(1);
 });
 
+it('keeps connected products private until selected and puts the right store first', function () {
+    $this->maker->update(['status' => 'approved']);
+    $base = 'https://marketsandmakers.test/maker/'.$this->maker->id;
+    $this->get($base.'?tab=products')->assertOk()->assertSeeText('Add a product')->assertDontSee('data-mm-filters');
+    $this->get($base.'?tab=orders')->assertOk()->assertSeeText('Market pickup')->assertSeeText('Receipt requests');
+    foreach (['ash-studio', 'ash-holiday'] as $slug) {
+        $install = Operation::create(['kind' => 'mm_direct_store_install', 'subject_id' => $this->maker->id, 'status' => 'connected', 'uuid' => Str::uuid(),
+            'payload' => ['domain' => $slug.'.myshopify.com', 'installed_at' => now()->timestamp]]);
+    }
+    $url = $this->url.'?store='.$install->id;
+    $this->get($base.'/store-catalog')->assertOk()->assertSeeText('Choose products')
+        ->assertSee('/bring?store='.$install->id, false)->assertDontSeeText('Shoppers can discover your products.');
+    expect($this->get($url)->assertOk()->getContent())->toMatch('/<details class="panel"\s+open\s*>\s*<summary>ash-holiday\.myshopify\.com<\/summary>/');
+    $this->post($this->url.'/preview', ($this->upload)())->assertSessionHasNoErrors();
+    $this->get($url)->assertOk()->assertSeeText('Switch to ash-holiday.myshopify.com')->assertSeeText('Ash bowl');
+});
+
 it('requires maker approval and private review before sharing or withdrawing Shopify variants', function () {
     $url = $this->url;
     $domain = 'ash-studio.myshopify.com';
@@ -300,11 +317,12 @@ it('requires maker approval and private review before sharing or withdrawing Sho
         'payload' => ['domain' => $domain, 'installed_at' => now()->timestamp]]);
     foreach (['12', '13'] as $variant) {
         ChannelVariant::create(['maker_id' => $this->maker->id, 'channel_installation_id' => $install->id, 'shop_domain' => $domain, 'variant_id' => $variant, 'product_id' => '10',
-            'title' => 'Ash bowl', 'visible' => false, 'checked_at' => now(), 'snapshot' => ['option' => 'Size '.$variant, 'price_cents' => 1000, 'photo' => null]]);
+            'title' => 'Ash bowl', 'visible' => false, 'checked_at' => now(), 'snapshot' => ['option' => 'Size '.$variant, 'price_cents' => 1000, 'weight_oz' => 18, 'photo' => null]]);
     }
     $this->post($url.'/preview', ['source' => 'shopify', 'store' => $install->id])->assertSessionHasNoErrors()->assertRedirect();
     $this->post($url.'/save', ['revision' => ($this->draft)()->result['revision'], 'selected' => ['13']])->assertRedirect();
-    $this->get($url.'?review=1')->assertOk()->assertSeeText('Size 13')->assertDontSeeText('Size 12')->assertDontSeeText('Share selection');
+    $this->get($url)->assertOk()->assertSee('data-products')->assertDontSeeText('Ship weight');
+    $this->get($url.'?review=1')->assertOk()->assertSeeText('Ship weight 18 oz')->assertSeeText('Size 13')->assertDontSeeText('Size 12')->assertDontSeeText('Share selection');
     $confirm = ['revision' => ($this->draft)()->result['revision'], 'confirm' => 1];
     $this->post($url.'/confirm', $confirm)->assertForbidden();
     $this->maker->update(['status' => 'approved']);

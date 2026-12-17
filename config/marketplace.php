@@ -47,6 +47,7 @@ return [
     'support_twilio_account' => env('MARKETPLACE_SUPPORT_TWILIO_ACCOUNT_SID'),
     'support_twilio_token' => env('MARKETPLACE_SUPPORT_TWILIO_AUTH_TOKEN'),
     'support_alert_from' => env('MARKETPLACE_SUPPORT_ALERT_FROM'),
+    'support_alert_service' => env('MARKETPLACE_SUPPORT_MESSAGING_SERVICE_SID'),
     'support_alert_to' => env('MARKETPLACE_SUPPORT_ALERT_TO'),
     'support_phone' => env('MARKETPLACE_SUPPORT_PHONE', '+18646892446'),
     // Private example-data preview only. This never grants merchant, tenant or payment access.
@@ -70,6 +71,10 @@ return [
     'paypal_live_verified' => (bool) env('MARKETPLACE_PAYPAL_LIVE_VERIFIED', false),
     'paypal_live_merchant_id' => env('MARKETPLACE_PAYPAL_LIVE_MERCHANT_ID'),
     'shop_pay_enabled' => (bool) env('MARKETPLACE_SHOP_PAY_ENABLED', false),
+    // Hosted checkout stays with the verified maker, independent of the marketplace Wallet.
+    'hosted_shop_pay_shops' => [
+        'modern-forestry-nmeiji' => 'modernforestry.myshopify.com',
+    ],
     'stripe_live_verified' => (bool) env('MARKETPLACE_STRIPE_LIVE_VERIFIED', false),
     // Only independently verified hosts belong here. No wildcard or tenant fallback.
     'host' => env('MARKETPLACE_VERIFIED_HOST', ''),

@@ -1,3 +1,9 @@
+## Shopping, market updates and support · December 16, 2026
+
+The homepage rotates products from different makers, prioritizes followed shops and identifies approved home ads. Saving a card preserves its position. Travelers Rest search accepts TR and both common spellings. Cancelled dates clearly show their status and cannot be marked attending.
+
+Text alerts are available from the account, notification screen and maker and organizer tools. Members choose each topic separately or save a single date. The settings page shows whether delivery is paused. The help page offers web requests, the support number, texting and voicemail. Staff see delivery receipts in the inbox. Eligible buyers can answer a private repurchase question or report an issue from their order.
+
 ## Market day tools · December 16, 2026
 
 The market editor now shows compact controls for branding, banner photos, visitor notes and announcements. The mobile preview expands on demand. Visitors can check parking and accessibility, contact the organizer and see application options when available. Time-limited updates appear beside the affected date or above the market page. Private organizer conversations use the inbox and notification bell.

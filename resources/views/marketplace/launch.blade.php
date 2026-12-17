@@ -42,9 +42,9 @@
         <div class="inline-actions"><a href="{{ route('marketplace.operator.index', ['tab'=>'orders']) }}">Manage orders</a><a href="{{ route('marketplace.operator.pickup') }}">Manage market pickups</a><a href="{{ route('marketplace.operator.support') }}">Open support inbox</a></div>
         @if($support)
             <p>Latest support text for MM-{{ $support->subject_id }} · {{ match($support->status) {
-                'accepted' => 'Accepted by Twilio, awaiting a delivery receipt', 'delivered' => 'Delivered',
+                'paused' => 'Inbox only', 'accepted' => 'Accepted by Twilio, awaiting a delivery receipt', 'delivered' => 'Delivered',
                 'undelivered', 'failed' => 'Delivery failed', 'review' => 'Delivery needs review', default => ucfirst($support->status)
-            } }}@if($support->result['error_code'] ?? null) (Twilio {{ $support->result['error_code'] }})@endif</p>
+            } }}@if($support->result['error_code'] ?? null) (Twilio {{ $support->result['error_code'] }})@if((int) $support->result['error_code'] === 30034) · Sender registration required@endif@endif</p>
             @if($support->status === 'accepted')
                 <form action="{{ route('marketplace.operator.launch.receipt') }}" method="post">@csrf<button class="button secondary compact">Check delivery receipt</button></form>
             @endif

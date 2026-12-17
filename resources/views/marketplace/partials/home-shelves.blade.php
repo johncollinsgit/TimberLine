@@ -1,51 +1,59 @@
 @php
     $search = $term !== '' ? ['q' => $term] : [];
-    $hasProducts = $goods->isNotEmpty() || $listings->isNotEmpty() || $storeProducts->isNotEmpty();
+    $hasProducts = $products->isNotEmpty();
 @endphp
 @if($hasProducts)
     @component('marketplace.partials.home-shelf', ['key' => 'products', 'label' => $search ? 'Products' : 'Fresh from the makers', 'url' => route('marketplace.public.shop', $search)])
-        @foreach($listings as $listing)
-            <article class="shop-maker-card" id="home-listing-{{ $listing->id }}">
-                @include('marketplace.partials.shop-product-tile', [
-                    'tile' => ['url' => route('marketplace.public.product', $listing->slug), 'title' => $listing->title,
-                        'photo' => $listing->images[0] ?? null, 'price' => $listing->price_cents],
-                    'slug' => $listing->maker->slug, 'name' => $listing->maker->name, 'avatar' => $listing->maker->avatarUrl(),
-                ])
-                @if($identity)
-                    @php($saved = $savedListings->contains($listing->id))
-                    <form class="shop-save-form" action="{{ route('marketplace.public.product.preference', [$listing->slug, 'saved']) }}" method="post">
-                        @csrf
-                        <input type="hidden" name="from" value="home">
-                        <input type="hidden" name="find" value="{{ $term }}">
-                        <input type="hidden" name="selected" value="{{ $saved ? 0 : 1 }}">
-                        <button class="shop-save-action" aria-pressed="{{ $saved ? 'true' : 'false' }}" aria-label="Save {{ $listing->title }}">Save</button>
-                    </form>
-                @else
-                    <a class="shop-save-action" href="{{ route('marketplace.public.account') }}" aria-label="Sign in to save {{ $listing->title }}">Sign in to save</a>
-                @endif
-            </article>
-        @endforeach
-        @foreach($storeProducts as $product)
-            @php($variant = $product['selected'])
-            <article class="shop-maker-card">
-                @include('marketplace.partials.shop-product-tile', [
-                    'tile' => ['url' => route('marketplace.public.shop', $search).'#'.$product['anchor'], 'title' => $variant->title,
-                        'photo' => $variant->snapshot['photo'] ?? null, 'price' => $variant->snapshot['price_cents'] ?? null],
-                    'slug' => $variant->maker->slug, 'name' => $variant->maker->name, 'avatar' => $variant->maker->avatarUrl(),
-                ])
-            </article>
-        @endforeach
-        @foreach($goods as $item)
-            <article class="shop-maker-card" @isset($item['preference_id']) id="shop-good-{{ $item['preference_id'] }}" @endisset>
-                @include('marketplace.partials.shop-product-tile', [
-                    'tile' => ['url' => route('marketplace.public.shop.good', [$item['maker_slug'], $item['slug']]), 'title' => $item['home_title'] ?? $item['title'],
-                        'photo' => $item['photo_url'], 'srcset' => $item['photo_srcset'], 'price' => $item['price_cents'] ?? null,
-                        'from' => $item['price_is_from'] ?? false, 'quote' => $item['purchase_mode'] === 'quote'],
-                    'slug' => $item['maker_slug'], 'name' => $item['maker_name'], 'avatar' => $item['maker_avatar'],
-                ])
-                @if($item['affiliate'] ?? false)<small>Affiliate link · We may earn a commission.</small>@endif
-                @include('marketplace.partials.save-referral', ['referralSource' => 'home'])
-            </article>
+        @foreach($products as $card)
+            @if($card['kind'] === 'ad')
+                @include('marketplace.partials.home-local-ad', ['placement' => $card['item']])
+            @elseif($card['kind'] === 'listing')
+                @php($listing = $card['item'])
+                <article class="shop-maker-card" id="home-listing-{{ $listing->id }}">
+                    @include('marketplace.partials.shop-product-tile', [
+                        'tile' => ['url' => route('marketplace.public.product', $listing->slug), 'title' => $listing->title,
+                            'photo' => $listing->images[0] ?? null, 'price' => $listing->price_cents],
+                        'slug' => $listing->maker->slug, 'name' => $listing->maker->name, 'avatar' => $listing->maker->avatarUrl(),
+                    ])
+                    @if($identity)
+                        @php($saved = $savedListings->contains($listing->id))
+                        <form class="shop-save-form" action="{{ route('marketplace.public.product.preference', [$listing->slug, 'saved']) }}" method="post">
+                            @csrf
+                            <input type="hidden" name="from" value="home">
+                            <input type="hidden" name="find" value="{{ $term }}">
+                            @if(!$search)
+                                <input type="hidden" name="home_turn" value="{{ session('marketplace_home_turn') }}">
+                            @endif
+                            <input type="hidden" name="selected" value="{{ $saved ? 0 : 1 }}">
+                            <button class="shop-save-action" aria-pressed="{{ $saved ? 'true' : 'false' }}" aria-label="Save {{ $listing->title }}">Save</button>
+                        </form>
+                    @else
+                        <a class="shop-save-action" href="{{ route('marketplace.public.account') }}" aria-label="Sign in to save {{ $listing->title }}">Sign in to save</a>
+                    @endif
+                </article>
+            @elseif($card['kind'] === 'store')
+                @php($product = $card['item'])
+                @php($variant = $product['selected'])
+                <article class="shop-maker-card">
+                    @include('marketplace.partials.shop-product-tile', [
+                        'tile' => ['url' => route('marketplace.public.shop', $search + ['store_page' => $product['page'] ?? null]).'#'.$product['anchor'], 'title' => $variant->title,
+                            'photo' => $variant->snapshot['photo'] ?? null, 'price' => $variant->snapshot['price_cents'] ?? null],
+                        'slug' => $variant->maker->slug, 'name' => $variant->maker->name, 'avatar' => $variant->maker->avatarUrl(),
+                    ])
+                </article>
+            @else
+                @php($item = $card['item'])
+                <article class="shop-maker-card" @isset($item['preference_id']) id="shop-good-{{ $item['preference_id'] }}" @endisset>
+                    @include('marketplace.partials.shop-product-tile', [
+                        'tile' => ['url' => route('marketplace.public.shop.good', [$item['maker_slug'], $item['slug']]), 'title' => $item['home_title'] ?? $item['title'],
+                            'photo' => $item['photo_url'], 'srcset' => $item['photo_srcset'], 'price' => $item['price_cents'] ?? null,
+                            'from' => $item['price_is_from'] ?? false, 'quote' => $item['purchase_mode'] === 'quote'],
+                        'slug' => $item['maker_slug'], 'name' => $item['maker_name'], 'avatar' => $item['maker_avatar'],
+                    ])
+                    @if($item['affiliate'] ?? false)<small>Affiliate link · We may earn a commission.</small>@endif
+                    @include('marketplace.partials.save-referral', ['referralSource' => 'home'])
+                </article>
+            @endif
         @endforeach
     @endcomponent
 @endif

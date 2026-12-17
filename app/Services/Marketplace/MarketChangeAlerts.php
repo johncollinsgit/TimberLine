@@ -21,30 +21,30 @@ class MarketChangeAlerts
     private function enabled(string $channel): bool
     {
         return config('marketplace.enabled') && config('marketplace_alerts.'.$channel.'_enabled') &&
-            ($channel !== 'sms' || filled(config('marketplace_alerts.messaging_service')));
+            ($channel !== 'sms' || $this->transport->smsReady());
     }
 
-    private function version(Market $event): string
+    public static function version(Market $event): string
     {
         return hash('sha256', json_encode($event->only(['status', 'superseded_by_market_id', 'starts_at', 'ends_at', 'timezone', 'address']), JSON_THROW_ON_ERROR));
     }
 
-    public function preference(Identity $member, int $marketId, string $channel, bool $enable): void
+    public function preference(Identity $member, int $marketId, string $channel, bool $enable, ?string $revision = null): void
     {
         $column = self::COLUMNS[$channel];
-        DB::transaction(function () use ($member, $marketId, $channel, $enable, $column) {
+        DB::transaction(function () use ($member, $marketId, $channel, $enable, $column, $revision) {
+            $texts = $channel === 'sms' ? app(MakerPlus::class) : null;
+            $phone = $texts?->lockForEventTexts($member->id, $enable, $revision);
             $market = Market::findOrFail($marketId);
             if ($enable) {
-                abort_unless($this->enabled($channel) && $market->status === 'published' && ! $market->superseded_by_market_id && $market->ends_at->isFuture(), 422);
-                if ($channel === 'sms') {
-                    abort_unless(DB::table('marketplace_alert_phones')->where('identity_id', $member->id)->whereNotNull('consented_at')->lockForUpdate()->first(), 422, 'Connect your phone before enabling schedule-change texts.');
-                }
+                abort_unless(config('marketplace.enabled') && ($channel === 'sms' || $this->enabled($channel)) && $market->status === 'published' && ! $market->superseded_by_market_id && $market->ends_at->isFuture(), 422);
             }
             $saved = DB::table('marketplace_saved_events')->where(['identity_id' => $member->id, 'market_id' => $marketId]);
             $row = (clone $saved)->lockForUpdate()->first();
             abort_unless($row, 404);
             if ($enable !== filled($row->$column)) {
-                $saved->update([$column => $enable ? $this->version($market).':'.Str::random(16) : null]);
+                $texts?->recordEventTexts($phone, $marketId, 'schedule', $enable);
+                $saved->update([$column => $enable ? self::version($market).':'.Str::random(16) : null]);
             }
         }, 3);
     }
@@ -65,7 +65,7 @@ class MarketChangeAlerts
         $events = Market::whereIn('id', $watched)->when($marketId, fn ($q) => $q->whereKey($marketId))
             ->where(fn ($q) => $q->where('ends_at', '>=', $recent)->orWhere('updated_at', '>=', $recent));
         foreach ($events->lazyById(100) as $event) {
-            $version = $this->version($event);
+            $version = self::version($event);
             foreach ($channels as $channel) {
                 $column = self::COLUMNS[$channel];
                 $rows = DB::table('marketplace_saved_events')->where('market_id', $event->id)->whereNotNull($column)->where($column, 'not like', $version.':%');
@@ -98,7 +98,7 @@ class MarketChangeAlerts
             $phone = $channel === 'sms' ? DB::table('marketplace_alert_phones')->where('identity_id', $delivery->identity_id)->whereNotNull('consented_at')->lockForUpdate()->value('phone') : null;
             $save = DB::table('marketplace_saved_events')->where(['market_id' => $marketId, 'identity_id' => $delivery->identity_id])->lockForUpdate()->first();
             $column = self::COLUMNS[$channel];
-            $current = $recipient && $event && $save && $watch === $save->$column && str_starts_with($watch, $this->version($event).':')
+            $current = $recipient && $event && $save && $watch === $save->$column && str_starts_with($watch, self::version($event).':')
                 && ($channel !== 'sms' || $phone) && ($event->ends_at->gte(now()->subDay()) || $event->updated_at->gte(now()->subDay()));
             $claimed = (clone $record)->where('state', 'queued')->update(['state' => $current ? 'pending' : 'cancelled', 'updated_at' => now()]);
 

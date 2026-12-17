@@ -21,6 +21,8 @@ class MarketplaceLabels
 {
     public const KIND = 'fedex_label';
 
+    public const DELIVERY_CONFIRMED = 'postage.delivery_confirmed';
+
     public const HOLDS = ['sending', 'void_pending', 'review'];
 
     private const RETIRED = ['voided', 'unused'];
@@ -348,6 +350,11 @@ class MarketplaceLabels
             if ($action === 'track') {
                 $this->check($current->status === 'shipped' && $current->result && ! in_array($evidence['refund'], ['submitted', 'refunded'], true),
                     'Review the shipment before updating tracking.');
+            }
+            // A later manual refresh must never date an old delivery as a new customer event.
+            if ($evidence['status'] === 'delivered' && $current->status !== 'delivered'
+                && ($current->result['status'] ?? null) !== 'delivered' && ! in_array($evidence['refund'], ['submitted', 'refunded'], true)) {
+                Audit::firstOrCreate(['action' => self::DELIVERY_CONFIRMED, 'subject_id' => $current->id]);
             }
             if (in_array($current->status, ['shipped', 'delivered'], true) && ! in_array($evidence['refund'], ['submitted', 'refunded'], true)) {
                 $evidence['status'] = $this->recordTracking($order, $lines, $current, $evidence['status']);

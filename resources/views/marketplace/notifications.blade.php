@@ -13,6 +13,7 @@
     <nav class="notice-tabs" aria-label="Filter notifications">
         <a href="{{ route('marketplace.public.account.notifications') }}" @unless($messages) aria-current="page" @endunless>All</a>
         <a href="{{ route('marketplace.public.account.notifications',['messages'=>1]) }}" @if($messages) aria-current="page" @endif>Messages</a>
+        <a href="{{ route('marketplace.public.plus.preferences') }}">Text alerts</a>
         <a href="{{ route('marketplace.public.account.messages',['new'=>1]) }}">New message</a>
     </nav>
     <ul class="market-notices">

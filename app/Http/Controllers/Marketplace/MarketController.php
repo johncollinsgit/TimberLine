@@ -16,9 +16,11 @@ use App\Services\Marketplace\MarketApplications;
 use App\Services\Marketplace\MarketCovers;
 use App\Services\Marketplace\MarketFollows;
 use App\Services\Marketplace\MarketLocation;
+use App\Services\Marketplace\MarketNotices;
 use App\Services\Marketplace\MarketPages;
 use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\MarketplaceNotifications;
+use App\Services\Marketplace\MarketVenueSearch;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -45,6 +47,7 @@ class MarketController extends Controller
             ->with('source')->orderBy('starts_at')->orderBy('id')->paginate(60)->withQueryString();
 
         app(MarketCovers::class)->attach($markets->getCollection());
+        app(MarketNotices::class)->attach($markets->getCollection());
 
         $planner = $access->identity($request);
         $goingIds = $planner ? DB::table('marketplace_market_rsvps')->where('identity_id', $planner->id)
@@ -156,7 +159,8 @@ class MarketController extends Controller
             ->when($filters['q'] ?? null, fn ($query, $term) => $query->where(function ($matching) use ($term): void {
                 $like = '%'.addcslashes(trim($term), '%_\\').'%';
                 $matching->where('body', 'like', $like)->orWhere('public_name', 'like', $like)
-                    ->orWhereHas('market', fn ($market) => $market->where('name', 'like', $like));
+                    ->orWhereHas('market', fn ($market) => $market->where(fn ($q) => $q->where('name', 'like', $like)
+                        ->when(MarketVenueSearch::matchingSlugs($term), fn ($query, $slugs) => $query->orWhereHas('source', fn ($source) => $source->whereIn('venue_slug', $slugs)))));
             }))
             ->orderByDesc('published_at')->orderByDesc('id')->paginate(12)->withQueryString();
 
@@ -167,6 +171,7 @@ class MarketController extends Controller
                 ->unique(fn (Market $market) => $market->name.'|'.$market->address)->take(3);
             $nearby = (new Market)->newCollection($events->all());
             app(MarketCovers::class)->attach($nearby);
+            app(MarketNotices::class)->attach($nearby);
         }
 
         $organizerPosts = collect();
@@ -187,6 +192,7 @@ class MarketController extends Controller
                     ->unique(fn (Market $market) => $market->name.'|'.$market->address)->take(6);
                 $bulletins = (new Market)->newCollection($dates->all());
                 $covers->attach($bulletins);
+                app(MarketNotices::class)->attach($bulletins);
             }
             $organizerPosts = $this->discoveryMarkets($filters)->with('source')
                 ->where(fn ($query) => $query->whereNotNull('cover_photo->instagram->post')
@@ -235,6 +241,7 @@ class MarketController extends Controller
                 $matching->where('marketplace_markets.name', 'like', $like)
                     ->orWhere('marketplace_markets.address', 'like', $like)
                     ->orWhere('marketplace_markets.description', 'like', $like)
+                    ->when(MarketVenueSearch::matchingSlugs($term), fn ($query, $slugs) => $query->orWhereHas('source', fn ($source) => $source->whereIn('venue_slug', $slugs)))
                     ->orWhereHas('makers', fn ($makers) => $makers->where('marketplace_makers.name', 'like', $like)
                         ->where('marketplace_makers.status', 'approved')->where('marketplace_market_makers.status', 'approved'));
             }));

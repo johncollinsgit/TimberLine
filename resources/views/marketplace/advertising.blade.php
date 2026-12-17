@@ -6,6 +6,7 @@
     <h2>Where your work could appear</h2>
     <div class="hub-cards">
         <article><h3>Maker Feed spotlight · &#36;{{ number_format($prices['maker_feed']/100,2) }}</h3><p>Introduce your shop with a photo or short film about the work behind a collection.</p></article>
+        <article><h3>Home page spotlight · &#36;{{ number_format($prices['home']/100,2) }}</h3><p>Feature an approved product on the Markets &amp; Makers home page. Local Ad pilots require separate approval and cost $0.</p></article>
         <article><h3>Shop category feature · &#36;{{ number_format($prices['shop']/100,2) }}</h3><p>Show a relevant product to people already browsing its category.</p></article>
         <article><h3>Market week · &#36;{{ number_format($prices['market']/100,2) }}</h3><p>Help shoppers find your booth and eligible goods at a market you’re confirmed to attend.</p></article>
         <article><h3>Market Mondays</h3><p>A reviewed, clearly labeled sponsorship costs &#36;{{ number_format($prices['mondays']/100,2) }}. Tell us which market you’re attending. Editorial picks are free.</p><a class="text-link" href="{{ route('marketplace.public.mondays') }}">See this week’s roundup</a></article>

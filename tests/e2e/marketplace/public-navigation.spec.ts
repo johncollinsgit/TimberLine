@@ -509,6 +509,27 @@ test('Stories presents playable posters, profiles and products in a readable str
     await expect(page.locator('#feed video')).toHaveCount(0);
 });
 
+test('long event titles stay below attendance controls on small screens', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 844 });
+    await loadPublicPages(page, true, '/markets');
+    const card = page.locator('[data-market-card]').first();
+    await expect(card.locator('.market-going')).toBeVisible();
+    await card.locator('[data-event-link]').evaluate(link => {
+        link.textContent = 'Annual Holiday Makers and Growers Festival at the Community Pavilion in Travelers Rest';
+    });
+    await page.evaluate(() => document.fonts.ready);
+    const fit = await card.evaluate(el => {
+        const box = (selector: string) => el.querySelector(selector)!.getBoundingClientRect();
+        const controls = Math.max(box('.market-going').bottom, box('.market-options summary').bottom);
+        return {
+            dateClear: box('time').top >= controls,
+            titleFits: box('[data-event-link]').bottom <= box('.market-photo-link').bottom + 1,
+            noPageOverflow: document.documentElement.scrollWidth <= innerWidth + 1,
+        };
+    });
+    expect(fit).toEqual({ dateClear: true, titleFits: true, noPageOverflow: true });
+});
+
 test('market photos share a row and map switching retains the search and visit date', async ({page}) => {
     await loadPublicPages(page, true, '/markets#map');
     const map = page.locator('[data-market-map]');

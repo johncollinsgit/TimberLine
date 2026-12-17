@@ -76,6 +76,10 @@ class MarketCovers
                 'alt' => $cover['alt'], 'credit' => $cover['credit'], 'source' => $cover['source'], 'scope' => $cover['scope']];
         }
 
+        if ($market->source?->venue_slug === TravelersRest::VENUE) {
+            return ['src' => '/images/marketplace/tr/pavilion.webp', 'alt' => 'Travelers Rest Farmers Market pavilion', 'scope' => 'venue'];
+        }
+
         return config('marketplace_venue_photos')[$market->address]
             ?? ['src' => asset('images/marketplace/welcome/market.webp'), 'alt' => '', 'scope' => 'artwork'];
     }

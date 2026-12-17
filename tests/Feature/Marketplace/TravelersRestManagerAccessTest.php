@@ -2,10 +2,13 @@
 
 use App\Models\Marketplace\Audit;
 use App\Models\Marketplace\Identity;
+use App\Models\Marketplace\Maker;
+use App\Models\Marketplace\MakerApplication;
 use App\Models\Marketplace\Market;
 use App\Models\Marketplace\MarketOrganizer;
 use App\Models\Marketplace\MarketSource;
 use App\Models\Marketplace\Operation;
+use App\Models\Marketplace\VendorAccount;
 use App\Models\User;
 use App\Services\Marketplace\TravelersRest;
 use App\Services\Marketplace\TravelersRestManagers;
@@ -73,4 +76,41 @@ it('revokes only the chosen assignment and does not double-count a previously re
     expect(Audit::where('action', 'tr.manager_revoked')->count())->toBe(1)
         ->and(Operation::where('kind', 'tr_roster_manager')->where('status', 'active')->sole()->subject_id)->toBe($second->id)
         ->and(app(TravelersRestManagers::class)->allowed($other))->toBeTrue();
+});
+
+it('keeps the selected TR market date when moving among organizer tools', function () {
+    $id = $this->market->id;
+    $dashboard = $this->public.'/organizer?date='.$id;
+    $desk = $this->public.'/Tr/admin?date='.$id;
+    $tools = $this->public.'/organizer/markets/'.$id;
+    $this->get($desk)->assertOk()->assertSee($dashboard);
+    $this->get($dashboard)->assertOk()->assertSee($desk);
+    $this->get($tools.'/messages')->assertOk()->assertSee($dashboard)->assertSeeText($this->market->fresh()->dateLabel());
+    $this->get($tools.'/closeout')->assertOk()->assertSee($dashboard);
+    $this->get($tools.'/vendors')->assertOk()->assertSee($dashboard)->assertDontSee('href="'.$this->public.'/organizer"', false);
+    $this->travel(9)->days();
+    $this->get($tools.'/messages')->assertOk()->assertSee($dashboard.'&when=past');
+    $this->get($tools.'/closeout')->assertOk()->assertSee($dashboard.'&when=past');
+});
+
+it('counts booth places, application offers and the TR waitlist once per business', function () {
+    $id = $this->market->id;
+    $makers = collect(range(1, 5))->map(fn ($i) => Maker::create(['slug' => 'qa-'.$i,
+        'name' => 'Studio '.$i, 'status' => 'approved', 'city' => 'Easley', 'story' => 'Clay']));
+    $this->market->makers()->attach($makers[0]->id, ['status' => 'approved', 'booth' => 'A1']);
+    $this->market->makers()->attach($makers[1]->id, ['status' => 'invited']);
+    foreach ([2 => 'offered', 3 => 'waitlisted', 4 => 'waitlisted'] as $index => $status) {
+        MakerApplication::create(['id' => MakerApplication::keyFor($id, $makers[$index]->id),
+            'market_id' => $id, 'maker_id' => $makers[$index]->id, 'status' => $status,
+            'revision' => 1, 'submission' => []]);
+    }
+    $this->get($this->public.'/Tr/admin')->assertOk()
+        ->assertViewHas('counts', ['confirmed' => 1, 'invited' => 2, 'waitlisted' => 2]);
+    foreach ([1 => 'invited', 2 => 'invited', 3 => 'waitlisted'] as $index => $status) {
+        VendorAccount::create(['market_id' => $id, 'maker_id' => $makers[$index]->id,
+            'name' => $makers[$index]->name, 'status' => $status]);
+    }
+    VendorAccount::create(['market_id' => $id, 'status' => 'waitlisted', 'name' => 'Private booth']);
+    $this->get($this->public.'/Tr/admin')->assertOk()
+        ->assertViewHas('counts', ['confirmed' => 1, 'invited' => 2, 'waitlisted' => 3]);
 });

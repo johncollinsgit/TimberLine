@@ -37,7 +37,7 @@
                         @if($linked)
                             <h3>From your roster</h3>
                             @if($untracked->isEmpty())
-                                <p>Invite a maker from your <a class="text-link" href="{{ route('marketplace.public.organizer.dashboard') }}">market dashboard</a> or offer a place in <a class="text-link" href="{{ route('marketplace.public.applications.manage', $market->id) }}#review">applications</a>.</p>
+                                <p>Invite a maker from your <a class="text-link" href="{{ route('marketplace.public.organizer.dashboard', ['date' => $market->id, 'when' => $market->ends_at->isPast() ? 'past' : null]) }}">market dashboard</a> or offer a place in <a class="text-link" href="{{ route('marketplace.public.applications.manage', $market->id) }}#review">applications</a>.</p>
                             @else
                                 <label>Maker
                                     <select name="maker_id" required>

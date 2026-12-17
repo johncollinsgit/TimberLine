@@ -3,6 +3,8 @@
     $end = $market->ends_at->timezone($market->timezone);
     $cover = app(\App\Services\Marketplace\MarketCovers::class)->display($market, 'card');
     $sourcePost = app(\App\Services\Marketplace\MarketCovers::class)->instagram($market);
+    $venueSlug = app(\App\Services\Marketplace\MarketPages::class)->venue($market);
+    $venueLink = $venueSlug ? app(\App\Services\Marketplace\MarketFollows::class)->profile($venueSlug) : null;
     $art = $cover['scope'] === 'artwork';
     $image = $art ? '/images/marketplace/welcome/'.['market','makers-meadow','maker','blue-ridge'][$market->id % 4].'.webp' : $cover['src'];
     $dateText = $start->isSameDay($end) ? $start->format('D, M j'.($start->isCurrentYear()?'':', Y')) : $market->dateLabel();
@@ -12,10 +14,15 @@
         <img class="market-cover" src="{{ $image }}" alt="{{ $art ? '' : $cover['alt'] }}" width="680" height="425" loading="{{ ($loop->index ?? 2) < 2 ? 'eager' : 'lazy' }}">
         <div class="market-caption">
             <time datetime="{{ $start->toDateString() }}">{{ $dateText }}</time>
-            <h3><a data-event-link href="{{ route('marketplace.public.markets.show', $market->slug) }}">{{ $market->name }}</a></h3>
+            <h3><a data-event-link href="{{ route('marketplace.public.markets.show', $market->slug) }}">@if($market->hasCancellationNotice)<span class="sr-only">Cancelled · </span>@endif{{ $market->name }}</a></h3>
+            @if($venueLink)
+                <a class="market-venue-link" href="{{ $venueLink['url'] }}">{{ $venueLink['name'] }}</a>
+            @endif
         </div>
     </div>
-    @if(($directoryTile ?? false) && isset($goingIds) && $market->ends_at->isFuture())
+    @if($market->hasCancellationNotice)
+        <span class="market-cancelled">Cancelled</span>
+    @elseif(($directoryTile ?? false) && isset($goingIds) && $market->ends_at->isFuture())
         @include('marketplace.partials.going', ['going'=>in_array($market->id, $goingIds)])
     @endif
     @if(($directoryTile ?? false) || ($bulletinTile ?? false) || isset($cover['credit']) || $sourcePost)
@@ -27,8 +34,10 @@
             @if($directoryTile ?? false)
                 <div data-date>{{ $market->dateLabel() }}</div>
                 <div data-event-address><a href="https://www.google.com/maps/search/?api=1&amp;query={{ rawurlencode($market->address) }}" title="Open in Google Maps" rel="noopener" target="_blank">{{ $market->address }}</a></div>
-                <button type="button" data-add-stop hidden>Add stop</button>
-                <button type="button" data-open-stops hidden>View plan</button>
+                @unless($market->hasCancellationNotice)
+                    <button type="button" data-add-stop hidden>Add stop</button>
+                    <button type="button" data-open-stops hidden>View plan</button>
+                @endunless
                 @if($market->source?->latitude !== null && $market->source?->longitude !== null)<button type="button" data-locate hidden>Show on map</button>@endif
                 @foreach($market->makers as $maker)<a href="{{ route('marketplace.public.maker', $maker->slug) }}">{{ $maker->name }}</a>@endforeach
             @endif
